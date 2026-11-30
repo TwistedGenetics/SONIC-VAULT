@@ -161,12 +161,13 @@ Output of `sv_dsp_report` (Linux sandbox; the same report runs and passes in CI 
 | Measurement | Environment | Result | Phase 1 target |
 |---|---|---|---|
 | Search at 100k synthetic rows, p95, count + first page as the app does | Linux sandbox, 2 vCPU, in-app benchmark path (`--evidence-selftest --with-100k`) | browse 8.5 ms; drum loops 165–180 BPM 62.4 ms; dark reese F# 25.4 ms; short kicks 15.0 ms; "amen" 20.6 ms; jungle bass & breaks ~170 42.6 ms; favourites 7.0 ms | < 100 ms on the reference Mac |
+| Same benchmark through the app (`--evidence-selftest --with-100k`), 50 runs | GitHub macOS VM (Apple M1 virtual, 3 vCPU), run 46496187803 | browse 11.0; drum loops 49.2; dark reese 30.1; short kicks 18.1; amen 29.2; jungle 49.5; favourites 12.3 ms (rows generated in 13.1 s) | as above |
 | Same benchmark, `svault bench-search`, 50 runs | GitHub macOS VM (Apple M1 virtual, 3 vCPU), run 46473694234 | browse 7.7; drum loops 51.6; dark reese 29.8; short kicks 18.4; amen 17.4; jungle 38.1; favourites 8.7 ms | as above |
 | First scan, 5,000 generated WAV files (382 MB) | GitHub macOS VM, 2 analysis threads | 61.7 s: 81 files/s, 6.2 MB/s | none set (KI-18) |
 | User-edit wait while scanning, cancelling and backing up | Linux sandbox, 2 vCPU, 3 runs | median 0.05 ms; p99 33.6–53.6 ms; worst 58–80 ms | open risk (KI-20) |
 | UI message-thread gaps while scanning; selection-to-sound; real-library scan; external SSD | **Reference Mac (owner)** | **Not yet measured.** The app now measures all of these and writes them with Help › Create Evidence Report | gaps < 50 ms beyond the timer period; latency recorded |
 
-Reproducible by anyone: Help › Run 100,000-Sample Search Benchmark in the app, or `svault --db /tmp/b/lib.sqlite gen-rows --count 100000 && svault --db /tmp/b/lib.sqlite bench-search --runs 50`.
+The "jungle bass & breaks around 170" query matches no synthetic rows; it still measures the cost of the combined query. Reproducible by anyone: Help › Run 100,000-Sample Search Benchmark in the app, or `svault --db /tmp/b/lib.sqlite gen-rows --count 100000 && svault --db /tmp/b/lib.sqlite bench-search --runs 50`.
 
 ## 10. GUI screenshots
 
@@ -205,7 +206,7 @@ The [requirements traceability matrix](../registers/requirements-traceability.md
 | Phase 1 exit criterion (doc 12) | Status | Evidence |
 |---|---|---|
 | 100k-sample synthetic and real libraries scanned with the UI responsive (no message-thread stall > 50 ms, measured) | **Not met yet: not measured on the reference Mac** | The app measures and reports message-thread gaps during scans; the owner runs it with a real library ([testing guide](TESTING-ON-YOUR-MAC.md)) |
-| Search p95 < 100 ms at 100k on the reference Mac | **Not yet measured on the reference Mac.** Met on the macOS CI VM (worst 51.6 ms) and in the sandbox (worst 62.4 ms) | Help › Run 100,000-Sample Search Benchmark |
+| Search p95 < 100 ms at 100k on the reference Mac | **Not yet measured on the reference Mac.** Met on the macOS CI VM (worst 49.5 ms through the app, 51.6 ms through `svault`) and in the sandbox (worst 62.4 ms) | Help › Run 100,000-Sample Search Benchmark |
 | Audition selection-to-sound p95 measured and recorded | **Not yet measured** | The app measures selection to first audio block plus the device's reported output latency |
 | Zero source files modified (hash check) | Met in automated tests | INV-01 on macOS, Windows and Linux, now including extended attributes and audition |
 | All tests green on CI | Met | §7 |
