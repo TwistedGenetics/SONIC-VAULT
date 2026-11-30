@@ -1,0 +1,66 @@
+{
+  "format": "tg.sonicvault.recipe",
+  "schema_version": "1.0.0",
+  "engine": {
+    "render_version": "0.1.0",
+    "algorithms": {
+      "resampler": "tg.sinc.kaiser/1",
+      "stretcher": "signalsmith.stretch/1.1"
+    }
+  },
+  "source": {
+    "sample_uuid": "4bf21da7-2d14-5401-b704-60a0eaa88772",
+    "audio_hash": "xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f",
+    "sample_rate": 44100,
+    "channels": 2,
+    "frames": 88200
+  },
+  "region": {
+    "start_frame": 0,
+    "end_frame": 88200,
+    "reverse": false,
+    "dc_remove": false
+  },
+  "channels": {
+    "mode": "preserve"
+  },
+  "pitch": {
+    "root_note": {
+      "midi": 30,
+      "source": "user"
+    },
+    "target_note": 33,
+    "transpose_semitones": -1,
+    "fine_cents": 0,
+    "mode": "repitch"
+  },
+  "time": {
+    "mode": "none"
+  },
+  "effects": [],
+  "loop": {
+    "enabled": false
+  },
+  "envelope": {
+    "fade_in": {
+      "frames": 0,
+      "curve": "linear"
+    },
+    "fade_out": {
+      "frames": 441,
+      "curve": "equal_power"
+    },
+    "amp": null
+  },
+  "level": {
+    "gain_db": 0.0,
+    "normalise": {
+      "mode": "none"
+    }
+  },
+  "metadata_out": {
+    "write_root_note": true,
+    "write_loop_points": true,
+    "write_tempo": false
+  }
+}

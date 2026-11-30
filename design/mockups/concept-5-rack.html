@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Concept 5: Rack (light, studio hardware)</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+  /* Concept 5 — "Rack": each part of the app is a 19-inch unit in a light brushed-aluminium rack. Backlit green
+     LCDs nod to the 90s samplers jungle was made on. Archivo Black (unit names), Inter (legends), JetBrains Mono (LCD). */
+  :root {
+    --rack: #8E9399; --ear: #B7BBC0; --face1: #ECEDEF; --face2: #CDD0D4; --ink: #15171A; --ink2: #3C4046; --ink3: #4C5157;
+    --lcd: #BCD56C; --lcd2: #A9C35A; --lcd-ink: #1C2709; --led-r: #E0352B; --led-g: #2FA84F; --led-a: #E39A12; --blue: #1D5FB8;
+    --focus: #1D5FB8;
+  }
+  body { font-family: "Inter", sans-serif; color: var(--ink); background: var(--rack); font-size: 15px; }
+  .app { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; padding: 12px 14px; background: repeating-linear-gradient(90deg, #858A90 0 2px, #8E9399 2px 6px); }
+  .rack { display: flex; flex-direction: column; gap: 6px; }
+  .unit { display: grid; grid-template-columns: 34px minmax(0,1fr) 34px; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 0 #5F646A, 0 4px 8px rgba(0,0,0,.25); }
+  .ear { background: linear-gradient(90deg, #C9CDD1, var(--ear)); display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 10px 0; }
+  .ear i { width: 14px; height: 9px; border-radius: 5px; background: #6E7379; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+  .face { min-width: 0; overflow: hidden; background: linear-gradient(180deg, var(--face1), var(--face2)); position: relative; padding: 10px 14px; border-left: 1px solid #A7ABB0; border-right: 1px solid #A7ABB0; }
+  .face::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.08) 0 1px, rgba(0,0,0,.025) 1px 3px); pointer-events: none; }
+  .model { font-family: "Archivo Black"; font-size: 16px; letter-spacing: .02em; display: flex; align-items: baseline; gap: 10px; }
+  .model small { font-family: Inter; font-weight: 600; font-size: 14px; color: var(--ink3); letter-spacing: 0; }
+  .lcd { background: linear-gradient(180deg, var(--lcd), var(--lcd2)); color: var(--lcd-ink); font-family: "JetBrains Mono"; font-weight: 700; border-radius: 3px; border: 3px solid #2B2F33; box-shadow: inset 0 2px 8px rgba(0,0,0,.35); padding: 6px 10px; }
+  .led { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: #8E9399; box-shadow: inset 0 1px 1px rgba(0,0,0,.4); }
+  .led.g { background: var(--led-g); box-shadow: 0 0 6px var(--led-g); } .led.r { background: var(--led-r); box-shadow: 0 0 6px var(--led-r); } .led.a { background: var(--led-a); box-shadow: 0 0 6px var(--led-a); }
+  .pbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+  .pbtn span { width: 52px; height: 28px; border-radius: 4px; background: linear-gradient(180deg, #FAFAFB, #D9DCDF); border: 1px solid #8F949A; box-shadow: 0 2px 0 #8F949A; display: grid; place-items: center; font-weight: 700; color: var(--ink); font-size: 14px; }
+  .pbtn.on span { background: linear-gradient(180deg, #2C6FCB, #1D5FB8); color: #fff; border-color: #123E7A; box-shadow: 0 2px 0 #123E7A; }
+
+  /* unit 1: libraries */
+  .u1 .face { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 14px; height: 88px; }
+  .u1 .lcd { font-size: 15px; line-height: 1.4; }
+  .libs { display: flex; gap: 12px; flex-wrap: wrap; } .libs div { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14.5px; white-space: nowrap; }
+  /* unit 2: browser */
+  .u2 .face { height: 622px; display: flex; flex-direction: column; gap: 8px; }
+  .search { display: flex; align-items: center; gap: 10px; }
+  .search .lcd { flex: 1; font-size: 16px; display: flex; gap: 10px; align-items: center; }
+  .search .lcd em { font-style: normal; font-size: 14px; background: var(--lcd-ink); color: var(--lcd); padding: 0 6px; border-radius: 2px; }
+  .window { flex: 1; background: #FBFBF8; border: 3px solid #2B2F33; border-radius: 3px; overflow: hidden; box-shadow: inset 0 2px 6px rgba(0,0,0,.12); }
+  .window table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .window th { text-align: left; font-size: 14px; color: var(--ink3); font-weight: 600; height: 32px; padding: 0 8px; border-bottom: 2px solid #2B2F33; }
+  .window td { height: 43px; padding: 0 8px; border-bottom: 1px solid #E1E2DC; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; --wave: #2B2F33; --wave-mid: rgba(0,0,0,.12); }
+  .window tr.on td { background: #DCE8F8; --wave: #1D5FB8; } .window tr.on td:first-child { box-shadow: inset 4px 0 0 #1D5FB8; }
+  .window td canvas { height: 30px; }
+  .muted { color: var(--ink3); }
+  .cbar { display: inline-block; width: 46px; height: 8px; border: 1px solid #555A61; vertical-align: middle; margin-left: 6px; }
+  .cbar i { display: block; height: 100%; background: #2B2F33; }
+  .u2 .foot { display: flex; gap: 10px; align-items: center; }
+  /* unit 3: collections */
+  .u3 .face { height: 254px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; align-content: start; }
+  .u3 h4 { font-size: 14px; color: var(--ink3); font-weight: 700; margin: 2px 0 2px; grid-column: span 1; }
+  .slot { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; height: 26px; white-space: nowrap; } .slot .n { margin-left: auto; color: var(--ink3); font-weight: 500; }
+  .slot.on { color: var(--blue); }
+
+  /* unit 4: inspector */
+  .u4 .face { height: 300px; display: grid; grid-template-columns: 230px 1fr; gap: 14px; }
+  .seg7 { font-family: "JetBrains Mono"; font-size: 58px; line-height: 1; letter-spacing: .02em; }
+  .u4 .lcd.big { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .u4 .lcd.big small { font-size: 14px; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vu { background: linear-gradient(180deg, #FFF8DE, #F3E7B8); border: 3px solid #2B2F33; border-radius: 4px; height: 128px; position: relative; overflow: hidden; }
+  .vu .scale { position: absolute; inset: 0; }
+  .vu .lbl { position: absolute; left: 8px; top: 6px; text-align: left; font-size: 14px; font-weight: 700; color: #3A2F12; }
+  .vu .val { position: absolute; right: 8px; top: 6px; font-size: 14px; font-family: "JetBrains Mono"; color: #3A2F12; }
+  .cls { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cls .lcd { font-size: 14.5px; line-height: 1.5; }
+  .cls .lcd b { font-size: 16px; }
+  /* unit 5: editor */
+  .u5 .face { height: 378px; display: grid; grid-template-rows: 1fr 84px; gap: 10px; }
+  .scope { position: relative; --wave: #1C2709; --wave-mid: rgba(28,39,9,.25); --wave-sel: rgba(28,39,9,.12); --wave-play: #B3261E; --wave-loop: rgba(28,39,9,.55); --wave-fade: #1C2709; --wave-grid: rgba(28,39,9,.12); }
+  .scope canvas { position: absolute; left: 10px; top: 30px; width: calc(100% - 20px); height: calc(100% - 40px); }
+  .scope .hd { position: absolute; left: 10px; right: 10px; top: 4px; display: flex; justify-content: space-between; font-size: 14px; }
+  .ctrl { display: flex; gap: 8px; align-items: center; }
+  .kn { width: 62px; white-space: nowrap; display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 600; color: var(--ink2); --knob-size: 46px; --knob-track: #9FA4AA; --knob-val: #1D5FB8; --knob-cap: #23262A; --knob-ind: #F3F3F3; }
+  .kn b { font-family: "JetBrains Mono"; font-size: 13.5px; color: var(--ink); }
+  /* unit 6: keys */
+  .u6 .face { height: 286px; display: grid; grid-template-columns: minmax(0,1fr) 180px; grid-template-rows: 54px 1fr; gap: 10px 14px; align-items: stretch; } .u6 .disk { grid-row: 1 / 3; grid-column: 2; }
+  .tp { display: flex; gap: 10px; align-items: flex-start; } .tp .pbtn { flex-direction: row; gap: 6px; }
+  .kbx { padding-top: 26px; }
+  .kbx .kb { height: 100%; --kw: #FBFBF8; --kwb: #6E7379; --kb: #1E2125; --kon: #1D5FB8; --kroot: #E39A12; --krootring: #1E2125; --klabel: #3C4046; --kroot-text: #8A5A00; }
+  .disk { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed #1D5FB8; border-radius: 4px; background: rgba(29,95,184,.06); text-align: center; font-size: 14px; color: var(--ink2); padding: 6px; }
+  .disk svg { width: 54px; height: 54px; }
+  .disk b { color: var(--ink); font-size: 15px; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="rack">
+    <section class="unit u1"><div class="ear"><i></i><i></i></div><div class="face">
+      <div><div class="model">SV-100 <small>Library selector</small></div><div class="lcd" style="margin-top:6px">SAMPLES SSD<br>214,388 SAMPLES</div></div>
+      <div class="libs"><div><span class="led g"></span>SAMPLES SSD</div><div><span class="led r"></span>Archive HDD offline</div><div><span class="led g"></span>MacBook</div><div><span class="led a"></span>Scan 64 %</div></div>
+    </div><div class="ear"><i></i><i></i></div></section>
+
+    <section class="unit u2"><div class="ear"><i></i><i></i><i></i><i></i></div><div class="face">
+      <div class="model">SV-200 <small>Browser, 44 results</small></div>
+      <div class="search"><div class="lcd">&gt; warm pads and chords, A minor <em>pad</em><em>chord</em><em>A min</em><em>warm</em></div><span class="pbtn"><span>⌫</span></span></div>
+      <div class="window"><table><colgroup><col><col style="width:112px"><col style="width:66px"><col style="width:66px"><col style="width:118px"><col style="width:112px"></colgroup>
+        <thead><tr><th>Name</th><th>Category</th><th>Key</th><th>Length</th><th>Waveform</th><th>Match</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="foot"><span class="pbtn on"><span>LIST</span></span><span class="pbtn"><span>WAVE</span></span><span class="pbtn"><span>GRID</span></span><span class="pbtn"><span>CARD</span></span><span style="margin-left:auto" class="muted">Auto-audition on, loudness-matched</span></div>
+    </div><div class="ear"><i></i><i></i><i></i><i></i></div></section>
+
+    <section class="unit u3"><div class="ear"><i></i><i></i></div><div class="face">
+      <div><div class="model" style="margin-bottom:6px">SV-300 <small>Collections</small></div>
+        <div class="slot">Dark Jungle Track 001</div><div class="slot on">› Atmospheres<span class="n">4</span></div><div class="slot">› Vocals<span class="n">3</span></div><div class="slot">Speed Garage Track 002</div><div class="slot">TG Jungle Vol. 1<span class="n">148</span></div></div>
+      <div style="padding-top:28px"><div class="slot">Smart: Bass in F#<span class="n">1,384</span></div><div class="slot"><span class="led a"></span>Needs review<span class="n">312</span></div><div class="slot"><span class="led r"></span>Missing files<span class="n">14</span></div><div class="slot">Duplicates<span class="n">88</span></div><div class="slot">Favourites<span class="n">1,092</span></div></div>
+    </div><div class="ear"><i></i><i></i></div></section>
+  </div>
+
+  <div class="rack">
+    <section class="unit u4"><div class="ear"><i></i><i></i><i></i></div><div class="face">
+      <div class="lcd big"><small>KEY (detected 0.81)</small><span class="seg7">A min</span><small>Atmos_Pad_Warm_Am_90.wav</small><small>90 BPM (name), 4 bars</small></div>
+      <div class="meters">
+        <div class="vu"><svg class="scale" viewBox="0 0 200 100"><path d="M30 80 A80 80 0 0 1 170 80" fill="none" stroke="#3A2F12" stroke-width="1.5"/><path d="M140 37 A80 80 0 0 1 170 80" fill="none" stroke="#B3261E" stroke-width="4"/><line x1="100" y1="96" x2="62" y2="30" stroke="#15171A" stroke-width="2.5"/></svg><span class="val">−18.5</span><span class="lbl">LUFS</span></div>
+        <div class="vu"><svg class="scale" viewBox="0 0 200 100"><path d="M30 80 A80 80 0 0 1 170 80" fill="none" stroke="#3A2F12" stroke-width="1.5"/><path d="M140 37 A80 80 0 0 1 170 80" fill="none" stroke="#B3261E" stroke-width="4"/><line x1="100" y1="96" x2="124" y2="24" stroke="#15171A" stroke-width="2.5"/></svg><span class="val">−6.2</span><span class="lbl">PEAK dBFS</span></div>
+      </div>
+      <div class="cls">
+        <div class="lcd"><b>INSTRUMENTS › PAD</b><br>AI 0.86  NAME 0.90  SIG 0.78<br>RESULT 83 %  <span style="background:#1C2709;color:#BCD56C;padding:0 4px">OK</span></div>
+        <div class="lcd">CHAR: atmospheric, warm, long<br>WIDTH 0.92  CENTROID 980 Hz<br>24-bit 44.1 kHz ST  10.7 s</div>
+      </div>
+    </div><div class="ear"><i></i><i></i><i></i></div></section>
+
+    <section class="unit u5"><div class="ear"><i></i><i></i><i></i></div><div class="face">
+      <div class="lcd scope"><div class="hd"><span>EDIT  Atmos_Pad_Warm_Am_90 → Pad_Am_Short</span><span>LOOP 2.1–8.4 s  XFADE 250 ms</span></div>
+        <canvas data-wave="pad" data-seed="43" data-lanes="2" data-loop="0.2,0.78" data-sel="0,0.86" data-fadeout="0.14" data-playhead="0.55" data-grid="8"></canvas></div>
+      <div class="ctrl">
+        <div class="kn"><i class="knob" data-v="0"></i>START<b>0.00 s</b></div><div class="kn"><i class="knob" data-v="0.86"></i>END<b>9.20 s</b></div>
+        <div class="kn"><i class="knob" data-v="0.5" data-bipolar="1"></i>TRANSP<b>+0 st</b></div>
+        <div class="kn"><i class="knob" data-v="0.35"></i>XFADE<b>250 ms</b></div><div class="kn"><i class="knob" data-v="0.6"></i>LPF<b>6.2 kHz</b></div><div class="kn"><i class="knob" data-v="0.4"></i>FADE OUT<b>1.3 s</b></div>
+        <span class="pbtn"><span>REV</span>off</span><span class="pbtn on"><span>NORM</span>−1 dB</span><span class="pbtn"><span>UNDO</span>8</span>
+      </div>
+    </div><div class="ear"><i></i><i></i><i></i></div></section>
+
+    <section class="unit u6"><div class="ear"><i></i><i></i><i></i></div><div class="face">
+      <div class="tp"><span class="pbtn on"><span>▶</span>PLAY</span><span class="pbtn"><span>■</span>STOP</span><span class="pbtn on"><span>⟲</span>LOOP</span><span class="pbtn"><span>◎</span>CAPTURE PITCH</span></div>
+      <div class="kbx"><div id="kb" style="height:100%"></div></div>
+      <div class="disk" draggable="true"><div style="font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center;color:var(--ink)"><span class="led g"></span>MIDI Keystation 49</div><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="4" width="40" height="40" rx="3" fill="#2B2F33"/><rect x="13" y="4" width="22" height="13" fill="#C9CDD1"/><rect x="28" y="6" width="4" height="9" fill="#2B2F33"/><rect x="10" y="24" width="28" height="18" rx="1" fill="#FBFBF8"/><text x="24" y="36" font-size="7" text-anchor="middle" font-family="Inter" font-weight="700" fill="#1D5FB8">WAV</text></svg><b>Pad_Am_Short.wav</b>Drag into a collection</div>
+    </div><div class="ear"><i></i><i></i><i></i></div></section>
+  </div>
+</div>
+<script src="shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  const r = [
+    { name: "Atmos_Pad_Warm_Am_90", sub: "Pad", key: "A min", dur: "10.7 s", wave: "pad", seed: 43, c: 0.83, on: 1 },
+    { name: "Rhodes_Chord_Dm9", sub: "Electric piano", key: "D min", dur: "2.40 s", wave: "chord", seed: 37, c: 0.79 },
+    { name: "Strings_Swell_Am_Dusty", sub: "Strings", key: "A min", dur: "6.10 s", wave: "pad", seed: 113, c: 0.88 },
+    { name: "Jungle_Pad_Choir_Am", sub: "Pad", key: "A min", dur: "8.50 s", wave: "pad", seed: 127, c: 0.81 },
+    { name: "Organ_Chord_Stab_Am7", sub: "Stab", key: "A min", dur: "0.90 s", wave: "stab", seed: 131, c: 0.76 },
+    { name: "Warm_Analogue_Pad_C", sub: "Pad", key: "C maj", dur: "9.80 s", wave: "pad", seed: 137, c: 0.71 },
+    { name: "EP_Chord_Fmaj7_Soft", sub: "Electric piano", key: "F maj", dur: "3.20 s", wave: "chord", seed: 139, c: 0.68 },
+    { name: "Atmos_Drone_Low_A", sub: "Drone", key: "A min", dur: "12.0 s", wave: "pad", seed: 149, c: 0.74 },
+    { name: "Vox_Pad_Ooh_Am", sub: "Vocal pad", key: "A min", dur: "5.40 s", wave: "vocal", seed: 151, c: 0.61 },
+    { name: "Chord_Stab_Rave_Am", sub: "Stab", key: "A min", dur: "0.75 s", wave: "stab", seed: 157, c: 0.84 },
+    { name: "Atmos_Rain_Pad_Am_80", sub: "Atmosphere", key: "A min", dur: "14.2 s", wave: "pad", seed: 163, c: 0.79 },
+    { name: "Reese_Pad_Hybrid_A", sub: "Pad", key: "A min", dur: "7.30 s", wave: "reese", seed: 167, c: 0.66 }
+  ];
+  document.getElementById("rows").innerHTML = r.map((s) => `<tr class="${s.on ? "on" : ""}"><td>${s.name}<span class="muted">.wav</span></td><td>${s.sub}</td><td>${s.key}</td><td>${s.dur}</td><td><canvas data-wave="${s.wave}" data-seed="${s.seed}"></canvas></td><td>${Math.round(s.c * 100)} %<span class="cbar"><i style="width:${s.c * 100}%"></i></span></td></tr>`).join("");
+  SV.keyboard(document.getElementById("kb"), { from: 48, to: 84, root: 57, on: [57, 60, 64], rootLabel: "Root A3" });
+});
+</script>
+</body>
+</html>

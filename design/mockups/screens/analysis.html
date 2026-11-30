@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — AI analysis view</title>
+<script src="screens.js"></script>
+<link rel="stylesheet" href="screens.css">
+<style>
+  .app { grid-template-columns: 1fr 380px; grid-template-rows: 60px 150px 1fr; }
+  .top { grid-column: 1 / 3; } .top .r { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .head { grid-column: 1; padding: 14px 16px; display: grid; grid-template-columns: 1fr 420px; gap: 16px; }
+  .head h1 { font-family: var(--font-display); font-size: 26px; font-weight: 600; }
+  .head .wv { height: 70px; margin-top: 8px; }
+  .alert { border: 2px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius); padding: 10px 12px; font-size: 15px; line-height: 1.45; }
+  .alert b { color: var(--warn); display: block; font-size: 16px; margin-bottom: 2px; }
+  .body { grid-column: 1; padding: 14px 16px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; overflow: hidden; }
+  .ev td.src { color: var(--ink2); } .ev td .c { font-size: 14px; color: var(--ink3); margin-left: 4px; }
+  .ev td.res { font-weight: 700; } .ev tr.conf td { background: var(--warn-soft); }
+  .ev td .lk { font-size: 14px; color: var(--accent); font-weight: 700; }
+  .preds { display: flex; flex-direction: column; gap: 7px; }
+  .pr { display: grid; grid-template-columns: 170px 1fr 52px; gap: 10px; align-items: center; font-size: 15px; }
+  .pr .bar { height: 12px; } .pr b { text-align: right; } .pr.top { font-weight: 700; }
+  .zs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .zs span { font-size: 14px; padding: 3px 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+  .zs span b { margin-left: 5px; }
+  .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mini .box { padding: 8px 10px; } .mini canvas { height: 70px; }
+  .feat { display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; font-size: 15px; } .feat span:nth-child(odd) { color: var(--ink2); }
+  .queue { grid-column: 2; grid-row: 2 / 4; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .qi { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--surface); display: grid; grid-template-columns: 1fr 70px; gap: 2px 10px; }
+  .qi.on { border: 2px solid var(--accent); }
+  .qi b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .qi span { font-size: 14px; color: var(--ink2); } .qi canvas { grid-row: 1 / 3; grid-column: 2; height: 36px; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 14.5px; margin-top: auto; }
+  .keys kbd { font: inherit; font-weight: 700; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 5px; padding: 0 7px; background: var(--well); text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr top"><span id="mk"></span><span class="title">Analysis</span><span class="sub">Kick_Bass_Layer_A.wav, Rollers Essentials</span>
+    <div class="r"><span class="sub">Features 1.0.0, CLAP head 2026.11, personal head v4 (312 corrections)</span><span class="btn">Re-analyse</span><span class="btn">Learn from my corrections…</span></div></header>
+
+  <section class="pnl head">
+    <div><h1>Kick or bass? The sources disagree</h1><div class="wv"><canvas data-wave="kick" data-seed="71" data-playhead="0.2"></canvas></div></div>
+    <div class="alert"><b>Needs your decision</b>The filename says <em>bass</em> (A), the signal and the AI model say <em>kick</em> with a tuned tail at A1. Choose one, keep both labels, or mark it as a layered kick. Your choice is locked and never overwritten by a rescan.</div>
+  </section>
+
+  <main class="pnl body">
+    <div>
+      <h3 class="sec">Evidence by field <span>name, signal, AI, result, your value</span></h3>
+      <table class="t ev"><colgroup><col style="width:112px"><col style="width:96px"><col><col><col style="width:118px"><col style="width:90px"></colgroup>
+        <thead><tr><th>Field</th><th>Name</th><th>Signal</th><th>AI</th><th>Result</th><th>Yours</th></tr></thead>
+        <tbody>
+          <tr class="conf"><td>Category</td><td class="src">Bass <span class="c">0.70</span></td><td class="src">Kick <span class="c">0.74</span></td><td class="src">Kick <span class="c">0.81</span></td><td class="res">Kick 52 %</td><td><span class="btn" style="height:28px">Decide</span></td></tr>
+          <tr><td>Subcategory</td><td class="src">—</td><td class="src">808 kick <span class="c">0.48</span></td><td class="src">Electronic kick <span class="c">0.55</span></td><td class="res">Electronic</td><td class="muted">—</td></tr>
+          <tr><td>Root note</td><td class="src">A <span class="c">0.60</span></td><td class="src">A1, −8 ct <span class="c">0.91</span></td><td class="src">—</td><td class="res">A1</td><td><span class="lk">🔒 A1</span></td></tr>
+          <tr><td>Tempo</td><td class="src">—</td><td class="src">not a loop</td><td class="src">—</td><td class="res">—</td><td class="muted">—</td></tr>
+          <tr><td>One-shot</td><td class="src">—</td><td class="src">yes <span class="c">0.97</span></td><td class="src">yes <span class="c">0.95</span></td><td class="res">One-shot</td><td class="muted">—</td></tr>
+          <tr><td>Genre</td><td class="src">pack: DnB</td><td class="src">n/a</td><td class="src">not inferred</td><td class="res">Drum &amp; Bass</td><td class="muted">—</td></tr>
+          <tr><td>Character</td><td class="src">—</td><td class="src">punchy, long tail</td><td class="src">punchy 0.72, dark 0.58</td><td class="res">punchy</td><td class="muted">+ tag</td></tr>
+        </tbody></table>
+      <h3 class="sec" style="margin-top:14px">Measurements <span>features 1.0.0</span></h3>
+      <div class="feat" style="grid-template-columns: 1fr auto 1fr auto"><span>Attack</span><b>1.4 ms</b><span>Decay to −20 dB</span><b>410 ms</b><span>f0 (tail)</span><b>55.3 Hz</b><span>Pitch stability</span><b>±11 ct</b><span>Centroid</span><b>180 Hz</b><span>Crest factor</span><b>11.8 dB</b><span>Loudness (max)</span><b>−8.5 LUFS</b><span>True peak</span><b>−0.2 dBTP</b></div>
+      <h3 class="sec" style="margin-top:14px">Evidence log <span>every assertion is kept</span></h3>
+      <table class="t"><colgroup><col style="width:190px"><col><col style="width:80px"><col style="width:110px"></colgroup><tbody>
+        <tr><td>name-parser 1.2</td><td>Bass, root A (token "Bass", "_A")</td><td>0.70</td><td class="muted">30 Nov 14:02</td></tr>
+        <tr><td>features 1.0.0</td><td>Kick: attack 1.4 ms, decay 410 ms</td><td>0.74</td><td class="muted">30 Nov 14:02</td></tr>
+        <tr><td>clap-head 2026.11</td><td>Kick (electronic)</td><td>0.81</td><td class="muted">30 Nov 14:03</td></tr>
+        <tr><td>Apple Sound Analysis</td><td>"bass drum"</td><td>0.66</td><td class="muted">30 Nov 14:03</td></tr>
+      </tbody></table>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><h3 class="sec">Top predictions <span>fused, calibrated</span></h3>
+        <div class="preds">
+          <div class="pr top"><span>Drums › Kick</span><span class="bar"><i style="width:52%"></i></span><b>52 %</b></div>
+          <div class="pr"><span>Bass › 808 bass</span><span class="bar"><i style="width:31%"></i></span><b>31 %</b></div>
+          <div class="pr"><span>Bass › Sub bass</span><span class="bar"><i style="width:9%"></i></span><b>9 %</b></div>
+          <div class="pr"><span>Drums › Tom</span><span class="bar"><i style="width:5%"></i></span><b>5 %</b></div>
+          <div class="pr"><span>FX › Impact</span><span class="bar"><i style="width:3%"></i></span><b>3 %</b></div></div></div>
+      <div><h3 class="sec">Describes the sound <span>text–audio match</span></h3>
+        <div class="zs"><span>punchy<b>0.72</b></span><span>boomy<b>0.66</b></span><span>dark<b>0.58</b></span><span>distorted<b>0.21</b></span><span>bright<b>0.09</b></span></div></div>
+      <div class="mini"><div class="box"><h3 class="sec">Spectrum</h3><canvas data-spectrum="kick" data-seed="7"></canvas></div><div class="box"><h3 class="sec">Pitch of the tail</h3><canvas data-pitch="1" data-seed="12"></canvas></div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="btn pri">It's a kick (lock)</span><span class="btn">It's an 808 bass</span><span class="btn">Both: layered kick</span><span class="btn ghost">Skip</span></div>
+      <div><h3 class="sec">Closest examples you confirmed <span>personal head v4</span></h3>
+        <div class="preds"><div class="pr"><span>Kick_Sub_Tail_G</span><span class="bar"><i style="width:91%"></i></span><b>0.91</b></div>
+          <div class="pr"><span>808_Kick_Long_A</span><span class="bar"><i style="width:88%"></i></span><b>0.88</b></div>
+          <div class="pr"><span>Bass_808_Hit_F</span><span class="bar"><i style="width:79%"></i></span><b>0.79</b></div></div></div>
+    </div>
+  </main>
+
+  <aside class="pnl queue" aria-label="Review queue">
+    <h3 class="sec">Review queue <span>312 left, lowest confidence first</span></h3>
+    <div id="q" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="keys"><kbd>1–5</kbd><span>pick a suggestion</span><kbd>Enter</kbd><span>accept the result</span><kbd>L</kbd><span>lock this field</span><kbd>Space</kbd><span>audition</span><kbd>↓</kbd><span>next sample</span></div>
+  </aside>
+</div>
+<script src="../shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  document.getElementById("mk").innerHTML = SV_MARK;
+  const q = [["Kick_Bass_Layer_A", "Kick or 808 bass, 52 %", "kick", 71, 1], ["Neuro_Growl_E_174", "Neuro or Reese, 58 %", "growl", 41], ["Clap_Layered_Dub_01", "Clap or snare, 58 %", "snare", 101],
+    ["Vox_Pad_Ooh_Am", "Vocal pad or pad, 61 %", "vocal", 151], ["Perc_Metal_Hit_09", "Percussion or FX, 59 %", "hat", 173], ["Dub_Siren_Rise_D", "FX riser or lead, 55 %", "riser", 179], ["Tom_Low_Dusty_3", "Tom or kick, 60 %", "kick", 181]];
+  document.getElementById("q").innerHTML = q.map(([n, m, w, s, on]) => `<div class="qi ${on ? "on" : ""}"><b>${n}</b><span>${m}</span><canvas data-wave="${w}" data-seed="${s}"></canvas></div>`).join("");
+});
+</script>
+</body>
+</html>

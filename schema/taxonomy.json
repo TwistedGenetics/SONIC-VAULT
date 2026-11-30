@@ -1,0 +1,112 @@
+{
+  "$comment": "Sonic Vault built-in taxonomy v1 (Phase 0 proposal). Categories are hierarchical; characteristics and genres are flat vocabularies. 'syn' = extra words the filename parser maps to the node. Users can add their own nodes (builtin = 0).",
+  "version": "1.0.0",
+  "categories": [
+    {"slug": "drums", "name": "Drums & percussion", "children": [
+      {"slug": "kick", "name": "Kick", "syn": ["bd", "bassdrum", "bass drum", "kik", "kck"], "children": [
+        {"slug": "acoustic", "name": "Acoustic kick"},
+        {"slug": "electronic", "name": "Electronic kick"},
+        {"slug": "808", "name": "808 kick", "syn": ["tr808"]},
+        {"slug": "909", "name": "909 kick", "syn": ["tr909"]},
+        {"slug": "distorted", "name": "Distorted kick"},
+        {"slug": "techno", "name": "Techno kick"},
+        {"slug": "jungle", "name": "Jungle kick"}
+      ]},
+      {"slug": "snare", "name": "Snare", "syn": ["sd", "snr", "sn"], "children": [
+        {"slug": "acoustic", "name": "Acoustic snare"},
+        {"slug": "electronic", "name": "Electronic snare"},
+        {"slug": "jungle", "name": "Jungle snare"},
+        {"slug": "rimshot", "name": "Rimshot", "syn": ["rim", "rimshot", "sidestick"]},
+        {"slug": "clap", "name": "Clap", "syn": ["cp", "clp", "handclap"]},
+        {"slug": "layered", "name": "Layered snare"}
+      ]},
+      {"slug": "hihat", "name": "Hi-hat", "syn": ["hh", "hat", "hihat", "hi-hat"], "children": [
+        {"slug": "open", "name": "Open hi-hat", "syn": ["oh", "ohh", "open"]},
+        {"slug": "closed", "name": "Closed hi-hat", "syn": ["ch", "chh", "closed"]},
+        {"slug": "pedal", "name": "Pedal hi-hat", "syn": ["phh", "pedal"]}
+      ]},
+      {"slug": "cymbal", "name": "Cymbal", "syn": ["cym"]},
+      {"slug": "ride", "name": "Ride", "syn": ["rd"]},
+      {"slug": "crash", "name": "Crash", "syn": ["cr"]},
+      {"slug": "shaker", "name": "Shaker", "syn": ["shk"]},
+      {"slug": "tambourine", "name": "Tambourine", "syn": ["tamb", "tambo"]},
+      {"slug": "conga", "name": "Conga"},
+      {"slug": "bongo", "name": "Bongo"},
+      {"slug": "tom", "name": "Tom", "syn": ["tm", "floor tom"]},
+      {"slug": "cowbell", "name": "Cowbell", "syn": ["cb", "bell"]},
+      {"slug": "percussion", "name": "Percussion", "syn": ["perc"]},
+      {"slug": "fill", "name": "Drum fill", "syn": ["fill"]}
+    ]},
+    {"slug": "bass", "name": "Bass", "syn": ["bs", "bas"], "children": [
+      {"slug": "sub", "name": "Sub bass", "syn": ["sub", "subbass"]},
+      {"slug": "reese", "name": "Reese bass", "syn": ["reese"]},
+      {"slug": "wobble", "name": "Wobble bass", "syn": ["wob", "wobble"]},
+      {"slug": "fm", "name": "FM bass"},
+      {"slug": "acid", "name": "Acid bass", "syn": ["303", "acid"]},
+      {"slug": "analogue", "name": "Analogue bass", "syn": ["analog"]},
+      {"slug": "distorted", "name": "Distorted bass"},
+      {"slug": "neuro", "name": "Neuro bass", "syn": ["neuro"]},
+      {"slug": "808", "name": "808 bass", "syn": ["808 bass", "808s"]},
+      {"slug": "electric", "name": "Electric bass", "syn": ["bass guitar", "fingered", "slap"]},
+      {"slug": "acoustic", "name": "Acoustic bass", "syn": ["upright", "double bass"]}
+    ]},
+    {"slug": "instrument", "name": "Musical instruments", "children": [
+      {"slug": "piano", "name": "Piano", "syn": ["pno"]},
+      {"slug": "epiano", "name": "Electric piano", "syn": ["rhodes", "wurli", "ep", "e-piano"]},
+      {"slug": "organ", "name": "Organ", "syn": ["org"]},
+      {"slug": "guitar", "name": "Guitar", "syn": ["gtr"]},
+      {"slug": "strings", "name": "Strings", "syn": ["str", "violin", "cello"]},
+      {"slug": "brass", "name": "Brass", "syn": ["horn", "trumpet", "trombone"]},
+      {"slug": "woodwind", "name": "Woodwind", "syn": ["flute", "sax", "clarinet"]},
+      {"slug": "lead", "name": "Synth lead", "syn": ["lead", "ld"]},
+      {"slug": "pad", "name": "Synth pad", "syn": ["pad"]},
+      {"slug": "pluck", "name": "Synth pluck", "syn": ["pluck", "plk"]},
+      {"slug": "chord", "name": "Chord", "syn": ["chd", "chord"]},
+      {"slug": "stab", "name": "Stab", "syn": ["stab", "hit", "hoover"]},
+      {"slug": "arp", "name": "Arpeggio", "syn": ["arp", "arpeggio"]},
+      {"slug": "atmosphere", "name": "Atmosphere", "syn": ["atmos", "atmo", "ambience"]},
+      {"slug": "drone", "name": "Drone"}
+    ]},
+    {"slug": "vocals", "name": "Vocals", "syn": ["vox", "vocal", "voc"], "children": [
+      {"slug": "spoken", "name": "Spoken word", "syn": ["spoken", "speech", "dialogue"]},
+      {"slug": "singing", "name": "Singing", "syn": ["sung", "melodic vox"]},
+      {"slug": "chop", "name": "Vocal chop", "syn": ["chop", "vox chop"]},
+      {"slug": "shout", "name": "Shout", "syn": ["shout", "ragga", "mc", "hype"]},
+      {"slug": "whisper", "name": "Whisper"},
+      {"slug": "fx", "name": "Vocal effect"},
+      {"slug": "phrase", "name": "Phrase"}
+    ]},
+    {"slug": "fx", "name": "Sound effects", "syn": ["sfx", "fx"], "children": [
+      {"slug": "impact", "name": "Impact", "syn": ["boom", "hit"]},
+      {"slug": "riser", "name": "Riser", "syn": ["rise", "uplifter", "build"]},
+      {"slug": "downlifter", "name": "Downlifter", "syn": ["down", "fall"]},
+      {"slug": "sweep", "name": "Sweep", "syn": ["whoosh", "swp"]},
+      {"slug": "noise", "name": "Noise"},
+      {"slug": "glitch", "name": "Glitch"},
+      {"slug": "texture", "name": "Texture", "syn": ["vinyl", "crackle"]},
+      {"slug": "foley", "name": "Foley"},
+      {"slug": "cinematic", "name": "Cinematic"},
+      {"slug": "environment", "name": "Environmental", "syn": ["field", "rain", "city"]}
+    ]},
+    {"slug": "loop", "name": "Loops", "syn": ["loop", "lp"], "children": [
+      {"slug": "drum", "name": "Drum loop", "syn": ["drum loop", "beat"]},
+      {"slug": "break", "name": "Breakbeat", "syn": ["break", "brk", "amen", "think"]},
+      {"slug": "percussion", "name": "Percussion loop", "syn": ["perc loop"]},
+      {"slug": "bass", "name": "Bass loop"},
+      {"slug": "melodic", "name": "Melodic loop", "syn": ["melody", "mel"]},
+      {"slug": "vocal", "name": "Vocal loop"},
+      {"slug": "full", "name": "Full musical loop", "syn": ["full", "music loop"]},
+      {"slug": "construction_kit", "name": "Construction kit", "syn": ["kit", "construction"]},
+      {"slug": "top", "name": "Top loop", "syn": ["top", "tops"]}
+    ]}
+  ],
+  "characteristics": [
+    "dark", "bright", "warm", "metallic", "aggressive", "soft", "punchy", "hollow", "analogue-style",
+    "digital", "gritty", "distorted", "clean", "atmospheric", "short", "long", "tonal", "atonal",
+    "rhythmic", "textural", "dry", "processed", "acoustic", "electronic", "lo-fi", "vintage-sampler"
+  ],
+  "genres": [
+    "jungle", "drum & bass", "uk garage", "speed garage", "dubstep", "tech house", "deep house",
+    "bass house", "techno", "breakbeat", "hardcore", "ambient"
+  ]
+}

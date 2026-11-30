@@ -1,0 +1,38 @@
+/* Sonic Vault mockups — shared structural CSS. Colours/typography are set per concept via custom properties. */
+@import url("fonts.css");
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { width: 1600px; height: 1000px; overflow: hidden; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+.app { width: 1600px; height: 1000px; position: relative; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; color: inherit; }
+ul { list-style: none; margin: 0; padding: 0; }
+h1, h2, h3, h4, p { margin: 0; font-weight: inherit; }
+:focus-visible { outline: 3px solid var(--focus, #2f6fd6); outline-offset: 2px; }
+
+/* piano keyboard (built by SV.keyboard) */
+.kb { position: relative; user-select: none; }
+.kb .wk { position: absolute; top: 0; bottom: 0; background: var(--kw, #fff); border: 1px solid var(--kwb, #888); border-left-width: 0; border-radius: 0 0 var(--kr, 3px) var(--kr, 3px); }
+.kb .wk:first-child { border-left-width: 1px; }
+.kb .wk span { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 14px; color: var(--klabel, #333); font-weight: 600; }
+.kb .bk { position: absolute; top: 0; height: 60%; background: var(--kb, #111); border-radius: 0 0 var(--kr, 3px) var(--kr, 3px); z-index: 2; }
+.kb .wk.on, .kb .bk.on { background: var(--kon, #2f6fd6); }
+.kb .wk.out { background: var(--kout, var(--kw, #fff)); }
+.kb .root::after { content: ""; position: absolute; left: 50%; top: 6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--kroot, #e0a000); box-shadow: 0 0 0 2px var(--krootring, rgba(0,0,0,.35)); }
+.kb b { position: absolute; left: 50%; transform: translateX(-50%); top: -26px; font-size: 14px; white-space: nowrap; color: var(--kroot-text, var(--klabel, #333)); font-weight: 700; }
+
+/* knobs (built by SV.knobs) */
+i.knob { display: inline-block; width: var(--knob-size, 40px); height: var(--knob-size, 40px); font-style: normal; }
+i.knob svg { width: 100%; height: 100%; overflow: visible; }
+i.knob .k-track { fill: none; stroke: var(--knob-track, #888); stroke-width: 7; stroke-linecap: round; }
+i.knob .k-val { fill: none; stroke: var(--knob-val, #2f6fd6); stroke-width: 7; stroke-linecap: round; }
+i.knob .k-cap { fill: var(--knob-cap, #ddd); stroke: var(--knob-cap-edge, transparent); stroke-width: 2; }
+i.knob .k-ind { stroke: var(--knob-ind, #222); stroke-width: 6; stroke-linecap: round; }
+
+/* tiny utilities */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.row { display: flex; align-items: center; }
+.col { display: flex; flex-direction: column; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

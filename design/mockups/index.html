@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonic Vault — GUI directions for approval</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<style>
+  :root { --ink: #15171A; --ink2: #3F4650; --line: #D6DAE0; --bg: #F7F8FA; --card: #FFFFFF; --accent: #1C58BF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Source Sans 3", sans-serif; font-size: 18px; line-height: 1.55; color: var(--ink); background: var(--bg); }
+  header, main, footer { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 40px; padding-bottom: 8px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 20px; }
+  .brand svg { width: 40px; height: 25px; color: var(--accent); }
+  h1 { font-size: 40px; line-height: 1.15; margin: 18px 0 10px; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 28px; margin: 48px 0 6px; }
+  p.lead { font-size: 20px; color: var(--ink2); max-width: 64ch; margin: 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+  .facts li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 28px; margin-top: 20px; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  article a.shot { display: block; border-bottom: 1px solid var(--line); background: #E9ECF0; }
+  article img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
+  article .txt { padding: 16px 20px 20px; }
+  article h3 { font-size: 23px; margin: 0 0 2px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .tag { font-size: 15px; font-weight: 600; padding: 1px 9px; border-radius: 12px; border: 1px solid var(--line); color: var(--ink2); }
+  .tag.dark { background: #2B2F36; color: #FFFFFF; border-color: #2B2F36; }
+  .tag.light { background: #FFFFFF; }
+  article p { margin: 8px 0 0; }
+  article dl { display: grid; grid-template-columns: 112px 1fr; gap: 4px 12px; margin: 12px 0 0; font-size: 17px; }
+  article dt { color: var(--ink2); } article dd { margin: 0; }
+  .open { display: inline-block; margin-top: 12px; font-weight: 700; color: var(--accent); text-decoration: none; border-bottom: 2px solid currentColor; }
+  .themes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .themes a { font-size: 15px; padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; background: #fff; }
+  .note { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: 14px 18px; margin-top: 20px; max-width: 80ch; }
+  ol.steps { max-width: 80ch; padding-left: 22px; } ol.steps li { margin: 6px 0; }
+  footer { padding-top: 32px; padding-bottom: 48px; color: var(--ink2); font-size: 16px; }
+  a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  @media (max-width: 640px) { h1 { font-size: 30px; } body { font-size: 17px; } article dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.3"/></svg>Twisted Genetics: Sonic Vault (working name)</div>
+  <h1>Eight directions for the main window, and the five other screens</h1>
+  <p class="lead">Each concept is a full main screen at 1600 × 1000 with real-looking content: a search with its filters, results with waveforms, virtual folders, the inspector with AI evidence, audition controls, a piano keyboard, editing controls and the draggable virtual WAV. Pick one direction (or a mix, saying which parts) and the formal design specification is written from it.</p>
+  <ul class="facts"><li>All text 14 px or larger</li><li>Contrast: main text at least 9:1, secondary text at least 4.5:1 in every concept</li><li>Nothing shown by colour alone</li><li>4 light and 4 dark directions</li><li>Fonts: SIL Open Font Licence</li></ul>
+</header>
+
+<main>
+  <h2>Main window concepts</h2>
+  <div class="grid">
+    <article><a class="shot" href="concept-1-session.html"><img src="screenshots/concept-1-session.png" alt="Concept 1 Session: light grey browser with list, inspector and clip-style editor"></a><div class="txt">
+      <h3>1. Session <span class="tag light">Light</span></h3>
+      <p>A calm, flat working surface in the spirit of a minimal DAW. The editor sits under the browser like a clip view, so browsing and shaping never leave one window.</p>
+      <dl><dt>Type</dt><dd>Fira Sans</dd><dt>Best for</dt><dd>Long sessions; anyone used to arrangement-style DAWs</dd><dt>Trade-off</dt><dd>Least distinctive; relies on discipline rather than character</dd></dl>
+      <a class="open" href="concept-1-session.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-2-modular.html"><img src="screenshots/concept-2-modular.png" alt="Concept 2 Modular: dark grid of waveform tiles with a horizontal chain of coloured processing modules"></a><div class="txt">
+      <h3>2. Modular <span class="tag dark">Dark</span></h3>
+      <p>Docked panels and a horizontal device chain: every recipe stage is a coloured module you can reorder and bypass. Evidence bars show why a sample got its label.</p>
+      <dl><dt>Type</dt><dd>DM Sans</dd><dt>Best for</dt><dd>Making the non-destructive recipe visible and hands-on</dd><dt>Trade-off</dt><dd>Grid view shows fewer rows than a list</dd></dl>
+      <a class="open" href="concept-2-modular.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-3-wavetable.html"><img src="screenshots/concept-3-wavetable.png" alt="Concept 3 Wavetable: navy synth-style interface with glowing wave frames, large knobs and pitch meters"></a><div class="txt">
+      <h3>3. Wavetable <span class="tag dark">Dark</span></h3>
+      <p>The selected sample is treated like an oscillator: a glowing display, big knobs, instrument-style meters and pitch readout, keyboard with pitch and mod wheels.</p>
+      <dl><dt>Type</dt><dd>Montserrat, Space Grotesk</dd><dt>Best for</dt><dd>Sound design and pitch work; feels like a synth</dd><dt>Trade-off</dt><dd>Shows fewer results at once; glow effects cost GPU time</dd></dl>
+      <a class="open" href="concept-3-wavetable.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-4-foundry.html"><img src="screenshots/concept-4-foundry.png" alt="Concept 4 Foundry: gunmetal plates, orange accents, command-line search and spec-sheet inspector"></a><div class="txt">
+      <h3>4. Foundry <span class="tag dark">Dark</span></h3>
+      <p>The Twisted Genetics house style: machined gunmetal plates, stamped legends, a command-line search and a spec-sheet inspector with LED-segment confidence.</p>
+      <dl><dt>Type</dt><dd>Barlow Condensed, Anton, JetBrains Mono</dd><dt>Best for</dt><dd>A strong brand identity shared with other TG products</dd><dt>Trade-off</dt><dd>Condensed type is less comfortable for long reading</dd></dl>
+      <a class="open" href="concept-4-foundry.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-5-rack.html"><img src="screenshots/concept-5-rack.png" alt="Concept 5 Rack: light aluminium rack units with green backlit LCDs, VU meters and a floppy-disk drag target"></a><div class="txt">
+      <h3>5. Rack <span class="tag light">Light</span></h3>
+      <p>Each part of the app is a 19-inch unit in a brushed-aluminium rack, with green backlit LCDs and VU meters from the 90s samplers jungle was made on. The virtual WAV is a floppy disk.</p>
+      <dl><dt>Type</dt><dd>Archivo Black, Inter, JetBrains Mono</dd><dt>Best for</dt><dd>Character and nostalgia; clear separation of functions</dd><dt>Trade-off</dt><dd>Rack chrome uses space; fixed unit heights are less flexible</dd></dl>
+      <a class="open" href="concept-5-rack.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-6-ledger.html"><img src="screenshots/concept-6-ledger.png" alt="Concept 6 Ledger: white high-density table with facets, batch actions and metadata editor with locks"></a><div class="txt">
+      <h3>6. Ledger <span class="tag light">Light</span></h3>
+      <p>Built for curating hundreds of thousands of files: facets with live counts, a dense but readable table, batch actions and an inline metadata editor with field locks.</p>
+      <dl><dt>Type</dt><dd>Source Sans 3</dd><dt>Best for</dt><dd>Library cleaning, tagging, review and bulk edits</dd><dt>Trade-off</dt><dd>Least "instrument-like"; sound design feels secondary</dd></dl>
+      <a class="open" href="concept-6-ledger.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-7-obsidian.html"><img src="screenshots/concept-7-obsidian.png" alt="Concept 7 Obsidian: warm graphite, brass accent, a large serif sample name and a hero waveform"></a><div class="txt">
+      <h3>7. Obsidian <span class="tag dark">Dark</span></h3>
+      <p>One sound at a time, presented like a record sleeve: warm graphite, a single brass accent, a serif for the sound's name, and a plain-English explanation of the classification.</p>
+      <dl><dt>Type</dt><dd>Lora, Inter</dd><dt>Best for</dt><dd>Auditioning and choosing; a premium feel</dd><dt>Trade-off</dt><dd>Lowest information density of the eight</dd></dl>
+      <a class="open" href="concept-7-obsidian.html">Open the full mockup</a></div></article>
+
+    <article><a class="shot" href="concept-8-spectrum.html"><img src="screenshots/concept-8-spectrum.png" alt="Concept 8 Spectrum: full-width waveforms coloured by frequency, an in-place editor with spectrogram and slice markers"></a><div class="txt">
+      <h3>8. Spectrum <span class="tag light">Light</span></h3>
+      <p>Waveforms are the interface. Results are full-width waveforms coloured by frequency content; the selected one opens in place as an editor with spectrogram, slices and beat grid.</p>
+      <dl><dt>Type</dt><dd>Poppins</dd><dt>Best for</dt><dd>Breaks, loops and slicing; seeing sound before hearing it</dd><dt>Trade-off</dt><dd>Spectral colour needs the shape and labels too (provided) for colour-blind users</dd></dl>
+      <a class="open" href="concept-8-spectrum.html">Open the full mockup</a></div></article>
+  </div>
+
+  <h2>The five other screens</h2>
+  <p class="lead">These share one layout and can be viewed in any concept's palette with the switcher at the bottom right of each page. After a direction is approved they get that direction's full treatment.</p>
+  <div class="grid">
+    <article><a class="shot" href="screens/editor.html?theme=session"><img src="screenshots/screen-editor.png" alt="Expanded sample editor"></a><div class="txt"><h3>Expanded sample editor</h3>
+      <p>Region, pitch (root, target, transpose, fine, mode), loop, fades and level on the left; stereo waveform with loop, fades and markers over a spectrogram; reorderable effect chain; capture-pitch from the keyboard.</p>
+      <div class="themes"><a href="screens/editor.html?theme=session">1</a><a href="screens/editor.html?theme=modular">2</a><a href="screens/editor.html?theme=wavetable">3</a><a href="screens/editor.html?theme=foundry">4</a><a href="screens/editor.html?theme=rack">5</a><a href="screens/editor.html?theme=ledger">6</a><a href="screens/editor.html?theme=obsidian">7</a><a href="screens/editor.html?theme=spectrum">8</a></div></div></article>
+    <article><a class="shot" href="screens/analysis.html?theme=modular"><img src="screenshots/screen-analysis.png" alt="AI analysis view"></a><div class="txt"><h3>AI analysis view</h3>
+      <p>Evidence per field from the name, the signal and the AI model, the fused result, your locked values, top predictions, an evidence log and the keyboard-driven review queue.</p>
+      <div class="themes"><a href="screens/analysis.html?theme=session">1</a><a href="screens/analysis.html?theme=modular">2</a><a href="screens/analysis.html?theme=wavetable">3</a><a href="screens/analysis.html?theme=foundry">4</a><a href="screens/analysis.html?theme=rack">5</a><a href="screens/analysis.html?theme=ledger">6</a><a href="screens/analysis.html?theme=obsidian">7</a><a href="screens/analysis.html?theme=spectrum">8</a></div></div></article>
+    <article><a class="shot" href="screens/pack-builder.html?theme=foundry"><img src="screenshots/screen-pack-builder.png" alt="Sample pack builder"></a><div class="txt"><h3>Sample pack builder</h3>
+      <p>Pack details and artwork, category folders, live naming-template preview, chromatic variations from one recipe, and pack checks before export.</p>
+      <div class="themes"><a href="screens/pack-builder.html?theme=session">1</a><a href="screens/pack-builder.html?theme=modular">2</a><a href="screens/pack-builder.html?theme=wavetable">3</a><a href="screens/pack-builder.html?theme=foundry">4</a><a href="screens/pack-builder.html?theme=rack">5</a><a href="screens/pack-builder.html?theme=ledger">6</a><a href="screens/pack-builder.html?theme=obsidian">7</a><a href="screens/pack-builder.html?theme=spectrum">8</a></div></div></article>
+    <article><a class="shot" href="screens/export.html?theme=ledger"><img src="screenshots/screen-export.png" alt="Export dialogue"></a><div class="txt"><h3>Export dialogue</h3>
+      <p>Destination, ZIP or folder, structure, naming, format, rate, depth, dither, manifest, a preview of the result, and checks that run before anything is written.</p>
+      <div class="themes"><a href="screens/export.html?theme=session">1</a><a href="screens/export.html?theme=modular">2</a><a href="screens/export.html?theme=wavetable">3</a><a href="screens/export.html?theme=foundry">4</a><a href="screens/export.html?theme=rack">5</a><a href="screens/export.html?theme=ledger">6</a><a href="screens/export.html?theme=obsidian">7</a><a href="screens/export.html?theme=spectrum">8</a></div></div></article>
+    <article><a class="shot" href="screens/similar.html?theme=wavetable"><img src="screenshots/screen-similar.png" alt="Similar sounds browser"></a><div class="txt"><h3>Similar sounds browser</h3>
+      <p>Comparison modes, a similarity map around the reference with an adjustable threshold, ranked matches with filters, and A/B audition with loudness matching.</p>
+      <div class="themes"><a href="screens/similar.html?theme=session">1</a><a href="screens/similar.html?theme=modular">2</a><a href="screens/similar.html?theme=wavetable">3</a><a href="screens/similar.html?theme=foundry">4</a><a href="screens/similar.html?theme=rack">5</a><a href="screens/similar.html?theme=ledger">6</a><a href="screens/similar.html?theme=obsidian">7</a><a href="screens/similar.html?theme=spectrum">8</a></div></div></article>
+  </div>
+
+  <h2>What happens after you choose</h2>
+  <ol class="steps">
+    <li>You pick a direction, or combine parts (for example "Foundry palette with the Ledger table and the Modular device chain").</li>
+    <li>I write the formal graphical specification: colours, type scale, panel proportions, control sizes, icons, waveform styles, hover/selected/disabled states, menus, dialogues, scrollbars, keyboard, responsive behaviour and the high-contrast theme.</li>
+    <li>Design tokens become one JSON file that drives both these mockups and the C++ theme, so they cannot drift apart.</li>
+    <li>A short rendering test on a real Apple Silicon Mac confirms the chosen look can scroll 200 waveform rows smoothly before the build starts.</li>
+    <li>The implementation is checked against the approved screens with screenshot comparisons; any major deviation is raised with you first.</li>
+  </ol>
+  <div class="note">Sample names, packs and figures in these mockups are illustrative. "TG Jungle Vol. 1" is a Twisted Genetics project; the other pack names are invented. The inspirations (minimal DAWs, modular DAWs, wavetable synths) are reflected in layout ideas only; no third-party artwork, logos or assets are used.</div>
+</main>
+<footer>Phase 0 deliverable 14 of 16. Repository: TwistedGenetics/SONIC-VAULT, branch phase-0/architecture, folder design/mockups.</footer>
+</body>
+</html>

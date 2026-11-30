@@ -1,0 +1,88 @@
+{
+  "format": "tg.sonicvault.recipe",
+  "schema_version": "1.0.0",
+  "engine": {
+    "render_version": "0.1.0",
+    "algorithms": {
+      "resampler": "tg.sinc.kaiser/1",
+      "stretcher": "signalsmith.stretch/1.1"
+    }
+  },
+  "source": {
+    "sample_uuid": "e81cde68-1c3a-5fb3-9066-1b73f8c50961",
+    "audio_hash": "xxh3-128:0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "sample_rate": 44100,
+    "channels": 1,
+    "frames": 155647
+  },
+  "region": {
+    "start_frame": 0,
+    "end_frame": 155647,
+    "reverse": false,
+    "dc_remove": true
+  },
+  "channels": {
+    "mode": "mono_to_stereo"
+  },
+  "pitch": {
+    "root_note": null,
+    "target_note": null,
+    "transpose_semitones": 0,
+    "fine_cents": 0,
+    "mode": "repitch"
+  },
+  "time": {
+    "mode": "bpm_sync",
+    "source_bpm": 136.0,
+    "target_bpm": 170.0,
+    "algorithm": "akai_classic",
+    "transient_preserve": true,
+    "akai": {
+      "cycle_length": 1000,
+      "cycle_freq": 0
+    }
+  },
+  "effects": [
+    {
+      "id": "43b5226d-8f53-54f9-8fd7-d18bd4a124a9",
+      "type": "vintage_sampler",
+      "bypass": false,
+      "algorithm": "tg.eracrush/1",
+      "params": {
+        "machine": "sp1200",
+        "drive": 0.3,
+        "mix": 1.0
+      }
+    }
+  ],
+  "loop": {
+    "enabled": true,
+    "start_frame": 0,
+    "end_frame": 155647,
+    "mode": "forward",
+    "crossfade_frames": 0,
+    "crossfade_curve": "linear"
+  },
+  "envelope": {
+    "fade_in": {
+      "frames": 0,
+      "curve": "linear"
+    },
+    "fade_out": {
+      "frames": 0,
+      "curve": "linear"
+    },
+    "amp": null
+  },
+  "level": {
+    "gain_db": 0.0,
+    "normalise": {
+      "mode": "none"
+    }
+  },
+  "metadata_out": {
+    "write_root_note": true,
+    "write_loop_points": true,
+    "write_tempo": true
+  }
+}

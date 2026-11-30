@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Concept 8: Spectrum (light, waveform-centric workstation)</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+  /* Concept 8 — "Spectrum": waveforms are the interface. Results are full-width waveforms coloured by frequency
+     content (low = red, high = blue), the selected one opens in place as an editor with its spectrogram. Poppins. */
+  :root {
+    --page: #EEF1F5; --surface: #FFFFFF; --line: #D9DEE6; --ink: #0F1729; --ink2: #364257; --ink3: #556178;
+    --accent: #2D50D0; --accent-soft: #E6ECFC; --warm: #B23A1E;
+    --focus: #2D50D0;
+  }
+  body { font-family: "Poppins", sans-serif; color: var(--ink); background: var(--page); font-size: 15px; }
+  .app { display: grid; grid-template-columns: 214px 1fr 352px; grid-template-rows: 60px 1fr 112px; gap: 0; }
+  .top { grid-column: 1 / 4; display: flex; align-items: center; gap: 16px; padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; width: 196px; }
+  .brand svg { width: 30px; height: 19px; color: var(--accent); }
+  .search { width: 700px; height: 40px; border-radius: 20px; background: var(--page); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
+  .search .q { font-weight: 500; white-space: nowrap; }
+  .chip { height: 28px; padding: 0 12px; border-radius: 14px; display: inline-flex; align-items: center; background: var(--accent-soft); color: #1B3196; font-weight: 500; font-size: 14px; white-space: nowrap; }
+  .legend { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink3); }
+  .legend .grad { width: 120px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #C4282C, #E27614, #A4A014, #22966E, #2C5CD6); }
+  .pill { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line); display: inline-flex; align-items: center; font-weight: 500; font-size: 14px; background: var(--surface); }
+  .pill.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .side { grid-column: 1; background: var(--surface); border-right: 1px solid var(--line); padding: 14px 0; overflow: hidden; grid-row: 2 / 4; }
+  .side h3 { font-size: 14px; color: var(--ink3); font-weight: 500; padding: 10px 18px 4px; }
+  .side li { height: 30px; display: flex; align-items: center; padding: 0 14px 0 18px; font-size: 14.5px; gap: 8px; white-space: nowrap; }
+  .side li .n { margin-left: auto; color: var(--ink3); font-size: 14px; }
+  .side li.on { background: var(--accent-soft); color: #1B3196; font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .side li.i1 { padding-left: 32px; }
+
+  .main { grid-column: 2; grid-row: 2; padding: 14px 16px 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden; }
+  .bar { display: flex; align-items: center; gap: 12px; font-size: 14.5px; color: var(--ink2); }
+  .bar b { color: var(--ink); }
+  .wrow { position: relative; height: 62px; background: var(--surface); border-radius: 10px; border: 1px solid var(--line); overflow: hidden; --wave-mid: rgba(15,23,41,.10); }
+  .wrow canvas { position: absolute; left: 230px; right: 96px; top: 6px; width: calc(100% - 326px); height: 50px; }
+  .wrow .nm { position: absolute; left: 14px; top: 8px; width: 210px; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wrow .mt { position: absolute; left: 14px; top: 32px; font-size: 14px; color: var(--ink3); }
+  .wrow .rt { position: absolute; right: 14px; top: 10px; text-align: right; font-size: 14px; color: var(--ink2); line-height: 1.5; }
+  .ed { background: var(--surface); border-radius: 12px; border: 2px solid var(--accent); padding: 10px 14px 12px; display: grid; grid-template-rows: auto 190px 92px 26px; gap: 6px; }
+  .ed .hd { display: flex; align-items: center; gap: 12px; }
+  .ed .hd b { font-size: 17px; } .ed .hd > span { color: var(--ink3); font-size: 14px; } .ed .hd .pill { color: var(--ink); } .ed .hd .pill.on { color: #fff; }
+  .ed .hd .acts { margin-left: auto; display: flex; gap: 6px; }
+  .wv { position: relative; --wave-mid: rgba(15,23,41,.12); --wave-sel: rgba(45,80,208,.08); --wave-play: #0F1729; --wave-marker: rgba(15,23,41,.55); --wave-loop: rgba(45,80,208,.6); --wave-grid: rgba(15,23,41,.07); }
+  .wv canvas { height: 100%; }
+  .wv .sl { position: absolute; top: 0; font-size: 13.5px; font-weight: 600; color: #fff; background: var(--ink); border-radius: 0 0 4px 4px; padding: 0 5px; transform: translateX(-1px); }
+  #sgram { border-radius: 6px; }
+  .ruler { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink3); }
+
+  .right { background: var(--surface); border-left: 1px solid var(--line); padding: 14px 16px; overflow: hidden; display: flex; flex-direction: column; gap: 10px; grid-row: 2 / 3; grid-column: 3; }
+  .right h3 { font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; } .right h3 span { font-weight: 400; color: var(--ink3); font-size: 14px; }
+  .stage { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14.5px; }
+  .stage .h { color: var(--ink3); letter-spacing: -2px; } .stage b { font-weight: 600; } .stage em { font-style: normal; color: var(--ink3); font-size: 14px; }
+  .stage.off { background: var(--page); color: var(--ink3); } .stage.off b { font-weight: 500; }
+  .an { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .card small { display: block; font-size: 14px; color: var(--ink3); } .card b { font-size: 17px; }
+  .cands { display: flex; gap: 6px; flex-wrap: wrap; } .cands span { font-size: 14px; padding: 2px 9px; border-radius: 12px; border: 1px solid var(--line); } .cands span.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .spec { height: 70px; border: 1px solid var(--line); border-radius: 8px; --spec: #2D50D0; --spec-fill: rgba(45,80,208,.12); }
+  .vt { margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 2px dashed var(--accent); border-radius: 10px; background: #F5F7FE; }
+  .vt .ico { flex: 0 0 38px; height: 46px; background: var(--accent); color: #fff; font-weight: 700; font-size: 12.5px; display: grid; place-items: center; clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+  .vt b { display: block; font-size: 15px; } .vt span { font-size: 14px; color: var(--ink2); }
+
+  .keys { grid-column: 2 / 4; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: 220px 1fr; align-items: center; padding: 0 16px; gap: 16px; }
+  .tp { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tp span { width: 40px; height: 38px; border-radius: 19px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 15px; }
+  .tp span.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tp small { width: 100%; font-size: 14px; color: var(--ink3); }
+  .kbs { height: 112px; padding: 26px 0 10px; }
+  .kbs .kb { height: 76px; --kw: #fff; --kwb: #A9B3C1; --kb: #1E2638; --kon: #2D50D0; --kroot: #B23A1E; --krootring: #fff; --klabel: #364257; --kroot-text: #B23A1E; }
+  .kbs .kb .slice { background: linear-gradient(180deg, #fff 55%, var(--sc) 55%); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg>Sonic Vault</div>
+    <div class="search"><span class="q">breaks between 165 and 180</span><span class="chip">Breakbeat</span><span class="chip">165–180 BPM</span><span class="chip">Similar to Amen_170</span></div>
+    <div class="legend">Colour = brightness <span class="grad"></span></div>
+    <span class="pill">List</span><span class="pill on">Waveforms</span><span class="pill">Grid</span>
+  </header>
+
+  <nav class="side" aria-label="Library">
+    <h3>Libraries</h3><ul><li>SAMPLES SSD<span class="n">214k</span></li><li style="color:var(--ink3)">Archive HDD, offline</li><li>MacBook — Music<span class="n">12k</span></li></ul>
+    <h3>Projects</h3><ul><li>Dark Jungle Track 001</li><li class="i1 on">Breaks<span class="n">6</span></li><li class="i1">Bass<span class="n">7</span></li><li class="i1">Vocals<span class="n">3</span></li><li>Speed Garage 002</li></ul>
+    <h3>Pack projects</h3><ul><li>TG Jungle Vol. 1<span class="n">148</span></li></ul>
+    <h3>Smart folders</h3><ul><li>Breaks 165–180<span class="n">655</span></li><li>Bass in F#<span class="n">1,384</span></li></ul>
+    <h3>Library</h3><ul><li>Favourites<span class="n">1,092</span></li><li>Recently added<span class="n">2,315</span></li><li>Needs review<span class="n">312</span></li><li>Duplicates<span class="n">88</span></li><li>Missing files<span class="n">14</span></li></ul>
+  </nav>
+
+  <main class="main" aria-label="Results and editor">
+    <div class="bar"><b>655 breaks</b><span>sorted by similarity to Amen_Break_Chopped_170</span><span style="margin-left:auto">Row height: large</span></div>
+    <div id="rowsTop"></div>
+    <section class="ed" aria-label="Editor">
+      <div class="hd"><b>Amen_Break_Chopped_170.wav</b><span>170 BPM, 4 bars, 16 slices found</span>
+        <div class="acts"><span class="pill">Snap: transients</span><span class="pill">Slice to keys</span><span class="pill on">Make virtual slices</span></div></div>
+      <div class="wv" id="edw"><canvas data-wave="break" data-seed="8" data-style="spectral" data-grid="16" data-sel="0.25,0.75" data-loop="0.25,0.75" data-playhead="0.41" data-markers="0,0.0625,0.125,0.1875,0.25,0.3125,0.375,0.4375,0.5,0.5625,0.625,0.6875,0.75,0.8125,0.875,0.9375"></canvas></div>
+      <canvas id="sgram"></canvas>
+      <div class="ruler"><span>Bar 1</span><span>Bar 2</span><span>Bar 3</span><span>Bar 4</span><span>5.65 s</span></div>
+    </section>
+    <div id="rowsBot" style="display:flex;flex-direction:column;gap:8px"></div>
+  </main>
+
+  <aside class="right" aria-label="Recipe and analysis">
+    <h3>Recipe <span>Amen_170_Bars2-3</span></h3>
+    <div class="stage"><span class="h">⋮⋮</span><b>Region</b><em>bars 2–3</em></div>
+    <div class="stage"><span class="h">⋮⋮</span><b>Time: Akai CLASSIC</b><em>170 → 174</em></div>
+    <div class="stage"><span class="h">⋮⋮</span><b>Vintage: S950</b><em>drive 0.2</em></div>
+    <div class="stage off"><span class="h">⋮⋮</span><b>Transient shaper</b><em>bypassed</em></div>
+    <div class="stage"><span class="h">⋮⋮</span><b>Normalise</b><em>−1 dBTP</em></div>
+    <h3 style="margin-top:4px">Analysis <span>signal + AI</span></h3>
+    <div class="an"><div class="card"><small>Tempo</small><b>170.1 BPM</b></div><div class="card"><small>Category</small><b>Breakbeat 97 %</b></div><div class="card"><small>Hits</small><b>16, swing 4 %</b></div><div class="card"><small>Loudness</small><b>−11.0 LUFS</b></div></div>
+    <div class="cands"><span class="on">170</span><span>85</span><span>113</span><span>Bars: 4</span></div>
+    <canvas class="spec" data-spectrum="break" data-seed="3"></canvas>
+    <h3 style="margin-top:4px">Versions of this break <span>3 virtual</span></h3>
+    <div class="stage"><span class="h">◆</span><b>Amen_174_Full</b><em>Dark Jungle 001</em></div>
+    <div class="stage"><span class="h">◆</span><b>Amen_Reversed_Fill</b><em>TG Jungle Vol. 1</em></div>
+    <div class="vt" draggable="true"><span class="ico">WAV</span><div><b>Amen_174_Bars2-3.wav</b><span>Drag to a collection, or into your DAW</span></div></div>
+  </aside>
+
+  <section class="keys" aria-label="Keyboard">
+    <div class="tp"><span class="on">▶</span><span>■</span><span class="on">⟲</span><span>♩</span><small>Synced to 174 BPM (project)</small></div>
+    <div class="kbs"><div id="kb"></div></div>
+  </section>
+</div>
+<script src="shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  const row = (n, m, rt, seed, w) => `<div class="wrow"><div class="nm">${n}</div><div class="mt">${m}</div><canvas data-wave="${w || "break"}" data-seed="${seed}" data-style="spectral"></canvas><div class="rt">${rt}</div></div>`;
+  document.getElementById("rowsTop").innerHTML = [
+    row("Think_Break_Dusty_136", "Breakbeat, 7.06 s", "136 BPM<br>0.88", 19),
+    row("Hot_Pants_Break_Rough_168", "Breakbeat, 5.71 s", "168 BPM<br>0.86", 211)
+  ].join('<div style="height:8px"></div>');
+  document.getElementById("rowsBot").innerHTML = [
+    row("Apache_Break_Chopped_172", "Breakbeat, 5.58 s", "172 BPM<br>0.83", 223),
+    row("Jungle_Drum_Loop_Rolling_174", "Drum loop, 5.52 s", "174 BPM<br>0.80", 229),
+    row("Ride_Loop_Shuffle_170", "Top loop, 5.65 s", "170 BPM<br>0.71", 233)
+  ].join("");
+  // slice-coloured keys
+  SV.keyboard(document.getElementById("kb"), { from: 48, to: 84, root: 60, on: [63], rootLabel: "Slice 1 = C4" });
+  document.querySelectorAll("#kb .wk").forEach((k, i) => { if (i >= 7 && i < 17) { k.classList.add("slice"); k.style.setProperty("--sc", SV.specColour((i - 7) / 9, 0.55)); } });
+  // spectrogram (light colour map)
+  const cv = document.getElementById("sgram"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const d = SV.wave("break", 8, w), r = SV.rng(77);
+  const map = (v) => { const s = [[0, [255, 255, 255]], [0.25, [252, 214, 140]], [0.5, [233, 104, 64]], [0.75, [122, 34, 120]], [1, [24, 22, 76]]];
+    for (let i = 1; i < s.length; i++) if (v <= s[i][0]) { const k = (v - s[i - 1][0]) / (s[i][0] - s[i - 1][0]); return s[i - 1][1].map((a, j) => Math.round(a + (s[i][1][j] - a) * k)); } return s[4][1]; };
+  for (let x = 0; x < w; x += 2) for (let y = 0; y < h; y += 2) {
+    const f = 1 - y / h, a = d.hi[x], c = d.c[x];
+    let v = a * Math.exp(-Math.pow(f - c * 0.8, 2) / 0.05) + a * 0.35 * Math.exp(-f * 3) + (r() - 0.5) * 0.05;
+    const [R, G, B] = map(Math.max(0, Math.min(1, v * 1.1))); g.fillStyle = `rgb(${R},${G},${B})`; g.fillRect(x, y, 2, 2);
+  }
+  // slice numbers
+  const edw = document.getElementById("edw");
+  for (let i = 0; i < 16; i += 2) { const t = document.createElement("span"); t.className = "sl"; t.style.left = (i / 16) * 100 + "%"; t.textContent = i + 1; edw.appendChild(t); }
+});
+</script>
+</body>
+</html>
