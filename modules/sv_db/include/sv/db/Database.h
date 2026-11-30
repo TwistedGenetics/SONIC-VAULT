@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 struct sqlite3;
@@ -29,7 +30,8 @@ public:
     Statement& operator= (const Statement&) = delete;
 
     Statement& bind (int index, std::int64_t v);
-    Statement& bind (int index, int v) { return bind (index, (std::int64_t) v); }
+    template <typename T, typename = std::enable_if_t<std::is_integral_v<T> && ! std::is_same_v<T, std::int64_t> && ! std::is_same_v<T, bool>>>
+    Statement& bind (int index, T v) { return bind (index, (std::int64_t) v); }
     Statement& bind (int index, double v);
     Statement& bind (int index, std::string_view v);
     Statement& bind (int index, const char* v) { return bind (index, std::string_view (v)); }

@@ -247,6 +247,8 @@ bool isSupportedExtension (std::string_view ext)
     return false;
 }
 
+bool canDecodeFromMemory (std::string_view ext) { return portableDecoderFor (ext) != nullptr; }
+
 std::vector<std::string> supportedExtensions()
 {
     std::vector<std::string> v { "wav", "wave", "bwf", "rf64", "w64", "aif", "aiff", "aifc", "flac", "mp3", "ogg", "oga" };

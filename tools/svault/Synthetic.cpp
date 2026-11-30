@@ -1,0 +1,172 @@
+#include "Synthetic.h"
+#include "sv/db/Database.h"
+#include "sv/library/Library.h"
+#include "sv/core/Hash.h"
+#include "sv/core/Util.h"
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <random>
+#include <vector>
+
+namespace svault {
+namespace fs = std::filesystem;
+
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+struct Kind { const char* word; const char* slug; const char* folder; bool loop; bool pitched; double minDur, maxDur; };
+const Kind kinds[] = {
+    { "Kick", "drums.kick", "Drums/Kicks", false, false, 0.15, 0.9 },      { "Snare", "drums.snare", "Drums/Snares", false, false, 0.1, 0.6 },
+    { "Hat_Closed", "drums.hihat", "Drums/Hats", false, false, 0.05, 0.3 }, { "Clap", "drums.percussion", "Drums/Claps", false, false, 0.1, 0.5 },
+    { "Reese_Bass", "bass.reese", "Bass/Reese", false, true, 1.0, 4.0 },    { "Sub_Bass", "bass.sub", "Bass/Sub", false, true, 0.5, 3.0 },
+    { "808_Bass", "bass.808", "Bass/808", false, true, 0.5, 3.0 },          { "Neuro_Growl", "bass.neuro", "Bass/Neuro", false, true, 0.5, 2.0 },
+    { "Amen_Break", "loop.break", "Loops/Breaks", true, false, 2.0, 6.0 },  { "Think_Break", "loop.break", "Loops/Breaks", true, false, 2.0, 6.0 },
+    { "Drum_Loop", "loop.drum", "Loops/Drums", true, false, 2.0, 8.0 },     { "Pad", "instrument.pad", "Instruments/Pads", false, true, 2.0, 8.0 },
+    { "Vocal_Chop", "vocals", "Vocals", false, true, 0.2, 1.5 },            { "Riser", "fx", "FX", false, false, 1.0, 6.0 },
+};
+const char* adjectives[] = { "Dark", "Rolling", "Dusty", "Heavy", "Deep", "Gritty", "Warm", "Hollow", "Punchy", "Wide", "Analogue", "Clean" };
+const char* genres[] = { "Jungle", "DnB", "UKG", "Speed_Garage", "Neuro", "Liquid", "Breakbeat" };
+const char* notes[] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+
+std::string makeName (std::mt19937& g, const Kind& k, int index, int& bpmOut, int& rootOut)
+{
+    std::uniform_int_distribution<int> a (0, 11), gen (0, 6), bpm (160, 178), note (0, 11), oct (0, 2);
+    std::string n = std::string (adjectives[a (g)]) + "_" + (index % 3 == 0 ? std::string (genres[gen (g)]) + "_" : "") + k.word;
+    bpmOut = 0; rootOut = -1;
+    if (k.pitched) { const int pc = note (g); const int o = oct (g); rootOut = (o + 2) * 12 + pc; n += std::string ("_") + notes[pc] + std::to_string (o); }
+    if (k.loop) { bpmOut = bpm (g); n += "_" + std::to_string (bpmOut); }
+    n += "_" + std::to_string (index + 1);
+    return n;
+}
+
+void writeWav16 (const fs::path& file, const std::vector<float>& x, int rate)
+{
+    std::string d;
+    auto p16 = [&] (std::uint16_t v) { d += (char) (v & 255); d += (char) (v >> 8); };
+    auto p32 = [&] (std::uint32_t v) { for (int i = 0; i < 4; ++i) d += (char) ((v >> (8 * i)) & 255); };
+    d += "RIFF"; p32 ((std::uint32_t) (36 + x.size() * 2)); d += "WAVEfmt "; p32 (16); p16 (1); p16 (1); p32 ((std::uint32_t) rate);
+    p32 ((std::uint32_t) rate * 2); p16 (2); p16 (16); d += "data"; p32 ((std::uint32_t) (x.size() * 2));
+    for (float f : x) p16 ((std::uint16_t) (std::int16_t) std::lround (std::max (-1.0f, std::min (1.0f, f)) * 32767));
+    fs::create_directories (file.parent_path());
+    std::ofstream (file, std::ios::binary).write (d.data(), (std::streamsize) d.size());
+}
+
+std::vector<float> render (std::mt19937& g, const Kind& k, double seconds, int rootMidi, int rate)
+{
+    const auto n = (std::size_t) (seconds * rate);
+    std::vector<float> x (n);
+    std::uniform_real_distribution<float> u (-1, 1);
+    const double hz = rootMidi >= 0 ? 440.0 * std::pow (2.0, (rootMidi - 69) / 12.0) : 55.0;
+    double ph = 0, ph2 = 0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        double v;
+        if (std::string (k.slug).rfind ("drums", 0) == 0) v = (std::sin (2 * kPi * 50 * t * (1 + 2 * std::exp (-t * 40))) * 0.8 + u (g) * 0.3) * std::exp (-t * 12);
+        else if (k.loop) { const double beat = std::fmod (t * 170 / 60.0, 1.0); v = u (g) * 0.6 * std::exp (-beat * 9) + std::sin (2 * kPi * 55 * t) * 0.3 * std::exp (-beat * 6); }
+        else if (k.pitched) { ph += hz / rate; ph2 += hz * 1.007 / rate; v = 0.35 * ((2 * std::fmod (ph, 1.0) - 1) + (2 * std::fmod (ph2, 1.0) - 1)); }
+        else v = u (g) * 0.5 * std::min (1.0, t / seconds);
+        const double fade = std::min (1.0, std::min (t / 0.003, (seconds - t) / 0.01));
+        x[i] = (float) (v * fade);
+    }
+    return x;
+}
+} // namespace
+
+void generateLibrary (const fs::path& root, int count, unsigned seed)
+{
+    std::mt19937 g (seed);
+    std::uniform_int_distribution<int> pick (0, (int) std::size (kinds) - 1);
+    for (int i = 0; i < count; ++i)
+    {
+        const Kind& k = kinds[pick (g)];
+        int bpm, rootMidi;
+        const std::string name = makeName (g, k, i, bpm, rootMidi);
+        std::uniform_real_distribution<double> dur (k.minDur, std::min (k.maxDur, 1.0));   // kept short: benchmark files
+        const int pack = i / 500;
+        writeWav16 (root / ("Pack " + std::to_string (pack + 1)) / k.folder / (name + ".wav"), render (g, k, dur (g), rootMidi, 44100), 44100);
+    }
+}
+
+void generateShowcase (const fs::path& root)
+{
+    // The sample names shown in the approved Concept 2 mockup, with generated audio.
+    struct S { const char* path; const char* kind; int root; double secs; };
+    const S items[] = {
+        { "Analogue Breaks Archive/Breaks/170/Amen_Break_Chopped_170.wav", "Amen_Break", -1, 5.65 },
+        { "Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav", "Think_Break", -1, 7.06 },
+        { "Jungle Bass Vol 2/Reese/Dark_Jungle_Reese_Bass_F#1_174.wav", "Reese_Bass", 30, 2.0 },
+        { "Jungle Bass Vol 2/Reese/Reese_Wide_Detuned_G1_172.wav", "Reese_Bass", 31, 3.1 },
+        { "Jungle Bass Vol 2/Donk/Dread_Bass_Donk_G1_172.wav", "Neuro_Growl", 31, 0.95 },
+        { "Jungle Bass Vol 2/Sub/Sub_Bass_808_Long_A1.wav", "808_Bass", 33, 3.2 },
+        { "Speed Garage Essentials/Bass/Speed_Garage_Organ_Bass_G#1_130.wav", "Sub_Bass", 32, 3.56 },
+        { "Jungle Bass Vol 2/Reese/Reese_Hollow_Rolling_F#1.wav", "Reese_Bass", 30, 4.25 },
+        { "Neuro Toolkit/Bass/Neuro_Growl_E1_174.wav", "Neuro_Growl", 28, 1.6 },
+        { "Drum Hits/Kicks/Kick_Jungle_Punchy_01.wav", "Kick", -1, 0.4 },
+        { "Drum Hits/Snares/Snare_Rimshot_Tight_03.wav", "Snare", -1, 0.3 },
+        { "Drum Hits/Hats/Hat_Closed_Dusty_02.wav", "Hat_Closed", -1, 0.12 },
+    };
+    std::mt19937 g (42);
+    for (auto& s : items)
+    {
+        const Kind* k = &kinds[0];
+        for (auto& kk : kinds) if (std::string (kk.word) == s.kind) k = &kk;
+        writeWav16 (root / sv::utf8ToPath (s.path), render (g, *k, s.secs, s.root, 44100), 44100);
+    }
+}
+
+void generateRows (sv::db::Database& db, int count, unsigned seed)
+{
+    std::mt19937 g (seed);
+    std::uniform_int_distribution<int> pick (0, (int) std::size (kinds) - 1), rating (0, 5), clip (0, 40);
+    std::uniform_real_distribution<double> unit (0, 1);
+    const auto now = sv::nowIso();
+    sv::db::Transaction t (db);
+    db.exec ("INSERT INTO volumes (name, last_mount_path, state) VALUES ('Synthetic', '/synthetic', 'offline')");
+    const auto vol = db.lastInsertId();
+    db.prepare ("INSERT INTO libraries (uuid, name, volume_id, root_rel_path, state, added_at) VALUES (?1, 'Synthetic', ?2, 'bench', 'offline', ?3)")
+        .bind (1, sv::newUuid()).bind (2, vol).bind (3, now).exec();
+    const auto lib = db.lastInsertId();
+    db.prepare ("INSERT INTO folders (library_id, name, rel_path, depth) VALUES (?1, 'Synthetic', '', 0)").bind (1, lib).exec();
+    std::map<std::string, std::int64_t> folders, taxa;
+    { auto st = db.prepare ("SELECT id, slug FROM taxonomy WHERE kind = 'category'"); while (st.step()) taxa[st.text (1)] = st.int64 (0); }
+    auto folderId = [&] (const std::string& rel)
+    {
+        if (auto it = folders.find (rel); it != folders.end()) return it->second;
+        db.prepare ("INSERT INTO folders (library_id, name, rel_path, depth) VALUES (?1, ?2, ?3, 1)").bind (1, lib).bind (2, rel).bind (3, rel).exec();
+        return folders[rel] = db.lastInsertId();
+    };
+    auto insS = db.prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, content_hash, audio_hash,"
+                            " container, codec, sample_rate, bit_depth, is_float, channels, frames, duration_ms, status, scan_stage, first_seen_at, last_seen_at)"
+                            " VALUES (?1, ?2, ?3, ?4, ?5, 'wav', ?6, 0, ?7, ?7, 'wav', ?8, ?9, ?10, 0, ?11, ?12, ?13, 'analysed', 3, ?14, ?14)");
+    auto insL = db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, updated_at) VALUES (?1, ?2, 'active', 'filename', ?3, 1, ?4)");
+    auto insA = db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, source, confidence, updated_at) VALUES (?1, ?2, ?3, 'filename', 0.7, ?4)");
+    auto insF = db.prepare ("INSERT INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, clipped_samples, pitch_gate) VALUES (?1, 'features/1.0.0', ?2, ?3, ?4, 'ok')");
+    auto insU = db.prepare ("INSERT INTO sample_user (sample_id, rating, favourite, updated_at) VALUES (?1, ?2, ?3, ?4)");
+    for (int i = 0; i < count; ++i)
+    {
+        const Kind& k = kinds[pick (g)];
+        int bpm, root;
+        const std::string name = makeName (g, k, i, bpm, root) + ".wav";
+        const std::string folder = "Pack " + std::to_string (i / 1000 + 1) + "/" + k.folder;
+        const int rate = unit (g) < 0.7 ? 44100 : 48000, bits = unit (g) < 0.6 ? 24 : 16, ch = k.pitched || k.loop ? 2 : 1;
+        const double secs = k.minDur + unit (g) * (k.maxDur - k.minDur);
+        const auto h = sv::xxh3_128 (name.data(), name.size());
+        insS.bind (1, sv::newUuid()).bind (2, lib).bind (3, folderId (folder)).bind (4, folder + "/" + name).bind (5, name)
+            .bind (6, (std::int64_t) (secs * rate * ch * bits / 8)).bindBlob (7, h.bytes.data(), 16).bind (8, "pcm_s" + std::to_string (bits))
+            .bind (9, rate).bind (10, bits).bind (11, ch).bind (12, (std::int64_t) (secs * rate)).bind (13, (std::int64_t) (secs * 1000)).bind (14, now).exec();
+        const auto id = db.lastInsertId();
+        const auto taxon = taxa.find (k.slug);
+        if (taxon == taxa.end()) throw sv::db::Error (std::string ("synthetic generator: unknown taxonomy slug ") + k.slug);
+        insL.bind (1, id).bind (2, taxon->second).bind (3, 0.7).bind (4, now).exec();
+        if (bpm) insA.bind (1, id).bind (2, "bpm").bind (3, (double) bpm).bind (4, now).exec();
+        if (root >= 0) insA.bind (1, id).bind (2, "root_note").bind (3, (double) root).bind (4, now).exec();
+        insF.bind (1, id).bind (2, now).bind (3, -unit (g) * 12).bind (4, clip (g) == 0 ? 12 : 0).exec();
+        if (i % 7 == 0) insU.bind (1, id).bind (2, rating (g)).bind (3, i % 21 == 0 ? 1 : 0).bind (4, now).exec();
+        sv::library::refreshSearchText (db, id);
+    }
+    t.commit();
+}
+
+} // namespace svault

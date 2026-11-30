@@ -63,3 +63,6 @@ ALTER TABLE libraries ADD COLUMN colour TEXT;
 -- Peak data for the browser lives in a separate, rebuildable cache database (decision E-04);
 -- this records which peak algorithm produced a sample's cached overview.
 ALTER TABLE sample_files ADD COLUMN peaks_version INTEGER;
+
+-- Browsing the whole library sorted by name stops after one page instead of sorting every row.
+CREATE INDEX idx_samples_name ON sample_files(filename COLLATE NOCASE);

@@ -1,0 +1,421 @@
+#include "sv/library/Library.h"
+#include "sv/analysis/Features.h"
+#include "sv/audio_io/AudioReader.h"
+#include "sv/audio_io/Peaks.h"
+#include "sv/db/Database.h"
+#include "sv/core/Hash.h"
+#include "sv/core/Log.h"
+#include "sv/core/ThreadPool.h"
+#include "sv/core/Util.h"
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <fstream>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace sv::library {
+namespace fs = std::filesystem;
+
+double ScanProgress::etaSeconds() const
+{
+    const double since = analysingSince.load();
+    const auto done = analysed.load() + failed.load();
+    const auto todo = queued.load() - done;
+    if (since <= 0 || done < 8 || todo <= 0) return todo <= 0 ? 0 : -1;
+    const double rate = (double) done / std::max (1e-3, monotonicSeconds() - since);
+    return (double) todo / rate;
+}
+
+std::unique_ptr<db::Database> openPeaksDatabase (const fs::path& file)
+{
+    fs::create_directories (file.parent_path());
+    auto db = db::Database::open (file);
+    db->exec ("CREATE TABLE IF NOT EXISTS peaks (audio_hash BLOB PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL) WITHOUT ROWID");
+    return db;
+}
+
+std::optional<std::vector<std::uint8_t>> readPeaks (db::Database& peaksDb, const std::vector<std::uint8_t>& hash)
+{
+    auto st = peaksDb.prepare ("SELECT data FROM peaks WHERE audio_hash = ?1 AND version = ?2");
+    st.bindBlob (1, hash.data(), hash.size()).bind (2, audio::OverviewPeaks::version);
+    if (! st.step()) return std::nullopt;
+    return st.blob (0);
+}
+
+namespace {
+
+struct WorkItem
+{
+    std::int64_t sampleId = 0;
+    fs::path file;
+    std::string relPath, extension;
+    std::vector<std::string> folders;
+};
+
+struct Result
+{
+    WorkItem item;
+    bool ok = false;
+    std::string errorCode, errorDetail;
+    audio::AudioInfo info;
+    Hash128 contentHash, audioHash;
+    bool haveContentHash = false;
+    std::vector<std::uint8_t> peaks;
+    analysis::Features features;
+    ParsedName parsed;
+};
+
+std::int64_t mtimeTicks (const fs::path& p)
+{
+    std::error_code ec;
+    const auto t = fs::last_write_time (p, ec);
+    return ec ? 0 : (std::int64_t) t.time_since_epoch().count();
+}
+
+Result analyseOne (const WorkItem& item, const Vocabulary& vocab, std::uint64_t maxInMemory)
+{
+    Result r;
+    r.item = item;
+    std::string stem = pathToUtf8 (item.file.stem());
+    r.parsed = parseName (vocab, stem, item.folders);
+
+    std::string err;
+    std::unique_ptr<audio::AudioReader> reader;
+    std::error_code ec;
+    const auto size = fs::file_size (item.file, ec);
+    if (! ec && size <= maxInMemory && audio::canDecodeFromMemory (item.extension))
+    {
+        if (auto bytes = audio::readFileBytes (item.file, maxInMemory, &err))
+        {
+            r.contentHash = xxh3_128 ((*bytes)->data(), (*bytes)->size());
+            r.haveContentHash = true;
+            reader = audio::openMemory (*bytes, item.extension, &err);
+        }
+    }
+    if (! reader && ! r.haveContentHash)
+    {
+        // Platform decoders and very large files: hash the bytes in a separate streaming pass.
+        std::ifstream in (item.file, std::ios::binary);
+        if (in)
+        {
+            Xxh3Stream h;
+            std::vector<char> buf (1 << 20);
+            while (in) { in.read (buf.data(), (std::streamsize) buf.size()); if (in.gcount() > 0) h.update (buf.data(), (std::size_t) in.gcount()); }
+            r.contentHash = h.digest();
+            r.haveContentHash = true;
+        }
+        reader = audio::openFile (item.file, &err);
+    }
+    if (! reader) { r.errorCode = "decode_open"; r.errorDetail = err; return r; }
+
+    r.info = reader->info();
+    const int ch = std::max (1, r.info.channels);
+    if (r.info.sampleRate <= 0 || r.info.channels <= 0) { r.errorCode = "bad_format"; r.errorDetail = "no sample rate or channels"; return r; }
+    Xxh3Stream pcm;
+    const std::string header = "sv-pcm-f32le/1:" + std::to_string (r.info.sampleRate) + ":" + std::to_string (ch);
+    pcm.update (header.data(), header.size());
+    audio::PeakBuilder peaks (ch);
+    analysis::Analyser analyser (r.info.sampleRate, ch);
+    std::vector<float> block ((std::size_t) 8192 * (std::size_t) ch);
+    std::int64_t frames = 0;
+    for (;;)
+    {
+        const auto got = reader->read (block.data(), 8192);
+        if (got <= 0) break;
+        pcm.update (block.data(), (std::size_t) got * (std::size_t) ch * sizeof (float));
+        peaks.add (block.data(), got);
+        analyser.add (block.data(), got);
+        frames += got;
+    }
+    if (frames == 0) { r.errorCode = "empty"; r.errorDetail = "no audio frames"; return r; }
+    r.info.frames = frames;
+    r.audioHash = pcm.digest();
+    r.peaks = peaks.finish().encode();
+    r.features = analyser.finish();
+    r.ok = true;
+    return r;
+}
+
+void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC)
+{
+    const auto now = nowIso();
+    std::error_code ec;
+    const auto size = (std::int64_t) fs::file_size (r.item.file, ec);
+    if (! r.ok)
+    {
+        db.prepare ("UPDATE sample_files SET status = 'corrupt', error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
+            .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, size).bind (5, mtimeTicks (r.item.file)).bind (6, now).exec();
+        db.prepare ("INSERT INTO scan_errors (job_id, sample_id, rel_path, stage, error_code, detail, at) VALUES (?1, ?2, ?3, 'decode', ?4, ?5, ?6)")
+            .bind (1, jobId).bind (2, r.item.sampleId).bind (3, r.item.relPath).bind (4, r.errorCode).bind (5, r.errorDetail).bind (6, now).exec();
+        ResolveInput in { r.item.sampleId, &r.parsed, nullptr, nullptr, c4IsMiddleC };
+        resolveSample (db, in);
+        refreshSearchText (db, r.item.sampleId);
+        return;
+    }
+    const auto& i = r.info;
+    auto up = db.prepare ("UPDATE sample_files SET size_bytes = ?2, mtime_ns = ?3, content_hash = ?4, audio_hash = ?5, container = ?6, codec = ?7,"
+                          " sample_rate = ?8, bit_depth = ?9, is_float = ?10, channels = ?11, frames = ?12, duration_ms = ?13,"
+                          " embedded_root_midi = ?14, embedded_bpm = ?15, embedded_loop = ?16, status = 'analysed', scan_stage = 3,"
+                          " last_seen_at = ?17, last_probed_at = ?17, last_analysed_at = ?17, error_code = NULL, error_detail = NULL,"
+                          " peaks_version = ?18 WHERE id = ?1");
+    up.bind (1, r.item.sampleId).bind (2, size).bind (3, mtimeTicks (r.item.file));
+    up.bindBlob (4, r.contentHash.bytes.data(), 16).bindBlob (5, r.audioHash.bytes.data(), 16);
+    up.bind (6, i.container).bind (7, i.codec).bind (8, i.sampleRate);
+    if (i.bitDepth > 0) up.bind (9, i.bitDepth); else up.bindNull (9);
+    up.bind (10, i.isFloat ? 1 : 0).bind (11, i.channels).bind (12, i.frames).bind (13, (std::int64_t) std::llround (r.features.durationMs));
+    up.bindOpt (14, i.embeddedRootMidi).bindOpt (15, i.embeddedBpm).bindOpt (16, i.embeddedLoopJson).bind (17, now).bind (18, audio::OverviewPeaks::version);
+    up.exec();
+
+    const auto& f = r.features;
+    auto fe = db.prepare ("INSERT OR REPLACE INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs,"
+                          " loudness_max_momentary, loudness_range_lu, crest_factor_db, dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms,"
+                          " f0_hz, f0_confidence, pitch_stability_cents, detected_midi, pitch_gate, extra_json)"
+                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)");
+    fe.bind (1, r.item.sampleId).bind (2, f.algoVersion).bind (3, now).bindOpt (4, f.peakDbfs).bindOpt (5, f.truePeakDbtp).bindOpt (6, f.rmsDbfs)
+      .bindOpt (7, f.loudnessLufs).bindOpt (8, f.loudnessMaxMomentary).bindOpt (9, f.loudnessRangeLu).bindOpt (10, f.crestFactorDb)
+      .bind (11, f.dcOffset).bind (12, f.clippedSamples).bind (13, f.leadSilenceMs).bind (14, f.tailSilenceMs)
+      .bindOpt (15, f.f0Hz).bindOpt (16, f.f0Confidence).bindOpt (17, f.pitchStabilityCents).bindOpt (18, f.detectedMidi).bind (19, f.pitchGate)
+      .bind (20, "{\"decoder\":\"" + i.decoder + "\"}");
+    fe.exec();
+
+    ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC };
+    resolveSample (db, in);
+    refreshSearchText (db, r.item.sampleId);
+}
+
+} // namespace
+
+Scanner::Scanner (fs::path file, ScanOptions o) : dbFile (std::move (file)), opts (std::move (o)) {}
+Scanner::~Scanner() { cancel(); wait(); }
+
+void Scanner::start (std::int64_t libraryId)
+{
+    wait();
+    cancelFlag = false; pauseFlag = false;
+    prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0;
+    prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
+    { std::lock_guard<std::mutex> l (m); error.clear(); }
+    thread = std::thread ([this, libraryId] { run (libraryId); });
+}
+void Scanner::pause() { pauseFlag = true; if (prog.state == 2) prog.state = 3; }
+void Scanner::resume() { pauseFlag = false; if (prog.state == 3) prog.state = 2; }
+void Scanner::cancel() { cancelFlag = true; pauseFlag = false; }
+void Scanner::wait() { if (thread.joinable()) thread.join(); }
+bool Scanner::running() const { const int s = prog.state; return s >= 1 && s <= 3; }
+std::string Scanner::lastError() const { std::lock_guard<std::mutex> l (m); return error; }
+
+void Scanner::run (std::int64_t onlyLibrary)
+{
+    try
+    {
+        auto db = db::openLibraryDatabase (dbFile);
+        std::unique_ptr<db::Database> peaksDb;
+        if (! opts.peaksDatabase.empty()) peaksDb = openPeaksDatabase (opts.peaksDatabase);
+        refreshVolumeStates (*db);
+        const Vocabulary vocab = Vocabulary::load (*db);
+
+        for (const auto& lib : listLibraries (*db))
+        {
+            if (onlyLibrary != 0 && lib.id != onlyLibrary) continue;
+            if (cancelFlag) break;
+            db->prepare ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at) VALUES (?1, ?2, 'running', ?3, ?3)")
+                .bind (1, lib.id).bind (2, opts.full ? "full" : "incremental").bind (3, nowIso()).exec();
+            jobId = db->lastInsertId();
+            if (! lib.online)
+            {
+                db->prepare ("UPDATE scan_jobs SET state = 'failed', finished_at = ?2 WHERE id = ?1").bind (1, jobId.load()).bind (2, nowIso()).exec();
+                std::lock_guard<std::mutex> l (m);
+                error = "library \"" + lib.name + "\" is offline (" + pathToUtf8 (lib.root) + "); its samples keep their data";
+                continue;
+            }
+
+            // ---- stage 1: discovery ------------------------------------------------------------
+            prog.state = 1;
+            struct Known { std::int64_t id, size, mtime; std::string status, algo; };
+            std::unordered_map<std::string, Known> known;
+            { auto st = db->prepare ("SELECT s.id, s.rel_path, s.size_bytes, s.mtime_ns, s.status, COALESCE(f.algo_version, '') FROM sample_files s "
+                                     "LEFT JOIN sample_features f ON f.sample_id = s.id WHERE s.library_id = ?1");
+              st.bind (1, lib.id);
+              while (st.step()) known[st.text (1)] = { st.int64 (0), st.int64 (2), st.int64 (3), st.text (4), st.text (5) }; }
+            std::unordered_map<std::string, std::int64_t> folderIds;
+            { auto st = db->prepare ("SELECT id, rel_path FROM folders WHERE library_id = ?1"); st.bind (1, lib.id);
+              while (st.step()) folderIds[st.text (1)] = st.int64 (0); }
+
+            std::vector<WorkItem> work;
+            std::unordered_set<std::int64_t> seen;
+            auto tx = std::make_unique<db::Transaction> (*db);
+            int pendingWrites = 0;
+            auto commitSome = [&] (bool force)
+            {
+                if (force || ++pendingWrites >= 500) { tx->commit(); tx = std::make_unique<db::Transaction> (*db); pendingWrites = 0; }
+            };
+            auto insFolder = db->prepare ("INSERT INTO folders (library_id, parent_id, name, rel_path, depth) VALUES (?1, ?2, ?3, ?4, ?5)");
+            auto insSample = db->prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, status, scan_stage, first_seen_at, last_seen_at)"
+                                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'discovered', 0, ?9, ?9)");
+            auto ensureFolder = [&] (const std::string& rel) -> std::int64_t
+            {
+                if (auto it = folderIds.find (rel); it != folderIds.end()) return it->second;
+                std::int64_t parent = folderIds[""];
+                std::string cur;
+                int depth = 0;
+                for (auto& part : split (rel, '/'))
+                {
+                    cur = cur.empty() ? part : cur + "/" + part;
+                    ++depth;
+                    if (auto it = folderIds.find (cur); it != folderIds.end()) { parent = it->second; continue; }
+                    insFolder.bind (1, lib.id).bind (2, parent).bind (3, part).bind (4, cur).bind (5, depth).exec();
+                    parent = db->lastInsertId();
+                    folderIds[cur] = parent;
+                    commitSome (false);
+                }
+                return parent;
+            };
+
+            std::error_code ec;
+            fs::recursive_directory_iterator it (lib.root, fs::directory_options::skip_permission_denied, ec), end;
+            while (! ec && it != end && ! cancelFlag)
+            {
+                const fs::directory_entry entry = *it;
+                const std::string leaf = pathToUtf8 (entry.path().filename());
+                if (! leaf.empty() && leaf[0] == '.') { if (entry.is_directory (ec)) it.disable_recursion_pending(); it.increment (ec); continue; }
+                if (entry.is_regular_file (ec))
+                {
+                    std::string ext = toLower (pathToUtf8 (entry.path().extension()));
+                    if (! ext.empty()) ext = ext.substr (1);
+                    if (audio::isSupportedExtension (ext))
+                    {
+                        const std::string rel = relativeUtf8 (entry.path(), lib.root);
+                        const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
+                        const std::int64_t size = (std::int64_t) entry.file_size (ec);
+                        const std::int64_t mtime = mtimeTicks (entry.path());
+                        ++prog.discovered;
+                        WorkItem w { 0, entry.path(), rel, ext, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/') };
+                        if (auto k = known.find (rel); k != known.end())
+                        {
+                            seen.insert (k->second.id);
+                            w.sampleId = k->second.id;
+                            const bool unchanged = k->second.size == size && k->second.mtime == mtime;
+                            const bool current = k->second.status == "analysed" && k->second.algo == analysis::featuresAlgoVersion;
+                            if (unchanged && current && ! opts.full) { ++prog.skipped; it.increment (ec); continue; }
+                            if (k->second.status == "missing")
+                                db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, k->second.id).exec();
+                        }
+                        else
+                        {
+                            const std::int64_t folderId = ensureFolder (folderRel);
+                            insSample.bind (1, newUuid()).bind (2, lib.id).bind (3, folderId).bind (4, rel).bind (5, leaf).bind (6, ext)
+                                     .bind (7, size).bind (8, mtime).bind (9, nowIso()).exec();
+                            w.sampleId = db->lastInsertId();
+                            seen.insert (w.sampleId);
+                            refreshSearchText (*db, w.sampleId);   // searchable by name before analysis finishes
+                            commitSome (false);
+                        }
+                        work.push_back (std::move (w));
+                    }
+                }
+                it.increment (ec);
+            }
+            if (ec) log::warning ("scan of " + pathToUtf8 (lib.root) + " stopped early: " + ec.message());
+            // Files no longer present keep their rows, labels and collections (§23); only the status changes.
+            if (! cancelFlag && ! ec)
+                for (auto& [rel, k] : known)
+                    if (! seen.count (k.id) && k.status != "missing")
+                    {
+                        db->prepare ("UPDATE sample_files SET status = 'missing' WHERE id = ?1").bind (1, k.id).exec();
+                        ++prog.missing;
+                        commitSome (false);
+                    }
+            commitSome (true);
+            tx.reset();
+
+            // ---- stages 2–3: decode, hash, peaks, measurements, resolution --------------------
+            prog.state = pauseFlag ? 3 : 2;
+            prog.queued = (std::int64_t) work.size();
+            prog.analysingSince = monotonicSeconds();
+            std::mutex rm;
+            std::condition_variable rcv;
+            std::deque<Result> results;
+            std::size_t produced = 0, submitted = 0;
+            bool feederDone = false;
+            {
+                ThreadPool pool (opts.threads ? opts.threads : ThreadPool::defaultThreadCount());
+                std::thread feeder ([&]
+                {
+                    for (auto& w : work)
+                    {
+                        if (cancelFlag) break;
+                        { std::lock_guard<std::mutex> l (rm); ++submitted; }
+                        pool.submit ([&, w]
+                        {
+                            while (pauseFlag && ! cancelFlag) std::this_thread::sleep_for (std::chrono::milliseconds (50));
+                            Result r;
+                            if (cancelFlag) { r.item = w; r.errorCode = "cancelled"; }
+                            else r = analyseOne (w, vocab, opts.maxInMemoryBytes);
+                            std::lock_guard<std::mutex> l (rm);
+                            results.push_back (std::move (r));
+                            ++produced;
+                            rcv.notify_one();
+                        }, 64);
+                    }
+                    std::lock_guard<std::mutex> l (rm);
+                    feederDone = true;
+                    rcv.notify_one();
+                });
+                auto insPeaks = peaksDb ? peaksDb->prepare ("INSERT OR REPLACE INTO peaks (audio_hash, version, data) VALUES (?1, ?2, ?3)") : db::Statement();
+                std::size_t written = 0;
+                for (;;)
+                {
+                    std::deque<Result> batch;
+                    bool finished = false;
+                    {
+                        std::unique_lock<std::mutex> l (rm);
+                        rcv.wait_for (l, std::chrono::milliseconds (200), [&] { return results.size() >= 64 || (feederDone && produced == submitted); });
+                        batch.swap (results);
+                        finished = feederDone && produced == submitted && written + batch.size() == submitted;
+                    }
+                    if (! batch.empty())
+                    {
+                        db::Transaction t (*db);
+                        for (auto& r : batch)
+                        {
+                            ++written;
+                            if (r.errorCode == "cancelled") continue;
+                            writeResult (*db, r, jobId, opts.c4IsMiddleC);
+                            if (r.ok) ++prog.analysed; else ++prog.failed;
+                        }
+                        db->prepare ("UPDATE scan_jobs SET files_discovered = ?2, files_probed = ?3, files_analysed = ?3, files_failed = ?4, updated_at = ?5 WHERE id = ?1")
+                            .bind (1, jobId.load()).bind (2, prog.discovered.load()).bind (3, prog.analysed.load()).bind (4, prog.failed.load()).bind (5, nowIso()).exec();
+                        t.commit();
+                        if (peaksDb)
+                        {
+                            db::Transaction pt (*peaksDb);
+                            for (auto& r : batch)
+                                if (r.ok) insPeaks.bindBlob (1, r.audioHash.bytes.data(), 16).bind (2, audio::OverviewPeaks::version)
+                                                  .bindBlob (3, r.peaks.data(), r.peaks.size()).exec();
+                            pt.commit();
+                        }
+                    }
+                    if (finished) break;
+                }
+                feeder.join();
+                pool.waitIdle();
+            }
+            db->prepare ("UPDATE scan_jobs SET state = ?2, finished_at = ?3, files_discovered = ?4, files_analysed = ?5, files_failed = ?6 WHERE id = ?1")
+                .bind (1, jobId.load()).bind (2, cancelFlag ? "cancelled" : "completed").bind (3, nowIso())
+                .bind (4, prog.discovered.load()).bind (5, prog.analysed.load()).bind (6, prog.failed.load()).exec();
+            if (! cancelFlag) db->prepare ("UPDATE libraries SET last_full_scan_at = ?2 WHERE id = ?1").bind (1, lib.id).bind (2, nowIso()).exec();
+        }
+        prog.state = cancelFlag ? 5 : 4;
+    }
+    catch (const std::exception& e)
+    {
+        std::lock_guard<std::mutex> l (m);
+        error = e.what();
+        log::error (std::string ("scan failed: ") + e.what());
+        prog.state = 6;
+    }
+}
+
+} // namespace sv::library

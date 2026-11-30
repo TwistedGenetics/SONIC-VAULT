@@ -35,6 +35,17 @@ jobs:
         run: cmake --build --preset macos-arm64 --parallel
       - name: Test
         run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: Benchmarks (CI virtual machine; the reference-Mac figures are measured separately)
+        env:
+          SV_COMMIT: ${{ github.sha }}
+          SV_RUNNER: github-macos-latest
+        run: |
+          B=build/macos-arm64/tools/svault/svault
+          mkdir -p build/macos-arm64/benchmarks
+          "$B" --db "$RUNNER_TEMP/search/lib.sqlite" gen-rows --count 100000
+          "$B" --db "$RUNNER_TEMP/search/lib.sqlite" bench-search --runs 50 --out build/macos-arm64/benchmarks/search-100k.json
+          "$B" gen-library "$RUNNER_TEMP/scanlib" --count 5000 --seed 7
+          "$B" --db "$RUNNER_TEMP/scan/lib.sqlite" bench-scan "$RUNNER_TEMP/scanlib" --out build/macos-arm64/benchmarks/scan-5k.json
       - name: Pinned SQLite archive hash
         if: always()
         run: find build -name 'sqlite-amalgamation-*.zip' -exec shasum -a 256 {} \; || true

@@ -1,0 +1,109 @@
+#include "sv/platform/Platform.h"
+#include "sv/core/Util.h"
+#include <cstdio>
+#include <cstdlib>
+#if defined(_WIN32)
+  #include <windows.h>
+  #include <shlobj.h>
+#elif ! defined(__APPLE__)
+  #include <fstream>
+  #include <sstream>
+  #include <sys/statvfs.h>
+#endif
+
+#ifndef SV_DATA_FOLDER_NAME
+  #define SV_DATA_FOLDER_NAME "SONIC-VAULT"
+#endif
+
+namespace sv::platform {
+namespace fs = std::filesystem;
+
+#if ! defined(__APPLE__)
+static fs::path homeFolder()
+{
+#if defined(_WIN32)
+    if (const wchar_t* p = _wgetenv (L"USERPROFILE")) return fs::path (p);
+#else
+    if (const char* p = std::getenv ("HOME")) return fs::path (p);
+#endif
+    return fs::temp_directory_path();
+}
+
+fs::path appDataFolder()
+{
+#if defined(_WIN32)
+    if (const wchar_t* p = _wgetenv (L"APPDATA")) return fs::path (p) / SV_DATA_FOLDER_NAME;
+    return homeFolder() / "AppData" / "Roaming" / SV_DATA_FOLDER_NAME;
+#else
+    if (const char* x = std::getenv ("XDG_DATA_HOME"); x && *x) return fs::path (x) / SV_DATA_FOLDER_NAME;
+    return homeFolder() / ".local" / "share" / SV_DATA_FOLDER_NAME;
+#endif
+}
+
+fs::path cacheFolder()
+{
+#if defined(_WIN32)
+    if (const wchar_t* p = _wgetenv (L"LOCALAPPDATA")) return fs::path (p) / SV_DATA_FOLDER_NAME / "Cache";
+    return appDataFolder() / "Cache";
+#else
+    if (const char* x = std::getenv ("XDG_CACHE_HOME"); x && *x) return fs::path (x) / SV_DATA_FOLDER_NAME;
+    return homeFolder() / ".cache" / SV_DATA_FOLDER_NAME;
+#endif
+}
+
+VolumeInfo volumeForPath (const fs::path& path)
+{
+    VolumeInfo v;
+    std::error_code ec;
+    const fs::path abs = fs::weakly_canonical (path, ec);
+#if defined(_WIN32)
+    wchar_t root[MAX_PATH] = {};
+    if (GetVolumePathNameW (abs.c_str(), root, MAX_PATH))
+    {
+        v.mountPath = fs::path (root);
+        wchar_t label[MAX_PATH] = {}, fsName[64] = {};
+        DWORD serial = 0;
+        if (GetVolumeInformationW (root, label, MAX_PATH, &serial, nullptr, nullptr, fsName, 64))
+        {
+            char buf[16]; std::snprintf (buf, sizeof buf, "%08lx", (unsigned long) serial);
+            v.uuid = std::string ("win-serial-") + buf;
+            v.name = pathToUtf8 (fs::path (label));
+            v.fsType = pathToUtf8 (fs::path (fsName));
+        }
+        const UINT type = GetDriveTypeW (root);
+        v.removable = type == DRIVE_REMOVABLE;
+        v.network = type == DRIVE_REMOTE;
+        ULARGE_INTEGER total;
+        if (GetDiskFreeSpaceExW (root, nullptr, &total, nullptr)) v.capacityBytes = total.QuadPart;
+    }
+    if (v.name.empty()) v.name = pathToUtf8 (v.mountPath);
+#else
+    // Linux: the longest mount point in /proc/mounts that prefixes the path.
+    std::ifstream mounts ("/proc/mounts");
+    std::string line, bestMount = "/", bestType;
+    const std::string p = pathToUtf8 (abs);
+    while (std::getline (mounts, line))
+    {
+        std::istringstream in (line);
+        std::string dev, mnt, type;
+        in >> dev >> mnt >> type;
+        const bool prefix = p == mnt || (startsWith (p, mnt) && (mnt == "/" || p[mnt.size()] == '/'));
+        if (prefix && mnt.size() >= bestMount.size()) { bestMount = mnt; bestType = type; }
+    }
+    v.mountPath = bestMount;
+    v.fsType = bestType;
+    v.network = bestType == "nfs" || bestType == "nfs4" || bestType == "cifs" || bestType == "smbfs" || bestType == "sshfs";
+    v.name = bestMount == "/" ? "System" : pathToUtf8 (fs::path (bestMount).filename());
+    struct statvfs st {};
+    if (statvfs (p.c_str(), &st) == 0) v.capacityBytes = (std::uint64_t) st.f_blocks * st.f_frsize;
+#endif
+    return v;
+}
+
+std::unique_ptr<FileWatcher> FileWatcher::create (const std::vector<fs::path>&, Callback, double)
+{
+    return nullptr;   // not implemented off macOS yet; libraries are rescanned on request
+}
+#endif
+
+} // namespace sv::platform

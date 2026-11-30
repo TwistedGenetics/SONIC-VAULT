@@ -1,0 +1,128 @@
+#pragma once
+// Library registration, scanning, resolution of evidence into displayed values, user edits and the
+// health report (§4, §5, §7, §23). The scanner only ever reads library files (I-1).
+#include "sv/library/NameParser.h"
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace sv::db { class Database; }
+namespace sv::audio { struct AudioInfo; }
+namespace sv::analysis { struct Features; }
+
+namespace sv::library {
+
+struct LibraryRow
+{
+    std::int64_t id = 0;
+    std::string uuid, name, state;
+    std::filesystem::path root;        // current absolute root (mount path + relative root)
+    bool online = false;
+    std::optional<std::string> colour;
+};
+
+/** Registers a folder as a library (volume identified by UUID where the OS provides one). Throws
+    if the folder is missing, already registered, or inside / around an existing library. */
+std::int64_t registerLibrary (db::Database& db, const std::filesystem::path& root, const std::string& name = {});
+std::vector<LibraryRow> listLibraries (db::Database& db);
+/** Re-resolves volume mount points (volumes can come back under a different /Volumes path) and
+    marks libraries online or offline. Returns the number of state changes. */
+int refreshVolumeStates (db::Database& db);
+
+// ---- resolution -------------------------------------------------------------------------------
+struct ResolveInput
+{
+    std::int64_t sampleId = 0;
+    const ParsedName* parsed = nullptr;
+    const audio::AudioInfo* info = nullptr;          // embedded metadata
+    const analysis::Features* features = nullptr;    // DSP evidence
+    bool c4IsMiddleC = false;                         // D-12 preference, for octave digits in names
+};
+/** Writes assertions (superseding older ones from the same producers) and recomputes the resolved
+    attributes and labels. Never touches user_confirmed / user_override / locked / rejected values. */
+void resolveSample (db::Database& db, const ResolveInput& in);
+/** Rebuilds the full-text row for one sample (after scans and after user edits). */
+void refreshSearchText (db::Database& db, std::int64_t sampleId);
+
+// ---- user edits (I-6, I-7) ----------------------------------------------------------------------
+void setRating (db::Database& db, std::int64_t sampleId, int stars);
+void setFavourite (db::Database& db, std::int64_t sampleId, bool favourite);
+void setNotes (db::Database& db, std::int64_t sampleId, const std::string& notes);
+/** User value for bpm / root_note / key / one_shot etc. nullopt = "not applicable" (user cleared it). */
+void setUserAttribute (db::Database& db, std::int64_t sampleId, const std::string& key,
+                       std::optional<double> number, std::optional<std::string> text, bool lock);
+void setUserPrimaryCategory (db::Database& db, std::int64_t sampleId, std::int64_t taxonId);
+void rejectLabel (db::Database& db, std::int64_t sampleId, std::int64_t taxonId);
+void addTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
+void removeTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
+
+// ---- scanning ----------------------------------------------------------------------------------
+struct ScanOptions
+{
+    std::size_t threads = 0;                   // 0 = cores - 1
+    bool full = false;                         // re-analyse everything, not only new/changed files
+    std::uint64_t maxInMemoryBytes = 256ull << 20;
+    bool c4IsMiddleC = false;
+    std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
+};
+
+struct ScanProgress
+{
+    std::atomic<std::int64_t> discovered { 0 }, queued { 0 }, analysed { 0 }, skipped { 0 }, failed { 0 }, missing { 0 };
+    std::atomic<int> state { 0 };              // 0 idle, 1 discovering, 2 analysing, 3 paused, 4 finished, 5 cancelled, 6 failed
+    std::atomic<double> startedAt { 0 }, analysingSince { 0 };
+    /** Estimated seconds remaining, from the analysis rate so far (-1 = unknown). */
+    double etaSeconds() const;
+};
+
+class Scanner
+{
+public:
+    explicit Scanner (std::filesystem::path databaseFile, ScanOptions options = {});
+    ~Scanner();
+    /** Starts a background scan of one library (or all when libraryId = 0). */
+    void start (std::int64_t libraryId = 0);
+    void pause();
+    void resume();
+    void cancel();
+    /** Blocks until the scan ends. */
+    void wait();
+    bool running() const;
+    const ScanProgress& progress() const { return prog; }
+    std::string lastError() const;
+    std::int64_t lastJobId() const { return jobId; }
+private:
+    void run (std::int64_t libraryId);
+    std::filesystem::path dbFile;
+    ScanOptions opts;
+    ScanProgress prog;
+    std::thread thread;
+    std::atomic<bool> cancelFlag { false }, pauseFlag { false };
+    mutable std::mutex m;
+    std::string error;
+    std::atomic<std::int64_t> jobId { 0 };
+};
+
+/** Reads the cached overview peaks of a sample, if present. */
+std::optional<std::vector<std::uint8_t>> readPeaks (db::Database& peaksDb, const std::vector<std::uint8_t>& audioHash);
+std::unique_ptr<db::Database> openPeaksDatabase (const std::filesystem::path& file);
+
+// ---- health -------------------------------------------------------------------------------------
+struct HealthReport
+{
+    std::int64_t samples = 0, analysed = 0, pending = 0, missing = 0, offline = 0, corrupt = 0, unsupported = 0;
+    std::int64_t clipped = 0, duplicateGroups = 0, duplicateFiles = 0, userEdited = 0;
+    std::vector<std::pair<std::string, std::string>> librariesOffline;      // name, last path
+    std::vector<std::pair<std::string, std::string>> recentErrors;          // path, error
+    std::string text() const;
+};
+HealthReport healthReport (db::Database& db);
+
+} // namespace sv::library

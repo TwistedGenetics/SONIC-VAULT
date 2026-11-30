@@ -1,0 +1,72 @@
+#pragma once
+// Search (§9, R-9): full-text over names, folders, labels, tags and notes, combined with structured
+// filters. Phase 1 understands a deterministic query language (taxonomy words, tempo ranges, notes);
+// natural-language search arrives in Phase 5.
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sv::db { class Database; }
+namespace sv::library { class Vocabulary; }
+
+namespace sv::search {
+
+struct Query
+{
+    std::string text;
+    std::vector<std::int64_t> categories;     // OR; each expands to its subtree
+    std::vector<std::int64_t> genres;         // OR
+    std::optional<double> bpmMin, bpmMax;
+    std::optional<int> pitchClass;
+    std::optional<double> durationMinMs, durationMaxMs;
+    std::optional<int> minRating;
+    bool favouritesOnly = false;
+    bool recentlyAddedFirst = false;
+    std::optional<std::int64_t> libraryId;
+    std::optional<std::string> folderRelPath;  // with libraryId: folder subtree
+    std::vector<std::string> statuses;         // empty = everything except trashed
+    enum class Sort { name, duration, bpm, recent, rating } sort = Sort::name;
+    bool descending = false;
+    int limit = 200, offset = 0;
+};
+
+struct Chip { std::string kind, label; };
+struct ParsedQuery { Query query; std::vector<Chip> chips; };
+ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view text);
+
+struct Row
+{
+    std::int64_t id = 0;
+    std::string filename, extension, folder, libraryName, status;
+    std::int64_t durationMs = 0;
+    int sampleRate = 0, bitDepth = 0, channels = 0;
+    std::string categoryName, categorySlug, categorySource;
+    double categoryConfidence = 0;
+    std::optional<double> bpm;
+    std::optional<int> rootMidi;
+    std::optional<std::string> key;
+    int rating = 0;
+    bool favourite = false;
+    std::vector<std::uint8_t> audioHash;
+    bool libraryOnline = true;
+};
+
+class Engine
+{
+public:
+    Engine (db::Database& database, const library::Vocabulary& vocabulary) : db (database), vocab (vocabulary) {}
+    std::vector<Row> run (const Query& q);
+    std::int64_t count (const Query& q);
+    /** The SQL used for q (for tests and EXPLAIN QUERY PLAN). */
+    std::string sql (const Query& q, bool countOnly) const;
+private:
+    db::Database& db;
+    const library::Vocabulary& vocab;
+};
+
+/** FTS5 query text for free words: each word as a quoted prefix term, AND-ed. */
+std::string ftsExpression (std::string_view words);
+
+} // namespace sv::search

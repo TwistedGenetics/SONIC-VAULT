@@ -41,3 +41,20 @@ sv_module(sv_analysis
   SOURCES sv_analysis/src/Analyser.cpp sv_analysis/src/Pitch.cpp
   DEPS sv_core
   PRIVATE_DEPS sv_tp_ebur128)
+
+set(SV_PLATFORM_SOURCES sv_platform/src/PlatformPortable.cpp)
+if(APPLE)
+  list(APPEND SV_PLATFORM_SOURCES sv_platform/mac/PlatformMac.cpp)
+endif()
+sv_module(sv_platform SOURCES ${SV_PLATFORM_SOURCES} DEPS sv_core)
+target_compile_definitions(sv_platform PRIVATE SV_DATA_FOLDER_NAME="${SV_DATA_FOLDER_NAME}")
+if(APPLE)
+  target_link_libraries(sv_platform PRIVATE "-framework CoreFoundation" "-framework CoreServices")
+endif()
+
+sv_module(sv_library
+  SOURCES sv_library/src/NameParser.cpp sv_library/src/Libraries.cpp sv_library/src/Resolve.cpp
+          sv_library/src/Scanner.cpp sv_library/src/Health.cpp
+  DEPS sv_core sv_db sv_audio_io sv_analysis sv_platform)
+
+sv_module(sv_search SOURCES sv_search/src/Search.cpp DEPS sv_core sv_db sv_library)

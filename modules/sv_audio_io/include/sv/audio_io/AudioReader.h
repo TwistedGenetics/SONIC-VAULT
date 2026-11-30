@@ -41,6 +41,8 @@ protected:
 using Bytes = std::shared_ptr<const std::vector<std::uint8_t>>;
 
 bool isSupportedExtension (std::string_view extensionLowerNoDot);
+/** True when a portable decoder can read this format from memory (so the scanner reads the file once). */
+bool canDecodeFromMemory (std::string_view extensionLowerNoDot);
 std::vector<std::string> supportedExtensions();
 
 /** Decode from bytes already in memory (the scanner hashes the same bytes). */
