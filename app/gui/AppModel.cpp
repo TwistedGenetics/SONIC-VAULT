@@ -3,7 +3,9 @@
 #include "sv/analysis/Features.h"
 #include "sv/db/Database.h"
 #include "sv/core/Json.h"
+#include "sv/core/Log.h"
 #include "sv/core/Util.h"
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -528,10 +530,19 @@ std::string AppModel::statusText() const
     }
 }
 
-std::string AppModel::healthText() { library::refreshVolumeStates (*db); return library::healthReport (*db).text(); }
+std::string AppModel::healthText() { library::refreshVolumeStates (*db); return library::healthReport (*db).text() + "\n" + measurementsText(); }
 
 void AppModel::poll()
 {
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    if (lastPoll > 0 && scanner && scanner->running())
+    {
+        const double gap = nowMs - lastPoll;                  // expected ~33 ms at 30 Hz
+        maxStallDuringScanMs = std::max (maxStallDuringScanMs, gap);
+        stallsDuringScanMs.push_back (gap);
+        if (stallsDuringScanMs.size() > 200000) stallsDuringScanMs.erase (stallsDuringScanMs.begin(), stallsDuringScanMs.begin() + 100000);
+    }
+    lastPoll = nowMs;
     engine.collectGarbage();
     if (scanner)
     {
@@ -550,6 +561,7 @@ void AppModel::poll()
         {
             lastAnalysedSeen = -1;
             refresh (true);
+            log::info (measurementsText());
         }
     }
     if (filesChanged.exchange (false) && ! (scanner && scanner->running())) rescan (false);
@@ -558,18 +570,55 @@ void AppModel::poll()
 }
 
 // ---- audition -----------------------------------------------------------------------------------------
+static double percentileOf (std::vector<double> v, double p)
+{
+    if (v.empty()) return 0;
+    std::sort (v.begin(), v.end());
+    return v[(std::size_t) std::min<double> ((double) v.size() - 1, std::round (p * (double) (v.size() - 1)))];
+}
+
+std::string AppModel::measurementsText() const
+{
+    std::ostringstream o;
+    o << "UI message-thread gaps while scanning (timer at 30 Hz, expected ~33 ms): ";
+    if (stallsDuringScanMs.empty()) o << "no scan observed";
+    else o << "p50 " << fmt1 (percentileOf (stallsDuringScanMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (stallsDuringScanMs, 0.95))
+           << " ms, max " << fmt1 (maxStallDuringScanMs) << " ms over " << stallsDuringScanMs.size() << " ticks";
+    o << "\nSelection to play command (decode + convert, or cache hit): ";
+    if (auditionLatencyMs.empty()) o << "no auditions yet";
+    else o << "p50 " << fmt1 (percentileOf (auditionLatencyMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionLatencyMs, 0.95)) << " ms over "
+           << auditionLatencyMs.size() << " auditions";
+    if (devices)
+        if (auto* d = devices->getCurrentAudioDevice())
+            o << "\nOutput device latency: " << fmt1 (1000.0 * (d->getOutputLatencyInSamples() + d->getCurrentBufferSizeSamples()) / d->getCurrentSampleRate())
+              << " ms (" << d->getName() << ", " << d->getCurrentBufferSizeSamples() << " samples at " << (int) d->getCurrentSampleRate() << " Hz)";
+    return o.str();
+}
+
 void AppModel::auditionSelected()
 {
     auto* r = row (selected);
     if (! r || ! devices) return;
     const auto id = r->id;
-    if (auto c = loader.cached (id, engine.deviceRate())) { engine.play (c, loop); notify (onTransport); return; }
+    auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
+    if (auto c = loader.cached (id, engine.deviceRate()))
+    {
+        engine.play (c, loop);
+        auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+        notify (onTransport);
+        return;
+    }
     loader.request (id, absolutePath (id), engine.deviceRate(), [this, id] (engine::ClipPtr clip, std::string)
     {
         if (! clip) return;
         juce::MessageManager::callAsync ([this, clip, id]
         {
-            if (selectedId() == id) { engine.play (clip, loop); notify (onTransport); }
+            if (selectedId() == id)
+            {
+                engine.play (clip, loop);
+                auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+                notify (onTransport);
+            }
         });
     });
 }

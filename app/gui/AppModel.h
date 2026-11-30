@@ -115,6 +115,8 @@ public:
     std::string statusText() const;
     std::string healthText();
     void poll();     // ~30 Hz from the UI timer
+    /** Measurements for the Phase 1 exit criteria (also written to the log). */
+    std::string measurementsText() const;
 
     // ---- audition ------------------------------------------------------------------------------
     void auditionSelected();
@@ -180,6 +182,10 @@ private:
     std::array<std::atomic<int>, 128> notes {};
     std::array<std::atomic<float>, 8> activity {};
     std::atomic<int> activityIndex { 0 };
+    // Exit-criteria instrumentation: message-thread gaps while scanning, selection-to-play latency.
+    double lastPoll = 0, maxStallDuringScanMs = 0;
+    std::vector<double> stallsDuringScanMs, auditionLatencyMs;
+    double auditionRequestedAt = 0;
 };
 
 } // namespace sv::gui

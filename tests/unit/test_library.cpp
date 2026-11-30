@@ -4,7 +4,10 @@
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
+#include <condition_variable>
 #include <map>
+#include <mutex>
+#include <thread>
 
 using namespace svtest;
 using Catch::Matchers::WithinAbs;
@@ -257,3 +260,20 @@ TEST_CASE ("Pause, resume and cancel", "[library][scan]")
     auto db = sv::db::openLibraryDatabase (dbFile);
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 60);
 }
+
+#if defined(__APPLE__)
+#include "sv/platform/Platform.h"
+TEST_CASE ("FSEvents reports new files in a watched library folder", "[platform][macos]")
+{
+    TempDir t;
+    std::mutex m; std::condition_variable cv; std::vector<std::string> seen;
+    auto w = sv::platform::FileWatcher::create ({ t.path }, [&] (const std::vector<std::string>& p)
+    { std::lock_guard<std::mutex> l (m); seen.insert (seen.end(), p.begin(), p.end()); cv.notify_all(); }, 0.2);
+    REQUIRE (w);
+    std::this_thread::sleep_for (std::chrono::milliseconds (500));
+    writeWav (t.path / "new_kick.wav", sine (55, 0.5, 0.1, 44100), 44100, 1);
+    std::unique_lock<std::mutex> l (m);
+    cv.wait_for (l, std::chrono::seconds (10), [&] { return std::any_of (seen.begin(), seen.end(), [] (const std::string& s) { return s.find ("new_kick.wav") != std::string::npos; }); });
+    CHECK (std::any_of (seen.begin(), seen.end(), [] (const std::string& s) { return s.find ("new_kick.wav") != std::string::npos; }));
+}
+#endif
