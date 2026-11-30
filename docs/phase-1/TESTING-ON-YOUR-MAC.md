@@ -1,0 +1,135 @@
+# Testing Phase 1 on your Mac
+
+This guide gets the Phase 1 test build onto the reference Mac and collects the evidence that Phase 1's acceptance still needs. The app collects almost everything itself; the only Terminal step is optional.
+
+You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
+
+## 1. Install
+
+### Option A: the ready-made disk image (recommended)
+
+1. Open pull request #2 on GitHub (`TwistedGenetics/SONIC-VAULT`, "Phase 1: core library manager…") and click the **Checks** tab.
+2. Click the most recent **Build and test** run, then **Summary**. At the bottom, under **Artifacts**, click **SONIC-VAULT-macOS-test-build**. You must be signed in to GitHub. It downloads a `.zip` file.
+3. Double-click the `.zip` to get `SONIC-VAULT-<version>-macOS.dmg`, then double-click the `.dmg`.
+4. Drag **SonicVault** onto the **Applications** folder in the window that opens, then eject the disk image.
+5. Open **Applications** and double-click **SonicVault**. macOS says it cannot check the app for malicious software, because the test build is not signed with an Apple Developer ID. Click **Done**.
+6. Open **System Settings › Privacy & Security**, scroll down to the message about SonicVault, and click **Open Anyway**. Confirm with your password or Touch ID. (On macOS 13 or 14 you can instead Control-click the app in Applications, choose **Open**, then **Open**.)
+
+You only do step 6 once per build. The `Read me first.txt` file in the disk image repeats these steps.
+
+### Option B: build it yourself
+
+Needs Xcode (or the Command Line Tools), CMake 3.25 or newer and Ninja (`brew install cmake ninja`).
+
+```sh
+git clone https://github.com/TwistedGenetics/SONIC-VAULT.git
+cd SONIC-VAULT
+git checkout phase-1/core-library
+cmake --preset macos-arm64
+cmake --build --preset macos-arm64
+open build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app
+```
+
+The first build downloads the pinned dependencies and takes several minutes.
+
+### What the app changes on your Mac
+
+- **Your sample folders are only read.** The app never changes, moves, renames or tags your audio files, and never writes into a library folder.
+- It keeps its own data in `~/Library/Application Support/SONIC-VAULT` (library database, settings, log) and `~/Library/Caches/SONIC-VAULT` (waveform cache). **Help › Show App Data Folder** opens the first.
+- It makes no network connections.
+- To uninstall, drag the app to the Bin and delete those two folders.
+
+## 2. See what is real and what is a placeholder
+
+Choose **Help › What Works in This Build**. It lists what Phase 1 does and which parts of the window are placeholders for later phases (the Collections and Pack Builder tabs, the module rack, keyboard playback, similar sounds, AI classification). Placeholders also say which phase brings them.
+
+## 3. Check the audio device
+
+**File › Audio, MIDI and Preferences** shows the output device, sample rate and buffer size. Pick the device you normally use and note the buffer size: the evidence report records it.
+
+## 4. Add your library and let it scan
+
+1. **File › Add Library Folder**, choose the top folder of your sample library. The scan starts at once.
+2. The status at the top right shows progress and the time left. **Library › Pause Analysis** and **Resume Analysis** work at any time; quitting during a scan is safe.
+3. If your library is on an external SSD, add that folder too (a second library). The report then shows a separate scan for it, which covers the external-drive measurement.
+
+## 5. Use the app while it scans (this is the main measurement)
+
+For two or three minutes while the scan is running:
+
+- Click a sample, then hold the **arrow keys** to step through samples. Each one plays as it is selected.
+- Type a few searches in the search field: a word (`amen`), a category (`kick`, `reese`), a tempo range (`165-180`), a note (`F#`), combinations (`dark reese bass F#`, `jungle bass & breaks around 170`).
+- Change a rating, add a tag, set a tempo in the inspector.
+- Switch views (List, Compact, Waveforms, Grid, Cards) and drag the gaps between panels to resize them.
+
+The app records how long the interface thread was blocked, how long each search took and how long each sample took to start sounding. Nothing is sent anywhere.
+
+## 6. Audition checks (listen)
+
+When the scan has finished:
+
+- Select a long sample and, while it plays, press the down arrow: the new sound should replace the old one **without a click**.
+- **Space** plays and stops; stopping should fade out without a click.
+- Turn on loop (the circular-arrow button) with a loop: the loop point should not click.
+- Change the volume slider under MIDI in while a sound plays: the change should be smooth.
+
+Note anything that clicks, stutters or plays the wrong file.
+
+## 7. Library Health Report
+
+**Library › Library Health Report** shows counts of analysed, missing, offline, unreadable and unsupported files, duplicates, clipped files and your edits, with the interface and audition timings so far.
+
+## 8. Run the two benchmarks
+
+1. **Help › Run Performance Check**: seven searches, 30 times each, on your own library. Takes under a minute.
+2. **Help › Run 100,000-Sample Search Benchmark**: builds a temporary database of 100,000 generated samples in the cache folder, runs the same searches 50 times each, then deletes it. This is the Phase 1 exit criterion (95th percentile under 100 ms). Takes one to three minutes. Your library is not touched.
+
+A message appears when each one finishes. You can keep using the app meanwhile, but for the cleanest figures leave it alone.
+
+## 9. Create the evidence report
+
+**Help › Create Evidence Report**. Two files appear on your Desktop:
+
+- `SONIC-VAULT evidence <date time>.md` (readable)
+- `SONIC-VAULT evidence <date time>.json` (the same figures for tools)
+
+They contain your Mac's model, chip, memory and macOS version, the audio device and buffer, counts for your library, scan throughput, CPU time and memory, interface gaps during scanning, search latency, audition latency and both benchmarks. **They contain no file names, folder names or paths**, so you can send them as they are. (If your Desktop is itself inside a registered library, the files go to the app data folder instead, and the message says so.)
+
+## 10. Optional: drag and drop into your DAW (SV-R09)
+
+Phase 1 drags the original file. For each DAW you use, drag a sample from the browser into a track and fill in a row:
+
+| DAW and version | Drop works? | Copied into the project, or referenced in place? | After quitting the DAW, renaming the original and reopening, is the clip missing? | Notes |
+|---|---|---|---|---|
+| Ableton Live | | | | |
+| Logic Pro | | | | |
+| MPC (desktop) | | | | |
+| other | | | | |
+
+(Renaming a test copy, not your only copy, is enough for the third question.)
+
+## 11. Optional: the Terminal benchmark
+
+Only if you want the numbers in the same form as CI. With Option B's build:
+
+```sh
+B=build/macos-arm64/tools/svault/svault
+"$B" --db /tmp/svb/lib.sqlite gen-rows --count 100000
+"$B" --db /tmp/svb/lib.sqlite bench-search --runs 50 --out ~/Desktop/search-100k.json
+```
+
+The in-app benchmark in step 8 runs the same code on the same data.
+
+## 12. Send the results
+
+Send these to the review (attach them to your next message, or to a comment on pull request #2):
+
+1. Both evidence files from the Desktop.
+2. Your notes from step 6 (and step 10 if you did it).
+3. Your decisions on the visual comparison ([visual-comparison.md](visual-comparison.md): refinements V-1 to V-5, D-23) and whether the macOS screenshot baselines are approved.
+4. If anything went wrong: **Help › Show App Data Folder** and attach `sonic-vault.log`. It contains file paths from your library, so look through it first or tell me and I will ask only for the lines needed.
+
+## What this does not cover
+
+- Running on macOS 13 (owner decision D-22).
+- The reviewer's own verification: these figures are produced by the app, so they are implementation-generated evidence for the reviewer to assess.

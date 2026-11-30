@@ -29,6 +29,36 @@ Status key: **Approved** (owner said yes), **Open** (needs an owner answer befor
 | D-19 | Paula's Revenge reuse by copying with provenance | Approved | 2026-11-30 | Owner approvals, "Paula's Revenge integration" | Reuse suitable editor components; strip tracker, sequencer and DAW dependencies; never modify the Paula's Revenge repository without authorisation. Copies carry a header naming repository, path and commit. |
 | D-20 | Optional features F-01…F-43 | Open | | | The owner's workflow priorities overlap F-10, F-11, F-12 (breakbeat slicing) and F-20 (hardware sampler export); none is in scope until approved. |
 
+## Owner decisions: second approval set (30 November 2026)
+
+The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independent Engineering Review Instructions" (30 November 2026). These rows supersede the Open and Interim rows for D-09 to D-20 above, which are kept as they were recorded.
+
+| ID | Decision | Status | Date | Conditions (summary; the owner's text is authoritative) | Phase |
+|---|---|---|---|---|---|
+| D-09 | Copying a virtual sample creates an **independent copy** by default | Approved | 2026-11-30 | Three operations: Copy (new identity and recipe), Move (same identity), Create linked reference (shared identity, link indicator, warning before editing, convert to independent). All reference the same original; no audio duplicated; deleting a sample, folder or group never deletes audio; isolation tests. | 2 |
+| D-10 | Drag-out renders are **kept until the user deletes them** | Approved | 2026-11-30 | Configurable location; Rendered Audio collection; Reveal in Finder; storage use; dates; source and recipe references; export history; cleanup; duplicate and missing reports; reuse by recipe and source hash where safe; warn before deleting; never delete automatically; separate from disposable caches. | 3a |
+| D-11 | **Evaluate stretchers before choosing**; include classic Akai modes | Approved | 2026-11-30 | Spike S-5: Signalsmith Stretch, Bungee, Rubber Band (licence and cost), others; objective measures and listening tests on the listed material; modes transparent, percussive, tonal, Classic Akai, repitch; separate acceptance for character modes; evidence-based choice. | 3a (S-5), 3b (modes) |
+| D-12 | **C3 = MIDI 60** by default, switchable to C4 | Approved | 2026-11-30 | Confirms the interim default. MIDI numbers and frequencies internally; the display choice never changes pitch, root notes, MIDI maps, recipes, zones or exports; keep filename evidence; never invent an octave without evidence. | 1 (display), 3a (keyboard) |
+| D-13 | **Evaluate LAION-CLAP and Microsoft CLAP** head to head | Approved | 2026-11-30 | Production-sample categories; precision, recall, F1, confusion, calibration, similarity relevance, latency, Apple Silicon performance, memory, size, offline; filename-removed and randomised runs; combined evidence; modular inference; no choice by convenience. | 4 |
+| D-14 | Reference set of **about 500 samples**, expanded only if justified | Approved | 2026-11-30 | Built with the rapid review interface (F-01); separate train, validation and test sets; no duplicate or near-duplicate leakage; group by source pack or synthesis family; evaluation of the listed aspects. | 4 |
+| D-15 | **Optional local learning** from appropriately licensed material | Approved | 2026-11-30 | Explicitly enabled; review, reject, reset, backup, export, remove, revert; nothing uploaded; no commercial packs in the repository; buying a pack does not imply training rights. | 4 |
+| D-16 | Adopt **DSP-Lab's provisional standards** with independent validation | Approved | 2026-11-30 | Provisional targets reviewed against measurements; listed processes and metrics; independent references; production code never its own sole reference; transparent and character processing separated; no hardware-accuracy claims without evidence. | 1 → |
+| D-17 | **Optional, user-initiated model download**, then offline operation | Approved | 2026-11-30 | Model manager with the listed fields; checksums (signed manifests where available); manual offline installation; app usable without models; no automatic updates or replacements; manual classifications preserved. | 4 |
+| D-18 | **Defer Ableton Link**; build a local project tempo system | Approved | 2026-11-30 | Confirms the interim (no Link code). Tempo system: original, detected, manual and project tempo; half and double time; synced loops; repitch; pitch-preserving stretch; metronome; reference sync. | 3a |
+| D-19 | **Reuse validated Paula's Revenge components** with provenance | Approved | 2026-11-30 | Listed component areas; no wholesale copying; review for DSP correctness, thread safety, RT performance, memory, precision, licensing, dependencies; strip tracker, sequencer and DAW dependencies; provenance (repository, file, commit, changes, reason, tests); Paula's Revenge and DSP-Lab stay read-only. Extends the earlier D-19 row. | 1 (pitch), 3a, 3b |
+| D-20 | **22 additional features approved** for phased implementation | Approved | 2026-11-30 | F-01 to F-06, F-10 to F-15, F-20 to F-23, F-31, F-32, F-40 to F-43. F-30 deferred. AU/VST hosting and cloud sync out of scope. Phases in the [feature register](feature-register.md). | 2 → 8 |
+
+## Owner decisions still open
+
+Raised by the work after the second approval set. Each changes cost, scope or something the owner controls; everything else was resolved by testing or established requirements.
+
+| ID | Decision needed | Options and recommendation | Needed by |
+|---|---|---|---|
+| D-21 | Repository visibility | `TwistedGenetics/SONIC-VAULT` is **public**, which conflicts with the private, closed-source posture (D-04). Not changed (§19). Recommendation: make it private in GitHub settings. Effects: Actions minutes then count against the account's private-repository allowance, and macOS runners are charged at a higher rate than Linux (check the account's billing page before switching); artifacts, logs and the test DMG stop being world-readable. | Owner's choice; any time |
+| D-22 | How to obtain macOS 13 runtime evidence (SV-R01) | (a) run the DMG on a Mac that still has macOS 13; (b) a macOS 13 virtual machine on the reference Mac (UTM or Parallels with Apple's installer); (c) accept static evidence until Phase 7 release testing. Recommendation: (b) if a macOS 13 installer is at hand, otherwise (c). | Before Phase 1 acceptance, or explicitly deferred |
+| D-23 | Show the loudness method in the inspector's Analysis tab (SV-R12) | Two extra rows ("Loudness method: BS.1770-4, dual mono" and, for sounds under 3 s, a note). Changes the approved layout and one screenshot baseline. Recommendation: approve; the information is already stored and printed by `svault info`. | With baseline approval |
+| D-24 | Visual refinements V-1 to V-4 from the mockup comparison | Wrap the warning text (V-1), compact stars (V-2), overlay scroll bars (V-3), breadcrumb without the library name when only one exists (V-4). See [visual comparison](../phase-1/visual-comparison.md). Recommendation: approve V-1, V-2 and V-4; V-3 is a matter of taste. | With baseline approval |
+
 ## Confirmations
 
 | ID | Confirmation | Status | Notes |
@@ -36,6 +66,9 @@ Status key: **Approved** (owner said yes), **Open** (needs an owner answer befor
 | C-01 | Paula's Revenge and DSP-Lab stay read-only | Approved for Paula's Revenge; applied to DSP-Lab | The approvals restate it for Paula's Revenge. DSP-Lab is "utilised where appropriate"; its own rules forbid changes without authorisation, so it is treated as read-only. |
 | C-02 | Commercial sample packs never committed or used to train shipped models | Applied, not yet confirmed | Applied as a rule regardless: `.gitignore` excludes audio, and test fixtures are generated. |
 | C-03 | No telemetry or network use by default | Approved | D-04 and "Do not upload my sample collection, filenames or library metadata to external services without explicit permission". |
+| C-01 | Paula's Revenge and DSP-Lab read-only (second approval set) | Confirmed 2026-11-30 | Both repositories stay read-only for this project unless separately authorised. Supersedes the partial status above. |
+| C-02 | Sample protection and training material (second approval set) | Confirmed 2026-11-30 | No commercial packs committed; no third-party samples for unauthorised training; no audio, embeddings, filenames or private metadata uploaded without explicit approval. |
+| C-03 | Network access (second approval set) | Confirmed 2026-11-30 | No telemetry; no mandatory cloud; no background network communication by default; model downloads user-initiated; the app works offline. |
 
 ## Process decisions
 
@@ -63,6 +96,16 @@ Added as they are made; each is reviewable in the phase package and reversible u
 | E-11 | DM Sans as static cuts at optical size 14 (fontTools) embedded in the app. | 2026-11-30 | 1 | JUCE cannot select variable-font instances; the mockup used DM Sans at 13.5–18 px. |
 | E-12 | Screenshot baselines use a generated showcase library with the mockup's sample names and demo collections (`svault gen-showcase`, `seed-showcase`). | 2026-11-30 | 1 | Deterministic, contains no third-party audio, and comparable with the mockup. |
 | E-13 | Linux builds of the GUI exist only for screenshot regression in CI and development; Linux is not a product platform. | 2026-11-30 | 1 | Fast feedback on layout changes; the macOS baselines remain the reference. |
+| E-14 | Scanner write transactions hold at most 16 files (supersedes E-06's 64). | 2026-11-30 | 1 | SV-R03: shorter waits for interface edits; stress test in `[contention]`. |
+| E-15 | Clips the audio thread replaces go to a 1,024-slot retire queue, then a 256-slot overflow array; if both are full the old clip stays referenced rather than being freed on the audio thread. | 2026-11-30 | 1 | SV-R06 defect: frees on the audio thread when the interface stopped collecting. |
+| E-16 | Scan resource limits: sample rate 1 kHz to 768 kHz, 1 to 32 channels, at most one hour per file (longer files `unsupported`, reason `too_long`). | 2026-11-30 | 1 | SV-R02: reject absurd headers before large allocations. |
+| E-17 | Linux test builds interpose blocking system calls (mutexes, condition variables, semaphores, sleeps, file I/O) and count them inside real-time scopes. | 2026-11-30 | 1 | SV-R06: allocation counts alone do not show the absence of locks. ELF interposition is Linux-only. |
+| E-18 | Each sample stores its loudness convention and short-sound note in `sample_features.extra_json`; integrated loudness under 400 ms stays NULL. | 2026-11-30 | 1 | SV-R12. |
+| E-19 | The app measures its own exit-criteria evidence and writes it on request as Markdown and JSON with counts and timings only (no names or paths); the search benchmark is shared with `svault`. | 2026-11-30 | 1 | §21: no command-line work where the app can collect the evidence; privacy (C-02). |
+| E-20 | Panel sizes are bounded relative to the theme tokens; the browser keeps at least 420 × 240 px; preferences live in `settings.xml` in the app data folder. | 2026-11-30 | 1 | SV-R08; theme-relative limits keep future themes consistent. |
+| E-21 | Test builds are ad-hoc signed DMGs produced by CI (artifact `SONIC-VAULT-macOS-test-build`); CI mounts the image and runs the app from it. | 2026-11-30 | 1 | D-06 and §21; Developer ID signing stays deferred. |
+| E-22 | `-Werror=unguarded-availability-new` on SONIC-VAULT sources on Apple platforms; CI checks `minos 13.0` and system-only linkage. | 2026-11-30 | 1 | SV-R01 static evidence. |
+| E-23 | Visual refinements proposed after the mockup comparison are implemented behind a screenshot-only switch until the owner decides (D-24); baselines are never changed without approval. | 2026-11-30 | 1 | Rule 8 and §17. |
 
 ## ADR index
 

@@ -2,7 +2,7 @@
 
 Twisted Genetics intelligent sample management and sound design workstation for macOS (Apple Silicon first, Windows later). Working name **Sonic Vault**; the final product name is still to be decided.
 
-**Status: Phase 0 approved on 30 November 2026** (decisions D-01 to D-08; GUI direction Concept 2, Modular). Phase 1 (core library manager) is implemented on branch `phase-1/core-library` and awaits owner review: see the [Phase 1 review package](docs/phase-1/README.md).
+**Status:** Phase 0 approved on 30 November 2026 (D-01 to D-08; GUI direction Concept 2, Modular); D-09 to D-20 approved the same day. Phase 1 (core library manager) is implemented on branch `phase-1/core-library`; its acceptance is conditional on the reference-Mac measurements, the visual inspection and the screenshot-baseline approval. See the [Phase 1 review package](docs/phase-1/README.md) and, to test it, [Testing Phase 1 on your Mac](docs/phase-1/TESTING-ON-YOUR-MAC.md) (a ready-made DMG is produced by CI).
 
 ## Build and run (macOS 13+, Apple Silicon)
 ```bash
@@ -17,6 +17,10 @@ Your library folders are only ever read. The database lives in `~/Library/Applic
 | | |
 |---|---|
 | Phase 1 review package |  [`docs/phase-1/README.md`](docs/phase-1/README.md) |
+| Testing Phase 1 on your Mac (install, evidence report) | [`docs/phase-1/TESTING-ON-YOUR-MAC.md`](docs/phase-1/TESTING-ON-YOUR-MAC.md) |
+| Visual comparison with the approved mockup | [`docs/phase-1/visual-comparison.md`](docs/phase-1/visual-comparison.md) |
+| Roadmap (updated) and additional feature register | [`docs/registers/roadmap.md`](docs/registers/roadmap.md), [`docs/registers/feature-register.md`](docs/registers/feature-register.md) |
+| Independent review findings SV-R01 to SV-R12 | [`docs/registers/engineering-issues.md`](docs/registers/engineering-issues.md) |
 | Phase 0 report (16 deliverables) | [`docs/phase-0/`](docs/phase-0/README.md) |
 | GUI concepts gallery | [`design/mockups/index.html`](design/mockups/index.html) (open in a browser) and [`design/mockups/screenshots/`](design/mockups/screenshots/) |
 | Decisions needed from the owner | [`docs/phase-0/16-decisions-for-approval.md`](docs/phase-0/16-decisions-for-approval.md) |

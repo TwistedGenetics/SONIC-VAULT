@@ -2,7 +2,7 @@
 
 Maps each requirement to its source, design, delivery phase, implementing modules and verification. Sources: **§n** = master specification section; **AP-n** = owner approvals of 30 November 2026. Status is changed only with evidence in a phase review package.
 
-Statuses updated at the end of Phase 1 (2026-11-30); what each Partial covers is in [docs/phase-1/README.md](../phase-1/README.md) §13. Status key: **Planned**, **In progress**, **Implemented** (code merged, tests named), **Verified** (exit evidence accepted by the owner), **Done** (Phase 0 documents), **Partial** (part of the requirement delivered; the row says which).
+Statuses updated at the end of Phase 1 (2026-11-30) and after the second approval set (same day; new rows at the end); what each Partial covers is in [docs/phase-1/README.md](../phase-1/README.md) §13. Status key: **Planned**, **In progress**, **Implemented** (code merged, tests named), **Verified** (exit evidence accepted by the owner), **Done** (Phase 0 documents), **Partial** (part of the requirement delivered; the row says which).
 
 ## Core principles (§2)
 
@@ -45,7 +45,7 @@ Statuses updated at the end of Phase 1 (2026-11-30); what each Partial covers is
 | R-11.3 | Per-sample display: icon, name, waveform, category, BPM, key/root, duration, format, rating, favourite, confidence; colour never the only cue | §11 | 14 | 1 | sv_gui | Screenshot review | Partial |
 | R-11.4 | Inspector: metadata, analysis, AI, editable metadata, tags, frequency, pack, location, similarity, recipe | §11 | 14 | 1 (metadata, location, edit, tags), 3–5 | sv_gui | UI tests | Partial |
 | R-11.5 | Bottom audition section: transport, waveform, playhead, volume, loop, pitch, tempo, keyboard, MIDI activity, mode, open editor | §11 | 14 | 1 (transport, waveform, playhead, volume, loop, keyboard display), 3 | sv_gui, sv_engine | UI tests | Partial |
-| R-11.6 | Adjustable panels and saved workspace layouts | §11 | 14 | 1 (adjustable), 7 (saved layouts) | sv_gui | UI tests | Planned |
+| R-11.6 | Adjustable panels and saved workspace layouts | §11, SV-R08 | 14 | 1 (resizable, collapsible, sizes saved), 2 (named layouts, density) | sv_gui | `--layouts` renderings in CI; settings round-trip (manual) | Partial |
 | R-12 | GUI approval; implemented design must match the approved concept | §12, AP-03 | 14, ADR-0008 | 1 → | sv_gui, design/tokens | Screenshot baselines and side-by-side comparison with the mockup | Partial |
 | R-13.1 | Click, auto, space, arrows, restart, stop, loop, one-shot, volume; no clicks when switching | §13 | 11 | 1 | sv_engine | Declick tests; RT-safety hooks | Implemented |
 | R-13.2 | Hold-to-play, scrub, from cursor, selection, reverse, loudness-matched, BPM-synced audition | §13 | 11 | 3 | sv_engine | Engine tests | Planned |
@@ -89,3 +89,71 @@ Statuses updated at the end of Phase 1 (2026-11-30); what each Partial covers is
 | AP-13 | Pitch, resampling, stretching, filtering, playback and offline rendering meet engineering quality requirements; DSP-Lab where appropriate | Approvals | 11, 15 | 1 (playback), 3 | sv_engine, sv_dsp, sv_render | Analytic and DSP-Lab tests | Partial |
 | AP-14 | Phase-end review package for the independent reviewer | Approvals, P-01 | 12 | every phase | docs | Package present in the PR | Implemented |
 | AP-15 | No fabricated results; incomplete work reported as incomplete | Approvals, rule 5 | AGENTS.md | all | all | Review | Implemented |
+
+## Requirements added by the second approval set (30 November 2026)
+
+Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are in the [feature register](feature-register.md), phases in the [roadmap](roadmap.md), and the review findings in the [engineering issue register](engineering-issues.md).
+
+### Decisions
+
+| ID | Requirement | Source | Design | Phase | Modules | Verification | Status |
+|---|---|---|---|---|---|---|---|
+| R-D09 | Copy creates an independent virtual sample (own recipe, same original); Move keeps identity; Create linked reference shares identity with a link indicator, edit warning and convert-to-independent; deletion never deletes audio | D-09 | 10 | 2 | sv_virtual | Isolation tests between copies; link tests; INV-01 on delete | Planned |
+| R-D10 | Drag-out renders kept until deleted by the user; render store with the listed tools; reuse identical renders by hash; warn before deleting; separate from caches | D-10 | 11 | 3a | sv_render, sv_files | Render-store tests; delete warning; cache separation | Planned |
+| R-D11 | Evidence-based stretcher choice (S-5); transparent, percussive, tonal, Classic Akai and repitch modes; separate acceptance for character modes | D-11 | ADR-0004 | 3a (S-5), 3b | sv_dsp | S-5 report; DSP-Lab profiles; listening notes | Planned |
+| R-D12 | C3 = MIDI 60 by default, C4 switchable; display never changes stored pitch, roots, maps, recipes, zones or exports; no invented octaves | D-12 | 11 | 1 (display, octave from measured pitch), 3a (keyboard, zones) | sv_library, app | Note-helper tests; octave-from-pitch test; display switch leaves the database unchanged (to add in 3a) | Partial |
+| R-D13 | LAION-CLAP versus Microsoft CLAP evaluation with the listed metrics and filename-removed runs; combined evidence; modular inference | D-13 | 07, ADR-0005 | 4 | sv_ml | Comparison report | Planned |
+| R-D14 | ~500-sample reference set via rapid review; leak-free, pack-grouped splits; listed evaluations | D-14 | 07 | 4 | sv_ml, app | Split audit (no duplicate or near-duplicate across splits); evaluation report | Planned |
+| R-D15 | Optional local learning with controls; licensed material only; nothing uploaded | D-15 | 07 | 4 | sv_ml | Control tests; no network calls | Planned |
+| R-D16 | DSP-Lab provisional standards reviewed against measurements; independent references; transparent and character separated; no unsupported hardware claims | D-16 | 15 | 1 → | tests/dsp, DSP-Lab adapter (3a) | `sv_dsp_report`; DSP-Lab profiles from 3a | Partial |
+| R-D17 | User-initiated model downloads with checksums; model manager; manual install; no automatic updates; usable without models; manual labels preserved | D-17 | ADR-0005 | 4 | sv_ml, app | Checksum and offline tests; upgrade keeps user labels | Planned |
+| R-D18 | Local project tempo system (original, detected, manual, project; half and double time; synced loops; repitch; stretch; metronome; reference sync); no Ableton Link | D-18 | 11 | 3a | sv_engine | Timing tests | Planned |
+| R-D19 | Reuse Paula's Revenge components after review, with full provenance; strip tracker, sequencer and DAW dependencies; source repositories read-only | D-19, C-01 | 04 | 1 (pitch), 3a, 3b | sv_analysis, sv_dsp | Provenance headers (repository, file, commit, changes, reason, tests); ported tests | Partial |
+| R-C02 | No commercial packs in the repository; no unauthorised training; no uploads without approval | C-02 | ADR-0007 | all | repo, sv_ml | Ignore rules; repository audit (§19, 30 Nov: no audio except generated test tones, no databases, no personal paths, no credentials) | Implemented |
+| R-C03 | No telemetry, no mandatory cloud, no background network by default; user-initiated model downloads; works offline | C-03 | ADR-0007 | all | all | No networking code linked (`JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`); dependency review | Implemented |
+
+### Approved additional features
+
+| ID | Feature | Phase | Status | Verification |
+|---|---|---|---|---|
+| R-F01 | Rapid AI classification review | 4 | Planned | Feature register F-01 |
+| R-F02 | Quick-tag keyboard shortcuts | 2, 4 | Planned | F-02 |
+| R-F03 | Sample lineage | 3b, 6 | Planned | F-03 |
+| R-F04 | Global command palette | 2 | Planned | F-04 |
+| R-F05 | Sample usage tracking | 2, 3a, 6 | Planned | F-05 |
+| R-F06 | Undo journal | 2, 3a | Planned | F-06 |
+| R-F10 | Vintage sampler processing | 3b | Planned | F-10 |
+| R-F11 | Classic Akai time stretching | 3b | Planned | F-11 |
+| R-F12 | Automatic breakbeat slicing | 3b, 4 | Planned | F-12 |
+| R-F13 | REX2 import | 3b | Planned | F-13 |
+| R-F14 | Spectrum-coloured waveforms | 3a | Planned | F-14 |
+| R-F15 | External hardware resampling | 8 | Planned | F-15 |
+| R-F20 | Hardware sampler kit builder | 6 | Planned | F-20 |
+| R-F21 | Sample pack quality assurance | 6 | Planned | F-21 |
+| R-F22 | Sample pack preview renders | 6 | Planned | F-22 |
+| R-F23 | Sample source and licence metadata | 2 | Planned | F-23 |
+| R-F31 | Audition against a reference track | 5 | Planned | F-31 |
+| R-F32 | Duplicate-aware searching | 2, 5 | Partial (hashes stored; Duplicates item lists identical files) | F-32 |
+| R-F40 | Command-line tools | 1 → 4 | Partial (Phase 1 commands) | F-40 |
+| R-F41 | Read-only safe mode | 2 | Planned | F-41 |
+| R-F42 | Restorable library snapshots | 2 | Planned | F-42 |
+| R-F43 | Finder tag synchronisation (off by default) | 8 | Planned | F-43 |
+| R-F30 | Search by humming or tapping | Deferred | Not scheduled | Kept in the register |
+
+### Independent review findings
+
+| ID | Requirement | Phase | Verification | Status |
+|---|---|---|---|---|
+| R-SV01 | Runs on macOS 13 | 1 (static), D-22 (runtime) | Availability errors; `check_macos_compat.sh` in CI; runtime test outstanding | Partial |
+| R-SV02 | Malformed files cannot crash the scan or damage the database or collections | 1 (limits, tests), 2 (helper process) | `[malformed]`, `[crash]` tests | Partial |
+| R-SV03 | Scans, cancels and backups never block the interface for unacceptable periods | 1 (short transactions, test), 2 (asynchronous edits) | `[contention]` test; evidence report on the reference Mac | Partial |
+| R-SV04 | Pitch validated on realistic material with octave, pitch-class, confidence and false-tonal figures | 1 (characterisation), 4 (thresholds, pYIN) | `sv_dsp_report` pitch table | Partial |
+| R-SV05 | Resampler validated across ratios and properties | 1, 3a (transients) | `sv_dsp_report` DSP-R05 rows | Partial |
+| R-SV06 | Audio thread never allocates, frees, locks, blocks or does I/O | 1 (Linux hooks, tests), 3a (TSan, macOS trace) | `[rt]` tests | Partial |
+| R-SV07 | Sample packs identified from context, uncertain ones kept as suggestions | 2 | Pack-layout fixtures | Planned |
+| R-SV08 | Resizable and collapsible panels, saved layouts, density | 1, 2 | See R-11.6 | Partial |
+| R-SV09 | Drag-and-drop tested in real DAWs, copy versus reference recorded | 1 (owner, originals), 3a, 6 | Testing guide matrix | Planned |
+| R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Evidence report from the owner's Mac | Partial (instrumented, not measured) |
+| R-SV11 | No non-destructive operation changes source content, times or extended attributes | 1 → | INV-01 with extended attributes and audition | Partial (extends each phase) |
+| R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register | Implemented (inspector rows await D-23) |
+

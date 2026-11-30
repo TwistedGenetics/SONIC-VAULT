@@ -11,8 +11,8 @@
 | KI-07 | Mockups use web fonts and browser rendering; final metrics come from the formal design specification. | Noted |
 | KI-08 | Phase 1 exit measurements on the reference Mac (UI gaps while scanning, search p95 at 100k, selection-to-sound latency, real-library scan) need the owner's Mac; CI macOS VM figures are recorded instead. | Open (owner) |
 | KI-09 | AAC, ALAC, M4A and CAF decode only on macOS (Core Audio). Windows needs Media Foundation; Linux is not a product target. | Open (Windows phase) |
-| KI-10 | Analysis runs in-process on a worker pool; the helper process (ADR-0006) arrives with Phase 4 inference. A decoder crash on a malformed file would take the app down. | Open (Phase 4) |
-| KI-11 | Panels have fixed token sizes; user-resizable and collapsible panels and saved workspace layouts are not built yet (§11). | Open |
+| KI-10 | Analysis runs in-process on a worker pool. A decoder crash on a malformed file would end the session (the database and collections survive: tested by killing the process mid-scan). Resource limits and a malformed corpus added (SV-R02); the helper process moves to Phase 2. | Open (Phase 2) |
+| KI-11 | Panels resize and collapse and their sizes are saved (SV-R08); named workspace layouts and interface density are not built yet (§11). | Partly resolved; rest in Phase 2 |
 | KI-12 | Sidebar items "Recently added", "Recently played", "Unclassified" (§11) are not built; Favourites, Duplicates, Missing and Review are. | Open |
 | KI-13 | Drag-out offers the original file URL; DAW behaviour untested (spike S-4). | Open |
 | KI-14 | The scanner keeps the list of files to analyse in memory (≈200 bytes each): fine at 100k, to be streamed before the 1M benchmark (Phase 5). | Open |
@@ -20,3 +20,11 @@
 | KI-16 | The YIN pitch can lock an octave high on detuned sawtooth Reese sounds; filename notes and the octave choice reduce the effect; pYIN arrives in Phase 4. | Open |
 | KI-17 | Local development uses the system SQLite (3.45.1) through `SV_USE_SYSTEM_SQLITE`; CI and releases use the pinned 3.50.4 amalgamation. | Noted |
 | KI-18 | First-scan throughput on the GitHub macOS VM is 78 files/s (2 threads, short WAVs). YIN runs seven windows per file and true peak oversamples ×4; profile on the reference Mac before optimising. | Open |
+| KI-19 | The pitch detector reports a C–E–G chord as C2 (65.5 Hz) with confidence 0.99, so confidence is unreliable on polyphonic material; the 46 Hz detuned Reese and an 808 pitch drop report no pitch (SV-R04). | Open (Phase 4) |
+| KI-20 | Under deliberate contention in the 2-vCPU sandbox, a user edit occasionally waits 50–80 ms for the scanner's write transaction; edits run on the message thread (SV-R03). | Open (Phase 2: asynchronous edits) |
+| KI-21 | Blocking-call detection in the real-time tests works on Linux only; macOS and Windows count allocations and frees (SV-R06). | Open (Phase 3a: TSan, Instruments) |
+| KI-22 | JUCE links WebKit, DiscRecording, Metal and CoreAudioKit into the app although no web, disc or network code is used (`JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`). | Noted |
+| KI-23 | The test DMG is ad-hoc signed, so macOS asks for confirmation once (Privacy & Security › Open Anyway). | Noted (D-06) |
+| KI-24 | Searches run on the message thread; each is measured and reported, but a slow query would delay the interface. | Open (measure on the reference Mac first) |
+| KI-25 | macOS 13 runtime not tested; static checks only (SV-R01). | Open (D-22) |
+
