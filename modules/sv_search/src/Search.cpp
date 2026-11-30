@@ -151,11 +151,15 @@ std::string Engine::sql (const Query& q, bool countOnly) const
     if (! q.genres.empty())
         w += " AND s.id IN (SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (q.genres) + "))";
     if (q.bpmMin || q.bpmMax)
-        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'bpm' AND value_state = 'known' AND value_num BETWEEN "
+        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'bpm' AND value_num BETWEEN "
              + fmt (q.bpmMin.value_or (0)) + " AND " + fmt (q.bpmMax.value_or (1e9)) + ")";
     if (q.pitchClass)
-        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_state = 'known' AND (CAST(value_num AS INTEGER) % 12) = "
-             + std::to_string (*q.pitchClass) + ")";
+    {
+        // Every MIDI note with this pitch class, so the (attr_key, value_num) index is used.
+        std::string notes;
+        for (int n = *q.pitchClass; n < 128; n += 12) notes += (notes.empty() ? "" : ",") + std::to_string (n);
+        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))";
+    }
     if (q.durationMinMs) w += " AND s.duration_ms >= " + fmt (*q.durationMinMs);
     if (q.durationMaxMs) w += " AND s.duration_ms <= " + fmt (*q.durationMaxMs);
     if (q.minRating) w += " AND s.id IN (SELECT sample_id FROM sample_user WHERE rating >= " + std::to_string (*q.minRating) + ")";
@@ -180,6 +184,7 @@ std::string Engine::sql (const Query& q, bool countOnly) const
 
     const char* dir = q.descending ? " DESC" : "";
     std::string from = "FROM sample_files s", order;
+    if (q.sort == Query::Sort::name && q.expectedMatches >= 2000) from = "FROM sample_files s INDEXED BY idx_samples_name";
     switch (q.sort)
     {
         case Query::Sort::name:     order = std::string ("s.filename COLLATE NOCASE") + dir; break;
@@ -205,6 +210,7 @@ static void bindCommon (db::Statement& st, const Query& q)
 
 std::vector<Row> Engine::run (const Query& q)
 {
+    if (q.expectedMatches == 0) return {};
     std::vector<std::int64_t> ids;
     {
         auto st = db.prepare (sql (q, false));

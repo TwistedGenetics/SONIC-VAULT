@@ -33,6 +33,9 @@ struct Query
     enum class Sort { name, duration, bpm, recent, rating } sort = Sort::name;
     bool descending = false;
     int limit = 200, offset = 0;
+    /** The match count when already known (from count()); -1 = unknown. With many matches the name
+        index is walked and stops after one page; with none, run() returns immediately. */
+    std::int64_t expectedMatches = -1;
 };
 
 struct Chip { std::string kind, label; };

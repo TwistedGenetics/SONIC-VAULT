@@ -164,8 +164,9 @@ int main (int argc, char** argv)
             pq.query.limit = std::stoi (a.get ("limit", "50"));
             if (a.flag ("favourites")) pq.query.favouritesOnly = true;
             search::Engine e (*db, vocab);
-            const auto rows = e.run (pq.query);
             const auto total = e.count (pq.query);
+            pq.query.expectedMatches = total;
+            const auto rows = e.run (pq.query);
             if (a.flag ("json"))
             {
                 json::Value out = json::Value::object();
@@ -266,7 +267,7 @@ int main (int argc, char** argv)
             out.set ("benchmark", "search");
             out.set ("samples", db->scalarInt ("SELECT count(*) FROM sample_files"));
             out.set ("runs_per_query", runs);
-            out.set ("method", "Engine::run (first page of 200, sorted by name) + Engine::count, wall clock, warm cache, after one warm-up run");
+            out.set ("method", "Engine::count then Engine::run (first page of 200, sorted by name), as the app does; wall clock, warm cache, after one warm-up run");
             out.set ("environment", environment (*db));
             json::Value results = json::Value::array();
             std::printf ("%-36s %8s %8s %8s %8s\n", "query", "rows", "p50 ms", "p95 ms", "max ms");
@@ -275,14 +276,17 @@ int main (int argc, char** argv)
                 auto pq = search::parseQueryText (vocab, c.text);
                 if (c.maxMs) pq.query.durationMaxMs = c.maxMs;
                 pq.query.favouritesOnly = c.fav;
-                e.run (pq.query); e.count (pq.query);
+                pq.query.expectedMatches = e.count (pq.query);
+                e.run (pq.query);
                 std::vector<double> ms;
                 std::int64_t total = 0;
                 for (int i = 0; i < runs; ++i)
                 {
+                    // As the app does it: count first, then the first page.
                     const auto t0 = std::chrono::steady_clock::now();
-                    e.run (pq.query);
                     total = e.count (pq.query);
+                    pq.query.expectedMatches = total;
+                    e.run (pq.query);
                     ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count());
                 }
                 std::printf ("%-36s %8lld %8.1f %8.1f %8.1f\n", c.name.c_str(), (long long) total, percentile (ms, 0.5), percentile (ms, 0.95), *std::max_element (ms.begin(), ms.end()));

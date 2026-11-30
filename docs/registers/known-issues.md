@@ -19,3 +19,4 @@
 | KI-15 | Source packs (`packs` table) are not detected yet, so the "pack" search field is empty. | Open |
 | KI-16 | The YIN pitch can lock an octave high on detuned sawtooth Reese sounds; filename notes and the octave choice reduce the effect; pYIN arrives in Phase 4. | Open |
 | KI-17 | Local development uses the system SQLite (3.45.1) through `SV_USE_SYSTEM_SQLITE`; CI and releases use the pinned 3.50.4 amalgamation. | Noted |
+| KI-18 | First-scan throughput on the GitHub macOS VM is 78 files/s (2 threads, short WAVs). YIN runs seven windows per file and true peak oversamples ×4; profile on the reference Mac before optimising. | Open |

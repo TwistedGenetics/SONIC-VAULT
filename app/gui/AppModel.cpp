@@ -133,6 +133,7 @@ void AppModel::runQuery()
     q.limit = pageSize;
     pages.clear();
     total = engineSearch->count (q);
+    q.expectedMatches = total;
     selected = total > 0 ? 0 : -1;
     notify (onResults);
     notify (onSelection);
@@ -188,6 +189,7 @@ void AppModel::refresh (bool keepSelection)
     const auto id = selectedId();
     pages.clear();
     total = engineSearch->count (parsed.query);
+    parsed.query.expectedMatches = total;
     treeDirty = true;
     if (keepSelection && id)
         for (int i = 0; i < (int) std::min<std::int64_t> (total, 4000); ++i)
