@@ -1,0 +1,32 @@
+# build output
+build/
+out/
+cmake-build-*/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+# editors / OS
+.DS_Store
+.vscode/
+.idea/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# never commit audio, model weights or secrets
+*.wav
+*.aif
+*.aiff
+*.flac
+*.mp3
+*.m4a
+*.ogg
+*.caf
+*.onnx
+*.mlmodel
+*.mlpackage/
+*.pt
+*.pth
+*.safetensors
+.env
+*.p12
