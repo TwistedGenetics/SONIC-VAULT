@@ -349,8 +349,13 @@ Detail AppModel::detail (std::int64_t id)
     st.bind (1, id);
     if (! st.step()) return d;
     d.row.id = id; d.row.filename = st.text (0); d.row.folder = st.text (1); d.row.libraryName = st.text (2);
-    d.breadcrumb = st.text (2);
-    for (auto& part : split (st.text (1), '/')) if (! part.empty()) d.breadcrumb += " \xE2\x80\xBA " + part;
+    // Proposed refinement V-4: as in the mockup, the breadcrumb starts at the folder when only one
+    // library is registered; with several libraries the library name stays first.
+    const bool showLibrary = ! Theme::proposedRefinements() || db->scalarInt ("SELECT count(*) FROM libraries") > 1;
+    d.breadcrumb = showLibrary ? st.text (2) : std::string();
+    for (auto& part : split (st.text (1), '/'))
+        if (! part.empty()) d.breadcrumb += (d.breadcrumb.empty() ? "" : " \xE2\x80\xBA ") + part;
+    if (d.breadcrumb.empty()) d.breadcrumb = st.text (2);
     fs::path abs = utf8ToPath (st.text (3));
     if (! st.text (4).empty()) abs /= utf8ToPath (st.text (4));
     abs /= utf8ToPath (st.text (1).empty() ? st.text (0) : st.text (1) + "/" + st.text (0));
@@ -424,7 +429,7 @@ Detail AppModel::detail (std::int64_t id)
         add ("Peak", 0, " dBFS", 2); add ("True peak", 1, " dBTP", 2); add ("RMS", 2, " dBFS", 2);
         // SV-R12: a sound too short for integrated loudness says so instead of showing a number. The
         // loudness convention itself is stored per sample (extra_json) and shown by `svault info`;
-        // showing it as extra inspector rows changes the approved layout, so it waits for the owner (P-03).
+        // showing it as extra inspector rows changes the approved layout, so it waits for the owner (D-23).
         if (fe.isNull (3)) d.measurements.emplace_back ("Loudness", fe.isNull (19) ? std::string ("not measured") : "unavailable (" + fe.text (19).substr (0, fe.text (19).find (':')) + ")");
         else add ("Loudness", 3, " LUFS", 1);
         add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);

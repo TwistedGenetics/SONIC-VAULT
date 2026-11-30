@@ -55,6 +55,12 @@ public:
     void drawIcon (juce::Graphics& g, const std::string& name, juce::Rectangle<float> area, juce::Colour tint) const;
     const std::string& name() const { return themeName; }
 
+    /** Visual refinements proposed to the owner after the mockup comparison (docs/phase-1/visual-comparison.md).
+        Off by default, so the app and the screenshot baselines are unchanged until the owner approves them;
+        the screenshot mode renders them with --proposed-refinements. */
+    static void setProposedRefinements (bool on);
+    static bool proposedRefinements();
+
 private:
     std::array<juce::Colour, (size_t) C::count> colours;
     std::array<float, (size_t) S::count> sizes {};

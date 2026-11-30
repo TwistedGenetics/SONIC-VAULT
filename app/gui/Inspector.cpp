@@ -244,7 +244,10 @@ public:
             g.setColour (t.colour (C::warnBg)); g.fillRoundedRectangle (box, 8);
             g.setColour (t.colour (C::warnBorder)); g.drawRoundedRectangle (box.reduced (0.5f), 8, 1);
             g.setColour (t.colour (C::warnInk)); g.setFont (t.font (F::evidence));
-            g.drawFittedText (juce::String (*d.warning), box.reduced (10, 4).toNearestInt(), juce::Justification::centredLeft, 2);
+            // Proposed refinement V-1: wrap onto two lines at full width, as in the mockup, instead of
+            // squeezing the text horizontally onto one line.
+            g.drawFittedText (juce::String (*d.warning), box.reduced (10, 4).toNearestInt(), juce::Justification::centredLeft, 2,
+                              Theme::proposedRefinements() ? 1.0f : 0.0f);
             y += 54;
         }
         // Key / value rows.

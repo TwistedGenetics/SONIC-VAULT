@@ -131,4 +131,8 @@ void Theme::drawIcon (juce::Graphics& g, const std::string& name, juce::Rectangl
     if (auto d = icon (name, tint)) d->drawWithin (g, area, juce::RectanglePlacement::centred, 1.0f);
 }
 
+namespace { bool refinementsOn = false; }
+void Theme::setProposedRefinements (bool on) { refinementsOn = on; }
+bool Theme::proposedRefinements() { return refinementsOn; }
+
 } // namespace sv::gui

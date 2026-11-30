@@ -585,6 +585,9 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.drawText ("Review", info, juce::Justification::centredRight);
             }
             else if (info.getWidth() >= 88) drawStars (g, info.removeFromRight (82).withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
+            else if (Theme::proposedRefinements() && info.getWidth() >= 64)
+                // Proposed refinement V-2: the mockup always shows the rating; use smaller stars rather than none.
+                drawStars (g, info.removeFromRight (62).withSizeKeepingCentre (62, 11), row->rating, t.colour (C::gold), t.colour (C::gold));
             if (card)
             {
                 in.removeFromTop (6);

@@ -59,6 +59,12 @@ jobs:
           tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
+      - name: Render the proposed visual refinements (for the owner's comparison; not baselines)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          "$APP" --screenshot build/macos-arm64/screenshots/proposed --db "$RUNNER_TEMP/showcase/data/library.sqlite" \
+            --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --select Amen_Break --proposed-refinements
+          echo "=====PNG proposed-main-grid.png"; base64 -i build/macos-arm64/screenshots/proposed/main-grid.png | fold -w 4000; echo "=====END"
       - name: Evidence report self-test (scan, searches, performance check, report)
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault

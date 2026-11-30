@@ -27,6 +27,7 @@ int runScreenshots (const juce::StringArray& args)
 {
     const fs::path out = argValue (args, "--screenshot").toStdString();
     fs::create_directories (out);
+    Theme::setProposedRefinements (args.contains ("--proposed-refinements"));
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();
     o.peaks = argValue (args, "--peaks").toStdString();
