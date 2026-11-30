@@ -13,7 +13,7 @@ namespace sv::db { class Database; }
 
 namespace sv::library {
 
-inline constexpr const char* nameParserVersion = "name-parser/1.0";
+inline constexpr const char* nameParserVersion = "name-parser/1.1";
 
 struct Term
 {
@@ -82,5 +82,28 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view filenameStem, co
 int midiFromNote (int pitchClass, int octaveDigit, bool c4IsMiddleC = false);
 /** The MIDI note with this pitch class nearest to a (fractional) detected MIDI value. */
 int nearestWithPitchClass (int pitchClass, double detectedMidi);
+
+// ---- primary content type (SV-R13) ------------------------------------------------------------------
+/** What a file is, before any instrument category: complete tracks and DJ mixes must not become
+    "Bass" or "Electric piano" because of words in their titles. */
+inline constexpr const char* contentTypeVersion = "content-type/1.0";
+struct ContentTypeInput
+{
+    std::string_view stem;                          // filename without extension
+    const std::vector<std::string>* folders = nullptr;   // relative folders, outermost first
+    double durationMs = -1;                         // -1 = unknown
+    std::string libraryPurpose = "samples";         // samples | reference | mixed
+    const ParsedName* parsed = nullptr;
+    bool embeddedSampleMetadata = false;            // smpl / inst / acid chunk present
+};
+struct ContentTypeResult
+{
+    std::string type = "unknown";   // one_shot, break, loop, multisample, track, dj_mix, long_recording, unknown
+    double confidence = 0;
+    std::string reason;             // short evidence, shown in the inspector
+};
+ContentTypeResult classifyContent (const ContentTypeInput& in);
+/** Track, DJ mix and long recording: words in the name are titles, not sound descriptions. */
+inline bool isMusicContent (std::string_view type) { return type == "track" || type == "dj_mix" || type == "long_recording"; }
 
 } // namespace sv::library

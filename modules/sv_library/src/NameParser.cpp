@@ -232,6 +232,9 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
                 phrase += tokens[i + (std::size_t) k].lower;
             }
             if (! sameGroup) continue;
+            // Release words in folder names ("Jungle Fever EP", "Classics LP", "Vinyl rips") are not
+            // instruments or loops (SV-R13): these single words count only in the filename itself.
+            if (len == 1 && tokens[i].group != 0 && (phrase == "ep" || phrase == "lp" || phrase == "vinyl")) continue;
             const auto* terms = vocab.lookup (phrase);
             if (! terms && len == 1) terms = vocab.lookup (singular (phrase));
             if (! terms) continue;
@@ -285,7 +288,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
             if (! out.note || note->confidence > out.note->confidence) out.note = note;
             continue;
         }
-        if (t.lower == "loop" || t.lower == "loops" || t.lower == "lp")
+        if (t.lower == "loop" || t.lower == "loops" || (t.lower == "lp" && t.group == 0))
         { const double c = 0.75 * w; if (c > out.oneShotConfidence) { out.oneShot = false; out.oneShotConfidence = c; } }
         else if (t.lower == "oneshot" || t.lower == "shot" || t.lower == "hit" || t.lower == "oneshots")
         { const double c = 0.7 * w; if (c > out.oneShotConfidence) { out.oneShot = true; out.oneShotConfidence = c; } }

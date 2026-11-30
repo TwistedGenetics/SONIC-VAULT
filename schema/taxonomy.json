@@ -83,7 +83,7 @@
       {"slug": "sweep", "name": "Sweep", "syn": ["whoosh", "swp"]},
       {"slug": "noise", "name": "Noise"},
       {"slug": "glitch", "name": "Glitch"},
-      {"slug": "texture", "name": "Texture", "syn": ["vinyl", "crackle"]},
+      {"slug": "texture", "name": "Texture", "syn": ["crackle", "vinyl crackle", "vinyl noise", "vinyl hiss"]},
       {"slug": "foley", "name": "Foley"},
       {"slug": "cinematic", "name": "Cinematic"},
       {"slug": "environment", "name": "Environmental", "syn": ["field", "rain", "city"]}

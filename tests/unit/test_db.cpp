@@ -58,7 +58,7 @@ TEST_CASE ("Upgrading an existing database takes a backup and keeps collection i
     sv::db::MigrationReport r;
     auto db = sv::db::openLibraryDatabase (file, &r);
     CHECK (r.fromVersion == 1);
-    CHECK (r.toVersion == 2);
+    CHECK (r.toVersion == sv::db::builtinMigrations().back().version);
     REQUIRE (r.backup.has_value());
     CHECK (fs::exists (*r.backup));
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 1);
