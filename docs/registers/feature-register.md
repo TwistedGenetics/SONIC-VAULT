@@ -341,7 +341,7 @@ Not in scope: hosting third-party AU/VST plug-ins, and cloud database synchronis
 | Field | Content |
 |---|---|
 | Requirement ID | R-F42 |
-| Description | Named metadata and collection snapshots before bulk reclassification, model changes, migrations, large edits, major collection changes and bulk recipe changes; descriptions, dates, comparison, restore, integrity checks, management. Not a backup of audio; restoring never touches audio. |
+| Description | Named snapshots of metadata, collections and editing recipes before bulk reclassification, model changes, migrations, large edits, major collection changes and bulk recipe changes; descriptions, dates, comparison, restore, integrity checks, management. Clearly labelled as metadata snapshots, distinct from backups that contain audio; restoring never touches audio. |
 | Phase | 2 |
 | Dependencies | Online backup (Phase 1), undo journal (F-06) |
 | Status | Planned. Phase 1 takes an automatic backup before every schema upgrade. |

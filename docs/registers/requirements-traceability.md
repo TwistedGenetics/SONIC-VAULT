@@ -146,14 +146,14 @@ Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are
 |---|---|---|---|---|
 | R-SV01 | Runs on macOS 13 | 1 (static), D-22 (runtime) | Availability errors; `check_macos_compat.sh` in CI; runtime test outstanding | Partial |
 | R-SV02 | Malformed files cannot crash the scan or damage the database or collections | 1 (limits, tests), 2 (helper process) | `[malformed]`, `[crash]` tests | Partial |
-| R-SV03 | Scans, cancels and backups never block the interface for unacceptable periods | 1 (short transactions, test), 2 (asynchronous edits) | `[contention]` test; evidence report on the reference Mac | Partial |
+| R-SV03 | Scans, cancels and backups never block the interface for unacceptable periods | 1 (short transactions, test), 2 (asynchronous edits) | `[contention]` test; health and engineering report from the reference Mac | Partial |
 | R-SV04 | Pitch validated on realistic material with octave, pitch-class, confidence and false-tonal figures | 1 (characterisation), 4 (thresholds, pYIN) | `sv_dsp_report` pitch table | Partial |
 | R-SV05 | Resampler validated across ratios and properties | 1, 3a (transients) | `sv_dsp_report` DSP-R05 rows | Partial |
 | R-SV06 | Audio thread never allocates, frees, locks, blocks or does I/O | 1 (Linux hooks, tests), 3a (TSan, macOS trace) | `[rt]` tests | Partial |
 | R-SV07 | Sample packs identified from context, uncertain ones kept as suggestions | 2 | Pack-layout fixtures | Planned |
 | R-SV08 | Resizable and collapsible panels, saved layouts, density | 1, 2 | See R-11.6 | Partial |
 | R-SV09 | Drag-and-drop tested in real DAWs, copy versus reference recorded | 1 (owner, originals), 3a, 6 | Testing guide matrix | Planned |
-| R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Evidence report from the owner's Mac | Partial (instrumented, not measured) |
+| R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Health and engineering report from the owner's Mac | Partial (instrumented, not measured) |
 | R-SV11 | No non-destructive operation changes source content, times or extended attributes | 1 → | INV-01 with extended attributes and audition | Partial (extends each phase) |
 | R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register | Implemented (inspector rows await D-23) |
 

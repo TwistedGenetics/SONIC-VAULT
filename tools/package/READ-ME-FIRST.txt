@@ -27,8 +27,8 @@ TESTING
 See docs/phase-1/TESTING-ON-YOUR-MAC.md in the repository. In short:
 - File > Add Library Folder, and let the scan run.
 - Browse and audition with the arrow keys while it scans.
-- Help > Run Performance Check, then Help > Create Evidence Report.
-- Send the two evidence files it saves (.md and .json).
+- Help > Run Performance Check and Help > Run 100,000-Sample Search Benchmark.
+- Help > Export Health and Engineering Report, and send the two files it saves (.md and .json).
 - Help > What Works in This Build lists what is finished and what is a placeholder.
 
 UNINSTALL

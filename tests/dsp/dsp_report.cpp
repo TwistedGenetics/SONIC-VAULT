@@ -199,6 +199,11 @@ int main (int argc, char** argv)
     cases.push_back ({ "Supersaw stack (7 saws, +/-20 ct) 110 Hz", 110, gen (1.0, [&] (double t) { double v = 0; for (int k = -3; k <= 3; ++k) v += saw (110 * std::pow (2, 6.6 * k / 1200.0) * t + 0.13 * k); return 0.12 * v; }) });
     cases.push_back ({ "Short sine 220 Hz, 60 ms", 220, gen (0.06, [] (double t) { return 0.5 * std::sin (2 * pi * 220 * t); }) });
     cases.push_back ({ "808 pitch drop 150->50 Hz (settles at 50)", 50, gen (0.8, [] (double t) { const double ph = 50 * t + 100 * 0.04 * (1 - std::exp (-t / 0.04)); return 0.8 * std::sin (2 * pi * ph) * std::exp (-t * 2); }) });
+    // Vibrato: 220 Hz with +/-30 cents at 5.5 Hz (phase is the integral of the instantaneous frequency).
+    cases.push_back ({ "Vibrato 220 Hz, +/-30 ct at 5.5 Hz", 220, gen (1.0, [] (double t) {
+        const double depth = std::pow (2.0, 30.0 / 1200.0) - 1.0, rate = 5.5;
+        const double ph = 220 * t - 220 * depth * (std::cos (2 * pi * rate * t) - 1) / (2 * pi * rate);
+        return 0.5 * std::sin (2 * pi * ph); }) });
     cases.push_back ({ "Chord C-E-G (C4 = 261.6 Hz)", -1, gen (1.0, [] (double t) { return 0.2 * (std::sin (2 * pi * 261.63 * t) + std::sin (2 * pi * 329.63 * t) + std::sin (2 * pi * 392.0 * t)); }) });
     {
         std::mt19937 g (9); std::uniform_real_distribution<double> u (-1, 1);

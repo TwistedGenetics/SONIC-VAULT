@@ -221,7 +221,7 @@ double fileMb (const fs::path& p) { std::error_code ec; const auto n = fs::file_
 std::string AppModel::evidenceJson()
 {
     json::Value j = json::Value::object();
-    j.set ("report", "sonic-vault-evidence/1");
+    j.set ("report", "sonic-vault-health-engineering/1");
     j.set ("generated_at", nowIso());
     j.set ("note", "Measured by the application on this machine. Implementation-generated evidence, not independent verification. Contains no file names, folder names or paths.");
 
@@ -363,7 +363,7 @@ std::string AppModel::evidenceMarkdown()
     auto str = [&] (const json::Value& v, const std::string& k) { const auto& x = get (v, k); return x.isString() && ! x.asString().empty() ? x.asString() : std::string ("-"); };
 
     std::ostringstream o;
-    o << "# SONIC-VAULT evidence report\n\n";
+    o << "# SONIC-VAULT health and engineering report\n\n";
     o << "Generated " << str (j, "generated_at") << " by the app on this computer.\n\n";
     o << "These figures were measured by the application itself: they are implementation-generated evidence, not independent verification. "
          "The report contains counts and timings only, with no file names, folder names or paths.\n\n";

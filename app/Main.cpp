@@ -214,7 +214,8 @@ const char* const buildStatusText =
     "- Library Health Report, database backup, audio and MIDI settings, C3 or C4 note naming.\n"
     "- Panels: drag the thin gaps between panels to resize them, double-click a gap to hide or show a panel, "
     "or use the View menu. Sizes, window position, view and volume are remembered.\n"
-    "- Evidence: Help > Run Performance Check and Help > Create Evidence Report.\n\n"
+    "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
+    "  Help > Export Health and Engineering Report.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab: creating and editing collections, copy, move and linked references (Phase 2).\n"
     "- Pack Builder tab (Phase 6).\n"
@@ -222,6 +223,25 @@ const char* const buildStatusText =
     "- On-screen keyboard and MIDI playback (Phase 3). MIDI input activity is already shown.\n"
     "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
     "- Named saved layouts and density settings (Phase 2).\n";
+
+juce::String aboutText()
+{
+    juce::String t;
+    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (Phase 1 test build)\n\n"
+      << "Git commit: " << SV_GIT_COMMIT << "\n"
+#if defined(__arm64__) || defined(__aarch64__)
+      << "Architecture: Apple Silicon (arm64)\n"
+#else
+      << "Architecture: x86_64\n"
+#endif
+      << "Requires: macOS 13 Ventura or later\n"
+      << "Running on: " << juce::SystemStats::getOperatingSystemName() << "\n\n"
+      << "Library database, settings and log: " << juce::String (sv::platform::appDataFolder().string()) << "\n"
+      << "Waveform cache: " << juce::String (sv::platform::cacheFolder().string()) << "\n\n"
+      << "Your sample folders are only read. The app makes no network connections.\n"
+      << "Private, closed-source, personal-use software by Twisted Genetics.";
+    return t;
+}
 
 class TextPanel final : public juce::Component
 {
@@ -312,8 +332,9 @@ public:
                                                             : juce::String ("Run Performance Check"), ! model.benchmarkRunning());
             m.addItem (44, model.syntheticBenchmark().running ? juce::String::fromUTF8 ("100,000-Sample Benchmark Running\xE2\x80\xA6")
                                                               : juce::String ("Run 100,000-Sample Search Benchmark"), ! model.benchmarkRunning());
-            m.addItem (41, juce::String::fromUTF8 ("Create Evidence Report\xE2\x80\xA6"));
+            m.addItem (41, juce::String::fromUTF8 ("Export Health and Engineering Report\xE2\x80\xA6"));
             m.addSeparator();
+            m.addItem (45, juce::String::fromUTF8 ("About This Build\xE2\x80\xA6"));
             m.addItem (42, juce::String::fromUTF8 ("What Works in This Build\xE2\x80\xA6"));
             m.addItem (43, "Show App Data Folder (log, settings)");
         }
@@ -340,6 +361,7 @@ public:
             case 44: runSyntheticBenchmark(); return;
             case 41: createEvidenceReport(); return;
             case 42: showText ("What works in this build", buildStatusText); return;
+            case 45: showText ("About this build", aboutText()); return;
             case 43: juce::File (juce::String (sv::platform::appDataFolder().string())).revealToUser(); return;
             default: break;
         }
@@ -401,7 +423,7 @@ private:
                     << (p.scanWasRunning ? " (a scan was running)" : "") << ".\n\n";
                 for (auto& r : p.results)
                     msg << juce::String (r.name) << ": p95 " << juce::String (r.p95Ms, 1) << " ms (" << juce::String (r.matches) << " matches)\n";
-                msg << "\nCreate the evidence report to save these results.";
+                msg << "\nUse Help > Export Health and Engineering Report to save these results.";
             }
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Performance check finished", msg);
         });
@@ -424,7 +446,7 @@ private:
                 double worst = 0;
                 for (auto& r : p.results) worst = std::max (worst, r.p95Ms);
                 msg << "100,000 synthetic samples, " << p.runs << " timed runs per query. Slowest query p95: " << juce::String (worst, 1)
-                    << " ms (target: below 100 ms).\n\nCreate the evidence report to save the full results.";
+                    << " ms (target: below 100 ms).\n\nUse Help > Export Health and Engineering Report to save the full results.";
             }
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "100,000-sample benchmark finished", msg);
         });
@@ -442,18 +464,18 @@ private:
             std::filesystem::create_directories (folder);
             const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
             const juce::File dir (juce::String (folder.string()));
-            const auto md = dir.getChildFile ("SONIC-VAULT evidence " + stamp + ".md");
-            const auto js = dir.getChildFile ("SONIC-VAULT evidence " + stamp + ".json");
+            const auto md = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".md");
+            const auto js = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".json");
             if (! md.replaceWithText (juce::String::fromUTF8 (model.evidenceMarkdown().c_str())) || ! js.replaceWithText (juce::String::fromUTF8 (model.evidenceJson().c_str())))
                 throw std::runtime_error ("could not write to " + folder.string());
             md.revealToUser();
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Evidence report saved",
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Report saved",
                 "Two files were saved (" + md.getFileName() + " and the matching .json) in " + dir.getFileName() + ".\n\n"
                 "They contain counts and timings only: no file names, folder names or paths. Attach both when you send your results.");
         }
         catch (const std::exception& e)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not save the evidence report", e.what());
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not save the report", e.what());
         }
     }
 

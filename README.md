@@ -21,6 +21,7 @@ Your library folders are only ever read. The database lives in `~/Library/Applic
 | Visual comparison with the approved mockup | [`docs/phase-1/visual-comparison.md`](docs/phase-1/visual-comparison.md) |
 | Roadmap (updated) and additional feature register | [`docs/registers/roadmap.md`](docs/registers/roadmap.md), [`docs/registers/feature-register.md`](docs/registers/feature-register.md) |
 | Independent review findings SV-R01 to SV-R12 | [`docs/registers/engineering-issues.md`](docs/registers/engineering-issues.md) |
+| Package for the independent reviewer, round 2 | [`docs/reviews/review-2-package.md`](docs/reviews/review-2-package.md) |
 | Phase 0 report (16 deliverables) | [`docs/phase-0/`](docs/phase-0/README.md) |
 | GUI concepts gallery | [`design/mockups/index.html`](design/mockups/index.html) (open in a browser) and [`design/mockups/screenshots/`](design/mockups/screenshots/) |
 | Decisions needed from the owner | [`docs/phase-0/16-decisions-for-approval.md`](docs/phase-0/16-decisions-for-approval.md) |

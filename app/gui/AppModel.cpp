@@ -554,7 +554,12 @@ std::string AppModel::statusText() const
     }
 }
 
-std::string AppModel::healthText() { library::refreshVolumeStates (*db); return library::healthReport (*db).text() + "\n" + measurementsText(); }
+std::string AppModel::healthText()
+{
+    library::refreshVolumeStates (*db);
+    return library::healthReport (*db).text() + "\n" + measurementsText()
+         + "\n\nTo save these figures with the performance measurements, use Help > Export Health and Engineering Report.";
+}
 
 void AppModel::poll()
 {

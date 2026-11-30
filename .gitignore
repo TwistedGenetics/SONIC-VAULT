@@ -37,6 +37,7 @@ __pycache__/
 *.sqlite3
 *.db
 SONIC-VAULT evidence *
+SONIC-VAULT health and engineering report *
 *.dmg
 # local CMake presets (paths to local dependency checkouts)
 CMakeUserPresets.json

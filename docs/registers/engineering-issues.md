@@ -22,7 +22,7 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R01 | macOS 13 compatibility not demonstrated | Unverified | Static checks added; runtime on macOS 13 outstanding | A run on macOS 13 (owner decision D-22) |
 | SV-R02 | Malformed files decoded in-process | Engineering risk | Mitigated: limits, malformed corpus, kill-mid-scan test | Isolated decoder process, scheduled for Phase 2 |
 | SV-R03 | 5 s busy timeout could block the GUI | Engineering risk | Mitigated: 16-file transactions, stress test | Edits still wait up to ~80 ms in the sandbox; asynchronous edit queue in Phase 2 |
-| SV-R04 | Pitch validated only on sine waves | Unverified | Characterisation corpus added (10 tonal, 4 non-tonal cases) | Acceptance thresholds (D-16) and pYIN in Phase 4 |
+| SV-R04 | Pitch validated only on sine waves | Unverified | Characterisation corpus added (11 tonal, 4 non-tonal cases) | Acceptance thresholds (D-16) and pYIN in Phase 4 |
 | SV-R05 | Resampler validated at one ratio | Unverified | Seven ratios, nine properties measured: all within provisional limits | Transient test with real material; DSP-Lab profile in Phase 3 |
 | SV-R06 | Allocation counting does not prove no blocking | Confirmed defect (one) and risk | Fixed: frees on the audio thread when the UI stopped collecting; blocking calls now detected | macOS has no blocking-call interposition (Linux only); TSan job |
 | SV-R07 | Sample packs not identified | Limitation | Scheduled for Phase 2 with a design | Implementation |
@@ -81,11 +81,11 @@ All evidence below was produced by this implementation (its own tests, its own C
 
 **Assessment.** On a 2-vCPU sandbox under deliberately extreme contention, single edits still occasionally wait longer than the 50 ms stall budget. In the app these edits run on the message thread. This is an open **risk**, not yet seen in the app.
 
-**Remaining (proposed corrective action).** In **Phase 2**, user edits go through an asynchronous write queue on its own thread: the interface updates at once and the database write follows, so the message thread never waits on SQLite. This fits the undo journal (F-06), which needs one place where every edit passes. Meanwhile the evidence report measures message-thread gaps during real scans on the reference Mac.
+**Remaining (proposed corrective action).** In **Phase 2**, user edits go through an asynchronous write queue on its own thread: the interface updates at once and the database write follows, so the message thread never waits on SQLite. This fits the undo journal (F-06), which needs one place where every edit passes. Meanwhile the app's health and engineering report measures message-thread gaps during real scans on the reference Mac.
 
 ## SV-R04: pitch detection accuracy
 
-**Finding.** Pitch validation covers sine waves only; add detuned Reese, FM, sub, missing fundamental, distorted, pitch envelopes, saw stacks, short samples, chords and percussion; measure octave errors, pitch-class accuracy, confidence reliability and false tonal results.
+**Finding.** Pitch validation covers sine waves only; add detuned Reese, FM, sub, missing fundamental, distorted, pitch envelopes, saw stacks, vibrato, short samples, chords, noise and percussion; measure octave errors, pitch-class accuracy, confidence reliability and false tonal results.
 
 **Corrective actions done** (commit `7777656`). `sv_dsp_report` now generates each case analytically and reports what the production detector says. These rows are a **characterisation**, not a gate: no acceptance thresholds exist until D-16's targets are reviewed.
 
@@ -103,10 +103,11 @@ All evidence below was produced by this implementation (its own tests, its own C
 | Supersaw, 7 saws ±20 ct, 110 Hz | 110 Hz | 109.97 Hz | correct |
 | Short sine 220 Hz, 60 ms | 220 Hz | none (too short) | no pitch reported |
 | 808 drop 150 → 50 Hz | 50 Hz | none (atonal gate) | no pitch reported |
+| Vibrato 220 Hz, ±30 ct at 5.5 Hz | 220 Hz | 218.3 Hz (−13 ct), confidence 0.99 | correct pitch class |
 | Chord C–E–G | not tonal | 65.5 Hz, confidence 0.99 | **false tonal** |
 | Snare, closed hi-hat, white noise | not tonal | none | correctly not tonal |
 
-Summary: pitch class correct 7 of 10 tonal cases; octave errors 0 of 10; false tonal 1 of 4 non-tonal cases. The three misses are refusals (the gates declined to report), not wrong notes.
+Summary: pitch class correct 8 of 11 tonal cases; octave errors 0 of 11; false tonal 1 of 4 non-tonal cases. The three misses are refusals (the gates declined to report), not wrong notes.
 
 **Assessment.** The chord result is a confirmed weakness: a C major triad is reported as C2 (65.5 Hz is the common subharmonic), with high confidence, so confidence is not reliable for polyphonic material. The 808 drop and the 46 Hz Reese are reported as "no pitch", which is safe but unhelpful for bass work.
 
@@ -138,21 +139,21 @@ The limits are provisional (D-16 asks for review against measurements).
 
 **Corrective actions done** (commit `aec9fc8`):
 - **Defect fixed:** clips the audio thread replaces go to the retire queue, then to a 256-slot overflow array the audio thread re-queues from later; only if both are full (more than 1,280 sounds started without the interface collecting once) does the engine keep the old clip referenced instead of freeing it.
-- **Blocking detection:** in the Linux test build, `pthread_mutex_lock`, condition-variable waits (`pthread_cond_wait`, `timedwait`, `clockwait`), `sem_wait`, `nanosleep`, `clock_nanosleep`, `read`, `write`, `open` and `fopen` are interposed. Inside a real-time scope each call is counted, and the tests require zero. A self-test proves the hooks fire.
+- **Blocking detection:** the callback must not touch files or the database. Both go through system calls that block (SQLite takes mutexes and reads and writes files), so in the Linux test build `pthread_mutex_lock`, condition-variable waits (`pthread_cond_wait`, `timedwait`, `clockwait`), `sem_wait`, `nanosleep`, `clock_nanosleep`, `read`, `write`, `open` and `fopen` are interposed. Inside a real-time scope each call is counted, and the tests require zero. A self-test proves the hooks fire.
 - New tests: 1,200 rapid switches without the interface collecting (zero frees on the audio thread); device restart (prepare while stopped), stop-then-play in one block, and a clip loading on the loader thread during playback.
 
 **Evidence.** `[rt]` tests pass on Linux (hooks active), and the allocation and free counts pass on macOS and Windows.
 
 **Remaining.**
 - On macOS and Windows only allocations and frees are counted, because symbol interposition of system calls is a Linux (ELF) technique. A ThreadSanitizer job and a macOS run under Instruments' "System Trace" are planned for Phase 3, when the engine gains repitching and MIDI.
-- Lock-free does not mean bounded time; worst-case callback time is measured in the evidence report via the device's CPU figure only. A per-callback timing histogram is a Phase 3 item.
+- Lock-free does not mean bounded time; worst-case callback time is measured in the health and engineering report via the device's CPU figure only. A per-callback timing histogram is a Phase 3 item.
 
 ## SV-R07: sample pack identification
 
 **Finding.** Implement or formally schedule pack detection; use contextual metadata; keep uncertain assignments as suggestions.
 
 **Response: scheduled for Phase 2** (roadmap). Design:
-- Evidence sources: the folder that a vendor's pack usually forms (a top-level folder under a library root, or a folder containing `Drums/`, `Loops/`, `One Shots/`-style children), vendor and pack names in folder names, embedded metadata (`INFO`/`LIST` chunks, ID3 album and artist), a recurring filename prefix (`TGJ_Kick_01`), and shared licence files (`License.pdf`, `EULA.txt`) in a folder.
+- Evidence sources: pack information the user enters or confirms (always strongest), the folder that a vendor's pack usually forms (a top-level folder under a library root, or a folder containing `Drums/`, `Loops/`, `One Shots/`-style children), vendor and pack names in folder names, embedded metadata (`INFO`/`LIST` chunks, ID3 album and artist), a recurring filename prefix (`TGJ_Kick_01`), and shared licence files (`License.pdf`, `EULA.txt`) in a folder.
 - Each source becomes an assertion with a confidence, exactly like category evidence (E-07). A pack assignment below the confidence threshold stays a **suggestion** that the user accepts or rejects; accepted and rejected assignments are never overwritten (I-7).
 - The `packs` table and `sample_files.pack_id` already exist (schema 0001).
 - Tests: generated libraries with known pack layouts, nested packs, packs split across folders, and deliberately misleading names.
@@ -183,7 +184,7 @@ The limits are provisional (D-16 asks for review against measurements).
 
 **Finding.** Profile on the reference Mac: throughput, CPU, memory, external SSD, UI responsiveness, search during scanning, audition latency; investigate streaming work queues before 1M.
 
-**Corrective actions done** (commits `b3fdfd1`, `634263e`): the app measures all of these itself during normal use, and **Help › Create Evidence Report** writes them to a Markdown and a JSON file. It covers files/s and MB/s per scan, the app's CPU time and peak memory, message-thread gaps while scanning, every search's latency (idle and during scans), selection-to-first-audio-block latency plus the device's reported output latency, and a search benchmark on the user's own database (**Help › Run Performance Check**). The report contains counts and timings only, no names or paths. CI runs the whole path headlessly (`--evidence-selftest`) on macOS and Linux.
+**Corrective actions done** (commits `b3fdfd1`, `634263e`): the app measures all of these itself during normal use, and **Help › Export Health and Engineering Report** writes them to a Markdown and a JSON file. It covers files/s and MB/s per scan, the app's CPU time and peak memory, message-thread gaps while scanning, every search's latency (idle and during scans), selection-to-first-audio-block latency plus the device's reported output latency, and a search benchmark on the user's own database (**Help › Run Performance Check**). The report contains counts and timings only, no names or paths. CI runs the whole path headlessly (`--evidence-selftest`) on macOS and Linux.
 
 **Evidence so far.** GitHub macOS VM, 5,000 generated short WAV files: 81 files/s, 6.2 MB/s (run 46473694234). Not the reference Mac, not real files, not an external SSD.
 

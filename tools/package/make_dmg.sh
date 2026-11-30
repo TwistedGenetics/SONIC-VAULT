@@ -13,7 +13,12 @@ BUNDLE="$STAGE/$(basename "$APP")"
 codesign --force --deep --sign - "$BUNDLE"
 codesign --verify --deep --strict --verbose=1 "$BUNDLE"
 ln -s /Applications "$STAGE/Applications"
-cp "$HERE/READ-ME-FIRST.txt" "$STAGE/Read me first.txt"
+{
+  echo "Build: $VERSION (git commit $(git rev-parse HEAD 2>/dev/null || echo unknown)), $(date -u '+%Y-%m-%d %H:%M UTC')"
+  echo "Requires: macOS 13 Ventura or later, Apple Silicon (arm64). This build does not run on Intel Macs."
+  echo
+  cat "$HERE/READ-ME-FIRST.txt"
+} > "$STAGE/Read me first.txt"
 DMG="$OUT/SONIC-VAULT-$VERSION-macOS.dmg"
 rm -f "$DMG"
 # hdiutil sometimes fails with "Resource temporarily unavailable" while the system scans a new

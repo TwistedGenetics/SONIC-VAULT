@@ -2,11 +2,15 @@
 
 This guide gets the Phase 1 test build onto the reference Mac and collects the evidence that Phase 1's acceptance still needs. The app collects almost everything itself; the only Terminal step is optional.
 
+**About the test build.** Version 0.1.0, Phase 1 test build. **Help › About This Build** shows the exact Git commit it was built from (the disk image's `Read me first.txt` names it too). It needs **macOS 13 Ventura or later on an Apple Silicon Mac**; this build does not run on Intel Macs. **Help › What Works in This Build** lists the finished functions and the placeholders; the [review package](README.md) §11 lists the known limitations.
+
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
 ## 1. Install
 
 ### Option A: the ready-made disk image (recommended)
+
+If the disk image was sent to you directly, double-click it and continue at step 4. Otherwise:
 
 1. Open pull request #2 on GitHub (`TwistedGenetics/SONIC-VAULT`, "Phase 1: core library manager…") and click the **Checks** tab.
 2. Click the most recent **Build and test** run, then **Summary**. At the bottom, under **Artifacts**, click **SONIC-VAULT-macOS-test-build**. You must be signed in to GitHub. It downloads a `.zip` file.
@@ -45,7 +49,7 @@ Choose **Help › What Works in This Build**. It lists what Phase 1 does and whi
 
 ## 3. Check the audio device
 
-**File › Audio, MIDI and Preferences** shows the output device, sample rate and buffer size. Pick the device you normally use and note the buffer size: the evidence report records it.
+**File › Audio, MIDI and Preferences** shows the output device, sample rate and buffer size. Pick the device you normally use and note the buffer size: the report records it.
 
 ## 4. Add your library and let it scan
 
@@ -86,12 +90,12 @@ Note anything that clicks, stutters or plays the wrong file.
 
 A message appears when each one finishes. You can keep using the app meanwhile, but for the cleanest figures leave it alone.
 
-## 9. Create the evidence report
+## 9. Export the health and engineering report
 
-**Help › Create Evidence Report**. Two files appear on your Desktop:
+**Help › Export Health and Engineering Report**. Two files appear on your Desktop:
 
-- `SONIC-VAULT evidence <date time>.md` (readable)
-- `SONIC-VAULT evidence <date time>.json` (the same figures for tools)
+- `SONIC-VAULT health and engineering report <date time>.md` (readable)
+- `SONIC-VAULT health and engineering report <date time>.json` (the same figures for tools)
 
 They contain your Mac's model, chip, memory and macOS version, the audio device and buffer, counts for your library, scan throughput, CPU time and memory, interface gaps during scanning, search latency, audition latency and both benchmarks. **They contain no file names, folder names or paths**, so you can send them as they are. (If your Desktop is itself inside a registered library, the files go to the app data folder instead, and the message says so.)
 
@@ -124,7 +128,7 @@ The in-app benchmark in step 8 runs the same code on the same data.
 
 Send these to the review (attach them to your next message, or to a comment on pull request #2):
 
-1. Both evidence files from the Desktop.
+1. Both report files from the Desktop.
 2. Your notes from step 6 (and step 10 if you did it).
 3. Your decisions on the visual comparison ([visual-comparison.md](visual-comparison.md): refinements V-1 to V-5, D-23) and whether the macOS screenshot baselines are approved.
 4. If anything went wrong: **Help › Show App Data Folder** and attach `sonic-vault.log`. It contains file paths from your library, so look through it first or tell me and I will ask only for the lines needed.

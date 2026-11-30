@@ -31,7 +31,7 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 
 ### Phase 1: core library manager (implementation complete; acceptance conditional)
 
-Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, evidence report, DMG test build).
+Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build).
 
 Still needed before the owner can accept Phase 1: reference-Mac measurements with a real library (scan, UI gaps, search, selection-to-sound), the visual comparison review and screenshot baseline approval. See [the acceptance status](../phase-1/README.md#15-acceptance-criteria-and-evidence).
 
@@ -153,4 +153,4 @@ F-30 (deferred), Ableton Link (deferred by D-18, may be reconsidered), third-par
 
 ## Cross-cutting, every phase
 
-CI on every push (macOS app and tests, Windows libraries, Linux with sanitizers, GUI screenshots); INV-01 extended to each new operation (SV-R11); dependency and licence registers updated before merge; ADR for each significant decision; benchmarks recorded with commit and environment; evidence report from the app at each phase end; no network communication except user-initiated model downloads (C-03).
+CI on every push (macOS app and tests, Windows libraries, Linux with sanitizers, GUI screenshots); INV-01 extended to each new operation (SV-R11); dependency and licence registers updated before merge; ADR for each significant decision; benchmarks recorded with commit and environment; health and engineering report from the app at each phase end; no network communication except user-initiated model downloads (C-03).

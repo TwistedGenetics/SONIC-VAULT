@@ -31,7 +31,7 @@ Status key: **Approved** (owner said yes), **Open** (needs an owner answer befor
 
 ## Owner decisions: second approval set (30 November 2026)
 
-The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independent Engineering Review Instructions" (30 November 2026). These rows supersede the Open and Interim rows for D-09 to D-20 above, which are kept as they were recorded.
+The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independent Engineering Review Instructions" (30 November 2026), and re-issued the same approvals in "Final Owner Approvals and Engineering Instructions" later that day. The re-issue changes nothing below in substance; it adds vibrato to SV-R04, user-defined pack information to SV-R07, editing recipes to the F-42 snapshots, and makes a working, installable Phase 1 app the immediate priority (P-03). These rows supersede the Open and Interim rows for D-09 to D-20 above, which are kept as they were recorded.
 
 | ID | Decision | Status | Date | Conditions (summary; the owner's text is authoritative) | Phase |
 |---|---|---|---|---|---|
@@ -76,6 +76,8 @@ Raised by the work after the second approval set. Each changes cost, scope or so
 |---|---|---|---|
 | P-01 | At the end of each phase, provide a review package for the independent reviewer (ChatGPT): implementation summary, commits, architectural decisions, files added or modified, dependencies, automated test results, DSP validation results, performance measurements, GUI screenshots, known limitations, outstanding issues, deviations from the specification, acceptance criteria with evidence. Nothing fabricated; incomplete work is reported as incomplete. | 2026-11-30 | Owner approvals |
 | P-02 | Phase 1 is authorised. Phase 2 starts only after the owner reviews the Phase 1 exit evidence. | 2026-11-30 | Owner approvals, roadmap rule |
+| P-03 | Immediate priority: a working, directly installable Phase 1 app on the owner's Mac (DMG preferred), with version, commit, supported macOS, functions, limitations and placeholders stated, and an exportable health and engineering report that collects the reference-Mac evidence. | 2026-11-30 | "Final Owner Approvals and Engineering Instructions" §11 |
+| P-04 | Each round of corrective work ends with a package for the independent reviewer ([docs/reviews/](../reviews/)) in addition to the phase-end package. | 2026-11-30 | Same, §14 item 18 |
 
 ## Engineering decisions (Phase 1 onwards)
 

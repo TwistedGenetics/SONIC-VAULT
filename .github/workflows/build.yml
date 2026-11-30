@@ -19,6 +19,10 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Environment
         run: |
           sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu hw.memsize
@@ -79,6 +83,11 @@ jobs:
           "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
           hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
+      - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
+        if: contains(github.event.head_commit.message, '[print-dmg]')
+        run: |
+          f=$(ls build/macos-arm64/dist/*.dmg)
+          echo "=====DMG $(basename "$f") $(shasum -a 256 "$f" | cut -d' ' -f1)"; base64 -i "$f" | fold -w 8000; echo "=====END"
       - uses: actions/upload-artifact@v4
         with:
           name: SONIC-VAULT-macOS-test-build
@@ -118,6 +127,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/cache@v4
         with:
           path: build/windows-libs/_deps
@@ -141,6 +154,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure (ASan + UBSan)
@@ -162,6 +179,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install JUCE Linux dependencies
         run: |
           sudo apt-get update

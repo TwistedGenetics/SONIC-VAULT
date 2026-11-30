@@ -18,7 +18,7 @@ Phase 1 builds the core library manager on the approved architecture (C++20, CMa
   - `sv_search`: query parser (taxonomy words, tempo ranges, notes), indexed search, and the search benchmark shared by the CLI and the app.
   - `sv_engine`: real-time audition engine and clip loader.
 - **`svault`**: add-library, libraries, scan, query, info, health, integrity, backup, synthetic data, search and scan benchmarks.
-- **Application**: the Concept 2 window: top bar with tabs, search and status; rail; sidebar with groups, projects, folders, smart folders and the library tree; browser in list, compact, waveform, grid and card views with keyboard navigation, click-to-audition and drag-out; inspector with evidence, measurements and editing; module-rack area; audition strip with transport, keyboard display, MIDI activity and volume. Resizable and collapsible panels with saved sizes. Help menu with **What Works in This Build**, **Run Performance Check**, **Run 100,000-Sample Search Benchmark** and **Create Evidence Report**.
+- **Application**: the Concept 2 window: top bar with tabs, search and status; rail; sidebar with groups, projects, folders, smart folders and the library tree; browser in list, compact, waveform, grid and card views with keyboard navigation, click-to-audition and drag-out; inspector with evidence, measurements and editing; module-rack area; audition strip with transport, keyboard display, MIDI activity and volume. Resizable and collapsible panels with saved sizes. Help menu with **What Works in This Build**, **Run Performance Check**, **Run 100,000-Sample Search Benchmark** and **Export Health and Engineering Report**.
 - **Test build**: CI produces an ad-hoc signed DMG (artifact `SONIC-VAULT-macOS-test-build`), mounts it and runs the app from it.
 - **Theme**: every colour, font and size comes from `design/tokens/modular-dark.json`; a ctest check rejects colour literals outside `Theme.cpp`.
 
@@ -29,7 +29,7 @@ Phase 1 builds the core library manager on the approved architecture (C++20, CMa
 | SV-R01 macOS 13 | Availability violations are build errors; CI checks `minos 13.0` and system-only linkage on all four binaries. Runtime on macOS 13 still outstanding. |
 | SV-R02 malformed files | Format and duration limits; 20-file malformed corpus through every decoder; SIGKILL mid-scan test (database and collections intact). Helper process scheduled for Phase 2. |
 | SV-R03 contention | Scanner transactions of at most 16 files; concurrent scan, edit, cancel and backup stress test. Asynchronous edits scheduled for Phase 2. |
-| SV-R04 pitch | 14-case characterisation corpus (Reese, FM, sub, missing fundamental, distortion, supersaw, short, pitch drop, chord, percussion, noise). |
+| SV-R04 pitch | 15-case characterisation corpus (Reese, FM, sub, missing fundamental, distortion, supersaw, vibrato, short, pitch drop, chord, percussion, noise). |
 | SV-R05 resampler | Seven ratios: passband, residual, stopband/aliasing, impulse, step, stereo. |
 | SV-R06 real time | **Defect fixed**: frees on the audio thread when the interface stopped collecting. Blocking calls detected in Linux tests; new rapid-switching and device-restart tests. |
 | SV-R07 packs | Design and Phase 2 schedule. |
@@ -39,7 +39,7 @@ Phase 1 builds the core library manager on the approved architecture (C++20, CMa
 | SV-R11 source protection | INV-01 now covers extended attributes and audition loading. |
 | SV-R12 loudness | Convention documented and stored per sample; short sounds report "unavailable". |
 
-Details, evidence and remaining work per finding: [engineering issue register](../registers/engineering-issues.md).
+Details, evidence and remaining work per finding: [engineering issue register](../registers/engineering-issues.md). The reviewer's package for this round, with what to check first and technical questions: [review-2-package.md](../reviews/review-2-package.md).
 
 ## 2. Commits
 
@@ -69,7 +69,8 @@ Details, evidence and remaining work per finding: [engineering issue register](.
 | `0d7003a` | Proposed visual refinements V-1 to V-4 behind a screenshot switch |
 | `3d834bd` | App: 100,000-sample search benchmark from the Help menu |
 | `4ddba73` | Visual comparison (§17) |
-| next commits | Registers, roadmap, feature register, testing guide, this package |
+| `aeb1691`, `485d55b`, `72e0443` | Registers, roadmap, feature register, testing guide, this package; CI retry for `hdiutil` |
+| next commit | Vibrato pitch case; About This Build; report renamed Health and Engineering Report; branch commit in CI builds; review-2 package |
 
 ## 3. Architectural decisions
 
@@ -154,7 +155,7 @@ Output of `sv_dsp_report` (Linux sandbox; the same report runs and passes in CI 
 | DSP-R05-STEP | Step overshoot | informative | 6.02 % | none | INFO |
 | DSP-R05-ST | Stereo: identical channels stay identical | 0 | 0 | exact | PASS |
 
-**Pitch characterisation (SV-R04), measured with no gate yet:** pitch class correct in 7 of 10 tonal cases, octave errors 0 of 10, false tonal results 1 of 4 non-tonal cases (a C–E–G chord reported as C2 with confidence 0.99). The three misses are refusals by the gates (46 Hz detuned Reese, 60 ms sine, 808 drop). Full table in the [engineering issue register](../registers/engineering-issues.md#sv-r04-pitch-detection-accuracy).
+**Pitch characterisation (SV-R04), measured with no gate yet:** pitch class correct in 8 of 11 tonal cases, octave errors 0 of 11, false tonal results 1 of 4 non-tonal cases (a C–E–G chord reported as C2 with confidence 0.99). The three misses are refusals by the gates (46 Hz detuned Reese, 60 ms sine, 808 drop). Full table in the [engineering issue register](../registers/engineering-issues.md#sv-r04-pitch-detection-accuracy).
 
 ## 9. Performance measurements
 
@@ -165,7 +166,7 @@ Output of `sv_dsp_report` (Linux sandbox; the same report runs and passes in CI 
 | Same benchmark, `svault bench-search`, 50 runs | GitHub macOS VM (Apple M1 virtual, 3 vCPU), run 46473694234 | browse 7.7; drum loops 51.6; dark reese 29.8; short kicks 18.4; amen 17.4; jungle 38.1; favourites 8.7 ms | as above |
 | First scan, 5,000 generated WAV files (382 MB) | GitHub macOS VM, 2 analysis threads | 61.7 s: 81 files/s, 6.2 MB/s | none set (KI-18) |
 | User-edit wait while scanning, cancelling and backing up | Linux sandbox, 2 vCPU, 3 runs | median 0.05 ms; p99 33.6–53.6 ms; worst 58–80 ms | open risk (KI-20) |
-| UI message-thread gaps while scanning; selection-to-sound; real-library scan; external SSD | **Reference Mac (owner)** | **Not yet measured.** The app now measures all of these and writes them with Help › Create Evidence Report | gaps < 50 ms beyond the timer period; latency recorded |
+| UI message-thread gaps while scanning; selection-to-sound; real-library scan; external SSD | **Reference Mac (owner)** | **Not yet measured.** The app now measures all of these and writes them with Help › Export Health and Engineering Report | gaps < 50 ms beyond the timer period; latency recorded |
 
 The "jungle bass & breaks around 170" query matches no synthetic rows; it still measures the cost of the combined query. Reproducible by anyone: Help › Run 100,000-Sample Search Benchmark in the app, or `svault --db /tmp/b/lib.sqlite gen-rows --count 100000 && svault --db /tmp/b/lib.sqlite bench-search --runs 50`.
 
