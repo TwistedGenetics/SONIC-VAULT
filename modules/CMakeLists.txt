@@ -24,3 +24,20 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/sonic_vault.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0002_groups_and_icons.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
+
+set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
+if(APPLE)
+  list(APPEND SV_AUDIO_IO_SOURCES sv_audio_io/src/AppleReader.cpp)
+endif()
+sv_module(sv_audio_io
+  SOURCES ${SV_AUDIO_IO_SOURCES}
+  DEPS sv_core
+  PRIVATE_DEPS sv_tp_decoders)
+if(APPLE)
+  target_link_libraries(sv_audio_io PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
+endif()
+
+sv_module(sv_analysis
+  SOURCES sv_analysis/src/Analyser.cpp sv_analysis/src/Pitch.cpp
+  DEPS sv_core
+  PRIVATE_DEPS sv_tp_ebur128)

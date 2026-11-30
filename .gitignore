@@ -32,3 +32,5 @@ __pycache__/
 *.p12
 # local CMake presets (paths to local dependency checkouts)
 CMakeUserPresets.json
+# ...except tiny generated test tones (tools/fixtures/make_encoded_fixtures.sh)
+!tests/fixtures/encoded/*
