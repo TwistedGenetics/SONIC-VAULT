@@ -35,6 +35,11 @@ jobs:
         run: cmake --build --preset macos-arm64 --parallel
       - name: Test
         run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
+        run: |
+          tools/ci/check_macos_compat.sh \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            build/macos-arm64/tools/svault/svault build/macos-arm64/tests/sv_tests build/macos-arm64/tests/sv_dsp_report
       - name: Benchmarks (CI virtual machine; the reference-Mac figures are measured separately)
         env:
           SV_COMMIT: ${{ github.sha }}

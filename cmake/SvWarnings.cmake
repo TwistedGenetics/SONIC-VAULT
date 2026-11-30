@@ -6,6 +6,10 @@ else()
   target_compile_options(sv_build_flags INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wno-unused-parameter
                          $<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>)
 endif()
+if(APPLE)
+  # SV-R01 / D-05: any API newer than the macOS 13 deployment target is a build error, not a warning.
+  target_compile_options(sv_build_flags INTERFACE -Werror=unguarded-availability-new)
+endif()
 
 # No fast-math anywhere: measurements and renders must be reproducible (doc 11).
 if(SV_SANITIZE AND NOT MSVC)
