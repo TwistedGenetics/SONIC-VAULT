@@ -6,6 +6,7 @@
 #include "sv/core/Hash.h"
 #include "sv/engine/Audition.h"
 #include <cstring>
+#include <set>
 #if defined(__APPLE__) || defined(__linux__)
 #include <sys/xattr.h>
 #endif
@@ -430,7 +431,19 @@ TEST_CASE ("A scan over malformed files records them and keeps the database and 
     auto db = sv::db::openLibraryDatabase (dbFile);
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == bad + 1);
     CHECK (db->scalarText ("SELECT status FROM sample_files WHERE filename = 'Kick_Good.wav'") == "analysed");
-    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt','unsupported')") >= bad - 3);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt','unsupported')") >= bad - 5);
+    // Every malformed file that was analysed must be one that legitimately holds audio: the
+    // truncated streams (what is there decodes), a data chunk shorter than declared, and unusual but
+    // legal integer PCM (7-bit, left-justified in a byte; 64-bit), which some decoders read. Junk must
+    // not become "audio" through any decoder or the Core Audio fallback (SV-R14).
+    auto ok = db->prepare ("SELECT filename, COALESCE((SELECT json_extract(extra_json, '$.decoder') FROM sample_features WHERE sample_id = s.id), '')"
+                           " FROM sample_files s WHERE status = 'analysed' AND filename <> 'Kick_Good.wav'");
+    const std::set<std::string> legitimate { "truncated.flac", "truncated.mp3", "truncated.ogg", "data_claims_2gb.wav", "bits7.wav", "bits64int.wav" };
+    while (ok.step())
+    {
+        INFO ("analysed: " << ok.text (0) << " via " << ok.text (1));
+        CHECK (legitimate.count (ok.text (0)) == 1);
+    }
     CHECK (db->checkIntegrity (false).ok);
 }
 
