@@ -1,1 +1,38 @@
-# JUCE application (Concept 2, Modular). Added with sv_gui.
+# SONIC-VAULT application: JUCE 8 shell + the Concept 2 "Modular" interface (ADR-0001, ADR-0008).
+juce_add_gui_app(SonicVaultApp
+  PRODUCT_NAME "${SV_EXECUTABLE_NAME}"
+  COMPANY_NAME "${SV_COMPANY_NAME}"
+  BUNDLE_ID "${SV_BUNDLE_ID}"
+  VERSION "${PROJECT_VERSION}"
+  ICON_BIG "${PROJECT_SOURCE_DIR}/resources/icon/icon-1024.png"
+  MICROPHONE_PERMISSION_ENABLED FALSE
+  DOCUMENT_BROWSER_ENABLED FALSE)
+
+target_sources(SonicVaultApp PRIVATE
+  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp)
+
+target_compile_definitions(SonicVaultApp PRIVATE
+  JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0
+  JUCE_STRICT_REFCOUNTEDPOINTER=1 JUCE_MODAL_LOOPS_PERMITTED=0
+  JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_LAME_AUDIO_FORMAT=0
+  SV_PRODUCT_NAME="${SV_PRODUCT_NAME}" SV_VERSION="${PROJECT_VERSION}")
+
+if(SV_LINUX_DEV_GUI)
+  # Developer builds on Linux machines without the optional X11 extension headers or ALSA.
+  target_compile_definitions(SonicVaultApp PRIVATE JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0
+                             JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0 JUCE_ALSA=0 JUCE_JACK=0)
+endif()
+
+target_link_libraries(SonicVaultApp PRIVATE
+  sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine
+  juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
+  juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+
+file(GLOB SV_ICON_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/design/icons/*.svg")
+sv_embed_files(SonicVaultApp gui
+  "${PROJECT_SOURCE_DIR}/design/tokens/modular-dark.json"
+  "${PROJECT_SOURCE_DIR}/resources/fonts/DMSans-Regular.ttf"
+  "${PROJECT_SOURCE_DIR}/resources/fonts/DMSans-Medium.ttf"
+  "${PROJECT_SOURCE_DIR}/resources/fonts/DMSans-SemiBold.ttf"
+  "${PROJECT_SOURCE_DIR}/resources/fonts/DMSans-Bold.ttf"
+  ${SV_ICON_FILES})

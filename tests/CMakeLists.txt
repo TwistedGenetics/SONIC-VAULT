@@ -11,3 +11,6 @@ target_link_libraries(sv_tests PRIVATE sv_core sv_db sv_audio_io sv_analysis sv_
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 include(Catch)
 catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+
+add_test(NAME gui_theme_has_no_literal_colours
+         COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)

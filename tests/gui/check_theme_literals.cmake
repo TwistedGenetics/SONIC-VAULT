@@ -1,0 +1,23 @@
+# Fails if GUI code outside Theme.cpp contains colour literals (AP-04: centralised theme).
+# usage: cmake -DGUI_DIR=<app/gui> -P check_theme_literals.cmake
+file(GLOB sources "${GUI_DIR}/*.cpp" "${GUI_DIR}/*.h" "${GUI_DIR}/../Main.cpp")
+set(bad "")
+foreach(f IN LISTS sources)
+  get_filename_component(name "${f}" NAME)
+  if(name STREQUAL "Theme.cpp")
+    continue()
+  endif()
+  file(STRINGS "${f}" lines)
+  set(n 0)
+  foreach(line IN LISTS lines)
+    math(EXPR n "${n} + 1")
+    if(line MATCHES "Colour *\\( *0x" OR line MATCHES "Colours::(red|green|blue|white|black|grey|darkgrey|lightgrey|orange|yellow)"
+       OR line MATCHES "fromRGB" OR line MATCHES "fromString *\\( *\"#" OR line MATCHES "\"#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]")
+      string(APPEND bad "${name}:${n}: ${line}\n")
+    endif()
+  endforeach()
+endforeach()
+if(bad)
+  message(FATAL_ERROR "Colour literals outside the theme:\n${bad}")
+endif()
+message(STATUS "No colour literals outside Theme.cpp")

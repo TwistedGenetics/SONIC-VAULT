@@ -1,0 +1,596 @@
+#include "AppModel.h"
+#include "Theme.h"
+#include "sv/analysis/Features.h"
+#include "sv/db/Database.h"
+#include "sv/core/Json.h"
+#include "sv/core/Util.h"
+#include <cmath>
+#include <sstream>
+
+namespace sv::gui {
+namespace fs = std::filesystem;
+
+namespace {
+constexpr int pageSize = 200;
+
+std::string fmt1 (double v, int decimals = 1)
+{
+    std::ostringstream o;
+    o.setf (std::ios::fixed);
+    o.precision (decimals);
+    o << v;
+    return o.str();
+}
+
+class EngineCallback final : public juce::AudioIODeviceCallback
+{
+public:
+    explicit EngineCallback (engine::AuditionEngine& e) : engine (e) {}
+    void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int numOut, int numFrames,
+                                           const juce::AudioIODeviceCallbackContext&) override
+    {
+        if (numOut <= 0) return;
+        engine.process (out, std::min (numOut, 2), numFrames);
+        for (int c = 2; c < numOut; ++c) juce::FloatVectorOperations::clear (out[c], numFrames);
+    }
+    void audioDeviceAboutToStart (juce::AudioIODevice* d) override { engine.prepare (d->getCurrentSampleRate(), d->getCurrentBufferSizeSamples()); }
+    void audioDeviceStopped() override {}
+private:
+    engine::AuditionEngine& engine;
+};
+
+class MidiMonitor final : public juce::MidiInputCallback
+{
+public:
+    MidiMonitor (std::array<std::atomic<int>, 128>& n, std::array<std::atomic<float>, 8>& a, std::atomic<int>& i) : notes (n), activity (a), index (i) {}
+    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override
+    {
+        if (m.isNoteOn()) { notes[(size_t) m.getNoteNumber()] = m.getVelocity(); activity[(size_t) (index++ & 7)] = m.getFloatVelocity(); }
+        else if (m.isNoteOff()) notes[(size_t) m.getNoteNumber()] = 0;
+    }
+private:
+    std::array<std::atomic<int>, 128>& notes;
+    std::array<std::atomic<float>, 8>& activity;
+    std::atomic<int>& index;
+};
+} // namespace
+
+AppModel::AppModel (Options o) : opts (std::move (o))
+{
+    db = db::openLibraryDatabase (opts.database);
+    peaksDb = library::openPeaksDatabase (opts.peaks);
+    vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
+    engineSearch = std::make_unique<search::Engine> (*db, *vocab);
+    library::refreshVolumeStates (*db);
+    parsed = search::parseQueryText (*vocab, "");
+    runQuery();
+
+    if (opts.audio)
+    {
+        devices = std::make_unique<juce::AudioDeviceManager>();
+        devices->initialiseWithDefaultDevices (0, 2);
+        callback = std::make_unique<EngineCallback> (engine);
+        devices->addAudioCallback (callback.get());
+        midiCallback = std::make_unique<MidiMonitor> (notes, activity, activityIndex);
+        for (auto& info : juce::MidiInput::getAvailableDevices())
+            if (auto in = juce::MidiInput::openDevice (info.identifier, midiCallback.get()))
+            { in->start(); midiInputs.push_back (std::move (in)); }
+    }
+    if (opts.watchFolders) startWatching();
+}
+
+AppModel::~AppModel()
+{
+    if (scanner) { scanner->cancel(); scanner->wait(); }
+    watcher.reset();
+    for (auto& m : midiInputs) m->stop();
+    if (devices && callback) devices->removeAudioCallback (callback.get());
+}
+
+void AppModel::startWatching()
+{
+    std::vector<fs::path> roots;
+    for (auto& l : library::listLibraries (*db)) if (l.online) roots.push_back (l.root);
+    if (roots.empty()) { watcher.reset(); return; }
+    watcher = platform::FileWatcher::create (roots, [this] (const std::vector<std::string>&) { filesChanged = true; }, 2.0);
+}
+
+// ---- browsing -------------------------------------------------------------------------------------
+void AppModel::setQueryText (const juce::String& t)
+{
+    text = t;
+    runQuery();
+}
+
+void AppModel::setSource (const Source& s)
+{
+    src = s;
+    runQuery();
+}
+
+void AppModel::runQuery()
+{
+    parsed = search::parseQueryText (*vocab, text.toStdString());
+    auto& q = parsed.query;
+    switch (src.kind)
+    {
+        case SourceKind::folder:     q.libraryId = src.libraryId; q.folderRelPath = src.relPath; break;
+        case SourceKind::collection: q.collectionNodeId = src.nodeId; break;
+        case SourceKind::smart:
+        {
+            auto extra = search::parseQueryText (*vocab, src.smartText + " " + text.toStdString());
+            q = extra.query;
+            break;
+        }
+        case SourceKind::favourites: q.favouritesOnly = true; break;
+        case SourceKind::duplicates: q.duplicatesOnly = true; break;
+        case SourceKind::missing:    q.statuses = { "missing" }; break;
+        case SourceKind::review:     q.needsReview = true; break;
+        case SourceKind::all: break;
+    }
+    q.limit = pageSize;
+    pages.clear();
+    total = engineSearch->count (q);
+    selected = total > 0 ? 0 : -1;
+    notify (onResults);
+    notify (onSelection);
+}
+
+void AppModel::loadPage (int page)
+{
+    auto q = parsed.query;
+    q.offset = page * pageSize;
+    q.limit = pageSize;
+    pages[page] = engineSearch->run (q);
+    if (pages.size() > 50) pages.erase (pages.begin());
+}
+
+const search::Row* AppModel::row (int index)
+{
+    if (index < 0 || index >= total) return nullptr;
+    const int page = index / pageSize;
+    if (! pages.count (page)) loadPage (page);
+    const auto& p = pages[page];
+    const auto i = (std::size_t) (index % pageSize);
+    return i < p.size() ? &p[i] : nullptr;
+}
+
+std::optional<std::int64_t> AppModel::selectedId()
+{
+    if (auto* r = row (selected)) return r->id;
+    return std::nullopt;
+}
+
+void AppModel::select (int index, bool audition)
+{
+    if (total == 0) return;
+    selected = juce::jlimit (0, (int) total - 1, index);
+    notify (onSelection);
+    if (audition) auditionSelected();
+    // Prefetch neighbours so arrow-key browsing starts immediately.
+    if (devices)
+        for (int n : { selected + 1, selected - 1 })
+            if (auto* r = row (n))
+                if (! loader.cached (r->id, engine.deviceRate())) loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
+}
+
+bool AppModel::selectBySubstring (const std::string& fragment)
+{
+    for (int i = 0; i < (int) std::min<std::int64_t> (total, 2000); ++i)
+        if (auto* r = row (i); r && r->filename.find (fragment) != std::string::npos) { select (i, false); return true; }
+    return false;
+}
+
+void AppModel::refresh (bool keepSelection)
+{
+    const auto id = selectedId();
+    pages.clear();
+    total = engineSearch->count (parsed.query);
+    treeDirty = true;
+    if (keepSelection && id)
+        for (int i = 0; i < (int) std::min<std::int64_t> (total, 4000); ++i)
+            if (auto* r = row (i); r && r->id == *id) { selected = i; break; }
+    if (selected >= total) selected = (int) total - 1;
+    notify (onResults);
+    notify (onData);
+}
+
+std::string AppModel::resultSummary() const
+{
+    std::vector<std::string> online, offline;
+    for (auto& l : library::listLibraries (*db)) (l.online ? online : offline).push_back (l.name);
+    std::string s;
+    auto join = [] (const std::vector<std::string>& v)
+    {
+        std::string r;
+        for (std::size_t i = 0; i < v.size(); ++i) r += (i == 0 ? "" : i + 1 == v.size() ? " and " : ", ") + v[i];
+        return r;
+    };
+    if (! online.empty()) s = "from " + join (online);
+    if (! offline.empty()) s += std::string (s.empty() ? "" : " ") + "(" + join (offline) + " offline)";
+    return s;
+}
+
+// ---- sidebar ----------------------------------------------------------------------------------------
+const std::vector<TreeItem>& AppModel::tree()
+{
+    if (! treeDirty) return treeItems;
+    treeDirty = false;
+    treeItems.clear();
+    const auto& th = theme();
+
+    // Collection groups and their nodes (groups render as headings, like "My projects").
+    struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon; bool collapsed; };
+    std::vector<Node> nodes;
+    {
+        auto st = db->prepare ("SELECT n.id, n.parent_id, n.kind, n.name, n.colour, i.builtin_key, n.collapsed FROM collection_nodes n "
+                               "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
+        while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.int32 (6) == 1 });
+    }
+    auto countFor = [&] (std::int64_t id)
+    {
+        auto st = db->prepare ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL "
+                               "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)");
+        st.bind (1, id);
+        return st.step() ? st.int64 (0) : 0;
+    };
+    std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
+    {
+        for (auto& n : nodes)
+        {
+            if (n.parent != parent) continue;
+            TreeItem t;
+            t.label = n.name; t.id = n.id; t.depth = depth; t.nodeKind = n.kind; t.collapsed = n.collapsed;
+            t.kind = n.kind == "group" ? TreeItem::Kind::heading : n.kind == "smart_folder" ? TreeItem::Kind::smart : TreeItem::Kind::collection;
+            if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
+            if (n.icon) t.iconKey = *n.icon;
+            t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
+            if (t.kind == TreeItem::Kind::collection) { const auto c = countFor (n.id); if (c > 0) t.count = c; }
+            if (t.kind == TreeItem::Kind::smart)
+            {
+                auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
+                sq.bind (1, n.id);
+                if (sq.step())
+                    if (auto j = json::parse (sq.text (0)))
+                    {
+                        t.relPath = (*j)["text"].asString();
+                        t.count = engineSearch->count (search::parseQueryText (*vocab, t.relPath).query);
+                    }
+            }
+            treeItems.push_back (t);
+            if (! n.collapsed) addChildren (n.id, n.kind == "group" ? depth : depth + 1);
+        }
+    };
+    addChildren (std::nullopt, 0);
+
+    // Physical libraries and their folders.
+    TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
+    treeItems.push_back (heading);
+    for (auto& l : library::listLibraries (*db))
+    {
+        TreeItem li;
+        li.kind = TreeItem::Kind::library; li.label = l.name; li.libraryId = l.id; li.id = l.id; li.offline = ! l.online;
+        li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
+        { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
+        auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
+        rootCollapsed.bind (1, l.id);
+        li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
+        li.hasChildren = true;
+        treeItems.push_back (li);
+        if (li.collapsed) continue;
+        // Folders, depth-first, skipping descendants of collapsed folders; counts include subfolders.
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour,"
+                               " (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
+                               "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/')),"
+                               " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
+                               " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
+        st.bind (1, l.id);
+        std::string collapsedPrefix;
+        while (st.step())
+        {
+            const std::string rel = st.text (1);
+            if (! collapsedPrefix.empty() && startsWith (rel, collapsedPrefix)) continue;
+            collapsedPrefix.clear();
+            TreeItem f;
+            f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = st.int64 (6); f.hasChildren = st.int32 (7) == 1;
+            if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
+            treeItems.push_back (f);
+            if (f.collapsed && f.hasChildren) collapsedPrefix = rel + "/";
+        }
+    }
+    return treeItems;
+}
+
+void AppModel::toggleCollapsed (const TreeItem& item)
+{
+    if (item.kind == TreeItem::Kind::folder)
+        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
+    else if (item.kind == TreeItem::Kind::library)
+        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE library_id = ?1 AND rel_path = ''").bind (1, item.libraryId).exec();
+    else if (item.id > 0)
+        db->prepare ("UPDATE collection_nodes SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
+    treeDirty = true;
+    notify (onData);
+}
+
+// ---- details --------------------------------------------------------------------------------------
+fs::path AppModel::absolutePath (std::int64_t id)
+{
+    auto st = db->prepare ("SELECT v.last_mount_path, l.root_rel_path, s.rel_path FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                           " JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
+    st.bind (1, id);
+    if (! st.step()) return {};
+    fs::path p = utf8ToPath (st.text (0));
+    if (! st.text (1).empty()) p /= utf8ToPath (st.text (1));
+    return p / utf8ToPath (st.text (2));
+}
+
+Detail AppModel::detail (std::int64_t id)
+{
+    Detail d;
+    const auto& th = theme();
+    auto st = db->prepare ("SELECT s.filename, fo.rel_path, l.name, v.last_mount_path, l.root_rel_path, s.container, s.codec, s.sample_rate, s.bit_depth,"
+                           " s.is_float, s.channels, s.duration_ms, s.status FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
+                           " JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
+    st.bind (1, id);
+    if (! st.step()) return d;
+    d.row.id = id; d.row.filename = st.text (0); d.row.folder = st.text (1); d.row.libraryName = st.text (2);
+    d.breadcrumb = st.text (2);
+    for (auto& part : split (st.text (1), '/')) if (! part.empty()) d.breadcrumb += " \xE2\x80\xBA " + part;
+    fs::path abs = utf8ToPath (st.text (3));
+    if (! st.text (4).empty()) abs /= utf8ToPath (st.text (4));
+    abs /= utf8ToPath (st.text (1).empty() ? st.text (0) : st.text (1) + "/" + st.text (0));
+    d.absolutePath = pathToUtf8 (abs);
+    const int rate = st.int32 (7), bits = st.int32 (8), ch = st.int32 (10);
+    std::string container = toLower (st.text (5));
+    for (auto& c : container) c = (char) std::toupper ((unsigned char) c);
+    if (rate > 0)
+        d.formatText = container + (bits > 0 ? " " + std::to_string (bits) + "-bit" + (st.int32 (9) ? " float" : "") : "") + " "
+                     + fmt1 (rate / 1000.0, rate % 1000 == 0 ? 0 : 1) + " kHz " + (ch == 1 ? "mono" : ch == 2 ? "stereo" : std::to_string (ch) + " ch")
+                     + ", " + fmt1 (st.int64 (11) / 1000.0, 2) + " s";
+    else d.formatText = st.text (12) == "corrupt" ? "Could not be decoded" : "Not analysed yet";
+
+    // Category evidence by source (live assertions).
+    auto ev = db->prepare ("SELECT a.source, max(a.confidence) FROM assertions a JOIN sample_labels l ON l.sample_id = a.sample_id AND l.taxon_id = a.taxon_id AND l.is_primary = 1 "
+                           "WHERE a.sample_id = ?1 AND a.subject = 'label' AND a.superseded_at IS NULL GROUP BY a.source");
+    ev.bind (1, id);
+    std::map<std::string, double> bySource;
+    while (ev.step()) bySource[ev.text (0)] = ev.real (1);
+    auto pr = db->prepare ("SELECT t.id, t.slug, t.name, l.confidence, l.source FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id "
+                           "WHERE l.sample_id = ?1 AND l.is_primary = 1 AND l.state = 'active'");
+    pr.bind (1, id);
+    if (pr.step())
+    {
+        d.primaryTaxon = pr.int64 (0);
+        const std::string slug = pr.text (1);
+        std::string top = slug.substr (0, slug.find ('.'));
+        std::string parentName;
+        if (auto t = vocab->bySlug ("category", top)) parentName = t->name;
+        d.categoryResult = parentName.empty() || top == slug ? pr.text (2) : parentName + " \xE2\x80\xBA " + pr.text (2);
+        d.categoryConfidence = pr.real (3);
+        if (pr.text (4) == "user_override" || pr.text (4) == "user_confirmed")
+            d.categoryEvidence.push_back ({ "You", 1.0, "set", th.colour (C::sel) });
+    }
+    if (bySource.count ("filename")) d.categoryEvidence.push_back ({ "Name", bySource["filename"], fmt1 (bySource["filename"], 2), th.colour (C::amber) });
+    if (bySource.count ("folder"))   d.categoryEvidence.push_back ({ "Folder", bySource["folder"], fmt1 (bySource["folder"], 2), th.colour (C::gold) });
+
+    // Tempo evidence.
+    auto te = db->prepare ("SELECT source, value_num, confidence FROM assertions WHERE sample_id = ?1 AND subject = 'bpm' AND superseded_at IS NULL ORDER BY confidence DESC");
+    te.bind (1, id);
+    while (te.step())
+    {
+        const std::string s = te.text (0);
+        const std::string label = s == "filename" ? "Name" : s == "folder" ? "Folder" : s == "embedded" ? "Embedded" : s == "user_override" ? "You" : s;
+        const juce::Colour c = s == "embedded" ? th.colour (C::sky) : s == "user_override" ? th.colour (C::sel) : th.colour (C::amber);
+        d.tempoEvidence.push_back ({ label, te.real (2), fmt1 (te.real (1), te.real (1) == std::floor (te.real (1)) ? 0 : 1), c });
+    }
+    auto attrs = db->prepare ("SELECT attr_key, value_num, value_text, source, locked, has_conflict FROM sample_attributes WHERE sample_id = ?1 AND value_state = 'known'");
+    attrs.bind (1, id);
+    while (attrs.step())
+    {
+        const auto key = attrs.text (0);
+        d.attributeSource[key] = attrs.text (3);
+        d.attributeLocked[key] = attrs.int32 (4) == 1;
+        if (key == "bpm") { d.row.bpm = attrs.real (1); d.tempoResult = fmt1 (attrs.real (1), attrs.real (1) == std::floor (attrs.real (1)) ? 0 : 1) + " BPM";
+                            if (attrs.int32 (5)) for (auto& e : d.tempoEvidence) if (e.value + " BPM" != d.tempoResult) { d.tempoAlternative = "alt. " + e.value; break; } }
+        if (key == "root_note") d.row.rootMidi = (int) std::lround (attrs.real (1));
+        if (key == "key") d.row.key = attrs.text (2);
+    }
+
+    // Measurements (Analysis tab) and the pitch warning.
+    auto fe = db->prepare ("SELECT peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs, loudness_max_momentary, loudness_range_lu, crest_factor_db,"
+                           " dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms, f0_hz, f0_confidence, pitch_stability_cents, detected_midi,"
+                           " pitch_gate, algo_version, json_extract(extra_json, '$.decoder') FROM sample_features WHERE sample_id = ?1");
+    fe.bind (1, id);
+    if (fe.step())
+    {
+        auto add = [&] (const std::string& k, int col, const std::string& unit, int dec)
+        { d.measurements.emplace_back (k, fe.isNull (col) ? std::string ("not measured") : fmt1 (fe.real (col), dec) + unit); };
+        add ("Peak", 0, " dBFS", 2); add ("True peak", 1, " dBTP", 2); add ("RMS", 2, " dBFS", 2);
+        add ("Loudness", 3, " LUFS", 1); add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);
+        add ("Crest factor", 6, " dB", 1); add ("DC offset", 7, "", 4);
+        d.measurements.emplace_back ("Clipped samples", std::to_string (fe.int64 (8)));
+        add ("Leading silence", 9, " ms", 0); add ("Trailing silence", 10, " ms", 0);
+        const std::string gate = fe.text (15);
+        if (gate == "ok")
+        {
+            const double midi = fe.real (14);
+            d.measurements.emplace_back ("Pitch", fmt1 (fe.real (11), 1) + " Hz (" + midiNoteName ((int) std::lround (midi), middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC)
+                                        + (std::abs (midi - std::round (midi)) > 0.05 ? (midi > std::round (midi) ? " +" : " ") + std::to_string ((int) std::lround ((midi - std::round (midi)) * 100)) + " ct" : "") + ")");
+            add ("Pitch confidence", 12, "", 2); add ("Pitch stability", 13, " ct", 1);
+        }
+        else d.measurements.emplace_back ("Pitch", gate == "atonal" ? "no clear pitch (atonal)" : gate == "unstable" ? "unstable" : gate == "silent" ? "silent" : "too short to measure");
+        d.measurements.emplace_back ("Analysis", fe.text (16) + ", " + fe.text (17));
+        if (! d.row.rootMidi && (gate == "atonal" || gate == "unstable"))
+            d.warning = std::string ("Root note and key not assigned: material is ") + (gate == "atonal" ? "percussive (atonal)." : "not at a steady pitch.");
+    }
+    auto tg = db->prepare ("SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name");
+    tg.bind (1, id);
+    while (tg.step()) d.tags.push_back (tg.text (0));
+    auto u = db->prepare ("SELECT COALESCE(rating, 0), COALESCE(favourite, 0), COALESCE(notes, '') FROM sample_user WHERE sample_id = ?1");
+    u.bind (1, id);
+    if (u.step()) { d.row.rating = u.int32 (0); d.row.favourite = u.int32 (1) == 1; d.notes = u.text (2); }
+    return d;
+}
+
+const audio::OverviewPeaks* AppModel::peaks (const std::vector<std::uint8_t>& hash)
+{
+    if (hash.empty()) return nullptr;
+    const std::string key (hash.begin(), hash.end());
+    if (auto it = peakCache.find (key); it != peakCache.end()) return it->second.get();
+    std::unique_ptr<audio::OverviewPeaks> p;
+    if (auto bytes = library::readPeaks (*peaksDb, hash))
+    {
+        p = std::make_unique<audio::OverviewPeaks> (audio::OverviewPeaks::decode (bytes->data(), bytes->size()));
+        if (p->columns() == 0) p.reset();
+    }
+    if (peakCache.size() > 4000) peakCache.clear();
+    return (peakCache[key] = std::move (p)).get();
+}
+
+void AppModel::setRating (std::int64_t id, int stars) { library::setRating (*db, id, stars); pages.clear(); notify (onResults); notify (onSelection); }
+void AppModel::toggleFavourite (std::int64_t id)
+{
+    const bool fav = db->prepare ("SELECT favourite FROM sample_user WHERE sample_id = ?1 AND favourite = 1").bind (1, id).step();
+    library::setFavourite (*db, id, ! fav);
+    pages.clear(); notify (onResults); notify (onSelection);
+}
+void AppModel::setUserNumber (std::int64_t id, const std::string& key, std::optional<double> v)
+{ library::setUserAttribute (*db, id, key, v, std::nullopt, false); pages.clear(); notify (onResults); notify (onSelection); }
+void AppModel::setUserText (std::int64_t id, const std::string& key, std::optional<std::string> v)
+{ library::setUserAttribute (*db, id, key, std::nullopt, v, false); pages.clear(); notify (onResults); notify (onSelection); }
+void AppModel::setPrimaryCategory (std::int64_t id, std::int64_t taxon)
+{ library::setUserPrimaryCategory (*db, id, taxon); pages.clear(); notify (onResults); notify (onSelection); }
+void AppModel::setTags (std::int64_t id, const std::vector<std::string>& tags)
+{
+    auto current = detail (id).tags;
+    for (auto& t : current) if (std::find (tags.begin(), tags.end(), t) == tags.end()) library::removeTag (*db, id, t);
+    for (auto& t : tags) if (std::find (current.begin(), current.end(), t) == current.end()) library::addTag (*db, id, t);
+    notify (onSelection);
+}
+void AppModel::setNotes (std::int64_t id, const std::string& n) { library::setNotes (*db, id, n); notify (onSelection); }
+
+std::vector<library::Term> AppModel::categoryChoices() const
+{
+    std::vector<library::Term> v;
+    for (auto& t : vocab->all()) if (t.kind == "category") v.push_back (t);
+    return v;
+}
+
+// ---- scanning ----------------------------------------------------------------------------------------
+void AppModel::addLibrary (const fs::path& folder)
+{
+    library::registerLibrary (*db, folder);
+    treeDirty = true;
+    startWatching();
+    rescan (false);
+}
+
+void AppModel::rescan (bool full)
+{
+    if (scanner && scanner->running()) return;
+    library::ScanOptions o;
+    o.full = full;
+    o.peaksDatabase = opts.peaks;
+    o.c4IsMiddleC = middleC4;
+    scanner = std::make_unique<library::Scanner> (opts.database, o);
+    scanner->start();
+    if (paused) scanner->pause();
+    lastAnalysedSeen = 0;
+    notify (onStatus);
+}
+
+void AppModel::pauseAnalysis (bool p)
+{
+    paused = p;
+    if (scanner) { if (p) scanner->pause(); else scanner->resume(); }
+    notify (onStatus);
+}
+
+std::string AppModel::statusText() const
+{
+    if (! scanner) return "Library up to date";
+    const auto& p = scanner->progress();
+    switch (p.state.load())
+    {
+        case 1: return "Finding samples: " + std::to_string (p.discovered.load());
+        case 2:
+        {
+            const auto done = p.analysed.load() + p.failed.load();
+            const double eta = p.etaSeconds();
+            return "Analysing " + std::to_string (done) + " of " + std::to_string (p.queued.load())
+                   + (eta > 0 ? ", about " + (eta < 90 ? std::to_string ((int) eta) + " s" : std::to_string ((int) (eta / 60)) + " min") + " left" : "");
+        }
+        case 3: return "Analysis paused";
+        case 6: return "Scan failed: " + scanner->lastError();
+        default: return scanner->lastError().empty() ? "Library up to date" : scanner->lastError();
+    }
+}
+
+std::string AppModel::healthText() { library::refreshVolumeStates (*db); return library::healthReport (*db).text(); }
+
+void AppModel::poll()
+{
+    engine.collectGarbage();
+    if (scanner)
+    {
+        const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load();
+        const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        if (analysed != lastAnalysedSeen && now - lastRefresh > 1.5)
+        {
+            lastAnalysedSeen = analysed;
+            lastRefresh = now;
+            vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
+            engineSearch = std::make_unique<search::Engine> (*db, *vocab);
+            refresh (true);
+        }
+        notify (onStatus);
+        if (! scanner->running() && scanner->progress().state.load() >= 4 && lastAnalysedSeen >= 0)
+        {
+            lastAnalysedSeen = -1;
+            refresh (true);
+        }
+    }
+    if (filesChanged.exchange (false) && ! (scanner && scanner->running())) rescan (false);
+    for (auto& a : activity) a.store (a.load() * 0.85f);
+    notify (onTransport);
+}
+
+// ---- audition -----------------------------------------------------------------------------------------
+void AppModel::auditionSelected()
+{
+    auto* r = row (selected);
+    if (! r || ! devices) return;
+    const auto id = r->id;
+    if (auto c = loader.cached (id, engine.deviceRate())) { engine.play (c, loop); notify (onTransport); return; }
+    loader.request (id, absolutePath (id), engine.deviceRate(), [this, id] (engine::ClipPtr clip, std::string)
+    {
+        if (! clip) return;
+        juce::MessageManager::callAsync ([this, clip, id]
+        {
+            if (selectedId() == id) { engine.play (clip, loop); notify (onTransport); }
+        });
+    });
+}
+
+void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
+void AppModel::stop() { engine.stop(); notify (onTransport); }
+double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }
+double AppModel::lengthSeconds() const { return engine.deviceRate() > 0 ? (double) engine.lengthFrames() / engine.deviceRate() : 0; }
+double AppModel::cpuPercent() const { return devices ? devices->getCpuUsage() * 100.0 : 0.0; }
+
+juce::String AppModel::midiDeviceName() const
+{
+    if (midiInputs.empty()) return {};
+    return midiInputs.front()->getName();
+}
+
+std::array<float, 8> AppModel::midiActivity() const
+{
+    std::array<float, 8> a {};
+    for (size_t i = 0; i < 8; ++i) a[i] = activity[i].load();
+    return a;
+}
+
+} // namespace sv::gui

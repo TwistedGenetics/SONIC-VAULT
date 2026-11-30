@@ -116,6 +116,63 @@ void generateShowcase (const fs::path& root)
     }
 }
 
+void seedShowcaseCollections (sv::db::Database& db)
+{
+    const auto now = sv::nowIso();
+    sv::db::Transaction t (db);
+    int order = 0;
+    auto node = [&] (std::optional<std::int64_t> parent, const char* kind, const char* name, const char* colour, const char* icon)
+    {
+        std::optional<std::int64_t> iconId;
+        if (icon)
+        {
+            db.prepare ("INSERT OR IGNORE INTO icons (kind, builtin_key, created_at) VALUES ('builtin', ?1, ?2)").bind (1, icon).bind (2, now).exec();
+            iconId = db.scalarInt ("SELECT id FROM icons WHERE builtin_key = '" + std::string (icon) + "'");
+        }
+        char key[16]; std::snprintf (key, sizeof key, "a%04d", order++);
+        auto st = db.prepare ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, colour, icon_id, sort_key, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)");
+        st.bind (1, sv::newUuid()).bindOpt (2, parent).bind (3, kind).bind (4, name);
+        if (colour) st.bind (5, colour); else st.bindNull (5);
+        st.bindOpt (6, iconId).bind (7, key).bind (8, now).exec();
+        return db.lastInsertId();
+    };
+    auto add = [&] (std::int64_t nodeId, const char* like)
+    {
+        db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) SELECT ?1, 'original', id, 'a', ?2 FROM sample_files WHERE filename LIKE ?3")
+            .bind (1, nodeId).bind (2, now).bind (3, like).exec();
+    };
+    const auto projects = node (std::nullopt, "group", "My projects", nullptr, nullptr);
+    const auto dj = node (projects, "song_project", "Dark Jungle Track 001", "#33B9A9", nullptr);
+    add (node (dj, "folder", "Kicks", nullptr, nullptr), "Kick%");
+    add (node (dj, "folder", "Snares", nullptr, nullptr), "Snare%");
+    const auto breaks = node (dj, "folder", "Breaks", nullptr, nullptr);
+    add (breaks, "%Break%");
+    add (node (dj, "folder", "Bass", nullptr, nullptr), "%Reese%");
+    node (dj, "folder", "Atmospheres", nullptr, nullptr);
+    node (dj, "folder", "Vocals", nullptr, nullptr);
+    const auto sg = node (projects, "song_project", "Speed Garage Track 002", "#A596F5", nullptr);
+    add (node (sg, "folder", "Bass", nullptr, nullptr), "Speed_Garage%");
+    db.exec ("UPDATE collection_nodes SET collapsed = 1 WHERE name = 'Speed Garage Track 002'");
+    const auto packs = node (std::nullopt, "group", "Sample pack projects", nullptr, nullptr);
+    const auto vol = node (packs, "pack_project", "TG Jungle Vol. 1", "#F2AE45", nullptr);
+    add (node (vol, "folder", "Reese Bass", nullptr, nullptr), "%Reese%");
+    add (node (vol, "folder", "Sub Bass", nullptr, nullptr), "Sub_Bass%");
+    add (node (vol, "folder", "Breakbeats", nullptr, nullptr), "%Break%");
+    const auto smart = node (std::nullopt, "group", "Smart folders", nullptr, nullptr);
+    for (auto [name, text] : { std::pair { "Breaks 165\xE2\x80\x93" "180 BPM", "breaks 165-180" }, std::pair { "Bass in F#", "bass F#" } })
+    {
+        const auto id = node (smart, "smart_folder", name, "#6BBBF3", nullptr);
+        db.prepare ("INSERT INTO saved_queries (node_id, name, query_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)")
+            .bind (1, id).bind (2, name).bind (3, std::string ("{\"text\":\"") + text + "\"}").bind (4, now).exec();
+    }
+    db.exec ("UPDATE sample_user SET rating = rating"); // no-op; ratings below
+    for (auto [like, stars] : { std::pair { "Amen%", 5 }, std::pair { "Think%", 4 }, std::pair { "Dark_Jungle%", 4 }, std::pair { "Reese_Wide%", 3 },
+                                std::pair { "Dread%", 5 }, std::pair { "Sub_Bass%", 4 }, std::pair { "Speed%", 4 }, std::pair { "Neuro%", 4 } })
+        db.prepare ("INSERT INTO sample_user (sample_id, rating, updated_at) SELECT id, ?1, ?2 FROM sample_files WHERE filename LIKE ?3 "
+                    "ON CONFLICT (sample_id) DO UPDATE SET rating = excluded.rating").bind (1, stars).bind (2, now).bind (3, like).exec();
+    t.commit();
+}
+
 void generateRows (sv::db::Database& db, int count, unsigned seed)
 {
     std::mt19937 g (seed);

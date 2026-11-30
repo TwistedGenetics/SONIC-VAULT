@@ -50,15 +50,22 @@ jobs:
         if: always()
         run: find build -name 'sqlite-amalgamation-*.zip' -exec shasum -a 256 {} \; || true
       - name: GUI screenshots
-        if: hashFiles('build/macos-arm64/app/**/SonicVault.app') != ''
-        run: cmake --build --preset macos-arm64 --target sv_screenshots || true
+        run: |
+          tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
+      - name: Compare with baselines
+        continue-on-error: ${{ hashFiles('tests/gui/baselines/macos/*.png') == '' }}
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: macos-results
           path: |
             test-results-macos.xml
-            build/macos-arm64/screenshots/*.png
+            build/macos-arm64/screenshots/*
             build/macos-arm64/benchmarks/*.json
           if-no-files-found: ignore
 
@@ -104,4 +111,32 @@ jobs:
         with:
           name: linux-results
           path: test-results-linux.xml
+          if-no-files-found: ignore
+
+  linux-gui:
+    name: Linux GUI build and screenshot regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install JUCE Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+            libfreetype-dev libfontconfig1-dev libasound2-dev xvfb python3-pil
+      - name: Configure
+        run: cmake --preset linux-libs -B build/linux-gui -DSV_BUILD_APP=ON
+      - name: Build
+        run: cmake --build build/linux-gui --parallel --target SonicVaultApp svault
+      - name: Screenshots
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1200x24" tools/gui/make_screenshots.sh build/linux-gui/tools/svault/svault \
+            build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/showcase" build/linux-gui/screenshots
+      - name: Compare with baselines
+        run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-screenshots
+          path: build/linux-gui/screenshots/*
           if-no-files-found: ignore

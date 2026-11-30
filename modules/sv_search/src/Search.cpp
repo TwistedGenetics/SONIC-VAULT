@@ -167,6 +167,15 @@ std::string Engine::sql (const Query& q, bool countOnly) const
             w += " AND s.folder_id IN (SELECT id FROM folders WHERE library_id = " + std::to_string (*q.libraryId)
                  + " AND (rel_path = ?2 OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/'))";
     }
+    if (q.collectionNodeId)
+        w += " AND s.id IN (SELECT sample_id FROM collection_items WHERE item_kind = 'original' AND node_id IN ("
+             "WITH RECURSIVE sub(id) AS (SELECT " + std::to_string (*q.collectionNodeId) + " UNION ALL "
+             "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub))";
+    if (q.duplicatesOnly)
+        w += " AND s.content_hash IN (SELECT content_hash FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)";
+    if (q.needsReview)
+        w += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE has_conflict = 1)"
+             " OR s.id NOT IN (SELECT sample_id FROM sample_labels WHERE is_primary = 1 AND state = 'active' AND confidence >= 0.5))";
     if (countOnly) return "SELECT count(*) FROM sample_files s WHERE " + w;
 
     const char* dir = q.descending ? " DESC" : "";

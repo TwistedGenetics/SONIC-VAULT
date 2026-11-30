@@ -1,0 +1,35 @@
+{
+  "name": "Modular Dark",
+  "source": "design/mockups/concept-2-modular.html (approved 2026-11-30, D-03)",
+  "colour": {
+    "base": "#1C1F24", "panel": "#272B32", "raised": "#323741", "line": "#434A56", "well": "#1A1D22",
+    "ink": "#F3F5F8", "ink2": "#C9CED8", "ink3": "#A2A9B6",
+    "sel": "#33B9A9", "selInk": "#0B1B19", "amber": "#F2AE45", "coral": "#F2806F", "violet": "#A596F5",
+    "sky": "#6BBBF3", "gold": "#D9C46A", "focus": "#6BBBF3",
+    "tileSelected": "#24363A", "waveTile": "#B9C3D3", "waveMid": "#FFFFFF1F", "waveOverview": "#DDE3EC",
+    "waveOverviewMid": "#FFFFFF26", "waveSelection": "#33B9A938",
+    "chipCategoryBg": "#24453F", "chipCategoryInk": "#BFF2E9", "chipTempoBg": "#4A3B1E", "chipTempoInk": "#FFE2AE",
+    "warnBg": "#3B2A1A", "warnBorder": "#7A5626", "warnInk": "#FFE0B0",
+    "badgeInk": "#2A0E09", "categoryInk": "#101317", "moduleHeaderInk": "#121418",
+    "keyWhite": "#E9EDF3", "keyWhiteBorder": "#59606C", "keyBlack": "#15181C", "keyLabel": "#2A2E35",
+    "knobTrack": "#4C5462", "knobCap": "#262A31", "scrollThumb": "#434A56"
+  },
+  "categoryColour": { "bass": "amber", "drums": "sky", "loop": "sel", "instrument": "violet", "vocals": "coral", "fx": "gold" },
+  "font": {
+    "family": "DM Sans",
+    "body": 15, "secondary": 14, "label": 13.5, "brand": 17, "heading": 18, "evidence": 14.5, "result": 17,
+    "module": 14.5, "transport": 16
+  },
+  "size": {
+    "railWidth": 58, "sidebarWidth": 248, "inspectorWidth": 380, "topBarHeight": 56, "rackHeight": 300, "auditionHeight": 112,
+    "gap": 2, "topBarPadding": 16, "topBarGap": 18, "tabHeight": 34, "tabPadding": 14, "tabRadius": 6,
+    "searchHeight": 38, "searchRadius": 8, "chipHeight": 26, "chipRadius": 13,
+    "railButton": 42, "railRadius": 8, "railIcon": 22, "railTop": 10, "railGap": 8,
+    "treeTop": 12, "treeHeadingHeight": 28, "treeRowHeight": 28, "treeIndent": 18, "treeSwatch": 10,
+    "browserPadding": 12, "browserToolbarHeight": 46, "tileHeight": 162, "tileGap": 10, "tileRadius": 9, "tileWaveHeight": 64,
+    "listRowHeight": 34, "compactRowHeight": 26, "waveRowHeight": 64, "cardHeight": 220,
+    "inspectorPadding": 16, "inspectorTabsHeight": 46, "evidenceRadius": 8, "evidenceRowHeight": 26, "evidenceLabelWidth": 92, "evidenceValueWidth": 46,
+    "rackPadding": 10, "overviewWidth": 290, "moduleRadius": 8,
+    "transportWidth": 300, "midiWidth": 200, "transportButtonWidth": 40, "transportButtonHeight": 36, "keyboardHeight": 74, "keyboardTop": 26
+  }
+}

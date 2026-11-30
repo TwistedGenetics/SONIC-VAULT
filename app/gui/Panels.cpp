@@ -1,0 +1,917 @@
+#include "Panels.h"
+#include "Widgets.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include <map>
+
+#ifndef SV_PRODUCT_NAME
+  #define SV_PRODUCT_NAME "SONIC-VAULT"
+#endif
+
+namespace sv::gui {
+
+// ============================================================================================= TopBar
+static const char* tabNames[] = { "Browse", "Collections", "Pack builder", "Review" };
+
+TopBar::TopBar (AppModel& m) : model (m)
+{
+    const auto& t = theme();
+    search.setFont (t.font (F::body));
+    search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    search.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    search.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+    search.setColour (juce::TextEditor::textColourId, t.colour (C::ink));
+    search.setColour (juce::CaretComponent::caretColourId, t.colour (C::sel));
+    search.setTextToShowWhenEmpty ("Search samples: names, categories, \"breaks 165-180\", \"reese F#\"", t.colour (C::ink3));
+    search.setIndents (0, 0);
+    search.setJustification (juce::Justification::centredLeft);
+    search.addListener (this);
+    addAndMakeVisible (search);
+}
+
+void TopBar::textEditorTextChanged (juce::TextEditor&) { model.setQueryText (search.getText()); resized(); repaint(); }
+void TopBar::textEditorReturnKeyPressed (juce::TextEditor&) { model.setQueryText (search.getText()); }
+
+void TopBar::updateFromModel()
+{
+    statusLine = model.statusText();
+    cpuLine = model.audioDevices() != nullptr ? "CPU " + juce::String ((int) std::lround (model.cpuPercent())) + " %" : juce::String();
+    reviewCount = model.database().scalarInt (
+        "SELECT count(*) FROM sample_files s WHERE s.status <> 'trashed' AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE has_conflict = 1)"
+        " OR s.id NOT IN (SELECT sample_id FROM sample_labels WHERE is_primary = 1 AND state = 'active' AND confidence >= 0.5))");
+    resized();
+    repaint();
+}
+
+juce::Rectangle<float> TopBar::tabArea (int i) const
+{
+    const auto& t = theme();
+    const auto brandFont = t.font (F::brand, Weight::bold);
+    float x = t.size (S::topBarPadding) + 30 + 10 + textWidth (brandFont, SV_PRODUCT_NAME) + t.size (S::topBarGap);
+    const auto f = t.font (F::body, Weight::medium);
+    for (int k = 0; k < 4; ++k)
+    {
+        float w = textWidth (f, tabNames[k]) + 2 * t.size (S::tabPadding);
+        if (k == 3 && reviewCount > 0) w += 6 + pillWidth (juce::String (reviewCount), t.font (F::label, Weight::bold), 7);
+        if (k == i) return { x, ((float) getHeight() - t.size (S::tabHeight)) / 2, w, t.size (S::tabHeight) };
+        x += w + 4;
+    }
+    return {};
+}
+
+void TopBar::resized()
+{
+    const auto& t = theme();
+    const float left = tabArea (3).getRight() + t.size (S::topBarGap);
+    // Right-hand status block width.
+    const auto mf = t.font (F::secondary);
+    const auto midi = model.midiDeviceName();
+    float metaW = textWidth (mf, statusLine) + 4 + (cpuLine.isEmpty() ? 0 : textWidth (mf, cpuLine) + 14)
+                + (midi.isEmpty() ? textWidth (mf, "No MIDI device") : 16 + textWidth (mf, midi)) + 14;
+    metaW = juce::jlimit (180.0f, 560.0f, metaW);
+    const float right = (float) getWidth() - t.size (S::topBarPadding) - metaW - t.size (S::topBarGap);
+    searchBox = juce::Rectangle<float> (left, ((float) getHeight() - t.size (S::searchHeight)) / 2, std::max (200.0f, right - left), t.size (S::searchHeight)).toNearestInt();
+    // Text first, chips after it (as in the mockup).
+    const float textW = search.getText().isEmpty() ? (float) searchBox.getWidth() - 44
+                                                   : std::min ((float) searchBox.getWidth() * 0.55f, textWidth (t.font (F::body), search.getText()) + 18);
+    search.setBounds (searchBox.getX() + 36, searchBox.getY() + 1, (int) textW, searchBox.getHeight() - 2);
+}
+
+void TopBar::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    // Brand: the helix mark from the mockup, then the product name.
+    const float pad = t.size (S::topBarPadding), cy = (float) getHeight() / 2;
+    juce::Path helix = juce::Drawable::parseSVGPath ("M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10");
+    juce::Path rungs = juce::Drawable::parseSVGPath ("M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8");
+    const auto tr = juce::AffineTransform::scale (30.0f / 32.0f, 19.0f / 20.0f).translated (pad, cy - 9.5f);
+    g.setColour (t.colour (C::sel));
+    g.strokePath (helix, juce::PathStrokeType (2.4f), tr);
+    g.strokePath (rungs, juce::PathStrokeType (1.4f), tr);
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.font (F::brand, Weight::bold));
+    g.drawText (SV_PRODUCT_NAME, juce::Rectangle<float> (pad + 40, 0, 300, (float) getHeight()), juce::Justification::centredLeft);
+
+    // Tabs.
+    for (int i = 0; i < 4; ++i)
+    {
+        auto r = tabArea (i);
+        if (i == activeTab)
+        {
+            g.setColour (t.colour (C::raised));
+            g.fillRoundedRectangle (r, t.size (S::tabRadius));
+            g.setColour (t.colour (C::sel));
+            g.fillRect (r.getX() + 2, r.getBottom() - 3, r.getWidth() - 4, 3.0f);
+        }
+        g.setColour (i == activeTab ? t.colour (C::ink) : t.colour (C::ink2));
+        g.setFont (t.font (F::body, Weight::medium));
+        auto textR = r.withTrimmedLeft (t.size (S::tabPadding));
+        g.drawText (tabNames[i], textR, juce::Justification::centredLeft);
+        if (i == 3 && reviewCount > 0)
+        {
+            const auto bf = t.font (F::label, Weight::bold);
+            const float tw = textWidth (t.font (F::body, Weight::medium), tabNames[i]);
+            const float w = pillWidth (juce::String (reviewCount), bf, 7);
+            drawPill (g, { textR.getX() + tw + 6, cy - 9, w, 18 }, juce::String (reviewCount), t.colour (C::coral), t.colour (C::badgeInk), bf);
+        }
+    }
+
+    // Search box with chips.
+    auto sb = searchBox.toFloat();
+    g.setColour (t.colour (C::well));
+    g.fillRoundedRectangle (sb, t.size (S::searchRadius));
+    g.setColour (t.colour (C::line));
+    g.drawRoundedRectangle (sb.reduced (0.5f), t.size (S::searchRadius), 1.0f);
+    t.drawIcon (g, "ui.search", { sb.getX() + 12, cy - 9, 18, 18 }, t.colour (C::ink2));
+    float x = (float) search.getRight() + 8;
+    const auto cf = t.font (F::secondary, Weight::semibold);
+    for (auto& chip : model.chips())
+    {
+        const juce::String label (chip.label);
+        const float w = pillWidth (label, cf, 9);
+        if (x + w > sb.getRight() - 8) break;
+        const bool tempo = chip.kind != "category";
+        drawPill (g, { x, cy - t.size (S::chipHeight) / 2, w, t.size (S::chipHeight) }, label,
+                  tempo ? t.colour (C::chipTempoBg) : t.colour (C::chipCategoryBg), tempo ? t.colour (C::chipTempoInk) : t.colour (C::chipCategoryInk), cf);
+        x += w + 8;
+    }
+
+    // Status: MIDI device, CPU, analysis.
+    const auto mf = t.font (F::secondary);
+    g.setFont (mf);
+    float rx = sb.getRight() + t.size (S::topBarGap);
+    const auto midi = model.midiDeviceName();
+    if (midi.isNotEmpty())
+    {
+        g.setColour (t.colour (C::sel));
+        g.fillEllipse (rx, cy - 5, 10, 10);
+        rx += 16;
+    }
+    g.setColour (t.colour (C::ink2));
+    const juce::String m = midi.isNotEmpty() ? midi : juce::String ("No MIDI device");
+    g.drawText (m, juce::Rectangle<float> (rx, 0, textWidth (mf, m) + 2, (float) getHeight()), juce::Justification::centredLeft);
+    rx += textWidth (mf, m) + 14;
+    if (cpuLine.isNotEmpty())
+    {
+        g.drawText (cpuLine, juce::Rectangle<float> (rx, 0, textWidth (mf, cpuLine) + 2, (float) getHeight()), juce::Justification::centredLeft);
+        rx += textWidth (mf, cpuLine) + 14;
+    }
+    g.drawText (statusLine, juce::Rectangle<float> (rx, 0, (float) getWidth() - rx - pad, (float) getHeight()), juce::Justification::centredLeft, true);
+}
+
+void TopBar::mouseUp (const juce::MouseEvent& e)
+{
+    for (int i = 0; i < 4; ++i)
+        if (tabArea (i).contains (e.position)) { activeTab = i; if (onTab) onTab (i); repaint(); return; }
+    if (searchBox.contains (e.getPosition())) search.grabKeyboardFocus();
+}
+
+// =============================================================================================== Rail
+juce::Rectangle<float> Rail::button (int i) const
+{
+    const auto& t = theme();
+    const float s = t.size (S::railButton);
+    return { ((float) getWidth() - s) / 2, t.size (S::railTop) + (float) i * (s + t.size (S::railGap)), s, s };
+}
+
+void Rail::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    for (int i = 0; i < 6; ++i)
+    {
+        auto r = button (i);
+        if (i == active) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (r, t.size (S::railRadius)); }
+        const float s = t.size (S::railIcon);
+        t.drawIcon (g, icons[i], r.withSizeKeepingCentre (s, s), i == active ? t.colour (C::sel) : t.colour (C::ink2));
+    }
+}
+
+void Rail::mouseUp (const juce::MouseEvent& e)
+{
+    for (int i = 0; i < 6; ++i)
+        if (button (i).contains (e.position)) { active = i; if (onSelect) onSelect (i); repaint(); }
+}
+
+// ============================================================================================ Sidebar
+int Sidebar::rowHeight (const TreeItem& t) const
+{
+    const auto& th = theme();
+    return t.kind == TreeItem::Kind::heading ? th.px (S::treeHeadingHeight) + 6 : th.px (S::treeRowHeight);
+}
+
+void Sidebar::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    const auto& items = model.tree();
+    float y = t.size (S::treeTop) - scroll;
+    const auto& src = model.source();
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& it = items[(size_t) i];
+        const float h = (float) rowHeight (it);
+        if (y + h < 0) { y += h; continue; }
+        if (y > (float) getHeight()) break;
+        auto r = juce::Rectangle<float> (0, y, (float) getWidth(), h);
+        if (it.kind == TreeItem::Kind::heading)
+        {
+            g.setColour (t.colour (C::ink3));
+            g.setFont (t.font (F::secondary, Weight::semibold));
+            g.drawText (it.label, r.withTrimmedLeft (14).withTrimmedTop (8).withTrimmedBottom (6), juce::Justification::centredLeft);
+            if (it.id != 0)
+            {
+                juce::Path chev;
+                const float cx = (float) getWidth() - 20, cy = r.getY() + 8 + (h - 14) / 2;
+                if (it.collapsed) { chev.startNewSubPath (cx - 2, cy - 4); chev.lineTo (cx + 2, cy); chev.lineTo (cx - 2, cy + 4); }
+                else { chev.startNewSubPath (cx - 4, cy - 2); chev.lineTo (cx, cy + 2); chev.lineTo (cx + 4, cy - 2); }
+                g.strokePath (chev, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            y += h;
+            continue;
+        }
+        const bool selected = (it.kind == TreeItem::Kind::folder && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath == it.relPath)
+                           || (it.kind == TreeItem::Kind::library && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath.empty())
+                           || ((it.kind == TreeItem::Kind::collection) && src.kind == SourceKind::collection && src.nodeId == it.id)
+                           || (it.kind == TreeItem::Kind::smart && src.kind == SourceKind::smart && src.nodeId == it.id);
+        if (selected)
+        {
+            g.setColour (t.colour (C::raised));
+            g.fillRect (r);
+            g.setColour (t.colour (C::sel));
+            g.fillRect (r.getX(), r.getY(), 3.0f, r.getHeight());
+        }
+        const float indent = it.depth == 0 ? 14.0f : 32.0f + (float) (it.depth - 1) * t.size (S::treeIndent);
+        float x = indent;
+        const float sw = t.size (S::treeSwatch);
+        if (it.iconKey.size() > 0)
+        {
+            t.drawIcon (g, it.iconKey, { x - 2, r.getCentreY() - 8, 16, 16 }, it.colour.value_or (t.colour (C::ink2)));
+            x += 22;
+        }
+        else if (it.colour)
+        {
+            g.setColour (*it.colour);
+            g.fillRoundedRectangle (x, r.getCentreY() - sw / 2, sw, sw, 3.0f);
+            x += sw + 8;
+        }
+        if (it.hasChildren && it.depth > 0)
+        {
+            juce::Path chev;
+            const float cx = indent - 9, cy = r.getCentreY();
+            if (it.collapsed) { chev.startNewSubPath (cx - 2, cy - 4); chev.lineTo (cx + 2, cy); chev.lineTo (cx - 2, cy + 4); }
+            else { chev.startNewSubPath (cx - 4, cy - 2); chev.lineTo (cx, cy + 2); chev.lineTo (cx + 4, cy - 2); }
+            g.setColour (t.colour (C::ink3));
+            g.strokePath (chev, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        juce::String count;
+        if (it.count >= 0)
+        {
+            auto s = juce::String (it.count);
+            for (int k = s.length() - 3; k > 0; k -= 3) s = s.substring (0, k) + "," + s.substring (k);   // 1,384
+            count = s;
+        }
+        const auto cf = t.font (F::secondary);
+        const float cw = count.isEmpty() ? 0 : textWidth (cf, count) + 4;
+        g.setColour (it.offline ? t.colour (C::ink3) : t.colour (C::ink));
+        g.setFont (t.font (F::body));
+        g.drawText (juce::String (it.label) + (it.offline ? " (offline)" : ""), juce::Rectangle<float> (x, r.getY(), (float) getWidth() - x - 12 - cw - 6, h),
+                    juce::Justification::centredLeft, true);
+        if (count.isNotEmpty())
+        {
+            g.setColour (t.colour (C::ink3));
+            g.setFont (cf);
+            g.drawText (count, juce::Rectangle<float> ((float) getWidth() - 12 - cw, r.getY(), cw, h), juce::Justification::centredRight);
+        }
+        y += h;
+    }
+    if (std::none_of (items.begin(), items.end(), [] (const TreeItem& i) { return i.kind == TreeItem::Kind::library; }))
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.font (F::secondary));
+        g.drawFittedText (juce::String::fromUTF8 ("No library folders yet. Choose File \xE2\x80\xBA Add Library Folder\xE2\x80\xA6 to scan one; your files are only read, never changed."),
+                          juce::Rectangle<int> (14, (int) y + 4, getWidth() - 28, 90), juce::Justification::topLeft, 5);
+    }
+}
+
+void Sidebar::mouseUp (const juce::MouseEvent& e)
+{
+    const auto& t = theme();
+    const auto& items = model.tree();
+    float y = t.size (S::treeTop) - scroll;
+    for (const auto& it : items)
+    {
+        const float h = (float) rowHeight (it);
+        if (e.position.y >= y && e.position.y < y + h)
+        {
+            const float indent = it.depth == 0 ? 14.0f : 32.0f + (float) (it.depth - 1) * t.size (S::treeIndent);
+            const bool onChevron = (it.kind == TreeItem::Kind::heading && it.id != 0) || (it.hasChildren && it.depth > 0 && e.position.x < indent);
+            if (onChevron || (it.kind == TreeItem::Kind::library && e.getNumberOfClicks() == 2)) { model.toggleCollapsed (it); repaint(); return; }
+            Source s;
+            switch (it.kind)
+            {
+                case TreeItem::Kind::library: s.kind = SourceKind::folder; s.libraryId = it.libraryId; break;
+                case TreeItem::Kind::folder: s.kind = SourceKind::folder; s.libraryId = it.libraryId; s.relPath = it.relPath; break;
+                case TreeItem::Kind::collection: s.kind = SourceKind::collection; s.nodeId = it.id; break;
+                case TreeItem::Kind::smart: s.kind = SourceKind::smart; s.nodeId = it.id; s.smartText = it.relPath; break;
+                default: return;
+            }
+            s.label = it.label;
+            model.setSource (model.source() == s ? Source() : s);   // clicking again shows everything
+            repaint();
+            return;
+        }
+        y += h;
+    }
+}
+
+void Sidebar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    float total = theme().size (S::treeTop);
+    for (auto& it : model.tree()) total += (float) rowHeight (it);
+    scroll = juce::jlimit (0.0f, std::max (0.0f, total - (float) getHeight() + 40), scroll - w.deltaY * 120.0f);
+    repaint();
+}
+
+void Sidebar::scrollTo (TreeItem::Kind kind, const std::string& label)
+{
+    float y = 0;
+    for (auto& it : model.tree())
+    {
+        if (it.kind == kind && (label.empty() || it.label == label)) { scroll = std::max (0.0f, y - 4); repaint(); return; }
+        y += (float) rowHeight (it);
+    }
+}
+
+// ============================================================================================ Browser
+static const char* viewNames[] = { "List", "Compact", "Waveforms", "Grid", "Cards" };
+
+Browser::Browser (AppModel& m) : model (m)
+{
+    addAndMakeVisible (scrollBar);
+    scrollBar.addListener (this);
+    scrollBar.setAutoHide (true);
+    scrollBar.setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
+    setWantsKeyboardFocus (true);
+}
+
+juce::Rectangle<int> Browser::content() const
+{
+    const auto& t = theme();
+    return getLocalBounds().withTrimmedTop (t.px (S::browserToolbarHeight)).reduced (t.px (S::browserPadding), 0).withTrimmedBottom (t.px (S::browserPadding));
+}
+
+int Browser::columns() const
+{
+    const auto v = model.currentView();
+    if (v == View::grid) return std::max (1, (content().getWidth() + theme().px (S::tileGap)) / (240 + theme().px (S::tileGap)));
+    if (v == View::cards) return std::max (1, (content().getWidth() + theme().px (S::tileGap)) / (360 + theme().px (S::tileGap)));
+    return 1;
+}
+
+float Browser::itemHeight() const
+{
+    const auto& t = theme();
+    switch (model.currentView())
+    {
+        case View::list: return t.size (S::listRowHeight);
+        case View::compact: return t.size (S::compactRowHeight);
+        case View::waveforms: return t.size (S::waveRowHeight);
+        case View::grid: return t.size (S::tileHeight);
+        case View::cards: return t.size (S::cardHeight);
+    }
+    return 32;
+}
+
+juce::Rectangle<float> Browser::itemBounds (int index) const
+{
+    const auto c = content().toFloat();
+    const int cols = columns();
+    const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
+    const float gap = tiles ? theme().size (S::tileGap) : 0.0f;
+    const float header = model.currentView() == View::list ? 30.0f : 0.0f;
+    const float w = (c.getWidth() - gap * (float) (cols - 1)) / (float) cols;
+    const int r = index / cols, k = index % cols;
+    return { c.getX() + (float) k * (w + gap), c.getY() + header + (float) r * (itemHeight() + gap) - (float) scrollY, w, itemHeight() };
+}
+
+int Browser::indexAt (juce::Point<int> p) const
+{
+    const int n = (int) model.resultCount();
+    const int cols = columns();
+    const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
+    const float gap = tiles ? theme().size (S::tileGap) : 0.0f;
+    const float header = model.currentView() == View::list ? 30.0f : 0.0f;
+    const int row = (int) (((float) p.y - (float) content().getY() - header + (float) scrollY) / (itemHeight() + gap));
+    for (int i = std::max (0, row * cols); i < std::min (n, (row + 1) * cols); ++i)
+        if (itemBounds (i).contains (p.toFloat())) return i;
+    return -1;
+}
+
+juce::Rectangle<float> Browser::viewButton (int i) const
+{
+    const auto& t = theme();
+    const auto f = t.font (F::secondary);
+    float total = 6;
+    for (auto* n : viewNames) total += textWidth (f, n) + 20 + 2;
+    float x = (float) getWidth() - t.size (S::browserPadding) - total + 3;
+    for (int k = 0; k < 5; ++k)
+    {
+        const float w = textWidth (f, viewNames[k]) + 20;
+        if (k == i) return { x, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, w, 22 };
+        x += w + 2;
+    }
+    return {};
+}
+
+void Browser::resized()
+{
+    const auto c = content();
+    scrollBar.setBounds (getWidth() - 10, c.getY(), 8, c.getHeight());
+    updateFromModel();
+}
+
+void Browser::updateFromModel()
+{
+    const int cols = columns();
+    const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
+    const float gap = tiles ? theme().size (S::tileGap) : 0.0f;
+    const auto rows = ((int) model.resultCount() + cols - 1) / cols;
+    const double totalH = (double) rows * (itemHeight() + gap) + (model.currentView() == View::list ? 30 : 0);
+    scrollBar.setRangeLimits (0, std::max (totalH, (double) content().getHeight()));
+    scrollBar.setCurrentRange (scrollY, content().getHeight());
+    scrollY = scrollBar.getCurrentRangeStart();
+    repaint();
+}
+
+void Browser::scrollBarMoved (juce::ScrollBar*, double start) { scrollY = start; repaint(); }
+
+void Browser::ensureSelectionVisible()
+{
+    const int i = model.selectedIndex();
+    if (i < 0) return;
+    const auto b = itemBounds (i);
+    const auto c = content().toFloat();
+    if (b.getY() < c.getY() + (model.currentView() == View::list ? 30 : 0)) scrollY += b.getY() - c.getY() - (model.currentView() == View::list ? 30 : 0);
+    else if (b.getBottom() > c.getBottom()) scrollY += b.getBottom() - c.getBottom();
+    scrollBar.setCurrentRangeStart (scrollY);
+    scrollY = scrollBar.getCurrentRangeStart();
+    repaint();
+}
+
+void Browser::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::base));
+    // Toolbar: result count, where from, view switcher.
+    const float th = t.size (S::browserToolbarHeight), pad = t.size (S::browserPadding);
+    juce::String count (model.resultCount());
+    for (int k = count.length() - 3; k > 0; k -= 3) count = count.substring (0, k) + "," + count.substring (k);
+    count << (model.resultCount() == 1 ? " result" : " results");
+    const auto bf = t.font (F::body, Weight::semibold);
+    g.setColour (t.colour (C::ink));
+    g.setFont (bf);
+    g.drawText (count, juce::Rectangle<float> (pad, 0, 400, th), juce::Justification::centredLeft);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.font (F::body));
+    const auto from = model.source().kind == SourceKind::all ? juce::String (model.resultSummary()) : juce::String ("in ") + juce::String (model.source().label.empty() ? std::string ("this view") : model.source().label);
+    const float viewsLeft = viewButton (0).getX() - 8;
+    g.drawText (from, juce::Rectangle<float> (pad + textWidth (bf, count) + 12, 0, viewsLeft - pad - textWidth (bf, count) - 20, th), juce::Justification::centredLeft, true);
+    {
+        auto first = viewButton (0), last = viewButton (4);
+        auto group = first.getUnion (last).expanded (3, 3);
+        g.setColour (t.colour (C::panel));
+        g.fillRoundedRectangle (group, 7);
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool on = (int) model.currentView() == i;
+            auto r = viewButton (i);
+            if (on) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (r, 5); }
+            g.setColour (on ? t.colour (C::ink) : t.colour (C::ink2));
+            g.setFont (t.font (F::secondary));
+            g.drawText (viewNames[i], r, juce::Justification::centred);
+        }
+    }
+
+    const auto c = content();
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (c.withTrimmedRight (-2));
+    const int n = (int) model.resultCount();
+    if (n == 0)
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.font (F::body));
+        g.drawFittedText (model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
+                                                                                              : "No samples match. Try fewer words or a wider tempo range.",
+                          c.withTrimmedTop (24), juce::Justification::centredTop, 3);
+        return;
+    }
+    if (model.currentView() == View::list)
+    {
+        // Column headings.
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.font (F::secondary, Weight::semibold));
+        const float w = (float) c.getWidth();
+        const float y = (float) c.getY();
+        g.drawText ("Name", juce::Rectangle<float> ((float) c.getX() + 34, y, w * 0.4f, 28), juce::Justification::centredLeft);
+        g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + w * 0.40f, y, 120, 28), juce::Justification::centredLeft);
+        g.drawText ("Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + w * 0.58f, y, 90, 28), juce::Justification::centredLeft);
+        g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + w * 0.70f, y, 70, 28), juce::Justification::centredLeft);
+        g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
+        g.setColour (t.colour (C::line));
+        g.fillRect ((float) c.getX(), y + 29, w, 1.0f);
+    }
+    const int cols = columns();
+    const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
+    const float gap = tiles ? t.size (S::tileGap) : 0.0f;
+    const float header = model.currentView() == View::list ? 30.0f : 0.0f;
+    const int firstRow = std::max (0, (int) ((scrollY - header) / (itemHeight() + gap)));
+    const int lastRow = (int) ((scrollY + c.getHeight()) / (itemHeight() + gap)) + 1;
+    for (int i = firstRow * cols; i < std::min (n, (lastRow + 1) * cols); ++i)
+        paintItem (g, i, itemBounds (i), i == model.selectedIndex());
+}
+
+void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r, bool selected)
+{
+    const auto& t = theme();
+    const auto* row = model.row (index);
+    if (! row) return;
+    const juce::String name (row->filename);
+    const auto catColour = t.categoryColour (row->categorySlug);
+    const juce::String cat = row->categoryName.empty() ? juce::String ("Unclassified") : shortCategoryName (row->categoryName, row->categorySlug);
+    const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+    juce::String pitchOrTempo = row->rootMidi ? juce::String (midiNoteName (*row->rootMidi, naming))
+                              : row->bpm ? juce::String (juce::roundToInt (*row->bpm)) + " BPM" : juce::String::fromUTF8 ("\xE2\x80\x94");
+    const juce::String dur = juce::String ((double) row->durationMs / 1000.0, 2) + " s";
+    const bool review = ! row->categoryName.empty() && row->categoryConfidence < 0.5;
+    const auto* peaks = model.peaks (row->audioHash);
+    const auto pf = t.font (F::label, Weight::semibold);
+    const bool missing = row->status == "missing" || ! row->libraryOnline;
+
+    switch (model.currentView())
+    {
+        case View::grid:
+        case View::cards:
+        {
+            const bool card = model.currentView() == View::cards;
+            g.setColour (selected ? t.colour (C::tileSelected) : t.colour (C::panel));
+            g.fillRoundedRectangle (r, t.size (S::tileRadius));
+            if (selected) { g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (r.reduced (0.5f), t.size (S::tileRadius), 1.0f); }
+            auto in = r.reduced (12, 10);
+            g.setColour (missing ? t.colour (C::ink3) : t.colour (C::ink));
+            g.setFont (t.font (F::body, Weight::semibold));
+            g.drawText (name, in.removeFromTop (20), juce::Justification::centredLeft, true);
+            in.removeFromTop (6);
+            const float waveH = card ? 104.0f : t.size (S::tileWaveHeight);
+            drawWaveBars (g, in.removeFromTop (waveH), peaks, selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+            in.removeFromTop (6);
+            auto info = in.removeFromTop (22);
+            const float pw = pillWidth (cat, pf, 8);
+            drawPill (g, info.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                      row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
+            const auto sf = t.font (F::secondary);
+            g.setFont (sf);
+            g.setColour (t.colour (C::ink2));
+            info.removeFromLeft (10);
+            const float ptw = textWidth (sf, pitchOrTempo) + 2;
+            g.drawText (pitchOrTempo, info.removeFromLeft (ptw), juce::Justification::centredLeft);
+            info.removeFromLeft (10);
+            g.drawText (dur, info.removeFromLeft (textWidth (sf, dur) + 2), juce::Justification::centredLeft);
+            if (review)
+            {
+                g.setColour (t.colour (C::coral));
+                g.setFont (t.font (F::secondary, Weight::bold));
+                g.drawText ("Review", info, juce::Justification::centredRight);
+            }
+            else if (info.getWidth() >= 88) drawStars (g, info.removeFromRight (82).withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
+            if (card)
+            {
+                in.removeFromTop (6);
+                g.setColour (t.colour (C::ink3));
+                g.setFont (sf);
+                g.drawText (juce::String (row->libraryName) + juce::String::fromUTF8 (" \xE2\x80\xBA ") + juce::String (row->folder).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")), in.removeFromTop (20), juce::Justification::centredLeft, true);
+            }
+            break;
+        }
+        case View::list:
+        case View::compact:
+        case View::waveforms:
+        {
+            if (selected)
+            {
+                g.setColour (t.colour (C::raised));
+                g.fillRoundedRectangle (r.reduced (0, 1), 6);
+                g.setColour (t.colour (C::sel));
+                g.fillRect (r.getX(), r.getY() + 3, 3.0f, r.getHeight() - 6);
+            }
+            else { g.setColour (t.colour (C::line).withAlpha (0.5f)); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1.0f); }
+            auto in = r.reduced (10, 0);
+            const auto top = row->categorySlug.substr (0, row->categorySlug.find ('.'));
+            const float ic = model.currentView() == View::compact ? 14.0f : 18.0f;
+            if (! top.empty()) t.drawIcon (g, "category." + top, in.removeFromLeft (ic).withSizeKeepingCentre (ic, ic), catColour);
+            else in.removeFromLeft (ic);
+            in.removeFromLeft (10);
+            const float w = r.getWidth();
+            if (model.currentView() == View::waveforms)
+            {
+                auto left = in.removeFromLeft (w * 0.30f);
+                g.setColour (t.colour (C::ink));
+                g.setFont (t.font (F::body, Weight::semibold));
+                g.drawText (name, left.removeFromTop (r.getHeight() / 2).withTrimmedTop (6), juce::Justification::centredLeft, true);
+                g.setColour (t.colour (C::ink2));
+                g.setFont (t.font (F::secondary));
+                g.drawText (cat + "  " + pitchOrTempo + "  " + dur, left.withTrimmedBottom (6), juce::Justification::centredLeft, true);
+                auto rating = in.removeFromRight (90);
+                drawStars (g, rating.withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
+                drawWaveFilled (g, in.reduced (8, 6), peaks, selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+                break;
+            }
+            const bool compact = model.currentView() == View::compact;
+            g.setColour (missing ? t.colour (C::ink3) : t.colour (C::ink));
+            g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
+            g.drawText (name, in.removeFromLeft (w * 0.40f - 38), juce::Justification::centredLeft, true);
+            if (compact)
+            {
+                g.setColour (t.colour (C::ink2));
+                g.drawText (cat + "   " + pitchOrTempo + "   " + dur, in, juce::Justification::centredLeft, true);
+                break;
+            }
+            auto catArea = in.removeFromLeft (w * 0.18f);
+            const float pw = pillWidth (cat, pf, 8);
+            drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                      row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
+            g.setColour (t.colour (C::ink2));
+            g.setFont (t.font (F::secondary));
+            g.drawText (pitchOrTempo, in.removeFromLeft (w * 0.12f), juce::Justification::centredLeft, true);
+            g.drawText (dur, in.removeFromLeft (w * 0.10f), juce::Justification::centredLeft, true);
+            auto fav = in.removeFromRight (22);
+            drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
+            drawStars (g, in.removeFromRight (90).withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
+            break;
+        }
+    }
+}
+
+void Browser::mouseDown (const juce::MouseEvent& e)
+{
+    dragStarted = false;
+    for (int i = 0; i < 5; ++i)
+        if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }
+    const int i = indexAt (e.getPosition());
+    if (i >= 0) { model.select (i, true); grabKeyboardFocus(); repaint(); }
+}
+
+void Browser::mouseDrag (const juce::MouseEvent& e)
+{
+    // Drag original files into a DAW or Finder (read-only: the file itself is offered, never moved).
+    if (dragStarted || e.getDistanceFromDragStart() < 6) return;
+    const int i = indexAt (e.getMouseDownPosition());
+    if (i < 0) return;
+    if (auto* r = model.row (i))
+    {
+        const auto path = model.absolutePath (r->id);
+        if (std::filesystem::exists (path))
+        {
+            dragStarted = true;
+            juce::DragAndDropContainer::performExternalDragDropOfFiles ({ juce::String (pathToUtf8 (path)) }, false, this);
+        }
+    }
+}
+
+void Browser::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    scrollBar.setCurrentRangeStart (scrollY - w.deltaY * 220.0);
+    scrollY = scrollBar.getCurrentRangeStart();
+    repaint();
+}
+
+bool Browser::keyPressed (const juce::KeyPress& k)
+{
+    const int cols = columns();
+    const int i = model.selectedIndex();
+    int next = i;
+    if (k == juce::KeyPress::downKey) next = i + cols;
+    else if (k == juce::KeyPress::upKey) next = i - cols;
+    else if (k == juce::KeyPress::rightKey && cols > 1) next = i + 1;
+    else if (k == juce::KeyPress::leftKey && cols > 1) next = i - 1;
+    else if (k == juce::KeyPress::spaceKey) { model.togglePlay(); return true; }
+    else if (k == juce::KeyPress::returnKey) { model.auditionSelected(); return true; }
+    else return false;
+    if (next >= 0 && next < model.resultCount()) { model.select (next, true); ensureSelectionVisible(); }
+    return true;
+}
+
+// =============================================================================================== Rack
+void Rack::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    const float pad = t.size (S::rackPadding);
+    auto area = getLocalBounds().toFloat().reduced (12, pad);
+    auto ov = area.removeFromLeft (t.size (S::overviewWidth));
+    g.setColour (t.colour (C::well));
+    g.fillRoundedRectangle (ov, t.size (S::moduleRadius));
+    auto in = ov.reduced (10, 8);
+    const auto id = model.selectedId();
+    const auto* row = model.row (model.selectedIndex());
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.font (F::body, Weight::bold));
+    g.drawText (row ? juce::String (row->filename) : juce::String ("Nothing selected"), in.removeFromTop (22), juce::Justification::centredLeft, true);
+    auto foot = in.removeFromBottom (20);
+    in.removeFromBottom (6);
+    in.removeFromTop (6);
+    const bool playingThis = id && model.playing();
+    const float playhead = playingThis && model.lengthSeconds() > 0 ? (float) (model.positionSeconds() / model.lengthSeconds()) : -1.0f;
+    drawWaveFilled (g, in, row ? model.peaks (row->audioHash) : nullptr, t.colour (C::waveOverview), t.colour (C::waveOverviewMid), playhead, t.colour (C::amber));
+    if (row)
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.font (F::secondary));
+        g.drawText ("Original (never modified)", foot, juce::Justification::centredLeft);
+        g.drawText (juce::String ((double) row->durationMs / 1000.0, 2) + " s", foot, juce::Justification::centredRight);
+    }
+
+    // Processing modules arrive with the editor (Phase 3); their place in the layout is kept.
+    area.removeFromLeft (8);
+    juce::Path box;
+    box.addRoundedRectangle (area, t.size (S::moduleRadius));
+    juce::Path dashed;
+    const float dashes[] = { 5.0f, 4.0f };
+    juce::PathStrokeType (1.0f).createDashedStroke (dashed, box, dashes, 2);
+    g.setColour (t.colour (C::line));
+    g.fillPath (dashed);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.font (F::body));
+    g.drawFittedText ("Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor in Phase 3.\n"
+                      "Edits will be saved as recipes; your original files are never changed.",
+                      area.reduced (40, 20).toNearestInt(), juce::Justification::centred, 4);
+}
+
+// ========================================================================================= AuditionBar
+AuditionBar::AuditionBar (AppModel& m) : model (m)
+{
+    volume.setSliderStyle (juce::Slider::LinearHorizontal);
+    volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    volume.setRange (0.0, 1.0);
+    volume.setValue (model.getVolume(), juce::dontSendNotification);
+    volume.onValueChange = [this] { model.setVolume ((float) volume.getValue()); };
+    volume.setTooltip ("Audition volume");
+    addAndMakeVisible (volume);
+}
+
+juce::Rectangle<float> AuditionBar::transportButton (int i) const
+{
+    const auto& t = theme();
+    const float w = t.size (S::transportButtonWidth), h = t.size (S::transportButtonHeight);
+    return { 14 + (float) i * (w + 6), ((float) getHeight() - h) / 2, w, h };
+}
+
+juce::Rectangle<float> AuditionBar::keyboardArea() const
+{
+    const auto& t = theme();
+    const float x = 14 + t.size (S::transportWidth) + 14;
+    const float w = (float) getWidth() - x - 14 - t.size (S::midiWidth) - 14;
+    return { x, t.size (S::keyboardTop) + ((float) getHeight() - 108) / 2, w, t.size (S::keyboardHeight) };
+}
+
+juce::Rectangle<float> AuditionBar::midiArea() const
+{
+    const auto& t = theme();
+    return { (float) getWidth() - 14 - t.size (S::midiWidth), 0, t.size (S::midiWidth), (float) getHeight() };
+}
+
+void AuditionBar::resized()
+{
+    auto m = midiArea();
+    volume.setBounds (juce::Rectangle<float> (m.getX() + 62, m.getCentreY() + 26, m.getWidth() - 62, 18).toNearestInt());
+}
+
+void AuditionBar::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    // Transport: play, stop, loop, tempo sync (Phase 3), position.
+    const bool playing = model.playing();
+    for (int i = 0; i < 4; ++i)
+    {
+        auto r = transportButton (i);
+        const bool on = (i == 0 && playing) || (i == 2 && model.looping());
+        g.setColour (on ? t.colour (C::sel) : t.colour (C::raised));
+        g.fillRoundedRectangle (r, 7);
+        const auto ink = i == 3 ? t.colour (C::ink3) : on ? t.colour (C::selInk) : t.colour (C::ink);
+        g.setColour (ink);
+        const auto c = r.getCentre();
+        juce::Path p;
+        if (i == 0) { p.addTriangle (c.x - 5, c.y - 7, c.x - 5, c.y + 7, c.x + 7, c.y); g.fillPath (p); }
+        else if (i == 1) g.fillRect (juce::Rectangle<float> (11, 11).withCentre (c));
+        else if (i == 2)
+        {
+            p.addCentredArc (c.x, c.y, 7, 7, 0, 0.6f, 5.6f, true);
+            g.strokePath (p, juce::PathStrokeType (1.8f));
+            juce::Path head; head.addTriangle (c.x - 1, c.y - 10, c.x + 4, c.y - 7, c.x - 1, c.y - 4);
+            g.fillPath (head);
+        }
+        else
+        {
+            g.fillEllipse (c.x - 5, c.y + 1, 7, 5);
+            g.fillRect (c.x + 1, c.y - 7, 1.6f, 10.0f);
+        }
+    }
+    auto tm = transportButton (4).withWidth (t.size (S::transportWidth) - 4 * (t.size (S::transportButtonWidth) + 6));
+    g.setColour (t.colour (C::well));
+    g.fillRoundedRectangle (tm, 7);
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.font (F::body));
+    const auto* row = model.row (model.selectedIndex());
+    const double len = playing ? model.lengthSeconds() : row ? (double) row->durationMs / 1000.0 : 0.0;
+    g.drawText (juce::String (playing ? model.positionSeconds() : 0.0, 2) + " / " + juce::String (len, 2) + " s", tm, juce::Justification::centred);
+
+    // Keyboard C (MIDI 36) to C (MIDI 96), as in the mockup.
+    auto kb = keyboardArea();
+    const int lo = 36, hi = 96;
+    auto isBlack = [] (int n) { const int k = n % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; };
+    int whites = 0;
+    for (int n = lo; n <= hi; ++n) if (! isBlack (n)) ++whites;
+    const float ww = kb.getWidth() / (float) whites;
+    const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+    const std::optional<int> root = row ? row->rootMidi : std::nullopt;
+    std::map<int, juce::Rectangle<float>> whiteRects;
+    float x = kb.getX();
+    for (int n = lo; n <= hi; ++n)
+    {
+        if (isBlack (n)) continue;
+        auto r = juce::Rectangle<float> (x, kb.getY(), ww, kb.getHeight());
+        whiteRects[n] = r;
+        g.setColour (model.noteHeld (n) ? t.colour (C::sel) : t.colour (C::keyWhite));
+        g.fillRect (r.reduced (0.5f, 0));
+        g.setColour (t.colour (C::keyWhiteBorder));
+        g.drawRect (r, 1.0f);
+        if (n % 12 == 0)
+        {
+            g.setColour (t.colour (C::keyLabel));
+            g.setFont (t.font (F::label, Weight::semibold));
+            g.drawText (juce::String (midiNoteName (n, naming)), r.withTrimmedBottom (3).withTrimmedLeft (3), juce::Justification::bottomLeft);
+        }
+        x += ww;
+    }
+    for (int n = lo; n <= hi; ++n)
+    {
+        if (! isBlack (n)) continue;
+        const auto& left = whiteRects[n - 1];
+        auto r = juce::Rectangle<float> (left.getRight() - ww * 0.32f, kb.getY(), ww * 0.64f, kb.getHeight() * 0.6f);
+        g.setColour (model.noteHeld (n) ? t.colour (C::sel) : t.colour (C::keyBlack));
+        g.fillRoundedRectangle (r, 2);
+    }
+    if (root && *root >= lo && *root <= hi)
+    {
+        juce::Rectangle<float> keyR = isBlack (*root) ? juce::Rectangle<float> (whiteRects[*root - 1].getRight() - ww * 0.32f, kb.getY(), ww * 0.64f, kb.getHeight() * 0.6f)
+                                                       : whiteRects[*root];
+        g.setColour (t.colour (C::amber));
+        const float d = std::min (12.0f, keyR.getWidth() - 4);
+        g.fillEllipse (keyR.getCentreX() - d / 2, keyR.getBottom() - d - (isBlack (*root) ? 4 : 22), d, d);
+        g.setColour (t.colour (C::keyBlack));
+        g.drawEllipse (keyR.getCentreX() - d / 2, keyR.getBottom() - d - (isBlack (*root) ? 4 : 22), d, d, 1.5f);
+        g.setColour (t.colour (C::amber));
+        g.setFont (t.font (F::secondary, Weight::semibold));
+        g.drawText ("Root " + juce::String (midiNoteName (*root, naming)), juce::Rectangle<float> (keyR.getCentreX() - 80, kb.getY() - 24, 160, 20), juce::Justification::centred);
+    }
+    else if (row)
+    {
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.font (F::secondary));
+        g.drawText ("Keyboard and MIDI playback arrive in Phase 3", juce::Rectangle<float> (kb.getX(), kb.getY() - 24, kb.getWidth(), 20), juce::Justification::centred);
+    }
+
+    // MIDI in panel.
+    auto m = midiArea();
+    float y = m.getCentreY() - 44;
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.font (F::secondary, Weight::bold));
+    g.drawText ("MIDI in", juce::Rectangle<float> (m.getX(), y, m.getWidth(), 18), juce::Justification::centredLeft);
+    y += 20;
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.font (F::secondary));
+    const auto dev = model.midiDeviceName();
+    g.drawText (dev.isNotEmpty() ? dev : juce::String ("No MIDI device"), juce::Rectangle<float> (m.getX(), y, m.getWidth(), 18), juce::Justification::centredLeft, true);
+    y += 22;
+    const auto act = model.midiActivity();
+    for (int i = 0; i < 8; ++i)
+    {
+        g.setColour (act[(size_t) i] > 0.05f ? t.colour (C::sel) : t.colour (C::raised));
+        g.fillRoundedRectangle (m.getX() + (float) i * 11, y, 8, 16, 2);
+    }
+    y += 24;
+    g.setColour (t.colour (C::ink2));
+    g.drawText ("Volume", juce::Rectangle<float> (m.getX(), y, 60, 18), juce::Justification::centredLeft);
+}
+
+void AuditionBar::mouseUp (const juce::MouseEvent& e)
+{
+    if (transportButton (0).contains (e.position)) model.togglePlay();
+    else if (transportButton (1).contains (e.position)) model.stop();
+    else if (transportButton (2).contains (e.position)) model.setLoop (! model.looping());
+    repaint();
+}
+
+} // namespace sv::gui

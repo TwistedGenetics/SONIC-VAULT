@@ -68,6 +68,7 @@ int usage()
                "  gen-rows --count N [--seed S]       synthetic rows for search benchmarks (no audio)\n"
                "  gen-library DIR --count N [--seed S] generated WAV files for scan benchmarks\n"
                "  gen-showcase DIR                    the small library used for GUI screenshots\n"
+               "  seed-showcase                       demo collections for screenshots (after scanning the showcase)\n"
                "  bench-search [--runs N] [--out FILE] search latency p50/p95/max per query\n"
                "  bench-scan DIR [--threads N] [--out FILE]  scan throughput on a generated library");
     return 2;
@@ -233,6 +234,11 @@ int main (int argc, char** argv)
             if (a.positional.size() < 2) return usage();
             db->backupTo (a.positional[1]);
             std::printf ("backed up to %s\n", a.positional[1].c_str());
+        }
+        else if (cmd == "seed-showcase")
+        {
+            svault::seedShowcaseCollections (*db);
+            std::puts ("seeded showcase collections");
         }
         else if (cmd == "gen-rows")
         {

@@ -27,6 +27,9 @@ struct Query
     std::optional<std::int64_t> libraryId;
     std::optional<std::string> folderRelPath;  // with libraryId: folder subtree
     std::vector<std::string> statuses;         // empty = everything except trashed
+    std::optional<std::int64_t> collectionNodeId;   // originals in a collection node and its sub-nodes
+    bool duplicatesOnly = false;                    // byte-identical files (same content hash)
+    bool needsReview = false;                       // conflicting evidence, or no confident category
     enum class Sort { name, duration, bpm, recent, rating } sort = Sort::name;
     bool descending = false;
     int limit = 200, offset = 0;

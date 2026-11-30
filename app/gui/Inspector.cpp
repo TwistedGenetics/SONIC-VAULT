@@ -1,0 +1,402 @@
+#include "Inspector.h"
+#include "Widgets.h"
+#include "sv/core/Util.h"
+
+namespace sv::gui {
+
+static const char* inspectorTabs[] = { "Info", "Analysis", "Similar", "Recipe" };
+
+namespace {
+std::optional<int> parseNote (const juce::String& text, bool c4)
+{
+    const auto s = text.trim();
+    if (s.isEmpty()) return std::nullopt;
+    if (s.containsOnly ("0123456789")) return juce::jlimit (0, 127, s.getIntValue());
+    static const int pcs[] = { 9, 11, 0, 2, 4, 5, 7 };
+    const auto c = juce::CharacterFunctions::toUpperCase (s[0]);
+    if (c < 'A' || c > 'G') return std::nullopt;
+    int pc = pcs[c - 'A'], i = 1;
+    if (i < s.length() && s[i] == '#') { pc = (pc + 1) % 12; ++i; }
+    else if (i < s.length() && s[i] == 'b') { pc = (pc + 11) % 12; ++i; }
+    const auto rest = s.substring (i).trim();
+    if (rest.isEmpty() || ! (rest.containsOnly ("-0123456789"))) return std::nullopt;
+    return juce::jlimit (0, 127, (rest.getIntValue() + (c4 ? 1 : 2)) * 12 + pc);
+}
+
+std::string sourceLabel (const std::string& s)
+{
+    if (s == "user_override" || s == "user_confirmed") return "set by you";
+    if (s == "filename") return "from name";
+    if (s == "folder") return "from folder";
+    if (s == "embedded") return "from file";
+    if (s == "dsp") return "measured";
+    return s;
+}
+} // namespace
+
+// The scrolling content of the Info and Analysis tabs.
+class InfoContent final : public juce::Component
+{
+public:
+    explicit InfoContent (AppModel& m) : model (m)
+    {
+        const auto& t = theme();
+        for (auto* e : { &root, &tempo, &key, &tags, &notes })
+        {
+            e->setFont (t.font (F::body));
+            e->setColour (juce::TextEditor::backgroundColourId, t.colour (C::well));
+            e->setColour (juce::TextEditor::outlineColourId, t.colour (C::line));
+            e->setColour (juce::TextEditor::focusedOutlineColourId, t.colour (C::focus));
+            e->setColour (juce::TextEditor::textColourId, t.colour (C::ink));
+            e->setColour (juce::CaretComponent::caretColourId, t.colour (C::sel));
+            e->setIndents (8, 4);
+            e->setJustification (juce::Justification::centredLeft);
+            addAndMakeVisible (*e);
+            e->onReturnKey = [this, e] { commit (*e); };
+            e->onFocusLost = [this, e] { commit (*e); };
+        }
+        notes.setMultiLine (true, true);
+        notes.setReturnKeyStartsNewLine (true);
+        notes.setJustification (juce::Justification::topLeft);
+        root.setTextToShowWhenEmpty ("none", t.colour (C::ink3));
+        tempo.setTextToShowWhenEmpty ("none", t.colour (C::ink3));
+        key.setTextToShowWhenEmpty ("e.g. F# minor", t.colour (C::ink3));
+        tags.setTextToShowWhenEmpty ("add tags, separated by commas", t.colour (C::ink3));
+        notes.setTextToShowWhenEmpty ("notes", t.colour (C::ink3));
+        category.setColour (juce::ComboBox::backgroundColourId, t.colour (C::well));
+        category.setColour (juce::ComboBox::outlineColourId, t.colour (C::line));
+        category.setColour (juce::ComboBox::textColourId, t.colour (C::ink));
+        category.setColour (juce::ComboBox::arrowColourId, t.colour (C::ink2));
+        int id = 1;
+        for (auto& term : model.categoryChoices())
+        {
+            categoryIds.push_back (term.taxonId);
+            category.addItem (juce::String::repeatedString ("   ", term.depth) + term.name, id++);
+        }
+        category.onChange = [this]
+        {
+            const int i = category.getSelectedId() - 1;
+            if (! updating && sampleId && i >= 0 && i < (int) categoryIds.size() && categoryIds[(size_t) i] != d.primaryTaxon)
+                model.setPrimaryCategory (*sampleId, categoryIds[(size_t) i]);
+        };
+        addAndMakeVisible (category);
+    }
+
+    void setTab (int t) { tab = t; for (auto* c : getChildren()) c->setVisible (tab == 0 && sampleId.has_value()); layout(); repaint(); }
+
+    void setSample (std::optional<std::int64_t> id)
+    {
+        sampleId = id;
+        if (id) d = model.detail (*id);
+        updating = true;
+        const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        if (! root.hasKeyboardFocus (true)) root.setText (d.row.rootMidi ? juce::String (midiNoteName (*d.row.rootMidi, naming)) : juce::String(), false);
+        if (! tempo.hasKeyboardFocus (true)) tempo.setText (d.row.bpm ? juce::String (*d.row.bpm, *d.row.bpm == std::floor (*d.row.bpm) ? 0 : 1) : juce::String(), false);
+        if (! key.hasKeyboardFocus (true)) key.setText (d.row.key ? juce::String (*d.row.key) : juce::String(), false);
+        if (! tags.hasKeyboardFocus (true)) { juce::StringArray a; for (auto& s : d.tags) a.add (s); tags.setText (a.joinIntoString (", "), false); }
+        if (! notes.hasKeyboardFocus (true)) notes.setText (d.notes, false);
+        int sel = 0;
+        for (size_t i = 0; i < categoryIds.size(); ++i) if (categoryIds[i] == d.primaryTaxon) sel = (int) i + 1;
+        category.setSelectedId (sel, juce::dontSendNotification);
+        category.setTextWhenNothingSelected ("Unclassified");
+        updating = false;
+        setTab (tab);
+    }
+
+    void layout()
+    {
+        const auto& t = theme();
+        const float w = (float) getWidth();
+        float y = 0;
+        if (! sampleId) { setSize (getWidth(), 200); return; }
+        const auto hf = t.font (F::heading, Weight::bold);
+        headingHeight = juce::jmax (24, wrappedHeight (juce::String (d.row.filename), hf, w));
+        y += (float) headingHeight + 4 + 20 + 12;
+        if (tab == 1) { y += (float) d.measurements.size() * 26.0f + 10; setSize (getWidth(), (int) y); return; }
+        if (tab != 0) { setSize (getWidth(), (int) y + 120); return; }
+        if (! d.categoryEvidence.empty() || ! d.categoryResult.empty()) y += 10 + 24 + (float) d.categoryEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
+        if (! d.tempoEvidence.empty()) y += 10 + 24 + (float) d.tempoEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
+        if (d.warning) y += 54;
+        kvTop = y;
+        const float label = 120, ew = w - label;
+        const int rowH = 40;
+        auto place = [&] (juce::Component& c, int h) { c.setBounds ((int) label, (int) y + 4, (int) ew, std::min (h, 40) == 40 ? 32 : h - 8); y += (float) h; };
+        y += 28;                        // Format (text)
+        place (category, rowH);
+        place (root, rowH);
+        place (tempo, rowH);
+        place (key, rowH);
+        y += 30;                        // Rating + favourite (painted)
+        place (tags, rowH);
+        place (notes, 70);
+        y += 8 + 44;                    // Location
+        setSize (getWidth(), (int) y + 10);
+    }
+
+    static int wrappedHeight (const juce::String& s, const juce::Font& f, float w)
+    {
+        juce::AttributedString a;
+        a.append (s, f);
+        a.setWordWrap (juce::AttributedString::byChar);
+        juce::TextLayout tl;
+        tl.createLayout (a, w);
+        return (int) std::ceil (tl.getHeight());
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& t = theme();
+        const float w = (float) getWidth();
+        if (! sampleId)
+        {
+            g.setColour (t.colour (C::ink2));
+            g.setFont (t.font (F::body));
+            g.drawFittedText ("Select a sample to see what is known about it.", getLocalBounds().withHeight (60), juce::Justification::centredLeft, 2);
+            return;
+        }
+        float y = 0;
+        {
+            juce::AttributedString a;
+            a.append (juce::String (d.row.filename), t.font (F::heading, Weight::bold), t.colour (C::ink));
+            a.setWordWrap (juce::AttributedString::byChar);
+            juce::TextLayout tl;
+            tl.createLayout (a, w);
+            tl.draw (g, { 0, y, w, (float) headingHeight });
+            y += (float) headingHeight + 4;
+        }
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.font (F::secondary));
+        g.drawText (juce::String (d.breadcrumb), juce::Rectangle<float> (0, y, w, 20), juce::Justification::centredLeft, true);
+        y += 20 + 12;
+
+        if (tab == 1)
+        {
+            for (auto& [k, v] : d.measurements)
+            {
+                g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+                g.drawText (juce::String (k), juce::Rectangle<float> (0, y, 150, 26), juce::Justification::centredLeft);
+                g.setColour (t.colour (C::ink));
+                g.drawText (juce::String (v), juce::Rectangle<float> (150, y, w - 150, 26), juce::Justification::centredLeft, true);
+                y += 26;
+            }
+            if (d.measurements.empty()) { g.setColour (t.colour (C::ink2)); g.drawText ("Not analysed yet.", juce::Rectangle<float> (0, y, w, 26), juce::Justification::centredLeft); }
+            return;
+        }
+        if (tab == 2 || tab == 3)
+        {
+            g.setColour (t.colour (C::ink2));
+            g.setFont (t.font (F::body));
+            g.drawFittedText (tab == 2 ? "Find Similar Sounds uses audio embeddings and arrives in Phase 5."
+                                       : "Originals have no recipe. Edited versions (virtual samples, each with its own recipe) arrive with the sample editor in Phase 3.",
+                              juce::Rectangle<int> (0, (int) y, (int) w, 100), juce::Justification::topLeft, 5);
+            return;
+        }
+
+        auto evidenceBox = [&] (const char* title, const std::vector<Evidence>& rows, const std::string& result, const std::string& right, juce::Colour rightColour)
+        {
+            const float rh = t.size (S::evidenceRowHeight);
+            const float h = 10 + 24 + (float) rows.size() * rh + 40;
+            auto box = juce::Rectangle<float> (0, y, w, h);
+            g.setColour (t.colour (C::well));
+            g.fillRoundedRectangle (box, t.size (S::evidenceRadius));
+            auto in = box.reduced (12, 10);
+            g.setColour (t.colour (C::ink3));
+            g.setFont (t.font (F::secondary, Weight::semibold));
+            g.drawText (title, in.removeFromTop (22), juce::Justification::centredLeft);
+            in.removeFromTop (2);
+            for (auto& e : rows)
+            {
+                auto r = in.removeFromTop (rh);
+                g.setColour (t.colour (C::ink));
+                g.setFont (t.font (F::evidence));
+                g.drawText (juce::String (e.label), r.removeFromLeft (t.size (S::evidenceLabelWidth)), juce::Justification::centredLeft);
+                auto val = r.removeFromRight (t.size (S::evidenceValueWidth));
+                g.setColour (t.colour (C::ink2));
+                g.drawText (juce::String (e.value), val, juce::Justification::centredRight);
+                auto bar = r.reduced (8, 0).withSizeKeepingCentre (r.getWidth() - 16, 8);
+                g.setColour (t.colour (C::raised));
+                g.fillRoundedRectangle (bar, 4);
+                g.setColour (e.colour);
+                g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) juce::jlimit (0.0, 1.0, e.confidence)), 4);
+            }
+            in.removeFromTop (6);
+            g.setColour (t.colour (C::line));
+            g.fillRect (in.getX(), in.getY(), in.getWidth(), 1.0f);
+            auto res = in.withTrimmedTop (8);
+            g.setColour (t.colour (C::ink));
+            g.setFont (t.font (F::body));
+            g.drawText ("Result", res.removeFromLeft (62), juce::Justification::centredLeft);
+            g.setFont (t.font (F::result, Weight::bold));
+            g.drawText (juce::String (result.empty() ? std::string ("not known") : result), res, juce::Justification::centredLeft, true);
+            g.setColour (rightColour);
+            g.setFont (t.font (F::body, Weight::bold));
+            g.drawText (juce::String (right), res, juce::Justification::centredRight);
+            y += h + 10;
+        };
+        if (! d.categoryEvidence.empty() || ! d.categoryResult.empty())
+            evidenceBox ("Category evidence", d.categoryEvidence, d.categoryResult,
+                         d.categoryConfidence ? std::to_string ((int) std::lround (*d.categoryConfidence * 100)) + " %" : "", t.colour (C::sel));
+        if (! d.tempoEvidence.empty())
+            evidenceBox ("Tempo evidence", d.tempoEvidence, d.tempoResult, d.tempoAlternative, t.colour (C::ink2));
+        if (d.warning)
+        {
+            auto box = juce::Rectangle<float> (0, y, w, 44);
+            g.setColour (t.colour (C::warnBg)); g.fillRoundedRectangle (box, 8);
+            g.setColour (t.colour (C::warnBorder)); g.drawRoundedRectangle (box.reduced (0.5f), 8, 1);
+            g.setColour (t.colour (C::warnInk)); g.setFont (t.font (F::evidence));
+            g.drawFittedText (juce::String (*d.warning), box.reduced (10, 4).toNearestInt(), juce::Justification::centredLeft, 2);
+            y += 54;
+        }
+        // Key / value rows.
+        y = kvTop;
+        auto kv = [&] (const juce::String& k, float h, const std::string& source = {})
+        {
+            g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+            if (source.empty()) { g.drawText (k, juce::Rectangle<float> (0, y, 120, std::min (h, 40.0f)), juce::Justification::centredLeft); return; }
+            g.drawText (k, juce::Rectangle<float> (0, y + 2, 120, 20), juce::Justification::centredLeft);
+            g.setColour (t.colour (C::ink3)); g.setFont (t.font (F::label));
+            g.drawText (juce::String (source), juce::Rectangle<float> (0, y + 21, 118, 16), juce::Justification::centredLeft);
+        };
+        kv ("Format", 28);
+        g.setColour (t.colour (C::ink)); g.setFont (t.font (F::body));
+        g.drawText (juce::String (d.formatText), juce::Rectangle<float> (120, y, w - 120, 28), juce::Justification::centredLeft, true);
+        y += 28;
+        auto src = [&] (const char* key) { auto it = d.attributeSource.find (key); return it == d.attributeSource.end() ? std::string() : sourceLabel (it->second); };
+        kv ("Category", 40, d.categoryResult.empty() ? std::string() : d.categoryEvidence.empty() ? "" : d.categoryEvidence.front().label == "You" ? "set by you" : "from " + juce::String (d.categoryEvidence.front().label).toLowerCase().toStdString()); y += 40;
+        kv ("Root note", 40, src ("root_note")); y += 40;
+        kv ("Tempo", 40, src ("bpm")); y += 40;
+        kv ("Key", 40, src ("key")); y += 40;
+        kv ("Rating", 30);
+        ratingArea = { 120, y + 8, 88, 14 };
+        drawStars (g, ratingArea, d.row.rating, t.colour (C::gold), t.colour (C::gold));
+        heartArea = { 230, y + 7, 16, 15 };
+        drawHeart (g, heartArea, d.row.favourite, d.row.favourite ? t.colour (C::coral) : t.colour (C::ink2));
+        g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::secondary));
+        g.drawText (d.row.favourite ? "Favourite" : "Add to favourites", juce::Rectangle<float> (252, y, w - 252, 30), juce::Justification::centredLeft);
+        y += 30;
+        kv ("Tags", 40); y += 40;
+        kv ("Notes", 70); y += 70;
+        y += 8;
+        kv ("Location", 22);
+        g.setColour (t.colour (C::ink)); g.setFont (t.font (F::secondary));
+        g.drawFittedText (juce::String (d.absolutePath), juce::Rectangle<int> (120, (int) y + 2, (int) w - 120, 40), juce::Justification::topLeft, 2);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (! sampleId || tab != 0) return;
+        if (ratingArea.expanded (2).contains (e.position))
+        {
+            const int stars = juce::jlimit (0, 5, (int) ((e.position.x - ratingArea.getX()) / (ratingArea.getHeight() + 1)) + 1);
+            model.setRating (*sampleId, stars == d.row.rating ? 0 : stars);
+        }
+        else if (heartArea.expanded (4).contains (e.position)) model.toggleFavourite (*sampleId);
+    }
+
+    void resized() override { layout(); }
+
+private:
+    void commit (juce::TextEditor& e)
+    {
+        if (updating || ! sampleId) return;
+        const auto id = *sampleId;
+        const auto text = e.getText().trim();
+        if (&e == &root)
+        {
+            const auto current = d.row.rootMidi;
+            const auto parsed = parseNote (text, model.c4IsMiddleC());
+            if (text.isNotEmpty() && ! parsed) { root.setText (current ? juce::String (midiNoteName (*current, model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC)) : "", false); return; }
+            if (parsed != current) model.setUserNumber (id, "root_note", parsed ? std::optional<double> (*parsed) : std::nullopt);
+        }
+        else if (&e == &tempo)
+        {
+            const std::optional<double> v = text.isEmpty() ? std::nullopt : std::optional<double> (text.getDoubleValue());
+            if (v && (*v < 20 || *v > 400)) { tempo.setText (d.row.bpm ? juce::String (*d.row.bpm) : "", false); return; }
+            if (v != d.row.bpm) model.setUserNumber (id, "bpm", v);
+        }
+        else if (&e == &key)
+        {
+            const std::optional<std::string> v = text.isEmpty() ? std::nullopt : std::optional<std::string> (text.toStdString());
+            if (v != d.row.key) model.setUserText (id, "key", v);
+        }
+        else if (&e == &tags)
+        {
+            std::vector<std::string> v;
+            for (auto& s : juce::StringArray::fromTokens (text, ",", "")) if (s.trim().isNotEmpty()) v.push_back (s.trim().toStdString());
+            if (v != d.tags) model.setTags (id, v);
+        }
+        else if (&e == &notes && text.toStdString() != d.notes) model.setNotes (id, text.toStdString());
+    }
+
+    AppModel& model;
+    std::optional<std::int64_t> sampleId;
+    Detail d;
+    int tab = 0, headingHeight = 24;
+    float kvTop = 0;
+    bool updating = false;
+    juce::Rectangle<float> ratingArea, heartArea;
+    juce::TextEditor root, tempo, key, tags, notes;
+    juce::ComboBox category;
+    std::vector<std::int64_t> categoryIds;
+};
+
+Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m))
+{
+    viewport.setViewedComponent (content.get(), false);
+    viewport.setScrollBarsShown (true, false);
+    viewport.setScrollBarThickness (8);
+    viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
+    addAndMakeVisible (viewport);
+}
+
+Inspector::~Inspector() = default;
+
+juce::Rectangle<float> Inspector::tabArea (int i) const
+{
+    const auto& t = theme();
+    const auto f = t.font (F::body, Weight::medium);
+    float x = t.size (S::inspectorPadding);
+    for (int k = 0; k < i; ++k) x += textWidth (f, inspectorTabs[k]) + 16;
+    return { x, 0, textWidth (f, inspectorTabs[i]), t.size (S::inspectorTabsHeight) };
+}
+
+void Inspector::resized()
+{
+    const auto& t = theme();
+    viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
+    content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
+    content->layout();
+}
+
+void Inspector::updateFromModel()
+{
+    content->setSample (model.selectedId());
+    content->setTab (tab);
+    resized();
+    repaint();
+}
+
+void Inspector::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    const float th = t.size (S::inspectorTabsHeight);
+    g.setColour (t.colour (C::line));
+    g.fillRect (0.0f, th - 1, (float) getWidth(), 1.0f);
+    for (int i = 0; i < 4; ++i)
+    {
+        auto r = tabArea (i);
+        g.setColour (i == tab ? t.colour (C::ink) : t.colour (C::ink2));
+        g.setFont (t.font (F::body, Weight::medium));
+        g.drawText (inspectorTabs[i], r, juce::Justification::centred);
+        if (i == tab) { g.setColour (t.colour (C::sel)); g.fillRect (r.getX(), th - 3, r.getWidth(), 3.0f); }
+    }
+}
+
+void Inspector::mouseUp (const juce::MouseEvent& e)
+{
+    for (int i = 0; i < 4; ++i)
+        if (tabArea (i).contains (e.position)) { setTab (i); return; }
+}
+
+} // namespace sv::gui
