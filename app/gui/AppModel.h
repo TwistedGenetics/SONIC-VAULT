@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 namespace sv::db { class Database; }
@@ -22,6 +23,33 @@ namespace sv::db { class Database; }
 namespace sv::gui {
 
 enum class View { list, compact, waveforms, grid, cards };
+
+/** Process CPU time (user + system) and peak resident memory, for the evidence report. */
+double processCpuSeconds();
+double processPeakRssMb();
+double percentileOf (std::vector<double> values, double p);
+
+/** One completed (or cancelled) scan, measured by the app for the evidence report. */
+struct ScanRecord
+{
+    bool full = false;
+    std::string outcome;                         // completed, cancelled, failed
+    std::int64_t discovered = 0, analysed = 0, failed = 0, skipped = 0, missing = 0, bytes = 0;
+    double wallSeconds = 0, analysisSeconds = 0, cpuSeconds = 0, peakRssMb = 0;
+    int analysisThreads = 0;
+};
+
+/** The in-app search benchmark on the user's own database (Help › Run Performance Check). */
+struct PerformanceCheck
+{
+    bool running = false, done = false;
+    std::string error;
+    std::int64_t samples = 0;
+    int runs = 0;
+    double seconds = 0;
+    bool scanWasRunning = false;
+    std::vector<search::BenchmarkResult> results;
+};
 
 struct TreeItem
 {
@@ -112,11 +140,25 @@ public:
     void rescan (bool full);
     void pauseAnalysis (bool pause);
     bool analysisPaused() const { return paused; }
+    bool scanRunning() const { return scanner && scanner->running(); }
     std::string statusText() const;
     std::string healthText();
     void poll();     // ~30 Hz from the UI timer
     /** Measurements for the Phase 1 exit criteria (also written to the log). */
     std::string measurementsText() const;
+
+    // ---- evidence (Help menu) -----------------------------------------------------------------
+    /** Runs the search benchmark on a separate read-only connection; `done` is called on the message thread. */
+    void startPerformanceCheck (std::function<void()> done);
+    const PerformanceCheck& performanceCheck() const { return perf; }
+    const std::vector<ScanRecord>& scanRecords() const { return scans; }
+    /** The evidence report (Markdown and JSON). It contains counts and timings only: no file names,
+        folder names or paths. */
+    std::string evidenceMarkdown();
+    std::string evidenceJson();
+    /** Where the report may be written: the Desktop, unless that is inside a registered library
+        (sources are read-only), in which case the app data folder. */
+    std::filesystem::path evidenceFolder();
 
     // ---- audition ------------------------------------------------------------------------------
     void auditionSelected();
@@ -186,6 +228,17 @@ private:
     double lastPoll = 0, maxStallDuringScanMs = 0;
     std::vector<double> stallsDuringScanMs, auditionLatencyMs;
     double auditionRequestedAt = 0;
+    // Selection to the first rendered audio block (steady_clock ns), and query latencies.
+    std::int64_t auditionRequestedNanos = 0;
+    std::uint64_t clipsStartedSeen = 0;
+    std::vector<double> auditionFirstBlockMs, queryMsIdle, queryMsDuringScan;
+    std::vector<ScanRecord> scans;
+    double scanStartCpu = 0;
+    bool scanFull = false;
+    PerformanceCheck perf;
+    std::thread perfThread;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    void recordFinishedScan();
 };
 
 } // namespace sv::gui

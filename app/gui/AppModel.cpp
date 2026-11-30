@@ -6,6 +6,7 @@
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <sstream>
 
@@ -83,6 +84,8 @@ AppModel::AppModel (Options o) : opts (std::move (o))
 
 AppModel::~AppModel()
 {
+    alive->store (false);
+    if (perfThread.joinable()) perfThread.join();
     if (scanner) { scanner->cancel(); scanner->wait(); }
     watcher.reset();
     for (auto& m : midiInputs) m->stop();
@@ -132,8 +135,14 @@ void AppModel::runQuery()
     }
     q.limit = pageSize;
     pages.clear();
+    // Timed as in the benchmark: count, then the first page (which the browser would load next anyway).
+    const auto t0 = std::chrono::steady_clock::now();
     total = engineSearch->count (q);
     q.expectedMatches = total;
+    if (total > 0) loadPage (0);
+    const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+    auto& sink = scanner && scanner->running() ? queryMsDuringScan : queryMsIdle;
+    if (sink.size() < 100000) sink.push_back (ms);
     selected = total > 0 ? 0 : -1;
     notify (onResults);
     notify (onSelection);
@@ -413,11 +422,12 @@ Detail AppModel::detail (std::int64_t id)
         auto add = [&] (const std::string& k, int col, const std::string& unit, int dec)
         { d.measurements.emplace_back (k, fe.isNull (col) ? std::string ("not measured") : fmt1 (fe.real (col), dec) + unit); };
         add ("Peak", 0, " dBFS", 2); add ("True peak", 1, " dBTP", 2); add ("RMS", 2, " dBFS", 2);
-        if (fe.isNull (3)) d.measurements.emplace_back ("Loudness", fe.isNull (19) ? std::string ("not measured") : "unavailable: " + fe.text (19));
-        else add ("Loudness", 3, " LUFS (integrated)", 1);
+        // SV-R12: a sound too short for integrated loudness says so instead of showing a number. The
+        // loudness convention itself is stored per sample (extra_json) and shown by `svault info`;
+        // showing it as extra inspector rows changes the approved layout, so it waits for the owner (P-03).
+        if (fe.isNull (3)) d.measurements.emplace_back ("Loudness", fe.isNull (19) ? std::string ("not measured") : "unavailable (" + fe.text (19).substr (0, fe.text (19).find (':')) + ")");
+        else add ("Loudness", 3, " LUFS", 1);
         add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);
-        if (! fe.isNull (18)) d.measurements.emplace_back ("Loudness method", fe.text (18));
-        if (! fe.isNull (3) && ! fe.isNull (19)) d.measurements.emplace_back ("Loudness note", fe.text (19));
         add ("Crest factor", 6, " dB", 1); add ("DC offset", 7, "", 4);
         d.measurements.emplace_back ("Clipped samples", std::to_string (fe.int64 (8)));
         add ("Leading silence", 9, " ms", 0); add ("Trailing silence", 10, " ms", 0);
@@ -504,6 +514,8 @@ void AppModel::rescan (bool full)
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
     scanner = std::make_unique<library::Scanner> (opts.database, o);
+    scanStartCpu = processCpuSeconds();
+    scanFull = full;
     scanner->start();
     if (paused) scanner->pause();
     lastAnalysedSeen = 0;
@@ -551,6 +563,13 @@ void AppModel::poll()
     }
     lastPoll = nowMs;
     engine.collectGarbage();
+    if (auditionRequestedNanos != 0 && engine.clipsStarted() != clipsStartedSeen)
+    {
+        clipsStartedSeen = engine.clipsStarted();
+        const double ms = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
+        if (ms >= 0 && auditionFirstBlockMs.size() < 100000) auditionFirstBlockMs.push_back (ms);
+        auditionRequestedNanos = 0;
+    }
     if (scanner)
     {
         const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load();
@@ -567,6 +586,7 @@ void AppModel::poll()
         if (! scanner->running() && scanner->progress().state.load() >= 4 && lastAnalysedSeen >= 0)
         {
             lastAnalysedSeen = -1;
+            recordFinishedScan();
             refresh (true);
             log::info (measurementsText());
         }
@@ -577,12 +597,7 @@ void AppModel::poll()
 }
 
 // ---- audition -----------------------------------------------------------------------------------------
-static double percentileOf (std::vector<double> v, double p)
-{
-    if (v.empty()) return 0;
-    std::sort (v.begin(), v.end());
-    return v[(std::size_t) std::min<double> ((double) v.size() - 1, std::round (p * (double) (v.size() - 1)))];
-}
+double percentileOf (std::vector<double> v, double p) { return search::percentile (std::move (v), p); }
 
 std::string AppModel::measurementsText() const
 {
@@ -591,6 +606,9 @@ std::string AppModel::measurementsText() const
     if (stallsDuringScanMs.empty()) o << "no scan observed";
     else o << "p50 " << fmt1 (percentileOf (stallsDuringScanMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (stallsDuringScanMs, 0.95))
            << " ms, max " << fmt1 (maxStallDuringScanMs) << " ms over " << stallsDuringScanMs.size() << " ticks";
+    o << "\nSelection to first audio block (play command reaches the audio thread): ";
+    if (auditionFirstBlockMs.empty()) o << "no auditions yet";
+    else o << "p50 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.95)) << " ms";
     o << "\nSelection to play command (decode + convert, or cache hit): ";
     if (auditionLatencyMs.empty()) o << "no auditions yet";
     else o << "p50 " << fmt1 (percentileOf (auditionLatencyMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionLatencyMs, 0.95)) << " ms over "
@@ -608,6 +626,8 @@ void AppModel::auditionSelected()
     if (! r || ! devices) return;
     const auto id = r->id;
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
+    clipsStartedSeen = engine.clipsStarted();
+    auditionRequestedNanos = (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
     if (auto c = loader.cached (id, engine.deviceRate()))
     {
         engine.play (c, loop);

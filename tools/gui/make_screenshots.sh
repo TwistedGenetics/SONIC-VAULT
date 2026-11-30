@@ -10,4 +10,4 @@ rm -rf "$WORK"; mkdir -p "$WORK" "$OUT"
 "$SVAULT" --db "$WORK/data/library.sqlite" scan --threads 2
 "$SVAULT" --db "$WORK/data/library.sqlite" seed-showcase
 "$APP" --screenshot "$OUT" --db "$WORK/data/library.sqlite" --peaks "$WORK/data/peaks.sqlite" \
-       --select Amen_Break --query "jungle bass & breaks around 170"
+       --select Amen_Break --query "jungle bass & breaks around 170" --layouts
