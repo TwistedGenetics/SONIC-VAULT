@@ -2,6 +2,7 @@
 #include "Theme.h"
 #include "sv/analysis/Features.h"
 #include "sv/db/Database.h"
+#include "sv/library/NameParser.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -62,6 +63,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
 {
     db = db::openLibraryDatabase (opts.database);
     peaksDb = library::openPeaksDatabase (opts.peaks);
+    // SV-R13: files analysed before content types existed get one now, from stored data only.
+    if (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND content_type IS NULL") > 0)
+        library::reclassifyContent (*db, 0, middleC4);
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
     library::refreshVolumeStates (*db);
@@ -173,8 +177,11 @@ std::optional<std::int64_t> AppModel::selectedId()
     return std::nullopt;
 }
 
+static std::int64_t steadyNs() { return (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
 void AppModel::select (int index, bool audition)
 {
+    if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
     notify (onSelection);
@@ -282,7 +289,7 @@ const std::vector<TreeItem>& AppModel::tree()
     for (auto& l : library::listLibraries (*db))
     {
         TreeItem li;
-        li.kind = TreeItem::Kind::library; li.label = l.name; li.libraryId = l.id; li.id = l.id; li.offline = ! l.online;
+        li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
         li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
         { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
         auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
@@ -344,7 +351,8 @@ Detail AppModel::detail (std::int64_t id)
     Detail d;
     const auto& th = theme();
     auto st = db->prepare ("SELECT s.filename, fo.rel_path, l.name, v.last_mount_path, l.root_rel_path, s.container, s.codec, s.sample_rate, s.bit_depth,"
-                           " s.is_float, s.channels, s.duration_ms, s.status FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
+                           " s.is_float, s.channels, s.duration_ms, s.status, COALESCE(s.content_type_user, s.content_type, ''), s.content_type_user IS NOT NULL,"
+                           " COALESCE(s.error_detail, '') FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
                            " JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
     st.bind (1, id);
     if (! st.step()) return d;
@@ -367,7 +375,16 @@ Detail AppModel::detail (std::int64_t id)
         d.formatText = container + (bits > 0 ? " " + std::to_string (bits) + "-bit" + (st.int32 (9) ? " float" : "") : "") + " "
                      + fmt1 (rate / 1000.0, rate % 1000 == 0 ? 0 : 1) + " kHz " + (ch == 1 ? "mono" : ch == 2 ? "stereo" : std::to_string (ch) + " ch")
                      + ", " + fmt1 (st.int64 (11) / 1000.0, 2) + " s";
-    else d.formatText = st.text (12) == "corrupt" ? "Could not be decoded" : "Not analysed yet";
+    else if (st.text (12) == "corrupt" || st.text (12) == "unsupported")
+        d.formatText = (st.text (12) == "corrupt" ? "Could not be decoded: " : "Not analysed: ") + st.text (15);
+    else d.formatText = "Not analysed yet";
+    // SV-R13: music and types you set are named; ordinary samples keep the approved Info layout.
+    const std::string type = st.text (13);
+    if (library::isMusicContent (type) || st.int32 (14))
+    {
+        std::string label = type == "dj_mix" ? "DJ mix" : type == "long_recording" ? "long recording" : type == "one_shot" ? "one-shot" : type;
+        d.formatText += ", " + label + (st.int32 (14) ? " (set by you)" : "");
+    }
 
     // Category evidence by source (live assertions).
     auto ev = db->prepare ("SELECT a.source, max(a.confidence) FROM assertions a JOIN sample_labels l ON l.sample_id = a.sample_id AND l.taxon_id = a.taxon_id AND l.is_primary = 1 "
@@ -503,15 +520,55 @@ std::vector<library::Term> AppModel::categoryChoices() const
 }
 
 // ---- scanning ----------------------------------------------------------------------------------------
-void AppModel::addLibrary (const fs::path& folder)
+std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& purpose)
 {
-    library::registerLibrary (*db, folder);
+    const auto id = library::registerLibrary (*db, folder);
+    if (purpose != "samples") library::setLibraryPurpose (*db, id, purpose, middleC4);
     treeDirty = true;
     startWatching();
     rescan (false);
+    return id;
 }
 
-void AppModel::rescan (bool full)
+void AppModel::renameLibrary (std::int64_t id, const std::string& name) { library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::setLibraryEnabled (std::int64_t id, bool on) { library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose) { library::setLibraryPurpose (*db, id, purpose, middleC4); refresh (true); notify (onData); }
+library::LibraryImpact AppModel::libraryImpact (std::int64_t id) { return library::libraryImpact (*db, id); }
+void AppModel::removeLibrary (std::int64_t id)
+{
+    if (scanner && scanner->running()) throw std::runtime_error ("wait for the scan to finish (or cancel it) before removing a library");
+    library::removeLibrary (*db, id);
+    if (src.libraryId == id) src = Source();
+    treeDirty = true; startWatching(); refresh (false); notify (onData);
+}
+library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
+{
+    auto c = library::relocateLibrary (*db, id, root, apply);
+    if (apply) { treeDirty = true; startWatching(); rescan (false); }
+    return c;
+}
+void AppModel::rescanLibrary (std::int64_t id, bool full)
+{
+    if (scanner && scanner->running()) return;
+    rescan (full, id);
+}
+void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
+std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
+{
+    for (auto& l : library::listLibraries (*db)) if (l.id == id) return l;
+    return std::nullopt;
+}
+void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
+{
+    db::Transaction t (*db);
+    auto st = db->prepare ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE id = ?1 AND status IN ('corrupt', 'unsupported', 'analysed')");
+    for (auto id : ids) st.bind (1, id).exec();
+    t.commit();
+    rescan (false);
+}
+void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type) { library::setUserContentType (*db, id, std::move (type), middleC4); refresh (true); notify (onData); }
+
+void AppModel::rescan (bool full, std::int64_t libraryId)
 {
     if (scanner && scanner->running()) return;
     library::ScanOptions o;
@@ -521,7 +578,7 @@ void AppModel::rescan (bool full)
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanStartCpu = processCpuSeconds();
     scanFull = full;
-    scanner->start();
+    scanner->start (libraryId);
     if (paused) scanner->pause();
     lastAnalysedSeen = 0;
     notify (onStatus);
@@ -578,6 +635,14 @@ void AppModel::poll()
         clipsStartedSeen = engine.clipsStarted();
         const double ms = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
         if (ms >= 0 && auditionFirstBlockMs.size() < 100000) auditionFirstBlockMs.push_back (ms);
+        if (pendingAudition && playCommandNs > 0)
+        {
+            pendingAudition->commandToBlockMs = (double) (engine.lastStartNanos() - playCommandNs) / 1e6;
+            pendingAudition->totalMs = ms + std::max (0.0, pendingAudition->selectionMs);
+            if (auditions.size() < 100000) auditions.push_back (*pendingAudition);
+        }
+        pendingAudition.reset();
+        playCommandNs = 0;
         auditionRequestedNanos = 0;
     }
     if (scanner)
@@ -637,14 +702,26 @@ void AppModel::auditionSelected()
     const auto id = r->id;
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
     clipsStartedSeen = engine.clipsStarted();
-    auditionRequestedNanos = (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
+    auditionRequestedNanos = steadyNs();
+    // SV-R18: one record per audition, completed when the first audio block containing it is rendered.
+    AuditionRecord rec;
+    rec.extension = r->extension;
+    rec.sourceSeconds = (double) r->durationMs / 1000.0;
+    rec.location = db->scalarInt ("SELECT v.is_removable OR v.is_network FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                                  " JOIN volumes v ON v.id = l.volume_id WHERE s.id = " + std::to_string (id)) ? "external" : "internal";
+    if (selectionStartNs > 0) rec.selectionMs = (double) (auditionRequestedNanos - selectionStartNs) / 1e6;
+    selectionStartNs = 0;
     if (auto c = loader.cached (id, engine.deviceRate()))
     {
+        rec.cacheHit = true;
+        playCommandNs = steadyNs();
+        pendingAudition = rec;
         engine.play (c, loop);
         auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
         notify (onTransport);
         return;
     }
+    pendingAudition = rec;
     loader.request (id, absolutePath (id), engine.deviceRate(), [this, id] (engine::ClipPtr clip, std::string)
     {
         if (! clip) return;
@@ -652,6 +729,18 @@ void AppModel::auditionSelected()
         {
             if (selectedId() == id)
             {
+                playCommandNs = steadyNs();
+                if (pendingAudition)
+                {
+                    const auto& tm = clip->timing;
+                    auto& p = *pendingAudition;
+                    p.queueMs = (double) (tm.startedNs - tm.requestedNs) / 1e6;
+                    p.openMs = (double) (tm.openedNs - tm.startedNs) / 1e6;
+                    p.firstChunkMs = (double) (tm.firstReadyNs - tm.openedNs) / 1e6;
+                    p.handoffMs = (double) (playCommandNs - tm.firstReadyNs) / 1e6;
+                    p.progressive = tm.progressive;
+                    p.limited = clip->limitedForAudition;
+                }
                 engine.play (clip, loop);
                 auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
                 notify (onTransport);

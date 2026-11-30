@@ -297,6 +297,11 @@ void Sidebar::paint (juce::Graphics& g)
 
 void Sidebar::mouseUp (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        if (const auto* it = itemAt (e.position.y); it && it->kind == TreeItem::Kind::library) showLibraryMenu (it->libraryId);
+        return;
+    }
     const auto& t = theme();
     const auto& items = model.tree();
     float y = t.size (S::treeTop) - scroll;
@@ -324,6 +329,119 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
         }
         y += h;
     }
+}
+
+const TreeItem* Sidebar::itemAt (float py) const
+{
+    const auto& t = theme();
+    float y = t.size (S::treeTop) - scroll;
+    for (const auto& it : const_cast<AppModel&> (model).tree())
+    {
+        const float h = (float) rowHeight (it);
+        if (py >= y && py < y + h) return &it;
+        y += h;
+    }
+    return nullptr;
+}
+
+juce::String Sidebar::getTooltip()
+{
+    const auto* it = itemAt ((float) getMouseXYRelative().y);
+    if (! it) return {};
+    if (it->kind == TreeItem::Kind::library)
+        if (auto l = model.libraryInfo (it->libraryId))
+        {
+            const juce::String purpose = l->purpose == "reference" ? "reference music" : l->purpose == "mixed" ? "mixed samples and music" : "sample library";
+            return juce::String::fromUTF8 (l->name.c_str()) + "\n" + juce::String::fromUTF8 (l->root.string().c_str()) + "\n" + purpose
+                 + (l->enabled ? "" : ", disabled") + (l->online ? "" : ", offline") + "\nRight-click for library options.";
+        }
+    return juce::String::fromUTF8 (it->label.c_str());
+}
+
+void Sidebar::showLibraryMenu (std::int64_t id)
+{
+    auto info = model.libraryInfo (id);
+    if (! info) return;
+    juce::PopupMenu purpose;
+    purpose.addItem (11, "Sample library", true, info->purpose == "samples");
+    purpose.addItem (12, "Reference music (left out of sample searches)", true, info->purpose == "reference");
+    purpose.addItem (13, "Mixed samples and music", true, info->purpose == "mixed");
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String::fromUTF8 (info->name.c_str()));
+    m.addItem (1, juce::String::fromUTF8 ("Rename\xE2\x80\xA6"));
+    m.addSubMenu ("Purpose", purpose);
+    m.addSeparator();
+    m.addItem (2, "Rescan New and Changed Files", info->enabled && ! model.scanRunning());
+    m.addItem (3, "Re-analyse Every File", info->enabled && ! model.scanRunning());
+    m.addItem (4, "Reveal in Finder", info->online);
+    m.addItem (5, juce::String::fromUTF8 ("Change Location\xE2\x80\xA6"));
+    m.addSeparator();
+    m.addItem (6, info->enabled ? "Disable (keep, but do not scan or search)" : "Enable");
+    m.addItem (7, juce::String::fromUTF8 ("Remove from SONIC-VAULT\xE2\x80\xA6"));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id, info] (int r)
+    {
+        auto fail = [] (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); };
+        try
+        {
+            if (r == 1)
+            {
+                auto* w = new juce::AlertWindow ("Rename library", "The folder on disk keeps its name.", juce::MessageBoxIconType::NoIcon);
+                w->addTextEditor ("name", juce::String::fromUTF8 (info->name.c_str()));
+                w->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+                w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                w->enterModalState (true, juce::ModalCallbackFunction::create ([this, id, w] (int rr)
+                {
+                    if (rr == 1) try { model.renameLibrary (id, w->getTextEditorContents ("name").toStdString()); repaint(); }
+                                 catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); }
+                }), true);
+            }
+            else if (r >= 11 && r <= 13) { model.setLibraryPurpose (id, r == 11 ? "samples" : r == 12 ? "reference" : "mixed"); repaint(); }
+            else if (r == 2 || r == 3) model.rescanLibrary (id, r == 3);
+            else if (r == 4) juce::File (juce::String::fromUTF8 (info->root.string().c_str())).revealToUser();
+            else if (r == 5)
+            {
+                chooser = std::make_unique<juce::FileChooser> ("Where is \"" + juce::String::fromUTF8 (info->name.c_str()) + "\" now?");
+                chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this, id] (const juce::FileChooser& fc)
+                {
+                    const auto dir = fc.getResult();
+                    if (dir == juce::File()) return;
+                    try
+                    {
+                        const auto c = model.relocateLibrary (id, dir.getFullPathName().toStdString(), false);
+                        juce::String msg; msg << c.found << " of " << c.checked << " sampled files are in the new folder.";
+                        if (c.checked > 0 && c.found * 2 < c.checked)
+                        { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Not the same library", msg + " The library was not moved."); return; }
+                        model.relocateLibrary (id, dir.getFullPathName().toStdString(), true);
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Library location changed", msg + " A scan checks the rest.");
+                        repaint();
+                    }
+                    catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); }
+                });
+            }
+            else if (r == 6) { model.setLibraryEnabled (id, ! info->enabled); repaint(); }
+            else if (r == 7)
+            {
+                const auto im = model.libraryImpact (id);
+                juce::String msg;
+                msg << "SONIC-VAULT forgets " << (int) im.samples << " files from this library. The audio files on disk are not touched.\n\n";
+                if (im.collectionItems > 0 || im.virtualSamples > 0 || im.exportRecords > 0)
+                {
+                    msg << (int) im.collectionItems << " collection items, " << (int) im.virtualSamples << " virtual samples and " << (int) im.exportRecords
+                        << " export records refer to it, so it cannot be removed. Disable it instead to keep everything.";
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "This library is in use", msg);
+                    return;
+                }
+                if (im.userEdited > 0) msg << "Your ratings, tags, notes and edits on " << (int) im.userEdited << " of its files will be lost. Disable it instead to keep them.\n\n";
+                juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Remove \"" + juce::String::fromUTF8 (info->name.c_str()) + "\"?", msg,
+                    "Remove", "Cancel", this, juce::ModalCallbackFunction::create ([this, id] (int ok)
+                    {
+                        if (ok) try { model.removeLibrary (id); repaint(); }
+                                catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); }
+                    }));
+            }
+        }
+        catch (const std::exception& e) { fail (e); }
+    });
 }
 
 void Sidebar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
@@ -377,7 +495,7 @@ float Browser::itemHeight() const
     {
         case View::list: return t.size (S::listRowHeight);
         case View::compact: return t.size (S::compactRowHeight);
-        case View::waveforms: return t.size (S::waveRowHeight);
+        case View::waveforms: return t.size (S::waveRowHeight) * (model.prefs.waveformRowSize == 3 ? 2.4f : model.prefs.waveformRowSize == 2 ? 1.6f : 1.0f);
         case View::grid: return t.size (S::tileHeight);
         case View::cards: return t.size (S::cardHeight);
     }
@@ -460,6 +578,56 @@ void Browser::ensureSelectionVisible()
     repaint();
 }
 
+namespace {
+/** List view with extra columns (SV-R17, View > List Columns). With no extra columns the list keeps
+    the approved layout exactly; this layout is only used when the user turns columns on. */
+struct ListCol { int id; const char* title; float x, w; };
+std::vector<ListCol> listColumns (const BrowserPrefs& p, float x0, float width)
+{
+    enum { name, category, pitch, length, type, format, rate, library, folder };
+    struct Want { int id; const char* title; float min, pref; };
+    std::vector<Want> want { { name, "Name", 120, 240 }, { category, "Category", 90, 130 }, { pitch, "Key / BPM", 56, 90 }, { length, "Length", 56, 76 } };
+    if (p.colType) want.push_back ({ type, "Type", 70, 100 });
+    if (p.colFormat) want.push_back ({ format, "Format", 46, 66 });
+    if (p.colRate) want.push_back ({ rate, "Rate / bits", 80, 108 });
+    if (p.colLibrary) want.push_back ({ library, "Library", 70, 140 });
+    if (p.colFolder) want.push_back ({ folder, "Folder", 80, 200 });
+    const float lead = 38, trail = 122;            // category icon on the left; rating and favourite on the right
+    const float avail = std::max (100.0f, width - lead - trail);
+    float sumMin = 0, sumPref = 0;
+    for (auto& w : want) { sumMin += w.min; sumPref += w.pref; }
+    std::vector<float> widths;
+    if (sumPref <= avail)
+    {
+        // Room to spare: Name takes it, shared with Folder when that column is on.
+        const float spare = avail - sumPref;
+        for (auto& w : want)
+            widths.push_back (w.pref + (w.id == name ? (p.colFolder ? spare * 0.55f : spare) : w.id == folder ? spare * 0.45f : 0.0f));
+    }
+    else if (sumMin <= avail)
+    {
+        const float k = (avail - sumMin) / (sumPref - sumMin);
+        for (auto& w : want) widths.push_back (w.min + (w.pref - w.min) * k);
+    }
+    else
+        for (auto& w : want) widths.push_back (w.min * avail / sumMin);   // very narrow: everything shrinks, text is shortened
+    std::vector<ListCol> v;
+    float x = x0 + lead;
+    for (size_t i = 0; i < want.size(); ++i) { v.push_back ({ want[i].id, want[i].title, x, widths[i] }); x += widths[i]; }
+    return v;
+}
+
+juce::String contentTypeLabel (const std::string& t)
+{
+    if (t.empty() || t == "unknown") return juce::String::fromUTF8 ("\xE2\x80\x94");
+    if (t == "one_shot") return "One-shot";
+    if (t == "dj_mix") return "DJ mix";
+    if (t == "long_recording") return "Long recording";
+    auto s = juce::String (t).replace ("_", " ");
+    return s.substring (0, 1).toUpperCase() + s.substring (1);
+}
+} // namespace
+
 void Browser::paint (juce::Graphics& g)
 {
     const auto& t = theme();
@@ -507,7 +675,18 @@ void Browser::paint (juce::Graphics& g)
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
         return;
     }
-    if (model.currentView() == View::list)
+    if (model.currentView() == View::list && model.prefs.anyExtraColumn())
+    {
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.font (F::secondary, Weight::semibold));
+        const float y = (float) c.getY();
+        for (const auto& col : listColumns (model.prefs, (float) c.getX(), (float) c.getWidth()))
+            g.drawText (col.title, juce::Rectangle<float> (col.x, y, col.w - 6, 28), juce::Justification::centredLeft, true);
+        g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
+        g.setColour (t.colour (C::line));
+        g.fillRect ((float) c.getX(), y + 29, (float) c.getWidth(), 1.0f);
+    }
+    else if (model.currentView() == View::list)
     {
         // Column headings.
         g.setColour (t.colour (C::ink3));
@@ -630,6 +809,43 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 drawWaveFilled (g, in.reduced (8, 6), peaks, selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
                 break;
             }
+            if (model.currentView() == View::list && model.prefs.anyExtraColumn())
+            {
+                for (const auto& col : listColumns (model.prefs, r.getX(), w))
+                {
+                    const juce::Rectangle<float> cell (col.x, r.getY(), col.w - 8, r.getHeight());
+                    g.setColour (col.id == 0 ? (missing ? t.colour (C::ink3) : t.colour (C::ink)) : t.colour (C::ink2));
+                    g.setFont (col.id == 0 ? t.font (F::body) : t.font (F::secondary));
+                    switch (col.id)
+                    {
+                        case 0: g.drawText (name, cell, juce::Justification::centredLeft, true); break;
+                        case 1:
+                        {
+                            const float pw = std::min (pillWidth (cat, pf, 8), cell.getWidth());
+                            drawPill (g, cell.withWidth (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                                      row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
+                            break;
+                        }
+                        case 2: g.drawText (pitchOrTempo, cell, juce::Justification::centredLeft, true); break;
+                        case 3: g.drawText (dur, cell, juce::Justification::centredLeft, true); break;
+                        case 4: g.drawText (contentTypeLabel (row->contentType), cell, juce::Justification::centredLeft, true); break;
+                        case 5: g.drawText (juce::String (row->extension).toUpperCase(), cell, juce::Justification::centredLeft, true); break;
+                        case 6:
+                            g.drawText (row->sampleRate > 0 ? juce::String (row->sampleRate / 1000.0, row->sampleRate % 1000 == 0 ? 0 : 1) + " kHz"
+                                                              + (row->bitDepth > 0 ? " / " + juce::String (row->bitDepth) : juce::String())
+                                                            : juce::String::fromUTF8 ("\xE2\x80\x94"), cell, juce::Justification::centredLeft, true);
+                            break;
+                        case 7: g.drawText (juce::String::fromUTF8 (row->libraryName.c_str()), cell, juce::Justification::centredLeft, true); break;
+                        case 8: g.drawText (juce::String::fromUTF8 (row->folder.c_str()).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")), cell, juce::Justification::centredLeft, true); break;
+                        default: break;
+                    }
+                }
+                auto right = r.reduced (10, 0);
+                auto fav = right.removeFromRight (22);
+                drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
+                drawStars (g, right.removeFromRight (90).withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
+                break;
+            }
             const bool compact = model.currentView() == View::compact;
             g.setColour (missing ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
@@ -656,13 +872,54 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     }
 }
 
+juce::String Browser::getTooltip()
+{
+    const int i = indexAt (getMouseXYRelative());
+    const auto* r = i >= 0 ? model.row (i) : nullptr;
+    if (! r) return {};
+    juce::String tip = juce::String::fromUTF8 (r->filename.c_str()) + "\n" + juce::String::fromUTF8 (r->libraryName.c_str())
+                     + (r->folder.empty() ? juce::String() : juce::String::fromUTF8 (" \xE2\x80\xBA ") + juce::String::fromUTF8 (r->folder.c_str()).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")));
+    if (! r->contentType.empty() && r->contentType != "unknown") tip << "\nType: " << juce::String (r->contentType).replace ("_", " ");
+    return tip;
+}
+
 void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
     for (int i = 0; i < 5; ++i)
         if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }
     const int i = indexAt (e.getPosition());
+    if (i >= 0 && e.mods.isPopupMenu()) { model.select (i, false); grabKeyboardFocus(); repaint(); showItemMenu (i); return; }
     if (i >= 0) { model.select (i, true); grabKeyboardFocus(); repaint(); }
+}
+
+void Browser::showItemMenu (int index)
+{
+    const auto* r = model.row (index);
+    if (! r) return;
+    const auto id = r->id;
+    static const char* types[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording" };
+    static const char* names[] = { "One-shot", "Loop", "Break", "Multisample", "Track (reference music)", "DJ mix", "Long recording" };
+    juce::PopupMenu type;
+    type.addItem (100, "Automatic (from name, folder, length and library purpose)");
+    type.addSeparator();
+    for (int k = 0; k < 7; ++k) type.addItem (101 + k, names[k], true, r->contentType == types[k]);
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String::fromUTF8 (r->filename.c_str()));
+    m.addItem (1, "Reveal in Finder");
+    m.addSubMenu ("Content Type", type);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int c)
+    {
+        if (c == 1)
+        {
+            juce::File f (juce::String::fromUTF8 (pathToUtf8 (model.absolutePath (id)).c_str()));
+            while (! f.exists() && f.getParentDirectory() != f) f = f.getParentDirectory();
+            f.revealToUser();
+        }
+        else if (c == 100) model.setUserContentType (id, std::nullopt);
+        else if (c > 100 && c <= 107) model.setUserContentType (id, std::string (types[c - 101]));
+        repaint();
+    });
 }
 
 void Browser::mouseDrag (const juce::MouseEvent& e)
@@ -712,7 +969,10 @@ void Rack::paint (juce::Graphics& g)
     g.fillAll (t.colour (C::panel));
     const float pad = t.size (S::rackPadding);
     auto area = getLocalBounds().toFloat().reduced (12, pad);
-    auto ov = area.removeFromLeft (t.size (S::overviewWidth));
+    // View > Waveform in Module Rack (proposed V-6, SV-R17): until the Phase 3 modules exist, the
+    // overview may use the whole rack instead of leaving the module area empty.
+    const bool wide = model.prefs.rackWaveform;
+    auto ov = wide ? area : area.removeFromLeft (t.size (S::overviewWidth));
     g.setColour (t.colour (C::well));
     g.fillRoundedRectangle (ov, t.size (S::moduleRadius));
     auto in = ov.reduced (10, 8);
@@ -731,9 +991,10 @@ void Rack::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
-        g.drawText ("Original (never modified)", foot, juce::Justification::centredLeft);
+        g.drawText (wide ? "Original (never modified). Processing modules take this space in Phase 3." : "Original (never modified)", foot, juce::Justification::centredLeft);
         g.drawText (juce::String ((double) row->durationMs / 1000.0, 2) + " s", foot, juce::Justification::centredRight);
     }
+    if (wide) return;
 
     // Processing modules arrive with the editor (Phase 3); their place in the layout is kept.
     area.removeFromLeft (8);

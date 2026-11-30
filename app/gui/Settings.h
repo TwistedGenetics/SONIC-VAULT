@@ -1,6 +1,7 @@
 #pragma once
 // Interface preferences kept between sessions (SV-R08): panel sizes and visibility, window position,
-// browser view, audition volume and the note-naming preference. Stored as XML in the app data folder,
+// browser view, audition volume, the note-naming preference, list columns, waveform row size and
+// interface size. Stored as XML in the app data folder,
 // never next to the user's samples. The screenshot mode does not use it, so baselines use the defaults.
 #include "MainComponent.h"
 #include <filesystem>
@@ -24,6 +25,12 @@ public:
     void setVolume (float volume);
     bool middleC4 (bool fallback) const;
     void setMiddleC4 (bool c4);
+    /** List columns, waveform row size and rack waveform (SV-R17). Defaults reproduce the approved design. */
+    BrowserPrefs browserPrefs() const;
+    void setBrowserPrefs (const BrowserPrefs& prefs);
+    /** Interface size: 1.0, 1.15, 1.3 or 1.5 (SV-R17). */
+    float interfaceScale() const;
+    void setInterfaceScale (float scale);
     void save();
 
 private:

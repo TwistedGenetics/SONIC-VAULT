@@ -8,6 +8,7 @@
 #include "sv/db/Database.h"
 #include "Synthetic.h"
 #include <algorithm>
+#include <map>
 #include <sstream>
 #include <thread>
 #if JUCE_MAC || JUCE_LINUX
@@ -277,6 +278,21 @@ std::string AppModel::evidenceJson()
     auto st = db->prepare ("SELECT COALESCE(container, extension), count(*) FROM sample_files WHERE status <> 'trashed' GROUP BY 1 ORDER BY 2 DESC");
     while (st.step()) formats.set (st.text (0), st.int64 (1));
     lib.set ("files_by_format", formats);
+    // SV-R13, SV-R14, SV-R16 breakdowns (codes and counts only).
+    auto countBy = [&] (const std::string& sql)
+    {
+        json::Value o = json::Value::object();
+        auto q = db->prepare (sql);
+        while (q.step()) o.set (q.isNull (0) ? std::string ("not set") : q.text (0), q.int64 (1));
+        return o;
+    };
+    lib.set ("content_types", countBy ("SELECT COALESCE(content_type_user, content_type), count(*) FROM sample_files WHERE status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("clip_status", countBy ("SELECT f.clip_status, count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id WHERE s.status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("unreadable_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'corrupt' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("unsupported_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'unsupported' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("failures_by_extension", countBy ("SELECT extension, count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported') GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("truncated_but_analysed", db->scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'"));
+    lib.set ("decoded_by_platform_fallback", db->scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.decoder') LIKE '%fallback%'"));
     lib.set ("database_mb", fileMb (opts.database));
     lib.set ("peak_cache_mb", fileMb (opts.peaks));
     j.set ("library", lib);
@@ -344,6 +360,38 @@ std::string AppModel::evidenceJson()
     au.set ("method", "Selection to the first audio block that contains the new sound (steady clock, read on the audio thread), and to the play command; the device's buffer and reported output latency are added for the estimate at the output.");
     au.set ("selection_to_first_block", statsJson (stats (auditionFirstBlockMs)));
     au.set ("selection_to_play_command", statsJson (stats (auditionLatencyMs)));
+    // SV-R18: stages, and the totals by format, length and storage.
+    {
+        auto stage = [&] (double AuditionRecord::* m)
+        { std::vector<double> v; for (auto& a : auditions) if (a.*m >= 0) v.push_back (a.*m); return statsJson (stats (v)); };
+        json::Value st = json::Value::object();
+        st.set ("selection_handling", stage (&AuditionRecord::selectionMs));
+        st.set ("loader_queue", stage (&AuditionRecord::queueMs));
+        st.set ("open_and_decoder_init", stage (&AuditionRecord::openMs));
+        st.set ("decode_and_convert_until_playable", stage (&AuditionRecord::firstChunkMs));
+        st.set ("handoff_to_play_command", stage (&AuditionRecord::handoffMs));
+        st.set ("play_command_to_first_block", stage (&AuditionRecord::commandToBlockMs));
+        st.set ("selection_to_first_block", stage (&AuditionRecord::totalMs));
+        au.set ("stages", st);
+        auto group = [&] (auto keyOf)
+        {
+            std::map<std::string, std::vector<double>> by;
+            for (auto& a : auditions) if (a.totalMs >= 0) by[keyOf (a)].push_back (a.totalMs);
+            json::Value o = json::Value::object();
+            for (auto& [k, v] : by) o.set (k, statsJson (stats (v)));
+            return o;
+        };
+        au.set ("by_format", group ([] (const AuditionRecord& a) { return a.extension; }));
+        au.set ("by_length", group ([] (const AuditionRecord& a)
+        {
+            const double d = a.sourceSeconds;
+            return std::string (d < 1 ? "under 1 s" : d < 10 ? "1-10 s" : d < 60 ? "10-60 s" : d < 600 ? "1-10 min" : "over 10 min");
+        }));
+        au.set ("by_storage", group ([] (const AuditionRecord& a) { return a.location; }));
+        std::int64_t hits = 0, progressive = 0, limited = 0;
+        for (auto& a : auditions) { hits += a.cacheHit; progressive += a.progressive; limited += a.limited; }
+        au.set ("cache_hits", hits); au.set ("progressive_starts", progressive); au.set ("limited_to_first_10_minutes", limited);
+    }
     if (outputLatencyMs >= 0 && ! auditionFirstBlockMs.empty())
     {
         const auto s = stats (auditionFirstBlockMs);
@@ -390,7 +438,21 @@ std::string AppModel::evidenceMarkdown()
     bool first = true;
     for (auto& [k, v] : get (l, "files_by_format").members()) { o << (first ? "" : ", ") << k << " " << fixed (v.asNumber(), 0); first = false; }
     o << " |\n| Duplicates | " << num (l, "duplicate_files", 0) << " files in " << num (l, "duplicate_groups", 0) << " groups of identical files |\n";
-    o << "| Database | " << num (l, "database_mb") << " MB, peak cache " << num (l, "peak_cache_mb") << " MB |\n\n";
+    o << "| Database | " << num (l, "database_mb") << " MB, peak cache " << num (l, "peak_cache_mb") << " MB |\n";
+    auto listCounts = [&] (const char* label, const json::Value& obj)
+    {
+        o << "| " << label << " | ";
+        bool firstItem = true;
+        for (auto& [k, v] : obj.members()) { o << (firstItem ? "" : ", ") << k << " " << fixed (v.asNumber(), 0); firstItem = false; }
+        if (firstItem) o << "none";
+        o << " |\n";
+    };
+    listCounts ("Content types (analysed)", get (l, "content_types"));
+    listCounts ("Clipping classes", get (l, "clip_status"));
+    listCounts ("Unreadable, by reason", get (l, "unreadable_by_reason"));
+    listCounts ("Unsupported, by reason", get (l, "unsupported_by_reason"));
+    listCounts ("Failures, by extension", get (l, "failures_by_extension"));
+    o << "| Truncated but analysed | " << num (l, "truncated_but_analysed", 0) << " |\n| Decoded by Core Audio fallback | " << num (l, "decoded_by_platform_fallback", 0) << " |\n\n";
 
     o << "## Scans in this session\n\n";
     if (get (j, "scans").items().empty()) o << "No scan finished while the app was open. Use Library › Rescan or add a library, then create the report again.\n\n";
@@ -449,6 +511,13 @@ std::string AppModel::evidenceMarkdown()
     o << "## Selection-to-sound latency\n\n" << str (au, "method") << "\n\n| Measurement | Auditions | p50 ms | p95 ms | max ms |\n|---|---|---|---|---|\n";
     o << statsRow ("Selection to first audio block", statsFromJson (get (au, "selection_to_first_block")));
     o << statsRow ("Selection to play command", statsFromJson (get (au, "selection_to_play_command")));
+    o << "\nStages (SV-R18), in milliseconds:\n\n| Stage | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
+    for (auto& [k, v] : get (au, "stages").members()) { std::string label = k; std::replace (label.begin(), label.end(), '_', ' '); o << statsRow (label, statsFromJson (v)); }
+    o << "\nSelection to first audio block by format, length and storage:\n\n| Group | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
+    for (const char* g : { "by_format", "by_length", "by_storage" })
+        for (auto& [k, v] : get (au, g).members()) o << statsRow (std::string (g + 3) + ": " + k, statsFromJson (v));
+    o << "\nCache hits " << num (au, "cache_hits", 0) << ", playback started while loading " << num (au, "progressive_starts", 0)
+      << ", limited to the first 10 minutes " << num (au, "limited_to_first_10_minutes", 0) << ".\n";
     if (get (au, "estimated_selection_to_sound_p95_ms").isNumber())
         o << "\nEstimated selection to sound at the output (first block + buffer + reported output latency): p50 " << num (au, "estimated_selection_to_sound_p50_ms")
           << " ms, p95 " << num (au, "estimated_selection_to_sound_p95_ms") << " ms. The device's reported latency is not checked against a loopback measurement.\n\n";

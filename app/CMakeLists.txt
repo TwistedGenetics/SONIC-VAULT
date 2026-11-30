@@ -9,7 +9,7 @@ juce_add_gui_app(SonicVaultApp
   DOCUMENT_BROWSER_ENABLED FALSE)
 
 target_sources(SonicVaultApp PRIVATE
-  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp)
+  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp)
 
 # The commit the app was configured from, shown in the evidence report (with "-modified" when the
 # working tree had uncommitted changes at configure time).
@@ -46,7 +46,7 @@ target_link_libraries(SonicVaultApp PRIVATE
 # SV-R01: our own sources (not JUCE's) treat use of an API newer than macOS 13 as an error.
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
-    gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp
+    gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")
 endif()
 

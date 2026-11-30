@@ -45,4 +45,36 @@ void Settings::setVolume (float v) { props->setValue ("audition.volume", (double
 bool Settings::middleC4 (bool fallback) const { return props->getBoolValue ("notes.middleC4", fallback); }
 void Settings::setMiddleC4 (bool c4) { props->setValue ("notes.middleC4", c4); }
 
+BrowserPrefs Settings::browserPrefs() const
+{
+    BrowserPrefs p;
+    p.colType = props->getBoolValue ("browser.column.type", false);
+    p.colFormat = props->getBoolValue ("browser.column.format", false);
+    p.colRate = props->getBoolValue ("browser.column.rate", false);
+    p.colLibrary = props->getBoolValue ("browser.column.library", false);
+    p.colFolder = props->getBoolValue ("browser.column.folder", false);
+    p.waveformRowSize = juce::jlimit (1, 3, props->getIntValue ("browser.waveformRowSize", 1));
+    p.rackWaveform = props->getBoolValue ("rack.waveform", false);
+    return p;
+}
+
+void Settings::setBrowserPrefs (const BrowserPrefs& p)
+{
+    props->setValue ("browser.column.type", p.colType);
+    props->setValue ("browser.column.format", p.colFormat);
+    props->setValue ("browser.column.rate", p.colRate);
+    props->setValue ("browser.column.library", p.colLibrary);
+    props->setValue ("browser.column.folder", p.colFolder);
+    props->setValue ("browser.waveformRowSize", p.waveformRowSize);
+    props->setValue ("rack.waveform", p.rackWaveform);
+}
+
+float Settings::interfaceScale() const
+{
+    const double s = props->getDoubleValue ("interface.scale", 1.0);
+    for (double v : { 1.0, 1.15, 1.3, 1.5 }) if (std::abs (s - v) < 0.01) return (float) v;
+    return 1.0f;
+}
+void Settings::setInterfaceScale (float s) { props->setValue ("interface.scale", (double) s); }
+
 } // namespace sv::gui

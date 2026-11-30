@@ -42,25 +42,33 @@ private:
     juce::Rectangle<float> button (int i) const;
 };
 
-class Sidebar final : public juce::Component
+class Sidebar final : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit Sidebar (AppModel& m) : model (m) {}
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    /** Full names and locations for truncated rows (SV-R17). */
+    juce::String getTooltip() override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void scrollTo (TreeItem::Kind kind, const std::string& label = {});
     int selectedRow = -1;
 private:
     int rowHeight (const TreeItem& t) const;
+    const TreeItem* itemAt (float y) const;
+    void showLibraryMenu (std::int64_t libraryId);
     AppModel& model;
     float scroll = 0;
+    std::unique_ptr<juce::FileChooser> chooser;
 };
 
-class Browser final : public juce::Component, private juce::ScrollBar::Listener
+class Browser final : public juce::Component, public juce::TooltipClient, private juce::ScrollBar::Listener
 {
 public:
     explicit Browser (AppModel& m);
+    juce::String getTooltip() override;
+    /** Right-click: Reveal in Finder and the content type (SV-R13). */
+    void showItemMenu (int index);
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;

@@ -4,6 +4,7 @@
 #include "gui/LookAndFeel.h"
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
+#include "gui/HealthWindow.h"
 #include "gui/Theme.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -99,6 +100,38 @@ int runScreenshots (const juce::StringArray& args)
         ok = layoutShot ("rack-hidden-sidebar-narrow", b) && ok;
         ok = layoutShot ("all-maximum", c) && ok;
         main.setPanelLayout ({});
+
+        // SV-R15 and SV-R17 options, for review (not baselines; the defaults above are unchanged).
+        auto save = [&] (const juce::Image& image, const std::string& name)
+        {
+            juce::File file (juce::String ((sub / (name + ".png")).string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            return written;
+        };
+        model.prefs.colType = model.prefs.colFormat = model.prefs.colRate = model.prefs.colLibrary = model.prefs.colFolder = true;
+        model.setView (View::list);
+        main.refreshAll();
+        ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "option-list-all-columns") && ok;
+        model.prefs = {};
+        model.prefs.waveformRowSize = 3;
+        model.prefs.rackWaveform = true;
+        model.setView (View::waveforms);
+        if (! select.empty()) model.selectBySubstring (select);
+        main.refreshAll();
+        ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "option-waveforms-extra-tall-rack-waveform") && ok;
+        model.prefs = {};
+        HealthWindow health (model);
+        for (auto s : { HealthSection::overview, HealthSection::quality, HealthSection::performance })
+        {
+            health.selectSection (s);
+            auto* c = health.getContentComponent();
+            juce::String n = juce::String ("health-") + juce::String (AppModel::healthSectionName (s)).toLowerCase().replace (" ", "-");
+            ok = save (c->createComponentSnapshot (c->getLocalBounds(), true, scale), n.toStdString()) && ok;
+        }
     }
     return ok ? 0 : 1;
 }
@@ -155,6 +188,31 @@ private:
                 if (synthetic && (md.find ("100,000-sample benchmark (Help") == std::string::npos || ! model->syntheticBenchmark().error.empty()))
                 { std::fprintf (stderr, "synthetic benchmark missing or failed: %s\n", model->syntheticBenchmark().error.c_str()); rc = 1; }
                 if (! model->performanceCheck().error.empty()) { std::fprintf (stderr, "performance check failed: %s\n", model->performanceCheck().error.c_str()); rc = 1; }
+                // Privacy (SV-R15): the evidence report and the default Library Health export contain no
+                // file names, folder paths or library names; the opt-in export does contain file names.
+                const auto health = model->healthExport (false);
+                const auto healthNamed = model->healthExport (true);
+                juce::File (juce::String ((out / "library-health.md").string())).replaceWithText (juce::String::fromUTF8 (health.c_str()));
+                auto names = model->database().prepare ("SELECT filename, rel_path FROM sample_files UNION SELECT name, name FROM libraries");
+                int checked = 0;
+                while (names.step())
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        const auto n = names.text (c);
+                        if (n.size() < 6) continue;
+                        ++checked;
+                        if (md.find (n) != std::string::npos || health.find (n) != std::string::npos)
+                        { std::fprintf (stderr, "privacy: a report contains the name \"%s\"\n", n.c_str()); rc = 1; }
+                    }
+                const auto counts = model->healthCounts();
+                if (checked == 0 || counts[(size_t) HealthSection::overview] <= 0) { std::fprintf (stderr, "health: no files to check\n"); rc = 1; }
+                if (model->healthEntries (HealthSection::duplicates, {}).size() != (size_t) std::max<std::int64_t> (0, counts[(size_t) HealthSection::duplicates]))
+                { std::fprintf (stderr, "health: duplicate list and count disagree\n"); rc = 1; }
+                if (counts[(size_t) HealthSection::duplicates] > 0 && healthNamed.find (".wav") == std::string::npos)
+                { std::fprintf (stderr, "health: the export with names lists no files\n"); rc = 1; }
+                std::fprintf (stderr, "health: %d names checked against the reports; %lld files, %lld duplicates, %lld quality warnings\n", checked,
+                              (long long) counts[(size_t) HealthSection::overview], (long long) counts[(size_t) HealthSection::duplicates],
+                              (long long) counts[(size_t) HealthSection::quality]);
                 std::fputs (md.c_str(), stdout);
             }
             catch (const std::exception& e) { std::fprintf (stderr, "evidence self-test failed: %s\n", e.what()); rc = 1; }
@@ -211,7 +269,12 @@ const char* const buildStatusText =
     "- Inspector: evidence and measurements; edit category, root note, tempo, key, rating, favourite, tags and notes. "
     "Your edits survive rescans.\n"
     "- Drag a sample out of the browser (not yet tested in DAWs; please report what happens).\n"
-    "- Library Health Report, database backup, audio and MIDI settings, C3 or C4 note naming.\n"
+    "- Library Health window (Library menu): overview, analysis status, decode failures, unsupported, missing, offline "
+    "drives, duplicates, audio quality warnings and performance, with search, Reveal in Finder, Retry Analysis and export.\n"
+    "- Library purpose (samples, reference music, mixed) and management: right-click a library to rename, rescan, "
+    "re-analyse, reveal, change location, disable or remove it. Removing never deletes audio.\n"
+    "- Database backup, audio and MIDI settings, C3 or C4 note naming.\n"
+    "- View menu: list columns, waveform row height, large waveform in the module rack, interface size.\n"
     "- Panels: drag the thin gaps between panels to resize them, double-click a gap to hide or show a panel, "
     "or use the View menu. Sizes, window position, view and volume are remembered.\n"
     "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
@@ -222,7 +285,7 @@ const char* const buildStatusText =
     "- Module rack: processing modules, sample editor and rendering (Phase 3).\n"
     "- On-screen keyboard and MIDI playback (Phase 3). MIDI input activity is already shown.\n"
     "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
-    "- Named saved layouts and density settings (Phase 2).\n";
+    "- Named saved layouts, density settings and column reordering (Phase 2).\n";
 
 juce::String aboutText()
 {
@@ -290,6 +353,7 @@ public:
     }
     ~MainWindow() override
     {
+        health.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
         settings.setView ((int) model.currentView());
@@ -325,6 +389,28 @@ public:
             m.addItem (31, "Show Inspector", true, ! content->panelHidden (P::inspector));
             m.addItem (32, "Show Module Rack", true, ! content->panelHidden (P::rack));
             m.addItem (33, "Reset Panel Sizes");
+            m.addSeparator();
+            // SV-R17 display options. The defaults reproduce the approved design.
+            juce::PopupMenu cols;
+            const auto& p = model.prefs;
+            cols.addItem (60, "Type (sample, loop, track...)", true, p.colType);
+            cols.addItem (61, "Format", true, p.colFormat);
+            cols.addItem (62, "Sample rate / bits", true, p.colRate);
+            cols.addItem (63, "Library", true, p.colLibrary);
+            cols.addItem (64, "Folder", true, p.colFolder);
+            m.addSubMenu ("List Columns", cols);
+            juce::PopupMenu rows;
+            rows.addItem (65, "Standard", true, p.waveformRowSize == 1);
+            rows.addItem (66, "Tall", true, p.waveformRowSize == 2);
+            rows.addItem (67, "Extra Tall", true, p.waveformRowSize == 3);
+            m.addSubMenu ("Waveform Row Height", rows);
+            m.addItem (68, "Large Waveform in Module Rack", true, p.rackWaveform);
+            juce::PopupMenu size;
+            const float sc = juce::Desktop::getInstance().getGlobalScaleFactor();
+            const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
+            const char* sizeNames[] = { "100%", "115%", "130%", "150%" };
+            for (int i = 0; i < 4; ++i) size.addItem (70 + i, sizeNames[i], true, std::abs (sc - scales[i]) < 0.01f);
+            m.addSubMenu ("Interface Size", size);
         }
         else if (index == 3)
         {
@@ -340,16 +426,46 @@ public:
         }
         else
         {
-            m.addItem (2, "Rescan New and Changed Files");
-            m.addItem (3, "Full Rescan (re-analyse everything)");
+            m.addItem (2, "Rescan New and Changed Files", ! model.scanRunning());
+            m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
             m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
-            m.addItem (5, juce::String::fromUTF8 ("Library Health Report\xE2\x80\xA6"));
+            m.addItem (8, "Cancel Scan", model.scanRunning());
+            m.addSeparator();
+            m.addItem (5, juce::String::fromUTF8 ("Library Health\xE2\x80\xA6"));
+            m.addItem (9, "Rename, purpose, location or removal: right-click a library in the sidebar", false);
         }
         return m;
     }
     void menuItemSelected (int id, int) override
     {
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
+        if (id >= 60 && id <= 68)
+        {
+            auto& p = model.prefs;
+            switch (id)
+            {
+                case 60: p.colType = ! p.colType; break;
+                case 61: p.colFormat = ! p.colFormat; break;
+                case 62: p.colRate = ! p.colRate; break;
+                case 63: p.colLibrary = ! p.colLibrary; break;
+                case 64: p.colFolder = ! p.colFolder; break;
+                case 65: case 66: case 67: p.waveformRowSize = id - 64; break;
+                case 68: p.rackWaveform = ! p.rackWaveform; break;
+                default: break;
+            }
+            settings.setBrowserPrefs (p);
+            content->refreshAll();
+            menuItemsChanged();
+            return;
+        }
+        if (id >= 70 && id <= 73)
+        {
+            const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
+            applyInterfaceScale (scales[id - 70]);
+            settings.setInterfaceScale (scales[id - 70]);
+            menuItemsChanged();
+            return;
+        }
         using P = MainComponent::Panel;
         switch (id)
         {
@@ -373,15 +489,19 @@ public:
                 {
                     const auto f = fc.getResult();
                     if (f == juce::File()) return;
-                    try { model.addLibrary (f.getFullPathName().toStdString()); content->refreshAll(); }
-                    catch (const std::exception& e)
-                    { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not add the folder", e.what()); }
+                    askPurposeAndAdd (f);
                 });
                 break;
             case 2: model.rescan (false); break;
             case 3: model.rescan (true); break;
             case 4: model.pauseAnalysis (! model.analysisPaused()); break;
-            case 5: juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Library health", juce::String (model.healthText())); break;
+            case 5:
+                if (! health) health = std::make_unique<HealthWindow> (model);
+                health->refresh();
+                health->setVisible (true);
+                health->toFront (true);
+                break;
+            case 8: model.cancelScan(); menuItemsChanged(); break;
             case 6:
                 chooser = std::make_unique<juce::FileChooser> ("Save a database backup", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("sonic-vault-backup.sqlite"), "*.sqlite");
                 chooser->launchAsync (juce::FileBrowserComponent::saveMode, [this] (const juce::FileChooser& fc)
@@ -397,7 +517,45 @@ public:
         }
     }
 
+    /** Interface size (SV-R17). The minimum window size is in interface units, so it is relaxed at
+        larger sizes to keep the window on a laptop screen. */
+    void applyInterfaceScale (float scale)
+    {
+        juce::Desktop::getInstance().setGlobalScaleFactor (scale);
+        int minW = 1200, minH = 760;
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            minW = std::min (minW, (int) d->userBounds.getWidth() - 40);
+            minH = std::min (minH, (int) d->userBounds.getHeight() - 40);
+        }
+        setResizeLimits (minW, minH, 10000, 10000);
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getBounds()))
+            setBounds (getBounds().constrainedWithin (d->userBounds.toNearestInt()));
+    }
+
 private:
+    /** SV-R13: what the folder holds decides how its files are classified and whether sample searches include them. */
+    void askPurposeAndAdd (const juce::File& folder)
+    {
+        auto* w = new juce::AlertWindow ("What is in \"" + folder.getFileName() + "\"?",
+            "Samples: one-shots, loops and breaks; classified by name, folder and sound.\n\n"
+            "Reference music: complete tracks and DJ mixes; kept out of sample searches and never given instrument labels "
+            "(find them by browsing the library or searching for \"tracks\").\n\n"
+            "Mixed: both; each file is classified as a sample or as music. You can change this later by right-clicking the library.",
+            juce::MessageBoxIconType::QuestionIcon);
+        w->addButton ("Samples", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Reference Music", 2);
+        w->addButton ("Mixed", 3);
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, folder] (int r)
+        {
+            if (r == 0) return;
+            try { model.addLibrary (folder.getFullPathName().toStdString(), r == 2 ? "reference" : r == 3 ? "mixed" : "samples"); content->refreshAll(); }
+            catch (const std::exception& e)
+            { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not add the folder", e.what()); }
+        }), true);
+    }
+
     void showText (const juce::String& title, const juce::String& text)
     {
         juce::DialogWindow::LaunchOptions o;
@@ -494,6 +652,7 @@ private:
     Settings& settings;
     std::unique_ptr<MainComponent> content;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<HealthWindow> health;
 };
 
 } // namespace
@@ -539,7 +698,9 @@ public:
             model->setVolume (settings->volume (model->getVolume()));
             model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
             model->setView ((View) settings->view ((int) model->currentView()));
+            model->prefs = settings->browserPrefs();
             window = std::make_unique<MainWindow> (getApplicationName(), *model, *settings);
+            if (settings->interfaceScale() != 1.0f) window->applyInterfaceScale (settings->interfaceScale());
         }
         catch (const std::exception& e)
         {

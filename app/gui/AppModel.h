@@ -39,6 +39,43 @@ struct ScanRecord
     int analysisThreads = 0;
 };
 
+/** Browser display choices (SV-R17). Defaults reproduce the approved design. */
+struct BrowserPrefs
+{
+    bool colType = false, colFormat = false, colRate = false, colLibrary = false, colFolder = false;
+    int waveformRowSize = 1;        // 1 standard, 2 tall, 3 extra tall (Waveforms view)
+    bool rackWaveform = false;      // large waveform in the module rack until the Phase 3 modules exist
+    bool anyExtraColumn() const { return colType || colFormat || colRate || colLibrary || colFolder; }
+};
+
+/** Library Health window sections (SV-R15). */
+enum class HealthSection { overview, analysis, decode, unsupported, missing, offline, duplicates, quality, performance, count };
+
+/** One row in a Library Health list. Paths are for display and Reveal in Finder only; the export
+    leaves them out unless the user asks for them. */
+struct HealthEntry
+{
+    std::int64_t sampleId = 0, libraryId = 0;
+    std::string file, folder, library, reason, detail, code, extension;
+    std::filesystem::path path;
+    bool canRetry = false;
+};
+
+/** One audition, broken into stages (SV-R18). Times in milliseconds; -1 = not applicable. */
+struct AuditionRecord
+{
+    std::string extension, location;      // location: internal | external
+    double sourceSeconds = -1;
+    bool cacheHit = false, progressive = false, limited = false;
+    double selectionMs = -1;   // selection event to audition request
+    double queueMs = -1;       // request to the loader starting (waiting behind other work)
+    double openMs = -1;        // file open, header parse, decoder initialisation
+    double firstChunkMs = -1;  // decoding and converting until playback can start
+    double handoffMs = -1;     // loader ready to the play command on the interface thread
+    double commandToBlockMs = -1;   // play command to the first audio block containing the sound
+    double totalMs = -1;            // selection to first audio block
+};
+
 /** The in-app search benchmark on the user's own database (Help › Run Performance Check). */
 struct PerformanceCheck
 {
@@ -136,13 +173,37 @@ public:
     std::vector<library::Term> categoryChoices() const;
 
     // ---- libraries and scanning --------------------------------------------------------------
-    void addLibrary (const std::filesystem::path& folder);
-    void rescan (bool full);
+    BrowserPrefs prefs;
+    std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
+    void rescan (bool full, std::int64_t libraryId = 0);
+    // ---- library management (SV-R19); none of these touches audio files -------------------------
+    void renameLibrary (std::int64_t id, const std::string& name);
+    void setLibraryEnabled (std::int64_t id, bool enabled);
+    void setLibraryPurpose (std::int64_t id, const std::string& purpose);
+    library::LibraryImpact libraryImpact (std::int64_t id);
+    void removeLibrary (std::int64_t id);
+    library::RelocationCheck relocateLibrary (std::int64_t id, const std::filesystem::path& root, bool apply);
+    void rescanLibrary (std::int64_t id, bool full);
+    void cancelScan();
+    std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
+    /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
+    void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
+    void setUserContentType (std::int64_t sampleId, std::optional<std::string> type);
     void pauseAnalysis (bool pause);
     bool analysisPaused() const { return paused; }
     bool scanRunning() const { return scanner && scanner->running(); }
     std::string statusText() const;
     std::string healthText();
+    // ---- Library Health window (SV-R15) --------------------------------------------------------
+    static const char* healthSectionName (HealthSection s);
+    /** Entries per section (-1 where a section is not a list). */
+    std::array<std::int64_t, (std::size_t) HealthSection::count> healthCounts();
+    /** Up to `limit` entries whose file, folder, library, reason or detail contains `filter`. */
+    std::vector<HealthEntry> healthEntries (HealthSection s, const std::string& filter, std::size_t limit = 5000);
+    /** What the section means, its counts by reason, and what to do about it. No file names. */
+    std::string healthSummary (HealthSection s);
+    /** Markdown for Export. Counts and reasons only, unless `includeNames` (library-relative paths). */
+    std::string healthExport (bool includeNames);
     void poll();     // ~30 Hz from the UI timer
     /** Measurements for the Phase 1 exit criteria (also written to the log). */
     std::string measurementsText() const;
@@ -239,6 +300,9 @@ private:
     std::uint64_t clipsStartedSeen = 0;
     std::vector<double> auditionFirstBlockMs, queryMsIdle, queryMsDuringScan;
     std::vector<ScanRecord> scans;
+    std::vector<AuditionRecord> auditions;
+    std::optional<AuditionRecord> pendingAudition;
+    std::int64_t selectionStartNs = 0, playCommandNs = 0;
     double scanStartCpu = 0;
     bool scanFull = false;
     PerformanceCheck perf, synth;
