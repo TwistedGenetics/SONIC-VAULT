@@ -58,3 +58,6 @@ sv_module(sv_library
   DEPS sv_core sv_db sv_audio_io sv_analysis sv_platform)
 
 sv_module(sv_search SOURCES sv_search/src/Search.cpp DEPS sv_core sv_db sv_library)
+
+sv_module(sv_engine SOURCES sv_engine/src/Audition.cpp sv_engine/src/ClipLoader.cpp
+  DEPS sv_core sv_audio_io PRIVATE_DEPS sv_tp_r8brain)

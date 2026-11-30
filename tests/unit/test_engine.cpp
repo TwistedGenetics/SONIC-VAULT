@@ -1,0 +1,191 @@
+// Audition engine: real-time safety (no allocation, free or lock inside process()), click-free
+// switching, stop fades, loop seams, volume ramps; and the resampler's accuracy against an analytic
+// sine (independent reference).
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include "TestSupport.h"
+#include "sv/engine/Audition.h"
+#include "sv/core/Realtime.h"
+#include <cmath>
+#include <thread>
+
+using namespace svtest;
+using sv::engine::AudioClip;
+using sv::engine::ClipPtr;
+
+static ClipPtr makeClip (std::int64_t id, const std::vector<float>& mono, double rate)
+{
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = id; c->sampleRate = rate; c->channels = 1; c->samples = mono;
+    return c;
+}
+
+struct Rendered { std::vector<float> l, r; };
+static Rendered render (sv::engine::AuditionEngine& e, int frames, int block = 256)
+{
+    Rendered out;
+    std::vector<float> l ((std::size_t) block), r ((std::size_t) block);
+    float* ch[2] = { l.data(), r.data() };
+    for (int done = 0; done < frames; done += block)
+    {
+        const int n = std::min (block, frames - done);
+        e.process (ch, 2, n);
+        out.l.insert (out.l.end(), l.begin(), l.begin() + n);
+        out.r.insert (out.r.end(), r.begin(), r.begin() + n);
+    }
+    return out;
+}
+
+static double maxStep (const std::vector<float>& v)
+{
+    double m = 0;
+    for (std::size_t i = 1; i < v.size(); ++i) m = std::max (m, (double) std::abs (v[i] - v[i - 1]));
+    return m;
+}
+
+TEST_CASE ("Audition plays a clip sample-exactly from the start", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    const auto tone = sine (1000, 0.5, 0.1, 48000);
+    e.play (makeClip (1, tone, 48000), false);
+    const auto out = render (e, 6000);
+    for (std::size_t i = 0; i < tone.size(); ++i) { REQUIRE (out.l[i] == tone[i]); REQUIRE (out.r[i] == tone[i]); }
+    CHECK (out.l[4900] == 0.0f);                // ended; one-shot
+    CHECK_FALSE (e.isPlaying());
+    e.collectGarbage();
+}
+
+TEST_CASE ("Switching samples mid-waveform is click-free (equal-power 5 ms fade-out)", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    // Two loud, out-of-phase tones: a hard cut between them would jump by up to 1.6.
+    e.play (makeClip (1, sine (1000, 0.8, 1.0, 48000), 48000), false);
+    auto a = render (e, 1000);
+    std::vector<float> b (48000);
+    for (std::size_t i = 0; i < b.size(); ++i) b[i] = (float) (-0.8 * std::cos (2 * pi * 1000 * (double) i / 48000));
+    e.play (makeClip (2, b, 48000), false);
+    auto x = render (e, 2000);
+    a.l.insert (a.l.end(), x.l.begin(), x.l.end());
+    // The largest step of a 0.8-amplitude 1 kHz sine at 48 kHz is 2π·1000/48000·0.8 ≈ 0.105 (plus
+    // the onset of the new sample's own waveform, which is played untouched).
+    CHECK (maxStep (a.l) < 0.9);                 // without the fade-out the jump here is ≈1.6
+    // After the fade (240 frames) only the new sample remains.
+    CHECK (std::abs (x.l[600] - b[600]) < 1e-6);
+    CHECK (e.playingSampleId() == 2);
+    e.collectGarbage();
+}
+
+TEST_CASE ("Stop fades out over 5 ms and then outputs exact silence", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    e.play (makeClip (1, std::vector<float> (48000, 0.5f), 48000), false);
+    render (e, 512);
+    e.stop();
+    const auto out = render (e, 1024);
+    CHECK (maxStep (out.l) <= 0.5 * (1.5707963 / 240) + 1e-4);   // smooth ramp, no step
+    for (std::size_t i = 241; i < out.l.size(); ++i) REQUIRE (out.l[i] == 0.0f);
+    CHECK_FALSE (e.isPlaying());
+}
+
+TEST_CASE ("Loop playback wraps with a cross-faded seam", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    std::vector<float> ramp (4800);
+    for (std::size_t i = 0; i < ramp.size(); ++i) ramp[i] = (float) i / 4800.0f - 0.5f;   // sawtooth: jumps 1.0 at the seam
+    e.play (makeClip (1, ramp, 48000), true);
+    const auto out = render (e, 4800 * 3);
+    CHECK (e.isPlaying());
+    CHECK (maxStep (out.l) < 0.05);               // the 1.0 jump is spread over 64 frames
+}
+
+TEST_CASE ("Volume changes ramp across a block instead of stepping", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    e.play (makeClip (1, std::vector<float> (48000, 1.0f), 48000), false);
+    render (e, 256);
+    e.setVolume (0.5f);
+    const auto out = render (e, 512);
+    CHECK_THAT (out.l[0], Catch::Matchers::WithinAbs (1.0, 0.01));
+    CHECK_THAT (out.l[300], Catch::Matchers::WithinAbs (0.5, 1e-6));
+    CHECK (maxStep (out.l) < 0.01);
+}
+
+TEST_CASE ("process() never allocates, frees or locks, even while commands arrive (rule 3)", "[engine][rt]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    std::vector<ClipPtr> clips;
+    for (int i = 0; i < 8; ++i) clips.push_back (makeClip (i + 1, sine (200 + 50 * i, 0.5, 0.05, 48000), 48000));
+    std::atomic<bool> done { false };
+    std::thread control ([&]
+    {
+        for (int k = 0; k < 400; ++k)
+        {
+            e.play (clips[(std::size_t) k % clips.size()], k % 3 == 0);
+            if (k % 7 == 0) e.stop();
+            e.setVolume (k % 2 ? 0.5f : 1.0f);
+            e.collectGarbage();
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+        }
+        done = true;
+    });
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    sv::rt::resetViolations();
+    while (! done) e.process (ch, 2, 128);
+    for (int i = 0; i < 200; ++i) e.process (ch, 2, 128);
+    const auto allocations = sv::rt::violations().allocations.load();
+    const auto frees = sv::rt::violations().frees.load();
+    control.join();
+    e.collectGarbage();
+    CHECK (allocations == 0);
+    CHECK (frees == 0);
+}
+
+TEST_CASE ("Resampling 44.1 -> 48 kHz keeps a 1 kHz sine within -100 dB of the analytic signal", "[engine][dsp]")
+{
+    const auto in = sine (1000, 0.5, 1.0, 44100);
+    const auto out = sv::engine::resampleInterleaved (in, 1, 44100, 48000);
+    REQUIRE (out.size() >= 47990);
+    // Least-squares fit of a 1 kHz sine at 48 kHz over the middle (away from edge transients);
+    // the residual is everything the resampler added.
+    double ss = 0, cc = 0, sc = 0, ys = 0, yc = 0;
+    const std::size_t a = 4800, b = 43200;
+    for (std::size_t n = a; n < b; ++n)
+    {
+        const double s = std::sin (2 * pi * 1000 * (double) n / 48000), c = std::cos (2 * pi * 1000 * (double) n / 48000);
+        ss += s * s; cc += c * c; sc += s * c; ys += out[n] * s; yc += out[n] * c;
+    }
+    const double det = ss * cc - sc * sc;
+    const double A = (ys * cc - yc * sc) / det, B = (yc * ss - ys * sc) / det;
+    double err = 0, sig = 0;
+    for (std::size_t n = a; n < b; ++n)
+    {
+        const double fit = A * std::sin (2 * pi * 1000 * (double) n / 48000) + B * std::cos (2 * pi * 1000 * (double) n / 48000);
+        err += (out[n] - fit) * (out[n] - fit); sig += fit * fit;
+    }
+    const double snrDb = 10 * std::log10 (sig / err);
+    INFO ("residual " << -snrDb << " dB re signal");
+    CHECK (snrDb > 100.0);
+    CHECK_THAT (std::sqrt (A * A + B * B), Catch::Matchers::WithinAbs (0.5, 1e-4));
+}
+
+TEST_CASE ("Clip loader decodes, converts and caches", "[engine]")
+{
+    TempDir t;
+    writeWav (t.path / "a.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
+    sv::engine::ClipLoader loader;
+    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;
+    loader.request (7, t.path / "a.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got = c; ready = true; cv.notify_one(); });
+    std::unique_lock<std::mutex> l (m);
+    cv.wait_for (l, std::chrono::seconds (10), [&] { return ready; });
+    REQUIRE (got);
+    CHECK (got->sampleRate == 48000);
+    CHECK (std::abs (got->frames() - 24000) <= 1);
+    CHECK (loader.cached (7, 48000) == got);
+}

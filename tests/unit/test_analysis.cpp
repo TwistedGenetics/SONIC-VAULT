@@ -18,7 +18,7 @@ static sv::analysis::Features analyse (const std::vector<float>& v, int rate, in
     return a.finish();
 }
 
-TEST_CASE ("Peak, RMS and crest factor of a sine match 20·log10(A) and 20·log10(A/√2)", "[analysis]")
+TEST_CASE ("Peak, RMS and crest factor of a sine match 20 log10(A) and 20 log10(A / sqrt 2)", "[analysis]")
 {
     const auto f = analyse (sine (997, 0.5, 2.0, 48000), 48000, 1);
     REQUIRE (f.peakDbfs);
