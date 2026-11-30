@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Concept 2: Modular (dark, device chain)</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+  /* Concept 2 — "Modular": docked panels and a horizontal device chain where every recipe stage is a module
+     you can reorder, bypass and colour-scan. DM Sans; each stage type owns a colour. */
+  :root {
+    --base: #1C1F24; --panel: #272B32; --raised: #323741; --line: #434A56; --well: #1A1D22;
+    --ink: #F3F5F8; --ink2: #C9CED8; --ink3: #A2A9B6;
+    --sel: #33B9A9; --sel-ink: #0B1B19; --amber: #F2AE45; --coral: #F2806F; --violet: #A596F5; --sky: #6BBBF3; --gold: #D9C46A;
+    --focus: #6BBBF3;
+  }
+  body { font-family: "DM Sans", sans-serif; color: var(--ink); background: var(--base); font-size: 15px; }
+  .app { display: grid; grid-template-columns: 58px 248px 1fr 380px; grid-template-rows: 56px 1fr 300px 112px; gap: 2px; background: var(--base); }
+  .top { grid-column: 1 / 5; background: var(--panel); display: flex; align-items: center; gap: 18px; padding: 0 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .brand svg { width: 30px; height: 19px; color: var(--sel); }
+  .tabs { display: flex; gap: 4px; }
+  .tabs span { height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; color: var(--ink2); font-weight: 500; }
+  .tabs span.on { background: var(--raised); color: var(--ink); box-shadow: inset 0 -3px 0 var(--sel); }
+  .tabs em { font-style: normal; margin-left: 6px; background: var(--coral); color: #2A0E09; border-radius: 9px; padding: 0 7px; font-size: 13.5px; font-weight: 700; }
+  .search { flex: 1; height: 38px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .search .q { color: var(--ink); }
+  .chip { height: 26px; padding: 0 9px; border-radius: 13px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; background: #24453F; color: #BFF2E9; }
+  .chip.t { background: #4A3B1E; color: #FFE2AE; }
+  .meta { display: flex; gap: 14px; align-items: center; color: var(--ink2); font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sel); display: inline-block; margin-right: 6px; }
+
+  .rail { grid-row: 2 / 5; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; }
+  .rail span { width: 42px; height: 42px; border-radius: 8px; display: grid; place-items: center; color: var(--ink2); }
+  .rail span.on { background: var(--raised); color: var(--sel); }
+  .rail svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+  .tree { grid-row: 2 / 3; background: var(--panel); padding: 12px 0; overflow: hidden; }
+  .tree h3 { font-size: 14px; color: var(--ink3); font-weight: 600; padding: 8px 14px 6px; }
+  .tree li { height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; white-space: nowrap; }
+  .tree li .n { margin-left: auto; color: var(--ink3); font-size: 14px; }
+  .tree li.i1 { padding-left: 32px; } .tree li.on { background: var(--raised); box-shadow: inset 3px 0 0 var(--sel); }
+  .sw { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; }
+
+  .grid { grid-row: 2 / 3; background: var(--base); padding: 0 12px 12px; overflow: hidden; }
+  .gtool { height: 46px; display: flex; align-items: center; gap: 12px; color: var(--ink2); }
+  .gtool b { color: var(--ink); font-weight: 600; }
+  .views { margin-left: auto; display: flex; gap: 2px; background: var(--panel); border-radius: 7px; padding: 3px; }
+  .views span { padding: 3px 10px; border-radius: 5px; font-size: 14px; } .views span.on { background: var(--raised); color: var(--ink); }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .tile { background: var(--panel); border-radius: 9px; padding: 10px 12px; height: 162px; display: flex; flex-direction: column; gap: 6px; border: 1px solid transparent; --wave: #B9C3D3; --wave-mid: rgba(255,255,255,.12); }
+  .tile.on { border-color: var(--sel); background: #24363A; --wave: var(--sel); }
+  .tile .nm { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .wv { height: 64px; }
+  .tile .info { white-space: nowrap; display: flex; gap: 10px; font-size: 14px; color: var(--ink2); align-items: center; }
+  .tile .cat { padding: 1px 8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #101317; }
+  .tile .info .r { margin-left: auto; color: var(--gold); }
+  .rv { color: var(--coral); font-weight: 700; }
+
+  .insp { grid-row: 2 / 3; grid-column: 4; background: var(--panel); padding: 0 16px 14px; overflow: hidden; }
+  .itabs { display: flex; gap: 16px; height: 46px; align-items: center; border-bottom: 1px solid var(--line); margin: 0 -16px 12px; padding: 0 16px; }
+  .itabs span { color: var(--ink2); font-weight: 500; height: 46px; display: flex; align-items: center; } .itabs span.on { color: var(--ink); box-shadow: inset 0 -3px 0 var(--sel); }
+  .insp h2 { font-size: 18px; font-weight: 700; word-break: break-all; line-height: 1.25; }
+  .insp .sub { color: var(--ink2); font-size: 14px; margin: 4px 0 12px; }
+  .ev { background: var(--well); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .ev h4 { font-size: 14px; color: var(--ink3); font-weight: 600; margin-bottom: 8px; }
+  .evrow { display: grid; grid-template-columns: 92px 1fr 46px; gap: 8px; align-items: center; height: 26px; font-size: 14.5px; }
+  .evrow .b { height: 8px; background: var(--raised); border-radius: 4px; overflow: hidden; } .evrow .b i { display: block; height: 100%; border-radius: 4px; }
+  .evrow .p { text-align: right; color: var(--ink2); }
+  .fused { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 15px; }
+  .fused b { font-size: 17px; }
+  .kv { display: grid; grid-template-columns: 120px 1fr; row-gap: 6px; font-size: 15px; }
+  .kv span:nth-child(odd) { color: var(--ink2); }
+  .warnbox { background: #3B2A1A; border: 1px solid #7A5626; color: #FFE0B0; border-radius: 8px; padding: 8px 10px; font-size: 14.5px; margin-bottom: 10px; }
+
+  .chain { grid-column: 2 / 5; grid-row: 3; background: var(--panel); display: flex; gap: 8px; padding: 10px 12px; overflow: hidden; }
+  .ov { width: 290px; flex: 0 0 290px; background: var(--well); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; --wave: #DDE3EC; --wave-mid: rgba(255,255,255,.15); --wave-sel: rgba(51,185,169,.22); --wave-play: #F2AE45; --wave-fade: #F2806F; }
+  .ov h4 { font-size: 15px; font-weight: 700; } .ov .wv { height: 150px; } .ov .ft { display: flex; justify-content: space-between; color: var(--ink2); font-size: 14px; }
+  .mod { flex: 0 0 146px; background: var(--raised); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .mod header { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-weight: 700; font-size: 14.5px; color: #121418; }
+  .mod header .pw { margin-left: auto; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #121418; }
+  .mod.byp { opacity: .6; } .mod.byp header .pw { background: transparent; } .mod:not(.byp) header .pw { background: #121418; }
+  .mod .body { padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 6px; justify-items: center; }
+  .k { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 14px; color: var(--ink2); --knob-size: 44px; --knob-track: #4C5462; --knob-cap: #262A31; --knob-ind: #F3F5F8; }
+  .k b { color: var(--ink); font-weight: 600; font-size: 14px; }
+  .vt { flex: 0 0 150px; border: 2px dashed var(--sel); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 10px; color: var(--ink2); font-size: 14px; }
+  .vt .ico { width: 46px; height: 56px; background: var(--sel); color: var(--sel-ink); font-weight: 800; display: grid; place-items: center; border-radius: 4px; clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+  .vt b { color: var(--ink); font-size: 15px; }
+  .addmod { flex: 0 0 44px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; color: var(--ink3); font-size: 24px; }
+
+  .play { grid-column: 2 / 5; grid-row: 4; background: var(--panel); display: grid; grid-template-columns: 300px 1fr 200px; align-items: center; gap: 14px; padding: 0 14px; }
+  .tp { display: flex; gap: 6px; align-items: center; }
+  .tp span { width: 40px; height: 36px; display: grid; place-items: center; border-radius: 7px; background: var(--raised); font-size: 16px; }
+  .tp span.on { background: var(--sel); color: var(--sel-ink); }
+  .tp .tm { width: auto; padding: 0 10px; background: var(--well); font-size: 15px; }
+  .kbw { padding-top: 26px; height: 108px; }
+  .kbw .kb { height: 74px; --kw: #E9EDF3; --kwb: #59606C; --kb: #15181C; --kon: #33B9A9; --kroot: #F2AE45; --krootring: #15181C; --klabel: #2A2E35; --kroot-text: #F2AE45; --kout: #B9BFC9; }
+  .midi { font-size: 14px; color: var(--ink2); display: flex; flex-direction: column; gap: 4px; }
+  .midi b { color: var(--ink); }
+  .act { display: flex; gap: 3px; } .act i { width: 8px; height: 16px; background: var(--raised); border-radius: 2px; } .act i.on { background: var(--sel); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg>Sonic Vault</div>
+    <nav class="tabs"><span class="on">Browse</span><span>Collections</span><span>Pack builder</span><span>Review<em>312</em></span></nav>
+    <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="#C9CED8" stroke-width="2" fill="none"/><path d="M15 15l6 6" stroke="#C9CED8" stroke-width="2"/></svg>
+      <span class="q">jungle bass &amp; breaks around 170</span><span class="chip">Bass, Breakbeat</span><span class="chip t">Tempo 160–180</span><span class="chip t">Genre: Jungle</span></div>
+    <div class="meta"><span><span class="dot"></span>Keystation 49</span><span>CPU 7 %</span><span>Analysis paused</span></div>
+  </header>
+
+  <nav class="rail" aria-label="Sections">
+    <span class="on" title="Libraries"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></span>
+    <span title="Collections"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z"/></svg></span>
+    <span title="Smart folders"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
+    <span title="Favourites"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg></span>
+    <span title="Duplicates"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="11" height="11" rx="2"/><rect x="9" y="9" width="11" height="11" rx="2"/></svg></span>
+    <span title="Missing files"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z M12 10v4 M12 17v.5"/></svg></span>
+  </nav>
+
+  <nav class="tree" aria-label="Collections">
+    <h3>My projects</h3>
+    <ul>
+      <li><span class="sw" style="background:var(--sel)"></span>Dark Jungle Track 001</li>
+      <li class="i1">Kicks<span class="n">12</span></li><li class="i1">Snares<span class="n">9</span></li><li class="i1 on">Breaks<span class="n">6</span></li>
+      <li class="i1">Bass<span class="n">7</span></li><li class="i1">Atmospheres<span class="n">4</span></li><li class="i1">Vocals<span class="n">3</span></li>
+      <li><span class="sw" style="background:var(--violet)"></span>Speed Garage Track 002</li>
+    </ul>
+    <h3>Sample pack projects</h3>
+    <ul><li><span class="sw" style="background:var(--amber)"></span>TG Jungle Vol. 1<span class="n">148</span></li>
+      <li class="i1">Reese Bass<span class="n">24</span></li><li class="i1">Sub Bass<span class="n">16</span></li><li class="i1">Breakbeats<span class="n">20</span></li></ul>
+    <h3>Smart folders</h3>
+    <ul><li><span class="sw" style="background:var(--sky)"></span>Breaks 165–180 BPM<span class="n">655</span></li><li><span class="sw" style="background:var(--sky)"></span>Bass in F#<span class="n">1,384</span></li></ul>
+  </nav>
+
+  <main class="grid" aria-label="Results">
+    <div class="gtool"><b>126 results</b> from SAMPLES SSD and MacBook (Archive HDD offline)
+      <div class="views"><span>List</span><span>Compact</span><span>Waveforms</span><span class="on">Grid</span><span>Cards</span></div></div>
+    <div class="tiles" id="tiles"></div>
+  </main>
+
+  <aside class="insp" aria-label="Inspector">
+    <div class="itabs"><span class="on">Info</span><span>Analysis</span><span>Similar</span><span>Recipe</span></div>
+    <h2>Amen_Break_Chopped_170.wav</h2>
+    <p class="sub">Analogue Breaks Archive › Breaks › 170</p>
+    <div class="ev"><h4>Category evidence</h4>
+      <div class="evrow"><span>Name</span><span class="b"><i style="width:70%;background:var(--amber)"></i></span><span class="p">0.70</span></div>
+      <div class="evrow"><span>Signal</span><span class="b"><i style="width:91%;background:var(--sky)"></i></span><span class="p">0.91</span></div>
+      <div class="evrow"><span>AI model</span><span class="b"><i style="width:96%;background:var(--violet)"></i></span><span class="p">0.96</span></div>
+      <div class="fused"><span>Result</span><b>Loops › Breakbeat</b><span style="margin-left:auto;color:var(--sel);font-weight:700">97 %</span></div>
+    </div>
+    <div class="ev"><h4>Tempo evidence</h4>
+      <div class="evrow"><span>Name</span><span class="b"><i style="width:100%;background:var(--amber)"></i></span><span class="p">170</span></div>
+      <div class="evrow"><span>Beat grid</span><span class="b"><i style="width:94%;background:var(--sky)"></i></span><span class="p">170.1</span></div>
+      <div class="fused"><span>Result</span><b>170 BPM, 4 bars</b><span style="margin-left:auto;color:var(--ink2)">alt. 85</span></div>
+    </div>
+    <div class="warnbox">Root note and key not assigned: material is percussive (atonal).</div>
+    <div class="kv"><span>Format</span><span>WAV 16-bit 44.1 kHz mono, 5.65 s</span></div>
+  </aside>
+
+  <section class="chain" aria-label="Processing chain">
+    <div class="ov"><h4>Amen_170 → 174 (virtual)</h4>
+      <canvas class="wv" data-wave="break" data-seed="8" data-sel="0,0.5" data-playhead="0.31" data-grid="8"></canvas>
+      <div class="ft"><span>Region: bars 1–2</span><span>2.76 s</span></div></div>
+    <div class="mod"><header style="background:var(--sel)">Region<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0" style="--knob-val:var(--sel)"></i>Start<b>bar 1</b></div><div class="k"><i class="knob" data-v="0.5" style="--knob-val:var(--sel)"></i>End<b>bar 3</b></div>
+        <div class="k"><i class="knob" data-v="0" style="--knob-val:var(--sel)"></i>Reverse<b>off</b></div><div class="k"><i class="knob" data-v="1" style="--knob-val:var(--sel)"></i>DC<b>remove</b></div></div></div>
+    <div class="mod"><header style="background:var(--amber)">Time<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0.55" style="--knob-val:var(--amber)"></i>Tempo<b>170 → 174</b></div><div class="k"><i class="knob" data-v="0.3" style="--knob-val:var(--amber)"></i>Cycle<b>1000</b></div>
+        <div class="k" style="grid-column:1/3"><b style="color:var(--amber)">Akai CLASSIC</b>stretch mode</div></div></div>
+    <div class="mod"><header style="background:var(--violet)">Filter<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0.12" style="--knob-val:var(--violet)"></i>HP cut<b>60 Hz</b></div><div class="k"><i class="knob" data-v="0.2" style="--knob-val:var(--violet)"></i>Res<b>0.20</b></div>
+        <div class="k"><i class="knob" data-v="0.33" style="--knob-val:var(--violet)"></i>Slope<b>12 dB</b></div><div class="k"><i class="knob" data-v="1" style="--knob-val:var(--violet)"></i>Mix<b>100 %</b></div></div></div>
+    <div class="mod"><header style="background:var(--coral)">SP-1200<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0.3" style="--knob-val:var(--coral)"></i>Drive<b>0.30</b></div><div class="k"><i class="knob" data-v="1" style="--knob-val:var(--coral)"></i>Mix<b>100 %</b></div>
+        <div class="k" style="grid-column:1/3"><b>12-bit, 26 kHz</b>machine model</div></div></div>
+    <div class="mod"><header style="background:var(--gold)">Pitch<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0.5" data-bipolar="1" style="--knob-val:var(--gold)"></i>Transpose<b>0 st</b></div><div class="k"><i class="knob" data-v="0.5" data-bipolar="1" style="--knob-val:var(--gold)"></i>Fine<b>0 ct</b></div>
+        <div class="k" style="grid-column:1/3"><b style="color:var(--gold)">Keep length</b>pitch mode</div></div></div>
+    <div class="mod byp"><header style="background:var(--sky)">Compressor<span class="pw"></span></header>
+      <div class="body"><div class="k"><i class="knob" data-v="0.6" style="--knob-val:var(--sky)"></i>Thresh<b>−18 dB</b></div><div class="k"><i class="knob" data-v="0.25" style="--knob-val:var(--sky)"></i>Ratio<b>4:1</b></div>
+        <div class="k" style="grid-column:1/3"><b>Bypassed</b>click header dot</div></div></div>
+    <div class="addmod" title="Add stage">+</div>
+    <div class="vt"><span class="ico">WAV</span><b>Amen_174.wav</b>Drag into a collection</div>
+  </section>
+
+  <section class="play" aria-label="Audition">
+    <div class="tp"><span class="on">▶</span><span>■</span><span class="on">⟲</span><span title="Sync to project tempo">♩</span><span class="tm">1.2.3 / 4 bars</span></div>
+    <div class="kbw"><div id="kb"></div></div>
+    <div class="midi"><b>MIDI in</b><span>Keystation 49, ch 1</span><div class="act"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div><span>Slices on keys from C3</span></div>
+  </section>
+</div>
+<script src="shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  const catCol = { Bass: "#F2AE45", Drums: "#6BBBF3", Loops: "#33B9A9", Instruments: "#A596F5", Vocals: "#F2806F", FX: "#D9C46A" };
+  const items = SV.pick([8, 9, 1, 2, 4, 6, 19, 3, 5]);
+  document.getElementById("tiles").innerHTML = items.map((s, i) => `
+    <div class="tile ${i === 0 ? "on" : ""}">
+      <div class="nm">${SV.html(s.name)}.${s.ext}</div>
+      <canvas class="wv" data-wave="${s.wave}" data-seed="${s.seed}" data-style="bars"></canvas>
+      <div class="info"><span class="cat" style="background:${catCol[s.cat]}">${s.sub}</span><span>${s.root || (s.bpm ? s.bpm + " BPM" : "—")}</span><span>${s.dur}</span>
+        <span class="r">${s.review ? '<span class="rv">Review</span>' : SV.stars(s.rating)}</span></div>
+    </div>`).join("");
+  SV.keyboard(document.getElementById("kb"), { from: 36, to: 96, root: 60, on: [60, 62, 63], rootLabel: "Slice 1 = C4" });
+});
+</script>
+</body>
+</html>

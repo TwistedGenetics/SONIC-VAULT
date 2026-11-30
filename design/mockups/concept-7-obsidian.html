@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Concept 7: Obsidian (premium minimal dark)</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+  /* Concept 7 — "Obsidian": one sound at a time, presented like a record sleeve. Warm graphite, a single brass
+     accent, a serif for the sound's name and figures; everything else quiet. Lora + Inter. */
+  :root {
+    --bg: #1B1A19; --raised: #242220; --raised2: #2C2A27; --line: #3B3834; --ink: #F0EBE3; --ink2: #C3BBAF; --ink3: #A39B8F;
+    --brass: #D1AC67; --brass-dim: #8C744A; --oxide: #E07A5F;
+    --focus: #D1AC67;
+  }
+  body { font-family: "Inter", sans-serif; color: var(--ink); background: var(--bg); font-size: 15px; }
+  .app { display: grid; grid-template-columns: 232px 372px 1fr; grid-template-rows: 70px 1fr 118px; }
+  .top { grid-column: 1 / 4; display: grid; grid-template-columns: 232px 1fr 320px; align-items: center; padding: 0 28px; border-bottom: 1px solid var(--line); }
+  .brand { font-family: "Lora"; font-size: 22px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 30px; height: 19px; color: var(--brass); }
+  .search { justify-self: center; width: 640px; height: 44px; border-bottom: 1.5px solid var(--brass-dim); display: flex; align-items: center; gap: 12px; font-size: 18px; color: var(--ink); }
+  .search .hint { margin-left: auto; font-size: 14px; color: var(--ink3); }
+  .search .f { font-size: 14.5px; color: var(--brass); border: 1px solid var(--brass-dim); border-radius: 14px; padding: 1px 10px; white-space: nowrap; }
+  .tr { justify-self: end; display: flex; gap: 18px; color: var(--ink2); font-size: 14.5px; }
+
+  .col1 { padding: 22px 0 0 28px; border-right: 1px solid var(--line); overflow: hidden; }
+  .col1 h3 { font-size: 14px; color: var(--ink3); font-weight: 500; margin: 16px 0 6px; }
+  .col1 h3:first-child { margin-top: 0; }
+  .col1 li { height: 30px; display: flex; align-items: center; padding-right: 18px; color: var(--ink2); white-space: nowrap; }
+  .col1 li .n { margin-left: auto; color: var(--ink3); font-size: 14px; }
+  .col1 li.on { color: var(--ink); } .col1 li.on::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brass); margin: 0 8px 0 -14px; }
+  .col1 li.i1 { padding-left: 14px; }
+
+  .col2 { border-right: 1px solid var(--line); overflow: hidden; }
+  .col2 .hd { padding: 22px 24px 12px; font-size: 14.5px; color: var(--ink2); }
+  .col2 .hd b { font-family: "Lora"; font-weight: 500; font-size: 19px; color: var(--ink); display: block; margin-bottom: 2px; }
+  .res { padding: 12px 24px; border-top: 1px solid #2A2826; display: grid; grid-template-columns: 1fr 62px; gap: 2px 12px; --wave: #6F675C; --wave-mid: transparent; }
+  .res .nm { font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .res .mt { font-size: 14px; color: var(--ink3); }
+  .res canvas { grid-row: 1 / 3; grid-column: 2; height: 34px; }
+  .res.on { background: var(--raised); --wave: var(--brass); } .res.on .nm { color: var(--ink); font-weight: 600; } .res.on .mt { color: var(--ink2); }
+
+  .hero { padding: 26px 40px 0; display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: hidden; }
+  .hero h1 { font-family: "Lora"; font-weight: 500; font-size: 38px; line-height: 1.1; letter-spacing: -.005em; }
+  .hero .sum { font-size: 17px; color: var(--ink2); max-width: 70ch; line-height: 1.45; }
+  .wave { height: 230px; position: relative; --wave: #6F675C; --wave2: var(--brass); --wave-mid: rgba(240,235,227,.10); --wave-loop: rgba(209,172,103,.35); --wave-play: #F0EBE3; --wave-grid: rgba(240,235,227,.05); --wave-fade: var(--oxide); }
+  .wave canvas { height: 100%; }
+  .times { display: flex; justify-content: space-between; color: var(--ink3); font-size: 14px; margin-top: -6px; }
+  .figs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .fig { padding: 12px 0 12px; } .fig + .fig { padding-left: 20px; border-left: 1px solid var(--line); }
+  .fig b { font-family: "Lora"; font-weight: 500; font-size: 28px; display: block; }
+  .fig span { font-size: 14px; color: var(--ink3); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+  .two h3 { font-size: 14.5px; color: var(--ink3); font-weight: 500; margin-bottom: 8px; }
+  .why p { font-size: 15.5px; line-height: 1.5; color: var(--ink2); } .why p b { color: var(--ink); font-weight: 600; }
+  .why .tags { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; } .why .tags span { font-size: 14px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink2); }
+  .ops { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ops span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; color: var(--ink); background: var(--raised); }
+  .ops span.on { border-color: var(--brass); color: var(--brass); }
+  .vt { margin-top: 10px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px dashed var(--brass-dim); border-radius: 8px; }
+  .vt .ico { flex: 0 0 36px; height: 44px; background: var(--brass); color: #1B1A19; font-size: 12.5px; font-weight: 600; display: grid; place-items: center; clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+  .vt b { font-weight: 600; } .vt span { font-size: 14px; color: var(--ink3); display: block; }
+
+  .bot { grid-column: 1 / 4; border-top: 1px solid var(--line); display: grid; grid-template-columns: 604px 1fr; align-items: center; }
+  .trp { display: flex; align-items: center; gap: 16px; padding-left: 28px; }
+  .play { width: 52px; height: 52px; border-radius: 50%; background: var(--brass); color: #1B1A19; display: grid; place-items: center; font-size: 20px; }
+  .trp .t { font-family: "Lora"; font-size: 20px; } .trp .s { font-size: 14px; color: var(--ink3); }
+  .trp .midi { margin-left: auto; margin-right: 24px; font-size: 14px; color: var(--ink2); }
+  .kbo { height: 118px; padding: 28px 40px 14px; }
+  .kbo .kb { height: 76px; --kw: #E9E3D8; --kwb: #1B1A19; --kb: #121110; --kon: #D1AC67; --kroot: #E07A5F; --krootring: #1B1A19; --klabel: #3B3834; --kroot-text: #E07A5F; --kr: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.2"/></svg>Sonic Vault</div>
+    <div class="search">warm atmospheric pad<span class="f">Pad</span><span class="f">sounds warm, atmospheric</span><span class="hint">⌘K for commands</span></div>
+    <div class="tr"><span>214,388 samples</span><span>Archive HDD offline</span></div>
+  </header>
+
+  <nav class="col1" aria-label="Collections">
+    <h3>Projects</h3>
+    <ul><li>Dark Jungle Track 001</li><li class="i1">Kicks<span class="n">12</span></li><li class="i1">Breaks<span class="n">6</span></li><li class="i1 on">Atmospheres<span class="n">4</span></li><li class="i1">Vocals<span class="n">3</span></li><li>Speed Garage Track 002</li></ul>
+    <h3>Packs</h3><ul><li>TG Jungle Vol. 1<span class="n">148</span></li></ul>
+    <h3>Smart</h3><ul><li>Bass in F#<span class="n">1,384</span></li><li>Breaks 165–180<span class="n">655</span></li></ul>
+    <h3>Library</h3><ul><li>Favourites<span class="n">1,092</span></li><li>Recently played</li><li>Needs review<span class="n">312</span></li><li>Duplicates<span class="n">88</span></li><li>Missing files<span class="n">14</span></li></ul>
+  </nav>
+
+  <section class="col2" aria-label="Results">
+    <div class="hd"><b>Twelve sounds</b>matching “warm atmospheric pad”</div>
+    <div id="res"></div>
+  </section>
+
+  <main class="hero">
+    <h1>Atmos_Pad_Warm_Am_90</h1>
+    <p class="sum">A wide, slowly breathing pad in A minor, 10.7 seconds, from TG Jungle Vol. 1. Classified as a synth pad with 83 % confidence; the name and the sound agree.</p>
+    <div class="wave"><canvas data-wave="pad" data-seed="43" data-lanes="2" data-loop="0.2,0.78" data-playhead="0.46" data-played="0.46" data-fadeout="0.12"></canvas></div>
+    <div class="times"><span>0:00</span><span>Loop 2.1 – 8.4 s</span><span>0:10.7</span></div>
+    <div class="figs"><div class="fig"><b>A minor</b><span>key, signal 0.81</span></div><div class="fig"><b>90</b><span>BPM, from the name</span></div><div class="fig"><b>−18.5</b><span>LUFS integrated</span></div><div class="fig"><b>0.92</b><span>stereo width</span></div></div>
+    <div class="two">
+      <div class="why"><h3>Why it was classified this way</h3>
+        <p><b>Pad</b>: AI model 0.86, slow attack (420 ms) and long sustain. <b>Key</b>: steady A minor chroma over 9 of 10 seconds. <b>Genre</b> is not inferred for pads; the pack says Jungle.</p>
+        <div class="tags"><span>atmospheric</span><span>warm</span><span>long</span><span>+ tag</span></div></div>
+      <div><h3>Shape this sound</h3>
+        <div class="ops"><span>Trim</span><span class="on">Loop crossfade 250 ms</span><span>Fade out 1.3 s</span><span>Pitch +0</span><span>Reverse</span><span>Low-pass</span><span>Normalise</span></div>
+        <div class="vt" draggable="true"><span class="ico">WAV</span><div><b>Pad_Am_Loop.wav</b><span>Drag into a collection to keep this version</span></div></div></div>
+    </div>
+  </main>
+
+  <footer class="bot">
+    <div class="trp"><span class="play">▶</span><div><div class="t">0:04.9</div><div class="s">of 0:10.7, looping</div></div><span class="midi">Keystation 49, velocity on</span></div>
+    <div class="kbo"><div id="kb"></div></div>
+  </footer>
+</div>
+<script src="shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  const r = [
+    ["Atmos_Pad_Warm_Am_90", "Pad, A minor, 10.7 s", "pad", 43, 1], ["Strings_Swell_Am_Dusty", "Strings, A minor, 6.1 s", "pad", 113], ["Jungle_Pad_Choir_Am", "Pad, A minor, 8.5 s", "pad", 127],
+    ["Warm_Analogue_Pad_C", "Pad, C major, 9.8 s", "pad", 137], ["Atmos_Rain_Pad_Am_80", "Atmosphere, 14.2 s", "pad", 163], ["Atmos_Drone_Low_A", "Drone, A, 12.0 s", "pad", 149],
+    ["Vox_Pad_Ooh_Am", "Vocal pad, A minor, 5.4 s", "vocal", 151], ["Rhodes_Chord_Dm9", "Electric piano, D minor", "chord", 37], ["Reese_Pad_Hybrid_A", "Pad, A minor, 7.3 s", "reese", 167]
+  ];
+  document.getElementById("res").innerHTML = r.map(([n, m, w, s, on]) => `<div class="res ${on ? "on" : ""}"><div class="nm">${n}</div><div class="mt">${m}</div><canvas data-wave="${w}" data-seed="${s}" data-style="mirror"></canvas></div>`).join("");
+  SV.keyboard(document.getElementById("kb"), { from: 36, to: 84, root: 57, on: [57, 60, 64], rootLabel: "A3" });
+});
+</script>
+</body>
+</html>

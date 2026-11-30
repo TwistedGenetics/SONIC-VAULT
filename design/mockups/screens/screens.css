@@ -1,0 +1,125 @@
+/* Sonic Vault — secondary screens. One layout, eight token sets: choose a concept's palette with ?theme=… or the
+   switcher. Layout stays the same; after a direction is approved these screens get that direction's full treatment. */
+@import url("../shared/base.css");
+
+:root, [data-theme="session"] {
+  --font: "Fira Sans", sans-serif; --font-display: "Fira Sans", sans-serif;
+  --bg: #C9C9C4; --panel: #E2E2DE; --surface: #F0F0ED; --well: #FFFFFF; --line: #B9B9B3;
+  --ink: #141414; --ink2: #3A3A38; --ink3: #555552; --accent: #1C58BF; --accent-ink: #FFFFFF; --accent-soft: #D5DFF0;
+  --warn: #9A3412; --warn-soft: #FBE7DC; --good: #2D6A2D; --gold: #B57A00; --radius: 4px;
+  --wave: #2A2A28; --wave-mid: rgba(0,0,0,.15); --wave-sel: rgba(28,88,191,.12); --wave-play: #CF2A2A; --wave-loop: rgba(181,122,0,.7); --wave-fade: #1C58BF; --wave-grid: rgba(0,0,0,.07); --wave-marker: rgba(28,88,191,.7);
+  --kw: #FBFBF9; --kwb: #9A9A94; --kb: #2B2B29; --kon: #1C58BF; --kroot: #B57A00; --klabel: #555552;
+  --knob-track: #C8C8C2; --knob-val: #1C58BF; --knob-cap: #F0F0ED; --knob-ind: #141414; --knob-cap-edge: #9A9A94;
+  --spec: #1C58BF; --spec-fill: rgba(28,88,191,.14);
+}
+[data-theme="modular"] {
+  --font: "DM Sans", sans-serif; --font-display: "DM Sans", sans-serif;
+  --bg: #1C1F24; --panel: #272B32; --surface: #323741; --well: #1A1D22; --line: #434A56;
+  --ink: #F3F5F8; --ink2: #C9CED8; --ink3: #A2A9B6; --accent: #33B9A9; --accent-ink: #0B1B19; --accent-soft: #24453F;
+  --warn: #F2806F; --warn-soft: #3B2422; --good: #7FD8A0; --gold: #F2AE45; --radius: 8px;
+  --wave: #C9D2E0; --wave-mid: rgba(255,255,255,.12); --wave-sel: rgba(51,185,169,.18); --wave-play: #F2AE45; --wave-loop: rgba(242,174,69,.7); --wave-fade: #F2806F; --wave-grid: rgba(255,255,255,.06); --wave-marker: rgba(51,185,169,.8);
+  --kw: #E9EDF3; --kwb: #59606C; --kb: #15181C; --kon: #33B9A9; --kroot: #F2AE45; --klabel: #2A2E35;
+  --knob-track: #4C5462; --knob-val: #33B9A9; --knob-cap: #262A31; --knob-ind: #F3F5F8; --knob-cap-edge: transparent;
+  --spec: #33B9A9; --spec-fill: rgba(51,185,169,.18);
+}
+[data-theme="wavetable"] {
+  --font: "Montserrat", sans-serif; --font-display: "Space Grotesk", sans-serif;
+  --bg: #0B1220; --panel: #121B2E; --surface: #18233A; --well: #060B15; --line: #263553;
+  --ink: #EAF1FF; --ink2: #B8C6E0; --ink3: #93A3C2; --accent: #46E0FF; --accent-ink: #06101E; --accent-soft: #10324A;
+  --warn: #FF6FCF; --warn-soft: #3A1534; --good: #5CE0A8; --gold: #FFC25A; --radius: 10px;
+  --wave: #46E0FF; --wave-mid: rgba(70,224,255,.15); --wave-sel: rgba(160,139,255,.16); --wave-play: #FF6FCF; --wave-loop: rgba(255,194,90,.6); --wave-fade: #FFC25A; --wave-grid: rgba(70,224,255,.08); --wave-marker: rgba(160,139,255,.9);
+  --kw: #DCE5F5; --kwb: #33476E; --kb: #0B1220; --kon: #46E0FF; --kroot: #FF6FCF; --klabel: #1B2742;
+  --knob-track: #22304C; --knob-val: #46E0FF; --knob-cap: #0D1526; --knob-ind: #EAF1FF; --knob-cap-edge: #2E3F63;
+  --spec: #46E0FF; --spec-fill: rgba(70,224,255,.15);
+}
+[data-theme="foundry"] {
+  --font: "Barlow Condensed", sans-serif; --font-display: "Anton", sans-serif;
+  --bg: #222528; --panel: #303438; --surface: #393E43; --well: #1A1C1F; --line: #4A5056;
+  --ink: #F3F1EB; --ink2: #CFCBC1; --ink3: #B5B1A7; --accent: #FF7A1A; --accent-ink: #1A1C1F; --accent-soft: #4A3020;
+  --warn: #FF5A4F; --warn-soft: #3E2220; --good: #3BD16F; --gold: #F2C230; --radius: 3px;
+  --wave: #E7E2D6; --wave-mid: rgba(255,255,255,.1); --wave-sel: rgba(255,122,26,.15); --wave-play: #F2C230; --wave-loop: rgba(242,194,48,.6); --wave-fade: #FF7A1A; --wave-grid: rgba(255,255,255,.05); --wave-marker: rgba(141,180,214,.9);
+  --kw: #DEDAD0; --kwb: #15171A; --kb: #15171A; --kon: #FF7A1A; --kroot: #F2C230; --klabel: #2A2E32;
+  --knob-track: #23262A; --knob-val: #FF7A1A; --knob-cap: #4A5056; --knob-ind: #F3F1EB; --knob-cap-edge: #15171A;
+  --spec: #FF7A1A; --spec-fill: rgba(255,122,26,.15);
+}
+[data-theme="rack"] {
+  --font: "Inter", sans-serif; --font-display: "Archivo Black", sans-serif;
+  --bg: #8E9399; --panel: #DADCDF; --surface: #ECEDEF; --well: #FBFBF8; --line: #A7ABB0;
+  --ink: #15171A; --ink2: #3C4046; --ink3: #4C5157; --accent: #1D5FB8; --accent-ink: #FFFFFF; --accent-soft: #DCE8F8;
+  --warn: #B3261E; --warn-soft: #F8DEDB; --good: #2FA84F; --gold: #8A5A00; --radius: 3px;
+  --wave: #1C2709; --wave-mid: rgba(28,39,9,.2); --wave-sel: rgba(29,95,184,.12); --wave-play: #B3261E; --wave-loop: rgba(28,39,9,.5); --wave-fade: #1D5FB8; --wave-grid: rgba(0,0,0,.06); --wave-marker: rgba(29,95,184,.8);
+  --kw: #FBFBF8; --kwb: #6E7379; --kb: #1E2125; --kon: #1D5FB8; --kroot: #E39A12; --klabel: #3C4046;
+  --knob-track: #9FA4AA; --knob-val: #1D5FB8; --knob-cap: #23262A; --knob-ind: #F3F3F3; --knob-cap-edge: transparent;
+  --spec: #1D5FB8; --spec-fill: rgba(29,95,184,.14);
+}
+[data-theme="ledger"] {
+  --font: "Source Sans 3", sans-serif; --font-display: "Source Sans 3", sans-serif;
+  --bg: #F6F7F8; --panel: #FFFFFF; --surface: #F6F7F8; --well: #FFFFFF; --line: #CDD2D8;
+  --ink: #121519; --ink2: #3E4651; --ink3: #5B6470; --accent: #0B6B57; --accent-ink: #FFFFFF; --accent-soft: #E1F1EC;
+  --warn: #A4400C; --warn-soft: #FBE7DC; --good: #0B6B57; --gold: #9A6A00; --radius: 6px;
+  --wave: #3E4651; --wave-mid: rgba(0,0,0,.1); --wave-sel: rgba(11,107,87,.1); --wave-play: #A4400C; --wave-loop: rgba(154,106,0,.6); --wave-fade: #0B6B57; --wave-grid: rgba(0,0,0,.05); --wave-marker: rgba(11,107,87,.8);
+  --kw: #FFFFFF; --kwb: #9AA3AD; --kb: #2A3038; --kon: #0B6B57; --kroot: #9A6A00; --klabel: #3E4651;
+  --knob-track: #D5DAE0; --knob-val: #0B6B57; --knob-cap: #FFFFFF; --knob-ind: #121519; --knob-cap-edge: #9AA3AD;
+  --spec: #0B6B57; --spec-fill: rgba(11,107,87,.12);
+}
+[data-theme="obsidian"] {
+  --font: "Inter", sans-serif; --font-display: "Lora", serif;
+  --bg: #1B1A19; --panel: #242220; --surface: #2C2A27; --well: #1B1A19; --line: #3B3834;
+  --ink: #F0EBE3; --ink2: #C3BBAF; --ink3: #A39B8F; --accent: #D1AC67; --accent-ink: #1B1A19; --accent-soft: #3A3226;
+  --warn: #E07A5F; --warn-soft: #3A241D; --good: #A9C98B; --gold: #D1AC67; --radius: 6px;
+  --wave: #8C8478; --wave-mid: rgba(240,235,227,.1); --wave-sel: rgba(209,172,103,.12); --wave-play: #F0EBE3; --wave-loop: rgba(209,172,103,.5); --wave-fade: #E07A5F; --wave-grid: rgba(240,235,227,.04); --wave-marker: rgba(209,172,103,.8);
+  --kw: #E9E3D8; --kwb: #1B1A19; --kb: #121110; --kon: #D1AC67; --kroot: #E07A5F; --klabel: #3B3834;
+  --knob-track: #3B3834; --knob-val: #D1AC67; --knob-cap: #2C2A27; --knob-ind: #F0EBE3; --knob-cap-edge: transparent;
+  --spec: #D1AC67; --spec-fill: rgba(209,172,103,.14);
+}
+[data-theme="spectrum"] {
+  --font: "Poppins", sans-serif; --font-display: "Poppins", sans-serif;
+  --bg: #EEF1F5; --panel: #FFFFFF; --surface: #F5F7FA; --well: #FFFFFF; --line: #D9DEE6;
+  --ink: #0F1729; --ink2: #364257; --ink3: #556178; --accent: #2D50D0; --accent-ink: #FFFFFF; --accent-soft: #E6ECFC;
+  --warn: #B23A1E; --warn-soft: #FBE4DE; --good: #1E7A55; --gold: #9A6A00; --radius: 10px;
+  --wave: #364257; --wave-mid: rgba(15,23,41,.1); --wave-sel: rgba(45,80,208,.08); --wave-play: #0F1729; --wave-loop: rgba(45,80,208,.55); --wave-fade: #B23A1E; --wave-grid: rgba(15,23,41,.06); --wave-marker: rgba(45,80,208,.8);
+  --kw: #FFFFFF; --kwb: #A9B3C1; --kb: #1E2638; --kon: #2D50D0; --kroot: #B23A1E; --klabel: #364257;
+  --knob-track: #DCE1E8; --knob-val: #2D50D0; --knob-cap: #FFFFFF; --knob-ind: #0F1729; --knob-cap-edge: #A9B3C1;
+  --spec: #2D50D0; --spec-fill: rgba(45,80,208,.12);
+}
+
+body { font-family: var(--font); color: var(--ink); background: var(--bg); font-size: 15px; }
+[data-theme="foundry"] body, body[data-theme="foundry"] { font-size: 17px; font-weight: 600; }
+.app { display: grid; gap: 1px; background: var(--line); }
+.pnl { background: var(--panel); min-width: 0; min-height: 0; overflow: hidden; }
+.hdr { display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--panel); }
+.title { font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+[data-theme="foundry"] .title { font-weight: 400; letter-spacing: .02em; }
+.sub { color: var(--ink3); font-size: 14.5px; }
+.btn { height: 36px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14.5px; white-space: nowrap; color: var(--ink); }
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.ghost { background: transparent; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.seg span { padding: 6px 12px; font-size: 14.5px; font-weight: 500; background: var(--surface); border-left: 1px solid var(--line); white-space: nowrap; }
+.seg span:first-child { border-left: 0; } .seg span.on { background: var(--accent); color: var(--accent-ink); }
+h3.sec { font-size: 15px; font-weight: 700; color: var(--ink2); margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+h3.sec span { font-weight: 400; font-size: 14px; color: var(--ink3); }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.field { display: flex; align-items: center; justify-content: space-between; height: 32px; font-size: 15px; gap: 10px; }
+.field .v { min-width: 110px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--well); display: inline-flex; align-items: center; justify-content: flex-end; font-weight: 600; white-space: nowrap; }
+.field .v.hl { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.muted { color: var(--ink3); }
+.warn { color: var(--warn); font-weight: 700; }
+.good { color: var(--good); font-weight: 700; }
+.chip { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; background: var(--accent-soft); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.wv { position: relative; } .wv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kb { height: 100%; }
+.vtile { display: flex; gap: 10px; align-items: center; padding: 10px; border: 2px dashed var(--accent); border-radius: var(--radius); }
+.vtile .ico { flex: 0 0 38px; height: 46px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 12.5px; display: grid; place-items: center; clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+.vtile b { display: block; } .vtile span { font-size: 14px; color: var(--ink2); }
+table.t { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.t th { text-align: left; font-size: 14px; color: var(--ink3); font-weight: 700; height: 34px; padding: 0 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.t td { height: 38px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.t tr.on td { background: var(--accent-soft); }
+.bar { height: 8px; border-radius: 4px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent); }
+.mark { width: 30px; height: 19px; color: var(--accent); }
+.themes { position: fixed; right: 12px; bottom: 12px; z-index: 50; display: flex; gap: 4px; background: rgba(0,0,0,.72); padding: 6px; border-radius: 8px; }
+.themes a { color: #fff; font: 600 13.5px "Inter", sans-serif; text-decoration: none; padding: 3px 7px; border-radius: 5px; }
+.themes a.on { background: #fff; color: #111; }
+html.shot .themes { display: none; }

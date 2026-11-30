@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Concept 6: Ledger (light, high-density library management)</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+  /* Concept 6 — "Ledger": for curating hundreds of thousands of files. Facets with live counts, a dense but
+     legible table, batch actions and an inline metadata editor with field locks. Source Sans 3; restrained colour. */
+  :root {
+    --bg: #F6F7F8; --panel: #FFFFFF; --rule: #E2E5E9; --rule2: #CDD2D8; --ink: #121519; --ink2: #3E4651; --ink3: #5B6470;
+    --accent: #0B6B57; --accent-soft: #E1F1EC; --sel: #DDEFE9; --warn: #A4400C; --star: #9A6A00; --chip: #EEF1F4;
+    --focus: #0B6B57;
+  }
+  body { font-family: "Source Sans 3", sans-serif; color: var(--ink); background: var(--bg); font-size: 15.5px; }
+  .app { display: grid; grid-template-columns: 292px 1fr 344px; grid-template-rows: 56px 1fr 120px; }
+  .top { grid-column: 1 / 4; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--rule2); }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 18px; width: 262px; }
+  .brand svg { width: 30px; height: 19px; color: var(--accent); }
+  .scope { height: 36px; padding: 0 12px; border: 1px solid var(--rule2); border-radius: 6px; display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+  .query { flex: 1; height: 38px; border: 2px solid var(--accent); border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: #fff; }
+  .tok { height: 26px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 4px; background: var(--accent-soft); color: #064234; font-weight: 600; font-size: 15px; white-space: nowrap; }
+  .tok.neg { background: #FBE7DC; color: #6E2A07; }
+  .query .rest { color: var(--ink3); white-space: nowrap; }
+  .tbtn { height: 36px; padding: 0 12px; border: 1px solid var(--rule2); border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; background: #fff; white-space: nowrap; }
+  .tbtn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .facets { background: var(--panel); border-right: 1px solid var(--rule2); padding: 8px 16px; overflow: hidden; }
+  .facet { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .facet h3 { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .facet h3 span { font-weight: 400; color: var(--ink3); font-size: 14.5px; }
+  .opt { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 15.5px; }
+  .opt .n { margin-left: auto; color: var(--ink3); font-size: 14.5px; }
+  .opt.i1 { padding-left: 20px; } .opt.i2 { padding-left: 40px; }
+  .cb { width: 16px; height: 16px; border: 1.5px solid var(--ink3); border-radius: 3px; flex: 0 0 16px; }
+  .cb.on { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px #fff; }
+  .cb.part { background: linear-gradient(var(--accent), var(--accent)) center / 8px 2px no-repeat; border-color: var(--accent); }
+  .hist { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin: 4px 0 4px; }
+  .hist i { flex: 1; background: #C9D3DC; border-radius: 1px; } .hist i.in { background: var(--accent); }
+  .range { display: flex; justify-content: space-between; font-size: 14.5px; color: var(--ink2); }
+  .notes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .notes span { height: 28px; display: grid; place-items: center; border: 1px solid var(--rule2); border-radius: 4px; font-size: 14.5px; font-weight: 600; }
+  .notes span.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .notes span.na { color: #8A929C; }
+
+  .center { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+  .sum { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid var(--rule); font-size: 15px; color: var(--ink2); }
+  .sum b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { height: 34px; font-size: 14.5px; font-weight: 700; color: var(--ink2); text-align: left; padding: 0 6px; border-bottom: 1px solid var(--rule2); background: #FAFBFC; white-space: nowrap; }
+  th.s::after { content: " ▾"; color: var(--accent); }
+  td { height: 33px; padding: 0 6px; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; --wave: #3E4651; --wave-mid: rgba(0,0,0,.1); }
+  td.r { text-align: right; } td canvas { height: 24px; }
+  tr.sel td { background: var(--sel); --wave: #0B6B57; }
+  tr.focus td { background: #C8E6DC; } tr.focus td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .cat { display: inline-block; padding: 0 6px; border-radius: 3px; background: var(--chip); font-size: 14.5px; }
+  .conf { font-weight: 600; } .conf.lo { color: var(--warn); }
+  .srcI { color: var(--ink3); font-size: 14px; margin-left: 4px; }
+  .batch { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 1px solid var(--rule2); background: #F0F4F2; margin-top: auto; }
+  .batch b { margin-right: 6px; }
+
+  .edit { background: var(--panel); border-left: 1px solid var(--rule2); padding: 12px 16px; overflow: hidden; }
+  .edit h2 { font-size: 18px; font-weight: 700; line-height: 1.25; word-break: break-all; }
+  .edit .p { font-size: 14.5px; color: var(--ink3); margin: 2px 0 10px; }
+  .f { margin-bottom: 9px; }
+  .f label { display: flex; justify-content: space-between; font-size: 14.5px; font-weight: 700; color: var(--ink2); margin-bottom: 3px; }
+  .f label span { font-weight: 400; color: var(--ink3); }
+  .in { height: 34px; border: 1px solid var(--rule2); border-radius: 5px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 15.5px; background: #fff; }
+  .in .lk { margin-left: auto; font-size: 14px; color: var(--ink3); display: inline-flex; align-items: center; gap: 4px; }
+  .in .lk.on { color: var(--accent); font-weight: 700; }
+  .in.user { border-color: var(--accent); background: #F4FBF8; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tags span { padding: 2px 8px; border-radius: 4px; background: var(--chip); font-size: 14.5px; }
+  .tags span.ai { background: #EEF0FB; color: #2C3577; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  textarea.in { height: 52px; width: 100%; font: inherit; resize: none; padding: 6px 10px; }
+
+  .aud { grid-column: 1 / 4; display: grid; grid-template-columns: 292px 1fr 380px 250px; align-items: center; gap: 16px; padding: 0 16px; background: var(--panel); border-top: 1px solid var(--rule2); }
+  .tp { display: flex; gap: 6px; align-items: center; }
+  .tp span { width: 40px; height: 36px; display: grid; place-items: center; border: 1px solid var(--rule2); border-radius: 6px; font-size: 16px; }
+  .tp span.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tp em { font-style: normal; font-size: 14.5px; color: var(--ink2); margin-left: 6px; }
+  .aw { height: 82px; position: relative; --wave: #3E4651; --wave2: #0B6B57; --wave-mid: rgba(0,0,0,.12); --wave-play: #A4400C; --wave-grid: rgba(0,0,0,.06); }
+  .aw canvas { height: 100%; }
+  .kbm { height: 100px; padding-top: 24px; }
+  .kbm .kb { height: 76px; --kw: #fff; --kwb: #9AA3AD; --kb: #2A3038; --kon: #0B6B57; --kroot: #9A6A00; --krootring: #fff; --klabel: #3E4651; }
+  .vt { display: flex; align-items: center; gap: 10px; padding: 10px; border: 2px dashed var(--accent); border-radius: 6px; background: #F4FBF8; }
+  .vt .ico { flex: 0 0 36px; height: 44px; background: var(--accent); color: #fff; font-weight: 700; font-size: 12.5px; display: grid; place-items: center; clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+  .vt b { display: block; font-size: 15px; } .vt span { font-size: 14px; color: var(--ink2); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg>Sonic Vault</div>
+    <span class="scope">All libraries (2 of 3 online) ▾</span>
+    <div class="query"><span class="tok">Category is Kick</span><span class="tok">Character is punchy</span><span class="tok">Length under 300 ms</span><span class="tok neg">Not processed</span><span class="rest">+ add filter</span></div>
+    <span class="tbtn">Save as smart folder</span><span class="tbtn on">Table</span><span class="tbtn">Waveforms</span><span class="tbtn">Cards</span>
+  </header>
+
+  <aside class="facets" aria-label="Filters">
+    <div class="facet"><h3>Category <span>Kick: 18,412</span></h3>
+      <div class="opt"><i class="cb part"></i>Drums &amp; percussion<span class="n">121,906</span></div>
+      <div class="opt i1"><i class="cb on"></i>Kick<span class="n">18,412</span></div>
+      <div class="opt i2"><i class="cb"></i>909 kick<span class="n">2,204</span></div>
+      <div class="opt i2"><i class="cb"></i>808 kick<span class="n">3,118</span></div>
+      <div class="opt i2"><i class="cb"></i>Jungle kick<span class="n">1,450</span></div>
+      <div class="opt i1"><i class="cb"></i>Snare<span class="n">22,871</span></div>
+    </div>
+    <div class="facet"><h3>Length <span>0–300 ms</span></h3>
+      <div class="hist"><i class="in" style="height:30%"></i><i class="in" style="height:62%"></i><i class="in" style="height:100%"></i><i class="in" style="height:84%"></i><i class="in" style="height:58%"></i><i style="height:44%"></i><i style="height:36%"></i><i style="height:25%"></i><i style="height:20%"></i><i style="height:12%"></i><i style="height:9%"></i><i style="height:6%"></i><i style="height:5%"></i><i style="height:3%"></i></div>
+      <div class="range"><span>0 ms</span><span>300 ms</span><span>1.5 s +</span></div></div>
+    <div class="facet"><h3>Root note <span>any</span></h3>
+      <div class="notes"><span>C</span><span>C#</span><span>D</span><span>D#</span><span>E</span><span>F</span><span>F#</span><span>G</span><span>G#</span><span>A</span><span>A#</span><span>B</span></div>
+      <div class="opt" style="margin-top:6px"><i class="cb on"></i>Include no root note<span class="n">9,880</span></div></div>
+    <div class="facet"><h3>Character <span>1 selected</span></h3>
+      <div class="opt"><i class="cb on"></i>Punchy<span class="n">6,340</span></div><div class="opt"><i class="cb"></i>Distorted<span class="n">2,115</span></div><div class="opt"><i class="cb"></i>Dark<span class="n">1,876</span></div><div class="opt"><i class="cb"></i>Acoustic<span class="n">1,202</span></div></div>
+    <div class="facet" style="border:0"><h3>Classification source</h3>
+      <div class="opt"><i class="cb on"></i>Confirmed by me<span class="n">412</span></div><div class="opt"><i class="cb on"></i>AI, confidence 0.6 or more<span class="n">2,801</span></div><div class="opt"><i class="cb"></i>Filename only<span class="n">97</span></div></div>
+  </aside>
+
+  <main class="center" aria-label="Results">
+    <div class="sum"><b>3,310 samples</b><span>Sorted by length, then match</span><span style="margin-left:auto">Columns ▾</span><span>Density: comfortable ▾</span></div>
+    <table><colgroup><col style="width:30px"><col style="width:24px"><col style="width:96px"><col><col style="width:104px"><col style="width:46px"><col style="width:60px"><col style="width:58px"><col style="width:58px"><col style="width:54px"><col style="width:42px"><col style="width:34px"><col style="width:84px"></colgroup>
+      <thead><tr><th></th><th>♥</th><th>Wave</th><th>Name</th><th>Category</th><th>Root</th><th class="s r">Length</th><th class="r">LUFS</th><th class="r">Peak</th><th class="r">Rate</th><th class="r">Bits</th><th>Ch</th><th>Match</th></tr></thead>
+      <tbody id="rows"></tbody></table>
+    <div class="batch"><b>3 selected</b><span class="tbtn">Set category ▾</span><span class="tbtn">Add tags</span><span class="tbtn">Rate ▾</span><span class="tbtn">Lock fields</span><span class="tbtn">Add to collection ▾</span><span class="tbtn">Export…</span></div>
+  </main>
+
+  <aside class="edit" aria-label="Metadata editor">
+    <h2>909_Kick_Tuned_C.wav</h2><p class="p">SAMPLES SSD › TG Jungle Vol. 1 › Drums › Kicks</p>
+    <div class="f"><label>Category <span>confirmed by you</span></label><div class="in user">Drums › Kick › 909 kick<span class="lk on">🔒 Locked</span></div></div>
+    <div class="twocol">
+      <div class="f"><label>Root note <span>signal 0.91</span></label><div class="in">C2 <span class="lk">65.2 Hz</span></div></div>
+      <div class="f"><label>Tempo <span>n/a</span></label><div class="in" style="color:var(--ink3)">— one-shot</div></div>
+    </div>
+    <div class="f"><label>Genre <span>from pack</span></label><div class="in">Jungle, Drum &amp; Bass<span class="lk">🔓</span></div></div>
+    <div class="f"><label>Tags <span>AI tags in blue</span></label><div class="tags"><span class="ai">punchy</span><span class="ai">short</span><span class="ai">electronic</span><span>unprocessed</span><span>favourite kicks</span><span>+ add</span></div></div>
+    <div class="twocol">
+      <div class="f"><label>Rating</label><div class="in" style="color:var(--star)">★★★★☆</div></div>
+      <div class="f"><label>Favourite</label><div class="in">♥ Yes</div></div>
+    </div>
+    <div class="f"><label>Notes</label><textarea class="in">Tuned to C, works under Reese in F.</textarea></div>
+    <div class="f"><label>Analysis</label><div class="tags"><span>Peak −0.5 dBFS</span><span>−8.8 LUFS</span><span>Attack 1.2 ms</span><span>Decay 210 ms</span><span>No clipping</span><span>DC 0.000</span></div></div>
+  </aside>
+
+  <section class="aud" aria-label="Audition">
+    <div class="tp"><span class="on">▶</span><span>■</span><span>⟲</span><span>⇆</span><em>Auto-play on, loudness-matched</em></div>
+    <div class="aw"><canvas data-wave="kick" data-seed="2" data-playhead="0.36" data-played="0.36" data-grid="6"></canvas></div>
+    <div class="kbm"><div id="kb"></div></div>
+    <div class="vt" draggable="true"><span class="ico">WAV</span><div><b>909_Kick_C_to_F</b><span>Open editor, drag to a collection</span></div></div>
+  </section>
+</div>
+<script src="shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  const r = SV.rng(5);
+  const names = ["Kick_Click_Tight_01", "909_Kick_Tuned_C", "Jungle_Kick_Dusty_02", "808_Kick_Short_A", "Kick_Punchy_Dry_07", "Kick_Room_Acoustic_03", "Techno_Kick_Tight_F", "Kick_Vinyl_Ripped_11",
+    "909_Kick_Hard_D", "Kick_Analog_Pulse_G", "Jungle_Kick_Boom_05", "Kick_Snappy_Layer_02", "808_Kick_Clicky_C", "Kick_Dry_Studio_09", "Garage_Kick_Skippy_04", "Kick_Punch_Sub_E",
+    "909_Kick_Classic_02", "Kick_Electronic_Short_12", "Breakbeat_Kick_Hit_Amen", "Kick_Tape_Saturated_06", "Kick_Deep_Round_09"];
+  const cats = ["Kick", "909 kick", "Jungle kick", "808 kick", "Kick", "Acoustic kick", "Techno kick", "Kick", "909 kick", "Electronic kick", "Jungle kick", "Kick", "808 kick", "Kick", "Kick", "Kick", "909 kick", "Electronic kick", "Jungle kick", "Kick", "Kick"];
+  const roots = ["—", "C2", "—", "A1", "D2", "—", "F1", "—", "D2", "G1", "—", "C2", "C2", "—", "E2", "E1", "C2", "—", "—", "F1", "G1"];
+  const rates = ["44.1", "44.1", "44.1", "48", "44.1", "96", "44.1", "44.1", "48", "44.1", "44.1", "44.1", "44.1", "48", "44.1", "44.1", "44.1", "48", "44.1", "44.1", "44.1"];
+  let ms = 90;
+  document.getElementById("rows").innerHTML = names.map((n, i) => {
+    ms += Math.round(6 + r() * 10);
+    const sel = i === 1 || i === 4 || i === 8, focus = i === 1;
+    const c = i === 18 ? 0.55 : 0.62 + r() * 0.36;
+    return `<tr class="${focus ? "focus" : sel ? "sel" : ""}"><td><i class="cb ${sel ? "on" : ""}" style="display:inline-block;vertical-align:middle"></i></td><td>${i % 5 === 1 ? "♥" : ""}</td>
+      <td><canvas data-wave="kick" data-seed="${2 + i * 7}"></canvas></td><td>${n}<span style="color:var(--ink3)">.wav</span></td><td><span class="cat">${cats[i]}</span></td>
+      <td>${roots[i]}</td><td class="r">${ms} ms</td><td class="r">${(-7 - r() * 5).toFixed(1)}</td><td class="r">${(-0.1 - r() * 2).toFixed(1)}</td><td class="r">${rates[i]}</td>
+      <td class="r">${i % 4 === 2 ? 16 : 24}</td><td>${i % 6 === 3 ? "St" : "M"}</td>
+      <td>${i === 1 ? '<span class="conf" style="color:var(--accent)">✓ You</span>' : `<span class="conf ${c < 0.6 ? "lo" : ""}">${c < 0.6 ? "Review" : Math.round(c * 100) + " %"}</span><span class="srcI">AI</span>`}</td></tr>`;
+  }).join("");
+  SV.keyboard(document.getElementById("kb"), { from: 36, to: 60, root: 36, on: [41], rootLabel: "Root C2" });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export dialogue</title>
+<script src="screens.js"></script>
+<link rel="stylesheet" href="screens.css">
+<style>
+  body { position: relative; }
+  .behind { position: absolute; inset: 0; background: var(--bg); }
+  .behind .fake { position: absolute; inset: 0; display: grid; grid-template-columns: 250px 1fr 380px; gap: 1px; background: var(--line); }
+  .behind .fake div { background: var(--panel); }
+  .scrim { position: absolute; inset: 0; background: rgba(10, 12, 16, .55); }
+  .dlg { position: absolute; left: 140px; top: 60px; width: 1320px; height: 880px; background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); box-shadow: 0 30px 80px rgba(0,0,0,.45); display: grid; grid-template-rows: 72px 1fr 76px; overflow: hidden; }
+  .dh { display: flex; align-items: center; gap: 14px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  .dh .title { font-size: 22px; } .dh .x { margin-left: auto; font-size: 20px; color: var(--ink2); }
+  .db { display: grid; grid-template-columns: 420px 1fr 380px; gap: 1px; background: var(--line); min-height: 0; }
+  .col { background: var(--panel); padding: 16px 20px; overflow: hidden; display: flex; flex-direction: column; gap: 14px; }
+  .dest { display: flex; gap: 8px; align-items: center; } .dest .v { flex: 1; height: 36px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--well); display: flex; align-items: center; padding: 0 10px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .opt { display: flex; flex-direction: column; gap: 6px; }
+  .opt label { font-size: 14.5px; font-weight: 700; color: var(--ink2); }
+  .radio { display: flex; flex-direction: column; gap: 6px; }
+  .radio span { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .radio i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--ink3); flex: 0 0 18px; }
+  .radio .on i { border-color: var(--accent); box-shadow: inset 0 0 0 4px var(--panel); background: var(--accent); }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .check i { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--ink3); flex: 0 0 18px; }
+  .check.on i { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--panel); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .tree { font-size: 15px; line-height: 1.75; } .tree div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tree .d { font-weight: 700; } .tree .i1 { padding-left: 20px; } .tree .i2 { padding-left: 40px; color: var(--ink2); }
+  .tree .w { color: var(--warn); }
+  .pf { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 15px; align-items: start; }
+  .pf b { display: block; }
+  .pf span.s { font-size: 14px; color: var(--ink3); }
+  .sum { padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 15px; }
+  .df { display: flex; align-items: center; gap: 12px; padding: 0 24px; border-top: 1px solid var(--line); }
+  .df .r { margin-left: auto; display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="behind"><div class="fake"><div></div><div></div><div></div></div></div>
+<div class="scrim"></div>
+<section class="dlg" role="dialog" aria-label="Export">
+  <header class="dh"><span id="mk"></span><span class="title">Export Twisted Genetics Jungle Vol. 1</span><span class="sub">148 samples from 1 pack project (61 originals, 87 virtual)</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="opt"><label>Destination</label><div class="dest"><span class="v">~/Music/Releases/TG_Jungle_Vol01</span><span class="btn">Choose…</span></div></div>
+      <div class="opt"><label>Package as</label><div class="radio"><span class="on"><i></i>ZIP archive (TG_Jungle_Vol01_v1.0.0.zip)</span><span><i></i>Folder</span><span><i></i>Individual files only</span></div></div>
+      <div class="opt"><label>Folder structure</label><div class="seg"><span class="on">Keep pack folders</span><span>Flatten</span><span>Keep original paths</span></div></div>
+      <div class="opt"><label>File names</label><div class="radio"><span class="on"><i></i>Pack naming template</span><span><i></i>Keep current names</span></div></div>
+      <div class="opt"><label>If a name already exists</label><div class="seg"><span class="on">Add _2, _3…</span><span>Skip</span><span>Replace (asks)</span></div></div>
+      <div class="opt"><label>Manifest</label><span class="check on"><i></i>Include manifest (JSON + CSV): names, metadata, recipes</span><span class="check on"><i></i>Include licence and credits text</span></div>
+    </div>
+    <div class="col">
+      <div class="grid2">
+        <div class="opt"><label>Format</label><div class="seg"><span class="on">WAV</span><span>AIFF</span><span>FLAC</span></div></div>
+        <div class="opt"><label>Sample rate</label><div class="seg"><span>Original</span><span class="on">44.1</span><span>48</span><span>96 kHz</span></div></div>
+        <div class="opt"><label>Bit depth</label><div class="seg"><span>16-bit</span><span class="on">24-bit</span><span>32-bit float</span></div></div>
+        <div class="opt"><label>Channels</label><div class="seg"><span class="on">Keep</span><span>Mono</span><span>Stereo</span></div></div>
+        <div class="opt"><label>Dither</label><div class="seg"><span class="on">When reducing</span><span>Off</span></div></div>
+        <div class="opt"><label>Normalise</label><div class="seg"><span class="on">Off</span><span>Peak</span><span>Loudness</span></div></div>
+      </div>
+      <span class="check"><i></i>Remove leading and trailing silence (−60 dBFS, keep 2 ms)</span>
+      <span class="check on"><i></i>Write root note and loop points into files (smpl, acid)</span>
+      <div class="opt" style="min-height:0"><label>Preview of the result</label>
+        <div class="box tree" style="padding:10px 12px">
+          <div class="d">TG_Jungle_Vol01_v1.0.0.zip</div>
+          <div class="i1 d">Kicks/ <span class="muted">24 files</span></div>
+          <div class="i1 d">Reese Bass/ <span class="muted">25 files</span></div>
+          <div class="i2">TG_Jungle_Vol01_Reese_F#_001.wav <span class="muted">copied as is</span></div>
+          <div class="i2">TG_Jungle_Vol01_Reese_C1_002.wav <span class="muted">rendered from recipe 3615…</span></div>
+          <div class="i2">TG_Jungle_Vol01_Reese_C#1_003.wav <span class="muted">rendered</span></div>
+          <div class="i1 d">Breakbeats/ <span class="muted">20 files</span> <span class="w">3 sources offline</span></div>
+          <div class="i1 d">Snares/, Sub Bass/, Atmospheres/, FX/, Vocals/</div>
+          <div class="i1">manifest.json, manifest.csv, LICENCE.txt</div>
+        </div></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">Checks before writing anything</h3>
+      <div class="pf"><span class="good">✓</span><div><b>Destination can be written</b><span class="s">APFS, MacBook internal</span></div>
+        <span class="good">✓</span><div><b>Space: 412 MB needed, 86 GB free</b><span class="s">estimate includes the ZIP</span></div>
+        <span class="warn">!</span><div><b>3 sources offline</b><span class="s">Breakbeats on Archive HDD. Connect it, relink, or export without them.</span></div>
+        <span class="good">✓</span><div><b>No name collisions</b><span class="s">148 unique names</span></div>
+        <span class="good">✓</span><div><b>12 files converted 48 → 44.1 kHz</b><span class="s">high-quality resampling, then 24-bit with dither</span></div>
+        <span class="good">✓</span><div><b>Originals are never changed</b><span class="s">renders go to a temporary folder first, then move into place</span></div></div>
+      <div class="box sum" style="margin-top:auto"><span>Files to write</span><b>145 of 148</b><span>Copied as is</span><b>58</b><span>Rendered from recipes</span><b>87</b><span>Estimated time</span><b>about 40 s</b></div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">You will get a report listing every file and anything skipped.</span>
+    <div class="r"><span class="btn">Cancel</span><span class="btn">Export without offline files</span><span class="btn pri">Export 145 files</span></div></footer>
+</section>
+<script src="../shared/sv.js"></script>
+<script>SV.boot(() => { document.getElementById("mk").innerHTML = SV_MARK; });</script>
+</body>
+</html>

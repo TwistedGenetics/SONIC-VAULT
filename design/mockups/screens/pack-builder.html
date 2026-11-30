@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Sample pack builder</title>
+<script src="screens.js"></script>
+<link rel="stylesheet" href="screens.css">
+<style>
+  .app { grid-template-columns: 280px 1fr 400px; grid-template-rows: 60px 150px 1fr 64px; }
+  .top { grid-column: 1 / 4; } .top .r { margin-left: auto; display: flex; gap: 10px; }
+  .meta { grid-column: 1 / 4; padding: 12px 16px; display: grid; grid-template-columns: 94px 1fr 1fr 1fr 1fr; gap: 10px 16px; align-items: center; }
+  .art { grid-row: 1 / 3; width: 94px; height: 94px; border-radius: var(--radius); background: var(--accent); display: grid; place-items: center; color: var(--accent-ink); position: relative; overflow: hidden; }
+  .art svg { width: 86px; height: 54px; }
+  .art small { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 13.5px; font-weight: 700; }
+  .mf label { display: block; font-size: 14px; color: var(--ink3); margin-bottom: 2px; }
+  .mf .v { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--well); display: flex; align-items: center; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .mf.wide { grid-column: span 2; }
+  .tree { grid-column: 1; padding: 12px 0; }
+  .tree h3 { padding: 0 16px; }
+  .fold { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 16px; font-size: 15px; }
+  .fold .n { margin-left: auto; color: var(--ink3); font-size: 14px; } .fold.on { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+  .fold .ic { width: 14px; height: 11px; border-radius: 2px; background: var(--ink3); opacity: .7; }
+  .tot { margin: 12px 16px 0; padding: 10px 12px; font-size: 14.5px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; }
+  .list { grid-column: 2; padding: 12px 14px; overflow: hidden; }
+  .list td .arrow { color: var(--ink3); margin: 0 4px; }
+  .badge { font-size: 13.5px; font-weight: 700; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); }
+  .badge.v { border-color: var(--accent); color: var(--accent); }
+  .side { grid-column: 3; padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .tpl { padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 600; }
+  .tok { padding: 3px 8px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-size: 14.5px; }
+  .lit { font-size: 15px; color: var(--ink2); }
+  .prev { font-size: 14.5px; color: var(--ink2); margin-top: 6px; } .prev b { color: var(--ink); }
+  .gen .field .v { min-width: 150px; }
+  .notes { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin-top: 8px; }
+  .notes span { height: 30px; border-radius: 3px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 13.5px; background: var(--well); }
+  .notes span.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+  .qa { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px 8px; font-size: 15px; align-items: center; }
+  .foot { grid-column: 1 / 4; display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+  .foot .r { margin-left: auto; display: flex; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr top"><span id="mk"></span><span class="title">Pack builder</span><span class="sub">Sample Pack Projects › Twisted Genetics Jungle Vol. 1</span>
+    <div class="r"><span class="btn">Preview pack</span><span class="btn">Duplicate project</span><span class="btn pri">Export pack…</span></div></header>
+
+  <section class="pnl meta">
+    <div class="art"><svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1"/></svg><small>JUNGLE 1</small></div>
+    <div class="mf wide"><label>Pack name</label><div class="v">Twisted Genetics Jungle Vol. 1</div></div>
+    <div class="mf"><label>Manufacturer</label><div class="v">Twisted Genetics</div></div>
+    <div class="mf"><label>Version</label><div class="v">1.0.0</div></div>
+    <div class="mf wide"><label>Description</label><div class="v">Rolling Reese basses, crisp snares and cut-up breaks for 170–175 BPM.</div></div>
+    <div class="mf"><label>Genre</label><div class="v">Jungle, Drum &amp; Bass</div></div>
+    <div class="mf"><label>Artwork</label><div class="v">cover_3000px.png ▾</div></div>
+  </section>
+
+  <nav class="pnl tree" aria-label="Pack folders">
+    <h3 class="sec">Folders <span>drag to reorder</span></h3>
+    <div class="fold"><i class="ic"></i>Kicks<span class="n">24</span></div>
+    <div class="fold"><i class="ic"></i>Snares<span class="n">30</span></div>
+    <div class="fold"><i class="ic"></i>Breakbeats<span class="n">20</span></div>
+    <div class="fold on"><i class="ic"></i>Reese Bass<span class="n">25</span></div>
+    <div class="fold"><i class="ic"></i>Sub Bass<span class="n">16</span></div>
+    <div class="fold"><i class="ic"></i>Atmospheres<span class="n">12</span></div>
+    <div class="fold"><i class="ic"></i>FX<span class="n">12</span></div>
+    <div class="fold"><i class="ic"></i>Vocals<span class="n">9</span></div>
+    <div class="fold muted">+ New folder</div>
+    <div class="box tot"><span>Samples</span><b>148</b><span>Originals / virtual</span><b>61 / 87</b><span>Estimated size</span><b>412 MB</b><span>Format</span><b>WAV 24-bit 44.1 kHz</b></div>
+  </nav>
+
+  <main class="pnl list" aria-label="Folder contents">
+    <h3 class="sec">Reese Bass <span>25 items; names update live from the template</span></h3>
+    <table class="t"><colgroup><col style="width:38px"><col><col style="width:290px"><col style="width:54px"><col style="width:72px"><col style="width:68px"></colgroup>
+      <thead><tr><th>#</th><th>Source</th><th>Export name</th><th>Root</th><th>Kind</th><th>Checks</th></tr></thead><tbody id="rows"></tbody></table>
+  </main>
+
+  <aside class="pnl side" aria-label="Templates and generation">
+    <div><h3 class="sec">Naming template <span>click a token to edit</span></h3>
+      <div class="box tpl"><span class="tok">Pack short</span><span class="lit">_</span><span class="tok">Category</span><span class="lit">_</span><span class="tok">Root note</span><span class="lit">_</span><span class="tok">Number 001</span><span class="lit">.wav</span></div>
+      <p class="prev">Preview: <b>TG_Jungle_Vol01_Reese_F#_001.wav</b></p>
+      <p class="prev">Characters allowed: letters, digits, _ and #. Max 60 characters (MPC-safe).</p></div>
+    <div class="gen"><h3 class="sec">Generate pitched variations <span>from one recipe</span></h3>
+      <div class="field">Source recipe<span class="v">Reese_F (virtual)</span></div>
+      <div class="field">Range<span class="v">C1 to C3</span></div>
+      <div class="field">Steps<span class="seg"><span class="on">Chromatic</span><span>Scale</span><span>Pick</span></span></div>
+      <div class="field">Pitch mode<span class="seg"><span>Repitch</span><span class="on">Keep length</span></span></div>
+      <div class="notes" id="nts"></div>
+      <div class="row" style="gap:8px;margin-top:10px"><span class="btn pri">Generate 25 virtual samples</span><span class="btn">Listen to C1, C2, C3</span></div></div>
+    <div><h3 class="sec">Pack checks <span>run before export</span></h3>
+      <div class="qa"><span class="good">✓</span><span>No clipping (true peak ≤ −0.3 dBTP)</span><span></span>
+        <span class="good">✓</span><span>No duplicate audio in the pack</span><span></span>
+        <span class="warn">!</span><span>12 sources at 48 kHz will be converted</span><span class="btn" style="height:28px">Review</span>
+        <span class="warn">!</span><span>3 sources on Archive HDD (offline)</span><span class="btn" style="height:28px">Relink</span>
+        <span class="good">✓</span><span>All 148 names unique</span><span></span></div></div>
+  </aside>
+
+  <footer class="pnl foot"><span class="chip">Licence notes: 4 samples from third-party packs</span><span class="sub">Third-party commercial samples are flagged so they are not redistributed by mistake.</span>
+    <div class="r"><span class="btn">Export manifest only</span><span class="btn pri">Export pack…</span></div></footer>
+</div>
+<script src="../shared/sv.js"></script>
+<script>
+SV.boot((SV) => {
+  document.getElementById("mk").innerHTML = SV_MARK;
+  const notes = ["C1", "C#1", "D1", "D#1", "E1", "F1", "F#1", "G1", "G#1", "A1", "A#1", "B1", "C2"];
+  const rows = [];
+  rows.push(["Dark_Jungle_Reese_Bass_F#_174", "TG_Jungle_Vol01_Reese_F#_001", "F#1", "Original", "ok"]);
+  notes.forEach((n, i) => rows.push(["Reese_F → " + n, `TG_Jungle_Vol01_Reese_${n}_${String(i + 2).padStart(3, "0")}`, n, "Virtual", i === 0 ? "low" : "ok"]));
+  document.getElementById("rows").innerHTML = rows.slice(0, 14).map((r, i) => `<tr class="${i === 6 ? "on" : ""}"><td class="muted">${i + 1}</td><td>${r[0]}</td><td><b>${r[1]}</b>.wav</td><td>${r[2]}</td><td><span class="badge ${r[3] === "Virtual" ? "v" : ""}">${r[3]}</span></td><td>${r[4] === "ok" ? '<span class="good">✓</span>' : '<span class="warn" title="Fundamental below 35 Hz">! sub</span>'}</td></tr>`).join("");
+  document.getElementById("nts").innerHTML = ["C1", "D1", "E1", "F1", "G1", "A1", "B1", "C2", "D2", "E2", "F2", "G2", "C3"].map((n) => `<span class="on">${n}</span>`).join("");
+});
+</script>
+</body>
+</html>
