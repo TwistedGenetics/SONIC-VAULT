@@ -1,0 +1,28 @@
+# Licence register — ML models and reused code
+
+## Machine-learning models (candidates; none shipped yet)
+| Model | Code licence | Weights licence | Commercial use | Status |
+|---|---|---|---|---|
+| LAION-CLAP | CC0-1.0 ✔ | CC0-1.0 (`lukewys/laion_clap`) ✔; HF ports Apache-2.0 ✔ | Yes | Candidate |
+| Microsoft CLAP 2023 | MIT ✔ | MS-PL (Hugging Face) ✔ | Yes, include licence text | Candidate |
+| OpenL3 | MIT ✔ | CC BY 4.0 ✔ | Yes, with attribution | Candidate (secondary) |
+| YAMNet | Apache-2.0 | Apache-2.0 | Yes | Candidate (fallback) |
+| PANNs CNN14 | MIT | Zenodo "Other (Open)" — terms to confirm | Unconfirmed | Benchmark only |
+| Beat This! | MIT ✔ | to confirm | Unconfirmed | Candidate after check |
+| CREPE | MIT | MIT | Yes | Candidate |
+| Basic Pitch | Apache-2.0 | Apache-2.0 | Yes | Candidate |
+| MERT | — | CC BY-NC 4.0 ✔ | **No** | Excluded |
+| Essentia/MTG models | AGPLv3 (library) ✔ | CC BY-NC-SA / NC-ND, proprietary on request ✔ | **No** (without licence) | Excluded |
+| madmom models | BSD (code) | CC BY-NC-SA 4.0 ✔ | **No** | Excluded |
+| Apple SoundAnalysis built-in | macOS framework | macOS | Yes (Mac only) | Candidate (extra evidence) |
+
+## Code reused from Twisted Genetics repositories (planned, copied with provenance)
+| Source | Licence | Notes |
+|---|---|---|
+| Paula's Revenge `e9348ec` (SampleTools, TimeStretch/Akaizer, Oversample, Recorder marker logic) | Twisted Genetics, all rights reserved (no LICENSE file) | Owned; add provenance headers |
+| helix-core (Svf, SpscQueue, Denormals, Halfband, EraCrush) | Twisted Genetics | Do **not** import `dnfx` files without re-checking (GPL-derived code was stubbed there) |
+| choppage (TransientDetector, Analysis, AudioFile, RexFile) | Twisted Genetics | |
+| velociloops (REX2) | Public domain (Unlicense) | |
+
+## Training data policy (shipped models)
+Own recordings and synth renders, CC0 and CC BY datasets (attribution kept). No third-party commercial sample-pack audio. NC-licensed items filtered out by licence field.
