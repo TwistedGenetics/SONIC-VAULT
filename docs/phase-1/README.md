@@ -2,7 +2,7 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status: implementation complete; acceptance conditional.** The owner has approved decisions D-01 to D-20 and confirmed C-01 to C-03. Phase 1 is **not** accepted: the reference-Mac measurements with a real library, the visual inspection and the screenshot-baseline approval are outstanding (§15). Everything below was produced by this implementation (its tests, its CI runs, its measurements). **None of it is independent verification.**
+**Status: implementation of the Phase 1 scope and of the corrections for SV-R13 to SV-R19 done; acceptance conditional.** The owner has approved decisions D-01 to D-20 and confirmed C-01 to C-03. Phase 1 is **not** accepted and not complete: the reference-Mac measurements with a real library (100k benchmark, interface responsiveness, search during scan, throughput), the owner's re-test of SV-R13 to SV-R19, the visual inspection and the screenshot-baseline approval are outstanding (§15). Everything below was produced by this implementation (its tests, its CI runs, its measurements). **None of it is independent verification.**
 
 ## 1. Implementation summary
 
@@ -40,6 +40,22 @@ Phase 1 builds the core library manager on the approved architecture (C++20, CMa
 | SV-R12 loudness | Convention documented and stored per sample; short sounds report "unavailable". |
 
 Details, evidence and remaining work per finding: [engineering issue register](../registers/engineering-issues.md). The reviewer's package for this round, with what to check first and technical questions: [review-2-package.md](../reviews/review-2-package.md).
+
+### Corrective work after the owner's real-world testing (round 3)
+
+The owner tested build `85407a4` on his M2 Max with 10,255 files. Findings SV-R13 to SV-R19:
+
+| Finding | What was done |
+|---|---|
+| SV-R13 tracks as instruments | **Defect corrected.** Content type per file (one-shot, loop, break, multisample, track, DJ mix, long recording); library purpose (samples, reference music, mixed); release words in folders ("EP", "LP", "Vinyl") are no longer instruments; music gets no labels from its title and is left out of sample searches; your type wins. Reproduced and fixed with generated files under the reported names. |
+| SV-R14 decode failures | **Defect corrected (243).** All 243 "unsupported" were the one-hour limit; now 24 hours with a size check, and they are re-analysed. Format from content, cloud placeholders detected and not downloaded, Core Audio fallback for WAV and AIFF, a precise reason for each failure. The 26 unreadable files are diagnosed by the next scan. |
+| SV-R15 health window | Resizable Library Health window: nine sections, searchable file lists, details, Reveal in Finder, Retry Analysis, export with counts and reasons only unless names are asked for. |
+| SV-R16 clipping | **Defect corrected.** The old rule flagged normalised low-frequency samples. Flat-top method with documented thresholds and six classes; seven validation signals pass; warnings only. |
+| SV-R17 usability | Tooltips with full names; optional list columns; waveform row height; large waveform in the rack; interface size 100–150 %. Defaults unchanged (baselines pass). Column reordering, layouts and density in Phase 2. |
+| SV-R18 audition latency | Progressive loading, pre-emption of older loads, prefetch only for short files, bounded cache; every audition's stages recorded and reported by format, length and drive. |
+| SV-R19 library management | Rename, purpose, rescan, re-analyse, reveal, change location, disable, remove (backup first, refused while referenced, audio never touched), cancel scan, overlap refused. |
+
+Reviewer's package for this round: [review-3-package.md](../reviews/review-3-package.md).
 
 ## 2. Commits
 
@@ -178,11 +194,11 @@ The "jungle bass & breaks around 170" query matches no synthetic rows; it still 
 
 ## 11. Known limitations
 
-[Known-issues register](../registers/known-issues.md), KI-08 to KI-25. In short: reference-Mac measurements pending; no AAC/M4A/CAF on Windows; analysis in-process until Phase 2; no named layouts or density yet; "Recently added", "Recently played" and "Unclassified" missing; drag-out untested in DAWs; scan work list in memory; packs not detected; pitch unreliable on chords and refuses some basses; edits can wait up to ~80 ms under heavy contention in the sandbox; blocking-call detection Linux-only; JUCE links unused system frameworks; the test DMG needs Open Anyway once; searches run on the message thread; macOS 13 runtime untested.
+[Known-issues register](../registers/known-issues.md), KI-08 to KI-31. In short: reference-Mac measurements pending; no AAC/M4A/CAF on Windows; analysis in-process until Phase 2; no named layouts or density yet; "Recently added", "Recently played" and "Unclassified" missing; drag-out untested in DAWs; scan work list in memory; packs not detected; pitch unreliable on chords and refuses some basses; edits can wait up to ~80 ms under heavy contention in the sandbox; blocking-call detection Linux-only; JUCE links unused system frameworks; the test DMG needs Open Anyway once; searches run on the message thread; macOS 13 runtime untested; audition limited to the first 10 minutes of a file; soft clipping not detected; health lists capped at 5,000 entries per section; pause applies to all libraries; reasons for the owner's 26 unreadable files not yet known.
 
 ## 12. Outstanding engineering issues
 
-The twelve review findings with their class (confirmed defect, risk, unverified, limitation, proposed improvement) are in the [engineering issue register](../registers/engineering-issues.md). None is marked independently validated. The items that most need the reviewer's attention:
+The nineteen findings (SV-R01 to SV-R12 from the review, SV-R13 to SV-R19 from the owner's testing) with their class (confirmed defect, risk, unverified, limitation, proposed improvement) are in the [engineering issue register](../registers/engineering-issues.md). None is marked independently validated. The items that most need the reviewer's attention:
 
 1. SV-R03: edits on the message thread can wait for the scanner's transaction (proposed fix: asynchronous edit queue in Phase 2).
 2. SV-R02: decoder isolation in a helper process (proposed for Phase 2 instead of Phase 4).
@@ -196,7 +212,7 @@ The ten deviations listed in the first package are accepted in principle by the 
 
 1. "SONIC-VAULT" brand text (D-07). 2. Chevrons on sidebar groups. 3. Category evidence shows only Phase 1 evidence. 4. Module-rack placeholder until Phase 3a. 5. Keyboard labels follow C3 = 60 (D-12, now approved). 6. Audition volume slider under MIDI in. 7. Editable Info rows. 8. A dash when pitch and tempo are unknown. 9. Read-only search chips. 10. Phase 1 definition of the Review badge.
 
-New this round, for the owner's decision rather than built into the defaults: refinements V-1 to V-5 (D-24) and the loudness-method rows (D-23). The rest of the window is unchanged; resizable panels follow the specification (§11, SV-R08) and start at the mockup's sizes.
+New this round, for the owner's decision rather than built into the defaults: refinements V-1 to V-5 (D-24) and the loudness-method rows (D-23). Round 3 adds D-25 (large waveform in the module rack by default until Phase 3) and D-26 (a Type row in the Info tab); the new View options are off by default. The rest of the window is unchanged; resizable panels follow the specification (§11, SV-R08) and start at the mockup's sizes.
 
 ## 14. Requirements traceability
 

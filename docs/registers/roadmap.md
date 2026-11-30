@@ -1,6 +1,6 @@
 # Development roadmap (updated 30 November 2026)
 
-This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) and the review findings SV-R01 to SV-R12 ([engineering issue register](engineering-issues.md)). Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
+This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R19 ([engineering issue register](engineering-issues.md)). Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
 ## What changed from doc 12
 
@@ -31,7 +31,7 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 
 ### Phase 1: core library manager (implementation complete; acceptance conditional)
 
-Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build).
+Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build). Round 3 (SV-R13 to SV-R19): content type and library purpose, decode diagnosis with Core Audio fallback, 24-hour limit, flat-top clipping method, Library Health window, optional list columns and interface size, progressive audition loading with stage measurements, and library management. Not complete: the owner's re-test and reference-Mac measurements are outstanding.
 
 Still needed before the owner can accept Phase 1: reference-Mac measurements with a real library (scan, UI gaps, search, selection-to-sound), the visual comparison review and screenshot baseline approval. See [the acceptance status](../phase-1/README.md#15-acceptance-criteria-and-evidence).
 
@@ -55,7 +55,8 @@ Still needed before the owner can accept Phase 1: reference-Mac measurements wit
 | Isolated decoder and analysis helper process with quarantine | SV-R02, ADR-0006 |
 | Asynchronous edit queue (the message thread never waits on SQLite) | SV-R03 |
 | Sample pack identification as evidence with suggestions | SV-R07 |
-| Named workspace layouts and interface density | SV-R08 |
+| Named workspace layouts and interface density; list column reordering and widths; Type row in the inspector (D-26) | SV-R08, SV-R17 |
+| Pause and resume per library; converting collection references when a library is removed | SV-R19 |
 | "Recently added", "Recently played", "Unclassified" sidebar items | KI-12 |
 
 **Exit:** doc 12's Phase 2 criteria, plus: D-09 isolation tests; the helper-process quarantine test; message-thread gaps during scans with edits measured on the reference Mac; safe-mode tests (database and sources unchanged); snapshot round-trip of every user table; INV-01 extended to every new operation.
@@ -77,6 +78,7 @@ Still needed before the owner can accept Phase 1: reference-Mac measurements wit
 | `svault render` and the DSP-Lab adapter | F-40 |
 | Real-time engine evidence on macOS: ThreadSanitizer job, Instruments system trace, per-callback timing | SV-R06 |
 | Transient preservation of the resampler on real drums | SV-R05 |
+| Disk streaming for audition beyond 10 minutes and for the editor; fade on loader under-run | SV-R18 |
 | Spike S-5 stretcher evaluation (Signalsmith, Bungee, Rubber Band subject to licence and cost, others): objective measures and listening tests on the owner's list of material | D-11 |
 
 **Exit:** doc 12's Phase 3 criteria for these items; S-5 report with an evidence-based choice for transparent, percussive and tonal modes.

@@ -1,6 +1,6 @@
-# Engineering issue register: independent review findings SV-R01 to SV-R12
+# Engineering issue register: findings SV-R01 to SV-R19
 
-Findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18), with the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
+SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
 
 All evidence below was produced by this implementation (its own tests, its own CI runs, its own measurements). **None of it is independent verification.** Where a result was measured only in the Linux sandbox or on a GitHub-hosted macOS virtual machine, the entry says so.
 
@@ -31,6 +31,13 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R10 | No reference-Mac profiling | Unverified | App measures and reports scan throughput, CPU, memory, UI gaps, search and audition latency | Owner runs it on the reference Mac; streaming queue before 1M (Phase 5) |
 | SV-R11 | Source protection covers scanning only | Engineering risk | Extended to extended attributes and audition reads | Each later phase adds its operations (editing, rendering, export, Finder tags) |
 | SV-R12 | Dual-mono loudness convention undocumented | Limitation (documentation) | Documented below; recorded per sample; short sounds report "unavailable" | Inspector rows await owner decision D-23 |
+| SV-R13 | Complete tracks classified as instruments | Confirmed defect | Corrected: content type (track, DJ mix, long recording, sample types), library purpose, music left out of sample searches, your type wins | Owner re-scan of the four reported tracks and his reference folders |
+| SV-R14 | 26 unreadable and 243 unsupported files without precise reasons | Confirmed defect (243) and engineering risk (26) | Corrected: 243 were the one-hour limit; limit now 24 h with a size check; specific reasons, content sniffing, Core Audio fallback | Owner re-scan; the 26 need their reasons from the new build |
+| SV-R15 | Library Health is a fixed-size dialog | Confirmed defect (usability) | Corrected: resizable Library Health window with nine sections, search, details, Reveal, Retry, privacy-safe export | Owner use on the real library |
+| SV-R16 | 1,790 files reported as clipped | Confirmed defect | Corrected: flat-top method replaces the sample-count rule; seven validation signals pass | Owner listening check of files still flagged |
+| SV-R17 | Truncation, readability, columns, waveform size, unused rack space | Limitation (usability) | Partly corrected: tooltips, optional columns, waveform row height, rack waveform option, interface size | Column reordering and resizing, named layouts and density (Phase 2); owner decisions D-25, D-26 |
+| SV-R18 | Audition worst case 1,454 ms | Engineering risk | Corrected in design: progressive loading, pre-emption, short-only prefetch; stages measured per format, length and storage | Owner measurement on the new build; disk streaming for audition beyond 10 minutes (Phase 3) |
+| SV-R19 | No library management | Limitation | Corrected: rename, purpose, rescan, re-analyse, reveal, change location, disable, remove with backup and protection; overlap refused | Per-library pause (Phase 2) |
 
 ---
 
@@ -58,7 +65,7 @@ All evidence below was produced by this implementation (its own tests, its own C
 **Technical response.** The database cannot be corrupted by a crash because every write is an SQLite transaction in WAL mode, and collections are separate tables the scanner never writes. What a crash can do is end the session. Resource limits stop the predictable failures (absurd headers, huge allocations); only a separate process contains a genuine decoder bug such as a buffer overrun. That process is ADR-0006's analysis worker. It does not depend on machine learning, so it can come before Phase 4.
 
 **Corrective actions done** (commit `d160425`):
-- Header plausibility checks before decoding: sample rate 1 kHz to 768 kHz, 1 to 32 channels; files over one hour are not decoded and are marked `unsupported` with the reason `too_long` (not `corrupt`).
+- Header plausibility checks before decoding: sample rate 1 kHz to 768 kHz, 1 to 32 channels; files over one hour are not decoded and are marked `unsupported` with the reason `too_long` (not `corrupt`). **Superseded by SV-R14:** the one-hour limit rejected 243 valid long recordings in the owner's library; the limit is now 24 hours plus a check that a decoder cannot produce more audio than the file's size allows (E-24 supersedes E-16).
 - A 20-file malformed corpus (empty, header only, zero and huge channel counts, zero and absurd rates, a data chunk claiming 2 GB, 7-bit and 64-bit integer PCM, oversized format chunk, unknown codec, garbage FLAC/Ogg/MP3/AIFF, noise with valid extensions, truncated FLAC/MP3/Ogg) runs through every decoder: none crashes, none hangs, all fail cleanly or decode valid audio.
 - A scan over the malformed corpus records each failure and leaves the database and collections intact.
 - **Crash test:** a child process is killed with SIGKILL after 40 files have been analysed. The database then passes the integrity check, all 50 collection items are intact, and a rescan completes all 300 files.
@@ -213,3 +220,126 @@ The limits are provisional (D-16 asks for review against measurements).
 **Corrective actions done** (commits `d160425`, `b3fdfd1`): each sample stores its convention (`BS.1770-4, dual mono`, `stereo` or `multichannel`) and the short-sound note in `sample_features.extra_json`; `svault info` prints both; the inspector shows "unavailable" instead of a number for sounds under 400 ms. A test checks both notes and the NULL value.
 
 **Remaining.** Showing the convention as extra rows in the inspector's Analysis tab would change the approved layout, so it is proposed to the owner first (D-23).
+
+---
+
+# Findings from the owner's real-world testing (SV-R13 to SV-R19)
+
+Owner's test of build `85407a4` (30 November 2026): 10,255 files, 9,986 analysed, 26 unreadable, 243 unsupported, 1,790 reported as clipped; selection to first audio block median 8.3 ms, p95 86.4 ms, maximum 1,454 ms. The owner's files were not read or copied for this work: every reproduction below uses generated audio, and where the owner's folder names were needed they are assumed and say so. Each entry gives the eight items the owner asked for.
+
+Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content-type classifier), `b4f7739` (decoding), `95d71c4` (clipping), `582b913` (audition loading), `465e544` (library management, scanner, search), `eafe245` (your content type wins), `c775b33` (Library Health window and interface), `e2bbac8` (backup before removal), `dcb5099` (reproduction scripts).
+
+**Reproduction run** (Linux sandbox, `tools/repro/sv_r13_r16_fixtures.py` then `svault add-library`, `scan`, and `tools/repro/sv_r13_r16_report.py`), the same six generated files scanned by the previous build and by this one:
+
+| File (folder assumed) | `85407a4` | This build |
+|---|---|---|
+| Jungle / Big Vern - Big Bass EP / Big Vern - Big Bass.wav (330 s) | analysed; categories bass, electric piano, bass loop | analysed; **track**; no categories |
+| Hard and Pure - Jungle Fever EP / Hard and Pure - Jungle Fever.wav (360 s) | analysed; electric piano | **track**; no categories |
+| Tango / Future Followers EP (1995) / 02 Tango - Future Followers.wav (410 s) | analysed; electric piano | **track**; no categories |
+| Vinyl Rips / One_A_One_Sound_-_The_Tip_Off.wav (300 s) | analysed; texture | **track**; no categories |
+| Bass / Sub_40Hz_Normalised.wav (1 s, peak at full scale) | 360 "clipped" samples | 0; **full_scale_peak** (not a warning) |
+| Field / Field recording 61 min.wav | **unsupported**, `too_long` | analysed; **long_recording** |
+
+## SV-R13: complete tracks classified as instrument samples
+
+1. **Reproduction status.** Reproduced with generated audio under the reported names (table above): the previous build gave exactly the reported results (Bass, Electric piano, Electric piano, Texture). The owner's actual folder names were not seen; release folders such as "… EP" and "Vinyl Rips" are assumed.
+2. **Root cause (confirmed).** The name parser treated every word in the file and folder names as sample vocabulary. "EP" (extended play) is a synonym of electric piano, "LP" of loop, "vinyl" of texture (as in "vinyl crackle"), and title words such as "Bass" became categories. Nothing distinguished a complete track from a sample, and duration was not considered.
+3. **Source files and functions.** `modules/sv_library/src/NameParser.cpp` (`parseName`: release words from folders); `modules/sv_library/src/ContentType.cpp` (new: `classifyContent`, `looksLikeTrackTitle`, `folderLooksLikeRelease`); `modules/sv_library/src/Resolve.cpp` (`resolveSample`: no labels from titles for music); `modules/sv_library/src/Scanner.cpp` (`analyseOne`, `store`); `modules/sv_library/src/Libraries.cpp` (`setLibraryPurpose`, `reclassifyContent`, `setUserContentType`); `modules/sv_search/src/Search.cpp` (music filter, words "tracks", "mixes", "reference"); `schema/migrations/0003_content_type_and_library_management.sql`; `schema/taxonomy.json` (texture synonyms).
+4. **Correction.** Every file gets a content type: one-shot, loop, break, multisample, **track**, **DJ mix**, **long recording** or unknown, with a confidence and a plain reason. Rules, in order (no audio model, nothing from Phase 4):
+   - Library purpose, chosen when a folder is added and changeable from the library's right-click menu: *samples*, *reference music* (everything is a track, or a DJ mix from 20 minutes) or *mixed*.
+   - 20 minutes or longer: DJ mix when named like a mix or release, otherwise long recording.
+   - 90 seconds or longer, with no strong sample cue: track when named "Artist - Title" (underscores count as spaces; a "(… Mix)" or "feat." suffix also counts) and in a release folder, a mixed library, or without tempo or note naming; or in a release folder without sample naming. Release folders: EP, LP, Album, Single, Vinyl, Rips, Tracks, Tunes, Music, Mixes, Tape packs, or a year in brackets.
+   - Strong sample cues veto "track": embedded sample metadata (`smpl`, `acid`, `inst`), and loop or one-shot words in the name.
+   - Otherwise sample types: break, loop, one-shot (named, or under 3 s), loop (tempo in the name and under 90 s), multisample.
+   - Music (track, DJ mix, long recording) gets **no** instrument, character, tempo, key or root-note labels from its title; genres come only from folders. Single "EP", "LP" and "Vinyl" in folder names are release words, not instruments or loops (they still count in file names, for example `Rhodes_EP_C3`). Texture synonyms are now "crackle", "vinyl crackle", "vinyl noise", "vinyl hiss".
+   - Searches leave music out unless you browse its library or a collection, or search for "tracks", "mixes" or "reference". Disabled libraries are left out unless browsed.
+   - Your own type (right-click a sample › Content Type) wins over the automatic one in search, rescans and reclassification, and re-resolves labels at once.
+   - The previous build's files are classified at first start (existing rows have no content type) and when the purpose changes; the next scan re-analyses everything anyway (analysis version `features/1.1.0`).
+5. **Regression tests.** `Complete tracks are classified as tracks, not as instruments (SV-R13)` (the four reported names, mixes, long recordings, samples that must stay samples, embedded metadata, reference purpose); `Release words in folder names are not instruments or loops (SV-R13)`; `Tracks get no labels from their titles, are left out of sample searches, and follow the library purpose (SV-R13)` (real scan, search exclusion, "tracks" query, browsing, purpose switching both ways, your type re-labelling at once and surviving a full rescan).
+6. **Validation methodology.** Unit tests on the rules; a scan of generated files under the reported names before and after (table above). Acceptance needs the owner's library: rescan, then check the four reported tracks (Info tab Format line shows ", track") and search "bass" and "piano" for music that should not appear. Content-type counts are in Library Health › Overview and in the report. This is implementation evidence, not independent validation.
+7. **Phase allocation.** Phase 1 (done). Audio-based content classification may refine this in Phase 4 but nothing here depends on it.
+8. **Resolution status.** Corrected; awaiting owner verification on his library. Limitation: a long sample with an "Artist - Title" name in a mixed library is classified as a track; right-click › Content Type corrects it.
+
+## SV-R14: decoding failures and unsupported files
+
+1. **Reproduction status.** The 243 "unsupported": reproduced (a 61-minute generated recording is `unsupported`, `too_long` in the previous build, table above). The 26 "unreadable": **not reproduced**, because their files and reasons are not available; the previous build stored only generic codes (`decode_open`, `bad_format`, `empty`).
+2. **Root cause.** 243: **confirmed** from the code at `85407a4`: the only path that set `unsupported` was the one-hour limit added for SV-R02 (E-16), so all 243 had error `too_long`. They are files longer than an hour, or (not distinguishable then) streams that decoded past an hour. The 26: **suspected**: formats chosen by extension (a different format inside a `.wav`), compressed WAV or AIFC codecs the portable decoders lack, cloud placeholders, truncated or damaged headers.
+3. **Source files and functions.** `modules/sv_audio_io/src/Readers.cpp` (`sniffContainer`, `isCloudPlaceholder`, `diagnoseHeader`, `openRobust`, `openFile`, `WavReader::open`); `modules/sv_audio_io/include/sv/audio_io/AudioReader.h` (`OpenFailure`); `modules/sv_library/src/Scanner.cpp` (`analyseOne`: placeholder check, plausibility limit, status mapping, truncation warning); `modules/sv_library/include/sv/library/Library.h` (`ScanOptions::maxDurationSeconds`); migration 0003 (resets `too_long` rows).
+4. **Correction.**
+   - Long files: the limit is 24 hours, plus a check that a decoder cannot produce more than 256 samples per byte of file (a malformed stream that would decode forever is stopped as `decode_error`, not reported as long). Migration 0003 sets the 243 back to "discovered" so the next scan analyses them; most become long recordings or DJ mixes (SV-R13).
+   - The format is recognised from the file's first bytes (RIFF/RF64/W64, AIFF/AIFC, FLAC, Ogg, MP3, MP4/M4A, CAF), not the extension.
+   - Cloud placeholders (online-only iCloud Drive, Dropbox, OneDrive files) are detected (`SF_DATALESS`) and never read, so a scan does not download them: `unsupported`, "In the cloud, not downloaded to this Mac".
+   - On macOS, a WAV or AIFF file the portable decoders refuse is tried again through Core Audio (for example IMA ADPCM AIFC). The decoder used is stored and shown in the Analysis tab ("(fallback)"). The fallback is offered only files whose first bytes show a recognised container (WAV, RF64, W64, AIFF/AIFC, CAF, MP4) and Core Audio's own formats: Core Audio reads almost any bytes as MP3, so offering it everything turned junk into "audio". The first CI run of this round caught that (the SV-R02 malformed-corpus scan test failed on macOS at `c775b33`); corrected in the following commit.
+   - `WavReader` refuses compressed format tags it cannot decode (it used to return silence for MP3-in-WAV).
+   - Each failure has a specific reason and detail: cloud placeholder, read error, empty, damaged header, compression not supported (with the codec's name), audio data not decodable, not audio, cut short, impossible format, over 24 hours. `unsupported` = over 24 hours, codec not supported, cloud placeholder, not audio; `corrupt` (shown as decode failures) = the rest.
+   - A file shorter than its header says is analysed with the audio it has, and warned about (Library Health › Audio quality warnings).
+   - Nothing is converted, repaired or written; only generated fixtures are used in tests.
+5. **Regression tests.** `Formats are recognised by content, not extension (SV-R14)`; `Decoder failures say exactly what is wrong; valid but truncated audio is still read (SV-R14)` (MP3 inside `.wav`, truncated, not audio, empty, IMA4 AIFC diagnosis); `Core Audio decodes what the portable decoders cannot (SV-R14, macOS)` (IMA4 AIFC made with `afconvert`; macOS CI only); `Long recordings are analysed, not rejected as unsupported (SV-R14)` (61-minute file). The malformed corpus from SV-R02 still passes.
+6. **Validation methodology.** Generated fixtures for each failure class; macOS CI for the Core Audio path. Acceptance: the owner rescans; Library Health › Decode failures and › Unsupported then list every file with its reason, and the privacy-safe export gives counts by reason and extension.
+7. **Phase allocation.** Phase 1 (done). Decoding in a separate helper process stays in Phase 2 (SV-R02).
+8. **Resolution status.** 243: corrected, awaiting the owner's rescan. 26: diagnosis in place; the cause of each is unknown until the owner's rescan reports it. Formats nothing on macOS can decode remain unsupported.
+
+## SV-R15: Library Health window
+
+1. **Reproduction status.** Reproduced: the Phase 1 Library Health Report was a fixed-size message box with counts and the 50 most recent errors.
+2. **Root cause (confirmed).** Phase 1 shipped the report as a text dialog; there was no list of the files behind the counts and no actions.
+3. **Source files and functions.** `app/gui/HealthWindow.h/.cpp` (new: `HealthWindow`, section list, table, details, buttons, export); `app/gui/LibraryHealth.cpp` (new: `AppModel::healthCounts`, `healthEntries`, `healthSummary`, `healthExport`); `app/Main.cpp` (Library menu, self-test checks); `modules/sv_library/src/Health.cpp` (clipping count, SV-R16).
+4. **Correction.** Library › Library Health… opens a resizable window. Sections: Overview, Analysis status, Decode failures, Unsupported, Missing, Offline drives, Duplicates, Audio quality warnings, Performance, each with its count. List sections have a summary by reason and extension, a search box (file, folder, library, reason, detail), a table with resizable columns (File, Folder, Library, Reason, Detail; multiple selection; full text in tooltips), a details box with the full path, **Reveal in Finder** (the nearest existing folder if the file or drive is gone), **Retry Analysis** (marks files for the scanner and starts a scan), **Refresh**, and **Export Report…**. The export has counts and reasons only by default; "Include file names and paths" adds library-relative paths after a confirmation. Lists show the first 5,000 entries; the search narrows them. Audio quality warnings: suspected hard clipping, floating-point samples above full scale, files shorter than their header, and a DC offset of at least 0.02 on sounds of one second or longer (shorter sounds such as decaying 808s are not flagged). Performance shows the session's measurements as in the Health and Engineering Report.
+5. **Regression tests.** The evidence self-test (`--evidence-selftest`, run by CI on Linux and on the DMG on macOS) now writes the default health export and fails if it or the evidence report contains any file name, relative path or library name of six characters or more (26 names checked on the showcase library), or if the duplicate list and its count disagree. Review screenshots of the window (`layouts/health-*.png`, not baselines) are produced by the screenshot job. The section queries have no unit tests of their own.
+6. **Validation methodology.** Self-test in CI; rendering checked from screenshots; owner use on the real library.
+7. **Phase allocation.** Phase 1 (done). Acting on duplicates (keep, hide) belongs with collections in Phase 2; nothing is deleted.
+8. **Resolution status.** Implemented; awaiting owner review.
+
+## SV-R16: clipping methodology
+
+1. **Reproduction status.** Reproduced: a generated 40 Hz sine normalised to full scale (an ordinary mastered sub) reported 360 "clipped" samples in the previous build (table above).
+2. **Root cause (confirmed).** The previous rule counted every run of two or more samples at or above 0.9999 of full scale. A low-frequency sound normalised to 0 dBFS has several consecutive samples at its crest, so normalised bass, kicks and subs were reported as clipped. The 1,790 count is explained by this rule; how many of them are really clipped is not known.
+3. **Source files and functions.** `modules/sv_analysis/src/Analyser.cpp` (`Analyser::add`, `finish`); `modules/sv_analysis/include/sv/analysis/Features.h` (`SourceFormat`, constants, `clipStatus`); `modules/sv_library/src/Scanner.cpp` (source format, clip columns); `modules/sv_library/src/Health.cpp`; `tests/dsp/dsp_report.cpp` (DSP-R16 rows).
+4. **Correction.** Documented thresholds (E-25):
+   - Full scale: for integer PCM, within 1.5 LSB of the largest code (16-bit: 0.99995); for unknown bit depth, 0.9999.
+   - A **flat top** is a run of at least 3 full-scale samples on one channel that is entered or left abruptly: the neighbouring sample is at least max(0.002, 2 LSB) below full scale. A smooth crest that touches full scale is not a flat top.
+   - Classes: `none`; `full_scale_peak` (reaches full scale, fewer than 3 flat tops: normal for normalised material, not a warning); `true_peak_over` (true peak above 0 dBTP between samples, not a warning); `suspected_hard_clipping` (3 or more flat tops); `over_full_scale_float` (a floating-point file with samples above 1.0: not clipped in the file, would clip in fixed point); `inconclusive` (a lossy source reaching full scale, where the decoder's output cannot show clipping reliably).
+   - Stored per file: class, full-scale sample count, longest run, flat-top count. "Clipped samples" in the Analysis tab now means samples inside flat tops. Health counts only suspected hard clipping and float overs.
+   - Warnings only: nothing is normalised or repaired.
+5. **Regression tests.** `Clipping: full-scale peaks, true-peak overs and hard clipping are told apart (SV-R16)`; validation signals DSP-R16-1 to DSP-R16-7 in `sv_dsp_report` (all PASS: −0.1 dBFS sine → none; normalised 40 Hz sub → full_scale_peak, longest run 4; sine driven 3× → suspected, 200 flat tops; tanh saturation → none; fs/4 sine at 45° → true_peak_over; float at 1.5 → over_full_scale_float; lossy at full scale → inconclusive).
+6. **Validation methodology.** Synthetic signals with a known answer (above); owner listening check of files still flagged after rescanning. DSP-Lab is not used as a reference here because it is read-only and has no clipping profile.
+7. **Phase allocation.** Phase 1 (done).
+8. **Resolution status.** Corrected; awaiting owner verification. Known limits: soft clipping and limiting below full scale are not detected (DSP-R16-4); audio clipped and then turned down (flat tops below full scale) is not detected; deliberately clipped sounds (hardcore kicks, distorted 808s) are reported as suspected because they are.
+
+## SV-R17: interface usability
+
+1. **Reproduction status.** Reproduced from screenshots: names truncated in the sidebar, list and inspector; fixed list columns; waveform rows of one size; an empty module rack in Phase 1.
+2. **Root cause (confirmed).** The approved layout at 1600 × 1000 has fixed column proportions and no way to see full names; the rack area is reserved for Phase 3 modules.
+3. **Source files and functions.** `app/gui/Panels.cpp` (`Sidebar::getTooltip`, `Browser::getTooltip`, `listColumns`, `Browser::paintItem`, `Browser::itemHeight`, `Rack::paint`); `app/gui/AppModel.h` (`BrowserPrefs`); `app/gui/Settings.cpp` (saved choices); `app/Main.cpp` (View menu, `applyInterfaceScale`).
+4. **Correction.** Without redesigning: tooltips with full names (sidebar: name, location, purpose, state; browser: file name, library and folder path, type); View › List Columns (Type, Format, Sample rate / bits, Library, Folder), fitted to the available width; View › Waveform Row Height (Standard, Tall, Extra Tall); View › Large Waveform in Module Rack (proposed V-6, until Phase 3 modules use the space); View › Interface Size 100, 115, 130, 150%. Choices are saved. **Defaults are the approved design**: the seven screenshot baselines pass unchanged (the Analysis tab differs only in the version text `features/1.1.0`). Drag the gaps between panels to widen the sidebar or inspector (Phase 1, SV-R08).
+5. **Regression tests.** Screenshot comparison (7/7 PASS on Linux locally; CI runs Linux and macOS); review renderings `layouts/option-list-all-columns.png` and `layouts/option-waveforms-extra-tall-rack-waveform.png` (not baselines); theme literal check passes.
+6. **Validation methodology.** Owner use at his normal viewing distance; screenshots.
+7. **Phase allocation.** Phase 1: the items above. Phase 2: column reordering and resizing, named layouts, interface density (§11), a Type row in the inspector (D-26). Phase 3: modules in the rack.
+8. **Resolution status.** Partly corrected. Owner decisions proposed: D-25 (large rack waveform by default until Phase 3; changes baselines), D-26 (Type row in the Info tab; changes the layout).
+
+## SV-R18: audition latency
+
+1. **Reproduction status.** Not reproduced as a number: the 1,454 ms maximum came from the owner's library and drives. The mechanism was reproduced in tests (a long file must be fully converted before it plays; a prefetch could delay a selection).
+2. **Root cause (suspected, from the design).** The previous loader decoded and resampled a whole file before playback could start, so a long track or a file on a slow drive delayed the first block by the full decode time; a selection could also wait behind a background prefetch of a neighbouring long file. The p95 of 86 ms is consistent with typical one-shots; the maximum with a long file. Which files caused the owner's tail is not known (the previous report did not record format, length or storage per audition).
+3. **Source files and functions.** `modules/sv_engine/src/ClipLoader.cpp` (`ClipLoader::load`, worker, cache); `modules/sv_engine/include/sv/engine/Audition.h` (`AudioClip::available`, `LoadTiming`, limits); `modules/sv_engine/src/Audition.cpp` (render: hold while loading); `app/gui/AppModel.cpp` (`auditionSelected`, `poll`: stage records); `app/gui/Evidence.cpp` (report).
+4. **Correction.**
+   - **Progressive loading:** the clip is handed to the engine once 0.25 s is converted; conversion continues block by block (the same r8brain conversion, identical output); the audio thread plays what is ready and holds position if it catches up.
+   - **Pre-emption:** a newer selection abandons an older load at the next block; prefetch never runs while a selection is waiting.
+   - **Bounded memory:** prefetch only for files up to 30 s; cache 512 MB; clips over 64 MB are not cached; audition plays at most the first 10 minutes of a file.
+   - No change to quality or to the real-time rules: no locks or allocations on the audio thread (tested).
+   - **Instrumentation:** each audition records selection handling, loader queue, open and decoder start, decode until playable, handoff, play command to first block, and total, plus format, length band and storage (internal or external/network from the volume table). The Health and Engineering Report and Library Health › Performance show stages and groups (p50, p95, max) and counts of cache hits, progressive starts and length-limited clips.
+5. **Regression tests.** `Long clips start playing before they finish loading, and match a whole-file conversion (SV-R18)` (difference < 1e-6); `A newer request abandons the current load (SV-R18)`; `The engine holds a clip that is still loading, then continues without allocating (SV-R18)`; existing real-time and resampler tests.
+6. **Validation methodology.** Owner auditions on his library, then exports the report; the stage table shows where any slow case spends its time and on which format, length and drive.
+7. **Phase allocation.** Phase 1: the above. Phase 3: streaming from disk for audition beyond 10 minutes and for the editor.
+8. **Resolution status.** Corrected in design; not yet measured on the owner's Mac. Known limits: if a drive delivers audio slower than real time, playback goes silent until data arrives (no fade at that point yet); files over 10 minutes audition their first 10 minutes only.
+
+## SV-R19: library management
+
+1. **Reproduction status.** Reproduced: the previous build could only add libraries and rescan everything.
+2. **Root cause (confirmed).** Not built in Phase 1.
+3. **Source files and functions.** `modules/sv_library/src/Libraries.cpp` (`registerLibrary`, `checkNoOverlap`, `renameLibrary`, `setLibraryEnabled`, `setLibraryPurpose`, `libraryImpact`, `removeLibrary`, `relocateLibrary`); `modules/sv_library/src/Scanner.cpp` (disabled libraries skipped, per-library scan); `app/gui/Panels.cpp` (`Sidebar::showLibraryMenu`); `app/gui/AppModel.cpp` (wrappers, `cancelScan`, `rescanLibrary`); `app/Main.cpp` (purpose question, Library menu).
+4. **Correction.** Right-click a library in the sidebar: Rename… (the folder on disk keeps its name), Purpose ▸, Rescan New and Changed Files, Re-analyse Every File, Reveal in Finder, Change Location… (samples up to 200 of its files in the new folder and refuses unless at least half are there; then rescans), Disable/Enable (kept, not scanned or searched; shown "(disabled)"), Remove from SONIC-VAULT… The removal dialogue states how many files are forgotten and how many edited files lose their edits; removal is **refused** while collection items, virtual samples (recipes) or export records refer to the library; the catalogue is **backed up first** (app data folder › backups) and nothing is removed if the backup fails; **no audio file is touched**. Library menu: Pause/Resume Analysis, **Cancel Scan**. Adding a folder that is inside, contains, or is the same as an existing library (including through a symbolic link) is refused.
+5. **Regression tests.** `Libraries can be renamed, disabled, re-pointed and removed without touching audio (SV-R19)`: overlap (nested, parent, symlink), rename, disable (not scanned, not searched), relocation (wrong folder refused, right folder keeps sample IDs, nothing missing after rescan), removal refused while a collection refers to it, backup contains the library, index removed, audio hashes unchanged in both locations.
+6. **Validation methodology.** Tests above; owner use. INV-01 (source files unchanged) covers the operations through the hash checks.
+7. **Phase allocation.** Phase 1 (done). Phase 2: pause and resume per library, converting references when removing a library that collections use, moving a library's records between libraries.
+8. **Resolution status.** Implemented; awaiting owner review.

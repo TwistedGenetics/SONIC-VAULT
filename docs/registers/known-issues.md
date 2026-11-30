@@ -27,4 +27,9 @@
 | KI-23 | The test DMG is ad-hoc signed, so macOS asks for confirmation once (Privacy & Security › Open Anyway). | Noted (D-06) |
 | KI-24 | Searches run on the message thread; each is measured and reported, but a slow query would delay the interface. | Open (measure on the reference Mac first) |
 | KI-25 | macOS 13 runtime not tested; static checks only (SV-R01). | Open (D-22) |
-
+| KI-26 | Audition plays at most the first 10 minutes of a file; if a drive delivers audio slower than real time, playback goes silent until data arrives, without a fade at that point (SV-R18). | Open (Phase 3: disk streaming) |
+| KI-27 | Soft clipping, limiting below full scale, and clipped-then-attenuated audio are not detected; deliberately clipped sounds are reported as suspected hard clipping (SV-R16). | Noted |
+| KI-28 | A long sample named "Artist - Title" in a mixed library is classified as a track; right-click › Content Type corrects it (SV-R13). | Noted |
+| KI-29 | Library Health lists show the first 5,000 entries per section; the search box narrows them (SV-R15). | Noted |
+| KI-30 | Pause and resume apply to all libraries, not one; removing a library that collections use is refused rather than converting the references (SV-R19). | Open (Phase 2) |
+| KI-31 | The reasons for the owner's 26 unreadable files are unknown until a rescan with this build (SV-R14). | Open (owner) |

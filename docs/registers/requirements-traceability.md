@@ -156,4 +156,11 @@ Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are
 | R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Health and engineering report from the owner's Mac | Partial (instrumented, not measured) |
 | R-SV11 | No non-destructive operation changes source content, times or extended attributes | 1 → | INV-01 with extended attributes and audition | Partial (extends each phase) |
 | R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register | Implemented (inspector rows await D-23) |
+| R-SV13 | Complete tracks, DJ mixes and long recordings are not classified as instrument samples; library purpose; music left out of sample searches; user's type wins | 1 | `[content]` tests; reproduction scripts; owner rescan | Implemented (owner verification outstanding) |
+| R-SV14 | Precise decode failure reasons; Core Audio fallback; long recordings analysed; no valid audio rejected | 1, 2 (helper process) | `[probe]` tests incl. macOS Core Audio; owner rescan | Implemented (owner verification outstanding) |
+| R-SV15 | Resizable Library Health window with sections, search, details, reveal, retry, privacy-safe export | 1 | Evidence self-test privacy check; review screenshots | Implemented (owner review outstanding) |
+| R-SV16 | Documented clipping method with validation signals; no automatic repair | 1 | `[clipping]` test; DSP-R16-1 to -7 | Implemented (owner verification outstanding) |
+| R-SV17 | Full names readable; configurable columns; waveform sizing; use of rack space; interface size | 1, 2 | Screenshot baselines unchanged; review screenshots | Partial (Phase 2: column order and width, layouts, density; D-25, D-26) |
+| R-SV18 | Audition latency instrumented by stage, format, length and storage; asynchronous, bounded, cancellable loading | 1, 3a (disk streaming) | `[engine]` tests; report from the owner's Mac | Implemented (not measured on the owner's Mac) |
+| R-SV19 | Safe library management: rename, rescan, pause/resume, cancel, reveal, relocate, disable, remove (never deleting audio; protecting collections and recipes; no overlaps; confirmations) | 1, 2 (per-library pause) | `[manage]` test | Implemented (owner review outstanding) |
 

@@ -6,6 +6,8 @@ This guide gets the Phase 1 test build onto the reference Mac and collects the e
 
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
+**Updating from the previous test build (`85407a4`).** Install the new build over the old one (step 1). Your library database is upgraded on first start (a backup is taken first), and the next scan re-analyses every file with the new clipping and content-type methods; the 243 files the old build called "unsupported" are analysed this time. Do **Library › Rescan New and Changed Files** once the app is open, then go straight to [section 13](#13-re-test-the-findings-sv-r13-to-sv-r19).
+
 ## 1. Install
 
 ### Option A: the ready-made disk image (recommended)
@@ -53,7 +55,7 @@ Choose **Help › What Works in This Build**. It lists what Phase 1 does and whi
 
 ## 4. Add your library and let it scan
 
-1. **File › Add Library Folder**, choose the top folder of your sample library. The scan starts at once.
+1. **File › Add Library Folder**, choose the top folder of your sample library, then say what it holds: **Samples**, **Reference Music** (complete tracks and DJ mixes: kept out of sample searches) or **Mixed**. The scan starts at once. You can change this later by right-clicking the library.
 2. The status at the top right shows progress and the time left. **Library › Pause Analysis** and **Resume Analysis** work at any time; quitting during a scan is safe.
 3. If your library is on an external SSD, add that folder too (a second library). The report then shows a separate scan for it, which covers the external-drive measurement.
 
@@ -79,9 +81,9 @@ When the scan has finished:
 
 Note anything that clicks, stutters or plays the wrong file.
 
-## 7. Library Health Report
+## 7. Library Health
 
-**Library › Library Health Report** shows counts of analysed, missing, offline, unreadable and unsupported files, duplicates, clipped files and your edits, with the interface and audition timings so far.
+**Library › Library Health…** opens a window you can resize. The sections on the left (Overview, Analysis status, Decode failures, Unsupported, Missing, Offline drives, Duplicates, Audio quality warnings, Performance) show their counts; click one to see the files behind it, search them, read the reason, **Reveal in Finder** or **Retry Analysis**. **Export Report…** saves counts and reasons only, unless you tick "Include file names and paths".
 
 ## 8. Run the two benchmarks
 
@@ -128,10 +130,21 @@ The in-app benchmark in step 8 runs the same code on the same data.
 
 Send these to the review (attach them to your next message, or to a comment on pull request #2):
 
-1. Both report files from the Desktop.
-2. Your notes from step 6 (and step 10 if you did it).
-3. Your decisions on the visual comparison ([visual-comparison.md](visual-comparison.md): refinements V-1 to V-5, D-23) and whether the macOS screenshot baselines are approved.
+1. Both report files from the Desktop, and the Library Health export (without file names).
+2. Your notes from step 6 and section 13 (and step 10 if you did it).
+3. Your decisions on the visual comparison ([visual-comparison.md](visual-comparison.md): refinements V-1 to V-5, D-23, D-25, D-26) and whether the macOS screenshot baselines are approved.
 4. If anything went wrong: **Help › Show App Data Folder** and attach `sonic-vault.log`. It contains file paths from your library, so look through it first or tell me and I will ask only for the lines needed.
+
+## 13. Re-test the findings (SV-R13 to SV-R19)
+
+No Terminal needed. Note what you see for each; "as expected" is a useful answer.
+
+1. **Tracks (SV-R13).** Search **bass**, then **piano**: Big Vern – Big Bass, Hard and Pure – Jungle Fever and Tango – Future Followers should not appear. Click one of them in its library folder: the Info tab's Format line ends in ", track" and it has no category. Search **tracks** to list music. If a folder holds only music, right-click its library › **Purpose › Reference music**. Any file still wrong: right-click it › **Content Type** and pick the right one.
+2. **Unreadable and unsupported (SV-R14).** In Library Health, open **Decode failures** and **Unsupported**. Each file now has a reason (for example "In the cloud, not downloaded", "Compression format not supported: …", "File is cut short"). Note the counts by reason from the summary at the top. Try **Reveal in Finder** on one, and **Retry Analysis** on one.
+3. **Clipping (SV-R16).** Open **Audio quality warnings**. Listen to a few files listed as "Suspected hard clipping": do they audibly clip? Also check two or three loud, normalised kicks or subs you know are clean: they should not be listed.
+4. **Interface (SV-R17).** Hover over a cut-off name in the sidebar or the list: the full name appears. Try **View › List Columns**, **View › Waveform Row Height**, **View › Large Waveform in Module Rack** and **View › Interface Size** (115% or 130% if the text is small for you). Tell me which you would keep as defaults (D-25).
+5. **Audition (SV-R18).** Click through a folder of long tracks or mixes on your external drive, then a folder of short samples. Sound should start quickly even for long files (a file over 10 minutes plays its first 10 minutes). The exported report's "Selection-to-sound latency" now lists each stage and splits the timings by format, length and internal or external drive.
+6. **Library management (SV-R19).** Right-click a library: try **Rename…**, **Purpose**, **Reveal in Finder**, **Disable** then **Enable**. Optionally add a small test folder, then **Remove from SONIC-VAULT…** it: the dialogue says what is affected, a backup of the catalogue is saved first, and the folder's files stay where they are. **Library › Cancel Scan** stops a running scan.
 
 ## What this does not cover
 
