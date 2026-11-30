@@ -1,4 +1,10 @@
 #include "sv/audio_io/AudioReader.h"
+#if defined(__APPLE__)
+  #include <sys/stat.h>
+#endif
+#include <cmath>
+#include <cerrno>
+#include <cstring>
 #include "sv/core/Util.h"
 #include <dr_wav.h>
 #include <dr_flac.h>
@@ -43,6 +49,14 @@ public:
         }
         if (! ok) { if (error) *error = "not a readable WAV/AIFF file"; return nullptr; }
         r->opened = true;
+        // dr_wav opens some codecs it cannot decode (it then reads nothing); refuse them here so the
+        // platform decoder can try and the failure names the codec (SV-R14).
+        switch (r->wav.translatedFormatTag)
+        {
+            case DR_WAVE_FORMAT_PCM: case DR_WAVE_FORMAT_IEEE_FLOAT: case DR_WAVE_FORMAT_ALAW: case DR_WAVE_FORMAT_MULAW:
+            case DR_WAVE_FORMAT_ADPCM: case DR_WAVE_FORMAT_DVI_ADPCM: break;
+            default: if (error) *error = "WAV codec not supported by the portable decoder"; return nullptr;
+        }
         auto& i = r->info_;
         const auto& w = r->wav;
         i.container = w.container == drwav_container_aiff ? "aiff" : w.container == drwav_container_rf64 ? "rf64"
@@ -268,11 +282,232 @@ std::unique_ptr<AudioReader> openMemory (Bytes bytes, std::string_view ext, std:
 std::unique_ptr<AudioReader> openFile (const std::filesystem::path& file, std::string* error)
 {
     const std::string ext = toLower (pathToUtf8 (file.extension()).substr (file.has_extension() ? 1 : 0));
-    if (auto fn = portableDecoderFor (ext)) return fn (nullptr, &file, error);
-#if defined(__APPLE__)
-    if (isPlatformExtension (ext)) return openAppleFile (file, error);
+    OpenFailure f;
+    auto r = openRobust (file, nullptr, ext, &f);
+    if (! r && error) *error = f.code + ": " + f.detail;
+    return r;
+}
+
+// ---- probing (SV-R14) -------------------------------------------------------------------------------
+std::string sniffContainer (const std::uint8_t* h, std::size_t n)
+{
+    auto is = [&] (std::size_t at, const char* tag) { const auto len = std::strlen (tag); return n >= at + len && std::memcmp (h + at, tag, len) == 0; };
+    if ((is (0, "RIFF") || is (0, "RIFX")) && is (8, "WAVE")) return "wav";
+    if ((is (0, "RF64") || is (0, "BW64")) && is (8, "WAVE")) return "rf64";
+    if (is (0, "riff") && n >= 16 && h[4] == 0x2E && h[5] == 0x91) return "w64";        // Sony Wave64 GUID
+    if (is (0, "FORM") && (is (8, "AIFF") || is (8, "AIFC"))) return "aiff";
+    if (is (0, "fLaC")) return "flac";
+    if (is (0, "OggS")) return "ogg";
+    if (is (0, "caff")) return "caf";
+    if (is (4, "ftyp")) return "m4a";
+    if (n >= 2 && h[0] == 0xFF && (h[1] & 0xF6) == 0xF0) return "aac";                  // ADTS
+    if (is (0, "ID3")) return "mp3";
+    if (n >= 2 && h[0] == 0xFF && (h[1] & 0xE0) == 0xE0 && (h[1] & 0x06) != 0) return "mp3";
+    return {};
+}
+
+bool isCloudPlaceholder (const std::filesystem::path& file)
+{
+#if defined(__APPLE__) && defined(SF_DATALESS)
+    struct stat st {};
+    if (::stat (file.c_str(), &st) == 0) return (st.st_flags & SF_DATALESS) != 0;
+#else
+    (void) file;
 #endif
-    if (error) *error = "unsupported format ." + ext;
+    return false;
+}
+
+namespace {
+
+std::uint32_t le32 (const std::uint8_t* p) { return (std::uint32_t) p[0] | ((std::uint32_t) p[1] << 8) | ((std::uint32_t) p[2] << 16) | ((std::uint32_t) p[3] << 24); }
+std::uint16_t le16 (const std::uint8_t* p) { return (std::uint16_t) (p[0] | (p[1] << 8)); }
+std::uint32_t be32 (const std::uint8_t* p) { return ((std::uint32_t) p[0] << 24) | ((std::uint32_t) p[1] << 16) | ((std::uint32_t) p[2] << 8) | (std::uint32_t) p[3]; }
+std::uint16_t be16 (const std::uint8_t* p) { return (std::uint16_t) ((p[0] << 8) | p[1]); }
+
+double extended80 (const std::uint8_t* p)     // AIFF sample rate
+{
+    const int expon = ((p[0] & 0x7F) << 8) | p[1];
+    std::uint64_t mant = 0;
+    for (int i = 0; i < 8; ++i) mant = (mant << 8) | p[2 + i];
+    if (expon == 0 && mant == 0) return 0;
+    return std::ldexp ((double) mant, expon - 16383 - 63);
+}
+
+std::string wavTagName (unsigned tag)
+{
+    switch (tag)
+    {
+        case 0x0001: return "PCM"; case 0x0003: return "IEEE float"; case 0x0006: return "A-law"; case 0x0007: return "mu-law";
+        case 0x0002: return "Microsoft ADPCM"; case 0x0011: return "IMA ADPCM"; case 0x0031: return "GSM 6.10";
+        case 0x0050: return "MPEG Layer 1/2"; case 0x0055: return "MPEG Layer 3 (MP3 inside WAV)"; case 0x0092: return "Dolby AC-3";
+        case 0x0161: case 0x0162: case 0x0163: return "Windows Media Audio"; case 0x00FF: case 0x1610: return "AAC";
+        case 0x2000: return "AC-3"; case 0xF1AC: return "FLAC inside WAV";
+        default: return "unknown codec";
+    }
+}
+bool portableWavTag (unsigned tag) { return tag == 1 || tag == 3 || tag == 6 || tag == 7 || tag == 2 || tag == 0x11; }
+
+std::string hex4 (unsigned v) { char b[8]; std::snprintf (b, sizeof b, "0x%04X", v & 0xFFFF); return b; }
+
+} // namespace
+
+OpenFailure diagnoseHeader (const std::filesystem::path& file)
+{
+    std::error_code ec;
+    const auto fileSize = std::filesystem::file_size (file, ec);
+    std::ifstream in (file, std::ios::binary);                 // read-only (I-1)
+    if (ec || ! in) return { "read_error", "cannot open the file for reading" };
+    if (fileSize == 0) return { "empty", "the file is 0 bytes long" };
+    std::uint8_t head[16] {};
+    in.read (reinterpret_cast<char*> (head), sizeof head);
+    const auto got = (std::size_t) in.gcount();
+    const std::string c = sniffContainer (head, got);
+    auto readAt = [&] (std::uint64_t pos, std::uint8_t* dst, std::size_t len)
+    {
+        in.clear(); in.seekg ((std::streamoff) pos);
+        in.read (reinterpret_cast<char*> (dst), (std::streamsize) len);
+        return (std::size_t) in.gcount() == len;
+    };
+    if (c == "wav" || c == "rf64")
+    {
+        const bool bigEndian = std::memcmp (head, "RIFX", 4) == 0;
+        auto u32 = [&] (const std::uint8_t* p) { return bigEndian ? be32 (p) : le32 (p); };
+        auto u16 = [&] (const std::uint8_t* p) { return bigEndian ? be16 (p) : le16 (p); };
+        std::uint64_t pos = 12, ds64Data = 0;
+        bool haveFmt = false, haveData = false;
+        unsigned tag = 0, channels = 0, bits = 0; std::uint32_t rate = 0;
+        std::uint64_t dataDeclared = 0, dataStart = 0;
+        for (int guard = 0; guard < 4096 && pos + 8 <= fileSize; ++guard)
+        {
+            std::uint8_t ch[8];
+            if (! readAt (pos, ch, 8)) break;
+            const std::string id (reinterpret_cast<char*> (ch), 4);
+            std::uint64_t size = u32 (ch + 4);
+            if (id == "ds64") { std::uint8_t d[16]; if (readAt (pos + 8, d, 16)) ds64Data = (std::uint64_t) le32 (d + 8) | ((std::uint64_t) le32 (d + 12) << 32); }
+            if (id == "fmt ")
+            {
+                if (size < 16 || pos + 8 + size > fileSize)
+                    return { "bad_header", "WAV: the 'fmt ' chunk is damaged (declares " + std::to_string (size) + " bytes)" };
+                std::uint8_t f[40] {};
+                readAt (pos + 8, f, (std::size_t) std::min<std::uint64_t> (40, size));
+                tag = u16 (f); channels = u16 (f + 2); rate = u32 (f + 4); bits = u16 (f + 14);
+                if (tag == 0xFFFE && size >= 40) tag = u16 (f + 24);        // WAVE_FORMAT_EXTENSIBLE: sub-format GUID
+                haveFmt = true;
+            }
+            if (id == "data")
+            {
+                haveData = true; dataStart = pos + 8;
+                dataDeclared = (size == 0xFFFFFFFFu && ds64Data) ? ds64Data : size;
+                break;
+            }
+            pos += 8 + size + (size & 1);
+        }
+        const std::string what = std::string (c == "rf64" ? "RF64" : bigEndian ? "RIFX WAV" : "WAV");
+        if (! haveFmt) return { "bad_header", what + ": no 'fmt ' chunk" };
+        const std::string fmt = what + ": format " + hex4 (tag) + " (" + wavTagName (tag) + "), " + std::to_string (channels) + " ch, "
+                              + std::to_string (rate) + " Hz, " + std::to_string (bits) + "-bit";
+        if (! portableWavTag (tag)) return { "codec_unsupported", fmt };
+        if (channels == 0 || rate == 0) return { "bad_header", fmt + ": zero channels or sample rate" };
+        if (! haveData) return { "truncated", fmt + ": no 'data' chunk before the end of the file" };
+        if (dataStart + dataDeclared > fileSize + 1)
+            return { "truncated", fmt + ": data chunk declares " + std::to_string (dataDeclared) + " bytes, the file holds " + std::to_string (fileSize - dataStart) };
+        return { "bad_header", fmt + ": header looks valid, but the decoder rejected it" };
+    }
+    if (c == "aiff")
+    {
+        const bool aifc = std::memcmp (head + 8, "AIFC", 4) == 0;
+        std::uint64_t pos = 12;
+        bool haveComm = false, haveSsnd = false;
+        unsigned channels = 0, bits = 0; double rate = 0; std::string comp = "NONE";
+        std::uint64_t ssndDeclared = 0, ssndStart = 0;
+        for (int guard = 0; guard < 4096 && pos + 8 <= fileSize; ++guard)
+        {
+            std::uint8_t ch[8];
+            if (! readAt (pos, ch, 8)) break;
+            const std::string id (reinterpret_cast<char*> (ch), 4);
+            const std::uint64_t size = be32 (ch + 4);
+            if (id == "COMM")
+            {
+                std::uint8_t f[26] {};
+                readAt (pos + 8, f, (std::size_t) std::min<std::uint64_t> (26, size));
+                channels = be16 (f); bits = be16 (f + 6); rate = extended80 (f + 8);
+                if (aifc && size >= 22) comp = std::string (reinterpret_cast<char*> (f + 18), 4);
+                haveComm = true;
+            }
+            if (id == "SSND") { haveSsnd = true; ssndStart = pos + 8; ssndDeclared = size; }
+            pos += 8 + size + (size & 1);
+        }
+        const std::string what = aifc ? "AIFF-C" : "AIFF";
+        if (! haveComm) return { "bad_header", what + ": no 'COMM' chunk" };
+        const std::string fmt = what + ": compression '" + comp + "', " + std::to_string (channels) + " ch, "
+                              + std::to_string ((long long) std::llround (rate)) + " Hz, " + std::to_string (bits) + "-bit";
+        static const char* portable[] = { "NONE", "none", "sowt", "SOWT", "twos", "fl32", "FL32", "fl64", "FL64", "alaw", "ALAW", "ulaw", "ULAW", "in24", "in32", "raw " };
+        if (std::find_if (std::begin (portable), std::end (portable), [&] (const char* x) { return comp == x; }) == std::end (portable))
+            return { "codec_unsupported", fmt };
+        if (! haveSsnd) return { "truncated", fmt + ": no 'SSND' (sound data) chunk" };
+        if (ssndStart + ssndDeclared > fileSize + 1)
+            return { "truncated", fmt + ": sound data declares " + std::to_string (ssndDeclared) + " bytes, the file holds " + std::to_string (fileSize - ssndStart) };
+        return { "bad_header", fmt + ": header looks valid, but the decoder rejected it" };
+    }
+    if (c.empty())
+    {
+        // An audio signature cut short: the file ends inside its own header (an interrupted copy or download).
+        for (const char* sig : { "RIFF", "RIFX", "RF64", "BW64", "FORM", "fLaC", "OggS", "caff" })
+            if (got >= 4 && std::memcmp (head, sig, 4) == 0)
+                return { "truncated", std::string ("the file starts like ") + sig + " audio but ends after " + std::to_string (fileSize) + " bytes, inside its header" };
+        std::string printable;
+        for (std::size_t i = 0; i < std::min<std::size_t> (got, 8); ++i)
+            printable += (head[i] >= 32 && head[i] < 127) ? (char) head[i] : '.';
+        return { "not_audio", "the content is not a recognised audio format (first bytes \"" + printable + "\")" };
+    }
+    return { "decode_error", c + " stream could not be decoded" };
+}
+
+std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, const Bytes* bytes, std::string_view ext, OpenFailure* failure)
+{
+    auto fail = [&] (std::string code, std::string detail) -> std::unique_ptr<AudioReader>
+    { if (failure) *failure = { std::move (code), std::move (detail) }; return nullptr; };
+    if (! bytes && isCloudPlaceholder (file))
+        return fail ("cloud_placeholder", "stored in the cloud and not downloaded to this Mac (iCloud Drive, Dropbox or OneDrive online-only); download it in Finder to analyse it");
+    std::uint8_t head[16] {};
+    std::size_t got = 0;
+    if (bytes && *bytes) { got = std::min<std::size_t> (16, (*bytes)->size()); std::memcpy (head, (*bytes)->data(), got); }
+    else
+    {
+        std::ifstream in (file, std::ios::binary);
+        if (! in) return fail ("read_error", std::string ("cannot open the file for reading: ") + std::strerror (errno));
+        in.read (reinterpret_cast<char*> (head), sizeof head);
+        got = (std::size_t) in.gcount();
+    }
+    if (got == 0) return fail ("empty", "the file is 0 bytes long");
+    const std::string sniffed = sniffContainer (head, got);
+    std::string key = sniffed.empty() ? std::string (ext) : sniffed;
+    if (key == "rf64" || key == "w64" || key == "aiff") key = "wav";
+    std::string err;
+    if (auto fn = portableDecoderFor (key))
+    {
+        auto r = bytes && *bytes ? fn (*bytes, nullptr, &err) : fn (nullptr, &file, &err);
+        if (r)
+        {
+            if (! sniffed.empty() && portableDecoderFor (std::string (ext)) != fn && ! isPlatformExtension (ext))
+                r->annotateDecoder ("; content is " + sniffed + ", extension ." + std::string (ext));
+            return r;
+        }
+    }
+#if defined(__APPLE__)
+    std::string appleErr;
+    if (auto r = openAppleFile (file, &appleErr))
+    {
+        r->annotateDecoder (portableDecoderFor (key) ? " (fallback)" : "");
+        return r;
+    }
+#endif
+    OpenFailure f = diagnoseHeader (file);
+    if (f.code == "bad_header" && ! err.empty()) f.detail += " (" + err + ")";
+#if defined(__APPLE__)
+    f.detail += "; Core Audio could not decode it either";
+#endif
+    if (failure) *failure = f;
     return nullptr;
 }
 

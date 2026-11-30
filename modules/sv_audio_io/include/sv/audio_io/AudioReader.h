@@ -34,6 +34,8 @@ public:
     const AudioInfo& info() const { return info_; }
     /** Reads up to `frames` interleaved float frames; returns frames read (0 at the end). */
     virtual std::int64_t read (float* interleaved, std::int64_t frames) = 0;
+    /** Adds a note to the decoder description (fallback used, extension mismatch). */
+    void annotateDecoder (const std::string& note) { info_.decoder += note; }
 protected:
     AudioInfo info_;
 };
@@ -49,6 +51,29 @@ std::vector<std::string> supportedExtensions();
 std::unique_ptr<AudioReader> openMemory (Bytes bytes, std::string_view extensionLowerNoDot, std::string* error);
 /** Decode straight from a file (used for very large files and for platform decoders). */
 std::unique_ptr<AudioReader> openFile (const std::filesystem::path& file, std::string* error);
+
+// ---- probing and robust opening (SV-R14) ----------------------------------------------------------
+/** Container recognised from the first bytes ('wav', 'rf64', 'w64', 'aiff', 'flac', 'ogg', 'mp3',
+    'm4a', 'caf'), or empty when the bytes are not a known audio format. Never trusts the extension. */
+std::string sniffContainer (const std::uint8_t* head, std::size_t size);
+/** True when the file is a cloud placeholder whose contents are not on this Mac (iCloud Drive,
+    Dropbox or OneDrive online-only). Reading it would start a download, so the scanner does not. */
+bool isCloudPlaceholder (const std::filesystem::path& file);
+
+/** Why a file could not be opened, as a stable code plus a precise, human-readable detail.
+    Codes: cloud_placeholder, not_audio, codec_unsupported, truncated, bad_header, read_error, empty,
+    decode_error. */
+struct OpenFailure { std::string code, detail; };
+
+/** What a RIFF/RF64/W64 or AIFF/AIFC header says (format tag or compression type, rate, channels,
+    bits, declared data size against the file size), for failure reports. */
+OpenFailure diagnoseHeader (const std::filesystem::path& file);
+
+/** Opens by content rather than extension, then falls back to the platform decoder (Core Audio on
+    macOS) when the portable decoder cannot read the file. `bytes` may hold the whole file already.
+    On failure returns nullptr and fills `failure`. Never writes to the file. */
+std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, const Bytes* bytes,
+                                         std::string_view extensionLowerNoDot, OpenFailure* failure);
 
 /** Reads a whole file into memory, refusing files above maxBytes. */
 std::optional<Bytes> readFileBytes (const std::filesystem::path& file, std::uint64_t maxBytes, std::string* error);
