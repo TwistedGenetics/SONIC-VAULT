@@ -10,7 +10,7 @@
       "generator": "Ninja", "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64" } },
     { "name": "windows-libs", "inherits": "base", "displayName": "Windows x64 libraries + tests (D-08)",
-      "generator": "Visual Studio 17 2022", "architecture": "x64",
+      "architecture": "x64",
       "cacheVariables": { "SV_BUILD_APP": "OFF" } },
     { "name": "linux-libs", "inherits": "base", "displayName": "Linux libraries + tests",
       "generator": "Ninja", "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "SV_BUILD_APP": "OFF" } }

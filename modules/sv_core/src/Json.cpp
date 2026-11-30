@@ -1,7 +1,9 @@
 #include "sv/core/Json.h"
 #include <algorithm>
 #include <cctype>
-#include <charconv>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <cmath>
 #include <cstdio>
 
@@ -132,15 +134,36 @@ struct Parser
         {
             const std::size_t start = i;
             while (i < s.size() && (std::isdigit ((unsigned char) s[i]) || s[i] == '-' || s[i] == '+' || s[i] == '.' || s[i] == 'e' || s[i] == 'E')) ++i;
+            // Locale-independent parse (std::from_chars for double needs macOS 26; D-05 is macOS 13).
             double d = 0;
-            const auto r = std::from_chars (s.data() + start, s.data() + i, d);
-            if (start == i || r.ec != std::errc() || r.ptr != s.data() + i) ok = fail ("bad number");
+            std::istringstream in (std::string (s.substr (start, i - start)));
+            in.imbue (std::locale::classic());
+            in >> d;
+            if (start == i || in.fail() || ! in.eof()) ok = fail ("bad number");
             else v = Value (d);
         }
         --depth;
         return ok;
     }
 };
+
+// Shortest of 15, 16 or 17 significant digits that round-trips: deterministic on every platform,
+// locale-independent (canonical JSON is hashed).
+std::string formatDouble (double d)
+{
+    for (int precision = 15; precision <= 17; ++precision)
+    {
+        std::ostringstream out;
+        out.imbue (std::locale::classic());
+        out << std::setprecision (precision) << d;
+        std::istringstream back (out.str());
+        back.imbue (std::locale::classic());
+        double r = 0;
+        back >> r;
+        if (r == d || precision == 17) return out.str();
+    }
+    return {};
+}
 
 void writeString (std::string& o, const std::string& s)
 {
@@ -171,8 +194,7 @@ void writeValue (std::string& o, const Value& v, bool canonical)
             const double d = v.asNumber();
             if (! std::isfinite (d)) { o += "null"; break; }
             if (d == std::floor (d) && std::abs (d) < 9.0e15) { o += std::to_string ((long long) d); break; }
-            char b[32]; const auto r = std::to_chars (b, b + sizeof b, d); // shortest round-trip form
-            o.append (b, r.ptr); break;
+            o += formatDouble (d); break;
         }
         case Value::Type::string: writeString (o, v.asString()); break;
         case Value::Type::array:

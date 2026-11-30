@@ -101,3 +101,15 @@ TEST_CASE ("Real-time scope counts allocations", "[core][rt]")
     CHECK (sv::rt::violations().frees == 1);
     sv::rt::resetViolations();
 }
+
+TEST_CASE ("JSON numbers are written in the shortest round-trip form", "[core][json]")
+{
+    sv::json::Value v = sv::json::Value::array();
+    for (double d : { 0.1, 1.0 / 3.0, 170.0, -2.5e-7, 1e300, 46.249999999999993 }) v.push (d);
+    const auto text = sv::json::write (v);
+    CHECK (text.rfind ("[0.1,0.333333333333333", 0) == 0);
+    auto back = sv::json::parse (text);
+    REQUIRE (back);
+    for (std::size_t i = 0; i < v.items().size(); ++i) CHECK (back->items()[i].asNumber() == v.items()[i].asNumber());
+    CHECK (sv::json::write (sv::json::Value (170.0)) == "170");
+}
