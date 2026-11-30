@@ -63,8 +63,8 @@ jobs:
       - name: Compare with baselines
         continue-on-error: ${{ hashFiles('tests/gui/baselines/macos/*.png') == '' }}
         run: |
-          python3 -m pip install --quiet pillow
-          python3 tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
