@@ -121,7 +121,7 @@ struct Fixture
             {
                 std::ifstream in (e.path(), std::ios::binary);
                 std::string bytes ((std::istreambuf_iterator<char> (in)), {});
-                hashes[sv::relativeUtf8 (e.path(), root)] = sv::sha256Hex (bytes) + "@" + std::to_string (fs::last_write_time (e.path()).time_since_epoch().count());
+                hashes[sv::relativeUtf8 (e.path(), root)] = sv::sha256Hex (bytes) + "@" + std::to_string ((long long) fs::last_write_time (e.path()).time_since_epoch().count());
             }
     }
 };
