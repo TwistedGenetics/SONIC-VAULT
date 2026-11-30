@@ -184,6 +184,33 @@ int main (int argc, char** argv)
         rows.push_back ({ "DSP-R05-ST", "Stereo coherence: identical channels stay identical, 44.1->48", "0", m, "exact", diff == 0 ? "PASS" : "FAIL" });
     }
 
+    // ---- SV-R16: clipping classification on validation signals -----------------------------------
+    {
+        auto q16 = [] (std::vector<float> x) { for (auto& v : x) v = (float) (std::clamp (std::lround ((double) v * 32768.0), -32768L, 32767L) / 32768.0); return x; };
+        auto status = [] (const std::vector<float>& x, sv::analysis::SourceFormat f)
+        {
+            sv::analysis::Analyser a (44100, 1, f);
+            a.add (x.data(), (std::int64_t) x.size());
+            const auto r = a.finish();
+            return r.clipStatus + " (" + std::to_string (r.hardClipEvents) + " flat tops, longest full-scale run " + std::to_string (r.maxFullScaleRun) + ")";
+        };
+        const sv::analysis::SourceFormat pcm16 { 16, false, false };
+        auto sig = [] (double hz, double amp, double sec) { std::vector<float> v ((std::size_t) (sec * 44100)); for (std::size_t i = 0; i < v.size(); ++i) v[i] = (float) (amp * std::sin (2 * M_PI * hz * (double) i / 44100)); return v; };
+        auto add = [&] (const char* id, const char* what, const std::string& expect, const std::string& got)
+        { rows.push_back ({ id, what, expect, got, "exact class", got.rfind (expect, 0) == 0 ? "PASS" : "FAIL" }); };
+        add ("DSP-R16-1", "1 kHz sine at -0.1 dBFS, 16-bit", "none", status (q16 (sig (1000, std::pow (10, -0.1 / 20), 1)), pcm16));
+        add ("DSP-R16-2", "40 Hz sub normalised to full scale, 16-bit (a normal mastered sample)", "full_scale_peak", status (q16 (sig (40, 1.0, 2)), pcm16));
+        { auto x = sig (100, 3.0, 1); for (auto& v : x) v = std::clamp (v, -1.0f, 1.0f);
+          add ("DSP-R16-3", "100 Hz sine driven 3x into full scale, 16-bit", "suspected_hard_clipping", status (q16 (x), pcm16)); }
+        { auto x = sig (100, 1.0, 1); for (auto& v : x) v = (float) (0.97 * std::tanh (4.0 * v) / std::tanh (4.0));
+          add ("DSP-R16-4", "tanh(4x) saturation peaking at -0.26 dBFS, 16-bit", "none", status (q16 (x), pcm16)); }
+        { std::vector<float> x (44100); const double a = std::pow (10, -0.5 / 20) / std::sin (M_PI / 4);
+          for (std::size_t i = 0; i < x.size(); ++i) x[i] = (float) (a * std::sin (M_PI / 2 * (double) i + M_PI / 4));
+          add ("DSP-R16-5", "fs/4 sine at 45 deg, sample peak -0.5 dBFS (+2.5 dBTP)", "true_peak_over", status (q16 (x), pcm16)); }
+        add ("DSP-R16-6", "Float file peaking at 1.5", "over_full_scale_float", status (sig (200, 1.5, 0.5), { 32, true, false }));
+        add ("DSP-R16-7", "Decoded lossy audio reaching full scale", "inconclusive", status (sig (200, 1.0, 0.5), { 0, false, true }));
+    }
+
     // ---- SV-R04: pitch characterisation on bass and non-tonal material (measured, not gated) -------
     struct PitchCase { std::string name; double f0; std::vector<float> x; };
     std::vector<PitchCase> cases;
