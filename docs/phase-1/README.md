@@ -61,10 +61,10 @@ Interim defaults applied to unanswered owner decisions: D-12 (C3 = MIDI 60, swit
 | `modules/sv_analysis` | 3 | 295 |
 | `modules/sv_platform` | 3 | 281 |
 | `modules/sv_library` | 7 | 1,435 |
-| `modules/sv_search` | 2 | 328 |
+| `modules/sv_search` | 2 | 337 |
 | `modules/sv_engine` | 3 | 364 |
-| `app/` (shell and interface) | 15 | 3,155 |
-| `tools/svault` | 3 | 581 |
+| `app/` (shell and interface) | 15 | 3,167 |
+| `tools/svault` | 3 | 585 |
 | `tests/` (unit, DSP report, GUI) | 10 | 1,319 |
 | Build, CI, tokens, icons, fonts, scripts, docs | | |
 
@@ -84,7 +84,7 @@ All pinned by commit hash (SQLite by SHA-256) in `cmake/SvDependencies.cmake`, w
 - Catch2 3.8.1 (tests only)
 - DM Sans (OFL)
 
-None is GPL, AGPL or non-commercial. No networking library is linked.
+None is used under GPL, AGPL or non-commercial terms (JUCE under the Starter licence). No networking library is linked.
 
 ## 6. Automated test results
 
@@ -107,7 +107,7 @@ Tests that carry the phase's invariants:
 
 ## 7. DSP validation results
 
-Output of `sv_dsp_report` (run by ctest on every platform). Every production measurement is compared with an independent analytic reference, following DSP-Lab's methodology (production code is never its own reference; missing data is ERROR). The DSP-Lab harness itself is not used yet: Phase 1 has measurements and an audition path, not a renderer. The DSP-Lab adapter (`svault render`) arrives with the renderer in Phase 3.
+Output of `sv_dsp_report` as measured in the Linux sandbox; ctest runs the same report on macOS, Windows and Linux in CI, and it passes on all three. Every production measurement is compared with an independent analytic reference, following DSP-Lab's methodology (production code is never its own reference; missing data is ERROR). The DSP-Lab harness itself is not used yet: Phase 1 has measurements and an audition path, not a renderer. The DSP-Lab adapter (`svault render`) arrives with the renderer in Phase 3.
 
 | ID | Quantity | Reference | Measured | Tolerance | Status |
 |---|---|---|---|---|---|
