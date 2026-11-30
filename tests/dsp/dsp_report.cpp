@@ -5,6 +5,7 @@
 #include "sv/engine/Audition.h"
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -110,9 +111,134 @@ int main (int argc, char** argv)
         rows.push_back ({ "DSP-P1-09", "Largest sample step when switching mid-waveform (0.8 sine at 0.69) to a new sound; a hard cut steps 0.69", "< 0.25", std::to_string (worst).substr (0, 6), "maximum", worst < 0.25 ? "PASS" : "FAIL" });
         e.collectGarbage();
     }
+    // ---- SV-R05: resampler characterisation over several ratios (provisional D-16 targets) --------
+    struct Ratio { double from, to; };
+    for (auto [from, to] : { Ratio { 44100, 48000 }, { 48000, 44100 }, { 96000, 48000 }, { 48000, 96000 }, { 22050, 44100 }, { 88200, 44100 }, { 44100, 88200 } })
+    {
+        char tag[48]; std::snprintf (tag, sizeof tag, "%.1f->%.1f kHz", from / 1000, to / 1000);
+        const double nyq = std::min (from, to) / 2;
+        auto fitAmp = [&] (const std::vector<float>& y, double hz, double rate, double& residualDb)
+        {
+            const std::size_t a = (std::size_t) (0.1 * rate), b = (std::size_t) (0.9 * rate);
+            double ss = 0, cc = 0, sc = 0, ys = 0, yc = 0;
+            for (std::size_t n = a; n < b && n < y.size(); ++n)
+            { const double sn = std::sin (2 * pi * hz * (double) n / rate), cs = std::cos (2 * pi * hz * (double) n / rate); ss += sn * sn; cc += cs * cs; sc += sn * cs; ys += y[n] * sn; yc += y[n] * cs; }
+            const double det = ss * cc - sc * sc, A = (ys * cc - yc * sc) / det, B = (yc * ss - ys * sc) / det;
+            double err = 0, sig = 0;
+            for (std::size_t n = a; n < b && n < y.size(); ++n)
+            { const double fit = A * std::sin (2 * pi * hz * (double) n / rate) + B * std::cos (2 * pi * hz * (double) n / rate); err += (y[n] - fit) * (y[n] - fit); sig += fit * fit; }
+            residualDb = 10 * std::log10 (err / std::max (sig, 1e-30));
+            return std::sqrt (A * A + B * B);
+        };
+        // Passband: amplitude flatness from 20 Hz to 0.45 x the lower rate (near-Nyquist included).
+        double worstRipple = 0, worstResidual = -300;
+        for (double frac : { 0.0005, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.45 })
+        {
+            const double hz = std::max (20.0, frac * 2 * nyq);
+            double res;
+            const auto y = sv::engine::resampleInterleaved (sine (hz, 0.5, 1.0, (int) from), 1, from, to);
+            const double amp = fitAmp (y, hz, to, res);
+            worstRipple = std::max (worstRipple, std::abs (20 * std::log10 (amp / 0.5)));
+            worstResidual = std::max (worstResidual, res);
+        }
+        char m[64];
+        std::snprintf (m, sizeof m, "%.5f dB", worstRipple);
+        rows.push_back ({ "DSP-R05-PB", std::string ("Passband ripple 20 Hz..0.45 fs(min), ") + tag, "<= 0.01 dB", m, "provisional", worstRipple <= 0.01 ? "PASS" : "FAIL" });
+        std::snprintf (m, sizeof m, "%.1f dB", worstResidual);
+        rows.push_back ({ "DSP-R05-RES", std::string ("Worst residual (distortion, imaging, noise) re tone, ") + tag, "<= -100 dB", m, "provisional", worstResidual <= -100 ? "PASS" : "FAIL" });
+        if (to < from)
+        {
+            // Stopband / aliasing: a tone above the new Nyquist must vanish.
+            double worst = -300;
+            // Tones between the new Nyquist and the old one (anything above the old one is not representable).
+            for (double hz : { to / 2 + 0.25 * (from / 2 - to / 2), to / 2 + 0.5 * (from / 2 - to / 2), from / 2 * 0.98 })
+            {
+                const auto y = sv::engine::resampleInterleaved (sine (hz, 0.5, 1.0, (int) from), 1, from, to);
+                double e = 0;
+                for (std::size_t n = (std::size_t) (0.1 * to); n < (std::size_t) (0.9 * to) && n < y.size(); ++n) e += (double) y[n] * y[n];
+                const double rms = std::sqrt (e / (0.8 * to));
+                worst = std::max (worst, 20 * std::log10 (std::max (rms, 1e-12) / (0.5 / std::sqrt (2.0))));
+            }
+            std::snprintf (m, sizeof m, "%.1f dB", worst);
+            rows.push_back ({ "DSP-R05-SB", std::string ("Stopband (alias) level of tones above new Nyquist, ") + tag, "<= -100 dB", m, "provisional", worst <= -100 ? "PASS" : "FAIL" });
+        }
+    }
+    {
+        // Impulse response: centred (no added delay), symmetric (linear phase); step overshoot; stereo identity.
+        std::vector<float> imp (44100, 0.0f); imp[22050] = 1.0f;
+        const auto y = sv::engine::resampleInterleaved (imp, 1, 44100, 48000);
+        std::size_t peak = 0; for (std::size_t i = 0; i < y.size(); ++i) if (std::abs (y[i]) > std::abs (y[peak])) peak = i;
+        const double expected = 22050.0 * 48000 / 44100;
+        char m[64]; std::snprintf (m, sizeof m, "%.2f samples", (double) peak - expected);
+        rows.push_back ({ "DSP-R05-IR", "Impulse peak position vs expected (latency removed), 44.1->48", "|offset| <= 1 sample", m, "maximum", std::abs ((double) peak - expected) <= 1.0 ? "PASS" : "FAIL" });
+        std::vector<float> step (44100, 0.0f); for (std::size_t i = 22050; i < step.size(); ++i) step[i] = 0.5f;
+        const auto ys = sv::engine::resampleInterleaved (step, 1, 44100, 48000);
+        double mx = 0; for (float v : ys) mx = std::max (mx, (double) v);
+        std::snprintf (m, sizeof m, "%.2f %%", (mx / 0.5 - 1) * 100);
+        rows.push_back ({ "DSP-R05-STEP", "Step overshoot (Gibbs ringing of a band-limited step), 44.1->48", "informative (~9 % expected)", m, "none", "INFO" });
+        std::vector<float> st (2 * 44100);
+        for (std::size_t i = 0; i < 44100; ++i) { st[2 * i] = (float) (0.4 * std::sin (2 * pi * 997 * (double) i / 44100)); st[2 * i + 1] = st[2 * i]; }
+        const auto yst = sv::engine::resampleInterleaved (st, 2, 44100, 48000);
+        double diff = 0; for (std::size_t i = 0; i + 1 < yst.size(); i += 2) diff = std::max (diff, (double) std::abs (yst[i] - yst[i + 1]));
+        std::snprintf (m, sizeof m, "%.3g", diff);
+        rows.push_back ({ "DSP-R05-ST", "Stereo coherence: identical channels stay identical, 44.1->48", "0", m, "exact", diff == 0 ? "PASS" : "FAIL" });
+    }
+
+    // ---- SV-R04: pitch characterisation on bass and non-tonal material (measured, not gated) -------
+    struct PitchCase { std::string name; double f0; std::vector<float> x; };
+    std::vector<PitchCase> cases;
+    const int pr = 44100;
+    auto gen = [&] (double secs, const std::function<double (double)>& fn) { std::vector<float> v ((std::size_t) (secs * pr)); for (std::size_t i = 0; i < v.size(); ++i) v[i] = (float) fn ((double) i / pr); return v; };
+    auto saw = [] (double ph) { return 2 * (ph - std::floor (ph)) - 1; };
+    for (double f : { 46.25, 55.0, 73.42 })
+        cases.push_back ({ "Detuned Reese (2 saws, +/-10 ct) " + std::to_string ((int) f) + " Hz", f, gen (1.0, [&] (double t) { return 0.25 * (saw (f * std::pow (2, 10 / 1200.0) * t) + saw (f * std::pow (2, -10 / 1200.0) * t)); }) });
+    cases.push_back ({ "FM bass (ratio 1, index 2) 55 Hz", 55, gen (1.0, [] (double t) { return 0.5 * std::sin (2 * pi * 55 * t + 2 * std::sin (2 * pi * 55 * t)); }) });
+    cases.push_back ({ "Sub bass 41.2 Hz, 0.3 s", 41.2, gen (0.3, [] (double t) { return 0.7 * std::sin (2 * pi * 41.2 * t); }) });
+    cases.push_back ({ "Missing fundamental (harmonics 2-6 of 110 Hz)", 110, gen (1.0, [] (double t) { double v = 0; for (int h = 2; h <= 6; ++h) v += 0.15 * std::sin (2 * pi * 110 * h * t); return v; }) });
+    cases.push_back ({ "Distorted bass tanh(4 saw) 55 Hz", 55, gen (1.0, [&] (double t) { return 0.6 * std::tanh (4 * saw (55 * t)); }) });
+    cases.push_back ({ "Supersaw stack (7 saws, +/-20 ct) 110 Hz", 110, gen (1.0, [&] (double t) { double v = 0; for (int k = -3; k <= 3; ++k) v += saw (110 * std::pow (2, 6.6 * k / 1200.0) * t + 0.13 * k); return 0.12 * v; }) });
+    cases.push_back ({ "Short sine 220 Hz, 60 ms", 220, gen (0.06, [] (double t) { return 0.5 * std::sin (2 * pi * 220 * t); }) });
+    cases.push_back ({ "808 pitch drop 150->50 Hz (settles at 50)", 50, gen (0.8, [] (double t) { const double ph = 50 * t + 100 * 0.04 * (1 - std::exp (-t / 0.04)); return 0.8 * std::sin (2 * pi * ph) * std::exp (-t * 2); }) });
+    cases.push_back ({ "Chord C-E-G (C4 = 261.6 Hz)", -1, gen (1.0, [] (double t) { return 0.2 * (std::sin (2 * pi * 261.63 * t) + std::sin (2 * pi * 329.63 * t) + std::sin (2 * pi * 392.0 * t)); }) });
+    {
+        std::mt19937 g (9); std::uniform_real_distribution<double> u (-1, 1);
+        cases.push_back ({ "Snare (noise + 180 Hz body)", -1, gen (0.3, [&] (double t) { return (0.6 * u (g) + 0.4 * std::sin (2 * pi * 180 * t)) * std::exp (-t * 18); }) });
+        cases.push_back ({ "Closed hi-hat (noise burst)", -1, gen (0.1, [&] (double t) { return 0.6 * u (g) * std::exp (-t * 60); }) });
+        cases.push_back ({ "White noise 1 s", -1, gen (1.0, [&] (double) { return 0.4 * u (g); }) });
+    }
+    int tonal = 0, pcCorrect = 0, octaveErrors = 0, nonTonal = 0, falseTonal = 0;
+    std::vector<Row> pitchRows;
+    for (auto& c : cases)
+    {
+        const auto f = analyse (c.x, pr, 1);
+        std::string outcome, measured = f.f0Hz ? std::to_string (*f.f0Hz).substr (0, 6) + " Hz, conf " + std::to_string (f.f0Confidence.value_or (0)).substr (0, 4) + ", gate " + f.pitchGate : "none, gate " + f.pitchGate;
+        if (c.f0 > 0)
+        {
+            ++tonal;
+            if (f.pitchGate != "ok" || ! f.f0Hz) outcome = "no pitch reported";
+            else
+            {
+                const double semis = 12 * std::log2 (*f.f0Hz / c.f0);
+                const double pcErr = std::abs (semis - 12 * std::round (semis / 12));
+                if (pcErr < 0.5) { ++pcCorrect; if (std::abs (semis) >= 6) { ++octaveErrors; outcome = "octave error (" + std::to_string ((int) std::lround (semis / 12)) + ")"; } else outcome = "correct"; }
+                else outcome = "wrong pitch class";
+            }
+        }
+        else
+        {
+            ++nonTonal;
+            if (f.pitchGate == "ok") { ++falseTonal; outcome = "FALSE TONAL"; } else outcome = "correctly not tonal";
+        }
+        pitchRows.push_back ({ "SV-R04", c.name, c.f0 > 0 ? std::to_string (c.f0).substr (0, 6) + " Hz" : "not tonal", measured, outcome, "MEASURED" });
+    }
+    char summary[200];
+    std::snprintf (summary, sizeof summary, "pitch class correct %d/%d, octave errors %d/%d, false tonal %d/%d", pcCorrect, tonal, octaveErrors, tonal, falseTonal, nonTonal);
+
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
     bool ok = true;
-    for (auto& r : rows) { std::printf ("| %s | %s | %s | %s | %s | %s |\n", r.id.c_str(), r.quantity.c_str(), r.reference.c_str(), r.measured.c_str(), r.tolerance.c_str(), r.status.c_str()); ok = ok && r.status == "PASS"; }
+    for (auto& r : rows) { std::printf ("| %s | %s | %s | %s | %s | %s |\n", r.id.c_str(), r.quantity.c_str(), r.reference.c_str(), r.measured.c_str(), r.tolerance.c_str(), r.status.c_str()); ok = ok && (r.status == "PASS" || r.status == "INFO"); }
+    std::printf ("\nPitch characterisation (SV-R04; measured, no acceptance gate yet): %s\n\n| Case | Reference | Measured | Outcome |\n|---|---|---|---|\n", summary);
+    for (auto& r : pitchRows) std::printf ("| %s | %s | %s | %s |\n", r.quantity.c_str(), r.reference.c_str(), r.measured.c_str(), r.tolerance.c_str());
     if (argc > 2 && std::string (argv[1]) == "--json")
     {
         std::ofstream o (argv[2]);
