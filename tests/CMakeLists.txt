@@ -1,0 +1,8 @@
+add_executable(sv_tests
+  unit/test_main.cpp
+  unit/test_core.cpp
+  unit/test_db.cpp)
+target_link_libraries(sv_tests PRIVATE sv_core sv_db Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+include(Catch)
+catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)

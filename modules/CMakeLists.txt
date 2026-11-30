@@ -1,0 +1,26 @@
+# Headless libraries. Dependency rule (I-14): nothing here depends on JUCE or on the GUI; each module
+# links only the modules listed. sv_gui (JUCE) lives with the app.
+
+function(sv_module name)
+  cmake_parse_arguments(M "" "" "SOURCES;DEPS;PRIVATE_DEPS" ${ARGN})
+  add_library(${name} STATIC ${M_SOURCES})
+  target_include_directories(${name} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/${name}/include")
+  target_link_libraries(${name} PUBLIC ${M_DEPS} PRIVATE ${M_PRIVATE_DEPS} sv_build_flags)
+  set_target_properties(${name} PROPERTIES FOLDER modules)
+endfunction()
+
+sv_module(sv_core
+  SOURCES sv_core/src/Hash.cpp sv_core/src/Json.cpp sv_core/src/Util.cpp sv_core/src/Realtime.cpp
+          sv_core/src/Log.cpp sv_core/src/ThreadPool.cpp
+  PRIVATE_DEPS sv_tp_xxhash)
+find_package(Threads REQUIRED)
+target_link_libraries(sv_core PUBLIC Threads::Threads)
+
+sv_module(sv_db
+  SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp
+  DEPS sv_core
+  PRIVATE_DEPS sv_tp_sqlite)
+sv_embed_files(sv_db schema
+  "${PROJECT_SOURCE_DIR}/schema/sonic_vault.sql"
+  "${PROJECT_SOURCE_DIR}/schema/migrations/0002_groups_and_icons.sql"
+  "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")

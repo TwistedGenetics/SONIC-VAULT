@@ -1,0 +1,130 @@
+#pragma once
+// Thin RAII wrapper over SQLite (ADR-0002). One writer connection (the scanner's writer thread or the
+// UI's edit path, serialised by the caller); any number of read connections (WAL).
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct sqlite3;
+struct sqlite3_stmt;
+
+namespace sv::db {
+
+struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+
+class Statement
+{
+public:
+    Statement() = default;
+    Statement (sqlite3* db, std::string_view sql);
+    ~Statement();
+    Statement (Statement&& o) noexcept;
+    Statement& operator= (Statement&& o) noexcept;
+    Statement (const Statement&) = delete;
+    Statement& operator= (const Statement&) = delete;
+
+    Statement& bind (int index, std::int64_t v);
+    Statement& bind (int index, int v) { return bind (index, (std::int64_t) v); }
+    Statement& bind (int index, double v);
+    Statement& bind (int index, std::string_view v);
+    Statement& bind (int index, const char* v) { return bind (index, std::string_view (v)); }
+    Statement& bindBlob (int index, const void* data, std::size_t size);
+    Statement& bindNull (int index);
+    template <typename T> Statement& bindOpt (int index, const std::optional<T>& v) { return v ? bind (index, *v) : bindNull (index); }
+
+    /** true = a row is available; false = done. Throws on error. */
+    bool step();
+    void exec() { while (step()) {} reset(); }
+    void reset();
+
+    bool isNull (int col) const;
+    std::int64_t int64 (int col) const;
+    int int32 (int col) const { return (int) int64 (col); }
+    double real (int col) const;
+    std::string text (int col) const;
+    std::vector<std::uint8_t> blob (int col) const;
+    std::optional<double> optReal (int col) const { return isNull (col) ? std::nullopt : std::optional<double> (real (col)); }
+    std::optional<std::int64_t> optInt (int col) const { return isNull (col) ? std::nullopt : std::optional<std::int64_t> (int64 (col)); }
+    std::optional<std::string> optText (int col) const { return isNull (col) ? std::nullopt : std::optional<std::string> (text (col)); }
+
+private:
+    sqlite3* db = nullptr;
+    sqlite3_stmt* stmt = nullptr;
+};
+
+struct IntegrityReport
+{
+    bool ok = false;
+    std::vector<std::string> problems;      // integrity_check and foreign_key_check findings
+};
+
+class Database
+{
+public:
+    enum class Mode { readWrite, readOnly };
+    /** Opens (and with readWrite, creates) the file and applies the connection pragmas from the schema header. */
+    static std::unique_ptr<Database> open (const std::filesystem::path& file, Mode mode = Mode::readWrite);
+    static std::unique_ptr<Database> openInMemory();
+    ~Database();
+
+    void exec (std::string_view sql);
+    Statement prepare (std::string_view sql) { return Statement (db, sql); }
+    std::int64_t lastInsertId() const;
+    int changes() const;
+    std::int64_t scalarInt (std::string_view sql, std::int64_t fallback = 0);
+    std::string scalarText (std::string_view sql);
+
+    /** Online backup to a new file (sqlite3_backup); safe while other connections read. */
+    void backupTo (const std::filesystem::path& target);
+    IntegrityReport checkIntegrity (bool quick);
+    std::string sqliteVersion() const;
+    const std::filesystem::path& path() const { return file; }
+    sqlite3* handle() const { return db; }
+
+private:
+    Database() = default;
+    sqlite3* db = nullptr;
+    std::filesystem::path file;
+};
+
+/** RAII transaction. Rolls back unless commit() is called. */
+class Transaction
+{
+public:
+    explicit Transaction (Database& d, bool immediate = true);
+    ~Transaction();
+    void commit();
+private:
+    Database& db;
+    bool done = false;
+};
+
+// ---- Schema -------------------------------------------------------------------------------------
+struct Migration { int version; std::string name; std::string sql; };
+/** The migrations compiled into this build, in order. */
+const std::vector<Migration>& builtinMigrations();
+int schemaVersion (Database& db);
+
+struct MigrationReport
+{
+    int fromVersion = 0, toVersion = 0;
+    std::optional<std::filesystem::path> backup;   // taken before migrating an existing database
+};
+/** Applies pending migrations. Existing databases are backed up first (D-06: updates preserve data).
+    Refuses to open a database whose applied migrations do not match this build's scripts, or one
+    newer than this build. */
+MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder, int targetVersion = 1 << 30);
+
+/** Inserts the built-in taxonomy (schema/taxonomy.json) when the taxonomy table is empty. */
+int seedTaxonomy (Database& db);
+
+/** Opens, migrates and seeds — what the app and the CLI call. */
+std::unique_ptr<Database> openLibraryDatabase (const std::filesystem::path& file,
+                                               MigrationReport* report = nullptr);
+
+} // namespace sv::db

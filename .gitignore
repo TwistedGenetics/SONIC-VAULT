@@ -30,3 +30,5 @@ __pycache__/
 *.safetensors
 .env
 *.p12
+# local CMake presets (paths to local dependency checkouts)
+CMakeUserPresets.json

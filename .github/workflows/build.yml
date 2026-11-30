@@ -1,0 +1,96 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS arm64 (app + tests)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Environment
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu hw.memsize
+          cmake --version; clang++ --version | head -1; xcodebuild -version
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-arm64/_deps
+          key: deps-macos-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset macos-arm64
+      - name: Build
+        run: cmake --build --preset macos-arm64 --parallel
+      - name: Test
+        run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: Pinned SQLite archive hash
+        if: always()
+        run: find build -name 'sqlite-amalgamation-*.zip' -exec shasum -a 256 {} \; || true
+      - name: GUI screenshots
+        if: hashFiles('build/macos-arm64/app/**/SonicVault.app') != ''
+        run: cmake --build --preset macos-arm64 --target sv_screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-results
+          path: |
+            test-results-macos.xml
+            build/macos-arm64/screenshots/*.png
+            build/macos-arm64/benchmarks/*.json
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows x64 (libraries + tests, D-08)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: build/windows-libs/_deps
+          key: deps-windows-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset windows-libs
+      - name: Build
+        run: cmake --build --preset windows-libs --parallel
+      - name: Test
+        run: ctest --preset windows-libs --parallel 3 --output-junit "${{ github.workspace }}/test-results-windows.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-results
+          path: test-results-windows.xml
+          if-no-files-found: ignore
+
+  linux:
+    name: Linux x64 (libraries + tests, sanitizers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure (ASan + UBSan)
+        run: cmake --preset linux-libs -DSV_SANITIZE=ON
+      - name: Build
+        run: cmake --build --preset linux-libs --parallel
+      - name: Test
+        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-results
+          path: test-results-linux.xml
+          if-no-files-found: ignore

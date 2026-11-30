@@ -1,0 +1,123 @@
+#include <catch2/catch_test_macros.hpp>
+#include "sv/db/Database.h"
+#include "sv/core/Util.h"
+#include <filesystem>
+
+namespace fs = std::filesystem;
+
+namespace {
+struct TempDir
+{
+    fs::path path;
+    TempDir() { path = fs::temp_directory_path() / ("sv-test-" + sv::newUuid()); fs::create_directories (path); }
+    ~TempDir() { std::error_code ec; fs::remove_all (path, ec); }
+};
+}
+
+TEST_CASE ("Fresh database migrates to the latest schema and seeds the taxonomy", "[db]")
+{
+    TempDir t;
+    sv::db::MigrationReport r;
+    auto db = sv::db::openLibraryDatabase (t.path / "library.sqlite", &r);
+    CHECK (r.fromVersion == 0);
+    CHECK (r.toVersion == sv::db::builtinMigrations().back().version);
+    CHECK_FALSE (r.backup.has_value());
+    CHECK (db->scalarInt ("SELECT count(*) FROM taxonomy WHERE kind='category'") >= 80);
+    CHECK (db->scalarInt ("SELECT count(*) FROM taxonomy WHERE kind='genre' AND slug IN ('jungle','uk-garage','speed-garage')") == 3);
+    CHECK (db->scalarInt ("SELECT count(*) FROM taxonomy WHERE icon_key='category.drums'") == 1);
+    CHECK (db->scalarText ("PRAGMA journal_mode") == "wal");
+    CHECK (db->scalarInt ("PRAGMA foreign_keys") == 1);
+    CHECK (db->checkIntegrity (false).ok);
+    CHECK (db->scalarInt ("SELECT count(*) FROM schema_migrations WHERE checksum = 'filled-in-by-migration-runner'") == 0);
+
+    // Reopening is a no-op.
+    db.reset();
+    sv::db::MigrationReport r2;
+    auto again = sv::db::openLibraryDatabase (t.path / "library.sqlite", &r2);
+    CHECK (r2.fromVersion == r2.toVersion);
+    CHECK_FALSE (r2.backup.has_value());
+}
+
+TEST_CASE ("Upgrading an existing database takes a backup and keeps collection items (AP-07)", "[db]")
+{
+    TempDir t;
+    const auto file = t.path / "library.sqlite";
+    {
+        auto db = sv::db::Database::open (file);
+        sv::db::migrate (*db, t.path / "backups", 1);
+        REQUIRE (sv::db::schemaVersion (*db) == 1);
+        // A populated v1 database: a library, a sample, a folder node holding it.
+        db->exec ("INSERT INTO volumes (id, name) VALUES (1, 'SSD');"
+                  "INSERT INTO libraries (id, uuid, name, volume_id, root_rel_path, added_at) VALUES (1, 'L', 'Lib', 1, '', 'now');"
+                  "INSERT INTO folders (id, library_id, name, rel_path, depth) VALUES (1, 1, '', '', 0);"
+                  "INSERT INTO sample_files (id, uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, first_seen_at, last_seen_at)"
+                  "  VALUES (1, 'S', 1, 1, 'kick.wav', 'kick.wav', 'wav', 10, 1, 'now', 'now');"
+                  "INSERT INTO collection_nodes (id, uuid, kind, name, colour, sort_key, created_at, updated_at) VALUES (1, 'N', 'folder', 'Kicks', '#33B9A9', 'a', 'now', 'now');"
+                  "INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (1, 'original', 1, 'a', 'now');");
+    }
+    sv::db::MigrationReport r;
+    auto db = sv::db::openLibraryDatabase (file, &r);
+    CHECK (r.fromVersion == 1);
+    CHECK (r.toVersion == 2);
+    REQUIRE (r.backup.has_value());
+    CHECK (fs::exists (*r.backup));
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 1);
+    CHECK (db->scalarText ("SELECT colour FROM collection_nodes WHERE id = 1") == "#33B9A9");
+    CHECK (db->scalarInt ("SELECT collapsed FROM collection_nodes WHERE id = 1") == 0);
+    CHECK (db->checkIntegrity (false).ok);
+
+    // New in 0002: groups and icons.
+    db->exec ("INSERT INTO icons (id, kind, sha256, created_at) VALUES (1, 'custom', '" + std::string (64, 'a') + "', 'now');"
+              "INSERT INTO collection_nodes (uuid, kind, name, icon_id, sort_key, created_at, updated_at) VALUES ('G', 'group', 'My projects', 1, 'a', 'now', 'now');");
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE kind = 'group'") == 1);
+
+    // The backup is a complete v1 database.
+    auto old = sv::db::Database::open (*r.backup, sv::db::Database::Mode::readOnly);
+    CHECK (sv::db::schemaVersion (*old) == 1);
+    CHECK (old->scalarInt ("SELECT count(*) FROM collection_items") == 1);
+}
+
+TEST_CASE ("A database with a tampered migration record is refused", "[db]")
+{
+    TempDir t;
+    const auto file = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); db->exec ("UPDATE schema_migrations SET checksum = 'x' WHERE version = 2"); }
+    CHECK_THROWS_AS (sv::db::openLibraryDatabase (file), sv::db::Error);
+}
+
+TEST_CASE ("A database newer than this build is refused", "[db]")
+{
+    TempDir t;
+    const auto file = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file);
+      db->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (99, 'future', 'x', 'now')"); }
+    CHECK_THROWS_AS (sv::db::openLibraryDatabase (file), sv::db::Error);
+}
+
+TEST_CASE ("Triggers protect user values, rejected labels and recipes (I-7)", "[db][invariant]")
+{
+    auto db = sv::db::Database::openInMemory();
+    sv::db::migrate (*db, fs::temp_directory_path());
+    sv::db::seedTaxonomy (*db);
+    db->exec ("INSERT INTO volumes (id, name) VALUES (1, 'SSD');"
+              "INSERT INTO libraries (id, uuid, name, volume_id, root_rel_path, added_at) VALUES (1, 'L', 'Lib', 1, '', 'now');"
+              "INSERT INTO folders (id, library_id, name, rel_path, depth) VALUES (1, 1, '', '', 0);"
+              "INSERT INTO sample_files (id, uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, first_seen_at, last_seen_at)"
+              "  VALUES (1, 'S', 1, 1, 'a.wav', 'a.wav', 'wav', 10, 1, 'now', 'now');"
+              "INSERT INTO sample_attributes (sample_id, attr_key, value_num, source, updated_at) VALUES (1, 'bpm', 170, 'user_override', 'now');");
+    CHECK_THROWS (db->exec ("UPDATE sample_attributes SET value_num = 85, source = 'dsp' WHERE sample_id = 1"));
+    CHECK_NOTHROW (db->exec ("UPDATE sample_attributes SET value_num = 172, source = 'user_override' WHERE sample_id = 1"));
+    const auto taxon = db->scalarInt ("SELECT id FROM taxonomy WHERE slug = 'bass'");
+    db->exec ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, updated_at) VALUES (1, " + std::to_string (taxon) + ", 'rejected', 'user_override', 'now')");
+    CHECK_THROWS (db->exec ("UPDATE sample_labels SET state = 'active', source = 'filename' WHERE sample_id = 1"));
+}
+
+TEST_CASE ("Online backup produces an identical, valid copy", "[db]")
+{
+    TempDir t;
+    auto db = sv::db::openLibraryDatabase (t.path / "a.sqlite");
+    db->backupTo (t.path / "copy.sqlite");
+    auto copy = sv::db::Database::open (t.path / "copy.sqlite", sv::db::Database::Mode::readOnly);
+    CHECK (copy->checkIntegrity (false).ok);
+    CHECK (copy->scalarInt ("SELECT count(*) FROM taxonomy") == db->scalarInt ("SELECT count(*) FROM taxonomy"));
+}
