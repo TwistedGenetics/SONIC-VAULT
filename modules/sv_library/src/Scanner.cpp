@@ -53,6 +53,7 @@ struct WorkItem
     fs::path file;
     std::string relPath, extension;
     std::vector<std::string> folders;
+    std::string libraryPurpose = "samples";
 };
 
 struct Result
@@ -67,6 +68,8 @@ struct Result
     std::vector<std::uint8_t> peaks;
     analysis::Features features;
     ParsedName parsed;
+    ContentTypeResult content;
+    std::int64_t headerFrames = -1;     // what the header declared, to spot truncated files
 };
 
 std::int64_t mtimeTicks (const fs::path& p)
@@ -89,14 +92,24 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
     const auto size = fs::file_size (item.file, ec);
     if (! ec) r.fileBytes = (std::int64_t) size;
     const std::uint64_t maxInMemory = opts.maxInMemoryBytes;
+    // A cloud placeholder (iCloud Drive, Dropbox, OneDrive online-only) must not be read: reading
+    // would download it (SV-R14).
+    if (audio::isCloudPlaceholder (item.file))
+    {
+        r.errorCode = "cloud_placeholder";
+        r.errorDetail = "stored in the cloud and not downloaded to this Mac; download it in Finder to analyse it";
+        return r;
+    }
+    audio::OpenFailure failure;
     if (! ec && size <= maxInMemory && audio::canDecodeFromMemory (item.extension))
     {
         if (auto bytes = audio::readFileBytes (item.file, maxInMemory, &err))
         {
             r.contentHash = xxh3_128 ((*bytes)->data(), (*bytes)->size());
             r.haveContentHash = true;
-            reader = audio::openMemory (*bytes, item.extension, &err);
+            reader = audio::openRobust (item.file, &*bytes, item.extension, &failure);
         }
+        else { r.errorCode = "read_error"; r.errorDetail = err; return r; }
     }
     if (! reader && ! r.haveContentHash)
     {
@@ -110,21 +123,27 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
             r.contentHash = h.digest();
             r.haveContentHash = true;
         }
-        reader = audio::openFile (item.file, &err);
+        reader = audio::openRobust (item.file, nullptr, item.extension, &failure);
     }
-    if (! reader) { r.errorCode = "decode_open"; r.errorDetail = err; return r; }
+    if (! reader) { r.errorCode = failure.code.empty() ? "decode_error" : failure.code; r.errorDetail = failure.detail; return r; }
 
     r.info = reader->info();
     const int ch = std::max (1, r.info.channels);
     // Resource limits: malformed headers must not drive allocation or decode time (SV-R02).
     if (r.info.sampleRate < 1000 || r.info.sampleRate > 768000 || r.info.channels <= 0 || r.info.channels > opts.maxChannels)
     { r.errorCode = "bad_format"; r.errorDetail = "implausible format: " + std::to_string (r.info.channels) + " channels at " + std::to_string (r.info.sampleRate) + " Hz"; return r; }
+    // Decoding stops if it runs past what any audio format could store in this many bytes (a
+    // malformed stream decoding forever), or past the absolute duration limit (SV-R02, SV-R14).
     const std::int64_t frameLimit = (std::int64_t) (opts.maxDurationSeconds * r.info.sampleRate);
+    const std::int64_t plausibleFrames = (std::int64_t) ((double) std::max<std::int64_t> (r.fileBytes, 1) * 256.0 / ch) + (std::int64_t) r.info.sampleRate * 10;
+    r.headerFrames = r.info.frames;
     Xxh3Stream pcm;
     const std::string header = "sv-pcm-f32le/1:" + std::to_string (r.info.sampleRate) + ":" + std::to_string (ch);
     pcm.update (header.data(), header.size());
     audio::PeakBuilder peaks (ch);
-    analysis::Analyser analyser (r.info.sampleRate, ch);
+    const std::string& codec = r.info.codec;
+    const bool lossy = codec == "mp3" || codec == "vorbis" || codec == "aac" || codec == "opus" || r.info.container == "mp3" || r.info.container == "ogg";
+    analysis::Analyser analyser (r.info.sampleRate, ch, { lossy ? 0 : r.info.bitDepth, r.info.isFloat, lossy });
     std::vector<float> block ((std::size_t) 8192 * (std::size_t) ch);
     std::int64_t frames = 0;
     for (;;)
@@ -136,13 +155,18 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
         analyser.add (block.data(), got);
         frames += got;
         if (frames > frameLimit)
-        { r.errorCode = "too_long"; r.errorDetail = "longer than the " + std::to_string ((int) (opts.maxDurationSeconds / 60)) + "-minute analysis limit"; return r; }
+        { r.errorCode = "too_long"; r.errorDetail = "longer than the " + std::to_string ((int) (opts.maxDurationSeconds / 3600)) + "-hour analysis limit"; return r; }
+        if (frames > plausibleFrames)
+        { r.errorCode = "decode_error"; r.errorDetail = "the decoder produced more audio than a file of this size can hold (malformed stream)"; return r; }
     }
     if (frames == 0) { r.errorCode = "empty"; r.errorDetail = "no audio frames"; return r; }
     r.info.frames = frames;
     r.audioHash = pcm.digest();
     r.peaks = peaks.finish().encode();
     r.features = analyser.finish();
+    r.content = classifyContent ({ stem, &item.folders, r.features.durationMs, item.libraryPurpose, &r.parsed,
+                                   r.info.embeddedRootMidi.has_value() || r.info.embeddedBpm.has_value() || r.info.embeddedOneShot.has_value()
+                                   || r.info.embeddedLoopJson.has_value() });
     r.ok = true;
     return r;
 }
@@ -154,11 +178,14 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
     const auto size = (std::int64_t) fs::file_size (r.item.file, ec);
     if (! r.ok)
     {
-        db.prepare ("UPDATE sample_files SET status = CASE WHEN ?2 = 'too_long' THEN 'unsupported' ELSE 'corrupt' END, error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
+        // 'unsupported': a readable file in a format or state the app cannot analyse; 'corrupt'
+        // (shown as unreadable): damaged, truncated or unreadable files (SV-R14).
+        db.prepare ("UPDATE sample_files SET status = CASE WHEN ?2 IN ('too_long', 'codec_unsupported', 'cloud_placeholder', 'not_audio') THEN 'unsupported' ELSE 'corrupt' END,"
+                    " error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
             .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, size).bind (5, mtimeTicks (r.item.file)).bind (6, now).exec();
         db.prepare ("INSERT INTO scan_errors (job_id, sample_id, rel_path, stage, error_code, detail, at) VALUES (?1, ?2, ?3, 'decode', ?4, ?5, ?6)")
             .bind (1, jobId).bind (2, r.item.sampleId).bind (3, r.item.relPath).bind (4, r.errorCode).bind (5, r.errorDetail).bind (6, now).exec();
-        ResolveInput in { r.item.sampleId, &r.parsed, nullptr, nullptr, c4IsMiddleC };
+        ResolveInput in { r.item.sampleId, &r.parsed, nullptr, nullptr, c4IsMiddleC, {} };
         resolveSample (db, in);
         refreshSearchText (db, r.item.sampleId);
         return;
@@ -168,20 +195,22 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
                           " sample_rate = ?8, bit_depth = ?9, is_float = ?10, channels = ?11, frames = ?12, duration_ms = ?13,"
                           " embedded_root_midi = ?14, embedded_bpm = ?15, embedded_loop = ?16, status = 'analysed', scan_stage = 3,"
                           " last_seen_at = ?17, last_probed_at = ?17, last_analysed_at = ?17, error_code = NULL, error_detail = NULL,"
-                          " peaks_version = ?18 WHERE id = ?1");
+                          " peaks_version = ?18, content_type = ?19, content_type_confidence = ?20, content_type_reason = ?21 WHERE id = ?1");
     up.bind (1, r.item.sampleId).bind (2, size).bind (3, mtimeTicks (r.item.file));
     up.bindBlob (4, r.contentHash.bytes.data(), 16).bindBlob (5, r.audioHash.bytes.data(), 16);
     up.bind (6, i.container).bind (7, i.codec).bind (8, i.sampleRate);
     if (i.bitDepth > 0) up.bind (9, i.bitDepth); else up.bindNull (9);
     up.bind (10, i.isFloat ? 1 : 0).bind (11, i.channels).bind (12, i.frames).bind (13, (std::int64_t) std::llround (r.features.durationMs));
     up.bindOpt (14, i.embeddedRootMidi).bindOpt (15, i.embeddedBpm).bindOpt (16, i.embeddedLoopJson).bind (17, now).bind (18, audio::OverviewPeaks::version);
+    up.bind (19, r.content.type).bind (20, r.content.confidence).bind (21, r.content.reason);
     up.exec();
 
     const auto& f = r.features;
     auto fe = db.prepare ("INSERT OR REPLACE INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs,"
                           " loudness_max_momentary, loudness_range_lu, crest_factor_db, dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms,"
-                          " f0_hz, f0_confidence, pitch_stability_cents, detected_midi, pitch_gate, extra_json)"
-                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)");
+                          " f0_hz, f0_confidence, pitch_stability_cents, detected_midi, pitch_gate, extra_json,"
+                          " clip_status, full_scale_samples, max_full_scale_run, hard_clip_events)"
+                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)");
     fe.bind (1, r.item.sampleId).bind (2, f.algoVersion).bind (3, now).bindOpt (4, f.peakDbfs).bindOpt (5, f.truePeakDbtp).bindOpt (6, f.rmsDbfs)
       .bindOpt (7, f.loudnessLufs).bindOpt (8, f.loudnessMaxMomentary).bindOpt (9, f.loudnessRangeLu).bindOpt (10, f.crestFactorDb)
       .bind (11, f.dcOffset).bind (12, f.clippedSamples).bind (13, f.leadSilenceMs).bind (14, f.tailSilenceMs)
@@ -195,11 +224,16 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
           x.set ("loudness_convention", i.channels == 1 ? "BS.1770-4, dual mono" : i.channels == 2 ? "BS.1770-4, stereo" : "BS.1770-4, multichannel");
           if (f.durationMs < 400) x.set ("loudness_note", "under 400 ms: no gating block");
           else if (f.durationMs < 3000) x.set ("loudness_note", "under 3 s: few gating blocks");
+          // SV-R14: valid audio is analysed even when the header promised more than the file holds.
+          if (r.headerFrames > 0 && i.frames < r.headerFrames - std::max<std::int64_t> (r.headerFrames / 100, 64))
+              x.set ("warning", "truncated: the header declares " + std::to_string (r.headerFrames) + " frames, the file holds " + std::to_string (i.frames));
           return json::write (x);
       }());
+    fe.bind (21, f.clipStatus).bind (22, f.fullScaleSamples).bind (23, f.maxFullScaleRun).bind (24, f.hardClipEvents);
     fe.exec();
 
-    ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC };
+    ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC, {} };
+    in.contentType = r.content.type;
     resolveSample (db, in);
     refreshSearchText (db, r.item.sampleId);
 }
@@ -238,6 +272,7 @@ void Scanner::run (std::int64_t onlyLibrary)
         for (const auto& lib : listLibraries (*db))
         {
             if (onlyLibrary != 0 && lib.id != onlyLibrary) continue;
+            if (! lib.enabled) continue;              // disabled libraries are kept but not scanned (SV-R19)
             if (cancelFlag) break;
             db->prepare ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at) VALUES (?1, ?2, 'running', ?3, ?3)")
                 .bind (1, lib.id).bind (2, opts.full ? "full" : "incremental").bind (3, nowIso()).exec();
@@ -310,7 +345,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                         const std::int64_t size = (std::int64_t) entry.file_size (ec);
                         const std::int64_t mtime = mtimeTicks (entry.path());
                         ++prog.discovered;
-                        WorkItem w { 0, entry.path(), rel, ext, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/') };
+                        WorkItem w { 0, entry.path(), rel, ext, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/'), lib.purpose };
                         if (auto k = known.find (rel); k != known.end())
                         {
                             seen.insert (k->second.id);

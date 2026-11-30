@@ -41,11 +41,21 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     const auto* info = in.info;
     auto ev = [] (const std::string& k, const std::string& v) { json::Value o = json::Value::object(); o.set (k, v); return json::write (o); };
 
+    // SV-R13: a complete track, DJ mix or long recording is named with titles ("Big Bass", "Jungle
+    // Fever"), not sound descriptions. Its name gives no category, characteristic, note or one-shot
+    // evidence; genres count only from folder names.
+    const bool music = isMusicContent (in.contentType);
     if (p)
     {
         for (auto* list : { &p->categories, &p->genres, &p->characteristics })
             for (auto& h : *list)
+            {
+                if (music && (list != &p->genres || h.source == "filename")) continue;
                 as.push_back ({ "label", h.term.taxonId, std::nullopt, std::nullopt, h.source, h.confidence, nameParserVersion, ev ("matched", h.matched) });
+            }
+    }
+    if (p && ! music)
+    {
         if (p->bpm) as.push_back ({ "bpm", std::nullopt, p->bpm->value, std::nullopt, p->bpm->source, p->bpm->confidence, nameParserVersion, "{}" });
         if (p->oneShot) as.push_back ({ "one_shot", std::nullopt, *p->oneShot ? 1.0 : 0.0, std::nullopt, "filename", p->oneShotConfidence, nameParserVersion, "{}" });
         if (p->variation) as.push_back ({ "variation", std::nullopt, (double) *p->variation, std::nullopt, "filename", 0.6, nameParserVersion, "{}" });
@@ -57,10 +67,10 @@ void resolveSample (db::Database& db, const ResolveInput& in)
 
     // Root note: combine the name's note with the measured pitch (octave digits in names are
     // ambiguous between conventions, so a measured pitch decides the octave when available).
-    const bool dspOk = f && f->pitchGate == "ok" && f->detectedMidi;
+    const bool dspOk = ! music && f && f->pitchGate == "ok" && f->detectedMidi;
     if (info && info->embeddedRootMidi)
         as.push_back ({ "root_note", std::nullopt, (double) *info->embeddedRootMidi, std::nullopt, "embedded", 0.9, embeddedProducer, "{}" });
-    if (p && p->note)
+    if (p && p->note && ! music)
     {
         const auto& n = *p->note;
         if (dspOk)

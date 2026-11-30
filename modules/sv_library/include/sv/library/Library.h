@@ -26,12 +26,36 @@ struct LibraryRow
     std::filesystem::path root;        // current absolute root (mount path + relative root)
     bool online = false;
     std::optional<std::string> colour;
+    std::string purpose = "samples";   // samples | reference | mixed (SV-R13)
+    bool enabled = true;                // disabled libraries are kept but not scanned or searched (SV-R19)
 };
 
 /** Registers a folder as a library (volume identified by UUID where the OS provides one). Throws
     if the folder is missing, already registered, or inside / around an existing library. */
 std::int64_t registerLibrary (db::Database& db, const std::filesystem::path& root, const std::string& name = {});
 std::vector<LibraryRow> listLibraries (db::Database& db);
+
+// ---- library management (SV-R19). None of these touches a file on disk. -----------------------------
+void renameLibrary (db::Database& db, std::int64_t libraryId, const std::string& name);
+/** Disabled libraries keep all their data but are not scanned and are left out of searches. */
+void setLibraryEnabled (db::Database& db, std::int64_t libraryId, bool enabled);
+/** samples | reference | mixed. Reclassifies the library's content types at once (SV-R13). */
+void setLibraryPurpose (db::Database& db, std::int64_t libraryId, const std::string& purpose, bool c4IsMiddleC = false);
+/** Recomputes content types from stored names, durations and purposes (0 = every library), and
+    re-resolves labels where a file changed between music and sample; returns the files re-resolved. */
+int reclassifyContent (db::Database& db, std::int64_t libraryId = 0, bool c4IsMiddleC = false);
+/** The user's own content type for one file (nullopt clears it); analysis never replaces it. */
+void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type);
+/** What removing a library would affect, for the confirmation dialogue. */
+struct LibraryImpact { std::int64_t samples = 0, userEdited = 0, collectionItems = 0, virtualSamples = 0, exportRecords = 0; };
+LibraryImpact libraryImpact (db::Database& db, std::int64_t libraryId);
+/** Removes the library from the index. Refuses while collections, virtual samples or export records
+    refer to it (disable it instead). Never deletes audio. */
+void removeLibrary (db::Database& db, std::int64_t libraryId);
+/** Points a library at a moved folder. With apply = false only checks how many of its files are at
+    the new place; with apply = true also refuses unless at least half of the sampled files are there. */
+struct RelocationCheck { int checked = 0, found = 0; bool applied = false; };
+RelocationCheck relocateLibrary (db::Database& db, std::int64_t libraryId, const std::filesystem::path& newRoot, bool apply);
 /** Re-resolves volume mount points (volumes can come back under a different /Volumes path) and
     marks libraries online or offline. Returns the number of state changes. */
 int refreshVolumeStates (db::Database& db);
@@ -44,6 +68,7 @@ struct ResolveInput
     const audio::AudioInfo* info = nullptr;          // embedded metadata
     const analysis::Features* features = nullptr;    // DSP evidence
     bool c4IsMiddleC = false;                         // D-12 preference, for octave digits in names
+    std::string contentType;                          // SV-R13: tracks and mixes take no labels from their titles
 };
 /** Writes assertions (superseding older ones from the same producers) and recomputes the resolved
     attributes and labels. Never touches user_confirmed / user_override / locked / rejected values. */
@@ -69,7 +94,8 @@ struct ScanOptions
     std::size_t threads = 0;                   // 0 = cores - 1
     bool full = false;                         // re-analyse everything, not only new/changed files
     std::uint64_t maxInMemoryBytes = 256ull << 20;
-    double maxDurationSeconds = 3600;          // resource limit: longer files are not analysed (SV-R02)
+    double maxDurationSeconds = 24 * 3600;     // absolute limit (SV-R02); decoding also stops when a stream
+                                               // yields more audio than its file size allows (SV-R14)
     int maxChannels = 32;
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache

@@ -31,6 +31,10 @@ struct Query
     std::optional<std::int64_t> collectionNodeId;   // originals in a collection node and its sub-nodes
     bool duplicatesOnly = false;                    // byte-identical files (same content hash)
     bool needsReview = false;                       // conflicting evidence, or no confident category
+    /** Complete tracks, DJ mixes and long recordings are left out of ordinary sample searches
+        (SV-R13); browsing a library or folder shows everything. */
+    enum class Music { automatic, include, only } music = Music::automatic;
+    std::vector<std::string> contentTypes;          // when set, only these effective content types
     enum class Sort { name, duration, bpm, recent, rating } sort = Sort::name;
     bool descending = false;
     int limit = 200, offset = 0;
@@ -50,6 +54,7 @@ struct Row
     std::int64_t durationMs = 0;
     int sampleRate = 0, bitDepth = 0, channels = 0;
     std::string categoryName, categorySlug, categorySource;
+    std::string contentType;                        // effective: the user's choice, else the analysed one
     double categoryConfidence = 0;
     std::optional<double> bpm;
     std::optional<int> rootMidi;

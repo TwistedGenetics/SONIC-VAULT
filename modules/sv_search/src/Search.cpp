@@ -39,6 +39,10 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
     for (std::size_t i = 0; i < tokens.size(); ++i)
     {
         const auto& w = tokens[i].lower;
+        // "tracks", "mixes", "reference": search the music that ordinary searches leave out (SV-R13).
+        if (w == "track" || w == "tracks") { pq.query.contentTypes.push_back ("track"); used[i] = true; pq.chips.push_back ({ "type", "Tracks" }); continue; }
+        if (w == "mixes" || w == "djmix" || w == "djmixes") { pq.query.contentTypes.push_back ("dj_mix"); used[i] = true; pq.chips.push_back ({ "type", "DJ mixes" }); continue; }
+        if (w == "reference") { pq.query.music = Query::Music::only; used[i] = true; pq.chips.push_back ({ "type", "Reference music" }); continue; }
         const bool isNum = ! w.empty() && std::all_of (w.begin(), w.end(), [] (char c) { return std::isdigit ((unsigned char) c); });
         if (isNum && w.size() <= 3)
         {
@@ -161,6 +165,18 @@ std::string Engine::sql (const Query& q, bool countOnly) const
         for (int n = *q.pitchClass; n < 128; n += 12) notes += (notes.empty() ? "" : ",") + std::to_string (n);
         w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))";
     }
+    // Disabled libraries are left out unless browsed directly; music is left out of ordinary searches.
+    if (! q.libraryId) w += " AND s.library_id NOT IN (SELECT id FROM libraries WHERE enabled = 0)";
+    const char* effectiveType = "COALESCE(s.content_type_user, s.content_type, '')";
+    if (! q.contentTypes.empty())
+    {
+        w += std::string (" AND ") + effectiveType + " IN (";
+        for (std::size_t i = 0; i < q.contentTypes.size(); ++i) w += (i ? ",'" : "'") + q.contentTypes[i] + "'";
+        w += ")";
+    }
+    else if (q.music == Query::Music::only) w += std::string (" AND ") + effectiveType + " IN ('track','dj_mix','long_recording')";
+    else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId)
+        w += std::string (" AND ") + effectiveType + " NOT IN ('track','dj_mix','long_recording')";
     if (q.durationMinMs) w += " AND s.duration_ms >= " + fmt (*q.durationMinMs);
     if (q.durationMaxMs) w += " AND s.duration_ms <= " + fmt (*q.durationMaxMs);
     if (q.minRating) w += " AND s.id IN (SELECT sample_id FROM sample_user WHERE rating >= " + std::to_string (*q.minRating) + ")";
@@ -222,7 +238,8 @@ std::vector<Row> Engine::run (const Query& q)
     auto st = db.prepare (
         "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, 0), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
         " COALESCE(s.channels, 0), s.status, COALESCE(tp.name, ''), COALESCE(tp.slug, ''), COALESCE(lp.confidence, 0), COALESCE(lp.source, ''),"
-        " ab.value_num, ar.value_num, ak.value_text, COALESCE(u.rating, 0), COALESCE(u.favourite, 0), s.audio_hash, l.state"
+        " ab.value_num, ar.value_num, ak.value_text, COALESCE(u.rating, 0), COALESCE(u.favourite, 0), s.audio_hash, l.state,"
+        " COALESCE(s.content_type_user, s.content_type, '')"
         " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id JOIN libraries l ON l.id = s.library_id"
         " LEFT JOIN sample_user u ON u.sample_id = s.id"
         " LEFT JOIN sample_attributes ab ON ab.sample_id = s.id AND ab.attr_key = 'bpm' AND ab.value_state = 'known'"
@@ -241,7 +258,7 @@ std::vector<Row> Engine::run (const Query& q)
         r.bpm = st.optReal (14);
         if (auto m = st.optReal (15)) r.rootMidi = (int) std::lround (*m);
         r.key = st.optText (16); r.rating = st.int32 (17); r.favourite = st.int32 (18) != 0;
-        r.audioHash = st.blob (19); r.libraryOnline = st.text (20) != "offline";
+        r.audioHash = st.blob (19); r.libraryOnline = st.text (20) != "offline"; r.contentType = st.text (21);
         byId.emplace (r.id, std::move (r));
     }
     std::vector<Row> rows;
