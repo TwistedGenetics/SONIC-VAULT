@@ -1,0 +1,36 @@
+SONIC-VAULT test build (Phase 1)
+================================
+
+This is a private test build for checking Phase 1 on your Mac. It is not signed with an
+Apple Developer ID, so macOS asks you to confirm the first time you open it.
+
+INSTALL
+1. Drag SonicVault into the Applications folder in this window.
+2. Eject this disk image.
+3. Open Applications and double-click SonicVault.
+4. macOS says it cannot check the app. Click Done (or Cancel).
+5. Open System Settings > Privacy & Security, scroll down to the message about
+   SonicVault and click Open Anyway. Confirm with your password or Touch ID.
+   On macOS 13 and 14 you can instead right-click (Control-click) the app in
+   Applications, choose Open, then click Open.
+You only do this once per build.
+
+WHAT IT CHANGES ON YOUR MAC
+- Your sample folders are only read. The app never changes, moves, renames or tags
+  your audio files.
+- The app keeps its own data here (you can open it from Help > Show App Data Folder):
+    ~/Library/Application Support/SONIC-VAULT   (library database, settings, log)
+    ~/Library/Caches/SONIC-VAULT                (waveform cache)
+- It makes no network connections.
+
+TESTING
+See docs/phase-1/TESTING-ON-YOUR-MAC.md in the repository. In short:
+- File > Add Library Folder, and let the scan run.
+- Browse and audition with the arrow keys while it scans.
+- Help > Run Performance Check, then Help > Create Evidence Report.
+- Send the two evidence files it saves (.md and .json).
+- Help > What Works in This Build lists what is finished and what is a placeholder.
+
+UNINSTALL
+Drag SonicVault from Applications to the Bin. To remove its data too, delete the two
+folders listed above. Your samples are not affected either way.

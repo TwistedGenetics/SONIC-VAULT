@@ -1,0 +1,21 @@
+#!/bin/sh
+# Packages the app bundle as a compressed disk image for testing (§21): the app, a link to
+# /Applications and the read-me. The bundle is ad-hoc signed (no Developer ID; see the read-me for
+# the one-time Open Anyway step).
+# usage: make_dmg.sh APP_BUNDLE OUTDIR VERSION
+set -eu
+APP="$1"; OUT="$2"; VERSION="$3"
+HERE=$(cd "$(dirname "$0")" && pwd)
+STAGE="$(mktemp -d)/SONIC-VAULT"
+mkdir -p "$STAGE" "$OUT"
+cp -R "$APP" "$STAGE/"
+BUNDLE="$STAGE/$(basename "$APP")"
+codesign --force --deep --sign - "$BUNDLE"
+codesign --verify --deep --strict --verbose=1 "$BUNDLE"
+ln -s /Applications "$STAGE/Applications"
+cp "$HERE/READ-ME-FIRST.txt" "$STAGE/Read me first.txt"
+DMG="$OUT/SONIC-VAULT-$VERSION-macOS.dmg"
+rm -f "$DMG"
+hdiutil create -volname "SONIC-VAULT $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+hdiutil verify "$DMG"
+shasum -a 256 "$DMG"

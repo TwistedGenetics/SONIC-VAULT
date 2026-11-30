@@ -59,6 +59,25 @@ jobs:
           tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
+      - name: Evidence report self-test (scan, searches, performance check, report)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite"
+      - name: Package the test build (DMG, ad-hoc signed) and run the app from it
+        run: |
+          VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
+          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
+          MNT=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg
+          ls -la "$MNT"
+          "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
+            --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
+          hdiutil detach "$MNT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SONIC-VAULT-macOS-test-build
+          path: build/macos-arm64/dist/*.dmg
+          if-no-files-found: error
       - name: Print renderings for baseline review (only while no macOS baselines exist)
         if: hashFiles('tests/gui/baselines/macos/*.png') == ''
         run: |
@@ -70,14 +89,21 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
           "$RUNNER_TEMP/venv/bin/python" tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
+      - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
+        if: failure()
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(r['image'] for r in json.load(open('build/macos-arm64/screenshots/compare.json'))['results'] if r['status'] != 'PASS'))"); do
+            echo "=====PNG $f"; base64 -i "build/macos-arm64/screenshots/$f" | fold -w 4000; echo "=====END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: macos-results
           path: |
             test-results-macos.xml
-            build/macos-arm64/screenshots/*
+            build/macos-arm64/screenshots/**
             build/macos-arm64/benchmarks/*.json
+            build/macos-arm64/evidence/*
           if-no-files-found: ignore
 
   windows:
@@ -145,9 +171,13 @@ jobs:
             build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/showcase" build/linux-gui/screenshots
       - name: Compare with baselines
         run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
+      - name: Evidence report self-test
+        run: |
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --evidence-selftest build/linux-gui/screenshots/evidence \
+            --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: linux-screenshots
-          path: build/linux-gui/screenshots/*
+          path: build/linux-gui/screenshots/**
           if-no-files-found: ignore
