@@ -40,10 +40,24 @@ std::int64_t registerLibrary (db::Database& db, const fs::path& rootIn, const st
     std::error_code ec;
     if (! fs::is_directory (rootIn, ec)) throw db::Error ("not a folder: " + pathToUtf8 (rootIn));
     const fs::path root = fs::canonical (rootIn, ec);
-    const auto vol = platform::volumeForPath (root);
+    auto vol = platform::volumeForPath (root);
+    std::string rel = relativeUtf8 (root, vol.mountPath);
+    // The stored location (mount path + relative path) must be exactly the folder asked for, never a
+    // parent of it: a wrong mount path would otherwise widen the library to the whole volume.
+    auto resolvesToRoot = [&]
+    {
+        std::error_code e;
+        const fs::path stored = rel.empty() ? vol.mountPath : vol.mountPath / utf8ToPath (rel);
+        return fs::equivalent (stored, root, e) && ! e;
+    };
+    if (! resolvesToRoot())
+    {
+        vol.mountPath = root.root_path();
+        rel = relativeUtf8 (root, vol.mountPath);
+        if (! resolvesToRoot()) throw db::Error ("cannot determine the volume of \"" + pathToUtf8 (root) + "\"");
+    }
     db::Transaction t (db);
     const std::int64_t volumeId = upsertVolume (db, vol);
-    const std::string rel = relativeUtf8 (root, vol.mountPath);
 
     auto st = db.prepare ("SELECT name, root_rel_path FROM libraries WHERE volume_id = ?1");
     st.bind (1, volumeId);

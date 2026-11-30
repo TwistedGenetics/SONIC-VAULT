@@ -60,17 +60,18 @@ TEST_CASE ("Switching samples mid-waveform is click-free (equal-power 5 ms fade-
 {
     sv::engine::AuditionEngine e;
     e.prepare (48000, 256);
-    // Two loud, out-of-phase tones: a hard cut between them would jump by up to 1.6.
+    // Switch 1000 frames in, mid-waveform (the 0.8 sine is at -0.69), to a new sound that starts at
+    // zero: a hard cut would step by 0.69.
     e.play (makeClip (1, sine (1000, 0.8, 1.0, 48000), 48000), false);
     auto a = render (e, 1000);
     std::vector<float> b (48000);
-    for (std::size_t i = 0; i < b.size(); ++i) b[i] = (float) (-0.8 * std::cos (2 * pi * 1000 * (double) i / 48000));
+    for (std::size_t i = 0; i < b.size(); ++i) b[i] = (float) (-0.8 * std::sin (2 * pi * 1000 * (double) i / 48000));
     e.play (makeClip (2, b, 48000), false);
     auto x = render (e, 2000);
     a.l.insert (a.l.end(), x.l.begin(), x.l.end());
-    // The largest step of a 0.8-amplitude 1 kHz sine at 48 kHz is 2π·1000/48000·0.8 ≈ 0.105 (plus
-    // the onset of the new sample's own waveform, which is played untouched).
-    CHECK (maxStep (a.l) < 0.9);                 // without the fade-out the jump here is ≈1.6
+    // The largest natural step of a 0.8-amplitude 1 kHz sine at 48 kHz is 2*pi*1000/48000*0.8 = 0.105;
+    // the fade-out adds at most the sum of two such slopes.
+    CHECK (maxStep (a.l) < 0.25);
     // After the fade (240 frames) only the new sample remains.
     CHECK (std::abs (x.l[600] - b[600]) < 1e-6);
     CHECK (e.playingSampleId() == 2);

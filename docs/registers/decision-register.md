@@ -50,6 +50,19 @@ Added as they are made; each is reviewable in the phase package and reversible u
 
 | ID | Decision | Date | Phase | Reason |
 |---|---|---|---|---|
+| E-01 | Decode with portable C decoders (dr_libs, stb_vorbis) everywhere and Core Audio for AAC/ALAC/M4A/CAF on macOS, instead of JUCE's audio formats. | 2026-11-30 | 1 | Keeps every headless library free of JUCE (I-12, D-08) so tests and the CLI build on Windows without the GUI. |
+| E-02 | Loudness, true peak and LRA via libebur128 (MIT); mono files measured as dual mono. | 2026-11-30 | 1 | Validated implementation; mono and stereo versions of a sound then measure alike. |
+| E-03 | Identity hashes: xxh3-128 of the file bytes, and xxh3-128 of a header plus the decoded float32 samples. The decoder name and version are stored with the features. | 2026-11-30 | 1 | Detects byte-identical and audio-identical files; lossy formats depend on the decoder, so it is recorded. |
+| E-04 | Overview peaks (1024 min/max columns, int8) live in a separate, rebuildable `peaks.sqlite` in the cache folder, keyed by audio hash. | 2026-11-30 | 1 | One small file instead of 100k cache files; identical audio shares peaks. |
+| E-05 | Phase 1 scanning decodes in-process on a worker pool; files are read once into memory (up to 256 MB) so the same bytes are hashed and decoded. | 2026-11-30 | 1 | ADR-0006 helper process arrives with inference in Phase 4 (KI-10). |
+| E-06 | Interface edits use their own SQLite connection (WAL, 5 s busy timeout) rather than the scanner's writer; scanner transactions are kept short (64 results). | 2026-11-30 | 1 | Simpler than routing edits through the scan thread; edits never wait more than one short batch. |
+| E-07 | Pitch: YIN ported from Paula's Revenge with confidence (≥ 0.75) and stability (≤ 50 cents across six windows) gates; a note in the name plus the measured pitch decides the octave. | 2026-11-30 | 1 | Octave digits in names are ambiguous between conventions (D-12); the signal settles them. |
+| E-08 | Search filters are IN-subqueries on narrow indexes; one page of ids is selected first, then its details. Index `idx_samples_name` added in migration 0002. | 2026-11-30 | 1 | Brought the 100k benchmark from 230 ms to under 75 ms p95 on the Linux sandbox. |
+| E-09 | Audition clips are converted to the device rate with r8brain (24-bit profile) on a loader thread; the engine plays them 1:1 with a 5 ms equal-power fade-out on switch and stop, untouched attacks, and a 64-frame cross-fade at loop seams. The real-time sinc interpolator (ADR-0004) comes with keyboard repitching in Phase 3. | 2026-11-30 | 1 | Highest quality for Phase 1 audition without real-time interpolation. |
+| E-10 | Features of later phases keep their approved place in the layout and say which phase brings them, instead of being simulated. | 2026-11-30 | 1 | AP-15: no claims of unbuilt functionality. |
+| E-11 | DM Sans as static cuts at optical size 14 (fontTools) embedded in the app. | 2026-11-30 | 1 | JUCE cannot select variable-font instances; the mockup used DM Sans at 13.5–18 px. |
+| E-12 | Screenshot baselines use a generated showcase library with the mockup's sample names and demo collections (`svault gen-showcase`, `seed-showcase`). | 2026-11-30 | 1 | Deterministic, contains no third-party audio, and comparable with the mockup. |
+| E-13 | Linux builds of the GUI exist only for screenshot regression in CI and development; Linux is not a product platform. | 2026-11-30 | 1 | Fast feedback on layout changes; the macOS baselines remain the reference. |
 
 ## ADR index
 

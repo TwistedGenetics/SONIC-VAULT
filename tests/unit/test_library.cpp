@@ -138,6 +138,11 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
     {
         auto db = sv::db::openLibraryDatabase (fx.dbFile);
         lib::registerLibrary (*db, fx.root, "Samples");
+        // The stored location is exactly the folder registered, never a parent (regression: macOS
+        // firmlinks made statfs report /System/Volumes/Data for files under /private/var).
+        const auto libs = lib::listLibraries (*db);
+        REQUIRE (libs.size() == 1);
+        CHECK (fs::equivalent (libs[0].root, fx.root));
         CHECK_THROWS (lib::registerLibrary (*db, fx.root / "Bass"));         // inside an existing library
         CHECK_THROWS (lib::registerLibrary (*db, fx.dir.path / "nope"));     // missing
     }

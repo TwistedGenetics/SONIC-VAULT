@@ -14,3 +14,7 @@ catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
 
 add_test(NAME gui_theme_has_no_literal_colours
          COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)
+
+add_executable(sv_dsp_report dsp/dsp_report.cpp)
+target_link_libraries(sv_dsp_report PRIVATE sv_analysis sv_engine sv_build_flags)
+add_test(NAME dsp_validation_report COMMAND sv_dsp_report)

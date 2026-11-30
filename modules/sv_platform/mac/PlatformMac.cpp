@@ -58,6 +58,14 @@ VolumeInfo volumeForPath (const fs::path& path)
         { v.removable = CFBooleanGetValue ((CFBooleanRef) value); CFRelease (value); value = nullptr; }
         if (CFURLCopyResourcePropertyForKey (url, kCFURLVolumeIsEjectableKey, &value, nullptr) && value)
         { v.removable = v.removable || CFBooleanGetValue ((CFBooleanRef) value); CFRelease (value); value = nullptr; }
+        // The volume's URL in the path namespace the user sees: "/" for the boot volume group, where
+        // statfs reports the firmlinked data volume ("/System/Volumes/Data") instead.
+        if (CFURLCopyResourcePropertyForKey (url, kCFURLVolumeURLKey, &value, nullptr) && value)
+        {
+            char buf[4096];
+            if (CFURLGetFileSystemRepresentation ((CFURLRef) value, true, (UInt8*) buf, sizeof buf)) v.mountPath = buf;
+            CFRelease (value); value = nullptr;
+        }
         CFRelease (url);
     }
     if (v.name.empty()) v.name = pathToUtf8 (v.mountPath.filename());

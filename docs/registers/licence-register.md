@@ -16,7 +16,12 @@
 | madmom models | BSD (code) | CC BY-NC-SA 4.0 ✔ | **No** | Excluded |
 | Apple SoundAnalysis built-in | macOS framework | macOS | Yes (Mac only) | Candidate (extra evidence) |
 
-## Code reused from Twisted Genetics repositories (planned, copied with provenance)
+## Code reused from Twisted Genetics repositories (copied with provenance)
+| Copied in | From | Licence | Changes |
+|---|---|---|---|
+| `modules/sv_analysis/src/Pitch.cpp` (Phase 1) | Paula's Revenge `Source/engine/SampleTools.cpp` `prv::detectPitch`, commit `e9348ec2723df1138a1425829bb9d2944d6b3e27` | Twisted Genetics (owned) | float input; returns a confidence; no tracker dependencies. Paula's Revenge not modified. |
+
+## Planned reuse (later phases)
 | Source | Licence | Notes |
 |---|---|---|
 | Paula's Revenge `e9348ec` (SampleTools, TimeStretch/Akaizer, Oversample, Recorder marker logic) | Twisted Genetics, all rights reserved (no LICENSE file) | Owned; add provenance headers |
