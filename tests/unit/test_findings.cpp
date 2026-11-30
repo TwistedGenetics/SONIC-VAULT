@@ -393,8 +393,14 @@ TEST_CASE ("Libraries can be renamed, disabled, re-pointed and removed without t
     CHECK (lib::libraryImpact (*db, id).collectionItems == 1);
     CHECK_THROWS (lib::removeLibrary (*db, id));
     db->exec ("DELETE FROM collection_items");
-    lib::removeLibrary (*db, id);
+    const auto backup = dir.path / "backups" / "before-removing.sqlite";
+    lib::removeLibrary (*db, id, backup);
     CHECK (db->scalarInt ("SELECT count(*) FROM libraries") == 0);
+    {
+        auto copy = sv::db::Database::open (backup, sv::db::Database::Mode::readOnly);   // the catalogue as it was
+        CHECK (copy->scalarInt ("SELECT count(*) FROM libraries") == 1);
+        CHECK (copy->scalarInt ("SELECT count(*) FROM sample_files") > 0);
+    }
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == 0);
     CHECK (fileHash (root / "Kicks" / "Kick_01.wav") == before);
     CHECK (fileHash (moved / "Kicks" / "Kick_01.wav") == before);

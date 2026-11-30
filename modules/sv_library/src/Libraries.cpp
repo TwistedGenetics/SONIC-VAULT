@@ -282,13 +282,20 @@ LibraryImpact libraryImpact (db::Database& db, std::int64_t id)
     return m;
 }
 
-void removeLibrary (db::Database& db, std::int64_t id)
+void removeLibrary (db::Database& db, std::int64_t id, const std::filesystem::path& backupFirst)
 {
     const auto m = libraryImpact (db, id);
     if (m.collectionItems > 0 || m.virtualSamples > 0 || m.exportRecords > 0)
         throw db::Error ("this library is still referenced by " + std::to_string (m.collectionItems) + " collection items, "
                          + std::to_string (m.virtualSamples) + " virtual samples and " + std::to_string (m.exportRecords)
                          + " export or file-operation records; disable it instead, or remove those references first");
+    // A copy of the catalogue first, so a removal can be undone by restoring it (SV-R19). If the copy
+    // fails, nothing is removed.
+    if (! backupFirst.empty())
+    {
+        std::filesystem::create_directories (backupFirst.parent_path());
+        db.backupTo (backupFirst);
+    }
     // Only the index is removed. No file on disk is touched (I-1).
     db::Transaction t (db);
     db.prepare ("DELETE FROM sample_files WHERE library_id = ?1").bind (1, id).exec();     // features, evidence, tags cascade

@@ -52,7 +52,7 @@ struct LibraryImpact { std::int64_t samples = 0, userEdited = 0, collectionItems
 LibraryImpact libraryImpact (db::Database& db, std::int64_t libraryId);
 /** Removes the library from the index. Refuses while collections, virtual samples or export records
     refer to it (disable it instead). Never deletes audio. */
-void removeLibrary (db::Database& db, std::int64_t libraryId);
+void removeLibrary (db::Database& db, std::int64_t libraryId, const std::filesystem::path& backupFirst = {});
 /** Points a library at a moved folder. With apply = false only checks how many of its files are at
     the new place; with apply = true also refuses unless at least half of the sampled files are there. */
 struct RelocationCheck { int checked = 0, found = 0; bool applied = false; };

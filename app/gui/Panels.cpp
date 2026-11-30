@@ -423,7 +423,8 @@ void Sidebar::showLibraryMenu (std::int64_t id)
             {
                 const auto im = model.libraryImpact (id);
                 juce::String msg;
-                msg << "SONIC-VAULT forgets " << (int) im.samples << " files from this library. The audio files on disk are not touched.\n\n";
+                msg << "SONIC-VAULT forgets " << (int) im.samples << " files from this library. The audio files on disk are not touched, "
+                       "and a copy of the catalogue is saved first (in the app data folder, \"backups\").\n\n";
                 if (im.collectionItems > 0 || im.virtualSamples > 0 || im.exportRecords > 0)
                 {
                     msg << (int) im.collectionItems << " collection items, " << (int) im.virtualSamples << " virtual samples and " << (int) im.exportRecords

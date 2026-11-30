@@ -537,7 +537,8 @@ library::LibraryImpact AppModel::libraryImpact (std::int64_t id) { return librar
 void AppModel::removeLibrary (std::int64_t id)
 {
     if (scanner && scanner->running()) throw std::runtime_error ("wait for the scan to finish (or cancel it) before removing a library");
-    library::removeLibrary (*db, id);
+    const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S").toStdString();
+    library::removeLibrary (*db, id, opts.database.parent_path() / "backups" / ("before removing a library " + stamp + ".sqlite"));
     if (src.libraryId == id) src = Source();
     treeDirty = true; startWatching(); refresh (false); notify (onData);
 }
