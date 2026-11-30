@@ -6,6 +6,7 @@
 #include "TestSupport.h"
 #include "sv/engine/Audition.h"
 #include "sv/core/Realtime.h"
+#include <chrono>
 #include <cmath>
 #include <thread>
 
@@ -53,6 +54,23 @@ TEST_CASE ("Audition plays a clip sample-exactly from the start", "[engine]")
     for (std::size_t i = 0; i < tone.size(); ++i) { REQUIRE (out.l[i] == tone[i]); REQUIRE (out.r[i] == tone[i]); }
     CHECK (out.l[4900] == 0.0f);                // ended; one-shot
     CHECK_FALSE (e.isPlaying());
+    e.collectGarbage();
+}
+
+TEST_CASE ("The audio thread records when each clip starts sounding (selection-to-sound measurement)", "[engine]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    CHECK (e.clipsStarted() == 0);
+    const auto before = std::chrono::steady_clock::now().time_since_epoch();
+    e.play (makeClip (1, sine (440, 0.5, 0.05, 48000), 48000), false);
+    CHECK (e.clipsStarted() == 0);              // queued, not yet rendered
+    render (e, 256);
+    CHECK (e.clipsStarted() == 1);
+    CHECK (e.lastStartNanos() >= std::chrono::duration_cast<std::chrono::nanoseconds> (before).count());
+    e.play (makeClip (2, sine (220, 0.5, 0.05, 48000), 48000), false);
+    render (e, 256);
+    CHECK (e.clipsStarted() == 2);
     e.collectGarbage();
 }
 

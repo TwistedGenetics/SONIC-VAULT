@@ -223,10 +223,10 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
     // SV-R12: the loudness convention is recorded per sample, and a sound shorter than one gating
     // block reports integrated loudness as unavailable (NULL plus a reason), never a number.
     CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_convention') FROM sample_features WHERE sample_id = " + std::to_string (reese)).find ("dual mono") != std::string::npos);
-    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (reese)).find ("short sound") != std::string::npos);
+    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (reese)).find ("few gating blocks") != std::string::npos);
     const auto kickId = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Kick_01.wav'");
     CHECK (db->scalarInt ("SELECT loudness_lufs IS NULL FROM sample_features WHERE sample_id = " + std::to_string (kickId)) == 1);
-    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (kickId)).find ("unavailable") != std::string::npos);
+    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (kickId)).find ("under 400 ms") != std::string::npos);
 
     // Peaks cached by audio hash.
     auto peaks = lib::openPeaksDatabase (opts.peaksDatabase);

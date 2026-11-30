@@ -3,6 +3,7 @@
 // filters. Phase 1 understands a deterministic query language (taxonomy words, tempo ranges, notes);
 // natural-language search arrives in Phase 5.
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -71,6 +72,16 @@ private:
     db::Database& db;
     const library::Vocabulary& vocab;
 };
+
+/** The search-latency benchmark shared by `svault bench-search` and the app's performance check:
+    for each case, count then fetch the first page (as the app does), one warm-up run, then timed runs. */
+struct BenchmarkCase { std::string name, text; std::optional<double> durationMaxMs; bool favouritesOnly = false; };
+struct BenchmarkResult { std::string name; std::int64_t matches = 0; int runs = 0; double p50Ms = 0, p95Ms = 0, maxMs = 0; };
+std::vector<BenchmarkCase> standardBenchmarkCases();
+std::vector<BenchmarkResult> runBenchmark (Engine& engine, const library::Vocabulary& vocab, const std::vector<BenchmarkCase>& cases,
+                                           int runs, const std::function<bool()>& cancelled = {});
+/** Percentile with linear interpolation between ranks (p in 0..1); 0 for an empty set. */
+double percentile (std::vector<double> values, double p);
 
 /** FTS5 query text for free words: each word as a quoted prefix term, AND-ed. */
 std::string ftsExpression (std::string_view words);

@@ -1,6 +1,7 @@
 #include "sv/engine/Audition.h"
 #include "sv/core/Realtime.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace sv::engine {
@@ -47,6 +48,10 @@ void AuditionEngine::retire (Voice& v) noexcept
 
 void AuditionEngine::startVoice (Command& c) noexcept
 {
+    // Selection-to-sound measurement: when the audio thread starts rendering this clip (a monotonic
+    // clock read; no lock, no allocation).
+    startedAtNanos.store ((std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
+    startedCount.fetch_add (1);
     // Fade out everything that is sounding, then take a free voice (or the quietest fading one).
     for (auto& v : voices)
         if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }

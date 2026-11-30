@@ -74,15 +74,6 @@ int usage()
     return 2;
 }
 
-double percentile (std::vector<double> v, double p)
-{
-    if (v.empty()) return 0;
-    std::sort (v.begin(), v.end());
-    const double idx = p * (double) (v.size() - 1);
-    const auto lo = (std::size_t) idx;
-    const auto hi = std::min (v.size() - 1, lo + 1);
-    return v[lo] + (v[hi] - v[lo]) * (idx - (double) lo);
-}
 
 json::Value environment (db::Database& db)
 {
@@ -211,12 +202,17 @@ int main (int argc, char** argv)
             auto lb = db->prepare ("SELECT t.slug, l.state, l.source, l.confidence, l.is_primary FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = ?1 ORDER BY l.confidence DESC");
             lb.bind (1, id);
             while (lb.step()) std::printf ("  label %-24s %s %s %.2f%s\n", lb.text (0).c_str(), lb.text (1).c_str(), lb.text (2).c_str(), lb.real (3), lb.int32 (4) ? " primary" : "");
-            auto fe = db->prepare ("SELECT peak_dbfs, rms_dbfs, loudness_lufs, true_peak_dbtp, f0_hz, f0_confidence, pitch_gate, clipped_samples, lead_silence_ms, tail_silence_ms FROM sample_features WHERE sample_id = ?1");
+            auto fe = db->prepare ("SELECT peak_dbfs, rms_dbfs, loudness_lufs, true_peak_dbtp, f0_hz, f0_confidence, pitch_gate, clipped_samples, lead_silence_ms, tail_silence_ms,"
+                                   " json_extract(extra_json, '$.loudness_convention'), json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = ?1");
             fe.bind (1, id);
             if (fe.step())
+            {
                 std::printf ("  peak %.2f dBFS  rms %.2f dBFS  loudness %s LUFS  true peak %.2f dBTP\n  pitch %s (%.1f Hz, conf %.2f)  clipped %lld  silence %.0f/%.0f ms\n",
                              fe.real (0), fe.real (1), fe.isNull (2) ? "n/a" : std::to_string (fe.real (2)).c_str(), fe.real (3), fe.text (6).c_str(),
                              fe.real (4), fe.real (5), (long long) fe.int64 (7), fe.real (8), fe.real (9));
+                if (! fe.isNull (10))
+                    std::printf ("  loudness method %s%s%s\n", fe.text (10).c_str(), fe.isNull (11) ? "" : "; ", fe.isNull (11) ? "" : fe.text (11).c_str());
+            }
         }
         else if (cmd == "health")
         {
@@ -252,16 +248,6 @@ int main (int argc, char** argv)
         {
             const auto vocab = library::Vocabulary::load (*db);
             search::Engine e (*db, vocab);
-            struct Case { std::string name, text; std::optional<double> maxMs; bool fav = false; };
-            const std::vector<Case> cases = {
-                { "browse all, first page", "", std::nullopt, false },
-                { "drum loops 165-180 BPM", "drum loops 165-180", std::nullopt, false },
-                { "dark reese bass F#", "dark reese bass F#", std::nullopt, false },
-                { "short kicks (< 300 ms)", "kick", 300.0, false },
-                { "text: amen", "amen", std::nullopt, false },
-                { "jungle bass & breaks around 170", "jungle bass & breaks around 170", std::nullopt, false },
-                { "favourites", "", std::nullopt, true },
-            };
             const int runs = std::stoi (a.get ("runs", "50"));
             json::Value out = json::Value::object();
             out.set ("benchmark", "search");
@@ -271,29 +257,13 @@ int main (int argc, char** argv)
             out.set ("environment", environment (*db));
             json::Value results = json::Value::array();
             std::printf ("%-36s %8s %8s %8s %8s\n", "query", "rows", "p50 ms", "p95 ms", "max ms");
-            for (auto& c : cases)
+            for (auto& r : search::runBenchmark (e, vocab, search::standardBenchmarkCases(), runs))
             {
-                auto pq = search::parseQueryText (vocab, c.text);
-                if (c.maxMs) pq.query.durationMaxMs = c.maxMs;
-                pq.query.favouritesOnly = c.fav;
-                pq.query.expectedMatches = e.count (pq.query);
-                e.run (pq.query);
-                std::vector<double> ms;
-                std::int64_t total = 0;
-                for (int i = 0; i < runs; ++i)
-                {
-                    // As the app does it: count first, then the first page.
-                    const auto t0 = std::chrono::steady_clock::now();
-                    total = e.count (pq.query);
-                    pq.query.expectedMatches = total;
-                    e.run (pq.query);
-                    ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count());
-                }
-                std::printf ("%-36s %8lld %8.1f %8.1f %8.1f\n", c.name.c_str(), (long long) total, percentile (ms, 0.5), percentile (ms, 0.95), *std::max_element (ms.begin(), ms.end()));
-                json::Value r = json::Value::object();
-                r.set ("query", c.name); r.set ("matches", total);
-                r.set ("p50_ms", percentile (ms, 0.5)); r.set ("p95_ms", percentile (ms, 0.95)); r.set ("max_ms", *std::max_element (ms.begin(), ms.end()));
-                results.push (r);
+                std::printf ("%-36s %8lld %8.1f %8.1f %8.1f\n", r.name.c_str(), (long long) r.matches, r.p50Ms, r.p95Ms, r.maxMs);
+                json::Value j = json::Value::object();
+                j.set ("query", r.name); j.set ("matches", r.matches);
+                j.set ("p50_ms", r.p50Ms); j.set ("p95_ms", r.p95Ms); j.set ("max_ms", r.maxMs);
+                results.push (j);
             }
             out.set ("results", results);
             if (a.flag ("out")) { fs::create_directories (fs::path (a.get ("out")).parent_path()); std::ofstream (a.get ("out")) << json::write (out) << "\n"; }

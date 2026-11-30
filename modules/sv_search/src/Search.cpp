@@ -3,6 +3,7 @@
 #include "sv/db/Database.h"
 #include "sv/core/Util.h"
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <cmath>
 #include <sstream>
@@ -254,6 +255,62 @@ std::int64_t Engine::count (const Query& q)
     auto st = db.prepare (sql (q, true));
     bindCommon (st, q);
     return st.step() ? st.int64 (0) : 0;
+}
+
+// ---- benchmark -------------------------------------------------------------------------------------
+std::vector<BenchmarkCase> standardBenchmarkCases()
+{
+    return {
+        { "browse all, first page", "", std::nullopt, false },
+        { "drum loops 165-180 BPM", "drum loops 165-180", std::nullopt, false },
+        { "dark reese bass F#", "dark reese bass F#", std::nullopt, false },
+        { "short kicks (< 300 ms)", "kick", 300.0, false },
+        { "text: amen", "amen", std::nullopt, false },
+        { "jungle bass & breaks around 170", "jungle bass & breaks around 170", std::nullopt, false },
+        { "favourites", "", std::nullopt, true },
+    };
+}
+
+double percentile (std::vector<double> v, double p)
+{
+    if (v.empty()) return 0;
+    std::sort (v.begin(), v.end());
+    const double idx = std::clamp (p, 0.0, 1.0) * (double) (v.size() - 1);   // linear interpolation between ranks
+    const auto lo = (std::size_t) idx;
+    const auto hi = std::min (v.size() - 1, lo + 1);
+    return v[lo] + (v[hi] - v[lo]) * (idx - (double) lo);
+}
+
+std::vector<BenchmarkResult> runBenchmark (Engine& e, const library::Vocabulary& vocab, const std::vector<BenchmarkCase>& cases,
+                                           int runs, const std::function<bool()>& cancelled)
+{
+    std::vector<BenchmarkResult> out;
+    for (auto& c : cases)
+    {
+        if (cancelled && cancelled()) break;
+        auto pq = parseQueryText (vocab, c.text);
+        if (c.durationMaxMs) pq.query.durationMaxMs = c.durationMaxMs;
+        pq.query.favouritesOnly = c.favouritesOnly;
+        pq.query.expectedMatches = e.count (pq.query);
+        e.run (pq.query);                                    // warm-up
+        std::vector<double> ms;
+        BenchmarkResult r;
+        r.name = c.name;
+        for (int i = 0; i < runs; ++i)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            r.matches = e.count (pq.query);
+            pq.query.expectedMatches = r.matches;
+            e.run (pq.query);
+            ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count());
+        }
+        r.runs = runs;
+        r.p50Ms = percentile (ms, 0.5);
+        r.p95Ms = percentile (ms, 0.95);
+        r.maxMs = ms.empty() ? 0 : *std::max_element (ms.begin(), ms.end());
+        out.push_back (r);
+    }
+    return out;
 }
 
 } // namespace sv::search

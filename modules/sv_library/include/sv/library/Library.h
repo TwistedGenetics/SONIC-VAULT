@@ -79,7 +79,8 @@ struct ScanProgress
 {
     std::atomic<std::int64_t> discovered { 0 }, queued { 0 }, analysed { 0 }, skipped { 0 }, failed { 0 }, missing { 0 };
     std::atomic<int> state { 0 };              // 0 idle, 1 discovering, 2 analysing, 3 paused, 4 finished, 5 cancelled, 6 failed
-    std::atomic<double> startedAt { 0 }, analysingSince { 0 };
+    std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
+    std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds
     /** Estimated seconds remaining, from the analysis rate so far (-1 = unknown). */
     double etaSeconds() const;
 };

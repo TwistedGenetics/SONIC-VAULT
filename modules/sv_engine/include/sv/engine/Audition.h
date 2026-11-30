@@ -59,6 +59,10 @@ public:
     std::int64_t playingSampleId() const { return playingId.load(); }
     std::int64_t positionFrames() const { return position.load(); }
     std::int64_t lengthFrames() const { return length.load(); }
+    /** How many clips the audio thread has started, and the steady_clock time (ns since its epoch)
+        of the most recent start: the moment the first block containing that clip was rendered. */
+    std::uint64_t clipsStarted() const { return startedCount.load(); }
+    std::int64_t lastStartNanos() const { return startedAtNanos.load(); }
 
 private:
     struct Command
@@ -96,6 +100,8 @@ private:
     std::atomic<float> targetGain { 1.0f };
     float currentGain = 1.0f;
     std::atomic<std::int64_t> playingId { 0 }, position { 0 }, length { 0 };
+    std::atomic<std::uint64_t> startedCount { 0 };
+    std::atomic<std::int64_t> startedAtNanos { 0 };
 };
 
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so

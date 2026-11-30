@@ -63,6 +63,7 @@ struct Result
     audio::AudioInfo info;
     Hash128 contentHash, audioHash;
     bool haveContentHash = false;
+    std::int64_t fileBytes = 0;
     std::vector<std::uint8_t> peaks;
     analysis::Features features;
     ParsedName parsed;
@@ -86,6 +87,7 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
     std::unique_ptr<audio::AudioReader> reader;
     std::error_code ec;
     const auto size = fs::file_size (item.file, ec);
+    if (! ec) r.fileBytes = (std::int64_t) size;
     const std::uint64_t maxInMemory = opts.maxInMemoryBytes;
     if (! ec && size <= maxInMemory && audio::canDecodeFromMemory (item.extension))
     {
@@ -189,10 +191,10 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
           // SV-R12: how loudness was measured, and why integrated loudness may be missing.
           json::Value x = json::Value::object();
           x.set ("decoder", i.decoder);
-          x.set ("loudness_convention", i.channels == 1 ? "BS.1770-4, mono weighted as dual mono (+3.01 dB vs single channel)"
-                                       : i.channels == 2 ? "BS.1770-4, stereo" : "BS.1770-4, multichannel default weights");
-          if (f.durationMs < 400) x.set ("loudness_note", "integrated loudness unavailable: shorter than one 400 ms gating block");
-          else if (f.durationMs < 3000) x.set ("loudness_note", "short sound: integrated loudness rests on few gating blocks; prefer max momentary");
+          // Mono is measured as dual mono (+3.01 dB against a single channel); see docs/registers/engineering-issues.md.
+          x.set ("loudness_convention", i.channels == 1 ? "BS.1770-4, dual mono" : i.channels == 2 ? "BS.1770-4, stereo" : "BS.1770-4, multichannel");
+          if (f.durationMs < 400) x.set ("loudness_note", "under 400 ms: no gating block");
+          else if (f.durationMs < 3000) x.set ("loudness_note", "under 3 s: few gating blocks");
           return json::write (x);
       }());
     fe.exec();
@@ -211,7 +213,7 @@ void Scanner::start (std::int64_t libraryId)
 {
     wait();
     cancelFlag = false; pauseFlag = false;
-    prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0;
+    prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0; prog.bytes = 0; prog.finishedAt = 0;
     prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
     { std::lock_guard<std::mutex> l (m); error.clear(); }
     thread = std::thread ([this, libraryId] { run (libraryId); });
@@ -405,6 +407,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                                 if (r.errorCode == "cancelled") continue;
                                 writeResult (*db, r, jobId, opts.c4IsMiddleC);
                                 if (r.ok) ++prog.analysed; else ++prog.failed;
+                                prog.bytes += r.fileBytes;
                             }
                             db->prepare ("UPDATE scan_jobs SET files_discovered = ?2, files_probed = ?3, files_analysed = ?3, files_failed = ?4, updated_at = ?5 WHERE id = ?1")
                                 .bind (1, jobId.load()).bind (2, prog.discovered.load()).bind (3, prog.analysed.load()).bind (4, prog.failed.load()).bind (5, nowIso()).exec();
@@ -429,6 +432,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                 .bind (4, prog.discovered.load()).bind (5, prog.analysed.load()).bind (6, prog.failed.load()).exec();
             if (! cancelFlag) db->prepare ("UPDATE libraries SET last_full_scan_at = ?2 WHERE id = ?1").bind (1, lib.id).bind (2, nowIso()).exec();
         }
+        prog.finishedAt = monotonicSeconds();
         prog.state = cancelFlag ? 5 : 4;
     }
     catch (const std::exception& e)
