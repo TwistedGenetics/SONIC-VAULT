@@ -20,7 +20,9 @@ HealthReport healthReport (db::Database& db)
         else if (s == "unsupported") h.unsupported += n;
     }
     h.offline += db.scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.state = 'offline'");
-    h.clipped = db.scalarInt ("SELECT count(*) FROM sample_features WHERE clipped_samples > 0");
+    // SV-R16: suspected hard clipping by the flat-top method (features/1.1.0). Rows measured by the old
+    // method have no clip_status and are not counted; the next scan re-measures them.
+    h.clipped = db.scalarInt ("SELECT count(*) FROM sample_features WHERE clip_status IN ('suspected_hard_clipping', 'over_full_scale_float')");
     h.duplicateGroups = db.scalarInt ("SELECT count(*) FROM (SELECT content_hash FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)");
     h.duplicateFiles = db.scalarInt ("SELECT COALESCE(sum(n), 0) FROM (SELECT count(*) AS n FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)");
     h.userEdited = db.scalarInt ("SELECT count(DISTINCT sample_id) FROM sample_attributes WHERE source IN ('user_confirmed','user_override')");
@@ -40,7 +42,7 @@ std::string HealthReport::text() const
       << "Missing files:      " << missing << "\n"
       << "On offline drives:  " << offline << "\n"
       << "Could not decode:   " << corrupt << "\n"
-      << "Clipped:            " << clipped << "\n"
+      << "Suspected clipping: " << clipped << "\n"
       << "Exact duplicates:   " << duplicateFiles << " files in " << duplicateGroups << " groups\n"
       << "Edited by you:      " << userEdited << "\n";
     for (auto& [n, p] : librariesOffline) o << "Offline library:    " << n << " (" << p << ")\n";

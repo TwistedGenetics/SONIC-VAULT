@@ -44,8 +44,9 @@ void setLibraryPurpose (db::Database& db, std::int64_t libraryId, const std::str
 /** Recomputes content types from stored names, durations and purposes (0 = every library), and
     re-resolves labels where a file changed between music and sample; returns the files re-resolved. */
 int reclassifyContent (db::Database& db, std::int64_t libraryId = 0, bool c4IsMiddleC = false);
-/** The user's own content type for one file (nullopt clears it); analysis never replaces it. */
-void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type);
+/** The user's own content type for one file (nullopt clears it); analysis never replaces it. Labels
+    are re-resolved at once if the file moves between music and sample. */
+void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type, bool c4IsMiddleC = false);
 /** What removing a library would affect, for the confirmation dialogue. */
 struct LibraryImpact { std::int64_t samples = 0, userEdited = 0, collectionItems = 0, virtualSamples = 0, exportRecords = 0; };
 LibraryImpact libraryImpact (db::Database& db, std::int64_t libraryId);
@@ -147,7 +148,7 @@ std::unique_ptr<db::Database> openPeaksDatabase (const std::filesystem::path& fi
 struct HealthReport
 {
     std::int64_t samples = 0, analysed = 0, pending = 0, missing = 0, offline = 0, corrupt = 0, unsupported = 0;
-    std::int64_t clipped = 0, duplicateGroups = 0, duplicateFiles = 0, userEdited = 0;
+    std::int64_t clipped = 0 /* suspected hard clipping or float over full scale (SV-R16) */, duplicateGroups = 0, duplicateFiles = 0, userEdited = 0;
     std::vector<std::pair<std::string, std::string>> librariesOffline;      // name, last path
     std::vector<std::pair<std::string, std::string>> recentErrors;          // path, error
     std::string text() const;

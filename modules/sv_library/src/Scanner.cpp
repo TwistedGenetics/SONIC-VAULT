@@ -233,7 +233,10 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
     fe.exec();
 
     ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC, {} };
-    in.contentType = r.content.type;
+    // A type you set wins over the automatic one (SV-R13), here as in search.
+    auto user = db.prepare ("SELECT content_type_user FROM sample_files WHERE id = ?1 AND content_type_user IS NOT NULL");
+    user.bind (1, r.item.sampleId);
+    in.contentType = user.step() ? user.text (0) : r.content.type;
     resolveSample (db, in);
     refreshSearchText (db, r.item.sampleId);
 }

@@ -130,6 +130,26 @@ TEST_CASE ("Tracks get no labels from their titles, are left out of sample searc
     lib::setUserContentType (*db, track, "loop");
     q = sv::search::parseQueryText (vocab, "tracks").query;
     CHECK (e.run (q).empty());
+    // ...and it re-resolves labels at once: a track marked as a loop gets its title's category, a
+    // sample marked as a track loses its categories, a full rescan keeps the user's choice, and
+    // clearing it restores the automatic result.
+    auto categories = [&] (std::int64_t id)
+    { return db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = " + std::to_string (id)
+                            + " AND t.kind = 'category' AND l.state = 'active'"); };
+    CHECK (categories (track) >= 1);
+    const auto reese = db->scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Dark_Reese%'");
+    CHECK (categories (reese) >= 1);
+    lib::setUserContentType (*db, reese, "track");
+    CHECK (categories (reese) == 0);
+    {
+        lib::ScanOptions full; full.threads = 2; full.full = true;
+        lib::Scanner again (dbFile, full);
+        again.start(); again.wait();
+    }
+    CHECK (categories (reese) == 0);
+    CHECK (db->scalarText ("SELECT content_type_user FROM sample_files WHERE id = " + std::to_string (reese)) == "track");
+    lib::setUserContentType (*db, reese, std::nullopt);
+    CHECK (categories (reese) >= 1);
 }
 
 // ---- SV-R14: decoding ------------------------------------------------------------------------------

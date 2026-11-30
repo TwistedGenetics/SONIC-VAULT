@@ -188,19 +188,22 @@ void setLibraryEnabled (db::Database& db, std::int64_t id, bool enabled)
     db.prepare ("UPDATE libraries SET enabled = ?2 WHERE id = ?1").bind (1, id).bind (2, enabled ? 1 : 0).exec();
 }
 
-int reclassifyContent (db::Database& db, std::int64_t libraryId, bool c4IsMiddleC)
+namespace {
+/** Re-classifies analysed files (all, one library, or one sample) and re-resolves labels for any
+    whose effective type (yours, else the automatic one) moved between music and sample. */
+int reclassifyWhere (db::Database& db, std::int64_t libraryId, std::int64_t sampleId, bool forceResolve, bool c4IsMiddleC)
 {
     const auto vocab = Vocabulary::load (db);
     auto st = db.prepare ("SELECT s.id, s.filename, s.rel_path, s.duration_ms, l.purpose,"
                           " (s.embedded_root_midi IS NOT NULL OR s.embedded_bpm IS NOT NULL OR s.embedded_loop IS NOT NULL),"
                           " COALESCE(s.content_type, ''), s.embedded_root_midi, s.embedded_bpm,"
-                          " f.pitch_gate, f.detected_midi, f.f0_hz, f.f0_confidence"
+                          " f.pitch_gate, f.detected_midi, f.f0_hz, f.f0_confidence, COALESCE(s.content_type_user, '')"
                           " FROM sample_files s JOIN libraries l ON l.id = s.library_id LEFT JOIN sample_features f ON f.sample_id = s.id"
-                          " WHERE s.status = 'analysed' AND (?1 = 0 OR s.library_id = ?1)");
-    st.bind (1, libraryId);
+                          " WHERE s.status = 'analysed' AND (?1 = 0 OR s.library_id = ?1) AND (?2 = 0 OR s.id = ?2)");
+    st.bind (1, libraryId).bind (2, sampleId);
     struct Row
     {
-        std::int64_t id; ContentTypeResult r; bool musicChanged; ParsedName parsed;
+        std::int64_t id; ContentTypeResult r; std::string effective; bool musicChanged; ParsedName parsed;
         audio::AudioInfo info; analysis::Features features;
     };
     std::vector<Row> rows;
@@ -211,10 +214,13 @@ int reclassifyContent (db::Database& db, std::int64_t libraryId, bool c4IsMiddle
         const std::string stem = dot == std::string::npos ? filename : filename.substr (0, dot);
         const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
         const auto folders = folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/');
-        Row row { st.int64 (0), {}, false, parseName (vocab, stem, folders), {}, {} };
+        Row row { st.int64 (0), {}, {}, false, parseName (vocab, stem, folders), {}, {} };
         row.r = classifyContent ({ stem, &folders, st.isNull (3) ? -1.0 : (double) st.int64 (3), st.text (4), &row.parsed, st.int32 (5) != 0 });
+        const std::string user = st.text (13);
+        row.effective = user.empty() ? row.r.type : user;
+        const std::string before = user.empty() ? st.text (6) : user;
         // Labels depend on whether the file is music; re-resolve only when that changed.
-        row.musicChanged = isMusicContent (row.r.type) != isMusicContent (st.text (6));
+        row.musicChanged = forceResolve || isMusicContent (row.effective) != isMusicContent (before);
         if (row.musicChanged)
         {
             if (! st.isNull (7)) row.info.embeddedRootMidi = st.int32 (7);
@@ -234,7 +240,7 @@ int reclassifyContent (db::Database& db, std::int64_t libraryId, bool c4IsMiddle
         up.bind (1, r.id).bind (2, r.r.type).bind (3, r.r.confidence).bind (4, r.r.reason).exec();
         if (r.musicChanged)
         {
-            ResolveInput in { r.id, &r.parsed, &r.info, &r.features, c4IsMiddleC, r.r.type };
+            ResolveInput in { r.id, &r.parsed, &r.info, &r.features, c4IsMiddleC, r.effective };
             resolveSample (db, in);
             refreshSearchText (db, r.id);
             ++changed;
@@ -242,6 +248,12 @@ int reclassifyContent (db::Database& db, std::int64_t libraryId, bool c4IsMiddle
     }
     t.commit();
     return changed;
+}
+} // namespace
+
+int reclassifyContent (db::Database& db, std::int64_t libraryId, bool c4IsMiddleC)
+{
+    return reclassifyWhere (db, libraryId, 0, false, c4IsMiddleC);
 }
 
 void setLibraryPurpose (db::Database& db, std::int64_t id, const std::string& purpose, bool c4IsMiddleC)
@@ -309,11 +321,20 @@ RelocationCheck relocateLibrary (db::Database& db, std::int64_t id, const fs::pa
     return c;
 }
 
-void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type)
+void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type, bool c4IsMiddleC)
 {
     static const char* valid[] = { "one_shot", "break", "loop", "multisample", "track", "dj_mix", "long_recording", "unknown" };
     if (type && std::find (std::begin (valid), std::end (valid), *type) == std::end (valid)) throw db::Error ("unknown content type: " + *type);
+    auto before = db.prepare ("SELECT COALESCE(content_type_user, content_type, '') FROM sample_files WHERE id = ?1");
+    before.bind (1, sampleId);
+    const std::string old = before.step() ? before.text (0) : std::string();
     db.prepare ("UPDATE sample_files SET content_type_user = ?2 WHERE id = ?1").bind (1, sampleId).bindOpt (2, type).exec();
+    // Marking a track as a sample (or the reverse) brings back or removes its instrument labels now,
+    // not at the next scan.
+    auto after = db.prepare ("SELECT COALESCE(content_type_user, content_type, '') FROM sample_files WHERE id = ?1");
+    after.bind (1, sampleId);
+    const std::string now = after.step() ? after.text (0) : std::string();
+    if (isMusicContent (old) != isMusicContent (now)) reclassifyWhere (db, 0, sampleId, true, c4IsMiddleC);
 }
 
 } // namespace sv::library
