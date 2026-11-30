@@ -54,6 +54,12 @@ jobs:
           tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
+      - name: Print renderings for baseline review (only while no macOS baselines exist)
+        if: hashFiles('tests/gui/baselines/macos/*.png') == ''
+        run: |
+          for f in build/macos-arm64/screenshots/*.png; do
+            echo "=====PNG $(basename "$f")"; base64 -i "$f" | fold -w 4000; echo "=====END"
+          done
       - name: Compare with baselines
         continue-on-error: ${{ hashFiles('tests/gui/baselines/macos/*.png') == '' }}
         run: |

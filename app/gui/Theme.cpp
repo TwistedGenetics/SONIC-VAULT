@@ -78,6 +78,12 @@ void Theme::load (const std::string& text)
     current = std::move (t);
 }
 
+void Theme::releaseResources()
+{
+    { std::lock_guard<std::mutex> l (iconMutex); iconCache.clear(); }
+    current.reset();
+}
+
 void Theme::loadDefault() { load (std::string (embedded::gui::text ("modular-dark.json"))); }
 
 const Theme& Theme::get()

@@ -25,9 +25,11 @@ sv_fetch_sources(libebur128  https://github.com/jiixyj/libebur128.git        67b
 sv_fetch_sources(r8brain     https://github.com/avaneev/r8brain-free-src.git 5792291ad66b04e87fd61a3d92606214632c6cfc)
 
 # SQLite amalgamation 3.50.4 — public domain. Needs >= 3.43 (FTS5 contentless_delete).
+# SHA-256 recorded from the first CI download (2026-11-30, run 46469996238).
 if(NOT SV_USE_SYSTEM_SQLITE)
   FetchContent_Declare(sqlite
     URL https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip
+    URL_HASH SHA256=1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR _sv_no_cmake_)
   FetchContent_MakeAvailable(sqlite)

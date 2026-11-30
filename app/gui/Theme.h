@@ -40,6 +40,8 @@ public:
     static void load (const std::string& tokenJson);
     static void loadDefault();          // the embedded Modular Dark tokens
     static const Theme& get();
+    /** Frees cached icons (JUCE components) and typefaces while JUCE is still running; call from shutdown(). */
+    static void releaseResources();
 
     juce::Colour colour (C c) const { return colours[(size_t) c]; }
     float size (S s) const { return sizes[(size_t) s]; }

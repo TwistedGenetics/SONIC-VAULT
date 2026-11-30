@@ -5,7 +5,7 @@
 | Dependency | Purpose | Pin | Licence | Where | macOS 13 |
 |---|---|---|---|---|---|
 | JUCE 8.0.15 | App shell, GUI, audio device, MIDI | `91ad83ae34a81e0833b1a2b0866f54846370ae53` | JUCE 8 Starter (D-02) / AGPLv3 | `app/` only | Yes (deployment target 13.0) |
-| SQLite 3.50.4 amalgamation | Database, FTS5, JSON1 | sqlite.org 2025 zip; SHA-256 recorded from CI | Public domain | `sv_db` | Bundled, so independent of the OS copy (macOS 13 ships 3.39, too old for `contentless_delete`) |
+| SQLite 3.50.4 amalgamation | Database, FTS5, JSON1 | sqlite.org zip, SHA-256 `1d3049dd…b032` | Public domain | `sv_db` | Bundled, so independent of the OS copy (macOS 13 ships 3.39, too old for `contentless_delete`) |
 | xxHash 0.8.3 | xxh3-128 content and audio hashes | `e626a72bc2321cd320e953a0ccf1584cad60f363` | BSD-2-Clause | `sv_core` | Yes |
 | dr_libs (dr_wav 0.14.7, dr_flac 0.13.5, dr_mp3 0.7.5) | WAV/AIFF/RF64/W64, FLAC, MP3 decoding | `dfbebc36e7a17a0f9511798c1bd77d96f0e74413` | Public domain or MIT-0 | `sv_audio_io` | Yes |
 | stb_vorbis 1.25 (stb) | Ogg Vorbis decoding | `6b5799bae8a1fe3792691ef4b72ae26434c3e799` | Public domain or MIT | `sv_audio_io` | Yes |

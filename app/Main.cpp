@@ -256,6 +256,8 @@ public:
         window.reset();
         model.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        lookAndFeel.reset();
+        Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
     }
     void systemRequestedQuit() override { quit(); }
 
