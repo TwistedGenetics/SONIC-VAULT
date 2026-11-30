@@ -34,7 +34,10 @@ Phase 1 builds the core library manager on the approved architecture (C++20, CMa
 | `f9beac4` | libc++ `to_string` fix |
 | `8f2b33a` | Exit-criteria instrumentation in the app; FSEvents test |
 | `88ad6f5` | macOS firmlink library-root fix; DSP validation report; registers |
-| later commits | Shutdown fix, SQLite hash pin, this package (see `git log`) |
+| `4ee1122` | GUI resources released before JUCE shutdown (macOS exit abort); SQLite archive pinned by SHA-256 |
+| `e392803` | Faster broad and pitch-class searches; proposed macOS screenshot baselines |
+| `020ddcf` | CI: macOS screenshot comparison in a virtual environment |
+| next commit | This review package, registers, README |
 
 ## 3. Architectural decisions
 
@@ -87,11 +90,11 @@ None is GPL, AGPL or non-commercial. No networking library is linked.
 
 | Platform | What runs | Result |
 |---|---|---|
-| macOS arm64 (GitHub `macos-latest`, macOS 26.7, Xcode 26.6) | 47 ctest entries: unit, integration and invariant tests, theme lint, DSP report; app build; benchmarks; screenshots | CI_MACOS |
-| Windows x64 (GitHub `windows-latest`, MSVC) | the same headless tests (no app; D-08) | CI_WINDOWS |
-| Linux x64 (Ubuntu 24.04) with AddressSanitizer + UBSan | headless tests | CI_LINUX |
-| Linux GUI (Ubuntu 24.04, Xvfb) | app build, 7 screenshots against the Linux baselines | CI_LINUXGUI |
-| Local (Linux sandbox, GCC 13) | `sv_tests`: 44 test cases, 20,731 assertions | all pass |
+| macOS arm64 (GitHub `macos-latest`, macOS 26.7, Xcode 26.6) | 48 ctest entries (incl. Core Audio decoding and FSEvents): unit, integration and invariant tests, theme lint, DSP report; app build; benchmarks; 7 screenshots against the proposed macOS baselines | 48/48 pass; 7/7 screenshots PASS against the proposed macOS baselines (run 46475381221) |
+| Windows x64 (GitHub `windows-latest`, MSVC) | the same headless tests (no app; D-08) | 46/46 pass |
+| Linux x64 (Ubuntu 24.04) with AddressSanitizer + UBSan | headless tests | 46/46 pass, no sanitizer findings |
+| Linux GUI (Ubuntu 24.04, Xvfb) | app build, 7 screenshots against the Linux baselines | 7/7 PASS (mean difference 0.0) |
+| Local (Linux sandbox, GCC 13) | `sv_tests`: 44 test cases, 20,733 assertions | all pass |
 
 Tests that carry the phase's invariants:
 
@@ -125,9 +128,9 @@ Unit tests also cover clipping runs, silence boundaries (±0.1 ms), the sawtooth
 
 | Measurement | Environment | Result | Phase 1 target |
 |---|---|---|---|
-| Search at 100k synthetic rows, p95 over 30–50 runs (page of 200 + total count) | Linux sandbox, 2 vCPU, SQLite 3.45.1 | browse 6.6 ms; drum loops 165–180 BPM 72 ms; dark reese F# 55 ms; short kicks 9.6 ms; text "amen" 17.6 ms; jungle bass & breaks ~170 65 ms; favourites 7.8 ms | < 100 ms on the reference Mac |
-| Same benchmark | GitHub macOS VM (Apple M1 virtual), SQLite 3.50.4 | CI_SEARCH | as above |
-| First scan of 5,000 generated WAV files (382 MB): discovery, decode, hashes, peaks, measurements, parsing, database writes | GitHub macOS VM, 2 analysis threads | 64.4 s: 78 files/s, 5.9 MB/s | none set (KI-18) |
+| Search at 100k synthetic rows, p95 over 30 runs (count + first page of 200, as the app does) | Linux sandbox, 2 vCPU, SQLite 3.45.1 | browse 5.8 ms; drum loops 165–180 BPM 49.2 ms; dark reese F# 26.7 ms; short kicks 15.4 ms; text "amen" 18.4 ms; jungle bass & breaks ~170 48.4 ms; favourites 7.4 ms | < 100 ms on the reference Mac |
+| Same benchmark, 50 runs | GitHub macOS VM (Apple M1 virtual, 3 vCPU), SQLite 3.50.4, run 46473694234 | browse 7.7 ms; drum loops 51.6 ms; dark reese F# 29.8 ms; short kicks 18.4 ms; text "amen" 17.4 ms; jungle bass & breaks ~170 38.1 ms; favourites 8.7 ms (before E-08's last changes the worst was 118 ms) | as above |
+| First scan of 5,000 generated WAV files (382 MB): discovery, decode, hashes, peaks, measurements, parsing, database writes | GitHub macOS VM, 2 analysis threads | 61.7 s: 81 files/s, 6.2 MB/s (run 46473694234) | none set (KI-18) |
 | UI message-thread gaps while scanning; selection-to-play latency | Reference Mac (owner) | not yet measured: the app records both (health report and log) | gaps < 50 ms; latency recorded |
 
 The benchmarks are reproducible: `svault --db /tmp/b/lib.sqlite gen-rows --count 100000 && svault --db /tmp/b/lib.sqlite bench-search --runs 50 --out search.json`, and `svault gen-library DIR --count 5000 && svault --db /tmp/s/lib.sqlite bench-scan DIR --out scan.json`. CI uploads the JSON files with the commit hash.
@@ -135,8 +138,8 @@ The benchmarks are reproducible: `svault --db /tmp/b/lib.sqlite gen-rows --count
 ## 9. GUI screenshots
 
 - `tests/gui/baselines/linux/`: `main-grid.png`, `main-list.png`, `main-compact.png`, `main-waveforms.png`, `main-cards.png`, `main-grid-analysis.png`, `main-grid-search.png`.
-- `docs/phase-1/screenshots/`: the approved mockup next to the build, for grid and list views.
-- macOS renderings: in the CI artifact `macos-results` of the latest run, to be approved as `tests/gui/baselines/macos/`.
+- `tests/gui/baselines/macos/`: the same seven views rendered by Core Graphics on the macOS CI runner. **Proposed baselines, awaiting owner approval**; CI already compares against them (7/7 PASS).
+- `docs/phase-1/screenshots/compare-grid.png` and `compare-list.png`: the approved mockup next to the macOS build.
 
 ## 10. Known limitations
 
@@ -156,7 +159,7 @@ KI-08 to KI-18 in the [known-issues register](../registers/known-issues.md). In 
 ## 11. Outstanding engineering issues
 
 1. Scan throughput: YIN runs seven windows per file and true peak oversamples ×4. Profile on the reference Mac before optimising (KI-18).
-2. macOS screenshot baselines: approve the CI renderings, then make the macOS comparison strict (it already is once the folder exists).
+2. Screenshot baselines (Linux and macOS) need the owner's approval; until then they are proposals.
 3. Spike S-1 (rendering frame times on a Retina Apple Silicon Mac) has not been run; the Phase 1 interface paints from cached peaks only.
 4. The helper process for untrusted decoding (ADR-0006) is not built (KI-10).
 
@@ -180,11 +183,11 @@ For the owner to accept or reject (rule 8):
 | Phase 1 exit criterion (doc 12) | Status | Evidence |
 |---|---|---|
 | 100k-sample synthetic and real libraries scanned with the UI responsive (no message-thread stall > 50 ms, measured) | **Not yet measured** | Instrumentation in the app (health report and log); needs the reference Mac and a real library |
-| Search p95 < 100 ms at 100k on the reference Mac | **Met on CI and the sandbox; reference Mac pending** | §8 |
+| Search p95 < 100 ms at 100k on the reference Mac | **Met on the macOS CI VM (worst 51.6 ms) and the sandbox; reference Mac pending** | §8 |
 | Audition selection-to-sound p95 measured and recorded | **Not yet measured** | Instrumentation in the app; needs the reference Mac's audio device |
 | Zero source files modified (hash check) | **Met** | INV-01 test on macOS, Windows and Linux |
-| All tests green on CI | CI_ALLGREEN | §6 |
-| GUI matches approved design tokens; screenshot baselines established | **Partial**: tokens implemented, Linux baselines established and checked; macOS baselines await approval | §9, §12 |
+| All tests green on CI | **Met** on macOS, Windows and Linux | §6 |
+| GUI matches approved design tokens; screenshot baselines established | **Met, pending owner approval**: tokens implemented; Linux and macOS baselines committed and checked in CI; ten deviations listed for decision | §9, §12 |
 
 What the owner needs to do on the reference Mac:
 

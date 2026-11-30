@@ -2,11 +2,21 @@
 
 Twisted Genetics intelligent sample management and sound design workstation for macOS (Apple Silicon first, Windows later). Working name **Sonic Vault**; the final product name is still to be decided.
 
-**Status: Phase 0 approved on 30 November 2026** (decisions D-01 to D-08; GUI direction Concept 2, Modular). Phase 1 (core library manager) is in progress on branch `phase-1/core-library`.
+**Status: Phase 0 approved on 30 November 2026** (decisions D-01 to D-08; GUI direction Concept 2, Modular). Phase 1 (core library manager) is implemented on branch `phase-1/core-library` and awaits owner review: see the [Phase 1 review package](docs/phase-1/README.md).
+
+## Build and run (macOS 13+, Apple Silicon)
+```bash
+cmake --preset macos-arm64            # downloads pinned dependencies (JUCE 8.0.15, SQLite, ...)
+cmake --build --preset macos-arm64
+ctest --preset macos-arm64            # unit, integration, invariant and DSP checks
+open build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app
+```
+Your library folders are only ever read. The database lives in `~/Library/Application Support/SONIC-VAULT/`, peaks in `~/Library/Caches/SONIC-VAULT/`. The command-line tool is `build/macos-arm64/tools/svault/svault` (`svault --help`).
 
 ## Start here
 | | |
 |---|---|
+| Phase 1 review package |  [`docs/phase-1/README.md`](docs/phase-1/README.md) |
 | Phase 0 report (16 deliverables) | [`docs/phase-0/`](docs/phase-0/README.md) |
 | GUI concepts gallery | [`design/mockups/index.html`](design/mockups/index.html) (open in a browser) and [`design/mockups/screenshots/`](design/mockups/screenshots/) |
 | Decisions needed from the owner | [`docs/phase-0/16-decisions-for-approval.md`](docs/phase-0/16-decisions-for-approval.md) |
