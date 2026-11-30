@@ -74,11 +74,11 @@ jobs:
           VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
           tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
           MNT=$(mktemp -d)
-          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg
+          for i in 1 2 3 4 5; do hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg && break; sleep 5; done
           ls -la "$MNT"
           "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
-          hdiutil detach "$MNT"
+          hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
       - uses: actions/upload-artifact@v4
         with:
           name: SONIC-VAULT-macOS-test-build
@@ -96,7 +96,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
           "$RUNNER_TEMP/venv/bin/python" tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
       - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
-        if: failure()
+        if: failure() && hashFiles('build/macos-arm64/screenshots/compare.json') != ''
         run: |
           for f in $(python3 -c "import json; print(' '.join(r['image'] for r in json.load(open('build/macos-arm64/screenshots/compare.json'))['results'] if r['status'] != 'PASS'))"); do
             echo "=====PNG $f"; base64 -i "build/macos-arm64/screenshots/$f" | fold -w 4000; echo "=====END"

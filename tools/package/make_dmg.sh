@@ -16,6 +16,9 @@ ln -s /Applications "$STAGE/Applications"
 cp "$HERE/READ-ME-FIRST.txt" "$STAGE/Read me first.txt"
 DMG="$OUT/SONIC-VAULT-$VERSION-macOS.dmg"
 rm -f "$DMG"
-hdiutil create -volname "SONIC-VAULT $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-hdiutil verify "$DMG"
+# hdiutil sometimes fails with "Resource temporarily unavailable" while the system scans a new
+# image (seen on GitHub's macOS runners), so each step is retried a few times.
+retry() { n=0; until "$@"; do n=$((n + 1)); [ "$n" -ge 5 ] && return 1; echo "retrying in 5 s: $*"; sleep 5; done; }
+retry hdiutil create -volname "SONIC-VAULT $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+retry hdiutil verify "$DMG"
 shasum -a 256 "$DMG"
