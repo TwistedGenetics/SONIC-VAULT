@@ -4,6 +4,7 @@
 #include "sv/audio_io/Peaks.h"
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
+#include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/ThreadPool.h"
 #include "sv/core/Util.h"
@@ -74,7 +75,7 @@ std::int64_t mtimeTicks (const fs::path& p)
     return ec ? 0 : (std::int64_t) t.time_since_epoch().count();
 }
 
-Result analyseOne (const WorkItem& item, const Vocabulary& vocab, std::uint64_t maxInMemory)
+Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOptions& opts)
 {
     Result r;
     r.item = item;
@@ -85,6 +86,7 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, std::uint64_t 
     std::unique_ptr<audio::AudioReader> reader;
     std::error_code ec;
     const auto size = fs::file_size (item.file, ec);
+    const std::uint64_t maxInMemory = opts.maxInMemoryBytes;
     if (! ec && size <= maxInMemory && audio::canDecodeFromMemory (item.extension))
     {
         if (auto bytes = audio::readFileBytes (item.file, maxInMemory, &err))
@@ -112,7 +114,10 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, std::uint64_t 
 
     r.info = reader->info();
     const int ch = std::max (1, r.info.channels);
-    if (r.info.sampleRate <= 0 || r.info.channels <= 0) { r.errorCode = "bad_format"; r.errorDetail = "no sample rate or channels"; return r; }
+    // Resource limits: malformed headers must not drive allocation or decode time (SV-R02).
+    if (r.info.sampleRate < 1000 || r.info.sampleRate > 768000 || r.info.channels <= 0 || r.info.channels > opts.maxChannels)
+    { r.errorCode = "bad_format"; r.errorDetail = "implausible format: " + std::to_string (r.info.channels) + " channels at " + std::to_string (r.info.sampleRate) + " Hz"; return r; }
+    const std::int64_t frameLimit = (std::int64_t) (opts.maxDurationSeconds * r.info.sampleRate);
     Xxh3Stream pcm;
     const std::string header = "sv-pcm-f32le/1:" + std::to_string (r.info.sampleRate) + ":" + std::to_string (ch);
     pcm.update (header.data(), header.size());
@@ -128,6 +133,8 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, std::uint64_t 
         peaks.add (block.data(), got);
         analyser.add (block.data(), got);
         frames += got;
+        if (frames > frameLimit)
+        { r.errorCode = "too_long"; r.errorDetail = "longer than the " + std::to_string ((int) (opts.maxDurationSeconds / 60)) + "-minute analysis limit"; return r; }
     }
     if (frames == 0) { r.errorCode = "empty"; r.errorDetail = "no audio frames"; return r; }
     r.info.frames = frames;
@@ -145,7 +152,7 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
     const auto size = (std::int64_t) fs::file_size (r.item.file, ec);
     if (! r.ok)
     {
-        db.prepare ("UPDATE sample_files SET status = 'corrupt', error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
+        db.prepare ("UPDATE sample_files SET status = CASE WHEN ?2 = 'too_long' THEN 'unsupported' ELSE 'corrupt' END, error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
             .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, size).bind (5, mtimeTicks (r.item.file)).bind (6, now).exec();
         db.prepare ("INSERT INTO scan_errors (job_id, sample_id, rel_path, stage, error_code, detail, at) VALUES (?1, ?2, ?3, 'decode', ?4, ?5, ?6)")
             .bind (1, jobId).bind (2, r.item.sampleId).bind (3, r.item.relPath).bind (4, r.errorCode).bind (5, r.errorDetail).bind (6, now).exec();
@@ -177,7 +184,17 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
       .bindOpt (7, f.loudnessLufs).bindOpt (8, f.loudnessMaxMomentary).bindOpt (9, f.loudnessRangeLu).bindOpt (10, f.crestFactorDb)
       .bind (11, f.dcOffset).bind (12, f.clippedSamples).bind (13, f.leadSilenceMs).bind (14, f.tailSilenceMs)
       .bindOpt (15, f.f0Hz).bindOpt (16, f.f0Confidence).bindOpt (17, f.pitchStabilityCents).bindOpt (18, f.detectedMidi).bind (19, f.pitchGate)
-      .bind (20, "{\"decoder\":\"" + i.decoder + "\"}");
+      .bind (20, [&]
+      {
+          // SV-R12: how loudness was measured, and why integrated loudness may be missing.
+          json::Value x = json::Value::object();
+          x.set ("decoder", i.decoder);
+          x.set ("loudness_convention", i.channels == 1 ? "BS.1770-4, mono weighted as dual mono (+3.01 dB vs single channel)"
+                                       : i.channels == 2 ? "BS.1770-4, stereo" : "BS.1770-4, multichannel default weights");
+          if (f.durationMs < 400) x.set ("loudness_note", "integrated loudness unavailable: shorter than one 400 ms gating block");
+          else if (f.durationMs < 3000) x.set ("loudness_note", "short sound: integrated loudness rests on few gating blocks; prefer max momentary");
+          return json::write (x);
+      }());
     fe.exec();
 
     ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC };
@@ -352,7 +369,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                             while (pauseFlag && ! cancelFlag) std::this_thread::sleep_for (std::chrono::milliseconds (50));
                             Result r;
                             if (cancelFlag) { r.item = w; r.errorCode = "cancelled"; }
-                            else r = analyseOne (w, vocab, opts.maxInMemoryBytes);
+                            else r = analyseOne (w, vocab, opts);
                             std::lock_guard<std::mutex> l (rm);
                             results.push_back (std::move (r));
                             ++produced;
@@ -377,17 +394,22 @@ void Scanner::run (std::int64_t onlyLibrary)
                     }
                     if (! batch.empty())
                     {
-                        db::Transaction t (*db);
-                        for (auto& r : batch)
+                        // Short write transactions (at most 16 files) so interface edits never wait long (SV-R03).
+                        for (std::size_t from = 0; from < batch.size(); from += 16)
                         {
-                            ++written;
-                            if (r.errorCode == "cancelled") continue;
-                            writeResult (*db, r, jobId, opts.c4IsMiddleC);
-                            if (r.ok) ++prog.analysed; else ++prog.failed;
+                            db::Transaction t (*db);
+                            for (std::size_t i = from; i < std::min (batch.size(), from + 16); ++i)
+                            {
+                                auto& r = batch[i];
+                                ++written;
+                                if (r.errorCode == "cancelled") continue;
+                                writeResult (*db, r, jobId, opts.c4IsMiddleC);
+                                if (r.ok) ++prog.analysed; else ++prog.failed;
+                            }
+                            db->prepare ("UPDATE scan_jobs SET files_discovered = ?2, files_probed = ?3, files_analysed = ?3, files_failed = ?4, updated_at = ?5 WHERE id = ?1")
+                                .bind (1, jobId.load()).bind (2, prog.discovered.load()).bind (3, prog.analysed.load()).bind (4, prog.failed.load()).bind (5, nowIso()).exec();
+                            t.commit();
                         }
-                        db->prepare ("UPDATE scan_jobs SET files_discovered = ?2, files_probed = ?3, files_analysed = ?3, files_failed = ?4, updated_at = ?5 WHERE id = ?1")
-                            .bind (1, jobId.load()).bind (2, prog.discovered.load()).bind (3, prog.analysed.load()).bind (4, prog.failed.load()).bind (5, nowIso()).exec();
-                        t.commit();
                         if (peaksDb)
                         {
                             db::Transaction pt (*peaksDb);

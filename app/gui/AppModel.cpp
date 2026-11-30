@@ -405,14 +405,19 @@ Detail AppModel::detail (std::int64_t id)
     // Measurements (Analysis tab) and the pitch warning.
     auto fe = db->prepare ("SELECT peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs, loudness_max_momentary, loudness_range_lu, crest_factor_db,"
                            " dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms, f0_hz, f0_confidence, pitch_stability_cents, detected_midi,"
-                           " pitch_gate, algo_version, json_extract(extra_json, '$.decoder') FROM sample_features WHERE sample_id = ?1");
+                           " pitch_gate, algo_version, json_extract(extra_json, '$.decoder'), json_extract(extra_json, '$.loudness_convention'),"
+                           " json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = ?1");
     fe.bind (1, id);
     if (fe.step())
     {
         auto add = [&] (const std::string& k, int col, const std::string& unit, int dec)
         { d.measurements.emplace_back (k, fe.isNull (col) ? std::string ("not measured") : fmt1 (fe.real (col), dec) + unit); };
         add ("Peak", 0, " dBFS", 2); add ("True peak", 1, " dBTP", 2); add ("RMS", 2, " dBFS", 2);
-        add ("Loudness", 3, " LUFS", 1); add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);
+        if (fe.isNull (3)) d.measurements.emplace_back ("Loudness", fe.isNull (19) ? std::string ("not measured") : "unavailable: " + fe.text (19));
+        else add ("Loudness", 3, " LUFS (integrated)", 1);
+        add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);
+        if (! fe.isNull (18)) d.measurements.emplace_back ("Loudness method", fe.text (18));
+        if (! fe.isNull (3) && ! fe.isNull (19)) d.measurements.emplace_back ("Loudness note", fe.text (19));
         add ("Crest factor", 6, " dB", 1); add ("DC offset", 7, "", 4);
         d.measurements.emplace_back ("Clipped samples", std::to_string (fe.int64 (8)));
         add ("Leading silence", 9, " ms", 0); add ("Trailing silence", 10, " ms", 0);

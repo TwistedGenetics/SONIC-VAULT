@@ -69,6 +69,8 @@ struct ScanOptions
     std::size_t threads = 0;                   // 0 = cores - 1
     bool full = false;                         // re-analyse everything, not only new/changed files
     std::uint64_t maxInMemoryBytes = 256ull << 20;
+    double maxDurationSeconds = 3600;          // resource limit: longer files are not analysed (SV-R02)
+    int maxChannels = 32;
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
 };

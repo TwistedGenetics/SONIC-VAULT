@@ -4,6 +4,14 @@
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
+#include "sv/engine/Audition.h"
+#include <cstring>
+#if defined(__APPLE__) || defined(__linux__)
+#include <sys/xattr.h>
+#endif
+#include "sv/audio_io/AudioReader.h"
+#include <algorithm>
+#include <random>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -114,18 +122,51 @@ struct Fixture
         { std::ofstream (root / "Loops" / "corrupt.wav", std::ios::binary) << "RIFF\x24\0\0\0WAVEfmt nonsense"; }
         writeWav (root / ".hidden" / "ignored.wav", sine (100, 0.5, 0.1, 44100), 44100, 1);
         { std::ofstream (root / "readme.txt") << "not audio"; }
+        // An existing extended attribute (like a Finder tag) that must survive untouched.
+        const auto tagged = root / "Drums" / "Kicks" / "Kick_01.wav";
+#if defined(__APPLE__)
+        setxattr (tagged.c_str(), "com.twistedgenetics.test", "keep", 4, 0, 0);
+#elif defined(__linux__)
+        lsetxattr (tagged.c_str(), "user.twistedgenetics.test", "keep", 4, 0);
+#endif
         snapshot();
     }
     void snapshot()
     {
+        // Content hash, modification time and every extended attribute (name and value) of every
+        // source file: non-destructive operations must change none of them (INV-01, SV-R11).
         hashes.clear();
         for (auto& e : fs::recursive_directory_iterator (root))
             if (e.is_regular_file())
             {
                 std::ifstream in (e.path(), std::ios::binary);
                 std::string bytes ((std::istreambuf_iterator<char> (in)), {});
-                hashes[sv::relativeUtf8 (e.path(), root)] = sv::sha256Hex (bytes) + "@" + std::to_string ((long long) fs::last_write_time (e.path()).time_since_epoch().count());
+                hashes[sv::relativeUtf8 (e.path(), root)] = sv::sha256Hex (bytes) + "@" + std::to_string ((long long) fs::last_write_time (e.path()).time_since_epoch().count())
+                                                            + "#" + xattrs (e.path());
             }
+    }
+    static std::string xattrs (const fs::path& p)
+    {
+        std::string out;
+#if defined(__APPLE__) || defined(__linux__)
+        char names[4096];
+  #if defined(__APPLE__)
+        const ssize_t n = listxattr (p.c_str(), names, sizeof names, XATTR_NOFOLLOW);
+  #else
+        const ssize_t n = llistxattr (p.c_str(), names, sizeof names);
+  #endif
+        for (ssize_t i = 0; i < n; i += (ssize_t) std::strlen (names + i) + 1)
+        {
+            char value[4096];
+  #if defined(__APPLE__)
+            const ssize_t v = getxattr (p.c_str(), names + i, value, sizeof value, 0, XATTR_NOFOLLOW);
+  #else
+            const ssize_t v = lgetxattr (p.c_str(), names + i, value, sizeof value);
+  #endif
+            out += std::string (names + i) + "=" + (v > 0 ? sv::sha256Hex (std::string_view (value, (std::size_t) v)) : std::string ("-")) + ";";
+        }
+#endif
+        return out;
     }
 };
 
@@ -179,6 +220,14 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'kicks'") == 1);
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'labels:breakbeat'") == 1);
 
+    // SV-R12: the loudness convention is recorded per sample, and a sound shorter than one gating
+    // block reports integrated loudness as unavailable (NULL plus a reason), never a number.
+    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_convention') FROM sample_features WHERE sample_id = " + std::to_string (reese)).find ("dual mono") != std::string::npos);
+    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (reese)).find ("short sound") != std::string::npos);
+    const auto kickId = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Kick_01.wav'");
+    CHECK (db->scalarInt ("SELECT loudness_lufs IS NULL FROM sample_features WHERE sample_id = " + std::to_string (kickId)) == 1);
+    CHECK (db->scalarText ("SELECT json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = " + std::to_string (kickId)).find ("unavailable") != std::string::npos);
+
     // Peaks cached by audio hash.
     auto peaks = lib::openPeaksDatabase (opts.peaksDatabase);
     CHECK (peaks->scalarInt ("SELECT count(*) FROM peaks") == 3);
@@ -201,7 +250,18 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
     CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (reese)) == 4);
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'keeper'") == 1);
 
-    // No source file was written to, at any point.
+    // Audition loading reads the same files (decode and rate conversion for playback).
+    {
+        sv::engine::ClipLoader loader;
+        std::mutex lm; std::condition_variable lcv; int done = 0;
+        for (auto& [rel, h] : fx.hashes)
+            if (rel.find (".wav") != std::string::npos && rel.find ("corrupt") == std::string::npos && rel.find (".hidden") == std::string::npos)
+                loader.request (std::hash<std::string>{} (rel) & 0xffff, fx.root / rel, 48000, [&] (sv::engine::ClipPtr, std::string) { std::lock_guard<std::mutex> l (lm); ++done; lcv.notify_all(); });
+        std::unique_lock<std::mutex> l (lm);
+        lcv.wait_for (l, std::chrono::seconds (10), [&] { return done >= 1; });
+    }
+
+    // No source file, modification time or extended attribute changed, at any point.
     const auto before = fx.hashes;
     fx.snapshot();
     CHECK (fx.hashes == before);
@@ -282,3 +342,173 @@ TEST_CASE ("FSEvents reports new files in a watched library folder", "[platform]
     CHECK (std::any_of (seen.begin(), seen.end(), [] (const std::string& s) { return s.find ("new_kick.wav") != std::string::npos; }));
 }
 #endif
+
+// ---- SV-R02: malformed files, resource limits, crash safety ------------------------------------
+namespace {
+void writeBytes (const fs::path& p, const std::string& bytes)
+{
+    fs::create_directories (p.parent_path());
+    std::ofstream (p, std::ios::binary).write (bytes.data(), (std::streamsize) bytes.size());
+}
+std::string le32 (std::uint32_t v) { std::string s; for (int i = 0; i < 4; ++i) s += (char) ((v >> (8 * i)) & 255); return s; }
+std::string le16 (std::uint16_t v) { std::string s; s += (char) (v & 255); s += (char) (v >> 8); return s; }
+std::string wavHeader (std::uint16_t fmtTag, std::uint16_t ch, std::uint32_t rate, std::uint16_t bits, std::uint32_t dataSize, std::uint32_t fmtSize = 16)
+{
+    std::string fmt = le16 (fmtTag) + le16 (ch) + le32 (rate) + le32 (rate * ch * (bits / 8)) + le16 ((std::uint16_t) (ch * (bits / 8))) + le16 (bits);
+    return "RIFF" + le32 (0xFFFFFFF0u) + "WAVE" + "fmt " + le32 (fmtSize) + fmt + "data" + le32 (dataSize);
+}
+std::string randomBytes (std::size_t n, unsigned seed)
+{
+    std::mt19937 g (seed); std::string s (n, '\0');
+    for (auto& c : s) c = (char) (g() & 255);
+    return s;
+}
+std::string fileBytes (const fs::path& p) { std::ifstream in (p, std::ios::binary); return std::string ((std::istreambuf_iterator<char> (in)), {}); }
+
+/** Writes the malformed corpus into dir; returns how many files it wrote. */
+int writeMalformedCorpus (const fs::path& dir)
+{
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    std::vector<std::pair<std::string, std::string>> files = {
+        { "empty.wav", "" },
+        { "riff_only.wav", "RIFF" },
+        { "zero_channels.wav", wavHeader (1, 0, 44100, 16, 1000) + std::string (1000, '\0') },
+        { "huge_channels.wav", wavHeader (1, 65535, 44100, 16, 4000) + std::string (4000, '\x11') },
+        { "zero_rate.wav", wavHeader (1, 2, 0, 16, 4000) + std::string (4000, '\x22') },
+        { "absurd_rate.wav", wavHeader (1, 2, 4000000000u, 16, 4000) + std::string (4000, '\x22') },
+        { "data_claims_2gb.wav", wavHeader (1, 2, 44100, 16, 0x7FFFFFF0u) + std::string (100, '\x33') },
+        { "bits7.wav", wavHeader (1, 1, 44100, 7, 1000) + std::string (1000, '\x44') },
+        { "bits64int.wav", wavHeader (1, 1, 44100, 64, 1024) + std::string (1024, '\x55') },
+        { "fmt_size_huge.wav", wavHeader (1, 1, 44100, 16, 1000, 0xFFFFFFF0u) + std::string (1000, '\x66') },
+        { "unknown_codec.wav", wavHeader (0x1234, 2, 44100, 16, 4000) + std::string (4000, '\x77') },
+        { "garbage.flac", "fLaC" + randomBytes (5000, 1) },
+        { "garbage.ogg", "OggS" + randomBytes (5000, 2) },
+        { "garbage.mp3", "ID3" + randomBytes (5000, 3) },
+        { "garbage.aiff", "FORM" + le32 (0xFFFFFFF0u) + "AIFFCOMM" + randomBytes (4000, 4) },
+        { "noise.wav", randomBytes (8000, 5) },
+        { "noise.flac", randomBytes (8000, 6) },
+    };
+    const auto flac = fileBytes (enc / "tone440.flac"), mp3 = fileBytes (enc / "tone440.mp3"), ogg = fileBytes (enc / "tone440.ogg");
+    files.push_back ({ "truncated.flac", flac.substr (0, flac.size() / 3) });
+    files.push_back ({ "truncated.mp3", mp3.substr (0, mp3.size() / 3) });
+    files.push_back ({ "truncated.ogg", ogg.substr (0, ogg.size() / 3) });
+    for (auto& [name, bytes] : files) writeBytes (dir / name, bytes);
+    return (int) files.size();
+}
+} // namespace
+
+TEST_CASE ("Malformed files fail cleanly in every decoder (SV-R02)", "[library][malformed]")
+{
+    TempDir t;
+    const int n = writeMalformedCorpus (t.path);
+    int failed = 0, decodedShort = 0;
+    for (auto& e : fs::directory_iterator (t.path))
+    {
+        std::string err;
+        auto d = sv::audio::decodeFile (e.path(), &err, 48000LL * 60);
+        if (! d) ++failed;
+        else
+        {
+            ++decodedShort;                                   // truncated streams decode what is there
+            CHECK (d->frames() < 48000LL * 60);
+        }
+    }
+    CHECK (failed + decodedShort == n);
+    CHECK (failed >= n / 2);   // the rest are truncated or junk streams some decoders read as short noise; bounded above
+}
+
+TEST_CASE ("A scan over malformed files records them and keeps the database and collections intact (SV-R02)", "[library][malformed][scan]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib";
+    const int bad = writeMalformedCorpus (root / "Bad");
+    writeWav (root / "Good" / "Kick_Good.wav", sine (55, 0.5, 0.2, 44100), 44100, 1);
+    const auto dbFile = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root); }
+    lib::ScanOptions o; o.threads = 2;
+    { lib::Scanner s (dbFile, o); s.start(); s.wait(); CHECK (s.lastError().empty()); }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == bad + 1);
+    CHECK (db->scalarText ("SELECT status FROM sample_files WHERE filename = 'Kick_Good.wav'") == "analysed");
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt','unsupported')") >= bad - 3);
+    CHECK (db->checkIntegrity (false).ok);
+}
+
+#if ! defined(_WIN32)
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+TEST_CASE ("Killing the process mid-scan leaves the database consistent and collections intact (SV-R02)", "[library][crash][scan]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib";
+    for (int i = 0; i < 300; ++i) writeWav (root / ("Tone_" + std::to_string (i) + ".wav"), sine (100 + i, 0.5, 0.4, 44100), 44100, 1);
+    const auto dbFile = t.path / "lib.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        lib::registerLibrary (*db, root);
+        lib::Scanner s (dbFile); s.start(); s.wait();   // first scan completes
+        db->exec ("INSERT INTO collection_nodes (uuid, kind, name, sort_key, created_at, updated_at) VALUES ('n1', 'folder', 'Keep me', 'a', 'now', 'now');"
+                  "INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) SELECT 1, 'original', id, 'a', 'now' FROM sample_files LIMIT 50;");
+    }
+    // A full rescan in a child process that is killed (SIGKILL: no cleanup at all) while it writes.
+    const pid_t pid = fork();
+    REQUIRE (pid >= 0);
+    if (pid == 0)
+    {
+        lib::ScanOptions o; o.full = true; o.threads = 2;
+        lib::Scanner s (dbFile, o);
+        s.start();
+        while (s.progress().analysed.load() < 40) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        kill (getpid(), SIGKILL);
+        _exit (0);
+    }
+    int status = 0;
+    waitpid (pid, &status, 0);
+    CHECK (WIFSIGNALED (status));
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    CHECK (db->checkIntegrity (false).ok);
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 50);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == 300);
+    db.reset();
+    lib::Scanner again (dbFile); again.start(); again.wait();
+    db = sv::db::openLibraryDatabase (dbFile);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 300);
+}
+#endif
+
+TEST_CASE ("Edits stay responsive while scanning, cancelling and backing up concurrently (SV-R03)", "[library][contention][scan]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib";
+    for (int i = 0; i < 400; ++i) writeWav (root / ("Loop_" + std::to_string (i) + "_170.wav"), sine (80 + i, 0.5, 0.5, 44100), 44100, 1);
+    const auto dbFile = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root); lib::Scanner s (dbFile); s.start(); s.wait(); }
+    auto ui = sv::db::openLibraryDatabase (dbFile);              // the interface's own connection, as in the app
+    std::vector<double> ms;
+    lib::ScanOptions o; o.full = true; o.threads = 2;
+    auto scanner = std::make_unique<lib::Scanner> (dbFile, o);
+    scanner->start();
+    const double t0 = sv::monotonicSeconds();
+    int k = 0;
+    bool cancelled = false, backedUp = false;
+    while (sv::monotonicSeconds() - t0 < 30 && (scanner->running() || ! cancelled))
+    {
+        const double a = sv::monotonicSeconds();
+        lib::setRating (*ui, 1 + (k % 400), k % 6);
+        ms.push_back (1000 * (sv::monotonicSeconds() - a));
+        ++k;
+        if (! backedUp && k == 50) { ui->backupTo (t.path / "backup.sqlite"); backedUp = true; }
+        if (! cancelled && k == 120) { scanner->cancel(); scanner->wait(); scanner = std::make_unique<lib::Scanner> (dbFile, o); scanner->start(); cancelled = true; }
+        std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    }
+    scanner->wait();
+    std::sort (ms.begin(), ms.end());
+    const double p50 = ms[ms.size() / 2], p99 = ms[(ms.size() * 99) / 100], worst = ms.back();
+    WARN ("UI edit latency during scan: " << ms.size() << " edits, p50 " << p50 << " ms, p99 " << p99 << " ms, max " << worst << " ms");
+    CHECK (worst < 1000.0);        // far below the 5 s busy timeout: edits never wait for a whole scan
+    CHECK (p99 < 250.0);
+    CHECK (ui->checkIntegrity (true).ok);
+    auto backup = sv::db::Database::open (t.path / "backup.sqlite", sv::db::Database::Mode::readOnly);
+    CHECK (backup->checkIntegrity (false).ok);
+}
