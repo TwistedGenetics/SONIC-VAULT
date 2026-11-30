@@ -68,7 +68,7 @@ jobs:
       - name: Evidence report self-test (scan, searches, performance check, report)
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
-          "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite"
+          "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --with-100k
       - name: Package the test build (DMG, ad-hoc signed) and run the app from it
         run: |
           VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"

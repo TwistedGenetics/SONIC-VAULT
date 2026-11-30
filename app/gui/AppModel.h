@@ -46,7 +46,7 @@ struct PerformanceCheck
     std::string error;
     std::int64_t samples = 0;
     int runs = 0;
-    double seconds = 0;
+    double seconds = 0, generationSeconds = 0;
     bool scanWasRunning = false;
     std::vector<search::BenchmarkResult> results;
 };
@@ -150,7 +150,13 @@ public:
     // ---- evidence (Help menu) -----------------------------------------------------------------
     /** Runs the search benchmark on a separate read-only connection; `done` is called on the message thread. */
     void startPerformanceCheck (std::function<void()> done);
+    /** The Phase 1 exit benchmark: generates 100,000 synthetic rows in a temporary database in the
+        cache folder, runs the same search benchmark (50 runs per query), then deletes the database.
+        The user's library is not touched. */
+    void startSyntheticBenchmark (std::function<void()> done);
     const PerformanceCheck& performanceCheck() const { return perf; }
+    const PerformanceCheck& syntheticBenchmark() const { return synth; }
+    bool benchmarkRunning() const { return perf.running || synth.running; }
     const std::vector<ScanRecord>& scanRecords() const { return scans; }
     /** The evidence report (Markdown and JSON). It contains counts and timings only: no file names,
         folder names or paths. */
@@ -235,7 +241,7 @@ private:
     std::vector<ScanRecord> scans;
     double scanStartCpu = 0;
     bool scanFull = false;
-    PerformanceCheck perf;
+    PerformanceCheck perf, synth;
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     void recordFinishedScan();

@@ -117,6 +117,7 @@ public:
         o.peaks = argValue (args, "--peaks").toStdString();
         o.audio = false;
         o.watchFolders = false;
+        synthetic = args.contains ("--with-100k");
         model = std::make_unique<AppModel> (o);
         model->rescan (true);
         startTimerHz (30);
@@ -132,6 +133,12 @@ private:
             model->startPerformanceCheck ([this] { checkDone = true; });
             ++step;
         }
+        else if (step == 2 && checkDone && synthetic && ! syntheticStarted)
+        {
+            syntheticStarted = true;
+            checkDone = false;
+            model->startSyntheticBenchmark ([this] { checkDone = true; });
+        }
         else if (step == 2 && checkDone)
         {
             stopTimer();
@@ -145,6 +152,8 @@ private:
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
                 for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness while scanning", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                if (synthetic && (md.find ("100,000-sample benchmark (Help") == std::string::npos || ! model->syntheticBenchmark().error.empty()))
+                { std::fprintf (stderr, "synthetic benchmark missing or failed: %s\n", model->syntheticBenchmark().error.c_str()); rc = 1; }
                 if (! model->performanceCheck().error.empty()) { std::fprintf (stderr, "performance check failed: %s\n", model->performanceCheck().error.c_str()); rc = 1; }
                 std::fputs (md.c_str(), stdout);
             }
@@ -157,7 +166,7 @@ private:
     std::unique_ptr<AppModel> model;
     std::function<void (int)> done;
     int step = 0, ticksAfterScan = 0;
-    bool checkDone = false;
+    bool checkDone = false, synthetic = false, syntheticStarted = false;
 };
 
 class PreferencesPanel final : public juce::Component
@@ -300,7 +309,9 @@ public:
         else if (index == 3)
         {
             m.addItem (40, model.performanceCheck().running ? juce::String::fromUTF8 ("Performance Check Running\xE2\x80\xA6")
-                                                            : juce::String ("Run Performance Check"), ! model.performanceCheck().running);
+                                                            : juce::String ("Run Performance Check"), ! model.benchmarkRunning());
+            m.addItem (44, model.syntheticBenchmark().running ? juce::String::fromUTF8 ("100,000-Sample Benchmark Running\xE2\x80\xA6")
+                                                              : juce::String ("Run 100,000-Sample Search Benchmark"), ! model.benchmarkRunning());
             m.addItem (41, juce::String::fromUTF8 ("Create Evidence Report\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (42, juce::String::fromUTF8 ("What Works in This Build\xE2\x80\xA6"));
@@ -326,6 +337,7 @@ public:
             case 32: content->setPanelHidden (P::rack, ! content->panelHidden (P::rack)); return;
             case 33: content->resetPanelSizes(); return;
             case 40: runPerformanceCheck(); return;
+            case 44: runSyntheticBenchmark(); return;
             case 41: createEvidenceReport(); return;
             case 42: showText ("What works in this build", buildStatusText); return;
             case 43: juce::File (juce::String (sv::platform::appDataFolder().string())).revealToUser(); return;
@@ -397,6 +409,29 @@ private:
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Performance check started",
             "Seven searches run 30 times each on your library, on a separate read-only connection. "
             "You can keep working; a message appears when it finishes (usually under a minute).");
+    }
+
+    void runSyntheticBenchmark()
+    {
+        model.startSyntheticBenchmark ([this]
+        {
+            menuItemsChanged();
+            const auto& p = model.syntheticBenchmark();
+            juce::String msg;
+            if (! p.error.empty()) msg = "The benchmark failed: " + juce::String (p.error);
+            else
+            {
+                double worst = 0;
+                for (auto& r : p.results) worst = std::max (worst, r.p95Ms);
+                msg << "100,000 synthetic samples, " << p.runs << " timed runs per query. Slowest query p95: " << juce::String (worst, 1)
+                    << " ms (target: below 100 ms).\n\nCreate the evidence report to save the full results.";
+            }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "100,000-sample benchmark finished", msg);
+        });
+        menuItemsChanged();
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "100,000-sample benchmark started",
+            "A temporary database with 100,000 generated sample rows is built in the cache folder, searched 50 times per query, "
+            "then deleted. Your library is not touched. It usually takes one to three minutes; a message appears when it finishes.");
     }
 
     void createEvidenceReport()
