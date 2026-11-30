@@ -2,7 +2,7 @@
 
 Twisted Genetics intelligent sample management and sound design workstation for macOS (Apple Silicon first, Windows later). Working name **Sonic Vault**; the final product name is still to be decided.
 
-**Status: Phase 0 — research, architecture and GUI concepts, awaiting owner approval.** There is no application code yet, by design (master specification §32).
+**Status: Phase 0 approved on 30 November 2026** (decisions D-01 to D-08; GUI direction Concept 2, Modular). Phase 1 (core library manager) is in progress on branch `phase-1/core-library`.
 
 ## Start here
 | | |
@@ -10,6 +10,8 @@ Twisted Genetics intelligent sample management and sound design workstation for 
 | Phase 0 report (16 deliverables) | [`docs/phase-0/`](docs/phase-0/README.md) |
 | GUI concepts gallery | [`design/mockups/index.html`](design/mockups/index.html) (open in a browser) and [`design/mockups/screenshots/`](design/mockups/screenshots/) |
 | Decisions needed from the owner | [`docs/phase-0/16-decisions-for-approval.md`](docs/phase-0/16-decisions-for-approval.md) |
+| Decision register (owner and engineering decisions) | [`docs/registers/decision-register.md`](docs/registers/decision-register.md) |
+| Requirements traceability matrix | [`docs/registers/requirements-traceability.md`](docs/registers/requirements-traceability.md) |
 | Engineering decision records | [`docs/adr/`](docs/adr/README.md) |
 | Database schema (loadable SQL) | [`schema/sonic_vault.sql`](schema/sonic_vault.sql) |
 | Processing recipe schema + examples | [`schema/recipe.schema.json`](schema/recipe.schema.json), [`schema/examples/`](schema/examples/) |

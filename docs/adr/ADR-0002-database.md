@@ -1,6 +1,6 @@
 # ADR-0002 — Database
 
-Status: **Proposed**.
+Status: **Accepted** 2026-11-30 (owner authorised Phase 1 on the Phase 0 architecture).
 
 ## Context
 Up to 1M+ original samples, many attributes with provenance, fast faceted and full-text search, concurrent background writes during scans while the UI reads, crash safety, migrations, backups. Audio must not be stored in the database.

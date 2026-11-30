@@ -2,6 +2,23 @@
 
 Each decision has a recommendation. Nothing beyond Phase 0 starts until these are answered (the GUI direction and D-01 at minimum). Reply with the ID and your choice, e.g. "D-01 A, D-02 Starter, D-03 Foundry with Ledger table".
 
+## Owner decisions, 30 November 2026
+
+D-01 to D-08 were approved by the owner on 30 November 2026 ("SONIC-VAULT – Phase 1 Final Decision Approvals"), and Phase 1 was authorised. The live record of every decision, including the conditions attached to each approval, is the [decision register](../registers/decision-register.md); the requirements added by the approval are in the [requirements traceability matrix](../registers/requirements-traceability.md).
+
+| ID | Approved choice |
+|---|---|
+| D-01 | C++20 + JUCE 8 + CMake; pinned dependencies; modular separation of GUI, audio engine, DSP, AI analysis, database, search, virtual collections and export |
+| D-02 | JUCE Starter, subject to eligibility; personal use, no commercial licensing infrastructure; revisit if the owner decides to commercialise |
+| D-03 | **Concept 2 – Modular (dark)**; the application must closely resemble the mockup; centralised theme architecture |
+| D-04 | Private, closed-source, personal-use software; no activation, keys, accounts, telemetry, DRM or feature tiers |
+| D-05 | macOS 13 Ventura; Apple Silicon first; Intel where practical; never raised silently |
+| D-06 | Standalone app built locally, optional DMG; no App Store; updates must preserve all user data |
+| D-07 | "SONIC-VAULT" working name, developer identity Twisted Genetics; branding configurable |
+| D-08 | Core libraries tested on Windows CI from Phase 1; no Windows app yet |
+
+D-09 to D-20 and C-01 to C-03 were not answered individually; how each is being handled until they are is recorded in the decision register.
+
 ## Blocking for Phase 1
 
 | ID | Decision | Options | Recommendation | Why it matters |

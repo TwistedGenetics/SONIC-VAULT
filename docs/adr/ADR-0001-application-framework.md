@@ -1,6 +1,6 @@
 # ADR-0001 — Application framework
 
-Status: **Proposed** (Phase 0). Owner approval required. Closes after the Phase 0b rendering spike.
+Status: **Accepted** 2026-11-30 by the owner (D-01: "C++ with JUCE 8 … C++20 and CMake, subject to dependency compatibility"). The S-1 rendering measurement on an Apple Silicon Mac is still to be attached; if it fails, a superseding ADR is required.
 
 ## Context
 Sonic Vault needs real-time audio and MIDI, a dense custom GUI (waveform lists, inspector, keyboard, editor), local ML inference, a large embedded database, macOS-first delivery on Apple Silicon and later Windows without a rewrite. Twisted Genetics already maintains several JUCE/C++ products (Paula's Revenge, Twisted Breaks, Helix, Choppage) with working CI, signing and notarisation.

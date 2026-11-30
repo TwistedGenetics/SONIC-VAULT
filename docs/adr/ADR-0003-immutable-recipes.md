@@ -1,6 +1,6 @@
 # ADR-0003 — Immutable, versioned, deterministic recipes
 
-Status: **Proposed**.
+Status: **Accepted** 2026-11-30 (owner authorised Phase 1 on the Phase 0 architecture).
 
 ## Context
 Virtual samples must reproduce their edited audio exactly, years later, for export and for packs; several independent variations of one source must coexist; undo must be reliable; a crash must never leave a half-written edit.
