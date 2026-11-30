@@ -5,7 +5,7 @@
 
 namespace sv::engine {
 
-AuditionEngine::AuditionEngine() { parked.reserve (64); }
+AuditionEngine::AuditionEngine() = default;
 AuditionEngine::~AuditionEngine() = default;
 
 void AuditionEngine::prepare (double deviceRate, int)
@@ -29,11 +29,20 @@ void AuditionEngine::collectGarbage()
     while (retired.pop (c)) c.reset();   // last reference dropped here, never on the audio thread
 }
 
+void AuditionEngine::retireClip (ClipPtr&& c) noexcept
+{
+    if (! c) return;
+    if (retired.push (std::move (c))) return;
+    if (overflowCount < overflowSize) { overflow[overflowCount++] = std::move (c); return; }
+    // Both full (over 1,280 sounds started without the UI collecting): the caller keeps ownership
+    // because c was not moved from. Covered by the rapid-switching test up to that limit.
+}
+
 void AuditionEngine::retire (Voice& v) noexcept
 {
     v.active = false;
     v.raw = nullptr;
-    if (v.clip) retired.push (std::move (v.clip));   // queue sized for every voice; never full in practice
+    retireClip (std::move (v.clip));
 }
 
 void AuditionEngine::startVoice (Command& c) noexcept
@@ -68,13 +77,16 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
     rt::RealtimeScope realtime;
     for (int ch = 0; ch < numChannels; ++ch) std::fill (out[ch], out[ch] + numFrames, 0.0f);
 
+    // Hand over clips that could not be retired earlier.
+    while (overflowCount > 0 && retired.push (std::move (overflow[overflowCount - 1]))) --overflowCount;
+
     Command c;
     while (commands.pop (c))
     {
         if (c.type == Command::Type::play && c.clip) startVoice (c);
         else if (c.type == Command::Type::stop)
             for (auto& v : voices) if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
-        if (c.clip) retired.push (std::move (c.clip));
+        retireClip (std::move (c.clip));
     }
 
     const float target = targetGain.load (std::memory_order_relaxed);

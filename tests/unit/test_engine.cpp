@@ -142,10 +142,75 @@ TEST_CASE ("process() never allocates, frees or locks, even while commands arriv
     for (int i = 0; i < 200; ++i) e.process (ch, 2, 128);
     const auto allocations = sv::rt::violations().allocations.load();
     const auto frees = sv::rt::violations().frees.load();
+    const auto locks = sv::rt::violations().locks.load();
+    const auto blocking = sv::rt::violations().blocking.load();
+    const auto io = sv::rt::violations().io.load();
     control.join();
     e.collectGarbage();
     CHECK (allocations == 0);
     CHECK (frees == 0);
+    if (sv::rt::blockingInstrumented())
+    {
+        CHECK (locks == 0);
+        CHECK (blocking == 0);
+        CHECK (io == 0);
+    }
+    else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
+}
+
+TEST_CASE ("Rapid switching without the UI collecting never frees on the audio thread (SV-R06)", "[engine][rt]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 64);
+    std::vector<ClipPtr> clips;
+    for (int i = 0; i < 1200; ++i) clips.push_back (makeClip (i + 1, sine (300, 0.3, 0.02, 48000), 48000));
+    std::vector<float> l (64), r (64);
+    float* ch[2] = { l.data(), r.data() };
+    sv::rt::resetViolations();
+    for (int i = 0; i < 1200; ++i)
+    {
+        e.play (clips[(size_t) i], false);      // the UI keeps its own reference, as AppModel's cache does
+        clips[(size_t) i].reset();               // ...then drops it, so the engine's is the last one
+        e.process (ch, 2, 64);
+    }
+    CHECK (sv::rt::violations().frees == 0);
+    CHECK (sv::rt::violations().allocations == 0);
+    if (sv::rt::blockingInstrumented()) CHECK (sv::rt::violations().locks == 0);
+    e.collectGarbage();
+    for (int i = 0; i < 20; ++i) { e.process (ch, 2, 64); e.collectGarbage(); }   // overflow handed back
+    CHECK_FALSE (e.isPlaying());
+}
+
+TEST_CASE ("Device restart, stop-then-play in one block, and loading during playback (SV-R06)", "[engine][rt]")
+{
+    TempDir t;
+    writeWav (t.path / "a.wav", sine (220, 0.5, 0.3, 44100), 44100, 1);
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    sv::engine::ClipLoader loader;
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    auto clip = makeClip (1, sine (440, 0.5, 0.5, 48000), 48000);
+    e.play (clip, true);
+    e.process (ch, 2, 128);
+    // The device restarts at another rate (JUCE calls audioDeviceAboutToStart again).
+    e.prepare (96000, 256);
+    e.process (ch, 2, 128);
+    // Stop and immediately start again: both commands arrive in one block.
+    e.stop();
+    e.play (clip, false);
+    sv::rt::resetViolations();
+    std::atomic<bool> loaded { false };
+    loader.request (2, t.path / "a.wav", 96000, [&] (ClipPtr c, std::string) { loaded = c != nullptr; });
+    for (int i = 0; i < 400 && ! loaded; ++i) { e.process (ch, 2, 128); std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
+    CHECK (loaded);
+    CHECK (sv::rt::violations().allocations == 0);
+    CHECK (sv::rt::violations().frees == 0);
+    if (sv::rt::blockingInstrumented()) { CHECK (sv::rt::violations().locks == 0); CHECK (sv::rt::violations().io == 0); }
+    e.stop();
+    for (int i = 0; i < 10; ++i) e.process (ch, 2, 128);
+    CHECK_FALSE (e.isPlaying());
+    e.collectGarbage();
 }
 
 TEST_CASE ("Resampling 44.1 -> 48 kHz keeps a 1 kHz sine within -100 dB of the analytic signal", "[engine][dsp]")

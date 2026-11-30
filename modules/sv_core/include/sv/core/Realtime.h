@@ -11,13 +11,18 @@ bool inRealtimeScope() noexcept;
 void enterScope() noexcept;
 void exitScope() noexcept;
 
-struct Violations { std::atomic<std::uint64_t> allocations { 0 }, frees { 0 }, locks { 0 }; };
+struct Violations { std::atomic<std::uint64_t> allocations { 0 }, frees { 0 }, locks { 0 }, blocking { 0 }, io { 0 }; };
 Violations& violations() noexcept;
 void resetViolations() noexcept;
 /** Called by instrumented lock wrappers (sv::rt::CheckedMutex) and by the test allocator. */
 void noteAllocation() noexcept;
 void noteFree() noexcept;
 void noteLock() noexcept;
+void noteBlocking() noexcept;   // condition waits, semaphores, sleeps
+void noteIo() noexcept;         // file open/read/write
+/** True where the test build intercepts locks, waits and file I/O (Linux); elsewhere only allocations are counted. */
+bool blockingInstrumented() noexcept;
+void setBlockingInstrumented (bool) noexcept;
 
 class RealtimeScope
 {

@@ -80,17 +80,22 @@ private:
     };
     void startVoice (Command& c) noexcept;
     void retire (Voice& v) noexcept;
+    void retireClip (ClipPtr&& c) noexcept;
 
     double rate = 48000;
     int fadeFrames = 240;
     SpscQueue<Command> commands { 64 };
-    SpscQueue<ClipPtr> retired { 256 };
+    SpscQueue<ClipPtr> retired { 1024 };
+    // Audio-thread overflow for retired clips when the UI has not collected for a long time; retried
+    // every block, so a last reference is never dropped on the audio thread.
+    static constexpr int overflowSize = 256;
+    ClipPtr overflow[overflowSize];
+    int overflowCount = 0;
     Voice voices[maxVoices];
     std::atomic<bool> loopFlag { false }, playing { false };
     std::atomic<float> targetGain { 1.0f };
     float currentGain = 1.0f;
     std::atomic<std::int64_t> playingId { 0 }, position { 0 }, length { 0 };
-    std::vector<ClipPtr> parked;      // message thread: clips that could not be retired yet
 };
 
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so

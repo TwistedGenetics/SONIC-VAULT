@@ -6,6 +6,9 @@
 #include "sv/core/Util.h"
 #include <set>
 #include <string>
+#include <condition_variable>
+#include <cstdio>
+#include <mutex>
 #include <thread>
 
 TEST_CASE ("SHA-256 matches FIPS 180-4 test vectors", "[core][hash]")
@@ -100,6 +103,22 @@ TEST_CASE ("Real-time scope counts allocations", "[core][rt]")
     CHECK (sv::rt::violations().allocations == 1);
     CHECK (sv::rt::violations().frees == 1);
     sv::rt::resetViolations();
+    if (sv::rt::blockingInstrumented())
+    {
+        // The interposed lock, wait and I/O hooks really fire (otherwise "zero locks" would prove nothing).
+        std::mutex m;
+        std::condition_variable cv;
+        {
+            sv::rt::RealtimeScope rt;
+            { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::milliseconds (1)); }
+            std::this_thread::sleep_for (std::chrono::microseconds (10));
+            if (FILE* f = std::fopen ("/dev/null", "r")) std::fclose (f);
+        }
+        CHECK (sv::rt::violations().locks >= 1);
+        CHECK (sv::rt::violations().blocking >= 2);
+        CHECK (sv::rt::violations().io >= 1);
+        sv::rt::resetViolations();
+    }
 }
 
 TEST_CASE ("JSON numbers are written in the shortest round-trip form", "[core][json]")
