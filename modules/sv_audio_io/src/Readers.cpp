@@ -495,17 +495,23 @@ std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, cons
         }
     }
 #if defined(__APPLE__)
+    // Core Audio is tried for its own formats, and as a fallback only when the content is a
+    // recognised container (WAV, RF64, W64, AIFF/AIFC, CAF, MP4) whose codec the portable decoders
+    // lack. Unrecognised bytes are not offered to it: it reads almost anything as MP3 and would
+    // turn junk into "audio" (SV-R02 malformed corpus).
+    const bool container = sniffed == "wav" || sniffed == "rf64" || sniffed == "w64" || sniffed == "aiff" || sniffed == "caf" || sniffed == "m4a";
     std::string appleErr;
-    if (auto r = openAppleFile (file, &appleErr))
-    {
-        r->annotateDecoder (portableDecoderFor (key) ? " (fallback)" : "");
-        return r;
-    }
+    if (container || (sniffed.empty() && isPlatformExtension (ext)))
+        if (auto r = openAppleFile (file, &appleErr))
+        {
+            r->annotateDecoder (portableDecoderFor (key) ? " (fallback)" : "");
+            return r;
+        }
 #endif
     OpenFailure f = diagnoseHeader (file);
     if (f.code == "bad_header" && ! err.empty()) f.detail += " (" + err + ")";
 #if defined(__APPLE__)
-    f.detail += "; Core Audio could not decode it either";
+    if (container) f.detail += "; Core Audio could not decode it either";
 #endif
     if (failure) *failure = f;
     return nullptr;
