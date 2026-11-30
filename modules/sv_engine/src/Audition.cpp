@@ -105,6 +105,7 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
         if (! v.active) continue;
         const AudioClip& clip = *v.raw;
         const std::int64_t len = clip.frames();
+        const std::int64_t avail = clip.available();       // a clip still loading plays up to here (SV-R18)
         const int cc = clip.channels;
         if (v.primary) v.loop = loopNow;
         const std::int64_t xf = v.loop ? std::min<std::int64_t> (64, len / 4) : 0;   // loop-seam cross-fade
@@ -113,8 +114,15 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
         {
             if (v.pos >= len)
             {
-                if (v.loop && len > 0) v.pos = xf;
+                if (v.loop && len > 0 && avail >= len) v.pos = xf;
                 else { v.active = false; break; }
+            }
+            if (v.pos >= avail)
+            {
+                // Still loading: hold the position (silence for the rest of this block). A sound that
+                // is fading out simply ends.
+                if (v.fade == -1) v.active = false;
+                break;
             }
             float fadeGain = 1.0f;
             if (v.fade != 0)

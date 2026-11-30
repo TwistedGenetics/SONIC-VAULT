@@ -20,13 +20,32 @@
 
 namespace sv::engine {
 
+/** How a clip was loaded, for the selection-to-sound breakdown (SV-R18). steady_clock nanoseconds;
+    every field except completedNs is written before the clip is handed over. */
+struct LoadTiming
+{
+    std::int64_t requestedNs = 0, startedNs = 0, openedNs = 0, firstReadyNs = 0;
+    std::atomic<std::int64_t> completedNs { 0 };
+    std::string extension;
+    double sourceSeconds = -1;      // from the header; -1 unknown
+    bool progressive = false;       // playback started before the whole clip was decoded
+};
+
 struct AudioClip
 {
     std::int64_t sampleId = 0;
     double sampleRate = 0;            // equals the device rate once prepared
     int channels = 0;
-    std::vector<float> samples;       // interleaved
-    std::int64_t frames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
+    std::vector<float> samples;       // interleaved; sized before publication and filled progressively
+    /** Frames decoded so far (-1 = all). The audio thread reads only below this mark (SV-R18). */
+    std::atomic<std::int64_t> readyFrames { -1 };
+    /** Where playback ends when a load was abandoned or the file was shorter than its header (-1 = the whole buffer). */
+    std::atomic<std::int64_t> endFrames { -1 };
+    bool limitedForAudition = false;  // longer than the audition limit: only the start was loaded
+    LoadTiming timing;
+    std::int64_t capacityFrames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
+    std::int64_t frames() const { const auto e = endFrames.load (std::memory_order_acquire); return e >= 0 ? std::min (e, capacityFrames()) : capacityFrames(); }
+    std::int64_t available() const { const auto r = readyFrames.load (std::memory_order_acquire); return r < 0 ? frames() : std::min (r, frames()); }
 };
 using ClipPtr = std::shared_ptr<const AudioClip>;
 
@@ -106,10 +125,16 @@ private:
 
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so
     re-auditioning and arrow-key browsing are immediate. */
+/** Decodes and converts clips on its own thread. Long files start playing after the first part is
+    decoded and keep loading while they play; a newer request abandons the current load (SV-R18). */
 class ClipLoader
 {
 public:
     using Callback = std::function<void (ClipPtr clip, std::string error)>;
+    static constexpr double maxAuditionSeconds = 600;     // longer files are auditioned for their first 10 minutes
+    static constexpr double startAfterSeconds = 0.25;     // playback may start once this much is ready
+    static constexpr double prefetchMaxSeconds = 30;      // neighbours are prefetched only when short
+    static constexpr std::size_t cacheBytes = 512u << 20; // cache budget; larger clips are never cached
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
     /** Most recent request wins; older pending requests are dropped (fast browsing). */
@@ -119,15 +144,19 @@ public:
     ClipPtr cached (std::int64_t sampleId, double deviceRate);
     void clear();
 private:
-    struct Job { std::int64_t id; std::filesystem::path file; double rate; Callback cb; };
+    struct Job { std::int64_t id; std::filesystem::path file; double rate; Callback cb; std::uint64_t generation = 0; std::int64_t requestedNs = 0; };
     void run();
+    ClipPtr load (const Job& job, bool urgent, std::string& error, bool& handedOver);
+    void addToCache (const ClipPtr& clip);
+    std::atomic<std::uint64_t> generation { 0 };
+    std::atomic<bool> urgentWaiting { false };
     std::mutex m;
     std::condition_variable cv;
     std::optional<Job> urgent;
     std::deque<Job> background;
     std::list<ClipPtr> cache;
     std::size_t capacity;
-    bool stopping = false;
+    std::atomic<bool> stopping { false };
     std::thread thread;
 };
 

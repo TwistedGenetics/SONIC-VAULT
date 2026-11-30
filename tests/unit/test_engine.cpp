@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "TestSupport.h"
 #include "sv/engine/Audition.h"
+#include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
 #include <chrono>
 #include <cmath>
@@ -271,5 +272,95 @@ TEST_CASE ("Clip loader decodes, converts and caches", "[engine]")
     REQUIRE (got);
     CHECK (got->sampleRate == 48000);
     CHECK (std::abs (got->frames() - 24000) <= 1);
+    // The callback means "playable"; the clip is cached once it has loaded completely (SV-R18).
+    for (int i = 0; i < 1000 && loader.cached (7, 48000) != got; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
     CHECK (loader.cached (7, 48000) == got);
+    CHECK (got->available() == got->frames());
+}
+
+TEST_CASE ("Long clips start playing before they finish loading, and match a whole-file conversion (SV-R18)", "[engine]")
+{
+    TempDir t;
+    const auto x = sine (220, 0.5, 30.0, 44100);
+    writeWav (t.path / "long.wav", x, 44100, 1);
+    sv::engine::ClipLoader loader;
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
+    loader.request (9, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string)
+    {
+        std::lock_guard<std::mutex> l (m);
+        got = c; availableAtCallback = c ? c->available() : -1; ready = true; cv.notify_one();
+    });
+    { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (20), [&] { return ready; }); }
+    REQUIRE (got);
+    CHECK (got->timing.progressive);
+    CHECK (availableAtCallback < got->frames());                 // handed over while still loading
+    for (int i = 0; i < 5000 && got->available() < got->frames(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    REQUIRE (got->available() == got->frames());
+    // Converting block by block while playing gives exactly what converting the whole decoded file
+    // at once gives (the test file is 16-bit, so both are compared with the decoded file).
+    std::string err;
+    const auto decoded = sv::audio::decodeFile (t.path / "long.wav", &err);
+    REQUIRE (decoded);
+    const auto whole = sv::engine::resampleInterleaved (decoded->samples, 1, 44100, 48000);
+    REQUIRE (std::abs ((std::int64_t) whole.size() - got->frames()) <= 1);
+    double worst = 0;
+    for (std::size_t i = 0; i < std::min (whole.size(), (std::size_t) got->frames()); ++i)
+        worst = std::max (worst, (double) std::abs (whole[i] - got->samples[i]));
+    INFO ("largest difference " << worst);
+    CHECK (worst < 1e-6);
+}
+
+TEST_CASE ("A newer request abandons the current load (SV-R18)", "[engine]")
+{
+    TempDir t;
+    writeWav (t.path / "long.wav", sine (110, 0.5, 120.0, 44100), 44100, 2);
+    writeWav (t.path / "short.wav", sine (440, 0.5, 0.2, 44100), 44100, 1);
+    sv::engine::ClipLoader loader;
+    std::mutex m; std::condition_variable cv; ClipPtr longClip, shortClip;
+    const auto t0 = std::chrono::steady_clock::now();
+    double shortMs = -1;
+    loader.request (1, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); longClip = c; cv.notify_all(); });
+    { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (20), [&] { return longClip != nullptr; }); }
+    REQUIRE (longClip);                                            // the long file started playing ...
+    loader.request (2, t.path / "short.wav", 48000, [&] (ClipPtr c, std::string)
+    {
+        std::lock_guard<std::mutex> l (m); shortClip = c;
+        shortMs = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count(); cv.notify_all();
+    });
+    { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (20), [&] { return shortClip != nullptr; }); }
+    REQUIRE (shortClip);
+    // ... and was cut off at what had loaded, instead of decoding all 120 s first.
+    for (int i = 0; i < 500 && longClip->readyFrames.load() >= 0; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    CHECK (longClip->frames() < 120 * 48000);
+    CHECK (longClip->available() == longClip->frames());
+    INFO ("short clip ready " << shortMs << " ms after the first request");
+    CHECK (loader.cached (1, 48000) == nullptr);                  // an abandoned load is never cached
+}
+
+TEST_CASE ("The engine holds a clip that is still loading, then continues without allocating (SV-R18)", "[engine][rt]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 64);
+    auto c = std::make_shared<sv::engine::AudioClip>();
+    c->sampleId = 5; c->sampleRate = 48000; c->channels = 1;
+    c->samples.assign (4096, 0.5f);
+    c->readyFrames.store (100);
+    e.play (c, false);
+    std::vector<float> l (64), r (64);
+    float* ch[2] = { l.data(), r.data() };
+    sv::rt::resetViolations();
+    e.process (ch, 2, 64);
+    e.process (ch, 2, 64);                     // reaches frame 100 and waits there
+    std::fill (l.begin(), l.end(), 0.0f);
+    e.process (ch, 2, 64);
+    CHECK (l[10] == 0.0f);                    // silence while waiting
+    CHECK (e.isPlaying());
+    c->readyFrames.store (-1);                 // the rest has loaded
+    e.process (ch, 2, 64);
+    CHECK (l[10] != 0.0f);
+    CHECK (sv::rt::violations().allocations == 0);
+    CHECK (sv::rt::violations().frees == 0);
+    e.stop();
+    for (int i = 0; i < 4; ++i) e.process (ch, 2, 64);
+    e.collectGarbage();
 }

@@ -2,6 +2,8 @@
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Log.h"
 #include <CDSPResampler.h>
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace sv::engine {
@@ -31,9 +33,17 @@ ClipLoader::~ClipLoader()
     thread.join();
 }
 
+namespace {
+std::int64_t nowNs() { return (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
+}
+
 void ClipLoader::request (std::int64_t id, std::filesystem::path file, double rate, Callback cb)
 {
-    { std::lock_guard<std::mutex> l (m); urgent = Job { id, std::move (file), rate, std::move (cb) }; }
+    {
+        std::lock_guard<std::mutex> l (m);
+        urgent = Job { id, std::move (file), rate, std::move (cb), generation.fetch_add (1) + 1, nowNs() };
+        urgentWaiting = true;
+    }
     cv.notify_one();
 }
 
@@ -41,7 +51,7 @@ void ClipLoader::prefetch (std::int64_t id, std::filesystem::path file, double r
 {
     { std::lock_guard<std::mutex> l (m);
       if (background.size() > 8) background.pop_front();
-      background.push_back (Job { id, std::move (file), rate, nullptr }); }
+      background.push_back (Job { id, std::move (file), rate, nullptr, 0, nowNs() }); }
     cv.notify_one();
 }
 
@@ -61,38 +71,165 @@ ClipPtr ClipLoader::cached (std::int64_t id, double rate)
 
 void ClipLoader::clear() { std::lock_guard<std::mutex> l (m); cache.clear(); }
 
+void ClipLoader::addToCache (const ClipPtr& clip)
+{
+    const std::size_t bytes = clip->samples.size() * sizeof (float);
+    if (bytes > cacheBytes / 8) return;                       // long clips are reloaded, not cached
+    std::lock_guard<std::mutex> l (m);
+    cache.push_front (clip);
+    std::size_t total = 0, kept = 0;
+    for (auto it = cache.begin(); it != cache.end(); )
+    {
+        total += (*it)->samples.size() * sizeof (float);
+        if (++kept > capacity || total > cacheBytes) it = cache.erase (it); else ++it;
+    }
+}
+
+ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, bool& handedOver)
+{
+    handedOver = false;
+    // A newer request makes this load obsolete: the urgent one by generation, a prefetch by any request.
+    auto superseded = [&] { return stopping || (isUrgent ? generation.load() != job.generation : urgentWaiting.load()); };
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = job.id;
+    c->sampleRate = job.rate;
+    c->timing.requestedNs = job.requestedNs;
+    c->timing.startedNs = nowNs();
+    c->timing.extension = job.file.has_extension() ? job.file.extension().string().substr (1) : std::string();
+    auto reader = audio::openFile (job.file, &error);
+    c->timing.openedNs = nowNs();
+    if (! reader) return nullptr;
+    const auto info = reader->info();
+    const int ch = std::max (1, info.channels);
+    c->channels = ch;
+    if (info.sampleRate <= 0) { error = "invalid sample rate"; return nullptr; }
+    c->timing.sourceSeconds = info.frames > 0 ? (double) info.frames / info.sampleRate : -1;
+    if (! isUrgent && (info.frames < 0 || c->timing.sourceSeconds > prefetchMaxSeconds)) return nullptr;   // prefetch short sounds only
+
+    const double ratio = job.rate / info.sampleRate;
+    const bool convert = std::abs (ratio - 1.0) > 1e-9;
+    const std::int64_t limitIn = (std::int64_t) (maxAuditionSeconds * info.sampleRate);
+    constexpr int chunk = 16384;
+    std::vector<float> block ((std::size_t) chunk * (std::size_t) ch);
+
+    if (info.frames <= 0)
+    {
+        // Length unknown before decoding (rare): decode up to the limit, then convert in one pass.
+        std::vector<float> all;
+        std::int64_t total = 0;
+        for (std::int64_t got; total < limitIn && (got = reader->read (block.data(), chunk)) > 0; total += got)
+        {
+            all.insert (all.end(), block.begin(), block.begin() + got * ch);
+            if (superseded()) return nullptr;
+        }
+        c->limitedForAudition = total >= limitIn;
+        c->samples = resampleInterleaved (all, ch, info.sampleRate, job.rate);
+        c->timing.firstReadyNs = nowNs();
+        c->timing.completedNs = c->timing.firstReadyNs;
+        return c;
+    }
+
+    const std::int64_t inFrames = std::min (info.frames, limitIn);
+    c->limitedForAudition = info.frames > limitIn;
+    const std::int64_t outFrames = convert ? (std::int64_t) std::ceil ((double) inFrames * ratio) : inFrames;
+    c->samples.resize ((std::size_t) outFrames * (std::size_t) ch);   // sized once: the audio thread never sees a reallocation
+    c->readyFrames.store (0, std::memory_order_release);
+
+    std::vector<std::unique_ptr<r8b::CDSPResampler24>> rs;
+    if (convert) for (int k = 0; k < ch; ++k) rs.push_back (std::make_unique<r8b::CDSPResampler24> (info.sampleRate, job.rate, chunk));
+    std::vector<double> in ((std::size_t) chunk, 0.0);
+    std::vector<std::int64_t> written ((std::size_t) ch, 0);
+    std::int64_t consumed = 0, ready = 0;
+    const std::int64_t startAfter = std::min<std::int64_t> (outFrames, (std::int64_t) (startAfterSeconds * job.rate));
+    Callback cb = job.cb;
+
+    auto publish = [&] (std::int64_t frames)
+    {
+        ready = frames;
+        c->readyFrames.store (ready, std::memory_order_release);
+        if (! handedOver && ready >= startAfter && cb && ready < outFrames)
+        {
+            c->timing.firstReadyNs = nowNs();
+            c->timing.progressive = true;
+            handedOver = true;
+            cb (c, {});        // playback starts while the rest loads
+        }
+    };
+    auto feed = [&] (const float* src, int n, bool zeros)
+    {
+        if (! convert)
+        {
+            if (src == nullptr) return;
+            std::copy (src, src + (std::size_t) n * (std::size_t) ch, c->samples.begin() + (std::ptrdiff_t) (ready * ch));
+            publish (ready + n);
+            return;
+        }
+        for (int k = 0; k < ch; ++k)
+        {
+            if (zeros) std::fill (in.begin(), in.begin() + n, 0.0);
+            else for (int i = 0; i < n; ++i) in[(std::size_t) i] = src[(std::size_t) i * (std::size_t) ch + (std::size_t) k];
+            double* out = nullptr;
+            const int produced = rs[(std::size_t) k]->process (in.data(), n, out);
+            auto& w = written[(std::size_t) k];
+            const int use = (int) std::min<std::int64_t> (produced, outFrames - w);
+            for (int i = 0; i < use; ++i) c->samples[(std::size_t) (w + i) * (std::size_t) ch + (std::size_t) k] = (float) out[i];
+            w += use;
+        }
+        publish (*std::min_element (written.begin(), written.end()));
+    };
+
+    while (consumed < inFrames)
+    {
+        const auto got = reader->read (block.data(), (std::int64_t) std::min<std::int64_t> (chunk, inFrames - consumed));
+        if (got <= 0) break;
+        consumed += got;
+        feed (block.data(), (int) got, false);
+        if (superseded())
+        {
+            c->endFrames.store (ready, std::memory_order_release);     // what is loaded plays; nothing more
+            c->readyFrames.store (-1, std::memory_order_release);
+            return c;
+        }
+    }
+    // The file may hold less than its header said; play exactly what it holds.
+    const std::int64_t expected = convert ? std::min (outFrames, (std::int64_t) std::ceil ((double) consumed * ratio)) : consumed;
+    for (int guard = 0; convert && ready < expected && guard < 1024; ++guard) feed (nullptr, chunk, true);   // flush the filters
+    if (expected < outFrames) c->endFrames.store (expected, std::memory_order_release);
+    c->readyFrames.store (-1, std::memory_order_release);
+    c->timing.completedNs = nowNs();
+    if (! handedOver) c->timing.firstReadyNs = c->timing.completedNs;
+    return c;
+}
+
 void ClipLoader::run()
 {
     for (;;)
     {
         Job job;
+        bool isUrgent = false;
         {
             std::unique_lock<std::mutex> l (m);
             cv.wait (l, [&] { return stopping || urgent || ! background.empty(); });
             if (stopping) return;
-            if (urgent) { job = std::move (*urgent); urgent.reset(); }
+            if (urgent) { job = std::move (*urgent); urgent.reset(); urgentWaiting = false; isUrgent = true; }
             else { job = std::move (background.front()); background.pop_front(); }
         }
-        ClipPtr clip = cached (job.id, job.rate);
+        if (ClipPtr hit = cached (job.id, job.rate)) { if (job.cb) job.cb (hit, {}); continue; }
         std::string error;
-        if (! clip)
+        bool handedOver = false;
+        ClipPtr clip = load (job, isUrgent, error, handedOver);
+        if (clip)
         {
-            auto decoded = audio::decodeFile (job.file, &error);
-            if (decoded)
-            {
-                auto c = std::make_shared<AudioClip>();
-                c->sampleId = job.id;
-                c->channels = decoded->info.channels;
-                c->sampleRate = job.rate;
-                c->samples = resampleInterleaved (decoded->samples, decoded->info.channels, decoded->info.sampleRate, job.rate);
-                clip = c;
-                std::lock_guard<std::mutex> l (m);
-                cache.push_front (clip);
-                while (cache.size() > capacity) cache.pop_back();
-            }
-            else log::warning ("audition: cannot load " + job.file.string() + ": " + error);
+            const bool complete = clip->readyFrames.load() < 0 && (clip->endFrames.load() < 0 || clip->frames() > 0);
+            const bool abandoned = isUrgent ? generation.load() != job.generation : false;
+            if (complete && ! abandoned && clip->endFrames.load() < 0) addToCache (clip);
+            if (job.cb && ! handedOver && ! abandoned) job.cb (clip, error);
         }
-        if (job.cb) job.cb (clip, error);
+        else if (! error.empty())
+        {
+            log::warning ("audition: cannot load " + job.file.string() + ": " + error);
+            if (job.cb) job.cb (nullptr, error);
+        }
     }
 }
 
