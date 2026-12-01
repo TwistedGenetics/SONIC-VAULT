@@ -1,6 +1,6 @@
-# Engineering issue register: findings SV-R01 to SV-R19
+# Engineering issue register: findings SV-R01 to SV-R22
 
-SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
+SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Round 4 (1 December 2026) answers the owner's re-test of `d57332e` (same Mac and library): SV-R13 is reopened, SV-R14 and SV-R16 to SV-R18 are updated, and SV-R20 to SV-R22 are new; each has a "Round 4" part with the eight items again. The independent engineering answers Q1 to Q4 that these corrections follow are recorded in the [decision register](decision-register.md). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
 
 All evidence below was produced by this implementation (its own tests, its own CI runs, its own measurements). **None of it is independent verification.** Where a result was measured only in the Linux sandbox or on a GitHub-hosted macOS virtual machine, the entry says so.
 
@@ -31,13 +31,16 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R10 | No reference-Mac profiling | Unverified | App measures and reports scan throughput, CPU, memory, UI gaps, search and audition latency | Owner runs it on the reference Mac; streaming queue before 1M (Phase 5) |
 | SV-R11 | Source protection covers scanning only | Engineering risk | Extended to extended attributes and audition reads | Each later phase adds its operations (editing, rendering, export, Finder tags) |
 | SV-R12 | Dual-mono loudness convention undocumented | Limitation (documentation) | Documented below; recorded per sample; short sounds report "unavailable" | Inspector rows await owner decision D-23 |
-| SV-R13 | Complete tracks classified as instruments | Confirmed defect | Corrected: content type (track, DJ mix, long recording, sample types), library purpose, music left out of sample searches, your type wins | Owner re-scan of the four reported tracks and his reference folders |
-| SV-R14 | 26 unreadable and 243 unsupported files without precise reasons | Confirmed defect (243) and engineering risk (26) | Corrected: 243 were the one-hour limit; limit now 24 h with a size check; specific reasons, content sniffing, Core Audio fallback | Owner re-scan; the 26 need their reasons from the new build |
+| SV-R13 | Complete tracks classified as instruments | Confirmed defect, **reopened in round 4** | Round 4: reproduced from an old-build database; outdated evidence was never superseded. Corrected, with metadata-only reclassification and content-type rules per Q3 | Owner re-test |
+| SV-R14 | 26 unreadable files, all `decode_open` | 243: confirmed defect, corrected. 26: stale results from the first build | Round 4: failures carry their decode version and the decoders tried, and outdated failures are retried. Retry All Failed added | The 26 files' real reasons, from the re-test |
 | SV-R15 | Library Health is a fixed-size dialog | Confirmed defect (usability) | Corrected: resizable Library Health window with nine sections, search, details, Reveal, Retry, privacy-safe export | Owner use on the real library |
-| SV-R16 | 1,790 files reported as clipped | Confirmed defect | Corrected: flat-top method replaces the sample-count rule; seven validation signals pass | Owner listening check of files still flagged |
-| SV-R17 | Truncation, readability, columns, waveform size, unused rack space | Limitation (usability) | Partly corrected: tooltips, optional columns, waveform row height, rack waveform option, interface size | Column reordering and resizing, named layouts and density (Phase 2); owner decisions D-25, D-26 |
-| SV-R18 | Audition worst case 1,454 ms | Engineering risk | Corrected in design: progressive loading, pre-emption, short-only prefetch; stages measured per format, length and storage | Owner measurement on the new build; disk streaming for audition beyond 10 minutes (Phase 3) |
+| SV-R16 | 9,009 analysed records with no clipping class | Confirmed defect | Round 4: per-stage versions, so old results show as outdated or queued, never current. Same-polarity plateaus (Q1); DC per channel (Q2) | Owner listening check; thresholds provisional |
+| SV-R17 | Result text overlapping the percentage; pitch message | Confirmed defects | Round 4: no overlap; six pitch explanations; D-24 to D-26 implemented | Visual review of the new renderings |
+| SV-R18 | Audition latency | **Provisionally improved** (8 auditions) | Round 4: underrun fade-down and recovery (Q4) with counts; loader tests across formats, rapid navigation and cache | Coverage by format, length and drive builds up in the report with normal use |
 | SV-R19 | No library management | Limitation | Corrected: rename, purpose, rescan, re-analyse, reveal, change location, disable, remove with backup and protection; overlap refused | Per-library pause (Phase 2) |
+| SV-R20 | MP3 listed as 0.00 s | Confirmed defect (display) | Unknown lengths read "pending", "unreadable", "not analysed" or "missing" | Owner re-test |
+| SV-R21 | Benchmark query with zero results counted as a pass | Confirmed defect (method), plus two search defects | Expected counts from the generator's ground truth, and a wrong count fails. "drum loops" and "amen" corrected | One run of the corrected benchmark on the reference Mac |
+| SV-R22 | Analysis migration and versioning | Confirmed defect | Per-stage versions; resumable metadata pass; only outdated stages redone; legacy-database tests | Owner re-test (runs automatically at first start) |
 
 ---
 
@@ -260,6 +263,48 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 7. **Phase allocation.** Phase 1 (done). Audio-based content classification may refine this in Phase 4 but nothing here depends on it.
 8. **Resolution status.** Corrected; awaiting owner verification on his library. Limitation: a long sample with an "Artist - Title" name in a mixed library is classified as a track; right-click › Content Type corrects it.
 
+### Round 4: reopened (owner re-test of `d57332e`)
+
+The owner's screenshot of `d57332e` showed seven complete tracks still carrying instrument categories, among them Nachtbraker – Woke (307.25 s) with a folder-derived Electric piano at 49 % from a release folder containing "EP", while a scan was still running.
+
+1. **Reproduction status.** **Reproduced**, from a database written by the first test build's own code, not a new one. `tools/repro/legacy_fixture_85407a4.cpp`, compiled against `85407a4`'s libraries (`tools/repro/make_legacy_fixture.sh`), scans generated tones under the seven reported names in release-style folders (folder names assumed, for example "Nachtbraker - Woke EP", "Future Followers EP (1995)", "… (Vinyl)"), three ordinary samples and two broken files. The same generated audio and folders were also taken through `d57332e` (`tools/repro/round4_fixtures.py`, `round4_report.py`). Results:
+
+   | State | Seven tracks: content type | Seven tracks: categories |
+   |---|---|---|
+   | A. `85407a4` after its scan | (no content type) | Electric piano (folder, 0.49) ×3, Texture (folder, 0.49), Bass and Bass loop, Drum loop |
+   | B. `d57332e` at first start, scan not yet run (a partially migrated library) | track ×7 | Unchanged from A |
+   | C. `d57332e` after a **completed** full rescan | track ×7 | Unchanged from A; 21 pieces of `name-parser/1.0` evidence still live beside 14 from `name-parser/1.1` |
+   | B′, C′. Round 4 build on copies of B and C, metadata pass only (no audio decoded) | track ×7 | **None**; samples keep theirs (Reese, Kick, Rhodes) |
+   | B″, C″. Then a full scan | track ×7 | None; every file re-measured with current versions |
+
+   "DJ Nut Nut – Special Dedication: Top" was **not** reproduced: with the assumed folder names that track had no category in state A. The real folder name is not known; any category given by `name-parser/1.0` follows the mechanism below.
+2. **Root cause (confirmed by reproduction).** `resolveSample` superseded a file's earlier automatic evidence only where its producer **equalled the current version** (`producer IN (name-parser/1.1, embedded/…, features/1.1.0)` in `d57332e`). When round 3 raised the parser to `name-parser/1.1`, every `name-parser/1.0` assertion stayed live through the reclassification at first start, purpose changes and full rescans. Labels are resolved from all live evidence, so the first build's folder-derived Electric piano (0.49) kept winning on tracks that the new parser correctly gave nothing. Round 3's tests used new databases, which never contain evidence from an older version, so they could not see it. The owner's eight questions:
+   1. *Old filename and folder assertions remain*: **yes; this is the cause** (state C).
+   2. *Classifications invalidated when the algorithm changes*: **no**. Same cause; there was also no record of which version produced a result (SV-R22).
+   3. *Content-type migration applied to existing records*: **yes**, all seven became "track" at first start (state B). Not the cause.
+   4. *Changing library purpose re-resolves evidence*: it calls `resolveSample` (`setLibraryPurpose` → `reclassifyContent`), so it ran but **inherited the same defect**. Established from the source; not separately reproduced.
+   5. *Stale evidence visible while re-analysis is pending*: **yes**, the build had no way to mark a result as outdated. But it was not the cause here: a completed rescan left the labels in place (state C).
+   6. *Display and search follow the content type*: the browser and inspector show the stored labels, so they showed the stale ones. Ordinary searches already excluded files typed "track" in states B and C.
+   7. *User edits confused with automatic results*: **no**. The stale labels have source `folder` or `filename` and producer `name-parser/1.0`; your own labels (`user_override`, `user_confirmed`) are never superseded. The regression test carries user edits from the first build and checks they survive.
+   8. *Browser showing cached metadata*: **no**. What was shown matched the database rows in states B and C.
+3. **Source files and functions.** `modules/sv_library/src/Resolve.cpp` (`resolveSample`, the supersession statement); `modules/sv_library/src/Stages.cpp` (new: `updateMetadata`, `outdatedMetadataCount`, `stageStatuses`); `modules/sv_library/src/Scanner.cpp` (metadata pass before discovery); `modules/sv_library/src/ContentType.cpp` (`classifyContent`, content-type/2.0); `modules/sv_search/src/Search.cpp` (music filter); `app/gui/AppModel.cpp` (status text "Updating classifications N of M"); `schema/migrations/0004_analysis_stages.sql`; `tools/svault/main.cpp` (`reclassify`).
+4. **Correction.**
+   - Automatic evidence is superseded **by producer family, whatever its version** (`name-parser/*`, `features/*`, `embedded/*`). Your own assertions and any other producer (future models) are not touched (E-31).
+   - **Metadata-only reclassification**: names, folders, content types and labels, with **no audio decoded**, 16 files per transaction. The stage versions are written with each file's labels, so a cancelled or interrupted run resumes where it stopped (E-32). It runs automatically at the start of a scan whenever a filename, folder or content-type version is out of date, so the round 4 build does it at first start. Progress shows in the status bar as "Updating classifications N of M". For 10,255 files it is expected to take seconds to a few minutes; that has not been measured on your Mac.
+   - Content type follows your Q3 answer (content-type/2.0, E-35). Duration is supporting evidence only. A DJ mix needs mix naming and the length of one: 20 minutes or longer, or in a reference library 10 minutes or longer or not yet known. "(Original Mix)" is a track version, not a mix. Intros and interludes are recognised. Long ambient, drone, field and synthesiser recordings are source material (long recording), not music. Where the evidence is not enough, the type is unknown. In a **reference library**, anything you have not set to a sample type is treated as music for labels and search, even where its automatic type is unknown. Your own type always wins.
+5. **Regression tests.** `Upgrading a library made by the first test build removes stale classifications and keeps user edits (SV-R13, SV-R22)` (`tests/unit/test_upgrade.cpp`). It starts from `tests/fixtures/legacy/library-85407a4.sqlite`, written by `85407a4`'s code, and checks:
+   - The defect as you saw it is present (folder Electric piano 0.49).
+   - Results are reported outdated before anything is redone.
+   - The metadata pass alone removes every stale category from the tracks.
+   - User edits from the first build survive: a confirmed category on a track, a locked root note, rating, notes, a rejected label.
+   - Samples keep their labels.
+   - "piano", "bass", "drum", "texture" and "top" return no tracks, and "tracks" returns all seven.
+
+   With the previous supersession rule restored, the test fails at four checks. `An interrupted reclassification resumes …` covers cancellation and resumption. Round 3's content-type tests still pass under the new rules.
+6. **Validation methodology.** Reproduction from databases made by both earlier builds (above), and the legacy-fixture tests in CI on macOS, Windows and Linux. Acceptance: the owner's library after the automatic update (testing guide §14). This is implementation evidence, not independent validation.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected and reproduced as corrected on the fixtures; **awaiting owner re-test**. Open: "Top" on DJ Nut Nut was not reproduced; the re-test shows whether it has gone.
+
 ## SV-R14: decoding failures and unsupported files
 
 1. **Reproduction status.** The 243 "unsupported": reproduced (a 61-minute generated recording is `unsupported`, `too_long` in the previous build, table above). The 26 "unreadable": **not reproduced**, because their files and reasons are not available; the previous build stored only generic codes (`decode_open`, `bad_format`, `empty`).
@@ -278,6 +323,28 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 6. **Validation methodology.** Generated fixtures for each failure class; macOS CI for the Core Audio path. Acceptance: the owner rescans; Library Health › Decode failures and › Unsupported then list every file with its reason, and the privacy-safe export gives counts by reason and extension.
 7. **Phase allocation.** Phase 1 (done). Decoding in a separate helper process stays in Phase 2 (SV-R02).
 8. **Resolution status.** 243: corrected, awaiting the owner's rescan. 26: diagnosis in place; the cause of each is unknown until the owner's rescan reports it. Formats nothing on macOS can decode remain unsupported.
+
+### Round 4: 26 `decode_open` failures (owner re-test of `d57332e`)
+
+The re-test reported 26 unreadable files (22 WAV, 2 MP3, 2 AIF), all with the generic reason `decode_open`, no Core Audio fallback successes and 0 unsupported (243 corrected).
+
+1. **Reproduction status.** **Reproduced as stale.** In states B and C of SV-R13 (above), the broken files still carried the first build's `decode_open`: `d57332e` kept a failed file's old error until a scan retried it. A completed rescan by `d57332e` did retry them (the MP3 inside a `.wav` then decoded; the cut-short MP3 became `decode_error`). The owner's scan was still running. Neither earlier build recorded which decoder had produced a failure, so a failure from `85407a4` could not be told apart from a new one.
+2. **Root cause.** **Confirmed for the mechanism**: `decode_open` is a code only `85407a4` wrote. `d57332e` writes precise codes (`not_audio`, `unsupported_codec`, `truncated`, `decode_error` and others), so all 26 are failures from the first build that had not yet been retried. **Not established for the 26 files themselves**: their real reasons appear only when the round 4 build retries them on your Mac. No Core Audio successes were reported because none of the 26 had been retried with a build that has the fallback.
+3. **Source files and functions.** `modules/sv_library/src/Stages.cpp` (decode stage, backfill in `0004_analysis_stages.sql`: a `decode_open` failure is recorded as `decode/1.0`, therefore outdated); `modules/sv_library/src/Scanner.cpp` (outdated failures are retried; failure detail "code: detail; tried: …"); `modules/sv_audio_io/src/Readers.cpp` (`openRobust` records each decoder attempted); `app/gui/AppModel.cpp` (`retryAllFailed`); `app/gui/HealthWindow.cpp` and `app/Main.cpp` (Retry All Failed).
+4. **Correction.**
+   - Each failure records the decode version that produced it and the decoders tried ("tried: portable wav decoder, then Core Audio"). Failures from an older decode version show as **outdated**, not current, and every scan retries them.
+   - **Retry All Failed Files**: in the Library menu and in Library Health. It re-queues every unreadable and unsupported file, now or when the running scan ends. The previous failure stays visible until the retry replaces it.
+   - Nothing is converted, repaired, moved or deleted.
+5. **Regression tests.** `An interrupted reclassification resumes, and measurements are redone only where their version changed …` (`test_upgrade.cpp`). From the legacy fixture it checks:
+   - No `decode_open` remains after a scan.
+   - The MP3 inside a `.wav` decodes.
+   - The cut-short MP3 fails with a precise reason and a "tried:" list.
+   - Its decode and clipping stages read "failed".
+
+   The round 3 SV-R14 tests still pass.
+6. **Validation methodology.** Legacy-fixture tests; the owner's Library Health › Decode failures after the automatic update.
+7. **Phase allocation.** Phase 1. Decoding in a separate helper process stays in Phase 2 (SV-R02).
+8. **Resolution status.** Stale reason corrected and retry added; **the 26 files' real reasons are not yet known**. They come from the re-test, with no extra steps: the first scan retries them.
 
 ## SV-R15: Library Health window
 
@@ -306,6 +373,34 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 7. **Phase allocation.** Phase 1 (done).
 8. **Resolution status.** Corrected; awaiting owner verification. Known limits: soft clipping and limiting below full scale are not detected (DSP-R16-4); audio clipped and then turned down (flat tops below full scale) is not detected; deliberately clipped sounds (hardcore kicks, distorted 808s) are reported as suspected because they are.
 
+### Round 4: 9,009 analysed records with no clipping class (owner re-test of `d57332e`)
+
+The re-test counted Not set 9,009, Full-scale peak 665, Inconclusive 145, True-peak over 101, None 82, Suspected hard clipping 53 (10,055 analysed records; 174 pending).
+
+1. **Reproduction status.** **Reproduced.** In state B of SV-R13, every file analysed by `85407a4` was "analysed" with features `1.0.0` and no clipping class. `d57332e` re-measured such a file only when the scan reached it (it compared `features/1.1.0` with the stored version), and the owner's scan was still running. A completed scan left none unset (state C). So 9,009 is the number of files the running scan had not yet re-measured.
+2. **Root cause (confirmed).** Whether a file was "analysed" was one flag on the file. A result from an older method was shown, and counted, exactly as a current one. Nothing said "outdated" or "queued".
+3. **Source files and functions.** `modules/sv_library/src/Stages.cpp` (`StageState`, `stageStatuses`, `stageStateLabel`, `outdatedMeasurementCount`); `schema/migrations/0004_analysis_stages.sql` (backfill from what each file was actually measured with); `modules/sv_library/src/Scanner.cpp` (skip only when unchanged **and** every decode stage is current); `modules/sv_analysis/src/Analyser.cpp` (clipping/2.0, dc/2.0); `app/gui/AppModel.cpp` and `app/gui/Inspector.cpp` (Analysis › Measured with); `app/gui/LibraryHealth.cpp` (Analysis status counts by state).
+4. **Correction.**
+   - **Per-stage states** (SV-R22): not analysed, outdated (shown with the old and the current version), queued (a scan of that library is running), complete, failed, unavailable. The Analysis tab lists each measurement under "Measured with". Outdated, queued and failed are shown in amber. Library Health › Analysis status lists every file not yet analysed or with an outdated result, naming the outdated stages and their versions. Audio quality warnings count only results from this build's methods. A generic "analysed" no longer makes an old result look current.
+   - **Clipping (Q1, clipping/2.0, E-33).**
+     - A plateau is consecutive samples on one channel at the same value **and the same polarity**: within 1.5 LSB for integer PCM, 1e-6 for float.
+     - A **flat top** is a plateau of 3 or more samples entered or left abruptly, or from the opposite polarity. Alternating full-scale samples never form one. At the end of the file, a plateau is judged by how it was entered.
+     - Three or more flat tops give **suspected** hard clipping. This is a provisional heuristic: the text says "suspected", never "clipped".
+     - Each file also stores the event density per second, the percentage of samples affected, the longest plateau in ms, per-channel counts, sample peak and true peak.
+   - **DC offset (Q2, dc/2.0, E-34).**
+     - Measured per channel, from quiet passages where there are any. Otherwise the whole-file mean is used, minus an uncertainty for incomplete low-frequency cycles, so short asymmetric sounds (808 tails) and half cycles are not called offset.
+     - Thresholds are configurable in Preferences and **provisional**: 0.001 informational, 0.005 potential, 0.010 warning, 0.020 significant.
+     - Audio is never modified.
+5. **Regression tests.** In `tests/unit/test_measurements.cpp`:
+   - `Clipping plateaus are same-polarity flat tops, not threshold crossings (round 4, Q1)`: alternating full-scale samples, square waves, normalised subs, saturation, threshold crossings without plateaus; 44.1, 48 and 96 kHz; 16-bit, 24-bit and float.
+   - `Clipped transients are measured per channel; float overs and lossy sources are not called clipping (round 4, Q1)`.
+   - `DC offset: per channel, quiet passages, and short low sounds not mistaken for offset (round 4, Q2)`.
+
+   DSP report rows DSP-R16-8 to -10 and DSP-DC-1 to -5 (DSP-DC-1b documents the threshold boundary). The migration from the previous clipping method on an existing database is in `test_upgrade.cpp`: after the scan, no analysed file has an unset clipping class, and the clipping stage reads complete.
+6. **Validation methodology.** Synthetic signals with known answers; legacy-fixture upgrade test; the owner's listening check of files still flagged "suspected". DSP-Lab is not used as a reference (read-only; no clipping or DC profile).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; awaiting owner re-test. The thresholds stay provisional until validated (Q1, Q2). Soft clipping, limiting below full scale, and audio clipped then turned down are still not detected.
+
 ## SV-R17: interface usability
 
 1. **Reproduction status.** Reproduced from screenshots: names truncated in the sidebar, list and inspector; fixed list columns; waveform rows of one size; an empty module rack in Phase 1.
@@ -316,6 +411,28 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 6. **Validation methodology.** Owner use at his normal viewing distance; screenshots.
 7. **Phase allocation.** Phase 1: the items above. Phase 2: column reordering and resizing, named layouts, interface density (§11), a Type row in the inspector (D-26). Phase 3: modules in the rack.
 8. **Resolution status.** Partly corrected. Owner decisions proposed: D-25 (large rack waveform by default until Phase 3; changes baselines), D-26 (Type row in the Info tab; changes the layout).
+
+### Round 4: result text overlap and the pitch message (owner re-test of `d57332e`)
+
+1. **Reproduction status.** **Reproduced.** At the approved inspector width, "Instrument > Electric piano" ran under "49 %" in the evidence box. The message "Root note and key not assigned: material is percussive (atonal)" appeared for complete music tracks.
+2. **Root cause (confirmed).**
+   - *Overlap*: `Inspector.cpp` drew the result text and the right-aligned figure into the **same rectangle**, so a long result ran underneath the figure.
+   - *Message*: any file whose pitch gate said "atonal" got "percussive (atonal)". The gate means only that no single stable pitch was found. That is also true of polyphonic material and complete music.
+3. **Source files and functions.** `app/gui/LayoutMath.h` (new: `layout::resultRow`); `app/gui/Inspector.cpp` (evidence box, Type field, Measured with); `app/gui/AppModel.cpp` (pitch explanation); `app/gui/Theme.cpp`, `app/gui/LookAndFeel.cpp`, `app/gui/MacSystem.mm` (D-24 refinements, scroll bars following the macOS setting).
+4. **Correction.**
+   - The result row reserves the figure's width plus a 10-point gap. A long result first narrows (down to 80 % of its size), then is cut with an ellipsis.
+   - The pitch explanation distinguishes six cases:
+     - percussive material (a drum category, or short and peaky with low pitch confidence);
+     - polyphonic or inharmonic material;
+     - complete music ("single-sound pitch detection does not apply"; key detection for music is Phase 4);
+     - unstable pitch;
+     - not enough evidence (too short or too quiet);
+     - not analysed yet, or could not be decoded.
+   - D-24 (V-1 to V-4, scroll bars configurable and following the macOS setting by default), D-25 (rack waveform on by default) and D-26 (editable **Type** field in the Info tab) are implemented. The design stays Concept 2 Modular Dark.
+5. **Regression tests.** `Evidence result text never runs under the confidence figure (SV-R17)` (`tests/unit/test_layout.cpp`). It checks 100 combinations of inspector width, result width (including the longest taxonomy names and longer user names) and figure width, and the owner's case. The pitch messages have **no automated test**; they were checked in the renderings.
+6. **Validation methodology.** Layout test; renderings for the owner's visual review. The screenshot baselines are unchanged until that review (D-24), so the CI screenshot comparison fails by design.
+7. **Phase allocation.** Phase 1: the above. Phase 2: column reordering and resizing, named layouts, density. V-5: investigation approved, not started.
+8. **Resolution status.** Corrected; awaiting visual review of the renderings and owner re-test.
 
 ## SV-R18: audition latency
 
@@ -333,6 +450,28 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 7. **Phase allocation.** Phase 1: the above. Phase 3: streaming from disk for audition beyond 10 minutes and for the editor.
 8. **Resolution status.** Corrected in design; not yet measured on the owner's Mac. Known limits: if a drive delivers audio slower than real time, playback goes silent until data arrives (no fade at that point yet); files over 10 minutes audition their first 10 minutes only.
 
+### Round 4: provisionally improved (owner re-test of `d57332e`)
+
+The re-test measured selection to first audio block at median 23.8 ms, p95 29.9 ms, max 30.4 ms, from **eight auditions**. As the owner instructed, the finding stays **provisionally improved**, not resolved.
+
+1. **Reproduction status.** Not applicable as a defect. The owner's numbers are within target; the sample is too small to cover formats, lengths and drives.
+2. **Root cause.** No new defect found. The design review (Q4) identified a remaining weakness: when progressive playback caught up with loading, the output went from audio to silence in one sample, which can click.
+3. **Source files and functions.** `modules/sv_engine/src/Audition.cpp` (render: underrun state machine); `modules/sv_engine/include/sv/engine/Audition.h` (`underruns`, `lowWatermarkEvents`, ramp constants); `app/gui/Evidence.cpp` (counts in the report).
+4. **Correction (Q4, E-36).**
+   - A low watermark (3 ms of audio left) starts a **fade-down** that reaches zero where the ready audio ends.
+   - Playback holds its position silently until **20 ms** is buffered ahead, then **fades up** over 3 ms from where it stopped.
+   - If audio arrives during the fade-down, it fades back up without going silent.
+   - Underruns and low-watermark fades are counted with atomics on the audio thread and appear in the Health and Engineering Report.
+   - No locks, allocations, frees, blocking calls or file access on the audio thread, checked by the real-time hooks in the test.
+5. **Regression tests.** In `tests/unit/test_engine.cpp`:
+   - `Progressive-playback underruns fade down, hold, and fade up without a click (round 4, Q4)`: step size never above the sine's own steepest step, silence while held, continuity after recovery, a recovery during the fade-down, zero real-time violations.
+   - `Audition loading across formats, rapid navigation, cold and warm cache (SV-R18, round 4)`: WAV, AIFF, FLAC, MP3, Ogg; a 4-minute track playable before it is fully loaded; 20 rapid requests where the last wins; warm cache hits.
+
+   The Linux CI job runs these tests under AddressSanitizer and UBSan. ThreadSanitizer is scheduled for Phase 3a (KI-21), so the thread hand-off was reviewed by reading the code: the loader publishes `readyFrames` with release ordering after writing the samples, and the audio thread reads it with acquire ordering before reading them. That is a review by the implementer, not an independent one.
+6. **Validation methodology.** Tests above. On your Mac, the report groups every audition by format, length and storage, so normal use covers internal storage, external SSDs, tracks and mixes **without extra steps**.
+7. **Phase allocation.** Phase 1. Phase 3: streaming from disk for audition beyond 10 minutes.
+8. **Resolution status.** **Provisionally improved.** External SSD, long tracks and DJ mixes on your Mac are not yet measured; they appear in the report as you use the app.
+
 ## SV-R19: library management
 
 1. **Reproduction status.** Reproduced: the previous build could only add libraries and rescan everything.
@@ -343,3 +482,70 @@ Corrective commits on `phase-1/core-library`: `913e0f6` (migration 0003, content
 6. **Validation methodology.** Tests above; owner use. INV-01 (source files unchanged) covers the operations through the hash checks.
 7. **Phase allocation.** Phase 1 (done). Phase 2: pause and resume per library, converting references when removing a library that collections use, moving a library's records between libraries.
 8. **Resolution status.** Implemented; awaiting owner review.
+
+## SV-R20: zero-duration display
+
+1. **Reproduction status.** **Reproduced.** A file whose duration is not known (never analysed, or unreadable) was listed as "0.00 s". In the SV-R13 fixtures, "Artist - Cut Short.mp3" (unreadable) showed 0.00 s.
+2. **Root cause (confirmed).** The browser query used `COALESCE(duration_ms, 0)`, so an unknown duration became zero. Of the six possibilities the owner listed, this was a pending or unreadable file; the record and the decoder were not at fault. A genuinely empty file is reported "empty" by the decoder and is unreadable, not 0.00 s. A cloud placeholder is never read and is listed as not analysed.
+3. **Source files and functions.** `modules/sv_search/src/Search.cpp` (unknown duration is -1); `app/gui/Panels.cpp` (`durationText`); `app/gui/AppModel.cpp` (Info tab).
+4. **Correction.** Unknown durations read "pending", "unreadable", "not analysed" or "missing". A measured length is shown only once it is known.
+5. **Regression tests.** `Upgrading a library made by the first test build …` (`test_upgrade.cpp`) browses the upgraded library and checks that the unreadable file reports -1 (not established), never 0, and that every analysed file reports a length. The display text itself (`durationText`) has no separate test.
+6. **Validation methodology.** Fixtures; owner re-test.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; awaiting owner re-test.
+
+## SV-R21: search benchmark correctness
+
+1. **Reproduction status.** **Reproduced.** With `d57332e`'s generator and parser on the same 100,000 generated rows (seed 1):
+   - "jungle bass & breaks around 170" returned 0 rows.
+   - "drum loops 165-180" returned 15,772 instead of 5,237.
+   - "amen" returned 14,267 instead of 7,150.
+
+   The benchmark checked only timing, so all three counted as passes. The other four queries were correct.
+2. **Root cause (confirmed; three defects).**
+   - The generator gave the rows no genre labels, so a genre query could only return nothing.
+   - The parser did not reduce the plural in the phrase "drum loops", so the query fell back to separate words.
+   - "amen" matched through its synonym group (all breaks) instead of the named break.
+3. **Source files and functions.** `tools/svault/Synthetic.cpp` (genres from pack folders, `packGenreSlugs`, the truth vector); `tools/svault/main.cpp` (`bench-search` checks the counts); `modules/sv_search/src/Search.cpp` (`parseQueryText`: phrase plurals and named synonyms `=amen`, `=think`; `Engine::estimate` orders filters by size); `schema/taxonomy.json` (named synonyms); `app/gui/Evidence.cpp` (the in-app benchmark).
+4. **Correction.**
+   - The generator records its ground truth: every row's labels, tempo, key and genre.
+   - Each benchmark query has a deterministic expected count computed from that truth. A wrong count is a **failure**, whatever the time, in `svault bench-search`, in the self-test and in Help › Run 100,000-Sample Search Benchmark.
+   - The plural and "amen" defects are corrected (E-37, E-38).
+5. **Regression tests.** `Every benchmark query returns exactly the rows the synthetic data says it should (SV-R21)` (`tests/unit/test_benchmark.cpp`). It checks all seven queries against the truth, including non-zero results for the genre query. `Search: phrase plurals and named breaks (SV-R21)`.
+6. **Validation methodology.**
+   - Deterministic fixtures; the self-test with `--with-100k` in the sandbox: all seven correct, worst p95 88.2 ms (the corrected jungle query, 2 vCPU).
+   - The reference-Mac latency criterion was met numerically by the owner's run, but three of its seven result sets were wrong. One run of the corrected benchmark on the reference Mac is needed to show correctness and latency together (acceptance register).
+7. **Phase allocation.** Phase 1. If the corrected jungle query is near 100 ms on the reference Mac, facet storage for genre and tempo moves forward from Phase 2.
+8. **Resolution status.** Corrected; one confirming run on the reference Mac outstanding.
+
+## SV-R22: analysis migration and versioning
+
+1. **Reproduction status.** **Reproduced** as SV-R13 (stale evidence) and SV-R16 (old results shown as current), from databases made by both earlier builds.
+2. **Root cause (confirmed).** Two gaps:
+   - There was one analysis version for the whole feature set and none for the classification steps.
+   - An unchanged file was skipped by a rescan if it was "analysed" with the current feature version.
+
+   So changing one algorithm either did nothing to old results (classification) or required decoding the whole library again (any feature).
+3. **Source files and functions.** `schema/migrations/0004_analysis_stages.sql`; `modules/sv_library/include/sv/library/Stages.h` and `src/Stages.cpp`; `modules/sv_library/src/Scanner.cpp`; `modules/sv_library/src/Resolve.cpp`; `modules/sv_audio_io` (`decodeStageVersion`); `modules/sv_analysis` (`pitchVersion`, `clippingVersion`, `dcVersion`, `loudnessVersion`); `app/gui/AppModel.cpp` (progress, Measured with).
+4. **Correction (E-30 to E-32).**
+   - An `analysis_stages` table records each file's version and state for each stage. Current versions:
+     - decode `decode/1.2`, filename `filename/1.2`, folder `folder/1.2`, content type `content-type/2.0`;
+     - pitch `pitch/1.0`, clipping `clipping/2.0`, DC `dc/2.0`, loudness `loudness/1.0`, waveform `peaks/1`;
+     - future AI classification has a reserved stage, empty in this build.
+   - Migration 0004 backfills each file from what it was actually measured with. It does not assume the current versions.
+   - A version change invalidates only its stage:
+     - classification stages are redone by the metadata pass, with no decoding;
+     - measurement stages by re-decoding only the files whose versions are old;
+     - a file whose stages are all current is skipped.
+   - Preserved throughout: manual metadata, locked values, rejected labels, user types, collections and recipes. The migration only adds a table; sources are never opened for writing.
+   - Interrupted or cancelled runs resume. The metadata pass writes versions with each file's labels. The scan writes each file's stages with its measurements, in the same transaction.
+5. **Regression tests.** `test_upgrade.cpp`: both tests above, covering:
+   - migration from the first build's database, and the states before and after;
+   - a partial run, a cancelled run, then resumption;
+   - a second scan that redoes nothing;
+   - a scan cancelled part-way, then completed, with an integrity check.
+
+   The upgrade of databases made by `d57332e` (states B and C) was reproduced with the tools above, not as a unit test.
+6. **Validation methodology.** Tests above; the owner's first start of the round 4 build is the real migration (status bar progress, then Library Health › Analysis status).
+7. **Phase allocation.** Phase 1. Later phases add their versions to the same table (AI classification in Phase 4).
+8. **Resolution status.** Implemented; awaiting owner re-test.

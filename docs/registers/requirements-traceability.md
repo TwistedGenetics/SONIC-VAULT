@@ -144,7 +144,7 @@ Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are
 
 | ID | Requirement | Phase | Verification | Status |
 |---|---|---|---|---|
-| R-SV01 | Runs on macOS 13 | 1 (static), D-22 (runtime) | Availability errors; `check_macos_compat.sh` in CI; runtime test outstanding | Partial |
+| R-SV01 | Runs on macOS 13 | 1 (static), 7 (runtime, D-22) | Availability errors; `check_macos_compat.sh` in CI | Partial (runtime deferred to Phase 7) |
 | R-SV02 | Malformed files cannot crash the scan or damage the database or collections | 1 (limits, tests), 2 (helper process) | `[malformed]`, `[crash]` tests | Partial |
 | R-SV03 | Scans, cancels and backups never block the interface for unacceptable periods | 1 (short transactions, test), 2 (asynchronous edits) | `[contention]` test; health and engineering report from the reference Mac | Partial |
 | R-SV04 | Pitch validated on realistic material with octave, pitch-class, confidence and false-tonal figures | 1 (characterisation), 4 (thresholds, pYIN) | `sv_dsp_report` pitch table | Partial |
@@ -155,12 +155,15 @@ Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are
 | R-SV09 | Drag-and-drop tested in real DAWs, copy versus reference recorded | 1 (owner, originals), 3a, 6 | Testing guide matrix | Planned |
 | R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Health and engineering report from the owner's Mac | Partial (instrumented, not measured) |
 | R-SV11 | No non-destructive operation changes source content, times or extended attributes | 1 → | INV-01 with extended attributes and audition | Partial (extends each phase) |
-| R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register | Implemented (inspector rows await D-23) |
-| R-SV13 | Complete tracks, DJ mixes and long recordings are not classified as instrument samples; library purpose; music left out of sample searches; user's type wins | 1 | `[content]` tests; reproduction scripts; owner rescan | Implemented (owner verification outstanding) |
-| R-SV14 | Precise decode failure reasons; Core Audio fallback; long recordings analysed; no valid audio rejected | 1, 2 (helper process) | `[probe]` tests incl. macOS Core Audio; owner rescan | Implemented (owner verification outstanding) |
+| R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register; inspector rows (D-23) | Implemented |
+| R-SV13 | Complete tracks and DJ mixes are not classified as instrument samples; library purpose; music left out of sample searches; the user's type wins; content type per Q3; upgraded libraries lose outdated classifications | 1 | `[content]` and `[upgrade]` tests from a database made by `85407a4`; reproduction tools | Implemented; reopened and corrected in round 4 (owner re-test outstanding) |
+| R-SV14 | Precise decode failure reasons, with the decoders tried; Core Audio fallback; long recordings analysed; stale failures retried; Retry All Failed | 1, 2 (helper process) | `[probe]` and `[upgrade]` tests, including macOS Core Audio | Implemented (owner re-test outstanding) |
 | R-SV15 | Resizable Library Health window with sections, search, details, reveal, retry, privacy-safe export | 1 | Evidence self-test privacy check; review screenshots | Implemented (owner review outstanding) |
-| R-SV16 | Documented clipping method with validation signals; no automatic repair | 1 | `[clipping]` test; DSP-R16-1 to -7 | Implemented (owner verification outstanding) |
-| R-SV17 | Full names readable; configurable columns; waveform sizing; use of rack space; interface size | 1, 2 | Screenshot baselines unchanged; review screenshots | Partial (Phase 2: column order and width, layouts, density; D-25, D-26) |
-| R-SV18 | Audition latency instrumented by stage, format, length and storage; asynchronous, bounded, cancellable loading | 1, 3a (disk streaming) | `[engine]` tests; report from the owner's Mac | Implemented (not measured on the owner's Mac) |
+| R-SV16 | Clipping as same-polarity plateaus with density, % affected, longest plateau, per channel (Q1); DC per channel with provisional thresholds (Q2); per-stage states; no automatic repair | 1 | `[clipping]`, `[dc]` and `[upgrade]` tests; DSP-R16-1 to -10, DSP-DC-1 to -5 | Implemented (owner verification outstanding) |
+| R-SV17 | Full names readable; configurable columns; waveform sizing; rack waveform by default (D-25); Type field (D-26); no overlapping text; accurate pitch explanations | 1, 2 | `[layout]` test; renderings for visual review | Partial (baselines await review; Phase 2: column order and width, layouts, density) |
+| R-SV18 | Audition latency instrumented by stage, format, length and storage; asynchronous, bounded, cancellable loading; underruns fade down and recover, and are counted (Q4) | 1, 3a (disk streaming) | `[engine]` and `[rt]` tests; report from the owner's Mac | Provisionally improved (8 auditions measured) |
 | R-SV19 | Safe library management: rename, rescan, pause/resume, cancel, reveal, relocate, disable, remove (never deleting audio; protecting collections and recipes; no overlaps; confirmations) | 1, 2 (per-library pause) | `[manage]` test | Implemented (owner review outstanding) |
+| R-SV20 | An unknown duration is never shown as zero | 1 | `[upgrade]` test (browse row reports -1) | Implemented (owner re-test outstanding) |
+| R-SV21 | Search benchmarks verify results against deterministic expected counts; a wrong count fails | 1 | `[benchmark]` test; self-test `--with-100k` | Implemented (one reference-Mac run outstanding) |
+| R-SV22 | Per-stage algorithm versions; only changed stages redone; metadata-only reclassification; interrupted and cancelled migrations resume; user data preserved | 1 | `[upgrade]` tests from a database made by `85407a4` | Implemented (owner re-test outstanding) |
 

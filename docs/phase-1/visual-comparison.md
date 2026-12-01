@@ -93,10 +93,14 @@ Same drawing model: one bar per column with gaps, a centre line, the selected ti
 | V-4 | Breadcrumb without the library name when only one library exists | The mockup's breadcrumb starts at the pack | Yes, behind the switch | Changes the inspector header |
 | V-5 | Investigate per-size optical cuts of DM Sans to bring stroke weight within 5 % of the mockup | Text is 15–20 % heavier | No: an investigation, results reported before any change | Would change every view |
 
-The switch is off by default, so the app and the current baselines are unchanged. If the owner approves some or all of V-1 to V-4, they become the default, the baselines are regenerated from that build, and the owner approves the new baselines.
+**Round 4 (owner decisions of 30 November 2026).**
+- V-1 to V-4 are approved (D-24) and are now the defaults.
+- The scroll-bar style (V-3) is configurable: "Follow the macOS setting" by default, or "Always show", in File › Audio, MIDI and Preferences…. Screenshots use the macOS default (overlay).
+- D-23 adds the loudness rows. D-25 makes the large rack waveform the default. D-26 adds the editable Type field to the Info tab.
+- V-5 is approved as an investigation only; it has not started and changes nothing.
+- The owner approved the refinements **but not the new baselines**: they are approved only after a visual review. The approved baselines in `tests/gui/baselines/` are therefore **unchanged**, CI's screenshot comparison fails on the views these decisions change, and the renderings that differ are sent to the owner for review. The baselines are replaced only after his approval.
 
 ## What still needs the owner
 
-1. Look at the comparison and decide V-1 to V-5 (D-24).
-2. Decide D-23 (loudness-method rows in the Analysis tab).
-3. Approve the macOS screenshot baselines, either as they are now or after the approved refinements. Until then they remain proposals; CI compares against them only to catch unintended changes.
+1. Review the round 4 renderings (sent with the test build; also in the CI artifact) and approve or reject them as the new baselines.
+2. Nothing else from this document: D-23 to D-26 are decided, and V-5 is an investigation whose results will come back to you before any change.

@@ -149,6 +149,19 @@ TEST_CASE ("Upgrading a library made by the first test build removes stale class
         }
     CHECK (e.count (sv::search::parseQueryText (vocab, "tracks").query) == 7);
     CHECK (e.count (sv::search::parseQueryText (vocab, "reese").query) >= 1);
+
+    // SV-R20: browsing the library, a file whose length is not established reports -1 (shown as
+    // "unreadable" or "pending"), never 0; measured files report their length.
+    sv::search::Query browse;
+    browse.libraryId = L.libraryId;
+    bool sawUnreadable = false;
+    for (auto& r : e.run (browse))
+    {
+        INFO (r.filename);
+        if (r.filename == "Artist - Cut Short.mp3") { sawUnreadable = true; CHECK (r.durationMs == -1); CHECK (r.status == "corrupt"); }
+        else if (r.status == "analysed") CHECK (r.durationMs > 0);
+    }
+    CHECK (sawUnreadable);
 }
 
 TEST_CASE ("An interrupted reclassification resumes, and measurements are redone only where their version changed (SV-R22, SV-R16, SV-R14)", "[upgrade][library][scan]")

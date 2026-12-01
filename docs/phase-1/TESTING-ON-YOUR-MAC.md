@@ -6,7 +6,10 @@ This guide gets the Phase 1 test build onto the reference Mac and collects the e
 
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
-**Updating from the previous test build (`85407a4`).** Install the new build over the old one (step 1). Your library database is upgraded on first start (a backup is taken first), and the next scan re-analyses every file with the new clipping and content-type methods; the 243 files the old build called "unsupported" are analysed this time. Do **Library › Rescan New and Changed Files** once the app is open, then go straight to [section 13](#13-re-test-the-findings-sv-r13-to-sv-r19).
+**Updating from an earlier test build.** If you have tested before, you only need [section 14](#14-round-4-re-test-the-short-version). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
+- It backs up and upgrades your library database.
+- It corrects outdated classifications without decoding any audio. The status bar shows "Updating classifications N of M".
+- It re-measures only files whose measurements came from an older method, and retries every file that failed before.
 
 ## 1. Install
 
@@ -135,7 +138,7 @@ Send these to the review (attach them to your next message, or to a comment on p
 3. Your decisions on the visual comparison ([visual-comparison.md](visual-comparison.md): refinements V-1 to V-5, D-23, D-25, D-26) and whether the macOS screenshot baselines are approved.
 4. If anything went wrong: **Help › Show App Data Folder** and attach `sonic-vault.log`. It contains file paths from your library, so look through it first or tell me and I will ask only for the lines needed.
 
-## 13. Re-test the findings (SV-R13 to SV-R19)
+## 13. Re-test the findings (SV-R13 to SV-R19, round 3)
 
 No Terminal needed. Note what you see for each; "as expected" is a useful answer.
 
@@ -145,6 +148,24 @@ No Terminal needed. Note what you see for each; "as expected" is a useful answer
 4. **Interface (SV-R17).** Hover over a cut-off name in the sidebar or the list: the full name appears. Try **View › List Columns**, **View › Waveform Row Height**, **View › Large Waveform in Module Rack** and **View › Interface Size** (115% or 130% if the text is small for you). Tell me which you would keep as defaults (D-25).
 5. **Audition (SV-R18).** Click through a folder of long tracks or mixes on your external drive, then a folder of short samples. Sound should start quickly even for long files (a file over 10 minutes plays its first 10 minutes). The exported report's "Selection-to-sound latency" now lists each stage and splits the timings by format, length and internal or external drive.
 6. **Library management (SV-R19).** Right-click a library: try **Rename…**, **Purpose**, **Reveal in Finder**, **Disable** then **Enable**. Optionally add a small test folder, then **Remove from SONIC-VAULT…** it: the dialogue says what is affected, a backup of the catalogue is saved first, and the folder's files stay where they are. **Library › Cancel Scan** stops a running scan.
+
+## 14. Round 4 re-test (the short version)
+
+No Terminal and no repeated benchmarks, apart from one run in step 5. Install the new disk image over the old app, open it, and leave it running until the status bar says the scan has finished. Help › About This Build shows the commit.
+
+1. **Tracks (SV-R13).** Select the seven tracks from your screenshot: Nachtbraker – Woke, Randall – II Worlds, Tango – Future Followers, Wild Rythems – The Realm, DJ Nut Nut – Special Dedication, Bass Patrol – Where the Freak At, Boymerang – Soul Beat Runna. For each, check two things:
+   - The Info tab's **Type** reads "Automatic: Track" (or the type you set).
+   - There is **no category**, unless you set one yourself, in the Info tab or in the list.
+
+   Then search **piano**, **bass**, **drum** and **top**: none of them should appear.
+2. **Failed files (SV-R14).** Library › Library Health… › **Decode failures**. Note the counts by reason in the summary at the top. `decode_open` should no longer appear, and each file says which decoders were tried. If some are still listed after the scan, press **Retry All Failed** once and note whether the count changes.
+3. **Clipping and analysis state (SV-R16, SV-R22).** In Library Health › **Analysis status**, the count should reach zero once the scan finishes, apart from files on drives that are not connected. In **Audio quality warnings**, listen to three or four files marked "Suspected hard clipping".
+4. **Inspector (SV-R17, D-23 to D-26).** Select a file whose category has a long name: the result must not run into the percentage. For a track, the root-note message should say "complete music", not "percussive". Try changing a file's **Type** in the Info tab. The scroll-bar and DC threshold settings are in File › Audio, MIDI and Preferences….
+5. **100k benchmark, once (SV-R21).** Help › Run 100,000-Sample Search Benchmark. The latency was already met. This one run is needed because three of the seven queries returned wrong results last time, and the benchmark now checks every count.
+6. **Report.** Help › Export Health and Engineering Report. Because this scan completes while the app is open, the report now includes **scan throughput**, the remaining Phase 1 measurement. Audition timings and underrun counts accumulate as you use the app normally, so no special audition test is needed.
+7. **Screenshots.** Look at the new renderings sent with this build and say whether they can replace the approved baselines (D-24). The baselines are unchanged until you do.
+
+Send the two report files, the Library Health export, and a line on each step ("as expected" is enough).
 
 ## What this does not cover
 

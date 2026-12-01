@@ -2,7 +2,13 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status: implementation of the Phase 1 scope and of the corrections for SV-R13 to SV-R19 done; acceptance conditional.** The owner has approved decisions D-01 to D-20 and confirmed C-01 to C-03. Phase 1 is **not** accepted and not complete: the reference-Mac measurements with a real library (100k benchmark, interface responsiveness, search during scan, throughput), the owner's re-test of SV-R13 to SV-R19, the visual inspection and the screenshot-baseline approval are outstanding (§15). Everything below was produced by this implementation (its tests, its CI runs, its measurements). **None of it is independent verification.**
+**Status (round 4, 1 December 2026): corrections for SV-R13 to SV-R22 implemented; acceptance conditional.** The owner has approved D-01 to D-26 and confirmed C-01 to C-03. Phase 1 is **not** accepted and not complete. Outstanding (§15, [acceptance register](../registers/phase-1-acceptance.md)):
+- the owner's round 4 re-test;
+- a completed scan in one session (throughput);
+- one run of the corrected 100k benchmark;
+- the visual review of the new renderings, before the screenshot baselines are replaced.
+
+Everything below was produced by this implementation (its tests, its CI runs, its measurements). **None of it is independent verification.**
 
 ## 1. Implementation summary
 
@@ -57,6 +63,23 @@ The owner tested build `85407a4` on his M2 Max with 10,255 files. Findings SV-R1
 
 Reviewer's package for this round: [review-3-package.md](../reviews/review-3-package.md).
 
+### Corrective work after the owner's re-test (round 4)
+
+The owner re-tested build `d57332e` on the same Mac and library and approved D-21 to D-26. The engineering answers Q1 to Q4 are recorded in the [decision register](../registers/decision-register.md).
+
+| Finding | What was done |
+|---|---|
+| SV-R13 reopened | **Root cause reproduced** from a database written by the first build: re-resolution superseded only the current parser version's evidence, so the first build's labels stayed live through rescans. Now superseded by producer family; a metadata-only reclassification pass (no decoding, resumable, with progress); content type per Q3. |
+| SV-R14 | The 26 `decode_open` failures were the first build's, not yet retried. Failures now record their decode version and the decoders tried; outdated failures are retried; **Retry All Failed**. |
+| SV-R16 | The 9,009 "not set" were files the running scan had not yet reached. Per-stage states (not analysed, outdated, queued, complete, failed, unavailable). Clipping per Q1 (same-polarity plateaus, density, % affected, per channel); DC per Q2 (per channel, provisional configurable thresholds). |
+| SV-R17 | Result text no longer runs under the percentage (layout test with long names); six distinct pitch explanations; D-23 to D-26 implemented. |
+| SV-R18 | **Provisionally improved.** Underrun fade-down, hold and fade-up (Q4), counted in the report; loader tests across formats, rapid navigation and cache. |
+| SV-R20 | Unknown durations read "pending" or "unreadable", not 0.00 s. |
+| SV-R21 | The benchmark checks every query's count against the generator's ground truth; two search defects it exposed ("drum loops", "amen") corrected. |
+| SV-R22 | Per-stage algorithm versions; only outdated stages redone; interrupted and cancelled migrations resume; user data preserved. |
+
+Reviewer's package for this round: [review-4-package.md](../reviews/review-4-package.md).
+
 ## 2. Commits
 
 | Commit | Content |
@@ -87,6 +110,12 @@ Reviewer's package for this round: [review-3-package.md](../reviews/review-3-pac
 | `4ddba73` | Visual comparison (§17) |
 | `aeb1691`, `485d55b`, `72e0443` | Registers, roadmap, feature register, testing guide, this package; CI retry for `hdiutil` |
 | next commit | Vibrato pitch case; About This Build; report renamed Health and Engineering Report; branch commit in CI builds; review-2 package |
+| `a1e1373` | Round 4: per-stage versions and a metadata-only pass; stale classifications removed (SV-R13 reopened, SV-R22, SV-R20) |
+| `8ce2c3d` | Clipping per Q1 and DC per Q2 |
+| `65b2480` | Benchmark correctness from the generator's ground truth; phrase plurals and named synonyms (SV-R21) |
+| `209931a` | Underrun fade-down, hold and fade-up, counted (Q4, SV-R18) |
+| `3d0c19d`, `38b66d7` | Inspector, Library Health and preferences for round 4 (SV-R14, SV-R16, SV-R17, D-23 to D-26) |
+| round 4 documentation commit | Registers, acceptance register, testing guide §14, review-4 package; SV-R20 browse check |
 
 ## 3. Architectural decisions
 
@@ -139,7 +168,7 @@ None this round. The pinned set (commit hashes; SQLite by SHA-256) in `cmake/SvD
 | Windows x64 (`windows-latest`, MSVC) | the same headless tests | All pass |
 | Linux x64 (Ubuntu 24.04), AddressSanitizer + UBSan | headless tests, including blocking-call hooks | All pass, no sanitizer findings |
 | Linux GUI (Ubuntu 24.04, Xvfb) | app build, 7 screenshots against the Linux baselines, layout renderings, evidence self-test | 7/7 PASS (mean difference 0.0) |
-| Local (Linux sandbox, GCC 13) | `sv_tests`: 51 test cases, 20,779 assertions | All pass |
+| Local (Linux sandbox, GCC 13), round 4 | `sv_tests`: 72 test cases, 25,295 assertions | All pass |
 
 Tests that carry the phase's invariants:
 
@@ -212,7 +241,7 @@ The ten deviations listed in the first package are accepted in principle by the 
 
 1. "SONIC-VAULT" brand text (D-07). 2. Chevrons on sidebar groups. 3. Category evidence shows only Phase 1 evidence. 4. Module-rack placeholder until Phase 3a. 5. Keyboard labels follow C3 = 60 (D-12, now approved). 6. Audition volume slider under MIDI in. 7. Editable Info rows. 8. A dash when pitch and tempo are unknown. 9. Read-only search chips. 10. Phase 1 definition of the Review badge.
 
-New this round, for the owner's decision rather than built into the defaults: refinements V-1 to V-5 (D-24) and the loudness-method rows (D-23). Round 3 adds D-25 (large waveform in the module rack by default until Phase 3) and D-26 (a Type row in the Info tab); the new View options are off by default. The rest of the window is unchanged; resizable panels follow the specification (§11, SV-R08) and start at the mockup's sizes.
+Round 4: the owner approved V-1 to V-4 and configurable scroll bars (D-24), the loudness rows (D-23), the large rack waveform by default (D-25) and the editable Type field (D-26); all are built. V-5 is approved for investigation only. The approved screenshot baselines are **unchanged** until the owner has reviewed the new renderings, so CI's screenshot comparison fails by design. The rest of the window is unchanged; resizable panels follow the specification (§11, SV-R08) and start at the mockup's sizes.
 
 ## 14. Requirements traceability
 
@@ -220,15 +249,11 @@ The [requirements traceability matrix](../registers/requirements-traceability.md
 
 ## 15. Acceptance criteria and evidence
 
-| Phase 1 exit criterion (doc 12) | Status | Evidence |
-|---|---|---|
-| 100k-sample synthetic and real libraries scanned with the UI responsive (no message-thread stall > 50 ms, measured) | **Not met yet: not measured on the reference Mac** | The app measures and reports message-thread gaps during scans; the owner runs it with a real library ([testing guide](TESTING-ON-YOUR-MAC.md)) |
-| Search p95 < 100 ms at 100k on the reference Mac | **Not yet measured on the reference Mac.** Met on the macOS CI VM (worst 49.5 ms through the app, 51.6 ms through `svault`) and in the sandbox (worst 62.4 ms) | Help › Run 100,000-Sample Search Benchmark |
-| Audition selection-to-sound p95 measured and recorded | **Not yet measured** | The app measures selection to first audio block plus the device's reported output latency |
-| Zero source files modified (hash check) | Met in automated tests | INV-01 on macOS, Windows and Linux, now including extended attributes and audition |
-| All tests green on CI | Met | §7 |
-| GUI matches approved design tokens; screenshot baselines established | **Not met yet: visual inspection and baseline approval outstanding** | Tokens implemented; [visual comparison](visual-comparison.md); baselines proposed |
+Round 4 moves this table to the [Phase 1 acceptance register](../registers/phase-1-acceptance.md), with the owner's reference-Mac measurements of `d57332e`:
+- interface responsiveness while scanning: **met**;
+- search p95 at 100k: **numerically met**, but three of seven result sets were wrong (SV-R21), so one run with the corrected benchmark is needed;
+- search while scanning: **measured** (p95 3.6 ms);
+- audition: **preliminary** (8 auditions);
+- completed scan throughput: **outstanding**.
 
-Additional evidence the owner asked for (§21): real-library scanning and external-SSD performance, both pending the owner's run.
-
-**Phase 1 is not complete until the owner has run the testing guide, reviewed the comparison, decided D-21 to D-24 as he sees fit, and approved the baselines, and the reviewer has assessed the evidence.**
+**Phase 1 is not complete** until the owner has run the round 4 re-test ([testing guide §14](TESTING-ON-YOUR-MAC.md#14-round-4-re-test-the-short-version)) and reviewed the renderings, and the reviewer has assessed the evidence.

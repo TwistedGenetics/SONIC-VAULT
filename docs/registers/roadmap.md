@@ -1,6 +1,6 @@
-# Development roadmap (updated 30 November 2026)
+# Development roadmap (updated 1 December 2026)
 
-This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R19 ([engineering issue register](engineering-issues.md)). Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
+This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R22 ([engineering issue register](engineering-issues.md)), and the round 4 decisions D-21 to D-26. Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
 ## What changed from doc 12
 
@@ -31,9 +31,9 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 
 ### Phase 1: core library manager (implementation complete; acceptance conditional)
 
-Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build). Round 3 (SV-R13 to SV-R19): content type and library purpose, decode diagnosis with Core Audio fallback, 24-hour limit, flat-top clipping method, Library Health window, optional list columns and interface size, progressive audition loading with stage measurements, and library management. Not complete: the owner's re-test and reference-Mac measurements are outstanding.
+Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build). Round 3 (SV-R13 to SV-R19): content type and library purpose, decode diagnosis with Core Audio fallback, 24-hour limit, flat-top clipping method, Library Health window, optional list columns and interface size, progressive audition loading with stage measurements, and library management. Round 4 (SV-R13 reopened, SV-R14 to SV-R18 updated, SV-R20 to SV-R22): stale classifications in upgraded libraries, per-stage analysis versions with a resumable metadata pass, Retry All Failed, clipping and DC per Q1 and Q2, underrun fades (Q4), benchmark correctness, and D-23 to D-26. Not complete: the owner's re-test is outstanding.
 
-Still needed before the owner can accept Phase 1: reference-Mac measurements with a real library (scan, UI gaps, search, selection-to-sound), the visual comparison review and screenshot baseline approval. See [the acceptance status](../phase-1/README.md#15-acceptance-criteria-and-evidence).
+Still needed before the owner can accept Phase 1 ([acceptance register](phase-1-acceptance.md)): a completed scan in one session (throughput), one run of the corrected 100k benchmark, the round 4 re-test, and the visual review of the new renderings before the screenshot baselines are replaced. Interface responsiveness while scanning is met.
 
 ### Phase 2: virtual collections and library safety
 
@@ -55,7 +55,8 @@ Still needed before the owner can accept Phase 1: reference-Mac measurements wit
 | Isolated decoder and analysis helper process with quarantine | SV-R02, ADR-0006 |
 | Asynchronous edit queue (the message thread never waits on SQLite) | SV-R03 |
 | Sample pack identification as evidence with suggestions | SV-R07 |
-| Named workspace layouts and interface density; list column reordering and widths; Type row in the inspector (D-26) | SV-R08, SV-R17 |
+| Named workspace layouts and interface density; list column reordering and widths (the Type field, D-26, was done in Phase 1) | SV-R08, SV-R17 |
+| Facet storage for genre and tempo searches, if the corrected 100k "jungle" query is close to 100 ms on the reference Mac (brought forward into Phase 1 if it fails) | SV-R21, KI-32 |
 | Pause and resume per library; converting collection references when a library is removed | SV-R19 |
 | "Recently added", "Recently played", "Unclassified" sidebar items | KI-12 |
 
@@ -140,7 +141,7 @@ Still needed before the owner can accept Phase 1: reference-Mac measurements wit
 
 ### Phase 7: optimisation and release readiness
 
-Doc 12's Phase 7 scope (benchmarks, DSP-Lab profile runs, visual regression across themes and scales, crash drills, DMG, documentation, licence notices). Signing and notarisation only if needed for reliable personal use (D-06). A macOS 13 runtime pass is part of release testing if SV-R01 is still open.
+Doc 12's Phase 7 scope (benchmarks, DSP-Lab profile runs, visual regression across themes and scales, crash drills, DMG, documentation, licence notices). Signing and notarisation only if needed for reliable personal use (D-06). A macOS 13 runtime pass is part of release testing (D-22); macOS 13 stays the minimum target.
 
 ### Phase 8: advanced integrations
 
