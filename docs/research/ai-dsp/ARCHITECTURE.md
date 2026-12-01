@@ -1,0 +1,238 @@
+# Stream D architecture: local inference, model registry, provenance, confidence and personalisation
+
+**Status: proposal for review** (lead, engineering authority, owner). It refines, and does not replace:
+- [doc 05](../../phase-0/05-architecture-overview.md) (layers, processes);
+- [doc 07](../../phase-0/07-ai-model-comparison.md) (the hybrid classification design);
+- ADR-0005 (ONNX Runtime with the CoreML execution provider, checksummed models);
+- ADR-0006 (analysis worker process);
+- ADR-0007 (personal use; no uploads);
+- the [shared architecture](../../architecture/SHARED-ARCHITECTURE.md);
+- [contracts C1, C2 and C5](../../architecture/INTEGRATION-CONTRACTS.md).
+
+Where this document disagrees with them, they win until the lead changes them.
+
+**Implemented in this increment:**
+- contract C2 (`modules/sv_ml/include/sv/ml/Embedding.h`), its helpers and a deterministic reference provider for tests (`sv::ml::testing::BandEnergyProvider`);
+- tests in `tests/streams/ai-dsp/`.
+
+Everything else here is design. The significant decisions are collected in [adr/ADR-proposed-D1-model-registry-and-ml-provenance.md](adr/ADR-proposed-D1-model-registry-and-ml-provenance.md) for the lead to number.
+
+## 1. Where Stream D code runs
+
+```mermaid
+flowchart LR
+  subgraph App["Main process (JUCE app)"]
+    UI["GUI: inspector, review queue, model manager"] --> LIB["sv_library: assertions, resolve (lead)"]
+    LIB --> DB[("SQLite")]
+  end
+  subgraph W["sv-analysis-worker process (ADR-0006)"]
+    PCM["C1 PCM reader (sv_audio_io)"] --> DSP["sv_analysis: features (Phase 1) + ml_* DSP methods: key, tempo, root, octave, polyphony"]
+    PCM --> EMB["sv_ml: EmbeddingProvider (C2) over InferenceSession"]
+    EMB --> HEADS["sv_ml: heads, personal head, calibration, fusion"]
+    DSP --> HEADS
+    REG["sv_ml: ModelRegistry (verify before load)"] --> EMB
+  end
+  W -- "results: features, method evidence, embeddings, errors" --> LIB
+  MODELS[("Models folder in Application Support (never in a library)")] --> REG
+```
+
+**Rules:**
+- **Processes and threads.** ML and the new DSP methods run only in the analysis worker. They never run on the audio thread or the message thread (CLAUDE.md rule 3; SV-R26).
+- **No database access from `sv_ml`.** The worker returns results; the main process writes assertions through `sv_library` (the lead's code) under the unchanged C5 resolution rule. User-confirmed, overridden, locked and rejected values always win.
+- **`sv_ml` dependencies.** It depends on `sv_core` only, plus the ML runtime once the registers accept one. No JUCE, no GUI, no `sv_db`.
+- **The models folder** is in the user's data folder (ADR-0007), never in the app bundle and never inside a registered library.
+- **The app works with no model installed.** ML stages are then "unavailable: no model" in the stage table (SV-R22), never errors and never guesses.
+
+## 2. Modules and files
+
+| Path (owner: Stream D) | Contents | Status |
+|---|---|---|
+| `modules/sv_ml/include/sv/ml/Result.h` | `Result<T>`, `Error`: local until a shared `sv::Result` exists in `sv_core` (lead) | done |
+| `modules/sv_ml/include/sv/ml/Embedding.h` | C2: `PcmInfo` (mirror of C1 until `sv_audio_io` provides it), `ModelId`, `Embedding`, `EmbeddingProvider`, helpers (`makeInputHash`, `l2Normalise`, `cosine`, `comparable`, `contractViolation`) | done |
+| `modules/sv_ml/include/sv/ml/testing/BandEnergyProvider.h` | Deterministic 32-d reference provider for tests (Stream E may use it; never stored) | done |
+| `modules/sv_ml/include/sv/ml/Runtime.h` | `InferenceSession` (section 3) | proposed |
+| `modules/sv_ml/include/sv/ml/Registry.h` | `ModelManifest`, `ModelRegistry` (section 4) | proposed |
+| `modules/sv_ml/include/sv/ml/Calibration.h`, `Fusion.h`, `PersonalHead.h` | Sections 5, 7 and 8 | proposed |
+| `modules/sv_analysis/src/ml_*`, `include/sv/analysis/ml_*` | C++ ports of `key`, `tempo`, `pitch-track`, `polyphony`, `octave-check` and `root-note` after review (DSP methods; the `ml_` prefix is only the ownership convention) | next increment |
+| `tools/model-pipeline/` | Developer tools, not shipped: conversion (PyTorch → ONNX and Core ML), manifest and checksum generation, the D-13 evaluation harness | next increment |
+| `prototypes/ai-dsp/` | Python prototypes and the validation harness | done (first increment) |
+| `tests/streams/ai-dsp*`, `tests/dsp/ai-dsp/` | C++ tests; DSP validation reports for the ports | C2 tests done |
+| `schema/proposed/D-*.sql` | Schema proposals (section 9) | first proposal in this increment |
+
+## 3. Runtime interface (proposed `sv_ml/Runtime.h`)
+
+```cpp
+namespace sv::ml {
+struct TensorSpec { std::string name; std::vector<std::int64_t> shape; /* -1 = dynamic */ std::string dtype; /* "f32","f16" */ };
+struct RuntimeInfo { std::string runtime;           // "onnxruntime/1.xx" (pinned release)
+                     std::string executionProvider; // "cpu", "coreml:ane", "coreml:gpu", ...
+                     std::string precision; };      // "fp32", "fp16"
+class InferenceSession {
+public:
+    virtual ~InferenceSession() = default;
+    virtual RuntimeInfo info() const = 0;
+    virtual std::vector<TensorSpec> inputs() const = 0;
+    virtual std::vector<TensorSpec> outputs() const = 0;
+    // Runs one batch. Not for the audio or message thread; may allocate; honours cancellation between batches.
+    virtual Result<std::vector<std::vector<float>>> run (const std::vector<const float*>& inputs,
+                                                         const std::vector<std::vector<std::int64_t>>& shapes,
+                                                         const CancelToken&) = 0;
+};
+// Created only from a verified manifest (section 4): the registry hands out sessions, never paths.
+Result<std::unique_ptr<InferenceSession>> openSession (const VerifiedModel&, const SessionOptions&);
+}
+```
+
+- **One backend first.** ONNX Runtime (ADR-0005; MIT, the release still to pin and register), with the CoreML execution provider on macOS and the CPU provider on Linux and Windows CI.
+- **Recorded provenance.** The execution provider and precision are part of `RuntimeInfo` and are recorded with every output (section 6).
+- **Determinism.** On one machine, the same model, runtime and provider give the same output; this is tested. Across providers, outputs differ (the ANE runs fp16), so they are compared only after a measured equivalence (section 6).
+- **Isolation.** One session per worker thread (or a mutex per session). The worker's memory limit and per-file timeout apply (ADR-0006). A crash quarantines the file, not the model, until it recurs on other files.
+
+## 4. Model registry (D-17): user-installed, checksummed, no automatic download
+
+**Manifest** (`manifest.json` beside the model files; canonical JSON as in `sv_core::json::write(…, true)`):
+
+```json
+{
+  "manifest_version": 1,
+  "name": "laion-clap-htsat-music", "version": "music_audioset_epoch_15", "role": "embedding",
+  "files": [ { "path": "audio_encoder.onnx", "sha256": "<64 hex>", "bytes": 123456789 } ],
+  "licence": { "code": "CC0-1.0", "weights": "CC0-1.0", "training_data_note": "…", "source": "<URL>", "checked": "2026-11-xx" },
+  "input":  { "sample_rate": 48000, "channels": 1, "window_s": 10.0, "hop_s": 10.0, "normalisation": "peak" },
+  "output": { "dims": 512, "l2_normalised": true, "pooling": "mean+max over windows" },
+  "preprocessing_version": "clap-48k-mono-10s/1",
+  "runtime": { "format": "onnx", "opset": 17, "precision": "fp32", "coreml_ep": "allowed" },
+  "signature": null
+}
+```
+
+**Install.** Only by a user action:
+- **Manual offline install** (default): the user picks a folder containing the manifest and files.
+- **User-initiated download** (later; a separate component behind an explicit button): it shows the source, size and licence before downloading, and it never runs automatically. No automatic updates or replacements.
+
+**Install steps:**
+1. Parse and validate the manifest: required fields, known role, dimensions, paths inside the model folder, no `..` and no absolute paths.
+2. Copy the files into `Models/<name>/<version>/`.
+3. Hash every file (SHA-256). Refuse on any mismatch, missing file or extra executable content.
+4. **Licence gate.** The weights and code licences must be on the allow-list derived from the licence register (permissive only). A model flagged non-commercial is refused unless the owner has approved it as personal-only (ADR-0007), and is then marked so in the model manager.
+5. Record an `ml_models` row with its state (section 9).
+
+**Load.** The worker verifies the SHA-256 of every file before opening a session (ADR-0005), once per worker start; the cost is to be measured on the reference Mac. A changed file is refused, and the model is marked `failed_checksum` until the user reinstalls it.
+
+**Remove.** Deletes only the model's own folder in `Models/`. Embeddings and assertions it produced stay, marked as from a removed model, until the user also removes the derived data. Manual labels are never touched (D-17).
+
+**Signed manifests** (D-17, "where available"): an optional `signature` field verified against a key the user installs. Out of scope until a publisher provides one.
+
+## 5. Confidence: scores, probabilities and gates
+
+Three separate quantities, never mixed:
+
+| Quantity | Meaning | Stored |
+|---|---|---|
+| **Gate** | Whether the method may answer at all (`ok`, `too_short`, `atonal`, `percussive`, `static_harmony`, `not_single_pitch`, `octave_ambiguous`, …) | Evidence and feature columns (`key_gate`, `bpm_gate`, `pitch_gate` exist) |
+| **Score** | The method's raw output (correlation, salience, softmax, voiced probability): monotone but not a probability | Evidence (`raw_score`) |
+| **Probability** | A calibrated estimate that the value is right, from a versioned calibrator fitted on the D-14 reference set (grouped by pack) | `assertions.confidence`, **only** when a calibrator exists; otherwise `confidence` stays NULL and the evidence says `"calibrated": false` |
+
+- **Today.** Phase 1 writes confidences that are not calibrated probabilities: YIN's 1 − d′, and the name parser's fixed values. This design does not change Phase 1. It asks that new producers follow the table, and that Phase 1's values be labelled as uncalibrated scores in the inspector when the lead next touches that text.
+- **Calibrators.** Temperature scaling for multi-class heads; isotonic or Platt scaling for scalar scores. Each calibrator is versioned (`calibration/<target>/<version>`), with ECE, bin counts and a reliability diagram in its evaluation report.
+- **Decision thresholds.**
+  - Apply automatically only at or above the calibrated threshold.
+  - Below it, the value goes to the review queue (F-01) or is withheld.
+  - Thresholds come from risk–coverage curves on the reference set and need owner approval.
+
+## 6. Embeddings: contract C2 (`embedding/1.0`) as implemented
+
+- **The header** follows the contract's shape. Additions that do not break callers:
+  - `EmbeddingProvider::preprocessingVersion()`;
+  - helpers;
+  - `PcmInfo` as a mirror of C1's struct, which becomes an alias when `sv_audio_io` provides `sv::audio::PcmInfo`.
+  The lead should record the additions as `embedding/1.0` (the provider's own header) or bump to 1.1. They are additive.
+- **Invariants**, checked by `contractViolation()` and by tests:
+  - L2-normalised, finite, exactly `dimension()` values;
+  - `ModelId.weightsSha256` is 64 lower-case hex digits (for a method without weights, the SHA-256 of its parameter description);
+  - `inputHash` = `<content hash>/<preprocessing version>`.
+- **Comparability.** `comparable(a, b)` holds only for the same `ModelId` and the same preprocessing version.
+- **Proposed rule (lead to approve).** The preprocessing version includes the execution provider and precision (for example `clap-48k-mono-10s/1+ort-coreml-fp16`), unless a measured equivalence for that model and pair of providers is recorded: cosine ≥ 0.999 at p99 on a fixed set of synthetic and reference clips. This keeps CPU and ANE vectors from being mixed by accident.
+- **Segments.** The C2 `embed()` returns the pooled whole-file vector (`embeddings.segment = -1`). Per-window or per-bar vectors (doc 07: loops store per-bar embeddings) need an `embedSegments()` addition: proposed for `embedding/1.1`, after Stream E says what it needs.
+- **Storage.** `embeddings.dtype` allows f16 and i8. Quantisation error against f32 is to be measured per model before f16 is used (recall at 10 in Stream E's benchmarks).
+- **Reference provider.** `BandEnergyProvider` (32 log-band energies, level-invariant). It is deterministic bit for bit on one build and platform, and its errors are stable (`invalid_input`, `non_finite_input`, `silent_input`, `too_short`). It is for tests only and never stored. Stream E's own mock (hash-seeded vectors with planted neighbours) stays E's.
+
+## 7. Classification and fusion (doc 07 hybrid, made concrete)
+
+**Inputs per sample** (each one an assertion with its producer):
+- name and folder evidence (Phase 1);
+- DSP evidence (features, `key`, `tempo`, `root-note`, `octave-check`, `polyphony`), with gates;
+- embedding heads (category, subcategory, characteristics);
+- the personal head;
+- zero-shot prompts;
+- SoundAnalysis on Mac.
+
+**Fusion.**
+- **Combination.** Log-linear: z(c) = Σ_s w_s · log p_s(c) + b(c), with per-source reliability weights w_s fitted by grouped cross-validation on the reference set.
+- **Calibration.** One temperature on the fused logits.
+- **Output.** The top k values with calibrated probabilities.
+- **Producer.** `fusion/<version>`.
+- **Missing sources** (no model, a gate refusal) are left out of the sum, never imputed.
+
+**Disagreement.** When name evidence and audio evidence both exceed their thresholds and disagree, the value goes to the review queue with both sources shown (doc 07). The SV-R41 octave relations (`compare_with_written`) are one instance.
+
+**Gating by content type.**
+- Key: only for tonal content.
+- Tempo: only for loop-like content (loop, break, long recording).
+- Root note: one-shots and multisamples.
+- Genre from audio: loops only, labelled (section 7 of the survey).
+The gate decisions are recorded.
+
+## 8. User corrections and personal classification (D-15)
+
+1. **Data.** `label_feedback` rows: confirm, override, reject, lock. The training set is **only** user-confirmed and user-overridden labels. Automatic labels, and labels the user merely did not reject, are never used (no feedback loop).
+2. **Model.** Nearest class mean or kNN over the frozen embedding (a logistic regression once a class has enough examples, threshold to measure). Its parameters are a small file in `Models/personal/<version>/` with a manifest (role `personal_head`, `parent_id` = the previous version), so the registry, checksums and provenance apply as for any model.
+3. **Training.**
+   - Runs only when the user presses "Learn from my corrections", or on an opt-in schedule (owner decision).
+   - Runs in the worker.
+   - Evaluated on a held-out part of the user's own confirmations, grouped by pack or folder.
+   - The report (per-class precision and recall, against the previous version) is shown before activation.
+4. **Use.** The personal head is one more automatic source in fusion (`personal-head/vN`, source `ai`). It can never override user data (C5 resolution and the Phase 1 triggers). Rejected labels are never re-added (`sample_labels.state = 'rejected'`).
+5. **Controls (D-15).** Enable, review, reject, reset, back up, export (manifest plus parameters; no audio), remove and revert (activate a previous version through `parent_id`). Every training creates a new version; `label_feedback.used_in_model` records which version used which feedback. Nothing is uploaded.
+
+## 9. Provenance and schema needs (for the lead)
+
+**Assertion producers** (method-version register rows, proposed):
+- `key/…`, `tempo/…`, `pitch-track/…`, `polyphony/…`, `octave-check/…`, `root-note/…`;
+- `embedding/<model>/<version>`, `head/<target>/<version>`, `personal-head/v<n>`, `fusion/<version>`, `calibration/<target>/<version>`.
+
+**Evidence JSON for ML and new DSP producers** (proposed minimum):
+
+```json
+{ "method": "root-note/0.1.0", "gate": "ok", "raw_score": 0.93, "calibrated": false,
+  "input_hash": "<content hash>/<preprocessing>", "model": { "name": "…", "version": "…", "weights_sha256": "…" },
+  "runtime": { "runtime": "onnxruntime/1.xx", "execution_provider": "coreml:ane", "precision": "fp16" },
+  "calibration": null, "details": { "settled_hz": 49.02, "glide_cents": 442, "octave_check": "consistent" } }
+```
+
+**Proposed schema** ([`schema/proposed/D-ml-registry-and-provenance.sql`](../../../schema/proposed/D-ml-registry-and-provenance.sql), with its test). It adds:
+- registry state to `ml_models` (state, code and weights licences, manifest, origin, verification time, personal-only flag);
+- an `ml_calibrations` table;
+- an `ml_training_runs` table for personal heads;
+- `attribute_defs` rows for the new evidence subjects (`pitch_class` already exists through migration 0006; see the file).
+
+The lead assigns the migration number. Nothing here edits `schema/migrations/` or `sv_db`.
+
+## 10. Validation of the C++ ports (next increment)
+
+- **References.** Analytic generators, as in the prototypes. The Python prototype is a **cross-check, not the reference**: the C++ port is derived from it, so agreement between them proves consistency, not correctness. That is why the generated ground truth remains the reference (DSP-Lab: production code is never its own sole reference).
+- **Fixtures.** `tests/dsp/ai-dsp/` gets a C++ report in the style of `sv_dsp_report` (Markdown table, PASS/FAIL/ERROR) over the same matrix, with seeds fixed and recorded.
+- **Thresholds** stay provisional until the engineering authority sets acceptance criteria (D-16, SV-R04) and the owner approves them.
+
+## 11. Decisions needed
+
+| # | Question | Proposal | Who |
+|---|---|---|---|
+| 1 | Tempo metrical level | Preferred octave 88–176 BPM by default, a library setting, candidates always stored | Owner |
+| 2 | Root note when the fundamental is far weaker than the 2nd harmonic (F-D4) | The physical fundamental is the root when it is within 20 dB, otherwise flagged | Owner and engineering authority |
+| 3 | Key for full loops (drums plus music) | Refuse by default (percussive gate); revisit with source separation | Owner |
+| 4 | Audio genre | No audio genre for one-shots; labelled weak evidence for loops | Owner |
+| 5 | Embedding comparability across execution providers | Provider in the preprocessing version unless equivalence is measured | Lead |
+| 6 | C2 additions (`preprocessingVersion()`, helpers, `PcmInfo` mirror, local `Result`) | Accept as `embedding/1.0` or 1.1 | Lead, with Stream E |
+| 7 | Using octave-check evidence in `Resolve` (KI-64) | Adopt `compare_with_written`'s relations | Lead, owner |
+| 8 | Personal-head training trigger | Button only at first | Owner |
