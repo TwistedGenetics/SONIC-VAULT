@@ -1,0 +1,191 @@
+"""Tempo (BPM) prototype, method version tempo/0.1.0-proto (Stream D).
+
+Method:
+  1. Resample to 22.05 kHz; prepend N_FFT zeros; magnitude STFT (1024-point Hann, hop 128: 172.3 frames per
+     second).
+  2. Onset strength: half-wave rectified time difference of log(1 + 1000 |X|), summed over bins, minus its
+     0.4 s moving average, half-wave rectified (spectral flux; Bello et al. 2005).
+  3. Autocorrelation of the mean-removed onset strength (biased, i.e. divided by the full length, so long
+     lags with few overlapping frames are damped; normalised to 1 at lag 0), linearly interpolated.
+  4. Tempo salience S(T) = mean over k = 1..8 of ACF(k L(T)), L(T) = 60 fps / T, using only the multiples
+     with k L <= 0.7 of the envelope length (at least 2). It is evaluated on a 0.05 BPM grid over ONE preferred octave
+     [lo, 2 lo) (default lo = 88 BPM) and refined by parabolic interpolation. The metrical level is
+     therefore a policy: a 170 BPM break reads 170, an 85 BPM hip-hop loop also reads 170, and its half and
+     double are kept as candidates with their salience (sample_features.bpm_candidates). The default range is
+     an owner decision (docs/research/ai-dsp/SURVEY.md, BPM).
+  5. Loop snapping: when the estimate is within 1.5 % of 60 n / duration for a whole number of beats
+     n in {8, 16, 32, 64} (2 to 16 bars of 4/4) AND the file loops seamlessly at that length (played twice,
+     the onset strength across the seam correlates >= 0.7 with the onset strength across the bar line one
+     bar earlier), the BPM is snapped to 60 n / duration (exact for a trimmed loop) and n is reported.
+     One-bar loops are not snapped (no internal bar line to compare with).
+
+Gates: too_short (< 2.0 s), silent (< -60 dBFS RMS), not_rhythmic (fewer than 4 onsets, or salience at the
+chosen tempo < 0.2). score is the salience: raw and uncalibrated.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.signal import find_peaks, resample_poly
+
+from . import spectral
+
+METHOD_VERSION = "tempo/0.1.0-proto"
+
+ANALYSIS_SR = 22050
+N_FFT = 1024
+HOP = 128
+MIN_SECONDS = 2.0
+SILENCE_DB = -60.0
+GRID_STEP = 0.05
+K_MULTIPLES = 8
+MAX_LAG_FRACTION = 0.7
+PREFERRED_LO = 88.0
+SNAP_TOLERANCE = 0.015
+LOOP_BEATS = (8, 16, 32, 64)
+SEAM_MIN_CORRELATION = 0.7
+MIN_ONSETS = 4
+MIN_PERIODICITY = 0.2
+
+
+@dataclass
+class TempoResult:
+    method: str
+    gate: str
+    bpm: float | None = None
+    score: float | None = None               # normalised ACF at the chosen period (raw)
+    unsnapped_bpm: float | None = None       # the estimate before loop snapping
+    snapped: bool = False
+    loop_beats: int | None = None
+    candidates: list = field(default_factory=list)   # [(bpm, salience), ...]
+    onsets: int = 0
+    seam_correlation: float | None = None    # loop-seam check for the snapping candidate
+
+
+def onset_strength(x: np.ndarray, sr: int):
+    """Returns (onset envelope, frames per second). N_FFT zeros are prepended so a hit at t = 0 gives an
+    onset; frame j is centred at time frame_time(j)."""
+    if sr != ANALYSIS_SR:
+        g = math.gcd(int(sr), ANALYSIS_SR)
+        x = resample_poly(x, ANALYSIS_SR // g, int(sr) // g)
+    x = np.concatenate([np.zeros(N_FFT), x])
+    S = spectral.stft_mag(x, N_FFT, HOP)
+    L = np.log1p(1000.0 * S)
+    flux = np.concatenate([[0.0], np.maximum(0.0, np.diff(L, axis=0)).sum(axis=1)])
+    fps = ANALYSIS_SR / HOP
+    w = max(1, int(round(0.4 * fps)))
+    local = np.convolve(flux, np.ones(w) / w, mode="same")
+    return np.maximum(0.0, flux - local), fps
+
+
+def frame_time(j: float) -> float:
+    """Centre time (s, re the start of the file) of onset-envelope frame j."""
+    return (j * HOP - N_FFT / 2) / ANALYSIS_SR
+
+
+def time_frame(t: float) -> float:
+    return (t * ANALYSIS_SR + N_FFT / 2) / HOP
+
+
+def seam_correlation(x: np.ndarray, sr: int, bpm: float, n_beats: int) -> float:
+    """Pearson correlation between the onset strength across the seam of the file played twice and across
+    the bar line one bar earlier (window: half a beat before to one beat after). A trimmed loop scores
+    close to 1. Needs at least two bars."""
+    duration = len(x) / sr
+    bar = 4 * 60.0 / bpm
+    if n_beats < 8:
+        return math.nan
+    env, _ = onset_strength(np.concatenate([x, x]), sr)
+    beat = 60.0 / bpm
+    a = time_frame(duration - 0.5 * beat)
+    b = time_frame(duration + beat)
+    seam = np.array([_interp(env, j) for j in np.arange(a, b, 1.0)])
+    prev = np.array([_interp(env, j - bar * ANALYSIS_SR / HOP) for j in np.arange(a, b, 1.0)])
+    if seam.std() == 0 or prev.std() == 0:
+        return 0.0
+    return float(np.corrcoef(seam, prev)[0, 1])
+
+
+def _acf(env: np.ndarray) -> np.ndarray:
+    n = len(env)
+    e = env - env.mean()
+    nfft = 1 << int(math.ceil(math.log2(2 * n)))
+    F = np.fft.rfft(e, nfft)
+    r = np.fft.irfft(F * np.conj(F), nfft)[:n]   # biased: no division by the overlap count
+    return r / r[0] if r[0] > 0 else r
+
+
+def _interp(r: np.ndarray, lag: float) -> float:
+    if lag < 0 or lag >= len(r) - 1:
+        return 0.0
+    i = int(lag)
+    f = lag - i
+    return float(r[i] * (1 - f) + r[i + 1] * f)
+
+
+def salience(r: np.ndarray, fps: float, bpm: float) -> float:
+    """Mean ACF over the first K_MULTIPLES multiples of the beat period within MAX_LAG_FRACTION of the
+    envelope; -inf if fewer than 2."""
+    L = 60.0 * fps / bpm
+    vals = [_interp(r, k * L) for k in range(1, K_MULTIPLES + 1) if k * L <= MAX_LAG_FRACTION * (len(r) - 1)]
+    return float(np.mean(vals)) if len(vals) >= 2 else -math.inf
+
+
+def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, snap: bool = True) -> TempoResult:
+    duration = len(x) / sr
+    if duration < MIN_SECONDS:
+        return TempoResult(METHOD_VERSION, "too_short")
+    if spectral.rms_db(x) < SILENCE_DB:
+        return TempoResult(METHOD_VERSION, "silent")
+    env, fps = onset_strength(x, sr)
+    top = float(np.percentile(env, 99))
+    pk, _ = find_peaks(env, height=0.3 * top if top > 0 else 1.0, distance=max(1, int(0.05 * fps)))
+    onsets = int(len(pk))
+    if onsets < MIN_ONSETS:
+        return TempoResult(METHOD_VERSION, "not_rhythmic", onsets=onsets)
+    r = _acf(env)
+    grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
+    sal = np.array([salience(r, fps, b) for b in grid])
+    if not np.any(np.isfinite(sal)):
+        return TempoResult(METHOD_VERSION, "too_short", onsets=onsets)
+    i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
+    bpm = float(grid[i])
+    if 0 < i < len(grid) - 1 and all(np.isfinite(sal[i - 1:i + 2])):
+        y0, y1, y2 = sal[i - 1], sal[i], sal[i + 1]
+        den = y0 - 2 * y1 + y2
+        if den < 0:
+            bpm += GRID_STEP * 0.5 * (y0 - y2) / den
+    score = salience(r, fps, bpm)
+    cands = []
+    for b in (bpm / 2.0, bpm, bpm * 2.0):
+        sv = salience(r, fps, b)
+        cands.append((round(b, 3), round(sv, 4) if math.isfinite(sv) else None))
+    res = TempoResult(METHOD_VERSION, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets)
+    if score < MIN_PERIODICITY:
+        res.gate, res.bpm = "not_rhythmic", None
+        return res
+    if snap:
+        best = None
+        for n in LOOP_BEATS:
+            b = 60.0 * n / duration
+            rel = abs(bpm - b) / b
+            if rel <= SNAP_TOLERANCE and (best is None or rel < best[0]):
+                best = (rel, n, b)
+        if best is not None:
+            res.seam_correlation = seam_correlation(x, sr, best[2], best[1])
+            if res.seam_correlation >= SEAM_MIN_CORRELATION:
+                res.unsnapped_bpm = bpm
+                res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
+    return res
+
+
+def accuracy1(truth: float, est: float | None, tol: float = 0.04) -> bool:
+    """Gouyon et al. (2006) Accuracy 1: within 4 % of the reference tempo."""
+    return est is not None and abs(est - truth) <= tol * truth
+
+
+def accuracy2(truth: float, est: float | None, tol: float = 0.04) -> bool:
+    """Accuracy 2: within 4 % of the reference tempo or of 2, 3, 1/2 or 1/3 times it."""
+    return est is not None and any(abs(est - f * truth) <= tol * f * truth for f in (1.0, 2.0, 3.0, 0.5, 1.0 / 3.0))

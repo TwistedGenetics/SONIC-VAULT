@@ -1,0 +1,64 @@
+"""tempo/0.1.0-proto on generated drum patterns at known tempi (prototype tests; not an accuracy claim)."""
+import unittest
+
+import numpy as np
+
+from svproto import signals as s, tempo
+
+
+class TestTempo(unittest.TestCase):
+    def test_trimmed_loops_snap_to_the_exact_tempo(self):
+        for sr, bpm, pattern, bars in ((44100, 174, "break", 2), (48000, 170, "two_step", 4),
+                                       (44100, 128, "four_floor", 2), (48000, 95, "half_time", 4)):
+            with self.subTest(sr=sr, bpm=bpm, pattern=pattern, bars=bars):
+                r = tempo.estimate_tempo(s.drum_loop(bpm, bars, sr, pattern, seed=101), sr)
+                self.assertEqual(r.gate, "ok")
+                self.assertTrue(r.snapped)
+                self.assertEqual(r.loop_beats, 4 * bars)
+                # The loop length is rounded to whole samples: the exact tempo is within 0.01 BPM.
+                self.assertAlmostEqual(r.bpm, bpm, delta=0.01)
+
+    def test_excerpts_are_not_snapped(self):
+        sr = 44100
+        x = s.drum_loop(170, 8, sr, "break", seed=102)
+        e = x[int(0.37 * sr): int(0.37 * sr) + int(5.1 * sr)]
+        r = tempo.estimate_tempo(e, sr)
+        self.assertEqual(r.gate, "ok")
+        self.assertFalse(r.snapped)
+        self.assertTrue(tempo.accuracy1(170, r.bpm))
+
+    def test_metrical_level_is_the_preferred_octave(self):
+        sr = 44100
+        r = tempo.estimate_tempo(s.drum_loop(85, 4, sr, "two_step", seed=103), sr)
+        self.assertAlmostEqual(r.bpm, 170.0, delta=0.01)          # policy: 88 <= BPM < 176
+        self.assertTrue(tempo.accuracy2(85, r.bpm))
+        self.assertFalse(tempo.accuracy1(85, r.bpm))
+        self.assertIn(85.0, [round(b) for b, _ in r.candidates])  # the half is kept as a candidate
+        r = tempo.estimate_tempo(s.drum_loop(85, 4, sr, "two_step", seed=103), sr, preferred_lo=70.0)
+        self.assertAlmostEqual(r.bpm, 85.0, delta=0.01)
+
+    def test_gates(self):
+        sr = 44100
+        self.assertEqual(tempo.estimate_tempo(s.kick(sr), sr).gate, "too_short")
+        self.assertEqual(tempo.estimate_tempo(np.zeros(3 * sr), sr).gate, "silent")
+        self.assertEqual(tempo.estimate_tempo(s.white_noise(4.0, sr, 5), sr).gate, "not_rhythmic")
+        self.assertEqual(tempo.estimate_tempo(s.progression(0, "major", sr), sr).gate, "not_rhythmic")
+
+    def test_wrong_sample_rate_is_detected_by_the_reference(self):
+        # Injected defect: a 48 kHz loop analysed as 44.1 kHz reads 170 * 44.1 / 48 = 156.2 BPM. The
+        # reference (the generator's tempo) must catch it.
+        x = s.drum_loop(170, 4, 48000, "four_floor", seed=104)
+        r = tempo.estimate_tempo(x, 44100)
+        self.assertFalse(tempo.accuracy1(170, r.bpm))
+
+    def test_accuracy_measures(self):
+        self.assertTrue(tempo.accuracy1(170, 176.0))
+        self.assertFalse(tempo.accuracy1(170, 177.0))
+        self.assertTrue(tempo.accuracy2(170, 85.5))
+        self.assertTrue(tempo.accuracy2(90, 270.0))
+        self.assertFalse(tempo.accuracy2(170, 120.0))
+        self.assertFalse(tempo.accuracy1(170, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

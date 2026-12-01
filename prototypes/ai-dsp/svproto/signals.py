@@ -1,0 +1,317 @@
+"""Deterministic synthetic signals with analytically known ground truth (Stream D prototypes).
+
+Every generator is a pure function of its arguments (random parts take an explicit seed). The ground truth
+of a fixture is the generator's parameters, never the output of a method under test. Signals are float64
+mono arrays in [-1, 1]. Partials above 0.45 * sample rate are omitted (band-limited by construction).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+A4_HZ = 440.0
+A4_MIDI = 69
+
+
+def midi_to_hz(midi: float) -> float:
+    return A4_HZ * 2.0 ** ((midi - A4_MIDI) / 12.0)
+
+
+def hz_to_midi(hz: float) -> float:
+    return A4_MIDI + 12.0 * math.log2(hz / A4_HZ)
+
+
+def cents(f_measured: float, f_reference: float) -> float:
+    """DSP-Lab measurement mathematics: cents = 1200 log2(f_meas / f_ref)."""
+    return 1200.0 * math.log2(f_measured / f_reference)
+
+
+def _t(seconds: float, sr: int) -> np.ndarray:
+    return np.arange(int(round(seconds * sr))) / sr
+
+
+def adsr(n: int, sr: int, attack=0.005, decay=0.1, sustain=0.7, release=0.05) -> np.ndarray:
+    """Linear attack, exponential-ish decay to sustain, linear release over the last `release` seconds."""
+    env = np.full(n, sustain, dtype=float)
+    a = max(1, int(attack * sr))
+    d = max(1, int(decay * sr))
+    r = max(1, int(release * sr))
+    env[:a] = np.linspace(0.0, 1.0, a, endpoint=False)[: min(a, n)]
+    if a < n:
+        k = np.arange(min(d, n - a))
+        env[a:a + len(k)] = sustain + (1.0 - sustain) * np.exp(-5.0 * k / d)
+    if r < n:
+        env[n - r:] *= np.linspace(1.0, 0.0, r)
+    return env
+
+
+def additive(f0: float, seconds: float, sr: int, amps, phases=None, f0_track=None) -> np.ndarray:
+    """Sum of harmonics k*f0 (k = 1..len(amps)) with amplitudes amps[k-1]; harmonics above 0.45 sr are
+    dropped. f0_track (array of instantaneous f0 per sample) overrides f0 for glides and vibrato."""
+    n = int(round(seconds * sr))
+    if f0_track is None:
+        inst = np.full(n, float(f0))
+    else:
+        inst = np.asarray(f0_track, dtype=float)[:n]
+    phase = 2.0 * np.pi * np.cumsum(inst) / sr
+    out = np.zeros(n)
+    fmax = float(np.max(inst))
+    for k, a in enumerate(amps, start=1):
+        if a == 0.0 or k * fmax >= 0.45 * sr:
+            continue
+        ph = 0.0 if phases is None else phases[k - 1]
+        out += a * np.sin(k * phase + ph)
+    return out
+
+
+def saw_amps(n_harm: int):
+    return [1.0 / k for k in range(1, n_harm + 1)]
+
+
+def square_amps(n_harm: int):
+    return [1.0 / k if k % 2 else 0.0 for k in range(1, n_harm + 1)]
+
+
+def normalise(x: np.ndarray, peak: float = 0.8) -> np.ndarray:
+    m = float(np.max(np.abs(x))) if x.size else 0.0
+    return x * (peak / m) if m > 0 else x
+
+
+def tone(f0: float, seconds: float, sr: int, timbre: str = "saw", n_harm: int = 40, env: bool = True) -> np.ndarray:
+    if timbre == "sine":
+        amps = [1.0]
+    elif timbre == "saw":
+        amps = saw_amps(n_harm)
+    elif timbre == "square":
+        amps = square_amps(n_harm)
+    elif timbre == "triangle":
+        amps = [((-1) ** ((k - 1) // 2)) / (k * k) if k % 2 else 0.0 for k in range(1, n_harm + 1)]
+    else:
+        raise ValueError(timbre)
+    x = additive(f0, seconds, sr, amps)
+    if env:
+        x *= adsr(len(x), sr)
+    return normalise(x)
+
+
+def reese(f0: float, seconds: float, sr: int, detune_cents: float = 10.0, n_saws: int = 2) -> np.ndarray:
+    """n detuned saws spread symmetrically over +/- detune_cents around f0 (the reference pitch is f0)."""
+    x = np.zeros(int(round(seconds * sr)))
+    offsets = np.linspace(-detune_cents, detune_cents, n_saws) if n_saws > 1 else [0.0]
+    for i, c in enumerate(offsets):
+        f = f0 * 2.0 ** (c / 1200.0)
+        x += additive(f, seconds, sr, saw_amps(60), phases=[0.37 * i * k for k in range(1, 61)])
+    x *= adsr(len(x), sr, attack=0.01, decay=0.2, sustain=0.8)
+    return normalise(x)
+
+
+def fm_tone(f0: float, seconds: float, sr: int, ratio: float = 1.0, index: float = 2.0) -> np.ndarray:
+    t = _t(seconds, sr)
+    x = np.sin(2 * np.pi * f0 * t + index * np.sin(2 * np.pi * ratio * f0 * t))
+    return normalise(x * adsr(len(t), sr))
+
+
+def distorted_saw(f0: float, seconds: float, sr: int, drive: float = 4.0) -> np.ndarray:
+    """tanh(drive * saw): harmonics stay at multiples of f0 (some aliasing above Nyquist is possible; the
+    saw itself is band-limited to 0.45 sr before the waveshaper)."""
+    x = additive(f0, seconds, sr, saw_amps(60))
+    x = np.tanh(drive * x / np.max(np.abs(x)))
+    return normalise(x * adsr(len(x), sr))
+
+
+def glide(f_start: float, f_end: float, seconds: float, sr: int, tau: float = 0.05) -> np.ndarray:
+    """808-style sine whose pitch decays exponentially from f_start to f_end (time constant tau); the
+    settled pitch is f_end. Amplitude decays slowly so the settled part is audible."""
+    t = _t(seconds, sr)
+    f = f_end + (f_start - f_end) * np.exp(-t / tau)
+    x = additive(0.0, seconds, sr, [1.0, 0.08], f0_track=f)
+    x *= np.exp(-t / (0.6 * seconds)) * np.minimum(1.0, t / 0.002 + 1e-9)
+    return normalise(x)
+
+
+def vibrato(f0: float, seconds: float, sr: int, depth_cents: float = 30.0, rate_hz: float = 5.5) -> np.ndarray:
+    t = _t(seconds, sr)
+    f = f0 * 2.0 ** (depth_cents * np.sin(2 * np.pi * rate_hz * t) / 1200.0)
+    x = additive(0.0, seconds, sr, saw_amps(20), f0_track=f)
+    return normalise(x * adsr(len(t), sr))
+
+
+def chord(midis, seconds: float, sr: int, timbre: str = "saw", n_harm: int = 20) -> np.ndarray:
+    x = np.zeros(int(round(seconds * sr)))
+    for m in midis:
+        x += tone(midi_to_hz(m), seconds, sr, timbre, n_harm, env=False)
+    x *= adsr(len(x), sr)
+    return normalise(x)
+
+
+def shepard(pitch_class: int, seconds: float, sr: int, centre_midi: float = 60.0, width_oct: float = 1.5) -> np.ndarray:
+    """Octave-ambiguous tone: sine partials at every octave of the pitch class, under a Gaussian envelope in
+    log frequency centred on centre_midi. Its pitch class is defined; its octave is not."""
+    t = _t(seconds, sr)
+    x = np.zeros(len(t))
+    for octave in range(0, 10):
+        m = 12 * octave + pitch_class
+        f = midi_to_hz(m)
+        if f < 20 or f >= 0.45 * sr:
+            continue
+        w = math.exp(-0.5 * ((m - centre_midi) / (12.0 * width_oct)) ** 2)
+        x += w * np.sin(2 * np.pi * f * t)
+    return normalise(x * adsr(len(t), sr))
+
+
+def white_noise(seconds: float, sr: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    return normalise(rng.standard_normal(int(round(seconds * sr))), 0.5)
+
+
+# ---- drums ---------------------------------------------------------------------------------------------
+
+def kick(sr: int, f_start=150.0, f_end=50.0, decay=0.25, seconds=0.4, click=0.3, seed=1) -> np.ndarray:
+    t = _t(seconds, sr)
+    f = f_end + (f_start - f_end) * np.exp(-t / 0.03)
+    body = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t / decay)
+    rng = np.random.default_rng(seed)
+    clk = click * rng.standard_normal(len(t)) * np.exp(-t / 0.002)
+    return normalise(body + clk, 0.9)
+
+
+def snare(sr: int, tone_hz=190.0, seconds=0.25, noise_decay=0.06, seed=2) -> np.ndarray:
+    t = _t(seconds, sr)
+    rng = np.random.default_rng(seed)
+    body = 0.5 * np.sin(2 * np.pi * tone_hz * t) * np.exp(-t / 0.05)
+    nz = rng.standard_normal(len(t))
+    nz = np.diff(nz, prepend=0.0)          # first difference: brighter noise
+    return normalise(body + 0.6 * nz * np.exp(-t / noise_decay), 0.8)
+
+
+def hat(sr: int, seconds=0.08, decay=0.015, seed=3, open_hat=False) -> np.ndarray:
+    if open_hat:
+        seconds, decay = 0.4, 0.12
+    t = _t(seconds, sr)
+    rng = np.random.default_rng(seed)
+    nz = rng.standard_normal(len(t))
+    for _ in range(3):                      # repeated first differences: strong high-pass
+        nz = np.diff(nz, prepend=0.0)
+    return normalise(nz * np.exp(-t / decay), 0.5)
+
+
+def clap(sr: int, seconds=0.25, seed=4) -> np.ndarray:
+    t = _t(seconds, sr)
+    rng = np.random.default_rng(seed)
+    nz = np.diff(rng.standard_normal(len(t)), prepend=0.0)
+    env = np.zeros(len(t))
+    for burst in (0.0, 0.011, 0.022):
+        env += (t >= burst) * np.exp(-np.maximum(t - burst, 0) / 0.004)
+    env += (t >= 0.03) * np.exp(-np.maximum(t - 0.03, 0) / 0.08)
+    return normalise(nz * env, 0.8)
+
+
+@dataclass(frozen=True)
+class Pattern:
+    """A one-bar 4/4 pattern on a 16-step grid: hit positions (steps 0..15) per drum."""
+    name: str
+    kick: tuple
+    snare: tuple
+    hat: tuple
+
+
+PATTERNS = {
+    # Four on the floor with off-beat hats.
+    "four_floor": Pattern("four_floor", (0, 4, 8, 12), (4, 12), (2, 6, 10, 14)),
+    # Two-step (drum and bass at the written tempo): kick 1 and the 'and' of 2.5, snare 2 and 4, 8th hats.
+    "two_step": Pattern("two_step", (0, 10), (4, 12), (0, 2, 4, 6, 8, 10, 12, 14)),
+    # A syncopated break in the spirit of classic breakbeats (not a copy of any recording).
+    "break": Pattern("break", (0, 2, 10, 11), (4, 7, 9, 12, 15), (0, 2, 4, 6, 8, 10, 12, 14)),
+    # Half-time: snare on beat 3 only.
+    "half_time": Pattern("half_time", (0, 7), (8,), (0, 2, 4, 6, 8, 10, 12, 14)),
+}
+
+
+def drum_loop(bpm: float, bars: int, sr: int, pattern: str = "four_floor", swing: float = 0.0,
+              seed: int = 10, humanise_ms: float = 0.0) -> np.ndarray:
+    """A loop of exactly `bars` bars at `bpm` (length = bars * 4 * 60 / bpm seconds, rounded to the
+    nearest sample). Hits start at exact grid positions (swing delays odd 16ths by swing * 1/16 note)."""
+    p = PATTERNS[pattern]
+    beat = 60.0 / bpm
+    step = beat / 4.0
+    n = int(round(bars * 4 * beat * sr))
+    out = np.zeros(n + sr)                  # room for the last tails, trimmed below
+    rng = np.random.default_rng(seed)
+    voices = {
+        "kick": kick(sr, seed=seed + 1),
+        "snare": snare(sr, seed=seed + 2),
+        "hat": hat(sr, seed=seed + 3),
+    }
+    gains = {"kick": 1.0, "snare": 0.8, "hat": 0.35}
+    for bar in range(bars):
+        for name, steps in (("kick", p.kick), ("snare", p.snare), ("hat", p.hat)):
+            for s in steps:
+                t0 = (bar * 16 + s) * step
+                if s % 2 == 1:
+                    t0 += swing * step
+                if humanise_ms:
+                    t0 += rng.normal(0.0, humanise_ms / 1000.0)
+                i = max(0, int(round(t0 * sr)))
+                v = voices[name]
+                out[i:i + len(v)] += gains[name] * v[: len(out) - i]
+    return normalise(out[:n], 0.9)
+
+
+# ---- tonal progressions for key detection ---------------------------------------------------------------
+
+MAJOR_SCALE = (0, 2, 4, 5, 7, 9, 11)
+HARMONIC_MINOR = (0, 2, 3, 5, 7, 8, 11)
+
+
+def triad(root_pc: int, quality: str, base_midi: int = 60):
+    third = 4 if quality == "maj" else 3
+    fifth = 7 if quality != "dim" else 6
+    r = base_midi + root_pc
+    return [r, r + third, r + fifth]
+
+
+def progression(tonic_pc: int, mode: str, sr: int, chord_seconds: float = 0.75, timbre: str = "saw",
+                detune_cents: float = 0.0, with_bass: bool = True, n_harm: int = 12) -> np.ndarray:
+    """I-IV-V-I (major) or i-iv-V-i (minor, harmonic-minor dominant), chords voiced around middle C with
+    a bass note an octave or two below. The key is (tonic_pc, mode) by construction."""
+    if mode == "major":
+        degrees = [(0, "maj"), (5, "maj"), (7, "maj"), (0, "maj")]
+    elif mode == "minor":
+        degrees = [(0, "min"), (5, "min"), (7, "maj"), (0, "min")]
+    else:
+        raise ValueError(mode)
+    pieces = []
+    for interval, quality in degrees:
+        root = (tonic_pc + interval) % 12
+        midis = triad(root, quality, 60 - 12 * (root >= 6))
+        if with_bass:
+            midis = midis + [36 + root]
+        shifted = [m + detune_cents / 100.0 for m in midis]
+        x = np.zeros(int(round(chord_seconds * sr)))
+        for m in shifted:
+            x += tone(midi_to_hz(m), chord_seconds, sr, timbre, n_harm, env=False)
+        x *= adsr(len(x), sr, attack=0.01, decay=0.1, sustain=0.8, release=0.05)
+        pieces.append(x)
+    return normalise(np.concatenate(pieces))
+
+
+def scale_melody(tonic_pc: int, mode: str, sr: int, note_seconds: float = 0.25, timbre: str = "triangle") -> np.ndarray:
+    """Ascending and descending scale (harmonic minor for minor) over a sustained tonic drone."""
+    steps = MAJOR_SCALE if mode == "major" else HARMONIC_MINOR
+    seq = [60 + tonic_pc + s for s in steps] + [72 + tonic_pc] + [60 + tonic_pc + s for s in reversed(steps)]
+    notes = [tone(midi_to_hz(m), note_seconds, sr, timbre, 10) for m in seq]
+    mel = np.concatenate(notes)
+    drone = 0.5 * tone(midi_to_hz(36 + tonic_pc), len(mel) / sr, sr, "saw", 10, env=False)
+    return normalise(mel + drone[: len(mel)])
+
+
+@dataclass
+class Fixture:
+    """A generated stimulus and its ground truth (from the generator's parameters)."""
+    fixture_id: str
+    x: np.ndarray
+    sr: int
+    truth: dict = field(default_factory=dict)
+    description: str = ""
