@@ -186,7 +186,7 @@ struct Parser
                 ++i;
                 JNode m;
                 if (! value (m)) { ok = false; break; }
-                v.members.emplace_back (std::move (key), std::move (m));
+                v.members.push_back (JMember { std::move (key), std::move (m) });
                 ws();
                 if (i < s.size() && s[i] == ',') { ++i; continue; }
                 if (i < s.size() && s[i] == '}') { ++i; break; }

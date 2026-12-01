@@ -6,10 +6,11 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace sv::recipe::detail {
+
+struct JMember;
 
 struct JNode
 {
@@ -18,8 +19,14 @@ struct JNode
     bool boolean = false;
     std::string text;                                       // string value, or the number's lexeme
     std::vector<JNode> items;                               // array
-    std::vector<std::pair<std::string, JNode>> members;     // object, in document order
+    std::vector<JMember> members;                           // object, in document order
     std::size_t offset = 0;                                 // byte offset in the document
+};
+
+struct JMember
+{
+    std::string key;
+    JNode value;
 };
 
 struct JError { std::size_t offset = 0; std::string message; };
