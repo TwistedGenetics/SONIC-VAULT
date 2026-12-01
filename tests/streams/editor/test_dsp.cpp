@@ -2,6 +2,7 @@
 // zero crossings against analytically known positions.
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Fades.h"
+#include "sv/dsp/Stretcher.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -171,4 +172,49 @@ TEST_CASE ("zero crossings are found at analytically known boundaries", "[editor
     CHECK (isZeroCrossing (tv, 6, Slope::falling));
     CHECK (isZeroCrossing (tv, 8, Slope::rising));
     CHECK_FALSE (isZeroCrossing (tv, 9, Slope::any));
+}
+
+namespace {
+// A test-only implementation of the stretch adapter: repeats or drops frames (nearest neighbour).
+// It exercises the interface contract (caller-decided length, monotonic position mapping); it is
+// not a candidate algorithm.
+class NearestFrameStretcher : public OfflineStretcher
+{
+public:
+    StretchInfo info() const override { return { "test.nearest/1", "test-only", true, false }; }
+    bool process (const StretchRequest& r, const double* const* in, std::int64_t inFrames, double* const* out, std::int64_t outFrames,
+                  const std::atomic<bool>* cancel) override
+    {
+        if (r.pitchRatio != 1.0 || (cancel && cancel->load())) return false;
+        ratio = (double) outFrames / (double) inFrames;
+        for (int c = 0; c < r.channels; ++c)
+            for (std::int64_t i = 0; i < outFrames; ++i) out[c][i] = in[c][std::min<std::int64_t> (inFrames - 1, (std::int64_t) ((double) i / ratio))];
+        return true;
+    }
+    double mapPosition (double inputFrame) const override { return inputFrame * ratio; }
+private:
+    double ratio = 1;
+};
+} // namespace
+
+TEST_CASE ("the stretch adapter contract: caller-decided length, monotonic mapping, refusal", "[editor][dsp][stretch]")
+{
+    NearestFrameStretcher s;
+    std::vector<double> a (1000), b (1000), x (1250), y (1250);
+    for (int i = 0; i < 1000; ++i) { a[(std::size_t) i] = i; b[(std::size_t) i] = -i; }
+    const double* in[] = { a.data(), b.data() };
+    double* out[] = { x.data(), y.data() };
+    StretchRequest r { 44100, 2, 1.25, 1.0, false, true };
+    const auto outFrames = (std::int64_t) std::nearbyint (1000 * r.timeRatio);
+    REQUIRE (outFrames == 1250);
+    REQUIRE (s.process (r, in, 1000, out, outFrames, nullptr));
+    CHECK (x.front() == 0);
+    CHECK (x.back() == 999);
+    CHECK (y[625] == -500);
+    CHECK (s.mapPosition (400) == 500);
+    std::atomic<bool> cancelled { true };
+    CHECK_FALSE (s.process (r, in, 1000, out, outFrames, &cancelled));
+    r.pitchRatio = 2;
+    CHECK_FALSE (s.process (r, in, 1000, out, outFrames, nullptr));
+    CHECK (s.info().deterministic);
 }
