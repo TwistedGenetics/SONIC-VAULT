@@ -299,7 +299,7 @@ About 10 minutes. Only what this release changed. No Terminal, no full rescan, n
 1. **Root notes with an octave in the name (SV-R41).** Look at a few bass or tonal samples whose name has a note with an octave, for example `..._F#1`.
    - Root note shows a note with an octave and where it came from: "from the name", "measured" or "from the file".
    - When the name's octave is written in the other octave convention (C3 or C4 = MIDI 60) and the measured pitch confirms it, the root note follows that reading and no warning appears.
-   - When the sources really disagree, the orange box under the evidence says so, naming each source and its value, for example "the name says F#3 (octave written) and the measured pitch is F#0 (46.2 Hz)". Such samples are in **Review**. Setting the root note yourself ends it.
+   - When the sources really disagree, the orange box under the evidence says so, naming each source and its value, for example "the name says F#3 (octave written) and the measured pitch is F#0 (46.3 Hz)". Such samples are in **Review**. Setting the root note yourself ends it.
 2. **Waveforms (SV-R39).** Look at a few short hits and a break at different window widths. Nothing should look different from the last build except that a hit right at the edge of a column is drawn in one column, not two.
 3. **Storage (SV-R38).** Audition a few files from the internal disk and a few from the external SSD.
 4. **Report.** Help › **Export Health and Engineering Report**. Check:
