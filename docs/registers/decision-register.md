@@ -123,7 +123,7 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 |---|---|---|---|
 | D-28 | **Approved.** Waveform style (ADR-0009): the signed envelope at device resolution in the tiles' colours, one lane per channel where there is room, L and R labelled in the large display. The owner also accepted the final waveform appearance and the owner testing. | 2026-12-01 | Owner, Phase 1 engineering closeout (report 21:06:48 UTC, `862e9c3d77d9`) |
 
-The screenshot baselines are replaced from the renderings of the closeout build once the owner confirms those renderings: they also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for the owner's visual review (KI-34, KI-54).
+The owner reviewed the closeout build's renderings side by side with the previous baselines and **approved them as the new baselines** (1 December 2026). This also completes D-24's visual review of V-1 to V-4. The baselines were replaced (KI-34 and KI-54 closed).
 
 ## Engineering decisions, final corrective cycle (rounds 7 and 8)
 
