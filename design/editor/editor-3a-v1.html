@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Sample editor, Phase 3a draft 1 (Stream C mockup, for owner approval)</title>
+<!-- Mockup only: built on the approved Concept 2 Modular Dark styles of the Phase 0 screens
+     (design/mockups/screens), with larger text throughout. Open with ?theme=modular. -->
+<script src="../mockups/screens/screens.js"></script>
+<link rel="stylesheet" href="../mockups/screens/screens.css">
+<style>
+  html { font-size: 16px; }
+  .app { width: 1680px; height: 1050px; grid-template-columns: 360px 1fr 360px; grid-template-rows: 64px 1fr 92px; }
+  .top { grid-column: 1 / 4; gap: 14px; }
+  .top .title { font-size: 21px; font-weight: 700; }
+  .top .sub, .sub { font-size: 15.5px; color: var(--ink2); }
+  .btn { font-size: 15.5px; height: 38px; }
+  .seg span { font-size: 15px; padding: 6px 11px; }
+  .field { font-size: 16px; height: 36px; }
+  .field .v { font-size: 16px; height: 31px; min-width: 128px; }
+  .chip { font-size: 15px; height: 28px; border-radius: 14px; }
+  .ab { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .stages { grid-column: 1; grid-row: 2; padding: 12px 16px; display: flex; flex-direction: column; gap: 9px; overflow: hidden; }
+  .stg { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 8px 12px; }
+  .stg h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 16.5px; }
+  .stg h3 .n { white-space: nowrap; min-width: 26px; padding: 0 4px; height: 22px; border-radius: 5px; background: var(--accent); color: var(--accent-ink); font-size: 14px; display: inline-grid; place-items: center; }
+  .stg h3 .w { margin-left: auto; font-size: 14.5px; font-weight: 500; color: var(--ink2); }
+  .stg.later { opacity: 1; background: transparent; border-style: dashed; padding: 6px 12px; }
+  .stg.later h3 { color: var(--ink2); margin: 0; } .stg.later h3 .n { background: var(--line); color: var(--ink); }
+  .row2 { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .curves { display: flex; gap: 4px; } .curves i { width: 42px; height: 30px; border: 1px solid var(--line); border-radius: 5px; background: var(--well); display: grid; place-items: center; }
+  .curves i.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .curves svg { width: 32px; height: 22px; } .curves path { fill: none; stroke: var(--ink); stroke-width: 2; }
+  .note { font-size: 15px; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 5px 8px; margin-top: 4px; }
+  .main { grid-column: 2; grid-row: 2; background: var(--well); display: grid; grid-template-rows: 34px 1fr 210px 46px; }
+  .ruler { display: flex; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--ink2); } .ruler span { flex: 1; padding: 7px 6px; border-left: 1px solid var(--line); }
+  .lbls { position: absolute; inset: 0; pointer-events: none; }
+  .lbls span { position: absolute; font-size: 15px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
+  .lbls span.m { background: var(--ink); color: var(--panel); }
+  .zoomed { position: relative; border-top: 1px solid var(--line); background: var(--panel); }
+  .zoomed canvas { position: absolute; inset: 30px 0 0 0; width: 100%; height: calc(100% - 30px); }
+  .zoomed .cap { position: absolute; top: 5px; left: 12px; right: 12px; display: flex; gap: 12px; font-size: 15px; color: var(--ink2); }
+  .zoomed .cap b { color: var(--ink); }
+  .zbar { display: flex; gap: 8px; align-items: center; padding: 0 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: 15px; }
+  .zbar .r { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .side { grid-column: 3; grid-row: 2; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 10px 12px; }
+  .card h3 { margin: 0 0 6px; font-size: 16.5px; display: flex; gap: 8px; align-items: baseline; } .card h3 span { margin-left: auto; font-size: 14.5px; color: var(--ink2); font-weight: 500; }
+  .hist { list-style: none; margin: 0; padding: 0; font-size: 15.5px; }
+  .hist li { display: flex; gap: 8px; align-items: center; height: 30px; padding: 0 8px; border-radius: 5px; }
+  .hist li.cur { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .hist li.redo { color: var(--ink3); text-decoration: line-through; text-decoration-color: var(--ink3); }
+  .hist li i { font-style: normal; margin-left: auto; font-size: 14px; opacity: .85; }
+  .kv { display: grid; grid-template-columns: 120px 1fr; row-gap: 4px; font-size: 15.5px; } .kv b { font-weight: 600; color: var(--ink2); } .kv code { font-size: 14.5px; }
+  .ok { color: var(--good); font-weight: 700; }
+  .bottom { grid-column: 1 / 4; grid-row: 3; display: grid; grid-template-columns: 360px 1fr 360px; gap: 1px; background: var(--line); }
+  .tp { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+  .tp .row { display: flex; gap: 6px; }
+  .mid { padding: 12px 16px; display: flex; align-items: center; gap: 14px; font-size: 15.5px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr top"><span id="mk"></span><span class="title">Reese_F</span>
+    <span class="sub">virtual sample of Dark_Jungle_Reese_Bass_F#_174.wav (read-only source)</span><span class="chip warn">Unsaved changes</span>
+    <div class="ab"><span class="seg"><span>Original</span><span class="on">Processed</span></span>
+      <span class="btn">↶ Undo Fade Out</span><span class="btn">↷ Redo Gain</span><span class="btn">Save as new variation</span><span class="btn pri">Save Reese_F</span></div></header>
+
+  <aside class="pnl stages" aria-label="Recipe stages in their fixed order">
+    <div class="stg"><h3><span class="n">2</span>Region<span class="w">source frames</span></h3>
+      <div class="field">Start<span class="v hl">1,024 · 0.023 s</span></div>
+      <div class="field">End<span class="v">88,200 · 2.000 s</span></div>
+      <div class="field">Snap<span class="seg"><span class="on">Zero, rising</span><span>Any</span><span>Off</span></span></div>
+      <div class="row2"><span class="btn">Crop to selection</span><span class="btn">Trim silence</span></div></div>
+    <div class="stg"><h3><span class="n">4</span>Reverse<span class="w">plays the region backwards</span></h3>
+      <div class="field">Reverse<span class="seg"><span>On</span><span class="on">Off</span></span></div></div>
+    <div class="stg"><h3><span class="n">7</span>Loop<span class="w">source frames</span></h3>
+      <div class="field">Loop<span class="seg"><span class="on">Forward</span><span>Ping-pong</span><span>Off</span></span></div>
+      <div class="field">Start · End<span class="v">30,870 · 70,560</span></div></div>
+    <div class="stg"><h3><span class="n">8</span>Fades<span class="w">output frames</span></h3>
+      <div class="field">Fade in<span class="v">441 · 10 ms</span></div>
+      <div class="field">Curve<span class="curves"><i title="Linear"><svg viewBox="0 0 32 22"><path d="M2 20L30 2"/></svg></i><i class="on" title="Equal power"><svg viewBox="0 0 32 22"><path d="M2 20C8 6 16 2 30 2"/></svg></i><i title="S-curve"><svg viewBox="0 0 32 22"><path d="M2 20C14 20 18 2 30 2"/></svg></i><i title="Exponential"><svg viewBox="0 0 32 22"><path d="M2 20C20 20 26 14 30 2"/></svg></i><i title="Logarithmic"><svg viewBox="0 0 32 22"><path d="M2 20C6 8 12 2 30 2"/></svg></i></span></div>
+      <div class="field">Fade out<span class="v hl">8,820 · 200 ms</span></div>
+      <div class="field">Curve · Tension<span class="v">Exponential · 0.40</span></div></div>
+    <div class="stg"><h3><span class="n">9–10</span>Level</h3><div class="field">Gain<span class="v">−3.0 dB</span></div>
+      <div class="field">Normalise peak to<span class="v">−0.3 dBFS</span></div>
+      <div class="note">0 dBFS clips the peak by one step in integer files.</div></div>
+    <div class="stg later"><h3><span class="n">3–6</span>Pitch, time, effects…<span class="w">renderer 0.2</span></h3></div>
+  </aside>
+
+  <main class="main" aria-label="Waveform">
+    <div class="ruler"><span>0:00.00</span><span>0:00.25</span><span>0:00.50</span><span>0:00.75</span><span>0:01.00</span><span>0:01.25</span><span>0:01.50</span><span>0:01.75</span></div>
+    <div class="wv"><canvas data-wave="reese" data-seed="11" data-lanes="2" data-loop="0.35,0.8" data-sel="0.35,0.8" data-fadein="0.006" data-fadeout="0.1" data-playhead="0.42" data-grid="8" data-markers="0.0116"></canvas>
+      <div class="lbls"><span class="m" style="left:1.2%;top:6px">Start</span><span style="left:35%;top:6px">Loop start</span><span style="left:80%;top:6px">Loop end</span><span style="left:90%;bottom:8px">Fade out 200 ms</span></div></div>
+    <div class="zoomed"><div class="cap"><b>Sample view at the loop start</b><span>frames 30,846 – 30,894 · read from PCM, not the overview</span><span style="margin-left:auto">Snapped to the rising crossing at <b>30,870</b></span></div><canvas id="zoom"></canvas></div>
+    <div class="zbar"><span class="seg"><span class="on">Stereo</span><span>Mid</span><span>L</span><span>R</span></span><span>Selection 30,870 – 70,560 · 0.900 s</span>
+      <div class="r">Zoom <span class="btn">−</span><span class="btn">Fit</span><span class="btn">+</span><span class="btn">Selection</span><span class="btn">1 : 1 samples</span></div></div>
+  </main>
+
+  <aside class="pnl side" aria-label="History and render">
+    <div class="card"><h3>History<span>one step per drag</span></h3>
+      <ol class="hist"><li>Opened<i>saved</i></li><li>Set Start<i>snapped</i></li><li>Set Loop<i>snapped</i></li><li>Fade In</li><li class="cur">Fade Out</li><li class="redo">Gain</li></ol></div>
+    <div class="card"><h3>Render<span>renderer 0.1.0</span></h3>
+      <div class="kv"><b>Status</b><span class="ok">Ready · 87,176 frames</span><b>Clipped</b><span>0 samples</span><b>Recipe</b><code>72419280 d772707c…</code><b>Render key</b><code>9b1e04c2 5a7f61d0…</code><b>Source</b><span>verified, unchanged</span></div></div>
+    <div class="card"><h3>Audition</h3><div class="kv"><b>Plays</b><span>the render itself, at the device rate</span><b>Differs from export</b><span>only by word length</span></div></div>
+    <div class="vtile" style="margin-top:auto" draggable="true"><span class="ico">WAV</span><div><b>Reese_F.wav</b><span>Drag into a collection or a DAW. Rendered into the render folder, never next to the source.</span></div></div>
+  </aside>
+
+  <section class="bottom">
+    <div class="pnl tp"><div class="row"><span class="btn pri">▶ Play processed</span><span class="btn">■</span><span class="btn">⟲ Loop</span></div><span class="sub">0:00.84 / 0:01.977</span></div>
+    <div class="pnl mid"><span class="chip">Root F#1</span><span class="chip">44.1 kHz stereo</span><span class="sub">Edits never change the source file. Each save keeps the previous recipe in the history.</span></div>
+    <div class="pnl mid"><span class="btn">Export…</span><span class="btn ghost">✕ Close editor</span></div>
+  </section>
+</div>
+<script src="../mockups/shared/sv.js"></script>
+<script>
+SV.boot(() => {
+  document.getElementById("mk").innerHTML = SV_MARK;
+  // sample-level view: a low sine around a rising zero crossing, one dot per frame, the snapped marker
+  const cv = document.getElementById("zoom"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const ink = css.getPropertyValue("--ink").trim(), acc = css.getPropertyValue("--accent").trim(), line = css.getPropertyValue("--line").trim();
+  const n = 48, step = w / (n + 1), mid = h / 2, cross = 24;
+  g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
+  const ys = []; for (let i = 0; i < n; i++) ys.push(Math.sin((i - cross + 0.37) * 0.11) * 0.8);
+  g.strokeStyle = ink; g.lineWidth = 2; g.beginPath();
+  ys.forEach((y, i) => { const x = step * (i + 1), py = mid - y * mid * 0.9; if (i) g.lineTo(x, py); else g.moveTo(x, py); }); g.stroke();
+  ys.forEach((y, i) => { const x = step * (i + 1), py = mid - y * mid * 0.9; g.fillStyle = i === cross ? acc : ink; g.beginPath(); g.arc(x, py, i === cross ? 6 : 3.5, 0, 7); g.fill(); });
+  const mx = step * (cross + 1) - step / 2; g.strokeStyle = acc; g.lineWidth = 3; g.beginPath(); g.moveTo(mx, 0); g.lineTo(mx, h); g.stroke();
+});
+</script>
+</body>
+</html>
