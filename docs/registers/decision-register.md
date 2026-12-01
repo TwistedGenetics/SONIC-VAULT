@@ -93,6 +93,14 @@ The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independe
 
 Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) is superseded by the ruling above.
 
+## Owner results, 1 December 2026 (after round 6)
+
+| Item | Owner's ruling |
+|---|---|
+| SV-R14 / A-09 | Passed for owner acceptance. All six unreadable or unsupported files also show problems in other applications; no SONIC-VAULT decoding defect is currently demonstrated. Keep accurate failure diagnostics and retry; never delete, modify or attempt to repair the original files. |
+| Phase 1 owner tests | All outstanding Phase 1 owner acceptance tests are complete for build `c7b7b5f7`. |
+| Next | Engineering corrections SV-R31 to SV-R38 and metadata menu discoverability. Phase 2 remains on hold pending independent engineering acceptance of the corrective release. |
+
 ## Engineering decisions, round 6
 
 | ID | Decision | Date | Phase | Why |

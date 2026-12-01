@@ -34,7 +34,7 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R11 | Source protection covers scanning only | Engineering risk | Extended to extended attributes and audition reads | Each later phase adds its operations (editing, rendering, export, Finder tags) |
 | SV-R12 | Dual-mono loudness convention undocumented | Limitation (documentation) | Documented below; recorded per sample; short sounds report "unavailable" | Inspector rows await owner decision D-23 |
 | SV-R13 | Complete tracks classified as instruments | Confirmed defect | Round 5: verified by the owner for the reported tracks. **Round 6**: reference purpose is evidence, not an override; acapellas and stems are source material; 22-case mixed collection and scanned search tests | Owner: ordinary sample searches return no complete music (A-13) |
-| SV-R14 | Decoding failures and unsupported files | Corrected | Round 5 owner results: 2 unreadable, 4 unsupported, 20 Core Audio fallbacks. Reasons state what this build observed. **Round 6**: owner check procedure with other software; each file's decoder attempts are recorded | Owner's check of the six files (testing guide) |
+| SV-R14 | Decoding failures and unsupported files | Corrected; **passed for owner acceptance** | Round 5 owner results: 2 unreadable, 4 unsupported, 20 Core Audio fallbacks. Reasons state what this build observed. Round 6: owner check with other software, 1 December 2026: all six also show problems elsewhere; no SONIC-VAULT decoding defect demonstrated | Independent review. Diagnostics and Retry kept; files never deleted, modified or repaired |
 | SV-R15 | Library Health is a fixed-size dialog | Confirmed defect (usability) | Corrected: resizable Library Health window with nine sections, search, details, Reveal, Retry, privacy-safe export | Owner use on the real library |
 | SV-R16 | Clipping methodology | Confirmed defect, corrected | Round 5 owner counts recorded. **Round 6**: twelve corpus rows (kicks, 808s, Reese, saturated and clipped breaks, squares, clean normalised), one checked independently; DC uncertainty labelled an estimate. 64 DSP rows PASS | Thresholds provisional; mechanism validation against references |
 | SV-R17 | Result text overlapping the percentage; pitch message | Confirmed defects | Round 4: no overlap; six pitch explanations; D-24 to D-26 implemented | Visual review of the new renderings |
@@ -1111,7 +1111,10 @@ The reviewer's round 6 instructions withheld Phase 1 acceptance and asked for th
 5. **Regression tests.** Round 5's (known failures not re-decoded). The procedure is manual.
 6. **Validation methodology.** The owner's check with independent software.
 7. **Phase allocation.** Phase 1.
-8. **Resolution status.** Outstanding (owner check).
+8. **Resolution status.** **Passed for owner acceptance (1 December 2026).** The owner verified the six files with independent software: all six show problems in other applications as well. No SONIC-VAULT decoding defect is currently demonstrated.
+   - **Kept:** failure reasons and decoder attempts in Library Health, and Retry / Retry All Failed.
+   - **Never done to the files:** no deletion, modification or repair.
+   - **Outstanding:** independent engineering review. A file that later plays elsewhere but not in SONIC-VAULT would reopen the finding as a decoder defect.
 
 ### SV-R30, round 6: pitch corpus limitations
 
