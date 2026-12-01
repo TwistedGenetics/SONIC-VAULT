@@ -738,6 +738,14 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
     if (options.mode == RestoreMode::addAsGroup && plan.backup.summary.deepest + 1 > maxDepth)
         return fail (ErrorCode::depthLimit, "Added inside a new group, the backup's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
+    if (options.safetyBackup)
+    {
+        BackupOptions bo;
+        bo.iconFolder = options.iconFolder;
+        bo.createdBy = "Sonic Vault (before restoring a backup)";
+        if (auto w = writeBackupFile (o, *options.safetyBackup, bo); ! w)
+            return fail (w.error().code, "The current organisation could not be backed up first, so nothing was restored: " + w.error().message);
+    }
     // Embedded custom icons: checked like an imported PNG, stored as app data (content-addressed files;
     // an undo of the restore leaves them, which is harmless).
     std::map<std::string, bool> iconStored;

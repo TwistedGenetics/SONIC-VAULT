@@ -132,8 +132,19 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     CHECK (plan->byContent == 15);
     CHECK (plan->unresolved == 0);
     CHECK (plan->warnings.empty());
-    auto report = restore (o, *plan, RestoreOptions {});
+    // The safety backup of the current organisation must be written first, or nothing happens.
+    RestoreOptions ro;
+    ro.safetyBackup = dir.path / "no such folder" / "before-restore.json";
+    CHECK (restore (o, *plan, ro).error().code == ErrorCode::io);
+    CHECK (orgtest::dumpTables (*t.db) == changedTables);
+    ro.safetyBackup = dir.path / "before-restore.json";
+    auto report = restore (o, *plan, ro);
     REQUIRE (report.ok());
+    auto safety = readBackupFile (dir.path / "before-restore.json");
+    REQUIRE (safety.ok());
+    CHECK (safety->summary.groups == 3);                      // the backup's first group was deleted after it was made
+    CHECK (safety->summary.smartFolders == 0);
+    CHECK (safety->summary.savedSearches == 3);
     CHECK (report->items == 15);
     CHECK (report->savedSearches == 2);
     CHECK (orgtest::dumpTree (*t.db) == tree);

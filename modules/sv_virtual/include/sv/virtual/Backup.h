@@ -112,6 +112,9 @@ struct RestoreOptions
     bool acceptUnresolved = false;
     std::filesystem::path iconFolder;         // where embedded custom icons are stored
     png::Limits iconLimits;
+    /** When set, the current organisation is backed up to this file first (icons embedded from
+        iconFolder); if that fails, nothing is restored. */
+    std::optional<std::filesystem::path> safetyBackup;
 };
 
 struct RestoreReport
