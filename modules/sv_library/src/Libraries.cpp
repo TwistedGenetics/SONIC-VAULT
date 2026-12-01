@@ -29,15 +29,19 @@ static std::int64_t upsertVolume (db::Database& db, const platform::VolumeInfo& 
     }
     if (! id)
     {
-        auto ins = db.prepare ("INSERT INTO volumes (volume_uuid, name, fs_type, is_removable, is_network, capacity_bytes, last_mount_path, state, last_seen_at)"
-                               " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'online', ?8)");
+        auto ins = db.prepare ("INSERT INTO volumes (volume_uuid, name, fs_type, is_removable, is_network, capacity_bytes, last_mount_path, state, last_seen_at,"
+                               " storage_kind, storage_evidence) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'online', ?8, ?9, ?10)");
         ins.bindOpt (1, v.uuid).bind (2, v.name).bind (3, v.fsType).bind (4, v.removable ? 1 : 0).bind (5, v.network ? 1 : 0);
         if (v.capacityBytes) ins.bind (6, (std::int64_t) *v.capacityBytes); else ins.bindNull (6);
-        ins.bind (7, pathToUtf8 (v.mountPath)).bind (8, nowIso()).exec();
+        ins.bind (7, pathToUtf8 (v.mountPath)).bind (8, nowIso()).bind (9, v.storageKind).bind (10, v.storageEvidence).exec();
         return db.lastInsertId();
     }
-    db.prepare ("UPDATE volumes SET name = ?2, last_mount_path = ?3, state = 'online', last_seen_at = ?4 WHERE id = ?1")
-        .bind (1, *id).bind (2, v.name).bind (3, pathToUtf8 (v.mountPath)).bind (4, nowIso()).exec();
+    // SV-R38: the device facts are refreshed whenever the volume is seen, so a volume registered by an
+    // earlier version (or before a driver change) does not keep an outdated description.
+    db.prepare ("UPDATE volumes SET name = ?2, last_mount_path = ?3, state = 'online', last_seen_at = ?4, is_removable = ?5, is_network = ?6,"
+                " storage_kind = ?7, storage_evidence = ?8 WHERE id = ?1")
+        .bind (1, *id).bind (2, v.name).bind (3, pathToUtf8 (v.mountPath)).bind (4, nowIso()).bind (5, v.removable ? 1 : 0)
+        .bind (6, v.network ? 1 : 0).bind (7, v.storageKind).bind (8, v.storageEvidence).exec();
     return *id;
 }
 
@@ -141,7 +145,15 @@ int refreshVolumeStates (db::Database& db)
     {
         std::optional<std::string> path;
         for (auto& m : mounted)
-            if (v.uuid ? (m.uuid == v.uuid) : (pathToUtf8 (m.mountPath) == v.path)) { path = pathToUtf8 (m.mountPath); break; }
+            if (v.uuid ? (m.uuid == v.uuid) : (pathToUtf8 (m.mountPath) == v.path))
+            {
+                path = pathToUtf8 (m.mountPath);
+                // SV-R38: the storage kind as the system reports it now (not counted as a state change).
+                db.prepare ("UPDATE volumes SET storage_kind = ?2, storage_evidence = ?3, is_removable = ?4, is_network = ?5 WHERE id = ?1"
+                            " AND (storage_kind IS NOT ?2 OR storage_evidence IS NOT ?3 OR is_removable <> ?4 OR is_network <> ?5)")
+                    .bind (1, v.id).bind (2, m.storageKind).bind (3, m.storageEvidence).bind (4, m.removable ? 1 : 0).bind (5, m.network ? 1 : 0).exec();
+                break;
+            }
         const std::string state = path ? "online" : "offline";
         if (state != v.state || (path && *path != v.path))
         {

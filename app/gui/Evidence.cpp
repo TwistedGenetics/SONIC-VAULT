@@ -448,12 +448,18 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
     j.set ("search", search);
 
     json::Value au = json::Value::object();
-    au.set ("method", "Selection to the first audio block that contains the new sound (steady clock, read on the audio thread), and to the play command; the device's buffer and reported output latency are added for the estimate at the output.");
+    // SV-R36: every span names its start and end; the same auditions are counted in each.
+    au.set ("method", "Selection to first audio block (authoritative): from the selection input event (key press or click; the audition request when there was "
+                      "no selection event) to the audio thread starting to render the new sound, steady clock. Audition request to first audio block: the same "
+                      "auditions and end point, from the audition request, after the interface has handled the selection. Audition request to play command: "
+                      "decoding and conversion, or a cache hit. The device's buffer and reported output latency are added for the estimate at the output.");
+    au.set ("authoritative_metric", "selection_to_first_block");
     au.set ("selection_to_first_block", statsJson (stats (auditionFirstBlockMs)));
+    au.set ("request_to_first_block", statsJson (stats (auditionRequestToBlockMs)));
     // Round 4, Q4: progressive playback catching up with the loader (counted on the audio thread).
     au.set ("underruns", (std::int64_t) engine.underruns());
     au.set ("low_watermark_fades", (std::int64_t) engine.lowWatermarkEvents());
-    au.set ("selection_to_play_command", statsJson (stats (auditionLatencyMs)));
+    au.set ("request_to_play_command", statsJson (stats (auditionLatencyMs)));
     // SV-R18: stages, and the totals by format, length and storage.
     {
         auto stage = [&] (double AuditionRecord::* m)
@@ -465,7 +471,8 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         st.set ("decode_and_convert_until_playable", stage (&AuditionRecord::firstChunkMs));
         st.set ("handoff_to_play_command", stage (&AuditionRecord::handoffMs));
         st.set ("play_command_to_first_block", stage (&AuditionRecord::commandToBlockMs));
-        st.set ("selection_to_first_block", stage (&AuditionRecord::totalMs));
+        st.set ("total_request_to_first_block", stage (&AuditionRecord::requestToBlockMs));
+        st.set ("total_selection_to_first_block", stage (&AuditionRecord::totalMs));
         au.set ("stages", st);
         auto group = [&] (auto keyOf)
         {
@@ -481,7 +488,8 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
             const double d = a.sourceSeconds;
             return std::string (d < 0 ? "length not yet known" : d < 1 ? "under 1 s" : d < 10 ? "1-10 s" : d < 60 ? "10-60 s" : d < 600 ? "1-10 min" : "over 10 min");
         }));
-        au.set ("by_storage", group ([] (const AuditionRecord& a) { return a.location; }));
+        // SV-R38: storage as the system reported it; a sound already decoded in memory is counted on its own.
+        au.set ("by_storage", group ([] (const AuditionRecord& a) { return a.cacheHit ? a.location + ", decoded sound in memory" : a.location + ", read from storage"; }));
         std::int64_t hits = 0, progressive = 0, limited = 0;
         for (auto& a : auditions) { hits += a.cacheHit; progressive += a.progressive; limited += a.limited; }
         au.set ("cache_hits", hits); au.set ("progressive_starts", progressive); au.set ("limited_to_first_10_minutes", limited);
@@ -661,8 +669,11 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
 
     const auto& au = get (j, "audition");
     o << "## Selection-to-sound latency\n\n" << str (au, "method") << "\n\n| Measurement | Auditions | p50 ms | p95 ms | max ms |\n|---|---|---|---|---|\n";
-    o << statsRow ("Selection to first audio block", statsFromJson (get (au, "selection_to_first_block")));
-    o << statsRow ("Selection to play command", statsFromJson (get (au, "selection_to_play_command")));
+    o << statsRow ("Selection to first audio block (authoritative)", statsFromJson (get (au, "selection_to_first_block")));
+    o << statsRow ("Audition request to first audio block", statsFromJson (get (au, "request_to_first_block")));
+    o << statsRow ("Audition request to play command", statsFromJson (get (au, "request_to_play_command")));
+    o << "\nThe two first-block rows cover the same auditions and end at the same point; the difference is the interface's handling of the "
+         "selection before the audition is requested. The stage totals below are the same two spans.\n";
     o << "\nStages (SV-R18), in milliseconds:\n\n| Stage | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
     for (auto& [k, v] : get (au, "stages").members()) { std::string label = k; std::replace (label.begin(), label.end(), '_', ' '); o << statsRow (label, statsFromJson (v)); }
     o << "\nSelection to first audio block by format, length and storage:\n\n| Group | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";

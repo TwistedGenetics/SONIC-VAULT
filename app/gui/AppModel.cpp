@@ -447,7 +447,8 @@ Detail AppModel::detail (std::int64_t id)
     const auto& th = theme();
     auto st = db->prepare ("SELECT s.filename, fo.rel_path, l.name, v.last_mount_path, l.root_rel_path, s.container, s.codec, s.sample_rate, s.bit_depth,"
                            " s.is_float, s.channels, s.duration_ms, s.status, COALESCE(s.content_type_user, s.content_type, ''), s.content_type_user IS NOT NULL,"
-                           " COALESCE(s.error_detail, ''), l.purpose, COALESCE(s.content_type_reason, ''), s.duration_ms IS NULL FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
+                           " COALESCE(s.error_detail, ''), l.purpose, COALESCE(s.content_type_reason, ''), s.duration_ms IS NULL, COALESCE(s.content_type_confidence, 0)"
+                           " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
                            " JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
     st.bind (1, id);
     if (! st.step()) return d;
@@ -479,6 +480,7 @@ Detail AppModel::detail (std::int64_t id)
     d.contentTypeUser = st.int32 (14) != 0;
     d.referenceLibrary = st.text (16) == "reference";
     d.contentTypeReason = st.text (17);
+    d.contentTypeConfidence = d.contentTypeUser ? 1.0 : st.real (19);
     d.row.status = d.status;
     // The content type has its own row in the Info tab (D-26).
 
@@ -527,6 +529,7 @@ Detail AppModel::detail (std::int64_t id)
         if (key == "bpm") { d.row.bpm = attrs.real (1); d.tempoResult = fmt1 (attrs.real (1), attrs.real (1) == std::floor (attrs.real (1)) ? 0 : 1) + " BPM";
                             if (attrs.int32 (5)) for (auto& e : d.tempoEvidence) if (e.value + " BPM" != d.tempoResult) { d.tempoAlternative = "alt. " + e.value; break; } }
         if (key == "root_note") d.row.rootMidi = (int) std::lround (attrs.real (1));
+        if (key == "pitch_class") d.pitchClass = (int) std::lround (attrs.real (1));
         if (key == "key") d.row.key = attrs.text (2);
     }
 
@@ -687,7 +690,24 @@ Detail AppModel::detail (std::int64_t id)
             d.fieldMode[f] = library::captureUserField (*db, id, f).mode;
         const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
         if (auto a = library::automaticAttribute (*db, id, "root_note"); a && a->number)
-            d.automaticText["root_note"] = midiNoteName ((int) std::lround (*a->number), naming) + ", " + from (a->source);
+        {
+            // SV-R34: a measured root says so, with the frequency, so the octave can be checked
+            // (with C3 = MIDI 60, F#0 is 46.2 Hz).
+            std::string hz;
+            if (a->source == "dsp")
+            {
+                auto f0 = db->prepare ("SELECT f0_hz FROM sample_features WHERE sample_id = ?1 AND f0_hz IS NOT NULL");
+                f0.bind (1, id);
+                if (f0.step()) hz = " " + fmt1 (f0.real (0), 1) + " Hz";
+            }
+            d.automaticText["root_note"] = midiNoteName ((int) std::lround (*a->number), naming) + ", " + from (a->source) + hz;
+        }
+        else if (auto pc = library::automaticAttribute (*db, id, "pitch_class"); pc && pc->number)
+        {
+            // SV-R34: a pitch class with no octave established.
+            static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            d.automaticText["root_note"] = std::string (names[(((int) std::lround (*pc->number)) % 12 + 12) % 12]) + ", octave not known, " + from (pc->source);
+        }
         if (auto a = library::automaticAttribute (*db, id, "bpm"); a && a->number)
             d.automaticText["bpm"] = fmt1 (*a->number, *a->number == std::floor (*a->number) ? 0 : 1) + " BPM, " + from (a->source);
         if (auto a = library::automaticAttribute (*db, id, "key"); a && a->text)
@@ -1065,12 +1085,25 @@ void AppModel::poll()
     if (auditionRequestedNanos != 0 && engine.clipsStarted() != clipsStartedSeen)
     {
         clipsStartedSeen = engine.clipsStarted();
-        const double ms = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
-        if (ms >= 0 && auditionFirstBlockMs.size() < 100000) auditionFirstBlockMs.push_back (ms);
+        // SV-R36: one event, two named spans with fixed boundaries, both recorded together:
+        //  - selection to first audio block (authoritative): from the selection input event (the
+        //    key press or click, before the interface updates for the new selection), or from the
+        //    audition request when there was no selection event (Space, a repeat), to the audio
+        //    thread starting to render the sound;
+        //  - audition request to first audio block: the same end point, from the audition request,
+        //    after the interface has handled the selection. The difference is selection handling.
+        const double requestToBlock = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
+        const double selection = pendingAudition ? std::max (0.0, pendingAudition->selectionMs) : 0.0;
+        if (requestToBlock >= 0 && auditionFirstBlockMs.size() < 100000)
+        {
+            auditionFirstBlockMs.push_back (requestToBlock + selection);
+            auditionRequestToBlockMs.push_back (requestToBlock);
+        }
         if (pendingAudition && playCommandNs > 0)
         {
             pendingAudition->commandToBlockMs = (double) (engine.lastStartNanos() - playCommandNs) / 1e6;
-            pendingAudition->totalMs = ms + std::max (0.0, pendingAudition->selectionMs);
+            pendingAudition->requestToBlockMs = requestToBlock;
+            pendingAudition->totalMs = requestToBlock + selection;
             if (auditions.size() < 100000) auditions.push_back (*pendingAudition);
         }
         pendingAudition.reset();
@@ -1192,10 +1225,11 @@ std::string AppModel::measurementsText() const
     if (gapCounts.ticks == 0) o << "no scan observed";
     else o << "p50 " << fmt1 (percentileOf (gaps, 0.5)) << " ms, p95 " << fmt1 (percentileOf (gaps, 0.95))
            << " ms, max " << fmt1 (gapCounts.maxMs) << " ms over " << gapCounts.ticks << " ticks; " << gapCounts.over83 << " over 83 ms";
-    o << "\nSelection to first audio block (play command reaches the audio thread): ";
+    o << "\nSelection to first audio block (from the key press or click to the audio thread rendering the sound): ";
     if (auditionFirstBlockMs.empty()) o << "no auditions yet";
-    else o << "p50 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.95)) << " ms";
-    o << "\nSelection to play command (decode + convert, or cache hit): ";
+    else o << "p50 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.95))
+           << " ms, max " << fmt1 (*std::max_element (auditionFirstBlockMs.begin(), auditionFirstBlockMs.end())) << " ms over " << auditionFirstBlockMs.size() << " auditions";
+    o << "\nAudition request to play command (decode and convert, or cache hit): ";
     if (auditionLatencyMs.empty()) o << "no auditions yet";
     else o << "p50 " << fmt1 (percentileOf (auditionLatencyMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionLatencyMs, 0.95)) << " ms over "
            << auditionLatencyMs.size() << " auditions";
@@ -1219,8 +1253,14 @@ void AppModel::auditionSelected()
     AuditionRecord rec;
     rec.extension = r->extension;
     rec.sourceSeconds = r->durationMs >= 0 ? (double) r->durationMs / 1000.0 : -1.0;
-    rec.location = db->scalarInt ("SELECT v.is_removable OR v.is_network FROM sample_files s JOIN libraries l ON l.id = s.library_id"
-                                  " JOIN volumes v ON v.id = l.volume_id WHERE s.id = " + std::to_string (id)) ? "external" : "internal";
+    // SV-R38: the storage kind the system reported for the volume (internal, external, network or
+    // unknown); never assumed internal.
+    {
+        auto vk = db->prepare ("SELECT v.storage_kind FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                               " JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
+        vk.bind (1, id);
+        rec.location = vk.step() ? vk.text (0) : std::string ("unknown");
+    }
     if (selectionStartNs > 0) rec.selectionMs = (double) (auditionRequestedNanos - selectionStartNs) / 1e6;
     selectionStartNs = 0;
     if (auto c = loader.cached (id, engine.deviceRate()))

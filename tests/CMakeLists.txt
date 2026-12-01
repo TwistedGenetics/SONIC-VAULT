@@ -8,6 +8,7 @@ add_executable(sv_tests
   unit/test_search.cpp
   unit/test_engine.cpp
   unit/test_findings.cpp
+  unit/test_pitch_and_type.cpp
   unit/test_upgrade.cpp
   unit/test_measurements.cpp
   unit/test_benchmark.cpp

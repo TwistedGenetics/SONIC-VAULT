@@ -20,7 +20,28 @@ struct VolumeInfo
     bool removable = false;
     bool network = false;
     std::optional<std::uint64_t> capacityBytes;
+    // SV-R38: internal | external | network | unknown, from what the operating system reports about
+    // the device (classifyStorage). Never assumed: anything not established is "unknown".
+    std::string storageKind = "unknown";
+    std::string storageEvidence;          // what the system reported, in words, for the evidence report
 };
+
+/** What the operating system reported about a volume's device; unset = not reported. */
+struct StorageFacts
+{
+    std::optional<bool> local;            // false: a network file system
+    std::optional<bool> onStartupDevice;  // the same physical device (or APFS container) as "/"
+    std::optional<bool> reportedInternal; // the device's own "internal" property (macOS DiskArbitration or URL key)
+    std::optional<bool> removable, ejectable;
+    std::string protocol;                 // bus: "USB", "Thunderbolt", "PCI-Express", "Apple Fabric", "SATA", "Virtual Interface", ...
+};
+struct StorageClass { std::string kind, evidence; };
+/** SV-R38: the storage kind from reported facts. Network if the file system is not local; internal
+    only on the startup device; external when the device is removable, ejectable, reported as not
+    internal or on an external bus (USB, Thunderbolt, FireWire, SD); otherwise unknown. A device
+    that reports itself as internal but is not the startup device is "unknown": Thunderbolt
+    enclosures can report themselves as internal, so the report alone does not establish it. */
+StorageClass classifyStorage (const StorageFacts& f);
 
 /** The volume containing `path` (which must exist). */
 VolumeInfo volumeForPath (const std::filesystem::path& path);

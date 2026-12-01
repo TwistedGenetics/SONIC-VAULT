@@ -181,7 +181,11 @@ std::string Engine::sql (const Query& q, bool countOnly) const
         // Every MIDI note with this pitch class, so the (attr_key, value_num) index is used.
         std::string notes;
         for (int n = *q.pitchClass; n < 128; n += 12) notes += (notes.empty() ? "" : ",") + std::to_string (n);
-        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))";
+        // SV-R34: a sound whose name gives only a pitch class ("F#" with no octave) matches too, unless
+        // it has a root note (yours, or established) or you cleared it.
+        w += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))"
+             " OR (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'pitch_class' AND value_num = " + std::to_string (*q.pitchClass) + ")"
+             " AND s.id NOT IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note')))";
     }
     // Disabled libraries are left out unless browsed directly; music is left out of ordinary searches.
     if (! q.libraryId) w += " AND s.library_id NOT IN (SELECT id FROM libraries WHERE enabled = 0)";
@@ -272,7 +276,11 @@ std::vector<Row> Engine::run (const Query& q)
         " EXISTS (SELECT 1 FROM sample_attributes cc WHERE cc.sample_id = s.id AND cc.attr_key = 'category'),"
         // The same definition of music as the search filter (SV-R13, SV-R28).
         " (COALESCE(s.content_type_user, s.content_type, '') IN ('track','dj_mix') OR (l.purpose = 'reference'"
-        "  AND COALESCE(s.content_type_user, s.content_type, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))"
+        "  AND COALESCE(s.content_type_user, s.content_type, '') NOT IN ('one_shot','break','loop','multisample','long_recording'))),"
+        // SV-R34: the pitch class when no root note row exists (none established, none set or cleared by you).
+        " (SELECT pc.value_num FROM sample_attributes pc WHERE pc.sample_id = s.id AND pc.attr_key = 'pitch_class' AND pc.value_state = 'known'"
+        "  AND NOT EXISTS (SELECT 1 FROM sample_attributes rn WHERE rn.sample_id = s.id AND rn.attr_key = 'root_note')),"
+        " CASE WHEN s.content_type_user IS NOT NULL THEN 1.0 ELSE COALESCE(s.content_type_confidence, 0) END"
         " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id JOIN libraries l ON l.id = s.library_id"
         " LEFT JOIN sample_user u ON u.sample_id = s.id"
         " LEFT JOIN sample_attributes ab ON ab.sample_id = s.id AND ab.attr_key = 'bpm' AND ab.value_state = 'known'"
@@ -294,6 +302,8 @@ std::vector<Row> Engine::run (const Query& q)
         r.audioHash = st.blob (19); r.libraryOnline = st.text (20) != "offline"; r.contentType = st.text (21);
         r.categoryCleared = st.int32 (22) != 0;
         r.isMusic = st.int32 (23) != 0;
+        if (auto pc = st.optReal (24)) r.pitchClassOnly = (int) std::lround (*pc);
+        r.contentTypeConfidence = st.real (25);
         byId.emplace (r.id, std::move (r));
     }
     std::vector<Row> rows;

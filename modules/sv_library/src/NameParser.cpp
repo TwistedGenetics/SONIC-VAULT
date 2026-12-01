@@ -43,7 +43,11 @@ Vocabulary Vocabulary::load (db::Database& db)
         const auto last = t.slug.substr (t.slug.rfind ('.') == std::string::npos ? 0 : t.slug.rfind ('.') + 1);
         // A bare slug word names the node only near the top ("kick", "reese"); deeper nodes are
         // variants ("jungle" in drums.kick.jungle) and need their full name or a synonym.
-        if (t.kind == "category" && t.depth <= 1 && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
+        // SV-R33: the loop sub-categories' slug words name an instrument ("bass", "drum", "vocal",
+        // "percussion", "melodic"), not a loop. "Bass" alone is a bass, never a "Bass loop"; these
+        // nodes match only by their name ("bass loop") or a listed synonym.
+        const bool loopChild = t.depth == 1 && startsWith (t.slug, "loop.");
+        if (t.kind == "category" && t.depth <= 1 && ! loopChild && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
         if (! st.isNull (4))
             if (auto syn = json::parse (st.text (4)))
                 for (auto& s : syn->items()) v.add (s.asString(), t);
@@ -57,6 +61,8 @@ Vocabulary Vocabulary::load (db::Database& db)
         { "hardcore", "hardcore" } };
     for (auto& [phrase, slug] : extra)
         if (auto t = v.bySlug ("genre", slug)) v.add (phrase, *t);
+    // SV-R33: "drum" on its own named the drum loop (the loop node's slug word); it names drums.
+    if (auto t = v.bySlug ("category", "drums")) v.add ("drum", *t);
     return v;
 }
 
@@ -194,6 +200,15 @@ static std::optional<NoteHit> parseNote (const Token& t)
     return n;
 }
 
+/** A note token with a minor or major mark: "Fm", "Ebm", "F#min", "Cmaj" (not "FM" or "fm"). */
+static bool isKeyToken (const std::string& s)
+{
+    if (! isNoteToken (s)) return false;
+    Token t { toLower (s), s, 0 };
+    const auto n = parseNote (t);
+    return n && n->mode != NoteHit::Mode::none;
+}
+
 static std::string singular (const std::string& w)
 {
     if (w.size() > 3 && w.back() == 's' && w[w.size() - 2] != 's') return w.substr (0, w.size() - 1);
@@ -214,6 +229,10 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
     auto groupWeight = [] (int group) { return group == 0 ? 1.0 : std::max (0.45, 0.75 - 0.08 * (group - 1)); };
 
     std::vector<bool> used (tokens.size(), false);
+    // SV-R34: a note written with a minor or major mark ("Fm", "Ebm", "F#maj") is a key. "FM" and
+    // "fm" are FM synthesis; "Fm" is F minor and is never matched against the vocabulary.
+    for (std::size_t i = 0; i < tokens.size(); ++i)
+        if (isKeyToken (tokens[i].original)) used[i] = true;
     auto addLabel = [&] (std::vector<LabelHit>& list, const Term& t, double conf, const std::string& src, const std::string& m)
     {
         for (auto& h : list) if (h.term.taxonId == t.taxonId) { if (conf > h.confidence) { h.confidence = conf; h.source = src; h.matched = m; } return; }
@@ -288,6 +307,14 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         }
         if (auto note = parseNote (t))
         {
+            // SV-R34: a mode written as its own word ("Eb_minor", "F# Major") belongs to the note.
+            if (note->mode == NoteHit::Mode::none && i + 1 < tokens.size() && tokens[i + 1].group == t.group)
+            {
+                const std::string& m = tokens[i + 1].lower;
+                if (m == "minor" || m == "min") note->mode = NoteHit::Mode::minor;
+                else if (m == "major" || m == "maj") note->mode = NoteHit::Mode::major;
+                if (note->mode != NoteHit::Mode::none) { note->matched += " " + tokens[i + 1].original; if (note->confidence < 0.7) note->confidence = 0.7; }
+            }
             note->confidence *= w;
             note->source = src;
             if (! out.note || note->confidence > out.note->confidence) out.note = note;

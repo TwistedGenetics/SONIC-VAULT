@@ -19,6 +19,9 @@ namespace lib = sv::library;
 
 namespace {
 
+/** This build's schema version (the last migration). */
+int currentSchema() { return sv::db::builtinMigrations().back().version; }
+
 // The same list as tools/repro/legacy_fixture_85407a4.cpp (paths and lengths matter; the audio is
 // regenerated here and the database is told the files are unchanged).
 struct LegacyFile { const char* rel; double freq, seconds; };
@@ -257,7 +260,7 @@ TEST_CASE ("A schema 4 library from the round 4 build opens at the current schem
         REQUIRE (raw->scalarInt ("SELECT max(version) FROM schema_migrations") == 4);
     }
     Legacy L ("library-aa4cf52-schema4.sqlite");
-    CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+    CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name = 'warning_acknowledgements'") == 1);
     // A backup is written before migrating.
     CHECK (fs::exists (L.dir.path / "backups"));
@@ -293,6 +296,60 @@ TEST_CASE ("A schema 4 library from the round 4 build opens at the current schem
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
 }
 
+// Final Phase 1 corrective cycle: the owner's library is at schema 5, written by the acceptance build
+// c7b7b5f7. The fixture is the first build's database upgraded and scanned by c7b7b5f7's own svault,
+// with the kinds of user data only schema 5 holds (cleared category and root note, acknowledgement
+// history, a content type set by you; tools/repro/fixture_user_data_schema5.sql). Opening it must add
+// migration 0006 with a backup, keep all of it, and need no re-analysis: the waveform levels are made
+// on demand and no measurement version changed; only the classification pass runs (SV-R33, SV-R34).
+TEST_CASE ("A schema 5 library from the acceptance build opens at the current schema, keeps cleared fields and acknowledgement history, and needs no re-analysis", "[upgrade][library][scan]")
+{
+    {
+        auto raw = sv::db::Database::open (sourceDir() / "tests" / "fixtures" / "legacy" / "library-c7b7b5f-schema5.sqlite", sv::db::Database::Mode::readOnly);
+        REQUIRE (raw->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+    }
+    Legacy L ("library-c7b7b5f-schema5.sqlite");
+    CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
+    CHECK_FALSE (fs::is_empty (L.dir.path / "backups"));
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM attribute_defs WHERE key = 'pitch_class'") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM volumes WHERE storage_kind IN ('internal','external','network','unknown')")
+           == L.db->scalarInt ("SELECT count(*) FROM volumes"));
+    auto userData = [&]
+    {
+        CHECK (lib::categoryClearedByUser (*L.db, 3));
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = 3 AND l.state = 'active' AND t.kind = 'category'") == 0);
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE sample_id = 2 AND attr_key = 'root_note' AND value_state = 'not_applicable' AND source = 'user_override'") == 1);
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
+        CHECK (L.db->scalarText ("SELECT content_type_user FROM sample_files WHERE id = 12") == "loop");
+        const auto history = lib::acknowledgementHistory (*L.db, 1);
+        CHECK (history.size() == 2);
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE sample_id = 1 AND ended_at IS NULL AND verdict = 'intentional'") == 1);
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE sample_id = 1 AND end_reason = 'replaced'") == 1);
+        CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+        CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+    };
+    userData();
+    CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+    const auto outdated = lib::outdatedMetadataCount (*L.db);
+    CHECK (outdated == L.db->scalarInt ("SELECT count(*) FROM sample_files WHERE status <> 'missing'"));   // the classification pass, once
+    {
+        lib::ScanOptions o; o.threads = 2; o.peaksDatabase = L.dir.path / "peaks.sqlite";
+        lib::Scanner s (L.dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().remeasured.load() == 0);
+        CHECK (s.progress().metadataTotal.load() == outdated);
+        CHECK (s.progress().failed.load() == 0);
+    }
+    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+    userData();
+    // The acknowledged finding still matches, so it does not need review.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM warning_acknowledgement_state WHERE sample_id = 1 AND review_reason IS NULL") == 1);
+    // SV-R34 on real upgraded data: "Dark_Reese_Bass_F#_174" has no octave in its name. Its root note
+    // is yours (locked), so it is not touched; its pitch class is F# from the name and the measurement.
+    CHECK (L.db->scalarInt ("SELECT value_num FROM sample_attributes WHERE sample_id = 1 AND attr_key = 'pitch_class'") == 6);
+}
+
 // Round 6 (SV-R22): every released test-build schema upgrades to this build's schema keeping all user
 // data, failed upgrades leave the library as it was, the backup taken before upgrading can be restored,
 // and a newer library is refused without being changed.
@@ -300,12 +357,12 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
 {
     struct Fixture { const char* file; int schema; bool addUserData; };
     for (const auto& f : { Fixture { "library-85407a4.sqlite", 2, true }, Fixture { "library-d57332e-schema3.sqlite", 3, false },
-                           Fixture { "library-aa4cf52-schema4.sqlite", 4, false } })
+                           Fixture { "library-aa4cf52-schema4.sqlite", 4, false }, Fixture { "library-c7b7b5f-schema5.sqlite", 5, false } })
     {
         DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
         {
             Legacy L (f.file, f.addUserData);
-            CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+            CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
             bool backedUp = false;
             for (auto& e : fs::directory_iterator (L.dir.path / "backups"))
                 backedUp = backedUp || e.path().filename().string().find ("-v" + std::to_string (f.schema) + "-") != std::string::npos;
@@ -330,19 +387,21 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
                 lib::Scanner s (L.dbFile, o);
                 s.start(); s.wait();
                 REQUIRE (s.lastError().empty());
-                if (f.schema == 4) CHECK (s.progress().remeasured.load() == 0);   // no measurement changed since round 4
+                if (f.schema >= 4) CHECK (s.progress().remeasured.load() == 0);   // no measurement changed since round 4
             }
             CHECK (lib::outdatedMetadataCount (*L.db) == 0);
             CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
             CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
             CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1") == 1);
             // New kinds of data after the upgrade (cleared category, acknowledgement) survive a restart.
+            const auto historyBefore = lib::acknowledgementHistory (*L.db, 1).size();
+            CHECK (historyBefore == (f.schema == 5 ? 2u : 0u));   // the schema 5 fixture has a replaced and an active acknowledgement
             lib::clearUserCategory (*L.db, 3);
             lib::acknowledgeWarning (*L.db, 1, "clipping", "intentional", "clipping/2.0");
             L.db.reset();
             L.db = sv::db::openLibraryDatabase (L.dbFile);
             CHECK (lib::categoryClearedByUser (*L.db, 3));
-            CHECK (lib::acknowledgementHistory (*L.db, 1).size() == 1);
+            CHECK (lib::acknowledgementHistory (*L.db, 1).size() == historyBefore + 1);
         }
     }
 }
@@ -370,7 +429,7 @@ TEST_CASE ("A failed upgrade leaves the library as it was; the backup restores; 
         CHECK_FALSE (fs::is_empty (file.parent_path() / "backups"));
         { auto raw = sv::db::Database::open (file); raw->exec ("DROP TABLE warning_acknowledgements"); }
         auto db = sv::db::openLibraryDatabase (file);
-        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
     }
 
     SECTION ("the backup taken before upgrading restores the library as it was, and upgrades again")
@@ -386,7 +445,7 @@ TEST_CASE ("A failed upgrade leaves the library as it was; the backup restores; 
         fs::remove (fs::path (file.string() + "-shm"));
         fs::copy_file (backup, file);                                                // restore
         auto db = sv::db::openLibraryDatabase (file);
-        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
         CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
     }
 
@@ -394,7 +453,7 @@ TEST_CASE ("A failed upgrade leaves the library as it was; the backup restores; 
     {
         fs::copy_file (src, file);
         { auto db = sv::db::openLibraryDatabase (file); }
-        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (6, 'future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (" + std::to_string (currentSchema() + 1) + ", 'future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
         const auto before = sv::sha256Hex ([&] { std::ifstream in (file, std::ios::binary); return std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }());
         const auto backups = std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator());
         try { sv::db::openLibraryDatabase (file); FAIL ("a newer library was opened"); }

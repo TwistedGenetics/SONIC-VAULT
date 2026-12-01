@@ -1,10 +1,12 @@
 // Primary content type from the name, folders, duration, embedded sample metadata and the library's
 // purpose (SV-R13). Rules are deliberately simple and listed in the engineering issue register; no
-// audio model is involved. Duration supports a decision but never makes it alone.
+// audio model is involved. Duration supports a decision but never makes it alone: a type decided
+// from length with no other evidence has a confidence below 0.55 and is shown as uncertain (SV-R33).
 #include "sv/library/NameParser.h"
 #include "sv/core/Util.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <regex>
 
 namespace sv::library {
@@ -74,6 +76,13 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     const bool stemWords = hasWord (nameTokens, { "acapella", "acappella", "accapella", "acapellas", "capella", "stem", "stems" })
                            || hasWord (folderTokens, { "acapella", "acapellas", "acappella", "stems" });
     const auto* p = in.parsed;
+    // SV-R33: a loop category named in the filename ("beat", "top loop") is loop evidence; the
+    // category and the type are decided from the same evidence, so they agree. It is a sample cue,
+    // not a veto of a track title ("Soul Beat Runna" is a title).
+    const bool loopCategory = p && std::any_of (p->categories.begin(), p->categories.end(), [] (const LabelHit& h)
+    { return h.source == "filename" && startsWith (h.term.slug, "loop.") && h.term.slug != "loop.break"; });
+    const bool drumHit = p && std::any_of (p->categories.begin(), p->categories.end(), [] (const LabelHit& h)
+    { return h.source == "filename" && startsWith (h.term.slug, "drums.") && h.term.slug != "drums.fill"; });
     const bool loopWord = hasWord (nameTokens, { "loop", "loops" }) || (p && p->oneShot && ! *p->oneShot);
     const bool oneShotWord = hasWord (nameTokens, { "oneshot", "hit", "shot", "stab", "chop" }) || (p && p->oneShot && *p->oneShot);
     const bool breakWord = hasWord (nameTokens, { "break", "breaks", "breakbeat", "amen", "apache", "think" })
@@ -82,7 +91,7 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     // Strong sample cues veto "track"; a tempo or note in the name counts only when the name is not a
     // title (titles contain numbers and vinyl sides such as "A1").
     const bool strongSample = in.embeddedSampleMetadata || loopWord || oneShotWord;
-    const bool sampleCues = strongSample || (! trackTitle && p && (p->bpm || p->note));
+    const bool sampleCues = strongSample || (! trackTitle && p && (p->bpm || p->note || loopCategory));
 
     auto set = [&] (const char* type, double conf, std::string why) { r.type = type; r.confidence = conf; r.reason = std::move (why); };
     auto secs = [&] { return known ? "; " + std::to_string ((int) sec) + " s" : std::string ("; length not yet known"); };
@@ -133,8 +142,22 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     if (breakWord && (! known || sec >= 0.8)) { set ("break", 0.8, "break naming"); return r; }
     if (loopWord) { set ("loop", 0.8, "loop naming or loop metadata"); return r; }
     if (oneShotWord && (! known || sec < 10)) { set ("one_shot", 0.8, "one-shot naming"); return r; }
-    if (known && sec < 3) { set ("one_shot", 0.65, "shorter than 3 s"); return r; }
-    if (p && p->bpm && known && sec < 90) { set ("loop", 0.6, "tempo in the name; shorter than 90 s"); return r; }
+    // A loop category from a synonym ("beat", "top", "construction kit") is weaker than the word "loop".
+    if (loopCategory && (! known || sec >= 0.5)) { set ("loop", 0.7, "loop category in the name"); return r; }
+    if (drumHit && known && sec < 3) { set ("one_shot", 0.75, "drum hit naming; shorter than 3 s"); return r; }
+    // SV-R33: a tempo in the name is weighed with the length. A file that lasts a whole number of
+    // beats at that tempo is a loop, however short (a bar at 174 BPM lasts 1.38 s); a longer file with
+    // a tempo is a loop as before. Length alone never decides loop or one-shot with confidence: a
+    // short file with no other evidence is a likely one-shot, marked as uncertain.
+    if (p && p->bpm && p->bpm->confidence >= 0.6 && known && sec < 90)
+    {
+        const double beats = sec * p->bpm->value / 60.0;
+        const double whole = std::round (beats);
+        if (whole >= 1 && std::abs (beats - whole) <= 0.05)
+        { set ("loop", 0.7, "tempo in the name; " + std::to_string ((int) whole) + " beats at " + std::to_string ((int) std::lround (p->bpm->value)) + " BPM"); return r; }
+        if (sec >= 3) { set ("loop", 0.6, "tempo in the name; shorter than 90 s"); return r; }
+    }
+    if (known && sec < 3) { set ("one_shot", 0.5, "shorter than 3 s; no loop or one-shot naming, and not a whole number of beats at a tempo in the name"); return r; }
     set ("unknown", 0.3, "not enough evidence" + secs());
     return r;
 }

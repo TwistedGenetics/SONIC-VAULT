@@ -26,6 +26,7 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0003_content_type_and_library_management.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0004_analysis_stages.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0005_user_resets_and_acknowledgements.sql"
+  "${PROJECT_SOURCE_DIR}/schema/migrations/0006_pitch_class_and_storage_kind.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
 set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
@@ -52,7 +53,7 @@ endif()
 sv_module(sv_platform SOURCES ${SV_PLATFORM_SOURCES} DEPS sv_core)
 target_compile_definitions(sv_platform PRIVATE SV_DATA_FOLDER_NAME="${SV_DATA_FOLDER_NAME}")
 if(APPLE)
-  target_link_libraries(sv_platform PRIVATE "-framework CoreFoundation" "-framework CoreServices")
+  target_link_libraries(sv_platform PRIVATE "-framework CoreFoundation" "-framework CoreServices" "-framework DiskArbitration")
 endif()
 
 sv_module(sv_library

@@ -115,6 +115,17 @@ public:
         updating = true;
         const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
         if (! root.hasKeyboardFocus (true)) root.setText (d.row.rootMidi ? juce::String (midiNoteName (*d.row.rootMidi, naming)) : juce::String(), false);
+        {
+            // SV-R34: with a pitch class but no established octave the field stays empty (no root
+            // note) and says which note the evidence gives: "F#, octave not known". A cleared root
+            // note shows "none".
+            using M = library::UserFieldState::Mode;
+            static const char* pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            const auto rm = d.fieldMode.count ("root_note") ? d.fieldMode.at ("root_note") : M::automatic;
+            root.setTextToShowWhenEmpty (! d.row.rootMidi && d.pitchClass && rm == M::automatic
+                                             ? juce::String (pcNames[((*d.pitchClass % 12) + 12) % 12]) + ", octave not known" : juce::String ("none"),
+                                         theme().colour (C::ink3));
+        }
         if (! tempo.hasKeyboardFocus (true)) tempo.setText (d.row.bpm ? juce::String (*d.row.bpm, *d.row.bpm == std::floor (*d.row.bpm) ? 0 : 1) : juce::String(), false);
         if (! key.hasKeyboardFocus (true)) key.setText (d.row.key ? juce::String (*d.row.key) : juce::String(), false);
         if (! tags.hasKeyboardFocus (true)) { juce::StringArray a; for (auto& s : d.tags) a.add (s); tags.setText (a.joinIntoString (", "), false); }
@@ -136,7 +147,8 @@ public:
             category.setSelectedId (sel, juce::dontSendNotification);
         }
         typeBox.clear (juce::dontSendNotification);
-        typeBox.addItem ("Automatic: " + typeName (d.contentTypeUser ? std::string() : d.contentType), 1);
+        typeBox.addItem ("Automatic: " + typeName (d.contentTypeUser ? std::string() : d.contentType)
+                             + (! d.contentTypeUser && d.contentType != "unknown" && ! d.contentType.empty() && d.contentTypeConfidence < 0.55 ? " (uncertain)" : ""), 1);
         for (int k = 0; k < (int) std::size (typeIds); ++k) typeBox.addItem (typeName (typeIds[k]), k + 2);
         int ts = 1;
         if (d.contentTypeUser) for (int k = 0; k < (int) std::size (typeIds); ++k) if (d.contentType == typeIds[k]) ts = k + 2;
@@ -379,7 +391,11 @@ public:
         };
         kv ("Category", 40, provenance ("category", d.categoryResult.empty() || d.categoryEvidence.empty() ? std::string()
                                                     : "from " + juce::String (d.categoryEvidence.front().label).toLowerCase().toStdString())); resetLink ("category"); y += 40;
-        kv ("Type", 40, provenance ("content_type", d.contentType.empty() ? std::string ("not yet classified") : std::string ("automatic"))); resetLink ("content_type"); y += 40;
+        // SV-R33: confirmed (set by you), automatic, or automatic but uncertain (weak evidence, such
+        // as length alone).
+        kv ("Type", 40, provenance ("content_type", d.contentType.empty() ? std::string ("not yet classified")
+                                                    : d.contentType != "unknown" && d.contentTypeConfidence < 0.55 ? std::string ("uncertain")
+                                                    : std::string ("automatic"))); resetLink ("content_type"); y += 40;
         kv ("Root note", 40, provenance ("root_note", src ("root_note"))); resetLink ("root_note"); y += 40;
         kv ("Tempo", 40, provenance ("bpm", src ("bpm"))); resetLink ("bpm"); y += 40;
         kv ("Key", 40, provenance ("key", src ("key"))); resetLink ("key"); y += 40;

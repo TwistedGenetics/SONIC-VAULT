@@ -51,12 +51,40 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     const bool userSample = ! in.contentType.empty() && ! isMusicContent (in.contentType) && in.contentType != "unknown";
     const bool music = isMusicContent (in.contentType) || (in.referenceLibrary && ! userSample);
     const std::string featuresProducer = in.featuresProducer.empty() ? std::string (analysis::featuresAlgoVersion) : in.featuresProducer;
+    // SV-R33: a loop category and a one-shot type cannot both be automatic. When the type (yours, or
+    // automatic) is one-shot or multisample, a loop category from the name gives its instrument
+    // instead ("beat" on a one-shot is a drum sound); the type is decided from the same evidence.
+    const bool oneShotType = in.contentType == "one_shot" || in.contentType == "multisample";
+    auto instrumentFor = [&] (const std::string& loopSlug) -> std::optional<std::int64_t>
+    {
+        static const std::pair<const char*, const char*> map[] = {
+            { "loop.drum", "drums" }, { "loop.break", "drums" }, { "loop.top", "drums" }, { "loop.percussion", "drums.percussion" },
+            { "loop.bass", "bass" }, { "loop.vocal", "vocals" }, { "loop.melodic", "instrument" } };
+        for (auto& [from, to] : map)
+            if (loopSlug == from)
+            {
+                auto st = db.prepare ("SELECT id FROM taxonomy WHERE kind = 'category' AND slug = ?1");
+                st.bind (1, std::string (to));
+                if (st.step()) return st.int64 (0);
+            }
+        return std::nullopt;   // full loop, construction kit, the loop node itself: no instrument
+    };
     if (p)
     {
         for (auto* list : { &p->categories, &p->genres, &p->characteristics })
             for (auto& h : *list)
             {
                 if (music && (list != &p->genres || h.source == "filename")) continue;
+                if (oneShotType && list == &p->categories && (h.term.slug == "loop" || startsWith (h.term.slug, "loop.")))
+                {
+                    if (auto inst = instrumentFor (h.term.slug))
+                    {
+                        json::Value e = json::Value::object();
+                        e.set ("matched", h.matched); e.set ("loop_category_on_one_shot", h.term.slug);
+                        as.push_back ({ "label", *inst, std::nullopt, std::nullopt, h.source, h.confidence * 0.9, nameParserVersion, json::write (e) });
+                    }
+                    continue;
+                }
                 as.push_back ({ "label", h.term.taxonId, std::nullopt, std::nullopt, h.source, h.confidence, nameParserVersion, ev ("matched", h.matched) });
             }
     }
@@ -71,24 +99,47 @@ void resolveSample (db::Database& db, const ResolveInput& in)
                             p->note->source, p->note->confidence * 0.9, nameParserVersion, ev ("matched", p->note->matched) });
     }
 
-    // Root note: combine the name's note with the measured pitch (octave digits in names are
-    // ambiguous between conventions, so a measured pitch decides the octave when available).
+    // SV-R34: pitch class, octave, absolute root note, key, measured frequency, name evidence and
+    // your values are kept apart.
+    //  - A note in the name is evidence of a pitch class ("pitch_class"). It establishes an octave
+    //    only when the octave is written with it ("F#1"); a separate number ("F# (6)", "F#_1") is a
+    //    sample number, never an octave.
+    //  - The absolute root note ("root_note") comes from sampler metadata, the measured pitch, an
+    //    octave written in the name, or you. With no such evidence it stays unknown: "F#" alone is
+    //    shown as F# with the octave not known, never as F#0.
+    //  - When the name's pitch class and the measured pitch agree, the root note is the measured
+    //    one (the octave comes from the measurement, so its source is "dsp"); when they disagree,
+    //    both are kept and the conflict is flagged.
     const bool dspOk = ! music && f && f->pitchGate == "ok" && f->detectedMidi;
     if (info && info->embeddedRootMidi)
         as.push_back ({ "root_note", std::nullopt, (double) *info->embeddedRootMidi, std::nullopt, "embedded", 0.9, embeddedProducer, "{}" });
     if (p && p->note && ! music)
     {
         const auto& n = *p->note;
+        {
+            json::Value e = json::Value::object();
+            e.set ("matched", n.matched);
+            e.set ("octave_written", n.octaveDigit ? json::Value (*n.octaveDigit) : json::Value());
+            as.push_back ({ "pitch_class", std::nullopt, (double) n.pitchClass, std::nullopt, n.source, n.confidence, nameParserVersion, json::write (e) });
+        }
         if (dspOk)
         {
             const int nearest = nearestWithPitchClass (n.pitchClass, *f->detectedMidi);
-            const bool agrees = std::abs (nearest - *f->detectedMidi) <= 0.5;
-            as.push_back ({ "root_note", std::nullopt, (double) nearest, std::nullopt, n.source, agrees ? 0.95 : 0.45, nameParserVersion,
-                            ev ("matched", n.matched + (agrees ? " (octave from measured pitch)" : " (disagrees with measured pitch)")) });
+            if (std::abs (nearest - *f->detectedMidi) <= 0.5)
+            {
+                json::Value e = json::Value::object();
+                e.set ("pitch_class_from", n.source); e.set ("matched", n.matched); e.set ("octave_from", "measured pitch");
+                e.set ("f0_hz", *f->f0Hz); e.set ("detected_midi", *f->detectedMidi);
+                as.push_back ({ "root_note", std::nullopt, (double) nearest, std::nullopt, "dsp", 0.95, featuresProducer, json::write (e) });
+            }
         }
         else if (n.octaveDigit)
+        {
+            json::Value e = json::Value::object();
+            e.set ("matched", n.matched); e.set ("octave_from", "written in the name"); e.set ("octave_convention", in.c4IsMiddleC ? "C4 = MIDI 60" : "C3 = MIDI 60");
             as.push_back ({ "root_note", std::nullopt, (double) std::clamp (midiFromNote (n.pitchClass, *n.octaveDigit, in.c4IsMiddleC), 0, 127),
-                            std::nullopt, n.source, n.confidence * 0.75, nameParserVersion, ev ("matched", n.matched) });
+                            std::nullopt, n.source, n.confidence * 0.75, nameParserVersion, json::write (e) });
+        }
     }
     if (dspOk)
     {
@@ -119,16 +170,24 @@ void resolveSample (db::Database& db, const ResolveInput& in)
            .bind (6, a.source).bind (7, std::clamp (a.confidence, 0.0, 1.0)).bind (8, a.producer).bind (9, a.evidence).bind (10, now).exec();
 
     // 3. resolved single-valued attributes.
-    for (const char* key : { "bpm", "root_note", "key", "one_shot", "variation" })
+    for (const char* key : { "bpm", "root_note", "pitch_class", "key", "one_shot", "variation" })
     {
         auto ex = db.prepare ("SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2");
         ex.bind (1, in.sampleId).bind (2, key);
         const bool exists = ex.step();
         if (exists && (isUserSource (ex.text (0)) || ex.int32 (1) == 1)) continue;   // I-7
 
-        auto c = db.prepare (std::string ("SELECT value_num, value_text, source, confidence FROM assertions WHERE sample_id = ?1 AND subject = ?2 "
-                                          "AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC");
-        c.bind (1, in.sampleId).bind (2, key);
+        const bool pitchClassKey = std::string (key) == "pitch_class";
+        // SV-R34: the pitch class is resolved from every pitch evidence: notes in the name and every
+        // absolute root note (sampler metadata, measured pitch), reduced to its pitch class.
+        auto c = db.prepare (pitchClassKey
+            ? std::string ("SELECT CASE WHEN subject = 'root_note' THEN CAST(round(value_num) AS INTEGER) % 12 ELSE value_num END, value_text, source, confidence"
+                           " FROM assertions WHERE sample_id = ?1 AND subject IN ('pitch_class', 'root_note') AND value_num IS NOT NULL"
+                           " AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC"
+            : std::string ("SELECT value_num, value_text, source, confidence FROM assertions WHERE sample_id = ?1 AND subject = ?2 "
+                           "AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC");
+        c.bind (1, in.sampleId);
+        if (! pitchClassKey) c.bind (2, key);
         if (! c.step())
         {
             if (exists) db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2").bind (1, in.sampleId).bind (2, key).exec();
@@ -141,7 +200,13 @@ void resolveSample (db::Database& db, const ResolveInput& in)
             if (std::string (key) == "bpm" && num && c.optReal (0)) conflict = conflict || std::abs (*c.optReal (0) - *num) > 1.5;
             if (std::string (key) == "root_note" && num && c.optReal (0)) conflict = conflict || ((int) std::lround (*c.optReal (0)) % 12) != ((int) std::lround (*num) % 12);
             if (std::string (key) == "key" && txt && c.optText (1)) conflict = conflict || *c.optText (1) != *txt;
+            if (pitchClassKey && num && c.optReal (0)) conflict = conflict || (int) std::lround (*c.optReal (0)) != (int) std::lround (*num);
         }
+        // A root note whose pitch class differs from the name's note is flagged, whatever its source.
+        if (std::string (key) == "root_note" && num)
+            conflict = conflict || db.prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND superseded_at IS NULL"
+                                               " AND CAST(round(value_num) AS INTEGER) <> ?2")
+                                       .bind (1, in.sampleId).bind (2, (std::int64_t) (((int) std::lround (*num) % 12 + 12) % 12)).step();
         db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, locked, has_conflict, updated_at)"
                     " VALUES (?1, ?2, ?3, ?4, 'known', ?5, ?6, 0, ?7, ?8)"
                     " ON CONFLICT (sample_id, attr_key) DO UPDATE SET value_num = excluded.value_num, value_text = excluded.value_text,"

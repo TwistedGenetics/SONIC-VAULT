@@ -8,6 +8,7 @@
 #elif ! defined(__APPLE__)
   #include <fstream>
   #include <sstream>
+  #include <sys/stat.h>
   #include <sys/statvfs.h>
 #endif
 
@@ -17,6 +18,34 @@
 
 namespace sv::platform {
 namespace fs = std::filesystem;
+
+StorageClass classifyStorage (const StorageFacts& f)
+{
+    std::string facts;
+    auto note = [&] (const std::string& s) { facts += (facts.empty() ? "" : "; ") + s; };
+    auto yn = [] (bool b) { return b ? std::string ("yes") : std::string ("no"); };
+    if (f.local) note (std::string ("local file system: ") + yn (*f.local));
+    if (f.onStartupDevice) note (std::string ("startup device: ") + yn (*f.onStartupDevice));
+    if (f.reportedInternal) note (std::string ("reported internal: ") + yn (*f.reportedInternal));
+    if (f.removable) note (std::string ("removable: ") + yn (*f.removable));
+    if (f.ejectable) note (std::string ("ejectable: ") + yn (*f.ejectable));
+    if (! f.protocol.empty()) note ("bus: " + f.protocol);
+    if (facts.empty()) facts = "nothing reported";
+    auto out = [&] (const char* kind, const std::string& why) { return StorageClass { kind, why + " (" + facts + ")" }; };
+
+    if (f.local && ! *f.local) return out ("network", "network file system");
+    if (f.onStartupDevice && *f.onStartupDevice) return out ("internal", "on the startup disk");
+    static const char* externalBus[] = { "USB", "Thunderbolt", "FireWire", "Secure Digital", "SD" };
+    bool busExternal = false;
+    for (auto* b : externalBus) busExternal = busExternal || f.protocol == b;
+    if ((f.removable && *f.removable) || (f.ejectable && *f.ejectable)) return out ("external", "removable or ejectable device");
+    if (f.reportedInternal && ! *f.reportedInternal) return out ("external", "device reported as external");
+    if (busExternal) return out ("external", "external bus");
+    if (f.protocol == "Virtual Interface") return out ("unknown", "disk image or virtual device");
+    if (f.reportedInternal && *f.reportedInternal)
+        return out ("unknown", "reported internal, but not the startup disk; some Thunderbolt enclosures report themselves as internal");
+    return out ("unknown", "not established");
+}
 
 #if ! defined(__APPLE__)
 static fs::path homeFolder()
@@ -73,6 +102,14 @@ VolumeInfo volumeForPath (const fs::path& path)
         const UINT type = GetDriveTypeW (root);
         v.removable = type == DRIVE_REMOVABLE;
         v.network = type == DRIVE_REMOTE;
+        StorageFacts facts;
+        facts.local = type != DRIVE_REMOTE;
+        if (type == DRIVE_REMOVABLE) facts.removable = true;
+        wchar_t sysDir[MAX_PATH] = {}, sysRoot[MAX_PATH] = {};
+        if (GetSystemDirectoryW (sysDir, MAX_PATH) && GetVolumePathNameW (sysDir, sysRoot, MAX_PATH))
+            facts.onStartupDevice = _wcsicmp (sysRoot, root) == 0;
+        const auto c = classifyStorage (facts);
+        v.storageKind = c.kind; v.storageEvidence = c.evidence;
         ULARGE_INTEGER total;
         if (GetDiskFreeSpaceExW (root, nullptr, &total, nullptr)) v.capacityBytes = total.QuadPart;
     }
@@ -96,6 +133,16 @@ VolumeInfo volumeForPath (const fs::path& path)
     v.name = bestMount == "/" ? "System" : pathToUtf8 (fs::path (bestMount).filename());
     struct statvfs st {};
     if (statvfs (p.c_str(), &st) == 0) v.capacityBytes = (std::uint64_t) st.f_blocks * st.f_frsize;
+    {
+        // Linux (tests and CI only): the startup device is the root file system's device.
+        StorageFacts facts;
+        facts.local = ! v.network;
+        struct stat a {}, root {};
+        if (::stat (p.c_str(), &a) == 0 && ::stat ("/", &root) == 0 && ! v.network && bestType != "tmpfs" && bestType != "overlay")
+            facts.onStartupDevice = a.st_dev == root.st_dev;
+        const auto c = classifyStorage (facts);
+        v.storageKind = c.kind; v.storageEvidence = c.evidence;
+    }
 #endif
     return v;
 }

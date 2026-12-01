@@ -96,7 +96,7 @@ struct HealthResult
 /** One audition, broken into stages (SV-R18). Times in milliseconds; -1 = not applicable. */
 struct AuditionRecord
 {
-    std::string extension, location;      // location: internal | external
+    std::string extension, location;      // location: internal | external | network | unknown (SV-R38)
     double sourceSeconds = -1;
     bool cacheHit = false, progressive = false, limited = false;
     double selectionMs = -1;   // selection event to audition request
@@ -105,7 +105,8 @@ struct AuditionRecord
     double firstChunkMs = -1;  // decoding and converting until playback can start
     double handoffMs = -1;     // loader ready to the play command on the interface thread
     double commandToBlockMs = -1;   // play command to the first audio block containing the sound
-    double totalMs = -1;            // selection to first audio block
+    double requestToBlockMs = -1;   // audition request to the first audio block (excludes selection handling)
+    double totalMs = -1;            // selection to first audio block: selectionMs + requestToBlockMs (authoritative, SV-R36)
 };
 
 /** The in-app search benchmark on the user's own database (Help › Run Performance Check). */
@@ -163,6 +164,8 @@ struct Detail
     std::string contentType;                                         // effective: yours, else automatic (SV-R13)
     bool contentTypeUser = false;
     std::string contentTypeReason;
+    double contentTypeConfidence = 0;          // 1 when set by you; automatic below 0.55 is shown as uncertain (SV-R33)
+    std::optional<int> pitchClass;             // SV-R34: resolved pitch class (shown when no root note is established)
     bool referenceLibrary = false;
     std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
     /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
@@ -413,7 +416,10 @@ private:
     // Selection to the first rendered audio block (steady_clock ns), and query latencies.
     std::int64_t auditionRequestedNanos = 0;
     std::uint64_t clipsStartedSeen = 0;
-    std::vector<double> auditionFirstBlockMs, queryMsIdle, queryMsDuringScan;
+    // SV-R36: auditionFirstBlockMs is the authoritative "selection to first audio block" (selection
+    // event, or the request when there was none, to the audio thread starting the sound);
+    // auditionRequestToBlockMs is the same events from the audition request.
+    std::vector<double> auditionFirstBlockMs, auditionRequestToBlockMs, queryMsIdle, queryMsDuringScan;
     std::vector<ScanRecord> scans;
     std::vector<AuditionRecord> auditions;
     std::optional<AuditionRecord> pendingAudition;

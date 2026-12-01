@@ -748,7 +748,10 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                            : row->isMusic ? juce::String ("Unidentified (reference)")
                            : juce::String ("Unclassified");
     const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+    // SV-R34: a pitch class with no established octave is shown without one ("F#"), never as F#0.
+    static const char* pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     juce::String pitchOrTempo = row->rootMidi ? juce::String (midiNoteName (*row->rootMidi, naming))
+                              : row->pitchClassOnly ? juce::String (pcNames[((*row->pitchClassOnly % 12) + 12) % 12])
                               : row->bpm ? juce::String (juce::roundToInt (*row->bpm)) + " BPM" : juce::String::fromUTF8 ("\xE2\x80\x94");
     // SV-R20: a duration that is not established is never shown as 0.00 s.
     const juce::String dur = durationText (*row);
@@ -857,7 +860,12 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                         }
                         case 2: g.drawText (pitchOrTempo, cell, juce::Justification::centredLeft, true); break;
                         case 3: g.drawText (dur, cell, juce::Justification::centredLeft, true); break;
-                        case 4: g.drawText (contentTypeLabel (row->contentType), cell, juce::Justification::centredLeft, true); break;
+                        case 4:
+                            // SV-R33: an automatic type decided on weak evidence is marked as uncertain.
+                            g.drawText (contentTypeLabel (row->contentType)
+                                            + (! row->contentType.empty() && row->contentType != "unknown" && row->contentTypeConfidence < 0.55 ? "?" : ""),
+                                        cell, juce::Justification::centredLeft, true);
+                            break;
                         case 5: g.drawText (juce::String (row->extension).toUpperCase(), cell, juce::Justification::centredLeft, true); break;
                         case 6:
                             g.drawText (row->sampleRate > 0 ? juce::String (row->sampleRate / 1000.0, row->sampleRate % 1000 == 0 ? 0 : 1) + " kHz"
