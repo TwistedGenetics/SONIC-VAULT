@@ -23,7 +23,12 @@ target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}
 # JUCE-free layout arithmetic from the app (SV-R17).
 target_include_directories(sv_tests PRIVATE "${PROJECT_SOURCE_DIR}/app/gui")
 include(Catch)
-catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+# The interface-wait checks (SV-R03, SV-R26; tagged [contention] or [responsiveness]) measure how long
+# an edit waits for the scanner. Run beside other tests on a small CI machine they also measure the
+# other tests' load (on the hosted Windows machine they passed alone in 8 of 8 runs and failed in most
+# parallel runs), so they run alone. Their limits are unchanged.
+catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "~[contention]~[responsiveness]" PROPERTIES TIMEOUT 600)
+catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "[contention],[responsiveness]" PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
 
 add_test(NAME gui_theme_has_no_literal_colours
          COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)
