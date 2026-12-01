@@ -13,15 +13,27 @@ static std::optional<double> toDb (double linear)
 
 struct Analyser::Impl
 {
+    struct Chan
+    {
+        double sum = 0, sumSq = 0, peak = 0;
+        // clipping
+        int run = 0, runSign = 0;
+        double runValue = 0, entry = 0, prev = 0;
+        std::int64_t events = 0, clipSamples = 0, longest = 0, fullScale = 0;
+        // DC
+        double blockSum = 0, blockSumSq = 0;
+        std::int64_t blockN = 0, quietBlocks = 0;
+        double quietSum = 0, quietSumSq = 0;
+        std::int64_t crossings = 0;
+        int lastSign = 0;
+    };
     int rate, channels;
     std::int64_t frames = 0;
     double peak = 0;
-    std::vector<double> sumSq, sum;
+    std::vector<Chan> ch;
     SourceFormat format;
-    double fsThreshold = Analyser::clipThreshold, abrupt = Analyser::abruptMargin;
-    std::vector<int> clipRun;            // current run length at full scale, per channel
-    std::vector<double> prevAbs, runEntryAbs;
-    std::int64_t clipped = 0, fullScale = 0, maxRun = 0, hardEvents = 0;
+    double fsThreshold = Analyser::clipThreshold, abrupt = Analyser::abruptMargin, plateauTol = Analyser::floatPlateauTolerance;
+    std::int64_t blockFrames = 1;
     double maxAbs = 0;
     std::int64_t firstLoud = -1, lastLoud = -1;
     ebur128_state* ebu = nullptr;
@@ -30,17 +42,18 @@ struct Analyser::Impl
     double maxMomentary = -HUGE_VAL;
     std::vector<float> mono;             // first pitchSeconds, for pitch
 
-    Impl (int r, int c, SourceFormat fmt) : rate (std::max (1, r)), channels (std::max (1, c)),
-                          sumSq ((size_t) channels, 0.0), sum ((size_t) channels, 0.0), format (fmt), clipRun ((size_t) channels, 0),
-                          prevAbs ((size_t) channels, 0.0), runEntryAbs ((size_t) channels, 0.0)
+    Impl (int r, int c, SourceFormat fmt) : rate (std::max (1, r)), channels (std::max (1, c)), ch ((size_t) channels), format (fmt)
     {
-        // Integer PCM: full scale is the largest code; within 1.5 LSB counts as full scale.
+        // Integer PCM: full scale is the largest code; within 1.5 LSB counts as full scale, and a
+        // plateau holds one code (within 1.5 LSB).
         if (! fmt.isFloat && ! fmt.lossy && fmt.bitDepth >= 8 && fmt.bitDepth <= 32)
         {
             const double lsb = std::ldexp (1.0, -(fmt.bitDepth - 1));
             fsThreshold = 1.0 - 1.5 * lsb;
             abrupt = std::max (Analyser::abruptMargin, 2.0 * lsb);
+            plateauTol = 1.5 * lsb;
         }
+        blockFrames = std::max<std::int64_t> (1, (std::int64_t) std::lround (rate * Analyser::dcBlockSeconds));
         if (channels <= 64)
         {
             ebu = ebur128_init ((unsigned) channels, (unsigned long) rate,
@@ -54,6 +67,19 @@ struct Analyser::Impl
         mono.reserve ((size_t) std::min<double> (pitchSeconds * rate, 1 << 22));
     }
     ~Impl() { if (ebu) ebur128_destroy (&ebu); }
+
+    /** Ends the current plateau on one channel. A plateau of at least hardClipMinRun samples that
+        was entered or left abruptly (the neighbouring sample at least `abrupt` below full scale) is
+        a flat top; a smooth crest that touches full scale is not. */
+    void closeRun (Chan& c, double next)
+    {
+        if (c.run == 0) return;
+        const bool abruptEdge = std::abs (c.entry) < fsThreshold - abrupt || std::abs (next) < fsThreshold - abrupt
+                                || (c.entry != 0 && (c.entry > 0) != (c.runSign > 0)) || (next != 0 && (next > 0) != (c.runSign > 0));
+        if (c.run >= Analyser::hardClipMinRun && abruptEdge) { ++c.events; c.clipSamples += c.run; }
+        c.longest = std::max<std::int64_t> (c.longest, c.run);
+        c.run = 0;
+    }
 
     void flushChunk()
     {
@@ -79,30 +105,44 @@ void Analyser::add (const float* x, std::int64_t n)
         double m = 0;
         for (int c = 0; c < C; ++c)
         {
+            auto& k = s.ch[(size_t) c];
             const double v = x[f * C + c];
             const double a = std::abs (v);
             s.peak = std::max (s.peak, a);
-            s.sumSq[(size_t) c] += v * v;
-            s.sum[(size_t) c] += v;
+            k.peak = std::max (k.peak, a);
+            k.sumSq += v * v;
+            k.sum += v;
             loud = loud || a > silenceThreshold;
             s.maxAbs = std::max (s.maxAbs, a);
-            int& run = s.clipRun[(size_t) c];
+
+            // Clipping: same-polarity plateaus of one value at full scale (round 4, Q1).
             if (a >= s.fsThreshold)
             {
-                ++s.fullScale;
-                if (run == 0) s.runEntryAbs[(size_t) c] = s.prevAbs[(size_t) c];
-                ++run;
-                s.maxRun = std::max<std::int64_t> (s.maxRun, run);
+                ++k.fullScale;
+                const int sign = v > 0 ? 1 : -1;
+                if (k.run > 0 && sign == k.runSign && std::abs (v - k.runValue) <= s.plateauTol) ++k.run;
+                else
+                {
+                    s.closeRun (k, v);
+                    k.run = 1; k.runSign = sign; k.runValue = v; k.entry = k.prev;
+                }
             }
-            else if (run > 0)
+            else if (k.run > 0) s.closeRun (k, v);
+
+            // DC: 10 ms blocks; near-silent blocks estimate a persistent offset. Zero crossings
+            // (with hysteresis) count the cycles a whole-file mean averages over.
+            k.blockSum += v; k.blockSumSq += v * v;
+            if (++k.blockN == s.blockFrames)
             {
-                // A flat top entered or left abruptly is hard clipping; a slow crest that merely
-                // reaches full scale (normalised low-frequency sound) is not.
-                const bool abruptEdge = s.runEntryAbs[(size_t) c] < s.fsThreshold - s.abrupt || a < s.fsThreshold - s.abrupt;
-                if (run >= Analyser::hardClipMinRun && abruptEdge) { ++s.hardEvents; s.clipped += run; }
-                run = 0;
+                const double bm = k.blockSum / (double) k.blockN;
+                const double var = std::max (0.0, k.blockSumSq / (double) k.blockN - bm * bm);
+                if (std::sqrt (var) < Analyser::dcQuietStd) { ++k.quietBlocks; k.quietSum += bm; k.quietSumSq += bm * bm; }
+                k.blockSum = k.blockSumSq = 0; k.blockN = 0;
             }
-            s.prevAbs[(size_t) c] = a;
+            const int sgn = v > 1e-4 ? 1 : v < -1e-4 ? -1 : 0;
+            if (sgn != 0) { if (k.lastSign != 0 && sgn != k.lastSign) ++k.crossings; k.lastSign = sgn; }
+
+            k.prev = v;
             m += v;
         }
         if (loud) { if (s.firstLoud < 0) s.firstLoud = s.frames; s.lastLoud = s.frames; }
@@ -124,19 +164,46 @@ Features Analyser::finish()
 
     f.peakDbfs = toDb (s.peak);
     double totalSq = 0;
-    for (double v : s.sumSq) totalSq += v;
+    for (auto& k : s.ch) totalSq += k.sumSq;
     f.rmsDbfs = toDb (std::sqrt (totalSq / ((double) s.frames * s.channels)));
     if (f.peakDbfs && f.rmsDbfs) f.crestFactorDb = *f.peakDbfs - *f.rmsDbfs;
-    for (double v : s.sum) f.dcOffset = std::max (f.dcOffset, std::abs (v / (double) s.frames));
-    for (int c = 0; c < s.channels; ++c)       // a flat top that lasts to the end of the file
+
+    double worstLower = -1;
+    f.channels.resize (s.ch.size());
+    for (std::size_t c = 0; c < s.ch.size(); ++c)
     {
-        const int run = s.clipRun[(size_t) c];
-        if (run >= Analyser::hardClipMinRun && s.runEntryAbs[(size_t) c] < s.fsThreshold - s.abrupt) { ++s.hardEvents; s.clipped += run; }
+        auto& k = s.ch[c];
+        auto& out = f.channels[c];
+        s.closeRun (k, k.runValue);             // a plateau lasting to the end of the file: only its entry can make it a flat top
+        out.peak = k.peak;
+        out.clipEvents = k.events; out.clipSamples = k.clipSamples; out.longestPlateau = k.longest; out.fullScaleSamples = k.fullScale;
+        f.hardClipEvents += k.events; f.clippedSamples += k.clipSamples; f.fullScaleSamples += k.fullScale;
+        f.maxFullScaleRun = std::max (f.maxFullScaleRun, k.longest);
+        // DC estimate and its uncertainty.
+        if (k.quietBlocks >= Analyser::dcMinQuietBlocks)
+        {
+            const double q = k.quietSum / (double) k.quietBlocks;
+            const double var = std::max (0.0, k.quietSumSq / (double) k.quietBlocks - q * q);
+            out.dc = q;
+            out.dcUncertainty = std::sqrt (var / (double) k.quietBlocks) + (s.plateauTol < 1e-5 ? 1e-6 : s.plateauTol);
+            out.dcMethod = "quiet_passages";
+        }
+        else
+        {
+            // Cycles observed, counting the fraction: c zero crossings span (c + 1) half-cycles. The
+            // mean of A sin over T periods is biased by at most A / (pi * T) by the incomplete part.
+            const double cycles = std::max (0.5, ((double) k.crossings + 1.0) / 2.0);
+            out.dc = k.sum / (double) s.frames;
+            out.dcUncertainty = k.peak / (3.14159265358979323846 * cycles);
+            out.dcMethod = "whole_file";
+        }
+        const double lower = std::abs (out.dc) - out.dcUncertainty;
+        if (lower > worstLower) { worstLower = lower; f.dcOffset = out.dc; f.dcUncertainty = out.dcUncertainty; f.dcMethod = out.dcMethod; }
     }
-    f.clippedSamples = s.clipped;
-    f.fullScaleSamples = s.fullScale;
-    f.maxFullScaleRun = s.maxRun;
-    f.hardClipEvents = s.hardEvents;
+    const double seconds = (double) s.frames / rate;
+    f.clipEventDensity = seconds > 0 ? (double) f.hardClipEvents / seconds : 0;
+    f.clipAffectedPercent = 100.0 * (double) f.clippedSamples / ((double) s.frames * s.channels);
+    f.clipLongestMs = 1000.0 * (double) f.maxFullScaleRun / rate;
 
     if (s.firstLoud < 0) { f.leadSilenceMs = f.durationMs; f.tailSilenceMs = 0; }
     else
@@ -153,7 +220,7 @@ Features Analyser::finish()
         if (f.durationMs >= 3000.0 && ebur128_loudness_range (s.ebu, &v) == EBUR128_SUCCESS && std::isfinite (v)) f.loudnessRangeLu = v;
         double tp = 0;
         for (int c = 0; c < s.channels; ++c)
-            if (ebur128_true_peak (s.ebu, (unsigned) c, &v) == EBUR128_SUCCESS) tp = std::max (tp, v);
+            if (ebur128_true_peak (s.ebu, (unsigned) c, &v) == EBUR128_SUCCESS) { tp = std::max (tp, v); f.channels[(size_t) c].truePeakDbtp = toDb (v); }
         f.truePeakDbtp = toDb (tp);
     }
 
@@ -161,8 +228,8 @@ Features Analyser::finish()
     if (s.format.isFloat && s.maxAbs > 1.0 + 1e-6) f.clipStatus = "over_full_scale_float";      // not clipped in the file; would clip in fixed point
     else if (s.format.lossy) f.clipStatus = s.maxAbs >= Analyser::clipThreshold ? "inconclusive"
                                           : (f.truePeakDbtp && *f.truePeakDbtp > 0.0 ? "true_peak_over" : "none");
-    else if (s.hardEvents >= Analyser::suspectedEvents) f.clipStatus = "suspected_hard_clipping";
-    else if (s.fullScale > 0) f.clipStatus = "full_scale_peak";
+    else if (f.hardClipEvents >= Analyser::suspectedEvents) f.clipStatus = "suspected_hard_clipping";
+    else if (f.fullScaleSamples > 0) f.clipStatus = "full_scale_peak";
     else if (f.truePeakDbtp && *f.truePeakDbtp > 0.0) f.clipStatus = "true_peak_over";
     else f.clipStatus = "none";
 
@@ -202,6 +269,29 @@ Features Analyser::finish()
     f.pitchGate = unstable ? "unstable" : "ok";
     if (unstable) f.detectedMidi.reset();
     return f;
+}
+
+DcLevel dcLevel (double dc, double uncertainty, const DcThresholds& t)
+{
+    const double lower = std::abs (dc) - std::max (0.0, uncertainty);
+    if (lower >= t.significant) return DcLevel::significant;
+    if (lower >= t.warning) return DcLevel::warning;
+    if (lower >= t.potential) return DcLevel::potential;
+    if (lower >= t.info) return DcLevel::info;
+    return DcLevel::none;
+}
+
+const char* dcLevelName (DcLevel l)
+{
+    switch (l)
+    {
+        case DcLevel::none: return "none";
+        case DcLevel::info: return "informational";
+        case DcLevel::potential: return "potential offset";
+        case DcLevel::warning: return "warning";
+        case DcLevel::significant: return "significant";
+    }
+    return "";
 }
 
 } // namespace sv::analysis

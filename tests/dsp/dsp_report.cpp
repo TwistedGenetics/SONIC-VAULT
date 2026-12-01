@@ -209,6 +209,44 @@ int main (int argc, char** argv)
           add ("DSP-R16-5", "fs/4 sine at 45 deg, sample peak -0.5 dBFS (+2.5 dBTP)", "true_peak_over", status (q16 (x), pcm16)); }
         add ("DSP-R16-6", "Float file peaking at 1.5", "over_full_scale_float", status (sig (200, 1.5, 0.5), { 32, true, false }));
         add ("DSP-R16-7", "Decoded lossy audio reaching full scale", "inconclusive", status (sig (200, 1.0, 0.5), { 0, false, true }));
+        // Round 4, Q1: same-polarity plateaus.
+        { std::vector<float> x (4410); for (std::size_t i = 0; i < x.size(); ++i) x[i] = (i & 1) ? -1.0f : 1.0f;
+          add ("DSP-R16-8", "Alternating +/- full-scale samples, 16-bit (opposite polarities never form a plateau)", "full_scale_peak", status (q16 (x), pcm16)); }
+        { std::vector<float> x (44100); for (std::size_t i = 0; i < x.size(); ++i) x[i] = (i / 220) % 2 ? -1.0f : 1.0f;
+          add ("DSP-R16-9", "Full-scale square wave, 16-bit (indistinguishable from clipping: suspected only)", "suspected_hard_clipping", status (q16 (x), pcm16)); }
+        { auto x = sig (40, 0.99999, 1);
+          add ("DSP-R16-10", "Float 40 Hz crest at 0.99999 (crosses the threshold, never flat)", "full_scale_peak (0 flat tops", status (x, { 32, true, false })); }
+    }
+
+    // ---- Round 4, Q2: DC offset per channel with partial-cycle bound -------------------------------
+    {
+        auto measure = [] (const std::vector<float>& x)
+        {
+            sv::analysis::Analyser a (48000, 1, {});
+            a.add (x.data(), (std::int64_t) x.size());
+            return a.finish();
+        };
+        auto sig48 = [] (double hz, double amp, double sec, double dc) { std::vector<float> v ((std::size_t) (sec * 48000)); for (std::size_t i = 0; i < v.size(); ++i) v[i] = (float) (dc + amp * std::sin (2 * pi * hz * (double) i / 48000)); return v; };
+        auto level = [&] (const std::vector<float>& x)
+        {
+            const auto f = measure (x);
+            char b[160];
+            std::snprintf (b, sizeof b, "%s (dc %.4f +/- %.4f, %s)", sv::analysis::dcLevelName (sv::analysis::dcLevel (f.dcOffset, f.dcUncertainty)), f.dcOffset, f.dcUncertainty, f.dcMethod.c_str());
+            return std::string (b);
+        };
+        auto add = [&] (const char* id, const char* what, const std::string& expect, const std::string& got)
+        { rows.push_back ({ id, what, expect, got, "level (provisional thresholds 0.001/0.005/0.010/0.020)", got.rfind (expect, 0) == 0 ? "PASS" : "FAIL" }); };
+        add ("DSP-DC-1", "100 Hz tone, 2 s, +0.025 offset", "significant", level (sig48 (100, 0.5, 2, 0.025)));
+        // Levels use the lower bound |dc| - uncertainty: an offset exactly at a threshold reads one
+        // level lower (here 0.0192 against 0.020). Recorded as a property, not a failure.
+        add ("DSP-DC-1b", "100 Hz tone, 2 s, exactly +0.020 offset (on the threshold)", "warning", level (sig48 (100, 0.5, 2, 0.02)));
+        add ("DSP-DC-2", "100 Hz tone, 2 s, +0.012 offset", "warning", level (sig48 (100, 0.5, 2, 0.012)));
+        { auto x = sig48 (0, 0, 0.5, 0.006); auto b = sig48 (440, 0.5, 0.2, 0.006); x.insert (x.end(), b.begin(), b.end());
+          add ("DSP-DC-3", "+0.006 offset in near-silence, then a burst (quiet-passage estimate)", "potential offset", level (x)); }
+        { std::vector<float> x (19200); double ph = 0;
+          for (std::size_t i = 0; i < x.size(); ++i) { const double t = (double) i / 48000; ph += 2 * pi * (50 + 120 * std::exp (-t / 0.02)) / 48000; x[i] = (float) (0.9 * std::exp (-t / 0.12) * std::sin (ph)); }
+          add ("DSP-DC-4", "808-style kick, 0.4 s, no offset (asymmetric decaying cycles)", "none", level (x)); }
+        add ("DSP-DC-5", "Half a cycle of 30 Hz, no offset (incomplete low-frequency cycle)", "none", level (sig48 (30, 0.8, 1.0 / 60.0, 0)));
     }
 
     // ---- SV-R04: pitch characterisation on bass and non-tonal material (measured, not gated) -------
