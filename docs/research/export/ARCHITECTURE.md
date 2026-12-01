@@ -1,0 +1,504 @@
+# Stream F — Sample-pack creation and export: architecture
+
+Status: **proposed** (Stream F, first increment, 1 December 2026). For review by the lead and the
+independent reviewer; for approval by the owner. Nothing here changes an approved requirement. Where this
+document and the [shared architecture](../../architecture/SHARED-ARCHITECTURE.md) or Phase 0 disagree,
+those win.
+
+**Conventions.**
+- **"To verify"** marks every fact about a device, a vendor format, a DAW or an operating-system behaviour
+  that was written from the author's knowledge, without vendor documentation (this sandbox has no
+  network). None of them may be relied on until checked against the vendor's documentation, and nothing is
+  ever called **compatible** until the owner has loaded an export on the device or in the vendor's software
+  (Phase 6 exit, F-20).
+- **Prototype** means code that exists on `phase-6/export` with tests. **Design** means not built yet.
+- Contract names (C1 to C7) are from [INTEGRATION-CONTRACTS.md](../../architecture/INTEGRATION-CONTRACTS.md).
+
+## 1. Scope and sources
+
+The owner's list for Stream F: sample-pack construction; batch renaming; folder hierarchy export; ZIP
+export; uncompressed folder export; virtual sample rendering; hardware sampler export profiles;
+MPC-compatible workflows; drag and drop into DAWs; rendered-audio cache management.
+
+Requirements this design answers: R-18 (pack builder), R-19 (export engine, ZIP and folder; spec §19),
+F-20 (kit builder and device profiles), F-21 (pack QA), F-22 (preview renders), F-05 and F-03 (usage
+and lineage for packs and exports), SV-R09 (DAW drag matrix), D-09 (independent copies), D-10 (drag-out
+renders kept until the user deletes them), B-04, doc 10 §3 to §5, doc 11 §2.3, §2.4 and §3.
+
+## 2. Module boundaries
+
+`sv_export` is a headless domain library (no JUCE, no GUI). In the prototype it links only `sv_core`.
+Everything it needs from other streams comes through **ports**: small interfaces owned by `sv_export`
+that mirror the agreed contracts, so the module builds and is tested before B and C deliver, and the
+contracts themselves are not forked. At integration, thin adapters map each contract onto its port.
+
+```mermaid
+flowchart LR
+  subgraph F["sv_export (Stream F)"]
+    PL[Planner<br/>pure, deterministic] --> NM[Naming engine<br/>templates, sanitising, collisions]
+    PL --> PLAN[(ExportPlan)]
+    EX[Exporters<br/>folder, ZIP] --> MF[Manifest]
+    EX --> FS[(ExportFs port)]
+    RC[Render cache C6]
+    PR[Device profiles]
+  end
+  C3["C3 CollectionStore (B)"] -. adapter .-> CV[CollectionView port] --> PL
+  CAT["catalogue (lead) + virtual samples (C)"] -. adapter .-> IC[ItemCatalogue port] --> PL
+  C4["C4 Renderer (C)"] -. adapter .-> IS[ItemSource port] --> EX
+  RC --> IS
+  PLAN --> EX
+  PR --> PL
+  LIB["registered library roots (sv_library)"] -. LibraryGuard .-> EX
+  EX -. job and item rows (later) .-> DB[(sv_db: export_jobs, export_items, cache_entries)]
+```
+
+| Port (in `sv_export`) | Mirrors | Provided at integration by | Prototype |
+|---|---|---|---|
+| `CollectionView` (`children`, `items`, `info`) | C3 `collections/1.0` | adapter over Stream B's `sv::virt::CollectionStore` | in-memory mock tree in the tests |
+| `ItemCatalogue::describe(ItemRef)` | catalogue rows (`sample_files`, features, attributes) and C's `virtual_samples` | adapter in the controller layer (lead) reading the database | in-memory mock |
+| `ItemSource::open(PlannedItem)` | C4 `render/1.0` + C6 | copy: the library file, read-only; render: C6 lookup, else C4 render into the cache | copy path real; render path mocked |
+| `ExportFs` | file system | `PosixExportFs` (real) | real, plus a fault-injecting decorator in the tests |
+| `LibraryGuard` | registered library roots | `sv_library` (`libraries` table) | list of paths |
+
+Rules kept from the shared architecture: `sv_export` never writes inside a registered library (it has no
+code path to do so: every write goes through `ExportFs` under a destination that the guard has checked),
+never modifies `sv_db` from a stream branch, and adds no dependency. Persistence of jobs and items
+(`export_jobs`, `export_items`) is a later adapter; the prototype's report structures map one to one onto
+those tables' columns and state values (section 11).
+
+## 3. Pack construction (C3)
+
+**Input.** Any collection node, or a pack project node (`pack_projects` row: pack name, manufacturer,
+version, description, genre, artwork, naming template, numbering, export settings; doc 10 §4). A pack
+project's sub-folders are its category folders ("sections").
+
+**Planning is a pure function** (prototype: `planExport`):
+`(CollectionView snapshot, ItemCatalogue snapshot, root node, ExportSettings) → ExportPlan`. No I/O, no
+clock, no randomness: the same inputs give the same plan, byte for byte, which makes plans testable and
+lets the preview in the GUI show exactly what will be written.
+
+1. Walk the tree from the root in the user's order (C3 `children` is ordered). Smart folders are evaluated
+   by C3 at plan time; the plan records the items it got, so an export is reproducible from its manifest
+   even if the smart folder's results change later.
+2. For each node, list its items (C3 `items`), and describe each (`ItemCatalogue`): name, original file
+   name, source path (originals), source content hash (xxh3-128 of the file, as Phase 1 stores it),
+   recipe hash (virtual samples), category, tempo, key, root note, type, rate, bit depth, channels,
+   frames, bytes, online state.
+3. **Folders** follow the hierarchy mode: `tree` (the node tree as folders), `flat` (everything in the
+   root) or `sections` (one level: the root's direct children; deeper levels fold into their section).
+   Group, folder, collection, smart folder, song project and pack project nodes all become folders. Empty
+   folders are left out unless asked for.
+4. **Names** come from the naming engine (section 5): template, sanitising for the target file system and
+   device, length limits, and collisions resolved deterministically.
+5. **Method per item**: `copy` when the item is an unedited original and the target accepts its format,
+   rate, depth and channels as they are; otherwise `render` (virtual samples always; originals that need
+   conversion through a conversion-only render, section 6).
+6. The plan pins what it saw: source content hash and recipe hash per item (`export_items.recipe_hash`),
+   so a changed source or a changed recipe between planning and writing is detected (section 7).
+
+**Same item in two places.** An item referenced from two folders is written twice (two files), and
+rendered once (the second is a render-cache hit). A virtual sample and its independent copy (D-09) are
+different items with possibly equal recipe hashes; they are written as two files and rendered once.
+
+**Pack metadata** (name, manufacturer, version, description, genre, artwork) goes into the manifest, and
+optionally as `README.txt` and an artwork file at the pack root (design; the owner chooses the defaults).
+
+**Batch pitched variations** (one recipe over a note range) are created by C and B as virtual samples
+before export; the planner sees ordinary items. Their names use `{root}` or `{note}` tokens.
+
+## 4. Virtual sample rendering, C4 and the rendered-audio cache (C6)
+
+### 4.1 Rendering an item for export
+
+```mermaid
+flowchart LR
+  I[Planned item, method render] --> K["RenderKey = (source content hash, recipe hash,<br/>settings hash, renderer version)"]
+  K --> L{C6 lookup}
+  L -- hit --> P[pin for this job] --> W[copy cached file into the export staging area]
+  L -- miss --> V{source online and<br/>content hash unchanged?}
+  V -- no --> F[item failed: source missing / source changed]
+  V -- yes --> R[C4 render into the cache's staging area] --> A[atomic insert into C6] --> P
+  W --> U[unpin when the job ends]
+```
+
+- The render settings for an export are the target's conversion settings (rate, bit depth, float or
+  integer, channels, dither mode), so conversion is part of the render and part of the key (C4
+  `RenderSettings`). A changed target never reuses a render made for another target.
+- **Determinism** is C4's guarantee: the same `RenderKey` gives a byte-identical file on the same build
+  and platform. Export relies on it (INV-03: export equals `svault render` for the same recipe).
+- **Dither** is TPDF seeded by the recipe hash (doc 11 §2.3), so dithered renders are deterministic.
+  For conversion-only renders of originals the seed is the source content hash (proposal for C).
+
+### 4.2 The rendered-audio cache: contract C6 `render-cache/1.0` (design; Stream F provides)
+
+D-10 (approved) and C6 describe two different lifetimes. This design keeps them as two **areas** of one
+content-addressed store, with separate budgets and separate cleanup, so a disposable-cache cleanup can
+never remove a render a DAW project depends on.
+
+| | **Render cache** (disposable) | **Rendered Audio** (D-10, kept) |
+|---|---|---|
+| Holds | export renders, preview renders of heavy recipes, pack preview renders (F-22) | drag-out renders |
+| Location | the app's cache folder, `Renders/<2 hex>/<key>.wav` | user-visible, configurable, default `~/Music/Sonic Vault/Rendered/` (doc 10 §3) |
+| Bound | size budget (proposal: 2 GB default, user-set), LRU eviction | none: kept until the user deletes them, with a warning (D-10) |
+| Pins | an export job (for its duration), a pack project (optional, so re-exports are fast) | not evictable at all |
+| `cache_entries.kind` | `preview_render` today; `export_render` proposed (section 11) | `dragout_render` |
+| Deleting it | always safe: removes only files under the cache's `Renders/` folder | explicit command listing every file and where it was dragged (B-04) |
+
+**Interface** (design; the header is written by F when C starts consuming it, versioned `render-cache/1.0`):
+
+```cpp
+namespace sv::rcache {
+struct Entry { render::RenderKey key; std::filesystem::path file; std::uint64_t bytes; std::string outputSha256; };
+enum class Area { cache, kept };
+class RenderCache { public: virtual ~RenderCache() = default;
+    virtual std::optional<Entry> find (const render::RenderKey&) = 0;                 // touches LRU time
+    virtual Result<Entry> insert (const render::RenderResult&, Area) = 0;             // atomic move into the store
+    virtual Result<PinId> pin (const render::RenderKey&, PinOwner) = 0;                // export job, pack project
+    virtual void unpin (PinId) = 0;
+    virtual Result<EvictionReport> enforceBudget() = 0;                                 // LRU, never pinned, never 'kept'
+    virtual Result<ClearReport> clearCacheArea() = 0; };                                // never touches 'kept', sources or exports
+}
+```
+
+**Rules and their tests (planned).**
+- **Keys.** `cache_key` = SHA-256 of the canonical JSON of the `RenderKey`; file name = key hex. A stale
+  render cannot be found under a new key (doc 10 §3).
+- **Atomic insert.** C4 renders into `Renders/.staging/`; insert renames into place on the same volume; a
+  crash leaves only staging files, which the start-up sweep removes.
+- **Index and disk reconciled** at start-up: index rows without files are dropped; files without rows in
+  the cache area are removed; nothing outside the cache area is ever removed by reconciliation.
+- **Eviction.** Least recently used first; pinned entries and the kept area are never evicted. A pin is a
+  row per owner (proposed `cache_pins` table, section 11), so two jobs pinning the same render do not
+  release each other's pin; `cache_entries.pinned` stays the fast "any pin" flag.
+- **Deleting the cache** removes files only under the cache's own folder, by entry, after checking each
+  path is inside it (no recursive delete of a configurable path). Tests hash sources and exports before and
+  after (planned).
+- **Concurrency.** One writer (the render pool's housekeeping); lookups from audition and export are
+  read-only on the index. Never touched by the audio thread.
+
+## 5. Batch renaming: the naming engine (prototype)
+
+### 5.1 Template language `naming-template/1.0`
+
+```
+template := ( literal | "{{" | "}}" | field )*
+field    := "{" token [ ":" format ] ( "|" filter )* [ "=" default ] "}"
+format   := "0"? width          (integers: zero-padded width, e.g. {n:03})
+          | "." decimals        (decimals: fixed decimals, e.g. {tempo:.1})
+filter   := upper | lower | nospace
+```
+
+| Token | Value | Source |
+|---|---|---|
+| `name` | the item's name (virtual sample name, or the original file name without extension) | catalogue / C |
+| `original` | the original source file name without extension | catalogue |
+| `category` | the item's category (resolved value) | catalogue |
+| `section` | the name of the item's top-level folder under the pack root (a pack's "category folder") | tree |
+| `folder` | the name of the node the item is in | tree |
+| `tempo` | BPM; whole numbers print without decimals, others with up to two | catalogue |
+| `key` | musical key text, e.g. `Fm` | catalogue |
+| `root` | root note name in the chosen convention (C3 or C4 = middle C, D-12) and accidental style (`#`, `s` or flats) | catalogue / recipe |
+| `root_midi` | root note as a MIDI number | catalogue / recipe |
+| `type` | `one-shot`, `loop`, ... | catalogue |
+| `n` | 1-based position in its folder, in the user's order | tree |
+| `global` | 1-based position in the whole export | tree |
+| `count` | number of items in its folder | tree |
+| `pack`, `pack_short`, `manufacturer`, `version` | pack metadata | pack project |
+| `channels` | `mono` or `stereo` (of the output) | item / target |
+
+- Unknown tokens, unknown filters, unbalanced braces, a `/` in literal text and an empty template are
+  rejected when the template is parsed, with the character position.
+- **Missing values.** A token with no value and no default renders empty, and one adjacent separator
+  (`_`, `-`, space, `.`) is dropped, so `{category}_{name}` without a category gives `name`, not `_name`.
+  Each missing value is reported as a plan warning (or an error if the user asks for strict templates).
+- The extension is never part of the template: it comes from the output format (or the original's
+  extension for copies).
+
+### 5.2 Name pipeline (each file and folder name component)
+
+1. Render the template (or take the node name for folders).
+2. **Unicode NFC** (section 5.4).
+3. **Transliterate** to ASCII when the target's charset is `ascii` (device profiles): canonical
+   decomposition, combining marks dropped, `ß`→`ss`, `æ`→`ae`, `ø`→`o`, `œ`→`oe`, `ł`→`l`, `đ`→`d`,
+   `þ`→`th` and similar; anything else becomes the replacement character.
+4. **Sanitise** for the file system (5.3): forbidden characters → replacement (`_` by default); control
+   characters removed; leading dots removed (macOS hides them); trailing dots and spaces removed where the
+   file system strips them; Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+   `LPT1`–`LPT9`, with or without extension) get the replacement character appended; empty → `untitled`.
+5. **Length**: the stem is shortened at a code-point boundary (never splitting a base character from its
+   combining marks) so that stem + collision suffix + extension fits the strictest of: the file system's
+   limit (UTF-8 bytes or UTF-16 units) and the device's display or name limit (characters).
+6. **Collisions** (5.5), under the target's equivalence (case and normalisation).
+7. **Path length**: if the target has a path limit, a relative path over it is a plan error (never a
+   silent truncation of folder names).
+
+### 5.3 File-system rules (defaults; device profiles can tighten them)
+
+| Target | Forbidden in names | Name limit | Case | Normalisation | Status |
+|---|---|---|---|---|---|
+| APFS (macOS default) | `/`, NUL; `:` avoided (Finder shows `/` as `:`) | 255 UTF-8 bytes | insensitive by default (sensitive variant exists) | insensitive, preserving | to verify (limit unit and normalisation behaviour on macOS 13 to 15) |
+| HFS+ (Mac OS Extended) | `:` (`/` in Finder), NUL | 255 UTF-16 units | insensitive by default | stores a variant of NFD | to verify |
+| exFAT (SD cards over 32 GB, USB drives) | `" * / : < > ? \ |`, 0x00–0x1F | 255 UTF-16 units | insensitive | not normalised (bytes kept as given) | to verify |
+| FAT32 (VFAT long names; SD cards up to 32 GB) | `" * / : < > ? \ |`, 0x00–0x1F | 255 UTF-16 units | insensitive | not normalised | to verify |
+| NTFS (Windows drives read on a Mac) | as FAT, plus Windows reserved names | 255 UTF-16 units | insensitive (by default) | not normalised | to verify |
+| ext4 (some Linux-based devices) | `/`, NUL | 255 bytes | sensitive | not normalised | to verify |
+
+Conservative choices, on purpose: collision detection treats names as equal when they are equal after
+**full Unicode case folding and NFD**, even on targets that might distinguish them. A false collision
+costs a suffix; a missed one loses a file. Windows reserved names and trailing dots and spaces are
+handled on every FAT-family target because devices and Windows machines read the same cards.
+
+### 5.4 Unicode on macOS
+
+- **We write NFC.** File names are converted to NFC before writing, on every target.
+- **APFS** preserves the bytes it is given and compares names normalisation-insensitively; **HFS+**
+  converts names to a decomposed form; files that came from HFS+ or older tools therefore often carry
+  NFD names (e.g. `é` as `e` + U+0301). Both to verify on the owner's macOS version.
+- **Devices** read FAT/exFAT bytes as given. A name written as NFD by another tool may show as `e´` or
+  `?` on a device display, which is one reason hardware profiles default to ASCII names.
+- **Implementation.** `sv_export` normalises with tables generated from the Unicode Character Database
+  (Unicode 15.1.0, as shipped in Python 3.13's `unicodedata`) by
+  `modules/sv_export/tools/gen_unicode_tables.py`; the C++ algorithm (recursive canonical decomposition,
+  canonical ordering, canonical composition with blocking, algorithmic Hangul) is tested against
+  reference strings produced by Python's independent implementation. The tables are data under the
+  Unicode License v3 (a licence-register row is proposed). On macOS, CoreFoundation's
+  `CFStringNormalize` is an alternative with no tables, but it would make results differ between macOS and
+  the Linux and Windows test builds, so the portable implementation is preferred.
+
+### 5.5 Collisions (deterministic)
+
+Two names collide when their **collision keys** are equal: NFD + full case folding on case-insensitive
+targets, NFD only on case-sensitive ones (so NFC and NFD spellings always collide). Policies:
+
+- **suffix** (default): two passes. Pass 1 counts the keys. Pass 2 walks items in plan order: an
+  unduplicated name keeps its name; for a duplicated key, the first occurrence keeps the bare name and
+  each later one gets the smallest `_k` (k ≥ 2) whose key is neither another item's bare name nor already
+  taken. The suffix is fitted inside the length limit by shortening the stem, never by cutting the suffix.
+  Result: stable across runs, independent of hash order, and a later item named `Kick_2` keeps its name.
+- **skip**: later duplicates are left out and reported.
+- **fail**: the plan has an error listing every collision; nothing is written.
+
+Folder names among siblings use the same rule. Collisions with files already at the destination are
+not resolved by renaming: they are a destination conflict (section 7).
+
+## 6. Export conversion (design; renderer is Stream C's)
+
+- **Chain** (doc 11 §2.3): sample-rate conversion (r8brain, already a dependency; none when rates match)
+  → channel format → word length (16 or 24-bit integer with TPDF dither, optional noise shaping; 32-bit
+  float without dither) → encoder (WAV or AIFF writer with `smpl`, `inst`, `acid` chunks; FLAC later via
+  libFLAC, licences first).
+- **Channel format.** Stereo to mono: (L + R) / 2 by default (no clipping), left-only as an option; the
+  choice is recorded in the manifest. Mono to stereo: duplicate. Proposal for the owner: whether
+  hardware profiles that require mono default to summing or to the left channel.
+- **Overs.** A true-peak check before quantisation reports every over per file; nothing is limited
+  silently (doc 11). The QA report (F-21) shows them before export.
+- **Copy versus render for originals.** Copy when the original's container, rate, depth and channels are
+  accepted by the target unchanged; otherwise a **conversion-only render** (an identity recipe). This needs
+  C4 to accept an identity recipe, or a separate `convert()` entry point: open question for Stream C
+  (section 13).
+- **Metadata chunks.** Root note (`smpl`), loop points (`smpl`), tempo and one-shot flag (`acid`). Which
+  devices read which chunks is listed per profile, all to verify.
+
+## 7. Folder and ZIP export (prototype)
+
+### 7.1 Pre-flight (before anything is written)
+
+- **Library guard.** The final export path, after resolving symbolic links of its existing parent, must
+  not be inside a registered library, and no registered library may be inside it (a later replace could
+  otherwise remove library files). Comparison is component-wise, using the collision key rules of the
+  destination's file system (case-insensitive on macOS defaults).
+- **Destination.** The parent folder exists and is writable; the target name (pack folder or `.zip`)
+  does not exist, or the caller passes a **replace confirmation** (7.3).
+- **Space.** Free space ≥ estimated size × 1.1 (doc 11 §2.4); the estimate is the sum of source sizes for
+  copies and of frames × channels × bytes for renders.
+- **Sources** online; per-item problems are reported in the plan, not fatal.
+
+### 7.2 Writing (atomic)
+
+```mermaid
+flowchart LR
+  S["create staging<br/>dest/.Pack.sv-partial-&lt;job&gt;"] --> W[write each item:<br/>exclusive create, copy or render, verify, fsync]
+  W --> M[manifest last] --> D[fsync staging folder] --> R["rename staging → dest/Pack<br/>(no-replace rename)"] --> X[fsync destination folder]
+  W -- destination failure: disk full, permission denied, I/O --> C[remove staging; job failed; nothing at dest/Pack]
+  W -- cancelled --> C2[remove staging; job cancelled]
+  W -- item failure: source missing or changed, render failed --> W
+```
+
+- **Staging is in the destination folder**, so the final step is a rename on the same volume. The
+  staging name starts with a dot (hidden in Finder) and carries the job id; start-up recovery removes
+  staging folders only for jobs recorded in `export_jobs` as running, never unknown folders.
+- **Exclusive create** for every file (fails if it exists), and a **no-replace rename** for the final step
+  (`renamex_np(RENAME_EXCL)` on macOS, `renameat2(RENAME_NOREPLACE)` on Linux; on other platforms an
+  existence check before `rename`, documented as not atomic against other writers).
+- **Copies are verified while written**: the source's xxh3-128 is computed during the copy and compared
+  with the content hash pinned in the plan; a mismatch fails the item ("source changed") and its partial
+  file is removed from staging. The output's SHA-256 is computed during the write and recorded in the
+  manifest and `export_items.output_hash`.
+- **Per-item failures do not abort the job** (spec §19): the export is completed with the other items,
+  as `completed_with_errors`, and the manifest and report list each failure with its reason.
+- **Destination failures abort the job** (disk full, permission denied, I/O error, failed rename): the
+  staging folder is removed, nothing appears at the final path, and the job is `failed`.
+- **Sources are opened read-only**; the exporter has no API that writes outside the destination.
+
+### 7.3 Never overwrite without confirmation
+
+If the target exists, the export stops before writing with a conflict report. The GUI shows it; if the
+user confirms, it passes back a **replace confirmation** made from that report, which carries a digest of
+the existing folder's listing (names and sizes). At execution the digest is recomputed; if the folder
+changed since the user confirmed, the export refuses again. Replacing renames the old folder aside
+(`dest/.Pack.sv-replaced-<job>`), renames the new one into place, then removes the old one; if that last
+removal fails the report says where the old copy is (nothing is lost). On macOS 10.12 and later an atomic
+swap (`renamex_np(RENAME_SWAP)`) can replace the two renames (to verify; design). A ZIP target uses the
+same rules with a digest of the existing file (size and SHA-256).
+
+### 7.4 ZIP export (prototype: STORE only)
+
+- **Own minimal writer**, no library: local file headers, data, central directory, end-of-central-
+  directory record; CRC-32 (IEEE 802.3 polynomial) computed while writing; sizes and CRC patched into
+  the local header after each entry (no data descriptors, which some readers handle poorly); the UTF-8
+  name flag (bit 11) set for non-ASCII names; Unix "made by" with modes 0644 for files and 0755 for
+  folders, so macOS Archive Utility creates ordinary permissions (to verify); a fixed DOS timestamp per
+  job, so the same job gives the same archive.
+- **Layout**: entries under `Pack/...`, so unzipping creates the pack folder; the manifest is the last
+  entry, `Pack/sonic-vault-manifest.json`.
+- **Atomic**: the archive is written as `dest/.Pack.zip.sv-partial-<job>` and renamed to `Pack.zip`.
+  An item that fails after its entry was started is rolled back (the writer seeks back to the entry's
+  start, and the file is cut to its final length when finished).
+- **Limits**: no ZIP64 yet, so an export over 4 GiB, an entry over 4 GiB or more than 65,535 entries is
+  refused before writing, with that reason. ZIP64 is a small, well-documented extension (APPNOTE 4.5.3)
+  to add when needed.
+- **Compression**: STORE only. PCM audio compresses poorly with DEFLATE (typically a few per cent; to be
+  measured on synthetic material before any claim). If compression is wanted, the candidates are zlib
+  (zlib licence), miniz (MIT) or libdeflate (MIT); each goes through the dependency and licence registers
+  first. Not proposed now.
+- **Never included**: `.DS_Store`, `__MACOSX/`, resource forks, staging files.
+
+### 7.5 Manifest `export-manifest/1.0` (prototype)
+
+A JSON file, `sonic-vault-manifest.json`, at the root of every folder export and ZIP. Fields:
+format version; job id; created time; Sonic Vault build; pack metadata; settings (template, target file
+system, hierarchy, collision policy, audio target, profile id and version); per item: output relative
+path, kind (original or virtual), item id, method (copy or render), state (done, skipped, failed),
+error code and detail, source content hash (xxh3-128), recipe hash, render key, output bytes, output
+SHA-256, and the original's file name; plan warnings. Paths are UTF-8, `/`-separated, NFC. The manifest
+lets a re-import relink files to their sources and lets the owner verify a pack (`shasum -a 256`). A
+profile may ask for the manifest beside the pack instead of inside it, for devices that show every file.
+
+## 8. DAW drag-and-drop matrix (SV-R09; plan)
+
+Phase 1 drags **original files** only (`performExternalDragDropOfFiles`, a file URL, never moved), so
+nothing can disappear from under a DAW. Rendered drag-out (Phase 3a, D-10) drags a file from the kept
+**Rendered Audio** area, never from the disposable cache or a temporary folder, because several DAWs
+reference a dropped file where it is until the project is collected (B-04).
+
+| Application (macOS) | On drop of an external file (expected; **all to verify**) | Setting that changes it (to verify) | Risk if the file later moves |
+|---|---|---|---|
+| Ableton Live 12 | references in place | "Collect All and Save"; collect-on-export options | project shows the file missing |
+| Logic Pro 11 | copies or references, by project setting | Project Settings › Assets › "Copy audio files to project folder" | missing if not copied |
+| Bitwig Studio 5 | references in place | "Collect and Save" | missing |
+| FL Studio 24 (Mac) | references the path | "Zip and save" / consolidate | missing |
+| Cubase / Nuendo 13 | copies or references, by preference | Preferences › Editing › Audio › "On Import Audio Files" | missing if not copied |
+| Studio One 6 | references | "Copy External Files" when saving | missing |
+| REAPER 7 | references by default | Preferences › Media › copy imported media into the project folder | missing |
+| Pro Tools | copies or references, by preference | "Automatically Copy Files on Import" | missing if not copied |
+| Renoise 3 | loads the sample into the song (embedded) | n/a | none once saved |
+| MPC software (desktop) | loads into the project; saving copies into the project folder | n/a | to verify |
+| Finder | copies (different volume) or moves (same volume with Command) | modifier keys | n/a |
+
+**Owner test plan** (each row, for originals now and for rendered drag-out in 3a): drag one original and
+one rendered virtual sample; save; quit; move the Sonic Vault Rendered folder away; reopen the project;
+record copy, reference or embed; restore the folder. Results go into the engineering issue register under
+SV-R09 with the DAW version and date. Nothing is called compatible before that.
+
+**Drag kinds** (design): a single sample, several samples, a whole kit or pack folder (Phase 6: drag a
+pack project out as a folder rendered into the kept area), and file promises
+(`NSFilePromiseProvider`) only for long renders, decided per DAW from the matrix (B-04).
+
+## 9. Hardware sampler export profiles (research; all device facts to verify)
+
+Profiles are data: `schema/export-profiles/<id>.json`, validated by
+`schema/export-profiles/export-profile.schema.json`. **Every device fact carries its own status**
+(`to-verify` until checked against the cited vendor document, then `verified` with the document and
+date). A profile also carries `compatibility: untested` until the owner's device test passes. Fields:
+audio (containers, rates, bit depths, channels, maximum length), names (charset, maximum length, case),
+file system of the storage medium, folder layout, program and kit formats, metadata chunks read, and the
+verification plan.
+
+| Profile id | Device or format | Program / kit format | Notes for the export (to verify) |
+|---|---|---|---|
+| `akai-mpc-standalone` | MPC Live 3, Live II, One, One+, X, Key 61 and Key 37 (MPC 2.x/3.x OS) | `.xpm` drum and keygroup programs (XML, undocumented), `.xpj` projects, `.xpn` expansions | WAV 16/24-bit; samples beside the `.xpm` and referenced by name without extension; 128 pads (8 banks of 16); keygroup programs up to 128 keygroups |
+| `polyend-tracker` | Polyend Tracker, Tracker+, Tracker Mini | instruments inside projects (proprietary) | WAV; plays at 44.1 kHz; mono on the original Tracker; microSD FAT32 |
+| `dirtywave-m8` | Dirtywave M8 (Model:02 and headless) | `.m8i` instruments (proprietary) | WAV of several depths and rates; stereo; microSD |
+| `ableton-push-3` | Push 3 standalone (and Live) | Drum Rack and Simpler presets `.adg`/`.adv` (gzipped XML, undocumented) | WAV/AIFF; transfer through Live or Push's file transfer |
+| `roland-p-6` | Roland AIRA Compact P-6 | internal sample slots | WAV import over USB; length and slot limits |
+| `roland-mc-707-mc-101` | Roland MC-707, MC-101 | tones and kits (proprietary) | WAV/AIFF sample import from SD card (firmware-dependent) |
+| `sfz` | SFZ players (sfizz, others) | `.sfz` text: `<control>`, `<global>`, `<group>`, `<region>` | open format, specification at sfzformat.com |
+| `decent-sampler` | Decent Sampler | `.dspreset` XML; `.dslibrary` (ZIP) | open but vendor-defined format |
+| `generic-folder` | any DAW or computer | none | WAV 24-bit, rate kept; no device limits |
+
+**Program and kit files** follow F-20's rule: no format detail is invented. For undocumented formats
+(XPM, ADG, M8 and Tracker instruments), the plan is: the owner saves small reference files from the
+device or vendor software (an empty drum program, a one-sample drum program, a two-zone keygroup program);
+they become checked-in reference fixtures (text, no audio); the writer fills a template derived from
+them; a round-trip test compares against the reference; the owner loads the result on the device. SFZ
+and Decent Sampler are written from their public documentation once checked.
+
+**MPC-compatible workflows** (design, to verify): (1) a plain folder of WAVs per kit, which every MPC
+browses and loads; (2) a folder with an `.xpm` drum program beside its samples (pad order from the kit
+builder, F-20); (3) keygroup programs from pitched variations (root notes from recipes); (4) an `.xpn`
+expansion later, if the owner wants packs installable from the MPC's browser.
+
+## 10. Pack QA and previews (Phase 6; design pointers)
+
+F-21's checks (missing samples, clipping, true peak, DC, silence, root and tempo metadata, lengths,
+duplicates, naming conflicts, mixed formats, loops) read Phase 1 measurements and the plan; they warn and
+suggest, never change anything. The planner already reports naming conflicts, missing template values,
+offline sources and device-limit violations as plan issues, which is where QA starts. Preview renders
+(F-22) go to the render cache area and never alter pack files (hash check).
+
+## 11. Persistence and proposed schema
+
+The existing schema-1 tables cover most of it: `pack_projects` (template, numbering, export settings),
+`export_jobs` (state values `pending`, `running`, `cancelled`, `completed`, `completed_with_errors`,
+`failed`, the prototype's job states), `export_items` (per item: method `copy`/`render`, pinned recipe
+hash, output path, state `pending`/`done`/`skipped`/`failed`/`cancelled`, error code and detail, output
+hash and bytes), `cache_entries` and `file_operations` (not used by export: exports are not file
+operations inside a library).
+
+Proposed (`schema/proposed/F-render-cache.sql`, for the lead; not a migration number):
+- `cache_pins` (cache entry, owner kind `export_job`/`pack_project`, owner reference, created time), so
+  pins are counted per owner and released independently.
+- Open question for the lead: `cache_entries.kind` has no `export_render`; adding it means rebuilding the
+  table (SQLite cannot alter a CHECK constraint). Alternative: record export renders as `preview_render`.
+- `export_items.output_hash` is a BLOB without a length check; the prototype stores SHA-256 (32 bytes).
+
+## 12. Testing
+
+| Area | Tests (prototype unless marked) |
+|---|---|
+| Unicode | NFC, NFD and case folding against reference strings from Python's `unicodedata` (Unicode 15.1.0), plus hand-written analytic cases |
+| Naming | template grammar and errors; tokens; missing values; filters; formats; every file-system rule; transliteration; length fitting in bytes, UTF-16 units and characters; collision policies; determinism |
+| Planner | mock C3 tree to folder hierarchy in each mode; same item twice; empty folders; method choice; issues; byte-identical plans on repeated runs |
+| Folder export | writes into a temporary directory; sources hashed before and after; outputs byte-equal to sources; manifest content; existing target refused; replace only with a fresh confirmation; library guard both ways; per-item failures (missing source, changed source); destination failures injected (disk full after N bytes, permission denied, failed rename, failed sync) leave nothing at the target and no staging folder |
+| ZIP | archive read back by Python's `zipfile` (names, CRCs, contents, UTF-8 flag) and checked against the manifest's SHA-256 values with `hashlib`; failure injection as for folders |
+| Profiles | every profile validates against the schema; every device fact has a status; no profile claims compatibility |
+| Render cache | design only in this increment (planned: budget, LRU order, pins per owner, clear never touches kept or outside files) |
+| Integration | design: with B's store and C's renderer, export of 1,000 originals (Phase 2 exit) and a full test pack (Phase 6 exit) |
+| Devices | owner tests per profile (Phase 6 exit) |
+
+## 13. Open questions and decisions needed
+
+1. **Render-store ownership** (lead, C, F): C4 says renders go "inside the rendered-audio store"; D-10's
+   kept store is listed under Phase 3a (C), and C6 is F's. Proposal: F provides both areas behind C6
+   (section 4.2), C renders into whatever directory C6 hands it.
+2. **Conversion-only renders** of originals (C): an identity recipe accepted by C4, or a separate
+   conversion entry point.
+3. **Stereo to mono** default for hardware profiles: sum or left (owner).
+4. **Manifest inside the pack by default** (owner): yes for folders and ZIPs; profiles for devices may put
+   it beside the pack.
+5. **`export_render` cache kind** (lead): rebuild `cache_entries` or reuse `preview_render`.
+6. **A shared `Result` type** (lead): the contracts use `Result<T>` but `sv_core` has none; the prototype
+   defines `sv::exp::Result` locally and will switch when the lead adds one.
+7. **Hardware priorities** (owner): which profiles to verify first (proposal: MPC folder and XPM drum
+   program, then Polyend Tracker, then SFZ).
+8. **Reference files** from the owner's devices for XPM (and later ADG): needed before any program writer.
