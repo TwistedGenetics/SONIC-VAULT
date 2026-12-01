@@ -29,3 +29,34 @@ High-resolution PCM waveform inspection; stereo and mono display; sample-accurat
 
 ## Integration dependencies
 Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache (C6) when it exists.
+
+## Status
+
+*1 December 2026, first increment, branch `phase-3/sample-editor` (from `develop` `b4693c3`). Not
+reviewed yet; nothing integrated.*
+
+**Done and tested** (order of work items 1–4, part of 5 and 6, item 7 draft):
+- Architecture and Paula's Revenge review: [ARCHITECTURE.md](../research/editor/ARCHITECTURE.md),
+  [PAULAS-REVENGE-REVIEW.md](../research/editor/PAULAS-REVENGE-REVIEW.md),
+  [ADR-PROPOSALS.md](../research/editor/ADR-PROPOSALS.md). Nothing copied from Paula's Revenge.
+- `sv_recipe` (`recipe/1.0.0`, canonical form `recipe-canonical/1`): model, strict reading,
+  validation (schema + doc 09 §4), canonical JSON, SHA-256, schema versions.
+- `sv_dsp`: deterministic maths, fade curves `tg.fade/1`, zero crossings `tg.zero-crossing/1`, the
+  stretch adapter interface (no library).
+- `sv_render` 0.1.0: stages 1, 2, 4, 7 (points only), 8, 9, 10 (peak); WAV 16/24/32-bit integer and
+  32-bit float; render key; contract `render/1.0` file renderer. Other stages are refused.
+- `sv_editor`: edit session (markers, crop, silence trim, reverse, loops, fades, gain, normalise,
+  zero-crossing snap, undo/redo with gestures) and audition of the processed render.
+- [S-5 evaluation plan](../research/editor/S5-EVALUATION-PLAN.md); [mockup draft 1](../../design/editor/README.md).
+
+**Tests:** `sv_tests_editor`, 24 test cases, 92,302 assertions: GCC 13.3 (passed), clang 18.1.3
+(passed), GCC 13.3 with ASan + UBSan (passed, no reports). Independent references: CPython `repr` and
+`json.dumps`, jsonschema 4.26.0 plus the Phase 0 semantic rules, a NumPy renderer (16 cases
+byte-identical), analytic expectations.
+
+**Not done:** breakbeat slicing prototype; true-peak and loudness normalisation; DC, channel modes,
+pitch, stretch, effects, loop crossfade; dither, SRC and other formats; GUI code; macOS and Windows
+runs; any schema proposal (none needed yet).
+
+**Limitations:** sources are decoded whole into memory until the C1 random-access reader exists;
+cross-platform byte identity is expected but measured on Linux x86-64 only.

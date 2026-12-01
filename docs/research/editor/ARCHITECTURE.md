@@ -111,7 +111,10 @@ newline.
   with GCC 13.3 — so the output does not depend on the C++ maths or on the build's compiler for these
   cases;
 - repeated and concurrent renders give the same bytes and key;
-- the same tests under clang 18 with ASan and UBSan: see the stream status (recorded when run).
+- the same 24 tests pass with clang 18.1.3 (libstdc++, no sanitizers), so GCC and clang builds give
+  byte-identical renders for the 16 reference cases, and with GCC 13.3 under ASan and UBSan with no
+  sanitizer report (1 December 2026, branch commit `056c271`). A clang sanitizer build was not
+  possible here: the clang ASan runtime is not installed in the sandbox.
 
 **Not measured:** macOS arm64 (Apple clang, libc++) and Windows. The golden hashes in
 `render_reference.json` are the check; CI on those platforms runs the same test. Until it has run,
