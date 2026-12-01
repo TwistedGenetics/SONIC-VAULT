@@ -1,0 +1,473 @@
+// sv_render 0.1.0: output bytes against an independent NumPy reference, every operation against its
+// analytic expectation (sample-accurate at boundaries), determinism, refusals, and the guarantee that
+// sources are never written and renders go only where they are asked to.
+#include "EditorTestSupport.h"
+#include "sv/audio_io/AudioReader.h"
+#include "sv/recipe/RecipeIO.h"
+#include "sv/render/Encode.h"
+#include "sv/render/Render.h"
+#include "sv/render/Renderer.h"
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstring>
+#include <thread>
+
+using namespace sv::render;
+using namespace svtest;
+using namespace svtest::editor;
+namespace rc = sv::recipe;
+
+namespace {
+
+constexpr const char* uuid = "4bf21da7-2d14-5401-b704-60a0eaa88772";
+
+SourcePcm toPcm (const std::vector<std::int16_t>& s, int rate, int channels)
+{
+    SourcePcm p;
+    p.sampleRate = rate;
+    p.channels.assign ((std::size_t) channels, {});
+    for (std::size_t i = 0; i < s.size(); ++i) p.channels[i % (std::size_t) channels].push_back ((float) s[i] / 32768.0f);
+    return p;
+}
+
+rc::Recipe recipeFor (const SourcePcm& p)
+{
+    return rc::makeNeutral ({ uuid, pcmAudioHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
+}
+
+rc::Curve curveNamed (const std::string& s)
+{
+    if (s == "linear") return rc::Curve::linear;
+    if (s == "equal_power") return rc::Curve::equalPower;
+    if (s == "exponential") return rc::Curve::exponential;
+    if (s == "logarithmic") return rc::Curve::logarithmic;
+    return rc::Curve::sCurve;
+}
+
+void applyPatch (rc::Recipe& r, const sv::json::Value& p)
+{
+    if (p["start"].isNumber()) r.region.startFrame = (std::int64_t) p["start"].asNumber();
+    if (p["end"].isNumber()) r.region.endFrame = (std::int64_t) p["end"].asNumber();
+    if (p["reverse"].isBool()) r.region.reverse = p["reverse"].asBool();
+    auto fade = [] (const sv::json::Value& f) { return rc::Fade { (std::int64_t) f.items()[0].asNumber(), curveNamed (f.items()[1].asString()), f.items()[2].asNumber() }; };
+    if (p["fade_in"].isArray()) r.envelope.fadeIn = fade (p["fade_in"]);
+    if (p["fade_out"].isArray()) r.envelope.fadeOut = fade (p["fade_out"]);
+    if (p["gain_db"].isNumber()) r.level.gainDb = p["gain_db"].asNumber();
+    if (p["normalise_peak"].isNumber()) r.level.normalise = { rc::NormaliseMode::peak, p["normalise_peak"].asNumber(), std::nullopt };
+    if (p["loop"].isArray())
+    {
+        r.loop.enabled = true;
+        r.loop.startFrame = (std::int64_t) p["loop"].items()[0].asNumber();
+        r.loop.endFrame = (std::int64_t) p["loop"].items()[1].asNumber();
+        r.loop.mode = rc::LoopMode::forward;
+        r.loop.crossfadeFrames = 0;
+    }
+}
+
+/** The data chunk of a WAV file, decoded from the bytes (independent of the encoder). */
+std::vector<double> dataSamples (const std::string& wav, int bits, bool isFloat)
+{
+    std::size_t at = 12;
+    while (at + 8 <= wav.size())
+    {
+        std::uint32_t size;
+        std::memcpy (&size, wav.data() + at + 4, 4);
+        if (wav.compare (at, 4, "data") == 0)
+        {
+            std::vector<double> out;
+            const int bytes = bits / 8;
+            for (std::size_t i = at + 8; i + (std::size_t) bytes <= at + 8 + size; i += (std::size_t) bytes)
+            {
+                if (isFloat) { float f; std::memcpy (&f, wav.data() + i, 4); out.push_back (f); continue; }
+                std::int64_t v = 0;
+                for (int b = 0; b < bytes; ++b) v |= (std::int64_t) (unsigned char) wav[i + (std::size_t) b] << (8 * b);
+                if (v & (1LL << (bits - 1))) v -= 1LL << bits;
+                out.push_back ((double) v);
+            }
+            return out;
+        }
+        at += 8 + size + (size & 1);
+    }
+    return {};
+}
+
+struct Fixture
+{
+    TempDir tmp;
+    fs::path library = tmp.path / "library";
+    fs::path renders = tmp.path / "renders";
+    Fixture() { fs::create_directories (library); fs::create_directories (renders); }
+};
+
+Result<RenderedAudio> renderMem (const SourcePcm& p, const rc::Recipe& r) { return renderAudio (p, r); }
+
+} // namespace
+
+TEST_CASE ("render output is byte-identical to the independent NumPy reference", "[editor][render][reference]")
+{
+    const auto data = readJson (dataDir() / "render_reference.json");
+    REQUIRE (data["cases"].items().size() >= 16);
+    Fixture fx;
+    FileRenderer renderer ({ fx.library });
+    for (const auto& c : data["cases"].items())
+    {
+        const std::string name = c["name"].asString();
+        INFO (name);
+        const auto& sig = c["signal"].items();
+        const int channels = (int) sig[1].asNumber(), rate = (int) c["rate"].asNumber();
+        const auto ints = integerSignal (sig[0].asString(), (std::int64_t) sig[2].asNumber(), channels, (std::int64_t) sig[3].asNumber());
+        const fs::path file = fx.library / (std::to_string (std::hash<std::string>() (name)) + ".wav");
+        writeWav16 (file, ints, rate, channels);
+        const auto sourceBefore = fileSha256 (file);
+        const auto libraryBefore = snapshot (fx.library);
+
+        // decode through sv_audio_io: exactly v / 32768
+        auto src = openPcmFile (file);
+        REQUIRE (src.ok());
+        const auto& pcm = src.value()->pcm();
+        REQUIRE (pcm.frames() == (std::int64_t) sig[2].asNumber());
+        bool exact = true;
+        for (std::size_t i = 0; i < ints.size(); ++i)
+            exact &= pcm.channels[i % (std::size_t) channels][i / (std::size_t) channels] == (float) ints[i] / 32768.0f;
+        REQUIRE (exact);
+
+        rc::Recipe r = recipeFor (pcm);
+        applyPatch (r, c["recipe"]);
+        REQUIRE (rc::validate (r).empty());
+        const int bits = (int) c["bits"].asNumber();
+        const bool isFloat = c["float"].asBool();
+        RenderSettings settings;
+        settings.bitDepth = bits;
+        settings.floatOutput = isFloat;
+        CancelToken cancel;
+        const auto res = renderer.render (*src.value(), r, settings, fx.renders, cancel);
+        INFO ((res.ok() ? std::string() : res.error().code + ": " + res.error().message));
+        REQUIRE (res.ok());
+        const auto& e = c["expected"];
+        CHECK (res.value().outputSha256 == e["sha256"].asString());
+        CHECK (res.value().frames == (std::int64_t) e["frames"].asNumber());
+        CHECK (res.value().stats.clippedSamples == (std::int64_t) e["clipped"].asNumber());
+        CHECK (res.value().stats.overSamples == (std::int64_t) e["overs"].asNumber());
+        if (e["loop"].isArray())
+        {
+            REQUIRE (res.value().loop.has_value());
+            CHECK (res.value().loop->first == (std::int64_t) e["loop"].items()[0].asNumber());
+            CHECK (res.value().loop->second == (std::int64_t) e["loop"].items()[1].asNumber());
+        }
+        else CHECK_FALSE (res.value().loop.has_value());
+
+        // the file on disk is the reported bytes, and holds the expected samples
+        const std::string bytes = readText (res.value().file);
+        CHECK ((std::int64_t) bytes.size() == (std::int64_t) e["bytes"].asNumber());
+        CHECK (sv::sha256Hex (bytes) == res.value().outputSha256);
+        CHECK (res.value().file.parent_path() == fx.renders);
+        CHECK (res.value().file.filename().string() == res.value().key.digest() + ".wav");
+        const auto samples = dataSamples (bytes, bits, isFloat);
+        REQUIRE ((std::int64_t) samples.size() == res.value().frames * channels);
+        const auto& idx = e["sample_index"].items();
+        for (std::size_t k = 0; k < idx.size(); ++k)
+            for (int ch = 0; ch < channels; ++ch)
+                CHECK (samples[(std::size_t) (idx[k].asNumber() * channels + ch)] == e["samples"].items()[k].items()[(std::size_t) ch].asNumber());
+
+        // an identity render of a 16-bit source reproduces its samples exactly
+        if (name.rfind ("identity", 0) == 0)
+            for (std::size_t i = 0; i < ints.size(); ++i) REQUIRE (samples[i] == ints[i]);
+
+        // the source and its folder are unchanged; nothing was written next to it
+        CHECK (fileSha256 (file) == sourceBefore);
+        CHECK (snapshot (fx.library) == libraryBefore);
+    }
+    // only finished renders are in the render folder (no partial files)
+    for (auto& f : fs::directory_iterator (fx.renders)) CHECK (f.path().extension() == ".wav");
+}
+
+TEST_CASE ("pcmAudioHash reproduces the scanner's canonical PCM hash (sv-pcm-f32le/1)", "[editor][render][hash]")
+{
+    TempDir tmp;
+    const auto ints = integerSignal ("lcg", 5000, 2, 99);
+    writeWav16 (tmp.path / "a.wav", ints, 44100, 2);
+    // the scanner's method (Scanner.cpp): header, then the reader's interleaved float32 blocks
+    std::string err;
+    auto reader = sv::audio::openFile (tmp.path / "a.wav", &err);
+    REQUIRE (reader);
+    sv::Xxh3Stream h;
+    const std::string header = "sv-pcm-f32le/1:44100:2";
+    h.update (header.data(), header.size());
+    std::vector<float> block (8192 * 2);
+    for (;;)
+    {
+        const auto got = reader->read (block.data(), 8192);
+        if (got <= 0) break;
+        h.update (block.data(), (std::size_t) got * 2 * sizeof (float));
+    }
+    auto src = openPcmFile (tmp.path / "a.wav");
+    REQUIRE (src.ok());
+    CHECK (pcmAudioHash (src.value()->pcm()) == "xxh3-128:" + h.digest().hex());
+    CHECK (src.value()->info().audioHash == "xxh3-128:" + h.digest().hex());
+}
+
+TEST_CASE ("each operation matches its analytic expectation, sample-accurate at the boundaries", "[editor][render][analytic]")
+{
+    const auto ints = integerSignal ("lcg", 4000, 2, 5);
+    const SourcePcm p = toPcm (ints, 44100, 2);
+    auto src = [&] (int c, std::int64_t i) { return (double) p.channels[(std::size_t) c][(std::size_t) i]; };
+    const double pi = 3.14159265358979323846;
+
+    SECTION ("trim and crop: output frame i is source frame start + i, exactly")
+    {
+        auto r = recipeFor (p);
+        r.region.startFrame = 123; r.region.endFrame = 3210;
+        const auto out = renderMem (p, r);
+        REQUIRE (out.ok());
+        REQUIRE (out.value().frames() == 3087);
+        for (int c = 0; c < 2; ++c)
+            for (std::int64_t i = 0; i < 3087; ++i) REQUIRE (out.value().channels[(std::size_t) c][(std::size_t) i] == src (c, 123 + i));
+        CHECK (out.value().channels[0].front() == src (0, 123));
+        CHECK (out.value().channels[0].back() == src (0, 3209));
+        // single-frame regions at both ends of the source
+        r.region.startFrame = 0; r.region.endFrame = 1;
+        CHECK (renderMem (p, r).value().channels[1] == std::vector<double> { src (1, 0) });
+        r.region.startFrame = 3999; r.region.endFrame = 4000;
+        CHECK (renderMem (p, r).value().channels[1] == std::vector<double> { src (1, 3999) });
+    }
+    SECTION ("reverse: output frame i is source frame end - 1 - i")
+    {
+        auto r = recipeFor (p);
+        r.region = { 10, 2010, true, false };
+        const auto out = renderMem (p, r);
+        REQUIRE (out.ok());
+        for (int c = 0; c < 2; ++c)
+            for (std::int64_t i = 0; i < 2000; ++i) REQUIRE (out.value().channels[(std::size_t) c][(std::size_t) i] == src (c, 2009 - i));
+    }
+    SECTION ("fades: gains by definition, first fade-in and last fade-out frames silent, untouched frames exact")
+    {
+        auto r = recipeFor (p);
+        r.envelope.fadeIn = { 300, rc::Curve::equalPower, std::nullopt };
+        r.envelope.fadeOut = { 500, rc::Curve::exponential, 0.4 };
+        const auto out = renderMem (p, r);
+        REQUIRE (out.ok());
+        const auto& y = out.value().channels[0];
+        const double k = 5.0 * std::pow (4.0, 0.4);
+        for (std::int64_t i = 0; i < 300; ++i) REQUIRE (std::abs (y[(std::size_t) i] - src (0, i) * std::sin (pi / 2 * i / 300.0)) < 1e-15);
+        for (std::int64_t j = 0; j < 500; ++j)
+        {
+            const double g = (std::exp (k * j / 500.0) - 1) / (std::exp (k) - 1);
+            REQUIRE (std::abs (y[(std::size_t) (3999 - j)] - src (0, 3999 - j) * g) < 1e-15);
+        }
+        CHECK (y[0] == 0.0);
+        CHECK (y[3999] == 0.0);
+        CHECK (y[300] == src (0, 300));
+        CHECK (y[3499] == src (0, 3499));
+        for (std::int64_t i = 300; i < 3500; ++i) REQUIRE (y[(std::size_t) i] == src (0, i));
+    }
+    SECTION ("fade-out of a reversed region equals the reverse of a fade-in")
+    {
+        auto a = recipeFor (p), b = recipeFor (p);
+        a.envelope.fadeIn = { 777, rc::Curve::logarithmic, -0.5 };
+        b.region.reverse = true;
+        b.envelope.fadeOut = { 777, rc::Curve::logarithmic, -0.5 };
+        auto ya = renderMem (p, a).value().channels[1];
+        const auto yb = renderMem (p, b).value().channels[1];
+        std::reverse (ya.begin(), ya.end());
+        CHECK (ya == yb);
+    }
+    SECTION ("gain: x * 10^(dB/20)")
+    {
+        for (double db : { -96.0, -6.0206, -0.1, 0.0, 3.0, 48.0 })
+        {
+            auto r = recipeFor (p);
+            r.level.gainDb = db;
+            const auto out = renderMem (p, r);
+            REQUIRE (out.ok());
+            const double g = std::pow (10.0, db / 20.0);
+            for (std::int64_t i = 0; i < 4000; i += 7) REQUIRE (std::abs (out.value().channels[1][(std::size_t) i] - src (1, i) * g) <= 1e-14 * std::abs (src (1, i) * g));
+        }
+    }
+    SECTION ("peak normalisation: the output peak is the target, whatever the gain before it")
+    {
+        double peakSrc = 0;
+        for (int c = 0; c < 2; ++c) for (std::int64_t i = 0; i < 4000; ++i) peakSrc = std::max (peakSrc, std::abs (src (c, i)));
+        for (double target : { -0.3, -1.0, -12.0, 0.0 })
+            for (double gain : { -40.0, 0.0, 20.0 })
+            {
+                auto r = recipeFor (p);
+                r.level.gainDb = gain;
+                r.level.normalise = { rc::NormaliseMode::peak, target, std::nullopt };
+                const auto out = renderMem (p, r);
+                REQUIRE (out.ok());
+                double peak = 0;
+                for (auto& c : out.value().channels) for (double x : c) peak = std::max (peak, std::abs (x));
+                CHECK (std::abs (peak - std::pow (10.0, target / 20.0)) < 1e-15);
+                CHECK (std::abs (out.value().peakBeforeNormalise - peakSrc * std::pow (10.0, gain / 20.0)) < 1e-14);
+                // the waveform is the source scaled by one factor
+                const double s = std::pow (10.0, target / 20.0) / peakSrc;
+                for (std::int64_t i = 0; i < 4000; i += 13) REQUIRE (std::abs (out.value().channels[0][(std::size_t) i] - src (0, i) * s) < 1e-14);
+            }
+    }
+    SECTION ("peak normalisation of digital silence stays silent")
+    {
+        SourcePcm z;
+        z.sampleRate = 44100;
+        z.channels.assign (2, std::vector<float> (1000, 0.0f));
+        auto r = recipeFor (z);
+        r.level.normalise = { rc::NormaliseMode::peak, -1.0, std::nullopt };
+        const auto out = renderMem (z, r);
+        REQUIRE (out.ok());
+        CHECK (out.value().normaliseGain == 1.0);
+        for (auto& c : out.value().channels) for (double x : c) REQUIRE (x == 0.0);
+    }
+    SECTION ("loop points and markers map through region and reverse")
+    {
+        auto r = recipeFor (p);
+        r.region = { 1000, 3000, false, false };
+        r.loop = { true, 1500, 2500, rc::LoopMode::forward, 0, rc::Curve::linear };
+        CHECK (renderMem (p, r).value().loop == std::make_pair<std::int64_t, std::int64_t> (500, 1500));
+        r.region.reverse = true;
+        CHECK (renderMem (p, r).value().loop == std::make_pair<std::int64_t, std::int64_t> (500, 1500));
+        r.loop.startFrame = 1200;
+        CHECK (renderMem (p, r).value().loop == std::make_pair<std::int64_t, std::int64_t> (500, 1800));
+        CHECK (sourceToOutputBoundary (r, 1000) == 2000);
+        CHECK (sourceToOutputBoundary (r, 3000) == 0);
+        CHECK_FALSE (sourceToOutputBoundary (r, 3001).has_value());
+        for (std::int64_t o = 0; o <= 2000; ++o) REQUIRE (sourceToOutputBoundary (r, *outputToSourceBoundary (r, o)) == o);
+    }
+}
+
+TEST_CASE ("renders are deterministic: same key, same bytes, across runs and threads", "[editor][render][determinism]")
+{
+    Fixture fx;
+    const auto ints = integerSignal ("lcg", 30000, 2, 43);
+    writeWav16 (fx.library / "src.wav", ints, 48000, 2);
+    auto src = openPcmFile (fx.library / "src.wav");
+    REQUIRE (src.ok());
+    rc::Recipe r = recipeFor (src.value()->pcm());
+    r.region = { 3000, 27000, true, false };
+    r.envelope.fadeIn = { 2400, rc::Curve::exponential, 0.4 };
+    r.envelope.fadeOut = { 4800, rc::Curve::logarithmic, 0.25 };
+    r.level.gainDb = 3.5;
+    r.level.normalise = { rc::NormaliseMode::peak, -1.0, std::nullopt };
+    RenderSettings s;
+    s.bitDepth = 24;
+    std::vector<std::string> hashes;
+    std::vector<std::string> keys;
+    for (int run = 0; run < 3; ++run)
+    {
+        FileRenderer renderer ({ fx.library });
+        CancelToken cancel;
+        const auto res = renderer.render (*src.value(), r, s, fx.renders, cancel);
+        REQUIRE (res.ok());
+        hashes.push_back (res.value().outputSha256);
+        keys.push_back (res.value().key.digest());
+    }
+    std::string threaded[2];
+    std::thread t0 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.value(), r, s, fx.renders, c); if (x) threaded[0] = x.value().outputSha256; });
+    std::thread t1 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.value(), r, s, fx.renders, c); if (x) threaded[1] = x.value().outputSha256; });
+    t0.join(); t1.join();
+    CHECK (hashes[0] == hashes[1]);
+    CHECK (hashes[1] == hashes[2]);
+    CHECK (threaded[0] == hashes[0]);
+    CHECK (threaded[1] == hashes[0]);
+    CHECK (keys[0] == keys[1]);
+    std::size_t files = 0;
+    for (auto& f : fs::directory_iterator (fx.renders)) { ++files; CHECK (f.path().filename().string() == keys[0] + ".wav"); }
+    CHECK (files == 1);
+
+    // every key component changes the key
+    const RenderKey k { "a", "b", "c", "d" };
+    CHECK (RenderKey { "x", "b", "c", "d" }.digest() != k.digest());
+    CHECK (RenderKey { "a", "x", "c", "d" }.digest() != k.digest());
+    CHECK (RenderKey { "a", "b", "x", "d" }.digest() != k.digest());
+    CHECK (RenderKey { "a", "b", "c", "x" }.digest() != k.digest());
+    ResolvedSettings a { 48000, 24, false, 2, "none" }, b = a;
+    b.bitDepth = 16;
+    CHECK (settingsHash (a) != settingsHash (b));
+    CHECK (settingsHash (a) == settingsHash (ResolvedSettings { 48000, 24, false, 2, "none" }));
+}
+
+TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes nothing", "[editor][render][refusals]")
+{
+    Fixture fx;
+    const auto ints = integerSignal ("ramp", 3000, 2, 101);
+    writeWav16 (fx.library / "src.wav", ints, 44100, 2);
+    auto src = openPcmFile (fx.library / "src.wav");
+    REQUIRE (src.ok());
+    const rc::Recipe base = recipeFor (src.value()->pcm());
+    FileRenderer renderer ({ fx.library });
+    auto attempt = [&] (const rc::Recipe& r, const RenderSettings& s = {}, const fs::path& out = {}) -> std::string
+    {
+        CancelToken cancel;
+        const auto res = renderer.render (*src.value(), r, s, out.empty() ? fx.renders : out, cancel);
+        return res.ok() ? std::string ("ok") : res.error().code;
+    };
+    auto with = [&] (auto&& change) { rc::Recipe r = base; change (r); return attempt (r); };
+
+    CHECK (with ([] (rc::Recipe& r) { r.region.dcRemove = true; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.channels.mode = rc::ChannelMode::monoSum; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.channels.invertPolarity = std::vector<bool> { false, true }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.fineCents = 0.5; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 2.0; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "ok");   // bypassed
+    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, rc::Curve::linear }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.envelope.amp = rc::Nullable<rc::AmpEnvelope>::of ({}); }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, -1.0, std::nullopt }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::loudness, -14.0, -1.0 }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::peak, std::nullopt, std::nullopt }; }) == "normalise_target_missing");
+    CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3001; }) == "fade_too_long");
+    CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3000; }) == "ok");
+    CHECK (with ([] (rc::Recipe& r) { r.region.endFrame = 3001; }) == "invalid_recipe");
+    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.2.0"; }) == "render_version_mismatch");
+    CHECK (with ([] (rc::Recipe& r) { r.source.frames = 2999; r.region.endFrame = 2999; }) == "source_mismatch");
+    CHECK (with ([] (rc::Recipe& r) { r.source.audioHash = "xxh3-128:00000000000000000000000000000000"; }) == "source_changed");
+    {
+        rc::Recipe r = base;
+        r.engine.renderVersion = "0.2.0";
+        FileRenderer lenient ({ fx.library }, RenderOptions { true });
+        CancelToken cancel;
+        CHECK (lenient.render (*src.value(), r, {}, fx.renders, cancel).ok());
+    }
+    // one changed sample is a changed source
+    {
+        SourcePcm changed = src.value()->pcm();
+        changed.channels[1][1234] += 1.0f / 32768.0f;
+        CHECK (renderAudio (changed, base).error().code == "source_changed");
+    }
+    // settings this renderer does not do
+    RenderSettings s;
+    s.sampleRate = 48000;
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.channels = 1;
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.bitDepth = 8;
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.floatOutput = true; s.bitDepth = 64;
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.ditherMode = "tpdf";
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.sampleRate = 44100; s.channels = 2;
+    CHECK (attempt (base, s) == "ok");
+    // where it will not write
+    CHECK (attempt (base, {}, fx.library) == "output_in_library");
+    CHECK (attempt (base, {}, fx.library / "sub") == "output_directory_missing");
+    fs::create_directories (fx.library / "sub");
+    CHECK (attempt (base, {}, fx.library / "sub") == "output_in_library");
+    FileRenderer unprotected;
+    {
+        CancelToken cancel;
+        const auto res = unprotected.render (*src.value(), base, {}, fx.library, cancel);
+        CHECK (res.error().code == "output_next_to_source");
+    }
+    // a cancelled render leaves nothing behind
+    {
+        const fs::path clean = fx.tmp.path / "clean";
+        fs::create_directories (clean);
+        CancelToken cancel;
+        cancel.cancel();
+        const auto res = renderer.render (*src.value(), base, {}, clean, cancel);
+        CHECK (res.error().code == "cancelled");
+        CHECK (fs::is_empty (clean));
+    }
+    // the library holds only the source, unchanged
+    CHECK (std::distance (fs::recursive_directory_iterator (fx.library), fs::recursive_directory_iterator()) == 2);   // src.wav and sub/
+}
