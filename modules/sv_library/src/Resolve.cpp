@@ -44,7 +44,11 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     // SV-R13: a complete track, DJ mix or long recording is named with titles ("Big Bass", "Jungle
     // Fever"), not sound descriptions. Its name gives no category, characteristic, note or one-shot
     // evidence; genres count only from folder names.
-    const bool music = isMusicContent (in.contentType);
+    // Round 4 (Q3): in a reference library everything is treated as music unless the user set a
+    // sample type, even where the automatic type is "unknown".
+    const bool userSample = ! in.contentType.empty() && ! isMusicContent (in.contentType) && in.contentType != "unknown";
+    const bool music = isMusicContent (in.contentType) || (in.referenceLibrary && ! userSample);
+    const std::string featuresProducer = in.featuresProducer.empty() ? std::string (analysis::featuresAlgoVersion) : in.featuresProducer;
     if (p)
     {
         for (auto* list : { &p->categories, &p->genres, &p->characteristics })
@@ -89,16 +93,23 @@ void resolveSample (db::Database& db, const ResolveInput& in)
         json::Value e = json::Value::object();
         e.set ("f0_hz", *f->f0Hz); e.set ("detected_midi", *f->detectedMidi);
         as.push_back ({ "root_note", std::nullopt, std::round (*f->detectedMidi), std::nullopt, "dsp",
-                        0.8 * f->f0Confidence.value_or (0), analysis::featuresAlgoVersion, json::write (e) });
+                        0.8 * f->f0Confidence.value_or (0), featuresProducer, json::write (e) });
     }
     if (info && info->embeddedBpm)
         as.push_back ({ "bpm", std::nullopt, *info->embeddedBpm, std::nullopt, "embedded", 0.9, embeddedProducer, "{}" });
     if (info && info->embeddedOneShot)
         as.push_back ({ "one_shot", std::nullopt, *info->embeddedOneShot ? 1.0 : 0.0, std::nullopt, "embedded", 0.9, embeddedProducer, "{}" });
 
-    // 1. supersede this sample's earlier automatic evidence, 2. record the new evidence.
-    db.prepare ("UPDATE assertions SET superseded_at = ?2 WHERE sample_id = ?1 AND superseded_at IS NULL AND producer IN (?3, ?4, ?5)")
-        .bind (1, in.sampleId).bind (2, now).bind (3, nameParserVersion).bind (4, embeddedProducer).bind (5, analysis::featuresAlgoVersion).exec();
+    // 1. supersede this sample's earlier automatic evidence from these producers, whatever their
+    //    version (round 4, SV-R13: matching only the current version left every older parser's
+    //    evidence live, so outdated labels survived reclassification and rescans), 2. record the
+    //    new evidence. User assertions and other producers (future models) are not touched.
+    db.prepare (in.metadataOnly
+                    ? "UPDATE assertions SET superseded_at = ?2 WHERE sample_id = ?1 AND superseded_at IS NULL"
+                      " AND (producer LIKE 'name-parser/%' OR producer LIKE 'features/%')"
+                    : "UPDATE assertions SET superseded_at = ?2 WHERE sample_id = ?1 AND superseded_at IS NULL"
+                      " AND (producer LIKE 'name-parser/%' OR producer LIKE 'features/%' OR producer LIKE 'embedded/%')")
+        .bind (1, in.sampleId).bind (2, now).exec();
     auto ins = db.prepare ("INSERT INTO assertions (sample_id, subject, taxon_id, value_text, value_num, source, confidence, producer, evidence_json, created_at)"
                            " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)");
     for (auto& a : as)

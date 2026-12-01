@@ -174,9 +174,15 @@ std::string Engine::sql (const Query& q, bool countOnly) const
         for (std::size_t i = 0; i < q.contentTypes.size(); ++i) w += (i ? ",'" : "'") + q.contentTypes[i] + "'";
         w += ")";
     }
-    else if (q.music == Query::Music::only) w += std::string (" AND ") + effectiveType + " IN ('track','dj_mix','long_recording')";
-    else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId)
-        w += std::string (" AND ") + effectiveType + " NOT IN ('track','dj_mix','long_recording')";
+    else
+    {
+        // Music: tracks and DJ mixes, and anything in a reference library unless you marked it as a
+        // sample type (round 4, Q3: long recordings are source material and stay searchable).
+        const std::string music = std::string ("(") + effectiveType + " IN ('track','dj_mix') OR (s.library_id IN (SELECT id FROM libraries WHERE purpose = 'reference')"
+                                  " AND COALESCE(s.content_type_user, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))";
+        if (q.music == Query::Music::only) w += " AND " + music;
+        else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId) w += " AND NOT " + music;
+    }
     if (q.durationMinMs) w += " AND s.duration_ms >= " + fmt (*q.durationMinMs);
     if (q.durationMaxMs) w += " AND s.duration_ms <= " + fmt (*q.durationMaxMs);
     if (q.minRating) w += " AND s.id IN (SELECT sample_id FROM sample_user WHERE rating >= " + std::to_string (*q.minRating) + ")";
@@ -236,7 +242,7 @@ std::vector<Row> Engine::run (const Query& q)
     }
     if (ids.empty()) return {};
     auto st = db.prepare (
-        "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, 0), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
+        "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
         " COALESCE(s.channels, 0), s.status, COALESCE(tp.name, ''), COALESCE(tp.slug, ''), COALESCE(lp.confidence, 0), COALESCE(lp.source, ''),"
         " ab.value_num, ar.value_num, ak.value_text, COALESCE(u.rating, 0), COALESCE(u.favourite, 0), s.audio_hash, l.state,"
         " COALESCE(s.content_type_user, s.content_type, '')"

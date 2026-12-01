@@ -7,7 +7,8 @@ add_executable(sv_tests
   unit/test_library.cpp
   unit/test_search.cpp
   unit/test_engine.cpp
-  unit/test_findings.cpp)
+  unit/test_findings.cpp
+  unit/test_upgrade.cpp)
 target_link_libraries(sv_tests PRIVATE sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 include(Catch)

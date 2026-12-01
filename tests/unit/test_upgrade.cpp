@@ -1,0 +1,219 @@
+// Round 4: upgrading a library made by an earlier build (SV-R13 reopened, SV-R14, SV-R16, SV-R22).
+// The starting point is a database written by the first test build's own code (commit 85407a4;
+// tests/fixtures/legacy, made by tools/repro/make_legacy_fixture.sh), not a new database: the
+// defect only existed in upgraded libraries.
+#include <catch2/catch_test_macros.hpp>
+#include "TestSupport.h"
+#include "sv/db/Database.h"
+#include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include "sv/search/Search.h"
+#include <map>
+
+using namespace svtest;
+namespace lib = sv::library;
+
+namespace {
+
+// The same list as tools/repro/legacy_fixture_85407a4.cpp (paths and lengths matter; the audio is
+// regenerated here and the database is told the files are unchanged).
+struct LegacyFile { const char* rel; double freq, seconds; };
+const LegacyFile kLegacyFiles[] = {
+    { "Reference/Nachtbraker - Woke EP/Nachtbraker - Woke.wav", 110, 307.25 },
+    { "Reference/Randall - II Worlds EP/Randall - II Worlds.wav", 130, 330 },
+    { "Reference/Tango/Future Followers EP (1995)/02 Tango - Future Followers.wav", 150, 410 },
+    { "Reference/Wild Rythems - The Realm (Vinyl)/Wild Rythems - The Realm.wav", 170, 300 },
+    { "Reference/DJ Nut Nut/DJ Nut Nut - Special Dedication.wav", 190, 320 },
+    { "Reference/Bass Patrol/Bass Patrol - Where the Freak At.wav", 210, 290 },
+    { "Reference/Boymerang/Boymerang - Soul Beat Runna.wav", 230, 380 },
+    { "Samples/Bass/Reese/Dark_Reese_Bass_F#_174.wav", 46.25, 1.0 },
+    { "Samples/Keys/Rhodes_EP_C3.wav", 130.81, 2.0 },
+    { "Samples/Drums/Kicks/Kick_Punchy_01.wav", 55, 0.3 },
+};
+const char* kTracks[] = { "Nachtbraker - Woke.wav", "Randall - II Worlds.wav", "02 Tango - Future Followers.wav", "Wild Rythems - The Realm.wav",
+                          "DJ Nut Nut - Special Dedication.wav", "Bass Patrol - Where the Freak At.wav", "Boymerang - Soul Beat Runna.wav" };
+
+struct Legacy
+{
+    TempDir dir;
+    fs::path root, dbFile;
+    std::unique_ptr<sv::db::Database> db;
+    std::int64_t libraryId = 0;
+
+    /** Copies the fixture, regenerates its audio, upgrades the database, points the library at the
+        new folder and records the files as unchanged (as on the owner's Mac). */
+    Legacy()
+    {
+        root = dir.path / "Library";
+        for (const auto& f : kLegacyFiles) writeWav (root / f.rel, sine (f.freq, 0.3, f.seconds, 4000), 4000, 1);
+        const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+        fs::create_directories (root / "Reference" / "Broken");
+        fs::copy_file (enc / "tone440.mp3", root / "Reference" / "Broken" / "Artist - Mixtape Side A.wav");
+        {
+            std::ifstream in (enc / "tone440.mp3", std::ios::binary);
+            std::string b ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+            std::ofstream o (root / "Reference" / "Broken" / "Artist - Cut Short.mp3", std::ios::binary);
+            o.write (b.data(), (std::streamsize) (b.size() / 40));
+        }
+        dbFile = dir.path / "library.sqlite";
+        fs::copy_file (sourceDir() / "tests" / "fixtures" / "legacy" / "library-85407a4.sqlite", dbFile);
+        db = sv::db::openLibraryDatabase (dbFile);                      // migrations 0003 and 0004
+        libraryId = db->scalarInt ("SELECT id FROM libraries");
+        lib::relocateLibrary (*db, libraryId, root, true);
+        auto st = db->prepare ("SELECT id, rel_path FROM sample_files");
+        std::vector<std::pair<std::int64_t, std::string>> rows;
+        while (st.step()) rows.emplace_back (st.int64 (0), st.text (1));
+        for (auto& [id, rel] : rows)
+        {
+            const auto p = root / sv::utf8ToPath (rel);
+            db->prepare ("UPDATE sample_files SET size_bytes = ?2, mtime_ns = ?3 WHERE id = ?1")
+                .bind (1, id).bind (2, (std::int64_t) fs::file_size (p)).bind (3, (std::int64_t) fs::last_write_time (p).time_since_epoch().count()).exec();
+        }
+    }
+    std::int64_t id (const std::string& filename)
+    {
+        auto st = db->prepare ("SELECT id FROM sample_files WHERE filename = ?1");
+        st.bind (1, filename);
+        return st.step() ? st.int64 (0) : 0;
+    }
+    std::int64_t activeCategories (std::int64_t sample)
+    {
+        auto st = db->prepare ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = ?1 AND t.kind = 'category' AND l.state = 'active'");
+        st.bind (1, sample);
+        return st.step() ? st.int64 (0) : 0;
+    }
+    lib::StageState stage (std::int64_t sample, const std::string& name, std::int64_t scanning = -1)
+    {
+        for (auto& s : lib::stageStatuses (*db, sample, scanning)) if (s.stage == name) return s.state;
+        return lib::StageState::notApplicable;
+    }
+};
+
+} // namespace
+
+TEST_CASE ("Upgrading a library made by the first test build removes stale classifications and keeps user edits (SV-R13, SV-R22)", "[upgrade][library]")
+{
+    Legacy L;
+    const auto nacht = L.id ("Nachtbraker - Woke.wav"), wild = L.id ("Wild Rythems - The Realm.wav"), reese = L.id ("Dark_Reese_Bass_F#_174.wav"),
+               rhodes = L.id ("Rhodes_EP_C3.wav");
+    REQUIRE (nacht > 0);
+
+    // The defect as the owner saw it: folder-derived "Electric piano" (49 %) from name-parser/1.0.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = " + std::to_string (nacht)
+                            + " AND t.slug = 'instrument.epiano' AND l.source = 'folder' AND l.state = 'active'") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM assertions WHERE producer = 'name-parser/1.0' AND superseded_at IS NULL") > 0);
+
+    // After the upgrade, before anything is redone, older results are reported as such (SV-R16):
+    // not "complete" because the file is marked analysed.
+    CHECK (L.stage (nacht, "clipping") == lib::StageState::outdated);
+    CHECK (L.stage (nacht, "clipping", 0) == lib::StageState::queued);          // while a scan of all libraries runs
+    CHECK (L.stage (nacht, "content_type") == lib::StageState::notAnalysed);
+    CHECK (L.stage (nacht, "pitch") == lib::StageState::complete);              // the pitch algorithm did not change
+    CHECK (L.stage (L.id ("Artist - Cut Short.mp3"), "decode") == lib::StageState::outdated);   // a 'decode_open' from the first build
+    CHECK (lib::outdatedMetadataCount (*L.db) == 12);
+
+    // Metadata only: no audio decoded.
+    const auto updated = lib::updateMetadata (*L.db, {}, false);
+    CHECK (updated == 12);
+    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM assertions WHERE producer = 'name-parser/1.0' AND superseded_at IS NULL") == 0);
+    for (auto* t : kTracks)
+    {
+        INFO (t);
+        CHECK (L.db->scalarText ("SELECT COALESCE(content_type_user, content_type) FROM sample_files WHERE id = " + std::to_string (L.id (t))) == "track");
+        if (std::string (t) != "Wild Rythems - The Realm.wav") CHECK (L.activeCategories (L.id (t)) == 0);
+    }
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE source = 'folder' AND taxon_id = (SELECT id FROM taxonomy WHERE slug = 'instrument.epiano')") == 0);
+
+    // User edits made in the first build survive: a confirmed category (even on a track), a locked
+    // root note, a rating and notes, a rejected label.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = " + std::to_string (wild)
+                            + " AND t.slug = 'fx.texture' AND l.source = 'user_override' AND l.state = 'active' AND l.is_primary = 1") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE sample_id = " + std::to_string (reese) + " AND attr_key = 'root_note' AND value_num = 30 AND locked = 1") == 1);
+    CHECK (L.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (nacht)) == 5);
+    CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = " + std::to_string (nacht)) == "play out at 174");
+    CHECK (L.db->scalarText ("SELECT state FROM sample_labels WHERE sample_id = " + std::to_string (rhodes)
+                             + " AND taxon_id = (SELECT id FROM taxonomy WHERE slug = 'instrument.epiano')") == "rejected");
+    // Samples keep their labels.
+    CHECK (L.activeCategories (reese) >= 1);
+    CHECK (L.activeCategories (L.id ("Kick_Punchy_01.wav")) >= 1);
+
+    // Ordinary searches leave the tracks out; "tracks" finds them.
+    const auto vocab = lib::Vocabulary::load (*L.db);
+    sv::search::Engine e (*L.db, vocab);
+    for (auto* q : { "piano", "bass", "drum", "texture", "top" })
+        for (auto& r : e.run (sv::search::parseQueryText (vocab, q).query))
+        {
+            INFO (q << " -> " << r.filename);
+            CHECK (r.contentType != "track");
+        }
+    CHECK (e.count (sv::search::parseQueryText (vocab, "tracks").query) == 7);
+    CHECK (e.count (sv::search::parseQueryText (vocab, "reese").query) >= 1);
+}
+
+TEST_CASE ("An interrupted reclassification resumes, and measurements are redone only where their version changed (SV-R22, SV-R16, SV-R14)", "[upgrade][library][scan]")
+{
+    Legacy L;
+    // An interrupted reclassification: one file done, then a run cancelled before it starts; the
+    // next run does exactly the rest (stage versions are written with each file's labels).
+    std::atomic<bool> cancel { false };
+    std::atomic<std::int64_t> done { 0 }, total { 0 };
+    lib::MetadataFilter first;
+    first.sampleId = L.id ("Nachtbraker - Woke.wav");                        // a partial run: one file
+    CHECK (lib::updateMetadata (*L.db, first, false, &cancel, &done, &total) == 1);
+    CHECK (lib::outdatedMetadataCount (*L.db) == 11);
+    cancel = true;
+    CHECK (lib::updateMetadata (*L.db, {}, false, &cancel, &done, &total) == 0);   // cancelled before it starts
+    CHECK (lib::outdatedMetadataCount (*L.db) == 11);
+    CHECK (lib::updateMetadata (*L.db, {}, false) == 11);                    // resumes with the rest
+    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+    CHECK (lib::updateMetadata (*L.db, {}, false) == 0);                     // nothing left to do
+
+    // The files are unchanged on disk, but their measurements are from features/1.0.0: a scan
+    // re-measures them (it does not skip them as current) and retries the old failures.
+    const auto outdated = lib::outdatedMeasurementCount (*L.db, true);
+    CHECK (outdated == 12);
+    lib::ScanOptions o; o.threads = 2; o.peaksDatabase = L.dir.path / "peaks.sqlite";
+    {
+        lib::Scanner s (L.dbFile, o);
+        s.start(); s.wait();
+        CHECK (s.lastError().empty());
+        CHECK (s.progress().remeasured.load() == 10);                        // the 10 analysed files; the 2 failures are retried too
+        CHECK (s.progress().metadataTotal.load() == 0);                      // classifications already current
+    }
+    CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id WHERE s.status = 'analysed' AND f.clip_status IS NULL") == 0);
+    CHECK (L.stage (L.id ("Nachtbraker - Woke.wav"), "clipping") == lib::StageState::complete);
+    // SV-R14: the first build's 'decode_open' errors are gone. The MP3 inside a .wav now decodes;
+    // the cut-short MP3 fails with a precise reason and the decoders that were tried.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_files WHERE error_code = 'decode_open'") == 0);
+    CHECK (L.db->scalarText ("SELECT status FROM sample_files WHERE filename = 'Artist - Mixtape Side A.wav'") == "analysed");
+    CHECK (L.db->scalarText ("SELECT status FROM sample_files WHERE filename = 'Artist - Cut Short.mp3'") == "corrupt");
+    const auto detail = L.db->scalarText ("SELECT detail FROM analysis_stages WHERE stage = 'decode' AND sample_id = " + std::to_string (L.id ("Artist - Cut Short.mp3")));
+    CHECK (detail.find ("tried:") != std::string::npos);
+    CHECK (L.stage (L.id ("Artist - Cut Short.mp3"), "decode") == lib::StageState::failed);
+    CHECK (L.stage (L.id ("Artist - Cut Short.mp3"), "clipping") == lib::StageState::failed);
+    // Tracks still have no instrument labels after the full re-analysis.
+    for (auto* t : kTracks) if (std::string (t) != "Wild Rythems - The Realm.wav") CHECK (L.activeCategories (L.id (t)) == 0);
+
+    // A second scan finds everything current: nothing is decoded again except the failure.
+    {
+        lib::Scanner s (L.dbFile, o);
+        s.start(); s.wait();
+        CHECK (s.progress().remeasured.load() == 0);
+        CHECK (s.progress().skipped.load() == 11);
+    }
+
+    // A scan cancelled part-way leaves consistent data; the next scan completes it.
+    L.db->exec ("DELETE FROM analysis_stages WHERE stage = 'clipping'");
+    {
+        lib::ScanOptions one = o; one.threads = 1;
+        lib::Scanner s (L.dbFile, one);
+        s.start();
+        s.cancel();
+        s.wait();
+    }
+    CHECK (L.db->checkIntegrity (false).ok);
+    { lib::Scanner s (L.dbFile, o); s.start(); s.wait(); }
+    CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+}

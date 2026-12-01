@@ -39,8 +39,10 @@ std::vector<LibraryRow> listLibraries (db::Database& db);
 void renameLibrary (db::Database& db, std::int64_t libraryId, const std::string& name);
 /** Disabled libraries keep all their data but are not scanned and are left out of searches. */
 void setLibraryEnabled (db::Database& db, std::int64_t libraryId, bool enabled);
-/** samples | reference | mixed. Reclassifies the library's content types at once (SV-R13). */
-void setLibraryPurpose (db::Database& db, std::int64_t libraryId, const std::string& purpose, bool c4IsMiddleC = false);
+/** samples | reference | mixed. Marks the library's content types outdated and, with reclassifyNow,
+    reclassifies them at once without decoding (SV-R13, SV-R22); otherwise the next scan's metadata
+    pass does it, with progress. */
+void setLibraryPurpose (db::Database& db, std::int64_t libraryId, const std::string& purpose, bool c4IsMiddleC = false, bool reclassifyNow = true);
 /** Recomputes content types from stored names, durations and purposes (0 = every library), and
     re-resolves labels where a file changed between music and sample; returns the files re-resolved. */
 int reclassifyContent (db::Database& db, std::int64_t libraryId = 0, bool c4IsMiddleC = false);
@@ -70,6 +72,11 @@ struct ResolveInput
     const analysis::Features* features = nullptr;    // DSP evidence
     bool c4IsMiddleC = false;                         // D-12 preference, for octave digits in names
     std::string contentType;                          // SV-R13: tracks and mixes take no labels from their titles
+    bool referenceLibrary = false;                    // a reference-music library: treated as music unless the user set a sample type
+    /** Metadata-only re-resolution (SV-R22): name evidence and measured-pitch evidence are replaced;
+        embedded-metadata evidence, which needs the file, is kept as it is. */
+    bool metadataOnly = false;
+    std::string featuresProducer;                     // version that measured `features` (default: this build's)
 };
 /** Writes assertions (superseding older ones from the same producers) and recomputes the resolved
     attributes and labels. Never touches user_confirmed / user_override / locked / rejected values. */
@@ -105,7 +112,10 @@ struct ScanOptions
 struct ScanProgress
 {
     std::atomic<std::int64_t> discovered { 0 }, queued { 0 }, analysed { 0 }, skipped { 0 }, failed { 0 }, missing { 0 };
-    std::atomic<int> state { 0 };              // 0 idle, 1 discovering, 2 analysing, 3 paused, 4 finished, 5 cancelled, 6 failed
+    std::atomic<int> state { 0 };              // 0 idle, 1 discovering, 2 analysing, 3 paused, 4 finished, 5 cancelled, 6 failed,
+                                               // 7 updating classifications (metadata pass, no decoding)
+    std::atomic<std::int64_t> metadataTotal { 0 }, metadataDone { 0 };   // metadata pass (SV-R22)
+    std::atomic<std::int64_t> remeasured { 0 }; // files analysed again because a measurement version changed
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
     std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds
     /** Estimated seconds remaining, from the analysis rate so far (-1 = unknown). */

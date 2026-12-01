@@ -53,8 +53,21 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     const double sec = in.durationMs >= 0 ? in.durationMs / 1000.0 : -1;
     const bool known = sec >= 0;
     const bool trackTitle = looksLikeTrackTitle (in.stem);
-    const bool mixWords = hasWord (nameTokens, { "mix", "mixtape", "set", "live", "radio", "show", "tape", "podcast", "session" })
-                          && (hasWord (nameTokens, { "dj", "set", "live", "radio", "show", "tape", "mixtape", "podcast" }) || trackTitle);
+    // Mix naming. "(Original Mix)", "(VIP Edit)" and similar in brackets name a version of a track,
+    // not a DJ mix.
+    std::string stemSpaced (in.stem);
+    std::replace (stemSpaced.begin(), stemSpaced.end(), '_', ' ');
+    static const std::regex bracketVersion (R"((\(|\[)[^)\]]*(mix|remix|edit|vip|dub|version|rework|bootleg|refix)[^)\]]*(\)|\]))", std::regex::icase);
+    const bool trackVersion = std::regex_search (stemSpaced, bracketVersion);
+    const bool strongMix = hasWord (nameTokens, { "dj", "mixtape", "podcast", "radio", "megamix", "live", "set", "show", "tape", "session" });
+    const bool plainMix = hasWord (nameTokens, { "mix", "mixes" });
+    const bool mixWords = ! trackVersion && (strongMix ? (plainMix || hasWord (nameTokens, { "dj", "mixtape", "podcast", "megamix" }) || trackTitle) : plainMix);
+    // Short album pieces are music whatever their length (round 4, Q3).
+    const bool albumPiece = hasWord (nameTokens, { "intro", "interlude", "outro", "skit", "reprise", "prelude", "segue" });
+    // Long source material producers sample from: extended ambience, drones, field and synthesiser
+    // recordings. Long, but not complete music.
+    const bool sourceWords = hasWord (nameTokens, { "ambient", "ambience", "atmosphere", "atmos", "drone", "texture", "field", "recording",
+                                                    "jam", "improv", "modular", "synth", "patch", "noise", "foley", "room", "tone" });
     const auto* p = in.parsed;
     const bool loopWord = hasWord (nameTokens, { "loop", "loops" }) || (p && p->oneShot && ! *p->oneShot);
     const bool oneShotWord = hasWord (nameTokens, { "oneshot", "hit", "shot", "stab", "chop" }) || (p && p->oneShot && *p->oneShot);
@@ -67,46 +80,53 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     const bool sampleCues = strongSample || (! trackTitle && p && (p->bpm || p->note));
 
     auto set = [&] (const char* type, double conf, std::string why) { r.type = type; r.confidence = conf; r.reason = std::move (why); };
+    auto secs = [&] { return known ? "; " + std::to_string ((int) sec) + " s" : std::string ("; length not yet known"); };
 
-    // 1. Library purpose: a reference library holds music, so durations decide only track or mix.
+    // 1. A reference library holds music. Naming decides track or mix; duration only supports it,
+    //    and a long recording not named as a mix stays "unknown" (it is still treated as music,
+    //    because of the library's purpose).
     if (in.libraryPurpose == "reference")
     {
-        if (known && sec >= 20 * 60) set ("dj_mix", 0.9, "reference library; longer than 20 minutes");
-        else set ("track", 0.9, "reference library");
+        if (mixWords && (! known || sec >= 10 * 60)) set ("dj_mix", 0.85, "reference library; mix naming" + secs());
+        else if (albumPiece) set ("track", 0.85, "reference library; intro, interlude or outro" + secs());
+        else if (trackTitle) set ("track", 0.85, "reference library; \"Artist - Title\" naming" + secs());
+        else if (releaseFolder && (! known || sec < 20 * 60)) set ("track", 0.75, "reference library; release folder" + secs());
+        else if (known && sec >= 45 && sec < 15 * 60) set ("track", 0.6, "reference library; song length" + secs());
+        else set ("unknown", 0.3, "reference library; not named as a track or mix" + secs());
         return r;
     }
 
-    // 2. DJ mixes and long recordings.
-    if (known && sec >= 20 * 60)
+    // 2. DJ mixes: mix naming, supported by a mix's length.
+    if (mixWords && known && sec >= 20 * 60) { set ("dj_mix", 0.85, "mix naming; longer than 20 minutes"); return r; }
+
+    // 3. Complete tracks: title naming in a release folder, or title naming with a track's length.
+    if (! strongSample && ! sourceWords)
     {
-        if (mixWords || releaseFolder || trackTitle) set ("dj_mix", 0.85, "longer than 20 minutes; mix or release naming");
-        else set ("long_recording", 0.75, "longer than 20 minutes");
-        return r;
+        if (trackTitle && releaseFolder && (albumPiece || ! known || sec >= 45))
+        { set ("track", known && sec >= 90 ? 0.9 : 0.7, "\"Artist - Title\" naming in a release folder" + secs()); return r; }
+        if (albumPiece && (trackTitle || releaseFolder)) { set ("track", 0.75, "intro, interlude or outro in a release" + secs()); return r; }
+        if (trackTitle && known && sec >= 90 && (in.libraryPurpose == "mixed" || ! sampleCues))
+        { set ("track", 0.8, "\"Artist - Title\" naming" + secs()); return r; }
+        if (releaseFolder && ! sampleCues && known && sec >= 90)
+        { set ("track", 0.7, "release folder; no sample naming" + secs()); return r; }
+        if (in.libraryPurpose == "mixed" && ! sampleCues && known && sec >= 120 && sec < 20 * 60)
+        { set ("track", 0.55, "mixed library; song length; no sample naming" + secs()); return r; }
     }
 
-    // 3. Complete tracks: title naming plus a track-like duration; a release folder adds weight.
-    //    Embedded sample metadata (smpl, acid, inst) is strong evidence of a sample.
-    if (! strongSample && known && sec >= 90)
-    {
-        if (trackTitle && (releaseFolder || in.libraryPurpose == "mixed" || ! sampleCues))
-        { set ("track", releaseFolder ? 0.9 : 0.8, std::string ("\"Artist - Title\" naming") + (releaseFolder ? " in a release folder" : "") + "; " + std::to_string ((int) sec) + " s"); return r; }
-        if (releaseFolder && ! sampleCues)
-        { set ("track", 0.7, "release folder; " + std::to_string ((int) sec) + " s; no sample naming"); return r; }
-        if (in.libraryPurpose == "mixed" && ! sampleCues)
-        { set ("track", 0.6, "mixed library; " + std::to_string ((int) sec) + " s; no sample naming"); return r; }
-    }
-    if (! strongSample && trackTitle && releaseFolder && known && sec >= 45)
-    { set ("track", 0.65, "\"Artist - Title\" naming in a release folder"); return r; }
+    // 4. Long source material: field and synthesiser recordings, extended ambience. Not music, so
+    //    it keeps its labels and appears in sample searches.
+    if (known && sec >= 20 * 60) { set ("long_recording", 0.6, "longer than 20 minutes; not named as a mix or release"); return r; }
+    if (known && sec >= 60 && (sourceWords || (! sampleCues && ! trackTitle && sec >= 180)))
+    { set ("long_recording", sourceWords ? 0.65 : 0.45, std::string (sourceWords ? "long; ambience, drone, field or synthesiser naming" : "long; no sample naming") + secs()); return r; }
 
-    // 4. Sample types.
+    // 5. Sample types.
     if (multiWord && p && p->note && p->note->octaveDigit) { set ("multisample", 0.7, "note with octave and multisample naming"); return r; }
     if (breakWord && (! known || sec >= 0.8)) { set ("break", 0.8, "break naming"); return r; }
     if (loopWord) { set ("loop", 0.8, "loop naming or loop metadata"); return r; }
     if (oneShotWord && (! known || sec < 10)) { set ("one_shot", 0.8, "one-shot naming"); return r; }
     if (known && sec < 3) { set ("one_shot", 0.65, "shorter than 3 s"); return r; }
     if (p && p->bpm && known && sec < 90) { set ("loop", 0.6, "tempo in the name; shorter than 90 s"); return r; }
-    if (known && sec >= 180 && ! sampleCues) { set ("long_recording", 0.5, "longer than 3 minutes; no sample naming"); return r; }
-    set ("unknown", 0.3, "no decisive evidence");
+    set ("unknown", 0.3, "not enough evidence" + secs());
     return r;
 }
 

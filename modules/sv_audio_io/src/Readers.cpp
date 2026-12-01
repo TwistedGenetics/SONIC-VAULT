@@ -465,8 +465,9 @@ OpenFailure diagnoseHeader (const std::filesystem::path& file)
 
 std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, const Bytes* bytes, std::string_view ext, OpenFailure* failure)
 {
+    std::string attempts;   // decoders tried, for the failure report (SV-R14)
     auto fail = [&] (std::string code, std::string detail) -> std::unique_ptr<AudioReader>
-    { if (failure) *failure = { std::move (code), std::move (detail) }; return nullptr; };
+    { if (failure) *failure = { std::move (code), std::move (detail), attempts }; return nullptr; };
     if (! bytes && isCloudPlaceholder (file))
         return fail ("cloud_placeholder", "stored in the cloud and not downloaded to this Mac (iCloud Drive, Dropbox or OneDrive online-only); download it in Finder to analyse it");
     std::uint8_t head[16] {};
@@ -486,6 +487,7 @@ std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, cons
     std::string err;
     if (auto fn = portableDecoderFor (key))
     {
+        attempts = "portable " + key + " decoder";
         auto r = bytes && *bytes ? fn (*bytes, nullptr, &err) : fn (nullptr, &file, &err);
         if (r)
         {
@@ -502,17 +504,21 @@ std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, cons
     const bool container = sniffed == "wav" || sniffed == "rf64" || sniffed == "w64" || sniffed == "aiff" || sniffed == "caf" || sniffed == "m4a";
     std::string appleErr;
     if (container || (sniffed.empty() && isPlatformExtension (ext)))
+    {
+        attempts += std::string (attempts.empty() ? "" : ", then ") + "Core Audio";
         if (auto r = openAppleFile (file, &appleErr))
         {
             r->annotateDecoder (portableDecoderFor (key) ? " (fallback)" : "");
             return r;
         }
+    }
 #endif
     OpenFailure f = diagnoseHeader (file);
     if (f.code == "bad_header" && ! err.empty()) f.detail += " (" + err + ")";
 #if defined(__APPLE__)
     if (container) f.detail += "; Core Audio could not decode it either";
 #endif
+    f.attempts = attempts.empty() ? std::string ("none (format not recognised)") : attempts;
     if (failure) *failure = f;
     return nullptr;
 }

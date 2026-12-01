@@ -4,6 +4,7 @@
 #include "sv/analysis/Features.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
+#include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
 #include "sv/core/Json.h"
@@ -41,7 +42,7 @@ Args parseArgs (int argc, char** argv)
         {
             const auto eq = s.find ('=');
             if (eq != std::string::npos) a.options[s.substr (2, eq - 2)] = s.substr (eq + 1);
-            else if (i + 1 < argc && ! startsWith (argv[i + 1], "--") && s != "--full" && s != "--json" && s != "--favourites")
+            else if (i + 1 < argc && ! startsWith (argv[i + 1], "--") && s != "--full" && s != "--json" && s != "--favourites" && s != "--all")
                 a.options[s.substr (2)] = argv[++i];
             else a.options[s.substr (2)] = "1";
         }
@@ -65,6 +66,7 @@ int usage()
                "  health                              library health report\n"
                "  integrity                           database integrity and foreign-key check\n"
                "  backup FILE                         online backup of the database\n"
+               "  reclassify [--library ID] [--all]   re-run outdated name, folder and content-type classification (no decoding)\n"
                "  gen-rows --count N [--seed S]       synthetic rows for search benchmarks (no audio)\n"
                "  gen-library DIR --count N [--seed S] generated WAV files for scan benchmarks\n"
                "  gen-showcase DIR                    the small library used for GUI screenshots\n"
@@ -231,6 +233,17 @@ int main (int argc, char** argv)
             if (a.positional.size() < 2) return usage();
             db->backupTo (a.positional[1]);
             std::printf ("backed up to %s\n", a.positional[1].c_str());
+        }
+        else if (cmd == "reclassify")
+        {
+            // Metadata only: names, folders, content type and label resolution; no audio is decoded.
+            const auto t0 = monotonicSeconds();
+            library::MetadataFilter f;
+            f.libraryId = std::stoll (a.get ("library", "0"));
+            f.force = a.flag ("all");
+            std::printf ("%lld files with outdated classification\n", (long long) library::outdatedMetadataCount (*db, f.libraryId));
+            const auto n = library::updateMetadata (*db, f, false);
+            std::printf ("reclassified %lld files in %.1f s (no audio decoded)\n", (long long) n, monotonicSeconds() - t0);
         }
         else if (cmd == "seed-showcase")
         {

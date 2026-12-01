@@ -1,4 +1,5 @@
 #include "sv/library/Library.h"
+#include "sv/library/Stages.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -60,7 +61,7 @@ struct Result
 {
     WorkItem item;
     bool ok = false;
-    std::string errorCode, errorDetail;
+    std::string errorCode, errorDetail, attempts;   // attempts: decoders tried (SV-R14)
     audio::AudioInfo info;
     Hash128 contentHash, audioHash;
     bool haveContentHash = false;
@@ -125,9 +126,10 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
         }
         reader = audio::openRobust (item.file, nullptr, item.extension, &failure);
     }
-    if (! reader) { r.errorCode = failure.code.empty() ? "decode_error" : failure.code; r.errorDetail = failure.detail; return r; }
+    if (! reader) { r.errorCode = failure.code.empty() ? "decode_error" : failure.code; r.errorDetail = failure.detail; r.attempts = failure.attempts; return r; }
 
     r.info = reader->info();
+    r.attempts = "opened with " + r.info.decoder;
     const int ch = std::max (1, r.info.channels);
     // Resource limits: malformed headers must not drive allocation or decode time (SV-R02).
     if (r.info.sampleRate < 1000 || r.info.sampleRate > 768000 || r.info.channels <= 0 || r.info.channels > opts.maxChannels)
@@ -171,7 +173,7 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
     return r;
 }
 
-void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC)
+void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC, bool withPeaks)
 {
     const auto now = nowIso();
     std::error_code ec;
@@ -185,9 +187,26 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
             .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, size).bind (5, mtimeTicks (r.item.file)).bind (6, now).exec();
         db.prepare ("INSERT INTO scan_errors (job_id, sample_id, rel_path, stage, error_code, detail, at) VALUES (?1, ?2, ?3, 'decode', ?4, ?5, ?6)")
             .bind (1, jobId).bind (2, r.item.sampleId).bind (3, r.item.relPath).bind (4, r.errorCode).bind (5, r.errorDetail).bind (6, now).exec();
-        ResolveInput in { r.item.sampleId, &r.parsed, nullptr, nullptr, c4IsMiddleC, {} };
+        // The name is still classified (without a duration), so the file is findable and typed.
+        auto user = db.prepare ("SELECT COALESCE(s.content_type_user, ''), l.purpose FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+        user.bind (1, r.item.sampleId);
+        const bool hasRow = user.step();
+        const std::string userType = hasRow ? user.text (0) : std::string(), purpose = hasRow ? user.text (1) : std::string ("samples");
+        const std::string stem = pathToUtf8 (r.item.file.stem());
+        const auto ct = classifyContent ({ stem, &r.item.folders, -1.0, purpose, &r.parsed, false });
+        db.prepare ("UPDATE sample_files SET content_type = ?2, content_type_confidence = ?3, content_type_reason = ?4 WHERE id = ?1")
+            .bind (1, r.item.sampleId).bind (2, ct.type).bind (3, ct.confidence).bind (4, ct.reason).exec();
+        ResolveInput in { r.item.sampleId, &r.parsed, nullptr, nullptr, c4IsMiddleC, userType.empty() ? ct.type : userType };
+        in.referenceLibrary = purpose == "reference";
         resolveSample (db, in);
         refreshSearchText (db, r.item.sampleId);
+        // SV-R22: the failure is recorded with the decode version and what was tried, so an error
+        // from an older build is shown as outdated and retried, never as a current diagnosis.
+        recordStage (db, r.item.sampleId, "decode", "failed",
+                     r.errorCode + (r.errorDetail.empty() ? "" : ": " + r.errorDetail) + (r.attempts.empty() ? "" : "; tried: " + r.attempts));
+        recordStage (db, r.item.sampleId, "filename", "complete");
+        recordStage (db, r.item.sampleId, "folder", "complete");
+        recordStage (db, r.item.sampleId, "content_type", ct.type == "unknown" ? "unavailable" : "complete", ct.reason);
         return;
     }
     const auto& i = r.info;
@@ -209,8 +228,10 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
     auto fe = db.prepare ("INSERT OR REPLACE INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs,"
                           " loudness_max_momentary, loudness_range_lu, crest_factor_db, dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms,"
                           " f0_hz, f0_confidence, pitch_stability_cents, detected_midi, pitch_gate, extra_json,"
-                          " clip_status, full_scale_samples, max_full_scale_run, hard_clip_events)"
-                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)");
+                          " clip_status, full_scale_samples, max_full_scale_run, hard_clip_events,"
+                          " clip_event_density, clip_affected_pct, clip_longest_ms, dc_uncertainty, dc_method)"
+                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,"
+                          " ?25, ?26, ?27, ?28, ?29)");
     fe.bind (1, r.item.sampleId).bind (2, f.algoVersion).bind (3, now).bindOpt (4, f.peakDbfs).bindOpt (5, f.truePeakDbtp).bindOpt (6, f.rmsDbfs)
       .bindOpt (7, f.loudnessLufs).bindOpt (8, f.loudnessMaxMomentary).bindOpt (9, f.loudnessRangeLu).bindOpt (10, f.crestFactorDb)
       .bind (11, f.dcOffset).bind (12, f.clippedSamples).bind (13, f.leadSilenceMs).bind (14, f.tailSilenceMs)
@@ -227,9 +248,24 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
           // SV-R14: valid audio is analysed even when the header promised more than the file holds.
           if (r.headerFrames > 0 && i.frames < r.headerFrames - std::max<std::int64_t> (r.headerFrames / 100, 64))
               x.set ("warning", "truncated: the header declares " + std::to_string (r.headerFrames) + " frames, the file holds " + std::to_string (i.frames));
+          // Round 4 (Q1, Q2): measurements per channel.
+          json::Value chans = json::Value::array();
+          for (const auto& c : f.channels)
+          {
+              json::Value o = json::Value::object();
+              o.set ("peak", c.peak);
+              if (c.truePeakDbtp) o.set ("true_peak_dbtp", *c.truePeakDbtp);
+              o.set ("dc", c.dc); o.set ("dc_uncertainty", c.dcUncertainty); o.set ("dc_method", c.dcMethod);
+              o.set ("clip_events", c.clipEvents); o.set ("clip_samples", c.clipSamples);
+              o.set ("longest_plateau", c.longestPlateau); o.set ("full_scale_samples", c.fullScaleSamples);
+              chans.push (std::move (o));
+          }
+          x.set ("channels", std::move (chans));
           return json::write (x);
       }());
-    fe.bind (21, f.clipStatus).bind (22, f.fullScaleSamples).bind (23, f.maxFullScaleRun).bind (24, f.hardClipEvents);
+    fe.bind (21, f.clipStatus).bind (22, f.fullScaleSamples).bind (23, f.maxFullScaleRun).bind (24, f.hardClipEvents)
+      .bind (25, f.clipEventDensity).bind (26, f.clipAffectedPercent).bind (27, f.clipLongestMs).bind (28, f.dcUncertainty);
+    if (f.dcMethod.empty()) fe.bindNull (29); else fe.bind (29, f.dcMethod);
     fe.exec();
 
     ResolveInput in { r.item.sampleId, &r.parsed, &r.info, &r.features, c4IsMiddleC, {} };
@@ -237,8 +273,20 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
     auto user = db.prepare ("SELECT content_type_user FROM sample_files WHERE id = ?1 AND content_type_user IS NOT NULL");
     user.bind (1, r.item.sampleId);
     in.contentType = user.step() ? user.text (0) : r.content.type;
+    in.referenceLibrary = r.item.libraryPurpose == "reference";
     resolveSample (db, in);
     refreshSearchText (db, r.item.sampleId);
+
+    // SV-R22: every result of this pass, at this build's versions.
+    recordStage (db, r.item.sampleId, "decode", "complete", r.attempts);
+    recordStage (db, r.item.sampleId, "filename", "complete");
+    recordStage (db, r.item.sampleId, "folder", "complete");
+    recordStage (db, r.item.sampleId, "content_type", r.content.type == "unknown" ? "unavailable" : "complete", r.content.reason);
+    recordStage (db, r.item.sampleId, "pitch", f.pitchGate == "too_short" || f.pitchGate == "silent" ? "unavailable" : "complete", f.pitchGate);
+    recordStage (db, r.item.sampleId, "clipping", f.clipStatus == "inconclusive" ? "unavailable" : "complete", f.clipStatus);
+    recordStage (db, r.item.sampleId, "dc", "complete", f.dcMethod);
+    recordStage (db, r.item.sampleId, "loudness", f.loudnessLufs ? "complete" : "unavailable", f.loudnessLufs ? "" : "too short or silent for integrated loudness");
+    if (withPeaks) recordStage (db, r.item.sampleId, "peaks", "complete");
 }
 
 } // namespace
@@ -251,6 +299,7 @@ void Scanner::start (std::int64_t libraryId)
     wait();
     cancelFlag = false; pauseFlag = false;
     prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0; prog.bytes = 0; prog.finishedAt = 0;
+    prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0;
     prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
     { std::lock_guard<std::mutex> l (m); error.clear(); }
     thread = std::thread ([this, libraryId] { run (libraryId); });
@@ -259,7 +308,7 @@ void Scanner::pause() { pauseFlag = true; if (prog.state == 2) prog.state = 3; }
 void Scanner::resume() { pauseFlag = false; if (prog.state == 3) prog.state = 2; }
 void Scanner::cancel() { cancelFlag = true; pauseFlag = false; }
 void Scanner::wait() { if (thread.joinable()) thread.join(); }
-bool Scanner::running() const { const int s = prog.state; return s >= 1 && s <= 3; }
+bool Scanner::running() const { const int s = prog.state; return (s >= 1 && s <= 3) || s == 7; }
 std::string Scanner::lastError() const { std::lock_guard<std::mutex> l (m); return error; }
 
 void Scanner::run (std::int64_t onlyLibrary)
@@ -270,7 +319,20 @@ void Scanner::run (std::int64_t onlyLibrary)
         std::unique_ptr<db::Database> peaksDb;
         if (! opts.peaksDatabase.empty()) peaksDb = openPeaksDatabase (opts.peaksDatabase);
         refreshVolumeStates (*db);
+
+        // ---- metadata pass (SV-R13, SV-R22): names, folders, content types and labels for every
+        // file whose classification is older than this build's, without decoding. Interrupted
+        // passes resume: each file's stage versions are written with its labels.
+        {
+            prog.state = 7;
+            MetadataFilter mf;
+            mf.libraryId = onlyLibrary;
+            updateMetadata (*db, mf, opts.c4IsMiddleC, &cancelFlag, &prog.metadataDone, &prog.metadataTotal);
+            prog.state = 1;
+        }
         const Vocabulary vocab = Vocabulary::load (*db);
+        const bool withPeaks = peaksDb != nullptr;
+        const auto requiredStages = decodeStages (withPeaks);
 
         for (const auto& lib : listLibraries (*db))
         {
@@ -290,12 +352,21 @@ void Scanner::run (std::int64_t onlyLibrary)
 
             // ---- stage 1: discovery ------------------------------------------------------------
             prog.state = 1;
-            struct Known { std::int64_t id, size, mtime; std::string status, algo; };
+            // A file is current when every measurement of the decode pass is at this build's version
+            // (SV-R22); one outdated measurement re-runs the pass for that file, since they share
+            // one decode. Classification-only changes were handled by the metadata pass above.
+            struct Known { std::int64_t id, size, mtime; std::string status; bool current; };
             std::unordered_map<std::string, Known> known;
-            { auto st = db->prepare ("SELECT s.id, s.rel_path, s.size_bytes, s.mtime_ns, s.status, COALESCE(f.algo_version, '') FROM sample_files s "
-                                     "LEFT JOIN sample_features f ON f.sample_id = s.id WHERE s.library_id = ?1");
-              st.bind (1, lib.id);
-              while (st.step()) known[st.text (1)] = { st.int64 (0), st.int64 (2), st.int64 (3), st.text (4), st.text (5) }; }
+            {
+                std::string cur;
+                for (const auto& st : requiredStages)
+                    cur += std::string (cur.empty() ? "" : " OR ") + "(a.stage = '" + st + "' AND a.version = '" + currentStageVersion (st) + "')";
+                auto st = db->prepare ("SELECT s.id, s.rel_path, s.size_bytes, s.mtime_ns, s.status,"
+                                       " (SELECT count(*) FROM analysis_stages a WHERE a.sample_id = s.id AND a.state <> 'failed' AND (" + cur + "))"
+                                       " FROM sample_files s WHERE s.library_id = ?1");
+                st.bind (1, lib.id);
+                while (st.step()) known[st.text (1)] = { st.int64 (0), st.int64 (2), st.int64 (3), st.text (4), st.int64 (5) == (std::int64_t) requiredStages.size() };
+            }
             std::unordered_map<std::string, std::int64_t> folderIds;
             { auto st = db->prepare ("SELECT id, rel_path FROM folders WHERE library_id = ?1"); st.bind (1, lib.id);
               while (st.step()) folderIds[st.text (1)] = st.int64 (0); }
@@ -354,8 +425,9 @@ void Scanner::run (std::int64_t onlyLibrary)
                             seen.insert (k->second.id);
                             w.sampleId = k->second.id;
                             const bool unchanged = k->second.size == size && k->second.mtime == mtime;
-                            const bool current = k->second.status == "analysed" && k->second.algo == analysis::featuresAlgoVersion;
+                            const bool current = k->second.status == "analysed" && k->second.current;
                             if (unchanged && current && ! opts.full) { ++prog.skipped; it.increment (ec); continue; }
+                            if (unchanged && k->second.status == "analysed") ++prog.remeasured;
                             if (k->second.status == "missing")
                                 db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, k->second.id).exec();
                         }
@@ -443,7 +515,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                                 auto& r = batch[i];
                                 ++written;
                                 if (r.errorCode == "cancelled") continue;
-                                writeResult (*db, r, jobId, opts.c4IsMiddleC);
+                                writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr);
                                 if (r.ok) ++prog.analysed; else ++prog.failed;
                                 prog.bytes += r.fileBytes;
                             }

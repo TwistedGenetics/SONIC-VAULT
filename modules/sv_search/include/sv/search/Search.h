@@ -51,7 +51,7 @@ struct Row
 {
     std::int64_t id = 0;
     std::string filename, extension, folder, libraryName, status;
-    std::int64_t durationMs = 0;
+    std::int64_t durationMs = -1;                   // -1 = not established (pending, unreadable) (SV-R20)
     int sampleRate = 0, bitDepth = 0, channels = 0;
     std::string categoryName, categorySlug, categorySource;
     std::string contentType;                        // effective: the user's choice, else the analysed one

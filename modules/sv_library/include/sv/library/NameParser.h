@@ -13,7 +13,12 @@ namespace sv::db { class Database; }
 
 namespace sv::library {
 
-inline constexpr const char* nameParserVersion = "name-parser/1.1";
+inline constexpr const char* nameParserVersion = "name-parser/1.2";
+// Stage versions recorded per file (SV-R22). The parser handles file and folder names in one pass;
+// each has its own version so a change to one is visible on its own.
+inline constexpr const char* filenameRulesVersion = "filename/1.2";
+inline constexpr const char* folderRulesVersion = "folder/1.2";
+inline constexpr const char* contentTypeVersion = "content-type/2.0";
 
 struct Term
 {
@@ -86,7 +91,6 @@ int nearestWithPitchClass (int pitchClass, double detectedMidi);
 // ---- primary content type (SV-R13) ------------------------------------------------------------------
 /** What a file is, before any instrument category: complete tracks and DJ mixes must not become
     "Bass" or "Electric piano" because of words in their titles. */
-inline constexpr const char* contentTypeVersion = "content-type/1.0";
 struct ContentTypeInput
 {
     std::string_view stem;                          // filename without extension
@@ -103,7 +107,9 @@ struct ContentTypeResult
     std::string reason;             // short evidence, shown in the inspector
 };
 ContentTypeResult classifyContent (const ContentTypeInput& in);
-/** Track, DJ mix and long recording: words in the name are titles, not sound descriptions. */
-inline bool isMusicContent (std::string_view type) { return type == "track" || type == "dj_mix" || type == "long_recording"; }
+/** Complete music (track, DJ mix): words in the name are titles, not sound descriptions. A long
+    recording (field recording, synthesiser jam, extended ambience) is source material and keeps its
+    labels (round 4, Q3). */
+inline bool isMusicContent (std::string_view type) { return type == "track" || type == "dj_mix"; }
 
 } // namespace sv::library

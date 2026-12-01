@@ -17,6 +17,7 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 1, "0001_initial", std::string (embedded::schema::text ("sonic_vault.sql")) });
         m.push_back ({ 2, "0002_groups_and_icons", std::string (embedded::schema::text ("0002_groups_and_icons.sql")) });
         m.push_back ({ 3, "0003_content_type_and_library_management", std::string (embedded::schema::text ("0003_content_type_and_library_management.sql")) });
+        m.push_back ({ 4, "0004_analysis_stages", std::string (embedded::schema::text ("0004_analysis_stages.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();

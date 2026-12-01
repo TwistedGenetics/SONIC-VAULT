@@ -63,7 +63,10 @@ bool isCloudPlaceholder (const std::filesystem::path& file);
 /** Why a file could not be opened, as a stable code plus a precise, human-readable detail.
     Codes: cloud_placeholder, not_audio, codec_unsupported, truncated, bad_header, read_error, empty,
     decode_error. */
-struct OpenFailure { std::string code, detail; };
+struct OpenFailure { std::string code, detail, attempts; };   // attempts: decoders tried, in order
+
+/** Version of the open-and-decode stage (sniffing, decoders, fallback, failure diagnosis; SV-R22). */
+inline constexpr const char* decodeStageVersion = "decode/1.2";
 
 /** What a RIFF/RF64/W64 or AIFF/AIFC header says (format tag or compression type, rate, channels,
     bits, declared data size against the file size), for failure reports. */

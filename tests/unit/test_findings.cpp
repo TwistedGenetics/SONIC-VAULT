@@ -75,6 +75,22 @@ TEST_CASE ("Complete tracks are classified as tracks, not as instruments (SV-R13
     // A reference library holds music.
     CHECK (classify (v, "intro", {}, 3, "reference").type == "track");
     CHECK (classify (v, "Mix", {}, 90 * 60, "reference").type == "dj_mix");
+    // Round 4 (Q3): duration supports, never decides alone.
+    CHECK (classify (v, "DJ Hype - Live at Helter Skelter 1995", {}, 95 * 60, "reference").type == "dj_mix");
+    CHECK (classify (v, "Live Recording 2003", {}, 95 * 60, "reference").type == "unknown");              // a concert or a DJ set: not decided
+    CHECK (classify (v, "Side A", {}, 45 * 60, "reference").type == "unknown");                           // long, not named as a mix
+    CHECK (classify (v, "Artist - Title (Original Mix)", {}, 7 * 60, "reference").type == "track");       // a version, not a DJ mix
+    CHECK (classify (v, "Artist - Title (Extended Mix)", { "Music" }, 9 * 60).type == "track");
+    CHECK (classify (v, "01 Intro", { "Album - Name (1996)" }, 35).type == "track");                     // short album intro
+    CHECK (classify (v, "Interlude", {}, 50, "reference").type == "track");
+    CHECK (classify (v, "Dark Ambient Drone C", { "Atmospheres" }, 240).type == "long_recording");         // extended ambient sample
+    CHECK (classify (v, "Modular Jam 2024-03-01", { "Recordings" }, 25 * 60).type == "long_recording");    // long synthesiser recording
+    CHECK (classify (v, "Untitled 7", {}, 75).type == "unknown");                                        // not enough evidence
+    CHECK (classify (v, "Nachtbraker - Woke", { "Nachtbraker - Woke EP" }, 307.25).type == "track");
+    CHECK (classify (v, "Bass Patrol - Where the Freak At", { "Bass Patrol" }, 290).type == "track");
+    CHECK (classify (v, "Boymerang - Soul Beat Runna", { "Boymerang" }, 380).type == "track");
+    CHECK (classify (v, "Big Vern - Big Bass", { "Big Vern - Big Bass EP" }, -1).type == "track");      // pending: length not yet known
+    CHECK_FALSE (lib::isMusicContent ("long_recording"));
 }
 
 TEST_CASE ("Release words in folder names are not instruments or loops (SV-R13)", "[library][parser]")
@@ -121,7 +137,16 @@ TEST_CASE ("Tracks get no labels from their titles, are left out of sample searc
     CHECK (e.count (browse) == 2);                                                               // browsing shows everything
     // Purpose "reference": everything becomes music at once, and the sample loses its categories.
     lib::setLibraryPurpose (*db, *browse.libraryId, "reference");
-    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE content_type IN ('track', 'dj_mix')") == 2);
+    // The 1 s sample in a reference library is "unknown" (round 4, Q3: no type invented), but the
+    // purpose still treats it as music: no categories, and not in sample searches.
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE content_type = 'track'") == 1);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE content_type = 'unknown'") == 1);
+    {
+        const auto v2 = lib::Vocabulary::load (*db);
+        sv::search::Engine e2 (*db, v2);
+        CHECK (e2.run (sv::search::parseQueryText (v2, "reese").query).empty());
+        CHECK (e2.count (sv::search::parseQueryText (v2, "reference").query) == 2);
+    }
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE t.kind = 'category' AND l.state = 'active'") == 0);
     lib::setLibraryPurpose (*db, *browse.libraryId, "samples");
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id JOIN sample_files f ON f.id = l.sample_id"
