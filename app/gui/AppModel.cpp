@@ -488,8 +488,8 @@ Detail AppModel::detail (std::int64_t id)
         else
         {
             const auto level = analysis::dcLevel (fe.real (7), fe.real (20), dcThresholds);
-            d.measurements.emplace_back ("DC offset", fmt1 (fe.real (7), 4) + " \xC2\xB1 " + fmt1 (fe.real (20), 4) + ", " + analysis::dcLevelName (level)
-                                         + (fe.text (21) == "quiet_passages" ? " (from quiet passages)" : "") + dco);
+            d.measurements.emplace_back ("DC offset", fmt1 (fe.real (7), 4) + " \xC2\xB1" + fmt1 (fe.real (20), 4) + dco);
+            d.measurements.emplace_back ("DC level", std::string (analysis::dcLevelName (level)) + (fe.text (21) == "quiet_passages" ? ", from quiet passages" : ""));
             if (chans.isArray() && chans.items().size() > 1)
             {
                 std::string per;
@@ -510,9 +510,9 @@ Detail AppModel::detail (std::int64_t id)
         else
         {
             const std::string status = fe.text (22);
-            std::string text = status == "none" ? "none" : status == "full_scale_peak" ? "peaks at full scale (not clipping)"
-                             : status == "true_peak_over" ? "true peak above 0 dBTP (not clipping)" : status == "suspected_hard_clipping" ? "suspected hard clipping"
-                             : status == "over_full_scale_float" ? "float samples above full scale" : status == "inconclusive" ? "inconclusive (lossy source)" : status;
+            std::string text = status == "none" ? "none" : status == "full_scale_peak" ? "none; peaks at full scale"
+                             : status == "true_peak_over" ? "none; true peak over 0 dBTP" : status == "suspected_hard_clipping" ? "suspected hard clipping"
+                             : status == "over_full_scale_float" ? "float samples over full scale" : status == "inconclusive" ? "inconclusive (lossy)" : status;
             d.measurements.emplace_back ("Clipping", text + co);
             if (! fe.isNull (23) && fe.int64 (23) > 0)
             {
@@ -547,20 +547,20 @@ Detail AppModel::detail (std::int64_t id)
         const std::string type = d.contentType;
         const bool music = library::isMusicContent (type) || d.referenceLibrary;
         std::string why;
-        if (music) why = "complete music: single-sound pitch detection does not apply (key detection for music is planned for Phase 4)";
-        else if (gate == "silent" || gate == "too_short") why = "not enough evidence: too short or too quiet to measure a pitch";
-        else if (gate == "unstable") why = "unstable pitch: it glides, wobbles or drops, so no single root note is assigned";
+        if (music) why = "complete music, so single-sound pitch detection does not apply (key detection for music: Phase 4)";
+        else if (gate == "silent" || gate == "too_short") why = "not enough evidence, too short or too quiet to measure";
+        else if (gate == "unstable") why = "unstable pitch, it glides, wobbles or drops";
         else if (gate == "atonal")
         {
             const bool drumCategory = d.primarySlug.rfind ("drums", 0) == 0 || d.primarySlug.rfind ("loop.break", 0) == 0 || d.primarySlug.rfind ("loop.drum", 0) == 0
                                       || d.primarySlug.rfind ("loop.percussion", 0) == 0 || d.primarySlug.rfind ("loop.top", 0) == 0;
             const double conf = fe.isNull (12) ? 0.0 : fe.real (12);
             const bool shortAndPeaky = d.durationMs >= 0 && d.durationMs < 1500 && ! fe.isNull (6) && fe.real (6) >= 14.0 && conf < 0.45;
-            if (drumCategory || shortAndPeaky) why = "percussive material: no stable pitch";
-            else if (conf >= 0.45) why = "polyphonic or inharmonic material (a chord, layers or a detuned stack): no single pitch";
-            else why = "no clear pitch: noisy or inharmonic material, or not enough evidence";
+            if (drumCategory || shortAndPeaky) why = "percussive material, no stable pitch";
+            else if (conf >= 0.45) why = "polyphonic or inharmonic material (a chord, layers or a detuned stack), no single pitch";
+            else why = "no clear pitch, noisy or inharmonic material, or not enough evidence";
         }
-        if (gate != "ok") d.measurements.emplace_back ("Pitch", (music ? std::string ("not measured for music") : why.substr (0, why.find (':'))) + po);
+        if (gate != "ok") d.measurements.emplace_back ("Pitch", (music ? std::string ("not measured for music") : why.substr (0, why.find (','))) + po);
         d.measurements.emplace_back ("Analysis", fe.text (16) + ", " + fe.text (17));
         if (! d.row.rootMidi && ! why.empty())
             d.warning = "Root note and key not assigned: " + why + ".";
