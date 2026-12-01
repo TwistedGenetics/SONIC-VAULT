@@ -159,7 +159,7 @@ public:
         model = std::make_unique<AppModel> (o);
         main = std::make_unique<MainComponent> (*model);
         main->setSize (1600, 1000);
-        window = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT interaction self-test", juce::Colours::black, 0);
+        window = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT interaction self-test", theme().colour (C::base), 0);
         window->setContentNonOwned (main.get(), true);
         window->setVisible (true);
         model->setView (View::list);

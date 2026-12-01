@@ -102,6 +102,30 @@ TEST_CASE ("Notified files are checked against the catalogue before any rescan (
     CHECK (s.any());
 }
 
+TEST_CASE ("Notifications are matched to a library however its folder is spelled (SV-R25)", "[scan][watch]")
+{
+    // macOS reports /private/var for /var and firmlinked data-volume paths; Windows can report short
+    // names. The library is registered through a link here and notified through the real folder.
+    TempDir t;
+    const fs::path real = t.path / "RealSamples";
+    writeWav (real / "a.wav", sine (220, 0.3, 0.2, 8000), 8000, 1);
+    const fs::path link = t.path / "LinkedSamples";
+    std::error_code ec;
+    fs::create_directory_symlink (real, link, ec);
+    if (ec) { WARN ("symbolic links unavailable here: " << ec.message()); return; }
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, link, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const std::vector<fs::path> roots { link };
+    CHECK (lib::classifyEvent (roots, ev (real / "a.wav", FileEvent::isFile | FileEvent::contentModified)) == lib::EventRelevance::audioFile);
+    auto s = lib::verifyChanges (*db, { ev (real / "a.wav", FileEvent::isFile | FileEvent::contentModified) });
+    CHECK (s.unchanged == 1);
+    writeWav (real / "b.wav", sine (330, 0.3, 0.2, 8000), 8000, 1);
+    s = lib::verifyChanges (*db, { ev (real / "b.wav", FileEvent::isFile | FileEvent::created) });
+    CHECK (s.added == 1);
+}
+
 TEST_CASE ("Files that failed with this build's decoders are not decoded again while unchanged (SV-R25)", "[scan]")
 {
     TempDir t;

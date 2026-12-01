@@ -35,14 +35,31 @@ struct Located { std::size_t root; std::string rel; };
 
 std::optional<Located> locate (const std::vector<fs::path>& roots, const fs::path& p)
 {
+    // Fast path: the event path starts with the root as stored.
     for (std::size_t i = 0; i < roots.size(); ++i)
-    {
         if (auto rel = relativeTo (roots[i], p)) return Located { i, *rel };
-        // FSEvents reports resolved paths (for example /private/var for /var): try the canonical root too.
+    // The same folder can be spelled differently (macOS firmlinks and /private, Windows short names
+    // or drive-letter case): walk up from the event path to the first folder that is the same file
+    // system object as a root, and take the components below it (as the scanner records them).
+    std::vector<std::string> below;
+    fs::path cur = p;
+    for (int depth = 0; depth < 64 && ! cur.empty(); ++depth)
+    {
         std::error_code ec;
-        const auto canon = fs::weakly_canonical (roots[i], ec);
-        if (! ec && canon != roots[i])
-            if (auto rel = relativeTo (canon, p)) return Located { i, *rel };
+        if (fs::is_directory (cur, ec))
+            for (std::size_t i = 0; i < roots.size(); ++i)
+            {
+                std::error_code e2;
+                if (fs::equivalent (cur, roots[i], e2) && ! e2)
+                {
+                    std::string rel;
+                    for (auto it = below.rbegin(); it != below.rend(); ++it) rel += (rel.empty() ? "" : "/") + *it;
+                    return Located { i, rel };
+                }
+            }
+        if (! cur.has_parent_path() || cur.parent_path() == cur) break;
+        below.push_back (pathToUtf8 (cur.filename()));
+        cur = cur.parent_path();
     }
     return std::nullopt;
 }
@@ -74,7 +91,12 @@ bool audioExtension (const std::string& rel)
 EventRelevance classifyEvent (const std::vector<fs::path>& roots, const FileEvent& e)
 {
     if (e.flags & FileEvent::rescanRequired) return EventRelevance::rescanRequired;
-    const auto where = locate (roots, utf8ToPath (e.pathUtf8));
+    // Cheap checks on the name first, so noise never costs a file-system lookup.
+    const fs::path path = utf8ToPath (e.pathUtf8);
+    const std::string leaf = pathToUtf8 (path.filename());
+    if (! leaf.empty() && leaf[0] == '.') return EventRelevance::ignored;
+    if (! (e.flags & FileEvent::isDirectory) && ! audioExtension (leaf)) return EventRelevance::ignored;
+    const auto where = locate (roots, path);
     if (! where) return EventRelevance::ignored;
     if (where->rel.empty()) return EventRelevance::ignored;                      // the root itself, attributes only
     if (hiddenComponent (where->rel)) return EventRelevance::ignored;            // .DS_Store, .Spotlight-V100, ._x.wav, ...
