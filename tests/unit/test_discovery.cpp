@@ -288,7 +288,10 @@ TEST_CASE ("A library on a separately mounted volume (disk image) is found at ev
     fs::create_directories (mount);
     const std::string create = "hdiutil create -quiet -size 20m -fs ExFAT -volname SVEXT -type UDIF \"" + image.string() + "\"";
     const std::string attach = "hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"";
-    if (std::system (create.c_str()) != 0 || std::system (attach.c_str()) != 0) { WARN ("hdiutil not available here; test skipped"); return; }
+    // Every Mac has hdiutil: if it cannot make or mount the image, the test fails rather than
+    // passing without having run (so a green CI run means the volume was really tested).
+    REQUIRE (std::system (create.c_str()) == 0);
+    REQUIRE (std::system (attach.c_str()) == 0);
     struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
     const auto root = mount / "Samples";
     const auto tone = sine (220, 0.3, 0.05, 8000);
