@@ -71,7 +71,7 @@ struct BrowserPrefs
 };
 
 /** Library Health window sections (SV-R15). */
-enum class HealthSection { overview, analysis, decode, unsupported, missing, offline, duplicates, quality, performance, count };
+enum class HealthSection { overview, analysis, decode, unsupported, missing, offline, discovery, duplicates, quality, performance, count };
 
 /** One row in a Library Health list. Paths are for display and Reveal in Finder only; the export
     leaves them out unless the user asks for them. */
@@ -124,7 +124,7 @@ struct PerformanceCheck
 
 struct TreeItem
 {
-    enum class Kind { heading, library, folder, collection, smart } kind = Kind::heading;
+    enum class Kind { heading, library, folder, collection, smart, all } kind = Kind::heading;
     std::string label, iconKey, nodeKind;
     std::int64_t id = 0, libraryId = 0;
     std::string relPath;
@@ -203,6 +203,13 @@ public:
     const std::vector<search::Chip>& chips() const { return parsed.chips; }
     void setSource (const Source& s);
     const Source& source() const { return src; }
+    /** SV-R43: the search scope, as the scope selector and the browser show it. */
+    struct ScopeChoice { std::string label; Source source; bool enabled = true, current = false; };
+    /** "All libraries", the library and the folder in context (the selected sidebar entry, else the
+        selected sample's), and the current source when it is something else (a collection, Favourites). */
+    std::vector<ScopeChoice> scopeChoices();
+    std::string scopeLabel() const;
+    std::int64_t allSamplesCount();   // indexed files in enabled libraries (the All Samples entry)
     void setView (View v) { view = v; notify (onResults); }
     View currentView() const { return view; }
     std::int64_t resultCount() const { return total; }

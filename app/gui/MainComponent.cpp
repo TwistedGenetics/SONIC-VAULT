@@ -86,6 +86,7 @@ MainComponent::MainComponent (AppModel& m)
         sidebar.repaint();
     };
     top.onTab = [this] (int t) { showTab (t); };
+    top.onScopeChanged = [this] { sidebar.repaint(); browserPanel.updateFromModel(); };
     top.updateFromModel();
     inspectorPanel.updateFromModel();
     setWantsKeyboardFocus (false);

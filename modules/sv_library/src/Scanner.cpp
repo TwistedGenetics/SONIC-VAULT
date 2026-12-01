@@ -454,8 +454,10 @@ void Scanner::run (std::int64_t onlyLibrary)
             DiscoveryOptions dopts;
             dopts.cancelled = [this] { return cancelFlag.load(); };
             dopts.directoryErrorForTests = opts.directoryErrorForTests;
+            const std::int64_t visitedBefore = prog.directoriesVisited.load();
             discover (lib.root, dopts, [&] (DiscoveredFile&& f)
             {
+                prog.directoriesVisited = visitedBefore + report.directoriesVisited;   // live, for "Finding samples: N in M folders"
                 const std::string folderRel = f.rel.find ('/') == std::string::npos ? std::string() : f.rel.substr (0, f.rel.rfind ('/'));
                 const std::string leaf = f.rel.substr (f.rel.rfind ('/') == std::string::npos ? 0 : f.rel.rfind ('/') + 1);
                 if (opts.onFileFoundForTests) opts.onFileFoundForTests();
@@ -483,7 +485,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                 }
             }, report);
             flush();
-            prog.directoriesVisited = prog.directoriesVisited.load() + report.directoriesVisited;
+            prog.directoriesVisited = visitedBefore + report.directoriesVisited;
             prog.directoriesUnreadable = prog.directoriesUnreadable.load() + report.directoriesUnreadable;
             prog.filesSeen = prog.filesSeen.load() + report.files;
             prog.recognisedByContent = prog.recognisedByContent.load() + report.recognisedByContent;

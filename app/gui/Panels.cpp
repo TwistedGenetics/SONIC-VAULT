@@ -51,8 +51,10 @@ void TopBar::updateFromModel()
     const juce::String status = model.statusText();
     const juce::String cpu = model.audioDevices() != nullptr ? "CPU " + juce::String ((int) std::lround (model.cpuPercent())) + " %" : juce::String();
     const auto review = model.reviewCount();
-    if (status == statusLine && cpu == cpuLine && review == reviewCount) return;
-    const bool relayout = review != reviewCount;
+    const juce::String scope (model.scopeLabel());
+    if (status == statusLine && cpu == cpuLine && review == reviewCount && scope == scopeText) return;
+    const bool relayout = review != reviewCount || scope != scopeText;
+    scopeText = scope;
     statusLine = status;
     cpuLine = cpu;
     reviewCount = review;
@@ -76,10 +78,21 @@ juce::Rectangle<float> TopBar::tabArea (int i) const
     return {};
 }
 
+/** SV-R43: the compact scope selector's width for its current label. */
+static float scopeWidth (const juce::String& label)
+{
+    const auto& t = theme();
+    return std::min (240.0f, textWidth (t.font (F::secondary, Weight::semibold), label) + 46.0f);
+}
+
 void TopBar::resized()
 {
     const auto& t = theme();
-    const float left = tabArea (3).getRight() + t.size (S::topBarGap);
+    // SV-R43: the scope selector sits immediately left of the search box.
+    const float scopeLeft = tabArea (3).getRight() + t.size (S::topBarGap);
+    const juce::String scopeText (model.scopeLabel());
+    scopeBox = juce::Rectangle<float> (scopeLeft, ((float) getHeight() - t.size (S::searchHeight)) / 2, scopeWidth (scopeText), t.size (S::searchHeight)).toNearestInt();
+    const float left = (float) scopeBox.getRight() + 6;
     // Right-hand status block width.
     const auto mf = t.font (F::secondary);
     const auto midi = model.midiDeviceName();
@@ -134,6 +147,23 @@ void TopBar::paint (juce::Graphics& g)
         }
     }
 
+    // SV-R43: search scope selector (All libraries / This library / This folder).
+    {
+        auto r = scopeBox.toFloat();
+        const bool all = model.source().kind == SourceKind::all;
+        g.setColour (t.colour (all ? C::well : C::raised));
+        g.fillRoundedRectangle (r, t.size (S::searchRadius));
+        g.setColour (t.colour (all ? C::line : C::sel));
+        g.drawRoundedRectangle (r.reduced (0.5f), t.size (S::searchRadius), 1.0f);
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.font (F::secondary, Weight::semibold));
+        g.drawText (juce::String (model.scopeLabel()), r.withTrimmedLeft (12).withTrimmedRight (22), juce::Justification::centredLeft, true);
+        juce::Path chev;
+        const float cx = r.getRight() - 13, ccy = r.getCentreY();
+        chev.startNewSubPath (cx - 4, ccy - 2); chev.lineTo (cx, ccy + 2); chev.lineTo (cx + 4, ccy - 2);
+        g.setColour (t.colour (C::ink2));
+        g.strokePath (chev, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
     // Search box with chips.
     auto sb = searchBox.toFloat();
     g.setColour (t.colour (C::well));
@@ -177,8 +207,31 @@ void TopBar::paint (juce::Graphics& g)
     g.drawText (statusLine, juce::Rectangle<float> (rx, 0, (float) getWidth() - rx - pad, (float) getHeight()), juce::Justification::centredLeft, true);
 }
 
+void TopBar::showScopeMenu()
+{
+    // SV-R43: the search text and its filters stay; only where it searches changes.
+    juce::PopupMenu m;
+    const auto choices = model.scopeChoices();
+    for (int i = 0; i < (int) choices.size(); ++i)
+    {
+        auto label = juce::String (choices[(size_t) i].label);
+        if (i == 0) label << "  (" << juce::String (model.allSamplesCount()) << " files)";
+        m.addItem (i + 1, label, choices[(size_t) i].enabled, choices[(size_t) i].current);
+    }
+    juce::Component::SafePointer<TopBar> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (scopeBox)),
+                     [safe, choices] (int r)
+    {
+        if (! safe || r <= 0) return;
+        safe->model.setSource (choices[(size_t) (r - 1)].source);
+        safe->updateFromModel();
+        if (safe->onScopeChanged) safe->onScopeChanged();
+    });
+}
+
 void TopBar::mouseUp (const juce::MouseEvent& e)
 {
+    if (scopeBox.contains (e.getPosition())) { showScopeMenu(); return; }
     for (int i = 0; i < 4; ++i)
         if (tabArea (i).contains (e.position)) { activeTab = i; if (onTab) onTab (i); repaint(); return; }
     if (searchBox.contains (e.getPosition())) search.grabKeyboardFocus();
@@ -248,7 +301,8 @@ void Sidebar::paint (juce::Graphics& g)
             y += h;
             continue;
         }
-        const bool selected = (it.kind == TreeItem::Kind::folder && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath == it.relPath)
+        const bool selected = (it.kind == TreeItem::Kind::all && src.kind == SourceKind::all)
+                           || (it.kind == TreeItem::Kind::folder && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath == it.relPath)
                            || (it.kind == TreeItem::Kind::library && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath.empty())
                            || ((it.kind == TreeItem::Kind::collection) && src.kind == SourceKind::collection && src.nodeId == it.id)
                            || (it.kind == TreeItem::Kind::smart && src.kind == SourceKind::smart && src.nodeId == it.id);
@@ -333,6 +387,8 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
             Source s;
             switch (it.kind)
             {
+                // SV-R43: All Samples always shows every library (a second click keeps it).
+                case TreeItem::Kind::all: model.setSource (Source()); repaint(); return;
                 case TreeItem::Kind::library: s.kind = SourceKind::folder; s.libraryId = it.libraryId; break;
                 case TreeItem::Kind::folder: s.kind = SourceKind::folder; s.libraryId = it.libraryId; s.relPath = it.relPath; break;
                 case TreeItem::Kind::collection: s.kind = SourceKind::collection; s.nodeId = it.id; break;
@@ -365,6 +421,9 @@ juce::String Sidebar::getTooltip()
 {
     const auto* it = itemAt ((float) getMouseXYRelative().y);
     if (! it) return {};
+    if (it->kind == TreeItem::Kind::all)
+        return "Search and browse every enabled library at once, on any drive. Complete tracks and mixes are left out of ordinary searches, "
+               "as everywhere; search \"tracks\" to see them.";
     if (it->kind == TreeItem::Kind::library)
         if (auto l = model.libraryInfo (it->libraryId))
         {

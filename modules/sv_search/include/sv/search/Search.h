@@ -50,7 +50,7 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
 
 struct Row
 {
-    std::int64_t id = 0;
+    std::int64_t id = 0, libraryId = 0;
     std::string filename, extension, folder, libraryName, status;
     std::int64_t durationMs = -1;                   // -1 = not established (pending, unreadable) (SV-R20)
     bool categoryCleared = false;                   // "no category, set by you" (SV-R24)

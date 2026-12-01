@@ -6,6 +6,7 @@
 #include "sv/analysis/Features.h"
 #include "sv/core/Util.h"
 #include "sv/library/Stages.h"
+#include "sv/library/Discovery.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/db/Database.h"
 #include <cmath>
@@ -175,6 +176,7 @@ const char* AppModel::healthSectionName (HealthSection s)
         case HealthSection::unsupported: return "Unsupported";
         case HealthSection::missing:     return "Missing";
         case HealthSection::offline:     return "Offline drives";
+        case HealthSection::discovery:   return "Folder walk";
         case HealthSection::duplicates:  return "Duplicates";
         case HealthSection::quality:     return "Audio quality warnings";
         case HealthSection::performance: return "Performance";
@@ -184,6 +186,8 @@ const char* AppModel::healthSectionName (HealthSection s)
 
 namespace {
 using HealthCounts = std::array<std::int64_t, (std::size_t) HealthSection::count>;
+/** SV-R42: the latest scan of each library that recorded its folder walk. */
+const char* latestDiscoveryJoin = " WHERE j.discovery_json IS NOT NULL AND j.id = (SELECT max(k.id) FROM scan_jobs k WHERE k.library_id = j.library_id AND k.discovery_json IS NOT NULL)";
 struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; int ackFilter = 0; };
 
 HealthCounts countsImpl (HealthContext& c)
@@ -202,6 +206,9 @@ HealthCounts countsImpl (HealthContext& c)
         n[(std::size_t) s] = st.step() ? st.int64 (0) : 0;
     }
     n[(std::size_t) HealthSection::offline] = c.db.scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'");
+    // SV-R42: folders the latest walk of each library could not read.
+    n[(std::size_t) HealthSection::discovery] = c.db.scalarInt (std::string ("SELECT COALESCE(SUM(json_extract(j.discovery_json, '$.directories_unreadable')), 0) FROM scan_jobs j")
+                                                                + latestDiscoveryJoin);
     return n;
 }
 
@@ -230,6 +237,42 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
             e.detail = std::to_string (st.int64 (5)) + " files. Connect the drive and the library comes back; nothing is lost while it is away."
                        " If it moved, use Change Location in the library's right-click menu.";
             out.push_back (std::move (e));
+        }
+        return out;
+    }
+
+    if (s == HealthSection::discovery)
+    {
+        // SV-R42: from the latest walk of each library: every folder that could not be read, then
+        // examples of the files left out, under their reasons.
+        auto st = c.db.prepare (std::string ("SELECT l.id, l.name, v.last_mount_path, l.root_rel_path, j.discovery_json, j.finished_at FROM scan_jobs j"
+                                             " JOIN libraries l ON l.id = j.library_id JOIN volumes v ON v.id = l.volume_id") + latestDiscoveryJoin + " ORDER BY l.name");
+        while (st.step())
+        {
+            auto d = json::parse (st.text (4));
+            if (! d) continue;
+            const auto when = st.isNull (5) ? std::string() : st.text (5);
+            auto add = [&] (const std::string& rel, const std::string& reason, const std::string& detail, bool folder)
+            {
+                if (! filter.empty() && toLower (rel).find (toLower (filter)) == std::string::npos && toLower (st.text (1)).find (toLower (filter)) == std::string::npos) return;
+                if (out.size() >= limit) return;
+                HealthEntry e;
+                e.libraryId = st.int64 (0);
+                e.library = st.text (1);
+                e.path = joinPath (st.text (2), st.text (3), rel == "." ? std::string() : rel);
+                e.file = folder ? "(folder)" : rel.substr (rel.rfind ('/') == std::string::npos ? 0 : rel.rfind ('/') + 1);
+                e.folder = folder ? rel : folderOf (rel);
+                e.reason = reason;
+                e.detail = detail + (when.empty() ? std::string() : " Scan of " + when + ".");
+                out.push_back (std::move (e));
+            };
+            for (auto& a : (*d)["access_errors"].items())
+                add (a["folder"].asString(), "Folder could not be read: " + a["message"].asString(),
+                     "Its files are not in the library until it can be read. Nothing under it is marked missing. Check the folder's permissions in Finder (Get Info) "
+                     "and that SONIC-VAULT may use removable volumes (System Settings › Privacy & Security › Files and Folders).", true);
+            for (auto& x : (*d)["examples"].items())
+                add (x["path"].asString(), "Left out: " + library::exclusionReasonText (x["reason"].asString()),
+                     x["detail"].asString().empty() ? std::string ("Example of this reason.") : x["detail"].asString() + ". Example of this reason.", false);
         }
         return out;
     }
@@ -421,6 +464,39 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
             o << "Libraries whose drive is not connected. Their files stay in the catalogue and in collections; "
                  "they cannot be auditioned until the drive is back.";
             break;
+        case HealthSection::discovery:
+        {
+            // SV-R42: what the latest walk of each library saw, so a library with fewer files than its
+            // folder can be explained.
+            o << "What the latest scan of each library found in its folders, and what it left out and why.\n\n";
+            auto st = c.db.prepare (std::string ("SELECT l.name, j.discovery_json, j.finished_at, j.kind FROM scan_jobs j JOIN libraries l ON l.id = j.library_id")
+                                    + latestDiscoveryJoin + " ORDER BY l.name");
+            bool any = false;
+            while (st.step())
+            {
+                auto d = json::parse (st.text (1));
+                if (! d) continue;
+                any = true;
+                auto n = [&] (const char* k) { const auto& v = (*d)[k]; return v.isNumber() ? std::to_string ((std::int64_t) v.asNumber()) : std::string ("0"); };
+                o << st.text (0) << (st.isNull (2) ? std::string() : " (" + st.text (3) + " scan, " + st.text (2) + ")") << ":\n"
+                  << "  Folders read: " << n ("directories_visited") << "; could not be read: " << n ("directories_unreadable") << "\n"
+                  << "  Files seen: " << n ("files") << "; audio files: " << n ("audio_candidates")
+                  << " (recognised by content, no audio extension: " << n ("recognised_by_content") << ")\n"
+                  << "  Folder links followed: " << n ("folder_links_followed") << "; Finder aliases followed: " << n ("finder_aliases_followed") << "\n";
+                std::string left;
+                for (auto& [k, v] : (*d)["excluded"].members()) left += (left.empty() ? "" : "; ") + library::exclusionReasonText (k) + " " + std::to_string ((std::int64_t) v.asNumber());
+                o << "  Left out: " << (left.empty() ? std::string ("nothing") : left) << "\n";
+                std::string exts;
+                for (auto& [k, v] : (*d)["excluded_extensions"].members()) exts += (exts.empty() ? "" : ", ") + (k.front() == '(' ? k : "." + k) + " " + std::to_string ((std::int64_t) v.asNumber());
+                if (! exts.empty()) o << "  Left-out files by extension: " << exts << "\n";
+                o << "  The walk read every folder: " << ((*d)["complete"].isBool() && (*d)["complete"].asBool() ? "yes" : "NO (see the list below)") << "\n\n";
+            }
+            if (! any) o << "No scan has recorded its folder walk yet (scans by earlier versions did not). Rescan a library to see it.\n\n";
+            o << "Audio files are recognised by extension, and files with no or an unknown extension by their content (old Mac AIFF files). "
+                 "Hidden files, links to folders already in the library and formats this build does not read are left out and counted. "
+                 "Your files are only read, never changed.";
+            break;
+        }
         case HealthSection::duplicates:
             o << "Files with byte-for-byte identical contents (same content hash). Listed for information only: "
                  "SONIC-VAULT never deletes, moves or merges files.";

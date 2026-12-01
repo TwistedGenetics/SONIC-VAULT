@@ -4,6 +4,7 @@
 // only; it never contains file names, folder names or paths, so it can be shared as it is.
 #include "AppModel.h"
 #include "StallMonitor.h"
+#include "sv/library/Discovery.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -265,6 +266,54 @@ json::Value libraryStatsJson (db::Database& conn, const fs::path& dbFile, const 
     lib.set ("decoded_by_platform_fallback", conn.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.decoder') LIKE '%fallback%'"));
     lib.set ("database_mb", fileMb (dbFile));
     lib.set ("peak_cache_mb", fileMb (peaksFile));
+    // SV-R42: the latest folder walk of each library: counts, reasons and extensions, no names or
+    // paths (privacy: the report may be shared; Library Health › Folder walk shows the folders).
+    {
+        json::Value arr = json::Value::array();
+        auto q = conn.prepare ("SELECT l.id, (SELECT count(*) FROM sample_files s WHERE s.library_id = l.id AND s.status <> 'trashed'),"
+                               " (SELECT j.discovery_json FROM scan_jobs j WHERE j.library_id = l.id AND j.discovery_json IS NOT NULL ORDER BY j.id DESC LIMIT 1),"
+                               " (SELECT j.finished_at FROM scan_jobs j WHERE j.library_id = l.id AND j.discovery_json IS NOT NULL ORDER BY j.id DESC LIMIT 1),"
+                               " v.storage_kind, l.enabled, l.state FROM libraries l JOIN volumes v ON v.id = l.volume_id ORDER BY l.id");
+        while (q.step())
+        {
+            json::Value v = json::Value::object();
+            v.set ("library", "library #" + std::to_string (q.int64 (0)));
+            v.set ("files_known", q.int64 (1));
+            v.set ("storage", q.text (4));
+            v.set ("enabled", q.int32 (5) != 0);
+            v.set ("state", q.text (6));
+            if (! q.isNull (2))
+                if (auto d = json::parse (q.text (2)))
+                {
+                    json::Value w = json::Value::object();
+                    for (const char* k : { "complete", "directories_visited", "directories_unreadable", "entries_seen", "files", "audio_candidates",
+                                           "recognised_by_content", "folder_links_followed", "finder_aliases_followed", "excluded", "excluded_extensions" })
+                        w.set (k, (*d)[k]);
+                    json::Value codes = json::Value::object();
+                    for (auto& e : (*d)["access_errors"].items()) codes.set (e["message"].asString(), codes[e["message"].asString()].asNumber() + 1);
+                    w.set ("unreadable_folders_by_error", codes);
+                    v.set ("latest_walk", w);
+                    v.set ("latest_walk_at", q.isNull (3) ? std::string() : q.text (3));
+                }
+            arr.push (v);
+        }
+        lib.set ("folder_walks", arr);
+    }
+    // SV-R38: each volume's storage kind and what the system reported, without names or paths.
+    {
+        json::Value arr = json::Value::array();
+        auto q = conn.prepare ("SELECT v.id, v.storage_kind, COALESCE(v.storage_evidence, ''), COALESCE(v.fs_type, ''), v.state, v.is_removable, v.is_network,"
+                               " (SELECT count(*) FROM libraries l WHERE l.volume_id = v.id) FROM volumes v ORDER BY v.id");
+        while (q.step())
+        {
+            json::Value v = json::Value::object();
+            v.set ("volume", "volume #" + std::to_string (q.int64 (0)));
+            v.set ("storage", q.text (1)); v.set ("evidence", q.text (2)); v.set ("file_system", q.text (3)); v.set ("state", q.text (4));
+            v.set ("libraries", q.int64 (7));
+            arr.push (v);
+        }
+        lib.set ("volumes", arr);
+    }
     return lib;
 }
 
@@ -603,6 +652,34 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
     listCounts ("Unsupported, by reason", get (l, "unsupported_by_reason"));
     listCounts ("Failures, by extension", get (l, "failures_by_extension"));
     o << "| Truncated but analysed | " << num (l, "truncated_but_analysed", 0) << " |\n| Decoded by Core Audio fallback | " << num (l, "decoded_by_platform_fallback", 0) << " |\n\n";
+
+    // SV-R42: what each library's latest folder walk saw (Library Health › Folder walk lists the folders).
+    o << "### Folder walks (latest scan of each library)\n\n"
+         "| Library | Storage | Files known | Folders read | Folders not read | Files seen | Audio files | By content | Left out | Every folder read |\n|---|---|---|---|---|---|---|---|---|---|\n";
+    for (auto& w : get (l, "folder_walks").items())
+    {
+        const auto& d = get (w, "latest_walk");
+        if (! d.isObject())
+        {
+            o << "| " << str (w, "library") << " | " << str (w, "storage") << " | " << num (w, "files_known", 0) << " | not recorded (no scan by this version yet) | | | | | | |\n";
+            continue;
+        }
+        std::string left;
+        for (auto& [k, v] : get (d, "excluded").members()) left += (left.empty() ? "" : "; ") + library::exclusionReasonText (k) + " " + fixed (v.asNumber(), 0);
+        for (auto& [k, v] : get (d, "excluded_extensions").members()) left += std::string (left.empty() ? "" : "; ") + (k.front() == '(' ? k : "." + k) + " " + fixed (v.asNumber(), 0);
+        std::string errors;
+        for (auto& [k, v] : get (d, "unreadable_folders_by_error").members()) errors += (errors.empty() ? " (" : ", ") + k + " " + fixed (v.asNumber(), 0);
+        if (! errors.empty()) errors += ")";
+        o << "| " << str (w, "library") << " | " << str (w, "storage") << " | " << num (w, "files_known", 0) << " | " << num (d, "directories_visited", 0)
+          << " | " << num (d, "directories_unreadable", 0) << errors << " | " << num (d, "files", 0) << " | " << num (d, "audio_candidates", 0) << " | "
+          << num (d, "recognised_by_content", 0) << " | " << (left.empty() ? std::string ("nothing") : left) << " | "
+          << (get (d, "complete").isBool() && get (d, "complete").asBool() ? "yes" : "**no**") << " |\n";
+    }
+    o << "\n### Volumes (SV-R38)\n\n| Volume | Storage | What the system reported | File system | State | Libraries |\n|---|---|---|---|---|---|\n";
+    for (auto& v : get (l, "volumes").items())
+        o << "| " << str (v, "volume") << " | " << str (v, "storage") << " | " << (str (v, "evidence").empty() ? std::string ("not recorded yet") : str (v, "evidence"))
+          << " | " << str (v, "file_system") << " | " << str (v, "state") << " | " << num (v, "libraries", 0) << " |\n";
+    o << "\n";
 
     o << "## Scans in this session\n\n";
     if (get (j, "scans").items().empty()) o << "No scan finished while the app was open. Use Library › Rescan or add a library, then create the report again.\n\n";

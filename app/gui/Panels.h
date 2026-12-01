@@ -16,16 +16,19 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void updateFromModel();
     std::function<void (int)> onTab;
+    std::function<void()> onScopeChanged;   // SV-R43: the sidebar shows the new scope
     int activeTab = 0;
     juce::TextEditor& searchField() { return search; }
+    void showScopeMenu();
+    juce::Rectangle<int> scopeArea() const { return scopeBox; }
 private:
     void textEditorTextChanged (juce::TextEditor&) override;
     void textEditorReturnKeyPressed (juce::TextEditor&) override;
     juce::Rectangle<float> tabArea (int i) const;
     AppModel& model;
     juce::TextEditor search;
-    juce::Rectangle<int> searchBox;
-    juce::String statusLine, cpuLine;
+    juce::Rectangle<int> searchBox, scopeBox;
+    juce::String statusLine, cpuLine, scopeText;
     std::int64_t reviewCount = 0;
 };
 

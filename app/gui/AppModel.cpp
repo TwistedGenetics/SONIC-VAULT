@@ -339,9 +339,61 @@ std::string AppModel::resultSummary() const
         for (std::size_t i = 0; i < v.size(); ++i) r += (i == 0 ? "" : i + 1 == v.size() ? " and " : ", ") + v[i];
         return r;
     };
-    if (! online.empty()) s = "from " + join (online);
-    if (! offline.empty()) s += std::string (s.empty() ? "" : " ") + "(" + join (offline) + " offline)";
+    // SV-R43: the scope is named first, then where the results come from.
+    if (! online.empty()) s = "in all libraries: " + join (online);
+    if (! offline.empty()) s += std::string (s.empty() ? "in all libraries " : " ") + "(" + join (offline) + " offline)";
     return s;
+}
+
+// ---- search scope (SV-R43) ---------------------------------------------------------------------------
+std::int64_t AppModel::allSamplesCount()
+{
+    return db->scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.enabled = 1 AND s.status <> 'trashed'");
+}
+
+std::string AppModel::scopeLabel() const
+{
+    switch (src.kind)
+    {
+        case SourceKind::all:        return "All libraries";
+        case SourceKind::folder:     return src.relPath.empty() ? "Library: " + src.label : "Folder: " + src.label;
+        case SourceKind::collection: return "Collection: " + src.label;
+        case SourceKind::smart:      return "Smart folder: " + src.label;
+        default:                     return src.label.empty() ? std::string ("This view") : src.label;
+    }
+}
+
+std::vector<AppModel::ScopeChoice> AppModel::scopeChoices()
+{
+    std::vector<ScopeChoice> out;
+    ScopeChoice all; all.label = "All libraries"; all.current = src.kind == SourceKind::all;
+    out.push_back (all);
+    // The library and folder in context: the sidebar's, else the selected sample's.
+    std::int64_t libId = 0;
+    std::string folderRel;
+    if (src.kind == SourceKind::folder) { libId = src.libraryId; folderRel = src.relPath; }
+    else if (auto* r = row (selected)) { libId = r->libraryId; folderRel = r->folder; }
+    std::string libName;
+    if (libId != 0) { auto st = db->prepare ("SELECT name FROM libraries WHERE id = ?1"); st.bind (1, libId); if (st.step()) libName = st.text (0); }
+    ScopeChoice lib;
+    lib.enabled = ! libName.empty();
+    lib.label = lib.enabled ? "This library: " + libName : std::string ("This library (select a library or a sample first)");
+    lib.source.kind = SourceKind::folder; lib.source.libraryId = libId; lib.source.label = libName;
+    lib.current = src.kind == SourceKind::folder && src.relPath.empty();
+    out.push_back (lib);
+    ScopeChoice folder;
+    folder.enabled = ! libName.empty() && ! folderRel.empty();
+    const std::string leaf = folderRel.substr (folderRel.rfind ('/') == std::string::npos ? 0 : folderRel.rfind ('/') + 1);
+    folder.label = folder.enabled ? "This folder: " + leaf : std::string ("This folder (select a folder or a sample in one first)");
+    folder.source.kind = SourceKind::folder; folder.source.libraryId = libId; folder.source.relPath = folderRel; folder.source.label = leaf;
+    folder.current = src.kind == SourceKind::folder && ! src.relPath.empty();
+    out.push_back (folder);
+    if (src.kind != SourceKind::all && src.kind != SourceKind::folder)
+    {
+        ScopeChoice other; other.label = scopeLabel(); other.source = src; other.current = true;
+        out.push_back (other);
+    }
+    return out;
 }
 
 // ---- sidebar ----------------------------------------------------------------------------------------
@@ -352,6 +404,12 @@ const std::vector<TreeItem>& AppModel::tree()
     treeDirty = false;
     treeItems.clear();
     const auto& th = theme();
+    {
+        // SV-R43: a permanent entry for searching every library at once, above everything else.
+        TreeItem all;
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = allSamplesCount();
+        treeItems.push_back (all);
+    }
 
     // Collection groups and their nodes (groups render as headings, like "My projects").
     struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon; bool collapsed; };
@@ -1060,7 +1118,7 @@ std::string AppModel::statusText() const
     switch (p.state.load())
     {
         case 7: return "Updating classifications " + std::to_string (p.metadataDone.load()) + " of " + std::to_string (p.metadataTotal.load());
-        case 1: return "Finding samples: " + std::to_string (p.discovered.load());
+        case 1: return "Finding samples: " + std::to_string (p.discovered.load()) + " in " + std::to_string (p.directoriesVisited.load()) + " folders";
         case 2:
         {
             const auto done = p.analysed.load() + p.failed.load();
@@ -1072,7 +1130,14 @@ std::string AppModel::statusText() const
         }
         case 3: return "Analysis paused";
         case 6: return "Scan failed: " + scanner->lastError();
-        default: return scanner->lastError().empty() ? "Library up to date" : scanner->lastError();
+        default:
+        {
+            // SV-R42: a folder that could not be read is said, never hidden behind "up to date".
+            const auto w = scanner->warnings();
+            if (! scanner->lastError().empty()) return scanner->lastError();
+            if (! w.empty()) return w.front() + (w.size() > 1 ? " (and " + std::to_string (w.size() - 1) + " more)" : "") + ": see Library Health › Folder walk";
+            return "Library up to date";
+        }
     }
 }
 

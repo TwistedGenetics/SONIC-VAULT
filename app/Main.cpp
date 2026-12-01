@@ -156,8 +156,20 @@ int runScreenshots (const juce::StringArray& args)
             while (model.canUndo()) model.undo();
             main.refreshAll();
         }
+        // SV-R43, for review: the scope selector set to the selected sample's folder, then back to all.
+        {
+            const auto choices = model.scopeChoices();
+            if (choices.size() > 2 && choices[2].enabled)
+            {
+                model.setSource (choices[2].source);
+                main.refreshAll();
+                ok = save (snap (scale), "scope-this-folder") && ok;
+                model.setSource (Source());
+                main.refreshAll();
+            }
+        }
         HealthWindow health (model);
-        for (auto s : { HealthSection::overview, HealthSection::quality, HealthSection::performance })
+        for (auto s : { HealthSection::overview, HealthSection::discovery, HealthSection::quality, HealthSection::performance })
         {
             health.selectSectionForRendering (s);
             auto* c = health.getContentComponent();
@@ -736,6 +748,8 @@ public:
         }
         else
         {
+            m.addItem (11, "Show All Samples (search every library)", true, model.source().kind == SourceKind::all);   // SV-R43
+            m.addSeparator();
             m.addItem (2, "Rescan New and Changed Files", ! model.scanRunning());
             m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
             m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
@@ -750,6 +764,7 @@ public:
     void menuItemSelected (int id, int) override
     {
         if (id == 90) { model.undo(); return; }
+        if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
