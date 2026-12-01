@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 04: drag-and-drop feedback (real size)</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .card { position: relative; height: 560px; display: grid; grid-template-columns: 248px 1fr; background: var(--base); border-radius: 10px; overflow: hidden; border: 1px solid #2B3038; }
+  .card .sb { background: var(--panel); padding: 10px 0; position: relative; }
+  .card .mn { background: var(--base); position: relative; }
+  .card h2 { position: absolute; left: 0; right: 0; bottom: 0; }
+  .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sel); color: var(--sel-ink); font-weight: 800; font-size: 15px; margin-right: 8px; }
+  .step.d { background: var(--coral); color: var(--badge-ink); }
+  .ptr { position: absolute; z-index: 13; }
+  .keys { margin-top: 16px; display: flex; gap: 22px; color: var(--ink2); font-size: 15px; flex-wrap: wrap; }
+  .keys span b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="board" id="b"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const ptr = (x, y, deny) => `<svg class="ptr" style="left:${x}px;top:${y}px" width="22" height="24" viewBox="0 0 22 24"><path d="M2 2l0 17 5-4 3.5 7 3-1.5-3.5-7h6.5z" fill="#F3F5F8" stroke="#121418" stroke-width="1.5" stroke-linejoin="round"/>${deny ? '<circle cx="16" cy="18" r="5.2" fill="#F2806F" stroke="#121418" stroke-width="1.2"/><path d="M12.6 14.6l6.8 6.8" stroke="#121418" stroke-width="1.8"/>' : ""}</svg>`;
+  const base = (on) => [
+    { hd: "My projects" },
+    { l: "Dark Jungle Track 001", d: 0, tw: "open", ic: "ui.song-project", c: T.sel, n: 31 },
+    { l: "Drums", d: 1, tw: "open", ic: "category.drums", c: T.sky, n: 22 },
+    { l: "Kicks", d: 2, ic: "category.drums.kick", c: T.sky, n: 7 },
+    { l: "Snares", d: 2, ic: "category.drums.snare", c: T.sky, n: 9 },
+    { l: "Breaks", d: 2, ic: "category.loop", c: T.sel, n: 6 },
+    { l: "Bass", d: 1, tw: "open", ic: "category.bass", c: T.amber, n: 8 },
+    { l: "Reese", d: 2, n: 5 },
+    { l: "Subs", d: 2, ic: "category.bass.sub", c: T.amber, n: 3 },
+    { l: "Atmospheres", d: 1, img: "src/assets/user-record.png", n: 1 },
+    { l: "Speed Garage Track 002", d: 0, tw: "closed", ic: "ui.song-project", c: T.violet, n: 14 },
+    { hd: "Sample pack projects" },
+    { l: "TG Jungle Vol. 1", d: 0, tw: "closed", ic: "ui.pack-project", c: T.amber, n: 148 },
+    { hd: "Smart folders" },
+    { l: "Breaks 165–180 BPM", d: 0, ic: "ui.smart", c: T.sky, n: 655 },
+  ];
+  // Row tops inside .sb (padding 10, heading 36, row 28).
+  const top = (rows, idx) => { let y = 10; for (let i = 0; i < idx; i++) y += rows[i].hd ? 36 : 28; return y + (rows[idx].hd ? 6 : 0); };
+
+  // 1. reorder: Snares dragged above Kicks
+  const r1 = base(); r1[4].cls = "ghost";
+  const y1 = top(r1, 3);
+  r1.push({ ins: y1 - 10, insLeft: 6 + 2 * 18 + 14 });
+  const c1 = `<div class="card"><div class="sb">${ORG.tree(r1)}</div><div class="mn"></div>
+    <div class="drag" style="left:150px;top:${y1 - 4}px">${ORG.icon("category.drums.snare", "color:" + T.sky)}Snares</div>${ptr(172, y1 + 4)}</div>`;
+
+  // 2. move into: Subs dragged onto the collapsed pack project, which opens after a pause
+  const r2 = base(); r2[8].cls = "ghost"; r2[12].cls = "into";
+  const y2 = top(r2, 12);
+  const c2 = `<div class="card"><div class="sb">${ORG.tree(r2)}</div><div class="mn"></div>
+    <div class="drag" style="left:96px;top:${y2 + 18}px">${ORG.icon("category.bass.sub", "color:" + T.amber)}Subs</div>${ptr(130, y2 + 8)}
+    <div class="tip" style="left:20px;top:${y2 + 62}px;width:300px"><b>Move “Subs” into TG Jungle Vol. 1</b><br><span class="k">Hold ⌥ to copy instead. Waiting here opens the folder.</span></div></div>`;
+
+  // 3. samples from the browser onto a folder
+  const r3 = base(); r3[5].cls = "into";
+  const y3 = top(r3, 5);
+  const c3 = `<div class="card"><div class="sb">${ORG.tree(r3)}</div><div class="mn">
+      <table class="list" style="margin-top:${y3 + 70}px;font-size:14px;opacity:.55"><tr class="on"><td>Break_Rolling_Cut…</td></tr><tr class="on"><td>Break_Ghost_Snare…</td></tr><tr class="on"><td>Amen_Break_Chop…</td></tr></table></div>
+    <div class="drag" style="left:104px;top:${y3 + 18}px">${ORG.icon("category.loop", "color:" + T.sel)}Break_Rolling_Cut_172 <span class="cnt">3</span></div>${ptr(138, y3 + 8)}
+    <div class="tip" style="left:20px;top:${y3 + 62}px;width:300px"><b>Add 3 samples to Breaks</b><br><span class="k">1 is already there and is skipped. The files stay where they are.</span></div></div>`;
+
+  // 4. not allowed: Drums dragged into its own sub-folder Kicks
+  const r4 = base(); r4[2].cls = "ghost"; r4[3].cls = "deny";
+  const y4 = top(r4, 3);
+  const c4 = `<div class="card"><div class="sb">${ORG.tree(r4)}</div><div class="mn"></div>
+    <div class="drag deny" style="left:104px;top:${y4 + 18}px">${ORG.icon("ui.not-allowed", "color:" + T.coral)}Drums</div>${ptr(136, y4 + 6, true)}
+    <div class="tip deny" style="left:20px;top:${y4 + 62}px;width:300px"><b>A folder can’t go inside its own sub-folder.</b><br><span class="k">Drop it on another folder, or between rows.</span></div></div>`;
+
+  document.getElementById("b").innerHTML = `<h1>${ORG.mark}Drag and drop in the sidebar <span style="font-weight:500;color:var(--ink2);font-size:18px">— real size, four moments of one gesture</span></h1>
+    <p class="lead">Folders, collections, smart folders and groups can be dragged to reorder or nest them; samples can be dragged from the browser onto any folder or collection. Every drop is one undoable step (⌘Z), and none moves, copies or changes an audio file.</p>
+    <div class="cards">${c1}${c2}${c3}${c4}</div>
+    <div class="cards" style="margin-top:14px">
+      <div class="cap"><b><span class="step">1</span>Reorder</b>A teal line with a ring shows where the item will land; its indent shows the level. The dragged row fades in place.</div>
+      <div class="cap"><b><span class="step">2</span>Move into</b>The target fills teal with an outline. Waiting on a closed folder for a moment opens it. <span class="k">⌥</span> copies instead of moving.</div>
+      <div class="cap"><b><span class="step">3</span>Add samples</b>Dragging from the browser adds references; the badge counts the samples. Samples already in the folder are skipped and reported.</div>
+      <div class="cap"><b><span class="step d">4</span>Not allowed</b>Coral outline, a no-entry pointer and the reason in words. Releasing does nothing. Other refusals: samples onto a smart folder (“it fills itself from its rules”), nesting deeper than 16 levels, a group inside a folder.</div>
+    </div>
+    <div class="keys"><span><b>Esc</b> cancels a drag</span><span><b>⌥</b> copy</span><span><b>⌘Z</b> undo the last drop</span><span>Keyboard alternative: <b>Move to…</b> in the context menu, and <b>⌥⌘↑ / ↓</b> to move a row up or down</span></div>`;
+});
+</script>
+</body>
+</html>
