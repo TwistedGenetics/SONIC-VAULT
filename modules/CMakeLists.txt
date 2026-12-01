@@ -25,6 +25,7 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0002_groups_and_icons.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0003_content_type_and_library_management.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0004_analysis_stages.sql"
+  "${PROJECT_SOURCE_DIR}/schema/migrations/0005_user_resets_and_acknowledgements.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
 set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
@@ -56,7 +57,7 @@ endif()
 
 sv_module(sv_library
   SOURCES sv_library/src/NameParser.cpp sv_library/src/ContentType.cpp sv_library/src/Stages.cpp sv_library/src/Libraries.cpp sv_library/src/Resolve.cpp
-          sv_library/src/Scanner.cpp sv_library/src/Health.cpp sv_library/src/Changes.cpp
+          sv_library/src/Scanner.cpp sv_library/src/Health.cpp sv_library/src/Changes.cpp sv_library/src/Edits.cpp
   DEPS sv_core sv_db sv_audio_io sv_analysis sv_platform)
 
 sv_module(sv_search SOURCES sv_search/src/Search.cpp DEPS sv_core sv_db sv_library)

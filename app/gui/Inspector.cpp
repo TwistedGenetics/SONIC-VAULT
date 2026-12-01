@@ -2,6 +2,7 @@
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
+#include "sv/library/NameParser.h"
 
 namespace sv::gui {
 
@@ -36,7 +37,7 @@ std::string sourceLabel (const std::string& s)
 } // namespace
 
 // The scrolling content of the Info and Analysis tabs.
-class InfoContent final : public juce::Component
+class InfoContent final : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit InfoContent (AppModel& m) : model (m)
@@ -68,16 +69,18 @@ public:
         category.setColour (juce::ComboBox::outlineColourId, t.colour (C::line));
         category.setColour (juce::ComboBox::textColourId, t.colour (C::ink));
         category.setColour (juce::ComboBox::arrowColourId, t.colour (C::ink2));
-        int id = 1;
-        for (auto& term : model.categoryChoices())
-        {
-            categoryIds.push_back (term.taxonId);
-            category.addItem (juce::String::repeatedString ("   ", term.depth) + term.name, id++);
-        }
+        for (auto& term : model.categoryChoices()) categoryIds.push_back (term.taxonId);
+        // SV-R24: "Automatic" (reset), "No category" (cleared by you), or a category (set by you).
         category.onChange = [this]
         {
-            const int i = category.getSelectedId() - 1;
-            if (! updating && sampleId && i >= 0 && i < (int) categoryIds.size() && categoryIds[(size_t) i] != d.primaryTaxon)
+            if (updating || ! sampleId) return;
+            const int sel = category.getSelectedId();
+            using M = library::UserFieldState::Mode;
+            const auto mode = d.fieldMode.count ("category") ? d.fieldMode.at ("category") : M::automatic;
+            if (sel == categoryAutomaticId) { if (mode != M::automatic) model.resetField (*sampleId, "category"); return; }
+            if (sel == categoryNoneId) { if (mode != M::cleared) model.clearField (*sampleId, "category"); return; }
+            const int i = sel - 1;
+            if (i >= 0 && i < (int) categoryIds.size() && (mode != M::manual || categoryIds[(size_t) i] != d.primaryTaxon))
                 model.setPrimaryCategory (*sampleId, categoryIds[(size_t) i]);
         };
         addAndMakeVisible (category);
@@ -116,10 +119,22 @@ public:
         if (! key.hasKeyboardFocus (true)) key.setText (d.row.key ? juce::String (*d.row.key) : juce::String(), false);
         if (! tags.hasKeyboardFocus (true)) { juce::StringArray a; for (auto& s : d.tags) a.add (s); tags.setText (a.joinIntoString (", "), false); }
         if (! notes.hasKeyboardFocus (true)) notes.setText (d.notes, false);
-        int sel = 0;
-        for (size_t i = 0; i < categoryIds.size(); ++i) if (categoryIds[i] == d.primaryTaxon) sel = (int) i + 1;
-        category.setSelectedId (sel, juce::dontSendNotification);
-        category.setTextWhenNothingSelected ("Unclassified");
+        {
+            using M = library::UserFieldState::Mode;
+            const auto mode = d.fieldMode.count ("category") ? d.fieldMode.at ("category") : M::automatic;
+            category.clear (juce::dontSendNotification);
+            const auto autoText = d.automaticText.count ("category") ? d.automaticText.at ("category") : std::string();
+            category.addItem ("Automatic: " + (autoText.empty() ? juce::String (library::isMusicContent (d.contentType) ? "none (music)" : "none")
+                                                                : juce::String (autoText.substr (0, autoText.find (',')))), categoryAutomaticId);
+            category.addItem ("No category", categoryNoneId);
+            category.addSeparator();
+            int id = 1;
+            for (auto& term : model.categoryChoices()) category.addItem (juce::String::repeatedString ("   ", term.depth) + term.name, id++);
+            int sel = categoryAutomaticId;
+            if (mode == M::cleared) sel = categoryNoneId;
+            else if (mode == M::manual) for (size_t i = 0; i < categoryIds.size(); ++i) if (categoryIds[i] == d.primaryTaxon) sel = (int) i + 1;
+            category.setSelectedId (sel, juce::dontSendNotification);
+        }
         typeBox.clear (juce::dontSendNotification);
         typeBox.addItem ("Automatic: " + typeName (d.contentTypeUser ? std::string() : d.contentType), 1);
         for (int k = 0; k < (int) std::size (typeIds); ++k) typeBox.addItem (typeName (typeIds[k]), k + 2);
@@ -149,7 +164,9 @@ public:
         if (tab != 0) { setSize (getWidth(), (int) y + 120); return; }
         if (! d.categoryEvidence.empty() || ! d.categoryResult.empty()) y += 10 + 24 + (float) d.categoryEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
         if (! d.tempoEvidence.empty()) y += 10 + 24 + (float) d.tempoEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
-        if (d.warning) y += 54;
+        // SV-R30: the warning box grows to fit its text at any inspector width (it used to be cut to two lines).
+        warningHeight = d.warning ? std::max (44.0f, (float) wrappedWords (juce::String (*d.warning), t.font (F::evidence), w - 20) + 12) : 0.0f;
+        if (d.warning) y += warningHeight + 10;
         kvTop = y;
         const float label = 120, ew = w - label;
         const int rowH = 40;
@@ -167,6 +184,15 @@ public:
         setSize (getWidth(), (int) y + 10);
     }
 
+    static int wrappedWords (const juce::String& s, const juce::Font& f, float w)
+    {
+        juce::AttributedString a;
+        a.append (s, f);
+        a.setWordWrap (juce::AttributedString::byWord);
+        juce::TextLayout tl;
+        tl.createLayout (a, w);
+        return (int) std::ceil (tl.getHeight());
+    }
     static int wrappedHeight (const juce::String& s, const juce::Font& f, float w)
     {
         juce::AttributedString a;
@@ -298,15 +324,20 @@ public:
             evidenceBox ("Tempo evidence", d.tempoEvidence, d.tempoResult, d.tempoAlternative, t.colour (C::ink2));
         if (d.warning)
         {
-            auto box = juce::Rectangle<float> (0, y, w, 44);
+            auto box = juce::Rectangle<float> (0, y, w, warningHeight);
             g.setColour (t.colour (C::warnBg)); g.fillRoundedRectangle (box, 8);
             g.setColour (t.colour (C::warnBorder)); g.drawRoundedRectangle (box.reduced (0.5f), 8, 1);
             g.setColour (t.colour (C::warnInk)); g.setFont (t.font (F::evidence));
-            // Proposed refinement V-1: wrap onto two lines at full width, as in the mockup, instead of
-            // squeezing the text horizontally onto one line.
-            g.drawFittedText (juce::String (*d.warning), box.reduced (10, 4).toNearestInt(), juce::Justification::centredLeft, 2,
-                              Theme::proposedRefinements() ? 1.0f : 0.0f);
-            y += 54;
+            // V-1 (approved): wrapped at full width, never squeezed; SV-R30: every line shown, as many as
+            // the text needs at this width.
+            juce::AttributedString a;
+            a.append (juce::String (*d.warning), t.font (F::evidence), t.colour (C::warnInk));
+            a.setWordWrap (juce::AttributedString::byWord);
+            a.setJustification (juce::Justification::centredLeft);
+            juce::TextLayout tl;
+            tl.createLayout (a, w - 20);
+            tl.draw (g, box.reduced (10, 6));
+            y += warningHeight + 10;
         }
         // Key / value rows.
         y = kvTop;
@@ -323,11 +354,33 @@ public:
         g.drawText (juce::String (d.formatText), juce::Rectangle<float> (120, y, w - 120, 28), juce::Justification::centredLeft, true);
         y += 28;
         auto src = [&] (const char* key) { auto it = d.attributeSource.find (key); return it == d.attributeSource.end() ? std::string() : sourceLabel (it->second); };
-        kv ("Category", 40, d.categoryResult.empty() ? std::string() : d.categoryEvidence.empty() ? "" : d.categoryEvidence.front().label == "You" ? "set by you" : "from " + juce::String (d.categoryEvidence.front().label).toLowerCase().toStdString()); y += 40;
-        kv ("Type", 40, d.contentTypeUser ? std::string ("set by you") : d.contentType.empty() ? std::string ("not yet classified") : std::string ("automatic")); y += 40;
-        kv ("Root note", 40, src ("root_note")); y += 40;
-        kv ("Tempo", 40, src ("bpm")); y += 40;
-        kv ("Key", 40, src ("key")); y += 40;
+        // SV-R24: yours, "none" set by you, or automatic; a Reset link when the value is yours.
+        resetAreas.clear();
+        auto provenance = [&] (const char* field, const std::string& automaticLabel) -> std::string
+        {
+            using M = library::UserFieldState::Mode;
+            const auto it = d.fieldMode.find (field);
+            const auto mode = it == d.fieldMode.end() ? M::automatic : it->second;
+            if (mode == M::automatic) return automaticLabel;
+            const std::string label = mode == M::cleared ? "none, set by you" : "set by you";
+            // "Reset" sits at the right of the field name's line, inside the label column.
+            const float rw = textWidth (t.font (F::label, Weight::semibold), "Reset") + 2;
+            resetAreas[field] = { 116 - rw, y + 2, rw, 20 };
+            return label;
+        };
+        auto resetLink = [&] (const char* field)
+        {
+            const auto it = resetAreas.find (field);
+            if (it == resetAreas.end()) return;
+            g.setColour (t.colour (C::sel)); g.setFont (t.font (F::label, Weight::semibold));
+            g.drawText ("Reset", it->second, juce::Justification::centredRight);
+        };
+        kv ("Category", 40, provenance ("category", d.categoryResult.empty() || d.categoryEvidence.empty() ? std::string()
+                                                    : "from " + juce::String (d.categoryEvidence.front().label).toLowerCase().toStdString())); resetLink ("category"); y += 40;
+        kv ("Type", 40, provenance ("content_type", d.contentType.empty() ? std::string ("not yet classified") : std::string ("automatic"))); resetLink ("content_type"); y += 40;
+        kv ("Root note", 40, provenance ("root_note", src ("root_note"))); resetLink ("root_note"); y += 40;
+        kv ("Tempo", 40, provenance ("bpm", src ("bpm"))); resetLink ("bpm"); y += 40;
+        kv ("Key", 40, provenance ("key", src ("key"))); resetLink ("key"); y += 40;
         kv ("Rating", 30);
         ratingArea = { 120, y + 8, 88, 14 };
         drawStars (g, ratingArea, d.row.rating, t.colour (C::gold), t.colour (C::gold));
@@ -347,6 +400,8 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (! sampleId || tab != 0) return;
+        for (auto& [field, area] : resetAreas)
+            if (area.expanded (3).contains (e.position)) { model.resetField (*sampleId, field); return; }
         if (ratingArea.expanded (2).contains (e.position))
         {
             const int stars = juce::jlimit (0, 5, (int) ((e.position.x - ratingArea.getX()) / (ratingArea.getHeight() + 1)) + 1);
@@ -356,6 +411,18 @@ public:
     }
 
     void resized() override { layout(); }
+
+    juce::String getTooltip() override
+    {
+        const auto p = getMouseXYRelative().toFloat();
+        for (auto& [field, area] : resetAreas)
+            if (area.expanded (3).contains (p))
+            {
+                const auto it = d.automaticText.find (field);
+                return "Reset to automatic: " + (it == d.automaticText.end() || it->second.empty() ? juce::String ("no automatic value") : juce::String (it->second));
+            }
+        return {};
+    }
 
 private:
     void commit (juce::TextEditor& e)
@@ -397,6 +464,9 @@ private:
     float kvTop = 0;
     bool updating = false;
     juce::Rectangle<float> ratingArea, heartArea;
+    float warningHeight = 0;
+    std::map<std::string, juce::Rectangle<float>> resetAreas;        // SV-R24: "Reset" links per field
+    static constexpr int categoryAutomaticId = 100000, categoryNoneId = 100001;
     juce::TextEditor root, tempo, key, tags, notes;
     juce::ComboBox category, typeBox;
     static constexpr const char* typeIds[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording", "unknown" };

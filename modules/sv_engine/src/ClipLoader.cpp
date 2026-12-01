@@ -129,6 +129,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         }
         c->limitedForAudition = total >= limitIn;
         c->samples = resampleInterleaved (all, ch, info.sampleRate, job.rate);
+        c->fullyLoaded = true;
         c->timing.firstReadyNs = nowNs();
         c->timing.completedNs = c->timing.firstReadyNs;
         return c;
@@ -200,6 +201,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     const std::int64_t expected = convert ? std::min (outFrames, (std::int64_t) std::ceil ((double) consumed * ratio)) : consumed;
     for (int guard = 0; convert && ready < expected && guard < 1024; ++guard) feed (nullptr, chunk, true);   // flush the filters
     if (expected < outFrames) c->endFrames.store (expected, std::memory_order_release);
+    c->fullyLoaded = true;
     c->readyFrames.store (-1, std::memory_order_release);
     c->timing.completedNs = nowNs();
     if (! handedOver) c->timing.firstReadyNs = c->timing.completedNs;
@@ -227,7 +229,7 @@ void ClipLoader::run()
         {
             const bool complete = clip->readyFrames.load() < 0 && (clip->endFrames.load() < 0 || clip->frames() > 0);
             const bool abandoned = isUrgent ? generation.load() != job.generation : false;
-            if (complete && ! abandoned && clip->endFrames.load() < 0) addToCache (clip);
+            if (complete && ! abandoned && clip->fullyLoaded) addToCache (clip);
             if (job.cb && ! handedOver && ! abandoned) job.cb (clip, error);
         }
         else if (! error.empty())

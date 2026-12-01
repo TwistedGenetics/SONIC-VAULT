@@ -556,7 +556,7 @@ public:
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
-    juce::StringArray getMenuBarNames() override { return { "File", "View", "Library", "Help" }; }
+    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
         juce::PopupMenu m;
@@ -568,6 +568,16 @@ public:
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
         }
         else if (index == 1)
+        {
+            // SV-R24: session undo of metadata edits (the persistent journal is F-06, Phase 2).
+            juce::PopupMenu::Item undoItem (model.canUndo() ? "Undo " + juce::String (model.undoLabel()) : juce::String ("Undo"));
+            undoItem.itemID = 90; undoItem.isEnabled = model.canUndo(); undoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98Z");
+            m.addItem (undoItem);
+            juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
+            redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
+            m.addItem (redoItem);
+        }
+        else if (index == 2)
         {
             const char* names[] = { "List", "Compact list", "Waveforms", "Grid", "Cards" };
             for (int i = 0; i < 5; ++i) m.addItem (20 + i, names[i], true, (int) model.currentView() == i);
@@ -600,7 +610,7 @@ public:
             for (int i = 0; i < 4; ++i) size.addItem (70 + i, sizeNames[i], true, std::abs (sc - scales[i]) < 0.01f);
             m.addSubMenu ("Interface Size", size);
         }
-        else if (index == 3)
+        else if (index == 4)
         {
             m.addItem (40, model.performanceCheck().running ? juce::String::fromUTF8 ("Performance Check Running\xE2\x80\xA6")
                                                             : juce::String ("Run Performance Check"), ! model.benchmarkRunning());
@@ -627,6 +637,8 @@ public:
     }
     void menuItemSelected (int id, int) override
     {
+        if (id == 90) { model.undo(); return; }
+        if (id == 91) { model.redo(); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {

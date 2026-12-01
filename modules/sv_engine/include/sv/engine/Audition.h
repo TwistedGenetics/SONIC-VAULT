@@ -43,6 +43,10 @@ struct AudioClip
     /** Where playback ends when a load was abandoned or the file was shorter than its header (-1 = the whole buffer). */
     std::atomic<std::int64_t> endFrames { -1 };
     bool limitedForAudition = false;  // longer than the audition limit: only the start was loaded
+    /** The load read the file to its end (or the audition limit), as opposed to being abandoned part
+        way. Set by the loader before the final publication; never read by the audio thread. A clip
+        sized from a length bound (MP3) ends before its buffer and is still complete (SV-R18). */
+    bool fullyLoaded = false;
     LoadTiming timing;
     std::int64_t capacityFrames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
     std::int64_t frames() const { const auto e = endFrames.load (std::memory_order_acquire); return e >= 0 ? std::min (e, capacityFrames()) : capacityFrames(); }

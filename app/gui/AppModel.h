@@ -6,6 +6,7 @@
 #include "sv/audio_io/Peaks.h"
 #include "sv/engine/Audition.h"
 #include "sv/library/Changes.h"
+#include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
@@ -79,6 +80,7 @@ struct HealthEntry
     std::string file, folder, library, reason, detail, code, extension;
     std::filesystem::path path;
     bool canRetry = false;
+    bool acknowledged = false;          // a quality warning you acknowledged (SV-R29)
 };
 
 /** One Library Health section, computed on a worker thread (SV-R26). */
@@ -163,6 +165,11 @@ struct Detail
     std::string contentTypeReason;
     bool referenceLibrary = false;
     std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
+    /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
+        yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
+    std::map<std::string, library::UserFieldState::Mode> fieldMode;
+    std::map<std::string, std::string> automaticText;                // "C3, from the name"; empty = none
+    std::map<std::string, std::string> acknowledged;                  // warning -> verdict (SV-R29)
 };
 
 class AppModel
@@ -218,6 +225,20 @@ public:
     void setPrimaryCategory (std::int64_t id, std::int64_t taxonId);
     void setTags (std::int64_t id, const std::vector<std::string>& tags);
     void setNotes (std::int64_t id, const std::string& notes);
+    /** SV-R24: the automatic value again (category, content_type, root_note, bpm, key). */
+    void resetField (std::int64_t id, const std::string& field);
+    /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
+    void clearField (std::int64_t id, const std::string& field);
+    /** Session undo of metadata edits (SV-R24). The persistent undo journal is F-06 (Phase 2). */
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
+    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    void undo();
+    void redo();
+    /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
+    void acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict);
+    void removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning);
     std::vector<library::Term> categoryChoices() const;
 
     // ---- libraries and scanning --------------------------------------------------------------
@@ -264,7 +285,8 @@ public:
     std::string healthExport (bool includeNames);
     /** The same queries on a worker thread with its own connection; `done` runs on the message
         thread (SV-R26: the window never queries on the message thread). */
-    void healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done);
+    /** ackFilter (quality section, SV-R29): 0 warnings not acknowledged, 1 acknowledged, 2 all. */
+    void healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done, int ackFilter = 0);
     void healthExportAsync (bool includeNames, std::function<void (std::string text, std::string error)> done);
     std::string healthPerformanceText();
     void poll();     // ~30 Hz from the UI timer
@@ -393,6 +415,11 @@ private:
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
+    struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
+    std::vector<UndoEntry> undoStack, redoStack;
+    /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
+    void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
+    void afterEdit (std::int64_t id, bool labelsChanged);
     void recordFinishedScan();
 };
 

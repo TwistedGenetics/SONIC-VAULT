@@ -1,4 +1,5 @@
 #include "HealthWindow.h"
+#include "sv/db/Database.h"
 #include "Theme.h"
 #include "sv/core/Util.h"
 
@@ -111,7 +112,19 @@ public:
         table.setOutlineThickness (1);
         addAndMakeVisible (table);
 
-        for (auto* b : { &reveal, &retry, &retryAll, &refreshButton, &exportButton }) addAndMakeVisible (*b);
+        for (auto* b : { &reveal, &retry, &retryAll, &refreshButton, &exportButton, &acknowledge, &withdraw }) addAndMakeVisible (*b);
+        // SV-R29: acknowledging suspected clipping keeps the measurements; the filter shows either side.
+        acknowledge.onClick = [this] { acknowledgeSelected(); };
+        withdraw.onClick = [this] { withdrawSelected(); };
+        ackFilter.addItem ("Not acknowledged", 1);
+        ackFilter.addItem ("Acknowledged by you", 2);
+        ackFilter.addItem ("All warnings", 3);
+        ackFilter.setSelectedId (1, juce::dontSendNotification);
+        ackFilter.onChange = [this] { loadEntries(); };
+        ackFilter.setColour (juce::ComboBox::backgroundColourId, t.colour (C::well));
+        ackFilter.setColour (juce::ComboBox::outlineColourId, t.colour (C::line));
+        ackFilter.setColour (juce::ComboBox::textColourId, t.colour (C::ink));
+        addAndMakeVisible (ackFilter);
         retryAll.onClick = [this] { retryAllFailed(); };
         reveal.onClick = [this] { revealSelected(); };
         retry.onClick = [this] { retrySelected(); };
@@ -145,7 +158,7 @@ public:
         {
             if (safe == nullptr || generation != safe->requests || r.section != safe->current) return;
             safe->show (std::move (r));
-        });
+        }, ackFilter.getSelectedId() - 1);
     }
 
     void show (HealthResult r)
@@ -173,10 +186,10 @@ public:
         auto buttons = r.removeFromBottom (34);
         exportButton.setBounds (buttons.removeFromRight (150));
         buttons.removeFromRight (8);
-        for (auto* b : { &reveal, &retry, &retryAll, &refreshButton })
+        for (auto* b : { &reveal, &retry, &retryAll, &acknowledge, &withdraw, &refreshButton })
         {
             if (! b->isVisible()) continue;
-            b->setBounds (buttons.removeFromLeft (b == &refreshButton ? 110 : b == &retryAll ? 170 : 150));
+            b->setBounds (buttons.removeFromLeft (b == &refreshButton ? 110 : b == &retryAll ? 170 : b == &withdraw ? 200 : 150));
             buttons.removeFromLeft (8);
         }
         includeNames.setBounds (buttons.removeFromRight (std::min (buttons.getWidth(), 260)));
@@ -188,7 +201,11 @@ public:
         }
         summary.setBounds (r.removeFromTop (juce::jlimit (90, 190, r.getHeight() / 4)));
         r.removeFromTop (8);
-        search.setBounds (r.removeFromTop (32));
+        {
+            auto row = r.removeFromTop (32);
+            if (ackFilter.isVisible()) { ackFilter.setBounds (row.removeFromRight (220)); row.removeFromRight (8); }
+            search.setBounds (row);
+        }
         r.removeFromTop (8);
         details.setBounds (r.removeFromBottom (juce::jlimit (70, 120, r.getHeight() / 5)));
         r.removeFromBottom (8);
@@ -209,6 +226,11 @@ private:
         reveal.setVisible (list);
         retry.setVisible (list);
         retryAll.setVisible (s == HealthSection::decode || s == HealthSection::unsupported);
+        const bool quality = s == HealthSection::quality;
+        retry.setVisible (list && ! quality);
+        acknowledge.setVisible (quality);
+        withdraw.setVisible (quality);
+        ackFilter.setVisible (quality);
         title.setText (AppModel::healthSectionName (s), juce::dontSendNotification);
         styleEditor (summary, s == HealthSection::performance);
         summary.setText ("Loading...", false);
@@ -244,6 +266,61 @@ private:
             if (rows[i] < (int) entries.size() && entries[(size_t) rows[i]].canRetry) anyRetry = true;
         reveal.setEnabled (any);
         retry.setEnabled (anyRetry);
+        bool anyAcked = false, anyNot = false;
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i] < (int) entries.size()) (entries[(size_t) rows[i]].acknowledged ? anyAcked : anyNot) = true;
+        acknowledge.setEnabled (anyNot);
+        withdraw.setEnabled (anyAcked);
+    }
+
+    std::vector<std::int64_t> selectedIds (bool acknowledgedOnes)
+    {
+        std::vector<std::int64_t> ids;
+        const auto rows = table.getSelectedRows();
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i] < (int) entries.size() && entries[(size_t) rows[i]].sampleId > 0 && entries[(size_t) rows[i]].acknowledged == acknowledgedOnes)
+                ids.push_back (entries[(size_t) rows[i]].sampleId);
+        return ids;
+    }
+
+    /** SV-R29: you listened and accept the suspected clipping (or float overs) of the selected files.
+        Batch safeguard: the count is stated and you choose the verdict; nothing in the files changes. */
+    void acknowledgeSelected()
+    {
+        const auto ids = selectedIds (false);
+        if (ids.empty()) return;
+        juce::String msg;
+        msg << "Mark the suspected clipping in " << (int) ids.size() << (ids.size() == 1 ? " file" : " files") << " as acknowledged? "
+            << "The measurements stay as they are, nothing in the files changes, and you can withdraw it later from this window.";
+        if (ids.size() > 20) msg << "\n\nThis is a batch of " << (int) ids.size() << " files. If you have not listened to them all, listen to a few first.";
+        juce::Component::SafePointer<Content> safe (this);
+        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, "Acknowledge suspected clipping", msg,
+            "Intentional processing", "Sounds acceptable", "Cancel", this,
+            juce::ModalCallbackFunction::create ([safe, ids] (int choice)
+            {
+                if (safe == nullptr || choice == 0) return;
+                safe->ackWarnings (ids, choice == 1 ? "intentional" : "acceptable");
+            }));
+    }
+
+    void ackWarnings (const std::vector<std::int64_t>& ids, const std::string& verdict)
+    {
+        // Clipping and float overs are acknowledged as the warning each file has.
+        std::vector<std::int64_t> clip, flt;
+        for (auto id : ids)
+            (model.database().scalarText ("SELECT COALESCE(clip_status, '') FROM sample_features WHERE sample_id = " + std::to_string (id)) == "over_full_scale_float" ? flt : clip).push_back (id);
+        if (! clip.empty()) model.acknowledgeWarnings (clip, "clipping", verdict);
+        if (! flt.empty()) model.acknowledgeWarnings (flt, "float_over", verdict);
+        refresh();
+    }
+
+    void withdrawSelected()
+    {
+        const auto ids = selectedIds (true);
+        if (ids.empty()) return;
+        model.removeAcknowledgements (ids, "clipping");
+        model.removeAcknowledgements (ids, "float_over");
+        refresh();
     }
 
     void timerCallback() override { stopTimer(); loadEntries(); }
@@ -410,6 +487,8 @@ private:
     juce::Label title;
     juce::TextEditor summary, search, details;
     juce::TableListBox table;
+    juce::TextButton acknowledge { juce::String::fromUTF8 ("Acknowledge\xE2\x80\xA6") }, withdraw { "Withdraw Acknowledgement" };
+    juce::ComboBox ackFilter;
     juce::TextButton reveal { "Reveal in Finder" }, retry { "Retry Analysis" }, retryAll { "Retry All Failed" }, refreshButton { "Refresh" },
                      exportButton { juce::String::fromUTF8 ("Export Report\xE2\x80\xA6") };
     juce::ToggleButton includeNames { "Include file names and paths" };

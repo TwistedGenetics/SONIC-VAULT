@@ -213,7 +213,17 @@ void MainComponent::resized()
     for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
 }
 
-bool MainComponent::keyPressed (const juce::KeyPress& k) { return browserPanel.keyPressed (k); }
+bool MainComponent::keyPressed (const juce::KeyPress& k)
+{
+    // SV-R24: undo and redo of metadata edits (text fields handle their own when they have focus).
+    if (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z')
+        if (k.getModifiers().isCommandDown())
+        {
+            if (k.getModifiers().isShiftDown()) model.redo(); else model.undo();
+            return true;
+        }
+    return browserPanel.keyPressed (k);
+}
 
 void MainComponent::paintOverChildren (juce::Graphics&)
 {

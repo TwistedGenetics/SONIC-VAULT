@@ -53,6 +53,8 @@ struct Row
     std::int64_t id = 0;
     std::string filename, extension, folder, libraryName, status;
     std::int64_t durationMs = -1;                   // -1 = not established (pending, unreadable) (SV-R20)
+    bool categoryCleared = false;                   // "no category, set by you" (SV-R24)
+    bool isMusic = false;                           // a complete track or mix, as searches treat it (SV-R28)
     int sampleRate = 0, bitDepth = 0, channels = 0;
     std::string categoryName, categorySlug, categorySource;
     std::string contentType;                        // effective: the user's choice, else the analysed one

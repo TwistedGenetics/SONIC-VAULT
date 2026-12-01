@@ -736,7 +736,14 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     if (! row) return;
     const juce::String name (row->filename);
     const auto catColour = t.categoryColour (row->categorySlug);
-    const juce::String cat = row->categoryName.empty() ? juce::String ("Unclassified") : shortCategoryName (row->categoryName, row->categorySlug);
+    // SV-R28: what the file is when it has no instrument category: complete music shows its content
+    // type (it is never given an instrument category), a category you cleared shows that.
+    const juce::String cat = ! row->categoryName.empty() ? shortCategoryName (row->categoryName, row->categorySlug)
+                           : row->categoryCleared ? juce::String ("No category")
+                           : row->contentType == "dj_mix" ? juce::String ("DJ mix")
+                           : row->contentType == "track" || row->isMusic ? juce::String ("Track")
+                           : row->contentType == "long_recording" ? juce::String ("Long recording")
+                           : juce::String ("Unclassified");
     const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
     juce::String pitchOrTempo = row->rootMidi ? juce::String (midiNoteName (*row->rootMidi, naming))
                               : row->bpm ? juce::String (juce::roundToInt (*row->bpm)) + " BPM" : juce::String::fromUTF8 ("\xE2\x80\x94");

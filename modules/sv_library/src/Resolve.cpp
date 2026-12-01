@@ -156,10 +156,19 @@ void resolveSample (db::Database& db, const ResolveInput& in)
       while (st.step()) existing[st.int64 (0)] = { st.text (1), st.int32 (2) == 1, st.text (3) }; }
     struct Cand { double conf; std::string source; };
     std::map<std::int64_t, Cand> cands;
-    { auto st = db.prepare (std::string ("SELECT taxon_id, confidence, source FROM assertions WHERE sample_id = ?1 AND subject = 'label' "
-                                         "AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC");
+    // SV-R24: "no category, set by you" keeps automatic category labels out (genres and other kinds
+    // still resolve); resetting it brings them back.
+    const bool categoryCleared = db.prepare ("SELECT 1 FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'"
+                                             " AND source IN ('user_confirmed','user_override')").bind (1, in.sampleId).step();
+    { auto st = db.prepare (std::string ("SELECT a.taxon_id, a.confidence, a.source, t.kind FROM assertions a JOIN taxonomy t ON t.id = a.taxon_id"
+                                         " WHERE a.sample_id = ?1 AND a.subject = 'label' AND a.superseded_at IS NULL ORDER BY a.confidence DESC, ")
+                            + std::string ("CASE a.") + (sourcePriority + 5) + " DESC");
       st.bind (1, in.sampleId);
-      while (st.step()) if (! cands.count (st.int64 (0))) cands[st.int64 (0)] = { st.real (1), st.text (2) }; }
+      while (st.step())
+      {
+          if (categoryCleared && st.text (3) == "category") continue;
+          if (! cands.count (st.int64 (0))) cands[st.int64 (0)] = { st.real (1), st.text (2) };
+      } }
     for (auto& [taxon, e] : existing)
     {
         const bool protectedRow = isUserSource (e.source) || e.locked || e.state == "rejected";
@@ -179,7 +188,7 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     const bool userPrimary = db.prepare ("SELECT 1 FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = ?1 AND l.is_primary = 1 "
                                          "AND t.kind = 'category' AND (l.source IN ('user_confirmed','user_override') OR l.locked = 1)")
                                  .bind (1, in.sampleId).step();
-    if (! userPrimary)
+    if (! userPrimary && ! categoryCleared)
     {
         auto best = db.prepare ("SELECT l.taxon_id FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = ?1 AND l.state = 'active' "
                                 "AND t.kind = 'category' AND l.source NOT IN ('user_confirmed','user_override') AND l.locked = 0 "
@@ -270,6 +279,7 @@ void setUserAttribute (db::Database& db, std::int64_t id, const std::string& key
 void setUserPrimaryCategory (db::Database& db, std::int64_t id, std::int64_t taxon)
 {
     db::Transaction t (db);
+    db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();   // SV-R24: not "none" any more
     db.prepare ("UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 "
                 "AND taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')").bind (1, id).bind (2, nowIso()).exec();
     db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at)"

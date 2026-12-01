@@ -73,6 +73,7 @@ std::string currentStage (const char* stage)
 }
 
 thread_local double gDcWarning = 0.010;   // set from the thresholds before each query (per thread: SV-R26)
+thread_local int gAckFilter = 0;          // quality section (SV-R29): 0 not acknowledged, 1 acknowledged, 2 all
 
 std::string sectionCondition (HealthSection s)
 {
@@ -95,9 +96,19 @@ std::string sectionCondition (HealthSection s)
             // Only measurements by this build's methods count (SV-R16): an older clipping or DC result is
             // listed under Analysis status instead. DC uses the warning threshold on the lower bound
             // |dc| - uncertainty (round 4, Q2).
-            return " JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' AND ((f.clip_status IN ('suspected_hard_clipping', 'over_full_scale_float') AND "
-                   + currentStage ("clipping") + ") OR json_extract(f.extra_json, '$.warning') LIKE 'truncated%' OR (abs(f.dc_offset) - COALESCE(f.dc_uncertainty, 0) >= "
-                   + std::to_string (gDcWarning) + " AND " + currentStage ("dc") + "))";
+        {
+            // SV-R29: a clipping or float-over warning you acknowledged is listed under "Acknowledged"
+            // (its measurements are unchanged); the other warnings are unaffected.
+            const std::string clip = "(f.clip_status IN ('suspected_hard_clipping', 'over_full_scale_float') AND " + currentStage ("clipping") + ")";
+            const std::string acked = "EXISTS (SELECT 1 FROM warning_acknowledgements w WHERE w.sample_id = s.id AND w.warning = "
+                                      "CASE f.clip_status WHEN 'over_full_scale_float' THEN 'float_over' ELSE 'clipping' END)";
+            const std::string other = "json_extract(f.extra_json, '$.warning') LIKE 'truncated%' OR (abs(f.dc_offset) - COALESCE(f.dc_uncertainty, 0) >= "
+                                      + std::to_string (gDcWarning) + " AND " + currentStage ("dc") + ")";
+            const std::string which = gAckFilter == 1 ? "(" + clip + " AND " + acked + ")"
+                                    : gAckFilter == 2 ? "(" + clip + " OR " + other + ")"
+                                                      : "((" + clip + " AND NOT " + acked + ") OR " + other + ")";
+            return " JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' AND " + which;
+        }
         default: return {};
     }
 }
@@ -166,11 +177,12 @@ const char* AppModel::healthSectionName (HealthSection s)
 
 namespace {
 using HealthCounts = std::array<std::int64_t, (std::size_t) HealthSection::count>;
-struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; };
+struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; int ackFilter = 0; };
 
 HealthCounts countsImpl (HealthContext& c)
 {
     gDcWarning = c.dc.warning;
+    gAckFilter = 0;                              // the section count is what still needs your attention
     library::refreshVolumeStates (c.db);
     HealthCounts n {};
     n.fill (-1);
@@ -189,6 +201,7 @@ HealthCounts countsImpl (HealthContext& c)
 std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const std::string& filter, std::size_t limit)
 {
     gDcWarning = c.dc.warning;
+    gAckFilter = c.ackFilter;
     std::vector<HealthEntry> out;
     if (s == HealthSection::overview || s == HealthSection::performance) return out;
     if (s == HealthSection::offline)
@@ -222,7 +235,9 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
     }
     else if (s == HealthSection::quality)
         extra = ", f.clip_status, f.hard_clip_events, f.full_scale_samples, COALESCE(json_extract(f.extra_json, '$.warning'), ''), f.dc_offset, s.duration_ms,"
-                " f.dc_uncertainty, f.clip_event_density, f.clip_affected_pct, " + currentStage ("clipping") + ", " + currentStage ("dc");
+                " f.dc_uncertainty, f.clip_event_density, f.clip_affected_pct, " + currentStage ("clipping") + ", " + currentStage ("dc") + ","
+                " (SELECT w.verdict FROM warning_acknowledgements w WHERE w.sample_id = s.id AND w.warning ="
+                " CASE f.clip_status WHEN 'over_full_scale_float' THEN 'float_over' ELSE 'clipping' END)";
     else if (s == HealthSection::analysis)
         extra = ", s.status, (SELECT group_concat(a.stage || ' ' || a.version, ', ') FROM analysis_stages a WHERE a.sample_id = s.id AND " + staleStageCase() + ")";
     else if (s == HealthSection::decode || s == HealthSection::unsupported)
@@ -293,7 +308,10 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
                     if (level >= analysis::DcLevel::warning)
                         why.push_back ("DC offset " + dbFixed (st.real (14), 4) + " +/- " + dbFixed (u, 4) + " (" + analysis::dcLevelName (level) + ")");
                 }
+                if (! st.isNull (21) && ! why.empty() && clipCurrent && (clip == "suspected_hard_clipping" || clip == "over_full_scale_float"))
+                    why.front() += st.text (21) == "intentional" ? ", acknowledged as intentional processing" : ", acknowledged as acceptable";
                 for (std::size_t i = 0; i < why.size(); ++i) e.reason += (i ? "; " : "") + why[i];
+                e.acknowledged = ! st.isNull (21);
                 e.detail = (st.text (13).empty() ? std::string() : st.text (13) + ". ")
                          + "Warnings only: SONIC-VAULT never changes the file. See the Analysis tab for the measurements.";
                 break;
@@ -407,6 +425,10 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
                                    " WHERE s.status = 'analysed' GROUP BY 1 ORDER BY 2 DESC");
             while (st.step()) o << "  " << (st.isNull (0) ? std::string ("clipping not measured (older method; re-measured on the next scan)") : clipLabel (st.text (0))) << ": " << st.int64 (1) << "\n";
             o << "  shorter than the header says: " << c.db.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'") << "\n";
+            o << "Acknowledged by you (listened to and accepted; measurements unchanged): "
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE verdict = 'intentional'") << " as intentional processing, "
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE verdict = 'acceptable'") << " as acceptable.\n";
+            o << "These are measurements of the waveform, not judgements of how it sounds: suspected clipping can be deliberate limiting.\n";
             o << "Listed below: suspected hard clipping (three or more flat tops at full scale, entered and left abruptly), floating-point samples "
                  "above full scale, truncated files, and a DC offset of at least 0.02 on sounds of one second or longer. A sound that merely "
                  "peaks at full scale (normalised) is not a warning. Nothing is repaired or normalised.";
@@ -497,7 +519,7 @@ std::string AppModel::healthExport (bool includeNames)
     return exportImpl (c, includeNames, healthPerformanceText());
 }
 
-void AppModel::healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done)
+void AppModel::healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done, int ackFilter)
 {
     StallScope stallScope ("library health: request");
     const auto flag = alive;
@@ -514,7 +536,7 @@ void AppModel::healthAsync (HealthSection s, const std::string& filter, std::siz
         try
         {
             auto conn = db::Database::open (file);       // read-write: refreshing volume states writes
-            HealthContext c { *conn, dc, scanning, status };
+            HealthContext c { *conn, dc, scanning, status, ackFilter };
             if (withCounts) { r.counts = countsImpl (c); r.hasCounts = true; }
             r.summary = s == HealthSection::performance ? performance : summaryImpl (c, s);
             r.entries = entriesImpl (c, s, filter, limit);

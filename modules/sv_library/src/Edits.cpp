@@ -1,0 +1,209 @@
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include <algorithm>
+
+namespace sv::library {
+
+namespace {
+bool isUser (const std::string& s) { return s == "user_confirmed" || s == "user_override"; }
+
+void note (db::Database& db, std::int64_t id, const std::string& subject, std::optional<std::int64_t> taxon, const std::string& value, const char* action)
+{
+    db.prepare ("INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind (1, id).bind (2, subject).bindOpt (3, taxon).bind (4, value).bind (5, action).bind (6, nowIso()).exec();
+}
+
+/** Re-resolves one file from its stored evidence, without decoding (as a classification change does). */
+void reresolve (db::Database& db, std::int64_t id, bool c4)
+{
+    MetadataFilter f;
+    f.sampleId = id;
+    f.force = true;
+    f.skipDisabled = false;
+    updateMetadata (db, f, c4);
+}
+
+const char* categoryKindClause = "taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')";
+} // namespace
+
+bool categoryClearedByUser (db::Database& db, std::int64_t id)
+{
+    return db.prepare ("SELECT 1 FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category' AND source IN ('user_confirmed','user_override')")
+               .bind (1, id).step();
+}
+
+void clearUserCategory (db::Database& db, std::int64_t id)
+{
+    db::Transaction t (db);
+    // Active category labels go (yours and automatic ones); labels you rejected stay rejected.
+    db.prepare (std::string ("DELETE FROM sample_labels WHERE sample_id = ?1 AND state = 'active' AND ") + categoryKindClause).bind (1, id).exec();
+    db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, locked, has_conflict, updated_at)"
+                " VALUES (?1, 'category', NULL, NULL, 'not_applicable', 'user_override', 1.0, 0, 0, ?2)"
+                " ON CONFLICT (sample_id, attr_key) DO UPDATE SET value_state = 'not_applicable', source = 'user_override', updated_at = excluded.updated_at")
+        .bind (1, id).bind (2, nowIso()).exec();
+    note (db, id, "label", std::nullopt, "none", "override");
+    refreshSearchText (db, id);
+    t.commit();
+}
+
+void resetUserCategory (db::Database& db, std::int64_t id, bool c4)
+{
+    {
+        db::Transaction t (db);
+        db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();
+        db.prepare (std::string ("DELETE FROM sample_labels WHERE sample_id = ?1 AND state = 'active' AND (source IN ('user_confirmed','user_override') OR locked = 1) AND ")
+                    + categoryKindClause).bind (1, id).exec();
+        note (db, id, "label", std::nullopt, "automatic", "unlock");
+        t.commit();
+    }
+    reresolve (db, id, c4);
+}
+
+void clearUserAttribute (db::Database& db, std::int64_t id, const std::string& key)
+{
+    setUserAttribute (db, id, key, std::nullopt, std::nullopt, false);
+}
+
+void resetUserAttribute (db::Database& db, std::int64_t id, const std::string& key, bool c4)
+{
+    {
+        db::Transaction t (db);
+        db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2").bind (1, id).bind (2, key).exec();
+        // Your earlier value is also evidence (producer 'user'): retire it, or it would win again.
+        db.prepare ("UPDATE assertions SET superseded_at = ?3 WHERE sample_id = ?1 AND subject = ?2 AND producer = 'user' AND superseded_at IS NULL")
+            .bind (1, id).bind (2, key).bind (3, nowIso()).exec();
+        note (db, id, key, std::nullopt, "automatic", "unlock");
+        t.commit();
+    }
+    reresolve (db, id, c4);
+}
+
+std::optional<AutomaticValue> automaticAttribute (db::Database& db, std::int64_t id, const std::string& key)
+{
+    auto st = db.prepare ("SELECT value_num, value_text, source FROM assertions WHERE sample_id = ?1 AND subject = ?2 AND superseded_at IS NULL"
+                          " AND producer <> 'user' AND source NOT IN ('user_confirmed','user_override') ORDER BY confidence DESC LIMIT 1");
+    st.bind (1, id).bind (2, key);
+    if (! st.step()) return std::nullopt;
+    AutomaticValue v;
+    v.number = st.optReal (0); v.text = st.optText (1); v.source = st.text (2);
+    if (! v.number && ! v.text) return std::nullopt;
+    return v;
+}
+
+std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t id)
+{
+    auto st = db.prepare ("SELECT a.taxon_id, a.source FROM assertions a JOIN taxonomy t ON t.id = a.taxon_id"
+                          " WHERE a.sample_id = ?1 AND a.subject = 'label' AND a.superseded_at IS NULL AND t.kind = 'category'"
+                          " AND NOT EXISTS (SELECT 1 FROM sample_labels r WHERE r.sample_id = a.sample_id AND r.taxon_id = a.taxon_id AND r.state = 'rejected')"
+                          " ORDER BY a.confidence DESC, length(t.slug) - length(replace(t.slug, '.', '')) DESC LIMIT 1");
+    st.bind (1, id);
+    if (! st.step()) return std::nullopt;
+    AutomaticValue v;
+    v.taxon = st.int64 (0); v.source = st.text (1);
+    return v;
+}
+
+UserFieldState captureUserField (db::Database& db, std::int64_t id, const std::string& field)
+{
+    UserFieldState s;
+    s.field = field;
+    using M = UserFieldState::Mode;
+    if (field == "category")
+    {
+        auto st = db.prepare (std::string ("SELECT taxon_id, locked FROM sample_labels WHERE sample_id = ?1 AND is_primary = 1 AND state = 'active'"
+                                           " AND (source IN ('user_confirmed','user_override') OR locked = 1) AND ") + categoryKindClause);
+        st.bind (1, id);
+        if (st.step()) { s.mode = M::manual; s.taxon = st.int64 (0); s.locked = st.int32 (1) == 1; }
+        else if (categoryClearedByUser (db, id)) s.mode = M::cleared;
+        return s;
+    }
+    if (field == "content_type")
+    {
+        auto st = db.prepare ("SELECT content_type_user FROM sample_files WHERE id = ?1");
+        st.bind (1, id);
+        if (st.step() && ! st.isNull (0)) { s.mode = M::manual; s.text = st.text (0); }
+        return s;
+    }
+    if (field == "rating" || field == "favourite" || field == "notes")
+    {
+        auto st = db.prepare ("SELECT rating, favourite, notes FROM sample_user WHERE sample_id = ?1");
+        st.bind (1, id);
+        if (! st.step()) return s;
+        if (field == "rating" && ! st.isNull (0) && st.int32 (0) > 0) { s.mode = M::manual; s.number = st.int32 (0); }
+        if (field == "favourite" && ! st.isNull (1) && st.int32 (1) != 0) { s.mode = M::manual; s.number = 1; }
+        if (field == "notes" && ! st.isNull (2) && ! st.text (2).empty()) { s.mode = M::manual; s.text = st.text (2); }
+        return s;
+    }
+    if (field == "tags")
+    {
+        auto st = db.prepare ("SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name");
+        st.bind (1, id);
+        while (st.step()) s.tags.push_back (st.text (0));
+        if (! s.tags.empty()) s.mode = M::manual;
+        return s;
+    }
+    // An attribute.
+    auto st = db.prepare ("SELECT value_num, value_text, value_state, source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2");
+    st.bind (1, id).bind (2, field);
+    if (st.step() && (isUser (st.text (3)) || st.int32 (4) == 1))
+    {
+        s.locked = st.int32 (4) == 1;
+        if (st.text (2) == "known") { s.mode = M::manual; s.number = st.optReal (0); s.text = st.optText (1); }
+        else s.mode = M::cleared;
+    }
+    return s;
+}
+
+void restoreUserField (db::Database& db, std::int64_t id, const UserFieldState& s, bool c4)
+{
+    using M = UserFieldState::Mode;
+    const auto& f = s.field;
+    if (f == "category")
+    {
+        if (s.mode == M::manual && s.taxon) setUserPrimaryCategory (db, id, *s.taxon);
+        else if (s.mode == M::cleared) clearUserCategory (db, id);
+        else resetUserCategory (db, id, c4);
+        return;
+    }
+    if (f == "content_type") { setUserContentType (db, id, s.mode == M::manual ? s.text : std::nullopt, c4); return; }
+    if (f == "rating") { setRating (db, id, s.number ? (int) *s.number : 0); return; }
+    if (f == "favourite") { setFavourite (db, id, s.number.has_value() && *s.number != 0); return; }
+    if (f == "notes") { setNotes (db, id, s.text.value_or ("")); return; }
+    if (f == "tags")
+    {
+        const auto now = captureUserField (db, id, "tags").tags;
+        for (const auto& t : now) if (std::find (s.tags.begin(), s.tags.end(), t) == s.tags.end()) removeTag (db, id, t);
+        for (const auto& t : s.tags) if (std::find (now.begin(), now.end(), t) == now.end()) addTag (db, id, t);
+        return;
+    }
+    if (s.mode == M::manual) setUserAttribute (db, id, f, s.number, s.text, s.locked);
+    else if (s.mode == M::cleared) clearUserAttribute (db, id, f);
+    else resetUserAttribute (db, id, f, c4);
+}
+
+// ---- SV-R29 ----------------------------------------------------------------------------------------
+void acknowledgeWarning (db::Database& db, std::int64_t id, const std::string& warning, const std::string& verdict, const std::string& measuredWith)
+{
+    db.prepare ("INSERT INTO warning_acknowledgements (sample_id, warning, verdict, measured_with, acknowledged_at) VALUES (?1, ?2, ?3, ?4, ?5)"
+                " ON CONFLICT (sample_id, warning) DO UPDATE SET verdict = excluded.verdict, measured_with = excluded.measured_with,"
+                " acknowledged_at = excluded.acknowledged_at")
+        .bind (1, id).bind (2, warning).bind (3, verdict).bind (4, measuredWith).bind (5, nowIso()).exec();
+}
+
+void removeAcknowledgement (db::Database& db, std::int64_t id, const std::string& warning)
+{
+    db.prepare ("DELETE FROM warning_acknowledgements WHERE sample_id = ?1 AND warning = ?2").bind (1, id).bind (2, warning).exec();
+}
+
+std::optional<std::string> acknowledgement (db::Database& db, std::int64_t id, const std::string& warning)
+{
+    auto st = db.prepare ("SELECT verdict FROM warning_acknowledgements WHERE sample_id = ?1 AND warning = ?2");
+    st.bind (1, id).bind (2, warning);
+    if (! st.step()) return std::nullopt;
+    return st.text (0);
+}
+
+} // namespace sv::library

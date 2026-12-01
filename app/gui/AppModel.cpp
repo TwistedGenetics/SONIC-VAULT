@@ -27,6 +27,27 @@ std::string fmt1 (double v, int decimals = 1)
     return o.str();
 }
 
+/** SV-R30: what is missing and why, keeping apart automatic single-sound pitch detection (Phase 1),
+    automatic musical key detection (Phase 4) and values you supplied, which are never reported as
+    missing. A field you cleared ("none, set by you") is not reported either. */
+std::optional<std::string> pitchWarning (db::Database& db, const Detail& d, std::int64_t id, const std::string& why, bool music)
+{
+    using M = library::UserFieldState::Mode;
+    const auto rootMode = library::captureUserField (db, id, "root_note").mode, keyMode = library::captureUserField (db, id, "key").mode;
+    const bool root = d.row.rootMidi.has_value() || rootMode == M::cleared;
+    const bool key = d.row.key.has_value() || keyMode == M::cleared;
+    if (music)
+    {
+        if (key) return std::nullopt;               // complete music has no single root note; the key stands
+        return std::string ("No key: complete music, so single-sound pitch detection does not apply, and automatic key detection for music "
+                            "arrives in Phase 4. You can type the key in Key.");
+    }
+    if (root) return std::nullopt;
+    std::string s = "No root note: " + why + " (automatic single-sound pitch detection).";
+    if (d.row.key) s += " Key " + *d.row.key + (keyMode == M::manual ? ", set by you." : ".");
+    return s;
+}
+
 class EngineCallback final : public juce::AudioIODeviceCallback
 {
 public:
@@ -547,6 +568,10 @@ Detail AppModel::detail (std::int64_t id)
             std::string text = status == "none" ? "none" : status == "full_scale_peak" ? "none; peaks at full scale"
                              : status == "true_peak_over" ? "none; true peak over 0 dBTP" : status == "suspected_hard_clipping" ? "suspected hard clipping"
                              : status == "over_full_scale_float" ? "float samples over full scale" : status == "inconclusive" ? "inconclusive (lossy)" : status;
+            // SV-R29: your acknowledgement is shown beside the measurement, which is unchanged.
+            auto ack = db->prepare ("SELECT verdict FROM warning_acknowledgements WHERE sample_id = ?1 AND warning IN ('clipping', 'float_over')");
+            ack.bind (1, id);
+            if (ack.step()) text += ack.text (0) == "intentional" ? "; acknowledged as intentional" : "; acknowledged as acceptable";
             d.measurements.emplace_back ("Clipping", text + co);
             if (! fe.isNull (23) && fe.int64 (23) > 0)
             {
@@ -596,11 +621,11 @@ Detail AppModel::detail (std::int64_t id)
         }
         if (gate != "ok") d.measurements.emplace_back ("Pitch", (music ? std::string ("not measured for music") : why.substr (0, why.find (','))) + po);
         d.measurements.emplace_back ("Analysis", fe.text (16) + ", " + fe.text (17));
-        if (! d.row.rootMidi && ! why.empty())
-            d.warning = "Root note and key not assigned: " + why + ".";
+        if (! why.empty()) d.warning = pitchWarning (*db, d, id, why, music);
     }
-    else if (! d.row.rootMidi && d.status != "analysed")
-        d.warning = std::string ("Root note and key not assigned: ") + (d.status == "corrupt" ? "the file could not be decoded." : "the audio has not been analysed yet.");
+    else if (d.status != "analysed")
+        d.warning = pitchWarning (*db, d, id, d.status == "corrupt" ? "the file could not be decoded" : "the audio has not been analysed yet",
+                                  library::isMusicContent (d.contentType) || d.referenceLibrary);
     // Which method produced each result (SV-R22).
     for (const auto& st : stages)
     {
@@ -609,6 +634,41 @@ Detail AppModel::detail (std::int64_t id)
         if (st.state == library::StageState::outdated || st.state == library::StageState::queued) v += " (" + st.version + "; current " + st.current + ")";
         else if (st.state == library::StageState::complete || st.state == library::StageState::unavailable) v += " (" + st.version + ")";
         d.stages.emplace_back (st.label, v);
+    }
+    // SV-R24: each editable field's provenance, and what automation would give without your value.
+    {
+        StallScope scope ("load field provenance");
+        auto from = [] (const std::string& src)
+        {
+            if (src == "filename") return std::string ("from the name");
+            if (src == "folder") return std::string ("from the folder");
+            if (src == "embedded") return std::string ("from the file");
+            if (src == "dsp") return std::string ("measured");
+            return src;
+        };
+        for (const char* f : { "category", "content_type", "root_note", "bpm", "key" })
+            d.fieldMode[f] = library::captureUserField (*db, id, f).mode;
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        if (auto a = library::automaticAttribute (*db, id, "root_note"); a && a->number)
+            d.automaticText["root_note"] = midiNoteName ((int) std::lround (*a->number), naming) + ", " + from (a->source);
+        if (auto a = library::automaticAttribute (*db, id, "bpm"); a && a->number)
+            d.automaticText["bpm"] = fmt1 (*a->number, *a->number == std::floor (*a->number) ? 0 : 1) + " BPM, " + from (a->source);
+        if (auto a = library::automaticAttribute (*db, id, "key"); a && a->text)
+            d.automaticText["key"] = *a->text + ", " + from (a->source);
+        if (auto a = library::automaticCategory (*db, id); a && a->taxon)
+        {
+            auto t = db->prepare ("SELECT name FROM taxonomy WHERE id = ?1");
+            t.bind (1, *a->taxon);
+            if (t.step()) d.automaticText["category"] = t.text (0) + ", " + from (a->source);
+        }
+        {
+            auto ct = db->prepare ("SELECT COALESCE(content_type, '') FROM sample_files WHERE id = ?1");
+            ct.bind (1, id);
+            if (ct.step() && ! ct.text (0).empty()) d.automaticText["content_type"] = ct.text (0);
+        }
+        auto ack = db->prepare ("SELECT warning, verdict FROM warning_acknowledgements WHERE sample_id = ?1");
+        ack.bind (1, id);
+        while (ack.step()) d.acknowledged[ack.text (0)] = ack.text (1);
     }
     auto tg = db->prepare ("SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name");
     tg.bind (1, id);
@@ -635,27 +695,138 @@ const audio::OverviewPeaks* AppModel::peaks (const std::vector<std::uint8_t>& ha
     return (peakCache[key] = std::move (p)).get();
 }
 
-void AppModel::setRating (std::int64_t id, int stars) { library::setRating (*db, id, stars); pages.clear(); notify (onResults); notify (onSelection); }
+// ---- your edits (SV-R24): every change is recorded for undo -----------------------------------------
+namespace {
+std::string fieldLabel (const std::string& f)
+{
+    if (f == "root_note") return "Root Note";
+    if (f == "bpm") return "Tempo";
+    if (f == "key") return "Key";
+    if (f == "category") return "Category";
+    if (f == "content_type") return "Type";
+    if (f == "rating") return "Rating";
+    if (f == "favourite") return "Favourite";
+    if (f == "tags") return "Tags";
+    if (f == "notes") return "Notes";
+    return f;
+}
+} // namespace
+
+void AppModel::recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change)
+{
+    StallScope scope ("edit metadata");
+    UndoEntry e;
+    e.sampleId = id;
+    e.label = label;
+    e.before = library::captureUserField (*db, id, field);
+    change();
+    e.after = library::captureUserField (*db, id, field);
+    if (e.before == e.after) return;
+    undoStack.push_back (std::move (e));
+    if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
+    redoStack.clear();
+}
+
+void AppModel::afterEdit (std::int64_t, bool labelsChanged)
+{
+    pages.clear();
+    if (labelsChanged) updateReviewCount();
+    notify (onResults);
+    notify (onSelection);
+}
+
+void AppModel::setRating (std::int64_t id, int stars) { recordEdit (id, "rating", "Rating", [&] { library::setRating (*db, id, stars); }); afterEdit (id, false); }
 void AppModel::toggleFavourite (std::int64_t id)
 {
     const bool fav = db->prepare ("SELECT favourite FROM sample_user WHERE sample_id = ?1 AND favourite = 1").bind (1, id).step();
-    library::setFavourite (*db, id, ! fav);
-    pages.clear(); notify (onResults); notify (onSelection);
+    recordEdit (id, "favourite", "Favourite", [&] { library::setFavourite (*db, id, ! fav); });
+    afterEdit (id, false);
 }
 void AppModel::setUserNumber (std::int64_t id, const std::string& key, std::optional<double> v)
-{ library::setUserAttribute (*db, id, key, v, std::nullopt, false); pages.clear(); notify (onResults); notify (onSelection); }
+{
+    recordEdit (id, key, v ? fieldLabel (key) : "Clear " + fieldLabel (key), [&] { library::setUserAttribute (*db, id, key, v, std::nullopt, false); });
+    afterEdit (id, false);
+}
 void AppModel::setUserText (std::int64_t id, const std::string& key, std::optional<std::string> v)
-{ library::setUserAttribute (*db, id, key, std::nullopt, v, false); pages.clear(); notify (onResults); notify (onSelection); }
+{
+    recordEdit (id, key, v ? fieldLabel (key) : "Clear " + fieldLabel (key), [&] { library::setUserAttribute (*db, id, key, std::nullopt, v, false); });
+    afterEdit (id, false);
+}
 void AppModel::setPrimaryCategory (std::int64_t id, std::int64_t taxon)
-{ library::setUserPrimaryCategory (*db, id, taxon); pages.clear(); notify (onResults); notify (onSelection); }
+{
+    recordEdit (id, "category", "Category", [&] { library::setUserPrimaryCategory (*db, id, taxon); });
+    afterEdit (id, true);
+}
 void AppModel::setTags (std::int64_t id, const std::vector<std::string>& tags)
 {
-    auto current = detail (id).tags;
-    for (auto& t : current) if (std::find (tags.begin(), tags.end(), t) == tags.end()) library::removeTag (*db, id, t);
-    for (auto& t : tags) if (std::find (current.begin(), current.end(), t) == current.end()) library::addTag (*db, id, t);
+    recordEdit (id, "tags", "Tags", [&]
+    {
+        const auto current = library::captureUserField (*db, id, "tags").tags;
+        for (auto& t : current) if (std::find (tags.begin(), tags.end(), t) == tags.end()) library::removeTag (*db, id, t);
+        for (auto& t : tags) if (std::find (current.begin(), current.end(), t) == current.end()) library::addTag (*db, id, t);
+    });
     notify (onSelection);
 }
-void AppModel::setNotes (std::int64_t id, const std::string& n) { library::setNotes (*db, id, n); notify (onSelection); }
+void AppModel::setNotes (std::int64_t id, const std::string& n) { recordEdit (id, "notes", "Notes", [&] { library::setNotes (*db, id, n); }); notify (onSelection); }
+
+void AppModel::resetField (std::int64_t id, const std::string& field)
+{
+    recordEdit (id, field, "Reset " + fieldLabel (field), [&]
+    {
+        if (field == "category") library::resetUserCategory (*db, id, middleC4);
+        else if (field == "content_type") library::setUserContentType (*db, id, std::nullopt, middleC4);
+        else library::resetUserAttribute (*db, id, field, middleC4);
+    });
+    afterEdit (id, true);
+}
+
+void AppModel::clearField (std::int64_t id, const std::string& field)
+{
+    recordEdit (id, field, "Clear " + fieldLabel (field), [&]
+    {
+        if (field == "category") library::clearUserCategory (*db, id);
+        else if (field == "content_type") library::setUserContentType (*db, id, std::string ("unknown"), middleC4);
+        else library::clearUserAttribute (*db, id, field);
+    });
+    afterEdit (id, true);
+}
+
+void AppModel::undo()
+{
+    if (undoStack.empty()) return;
+    auto e = undoStack.back();
+    undoStack.pop_back();
+    library::restoreUserField (*db, e.sampleId, e.before, middleC4);
+    redoStack.push_back (e);
+    afterEdit (e.sampleId, true);
+}
+
+void AppModel::redo()
+{
+    if (redoStack.empty()) return;
+    auto e = redoStack.back();
+    redoStack.pop_back();
+    library::restoreUserField (*db, e.sampleId, e.after, middleC4);
+    undoStack.push_back (e);
+    afterEdit (e.sampleId, true);
+}
+
+void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict)
+{
+    const auto version = library::currentStageVersion (warning == "dc_offset" ? "dc" : warning == "truncated" ? "decode" : "clipping");
+    db::Transaction t (*db);
+    for (auto id : ids) library::acknowledgeWarning (*db, id, warning, verdict, version);
+    t.commit();
+    notify (onSelection);
+}
+
+void AppModel::removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning)
+{
+    db::Transaction t (*db);
+    for (auto id : ids) library::removeAcknowledgement (*db, id, warning);
+    t.commit();
+    notify (onSelection);
+}
 
 std::vector<library::Term> AppModel::categoryChoices() const
 {
@@ -738,7 +909,12 @@ std::int64_t AppModel::retryAllFailed()
 std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return library::stageStatuses (*db, id, scanningLibrary()); }
 std::vector<library::StageCounts> AppModel::stageCounts() { return library::stageCounts (*db); }
 
-void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type) { library::setUserContentType (*db, id, std::move (type), middleC4); refresh (true); notify (onData); }
+void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type)
+{
+    recordEdit (id, "content_type", type ? "Type" : "Reset Type", [&] { library::setUserContentType (*db, id, type, middleC4); });
+    refresh (true);
+    notify (onData);
+}
 
 void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason)
 {

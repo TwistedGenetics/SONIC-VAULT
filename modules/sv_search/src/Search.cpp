@@ -222,7 +222,9 @@ std::string Engine::sql (const Query& q, bool countOnly) const
         // Per-row lookups on the label table's primary key (sample_id, taxon_id) instead of building
         // the whole set of confidently labelled samples (SV-R26: this count ran during every refresh).
         w += " AND (EXISTS (SELECT 1 FROM sample_attributes ac WHERE ac.sample_id = s.id AND ac.has_conflict = 1)"
-             " OR NOT EXISTS (SELECT 1 FROM sample_labels lr WHERE lr.sample_id = s.id AND lr.is_primary = 1 AND lr.state = 'active' AND lr.confidence >= 0.5))";
+             " OR (NOT EXISTS (SELECT 1 FROM sample_labels lr WHERE lr.sample_id = s.id AND lr.is_primary = 1 AND lr.state = 'active' AND lr.confidence >= 0.5)"
+             // SV-R24: "no category, set by you" is a decision, not something left to review.
+             " AND NOT EXISTS (SELECT 1 FROM sample_attributes cc WHERE cc.sample_id = s.id AND cc.attr_key = 'category')))";
     if (countOnly) return "SELECT count(*) FROM sample_files s WHERE " + w;
 
     const char* dir = q.descending ? " DESC" : "";
@@ -265,7 +267,11 @@ std::vector<Row> Engine::run (const Query& q)
         "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
         " COALESCE(s.channels, 0), s.status, COALESCE(tp.name, ''), COALESCE(tp.slug, ''), COALESCE(lp.confidence, 0), COALESCE(lp.source, ''),"
         " ab.value_num, ar.value_num, ak.value_text, COALESCE(u.rating, 0), COALESCE(u.favourite, 0), s.audio_hash, l.state,"
-        " COALESCE(s.content_type_user, s.content_type, '')"
+        " COALESCE(s.content_type_user, s.content_type, ''),"
+        " EXISTS (SELECT 1 FROM sample_attributes cc WHERE cc.sample_id = s.id AND cc.attr_key = 'category'),"
+        // The same definition of music as the search filter (SV-R13, SV-R28).
+        " (COALESCE(s.content_type_user, s.content_type, '') IN ('track','dj_mix') OR (l.purpose = 'reference'"
+        "  AND COALESCE(s.content_type_user, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))"
         " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id JOIN libraries l ON l.id = s.library_id"
         " LEFT JOIN sample_user u ON u.sample_id = s.id"
         " LEFT JOIN sample_attributes ab ON ab.sample_id = s.id AND ab.attr_key = 'bpm' AND ab.value_state = 'known'"
@@ -285,6 +291,8 @@ std::vector<Row> Engine::run (const Query& q)
         if (auto m = st.optReal (15)) r.rootMidi = (int) std::lround (*m);
         r.key = st.optText (16); r.rating = st.int32 (17); r.favourite = st.int32 (18) != 0;
         r.audioHash = st.blob (19); r.libraryOnline = st.text (20) != "offline"; r.contentType = st.text (21);
+        r.categoryCleared = st.int32 (22) != 0;
+        r.isMusic = st.int32 (23) != 0;
         byId.emplace (r.id, std::move (r));
     }
     std::vector<Row> rows;

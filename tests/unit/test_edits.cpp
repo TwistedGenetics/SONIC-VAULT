@@ -1,0 +1,217 @@
+// Round 5: reset, clear and set for your metadata (SV-R24), and warning acknowledgements (SV-R29).
+#include <catch2/catch_test_macros.hpp>
+#include "TestSupport.h"
+#include "sv/db/Database.h"
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include "sv/search/Search.h"
+
+using namespace svtest;
+namespace lib = sv::library;
+using Mode = lib::UserFieldState::Mode;
+
+namespace {
+struct Fixture
+{
+    TempDir t;
+    fs::path dbFile;
+    std::unique_ptr<sv::db::Database> db;
+    Fixture()
+    {
+        const auto root = t.path / "Library";
+        writeWav (root / "Samples" / "Bass" / "Dark_Reese_Bass_F#_174.wav", saw (46.25, 0.4, 1.0, 8000), 8000, 1);
+        writeWav (root / "Samples" / "Keys" / "Rhodes_EP_C3.wav", sine (130.81, 0.4, 1.0, 8000), 8000, 1);
+        writeWav (root / "Reference" / "DJ Nut Nut" / "DJ Nut Nut - Special Dedication.wav", sine (110, 0.3, 60.0, 4000), 4000, 1);
+        dbFile = t.path / "library.sqlite";
+        { auto d = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*d, root, "Library"); }
+        scan();
+        db = sv::db::openLibraryDatabase (dbFile);
+    }
+    void scan (bool full = false)
+    {
+        db.reset();
+        lib::ScanOptions o; o.threads = 2; o.full = full;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        db = sv::db::openLibraryDatabase (dbFile);
+    }
+    std::int64_t id (const std::string& name) { return db->scalarInt ("SELECT id FROM sample_files WHERE filename = '" + name + "'"); }
+    std::string primary (std::int64_t s)
+    {
+        return db->scalarText ("SELECT COALESCE((SELECT t.slug FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = "
+                               + std::to_string (s) + " AND l.is_primary = 1 AND l.state = 'active' AND t.kind = 'category'), '')");
+    }
+    std::int64_t activeCategories (std::int64_t s)
+    {
+        return db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = " + std::to_string (s)
+                              + " AND l.state = 'active' AND t.kind = 'category'");
+    }
+    std::int64_t taxon (const std::string& slug) { return db->scalarInt ("SELECT id FROM taxonomy WHERE slug = '" + slug + "'"); }
+    std::optional<double> attr (std::int64_t s, const std::string& key)
+    {
+        auto st = db->prepare ("SELECT value_num FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2 AND value_state = 'known'");
+        st.bind (1, s).bind (2, key);
+        return st.step() ? st.optReal (0) : std::nullopt;
+    }
+    /** Everything that must not change when one field is reset or cleared. */
+    std::string unrelated (std::int64_t s)
+    {
+        return db->scalarText ("SELECT COALESCE((SELECT rating || '|' || favourite || '|' || COALESCE(notes, '') FROM sample_user WHERE sample_id = " + std::to_string (s) + "), '')")
+             + "/" + db->scalarText ("SELECT COALESCE(group_concat(g.name), '') FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = " + std::to_string (s));
+    }
+};
+} // namespace
+
+TEST_CASE ("A category can be set, cleared to none, and reset to automatic, each with its own provenance (SV-R24)", "[edits]")
+{
+    Fixture F;
+    const auto reese = F.id ("Dark_Reese_Bass_F#_174.wav"), track = F.id ("DJ Nut Nut - Special Dedication.wav");
+    REQUIRE (reese > 0);
+    REQUIRE (track > 0);
+    const std::string automatic = F.primary (reese);
+    REQUIRE (automatic.rfind ("bass", 0) == 0);
+    lib::setRating (*F.db, reese, 4); lib::addTag (*F.db, reese, "favourite pads"); lib::setNotes (*F.db, reese, "keep");
+    const auto before = F.unrelated (reese);
+    CHECK (lib::captureUserField (*F.db, reese, "category").mode == Mode::automatic);
+
+    // The owner's case: a track given a category by hand, which could only be replaced.
+    lib::setUserPrimaryCategory (*F.db, track, F.taxon ("loop.top"));
+    CHECK (F.primary (track) == "loop.top");
+    CHECK (lib::captureUserField (*F.db, track, "category").mode == Mode::manual);
+    lib::clearUserCategory (*F.db, track);
+    CHECK (F.primary (track).empty());
+    CHECK (F.activeCategories (track) == 0);
+    CHECK (lib::categoryClearedByUser (*F.db, track));
+    CHECK (lib::captureUserField (*F.db, track, "category").mode == Mode::cleared);
+    lib::resetUserCategory (*F.db, track, false);
+    CHECK_FALSE (lib::categoryClearedByUser (*F.db, track));
+    CHECK (F.primary (track).empty());                                           // automatic: a track has none
+    CHECK (lib::captureUserField (*F.db, track, "category").mode == Mode::automatic);
+
+    // A sample: manual, then none, which survives a full rescan, then automatic again.
+    lib::setUserPrimaryCategory (*F.db, reese, F.taxon ("drums.kick"));
+    CHECK (F.primary (reese) == "drums.kick");
+    lib::clearUserCategory (*F.db, reese);
+    CHECK (F.activeCategories (reese) == 0);
+    F.scan (true);
+    CHECK (F.activeCategories (reese) == 0);                                     // automation does not fill it in
+    CHECK (lib::categoryClearedByUser (*F.db, reese));
+    {
+        // Not left in Review: "none" is your decision. Searches show it as cleared, not unclassified.
+        const auto vocab = lib::Vocabulary::load (*F.db);
+        sv::search::Engine e (*F.db, vocab);
+        sv::search::Query review; review.needsReview = true; review.libraryId = std::nullopt;
+        bool listed = false;
+        for (auto& r : e.run (review)) listed = listed || r.id == reese;
+        CHECK_FALSE (listed);
+        sv::search::Query all; all.libraryId = F.db->scalarInt ("SELECT id FROM libraries");
+        for (auto& r : e.run (all)) if (r.id == reese) CHECK (r.categoryCleared);
+    }
+    lib::resetUserCategory (*F.db, reese, false);
+    CHECK (F.primary (reese) == automatic);
+    CHECK_FALSE (lib::categoryClearedByUser (*F.db, reese));
+    // Setting a category after "none" replaces the "none".
+    lib::clearUserCategory (*F.db, reese);
+    lib::setUserPrimaryCategory (*F.db, reese, F.taxon ("drums.kick"));
+    CHECK_FALSE (lib::categoryClearedByUser (*F.db, reese));
+    CHECK (F.primary (reese) == "drums.kick");
+    // A label you rejected stays rejected through a reset.
+    lib::rejectLabel (*F.db, reese, F.taxon ("bass.reese"));
+    lib::resetUserCategory (*F.db, reese, false);
+    CHECK (F.db->scalarText ("SELECT state FROM sample_labels WHERE sample_id = " + std::to_string (reese) + " AND taxon_id = " + std::to_string (F.taxon ("bass.reese"))) == "rejected");
+    // Rating, tags and notes never changed.
+    CHECK (F.unrelated (reese) == before);
+}
+
+TEST_CASE ("Root note, tempo and key can be reset to automatic, not only replaced or emptied (SV-R24)", "[edits]")
+{
+    Fixture F;
+    const auto rhodes = F.id ("Rhodes_EP_C3.wav");
+    const auto automaticRoot = F.attr (rhodes, "root_note");
+    REQUIRE (automaticRoot);
+    lib::setNotes (*F.db, rhodes, "pads");
+    lib::setUserAttribute (*F.db, rhodes, "bpm", 120.0, std::nullopt, false);
+    const auto before = F.unrelated (rhodes);
+
+    // Manual.
+    lib::setUserAttribute (*F.db, rhodes, "root_note", *automaticRoot + 2, std::nullopt, false);
+    CHECK (F.attr (rhodes, "root_note") == *automaticRoot + 2);
+    CHECK (lib::captureUserField (*F.db, rhodes, "root_note").mode == Mode::manual);
+    // Cleared: no value, set by you; a full rescan leaves it empty.
+    lib::clearUserAttribute (*F.db, rhodes, "root_note");
+    CHECK_FALSE (F.attr (rhodes, "root_note"));
+    CHECK (lib::captureUserField (*F.db, rhodes, "root_note").mode == Mode::cleared);
+    F.scan (true);
+    CHECK_FALSE (F.attr (rhodes, "root_note"));
+    // Reset: the automatic value returns, not your earlier one.
+    const auto offered = lib::automaticAttribute (*F.db, rhodes, "root_note");
+    REQUIRE (offered);
+    CHECK (offered->number == automaticRoot);
+    lib::resetUserAttribute (*F.db, rhodes, "root_note", false);
+    CHECK (F.attr (rhodes, "root_note") == automaticRoot);
+    CHECK (lib::captureUserField (*F.db, rhodes, "root_note").mode == Mode::automatic);
+    // The other fields: tempo still yours, notes kept.
+    CHECK (F.attr (rhodes, "bpm") == 120.0);
+    CHECK (F.unrelated (rhodes) == before);
+
+    // Key: cleared, reset (no automatic key in Phase 1: it stays empty, as automatic).
+    lib::setUserAttribute (*F.db, rhodes, "key", std::nullopt, std::string ("E"), false);
+    lib::clearUserAttribute (*F.db, rhodes, "key");
+    CHECK (lib::captureUserField (*F.db, rhodes, "key").mode == Mode::cleared);
+    lib::resetUserAttribute (*F.db, rhodes, "key", false);
+    CHECK (lib::captureUserField (*F.db, rhodes, "key").mode == Mode::automatic);
+}
+
+TEST_CASE ("Every edit can be undone exactly from its captured state (SV-R24)", "[edits]")
+{
+    Fixture F;
+    const auto reese = F.id ("Dark_Reese_Bass_F#_174.wav");
+    struct Step { std::string field; std::function<void()> change; };
+    const std::vector<Step> steps {
+        { "category", [&] { lib::setUserPrimaryCategory (*F.db, reese, F.taxon ("drums.kick")); } },
+        { "category", [&] { lib::clearUserCategory (*F.db, reese); } },
+        { "category", [&] { lib::resetUserCategory (*F.db, reese, false); } },
+        { "root_note", [&] { lib::setUserAttribute (*F.db, reese, "root_note", 40.0, std::nullopt, true); } },
+        { "root_note", [&] { lib::clearUserAttribute (*F.db, reese, "root_note"); } },
+        { "root_note", [&] { lib::resetUserAttribute (*F.db, reese, "root_note", false); } },
+        { "bpm", [&] { lib::setUserAttribute (*F.db, reese, "bpm", 172.0, std::nullopt, false); } },
+        { "content_type", [&] { lib::setUserContentType (*F.db, reese, std::string ("loop")); } },
+        { "content_type", [&] { lib::setUserContentType (*F.db, reese, std::nullopt); } },
+        { "rating", [&] { lib::setRating (*F.db, reese, 5); } },
+        { "favourite", [&] { lib::setFavourite (*F.db, reese, true); } },
+        { "notes", [&] { lib::setNotes (*F.db, reese, "dark"); } },
+        { "tags", [&] { lib::addTag (*F.db, reese, "reese"); lib::addTag (*F.db, reese, "neuro"); } },
+    };
+    for (const auto& s : steps)
+    {
+        INFO (s.field);
+        const auto before = lib::captureUserField (*F.db, reese, s.field);
+        const auto primaryBefore = F.primary (reese);
+        s.change();
+        const auto after = lib::captureUserField (*F.db, reese, s.field);
+        lib::restoreUserField (*F.db, reese, before, false);                     // undo
+        CHECK (lib::captureUserField (*F.db, reese, s.field) == before);
+        if (s.field == "category") CHECK (F.primary (reese) == primaryBefore);
+        lib::restoreUserField (*F.db, reese, after, false);                      // redo
+        CHECK (lib::captureUserField (*F.db, reese, s.field) == after);
+    }
+}
+
+TEST_CASE ("Acknowledging a warning keeps every measurement (SV-R29)", "[edits]")
+{
+    Fixture F;
+    const auto reese = F.id ("Dark_Reese_Bass_F#_174.wav");
+    const auto features = [&] { return F.db->scalarText ("SELECT COALESCE(clip_status, '') || '|' || COALESCE(hard_clip_events, '') || '|' || COALESCE(peak_dbfs, '') || '|' || COALESCE(dc_offset, '')"
+                                                         " FROM sample_features WHERE sample_id = " + std::to_string (reese)); };
+    const auto measured = features();
+    CHECK_FALSE (lib::acknowledgement (*F.db, reese, "clipping"));
+    lib::acknowledgeWarning (*F.db, reese, "clipping", "intentional", "clipping/2.0");
+    CHECK (lib::acknowledgement (*F.db, reese, "clipping") == std::optional<std::string> ("intentional"));
+    CHECK (features() == measured);
+    F.scan (true);                                                               // re-measured: the acknowledgement stays
+    CHECK (lib::acknowledgement (*F.db, reese, "clipping") == std::optional<std::string> ("intentional"));
+    lib::removeAcknowledgement (*F.db, reese, "clipping");
+    CHECK_FALSE (lib::acknowledgement (*F.db, reese, "clipping"));
+}
