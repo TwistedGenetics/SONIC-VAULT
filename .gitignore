@@ -36,6 +36,9 @@ __pycache__/
 *.sqlite-shm
 *.sqlite3
 *.db
+# except the generated upgrade fixture: written by the first test build's code from generated audio
+# (tools/repro/make_legacy_fixture.sh); it holds no real library data
+!tests/fixtures/legacy/*.sqlite
 SONIC-VAULT evidence *
 SONIC-VAULT health and engineering report *
 *.dmg
