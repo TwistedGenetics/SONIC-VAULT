@@ -1,0 +1,259 @@
+#pragma once
+// Stream F test support: an in-memory C3 collection tree and catalogue (the C3 mock of the integration
+// contracts), a fault-injecting file system, and fixture helpers. Synthetic material only.
+#include "sv/export/Exporter.h"
+#include "sv/export/Ports.h"
+
+#include "TestSupport.h"
+#include "sv/core/Hash.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <iterator>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace svtest::exp {
+
+using namespace sv::exp;
+namespace fs = std::filesystem;
+
+// ---- C3 mock: in-memory tree ----
+class MockTree final : public CollectionView
+{
+public:
+    struct Node { std::string name; NodeKind kind = NodeKind::folder; std::optional<std::int64_t> parent; std::vector<std::int64_t> children; std::vector<ItemRef> items; };
+
+    NodeId add (std::string name, std::optional<NodeId> parent = {}, NodeKind kind = NodeKind::folder)
+    {
+        const std::int64_t id = next_++;
+        nodes_[id] = { std::move (name), kind, parent ? std::optional<std::int64_t> (parent->value) : std::nullopt, {}, {} };
+        if (parent) nodes_[parent->value].children.push_back (id);
+        else roots_.push_back (id);
+        return { id };
+    }
+    void addItem (NodeId n, ItemRef r) { nodes_[n.value].items.push_back (r); }
+    void failItemsOf (NodeId n) { failing_ = n.value; }
+
+    Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const override
+    {
+        std::vector<NodeId> out;
+        const auto& ids = parent ? nodes_.at (parent->value).children : roots_;
+        for (auto id : ids) out.push_back ({ id });
+        return out;
+    }
+    Result<std::vector<ItemRef>> items (NodeId n) const override
+    {
+        if (n.value == failing_) return Error { Errc::ioError, "mock failure" };
+        auto it = nodes_.find (n.value);
+        if (it == nodes_.end()) return Error { Errc::notFound, "no node " + std::to_string (n.value) };
+        return it->second.items;
+    }
+    Result<NodeInfo> info (NodeId n) const override
+    {
+        auto it = nodes_.find (n.value);
+        if (it == nodes_.end()) return Error { Errc::notFound, "no node " + std::to_string (n.value) };
+        return NodeInfo { it->second.name, it->second.kind };
+    }
+
+private:
+    std::map<std::int64_t, Node> nodes_;
+    std::vector<std::int64_t> roots_;
+    std::int64_t next_ = 1;
+    std::int64_t failing_ = -1;
+};
+
+class MockCatalogue final : public ItemCatalogue
+{
+public:
+    ItemRef add (ItemInfo info)
+    {
+        infos_[{ (int) info.ref.kind, info.ref.id }] = info;
+        return info.ref;
+    }
+    ItemInfo& at (ItemRef r) { return infos_.at ({ (int) r.kind, r.id }); }
+    void remove (ItemRef r) { infos_.erase ({ (int) r.kind, r.id }); }
+    Result<ItemInfo> describe (const ItemRef& r) const override
+    {
+        auto it = infos_.find ({ (int) r.kind, r.id });
+        if (it == infos_.end()) return Error { Errc::notFound, "no catalogue row for item " + std::to_string (r.id) };
+        return it->second;
+    }
+private:
+    std::map<std::pair<int, std::int64_t>, ItemInfo> infos_;
+};
+
+inline std::string readBytes (const fs::path& p)
+{
+    std::ifstream f (p, std::ios::binary);
+    return std::string (std::istreambuf_iterator<char> (f), {});
+}
+
+inline std::string contentHashHex (const fs::path& p)
+{
+    const auto b = readBytes (p);
+    return sv::xxh3_128 (b.data(), b.size()).hex();
+}
+
+/** Byte snapshot of every file under a folder: the "hash before and after" check, by exact comparison. */
+inline std::map<std::string, std::string> snapshot (const fs::path& root)
+{
+    std::map<std::string, std::string> out;
+    for (auto& e : fs::recursive_directory_iterator (root))
+        if (e.is_regular_file()) out[sv::relativeUtf8 (e.path(), root)] = readBytes (e.path());
+    return out;
+}
+
+inline std::vector<std::string> listNames (const fs::path& dir)
+{
+    std::vector<std::string> out;
+    if (! fs::exists (dir)) return out;
+    for (auto& e : fs::directory_iterator (dir)) out.push_back (sv::pathToUtf8 (e.path().filename()));
+    std::sort (out.begin(), out.end());
+    return out;
+}
+
+/** An original sample: a generated WAV in the fixture library, described as the catalogue would. */
+inline ItemInfo makeOriginal (std::int64_t id, const fs::path& file, const std::vector<float>& interleaved, int rate, int channels, int bits = 16)
+{
+    WavOptions o;
+    o.bits = bits;
+    writeWav (file, interleaved, rate, channels, o);
+    ItemInfo i;
+    i.ref = { ItemRef::Kind::sample, id };
+    i.originalFileName = sv::pathToUtf8 (file.filename());
+    i.name = sv::pathToUtf8 (file.stem());
+    i.sourcePath = file;
+    i.sourceContentHash = contentHashHex (file);
+    i.container = "wav";
+    i.sampleRate = rate;
+    i.bitDepth = bits;
+    i.channels = channels;
+    i.frames = (std::int64_t) (interleaved.size() / (std::size_t) channels);
+    i.bytes = (std::uint64_t) fs::file_size (file);
+    return i;
+}
+
+inline ItemInfo makeVirtual (std::int64_t id, std::string name, const ItemInfo& source)
+{
+    ItemInfo v = source;
+    v.ref = { ItemRef::Kind::virtualSample, id };
+    v.name = std::move (name);
+    v.recipeHash = sv::sha256Hex ("recipe-" + std::to_string (id));
+    return v;
+}
+
+// ---- Fault-injecting file system (decorator over the real one) ----
+struct Faults
+{
+    std::optional<std::uint64_t> diskFullAfterBytes;   // total bytes written through output files
+    std::string denyCreateContaining;                   // createFile/createDirectory on matching paths → permission denied
+    bool failFinalRename = false;                       // renameNoReplace from a staging path
+    bool failSync = false;
+    bool failRemove = false;                            // removeTree/removeFile fail (cleanup failure)
+    std::optional<std::uint64_t> freeSpace;
+    std::function<void (const fs::path&)> onCreateFile;
+};
+
+class FaultFs final : public ExportFs
+{
+public:
+    explicit FaultFs (Faults f = {}) : real_ (makeRealExportFs()), f_ (std::move (f)) {}
+    Faults& faults() { return f_; }
+    std::uint64_t written() const { return written_; }
+
+    bool exists (const fs::path& p) override { return real_->exists (p); }
+    bool isDirectory (const fs::path& p) override { return real_->isDirectory (p); }
+    Status createDirectory (const fs::path& p) override
+    {
+        if (denied (p)) return Status::failure (Errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p));
+        return real_->createDirectory (p);
+    }
+    Result<std::unique_ptr<OutputFile>> createFile (const fs::path& p) override
+    {
+        if (f_.onCreateFile) f_.onCreateFile (p);
+        if (denied (p)) return Error { Errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p) };
+        auto r = real_->createFile (p);
+        if (! r) return r;
+        return std::unique_ptr<OutputFile> (new Out (std::move (*r), *this));
+    }
+    Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
+    Status renameNoReplace (const fs::path& a, const fs::path& b) override
+    {
+        if (f_.failFinalRename && sv::pathToUtf8 (a).find (".sv-partial-") != std::string::npos)
+            return Status::failure (Errc::ioError, "injected: rename failed");
+        return real_->renameNoReplace (a, b);
+    }
+    Status removeFile (const fs::path& p) override { if (f_.failRemove) return Status::failure (Errc::ioError, "injected: remove failed"); return real_->removeFile (p); }
+    Status removeTree (const fs::path& p) override { if (f_.failRemove) return Status::failure (Errc::ioError, "injected: remove failed"); return real_->removeTree (p); }
+    Status resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
+    Status syncDirectory (const fs::path& p) override { if (f_.failSync) return Status::failure (Errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
+    Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
+    Result<std::vector<DirEntry>> list (const fs::path& p) override { return real_->list (p); }
+    Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
+
+private:
+    bool denied (const fs::path& p) const
+    {
+        return ! f_.denyCreateContaining.empty() && sv::pathToUtf8 (p).find (f_.denyCreateContaining) != std::string::npos;
+    }
+
+    class Out final : public OutputFile
+    {
+    public:
+        Out (std::unique_ptr<OutputFile> o, FaultFs& owner) : o_ (std::move (o)), fs_ (owner) {}
+        Status write (const void* d, std::size_t n) override
+        {
+            if (fs_.f_.diskFullAfterBytes)
+            {
+                const auto budget = *fs_.f_.diskFullAfterBytes;
+                if (fs_.written_ + n > budget)
+                {
+                    const auto allowed = budget > fs_.written_ ? budget - fs_.written_ : 0;
+                    if (allowed) { (void) o_->write (d, (std::size_t) allowed); fs_.written_ += allowed; }
+                    return Status::failure (Errc::diskFull, "injected: no space left on device");
+                }
+            }
+            fs_.written_ += n;
+            return o_->write (d, n);
+        }
+        Result<std::uint64_t> position() override { return o_->position(); }
+        Status seek (std::uint64_t off) override { return o_->seek (off); }
+        Status sync() override { if (fs_.f_.failSync) return Status::failure (Errc::ioError, "injected: sync failed"); return o_->sync(); }
+        Status close() override { return o_->close(); }
+    private:
+        std::unique_ptr<OutputFile> o_;
+        FaultFs& fs_;
+    };
+
+    std::unique_ptr<ExportFs> real_;
+    Faults f_;
+    std::uint64_t written_ = 0;
+};
+
+/** In-memory output file (for ZipWriter unit tests). */
+class MemoryOutput final : public OutputFile
+{
+public:
+    std::string bytes;
+    Status write (const void* d, std::size_t n) override
+    {
+        if (pos_ + n > bytes.size()) bytes.resize (pos_ + n);
+        std::memcpy (bytes.data() + pos_, d, n);
+        pos_ += n;
+        return {};
+    }
+    Result<std::uint64_t> position() override { return (std::uint64_t) pos_; }
+    Status seek (std::uint64_t o) override { pos_ = (std::size_t) o; return {}; }
+    Status sync() override { return {}; }
+    Status close() override { return {}; }
+private:
+    std::size_t pos_ = 0;
+};
+
+} // namespace svtest::exp

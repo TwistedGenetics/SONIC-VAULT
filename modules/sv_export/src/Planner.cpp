@@ -1,0 +1,392 @@
+#include "sv/export/Planner.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+namespace sv::exp {
+
+const char* hierarchyName (Hierarchy h)
+{
+    switch (h) { case Hierarchy::tree: return "tree"; case Hierarchy::flat: return "flat"; case Hierarchy::sections: return "sections"; }
+    return "?";
+}
+
+const char* collisionPolicyName (CollisionPolicy c)
+{
+    switch (c) { case CollisionPolicy::suffix: return "suffix"; case CollisionPolicy::skip: return "skip"; case CollisionPolicy::fail: return "fail"; }
+    return "?";
+}
+
+bool ExportPlan::hasErrors() const
+{
+    return std::any_of (issues.begin(), issues.end(), [] (const PlanIssue& i) { return i.severity == PlanIssue::Severity::error; });
+}
+
+namespace {
+
+struct Candidate
+{
+    std::string stem, ext;
+    std::string name, key;
+    bool skipped = false;
+    std::string skipReason;
+    std::optional<std::size_t> item;   // for issues
+};
+
+std::string joinPath (const std::vector<std::string>& parts)
+{
+    std::string s;
+    for (const auto& p : parts) { if (! s.empty()) s += '/'; s += p; }
+    return s;
+}
+
+/** Deterministic two-pass collision resolution (architecture §5.5). `reserved` holds keys that already
+ *  exist in the same folder (sub-folder names, for files). Folders are never skipped. */
+void resolveCollisions (std::vector<Candidate*>& cands, const std::set<std::string>& reserved, const ExportSettings& s,
+                        bool folders, const std::string& where, std::vector<PlanIssue>& issues)
+{
+    const NameRules& rules = s.rules;
+    std::set<std::string> bareKeys;
+    for (auto* c : cands)
+    {
+        bool fits = true;
+        c->name = fitComponent (c->stem, "", c->ext, rules, &fits);
+        if (! fits)
+            issues.push_back ({ PlanIssue::Severity::error, "name-too-long", "'" + c->name + "' cannot be shortened to the target's limit", c->item });
+        c->key = collisionKey (c->name, rules);
+        bareKeys.insert (c->key);
+    }
+    std::set<std::string> taken = reserved;
+    std::map<std::string, std::string> firstHolder;   // key -> name that kept it
+    for (auto* c : cands)
+    {
+        if (! taken.count (c->key))
+        {
+            taken.insert (c->key);
+            firstHolder[c->key] = c->name;
+            continue;
+        }
+        const std::string clash = firstHolder.count (c->key) ? firstHolder[c->key] : c->name;
+        const auto policy = (folders && s.collisions == CollisionPolicy::skip) ? CollisionPolicy::suffix : s.collisions;
+        if (policy == CollisionPolicy::fail)
+        {
+            issues.push_back ({ PlanIssue::Severity::error, "collision",
+                                "'" + c->name + "' collides with '" + clash + "' in '" + where + "'", c->item });
+            continue;
+        }
+        if (policy == CollisionPolicy::skip)
+        {
+            c->skipped = true;
+            c->skipReason = "name collides with '" + clash + "'";
+            issues.push_back ({ PlanIssue::Severity::warning, "collision-skipped",
+                                "'" + c->name + "' collides with '" + clash + "' in '" + where + "' and is left out", c->item });
+            continue;
+        }
+        const std::string original = c->name;
+        for (int k = 2;; ++k)
+        {
+            bool fits = true;
+            const std::string candidate = fitComponent (c->stem, s.collisionSeparator + std::to_string (k), c->ext, rules, &fits);
+            const std::string key = collisionKey (candidate, rules);
+            if (! bareKeys.count (key) && ! taken.count (key))
+            {
+                c->name = candidate;
+                c->key = key;
+                taken.insert (key);
+                break;
+            }
+        }
+        issues.push_back ({ PlanIssue::Severity::warning, "collision-renamed",
+                            "'" + original + "' collides with '" + clash + "' in '" + where + "'; written as '" + c->name + "'", c->item });
+    }
+}
+
+struct Entry
+{
+    ItemRef ref;
+    std::vector<std::string> rawPath;   // node names below the root
+    std::vector<std::string> outDir;    // output folder components
+    std::string nodeName;
+    std::int64_t n = 0, count = 0;
+};
+
+struct Walker
+{
+    const CollectionView& view;
+    const ExportSettings& s;
+    std::string rootNodeName;
+    std::vector<Entry> entries;
+    std::vector<std::vector<std::string>> dirs;   // every output folder, pre-order
+    std::vector<PlanIssue> issues;
+    std::set<std::int64_t> visiting;
+
+    bool makesFolder (int depth) const
+    {
+        return s.hierarchy == Hierarchy::tree || (s.hierarchy == Hierarchy::sections && depth == 1);
+    }
+
+    void walk (NodeId node, const std::string& nodeName, const std::vector<std::string>& rawPath,
+               const std::vector<std::string>& outDir, int depth)
+    {
+        if (depth > 64 || visiting.count (node.value))
+        {
+            issues.push_back ({ PlanIssue::Severity::error, "tree-invalid", "collection tree has a cycle or is deeper than 64 levels at '" + nodeName + "'", {} });
+            return;
+        }
+        visiting.insert (node.value);
+        auto items = view.items (node);
+        if (! items)
+            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "items of '" + nodeName + "': " + items.error().detail, {} });
+        else
+        {
+            const auto count = (std::int64_t) items->size();
+            std::int64_t n = 0;
+            for (const auto& ref : *items)
+                entries.push_back ({ ref, rawPath, outDir, nodeName, ++n, count });
+        }
+        auto children = view.children (node);
+        if (! children)
+        {
+            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "children of '" + nodeName + "': " + children.error().detail, {} });
+            visiting.erase (node.value);
+            return;
+        }
+        std::vector<NodeInfo> infos;
+        for (auto c : *children)
+        {
+            auto info = view.info (c);
+            if (! info) { issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", info.error().detail, {} }); infos.push_back ({ "?", NodeKind::folder }); }
+            else infos.push_back (*info);
+        }
+        std::vector<Candidate> cands (children->size());
+        if (makesFolder (depth + 1))
+        {
+            std::vector<Candidate*> ptrs;
+            for (std::size_t i = 0; i < cands.size(); ++i)
+            {
+                auto clean = sanitiseComponent (infos[i].name, s.rules);
+                cands[i].stem = clean.text;
+                if (! clean.notes.empty())
+                    issues.push_back ({ PlanIssue::Severity::warning, "name-changed", "folder '" + infos[i].name + "': " + clean.notes.front(), {} });
+                ptrs.push_back (&cands[i]);
+            }
+            resolveCollisions (ptrs, {}, s, true, outDir.empty() ? "/" : joinPath (outDir), issues);
+        }
+        for (std::size_t i = 0; i < children->size(); ++i)
+        {
+            auto childRaw = rawPath;
+            childRaw.push_back (infos[i].name);
+            auto childOut = outDir;
+            if (makesFolder (depth + 1))
+            {
+                childOut.push_back (cands[i].name);
+                dirs.push_back (childOut);
+            }
+            walk ((*children)[i], infos[i].name, childRaw, childOut, depth + 1);
+        }
+        visiting.erase (node.value);
+    }
+};
+
+std::string lowerAscii (std::string s)
+{
+    for (auto& c : s) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
+    return s;
+}
+
+std::string extensionOf (const std::string& fileName)
+{
+    const auto dot = fileName.rfind ('.');
+    if (dot == std::string::npos || dot == 0) return {};
+    return fileName.substr (dot);
+}
+
+std::string stemOf (const std::string& fileName)
+{
+    const auto dot = fileName.rfind ('.');
+    if (dot == std::string::npos || dot == 0) return fileName;
+    return fileName.substr (0, dot);
+}
+
+} // namespace
+
+Result<ExportPlan> planExport (const CollectionView& view, const ItemCatalogue& catalogue, NodeId root, const ExportSettings& s)
+{
+    auto tmpl = NamingTemplate::parse (s.fileTemplate);
+    if (! tmpl) return tmpl.error();
+    auto rootInfo = view.info (root);
+    if (! rootInfo) return Error { Errc::notFound, "root node: " + rootInfo.error().detail };
+
+    ExportPlan plan;
+    plan.settings = s;
+    {
+        const auto clean = sanitiseComponent (s.pack.name.empty() ? rootInfo->name : s.pack.name, s.rules);
+        // Leave room for ".zip" so the folder and the archive share one name.
+        std::string fitted = fitComponent (clean.text, "", ".zip", s.rules);
+        plan.rootName = fitted.substr (0, fitted.size() - 4);
+        for (const auto& n : clean.notes)
+            plan.issues.push_back ({ PlanIssue::Severity::warning, "name-changed", "export root: " + n, {} });
+    }
+
+    Walker w { view, s, rootInfo->name, {}, {}, {}, {} };
+    w.walk (root, rootInfo->name, {}, {}, 0);
+    for (auto& i : w.issues) plan.issues.push_back (std::move (i));
+
+    const std::string packShort = s.pack.shortName.empty() ? s.pack.name : s.pack.shortName;
+    std::int64_t global = 0;
+    for (std::size_t idx = 0; idx < w.entries.size(); ++idx)
+    {
+        const Entry& e = w.entries[idx];
+        PlannedItem p;
+        p.index = idx;
+        p.nodePath = e.rawPath;
+        p.folder = joinPath (e.outDir);
+        ++global;
+        auto info = catalogue.describe (e.ref);
+        if (! info)
+        {
+            p.info.ref = e.ref;
+            p.skipped = true;
+            p.skipReason = "item unavailable: " + info.error().detail;
+            plan.issues.push_back ({ PlanIssue::Severity::warning, "item-unavailable", p.skipReason, idx });
+            plan.items.push_back (std::move (p));
+            continue;
+        }
+        p.info = *info;
+        const ItemInfo& it = p.info;
+        if (! it.online)
+            plan.issues.push_back ({ PlanIssue::Severity::warning, "source-offline", "'" + it.name + "' is offline; it will be reported as failed", idx });
+
+        // Method and output format.
+        const auto& a = s.audio;
+        const bool isVirtual = it.ref.kind == ItemRef::Kind::virtualSample;
+        bool conforms = true;
+        if (a.mode == AudioTarget::Mode::convert)
+        {
+            const auto& accepted = a.acceptedContainers.empty() ? std::vector<std::string> { a.container } : a.acceptedContainers;
+            conforms = std::find (accepted.begin(), accepted.end(), lowerAscii (it.container)) != accepted.end()
+                       && (a.sampleRate <= 0 || a.sampleRate == it.sampleRate)
+                       && (a.bitDepth <= 0 || (a.bitDepth == it.bitDepth && a.floatOutput == it.isFloat))
+                       && (a.channels <= 0 || a.channels == it.channels);
+        }
+        p.method = (isVirtual || ! conforms) ? PlannedItem::Method::render : PlannedItem::Method::copy;
+        if (! isVirtual && ! conforms)
+            p.notes.push_back ("converted (conversion-only render)");
+        p.outputChannels = (p.method == PlannedItem::Method::render && a.channels > 0) ? a.channels : it.channels;
+        const double outRate = (p.method == PlannedItem::Method::render && a.sampleRate > 0) ? a.sampleRate : it.sampleRate;
+        const int outBits = (p.method == PlannedItem::Method::render && a.bitDepth > 0) ? a.bitDepth : it.bitDepth;
+        if (p.method == PlannedItem::Method::copy)
+            p.estimatedBytes = it.bytes;
+        else
+        {
+            const double frames = it.sampleRate > 0 ? (double) it.frames * outRate / it.sampleRate : (double) it.frames;
+            p.estimatedBytes = (std::uint64_t) (frames * p.outputChannels * (outBits / 8)) + 512;   // + header and chunks
+        }
+
+        // Template values.
+        TemplateValues v;
+        v["name"] = TemplateValue::ofText (it.name);
+        v["original"] = TemplateValue::ofText (stemOf (it.originalFileName));
+        if (it.category) v["category"] = TemplateValue::ofText (*it.category);
+        if (! e.rawPath.empty()) v["section"] = TemplateValue::ofText (e.rawPath.front());
+        v["folder"] = TemplateValue::ofText (e.nodeName);
+        if (it.key) v["key"] = TemplateValue::ofText (*it.key);
+        if (it.type) v["type"] = TemplateValue::ofText (*it.type);
+        if (! s.pack.name.empty()) v["pack"] = TemplateValue::ofText (s.pack.name);
+        if (! packShort.empty()) v["pack_short"] = TemplateValue::ofText (packShort);
+        if (! s.pack.manufacturer.empty()) v["manufacturer"] = TemplateValue::ofText (s.pack.manufacturer);
+        if (! s.pack.version.empty()) v["version"] = TemplateValue::ofText (s.pack.version);
+        v["channels"] = TemplateValue::ofText (p.outputChannels == 1 ? "mono" : p.outputChannels == 2 ? "stereo" : std::to_string (p.outputChannels) + "ch");
+        v["n"] = TemplateValue::ofInteger (e.n);
+        v["global"] = TemplateValue::ofInteger (global);
+        v["count"] = TemplateValue::ofInteger (e.count);
+        if (it.rootMidi) { v["root_midi"] = TemplateValue::ofInteger (*it.rootMidi); v["root"] = TemplateValue::ofNote (*it.rootMidi); }
+        if (it.tempo) v["tempo"] = TemplateValue::ofDecimal (*it.tempo);
+
+        const auto rendered = tmpl->render (v, s.templateOptions);
+        for (const auto& m : rendered.missing)
+            plan.issues.push_back ({ s.strictTemplate ? PlanIssue::Severity::error : PlanIssue::Severity::warning, "missing-value",
+                                     "'" + it.name + "' has no value for {" + m + "}", idx });
+        auto clean = sanitiseComponent (rendered.text, s.rules);
+        for (const auto& n : clean.notes) p.notes.push_back (n);
+        if (! clean.notes.empty())
+            plan.issues.push_back ({ PlanIssue::Severity::warning, "name-changed", "'" + rendered.text + "': " + clean.notes.front(), idx });
+        p.fileName = clean.text;   // stem for now; the extension is added by collision resolution
+        const std::string ext = p.method == PlannedItem::Method::copy ? extensionOf (it.originalFileName) : "." + lowerAscii (a.container);
+        p.relativePath = ext;      // temporary carrier of the extension
+        plan.items.push_back (std::move (p));
+    }
+
+    // File names per output folder, with that folder's sub-folders reserved.
+    std::map<std::string, std::vector<std::size_t>> byFolder;
+    for (std::size_t i = 0; i < plan.items.size(); ++i)
+        if (! plan.items[i].skipped) byFolder[plan.items[i].folder].push_back (i);
+    std::map<std::string, std::set<std::string>> subfolderKeys;
+    subfolderKeys[""].insert (collisionKey (manifestFileName, s.rules));
+    for (const auto& d : w.dirs)
+    {
+        std::vector<std::string> parent (d.begin(), d.end() - 1);
+        subfolderKeys[joinPath (parent)].insert (collisionKey (d.back(), s.rules));
+    }
+    for (auto& [folder, indices] : byFolder)
+    {
+        std::vector<Candidate> cands (indices.size());
+        std::vector<Candidate*> ptrs;
+        for (std::size_t k = 0; k < indices.size(); ++k)
+        {
+            auto& p = plan.items[indices[k]];
+            cands[k].stem = p.fileName;
+            cands[k].ext = p.relativePath;
+            cands[k].item = indices[k];
+            ptrs.push_back (&cands[k]);
+        }
+        resolveCollisions (ptrs, subfolderKeys[folder], s, false, folder.empty() ? "/" : folder, plan.issues);
+        for (std::size_t k = 0; k < indices.size(); ++k)
+        {
+            auto& p = plan.items[indices[k]];
+            p.fileName = cands[k].name;
+            p.relativePath = folder.empty() ? p.fileName : folder + "/" + p.fileName;
+            if (cands[k].skipped) { p.skipped = true; p.skipReason = cands[k].skipReason; }
+        }
+    }
+    for (auto& p : plan.items)
+        if (p.skipped && p.fileName.empty()) p.relativePath.clear();
+
+    // Folders: every node folder if asked, otherwise only those that lead to a written item.
+    std::set<std::string> needed;
+    for (const auto& p : plan.items)
+    {
+        if (p.skipped || p.folder.empty()) continue;
+        std::size_t pos = 0;
+        while (true)
+        {
+            pos = p.folder.find ('/', pos);
+            needed.insert (p.folder.substr (0, pos));
+            if (pos == std::string::npos) break;
+            ++pos;
+        }
+    }
+    for (const auto& d : w.dirs)
+    {
+        const auto path = joinPath (d);
+        if (s.keepEmptyFolders || needed.count (path)) plan.folders.push_back (path);
+    }
+
+    // Path limits and the estimate.
+    for (const auto& p : plan.items)
+    {
+        if (p.skipped) continue;
+        plan.estimatedBytes += p.estimatedBytes;
+        if (s.rules.maxPathUtf16Units)
+        {
+            const auto full = plan.rootName + "/" + p.relativePath;
+            if (pathUtf16Units (full) > s.rules.maxPathUtf16Units)
+                plan.issues.push_back ({ PlanIssue::Severity::error, "path-too-long",
+                                         "'" + full + "' is longer than " + std::to_string (s.rules.maxPathUtf16Units) + " UTF-16 units", p.index });
+        }
+    }
+    return plan;
+}
+
+} // namespace sv::exp
