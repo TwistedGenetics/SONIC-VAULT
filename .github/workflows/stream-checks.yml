@@ -1,0 +1,65 @@
+name: Stream checks
+
+# Parallel development (D-29, docs/parallel/PLAN.md section 5). Pushes to the feature streams B to F run
+# the Linux libraries and tests with ASan and UBSan, plus each stream's Python prototype tests. The full
+# matrix (macOS app, Windows, Linux GUI, packaging) runs when the stream opens a pull request into
+# develop (build.yml), so hosted macOS minutes are spent on integration.
+on:
+  push:
+    branches: ['phase-2/**', 'phase-3/**', 'phase-4/**', 'phase-5/**', 'phase-6/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stream-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x64 (libraries + all stream tests, sanitizers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure (ASan + UBSan)
+        run: cmake --preset linux-libs -DSV_SANITIZE=ON
+      - name: Build
+        run: cmake --build --preset linux-libs --parallel
+      - name: Test
+        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stream-linux-results
+          path: test-results-linux.xml
+          if-no-files-found: ignore
+
+  python:
+    name: Python prototypes (pinned requirements, unittest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run each prototype's tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=0
+          for req in $(find prototypes tools/model-pipeline -name requirements.txt 2>/dev/null | sort); do
+            dir=$(dirname "$req"); found=1
+            echo "::group::$dir"
+            python -m venv "$RUNNER_TEMP/venv-$(echo "$dir" | tr '/' '-')"
+            . "$RUNNER_TEMP/venv-$(echo "$dir" | tr '/' '-')/bin/activate"
+            pip install --quiet -r "$req"
+            python -m unittest discover -s "$dir" -p 'test_*.py' -v
+            deactivate
+            echo "::endgroup::"
+          done
+          [ "$found" = 1 ] || echo "No Python prototypes on this branch."

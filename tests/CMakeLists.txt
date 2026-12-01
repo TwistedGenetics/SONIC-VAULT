@@ -36,3 +36,10 @@ add_test(NAME gui_theme_has_no_literal_colours
 add_executable(sv_dsp_report dsp/dsp_report.cpp)
 target_link_libraries(sv_dsp_report PRIVATE sv_analysis sv_engine sv_build_flags)
 add_test(NAME dsp_validation_report COMMAND sv_dsp_report)
+
+# Parallel streams (D-29): each stream's tests are described in tests/streams/<stream>.cmake (its own
+# test executable, sources under tests/streams/<stream>/), so no stream edits this file.
+file(GLOB SV_STREAM_TEST_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/streams/*.cmake")
+foreach(sv_stream_tests ${SV_STREAM_TEST_FILES})
+  include("${sv_stream_tests}")
+endforeach()

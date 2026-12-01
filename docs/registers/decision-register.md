@@ -117,6 +117,12 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-63 | libebur128 initialisations are serialised (ThreadSanitizer finding); the dependency is not modified. | 2026-12-01 | 1 | KI-43 |
 | E-64 | Upgrade fixtures exist for every released test-build schema (2, 3, 4), made by each build's own code from one base plus `fixture_user_data.sql`. | 2026-12-01 | 1 | SV-R22: migration tests from all released schemas |
 
+## Parallel development (1 December 2026)
+
+| ID | Decision | Date | Source |
+|---|---|---|---|
+| D-29 | **Parallel development authorised.** Coordinated, dependency-aware parallel engineering replaces the strictly sequential model. Streams: A core stability and Phase 1 closeout; B library organisation; C non-destructive sample editor; D advanced AI and DSP; E similarity and large-scale indexing; F sample-pack creation and export. A–D begin now; E and F begin with architecture and isolated prototypes. One shared architecture specification, one schema and migration owner, registers for modules, dependencies, migrations and method versions. Nothing reaches a stable beta or `main` without owner approval; Paula's Revenge and DSP-Lab are not modified; the project stays private, personal-use, local-first and non-commercial. | 2026-12-01 | Owner, "Authorisation for Parallel Development"; [plan](../parallel/PLAN.md) |
+
 ## Decisions of the Phase 1 engineering closeout (1 December 2026)
 
 | ID | Decision | Date | Source |
@@ -166,6 +172,10 @@ The screenshot baselines are replaced from the renderings of the closeout build 
 | E-89 | An audition is attributed to the storage of the volume that holds its file, checked when the report is made (off the interface thread): the file's device is compared with its library folder's; another volume is asked what it is. The library and volume numbers, and the library volume's storage at the time, are kept with each audition. | 2026-12-01 | 1 | SV-R38 closeout: a file reached through a folder link or Finder alias took its library's drive |
 | E-90 | The report states when the session began; its measurements cover that session only. Every audition request is accounted for: reached an audio block, or not played with the reason (replaced by a newer request, another sample selected first, could not be loaded). An audition whose first block was rendered between two polls is recorded before a newer request replaces it. | 2026-12-01 | 1 | SV-R38 closeout |
 | E-91 | Files found through a Finder alias (SV-R42) are opened by a path through the alias file, which the system cannot open: recorded as SV-R44 and KI-67, with a correction proposed (keep the resolved path) for the owner's decision, because it needs a schema change at closeout. | 2026-12-01 | 1 | Found while reconciling SV-R38 |
+| E-92 | Branch model for parallel development: `main` (owner-approved), `develop` (integration, started at `5676219` so it contains PRs #1 and #2 commit for commit), `beta/*` (owner-testing builds, Stream A only), one branch and worktree per stream; Stream A reaches PR #2 through `phase-1/final-closeout`. No rebase or squash of existing history. | 2026-12-01 | 1 | D-29 |
+| E-93 | The lead is the single schema and migration owner: streams propose under `schema/proposed/`, numbers are allocated in the migration register and final once shipped in a beta. | 2026-12-01 | 1 | D-29 §4 |
+| E-94 | CI: full matrix on pushes to `main`, `develop`, `beta/*`, `phase-1/*` and on pull requests into `develop` or `main`; stream branches run Linux (sanitizers) and their Python prototypes on push. No commit runs the full matrix twice. | 2026-12-01 | 1 | D-29 §6; private repository minutes |
+| E-95 | Streams never edit shared build files: modules build from their own `modules/<name>/module.cmake`, tests from `tests/streams/<stream>.cmake`. C++ builds in the shared sandbox take one lock (`tools/dev/locked-build.sh`). | 2026-12-01 | 1 | D-29 |
 
 ## Confirmations
 

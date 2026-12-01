@@ -70,3 +70,11 @@ sv_module(sv_waveform SOURCES sv_waveform/src/Levels.cpp sv_waveform/src/Service
 
 sv_module(sv_engine SOURCES sv_engine/src/Audition.cpp sv_engine/src/ClipLoader.cpp
   DEPS sv_core sv_audio_io PRIVATE_DEPS sv_tp_r8brain)
+
+# Parallel streams (D-29): each stream's module describes itself in modules/<name>/module.cmake, so no
+# stream edits this file. The lead owns this list; a new module name is added here by the lead.
+foreach(sv_stream_module sv_virtual sv_recipe sv_render sv_editor sv_dsp sv_ml sv_similarity sv_export)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${sv_stream_module}/module.cmake")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/${sv_stream_module}/module.cmake")
+  endif()
+endforeach()

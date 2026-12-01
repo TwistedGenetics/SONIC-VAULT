@@ -1,8 +1,14 @@
 name: Build and test
 
+# Parallel development (D-29, docs/parallel/PLAN.md section 5): the full matrix runs for pushes to the
+# integration, stable, beta and Phase 1 branches (Stream A; the DMG print needs a push), and for pull
+# requests into develop or main. Stream branches B to F run stream-checks.yml (Linux) on push, which
+# keeps hosted macOS minutes for integration (the repository is private). No commit runs twice.
 on:
   push:
+    branches: [main, develop, 'beta/**', 'phase-1/**']
   pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:

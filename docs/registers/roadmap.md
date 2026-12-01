@@ -27,6 +27,13 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 | 11 | Sample pack creation and export | Phase 2 (ZIP and folder export of originals and virtual samples); Phase 6 (pack builder, QA, previews) |
 | 12 | Hardware sampler compatibility | Phase 6 (F-20) |
 
+## Parallel development (D-29, 1 December 2026)
+
+Phases 2 to 6 no longer wait for the previous phase to be accepted: they run as parallel streams B to F
+([plan](../parallel/PLAN.md), [dashboard](../parallel/DASHBOARD.md)), while Stream A completes Phase 1.
+Acceptance stays per phase, and nothing reaches a beta or `main` without the owner's approval. The phase
+tables below remain the scope of each stream.
+
 ## Phases
 
 ### Phase 1: core library manager (corrective review; not accepted)
