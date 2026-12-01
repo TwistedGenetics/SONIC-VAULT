@@ -253,9 +253,11 @@ int main (int argc, char** argv)
         else if (cmd == "gen-rows")
         {
             const auto t0 = monotonicSeconds();
-            svault::generateRows (*db, std::stoi (a.get ("count", "100000")), (unsigned) std::stoul (a.get ("seed", "1")));
+            const auto truth = svault::generateRows (*db, std::stoi (a.get ("count", "100000")), (unsigned) std::stoul (a.get ("seed", "1")));
             db->exec ("ANALYZE");
-            std::printf ("generated rows in %.1f s\n", monotonicSeconds() - t0);
+            std::printf ("generated rows in %.1f s\nexpected matches (from the generator's record):\n", monotonicSeconds() - t0);
+            for (const auto& c : search::standardBenchmarkCases())
+                std::printf ("  %-36s %lld\n", c.name.c_str(), (long long) svault::expectedMatches (truth, c.name));
         }
         else if (cmd == "bench-search")
         {

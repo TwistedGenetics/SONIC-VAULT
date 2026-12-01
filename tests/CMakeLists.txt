@@ -9,8 +9,9 @@ add_executable(sv_tests
   unit/test_engine.cpp
   unit/test_findings.cpp
   unit/test_upgrade.cpp
-  unit/test_measurements.cpp)
-target_link_libraries(sv_tests PRIVATE sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine Catch2::Catch2 sv_build_flags)
+  unit/test_measurements.cpp
+  unit/test_benchmark.cpp)
+target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 include(Catch)
 catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)

@@ -8,8 +8,12 @@
 
 namespace sv::library {
 
-void Vocabulary::add (const std::string& phraseIn, const Term& t)
+void Vocabulary::add (const std::string& phraseIn0, const Term& t0)
 {
+    // A leading '=' marks a named-instance synonym (taxonomy.json: "=amen").
+    Term t = t0;
+    std::string phraseIn = phraseIn0;
+    if (! phraseIn.empty() && phraseIn[0] == '=') { t.named = true; phraseIn = phraseIn.substr (1); }
     // Normalise: lower case, separators to single spaces.
     std::string phrase;
     for (char c : toLower (phraseIn))
@@ -236,7 +240,8 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
             // instruments or loops (SV-R13): these single words count only in the filename itself.
             if (len == 1 && tokens[i].group != 0 && (phrase == "ep" || phrase == "lp" || phrase == "vinyl")) continue;
             const auto* terms = vocab.lookup (phrase);
-            if (! terms && len == 1) terms = vocab.lookup (singular (phrase));
+            // Plurals, including the last word of a phrase ("drum loops" is "drum loop", not "drums" and "loops").
+            if (! terms) terms = vocab.lookup (singular (phrase));
             if (! terms) continue;
             const double w = groupWeight (tokens[i].group);
             const std::string src = sourceOf (tokens[i].group);

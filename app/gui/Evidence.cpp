@@ -92,14 +92,17 @@ void AppModel::startSyntheticBenchmark (std::function<void()> done)
             {
                 auto conn = db::openLibraryDatabase (file);
                 const double g0 = monotonicSeconds();
-                svault::generateRows (*conn, 100000, 1);      // the same rows as `svault gen-rows --count 100000 --seed 1`
+                const auto truth = svault::generateRows (*conn, 100000, 1);      // the same rows as `svault gen-rows --count 100000 --seed 1`
                 conn->exec ("ANALYZE");
                 result.generationSeconds = monotonicSeconds() - g0;
                 const auto vocabulary = library::Vocabulary::load (*conn);
                 search::Engine e (*conn, vocabulary);
                 result.samples = conn->scalarInt ("SELECT count(*) FROM sample_files");
+                // SV-R21: every query is checked against the generator's ground truth.
+                auto cases = search::standardBenchmarkCases();
+                for (auto& c : cases) if (const auto n = svault::expectedMatches (truth, c.name); n >= 0) c.expectedMatches = n;
                 const double t0 = monotonicSeconds();
-                result.results = search::runBenchmark (e, vocabulary, search::standardBenchmarkCases(), result.runs, [flag] { return ! flag->load(); });
+                result.results = search::runBenchmark (e, vocabulary, cases, result.runs, [flag] { return ! flag->load(); });
                 result.seconds = monotonicSeconds() - t0;
             }
             removeFiles();
@@ -345,13 +348,19 @@ std::string AppModel::evidenceJson()
         pc.set ("method", "100,000 synthetic rows (svault gen-rows --seed 1) in a temporary database, then the standard search benchmark; the database is deleted afterwards");
         if (! synth.error.empty()) pc.set ("error", synth.error);
         json::Value rs = json::Value::array();
+        bool allCorrect = true;
         for (auto& r : synth.results)
         {
             json::Value x = json::Value::object();
             x.set ("query", r.name); x.set ("matches", r.matches); x.set ("p50_ms", r.p50Ms); x.set ("p95_ms", r.p95Ms); x.set ("max_ms", r.maxMs);
+            if (r.expected) x.set ("expected_matches", *r.expected);
+            x.set ("correct", r.correct);
+            allCorrect = allCorrect && r.correct && r.expected.has_value();
             rs.push (x);
         }
         pc.set ("results", rs);
+        pc.set ("dataset", "genres from pack folders and ground truth per row (SV-R21); expected matches computed from the generator's record, not by the search engine");
+        pc.set ("all_results_correct", allCorrect);
         search.set ("synthetic_100k", pc);
     }
     j.set ("search", search);
@@ -385,7 +394,7 @@ std::string AppModel::evidenceJson()
         au.set ("by_length", group ([] (const AuditionRecord& a)
         {
             const double d = a.sourceSeconds;
-            return std::string (d < 1 ? "under 1 s" : d < 10 ? "1-10 s" : d < 60 ? "10-60 s" : d < 600 ? "1-10 min" : "over 10 min");
+            return std::string (d < 0 ? "length not yet known" : d < 1 ? "under 1 s" : d < 10 ? "1-10 s" : d < 60 ? "10-60 s" : d < 600 ? "1-10 min" : "over 10 min");
         }));
         au.set ("by_storage", group ([] (const AuditionRecord& a) { return a.location; }));
         std::int64_t hits = 0, progressive = 0, limited = 0;
@@ -500,10 +509,17 @@ std::string AppModel::evidenceMarkdown()
           << " s in a temporary database, " << num (sy, "runs_per_query", 0) << " timed runs per query"
           << (get (sy, "while_scanning").isBool() && get (sy, "while_scanning").asBool() ? ", while a scan was running" : "") << ":\n\n";
         if (get (sy, "error").isString()) o << "Failed: " << str (sy, "error") << "\n\n";
-        o << "| Query | Matches | p50 ms | p95 ms | max ms |\n|---|---|---|---|---|\n";
+        o << "| Query | Matches | Expected | Result | p50 ms | p95 ms | max ms |\n|---|---|---|---|---|---|---|\n";
         for (auto& r : get (sy, "results").items())
-            o << "| " << str (r, "query") << " | " << num (r, "matches", 0) << " | " << num (r, "p50_ms") << " | " << num (r, "p95_ms") << " | " << num (r, "max_ms") << " |\n";
-        o << "\nPhase 1 exit criterion: p95 below 100 ms for every query at 100,000 samples on the reference Mac.\n\n";
+        {
+            const bool ok = get (r, "correct").isBool() && get (r, "correct").asBool() && get (r, "expected_matches").isNumber();
+            o << "| " << str (r, "query") << " | " << num (r, "matches", 0) << " | " << (get (r, "expected_matches").isNumber() ? num (r, "expected_matches", 0) : std::string ("unknown"))
+              << " | " << (ok ? "correct" : "**WRONG**") << " | " << num (r, "p50_ms") << " | " << num (r, "p95_ms") << " | " << num (r, "max_ms") << " |\n";
+        }
+        o << "\nPhase 1 exit criterion: p95 below 100 ms for every query at 100,000 samples on the reference Mac, with every result correct "
+             "(the expected counts come from the generator's own record of what it wrote; a fast wrong answer is a failure).\n\n";
+        if (get (sy, "all_results_correct").isBool() && ! get (sy, "all_results_correct").asBool())
+            o << "**At least one query returned the wrong number of results: the benchmark does not pass.**\n\n";
     }
     else o << "The 100,000-sample benchmark has not been run. Use Help › Run 100,000-Sample Search Benchmark, then create the report again.\n\n";
 

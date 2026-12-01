@@ -4,6 +4,7 @@
 // natural-language search arrives in Phase 5.
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -74,14 +75,32 @@ public:
     /** The SQL used for q (for tests and EXPLAIN QUERY PLAN). */
     std::string sql (const Query& q, bool countOnly) const;
 private:
+    /** Rows an index filter selects, from its covering index; cached for this engine's lifetime (the
+        app makes a new engine when a scan changes the data). */
+    std::int64_t estimate (const std::string& countSql) const;
     db::Database& db;
     const library::Vocabulary& vocab;
+    mutable std::map<std::string, std::int64_t> estimates;
 };
 
 /** The search-latency benchmark shared by `svault bench-search` and the app's performance check:
     for each case, count then fetch the first page (as the app does), one warm-up run, then timed runs. */
-struct BenchmarkCase { std::string name, text; std::optional<double> durationMaxMs; bool favouritesOnly = false; };
-struct BenchmarkResult { std::string name; std::int64_t matches = 0; int runs = 0; double p50Ms = 0, p95Ms = 0, maxMs = 0; };
+struct BenchmarkCase
+{
+    std::string name, text;
+    std::optional<double> durationMaxMs;
+    bool favouritesOnly = false;
+    std::optional<std::int64_t> expectedMatches;   // SV-R21: from the data's own ground truth, when known
+};
+struct BenchmarkResult
+{
+    std::string name;
+    std::int64_t matches = 0;
+    std::optional<std::int64_t> expected;           // unset: correctness not checkable (a real library)
+    bool correct = true;                            // false when matches != expected: the query failed, whatever its speed
+    int runs = 0;
+    double p50Ms = 0, p95Ms = 0, maxMs = 0;
+};
 std::vector<BenchmarkCase> standardBenchmarkCases();
 std::vector<BenchmarkResult> runBenchmark (Engine& engine, const library::Vocabulary& vocab, const std::vector<BenchmarkCase>& cases,
                                            int runs, const std::function<bool()>& cancelled = {});

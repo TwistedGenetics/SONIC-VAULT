@@ -5,6 +5,7 @@
 #include "sv/core/Util.h"
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <random>
@@ -173,7 +174,44 @@ void seedShowcaseCollections (sv::db::Database& db)
     t.commit();
 }
 
-void generateRows (sv::db::Database& db, int count, unsigned seed)
+namespace {
+// Packs of 1,000 rows each carry a genre in their folder name, as real libraries do ("Jungle Pack 3").
+const char* packGenreSlugs[] = { "jungle", "drum-bass", "uk-garage", "speed-garage", "breakbeat", "dubstep", "techno" };
+const char* packGenreNames[] = { "Jungle", "Drum and Bass", "UK Garage", "Speed Garage", "Breakbeat", "Dubstep", "Techno" };
+} // namespace
+
+std::vector<SyntheticRow> syntheticTruth (int count, unsigned seed)
+{
+    // The random sequence is the one generateRows has always used (seed 1 gives the same names,
+    // tempos, notes and durations as before); only the genre is new, and it is not random.
+    std::mt19937 g (seed);
+    std::uniform_int_distribution<int> pick (0, (int) std::size (kinds) - 1), rating (0, 5), clip (0, 40);
+    std::uniform_real_distribution<double> unit (0, 1);
+    std::vector<SyntheticRow> rows;
+    rows.reserve ((std::size_t) count);
+    for (int i = 0; i < count; ++i)
+    {
+        SyntheticRow r;
+        r.kind = pick (g);
+        const Kind& k = kinds[r.kind];
+        int bpm, root;
+        const std::string name = makeName (g, k, i, bpm, root);
+        r.slug = k.slug;
+        r.adjective = name.substr (0, name.find ('_'));
+        r.genre = packGenreSlugs[(i / 1000) % (int) std::size (packGenreSlugs)];
+        r.bpm = bpm; r.rootMidi = root;
+        const int rate = unit (g) < 0.7 ? 44100 : 48000, bits = unit (g) < 0.6 ? 24 : 16;
+        (void) rate; (void) bits;
+        const double secs = k.minDur + unit (g) * (k.maxDur - k.minDur);
+        r.durationMs = (std::int64_t) (secs * 1000);
+        (void) unit (g); (void) clip (g);                       // peak and clip draws, as in generateRows
+        if (i % 7 == 0) { (void) rating (g); r.favourite = i % 21 == 0; }
+        rows.push_back (r);
+    }
+    return rows;
+}
+
+std::vector<SyntheticRow> generateRows (sv::db::Database& db, int count, unsigned seed)
 {
     std::mt19937 g (seed);
     std::uniform_int_distribution<int> pick (0, (int) std::size (kinds) - 1), rating (0, 5), clip (0, 40);
@@ -186,8 +224,9 @@ void generateRows (sv::db::Database& db, int count, unsigned seed)
         .bind (1, sv::newUuid()).bind (2, vol).bind (3, now).exec();
     const auto lib = db.lastInsertId();
     db.prepare ("INSERT INTO folders (library_id, name, rel_path, depth) VALUES (?1, 'Synthetic', '', 0)").bind (1, lib).exec();
-    std::map<std::string, std::int64_t> folders, taxa;
+    std::map<std::string, std::int64_t> folders, taxa, genreTaxa;
     { auto st = db.prepare ("SELECT id, slug FROM taxonomy WHERE kind = 'category'"); while (st.step()) taxa[st.text (1)] = st.int64 (0); }
+    { auto st = db.prepare ("SELECT id, slug FROM taxonomy WHERE kind = 'genre'"); while (st.step()) genreTaxa[st.text (1)] = st.int64 (0); }
     auto folderId = [&] (const std::string& rel)
     {
         if (auto it = folders.find (rel); it != folders.end()) return it->second;
@@ -195,35 +234,73 @@ void generateRows (sv::db::Database& db, int count, unsigned seed)
         return folders[rel] = db.lastInsertId();
     };
     auto insS = db.prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, content_hash, audio_hash,"
-                            " container, codec, sample_rate, bit_depth, is_float, channels, frames, duration_ms, status, scan_stage, first_seen_at, last_seen_at)"
-                            " VALUES (?1, ?2, ?3, ?4, ?5, 'wav', ?6, 0, ?7, ?7, 'wav', ?8, ?9, ?10, 0, ?11, ?12, ?13, 'analysed', 3, ?14, ?14)");
-    auto insL = db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, updated_at) VALUES (?1, ?2, 'active', 'filename', ?3, 1, ?4)");
+                            " container, codec, sample_rate, bit_depth, is_float, channels, frames, duration_ms, status, scan_stage, first_seen_at, last_seen_at,"
+                            " content_type)"
+                            " VALUES (?1, ?2, ?3, ?4, ?5, 'wav', ?6, 0, ?7, ?7, 'wav', ?8, ?9, ?10, 0, ?11, ?12, ?13, 'analysed', 3, ?14, ?14, ?15)");
+    auto insL = db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, updated_at) VALUES (?1, ?2, 'active', ?3, ?4, ?5, ?6)");
     auto insA = db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, source, confidence, updated_at) VALUES (?1, ?2, ?3, 'filename', 0.7, ?4)");
     auto insF = db.prepare ("INSERT INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, clipped_samples, pitch_gate) VALUES (?1, 'features/1.0.0', ?2, ?3, ?4, 'ok')");
     auto insU = db.prepare ("INSERT INTO sample_user (sample_id, rating, favourite, updated_at) VALUES (?1, ?2, ?3, ?4)");
+    std::vector<SyntheticRow> truth;
+    truth.reserve ((std::size_t) count);
     for (int i = 0; i < count; ++i)
     {
-        const Kind& k = kinds[pick (g)];
+        SyntheticRow tr;
+        tr.kind = pick (g);
+        const Kind& k = kinds[tr.kind];
         int bpm, root;
-        const std::string name = makeName (g, k, i, bpm, root) + ".wav";
-        const std::string folder = "Pack " + std::to_string (i / 1000 + 1) + "/" + k.folder;
+        const std::string stem = makeName (g, k, i, bpm, root);
+        const std::string name = stem + ".wav";
+        const int pack = i / 1000;
+        const int gi = pack % (int) std::size (packGenreSlugs);
+        const std::string folder = std::string (packGenreNames[gi]) + " Pack " + std::to_string (pack + 1) + "/" + k.folder;
         const int rate = unit (g) < 0.7 ? 44100 : 48000, bits = unit (g) < 0.6 ? 24 : 16, ch = k.pitched || k.loop ? 2 : 1;
         const double secs = k.minDur + unit (g) * (k.maxDur - k.minDur);
         const auto h = sv::xxh3_128 (name.data(), name.size());
+        const char* type = k.loop ? (std::string (k.slug) == "loop.break" ? "break" : "loop") : "one_shot";
         insS.bind (1, sv::newUuid()).bind (2, lib).bind (3, folderId (folder)).bind (4, folder + "/" + name).bind (5, name)
             .bind (6, (std::int64_t) (secs * rate * ch * bits / 8)).bindBlob (7, h.bytes.data(), 16).bind (8, "pcm_s" + std::to_string (bits))
-            .bind (9, rate).bind (10, bits).bind (11, ch).bind (12, (std::int64_t) (secs * rate)).bind (13, (std::int64_t) (secs * 1000)).bind (14, now).exec();
+            .bind (9, rate).bind (10, bits).bind (11, ch).bind (12, (std::int64_t) (secs * rate)).bind (13, (std::int64_t) (secs * 1000)).bind (14, now)
+            .bind (15, type).exec();
         const auto id = db.lastInsertId();
         const auto taxon = taxa.find (k.slug);
         if (taxon == taxa.end()) throw sv::db::Error (std::string ("synthetic generator: unknown taxonomy slug ") + k.slug);
-        insL.bind (1, id).bind (2, taxon->second).bind (3, 0.7).bind (4, now).exec();
+        insL.bind (1, id).bind (2, taxon->second).bind (3, "filename").bind (4, 0.7).bind (5, 1).bind (6, now).exec();
+        const auto genre = genreTaxa.find (packGenreSlugs[gi]);
+        if (genre == genreTaxa.end()) throw sv::db::Error (std::string ("synthetic generator: unknown genre slug ") + packGenreSlugs[gi]);
+        insL.bind (1, id).bind (2, genre->second).bind (3, "folder").bind (4, 0.5).bind (5, 0).bind (6, now).exec();
         if (bpm) insA.bind (1, id).bind (2, "bpm").bind (3, (double) bpm).bind (4, now).exec();
         if (root >= 0) insA.bind (1, id).bind (2, "root_note").bind (3, (double) root).bind (4, now).exec();
         insF.bind (1, id).bind (2, now).bind (3, -unit (g) * 12).bind (4, clip (g) == 0 ? 12 : 0).exec();
-        if (i % 7 == 0) insU.bind (1, id).bind (2, rating (g)).bind (3, i % 21 == 0 ? 1 : 0).bind (4, now).exec();
+        bool fav = false;
+        if (i % 7 == 0) { fav = i % 21 == 0; insU.bind (1, id).bind (2, rating (g)).bind (3, fav ? 1 : 0).bind (4, now).exec(); }
         sv::library::refreshSearchText (db, id);
+        tr.slug = k.slug; tr.genre = packGenreSlugs[gi]; tr.adjective = stem.substr (0, stem.find ('_'));
+        tr.bpm = bpm; tr.rootMidi = root; tr.durationMs = (std::int64_t) (secs * 1000); tr.favourite = fav;
+        truth.push_back (tr);
     }
     t.commit();
+    return truth;
+}
+
+std::int64_t expectedMatches (const std::vector<SyntheticRow>& truth, const std::string& name)
+{
+    // The intended meaning of each standard query, written against the generator's record. A search
+    // that returns a different number fails, however fast it is (SV-R21).
+    auto starts = [] (const std::string& s, const char* p) { return s.rfind (p, 0) == 0; };
+    std::function<bool (const SyntheticRow&)> want;
+    if (name == "browse all, first page") want = [] (const SyntheticRow&) { return true; };
+    else if (name == "drum loops 165-180 BPM") want = [&] (const SyntheticRow& r) { return starts (r.slug, "loop.drum") && r.bpm >= 165 && r.bpm <= 180; };
+    else if (name == "dark reese bass F#") want = [&] (const SyntheticRow& r) { return r.adjective == "Dark" && starts (r.slug, "bass.reese") && r.rootMidi >= 0 && r.rootMidi % 12 == 6; };
+    else if (name == "short kicks (< 300 ms)") want = [&] (const SyntheticRow& r) { return starts (r.slug, "drums.kick") && r.durationMs <= 300; };
+    else if (name == "text: amen") want = [] (const SyntheticRow& r) { return kinds[r.kind].word == std::string ("Amen_Break"); };
+    else if (name == "jungle bass & breaks around 170")
+        want = [&] (const SyntheticRow& r) { return r.genre == "jungle" && (starts (r.slug, "bass") || starts (r.slug, "loop.break")) && r.bpm >= 160 && r.bpm <= 180; };
+    else if (name == "favourites") want = [] (const SyntheticRow& r) { return r.favourite; };
+    else return -1;
+    std::int64_t n = 0;
+    for (const auto& r : truth) n += want (r) ? 1 : 0;
+    return n;
 }
 
 } // namespace svault

@@ -27,6 +27,9 @@ struct Term
     std::string slug;      // 'bass.reese'
     std::string name;
     int depth = 0;         // number of dots in slug
+    /** Matched through a named-instance synonym ("amen", "think": a particular break). It classifies
+        like any synonym, but in a search it also requires the word itself (SV-R21). */
+    bool named = false;
 };
 
 class Vocabulary

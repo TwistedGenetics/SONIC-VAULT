@@ -90,7 +90,7 @@
     ]},
     {"slug": "loop", "name": "Loops", "syn": ["loop", "lp"], "children": [
       {"slug": "drum", "name": "Drum loop", "syn": ["drum loop", "beat"]},
-      {"slug": "break", "name": "Breakbeat", "syn": ["break", "brk", "amen", "think"]},
+      {"slug": "break", "name": "Breakbeat", "syn": ["break", "brk", "=amen", "=think"]},
       {"slug": "percussion", "name": "Percussion loop", "syn": ["perc loop"]},
       {"slug": "bass", "name": "Bass loop"},
       {"slug": "melodic", "name": "Melodic loop", "syn": ["melody", "mel"]},

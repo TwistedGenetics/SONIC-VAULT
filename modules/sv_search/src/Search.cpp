@@ -33,6 +33,7 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
     auto tokens = library::tokenize (text);
     std::vector<bool> used (tokens.size(), false);
     std::vector<std::string> catNames, genreNames;
+    std::vector<std::size_t> namedWords;
     static const char* stop[] = { "and", "&", "with", "in", "around", "about", "approx", "the", "a", "of", "to", "bpm", "at", "~" };
     auto isStop = [&] (const std::string& w) { return std::find (std::begin (stop), std::end (stop), w) != std::end (stop); };
 
@@ -85,14 +86,18 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
             for (int k = 0; k < len; ++k) { if (used[i + (std::size_t) k]) { ok = false; break; } if (k) phrase += ' '; phrase += tokens[i + (std::size_t) k].lower; }
             if (! ok) continue;
             const auto* terms = vocab.lookup (phrase);
-            if (! terms && len == 1 && phrase.size() > 3 && phrase.back() == 's') terms = vocab.lookup (phrase.substr (0, phrase.size() - 1));
+            // Plurals, including the last word of a phrase: "drum loops" means drum loops, not "drums
+            // or loops" (SV-R21: the benchmark's expected counts caught this).
+            if (! terms && phrase.size() > 3 && phrase.back() == 's') terms = vocab.lookup (phrase.substr (0, phrase.size() - 1));
             if (! terms) continue;
-            bool took = false;
+            bool took = false, named = false;
             for (auto& t : *terms)
             {
                 if (t.kind == "category" && std::find (pq.query.categories.begin(), pq.query.categories.end(), t.taxonId) == pq.query.categories.end())
-                { pq.query.categories.push_back (t.taxonId); catNames.push_back (t.name); took = true; break; }
+                { pq.query.categories.push_back (t.taxonId); catNames.push_back (t.name); took = true; named = t.named; break; }
             }
+            // A named instance ("amen") narrows to files that name it, within its category.
+            if (named) { for (int k = 0; k < len; ++k) namedWords.push_back (i + (std::size_t) k); }
             for (auto& t : *terms)
                 if (t.kind == "genre" && ! took && std::find (pq.query.genres.begin(), pq.query.genres.end(), t.taxonId) == pq.query.genres.end())
                 { pq.query.genres.push_back (t.taxonId); std::string n = t.name; if (! n.empty()) n[0] = (char) std::toupper ((unsigned char) n[0]); genreNames.push_back (n); took = true; break; }
@@ -124,6 +129,7 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
         pq.chips.insert (pq.chips.begin(), { "category", s });
     }
     for (auto& g : genreNames) pq.chips.push_back ({ "genre", "Genre: " + g });
+    for (auto i : namedWords) used[i] = false;
     std::string rest;
     for (std::size_t i = 0; i < tokens.size(); ++i)
         if (! used[i] && ! isStop (tokens[i].lower)) { if (! rest.empty()) rest += ' '; rest += tokens[i].lower; }
@@ -147,17 +153,29 @@ std::string Engine::sql (const Query& q, bool countOnly) const
     if (q.statuses.empty()) w = "s.status <> 'trashed'";
     else { w = "s.status IN ("; for (std::size_t i = 0; i < q.statuses.size(); ++i) w += (i ? ",'" : "'") + q.statuses[i] + "'"; w += ")"; }
     if (! ftsExpression (q.text).empty()) w += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?1)";
+    // Index filters, most selective first: SQLite drives the query from the first IN-list, so the
+    // order decides how many rows are visited (SV-R21: 44 ms to 28 ms for the jungle query's count).
+    std::vector<std::pair<std::int64_t, std::string>> filters;
     if (! q.categories.empty())
     {
         std::vector<std::int64_t> all;
         for (auto c : q.categories) { auto sub = vocab.subtree (c); all.insert (all.end(), sub.begin(), sub.end()); }
-        w += " AND s.id IN (SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (all) + "))";
+        const std::string sel = "SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (all) + ")";
+        filters.emplace_back (estimate (sel), " AND s.id IN (" + sel + ")");
     }
     if (! q.genres.empty())
-        w += " AND s.id IN (SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (q.genres) + "))";
+    {
+        const std::string sel = "SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (q.genres) + ")";
+        filters.emplace_back (estimate (sel), " AND s.id IN (" + sel + ")");
+    }
     if (q.bpmMin || q.bpmMax)
-        w += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'bpm' AND value_num BETWEEN "
-             + fmt (q.bpmMin.value_or (0)) + " AND " + fmt (q.bpmMax.value_or (1e9)) + ")";
+    {
+        const std::string sel = "SELECT sample_id FROM sample_attributes WHERE attr_key = 'bpm' AND value_num BETWEEN "
+                                + fmt (q.bpmMin.value_or (0)) + " AND " + fmt (q.bpmMax.value_or (1e9));
+        filters.emplace_back (estimate (sel), " AND s.id IN (" + sel + ")");
+    }
+    std::stable_sort (filters.begin(), filters.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+    for (auto& f : filters) w += f.second;
     if (q.pitchClass)
     {
         // Every MIDI note with this pitch class, so the (attr_key, value_num) index is used.
@@ -273,6 +291,15 @@ std::vector<Row> Engine::run (const Query& q)
     return rows;
 }
 
+std::int64_t Engine::estimate (const std::string& sel) const
+{
+    if (auto it = estimates.find (sel); it != estimates.end()) return it->second;
+    auto st = db.prepare ("SELECT count(*) FROM (" + sel + ")");
+    const std::int64_t n = st.step() ? st.int64 (0) : 0;
+    estimates[sel] = n;
+    return n;
+}
+
 std::int64_t Engine::count (const Query& q)
 {
     auto st = db.prepare (sql (q, true));
@@ -328,6 +355,8 @@ std::vector<BenchmarkResult> runBenchmark (Engine& e, const library::Vocabulary&
             ms.push_back (std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count());
         }
         r.runs = runs;
+        r.expected = c.expectedMatches;
+        r.correct = ! c.expectedMatches || *c.expectedMatches == r.matches;
         r.p50Ms = percentile (ms, 0.5);
         r.p95Ms = percentile (ms, 0.95);
         r.maxMs = ms.empty() ? 0 : *std::max_element (ms.begin(), ms.end());

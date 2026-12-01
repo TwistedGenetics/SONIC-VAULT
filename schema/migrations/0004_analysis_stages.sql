@@ -56,3 +56,7 @@ ALTER TABLE sample_features ADD COLUMN dc_method TEXT CHECK (dc_method IS NULL O
 
 -- Round 4, Q3: long recordings are not music by default; music types are track and dj_mix.
 -- (Content types are recomputed by the reclassification the stage table triggers.)
+
+-- SV-R21: "amen" and "think" name particular breaks. They still classify files as breakbeats, but a
+-- search for "amen" means Amen breaks, not every breakbeat ('=' marks a named instance).
+UPDATE taxonomy SET synonyms = '["break","brk","=amen","=think"]' WHERE slug = 'loop.break' AND builtin = 1;
