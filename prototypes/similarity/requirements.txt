@@ -1,0 +1,7 @@
+# Stream E prototypes (Python, development-time only; nothing here ships in the app).
+# Pinned to the versions installed in the development sandbox. Licences, read from the installed
+# package metadata on 2026-12-01: numpy BSD-3-Clause (plus bundled 0BSD, MIT, Zlib, CC0-1.0),
+# scipy BSD-3-Clause, scikit-learn BSD-3-Clause.
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1
