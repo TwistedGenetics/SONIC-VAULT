@@ -117,6 +117,16 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-63 | libebur128 initialisations are serialised (ThreadSanitizer finding); the dependency is not modified. | 2026-12-01 | 1 | KI-43 |
 | E-64 | Upgrade fixtures exist for every released test-build schema (2, 3, 4), made by each build's own code from one base plus `fixture_user_data.sql`. | 2026-12-01 | 1 | SV-R22: migration tests from all released schemas |
 
+## Owner decisions of 1 December 2026, 23:52
+
+Recorded as given by the owner, under parallel development (D-29, recorded on `develop`).
+
+| ID | Decision | Date | Source |
+|---|---|---|---|
+| D-30 | **SV-R44 to be corrected now, with database migration 0008.** Required: centralised file-path resolution; correct auditioning, waveform generation, rendering, drag-and-drop and Reveal in Finder for files found through a Finder alias; alias targets that move, are renamed, are unavailable or whose volume is remounted handled; circular references and duplicate traversal prevented; original audio files and all existing user metadata preserved; automatic database backup before the migration; migration rollback and recovery tests; complete regression testing. Migration 0008 is coordinated by the shared migration owner (the lead), and Stream B's proposed migration (0009) must stay compatible with it. | 2026-12-01 | Owner authorisation |
+| D-31 | **Three visually distinct, high-resolution mockups of the pop-up sample editor window**, all in the Concept 2 Modular Dark design language, each showing the complete editor: waveform editing, processing rack, transport, pitch, time stretching, breakbeat slicing, MIDI keyboard, processing history and virtual sample creation. Inspired by professional sample editors and Paula's Revenge's sample editor, without tracker functionality. Realistic, populated mockups, not wireframes. The owner selects one before the editor GUI is implemented; DSP, rendering, recipe and other work continues meanwhile. | 2026-12-01 | Owner authorisation |
+| D-32 | **All six streams (A to F) continue concurrently**, without waiting for unrelated streams; shared integration contracts are resolved through the lead; the organisation and editor mockups are prepared for owner approval; the dashboard, registers and acceptance criteria are maintained. Unapproved functionality is not integrated into the stable beta; nothing is merged into `main` without owner authorisation; Paula's Revenge and DSP-Lab are not modified. The owner also asked to continue the outstanding instructions of "Parallel Development Independent Review 01"; that document has not been received here (requested). | 2026-12-01 | Owner authorisation |
+
 ## Decisions of the Phase 1 engineering closeout (1 December 2026)
 
 | ID | Decision | Date | Source |
