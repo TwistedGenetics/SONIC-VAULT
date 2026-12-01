@@ -2,17 +2,17 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status (round 10, 1 December 2026).**
+**Status (final corrective release, 1 December 2026).**
 
-- **Owner acceptance.** The owner's acceptance testing of build `c7b7b5f7` is complete. Scanning responsiveness is met for that session and accepted by the reviewer (A-02). The owner's report for build `8a1adc45b0ef` (round 10) showed 0 interface intervals over 83 ms, 52 auditions with 0 underruns and 327 waveforms with 0 failures.
-- **This build** corrects SV-R42 (a library walk that stopped at the first folder error and reported the scan as finished), makes global search explicit (SV-R43) and identifies storage from each library's own folder (SV-R38 follow-up), with database schema 7.
-- **On hold.** Phase 1 is **not** accepted and not complete. It is on hold until the owner's rescan confirms SV-R42 and independent engineering acceptance; Phase 2 is on hold.
-- **Where the rounds are described:** the [round 10](../reviews/review-10-package.md), [rounds 7 and 8](../reviews/review-7-8-package.md), [round 6](../reviews/review-6-package.md) and [round 5](../reviews/review-5-package.md) review packages. The build's commit, schema, CI run and DMG are in the pull request description.
+- **Owner acceptance.** The owner's acceptance testing of build `c7b7b5f7` is complete; scanning responsiveness is accepted by the reviewer for that session (A-02). Round 10 (`8a1adc45b0ef`): 0 interface intervals over 83 ms, 52 auditions with 0 underruns, 327 waveforms with 0 failures. SV-R42 is closed for owner acceptance: the external-SSD folder holds only three audio files (an oversight); the discovery corrections found while investigating are kept.
+- **This release** corrects SV-R38 (APFS internal storage), SV-R39 (waveform envelope precision), SV-R40 (waveform cache robustness) and SV-R41 (explicit octave evidence and conflicts), and records waveform failures by reason. Database schema 7 (unchanged).
+- **For independent engineering acceptance.** Phase 1 is **not** accepted; Phase 2 is on hold until the remaining findings are reviewed.
+- **Where the rounds are described:** the [final corrective release](../reviews/final-corrective-release-package.md), [round 10](../reviews/review-10-package.md), [rounds 7 and 8](../reviews/review-7-8-package.md) and [round 6](../reviews/review-6-package.md) review packages. The build's commit, schema, CI run and DMG are in the pull request description.
 
 Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
-- the owner's targeted checks of this build ([testing guide §17](TESTING-ON-YOUR-MAC.md#17-round-10-build-the-external-ssd-library-and-searching-every-library)), about 15 minutes plus analysing the newly found files, with no full rescan or benchmark;
+- the owner's short checks of this release ([testing guide §18](TESTING-ON-YOUR-MAC.md#18-final-corrective-release-short-checks)), about 10 minutes, with no full rescan, benchmark or external-SSD test;
 - decision D-28 on the waveform style (ADR-0009), then replacement of the screenshot baselines;
-- SV-R39 to SV-R41: definitions awaited;
+- the reviewer's confirmation of how SV-R39 to SV-R41 were read;
 - independent engineering acceptance.
 
 Sections 1 to 15 below describe the implementation as of round 4; later corrections are in the review packages and the [engineering issue register](../registers/engineering-issues.md).

@@ -149,6 +149,17 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-79 | Upgrade fixtures include schema 6 (`8a1adc45b0ef`), built from the schema 5 fixture so it carries that user data, with the SV-R38 volume state (`fixture_user_data_schema6.sql`, a constructed state). | 2026-12-01 | 1 | Preserve owner data across 0007 |
 | E-80 | A file that could not be read from the disk (`read_error`) is never a known failure: every scan tries it again, and its record keeps the system's reason. Supplements E-39. | 2026-12-01 | 1 | SV-R42: a drive problem must not hide files until Retry All Failed |
 
+## Engineering decisions, final corrective release
+
+| ID | Decision | Date | Phase | Reason |
+|---|---|---|---|---|
+| E-81 | Storage: volumes are compared by the physical disk under them (for APFS, the container's physical store from the I/O Registry); "Apple Fabric" is internal; removable, ejectable, reported-external and external-bus devices are external even when the Mac started from them; then the startup disk is internal; otherwise unknown. Refines E-68. | 2026-12-01 | 1 | SV-R38 (APFS) |
+| E-82 | Waveform levels `waveform/2`: quantisation without allowance (exact containment, under one step over); columns refined at their edges through the finer levels (overreach at most the finest block); results rounded outwards to float; NaN and infinite samples counted and drawn at full scale. | 2026-12-01 | 1 | SV-R39 |
+| E-83 | Waveform cache format 2: xxh3-128 checksum and full structural validation before use; rejected entries deleted and made again; read and write errors leave the session on memory; an unusable cache file set aside once as `.damaged` and replaced. The cache holds no user data. | 2026-12-01 | 1 | SV-R40 |
+| E-84 | Root note: explicit evidence (sampler metadata, then an octave written with the note) is always recorded and comes before the measured pitch; a written octave is read in your convention unless the measurement matches the other convention's reading within half a semitone; a conflict is any explicit value that differs (octaves included), a measurement more than half a semitone away, or the name's pitch class; conflicts are described in the inspector with each source's value. `name-parser/1.4`, `filename/1.4`. | 2026-12-01 | 1 | SV-R41 |
+| E-85 | Waveform generation failures are counted by reason code; files whose analysis failed are not decoded again to draw them; failures that may pass are retried after 20 s when asked for; a decode that ends before its declared length is not written to the disk cache. | 2026-12-01 | 1 | The single waveform failure (no reason recorded) |
+| E-86 | SV-R42 closed for owner acceptance on the owner's confirmation (an oversight); the discovery corrections, diagnostics and tests stay. | 2026-12-01 | 1 | Owner instruction |
+
 ## Confirmations
 
 | ID | Confirmation | Status | Notes |

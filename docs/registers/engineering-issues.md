@@ -4,7 +4,9 @@ SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT),
 
 The final Phase 1 corrective cycle (rounds 7 and 8, 1 December 2026) answers the reviewer's instructions after the owner's acceptance testing of `c7b7b5f7`: SV-R31 to SV-R38 and the metadata menu are in the section [Final corrective cycle](#final-corrective-cycle-rounds-7-and-8-1-december-2026) at the end, and the owner's results for `c7b7b5f7` update SV-R14, SV-R24, SV-R25, SV-R26 and SV-R28 in the summary.
 
-Round 10 (1 December 2026) answers the owner's testing of build `8a1adc45b0ef` (schema 6): SV-R42 (library discovery on an external SSD), SV-R43 (global search) and a follow-up to SV-R38 are in the section [Round 10](#round-10-1-december-2026) at the end. SV-R39 to SV-R41 are named in the round 10 instructions as outstanding, but their definitions have not been received in this workstream; they are recorded as such and not guessed. (The traceability ID R-SV39, the metadata menu, is a different numbering and is not SV-R39.)
+Round 10 (1 December 2026) answers the owner's testing of build `8a1adc45b0ef` (schema 6): SV-R42 (library discovery on an external SSD), SV-R43 (global search) and a follow-up to SV-R38 are in the section [Round 10](#round-10-1-december-2026). The owner has since confirmed that the external-SSD folder holds only three audio files: SV-R42 was an oversight, not a discovery defect, and is closed for owner acceptance (the improved walk, its diagnostics and tests are kept).
+
+The final corrective release (1 December 2026) answers the owner's instructions after that confirmation: SV-R38 (APFS internal storage), SV-R39 (waveform envelope precision), SV-R40 (malformed waveform cache robustness), SV-R41 (explicit octave evidence and conflict detection) and the single waveform generation failure, in the section [Final corrective release](#final-corrective-release-1-december-2026) at the end. SV-R39 to SV-R41 were received as titles; how each was read is stated in its entry, for the reviewer to confirm. In the requirements traceability matrix the metadata menu, previously R-SV39, is now R-MENU, so that R-SV39 to R-SV41 follow SV-R39 to SV-R41.
 
 Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
 
@@ -61,9 +63,12 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R35 | Two foreground intervals over 83 ms outside scanning (474.6 ms, ~441 ms not covered) | Not reproduced; instrumentation added | Each long interval now records message-thread CPU, pages read from disk, time since input, system events and states; reported separately from the scanning test. Sandbox self-test: 0 such intervals | The owner's next report (section 16) |
 | SV-R36 | Two different audition summaries for the same 45 auditions | Confirmed defect (reporting), corrected | The two started at different points (selection event vs audition request). One authoritative span (selection to first audio block), the other named for what it is; same events in both | None |
 | SV-R37 | 58,696 waveform "peak loads" | Confirmed defect (instrumentation and design), corrected | Every paint of every row counted as a "load" and a miss read SQLite on the interface thread. Paint now looks in memory only; a service with bounded caches does the rest; counters in the report; self-test: 0 disk reads or decoding on the interface thread | Owner's report (section 16) |
-| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected; **round 10 follow-up corrected** | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal. Owner, `8a1adc45b0ef`: 8 external, **44 unknown**. Round 10: a volume row recorded under an identity no mount point reports again was never refreshed and stayed unknown; storage is now also taken from each reachable library's own folder, with any identity mismatch stated | The owner's next report (testing guide §17): every audition internal or external, or unknown with its reason |
-| SV-R39 to SV-R41 | Named as outstanding in the round 10 instructions | Not received | The definitions have not reached this workstream; nothing is guessed | The owner or reviewer forwards them |
-| SV-R42 | External SSD library shows 3 of its many files; rescan "0 new, 0 failures, 3 unchanged, about 0 s" | Confirmed defects (discovery), corrected; **the owner's case not yet confirmed**; potential Phase 1 blocker until it is | The walk ended at the first folder error other than "permission denied", after the files already passed, logged one line and reported the scan as finished; folders refused with "permission denied" were skipped without a word; files with no extension, folder links and Finder aliases were never seen. Reproduced against `8a1adc45b0ef`: 2 of 13 files in every scan, "0 new, 0 failed", with one folder that cannot be opened. Now every folder is read on its own, every error recorded, every file not taken counted with its reason (Library Health › Folder walk, the report) | The owner's rescan of the affected library (testing guide §17) |
+| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected; **round 10 follow-up corrected; APFS identification corrected (final release)** | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal. Owner, `8a1adc45b0ef`: 8 external, **44 unknown**. Round 10: a volume row recorded under an identity no mount point reports again was never refreshed and stayed unknown; storage is now also taken from each reachable library's own folder, with any identity mismatch stated | The owner's next report (testing guide §17): every audition internal or external, or unknown with its reason |
+| SV-R39 | Waveform envelope precision | Confirmed defects (minor), corrected | Quantisation allowed a stored minimum up to 0.001 step above its samples; column edges read whole blocks of up to a quarter column, so a boundary transient showed in two columns; NaN and infinite samples were undefined. Now exact containment, edges refined to the finest block, non-finite samples handled (waveform/2) | Independent review |
+| SV-R40 | Malformed waveform cache robustness | Confirmed defects, corrected | A cache entry whose block count overflowed its byte size was accepted and drawing it read past the data (SEGV under ASan); a cache read error had no handler on the worker thread; a damaged cache file disabled the disk cache for good. Now a checksummed, fully validated format; bad entries made again; read and write errors survived; a damaged file set aside and replaced | Independent review |
+| SV-R41 | Explicit octave evidence and conflict detection | Confirmed defects, corrected | A written octave was dropped whenever a pitch was measured, and conflicts compared pitch classes only. Now explicit evidence (sampler metadata, a written octave) is always recorded and comes first; names in the other octave convention are recognised by the measurement; octave conflicts are detected and described with each source's value | Owner check (testing guide §18); independent review |
+| Waveform failure | One waveform generation failure in the owner's session | Cause not established (no reason was recorded); instrumentation and corrections | The report did not record why. Now failures are counted by reason; files whose analysis already failed are not decoded again to draw them; passing failures are retried; reads that end early are not cached | The owner's next report (by reason) |
+| SV-R42 | External SSD library shows 3 of its many files; rescan "0 new, 0 failures, 3 unchanged, about 0 s" | **Closed for owner acceptance**: the owner confirmed the folder holds only three audio files (an oversight, not a discovery defect) | Investigating it found real discovery defects, corrected and kept: the walk ended at the first folder error other than "permission denied" and reported the scan as finished; folders refused with "permission denied" were skipped silently; files with no extension, folder links and Finder aliases were never seen; read errors were never retried. Library Health › Folder walk and the report show every folder not read and every file left out | Independent review of the corrections. No further external-SSD testing unless a regression is introduced |
 | SV-R43 | Global search across libraries | Existed but hidden; made explicit | The "all libraries" view was the launch default but reachable only through the Browse tab or by clicking the selected sidebar item again. Now: **All Samples** at the top of the sidebar with the combined count, a scope selector beside the search field (All libraries / This library / This folder), and Library › Show All Samples | Owner check (testing guide §17) |
 | Menu | Metadata field menu hard to discover | Usability defect, corrected | A visible ••• control beside each classification field opens the Clear / Reset / Undo / Redo menu; right-click kept | Owner check (section 16) |
 
@@ -1448,7 +1453,7 @@ The commits:
 
 7. **Phase allocation.** Phase 1.
 
-8. **Resolution status.** The discovery defects are corrected in this build. **The owner's case is not confirmed**: SV-R42 stays a potential Phase 1 blocker until the owner's rescan shows the files, or names a reason this build cannot overcome (for example macOS refusing the app access to the drive, which needs the owner's permission in System Settings › Privacy & Security, and which the report will show as "Operation not permitted").
+8. **Resolution status.** **Closed for owner acceptance (1 December 2026).** The owner confirmed that Reveal in Finder opens the registered external-SSD folder and that it holds only three audio files: the reported discrepancy was an oversight, not a SONIC-VAULT discovery defect, and the investigation of the owner's folder is cancelled. The discovery defects found while investigating are real and stay corrected: the per-folder walk, the diagnostics (Library Health › Folder walk, `folder_walks`), Finder alias handling, enumeration error reporting, the read-error retry and all the regression tests are kept. No further external-SSD discovery testing is requested unless a relevant regression is introduced.
 
 ### SV-R43: global search across libraries
 
@@ -1483,8 +1488,123 @@ The commits:
 
 ### SV-R39 to SV-R41
 
-The round 10 instructions ask for "the outstanding SV-R39 through SV-R41 investigations" to continue. No definitions for SV-R39, SV-R40 or SV-R41 have reached this workstream: the earlier instructions numbered the final cycle SV-R31 to SV-R38 and the metadata menu. Nothing is guessed. They will be investigated when the owner or the reviewer forwards them.
+At the time of round 10 these were named as outstanding without definitions. The owner's instructions after round 10 gave their titles; they are answered in the [Final corrective release](#final-corrective-release-1-december-2026) section below.
 
 ### Owner results for `8a1adc45b0ef` (report of 1 December 2026, 14:52:33 UTC)
 
 Recorded in the [acceptance register](phase-1-acceptance.md): 52 auditions with 0 underruns; 0 interface intervals over 83 ms; 327 waveform generations with 0 failures; 0 waveform disk reads or decodes on the message thread; waveform memory cache 43.8 MB. They bear on SV-R35 (no long foreground interval in this session), SV-R36 and SV-R37 (the waveform service as designed), and were produced by the app's own instrumentation on the reference Mac.
+
+## Final corrective release (1 December 2026)
+
+After the owner's SV-R42 confirmation the instructions were: close SV-R42 and A-18, keep the discovery work, continue SV-R38 (APFS internal storage identification), SV-R39 (waveform envelope precision), SV-R40 (malformed waveform cache robustness) and SV-R41 (explicit octave evidence and conflict detection), investigate the single waveform generation failure, keep SV-R35 under monitoring, and prepare the final corrective release for independent engineering acceptance. SV-R39 to SV-R41 were received as titles only: **how each title was read is stated under "Reading" in its entry**, so the reviewer can confirm or correct it. All evidence is implementation-generated. **Phase 2 remains on hold.**
+
+The commits:
+- `31e9c86`: SV-R38 (APFS).
+- `a5dc172`: SV-R39, SV-R40 and the waveform failure work.
+- `7076f92`: SV-R41.
+- `0bad1ab`: the reproduction of SV-R39 and SV-R40 against `cd65325d`.
+
+### SV-R38: APFS internal storage identification
+
+1. **Reproduction status.** **Explained from the code; reproduced in tests** for the rule cases. The owner's Mac cannot be examined from here.
+2. **Root cause.** The startup-device test compared the *container* a volume is on ("disk3" for an APFS volume) with the container of "/". That made every volume of the startup container internal, but:
+   - a volume in **another APFS container on the internal disk** (a second container, or a separate partition) was "unknown": its container differs, and a device that reports itself as internal is not trusted alone (Thunderbolt enclosures do too);
+   - a Mac **started from an external drive** called that drive internal, because "on the startup device" came before every external sign.
+3. **Source files and functions.** `modules/sv_platform/mac/PlatformMac.cpp`: `physicalWholeDisks` (new), `volumeForPath`; `modules/sv_platform/src/PlatformPortable.cpp`: `classifyStorage`; `Platform.h`: `StorageFacts`.
+4. **Correction.**
+   - Volumes are compared by the **physical disk** under them: for an APFS container, its physical store (found by walking the I/O Registry up from the container's IOMedia to the whole media above it; a Fusion drive has two). Every volume of every container on the startup disk is on the startup device; a container on another disk, or a disk image, is not.
+   - **"Apple Fabric"** (the built-in storage of Apple silicon Macs; no external device uses it) is internal, whatever the container or volume.
+   - **External signs win**: a removable, ejectable, reported-external or external-bus device is external even when the Mac was started from it.
+   - The evidence names the container and the physical disk ("APFS container: disk3; physical disk: disk0 (the startup disk)"). Unknown is still never shown as internal (E-68).
+5. **Regression tests.** The storage rules test gains the new cases (Apple Fabric in a second container, startup disk on USB or Thunderbolt or reported external). On macOS: the Data volume (the temporary folder) is internal with the physical disk in its evidence; "An APFS volume in a container on another device is not internal (SV-R38, macOS)" (an APFS disk image).
+6. **Validation methodology.** Tests on the hosted Mac (CI); the owner's next report, whose `volumes` table shows each volume's storage kind with what macOS reported.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected, subject to the owner's report and independent review.
+
+### SV-R39: waveform envelope precision
+
+**Reading.** The drawn envelope must represent the PCM exactly to a stated bound: every column must contain every sample it covers, and reach beyond them by a stated, small amount in amplitude and in time; values that are not numbers must not reach the screen as numbers.
+
+1. **Reproduction status.** **Reproduced** against `cd65325d`'s level code (`tools/repro/sv_r39_r40_previous_build.sh`):
+   - 1,365 of 1,999 samples just under a quantisation step lay outside their own column (by under 0.001 step);
+   - single-sample impulses on the first frame of column 41 and the last frame of column 58 (10,000 frames, 100 columns) were also drawn in columns 40 and 59.
+2. **Root cause.**
+   - Quantisation to 16 bits rounded minima down and maxima up after adding a 0.001-step allowance, so a value just under a step boundary could be rounded the wrong way.
+   - A column used whole blocks of the level chosen for its width (blocks up to a quarter column), including the partial blocks at its edges: a column could include up to a quarter column of its neighbours' samples.
+   - NaN and infinite samples (float files) entered the min/max and the full scale; an infinity made the full scale infinite and every level NaN.
+3. **Source files and functions.** `modules/sv_waveform/src/Levels.cpp`: `LevelBuilder::add`, `LevelBuilder::finish`, `Levels::envelope`, `Levels::accumulate` (new).
+4. **Correction** (`waveform/2`).
+   - Quantisation in double precision with no allowance: a stored minimum is never above its samples, a maximum never below, and each exceeds them by less than one step (full scale / 32,767).
+   - Columns use whole blocks of the chosen level inside them and **finer levels at their edges**, down to the finest: a column reaches outside its frames only within the finest block at each edge, which is a single sample for sounds up to 16,384 frames.
+   - The result is rounded outwards to float, so the bound survives the conversion.
+   - NaN and infinite samples are counted (`nonFinite`) and drawn at full scale (infinities with their sign, NaN over the full height); the full scale comes from the finite samples.
+   - The cost is a few more block reads per column at the edges; the interaction self-test still reports no foreground interval over 83 ms.
+5. **Regression tests.** "Every column contains its samples exactly and reaches beyond them only within the finest block at its edges (SV-R39)": nine signals (impulses, hat, snare, kick, 808, Reese, break, asymmetric stereo, a two-minute recording with six levels) at eight widths and random zoomed views, each column against the PCM. "A transient on a column boundary is drawn in its own column only, and quantisation never cuts a sample". "NaN and infinite samples are counted and drawn at full scale, never as numbers". The boundary and quantisation checks fail on `cd65325d`'s code.
+6. **Validation methodology.** Exact per-column reference from the PCM in the test (the engine is never its own reference); ThreadSanitizer; the earlier `[waveform]` tests still pass.
+7. **Phase allocation.** Phase 1. Zoomed views finer than the finest block (the editor, Phase 3) read the source, as ADR-0009 states.
+8. **Resolution status.** Corrected, subject to independent review. The waveform cache is regenerated as files are viewed (the algorithm version changed); nothing library-wide.
+
+### SV-R40: malformed waveform cache robustness
+
+**Reading.** Anything in the waveform disk cache (a damaged, truncated, altered, foreign or hostile entry, or a damaged cache file) must never crash the app, never be drawn, and must be made again from the source.
+
+1. **Reproduction status.** **Reproduced** against `cd65325d`'s decoder: an entry claiming 2^62 blocks of two channels passes its size check (the byte count overflows to 0) and is accepted; drawing it reads past the data (SEGV under AddressSanitizer). The missing handler around cache reads is established from the code.
+2. **Root cause.**
+   - `Levels::decode` multiplied the block count before checking it, checked nothing that ties the counts to the frame count, and had no checksum.
+   - `Service::readDisk` had no exception handler: an SQLite error (a damaged page) on a worker thread would end the process.
+   - A cache file that failed to open left the disk cache off for good; a table of another layout made it fail every start.
+3. **Source files and functions.** `modules/sv_waveform/src/Levels.cpp`: `encode`, `decode`; `modules/sv_waveform/src/Service.cpp`: `Service::Service`, `openDisk`, `diskFailed`, `readDisk`, `writeDisk`, `worker`.
+4. **Correction.**
+   - **Format 2**, checksummed with xxh3-128, checked before anything is read from the entry.
+   - **Validation** of everything the envelope relies on: channel and source counts, sample rate, a finite full scale of at least 1, a power-of-two finest block, levels four times coarser each, block counts that follow exactly from the frame count, no byte-size overflow, every block's minimum at most its maximum, no -32,768, every coarse block the exact merge of the four below, the coarsest level as the builder makes it, no extra bytes.
+   - A rejected entry is deleted and made again (counted as `disk_entries_rejected`).
+   - Read and write errors are caught: the session continues from memory (`disk_errors`, `disk_cache_disabled`). A generation that throws is a failure, never the end of the worker.
+   - A cache file that cannot be used, or has another table layout, is set aside as `waveforms.sqlite.damaged` and a new one started (`disk_cache_rebuilt`). The cache is rebuildable; no user data is in it.
+   - Sizes come from the stored bytes (`length(data)`), not a column that could disagree.
+5. **Regression tests.** "Damaged, truncated, altered or inconsistent cache entries are rejected, never drawn (SV-R40)": every truncation (sampled for long entries), extra bytes, 3,000 single-byte changes per signal, 500 random blobs, and ten re-signed hostile headers (overflowing block count, non-power-of-two block, no frames, no rate, too many or no channels, fewer source channels, NaN, infinite or sub-unity full scale), a block with min above max, a -32,768 value, a coarse block that does not merge; decoded entries draw exactly as the originals. "The waveform service survives a damaged cache: bad entries are made again, a damaged file is set aside, read errors never stop it (SV-R40)". The Linux CI job runs them under AddressSanitizer and UndefinedBehaviorSanitizer.
+6. **Validation methodology.** The tests; the reproduction against `cd65325d`.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected, subject to independent review.
+
+### SV-R41: explicit octave evidence and conflict detection
+
+**Reading.** A root note's octave may come only from explicit evidence (sampler metadata in the file, an octave written with the note) or a measurement; explicit evidence must be recorded and respected; and any disagreement between sources, including an octave, must be detected and shown.
+
+1. **Reproduction status.** **Established from the code; reproduced in tests** ("Bass_F#3" at 46.25 Hz: the name's octave was not recorded and no conflict was raised).
+2. **Root cause.**
+   - When a pitch was measured, the name's written octave was never recorded: the root note came from the name's pitch class with the measured octave, so the written octave was never compared with anything.
+   - Conflict detection compared pitch classes only (`% 12`): an octave disagreement, between the name, sampler metadata or the measurement, was never a conflict.
+   - The name's pitch class with the measured octave was recorded beside the same measurement rounded, which could disagree by a semitone and raise a false conflict.
+   - Written octaves depend on a convention (C3 or C4 = MIDI 60) that names do not state.
+3. **Source files and functions.** `modules/sv_library/src/Resolve.cpp` (root note evidence and resolution); `modules/sv_library/src/Edits.cpp`: `rootNoteEvidenceOrder`, `rootNoteEvidence`, `rootNoteConflicts`, `rootNoteConflictText`, `automaticAttribute`; `app/gui/AppModel.cpp` (the inspector's warning and the "Reset to automatic" text).
+4. **Correction.**
+   - **Explicit evidence is always recorded**: sampler metadata, and a written octave, whatever the measurement says; the measurement is recorded beside it.
+   - **Order**: sampler metadata, then a written octave, then the measured pitch; "Reset to automatic" offers the same value.
+   - **Conventions**: a written octave is read in your convention. When the measured pitch matches the other convention's reading within half a semitone, that reading is used and noted ("written in the other octave convention; the measured pitch agrees"): an explained difference, not a conflict.
+   - **Conflicts**: an explicit value that differs by any number of semitones (octaves included), a measurement more than half a semitone away, or the name's pitch class. Flagged (and so in Review), and described in the inspector with each source and its value, for example "Root note evidence disagrees: the name says F#3 (octave written) and the measured pitch is F#0 (46.2 Hz). Shown: F#3, from the name." Nothing is said once the root note is yours.
+   - The name's pitch class with the measured octave is recorded once.
+   - `name-parser/1.4`, `filename/1.4`: one classification pass on upgrade (names and stored measurements, nothing decoded).
+5. **Regression tests.** "Explicit octave evidence is recorded and outranks the measured octave; octave conflicts are detected and described (SV-R41)": agreement; the other convention, both ways (with the preference changed and a full rescan); a three-octave conflict; no octave; another pitch class; nothing measurable; sampler metadata agreeing and disagreeing; your value. The SV-R34 test still passes.
+6. **Validation methodology.** The tests; the showcase library (names written in C4 = MIDI 60, generated at those pitches) now resolves every bass to its generated note with no conflict (`cd65325d` showed them from the measurement; the first version of this correction, which ignored conventions, raised five false conflicts there and was revised).
+7. **Phase allocation.** Phase 1. Measured octave errors (harmonics) are not corrected: a measured octave that happens to match the other convention's reading is taken as that reading (KI-64).
+8. **Resolution status.** Corrected, subject to the owner's check (testing guide §18) and independent review.
+
+### The single waveform generation failure
+
+1. **Reproduction status.** **Not reproduced; cause not established.** The report counted generation failures but recorded no reason, and the owner's files cannot be examined from here.
+2. **Root cause (candidates, from the code).** A generation fails when the file is not reachable (moved or renamed since the scan, its drive asleep or away), is online-only, cannot be opened or decoded, or holds no audio. The browser also asked for waveforms of files whose analysis had already failed (the owner's library has two unreadable and four unsupported files), which fail the same way: the most likely single cause, not established.
+3. **Source files and functions.** `modules/sv_waveform/src/Service.cpp`: `generate`, `worker`, `request`, `reasonCode`; `app/gui/AppModel.cpp`: `waveform`, `waveformFailure`; `app/gui/Evidence.cpp` (the Waveforms section).
+4. **Correction.**
+   - Failures are counted **by reason code** (no file names) and shown in the report.
+   - Files whose analysis failed are **not decoded again** to draw them; the display says "No waveform: the file could not be decoded when it was analysed (see Library Health › Decode failures)".
+   - Failures that may pass (not reachable, read error, could not be opened) are **tried again** after 20 s when the waveform is asked for again; the others are not, while the app runs.
+   - A decode that ends before the frames its header declared (a read failing part-way) is drawn but **not written to the disk cache**, so a passing read error is never kept.
+   - `waitIdle` waits for the ready callbacks too (a test under load saw five of six).
+5. **Regression tests.** "Waveform failures are counted by reason; passing ones are tried again; short reads are drawn but not cached": an MP3 cut short, text named `.wav`, an empty file, a missing file that appears later, and a WAV that loses its second half after it is opened.
+6. **Validation methodology.** The owner's next report lists the reason for any failure.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Instrumented and corrected for the known causes; the owner's next report names any further one.
+
+### SV-R35: monitoring
+
+No change. The owner's round 10 session had 0 foreground intervals over 83 ms; the attribution stays in the report, and SV-R35 stays open under monitoring.

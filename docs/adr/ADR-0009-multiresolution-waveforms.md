@@ -56,6 +56,15 @@ The reviewer asked for:
 - − The disk cache holds up to about 170 KB per stereo file (16,384 blocks); it is bounded and can be deleted at any time.
 - **Design change, for owner approval:** tiles no longer show the mockup's mirrored 4 px bars. They show the signed envelope at device resolution, in the same colours. The large display shows two labelled lanes for stereo files. Before-and-after renderings are in `docs/reviews/review-7-8-package.md`. Screenshot baselines change only with approval.
 
+## Revision: `waveform/2` (final corrective release, SV-R39, SV-R40)
+
+The decision stands; three parts are made exact or robust. The style question (D-28) is unchanged.
+- **Quantisation** is done in double precision with no allowance: a stored minimum is never above its samples and a maximum never below, each within one step (`waveform/1` added a 0.001-step allowance that could round a value just under a step the wrong way).
+- **Columns** take whole blocks of the chosen level inside them and finer levels at their edges, down to the finest: a column reaches outside its frames only within the finest block at each edge (a single sample for sounds up to 16,384 frames). With `waveform/1` the edge blocks could be up to a quarter column, so a transient on a boundary also showed in the next column. Results are rounded outwards to float.
+- **Non-finite samples** (NaN, infinity in float files) are counted and drawn at full scale; the full scale comes from finite samples.
+- **Cache format 2**: an xxh3-128 checksum, and validation of every count and value the drawing relies on before an entry is used; damaged entries are made again; read and write errors leave the session on memory; an unusable cache file is set aside and replaced.
+- Generation failures are counted by reason, and files whose analysis failed are not decoded again to draw them.
+
 ## Alternatives
 - Keep the mirrored bars, fed with exact data. Rejected: bars at a 4 px pitch decimate, and mirroring hides asymmetry, which the reviewer ruled out. A non-mirrored bar style is possible if the owner prefers the look.
 - Generate during scanning for every file. Rejected as the default: it costs disk for files never viewed. The builder could run during decoding later, if wanted.

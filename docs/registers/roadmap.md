@@ -48,18 +48,23 @@ Round 10 (after the owner's testing of `8a1adc45b0ef`):
 - SV-R38 follow-up: storage identified from each library's own folder.
 - The owner's results for `8a1adc45b0ef` recorded (0 intervals over 83 ms, 52 auditions with 0 underruns, 327 waveforms with 0 failures).
 
+Final corrective release (after the owner closed SV-R42 as an oversight):
+- SV-R38: APFS internal storage identified by physical disk.
+- SV-R39: waveform columns exact to their samples and to the finest block.
+- SV-R40: a checksummed, validated waveform cache that survives damage.
+- SV-R41: explicit octave evidence first, octave conventions recognised, octave conflicts detected and described.
+- Waveform failures counted by reason; known-undecodable files not decoded again.
+
 The owner's acceptance testing of `c7b7b5f7` is complete (1 December 2026):
 - responsiveness while scanning is met for that session and accepted by the reviewer;
 - throughput was measured;
 - the checks of manual metadata, music, acknowledgements and the six unread files passed.
 
 Still needed before Phase 1 can be accepted ([acceptance register](phase-1-acceptance.md)):
-- **SV-R42 (potential blocker)**: the owner's rescan of the external-SSD library with the round 10 build shows its files, or names the reason (testing guide §17).
-- **Owner's targeted checks** of the round 10 build (testing guide §17) and any §16 items not yet done. They are short and need no full scan or benchmark.
+- **Owner's short checks** of the final corrective release (testing guide §18). No full scan, benchmark or external-SSD discovery test.
 - **Decision D-28** on the waveform style (ADR-0009), then replacement of the screenshot baselines.
-- **SV-R35**: the cause of the two foreground pauses outside scanning; the round 10 report showed none.
-- **SV-R39 to SV-R41**: definitions awaited.
-- **Independent engineering acceptance** of the corrective release.
+- **SV-R35** stays under monitoring (the round 10 report showed no foreground pause).
+- **Independent engineering acceptance** of the final corrective release, including the readings of SV-R39 to SV-R41.
 
 **Phase 2 is on hold** until Phase 1 is accepted and the owner authorises it. The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
 

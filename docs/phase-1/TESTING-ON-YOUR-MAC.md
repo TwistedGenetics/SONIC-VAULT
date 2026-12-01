@@ -6,7 +6,7 @@ This guide gets the Phase 1 test build onto the reference Mac and collects the e
 
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
-**Updating from an earlier test build.** If you have tested before, you only need [section 17](#17-round-10-build-the-external-ssd-library-and-searching-every-library) (and any step of [section 16](#16-final-corrective-build-targeted-checks) you have not done yet). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
+**Updating from an earlier test build.** If you have tested before, you only need [section 18](#18-final-corrective-release-short-checks) (and any step of sections [16](#16-final-corrective-build-targeted-checks) or [17](#17-round-10-build-the-external-ssd-library-and-searching-every-library) you have not done yet, except the external-SSD steps, which are closed). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
 - It backs up and upgrades your library database.
 - It corrects outdated classifications without decoding any audio. The status in the **top bar**, at the top right of the window, shows "Updating classifications N of M". (Earlier versions of this guide said "the status bar"; there is no status bar at the bottom of the window.)
 - It re-measures only files whose measurements came from an older method, and retries every file that failed before.
@@ -261,7 +261,7 @@ Send the report files and one line per step ("as expected" is enough).
 
 ## 17. Round 10 build: the external SSD library and searching every library
 
-About 15 minutes, plus the time it takes to analyse the files the earlier builds did not find on the external SSD. Only what round 10 changed. No Terminal, no full rescan, no benchmark; nothing needs deleting or rebuilding.
+**Steps 1, 2 and 6 are closed** (1 December 2026): you confirmed the external-SSD folder holds only three audio files. Steps 3 to 5 still apply if not yet done. About 15 minutes, plus the time it takes to analyse the files the earlier builds did not find on the external SSD. Only what round 10 changed. No Terminal, no full rescan, no benchmark; nothing needs deleting or rebuilding.
 
 **Install** as in section 16. Help › About This Build must show the commit named in the build notes and "Database schema: 7". Your library moves from schema 6 to 7 on first start, with a backup first; nothing is re-analysed.
 
@@ -285,6 +285,28 @@ About 15 minutes, plus the time it takes to analyse the files the earlier builds
    - *Folder walks*: for each library, the folders read and not read, and audio files found.
    - *Volumes*: each drive's storage kind with what macOS reported.
 6. **Optional, if you want to name the old cause.** Help › **Show App Data Folder**, open `sonic-vault.log` in TextEdit and search for **stopped early**. The words after "stopped early:" are the error the earlier build hit (for example "Operation not permitted" or "Too many open files"). The line also contains the library's folder path, so send only those words.
+
+Send the report files and one line per step ("as expected" is enough).
+
+## 18. Final corrective release: short checks
+
+About 10 minutes. Only what this release changed. No Terminal, no full rescan, no benchmark, no external-SSD discovery test.
+
+**Install** as in section 16. Help › About This Build must show the commit named in the build notes and "Database schema: 7" (no database upgrade this time).
+- On first start the status at the top right shows "Updating classifications N of M" once: root notes are worked out again from names and the measurements already stored. Nothing is decoded.
+- Waveforms are made again as you view sounds (their method changed), so the first view of each sound takes a moment, as when the waveform engine first arrived.
+
+1. **Root notes with an octave in the name (SV-R41).** Look at a few bass or tonal samples whose name has a note with an octave, for example `..._F#1`.
+   - Root note shows a note with an octave and where it came from: "from the name", "measured" or "from the file".
+   - When the name's octave is written in the other octave convention (C3 or C4 = MIDI 60) and the measured pitch confirms it, the root note follows that reading and no warning appears.
+   - When the sources really disagree, the orange box under the evidence says so, naming each source and its value, for example "the name says F#3 (octave written) and the measured pitch is F#0 (46.2 Hz)". Such samples are in **Review**. Setting the root note yourself ends it.
+2. **Waveforms (SV-R39).** Look at a few short hits and a break at different window widths. Nothing should look different from the last build except that a hit right at the edge of a column is drawn in one column, not two.
+3. **Storage (SV-R38).** Audition a few files from the internal disk and a few from the external SSD.
+4. **Report.** Help › **Export Health and Engineering Report**. Check:
+   - *Selection-to-sound latency*, "by storage": internal for the internal disk and external for the SSD (or unknown with the system's reason).
+   - *Volumes*: the internal disk's evidence names its physical disk or "built-in storage".
+   - *Waveforms*: if any waveform could not be made, the reason is listed (no file names). The cache rows (rejected entries, file errors, file set aside) should all be 0.
+5. **Renderings.** Decision D-28 (the waveform style) is still open, if not yet given.
 
 Send the report files and one line per step ("as expected" is enough).
 
