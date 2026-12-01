@@ -143,6 +143,8 @@ int runScreenshots (const juce::StringArray& args)
             model.clearField (*id, "category");
             main.refreshAll();
             ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "info-set-by-you-with-reset") && ok;
+            // Round 6: high-DPI rendering, as on a Retina display (2 pixels per point).
+            ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, 2.0f), "high-dpi-2x-info-set-by-you") && ok;
             while (model.canUndo()) model.undo();
             main.refreshAll();
         }
@@ -307,6 +309,26 @@ private:
                 // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
                 // again every 1.5 s after it ended).
                 if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
+                // Round 6: saved interface preferences survive a restart (written, read back by a new
+                // Settings object on the same file).
+                {
+                    const auto prefsFile = out / "settings-roundtrip.xml";
+                    PanelLayout layout; layout.sidebar = 260; layout.inspector = 410; layout.rack = 180; layout.rackHidden = true;
+                    BrowserPrefs bp; bp.colType = true; bp.colLibrary = true; bp.waveformRowSize = 3; bp.rackWaveform = true;
+                    {
+                        Settings w (prefsFile);
+                        w.setPanelLayout (layout); w.setView (2); w.setVolume (0.42f); w.setMiddleC4 (true); w.setBrowserPrefs (bp);
+                        w.setScrollBars (1); w.setInterfaceScale (1.3f); w.setWindowState ("10 20 1400 900");
+                        w.save();
+                    }
+                    Settings r (prefsFile);
+                    const auto rb = r.browserPrefs();
+                    const bool same = r.panelLayout() == layout && r.view (0) == 2 && std::abs (r.volume (0) - 0.42f) < 1e-4f && r.middleC4 (false)
+                                      && rb.colType && rb.colLibrary && ! rb.colFormat && rb.waveformRowSize == 3 && rb.rackWaveform
+                                      && r.scrollBars() == 1 && std::abs (r.interfaceScale() - 1.3f) < 1e-4f && r.windowState() == "10 20 1400 900";
+                    if (! same) { std::fprintf (stderr, "settings: saved interface preferences did not read back\n"); rc = 1; }
+                    else std::fprintf (stderr, "settings: panel sizes, view, volume, note naming, columns, row size, scroll bars, interface size and window state read back\n");
+                }
                 // SV-R24, SV-R30, through the interface model the inspector uses: a root note set by
                 // you, cleared to none, reset to automatic, then undone and redone, each with its own
                 // provenance; the warning never reports your values as missing. Edits are undone at
