@@ -91,7 +91,13 @@ The renderings are component snapshots of the compiled Linux developer build at 
   - on `64d9d1e`, `[waveform]`, `[pitch]`, `[storage]` and `[ui]` (18 test cases, 19,621 assertions) with 0 reports.
   - Two timing checks still fail only under TSan's slowdown (KI-44).
 - **DSP report:** 64 rows PASS, 0 FAIL, 0 ERROR (`sv_dsp_report`, `64d9d1e`).
-- **CI.** `bf3eff6`: macOS app and tests, Linux with ASan and UBSan, and Windows all pass. `64d9d1e`: Linux and Windows pass. The screenshot comparison fails by design (KI-34). The run for the `[print-dmg]` commit, including the packaged-app check of schemas 2 to 5, is in the pull request description.
+- **CI, run [46658668169](https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/46658668169) on the `[print-dmg]` commit `8a1adc45b0ef`:**
+  - tests: macOS 119, Linux with ASan and UBSan 116, Windows 115, all passing;
+  - the packaged-app check passes: commit, schema 6, upgrades of schemas 2 to 5, refusal of a newer library;
+  - the interaction self-test on the hosted Mac: 5,675 waveform lookups with 0 disk reads or decodes on the interface thread, and 0 foreground intervals over 83 ms outside scanning;
+  - the screenshot comparison fails by design (KI-34, KI-54).
+
+  The DMG is `SONIC-VAULT-0.1.0-8a1adc45-macOS.dmg`, 6,453,733 bytes, SHA-256 `604ec6c2747a88eb4b4b055a9f6319f1dc9826926c5c9cc1e23e19938295417b`. Its image contains the commit, migration 0006, `waveform/1` and `content-type/2.2`.
 - **Thresholds.** None weakened. No test was removed. Every earlier test category is kept.
 
 ## 6. Data preservation
