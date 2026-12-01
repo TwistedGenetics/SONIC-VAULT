@@ -1,0 +1,77 @@
+# Decisions proposed for ADRs (Stream C)
+
+Each is implemented on `phase-3/sample-editor` and needs review before integration. The lead assigns
+ADR numbers (docs/adr/README.md is lead-owned); the text below can become the ADR files.
+
+## P-1 Canonical recipe form `recipe-canonical/1`
+
+**Context.** ADR-0003 makes a recipe's identity the SHA-256 of its canonical serialisation; doc 09
+§1.2 says "sorted keys, no whitespace, UTF-8, shortest round-trip number formatting". Two details were
+open: how numbers are typed, and whether absent optional members are filled in.
+
+**Decision.**
+- Keys sorted by code point; no whitespace; strings escaped as Python's
+  `json.dumps(ensure_ascii=False)` does (`"`, `\`, and U+0000–U+001F only).
+- Numbers are written by **schema type**: "integer" members as integers (`88200`, also when read as
+  `88200.0`); "number" members as the shortest round-trip decimal in CPython `repr` layout (`0.0`,
+  `136.0`, `1e-05`). So `"fine_cents": 0` and `"fine_cents": 0.0` are the same recipe. `-0.0` is
+  written `0.0`.
+- **Absent and null are kept apart**, and absent optional members are not filled with defaults: a
+  stored recipe always re-serialises to its stored bytes, even after a minor schema version adds
+  optional members. Recipes made by this build are complete (`makeNeutral`): every member the
+  renderer reads is explicit (doc 09 §1.3).
+- Strict reading: duplicate keys, invalid UTF-8 and unknown members are errors.
+
+**Consequences.** The Python Phase 0 tools reproduce canonical recipes byte for byte
+(`json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)` of the parsed canonical form
+is the identity; tested). Hand-written recipes with integer literals in "number" members hash
+differently in the Phase 0 checker until it applies the same typing (finding for the lead).
+
+## P-2 Render key and deterministic arithmetic
+
+**Decision.**
+- Render key = (verified `source.audio_hash`, recipe hash, settings hash, renderer version); file
+  name = SHA-256 of `sv-render-key/1\n` + the four fields each followed by `\n`. Settings are hashed
+  with every value explicit (`sv-render-settings/1:` + canonical JSON).
+- Hashed render paths use only IEEE-754 `+ − × ÷`, exact power-of-two scaling and round-to-nearest;
+  `exp`, `sin` and dB-to-gain are computed by `sv::dsp::det` series, not the C library.
+- Stream C targets build with `-ffp-contract=off`; no fast-math anywhere (already a project rule).
+
+**Why.** doc 11 §2.1 forbids C-library maths whose results differ between platforms in hashed paths
+without a documented tolerance. Computing them from correctly rounded operations removes the
+difference instead of documenting it. Cost: a few ulp of accuracy against the C library (measured:
+≤ 1 ulp exp, ≤ 3 ulp sin, ≤ 20 ulp dB gain).
+
+**Still to measure:** the golden hashes on macOS arm64 and Windows (CI).
+
+## P-3 Fade curves `tg.fade/1` and their placement
+
+**Decision** (for review by the DSP authority).
+- Curves on x ∈ [0, 1], g(0) = 0, g(1) = 1, non-decreasing: linear `x`; equal power `sin(πx/2)`;
+  S-curve `sin²(πx/2)`; exponential `(e^(kx) − 1)/(e^k − 1)` with `k = 5 · 4^shape` (shape −1…1,
+  default 0: −22 dB at the midpoint); logarithmic `1 − expo(1 − x)`.
+- Fade-in over N output frames: frame k gets g(k/N), so the first frame is silent and the frame after
+  the fade has gain 1. Fade-out: the k-th frame from the end gets g(k/N), so the last frame is silent.
+  The fade-out is the time-reverse of the fade-in. Overlapping fades multiply.
+- A fade longer than the output is an error (proposed semantic rule); the editor shortens fades when
+  the region shrinks.
+
+**Alternatives.** Paula's Revenge's linear fades (`t` and `1 − t`, the fade-out never reaching zero)
+were not kept. Exponential defined as dB-linear ramps would need a floor and a step at zero.
+
+## P-4 Word-length conversion convention
+
+**Decision.** `q = round-half-even(x · 2^(b−1))`, clipped to `[−2^(b−1), 2^(b−1) − 1]` with clipped
+samples counted; float output keeps values above 1.0 and counts them. This is the inverse of the
+decoders' `q / 2^(b−1)`, so unchanged 16-bit material round-trips exactly. No dither in renderer
+0.1.0; TPDF dither seeded by the render key comes with export work.
+
+**Consequence.** +1.0 (peak normalisation to 0 dBFS) clips by one step in integer formats; the editor
+should default to a lower target (owner decision).
+
+## P-5 Unimplemented stages are refused
+
+**Decision.** A renderer refuses (`unsupported_stage`) a recipe that uses a stage it does not
+implement, and refuses a recipe pinned to a renderer version it does not reproduce exactly unless the
+caller has warned the user (`acceptVersionMismatch`). Nothing is rendered approximately. This keeps
+"the same render key gives the same bytes" true across renderer versions.
