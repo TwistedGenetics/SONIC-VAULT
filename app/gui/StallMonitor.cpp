@@ -75,7 +75,7 @@ double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int work
             // runs inside none, but a nested event loop could).
             std::vector<Op> ops;
             for (auto& o : recent) if (o.endMs > lastTick) ops.push_back (o);
-            for (auto& o : open) { Op c = o; c.endMs = atMs; ops.push_back (c); }
+            for (auto& o : open) { Op still = o; still.endMs = atMs; ops.push_back (still); }
             for (auto& o : ops) if (o.depth == 0) s.attributedMs += std::min (o.endMs, atMs) - std::max (o.startMs, lastTick);
             std::sort (ops.begin(), ops.end(), [] (const Op& a, const Op& b) { return a.endMs - a.startMs > b.endMs - b.startMs; });
             if (ops.size() > 6) ops.resize (6);

@@ -2,6 +2,7 @@
 #include <ebur128.h>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 
 namespace sv::analysis {
 
@@ -56,8 +57,17 @@ struct Analyser::Impl
         blockFrames = std::max<std::int64_t> (1, (std::int64_t) std::lround (rate * Analyser::dcBlockSeconds));
         if (channels <= 64)
         {
-            ebu = ebur128_init ((unsigned) channels, (unsigned long) rate,
-                                EBUR128_MODE_I | EBUR128_MODE_M | EBUR128_MODE_LRA | EBUR128_MODE_TRUE_PEAK);
+            {
+                // Round 6 (ThreadSanitizer): ebur128_init rewrites the library's static gate and
+                // histogram tables on every call, so scan workers initialising at the same time race
+                // on them. The values written are always the same; the calls are serialised here so
+                // that writers never overlap. A worker reading the tables while another rewrites them
+                // with identical values remains (third-party code, documented in the known issues).
+                static std::mutex ebur128InitMutex;
+                std::lock_guard<std::mutex> lock (ebur128InitMutex);
+                ebu = ebur128_init ((unsigned) channels, (unsigned long) rate,
+                                    EBUR128_MODE_I | EBUR128_MODE_M | EBUR128_MODE_LRA | EBUR128_MODE_TRUE_PEAK);
+            }
             // A mono file is heard on both speakers: weight it as dual mono so mono and stereo
             // versions of the same sound measure the same loudness.
             if (ebu && channels == 1) ebur128_set_channel (ebu, 0, EBUR128_DUAL_MONO);
@@ -190,8 +200,10 @@ Features Analyser::finish()
         }
         else
         {
-            // Cycles observed, counting the fraction: c zero crossings span (c + 1) half-cycles. The
-            // mean of A sin over T periods is biased by at most A / (pi * T) by the incomplete part.
+            // Cycles observed, counting the fraction: c zero crossings span (c + 1) half-cycles. For a
+            // pure tone, the mean of A sin over T periods is biased by at most A / (pi * T) by the
+            // incomplete part. For other waveforms this is an estimate of the uncertainty, not a
+            // guaranteed bound (round 6): an asymmetric waveform can have a mean offset larger than it.
             const double cycles = std::max (0.5, ((double) k.crossings + 1.0) / 2.0);
             out.dc = k.sum / (double) s.frames;
             out.dcUncertainty = k.peak / (3.14159265358979323846 * cycles);

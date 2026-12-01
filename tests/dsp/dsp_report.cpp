@@ -216,6 +216,82 @@ int main (int argc, char** argv)
           add ("DSP-R16-9", "Full-scale square wave, 16-bit (indistinguishable from clipping: suspected only)", "suspected_hard_clipping", status (q16 (x), pcm16)); }
         { auto x = sig (40, 0.99999, 1);
           add ("DSP-R16-10", "Float 40 Hz crest at 0.99999 (crosses the threshold, never flat)", "full_scale_peak (0 flat tops", status (x, { 32, true, false })); }
+
+        // Round 6 corpus: material producers use, processed hard on purpose or not at all. The class is
+        // a waveform measurement; none of these is "defective" because of it.
+        auto normalise = [] (std::vector<float> x, double peak)
+        { float m = 0; for (auto v : x) m = std::max (m, std::abs (v)); for (auto& v : x) v = (float) (v / m * peak); return x; };
+        auto drive = [] (std::vector<float> x, double gain) { for (auto& v : x) v = std::clamp ((float) (v * gain), -1.0f, 1.0f); return x; };
+        auto kick = [&] (bool asymmetric)
+        {
+            std::vector<float> v (44100 / 2); double ph = 0;
+            for (std::size_t i = 0; i < v.size(); ++i)
+            {
+                const double t = (double) i / 44100;
+                ph += 2 * pi * (48 + 160 * std::exp (-t / 0.015)) / 44100;
+                double s = std::exp (-t / 0.09) * std::sin (ph);
+                if (asymmetric) s = s > 0 ? s : 0.55 * s;          // a lopsided first cycle, as in many kicks
+                v[i] = (float) s;
+            }
+            return v;
+        };
+        auto eight08 = [&]
+        {
+            std::vector<float> v (44100 * 2); double ph = 0;
+            for (std::size_t i = 0; i < v.size(); ++i) { const double t = (double) i / 44100; ph += 2 * pi * (44 + 30 * std::exp (-t / 0.04)) / 44100; v[i] = (float) (std::exp (-t / 0.7) * std::sin (ph)); }
+            return v;
+        };
+        auto reese = [&]
+        {
+            std::vector<float> v (44100); auto sw = [] (double p) { return 2 * (p - std::floor (p)) - 1; };
+            for (std::size_t i = 0; i < v.size(); ++i) { const double t = (double) i / 44100; v[i] = (float) (0.5 * (sw (46.25 * 1.006 * t) + sw (46.25 / 1.006 * t))); }
+            return v;
+        };
+        auto jungleBreak = [&]
+        {
+            // Kick and snare hits on a 170 BPM grid: decaying low sine plus noise bursts (fixed seed).
+            std::vector<float> v (44100 * 2); std::uint32_t seed = 1234567;
+            auto noise = [&] { seed = seed * 1664525u + 1013904223u; return (double) (seed >> 8) / 8388608.0 - 1.0; };
+            const std::size_t beat = (std::size_t) (44100 * 60.0 / 170.0 / 2);
+            for (std::size_t i = 0; i < v.size(); ++i)
+            {
+                const std::size_t step = i / beat, k = i % beat; const double t = (double) k / 44100;
+                const bool isKick = step % 4 == 0, isSnare = step % 4 == 2;
+                double s = 0.15 * noise() * std::exp (-t / 0.01);                          // hats
+                if (isKick) s += std::exp (-t / 0.08) * std::sin (2 * pi * 60 * t);
+                if (isSnare) s += 0.8 * noise() * std::exp (-t / 0.05) + 0.4 * std::sin (2 * pi * 190 * t) * std::exp (-t / 0.04);
+                v[i] = (float) s;
+            }
+            return v;
+        };
+        auto saturate = [] (std::vector<float> x, double gain, double peak)
+        { for (auto& v : x) v = (float) (std::tanh (gain * v)); float m = 0; for (auto v : x) m = std::max (m, std::abs (v)); for (auto& v : x) v = (float) (v / m * peak); return x; };
+        add ("DSP-R16-11", "Asymmetric kick normalised to full scale, 16-bit", "full_scale_peak", status (q16 (normalise (kick (true), 1.0)), pcm16));
+        add ("DSP-R16-12", "Asymmetric kick driven 2.5x into full scale (hard-clipped on purpose), 16-bit", "suspected_hard_clipping", status (q16 (drive (normalise (kick (true), 1.0), 2.5)), pcm16));
+        add ("DSP-R16-13", "808 with pitch glide, normalised to full scale, 16-bit", "full_scale_peak", status (q16 (normalise (eight08(), 1.0)), pcm16));
+        add ("DSP-R16-14", "808 saturated with tanh(6x), peak -0.1 dBFS, 16-bit (soft saturation: not detected, a documented limitation)", "none", status (q16 (saturate (eight08(), 6, std::pow (10, -0.1 / 20))), pcm16));
+        // Expected from the signal, not from the detector: naive saws jump by twice their amplitude,
+        // and the reconstructed waveform overshoots such an edge by about 9 % of the jump (Gibbs), so
+        // a sample peak of -0.3 dBFS has a true peak above 0 dBTP. Not clipping.
+        add ("DSP-R16-15", "Reese (2 naive detuned saws) at -0.3 dBFS sample peak, 16-bit (inter-sample overshoot of the saw edges)", "true_peak_over", status (q16 (normalise (reese(), std::pow (10, -0.3 / 20))), pcm16));
+        add ("DSP-R16-15b", "Reese (2 naive detuned saws) at -3 dBFS sample peak, 16-bit", "none", status (q16 (normalise (reese(), std::pow (10, -3.0 / 20))), pcm16));
+        add ("DSP-R16-16", "Reese driven 2x into full scale, 16-bit", "suspected_hard_clipping", status (q16 (drive (normalise (reese(), 1.0), 2.0)), pcm16));
+        // Noise bursts have inter-sample peaks above their sample peaks; at -0.5 dBFS that crosses
+        // 0 dBTP. Saturation itself (no flat tops) is not detected.
+        add ("DSP-R16-17", "Jungle break saturated with tanh(4x), sample peak -0.5 dBFS, 16-bit", "true_peak_over", status (q16 (saturate (jungleBreak(), 4, std::pow (10, -0.5 / 20))), pcm16));
+        // Saturation turns the noise bursts into a near-binary sequence whose reconstruction overshoots
+        // by more than 5 dB: an independent 8x polyphase computation (scipy,
+        // tests/dsp/independent/true_peak_saturated_break.py) gives +2.61 dBTP at -3.00 dBFS.
+        add ("DSP-R16-17b", "Jungle break saturated with tanh(4x), sample peak -3 dBFS, 16-bit (independent: +2.61 dBTP)", "true_peak_over", status (q16 (saturate (jungleBreak(), 4, std::pow (10, -3.0 / 20))), pcm16));
+        add ("DSP-R16-17c", "Jungle break saturated with tanh(4x), sample peak -8 dBFS, 16-bit", "none", status (q16 (saturate (jungleBreak(), 4, std::pow (10, -8.0 / 20))), pcm16));
+        add ("DSP-R16-18", "Jungle break driven 3x into full scale (clipped on purpose), 16-bit", "suspected_hard_clipping", status (q16 (drive (normalise (jungleBreak(), 1.0), 3.0)), pcm16));
+        { std::vector<float> x (44100); for (std::size_t i = 0; i < x.size(); ++i) x[i] = (float) (((i / 220) % 2 ? -1.0 : 1.0) * std::pow (10, -1.0 / 20));
+          // A step from -0.89 to +0.89 overshoots by about 9 % of 1.78 when reconstructed: true peak
+          // about +0.4 dBTP. Its flat tops are below full scale, so it is not called clipping.
+          add ("DSP-R16-19", "Square wave at -1 dBFS, 16-bit (flat tops below full scale; edges overshoot when reconstructed)", "true_peak_over", status (q16 (x), pcm16)); }
+        { std::vector<float> x (44100); for (std::size_t i = 0; i < x.size(); ++i) x[i] = (float) (((i / 220) % 2 ? -1.0 : 1.0) * std::pow (10, -3.0 / 20));
+          add ("DSP-R16-19b", "Square wave at -3 dBFS, 16-bit", "none", status (q16 (x), pcm16)); }
+        add ("DSP-R16-20", "Clean 1 kHz sine normalised to exactly full scale, 24-bit", "full_scale_peak", status (normalise (sig (1000, 1.0, 1), 1.0), { 24, false, false }));
     }
 
     // ---- Round 4, Q2: DC offset per channel with partial-cycle bound -------------------------------

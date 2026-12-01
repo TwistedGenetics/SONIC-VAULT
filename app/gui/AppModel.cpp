@@ -90,6 +90,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     db->exec ("PRAGMA wal_autocheckpoint = 0");
     // SV-R26 (round 6): interface writes get the lock ahead of background transactions.
     db->setInteractive();
+    // SV-R25 (round 6): scans left running by the previous session were interrupted.
+    if (const int n = library::markInterruptedScans (*db); n > 0)
+        log::info (std::to_string (n) + " scan(s) from the previous session were interrupted and are recorded as such");
     peaksDb = library::openPeaksDatabase (opts.peaks);
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
@@ -569,7 +572,9 @@ Detail AppModel::detail (std::int64_t id)
         else
         {
             const auto level = analysis::dcLevel (fe.real (7), fe.real (20), dcThresholds);
-            d.measurements.emplace_back ("DC offset", fmt1 (fe.real (7), 4) + " \xC2\xB1" + fmt1 (fe.real (20), 4) + dco);
+            // Round 6: the uncertainty is an estimate (exact only for a pure tone's incomplete cycle),
+            // not a guaranteed bound for arbitrary waveforms, and is labelled so.
+            d.measurements.emplace_back ("DC offset", fmt1 (fe.real (7), 4) + ", estimated uncertainty " + fmt1 (fe.real (20), 4) + dco);
             d.measurements.emplace_back ("DC level", std::string (analysis::dcLevelName (level)) + (fe.text (21) == "quiet_passages" ? ", from quiet passages" : ""));
             if (chans.isArray() && chans.items().size() > 1)
             {

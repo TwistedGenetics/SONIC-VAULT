@@ -316,9 +316,10 @@ std::string Scanner::lastError() const { std::lock_guard<std::mutex> l (m); retu
 
 void Scanner::run (std::int64_t onlyLibrary)
 {
+    std::unique_ptr<db::Database> db;
     try
     {
-        auto db = db::openLibraryDatabase (dbFile);
+        db = db::openLibraryDatabase (dbFile);
         std::unique_ptr<db::Database> peaksDb;
         if (! opts.peaksDatabase.empty()) peaksDb = openPeaksDatabase (opts.peaksDatabase);
         refreshVolumeStates (*db);
@@ -344,12 +345,12 @@ void Scanner::run (std::int64_t onlyLibrary)
             if (onlyLibrary != 0 && lib.id != onlyLibrary) continue;
             if (! lib.enabled) continue;              // disabled libraries are kept but not scanned (SV-R19)
             if (cancelFlag) break;
-            db->prepare ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at) VALUES (?1, ?2, 'running', ?3, ?3)")
-                .bind (1, lib.id).bind (2, opts.full ? "full" : "incremental").bind (3, nowIso()).exec();
+            db->prepare ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at, reason) VALUES (?1, ?2, 'running', ?3, ?3, ?4)")
+                .bind (1, lib.id).bind (2, opts.full ? "full" : "incremental").bind (3, nowIso()).bind (4, opts.reason).exec();
             jobId = db->lastInsertId();
             if (! lib.online)
             {
-                db->prepare ("UPDATE scan_jobs SET state = 'failed', finished_at = ?2 WHERE id = ?1").bind (1, jobId.load()).bind (2, nowIso()).exec();
+                db->prepare ("UPDATE scan_jobs SET state = 'failed', ended_by = 'offline', finished_at = ?2 WHERE id = ?1").bind (1, jobId.load()).bind (2, nowIso()).exec();
                 std::lock_guard<std::mutex> l (m);
                 error = "library \"" + lib.name + "\" is offline (" + pathToUtf8 (lib.root) + "); its samples keep their data";
                 continue;
@@ -604,7 +605,7 @@ void Scanner::run (std::int64_t onlyLibrary)
             }
             prog.analysisSeconds = prog.analysisSeconds.load() + (monotonicSeconds() - prog.analysingSince.load());
             prog.analysingSince = 0;
-            db->prepare ("UPDATE scan_jobs SET state = ?2, finished_at = ?3, files_discovered = ?4, files_analysed = ?5, files_failed = ?6 WHERE id = ?1")
+            db->prepare ("UPDATE scan_jobs SET state = ?2, ended_by = ?2, finished_at = ?3, files_discovered = ?4, files_analysed = ?5, files_failed = ?6 WHERE id = ?1")
                 .bind (1, jobId.load()).bind (2, cancelFlag ? "cancelled" : "completed").bind (3, nowIso())
                 .bind (4, prog.discovered.load()).bind (5, prog.analysed.load()).bind (6, prog.failed.load()).exec();
             if (! cancelFlag) db->prepare ("UPDATE libraries SET last_full_scan_at = ?2 WHERE id = ?1").bind (1, lib.id).bind (2, nowIso()).exec();
@@ -614,11 +615,28 @@ void Scanner::run (std::int64_t onlyLibrary)
     }
     catch (const std::exception& e)
     {
-        std::lock_guard<std::mutex> l (m);
-        error = e.what();
+        {
+            std::lock_guard<std::mutex> l (m);
+            error = e.what();
+        }
         log::error (std::string ("scan failed: ") + e.what());
+        // The job's outcome is recorded when the database is still usable.
+        try
+        {
+            if (db && jobId.load() > 0)
+                db->prepare ("UPDATE scan_jobs SET state = 'failed', ended_by = 'failed', finished_at = ?2 WHERE id = ?1 AND state IN ('running', 'paused')")
+                    .bind (1, jobId.load()).bind (2, nowIso()).exec();
+        }
+        catch (...) {}
         prog.state = 6;
     }
+}
+
+int markInterruptedScans (db::Database& db)
+{
+    db.prepare ("UPDATE scan_jobs SET state = 'failed', ended_by = 'interrupted', finished_at = COALESCE(updated_at, started_at) WHERE state IN ('running', 'paused', 'queued')")
+        .exec();
+    return db.changes();
 }
 
 } // namespace sv::library

@@ -595,3 +595,138 @@ TEST_CASE ("A long MP3 starts playing before it finishes decoding, and ends wher
     CHECK (std::abs (got->frames() - expected) <= 2);
     CHECK (got->available() == got->frames());
 }
+
+// ---- Round 6: audition loading under stress (SV-R18) ------------------------------------------------
+namespace {
+struct LoaderHooks
+{
+    LoaderHooks (bool poison, int delayMicros)
+    {
+        sv::engine::ClipLoader::poisonUnwrittenForTests = poison;
+        sv::engine::ClipLoader::readDelayMicrosForTests = delayMicros;
+    }
+    ~LoaderHooks()
+    {
+        sv::engine::ClipLoader::poisonUnwrittenForTests = false;
+        sv::engine::ClipLoader::readDelayMicrosForTests = 0;
+    }
+};
+
+ClipPtr requestAndWait (sv::engine::ClipLoader& loader, std::int64_t id, const fs::path& file, double rate)
+{
+    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;
+    loader.request (id, file, rate, [&] (ClipPtr c, std::string)
+    { std::lock_guard<std::mutex> l (m); got = c; ready = true; cv.notify_one(); });
+    std::unique_lock<std::mutex> l (m);
+    cv.wait_for (l, std::chrono::seconds (30), [&] { return ready; });
+    return got;
+}
+} // namespace
+
+TEST_CASE ("Unwritten frames never reach the output, on slow storage with underruns and recovery (SV-R18, round 6)", "[engine][rt][stress]")
+{
+    // Every new buffer is filled with NaN before loading (test hook), so a frame read beyond what
+    // the loader has published would show as NaN in the output. Storage is slowed so that loading is
+    // slower than real time: playback catches up, fades down, holds and resumes.
+    LoaderHooks hooks (true, 0);         // the delay per block is set per device rate below
+    TempDir t;
+    const double sourceRate = 44100;
+    writeWav (t.path / "long.wav", sine (440, 0.5, 20.0, (int) sourceRate), (int) sourceRate, 1);
+    for (const double deviceRate : { 44100.0, 48000.0 })
+    {
+        DYNAMIC_SECTION ("device at " << deviceRate << " Hz")
+        {
+            sv::engine::ClipLoader::readDelayMicrosForTests = deviceRate == 44100.0 ? 600'000 : 150'000;   // slower than real time at 44.1 kHz
+            sv::engine::ClipLoader loader;
+            sv::engine::AuditionEngine e;
+            e.prepare (deviceRate, 512);
+            const auto clip = requestAndWait (loader, 1, t.path / "long.wav", deviceRate);
+            REQUIRE (clip);
+            REQUIRE (clip->available() < clip->frames());                         // still loading
+            e.play (clip, false);
+            std::vector<float> l (512), r (512);
+            float* ch[2] = { l.data(), r.data() };
+            std::int64_t nanFrames = 0, blocks = 0;
+            float peak = 0;
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds (3);
+            auto next = std::chrono::steady_clock::now();
+            while (std::chrono::steady_clock::now() < until)
+            {
+                e.process (ch, 2, 512);
+                ++blocks;
+                for (int i = 0; i < 512; ++i)
+                {
+                    if (! std::isfinite (l[(std::size_t) i]) || ! std::isfinite (r[(std::size_t) i])) ++nanFrames;
+                    peak = std::max (peak, std::abs (l[(std::size_t) i]));
+                }
+                next += std::chrono::microseconds ((int) (512.0 / deviceRate * 1e6));
+                std::this_thread::sleep_until (next);
+                e.collectGarbage();
+            }
+            INFO ("blocks " << blocks << ", underruns " << e.underruns() << ", ready " << clip->available() << " of " << clip->frames());
+            CHECK (nanFrames == 0);
+            CHECK (peak > 0.4f);                                                  // it played
+            CHECK (peak <= 0.51f);
+            if (deviceRate == 44100.0) CHECK (e.underruns() >= 1);               // caught up with the loader at least once
+            e.stop();
+        }
+    }
+}
+
+TEST_CASE ("Repeated cancellation and loading, every source rate, and shutdown during a load (SV-R18, round 6)", "[engine][stress]")
+{
+    TempDir t;
+    writeWav (t.path / "a.wav", sine (220, 0.5, 40.0, 44100), 44100, 1);
+    writeWav (t.path / "b.wav", sine (330, 0.5, 40.0, 48000), 48000, 2);   // interleaved: 20 s of stereo
+
+    SECTION ("rapid alternation: 60 requests, each abandoning the last")
+    {
+        sv::engine::ClipLoader loader;
+        std::atomic<int> callbacks { 0 };
+        for (int i = 0; i < 60; ++i)
+        {
+            loader.request (i % 2 ? 2 : 1, t.path / (i % 2 ? "b.wav" : "a.wav"), 48000, [&] (ClipPtr, std::string) { ++callbacks; });
+            std::this_thread::sleep_for (std::chrono::microseconds (500 * (i % 5)));
+        }
+        const auto last = requestAndWait (loader, 2, t.path / "b.wav", 48000);
+        REQUIRE (last);
+        CHECK (last->sampleId == 2);
+        CHECK (last->channels == 2);
+        for (int i = 0; i < 5000 && last->available() < last->frames(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        CHECK (last->available() == last->frames());
+        CHECK (std::abs (last->frames() - 20 * 48000) <= 2);
+    }
+
+    SECTION ("every common source rate converts to the device rate with the right length and pitch")
+    {
+        sv::engine::ClipLoader loader;
+        for (const int rate : { 8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000 })
+        {
+            writeWav (t.path / ("r" + std::to_string (rate) + ".wav"), sine (1000, 0.5, 1.0, rate), rate, 1);
+            const auto c = requestAndWait (loader, rate, t.path / ("r" + std::to_string (rate) + ".wav"), 44100);
+            REQUIRE (c);
+            for (int i = 0; i < 2000 && c->available() < c->frames(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            INFO ("source rate " << rate);
+            CHECK (std::abs (c->frames() - 44100) <= 2);
+            int crossings = 0;
+            for (std::int64_t i = 2000; i < c->frames() - 2000; ++i)
+                if ((c->samples[(std::size_t) i - 1] < 0) != (c->samples[(std::size_t) i] < 0)) ++crossings;
+            const double hz = crossings / 2.0 / ((double) (c->frames() - 4000) / 44100.0);
+            CHECK (std::abs (hz - 1000.0) < 10.0);
+        }
+    }
+
+    SECTION ("destroying the loader while it decodes a long file returns promptly")
+    {
+        LoaderHooks slow (false, 20'000);
+        const auto t0 = std::chrono::steady_clock::now();
+        {
+            sv::engine::ClipLoader loader;
+            loader.request (1, t.path / "a.wav", 48000, [] (ClipPtr, std::string) {});
+            std::this_thread::sleep_for (std::chrono::milliseconds (60));
+        }
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        INFO ("loader destroyed after " << ms << " ms");
+        CHECK (ms < 2000.0);
+    }
+}

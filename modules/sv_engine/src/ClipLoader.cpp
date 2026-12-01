@@ -1,4 +1,6 @@
 #include "sv/engine/Audition.h"
+#include <thread>
+#include <limits>
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Log.h"
 #include <CDSPResampler.h>
@@ -140,6 +142,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     c->limitedForAudition = info.frames > limitIn;                     // a bound alone does not say the file is longer
     const std::int64_t outFrames = convert ? (std::int64_t) std::ceil ((double) inFrames * ratio) : inFrames;
     c->samples.resize ((std::size_t) outFrames * (std::size_t) ch);   // sized once: the audio thread never sees a reallocation
+    if (poisonUnwrittenForTests) std::fill (c->samples.begin(), c->samples.end(), std::numeric_limits<float>::quiet_NaN());
     c->readyFrames.store (0, std::memory_order_release);
 
     std::vector<std::unique_ptr<r8b::CDSPResampler24>> rs;
@@ -188,6 +191,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     while (consumed < inFrames)
     {
         const auto got = reader->read (block.data(), (std::int64_t) std::min<std::int64_t> (chunk, inFrames - consumed));
+        if (const int d = readDelayMicrosForTests.load()) std::this_thread::sleep_for (std::chrono::microseconds (d));
         if (got <= 0) break;
         consumed += got;
         feed (block.data(), (int) got, false);

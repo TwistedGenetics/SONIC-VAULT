@@ -174,6 +174,10 @@ public:
     static constexpr double startAfterSeconds = 0.25;     // playback may start once this much is ready
     static constexpr double prefetchMaxSeconds = 30;      // neighbours are prefetched only when short
     static constexpr std::size_t cacheBytes = 512u << 20; // cache budget; larger clips are never cached
+    /** Tests only (round 6): fill each new buffer with NaN before loading, so a frame read before the
+        loader has written it would show; and wait this long after each block read (slow storage). */
+    static inline std::atomic<bool> poisonUnwrittenForTests { false };
+    static inline std::atomic<int> readDelayMicrosForTests { 0 };
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
     /** Most recent request wins; older pending requests are dropped (fast browsing). */

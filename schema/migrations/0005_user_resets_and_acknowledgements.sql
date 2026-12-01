@@ -43,3 +43,8 @@ FROM warning_acknowledgements w
 JOIN sample_files s ON s.id = w.sample_id
 LEFT JOIN sample_features f ON f.sample_id = w.sample_id
 WHERE w.ended_at IS NULL;
+
+-- SV-R25 (round 6): every scan has a reason, a lifecycle and an outcome, kept in the database. A scan
+-- still marked running when the app starts was interrupted (the app quit or stopped during it).
+ALTER TABLE scan_jobs ADD COLUMN reason TEXT;
+ALTER TABLE scan_jobs ADD COLUMN ended_by TEXT CHECK (ended_by IS NULL OR ended_by IN ('completed', 'cancelled', 'failed', 'offline', 'interrupted'));

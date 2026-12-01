@@ -31,7 +31,7 @@ struct Features
     // Otherwise it is the whole-file mean, with an uncertainty of peak / (pi * cycles) for the
     // incomplete or decaying cycles a short low sound contains. Thresholds are applied when shown.
     double dcOffset = 0;                           // signed estimate of the channel with the largest lower bound
-    double dcUncertainty = 0;                      // +/- for that channel
+    double dcUncertainty = 0;                      // estimated uncertainty for that channel (exact bound only for pure tones)
     std::string dcMethod;                          // "quiet_passages" or "whole_file"
     // Clipping (SV-R16, round 4 Q1). A plateau is a run of consecutive samples on one channel, of the
     // same polarity and the same value (within 1.5 LSB for integer PCM), at full scale. A plateau of

@@ -47,6 +47,9 @@ void setLibraryPurpose (db::Database& db, std::int64_t libraryId, const std::str
 /** Recomputes content types from stored names, durations and purposes (0 = every library), and
     re-resolves labels where a file changed between music and sample; returns the files re-resolved. */
 int reclassifyContent (db::Database& db, std::int64_t libraryId = 0, bool c4IsMiddleC = false);
+/** SV-R25 (round 6): scans still marked running, paused or queued when the app starts were
+    interrupted (the app quit or stopped during them); they are recorded as such. Returns how many. */
+int markInterruptedScans (db::Database& db);
 /** The user's own content type for one file (nullopt clears it); analysis never replaces it. Labels
     are re-resolved at once if the file moves between music and sample. */
 void setUserContentType (db::Database& db, std::int64_t sampleId, std::optional<std::string> type, bool c4IsMiddleC = false);

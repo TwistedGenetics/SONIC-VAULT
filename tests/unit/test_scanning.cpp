@@ -336,3 +336,96 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     CHECK (longestWaitMs < 100.0);
     CHECK (sv::db::interactiveYieldStats().count > 0);   // background transactions did hold back
 }
+
+TEST_CASE ("Every scan records its reason, lifecycle and outcome: completed, cancelled, offline, interrupted (SV-R25, round 6)", "[scan][lifecycle]")
+{
+    TempDir dir;
+    const auto a = dir.path / "A", b = dir.path / "B";
+    for (int i = 0; i < 120; ++i) writeWav (a / ("tone_" + std::to_string (i) + ".wav"), sine (220, 0.3, 0.05, 8000), 8000, 1);
+    for (int i = 0; i < 20; ++i) writeWav (b / ("hit_" + std::to_string (i) + ".wav"), sine (330, 0.3, 0.05, 8000), 8000, 1);
+    const auto dbFile = dir.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, a, "A"); lib::registerLibrary (*db, b, "B"); }
+    auto job = [&] (const std::string& reason)
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        auto st = db->prepare ("SELECT group_concat(state || '/' || COALESCE(ended_by, '-'), ',') FROM scan_jobs WHERE reason = ?1 ORDER BY id");
+        st.bind (1, reason);
+        return st.step() ? st.text (0) : std::string();
+    };
+
+    // Cancelled part-way (a slow drive), then completed by the next scan without redoing finished work.
+    {
+        lib::ScanOptions o; o.threads = 1; o.reason = "test: cancelled";
+        o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (2)); };
+        lib::Scanner s (dbFile, o);
+        s.start();
+        while (s.progress().discovered.load() < 30) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        s.cancel(); s.wait();
+        CHECK (s.progress().state.load() == 5);
+    }
+    CHECK (job ("test: cancelled").rfind ("cancelled/cancelled", 0) == 0);
+    std::int64_t analysedAfterCancel = 0;
+    { auto db = sv::db::openLibraryDatabase (dbFile); analysedAfterCancel = db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'"); }
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: both libraries";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 140 - analysedAfterCancel);      // nothing analysed twice
+        CHECK (s.progress().discovered.load() == 140);                          // counts add up over both libraries
+    }
+    CHECK (job ("test: both libraries") == "completed/completed,completed/completed");   // one job per library
+    // Unchanged files: an incremental scan reads nothing.
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: unchanged";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        CHECK (s.progress().analysed.load() == 0);
+        CHECK (s.progress().skipped.load() == 140);
+    }
+
+    // An external drive disconnected: the library is offline, its samples keep their data and are not
+    // marked missing; reconnected, nothing needs analysing again.
+    const auto away = dir.path / "B-disconnected";
+    fs::rename (b, away);
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: drive away";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+    }
+    CHECK (job ("test: drive away") == "completed/completed,failed/offline");
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.name = 'B' AND s.status = 'analysed'") == 20);
+    }
+    fs::rename (away, b);
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: drive back";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 0);
+        CHECK (s.progress().missing.load() == 0);
+    }
+    CHECK (job ("test: drive back") == "completed/completed,completed/completed");
+
+    // Interrupted: a scan left running when the app stopped is recorded as interrupted at the next start.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at, reason) SELECT id, 'full', 'running', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 'test: interrupted' FROM libraries WHERE name = 'A'");
+        CHECK (lib::markInterruptedScans (*db) == 1);
+        CHECK (lib::markInterruptedScans (*db) == 0);
+    }
+    CHECK (job ("test: interrupted") == "failed/interrupted");
+
+    // The scanner never writes into a library, and the app's own files there would not start a scan:
+    // a database, its journal or a log inside a library folder are not audio.
+    using R = lib::EventRelevance;
+    using sv::platform::FileEvent;
+    const std::vector<fs::path> roots { a, b };
+    for (const char* own : { "library.sqlite", "library.sqlite-wal", "library.sqlite-shm", "peaks.sqlite", "sonic-vault.log" })
+    {
+        sv::platform::FileEvent e { sv::pathToUtf8 (a / own), FileEvent::isFile | FileEvent::contentModified };
+        CHECK (lib::classifyEvent (roots, e) == R::ignored);
+    }
+}
