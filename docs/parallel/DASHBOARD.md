@@ -3,7 +3,9 @@
 Updated by the lead. Figures are what was actually run; "not run" means not run. Implementation
 evidence only, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 1 December 2026, 23:45 — first increment of every stream complete.
+**Last update:** 2 December 2026, 00:10 — second round started after the owner's decisions D-30 to D-32 (recorded on `phase-1/final-closeout`, `532f7f9`).
+
+**Running now (8 agents):** A SV-R44 and migration 0008 (`phase-1/final-closeout`); lead contracts and registers (`lead/contracts-1`); C editor mockups ×3 (`phase-3/editor-mockups`); B, C (engine), D, E, F second increments on their branches. C++ builds run one at a time (2 cores, 7 GB).
 
 | Stream | Agent | Branch | Commit | Progress | Integration readiness |
 |---|---|---|---|---|---|
@@ -67,7 +69,8 @@ reference Mac).
 ## Owner decisions required
 | Decision | Stream | Asked |
 |---|---|---|
-| SV-R44: correct now (schema 8) or carry into Phase 2 | A | 1 Dec 2026 |
+| ~~SV-R44: correct now or carry into Phase 2~~ — **decided: correct now with migration 0008 (D-30)** | A | answered 1 Dec 2026 |
 | Organisation mockups (9) and their visual proposals | B | 1 Dec 2026 |
-| Editor mockup | C | 1 Dec 2026 |
+| Editor mockup draft 1 — superseded by D-31: **three editor variants for the owner to choose from** (in progress) | C | 1 Dec 2026 |
+| "Parallel Development Independent Review 01": the document has not been received; requested from the owner | lead | 2 Dec 2026 |
 | Stream questions (see each stream above) | B–F | 1 Dec 2026 |
