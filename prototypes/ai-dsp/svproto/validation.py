@@ -148,12 +148,17 @@ class Report:
         return bool(sc) and all(r.verdict in ("PASS", "SKIP") for r in sc)
 
     def to_json(self) -> str:
-        return json.dumps(json_safe({
+        """Valid JSON with one record per line (compact and diff-friendly); never NaN or Infinity."""
+        head = json_safe({
             "title": self.title,
             "command": self.command,
             "environment": self.env,
             "counts": {"self-check": self.counts("self-check"), "characterisation": self.counts("characterisation")},
             "summaries": self.summaries,
             "limitations": self.limitations,
-            "records": [asdict(r) for r in self.records],
-        }), indent=1, sort_keys=False)
+        })
+        parts = [json.dumps(head, allow_nan=False)[:-1] + ', "records": [']
+        recs = [json.dumps(json_safe(asdict(r)), allow_nan=False) for r in self.records]
+        parts.append(",\n".join(recs))
+        parts.append("]}\n")
+        return "\n".join(parts)
