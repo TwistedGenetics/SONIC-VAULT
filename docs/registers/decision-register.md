@@ -117,6 +117,25 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-63 | libebur128 initialisations are serialised (ThreadSanitizer finding); the dependency is not modified. | 2026-12-01 | 1 | KI-43 |
 | E-64 | Upgrade fixtures exist for every released test-build schema (2, 3, 4), made by each build's own code from one base plus `fixture_user_data.sql`. | 2026-12-01 | 1 | SV-R22: migration tests from all released schemas |
 
+## Decisions pending with the final corrective cycle (rounds 7 and 8)
+
+| ID | Question for the owner | Proposal | Until decided |
+|---|---|---|---|
+| D-28 | Waveform style (ADR-0009): the tiles' mirrored 4 px bars become the signed envelope at device resolution in the same colours; stereo files get one lane per channel where there is room; the large display labels L and R | Approve, so the screenshot baselines can be replaced from the new renderings | ADR-0009 is Proposed; the baselines stay as approved; CI's comparison fails by design (KI-34) |
+
+## Engineering decisions, final corrective cycle (rounds 7 and 8)
+
+| ID | Decision | Date | Phase | Why |
+|---|---|---|---|---|
+| E-65 | Every libebur128 call holds one process-wide reader/writer lock: `ebur128_init` exclusive, every measurement shared. The dependency is not modified. Supersedes E-63. | 2026-12-01 | 1 | SV-R31: `init` rewrites file-scope tables that other threads read while measuring |
+| E-66 | A note in a name is pitch-class evidence (`pitch_class`, migration 0006). The absolute root note comes only from sampler metadata, measured pitch, an octave written with the note, or you. A root combining the name's pitch class with the measured octave has source `dsp`. "Fm", "Ebm" and "F#maj" are keys, never FM synthesis. | 2026-12-01 | 1 | SV-R34 |
+| E-67 | Loop sub-categories match only by name or listed synonym, never by their bare instrument word. Loop evidence in the name feeds the type. With a one-shot or multisample type, a loop category gives its instrument. A tempo in the name is weighed with the length in beats. Length alone gives a one-shot at 0.5, shown as uncertain (below 0.55). `content-type/2.2`. | 2026-12-01 | 1 | SV-R33 |
+| E-68 | Storage kind is internal (startup device only), external, network or unknown, from what the system reports, with the facts stored as evidence and refreshed whenever the volume is seen. Unknown is never reported as internal. | 2026-12-01 | 1 | SV-R38 |
+| E-69 | "Selection to first audio block" (from the selection input event) is the authoritative audition metric. The request-based span is reported under its own name, for the same auditions. | 2026-12-01 | 1 | SV-R36 |
+| E-70 | Waveforms come from `sv_waveform` (ADR-0009). Paint only looks in memory; workers read a bounded disk cache or decode the source read-only. Caches are bounded by bytes and keyed by fingerprint and algorithm version. Generated on demand; no library-wide re-analysis. | 2026-12-01 | 1 | SV-R32, SV-R37 |
+| E-71 | Each long interface interval records message-thread CPU time, pages read from disk, time since input, system events and states (menu tracking, live resize, modal). Foreground intervals over 83 ms outside scanning are reported apart from the scanning test. | 2026-12-01 | 1 | SV-R35 |
+| E-72 | Upgrade fixtures include schema 5 (`c7b7b5f7`), with cleared fields, acknowledgement history and a type set by you (`fixture_user_data_schema5.sql`). | 2026-12-01 | 1 | Final cycle: preserve owner data across 0006 |
+
 ## Confirmations
 
 | ID | Confirmation | Status | Notes |

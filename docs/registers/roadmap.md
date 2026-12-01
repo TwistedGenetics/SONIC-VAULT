@@ -31,16 +31,29 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 
 ### Phase 1: core library manager (corrective review; not accepted)
 
-Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build). Round 3 (SV-R13 to SV-R19): content type and library purpose, decode diagnosis with Core Audio fallback, 24-hour limit, flat-top clipping method, Library Health window, optional list columns and interface size, progressive audition loading with stage measurements, and library management. Round 4 (SV-R13 reopened, SV-R14 to SV-R18 updated, SV-R20 to SV-R22): stale classifications in upgraded libraries, per-stage analysis versions with a resumable metadata pass, Retry All Failed, clipping and DC per Q1 and Q2, underrun fades (Q4), benchmark correctness, and D-23 to D-26. Round 5 (SV-R24 to SV-R30): reset, clear and session undo for manual metadata; one record per scan, scan reasons and no re-decoding of unchanged failures; stall attribution with bounded, background-priority workers and Library Health off the message thread; corrected scan statistics; music shown as music; warning acknowledgements; the pitch warning; the long-MP3 load. Round 6: fair database locking between the interface and the scanner, no I/O inside transactions, and a combined stress test (SV-R26); acknowledgement history (D-27); explicit Clear, Reset, Undo and Redo; the reference purpose as evidence; scan lifecycle records; migration tests from every released schema; loader boundary and stress tests; a wider DSP corpus.
+Delivered as described in the [Phase 1 review package](../phase-1/README.md), plus the corrective work for SV-R01 to SV-R12 (resource limits, crash and contention tests, blocking-call detection, resampler and pitch characterisation, loudness convention, resizable panels, health and engineering report, DMG test build). Round 3 (SV-R13 to SV-R19): content type and library purpose, decode diagnosis with Core Audio fallback, 24-hour limit, flat-top clipping method, Library Health window, optional list columns and interface size, progressive audition loading with stage measurements, and library management. Round 4 (SV-R13 reopened, SV-R14 to SV-R18 updated, SV-R20 to SV-R22): stale classifications in upgraded libraries, per-stage analysis versions with a resumable metadata pass, Retry All Failed, clipping and DC per Q1 and Q2, underrun fades (Q4), benchmark correctness, and D-23 to D-26. Round 5 (SV-R24 to SV-R30): reset, clear and session undo for manual metadata; one record per scan, scan reasons and no re-decoding of unchanged failures; stall attribution with bounded, background-priority workers and Library Health off the message thread; corrected scan statistics; music shown as music; warning acknowledgements; the pitch warning; the long-MP3 load. Round 6: fair database locking between the interface and the scanner, no I/O inside transactions, and a combined stress test (SV-R26); acknowledgement history (D-27); explicit Clear, Reset, Undo and Redo; the reference purpose as evidence; scan lifecycle records; migration tests from every released schema; loader boundary and stress tests; a wider DSP corpus. Final corrective cycle (rounds 7 and 8, after the owner's acceptance testing of `c7b7b5f7`):
+- SV-R31: libebur128 thread safety.
+- SV-R32 and SV-R37: a multiresolution waveform engine with bounded caches and no disk access in paint (ADR-0009, proposed).
+- SV-R33: loop and one-shot consistency.
+- SV-R34: pitch class kept apart from the octave.
+- SV-R35: stall attribution outside scanning.
+- SV-R36: one audition metric.
+- SV-R38: storage kind.
+- A visible field-menu control.
+- Migration 0006.
+
+The owner's acceptance testing of `c7b7b5f7` is complete (1 December 2026):
+- responsiveness while scanning is met for that session and accepted by the reviewer;
+- throughput was measured;
+- the checks of manual metadata, music, acknowledgements and the six unread files passed.
 
 Still needed before Phase 1 can be accepted ([acceptance register](phase-1-acceptance.md)):
-- **Responsiveness (blocker, A-02).** The round 6 test session on the reference Mac.
-- **Throughput.** Completed scan throughput with the corrected statistics.
-- **Owner checks.** The checks of manual metadata, music, acknowledgements and the six unread files.
-- **Visual review** of the new renderings before the baselines are replaced.
-- **Independent review** of the evidence.
+- **Owner's targeted checks** of the final corrective build (testing guide §16). They are short and need no full scan or benchmark.
+- **Decision D-28** on the waveform style (ADR-0009), then replacement of the screenshot baselines.
+- **SV-R35**: the cause of the two foreground pauses outside scanning, from the next report.
+- **Independent engineering acceptance** of the corrective release.
 
-The reviewer withheld formal acceptance in round 6. **Phase 2 is on hold** until Phase 1 is accepted. The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
+**Phase 2 is on hold** until Phase 1 is accepted and the owner authorises it. The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
 
 ### Phase 2: virtual collections and library safety (on hold until Phase 1 is accepted)
 

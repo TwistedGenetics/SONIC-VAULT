@@ -67,6 +67,21 @@ ls "$WORK/data4/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken befo
 [ "$(count "$DB4" "SELECT count(*) FROM sample_user WHERE notes = 'play out at 174' AND rating = 5")" = "1" ] || fail "user notes or rating lost in the schema-4 upgrade"
 [ "$(count "$DB4" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-4 upgrade"
 
+# 2c. The owner's library at the final cycle: schema 5, written and scanned by the acceptance build
+#     (c7b7b5f7), with a cleared category and root note, acknowledgement history and a type set by you.
+DB5="$WORK/data5/library.sqlite"; mkdir -p "$WORK/data5"
+cp "$ROOT/tests/fixtures/legacy/library-c7b7b5f-schema5.sqlite" "$DB5"
+SAMPLES5=$(count "$DB5" "SELECT count(*) FROM sample_files")
+OUT=$("$APP" --check-database "$DB5") || fail "the packaged app refused a schema-5 library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema 5 -> $EXPECT_SCHEMA " || fail "schema-5 library not upgraded to $EXPECT_SCHEMA"
+ls "$WORK/data5/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken before upgrading the schema-5 library"
+[ "$(count "$DB5" "SELECT count(*) FROM sample_files")" = "$SAMPLES5" ] || fail "sample count changed by the schema-5 upgrade"
+[ "$(count "$DB5" "SELECT count(*) FROM warning_acknowledgements WHERE sample_id = 1")" = "2" ] || fail "acknowledgement history lost in the schema-5 upgrade"
+[ "$(count "$DB5" "SELECT count(*) FROM sample_attributes WHERE value_state = 'not_applicable' AND source = 'user_override'")" = "2" ] || fail "cleared fields lost in the schema-5 upgrade"
+[ "$(count "$DB5" "SELECT count(*) FROM sample_files WHERE content_type_user = 'loop'")" = "1" ] || fail "type set by you lost in the schema-5 upgrade"
+[ "$(count "$DB5" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-5 upgrade"
+
 # 3. The owner's case: a library already at the current schema opens.
 OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-$EXPECT_SCHEMA library"
 echo "$OUT"
@@ -85,5 +100,5 @@ H2=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
 [ "$H1" = "$H2" ] || fail "the refused library file was modified"
 [ ! -d "$WORK/newer/backups" ] || [ -z "$(ls "$WORK/newer/backups")" ] || fail "a backup was written for a refused library"
 
-echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3 and 4 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
+echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3, 4 and 5 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
 rm -rf "$WORK"

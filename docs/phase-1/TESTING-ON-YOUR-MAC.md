@@ -6,9 +6,9 @@ This guide gets the Phase 1 test build onto the reference Mac and collects the e
 
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
-**Updating from an earlier test build.** If you have tested before, you only need [section 14](#14-round-4-re-test-the-short-version). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
+**Updating from an earlier test build.** If you have tested before, you only need [section 16](#16-final-corrective-build-targeted-checks). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
 - It backs up and upgrades your library database.
-- It corrects outdated classifications without decoding any audio. The status bar shows "Updating classifications N of M".
+- It corrects outdated classifications without decoding any audio. The status in the **top bar**, at the top right of the window, shows "Updating classifications N of M". (Earlier versions of this guide said "the status bar"; there is no status bar at the bottom of the window.)
 - It re-measures only files whose measurements came from an older method, and retries every file that failed before.
 
 ## 1. Install
@@ -161,7 +161,7 @@ No Terminal and no repeated benchmarks, apart from one run in step 5.
 
 Once a newer build has upgraded your library, an older copy of the app refuses to open it ("newer than this build"). The library is not changed when that happens. From this build on, the message also names the copy's own build.
 
-Leave the app running until the status bar says the scan has finished.
+Leave the app running until the status at the top right of the window says the scan has finished.
 
 1. **Tracks (SV-R13).** Select the seven tracks from your screenshot: Nachtbraker – Woke, Randall – II Worlds, Tango – Future Followers, Wild Rythems – The Realm, DJ Nut Nut – Special Dedication, Bass Patrol – Where the Freak At, Boymerang – Soul Beat Runna. For each, check two things:
    - The Info tab's **Type** reads "Automatic: Track" (or the type you set).
@@ -179,6 +179,8 @@ Send the two report files, the Library Health export, and a line on each step ("
 
 ## 15. Rounds 5 and 6: one test session
 
+**Completed by the owner on 1 December 2026 with build `c7b7b5f7`; do not repeat it.** The results are in the [acceptance register](../registers/phase-1-acceptance.md). Kept here as the record of what was tested.
+
 One sitting of about 45 minutes. No Terminal, no full-library rescan, no repeated benchmarks.
 
 **Before you start:**
@@ -188,7 +190,7 @@ One sitting of about 45 minutes. No Terminal, no full-library rescan, no repeate
 4. Open it from Applications.
 5. Check Help › About This Build: it must show the commit named in the build notes and "Database schema: 5".
 
-Your library moves from schema 4 to 5 on first start. A backup is saved first, in the `backups` folder next to the database. The status bar then shows "Updating classifications" once: names, folders and types only, nothing decoded. Let it finish.
+Your library moves from schema 4 to 5 on first start. A backup is saved first, in the `backups` folder next to the database. The status at the top right of the window then shows "Updating classifications" once: names, folders and types only, nothing decoded. Let it finish.
 
 1. **The main measurement (SV-R26, SV-R27, SV-R25).** In the sidebar, right-click one library of a few thousand files › **Re-analyse Every File**. This re-measures that library only, not your whole collection; the measurement needs a scan running while you use the app. While it runs, use the app normally for 10 minutes, keeping SONIC-VAULT in front:
    - click through lists and press the arrow keys, so samples play;
@@ -197,7 +199,7 @@ Your library moves from schema 4 to 5 on first start. A backup is saved first, i
    - drag the window edge to resize it;
    - give a few samples a rating, then press Cmd-Z.
 
-   Leave it running until the status bar says the scan has finished.
+   Leave it running until the status at the top right of the window says the scan has finished.
 2. **Long MP3 and external drive (SV-R18).** Click a long MP3 (over 5 minutes) on your external SSD, then two or three other long files. Sound should start at once.
 3. **DJ Nut Nut (SV-R24).** Select DJ Nut Nut – Special Dedication. Under Category it says "set by you" with a **Reset** link.
    - Right-click the word **Category**: the menu offers Clear, Reset to automatic, Undo and Redo.
@@ -223,6 +225,39 @@ Your library moves from schema 4 to 5 on first start. A backup is saved first, i
 9. **Screenshots.** Look at the new renderings sent with this build: field provenance with Reset, the field menu, Library Health with acknowledgements, the narrow inspector, and the 2× rendering. Say whether they may replace the approved baselines. Until you approve them, they stay unchanged.
 
 Send the two report files, the Library Health export, and one line per step ("as expected" is enough).
+
+## 16. Final corrective build: targeted checks
+
+About 15 minutes. Only what the final corrective build changed; nothing from section 15 is repeated. No Terminal, no full-library scan, no benchmark.
+
+**Install.** Quit SONIC-VAULT, eject any mounted SONIC-VAULT disk image, drag the app from the new disk image onto Applications and choose Replace, then open it.
+- Help › About This Build must show the commit named in the build notes and "Database schema: 6".
+- Your library moves from schema 5 to 6 on first start, with a backup saved first in the `backups` folder next to the database.
+- The status at the **top right of the window** then shows "Updating classifications N of M" once: names, folders and types only, nothing decoded. Let it finish. Nothing is re-measured, and waveforms are drawn as you view them, not in a scan.
+
+1. **Your data is intact.** Look at a few samples you rated, favourited, collected, set a category, root note or key on, or cleared. Look also at the clipping acknowledgements in Library Health. All should be as you left them.
+2. **The F# bass (SV-R34, SV-R33).** Select `AKOV_Bass_F# (6).wav`. Root note shows one of two things:
+   - "F#, octave not known" (no measured pitch); or
+   - a note with an octave and "measured" beside the field, for example "F#0, measured 46.2 Hz". With the default naming (C3 = MIDI 60, as Ableton), F#0 is about 46 Hz.
+
+   It must never say "from the name" with an octave. Category should be Bass, not Bass loop. Type is One-shot or loop as before; a type decided from length alone now says **uncertain**.
+3. **Fm is a key (SV-R34).** Find a sample with "Fm" in its name, for example search **Fm**. Key reads F minor, and the category is not FM bass. A name with "FM" in capitals still counts as FM synthesis.
+4. **Waveforms (SV-R32).** Look at the large waveform under the browser for these:
+   - a closed hi-hat or snare: detail, not blocks;
+   - a kick: its first cycle on the side it really goes;
+   - a stereo file: two lanes, L and R;
+   - a long track: it says "Drawing the waveform" for a moment the first time.
+
+   Scroll quickly through the grid and the waveform list; it should stay smooth. Compare with the before-and-after images in the review package.
+5. **The metadata menu (final cycle).** Beside Category, Type, Root note, Tempo and Key there is a small **•••** control. Click it: Clear, Reset, Undo and Redo, as on right-click, which still works.
+6. **Storage (SV-R38).** Audition about ten files from your external SSD and ten from the internal disk.
+7. **Report.** Help › **Export Health and Engineering Report**. Check three things:
+   - Under *Selection-to-sound latency*, "by storage" lists external and internal, or "unknown" with no guess.
+   - The *Waveforms* table shows "0 (must be 0)" for disk reads or decoding on the interface thread.
+   - *Foreground intervals over 83 ms while not scanning* lists any long pause, with what the system was doing.
+8. **Renderings.** Say whether the new waveform style (see the review package) may replace the approved one. ADR-0009 is proposed until you decide.
+
+Send the report files and one line per step ("as expected" is enough).
 
 ## What this does not cover
 

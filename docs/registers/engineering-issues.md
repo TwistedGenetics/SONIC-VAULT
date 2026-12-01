@@ -1,6 +1,8 @@
-# Engineering issue register: findings SV-R01 to SV-R30
+# Engineering issue register: findings SV-R01 to SV-R38
 
 SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Round 4 (1 December 2026) answers the owner's re-test of `d57332e` (same Mac and library): SV-R13 is reopened, SV-R14 and SV-R16 to SV-R18 are updated, and SV-R20 to SV-R22 are new; each has a "Round 4" part with the eight items again. Round 5 (1 December 2026) answers the owner's re-test of `aa4cf52` (schema 4, same Mac, macOS 26.5.2): SV-R13, SV-R14, SV-R16, SV-R18, SV-R21 and SV-R22 get a "Round 5" part, and SV-R24 to SV-R30 are new. The owner's round 5 instructions number the new findings from SV-R24; no SV-R23 was given in them, and none is used here. The round 4 installation blocker is KI-39 in the [known issues](known-issues.md). The independent engineering answers Q1 to Q4 that these corrections follow are recorded in the [decision register](decision-register.md). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
+
+The final Phase 1 corrective cycle (rounds 7 and 8, 1 December 2026) answers the reviewer's instructions after the owner's acceptance testing of `c7b7b5f7`: SV-R31 to SV-R38 and the metadata menu are in the section [Final corrective cycle](#final-corrective-cycle-rounds-7-and-8-1-december-2026) at the end, and the owner's results for `c7b7b5f7` update SV-R14, SV-R24, SV-R25, SV-R26 and SV-R28 in the summary.
 
 Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
 
@@ -33,7 +35,7 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R10 | No reference-Mac profiling | Unverified | App measures and reports scan throughput, CPU, memory, UI gaps, search and audition latency | Owner runs it on the reference Mac; streaming queue before 1M (Phase 5) |
 | SV-R11 | Source protection covers scanning only | Engineering risk | Extended to extended attributes and audition reads | Each later phase adds its operations (editing, rendering, export, Finder tags) |
 | SV-R12 | Dual-mono loudness convention undocumented | Limitation (documentation) | Documented below; recorded per sample; short sounds report "unavailable" | Inspector rows await owner decision D-23 |
-| SV-R13 | Complete tracks classified as instruments | Confirmed defect | Round 5: verified by the owner for the reported tracks. **Round 6**: reference purpose is evidence, not an override; acapellas and stems are source material; 22-case mixed collection and scanned search tests | Owner: ordinary sample searches return no complete music (A-13) |
+| SV-R13 | Complete tracks classified as instruments | Confirmed defect | Round 5: verified by the owner for the reported tracks. **Round 6**: reference purpose is evidence, not an override; acapellas and stems are source material; 22-case mixed collection and scanned search tests | Owner, `c7b7b5f7`: music excluded from ordinary sample searches (A-13, passed for owner acceptance) |
 | SV-R14 | Decoding failures and unsupported files | Corrected; **passed for owner acceptance** | Round 5 owner results: 2 unreadable, 4 unsupported, 20 Core Audio fallbacks. Reasons state what this build observed. Round 6: owner check with other software, 1 December 2026: all six also show problems elsewhere; no SONIC-VAULT decoding defect demonstrated | Independent review. Diagnostics and Retry kept; files never deleted, modified or repaired |
 | SV-R15 | Library Health is a fixed-size dialog | Confirmed defect (usability) | Corrected: resizable Library Health window with nine sections, search, details, Reveal, Retry, privacy-safe export | Owner use on the real library |
 | SV-R16 | Clipping methodology | Confirmed defect, corrected | Round 5 owner counts recorded. **Round 6**: twelve corpus rows (kicks, 808s, Reese, saturated and clipped breaks, squares, clean normalised), one checked independently; DC uncertainty labelled an estimate. 64 DSP rows PASS | Thresholds provisional; mechanism validation against references |
@@ -43,13 +45,22 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R20 | MP3 listed as 0.00 s | Confirmed defect (display) | Unknown lengths read "pending", "unreadable", "not analysed" or "missing" | Owner re-test |
 | SV-R21 | Benchmark query with zero results counted as a pass | Confirmed defect (method), plus two search defects | **Round 5: met on the reference Mac** (all seven correct; p95 68.3 ms during a scan, 36.1 ms after), subject to independent review. No facet optimisation needed | Independent review of the run |
 | SV-R22 | Analysis migration and versioning | Confirmed defect, corrected | Round 5: owner re-test completed. **Round 6**: fixtures for every released schema (2, 3, 4) with collections, favourites, virtual samples; failed upgrade rolls back; backup restores; newer refused unchanged | Independent review |
-| SV-R24 | Manual metadata could only be replaced, not reset or cleared | Confirmed defect (usability) | Three-state model approved in principle (round 6). **Round 6**: Clear, Reset, Undo, Redo on every classification field; "none" persists through restart, rescans, re-analysis, reclassification, backup and restore; batches compose | Owner check on DJ Nut Nut's Top |
-| SV-R25 | Repeated incremental scans | Confirmed defect, corrected | **Round 6**: every scan stores its reason and how it ended (completed, cancelled, failed, offline, interrupted); tests for cancel, two libraries, unchanged, drive away and back, interrupted | Owner's report: each scan once, with its reason |
-| SV-R26 | Interface stalls during scanning (max 612.1 ms; 9 intervals over 83 ms) | **Blocker, open** | **Round 6**: interface writes were starved by the scanner (reproduced: 229-334 ms; Windows CI 892 ms); fair locking both ways; no I/O inside transactions; connection opening fixed; combined stress script. Sandbox: 1 interval over 83 ms. Hosted Mac: about 180 ms intervals even when idle (environment) | One scan with the app in use on the reference Mac |
+| SV-R24 | Manual metadata could only be replaced, not reset or cleared | Confirmed defect (usability) | Three-state model approved in principle (round 6). **Round 6**: Clear, Reset, Undo, Redo on every classification field; "none" persists through restart, rescans, re-analysis, reclassification, backup and restore; batches compose | Owner, `c7b7b5f7`: Clear, Reset and Undo work (passed for owner acceptance). Discoverability corrected (visible menu control) |
+| SV-R25 | Repeated incremental scans | Confirmed defect, corrected | **Round 6**: every scan stores its reason and how it ended (completed, cancelled, failed, offline, interrupted); tests for cancel, two libraries, unchanged, drive away and back, interrupted | Owner, `c7b7b5f7`: 10,258 indexed, 10,252 analysed, 0 pending, 0 missing, scan records in the report (passed for owner acceptance) |
+| SV-R26 | Interface stalls during scanning (max 612.1 ms; 9 intervals over 83 ms) | Corrected; **met on the reference Mac for the owner's session** | **Round 6**: interface writes were starved by the scanner (reproduced: 229-334 ms; Windows CI 892 ms); fair locking both ways; no I/O inside transactions; connection opening fixed; combined stress script. **Owner, `c7b7b5f7`**: 4,688 intervals while scanning, p95 38.0 ms, p99 38.3 ms, max 79.9 ms, 0 over 83 ms; longest edit 4.0 ms. Accepted by the reviewer for that session | Independent review. Foreground pauses outside scanning are SV-R35 |
 | SV-R27 | Analysis-stage timer, throughput and zero-file statistics | Confirmed defects, corrected | Round 5 correction; **round 6**: the lifecycle test checks counts over two libraries | The same scan as SV-R26 |
-| SV-R28 | Music shown as Unclassified; Review badge | Confirmed defects, corrected | **Round 6**: unidentified reference content shows "Unidentified (reference)", never "Track" | Owner check |
+| SV-R28 | Music shown as Unclassified; Review badge | Confirmed defects, corrected | **Round 6**: unidentified reference content shows "Unidentified (reference)", never "Track" | Owner, `c7b7b5f7`: music excluded from ordinary searches (passed for owner acceptance) |
 | SV-R29 | No way to accept suspected clipping | Limitation, corrected | **Round 6 (D-27)**: history kept, method version and source fingerprint recorded, "needs review" when the file or finding changes | Owner check |
 | SV-R30 | Pitch warning ignored a manual key; warnings cut at narrow widths | Confirmed defects, corrected | Round 5 correction and tests; **round 6**: limitations of the pitch corpus documented | Owner check and visual review |
+| SV-R31 | libebur128 data race on shared tables | Confirmed defect (production-reachable), corrected | All libebur128 calls under a reader/writer lock (init exclusive, measuring shared). ThreadSanitizer 2 reports → 0; parallel and serial loudness bit-identical; 64 DSP rows PASS | Independent review |
+| SV-R32 | Waveform display inaccurate (fixed chunks, folded channels, mirrored bars) | Confirmed defect, corrected | New multiresolution engine (`waveform/1`, ADR-0009 proposed): signed per-channel min/max, device-pixel columns, samples for short sounds; every column checked against the PCM for nine signal types; before-and-after renderings | Owner approval of the new style (ADR-0009); baselines unchanged until then |
+| SV-R33 | "Bass loop" category on a one-shot | Confirmed defect, corrected | The loop sub-categories' slug words matched any instrument word ("Bass" → Bass loop). Category and type now come from the same evidence; length alone gives an uncertain one-shot; overrides kept | Owner check (section 16) |
+| SV-R34 | Pitch class shown with an octave the name never gave ("F# (6)" → F#0) | Confirmed defect, corrected | Pitch class separate from root note (migration 0006); octave only from a written octave, measured pitch, sampler data or you; measured roots say "measured" with the frequency; "Fm" is F minor, not FM | Owner check (section 16) |
+| SV-R35 | Two foreground intervals over 83 ms outside scanning (474.6 ms, ~441 ms not covered) | Not reproduced; instrumentation added | Each long interval now records message-thread CPU, pages read from disk, time since input, system events and states; reported separately from the scanning test. Sandbox self-test: 0 such intervals | The owner's next report (section 16) |
+| SV-R36 | Two different audition summaries for the same 45 auditions | Confirmed defect (reporting), corrected | The two started at different points (selection event vs audition request). One authoritative span (selection to first audio block), the other named for what it is; same events in both | None |
+| SV-R37 | 58,696 waveform "peak loads" | Confirmed defect (instrumentation and design), corrected | Every paint of every row counted as a "load" and a miss read SQLite on the interface thread. Paint now looks in memory only; a service with bounded caches does the rest; counters in the report; self-test: 0 disk reads or decoding on the interface thread | Owner's report (section 16) |
+| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal | Owner's report (section 16) |
+| Menu | Metadata field menu hard to discover | Usability defect, corrected | A visible ••• control beside each classification field opens the Clear / Reset / Undo / Redo menu; right-click kept | Owner check (section 16) |
 
 ---
 
@@ -1125,3 +1136,235 @@ The pitch characterisation corpus (SV-R04) is retained in the DSP report: detune
 - the confidence threshold is provisional.
 
 Manual notes and keys are stored apart from detector output and are never reported as missing (round 5 tests). No change in round 6.
+
+## Final corrective cycle (rounds 7 and 8, 1 December 2026)
+
+The reviewer's instructions after the owner's acceptance testing of `c7b7b5f7` asked for SV-R31 to SV-R38 and the metadata menu. Each part follows the eight headings above. All evidence is implementation-generated: this implementation's own tests, CI runs, sandbox runs and renderings. **Phase 1 is not signed off; Phase 2 has not started.**
+
+The commits:
+- `b39ca1d`: SV-R31.
+- `bf3eff6`: SV-R33, SV-R34, SV-R36, SV-R38 and migration 0006.
+- `64d9d1e`: SV-R32, SV-R35, SV-R37 and the menu.
+
+### SV-R31: libebur128 thread safety
+
+1. **Reproduction status.** **Reproduced** in the sandbox with ThreadSanitizer, by the test "Loudness, true peak and loudness range are identical measured in parallel and serially (SV-R31)": 27 analyses on 8 threads, three rounds.
+   - With round 6's mutex around `ebur128_init` only: 2 reports remained.
+   - After the correction: 0. Broad TSan run of 51 test cases (engine, scan, responsiveness, edits, upgrade, lifecycle, stress, persistence, threads, contention): 14,627 assertions, 0 reports.
+2. **Root cause.** libebur128 1.2.6 (commit `67b33abe`, MIT) keeps four file-scope tables: `relative_gate_factor`, `minus_twenty_decibels`, `histogram_energies[1000]` and `histogram_energy_boundaries[1001]`.
+   - **Written** by every `ebur128_init` (`ebur128.c` lines 513-523).
+   - **Read** while measuring: in `calc_gating_block` during `ebur128_add_frames_*` (lines 698, 757), in `ebur128_gated_loudness` (1006, 1072, 1112) and in `ebur128_loudness_range` (1168, 1309-1389).
+   - **Reachable in production: yes.** The scanner analyses files on several worker threads, so one file's `init` runs while another file's measurement reads the tables. The values written are the same constants every time, which is why no wrong measurement was ever seen, but it is a data race and undefined behaviour.
+   - **Serialising `init` alone does not fix it:** it does not stop `init` writing while another thread reads.
+3. **Source files and functions.** `modules/sv_analysis/src/Analyser.cpp`: `ebur128Tables()`, the `ebur128_init` call, `ebur128_add_frames_float`, the momentary loudness reads and `finish()`.
+4. **Correction.** One process-wide `std::shared_mutex`:
+   - `ebur128_init` holds it **exclusively**;
+   - every other libebur128 call (adding frames, momentary, integrated, range, true peak) holds it **shared**.
+
+   Measurements therefore still run in parallel and only wait while a new file's state is being created. libebur128 itself is not modified. No suppression file is used.
+5. **Regression tests.** The parallel-versus-serial test above, tagged `[threads]` so the TSan job runs it.
+6. **Validation methodology.**
+   - Bit-identical integrated loudness, loudness range and true peak, serial versus parallel.
+   - The DSP report: 64 rows PASS on `64d9d1e`, including the loudness and true-peak references.
+   - ThreadSanitizer before and after.
+   - Scan throughput in the sandbox did not change beyond run-to-run variation (81-86 versus 84-94 files/s, measured while TSan ran at the same time). Not measured on the reference Mac.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected. The acceptance blocker (a production-reachable race) is removed, subject to independent review.
+
+### SV-R32: waveform accuracy
+
+1. **Reproduction status.** **Reproduced** with the released build `c7b7b5f7` (built from that commit in the sandbox) on nine generated reference signals (`svault gen-waveform-set`). The renderings are in [`docs/reviews/round-7-8/waveforms/`](../reviews/round-7-8/waveforms/):
+   - a 0.12 s hi-hat drawn as about 21 blocks;
+   - single-sample impulses drawn as wide bars;
+   - an asymmetric stereo file drawn as one solid symmetric block.
+2. **Root cause.** The overview peaks (`peaks/1`, made during scanning):
+   - min/max over fixed 256-frame chunks, resampled to 1,024 columns, so short sounds had very few chunks;
+   - all channels folded into one;
+   - 8-bit;
+   - drawn in tiles as mirrored bars at a 4 px pitch, which removed sign and asymmetry.
+3. **Source files and functions.**
+   - New module `modules/sv_waveform`: `Levels.h/.cpp` (`LevelBuilder`, `Levels::envelope`, `levelFor`, `detailAvailable`, `encode`, `decode`) and `Service.h/.cpp`.
+   - `app/gui/Widgets.cpp` (`drawWaveform`), `app/gui/Panels.cpp` (tiles, rows, large display), `app/gui/AppModel.cpp` (`waveform`).
+   - `tools/svault/Synthetic.cpp` (`generateWaveformSet`), `app/Main.cpp` (renderings wait for levels).
+4. **Correction.** See [ADR-0009](../adr/ADR-0009-multiresolution-waveforms.md) (proposed):
+   - signed min/max per block and channel, 16-bit, relative to the file's full scale; minima round down and maxima up;
+   - every sample kept below 16,384 frames; otherwise 8,192 to 16,383 base blocks, with coarser levels by four;
+   - each column uses blocks of at most a quarter column;
+   - one column per device pixel (2 per point on Retina); samples joined by lines when a sound has fewer samples than columns;
+   - levels of detail: thumbnails fold channels; browser rows and cards show one lane per channel when there is room; the large display shows labelled L and R lanes.
+
+   Levels are made on demand (SV-R37): no re-analysis of the library. Groundwork for zoom and editing: `envelope` takes any frame range, and `detailAvailable` tells a future zoomed view when it must read the source.
+5. **Regression tests.** `tests/unit/test_waveform.cpp`. Every column at widths from 1 to 6,000 columns is checked against the min/max computed directly from the PCM, for every channel and folded:
+   - an impulse; a closed hat (stereo); a snare; a kick with an asymmetric first cycle; an 808;
+   - a stereo Reese; a 16-hit break; asymmetric stereo; a 10-minute recording with silences and a one-sample click.
+
+   A column must hold everything its samples reach, and nothing beyond one block on either side. Further tests: impulse height and sign at every width; silence; decay; float overs; encoding and damaged data.
+6. **Validation methodology.**
+   - The PCM reference is computed in the test from the samples, never from the engine.
+   - Visual before-and-after renderings at 1× and 2×, made by the released build and this build from the same files.
+   - Screenshot baselines are **not** changed (rule 8): CI's comparison fails by design (KI-34) until the owner approves.
+7. **Phase allocation.** Phase 1. Zoom, sample-level editing views, ruler, cursor and transient markers come with the sample editor (Phase 3).
+8. **Resolution status.** Corrected; **the tile style is a design change awaiting owner approval** (ADR-0009, decision D-28 pending).
+
+### SV-R33: loop and one-shot classification
+
+1. **Reproduction status.** **Reproduced** with the parser on the reviewer's example `AKOV_Bass_F# (6)`. Its categories were `bass` (0.60) and `loop.bass` (0.65), so the primary category was "Bass loop". The content type was One-shot (shorter than 3 s).
+2. **Root cause.**
+   - The vocabulary added each depth-1 category's slug word. For the `loop` children that word is the instrument: `bass`, `drum`, `vocal`, `percussion`, `melodic`. So any "Bass" or "Vocal" matched "Bass loop" or "Vocal loop", with a higher confidence than the instrument.
+   - The type used separate rules. Length alone (< 3 s) set "one-shot" at 0.65, ahead of a tempo in the name.
+3. **Source files and functions.**
+   - `NameParser.cpp`: `Vocabulary::load` (loop children no longer add their slug word; "drum" alone means drums).
+   - `ContentType.cpp`: `classifyContent` (loop categories as loop evidence; tempo weighed against length in beats; length alone gives 0.5, "uncertain").
+   - `Resolve.cpp`: a loop category becomes its instrument when the type, yours or automatic, is one-shot or multisample.
+   - `Inspector.cpp` and `Panels.cpp`: "uncertain" and "One-shot?".
+4. **Correction.**
+   - Category and type now come from the same evidence.
+   - A loop category from a synonym ("beat", "top") counts as loop evidence, but never vetoes a track title ("Soul Beat Runna").
+   - A tempo in the name makes a loop when the length is a whole number of beats (a bar at 174 BPM lasts 1.38 s), or when the file is 3 to 90 s long.
+   - A short file with no other evidence is a one-shot at 0.5, shown as **uncertain**. A type you set counts as confirmed, and a category you set or cleared is never touched.
+   - Rule versions: `name-parser/1.3`, `filename/1.3`, `folder/1.3`, `content-type/2.2`. One classification pass runs on upgrade; nothing is decoded.
+5. **Regression tests.**
+   - `test_pitch_and_type.cpp`: "A bare instrument word is the instrument, not a loop", and the scanned test, where a type you set changes the automatic category, and a category you cleared stays cleared.
+   - `test_findings.cpp`: the track tests are unchanged and still pass, including the reviewer's 22-case collection.
+6. **Validation methodology.** Tests; the owner's check in testing guide §16.
+7. **Phase allocation.** Phase 1. Audio-based loop detection (onsets, periodicity) is Phase 4 with the classifier.
+8. **Resolution status.** Corrected, subject to owner check.
+
+### SV-R34: pitch class and octave
+
+1. **Reproduction status.** The parser was already correct: it read `F# (6)` as pitch class F# with no octave, and 6 as a sample number.
+   - The reported "F#0" came from the root-note evidence that combined the name's F# with the **measured** pitch's octave. It was recorded with source "filename", so the inspector said "F#0, from the name".
+   - With the default naming (C3 = MIDI 60, as in Ableton), a bass measured near 46 Hz is MIDI 30, which is F#0.
+
+   Without a measured pitch, no root note was given. Separately, "Fm" matched the FM-bass category as well as F minor, and a mode written as a separate word ("Eb minor") was ignored.
+2. **Root cause.**
+   - The pitch class and the octave were not stored apart, and the combined evidence was attributed to the name.
+   - FM was matched case-insensitively.
+3. **Source files and functions.**
+   - `Resolve.cpp`: new `pitch_class` evidence; root note only with octave evidence; the combined root has source `dsp`; conflicts are flagged.
+   - `NameParser.cpp`: `isKeyToken`, mode words.
+   - Migration `0006_pitch_class_and_storage_kind.sql`.
+   - `Search.cpp`: note search uses the pitch class when there is no root note.
+   - `AppModel.cpp`, `Inspector.cpp` and `Panels.cpp` show "F#, octave not known", or a measured root with its frequency.
+4. **Correction.** Kept apart:
+   - **pitch class** (attribute `pitch_class`, from every pitch evidence);
+   - **octave and absolute root note** (`root_note`: from sampler metadata, measured pitch, an octave written with the note such as "F#1", or you);
+   - **key** (`key`);
+   - **measured frequency** (features);
+   - **name evidence** (assertions with source `filename` and the matched text);
+   - **your values** (user rows; never changed by automation).
+
+   An unspecified octave stays unspecified. When the name's pitch class disagrees with the measured pitch, no root is built from the name and both fields are flagged as conflicting.
+5. **Regression tests.** `test_pitch_and_type.cpp`:
+   - a 16-case table: sharps, flats, keys, modes as words, punctuation, sample numbers "(6)", "_6", " 1", "-2", "(12)", and written octaves;
+   - "Fm" versus "FM" and "fm";
+   - a scanned test: name and measurement agree; no measurable pitch; written octave; disagreement; note search; cleared and set roots through a full rescan;
+   - the upgrade test: the schema 5 fixture's F# Reese gets pitch class 6 and keeps your locked root.
+6. **Validation methodology.** Tests; the owner's check in §16.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected, subject to owner check.
+
+### SV-R35: foreground intervals outside scanning
+
+1. **Reproduction status.** **Not reproduced.** The interaction self-test in the sandbox recorded 0 foreground intervals over 83 ms outside scanning. The owner's two intervals (longest 474.6 ms, about 441 ms not covered by timed operations) cannot be attributed from the earlier report: it recorded only timed operations.
+2. **Root cause.** Not established. It is **not** assumed to be macOS scheduling.
+3. **Source files and functions.**
+   - `app/gui/StallMonitor.h/.cpp`: `noteEvent`, `noteState`, `noteInput`, thread CPU and page faults per interval.
+   - `app/gui/MacSystem.mm`: `installSystemEventObservers`.
+   - `app/gui/MainComponent.cpp`: input notes.
+   - `app/gui/AppModel.cpp`: modal and pop-up state.
+   - `app/gui/Evidence.cpp`: the new table.
+4. **Correction (instrumentation).** Each interval of 60 ms or more now records:
+   - the **message thread's CPU time** in the interval. Near the interval means the thread was busy, in timed or untimed code (drawing, layout, AppKit); near zero means it waited or was not scheduled;
+   - **pages read from disk** by the process (major faults);
+   - **time since the last mouse or key input**;
+   - **system events**: app activated or resigned, system sleep or wake, displays sleep, wake or change, window visibility change, thermal state change, user session change;
+   - **states active during it**: menu tracking, window live resize, a JUCE pop-up menu or modal window.
+
+   The report lists every foreground interval over 83 ms outside scanning in its own table, apart from the scanning test.
+5. **Regression tests.** "Long intervals record message-thread CPU, page faults, input and system events (SV-R35)" (`test_scanning.cpp`, tag `[ui]`). The interaction self-test produces the new table.
+6. **Validation methodology.** The owner's next report (testing guide §16). A long interval will show which of the above applied.
+7. **Phase allocation.** Phase 1 instrumentation. Any cause found is corrected in the phase it belongs to.
+8. **Resolution status.** **Open, pending data.** It is kept apart from the passed scanning test (A-02).
+
+### SV-R36: audition measurement consistency
+
+1. **Reproduction status.** **Explained** from the code and the owner's figures.
+   - The primary summary (median 6.8, p95 13.1, max 23.4 ms) started at the **audition request**, after the interface had handled the new selection.
+   - The stage table's total (7.7 / 14.7 / 26.3 ms) started at the **selection input event**.
+   - Both ended when the audio thread started the sound, and both covered the same 45 auditions. The differences (0.9 / 1.6 / 2.9 ms) are the selection handling.
+2. **Root cause.** Two spans with the same name ("selection to first block") and different start points.
+3. **Source files and functions.** `AppModel.cpp` (`tick`, `auditionSelected`, `performanceSummary`), `AppModel.h` (`AuditionRecord::requestToBlockMs`), `Evidence.cpp`.
+4. **Correction.** One authoritative metric, recorded for every audition:
+   - **selection to first audio block**: from the key press or click (or the audition request when there was none, such as Space) to the audio thread starting the sound;
+   - **audition request to first audio block**: the same auditions and end point, named for what it is;
+   - **audition request to play command**: decoding and conversion, or a cache hit.
+
+   The report states the boundaries and which metric is authoritative. For the owner's session the authoritative figures are therefore **p50 7.7, p95 14.7, max 26.3 ms**. The earlier "p95 13.1 ms" was the request-based span.
+5. **Regression tests.** The interaction self-test produces both spans from the same auditions.
+6. **Validation methodology.** Code inspection; the owner's next report.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected.
+
+### SV-R37: waveform peak loads
+
+1. **Reproduction status.** **Explained** from the code. `AppModel::peaks()` opened a timed "load waveform peaks" scope on every call. Paint called it once for every visible row on every repaint, so the 58,696 were mostly lookups in a memory map, not loads. A miss read the peaks SQLite database **on the interface thread, during paint**. The map was cleared all at once above 4,000 entries.
+2. **Root cause.** Lookup and load were not separated, and the disk read happened in paint.
+3. **Source files and functions.** `modules/sv_waveform/src/Service.cpp`, `AppModel::waveform`, `Panels.cpp` (paint), `MainComponent.cpp` (`onWaveforms`), `Evidence.cpp`, `Main.cpp` (self-test check).
+4. **Correction.**
+   - **`find()`** looks in memory only: a short lock, no disk, no decoding.
+   - **`request()`** queues. Requests for the same key are merged; the highest priority and newest go first, with the large display ahead of rows.
+   - **Two workers** read the disk cache or decode the source read-only, then trigger one coalesced repaint.
+   - **Bounds:** memory LRU 96 MiB; disk LRU 1 GiB, trimmed to 90 %.
+   - **Invalidation:** by fingerprint (audio hash, size, modification time) and by algorithm version. Old versions are removed at start; a file changed since its scan is drawn but not cached.
+   - **Never downloaded:** cloud placeholders.
+   - **Counters**, in the report: lookups, memory hits and misses, requests and merges, disk reads, hits and writes, generations and failures, evictions, time, memory and disk use, and disk or decoding on the interface thread.
+5. **Regression tests.** `test_waveform.cpp`, service tests:
+   - made off the interface thread;
+   - memory bounded by bytes;
+   - lookups never read the disk;
+   - a new session served from disk with no decoding;
+   - disk bounded with eviction;
+   - algorithm-version removal; stale sources; failures not retried in a loop;
+   - sources unchanged (SHA-256).
+
+   The interaction self-test fails if any disk read or decoding happens on the interface thread. Sandbox run: 712 lookups, 700 memory hits, 12 generations, 0 on the interface thread.
+6. **Validation methodology.** Tests, the self-test and ThreadSanitizer (`[waveform][threads]`, 0 reports).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; the owner's report will show the counters on the real library.
+
+### SV-R38: storage location of auditions
+
+1. **Reproduction status.** **Explained** from the code. The owner's external-SSD hardware cannot be examined from here.
+2. **Root cause.** The label was `is_removable OR is_network ? "external" : "internal"`. `is_removable` came from the volume's removable and ejectable flags, recorded once at registration. Any volume not flagged removable or ejectable became "internal": **unknown defaulted to internal**. Some external drives, notably Thunderbolt NVMe enclosures, report themselves as fixed, internal or not ejectable. The volume record was also never refreshed.
+3. **Source files and functions.**
+   - `modules/sv_platform`: `StorageFacts` and `classifyStorage` (portable), `volumeForPath` (macOS: DiskArbitration device internal, protocol, removable and ejectable; URL keys for internal, local, removable and ejectable; startup-device comparison).
+   - `Libraries.cpp`: `upsertVolume` and `refreshVolumeStates` refresh it.
+   - Migration 0006: `volumes.storage_kind`, `storage_evidence`.
+   - `AppModel::auditionSelected` and `Evidence.cpp`.
+4. **Correction.**
+   - **network**: not a local file system.
+   - **internal**: only on the startup disk's device or APFS container.
+   - **external**: removable, ejectable, reported as not internal, or on USB, Thunderbolt, FireWire or SD.
+   - **unknown**: anything else, including a device that reports itself as internal but is not the startup disk.
+
+   The facts are stored as evidence ("bus: USB; ejectable: yes") and refreshed every time the volume is seen. Auditions are grouped by storage and separately by "decoded sound in memory" versus "read from storage".
+5. **Regression tests.** "Storage kind comes from what the system reports and is never assumed internal (SV-R38)": every rule, the evidence text, the real volume, and the startup disk on macOS (run on the CI Mac).
+6. **Validation methodology.** Tests; the owner's report after auditions from both drives.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected. If the owner's SSD reports itself as internal, it will now show as "unknown" with the reason, never as internal.
+
+### Metadata menu discoverability
+
+1. **Reproduction status.** The owner found the menu only by being told to right-click.
+2. **Root cause.** The only way in was a right-click on the field name, with a tooltip.
+3. **Source files and functions.** `app/gui/Inspector.cpp`: `FieldMenuButton`, `placeWithMenu`, `showFieldMenu (field, target)`.
+4. **Correction.** A visible control (three dots, 32 × 32 px, with focus ring and tooltip) beside Category, Type, Root note, Tempo and Key. It opens the same menu (Clear: set to none, Reset to automatic, Undo, Redo) anchored to the control. Right-click is kept, and Clear, Reset, Undo and Redo stay distinct.
+5. **Regression tests.** The existing edit tests (SV-R24). The renderings show the controls.
+6. **Validation methodology.** The owner's check in §16.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected, subject to owner check.
+
+### Testing guide correction
+
+The guide said "the status bar" for re-analysis progress. That status is in the **top bar, at the top right of the window**, and every mention is corrected. Section 15 is marked as completed and not to be repeated. Section 16 is the targeted check list for this build.

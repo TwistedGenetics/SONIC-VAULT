@@ -92,7 +92,7 @@ jobs:
           "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
           hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
-      - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schema 2 and current)
+      - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 5 and current)
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
       - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
         if: contains(github.event.head_commit.message, '[print-dmg]')

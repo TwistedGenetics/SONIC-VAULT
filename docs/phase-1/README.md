@@ -2,11 +2,17 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status (round 6, 1 December 2026): corrections for SV-R13 to SV-R30 and the reviewer's round 6 instructions implemented as one corrective release; formal acceptance withheld.** One blocker is open: interface responsiveness while scanning (SV-R26, A-02). Phase 1 is **not** accepted and not complete, and Phase 2 is on hold. Rounds 5 and 6 are described in the [round 5](../reviews/review-5-package.md) and [round 6](../reviews/review-6-package.md) review packages; the build's commit, schema, CI run and DMG are in the pull request description. Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
-- the owner's one-session test of this build ([testing guide §15](TESTING-ON-YOUR-MAC.md#15-rounds-5-and-6-one-test-session)), which measures SV-R26 on the reference Mac;
-- the owner's checks of the six unread files, search exclusion of music, manual metadata and acknowledgements;
-- the visual review of the new renderings, before the screenshot baselines are replaced;
-- independent review of the evidence.
+**Status (final corrective cycle, rounds 7 and 8, 1 December 2026).**
+
+- **Owner acceptance.** The owner's acceptance testing of build `c7b7b5f7` is complete. Scanning responsiveness is met for that session and accepted by the reviewer (A-02).
+- **This build** corrects SV-R31 to SV-R38 and the metadata menu, with database schema 6. SV-R35 is instrumented and open pending data.
+- **Not accepted.** Phase 1 is **not** accepted and not complete, and Phase 2 is on hold.
+- **Where the rounds are described:** the [rounds 7 and 8](../reviews/review-7-8-package.md), [round 6](../reviews/review-6-package.md) and [round 5](../reviews/review-5-package.md) review packages. The build's commit, schema, CI run and DMG are in the pull request description.
+
+Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
+- the owner's targeted checks of this build ([testing guide §16](TESTING-ON-YOUR-MAC.md#16-final-corrective-build-targeted-checks)), about 15 minutes with no full scan or benchmark;
+- decision D-28 on the waveform style (ADR-0009), then replacement of the screenshot baselines;
+- independent engineering acceptance.
 
 Sections 1 to 15 below describe the implementation as of round 4; later corrections are in the review packages and the [engineering issue register](../registers/engineering-issues.md).
 
