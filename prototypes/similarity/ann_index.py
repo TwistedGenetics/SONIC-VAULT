@@ -100,18 +100,20 @@ class BruteForce:
     def search(self, q: np.ndarray, k: int, exclude: int | None = None):
         return _topk(self.scores(q), self.ids, k, exclude)
 
-    def search_batch(self, Q: np.ndarray, k: int, exclude: np.ndarray):
-        """Same ranking as `search`, many queries at once (used to measure recall quickly)."""
+    def search_batch(self, Q: np.ndarray, k: int, exclude: np.ndarray, budget_floats: int = 2 ** 24):
+        """Same ranking as `search`, many queries per pass over the store (used to measure recall
+        quickly). Queries are grouped so the score matrix stays within `budget_floats` (64 MiB)."""
         out = np.empty((Q.shape[0], k), dtype=np.int64)
-        S = np.empty((Q.shape[0], self.store.shape[0]), dtype=np.float32) if Q.shape[0] * self.store.shape[0] <= 2 ** 27 else None
-        if S is None:
-            for i in range(Q.shape[0]):
-                out[i] = self.search(Q[i], k, int(exclude[i]))[0]
-            return out
-        for i in range(0, self.store.shape[0], self.block):
-            S[:, i:i + self.block] = Q @ self.store[i:i + self.block].astype(np.float32).T
-        for i in range(Q.shape[0]):
-            out[i] = _topk(S[i], self.ids, k, int(exclude[i]))[0]
+        n = self.store.shape[0]
+        group = max(1, budget_floats // n)
+        block = min(self.block, 16384)
+        for g0 in range(0, Q.shape[0], group):
+            Qg = Q[g0:g0 + group]
+            S = np.empty((Qg.shape[0], n), dtype=np.float32)
+            for i in range(0, n, block):
+                S[:, i:i + block] = Qg @ self.store[i:i + block].astype(np.float32).T
+            for j in range(Qg.shape[0]):
+                out[g0 + j] = _topk(S[j], self.ids, k, int(exclude[g0 + j]))[0]
         return out
 
 
