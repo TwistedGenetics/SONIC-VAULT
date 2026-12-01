@@ -40,6 +40,6 @@ Reference Mac: Apple M2 Max, 96 GB, macOS 26.5.2, Core Audio at 44.1 kHz, 512-sa
 - D-24: refinements V-1 to V-4, configurable scroll bars, V-5 investigation.
 - D-25: large rack waveform by default.
 - D-26: editable content type in Phase 1.
-- Round 5: owner results recorded; D-27 proposed (whether acknowledgements lapse when a method changes).
+- Round 5: owner results recorded. Round 6: D-27 decided by the reviewer (acknowledgement history, method version and source fingerprint).
 
 All are in the [decision register](decision-register.md).

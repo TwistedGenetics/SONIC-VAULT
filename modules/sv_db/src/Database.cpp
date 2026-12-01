@@ -65,11 +65,16 @@ std::vector<std::uint8_t> Statement::blob (int c) const
 
 static void applyPragmas (Database& d, bool readOnly)
 {
-    // Connection settings from the header of schema/sonic_vault.sql.
+    // Connection settings from the header of schema/sonic_vault.sql. The busy timeout comes first
+    // (round 6): "journal_mode = WAL" needs a lock, and without a busy handler it failed at once with
+    // SQLITE_BUSY_RECOVERY when another connection was busy (seen opening a scanner during edits).
+    d.exec ("PRAGMA busy_timeout = 5000;");
     if (! readOnly) d.exec ("PRAGMA journal_mode = WAL;");
-    d.exec ("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;"
+    d.exec ("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;"
             "PRAGMA temp_store = MEMORY; PRAGMA mmap_size = 268435456;");
 }
+
+namespace { int backgroundBusyHandler (void*, int attempt); }
 
 std::unique_ptr<Database> Database::open (const std::filesystem::path& f, Mode mode)
 {
@@ -86,6 +91,7 @@ std::unique_ptr<Database> Database::open (const std::filesystem::path& f, Mode m
     }
     sqlite3_extended_result_codes (d->db, 1);
     applyPragmas (*d, mode == Mode::readOnly);
+    sqlite3_busy_handler (d->db, backgroundBusyHandler, nullptr);   // round 6: replaces busy_timeout's back-off
     return d;
 }
 
@@ -111,6 +117,16 @@ std::int64_t steadyMicros()
 std::atomic<std::int64_t> interactiveWaitingAt { -1'000'000'000 };   // last time an interface write was waiting
 std::mutex yieldMutex;
 YieldStats yieldStats;
+
+int backgroundBusyHandler (void*, int attempt)
+{
+    // Background connections (scanner, workers) poll as often as the interface's, so neither side
+    // can lose every race for the lock to the other; the interface still goes first through
+    // yieldToInteractiveWriters. A scan waits up to about 30 s rather than failing.
+    if (attempt >= 30000) return 0;
+    std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    return 1;
+}
 
 int interactiveBusyHandler (void*, int attempt)
 {
@@ -163,7 +179,9 @@ void Database::exec (std::string_view sql)
     {
         std::string msg = err ? err : sqlite3_errmsg (db);
         sqlite3_free (err);
-        throw Error ("exec: " + msg);
+        // The statement's start and the extended result code make lock failures diagnosable.
+        throw Error ("exec: " + msg + " (" + std::string (sqlite3_errstr (sqlite3_extended_errcode (db))) + ", code "
+                     + std::to_string (sqlite3_extended_errcode (db)) + ", in: " + s.substr (0, 60) + ")");
     }
 }
 

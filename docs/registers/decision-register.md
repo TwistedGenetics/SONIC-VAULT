@@ -80,11 +80,34 @@ The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independe
 | SV-R26 | Responsiveness is a Phase 1 blocker; stalls are not to be concealed by resetting or filtering. | E-42 to E-44 |
 | Phase 1 | Not signed off. | Acceptance register |
 
-## Decisions proposed to the owner (round 5)
+## Reviewer's rulings, round 6 (1 December 2026)
 
-| ID | Question | Proposal | Default in this build |
-|---|---|---|---|
-| D-27 | Should an acknowledgement of a quality warning (SV-R29) lapse when the measuring method changes (for example `clipping/2.0` to a later version)? | Keep it, show the version it was made against, and flag it for re-confirmation when the method changes. | Kept; version recorded; no re-confirmation prompt yet. |
+| ID | Ruling | Implemented by |
+|---|---|---|
+| D-27 | Acknowledgement history is preserved when the analysis method changes. Acknowledgements are associated with the algorithm version and a source fingerprint. If the source changes, or a materially different method produces a new finding, the acknowledgement is marked as requiring review. The owner's acknowledgement history is never silently deleted. | E-54 |
+| R6-1 | The three-state metadata model (automatic, manual override, explicitly empty) is approved in principle, with distinct Clear, Reset, Undo and Redo actions; "empty" must persist through restart, rescan, re-analysis, migration, backup and restore; batch edits follow the same rules. | E-48, E-55 |
+| R6-2 | The SV-R26 acceptance threshold is unchanged. Blocking database writes must not run synchronously on the message thread where they cause stalls; the asynchronous write queue is brought forward if synchronous edits remain a measurable cause. | E-56 to E-59; KI-42 |
+| R6-3 | Reference-library purpose influences automatic classification without overriding stronger evidence or owner classifications; unknown content is not presented as an identified track. | E-60 |
+| R6-4 | SV-R21 met subject to verification of the evidence; no premature search optimisation. | KI-32 |
+| R6-5 | Phase 2 remains on hold pending formal Phase 1 acceptance. | Roadmap |
+
+Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) is superseded by the ruling above.
+
+## Engineering decisions, round 6
+
+| ID | Decision | Date | Phase | Why |
+|---|---|---|---|---|
+| E-54 | `warning_acknowledgements` keeps every acknowledgement with verdict, method version, finding and source fingerprint; withdrawal or a new verdict ends a row (`withdrawn`, `replaced`) instead of deleting it. The view `warning_acknowledgement_state` derives "needs review" (source changed; finding differs). A newer method reaching the same finding leaves it current. Done in migration 0005, which no released build contains. | 2026-12-01 | 1 | D-27 |
+| E-55 | `Transaction` nests as a savepoint inside an open transaction, so single-field edit functions compose into one batch. | 2026-12-01 | 1 | R6-1: batch edits follow the same rules |
+| E-56 | The scanner holds no write transaction across filesystem calls: discovery buffers its changes and writes them in short transactions (200 changes or 50 ms). | 2026-12-01 | 1 | SV-R26: an interface write waited for the drive |
+| E-57 | The interface's connection is interactive: when its write waits for the lock it signals background writers, whose next transaction holds back (at most 250 ms) until the interface has written. | 2026-12-01 | 1 | SV-R26: SQLite's busy handler starved interface writes during analysis |
+| E-58 | The interface's connection does not run WAL checkpoints on commit; an idle app checkpoints on a worker every 30 s. | 2026-12-01 | 1 | SV-R26: a checkpoint on the message thread can take tens of milliseconds |
+| E-59 | A scan holds a macOS user-initiated activity (no App Nap); each timer interval records whether the app was active with a visible window, and the report splits counts by it without removing any interval from the totals. | 2026-12-01 | 1 | SV-R26: hosted-Mac intervals matched App Nap throttling |
+| E-60 | In a reference library, strong sample evidence, sounds shorter than 10 s and acapella or stem naming are classified by the sample rules; music there is any type not a sample type (yours or automatic); unidentified reference content shows "Unidentified (reference)". Acapellas and stems are source material. content-type/2.1. | 2026-12-01 | 1 | R6-3 |
+| E-61 | `scan_jobs` stores each scan's reason and how it ended (completed, cancelled, failed, offline, interrupted); scans left running by a previous session are marked interrupted at start-up. | 2026-12-01 | 1 | SV-R25: reason, lifecycle and outcome |
+| E-62 | Edit, undo and redo failures are reported in the status line and logged; they never end the app. | 2026-12-01 | 1 | Found by the round 6 stress script |
+| E-63 | libebur128 initialisations are serialised (ThreadSanitizer finding); the dependency is not modified. | 2026-12-01 | 1 | KI-43 |
+| E-64 | Upgrade fixtures exist for every released test-build schema (2, 3, 4), made by each build's own code from one base plus `fixture_user_data.sql`. | 2026-12-01 | 1 | SV-R22: migration tests from all released schemas |
 
 ## Confirmations
 

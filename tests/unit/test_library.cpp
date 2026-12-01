@@ -498,6 +498,7 @@ TEST_CASE ("Edits stay responsive while scanning, cancelling and backing up conc
     const auto dbFile = t.path / "lib.sqlite";
     { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root); lib::Scanner s (dbFile); s.start(); s.wait(); }
     auto ui = sv::db::openLibraryDatabase (dbFile);              // the interface's own connection, as in the app
+    ui->setInteractive();                                        // round 6 (SV-R26): as the app marks it; without it, Windows CI saw p99 489 ms, max 892 ms
     std::vector<double> ms;
     lib::ScanOptions o; o.full = true; o.threads = 2;
     auto scanner = std::make_unique<lib::Scanner> (dbFile, o);

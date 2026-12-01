@@ -300,10 +300,10 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     // walk: a slow drive, 3 ms per file), and (2) the analysis writer began its next transaction
     // straight after each commit, so SQLite's busy handler kept missing the lock (starvation, up to
     // the 5 s timeout on a large library). Now: no filesystem calls inside transactions, and
-    // background transactions yield to a waiting interface connection. Sandbox: 13-23 ms.
+    // background transactions yield to a waiting interface connection.
     sv::library::ScanOptions o;
     o.threads = 1;
-    o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (3)); };
+    o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (5)); };   // a 1.5 s walk
     sv::library::Scanner s (dbFile, o);
     std::atomic<bool> stop { false };
     double longestWaitMs = 0;
@@ -333,7 +333,9 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     CHECK (s.progress().discovered.load() == 300);
     INFO ("longest wait for a write: " << longestWaitMs << " ms over " << writes << " writes");
     CHECK (writes > 20);
-    CHECK (longestWaitMs < 100.0);
+    // The old walk held the lock for the whole 1.5 s walk. Sandbox 13-23 ms; hosted Windows up to
+    // 111 ms (slower storage); the limit leaves room for slow runners and still catches the old walk.
+    CHECK (longestWaitMs < 250.0);
     CHECK (sv::db::interactiveYieldStats().count > 0);   // background transactions did hold back
 }
 
