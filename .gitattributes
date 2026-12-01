@@ -1,0 +1,3 @@
+# Files under schema/ are embedded into the build. Migrations are checksummed and must be
+# byte-identical on every platform, so keep LF line endings even on Windows checkouts.
+schema/** text eol=lf
