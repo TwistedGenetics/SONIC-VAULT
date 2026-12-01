@@ -5,7 +5,11 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreServices/CoreServices.h>
 #include <DiskArbitration/DiskArbitration.h>
+#include <IOKit/IOKitLib.h>
+#include <IOKit/IOBSD.h>
+#include <IOKit/storage/IOMedia.h>
 #include <dispatch/dispatch.h>
+#include <set>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -46,6 +50,48 @@ static std::string wholeDisk (const char* mountedFrom)
     std::size_t i = 4;
     while (i < s.size() && std::isdigit ((unsigned char) s[i])) ++i;
     return i > 4 ? s.substr (0, i) : std::string();
+}
+
+/** SV-R38 (APFS): the physical whole disks a whole disk sits on. For an APFS container (a
+    synthesized disk, "disk3") these are the whole disks of its physical stores ("disk0"; two for a
+    Fusion drive); for a physical disk, the disk itself. Found by walking up the I/O Registry from the
+    disk's IOMedia to the whole IOMedia objects above it. Empty when the registry has no such disk. */
+static std::set<std::string> physicalWholeDisks (const std::string& whole)
+{
+    std::set<std::string> out;
+    if (whole.empty()) return out;
+    io_service_t media = IOServiceGetMatchingService (kIOMainPortDefault, IOBSDNameMatching (kIOMainPortDefault, 0, whole.c_str()));
+    if (! media) return out;
+    io_iterator_t parents = 0;
+    if (IORegistryEntryCreateIterator (media, kIOServicePlane, kIORegistryIterateRecursively | kIORegistryIterateParents, &parents) == KERN_SUCCESS)
+    {
+        while (io_registry_entry_t e = IOIteratorNext (parents))
+        {
+            if (IOObjectConformsTo (e, kIOMediaClass))
+            {
+                CFTypeRef w = IORegistryEntryCreateCFProperty (e, CFSTR (kIOMediaWholeKey), kCFAllocatorDefault, 0);
+                CFTypeRef b = IORegistryEntryCreateCFProperty (e, CFSTR (kIOBSDNameKey), kCFAllocatorDefault, 0);
+                if (w && CFGetTypeID (w) == CFBooleanGetTypeID() && CFBooleanGetValue ((CFBooleanRef) w)
+                    && b && CFGetTypeID (b) == CFStringGetTypeID())
+                    out.insert (cfString ((CFStringRef) b));
+                if (w) CFRelease (w);
+                if (b) CFRelease (b);
+            }
+            IOObjectRelease (e);
+        }
+        IOObjectRelease (parents);
+    }
+    IOObjectRelease (media);
+    out.erase (whole);
+    if (out.empty()) out.insert (whole);   // nothing above it: it is the physical disk
+    return out;
+}
+
+static std::string joined (const std::set<std::string>& s)
+{
+    std::string r;
+    for (auto& x : s) r += (r.empty() ? "" : ", ") + x;
+    return r;
 }
 
 static std::optional<bool> cfBool (CFDictionaryRef d, CFStringRef key)
@@ -91,7 +137,19 @@ VolumeInfo volumeForPath (const fs::path& path)
         struct statfs rootSt {};
         const std::string here = wholeDisk (st.f_mntfromname);
         if (! here.empty() && statfs ("/", &rootSt) == 0 && ! wholeDisk (rootSt.f_mntfromname).empty())
-            facts.onStartupDevice = here == wholeDisk (rootSt.f_mntfromname);
+        {
+            // SV-R38 (APFS): compare physical disks, not containers, so every volume of every APFS
+            // container on the startup disk counts (a second container, a separate partition), and a
+            // container on another disk does not.
+            const std::string root = wholeDisk (rootSt.f_mntfromname);
+            static const std::set<std::string> rootPhysical = physicalWholeDisks (root);   // the startup disk does not change
+            const auto herePhysical = physicalWholeDisks (here);
+            bool shared = false;
+            for (auto& d : herePhysical) shared = shared || rootPhysical.count (d) > 0;
+            facts.onStartupDevice = here == root || shared;
+            if (std::string (st.f_fstypename) == "apfs") facts.container = here;
+            facts.physicalDisk = joined (herePhysical) + (facts.onStartupDevice.value_or (false) ? " (the startup disk)" : "");
+        }
         if (facts.local.value_or (false)) deviceFacts (st.f_mntfromname, facts);
         v.mountPath = st.f_mntonname;
         v.fsType = st.f_fstypename;

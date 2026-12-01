@@ -30,17 +30,26 @@ struct VolumeInfo
 struct StorageFacts
 {
     std::optional<bool> local;            // false: a network file system
-    std::optional<bool> onStartupDevice;  // the same physical device (or APFS container) as "/"
+    std::optional<bool> onStartupDevice;  // on the same physical disk as "/" (for APFS: the container's physical store)
     std::optional<bool> reportedInternal; // the device's own "internal" property (macOS DiskArbitration or URL key)
     std::optional<bool> removable, ejectable;
     std::string protocol;                 // bus: "USB", "Thunderbolt", "PCI-Express", "Apple Fabric", "SATA", "Virtual Interface", ...
+    std::string physicalDisk;             // evidence: the physical disk(s) under the volume ("disk0"; for APFS, the container's store)
+    std::string container;                // evidence: the APFS container ("disk3"), when the volume is APFS
 };
 struct StorageClass { std::string kind, evidence; };
-/** SV-R38: the storage kind from reported facts. Network if the file system is not local; internal
-    only on the startup device; external when the device is removable, ejectable, reported as not
-    internal or on an external bus (USB, Thunderbolt, FireWire, SD); otherwise unknown. A device
-    that reports itself as internal but is not the startup device is "unknown": Thunderbolt
-    enclosures can report themselves as internal, so the report alone does not establish it. */
+/** SV-R38: the storage kind from reported facts, in this order:
+    - network when the file system is not local;
+    - internal when the bus is "Apple Fabric" (the built-in storage of an Apple silicon Mac; no
+      external device uses it);
+    - external when the device is removable, ejectable, reported as not internal or on an external
+      bus (USB, Thunderbolt, FireWire, SD): this wins over being the startup disk, so a Mac started
+      from an external drive does not call that drive internal;
+    - internal when it is on the same physical disk as the startup volume (for APFS, any volume of
+      any container whose physical store is that disk);
+    - otherwise unknown. A device that reports itself as internal but is not the startup disk is
+      unknown: Thunderbolt enclosures can report themselves as internal. Unknown is never shown as
+      internal. */
 StorageClass classifyStorage (const StorageFacts& f);
 
 /** The volume containing `path` (which must exist). */

@@ -32,17 +32,24 @@ StorageClass classifyStorage (const StorageFacts& f)
     if (f.removable) note (std::string ("removable: ") + yn (*f.removable));
     if (f.ejectable) note (std::string ("ejectable: ") + yn (*f.ejectable));
     if (! f.protocol.empty()) note ("bus: " + f.protocol);
+    if (! f.container.empty()) note ("APFS container: " + f.container);
+    if (! f.physicalDisk.empty()) note ("physical disk: " + f.physicalDisk);
     if (facts.empty()) facts = "nothing reported";
     auto out = [&] (const char* kind, const std::string& why) { return StorageClass { kind, why + " (" + facts + ")" }; };
 
     if (f.local && ! *f.local) return out ("network", "network file system");
-    if (f.onStartupDevice && *f.onStartupDevice) return out ("internal", "on the startup disk");
+    // Apple Fabric is the built-in storage of an Apple silicon Mac, whatever container or volume.
+    if (f.protocol == "Apple Fabric") return out ("internal", "the Mac's built-in storage");
     static const char* externalBus[] = { "USB", "Thunderbolt", "FireWire", "Secure Digital", "SD" };
     bool busExternal = false;
     for (auto* b : externalBus) busExternal = busExternal || f.protocol == b;
-    if ((f.removable && *f.removable) || (f.ejectable && *f.ejectable)) return out ("external", "removable or ejectable device");
-    if (f.reportedInternal && ! *f.reportedInternal) return out ("external", "device reported as external");
-    if (busExternal) return out ("external", "external bus");
+    const bool startup = f.onStartupDevice && *f.onStartupDevice;
+    if ((f.removable && *f.removable) || (f.ejectable && *f.ejectable))
+        return out ("external", startup ? "removable or ejectable device (the Mac was started from it)" : "removable or ejectable device");
+    if (f.reportedInternal && ! *f.reportedInternal)
+        return out ("external", startup ? "device reported as external (the Mac was started from it)" : "device reported as external");
+    if (busExternal) return out ("external", startup ? "external bus (the Mac was started from it)" : "external bus");
+    if (startup) return out ("internal", "on the startup disk");
     if (f.protocol == "Virtual Interface") return out ("unknown", "disk image or virtual device");
     if (f.reportedInternal && *f.reportedInternal)
         return out ("unknown", "reported internal, but not the startup disk; some Thunderbolt enclosures report themselves as internal");

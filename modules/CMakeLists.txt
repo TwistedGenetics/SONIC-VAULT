@@ -54,7 +54,7 @@ endif()
 sv_module(sv_platform SOURCES ${SV_PLATFORM_SOURCES} DEPS sv_core)
 target_compile_definitions(sv_platform PRIVATE SV_DATA_FOLDER_NAME="${SV_DATA_FOLDER_NAME}")
 if(APPLE)
-  target_link_libraries(sv_platform PRIVATE "-framework CoreFoundation" "-framework CoreServices" "-framework DiskArbitration")
+  target_link_libraries(sv_platform PRIVATE "-framework CoreFoundation" "-framework CoreServices" "-framework DiskArbitration" "-framework IOKit")
 endif()
 
 sv_module(sv_library

@@ -8,6 +8,7 @@
 #include "sv/library/NameParser.h"
 #include "sv/search/Search.h"
 #include "sv/platform/Platform.h"
+#include <cstdlib>
 #include <set>
 
 using namespace svtest;
@@ -245,6 +246,20 @@ TEST_CASE ("Storage kind comes from what the system reports and is never assumed
     { StorageFacts f; f.local = true; f.onStartupDevice = false; f.reportedInternal = true; f.removable = false; f.ejectable = false; f.protocol = "PCI-Express";
       CHECK (kind (f) == "unknown"); }
     { StorageFacts f; f.local = true; f.onStartupDevice = false; f.protocol = "Virtual Interface"; CHECK (kind (f) == "unknown"); }
+    // SV-R38 (APFS, final cycle): the built-in storage of an Apple silicon Mac is internal for every
+    // container and volume on it, including a second APFS container that "/" is not in.
+    { StorageFacts f; f.local = true; f.onStartupDevice = false; f.reportedInternal = true; f.protocol = "Apple Fabric"; f.container = "disk5"; f.physicalDisk = "disk0";
+      const auto c = sv::platform::classifyStorage (f);
+      CHECK (c.kind == "internal");
+      CHECK (c.evidence.find ("built-in storage") != std::string::npos);
+      CHECK (c.evidence.find ("APFS container: disk5") != std::string::npos); }
+    // Any APFS volume whose container's physical store is the startup disk is internal.
+    { StorageFacts f; f.local = true; f.onStartupDevice = true; f.reportedInternal = true; f.container = "disk3"; f.physicalDisk = "disk0 (the startup disk)";
+      CHECK (kind (f) == "internal"); }
+    // A Mac started from an external drive: that drive is external, not internal.
+    { StorageFacts f; f.local = true; f.onStartupDevice = true; f.ejectable = true; f.protocol = "USB"; CHECK (kind (f) == "external"); }
+    { StorageFacts f; f.local = true; f.onStartupDevice = true; f.protocol = "Thunderbolt"; CHECK (kind (f) == "external"); }
+    { StorageFacts f; f.local = true; f.onStartupDevice = true; f.reportedInternal = false; CHECK (kind (f) == "external"); }
     // The evidence says what the system reported.
     { StorageFacts f; f.local = true; f.onStartupDevice = false; f.ejectable = true; f.protocol = "USB";
       const auto c = sv::platform::classifyStorage (f);
@@ -257,6 +272,15 @@ TEST_CASE ("Storage kind comes from what the system reports and is never assumed
     CHECK_FALSE (v.storageEvidence.empty());
 #if defined(__APPLE__)
     CHECK (sv::platform::volumeForPath ("/").storageKind == "internal");
+    {
+        // The Data volume (the home and temporary folders, firmlinked under "/"), in the startup
+        // container: internal, with the physical disk named in the evidence.
+        TempDir t;
+        const auto d = sv::platform::volumeForPath (t.path);
+        INFO (d.storageEvidence);
+        CHECK (d.storageKind == "internal");
+        CHECK ((d.storageEvidence.find ("physical disk:") != std::string::npos || d.storageEvidence.find ("built-in storage") != std::string::npos));
+    }
 #endif
 
     // Registered volumes record it; a volume from an earlier schema starts as unknown, not internal.
@@ -267,3 +291,23 @@ TEST_CASE ("Storage kind comes from what the system reports and is never assumed
     CHECK (db->scalarText ("SELECT storage_kind FROM volumes") == sv::platform::volumeForPath (dir.path / "Lib").storageKind);
     CHECK_FALSE (db->scalarText ("SELECT COALESCE(storage_evidence, '') FROM volumes").empty());
 }
+
+#if defined(__APPLE__)
+// SV-R38 (APFS, final cycle): an APFS volume in a container on another device (here a disk image)
+// is never internal: containers are compared by their physical disk, not by being APFS.
+TEST_CASE ("An APFS volume in a container on another device is not internal (SV-R38, macOS)", "[platform][storage][macos]")
+{
+    TempDir dir;
+    const auto image = dir.path / "apfs.dmg", mount = dir.path / "mnt";
+    fs::create_directories (mount);
+    REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs APFS -volname SVAPFS -type UDIF \"" + image.string() + "\"").c_str()) == 0);
+    REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
+    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
+    const auto v = sv::platform::volumeForPath (mount);
+    INFO (v.storageEvidence);
+    CHECK (v.fsType == "apfs");
+    CHECK (v.storageKind != "internal");
+    CHECK (v.storageEvidence.find ("APFS container:") != std::string::npos);
+    CHECK (v.storageEvidence.find ("(the startup disk)") == std::string::npos);
+}
+#endif
