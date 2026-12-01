@@ -28,12 +28,15 @@ int runScreenshots (const juce::StringArray& args)
 {
     const fs::path out = argValue (args, "--screenshot").toStdString();
     fs::create_directories (out);
-    Theme::setProposedRefinements (args.contains ("--proposed-refinements"));
+    // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
+    Theme::setProposedRefinements (! args.contains ("--original-design"));
+    Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();
     o.peaks = argValue (args, "--peaks").toStdString();
     o.audio = false;
     o.watchFolders = false;
+    o.autoUpdate = false;
     AppModel model (o);
     MainComponent main (model);
     main.setSize (1600, 1000);
@@ -150,6 +153,7 @@ public:
         o.peaks = argValue (args, "--peaks").toStdString();
         o.audio = false;
         o.watchFolders = false;
+        o.autoUpdate = false;
         synthetic = args.contains ("--with-100k");
         model = std::make_unique<AppModel> (o);
         model->rescan (true);
@@ -185,6 +189,10 @@ private:
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
                 for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness while scanning", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                if (synthetic)
+                    for (auto& r : model->syntheticBenchmark().results)
+                        if (! r.correct || ! r.expected)
+                        { std::fprintf (stderr, "benchmark query \"%s\": %lld matches, expected %lld\n", r.name.c_str(), (long long) r.matches, (long long) r.expected.value_or (-1)); rc = 1; }
                 if (synthetic && (md.find ("100,000-sample benchmark (Help") == std::string::npos || ! model->syntheticBenchmark().error.empty()))
                 { std::fprintf (stderr, "synthetic benchmark missing or failed: %s\n", model->syntheticBenchmark().error.c_str()); rc = 1; }
                 if (! model->performanceCheck().error.empty()) { std::fprintf (stderr, "performance check failed: %s\n", model->performanceCheck().error.c_str()); rc = 1; }
@@ -230,7 +238,7 @@ private:
 class PreferencesPanel final : public juce::Component
 {
 public:
-    explicit PreferencesPanel (AppModel& m) : model (m)
+    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed) : model (m), settings (st), onChanged (std::move (changed))
     {
         if (auto* devices = model.audioDevices())
         {
@@ -241,18 +249,78 @@ public:
         naming.setToggleState (model.c4IsMiddleC(), juce::dontSendNotification);
         naming.onClick = [this] { model.setC4IsMiddleC (naming.getToggleState()); };
         addAndMakeVisible (naming);
-        setSize (560, selector ? 420 : 60);
+
+        // D-24: scroll bars follow the macOS setting unless chosen here.
+        scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
+        addAndMakeVisible (scrollLabel);
+        scroll.addItem ("Follow the macOS setting", 1);
+        scroll.addItem ("Always show", 2);
+        scroll.addItem ("Show only under the pointer", 3);
+        scroll.setSelectedId (settings.scrollBars() + 1, juce::dontSendNotification);
+        scroll.onChange = [this]
+        {
+            const int mode = scroll.getSelectedId() - 1;
+            settings.setScrollBars (mode);
+            Theme::setScrollBars ((Theme::ScrollBars) mode);
+            if (onChanged) onChanged();
+        };
+        addAndMakeVisible (scroll);
+
+        // Round 4, Q2: provisional DC offset thresholds (linear, on |dc| - uncertainty).
+        dcLabel.setText ("DC offset levels (informational, potential, warning, significant)", juce::dontSendNotification);
+        addAndMakeVisible (dcLabel);
+        const auto t = model.dcThresholds;
+        const double values[] = { t.info, t.potential, t.warning, t.significant };
+        for (int i = 0; i < 4; ++i)
+        {
+            dc[i].setText (juce::String (values[i], 3), false);
+            dc[i].setInputRestrictions (6, "0123456789.");
+            dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
+            addAndMakeVisible (dc[i]);
+        }
+        setSize (620, selector ? 540 : 180);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (8);
+        auto dcRow = r.removeFromBottom (30);
+        for (int i = 3; i >= 0; --i) { dc[i].setBounds (dcRow.removeFromRight (80)); dcRow.removeFromRight (6); }
+        r.removeFromBottom (4);
+        dcLabel.setBounds (r.removeFromBottom (24));
+        r.removeFromBottom (6);
+        auto sRow = r.removeFromBottom (30);
+        scrollLabel.setBounds (sRow.removeFromLeft (120));
+        scroll.setBounds (sRow.removeFromLeft (300));
+        r.removeFromBottom (6);
         naming.setBounds (r.removeFromBottom (32));
         if (selector) selector->setBounds (r);
     }
 private:
+    void applyDc()
+    {
+        sv::analysis::DcThresholds t;
+        double v[4];
+        for (int i = 0; i < 4; ++i) v[i] = dc[i].getText().getDoubleValue();
+        if (! (v[0] > 0 && v[0] < v[1] && v[1] < v[2] && v[2] < v[3] && v[3] < 1.0))
+        {
+            const auto cur = model.dcThresholds;
+            const double back[] = { cur.info, cur.potential, cur.warning, cur.significant };
+            for (int i = 0; i < 4; ++i) dc[i].setText (juce::String (back[i], 3), false);
+            return;   // each level must be larger than the one before
+        }
+        t.info = v[0]; t.potential = v[1]; t.warning = v[2]; t.significant = v[3];
+        model.dcThresholds = t;
+        settings.setDcThresholds (t);
+        if (onChanged) onChanged();
+    }
     AppModel& model;
+    Settings& settings;
+    std::function<void()> onChanged;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
     juce::ToggleButton naming;
+    juce::Label scrollLabel, dcLabel;
+    juce::ComboBox scroll;
+    juce::TextEditor dc[4];
 };
 
 // What this test build does and does not do (§21: implemented functionality and placeholders must be
@@ -266,11 +334,14 @@ const char* const buildStatusText =
     "- Browser: list, compact, waveforms, grid and cards views, with keyboard navigation.\n"
     "- Search: words, categories, tempo ranges (165-180, around 170) and notes (F#).\n"
     "- Audition: click or use the arrow keys; Space plays and stops; loop and volume.\n"
-    "- Inspector: evidence and measurements; edit category, root note, tempo, key, rating, favourite, tags and notes. "
-    "Your edits survive rescans.\n"
+    "- Inspector: evidence and measurements; edit category, content type, root note, tempo, key, rating, favourite, tags "
+    "and notes. Your edits survive rescans. The Analysis tab says which method measured each value and whether it is current.\n"
+    "- Updates after a new version: names, folders and content types are reclassified without decoding (with progress), "
+    "and only measurements whose method changed are redone.\n"
     "- Drag a sample out of the browser (not yet tested in DAWs; please report what happens).\n"
-    "- Library Health window (Library menu): overview, analysis status, decode failures, unsupported, missing, offline "
-    "drives, duplicates, audio quality warnings and performance, with search, Reveal in Finder, Retry Analysis and export.\n"
+    "- Library Health window (Library menu): overview, analysis status by stage, decode failures (with what was tried), "
+    "unsupported, missing, offline drives, duplicates, audio quality warnings and performance, with search, Reveal in Finder, "
+    "Retry Analysis, Retry All Failed and export.\n"
     "- Library purpose (samples, reference music, mixed) and management: right-click a library to rename, rescan, "
     "re-analyse, reveal, change location, disable or remove it. Removing never deletes audio.\n"
     "- Database backup, audio and MIDI settings, C3 or C4 note naming.\n"
@@ -430,6 +501,7 @@ public:
             m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
             m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
             m.addItem (8, "Cancel Scan", model.scanRunning());
+            m.addItem (10, "Retry All Failed Files");
             m.addSeparator();
             m.addItem (5, juce::String::fromUTF8 ("Library Health\xE2\x80\xA6"));
             m.addItem (9, "Rename, purpose, location or removal: right-click a library in the sidebar", false);
@@ -502,6 +574,13 @@ public:
                 health->toFront (true);
                 break;
             case 8: model.cancelScan(); menuItemsChanged(); break;
+            case 10:
+            {
+                const auto n = model.retryAllFailed();
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Retry all failed files",
+                    juce::String (n) + (n == 1 ? " file is" : " files are") + " queued to be tried again. Library > Library Health shows the result and the reason for any that still fail.");
+                break;
+            }
             case 6:
                 chooser = std::make_unique<juce::FileChooser> ("Save a database backup", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("sonic-vault-backup.sqlite"), "*.sqlite");
                 chooser->launchAsync (juce::FileBrowserComponent::saveMode, [this] (const juce::FileChooser& fc)
@@ -602,7 +681,10 @@ private:
             else
             {
                 double worst = 0;
-                for (auto& r : p.results) worst = std::max (worst, r.p95Ms);
+                int wrong = 0;
+                for (auto& r : p.results) { worst = std::max (worst, r.p95Ms); if (! r.correct || ! r.expected) ++wrong; }
+                if (wrong > 0) msg << wrong << " of " << (int) p.results.size() << " queries returned the wrong number of results: the benchmark does not pass.\n\n";
+                else msg << "All " << (int) p.results.size() << " queries returned the expected results.\n\n";
                 msg << "100,000 synthetic samples, " << p.runs << " timed runs per query. Slowest query p95: " << juce::String (worst, 1)
                     << " ms (target: below 100 ms).\n\nUse Help > Export Health and Engineering Report to save the full results.";
             }
@@ -640,7 +722,7 @@ private:
     void showPreferences()
     {
         juce::DialogWindow::LaunchOptions o;
-        o.content.setOwned (new PreferencesPanel (model));
+        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); }));
         o.dialogTitle = "Audio, MIDI and Preferences";
         o.dialogBackgroundColour = theme().colour (C::panel);
         o.useNativeTitleBar = true;
@@ -699,6 +781,8 @@ public:
             model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
             model->setView ((View) settings->view ((int) model->currentView()));
             model->prefs = settings->browserPrefs();
+            model->dcThresholds = settings->dcThresholds();
+            Theme::setScrollBars ((Theme::ScrollBars) settings->scrollBars());
             window = std::make_unique<MainWindow> (getApplicationName(), *model, *settings);
             if (settings->interfaceScale() != 1.0f) window->applyInterfaceScale (settings->interfaceScale());
         }

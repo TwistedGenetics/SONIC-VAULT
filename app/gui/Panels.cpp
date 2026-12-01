@@ -10,6 +10,18 @@
 
 namespace sv::gui {
 
+/** Duration as shown in the browser and rack (SV-R20): a measured length, or what is known instead. */
+juce::String durationText (const search::Row& r)
+{
+    if (r.durationMs >= 0 && r.status == "analysed") return juce::String ((double) r.durationMs / 1000.0, 2) + " s";
+    if (r.status == "corrupt") return "unreadable";
+    if (r.status == "unsupported") return "not analysed";
+    if (r.status == "missing") return "missing";
+    if (r.durationMs >= 0) return juce::String ((double) r.durationMs / 1000.0, 2) + " s";
+    return "pending";
+}
+
+
 // ============================================================================================= TopBar
 static const char* tabNames[] = { "Browse", "Collections", "Pack builder", "Review" };
 
@@ -723,7 +735,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
     juce::String pitchOrTempo = row->rootMidi ? juce::String (midiNoteName (*row->rootMidi, naming))
                               : row->bpm ? juce::String (juce::roundToInt (*row->bpm)) + " BPM" : juce::String::fromUTF8 ("\xE2\x80\x94");
-    const juce::String dur = juce::String ((double) row->durationMs / 1000.0, 2) + " s";
+    // SV-R20: a duration that is not established is never shown as 0.00 s.
+    const juce::String dur = durationText (*row);
     const bool review = ! row->categoryName.empty() && row->categoryConfidence < 0.5;
     const auto* peaks = model.peaks (row->audioHash);
     const auto pf = t.font (F::label, Weight::semibold);
@@ -993,7 +1006,7 @@ void Rack::paint (juce::Graphics& g)
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
         g.drawText (wide ? "Original (never modified). Processing modules take this space in Phase 3." : "Original (never modified)", foot, juce::Justification::centredLeft);
-        g.drawText (juce::String ((double) row->durationMs / 1000.0, 2) + " s", foot, juce::Justification::centredRight);
+        g.drawText (durationText (*row), foot, juce::Justification::centredRight);
     }
     if (wide) return;
 
@@ -1089,7 +1102,7 @@ void AuditionBar::paint (juce::Graphics& g)
     g.setColour (t.colour (C::ink));
     g.setFont (t.font (F::body));
     const auto* row = model.row (model.selectedIndex());
-    const double len = playing ? model.lengthSeconds() : row ? (double) row->durationMs / 1000.0 : 0.0;
+    const double len = playing ? model.lengthSeconds() : row && row->durationMs >= 0 ? (double) row->durationMs / 1000.0 : 0.0;
     g.drawText (juce::String (playing ? model.positionSeconds() : 0.0, 2) + " / " + juce::String (len, 2) + " s", tm, juce::Justification::centred);
 
     // Keyboard C (MIDI 36) to C (MIDI 96), as in the mockup.

@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
 
@@ -80,6 +81,26 @@ public:
                 model.setPrimaryCategory (*sampleId, categoryIds[(size_t) i]);
         };
         addAndMakeVisible (category);
+
+        // D-26 (approved): the content type, editable; "Automatic" follows the analysis.
+        for (auto* c : { &typeBox })
+        {
+            c->setColour (juce::ComboBox::backgroundColourId, t.colour (C::well));
+            c->setColour (juce::ComboBox::outlineColourId, t.colour (C::line));
+            c->setColour (juce::ComboBox::textColourId, t.colour (C::ink));
+            c->setColour (juce::ComboBox::arrowColourId, t.colour (C::ink2));
+        }
+        typeBox.onChange = [this]
+        {
+            if (updating || ! sampleId) return;
+            const int i = typeBox.getSelectedId();
+            if (i <= 0) return;
+            std::optional<std::string> type;
+            if (i >= 2 && i - 2 < (int) std::size (typeIds)) type = typeIds[i - 2];
+            if (type != (d.contentTypeUser ? std::optional<std::string> (d.contentType) : std::nullopt))
+                model.setUserContentType (*sampleId, type);
+        };
+        addAndMakeVisible (typeBox);
     }
 
     void setTab (int t) { tab = t; for (auto* c : getChildren()) c->setVisible (tab == 0 && sampleId.has_value()); layout(); repaint(); }
@@ -99,6 +120,12 @@ public:
         for (size_t i = 0; i < categoryIds.size(); ++i) if (categoryIds[i] == d.primaryTaxon) sel = (int) i + 1;
         category.setSelectedId (sel, juce::dontSendNotification);
         category.setTextWhenNothingSelected ("Unclassified");
+        typeBox.clear (juce::dontSendNotification);
+        typeBox.addItem ("Automatic: " + typeName (d.contentTypeUser ? std::string() : d.contentType), 1);
+        for (int k = 0; k < (int) std::size (typeIds); ++k) typeBox.addItem (typeName (typeIds[k]), k + 2);
+        int ts = 1;
+        if (d.contentTypeUser) for (int k = 0; k < (int) std::size (typeIds); ++k) if (d.contentType == typeIds[k]) ts = k + 2;
+        typeBox.setSelectedId (ts, juce::dontSendNotification);
         updating = false;
         setTab (tab);
     }
@@ -112,7 +139,13 @@ public:
         const auto hf = t.font (F::heading, Weight::bold);
         headingHeight = juce::jmax (24, wrappedHeight (juce::String (d.row.filename), hf, w));
         y += (float) headingHeight + 4 + 20 + 12;
-        if (tab == 1) { y += (float) d.measurements.size() * 26.0f + 10; setSize (getWidth(), (int) y); return; }
+        if (tab == 1)
+        {
+            y += (float) std::max<std::size_t> (1, d.measurements.size()) * 26.0f + 10;
+            if (! d.stages.empty()) y += 34 + (float) d.stages.size() * 26.0f + 10;
+            setSize (getWidth(), (int) y);
+            return;
+        }
         if (tab != 0) { setSize (getWidth(), (int) y + 120); return; }
         if (! d.categoryEvidence.empty() || ! d.categoryResult.empty()) y += 10 + 24 + (float) d.categoryEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
         if (! d.tempoEvidence.empty()) y += 10 + 24 + (float) d.tempoEvidence.size() * t.size (S::evidenceRowHeight) + 40 + 10;
@@ -123,6 +156,7 @@ public:
         auto place = [&] (juce::Component& c, int h) { c.setBounds ((int) label, (int) y + 4, (int) ew, std::min (h, 40) == 40 ? 32 : h - 8); y += (float) h; };
         y += 28;                        // Format (text)
         place (category, rowH);
+        place (typeBox, rowH);
         place (root, rowH);
         place (tempo, rowH);
         place (key, rowH);
@@ -179,7 +213,25 @@ public:
                 g.drawText (juce::String (v), juce::Rectangle<float> (150, y, w - 150, 26), juce::Justification::centredLeft, true);
                 y += 26;
             }
-            if (d.measurements.empty()) { g.setColour (t.colour (C::ink2)); g.drawText ("Not analysed yet.", juce::Rectangle<float> (0, y, w, 26), juce::Justification::centredLeft); }
+            if (d.measurements.empty()) { g.setColour (t.colour (C::ink2)); g.drawText ("Not analysed yet.", juce::Rectangle<float> (0, y, w, 26), juce::Justification::centredLeft); y += 26; }
+            if (! d.stages.empty())
+            {
+                // SV-R22: which method produced each result, and whether it is current.
+                y += 10;
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.font (F::secondary, Weight::semibold));
+                g.drawText ("Measured with", juce::Rectangle<float> (0, y, w, 24), juce::Justification::centredLeft);
+                y += 34;
+                for (auto& [k, v] : d.stages)
+                {
+                    g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+                    g.drawText (juce::String (k), juce::Rectangle<float> (0, y, 150, 26), juce::Justification::centredLeft, true);
+                    const bool stale = v.rfind ("outdated", 0) == 0 || v.rfind ("queued", 0) == 0 || v.rfind ("failed", 0) == 0;
+                    g.setColour (stale ? t.colour (C::amber) : t.colour (C::ink));
+                    g.drawText (juce::String (v), juce::Rectangle<float> (150, y, w - 150, 26), juce::Justification::centredLeft, true);
+                    y += 26;
+                }
+            }
             return;
         }
         if (tab == 2 || tab == 3)
@@ -223,14 +275,20 @@ public:
             g.setColour (t.colour (C::line));
             g.fillRect (in.getX(), in.getY(), in.getWidth(), 1.0f);
             auto res = in.withTrimmedTop (8);
+            // SV-R17: the result never runs under the figure on the right (layout::resultRow).
+            const juce::String resultText (result.empty() ? std::string ("not known") : result);
+            const auto rf = t.font (F::result, Weight::bold), ff = t.font (F::body, Weight::bold);
+            const auto row = layout::resultRow (res.getX(), res.getWidth(), 62.0f, textWidth (rf, resultText),
+                                                right.empty() ? 0.0f : textWidth (ff, juce::String (right)) + 2.0f);
             g.setColour (t.colour (C::ink));
             g.setFont (t.font (F::body));
-            g.drawText ("Result", res.removeFromLeft (62), juce::Justification::centredLeft);
-            g.setFont (t.font (F::result, Weight::bold));
-            g.drawText (juce::String (result.empty() ? std::string ("not known") : result), res, juce::Justification::centredLeft, true);
+            g.drawText ("Result", juce::Rectangle<float> (row.label.x, res.getY(), row.label.w, res.getHeight()), juce::Justification::centredLeft);
+            g.setFont (rf);
+            g.drawFittedText (resultText, juce::Rectangle<float> (row.result.x, res.getY(), row.result.w, res.getHeight()).toNearestInt(),
+                              juce::Justification::centredLeft, 1, 0.8f);
             g.setColour (rightColour);
-            g.setFont (t.font (F::body, Weight::bold));
-            g.drawText (juce::String (right), res, juce::Justification::centredRight);
+            g.setFont (ff);
+            g.drawText (juce::String (right), juce::Rectangle<float> (row.right.x, res.getY(), row.right.w, res.getHeight()), juce::Justification::centredRight);
             y += h + 10;
         };
         if (! d.categoryEvidence.empty() || ! d.categoryResult.empty())
@@ -266,6 +324,7 @@ public:
         y += 28;
         auto src = [&] (const char* key) { auto it = d.attributeSource.find (key); return it == d.attributeSource.end() ? std::string() : sourceLabel (it->second); };
         kv ("Category", 40, d.categoryResult.empty() ? std::string() : d.categoryEvidence.empty() ? "" : d.categoryEvidence.front().label == "You" ? "set by you" : "from " + juce::String (d.categoryEvidence.front().label).toLowerCase().toStdString()); y += 40;
+        kv ("Type", 40, d.contentTypeUser ? std::string ("set by you") : d.contentType.empty() ? std::string ("not yet classified") : std::string ("automatic")); y += 40;
         kv ("Root note", 40, src ("root_note")); y += 40;
         kv ("Tempo", 40, src ("bpm")); y += 40;
         kv ("Key", 40, src ("key")); y += 40;
@@ -339,7 +398,19 @@ private:
     bool updating = false;
     juce::Rectangle<float> ratingArea, heartArea;
     juce::TextEditor root, tempo, key, tags, notes;
-    juce::ComboBox category;
+    juce::ComboBox category, typeBox;
+    static constexpr const char* typeIds[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording", "unknown" };
+    static juce::String typeName (const std::string& t)
+    {
+        if (t.empty()) return "not yet classified";
+        if (t == "one_shot") return "One-shot";
+        if (t == "dj_mix") return "DJ mix";
+        if (t == "long_recording") return "Long recording";
+        if (t == "multisample") return "Multisample";
+        if (t == "unknown") return "Unknown";
+        auto s = juce::String (t);
+        return s.substring (0, 1).toUpperCase() + s.substring (1);
+    }
     std::vector<std::int64_t> categoryIds;
 };
 

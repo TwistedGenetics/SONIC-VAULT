@@ -55,11 +55,18 @@ public:
     void drawIcon (juce::Graphics& g, const std::string& name, juce::Rectangle<float> area, juce::Colour tint) const;
     const std::string& name() const { return themeName; }
 
-    /** Visual refinements proposed to the owner after the mockup comparison (docs/phase-1/visual-comparison.md).
-        Off by default, so the app and the screenshot baselines are unchanged until the owner approves them;
-        the screenshot mode renders them with --proposed-refinements. */
+    /** Visual refinements V-1 to V-4 from the mockup comparison (docs/phase-1/visual-comparison.md).
+        Approved by the owner (D-24, round 4) and on by default; the screenshot mode can render the
+        earlier design with --original-design for comparison. */
     static void setProposedRefinements (bool on);
     static bool proposedRefinements();
+
+    /** Scroll bars (D-24): follow the macOS setting, always show, or show only under the pointer. */
+    enum class ScrollBars { followSystem, always, onHover };
+    static void setScrollBars (ScrollBars mode);
+    static ScrollBars scrollBars();
+    /** Whether a scroll bar's thumb is drawn when the pointer is not over it. */
+    static bool scrollThumbAlwaysVisible();
 
 private:
     std::array<juce::Colour, (size_t) C::count> colours;

@@ -79,9 +79,9 @@ void ModularLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& 
 void ModularLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int w, int h, bool vertical, int start, int size, bool over, bool down)
 {
     const auto& t = theme();
-    // Proposed refinement V-3: the mockup shows no scroll bars; show the thumb only while the pointer is
-    // over it or dragging (like macOS overlay scroll bars). Scrolling with the trackpad is unaffected.
-    if (Theme::proposedRefinements() && ! over && ! down) return;
+    // V-3 and D-24: like macOS overlay scroll bars, the thumb shows only under the pointer or while
+    // dragging, when macOS uses overlay scroll bars or the owner chose "on hover" (Preferences).
+    if (! Theme::scrollThumbAlwaysVisible() && ! over && ! down) return;
     auto thumb = vertical ? juce::Rectangle<float> ((float) x + 1, (float) start, (float) w - 2, (float) size)
                           : juce::Rectangle<float> ((float) start, (float) y + 1, (float) size, (float) h - 2);
     g.setColour (over ? t.colour (C::ink3) : t.colour (C::scrollThumb));

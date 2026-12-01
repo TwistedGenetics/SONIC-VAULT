@@ -54,7 +54,7 @@ BrowserPrefs Settings::browserPrefs() const
     p.colLibrary = props->getBoolValue ("browser.column.library", false);
     p.colFolder = props->getBoolValue ("browser.column.folder", false);
     p.waveformRowSize = juce::jlimit (1, 3, props->getIntValue ("browser.waveformRowSize", 1));
-    p.rackWaveform = props->getBoolValue ("rack.waveform", false);
+    p.rackWaveform = props->getBoolValue ("rack.waveform", true);   // D-25
     return p;
 }
 
@@ -68,6 +68,23 @@ void Settings::setBrowserPrefs (const BrowserPrefs& p)
     props->setValue ("browser.waveformRowSize", p.waveformRowSize);
     props->setValue ("rack.waveform", p.rackWaveform);
 }
+
+sv::analysis::DcThresholds Settings::dcThresholds() const
+{
+    sv::analysis::DcThresholds t;
+    t.info = props->getDoubleValue ("dc.info", t.info);
+    t.potential = props->getDoubleValue ("dc.potential", t.potential);
+    t.warning = props->getDoubleValue ("dc.warning", t.warning);
+    t.significant = props->getDoubleValue ("dc.significant", t.significant);
+    return t;
+}
+void Settings::setDcThresholds (const sv::analysis::DcThresholds& t)
+{
+    props->setValue ("dc.info", t.info); props->setValue ("dc.potential", t.potential);
+    props->setValue ("dc.warning", t.warning); props->setValue ("dc.significant", t.significant);
+}
+int Settings::scrollBars() const { return juce::jlimit (0, 2, props->getIntValue ("interface.scrollBars", 0)); }
+void Settings::setScrollBars (int mode) { props->setValue ("interface.scrollBars", mode); }
 
 float Settings::interfaceScale() const
 {

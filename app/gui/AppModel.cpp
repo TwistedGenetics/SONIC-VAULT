@@ -63,9 +63,6 @@ AppModel::AppModel (Options o) : opts (std::move (o))
 {
     db = db::openLibraryDatabase (opts.database);
     peaksDb = library::openPeaksDatabase (opts.peaks);
-    // SV-R13: files analysed before content types existed get one now, from stored data only.
-    if (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND content_type IS NULL") > 0)
-        library::reclassifyContent (*db, 0, middleC4);
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
     library::refreshVolumeStates (*db);
@@ -84,6 +81,20 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             { in->start(); midiInputs.push_back (std::move (in)); }
     }
     if (opts.watchFolders) startWatching();
+    // SV-R22: classifications or measurements from an older version are redone at once. The scan's
+    // metadata pass (names, folders, content types; no decoding) runs first, with progress in the
+    // status area; files waiting for re-measurement are shown as queued, not as current.
+    if (opts.autoUpdate)
+    {
+        const auto metadata = library::outdatedMetadataCount (*db);
+        const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
+        if (metadata > 0 || measurements > 0)
+        {
+            log::info ("start-up: " + std::to_string (metadata) + " files with outdated classification, " + std::to_string (measurements)
+                       + " with outdated measurements; starting an update scan");
+            rescan (false);
+        }
+    }
 }
 
 AppModel::~AppModel()
@@ -352,7 +363,7 @@ Detail AppModel::detail (std::int64_t id)
     const auto& th = theme();
     auto st = db->prepare ("SELECT s.filename, fo.rel_path, l.name, v.last_mount_path, l.root_rel_path, s.container, s.codec, s.sample_rate, s.bit_depth,"
                            " s.is_float, s.channels, s.duration_ms, s.status, COALESCE(s.content_type_user, s.content_type, ''), s.content_type_user IS NOT NULL,"
-                           " COALESCE(s.error_detail, '') FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
+                           " COALESCE(s.error_detail, ''), l.purpose, COALESCE(s.content_type_reason, ''), s.duration_ms IS NULL FROM sample_files s JOIN folders fo ON fo.id = s.folder_id"
                            " JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
     st.bind (1, id);
     if (! st.step()) return d;
@@ -378,13 +389,14 @@ Detail AppModel::detail (std::int64_t id)
     else if (st.text (12) == "corrupt" || st.text (12) == "unsupported")
         d.formatText = (st.text (12) == "corrupt" ? "Could not be decoded: " : "Not analysed: ") + st.text (15);
     else d.formatText = "Not analysed yet";
-    // SV-R13: music and types you set are named; ordinary samples keep the approved Info layout.
-    const std::string type = st.text (13);
-    if (library::isMusicContent (type) || st.int32 (14))
-    {
-        std::string label = type == "dj_mix" ? "DJ mix" : type == "long_recording" ? "long recording" : type == "one_shot" ? "one-shot" : type;
-        d.formatText += ", " + label + (st.int32 (14) ? " (set by you)" : "");
-    }
+    d.status = st.text (12);
+    d.durationMs = st.int32 (18) ? -1 : st.int64 (11);
+    d.contentType = st.text (13);
+    d.contentTypeUser = st.int32 (14) != 0;
+    d.referenceLibrary = st.text (16) == "reference";
+    d.contentTypeReason = st.text (17);
+    d.row.status = d.status;
+    // The content type has its own row in the Info tab (D-26).
 
     // Category evidence by source (live assertions).
     auto ev = db->prepare ("SELECT a.source, max(a.confidence) FROM assertions a JOIN sample_labels l ON l.sample_id = a.sample_id AND l.taxon_id = a.taxon_id AND l.is_primary = 1 "
@@ -399,6 +411,7 @@ Detail AppModel::detail (std::int64_t id)
     {
         d.primaryTaxon = pr.int64 (0);
         const std::string slug = pr.text (1);
+        d.primarySlug = slug;
         std::string top = slug.substr (0, slug.find ('.'));
         std::string parentName;
         if (auto t = vocab->bySlug ("category", top)) parentName = t->name;
@@ -434,37 +447,134 @@ Detail AppModel::detail (std::int64_t id)
     }
 
     // Measurements (Analysis tab) and the pitch warning.
+    // SV-R16, SV-R22: each measurement says whether it is current; an older result is labelled as
+    // such (and as queued while a scan will redo it), never shown as current.
+    const auto stages = library::stageStatuses (*db, id, scanningLibrary());
+    auto stageOf = [&] (const char* name) -> const library::StageStatus* { for (auto& st : stages) if (st.stage == name) return &st; return nullptr; };
+    auto older = [&] (const char* name) -> std::string
+    {
+        const auto* st = stageOf (name);
+        if (! st) return {};
+        if (st->state == library::StageState::queued) return " (older method; queued)";
+        if (st->state == library::StageState::outdated) return " (older method; rescan to update)";
+        return {};
+    };
     auto fe = db->prepare ("SELECT peak_dbfs, true_peak_dbtp, rms_dbfs, loudness_lufs, loudness_max_momentary, loudness_range_lu, crest_factor_db,"
                            " dc_offset, clipped_samples, lead_silence_ms, tail_silence_ms, f0_hz, f0_confidence, pitch_stability_cents, detected_midi,"
                            " pitch_gate, algo_version, json_extract(extra_json, '$.decoder'), json_extract(extra_json, '$.loudness_convention'),"
-                           " json_extract(extra_json, '$.loudness_note') FROM sample_features WHERE sample_id = ?1");
+                           " json_extract(extra_json, '$.loudness_note'), dc_uncertainty, dc_method, clip_status, hard_clip_events, clip_event_density,"
+                           " clip_affected_pct, clip_longest_ms, json_extract(extra_json, '$.channels') FROM sample_features WHERE sample_id = ?1");
     fe.bind (1, id);
     if (fe.step())
     {
-        auto add = [&] (const std::string& k, int col, const std::string& unit, int dec)
-        { d.measurements.emplace_back (k, fe.isNull (col) ? std::string ("not measured") : fmt1 (fe.real (col), dec) + unit); };
+        auto add = [&] (const std::string& k, int col, const std::string& unit, int dec, const std::string& suffix = {})
+        { d.measurements.emplace_back (k, fe.isNull (col) ? std::string ("not measured") : fmt1 (fe.real (col), dec) + unit + suffix); };
         add ("Peak", 0, " dBFS", 2); add ("True peak", 1, " dBTP", 2); add ("RMS", 2, " dBFS", 2);
-        // SV-R12: a sound too short for integrated loudness says so instead of showing a number. The
-        // loudness convention itself is stored per sample (extra_json) and shown by `svault info`;
-        // showing it as extra inspector rows changes the approved layout, so it waits for the owner (D-23).
+        // SV-R12, D-23 (approved): a sound too short for integrated loudness says so, and the method is shown.
+        const std::string lo = older ("loudness");
         if (fe.isNull (3)) d.measurements.emplace_back ("Loudness", fe.isNull (19) ? std::string ("not measured") : "unavailable (" + fe.text (19).substr (0, fe.text (19).find (':')) + ")");
-        else add ("Loudness", 3, " LUFS", 1);
+        else add ("Loudness", 3, " LUFS", 1, lo);
         add ("Max momentary", 4, " LUFS", 1); add ("Loudness range", 5, " LU", 1);
-        add ("Crest factor", 6, " dB", 1); add ("DC offset", 7, "", 4);
-        d.measurements.emplace_back ("Clipped samples", std::to_string (fe.int64 (8)));
+        d.measurements.emplace_back ("Loudness method", fe.isNull (18) ? std::string ("BS.1770-4") : fe.text (18));
+        if (! fe.isNull (19)) d.measurements.emplace_back ("Loudness note", fe.text (19));
+        add ("Crest factor", 6, " dB", 1);
+
+        // DC offset (round 4, Q2): per channel, with its uncertainty and level.
+        json::Value chans;
+        if (! fe.isNull (27)) if (auto v = json::parse (fe.text (27))) chans = *v;
+        const std::string dco = older ("dc");
+        if (fe.isNull (20))
+            d.measurements.emplace_back ("DC offset", fmt1 (std::abs (fe.real (7)), 4) + dco);
+        else
+        {
+            const auto level = analysis::dcLevel (fe.real (7), fe.real (20), dcThresholds);
+            d.measurements.emplace_back ("DC offset", fmt1 (fe.real (7), 4) + " \xC2\xB1 " + fmt1 (fe.real (20), 4) + ", " + analysis::dcLevelName (level)
+                                         + (fe.text (21) == "quiet_passages" ? " (from quiet passages)" : "") + dco);
+            if (chans.isArray() && chans.items().size() > 1)
+            {
+                std::string per;
+                const char* names[] = { "L", "R", "C", "LFE", "Ls", "Rs" };
+                std::size_t c = 0;
+                for (auto& ch : chans.items())
+                {
+                    per += (per.empty() ? "" : ", ") + std::string (c < 6 ? names[c] : std::to_string (c + 1).c_str()) + " " + fmt1 (ch["dc"].asNumber(), 4);
+                    ++c;
+                }
+                d.measurements.emplace_back ("DC per channel", per);
+            }
+        }
+
+        // Clipping (round 4, Q1).
+        const std::string co = older ("clipping");
+        if (fe.isNull (22)) d.measurements.emplace_back ("Clipping", "not measured by this method" + co);
+        else
+        {
+            const std::string status = fe.text (22);
+            std::string text = status == "none" ? "none" : status == "full_scale_peak" ? "peaks at full scale (not clipping)"
+                             : status == "true_peak_over" ? "true peak above 0 dBTP (not clipping)" : status == "suspected_hard_clipping" ? "suspected hard clipping"
+                             : status == "over_full_scale_float" ? "float samples above full scale" : status == "inconclusive" ? "inconclusive (lossy source)" : status;
+            d.measurements.emplace_back ("Clipping", text + co);
+            if (! fe.isNull (23) && fe.int64 (23) > 0)
+            {
+                d.measurements.emplace_back ("Flat tops", std::to_string (fe.int64 (23)) + (fe.isNull (24) ? std::string() : ", " + fmt1 (fe.real (24), 1) + " per second"));
+                if (! fe.isNull (25)) d.measurements.emplace_back ("Samples affected", fmt1 (fe.real (25), 2) + " %");
+                if (! fe.isNull (26)) d.measurements.emplace_back ("Longest plateau", fmt1 (fe.real (26), 2) + " ms");
+            }
+            if (chans.isArray() && chans.items().size() > 1)
+            {
+                std::string per;
+                const char* names[] = { "L", "R", "C", "LFE", "Ls", "Rs" };
+                std::size_t c = 0;
+                for (auto& ch : chans.items())
+                {
+                    per += (per.empty() ? "" : ", ") + std::string (c < 6 ? names[c] : "") + " " + std::to_string ((long long) ch["clip_events"].asNumber());
+                    ++c;
+                }
+                if (fe.int64 (23) > 0) d.measurements.emplace_back ("Flat tops per channel", per);
+            }
+        }
         add ("Leading silence", 9, " ms", 0); add ("Trailing silence", 10, " ms", 0);
         const std::string gate = fe.text (15);
+        const std::string po = older ("pitch");
         if (gate == "ok")
         {
             const double midi = fe.real (14);
             d.measurements.emplace_back ("Pitch", fmt1 (fe.real (11), 1) + " Hz (" + midiNoteName ((int) std::lround (midi), middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC)
-                                        + (std::abs (midi - std::round (midi)) > 0.05 ? (midi > std::round (midi) ? " +" : " ") + std::to_string ((int) std::lround ((midi - std::round (midi)) * 100)) + " ct" : "") + ")");
+                                        + (std::abs (midi - std::round (midi)) > 0.05 ? (midi > std::round (midi) ? " +" : " ") + std::to_string ((int) std::lround ((midi - std::round (midi)) * 100)) + " ct" : "") + ")" + po);
             add ("Pitch confidence", 12, "", 2); add ("Pitch stability", 13, " ct", 1);
         }
-        else d.measurements.emplace_back ("Pitch", gate == "atonal" ? "no clear pitch (atonal)" : gate == "unstable" ? "unstable" : gate == "silent" ? "silent" : "too short to measure");
+        // SV-R17: why there is no root note, without claiming more than the measurement shows.
+        const std::string type = d.contentType;
+        const bool music = library::isMusicContent (type) || d.referenceLibrary;
+        std::string why;
+        if (music) why = "complete music: single-sound pitch detection does not apply (key detection for music is planned for Phase 4)";
+        else if (gate == "silent" || gate == "too_short") why = "not enough evidence: too short or too quiet to measure a pitch";
+        else if (gate == "unstable") why = "unstable pitch: it glides, wobbles or drops, so no single root note is assigned";
+        else if (gate == "atonal")
+        {
+            const bool drumCategory = d.primarySlug.rfind ("drums", 0) == 0 || d.primarySlug.rfind ("loop.break", 0) == 0 || d.primarySlug.rfind ("loop.drum", 0) == 0
+                                      || d.primarySlug.rfind ("loop.percussion", 0) == 0 || d.primarySlug.rfind ("loop.top", 0) == 0;
+            const double conf = fe.isNull (12) ? 0.0 : fe.real (12);
+            const bool shortAndPeaky = d.durationMs >= 0 && d.durationMs < 1500 && ! fe.isNull (6) && fe.real (6) >= 14.0 && conf < 0.45;
+            if (drumCategory || shortAndPeaky) why = "percussive material: no stable pitch";
+            else if (conf >= 0.45) why = "polyphonic or inharmonic material (a chord, layers or a detuned stack): no single pitch";
+            else why = "no clear pitch: noisy or inharmonic material, or not enough evidence";
+        }
+        if (gate != "ok") d.measurements.emplace_back ("Pitch", (music ? std::string ("not measured for music") : why.substr (0, why.find (':'))) + po);
         d.measurements.emplace_back ("Analysis", fe.text (16) + ", " + fe.text (17));
-        if (! d.row.rootMidi && (gate == "atonal" || gate == "unstable"))
-            d.warning = std::string ("Root note and key not assigned: material is ") + (gate == "atonal" ? "percussive (atonal)." : "not at a steady pitch.");
+        if (! d.row.rootMidi && ! why.empty())
+            d.warning = "Root note and key not assigned: " + why + ".";
+    }
+    else if (! d.row.rootMidi && d.status != "analysed")
+        d.warning = std::string ("Root note and key not assigned: ") + (d.status == "corrupt" ? "the file could not be decoded." : "the audio has not been analysed yet.");
+    // Which method produced each result (SV-R22).
+    for (const auto& st : stages)
+    {
+        if (st.stage == "filename" || st.stage == "folder") continue;
+        std::string v = library::stageStateLabel (st.state);
+        if (st.state == library::StageState::outdated || st.state == library::StageState::queued) v += " (" + st.version + "; current " + st.current + ")";
+        else if (st.state == library::StageState::complete || st.state == library::StageState::unavailable) v += " (" + st.version + ")";
+        d.stages.emplace_back (st.label, v);
     }
     auto tg = db->prepare ("SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name");
     tg.bind (1, id);
@@ -532,7 +642,16 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
 
 void AppModel::renameLibrary (std::int64_t id, const std::string& name) { library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
 void AppModel::setLibraryEnabled (std::int64_t id, bool on) { library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
-void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose) { library::setLibraryPurpose (*db, id, purpose, middleC4); refresh (true); notify (onData); }
+void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose)
+{
+    // The library's content types become outdated; the scan's metadata pass reclassifies them with
+    // progress instead of blocking the interface (SV-R22).
+    library::setLibraryPurpose (*db, id, purpose, middleC4, false);
+    if (scanRunning()) metadataPending = true;
+    else rescan (false, id);
+    refresh (true);
+    notify (onData);
+}
 library::LibraryImpact AppModel::libraryImpact (std::int64_t id) { return library::libraryImpact (*db, id); }
 void AppModel::removeLibrary (std::int64_t id)
 {
@@ -567,6 +686,22 @@ void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
     t.commit();
     rescan (false);
 }
+std::int64_t AppModel::retryAllFailed()
+{
+    db::Transaction t (*db);
+    const auto n = db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported')");
+    // The failure is kept in the stage table until the retry replaces it; the file is queued.
+    db->exec ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE status IN ('corrupt', 'unsupported')");
+    t.commit();
+    if (scanRunning()) metadataPending = true;    // retried when the running scan ends
+    else rescan (false);
+    refresh (true);
+    notify (onData);
+    return n;
+}
+std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return library::stageStatuses (*db, id, scanningLibrary()); }
+std::vector<library::StageCounts> AppModel::stageCounts() { return library::stageCounts (*db); }
+
 void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type) { library::setUserContentType (*db, id, std::move (type), middleC4); refresh (true); notify (onData); }
 
 void AppModel::rescan (bool full, std::int64_t libraryId)
@@ -577,6 +712,7 @@ void AppModel::rescan (bool full, std::int64_t libraryId)
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
     scanner = std::make_unique<library::Scanner> (opts.database, o);
+    scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
     scanFull = full;
     scanner->start (libraryId);
@@ -598,12 +734,15 @@ std::string AppModel::statusText() const
     const auto& p = scanner->progress();
     switch (p.state.load())
     {
+        case 7: return "Updating classifications " + std::to_string (p.metadataDone.load()) + " of " + std::to_string (p.metadataTotal.load());
         case 1: return "Finding samples: " + std::to_string (p.discovered.load());
         case 2:
         {
             const auto done = p.analysed.load() + p.failed.load();
             const double eta = p.etaSeconds();
+            const auto again = p.remeasured.load();
             return "Analysing " + std::to_string (done) + " of " + std::to_string (p.queued.load())
+                   + (again > 0 ? " (" + std::to_string (again) + " re-measured)" : "")
                    + (eta > 0 ? ", about " + (eta < 90 ? std::to_string ((int) eta) + " s" : std::to_string ((int) (eta / 60)) + " min") + " left" : "");
         }
         case 3: return "Analysis paused";
@@ -648,7 +787,7 @@ void AppModel::poll()
     }
     if (scanner)
     {
-        const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load();
+        const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load() + scanner->progress().metadataDone.load();
         const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
         if (analysed != lastAnalysedSeen && now - lastRefresh > 1.5)
         {
@@ -665,6 +804,11 @@ void AppModel::poll()
             recordFinishedScan();
             refresh (true);
             log::info (measurementsText());
+        }
+        if (! scanner->running() && metadataPending && scanner->progress().state.load() != 5)
+        {
+            metadataPending = false;
+            rescan (false);
         }
     }
     if (filesChanged.exchange (false) && ! (scanner && scanner->running())) rescan (false);
@@ -707,7 +851,7 @@ void AppModel::auditionSelected()
     // SV-R18: one record per audition, completed when the first audio block containing it is rendered.
     AuditionRecord rec;
     rec.extension = r->extension;
-    rec.sourceSeconds = (double) r->durationMs / 1000.0;
+    rec.sourceSeconds = r->durationMs >= 0 ? (double) r->durationMs / 1000.0 : -1.0;
     rec.location = db->scalarInt ("SELECT v.is_removable OR v.is_network FROM sample_files s JOIN libraries l ON l.id = s.library_id"
                                   " JOIN volumes v ON v.id = l.volume_id WHERE s.id = " + std::to_string (id)) ? "external" : "internal";
     if (selectionStartNs > 0) rec.selectionMs = (double) (auditionRequestedNanos - selectionStartNs) / 1e6;

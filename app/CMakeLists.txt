@@ -10,6 +10,11 @@ juce_add_gui_app(SonicVaultApp
 
 target_sources(SonicVaultApp PRIVATE
   Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp)
+if(APPLE)
+  target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
+else()
+  target_sources(SonicVaultApp PRIVATE gui/SystemPortable.cpp)
+endif()
 
 # The commit the app was configured from, shown in the evidence report (with "-modified" when the
 # working tree had uncommitted changes at configure time).

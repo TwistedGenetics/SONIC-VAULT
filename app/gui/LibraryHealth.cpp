@@ -3,6 +3,8 @@
 #include "AppModel.h"
 #include "sv/analysis/Features.h"
 #include "sv/core/Util.h"
+#include "sv/library/Stages.h"
+#include "sv/audio_io/AudioReader.h"
 #include "sv/db/Database.h"
 #include <cmath>
 #include <map>
@@ -27,6 +29,7 @@ std::string reasonFor (const std::string& code)
         { "truncated",         "File is cut short" },
         { "bad_format",        "Header describes an impossible format" },
         { "too_long",          "Longer than the 24-hour analysis limit" },
+        { "decode_open",       "Could not be opened (diagnosed by the first test build)" },
     };
     const auto it = m.find (code);
     return it != m.end() ? it->second : (code.empty() ? std::string ("Unknown reason") : code);
@@ -49,13 +52,34 @@ const char* const filterClause =
     " AND (?1 = '' OR s.rel_path LIKE ?2 ESCAPE '\\' OR l.name LIKE ?2 ESCAPE '\\' OR COALESCE(s.error_code, '') LIKE ?2 ESCAPE '\\'"
     " OR COALESCE(s.error_detail, '') LIKE ?2 ESCAPE '\\')";
 
+/** SQL: true when a stage row of this file is older than this build's version. */
+std::string staleStageCase()
+{
+    std::string c = "a.version <> CASE a.stage";
+    for (const auto& st : library::analysisStages())
+    {
+        const auto v = library::currentStageVersion (st.id);
+        if (! v.empty()) c += std::string (" WHEN '") + st.id + "' THEN '" + v + "'";
+    }
+    return c + " ELSE a.version END";
+}
+
+std::string currentStage (const char* stage)
+{
+    return std::string ("EXISTS (SELECT 1 FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = '") + stage + "' AND a.version = '"
+           + library::currentStageVersion (stage) + "')";
+}
+
+double gDcWarning = 0.010;   // set from the model's thresholds before each query
+
 std::string sectionCondition (HealthSection s)
 {
     switch (s)
     {
         case HealthSection::analysis:
-            return " WHERE (s.status IN ('discovered', 'probed') OR (s.status = 'analysed' AND NOT EXISTS"
-                   " (SELECT 1 FROM sample_features f WHERE f.sample_id = s.id AND f.algo_version = ?4)))";
+            // Not analysed yet, or any result from an older method (SV-R16, SV-R22).
+            return " WHERE (s.status IN ('discovered', 'probed') OR EXISTS (SELECT 1 FROM analysis_stages a WHERE a.sample_id = s.id AND " + staleStageCase() + ")"
+                   " OR (s.status = 'analysed' AND NOT " + currentStage ("clipping") + "))";
         case HealthSection::decode:      return " WHERE s.status = 'corrupt'";
         case HealthSection::unsupported: return " WHERE s.status = 'unsupported'";
         case HealthSection::missing:     return " WHERE s.status = 'missing'";
@@ -66,8 +90,12 @@ std::string sectionCondition (HealthSection s)
             // Thresholds (documented in docs/registers/engineering-issues.md, SV-R15/SV-R16): suspected hard
             // clipping or float samples over full scale; a truncated file; a DC offset of at least 0.02
             // (-34 dBFS) on a sound of at least one second, where a short decaying low note is not mistaken for one.
-            return " JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' AND (f.clip_status IN ('suspected_hard_clipping', 'over_full_scale_float')"
-                   " OR json_extract(f.extra_json, '$.warning') LIKE 'truncated%' OR (abs(f.dc_offset) >= 0.02 AND s.duration_ms >= 1000))";
+            // Only measurements by this build's methods count (SV-R16): an older clipping or DC result is
+            // listed under Analysis status instead. DC uses the warning threshold on the lower bound
+            // |dc| - uncertainty (round 4, Q2).
+            return " JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' AND ((f.clip_status IN ('suspected_hard_clipping', 'over_full_scale_float') AND "
+                   + currentStage ("clipping") + ") OR json_extract(f.extra_json, '$.warning') LIKE 'truncated%' OR (abs(f.dc_offset) - COALESCE(f.dc_uncertainty, 0) >= "
+                   + std::to_string (gDcWarning) + " AND " + currentStage ("dc") + "))";
         default: return {};
     }
 }
@@ -136,6 +164,7 @@ const char* AppModel::healthSectionName (HealthSection s)
 
 std::array<std::int64_t, (std::size_t) HealthSection::count> AppModel::healthCounts()
 {
+    gDcWarning = dcThresholds.warning;
     library::refreshVolumeStates (*db);
     std::array<std::int64_t, (std::size_t) HealthSection::count> n {};
     n.fill (-1);
@@ -145,7 +174,6 @@ std::array<std::int64_t, (std::size_t) HealthSection::count> AppModel::healthCou
     {
         auto st = db->prepare ("SELECT count(*)" + std::string (fileJoins) + sectionCondition (s) + filterClause);
         st.bind (1, "").bind (2, "%");
-        if (s == HealthSection::analysis) st.bind (4, analysis::featuresAlgoVersion);
         n[(std::size_t) s] = st.step() ? st.int64 (0) : 0;
     }
     n[(std::size_t) HealthSection::offline] = db->scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'");
@@ -154,6 +182,7 @@ std::array<std::int64_t, (std::size_t) HealthSection::count> AppModel::healthCou
 
 std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::string& filter, std::size_t limit)
 {
+    gDcWarning = dcThresholds.warning;
     std::vector<HealthEntry> out;
     if (s == HealthSection::overview || s == HealthSection::performance) return out;
     if (s == HealthSection::offline)
@@ -186,13 +215,16 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
         order = " ORDER BY s.content_hash, l.name, s.rel_path";
     }
     else if (s == HealthSection::quality)
-        extra = ", f.clip_status, f.hard_clip_events, f.full_scale_samples, COALESCE(json_extract(f.extra_json, '$.warning'), ''), f.dc_offset, s.duration_ms";
+        extra = ", f.clip_status, f.hard_clip_events, f.full_scale_samples, COALESCE(json_extract(f.extra_json, '$.warning'), ''), f.dc_offset, s.duration_ms,"
+                " f.dc_uncertainty, f.clip_event_density, f.clip_affected_pct, " + currentStage ("clipping") + ", " + currentStage ("dc");
     else if (s == HealthSection::analysis)
-        extra = ", s.status, (SELECT algo_version FROM sample_features f WHERE f.sample_id = s.id)";
+        extra = ", s.status, (SELECT group_concat(a.stage || ' ' || a.version, ', ') FROM analysis_stages a WHERE a.sample_id = s.id AND " + staleStageCase() + ")";
+    else if (s == HealthSection::decode || s == HealthSection::unsupported)
+        extra = ", (SELECT a.version FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = 'decode'),"
+                " (SELECT COALESCE(a.detail, '') FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = 'decode'), COALESCE(s.last_probed_at, '')";
 
     auto st = db->prepare (std::string (fileColumns) + extra + fileJoins + sectionCondition (s) + filterClause + order + " LIMIT ?3");
     st.bind (1, filter).bind (2, likePattern (filter)).bind (3, (std::int64_t) limit);
-    if (s == HealthSection::analysis) st.bind (4, analysis::featuresAlgoVersion);
     std::string lastHash;
     int group = 0;
     while (st.step())
@@ -212,10 +244,17 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
         {
             case HealthSection::decode:
             case HealthSection::unsupported:
-                e.reason = reasonFor (e.code);
-                e.detail = err;
+            {
+                // SV-R14: which version found the failure, what it tried, and when.
+                const std::string version = st.isNull (10) ? std::string() : st.text (10);
+                const bool stale = version != audio::decodeStageVersion;
+                e.reason = reasonFor (e.code) + (stale ? " (found by an older version; retried by the next scan)" : "");
+                const std::string stageDetail = st.isNull (11) ? std::string() : st.text (11);
+                e.detail = (stageDetail.empty() ? err : stageDetail)
+                         + (version.empty() ? std::string() : " [" + version + (st.text (12).empty() ? std::string() : ", checked " + st.text (12)) + "]");
                 e.canRetry = true;
                 break;
+            }
             case HealthSection::missing:
                 e.reason = "Not found at its last known location";
                 e.detail = "The library's drive is connected but this file is gone. If you moved it, a rescan finds it again;"
@@ -233,12 +272,21 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
             {
                 std::vector<std::string> why;
                 const auto clip = st.text (10);
-                if (clip == "suspected_hard_clipping")
-                    why.push_back ("Suspected hard clipping (" + std::to_string (st.int64 (11)) + " flat tops at full scale)");
-                else if (clip == "over_full_scale_float")
+                const bool clipCurrent = st.int32 (19) != 0, dcCurrent = st.int32 (20) != 0;
+                if (clipCurrent && clip == "suspected_hard_clipping")
+                    why.push_back ("Suspected hard clipping (" + std::to_string (st.int64 (11)) + " flat tops"
+                                   + (st.isNull (17) ? std::string() : ", " + dbFixed (st.real (17), 1) + " per second")
+                                   + (st.isNull (18) ? std::string() : ", " + dbFixed (st.real (18), 2) + " % of samples") + ")");
+                else if (clipCurrent && clip == "over_full_scale_float")
                     why.push_back ("Floating-point samples above full scale (" + std::to_string (st.int64 (12)) + " samples)");
                 if (! st.text (13).empty()) why.push_back ("Shorter than its header says");
-                if (! st.isNull (14) && std::abs (st.real (14)) >= 0.02 && st.int64 (15) >= 1000) why.push_back ("DC offset " + dbFixed (st.real (14), 3));
+                if (dcCurrent && ! st.isNull (14))
+                {
+                    const double u = st.isNull (16) ? 0.0 : st.real (16);
+                    const auto level = analysis::dcLevel (st.real (14), u, dcThresholds);
+                    if (level >= analysis::DcLevel::warning)
+                        why.push_back ("DC offset " + dbFixed (st.real (14), 4) + " +/- " + dbFixed (u, 4) + " (" + analysis::dcLevelName (level) + ")");
+                }
                 for (std::size_t i = 0; i < why.size(); ++i) e.reason += (i ? "; " : "") + why[i];
                 e.detail = (st.text (13).empty() ? std::string() : st.text (13) + ". ")
                          + "Warnings only: SONIC-VAULT never changes the file. See the Analysis tab for the measurements.";
@@ -247,16 +295,17 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
             case HealthSection::analysis:
             {
                 const auto status = st.text (10);
-                if (status == "analysed")
+                const bool queued = scanRunning();
+                if (status == "discovered" || status == "probed")
                 {
-                    e.reason = "Analysed with an older method";
-                    e.detail = "Measured with " + (st.isNull (11) ? std::string ("an unknown version") : st.text (11)) + "; the next scan measures it again with "
-                             + analysis::featuresAlgoVersion + ".";
+                    e.reason = queued ? "Not yet analysed (queued)" : "Not yet analysed";
+                    e.detail = "Found but not analysed yet. The background scan reaches it; pausing analysis stops it.";
                 }
                 else
                 {
-                    e.reason = "Waiting for analysis";
-                    e.detail = "Found but not analysed yet. The background scan reaches it shortly; pausing analysis stops it.";
+                    e.reason = queued ? "Results from an older method (queued)" : "Results from an older method";
+                    e.detail = "Outdated: " + (st.isNull (11) ? std::string ("measurements not recorded by stage") : st.text (11))
+                             + ". The next scan redoes only what changed; names and folders without decoding.";
                 }
                 e.canRetry = true;
                 break;
@@ -311,13 +360,15 @@ std::string AppModel::healthSummary (HealthSection s)
         }
         case HealthSection::analysis:
         {
-            o << "Files found but not analysed yet, and files measured with an older analysis method (re-measured on the next scan).\n\nBy state:\n";
-            auto st = db->prepare ("SELECT status, count(*) FROM sample_files GROUP BY 1 ORDER BY 2 DESC");
-            while (st.step()) o << "  " << st.text (0) << ": " << st.int64 (1) << "\n";
-            o << "Analysis method in use: " << analysis::featuresAlgoVersion << "\n";
-            auto av = db->prepare ("SELECT algo_version, count(*) FROM sample_features GROUP BY 1 ORDER BY 2 DESC");
-            while (av.step()) o << "  measured with " << av.text (0) << ": " << av.int64 (1) << "\n";
-            o << (scanRunning() ? "A scan is running now." : "No scan is running. Retry Analysis starts one for the selected files.");
+            o << "Each result records the method that produced it. Results from an older method are outdated, not current: a scan redoes "
+                 "only what changed (names, folders and content types without decoding).\n\n";
+            o << "Stage: complete / outdated / not yet analysed / failed / unavailable\n";
+            for (const auto& c : library::stageCounts (*db))
+            {
+                if (c.current.empty()) { o << "  " << c.label << ": not in this build\n"; continue; }
+                o << "  " << c.label << " (" << c.current << "): " << c.complete << " / " << c.outdated << " / " << c.notAnalysed << " / " << c.failed << " / " << c.unavailable << "\n";
+            }
+            o << (scanRunning() ? "A scan is running now: outdated and unanalysed files are queued." : "No scan is running. Retry Analysis starts one for the selected files.");
             break;
         }
         case HealthSection::decode:

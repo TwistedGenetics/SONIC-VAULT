@@ -111,7 +111,8 @@ public:
         table.setOutlineThickness (1);
         addAndMakeVisible (table);
 
-        for (auto* b : { &reveal, &retry, &refreshButton, &exportButton }) addAndMakeVisible (*b);
+        for (auto* b : { &reveal, &retry, &retryAll, &refreshButton, &exportButton }) addAndMakeVisible (*b);
+        retryAll.onClick = [this] { retryAllFailed(); };
         reveal.onClick = [this] { revealSelected(); };
         retry.onClick = [this] { retrySelected(); };
         refreshButton.onClick = [this] { refresh(); };
@@ -145,10 +146,10 @@ public:
         auto buttons = r.removeFromBottom (34);
         exportButton.setBounds (buttons.removeFromRight (150));
         buttons.removeFromRight (8);
-        for (auto* b : { &reveal, &retry, &refreshButton })
+        for (auto* b : { &reveal, &retry, &retryAll, &refreshButton })
         {
             if (! b->isVisible()) continue;
-            b->setBounds (buttons.removeFromLeft (b == &refreshButton ? 110 : 150));
+            b->setBounds (buttons.removeFromLeft (b == &refreshButton ? 110 : b == &retryAll ? 170 : 150));
             buttons.removeFromLeft (8);
         }
         includeNames.setBounds (buttons.removeFromRight (std::min (buttons.getWidth(), 260)));
@@ -180,6 +181,7 @@ private:
             c->setVisible (list);
         reveal.setVisible (list);
         retry.setVisible (list);
+        retryAll.setVisible (s == HealthSection::decode || s == HealthSection::unsupported);
         title.setText (AppModel::healthSectionName (s), juce::dontSendNotification);
         styleEditor (summary, s == HealthSection::performance);
         const auto text = model.healthSummary (s);
@@ -311,6 +313,18 @@ private:
         refresh();
     }
 
+    void retryAllFailed()
+    {
+        const bool wasScanning = model.scanRunning();
+        const auto n = model.retryAllFailed();
+        juce::String msg;
+        msg << (int) n << (n == 1 ? " file is" : " files are") << " queued to be tried again with this version's decoders (Core Audio included on macOS). ";
+        msg << (wasScanning ? "A scan is running; they are tried when it finishes." : "A scan has started; Refresh shows the result.");
+        msg << " Nothing is changed in the files themselves.";
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Retry all failed files", msg);
+        refresh();
+    }
+
     void exportReport()
     {
         const bool names = includeNames.getToggleState();
@@ -353,7 +367,7 @@ private:
     juce::Label title;
     juce::TextEditor summary, search, details;
     juce::TableListBox table;
-    juce::TextButton reveal { "Reveal in Finder" }, retry { "Retry Analysis" }, refreshButton { "Refresh" },
+    juce::TextButton reveal { "Reveal in Finder" }, retry { "Retry Analysis" }, retryAll { "Retry All Failed" }, refreshButton { "Refresh" },
                      exportButton { juce::String::fromUTF8 ("Export Report\xE2\x80\xA6") };
     juce::ToggleButton includeNames { "Include file names and paths" };
     juce::TooltipWindow tooltips { this, 600 };

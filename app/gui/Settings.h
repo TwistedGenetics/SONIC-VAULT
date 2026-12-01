@@ -28,6 +28,12 @@ public:
     /** List columns, waveform row size and rack waveform (SV-R17). Defaults reproduce the approved design. */
     BrowserPrefs browserPrefs() const;
     void setBrowserPrefs (const BrowserPrefs& prefs);
+    /** DC offset levels (round 4, Q2; provisional). */
+    sv::analysis::DcThresholds dcThresholds() const;
+    void setDcThresholds (const sv::analysis::DcThresholds& t);
+    /** Scroll bars (D-24): 0 follow macOS, 1 always show, 2 on hover. */
+    int scrollBars() const;
+    void setScrollBars (int mode);
     /** Interface size: 1.0, 1.15, 1.3 or 1.5 (SV-R17). */
     float interfaceScale() const;
     void setInterfaceScale (float scale);

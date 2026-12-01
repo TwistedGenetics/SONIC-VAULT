@@ -1,5 +1,6 @@
 // The only file in the GUI allowed to turn text into colours (see tests/gui/check_theme_literals.cmake).
 #include "Theme.h"
+#include "MacSystem.h"
 #include "sv/core/Embedded.h"
 #include "sv/core/Json.h"
 #include <memory>
@@ -131,8 +132,20 @@ void Theme::drawIcon (juce::Graphics& g, const std::string& name, juce::Rectangl
     if (auto d = icon (name, tint)) d->drawWithin (g, area, juce::RectanglePlacement::centred, 1.0f);
 }
 
-namespace { bool refinementsOn = false; }
+namespace { bool refinementsOn = true; Theme::ScrollBars scrollMode = Theme::ScrollBars::followSystem; }
 void Theme::setProposedRefinements (bool on) { refinementsOn = on; }
 bool Theme::proposedRefinements() { return refinementsOn; }
+void Theme::setScrollBars (ScrollBars m) { scrollMode = m; }
+Theme::ScrollBars Theme::scrollBars() { return scrollMode; }
+bool Theme::scrollThumbAlwaysVisible()
+{
+    switch (scrollMode)
+    {
+        case ScrollBars::always: return true;
+        case ScrollBars::onHover: return false;
+        case ScrollBars::followSystem: return ! systemPrefersOverlayScrollbars();
+    }
+    return true;
+}
 
 } // namespace sv::gui

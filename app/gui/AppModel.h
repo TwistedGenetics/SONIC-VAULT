@@ -1,9 +1,11 @@
 #pragma once
 // The interface's view of the library: queries, selection, sidebar tree, details, edits, scanning and
 // audition. Runs on the message thread; background work happens in sv_library / sv_engine threads.
+#include "sv/analysis/Features.h"
 #include "sv/audio_io/Peaks.h"
 #include "sv/engine/Audition.h"
 #include "sv/library/Library.h"
+#include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -44,7 +46,7 @@ struct BrowserPrefs
 {
     bool colType = false, colFormat = false, colRate = false, colLibrary = false, colFolder = false;
     int waveformRowSize = 1;        // 1 standard, 2 tall, 3 extra tall (Waveforms view)
-    bool rackWaveform = false;      // large waveform in the module rack until the Phase 3 modules exist
+    bool rackWaveform = true;       // large waveform in the module rack: the default (D-25, approved); selectable when modules arrive
     bool anyExtraColumn() const { return colType || colFormat || colRate || colLibrary || colFolder; }
 };
 
@@ -125,12 +127,28 @@ struct Detail
     std::vector<std::string> tags;
     std::string notes;
     std::int64_t primaryTaxon = 0;
+    std::string primarySlug;                                         // e.g. drums.kick
+    std::string status;                                              // analysed, discovered, corrupt, ...
+    std::int64_t durationMs = -1;                                    // -1 = not established
+    std::string contentType;                                         // effective: yours, else automatic (SV-R13)
+    bool contentTypeUser = false;
+    std::string contentTypeReason;
+    bool referenceLibrary = false;
+    std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
 };
 
 class AppModel
 {
 public:
-    struct Options { std::filesystem::path database, peaks; bool audio = true; bool watchFolders = true; };
+    struct Options
+    {
+        std::filesystem::path database, peaks;
+        bool audio = true;
+        bool watchFolders = true;
+        /** Start a scan at once when classifications or measurements are from an older version
+            (SV-R22); its metadata pass runs first and shows progress. Off for screenshots and tests. */
+        bool autoUpdate = true;
+    };
     explicit AppModel (Options);
     ~AppModel();
 
@@ -188,12 +206,21 @@ public:
     std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
     /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
     void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
+    /** Every file that could not be decoded or was not analysed is tried again (SV-R14). Returns how many. */
+    std::int64_t retryAllFailed();
+    /** -1 when no scan runs, 0 when all libraries are being scanned, else the library being scanned. */
+    std::int64_t scanningLibrary() const { return scanRunning() ? scanLibraryId : -1; }
+    /** Per-stage states of one file, and counts over the library (SV-R16, SV-R22). */
+    std::vector<library::StageStatus> stageStatuses (std::int64_t sampleId);
+    std::vector<library::StageCounts> stageCounts();
     void setUserContentType (std::int64_t sampleId, std::optional<std::string> type);
     void pauseAnalysis (bool pause);
     bool analysisPaused() const { return paused; }
     bool scanRunning() const { return scanner && scanner->running(); }
     std::string statusText() const;
     std::string healthText();
+    /** DC offset levels (round 4, Q2): provisional thresholds, set in Preferences. */
+    analysis::DcThresholds dcThresholds;
     // ---- Library Health window (SV-R15) --------------------------------------------------------
     static const char* healthSectionName (HealthSection s);
     /** Entries per section (-1 where a section is not a list). */
@@ -259,6 +286,8 @@ private:
     void startWatching();
 
     Options opts;
+    std::int64_t scanLibraryId = 0;
+    bool metadataPending = false;     // a purpose changed while a scan ran: reclassify when it ends
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;

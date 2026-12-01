@@ -368,6 +368,9 @@ std::string AppModel::evidenceJson()
     json::Value au = json::Value::object();
     au.set ("method", "Selection to the first audio block that contains the new sound (steady clock, read on the audio thread), and to the play command; the device's buffer and reported output latency are added for the estimate at the output.");
     au.set ("selection_to_first_block", statsJson (stats (auditionFirstBlockMs)));
+    // Round 4, Q4: progressive playback catching up with the loader (counted on the audio thread).
+    au.set ("underruns", (std::int64_t) engine.underruns());
+    au.set ("low_watermark_fades", (std::int64_t) engine.lowWatermarkEvents());
     au.set ("selection_to_play_command", statsJson (stats (auditionLatencyMs)));
     // SV-R18: stages, and the totals by format, length and storage.
     {
@@ -534,6 +537,8 @@ std::string AppModel::evidenceMarkdown()
         for (auto& [k, v] : get (au, g).members()) o << statsRow (std::string (g + 3) + ": " + k, statsFromJson (v));
     o << "\nCache hits " << num (au, "cache_hits", 0) << ", playback started while loading " << num (au, "progressive_starts", 0)
       << ", limited to the first 10 minutes " << num (au, "limited_to_first_10_minutes", 0) << ".\n";
+    o << "Playback caught up with loading (underruns, faded to silence and resumed): " << num (au, "underruns", 0)
+      << "; low-watermark fades started: " << num (au, "low_watermark_fades", 0) << ".\n";
     if (get (au, "estimated_selection_to_sound_p95_ms").isNumber())
         o << "\nEstimated selection to sound at the output (first block + buffer + reported output latency): p50 " << num (au, "estimated_selection_to_sound_p50_ms")
           << " ms, p95 " << num (au, "estimated_selection_to_sound_p95_ms") << " ms. The device's reported latency is not checked against a loopback measurement.\n\n";
