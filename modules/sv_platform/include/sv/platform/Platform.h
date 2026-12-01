@@ -46,6 +46,15 @@ StorageClass classifyStorage (const StorageFacts& f);
 /** The volume containing `path` (which must exist). */
 VolumeInfo volumeForPath (const std::filesystem::path& path);
 
+/** SV-R42: true when `file` is a Finder alias (a bookmark file, not a symbolic link). macOS asks the
+    file system; elsewhere the file's first bytes are checked for bookmark data. */
+bool isFinderAlias (const std::filesystem::path& file);
+/** The target of a Finder alias, resolved without showing anything and without mounting volumes;
+    nullopt (with the reason) when it cannot be resolved. Other systems: always nullopt. */
+std::optional<std::filesystem::path> resolveFinderAlias (const std::filesystem::path& file, std::string* error = nullptr);
+/** Tests only: writes a Finder alias at `alias` pointing to `target` (macOS; false elsewhere). */
+bool makeFinderAliasForTests (const std::filesystem::path& target, const std::filesystem::path& alias);
+
 /** Per-user application data folder (database, icons, preferences), outside the app bundle (AP-07). */
 std::filesystem::path appDataFolder();
 /** Rebuildable caches (peaks). */

@@ -20,6 +20,7 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 4, "0004_analysis_stages", std::string (embedded::schema::text ("0004_analysis_stages.sql")) });
         m.push_back ({ 5, "0005_user_resets_and_acknowledgements", std::string (embedded::schema::text ("0005_user_resets_and_acknowledgements.sql")) });
         m.push_back ({ 6, "0006_pitch_class_and_storage_kind", std::string (embedded::schema::text ("0006_pitch_class_and_storage_kind.sql")) });
+        m.push_back ({ 7, "0007_discovery_record", std::string (embedded::schema::text ("0007_discovery_record.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();

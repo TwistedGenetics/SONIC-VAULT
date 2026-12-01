@@ -2,6 +2,8 @@
 #include "sv/core/Util.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <fstream>
 #if defined(_WIN32)
   #include <windows.h>
   #include <shlobj.h>
@@ -47,7 +49,24 @@ StorageClass classifyStorage (const StorageFacts& f)
     return out ("unknown", "not established");
 }
 
+/** Bookmark data (what a modern Finder alias holds) starts with "book" and, at byte 8, "mark". */
+[[maybe_unused]] static bool hasBookmarkHeader (const fs::path& file)
+{
+    std::ifstream in (file, std::ios::binary);
+    char h[12] {};
+    in.read (h, sizeof h);
+    return in.gcount() == (std::streamsize) sizeof h && std::memcmp (h, "book", 4) == 0 && std::memcmp (h + 8, "mark", 4) == 0;
+}
+
 #if ! defined(__APPLE__)
+bool isFinderAlias (const fs::path& file) { return hasBookmarkHeader (file); }
+std::optional<fs::path> resolveFinderAlias (const fs::path&, std::string* error)
+{
+    if (error) *error = "Finder aliases can be resolved only on macOS";
+    return std::nullopt;
+}
+bool makeFinderAliasForTests (const fs::path&, const fs::path&) { return false; }
+
 static fs::path homeFolder()
 {
 #if defined(_WIN32)

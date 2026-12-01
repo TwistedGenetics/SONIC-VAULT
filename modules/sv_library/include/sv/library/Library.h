@@ -115,6 +115,8 @@ struct ScanOptions
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;
+    /** Tests only (SV-R42): a non-empty result is reported as that library-relative folder's read error. */
+    std::function<std::string (const std::string& rel)> directoryErrorForTests;
 };
 
 struct ScanProgress
@@ -127,6 +129,8 @@ struct ScanProgress
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
     std::atomic<std::int64_t> failedUnchanged { 0 };   // known failures skipped because unchanged (SV-R25)
     std::atomic<std::int64_t> workerLimitReductions { 0 };   // times the app lowered the worker limit (SV-R26)
+    // SV-R42: discovery, summed over the libraries scanned (details per library in scan_jobs.discovery_json).
+    std::atomic<std::int64_t> directoriesVisited { 0 }, directoriesUnreadable { 0 }, filesSeen { 0 }, excludedFiles { 0 }, recognisedByContent { 0 };
     std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds
     /** Seconds spent in each part, summed over all libraries (SV-R27). analysingSince is the start
         of the analysis stage of the library being scanned now (0 between libraries). */
@@ -152,6 +156,8 @@ public:
     bool running() const;
     const ScanProgress& progress() const { return prog; }
     std::string lastError() const;
+    /** SV-R42: problems that did not stop the scan (folders that could not be read), one line each. */
+    std::vector<std::string> warnings() const;
     std::int64_t lastJobId() const { return jobId; }
     const ScanOptions& options() const { return opts; }
     /** Adaptive concurrency (SV-R26): how many files may be decoded at once, 1 to workerCount(). The
@@ -170,6 +176,7 @@ private:
     std::atomic<bool> cancelFlag { false }, pauseFlag { false };
     mutable std::mutex m;
     std::string error;
+    std::vector<std::string> warningList;
     std::atomic<std::int64_t> jobId { 0 };
 };
 

@@ -1,0 +1,345 @@
+// SV-R42: library discovery. A library on an external SSD showed three of its many files, and the
+// rescan reported 0 new, 0 failures and 3 unchanged in about no time. These tests reproduce every way
+// the earlier walk could lose files without saying so, at several folder depths, and check that the
+// new walk finds them, or names the reason it does not, and never stops at one unreadable folder.
+#include <catch2/catch_test_macros.hpp>
+#include "TestSupport.h"
+#include "sv/db/Database.h"
+#include "sv/library/Library.h"
+#include "sv/library/Discovery.h"
+#include "sv/platform/Platform.h"
+#include "sv/core/Hash.h"
+#include "sv/core/Json.h"
+#include <cstdlib>
+#include <set>
+#if ! defined(_WIN32)
+  #include <sys/stat.h>
+  #include <unistd.h>
+#endif
+
+using namespace svtest;
+namespace lib = sv::library;
+
+namespace {
+
+/** A minimal 16-bit mono AIFF (big-endian), written here so the test does not use the decoder's
+    own writer. Old Mac sample CDs hold files like this with no extension. */
+void writeAiff (const fs::path& file, const std::vector<float>& x, int rate)
+{
+    std::string d;
+    auto be16 = [&] (std::uint16_t v) { d += (char) (v >> 8); d += (char) (v & 255); };
+    auto be32 = [&] (std::uint32_t v) { for (int i = 3; i >= 0; --i) d += (char) ((v >> (8 * i)) & 255); };
+    const std::uint32_t ssnd = 8 + (std::uint32_t) x.size() * 2;
+    d += "FORM"; be32 (4 + 26 + 8 + ssnd); d += "AIFF";
+    d += "COMM"; be32 (18); be16 (1); be32 ((std::uint32_t) x.size()); be16 (16);
+    // 80-bit extended sample rate (44100 or 48000): exponent and mantissa.
+    int e = 16383 + 15; std::uint64_t m = (std::uint64_t) rate << 48;
+    while (! (m & 0x8000000000000000ull)) { m <<= 1; --e; }
+    be16 ((std::uint16_t) e); for (int i = 7; i >= 0; --i) d += (char) ((m >> (8 * i)) & 255);
+    d += "SSND"; be32 (ssnd); be32 (0); be32 (0);
+    for (float f : x) be16 ((std::uint16_t) (std::int16_t) std::lround (std::max (-1.0f, std::min (1.0f, f)) * 32767));
+    fs::create_directories (file.parent_path());
+    std::ofstream (file, std::ios::binary).write (d.data(), (std::streamsize) d.size());
+}
+
+void writeText (const fs::path& file, const std::string& text)
+{
+    fs::create_directories (file.parent_path());
+    std::ofstream (file, std::ios::binary) << text;
+}
+
+std::string sha (const fs::path& p)
+{
+    std::ifstream in (p, std::ios::binary);
+    return sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()));
+}
+
+/** A library with audio at depths 0 to 5 and every kind of entry the walk must handle. Returns the
+    audio files it must find (library-relative). */
+std::set<std::string> makeLibrary (const fs::path& root, const fs::path& outside)
+{
+    const auto tone = sine (220, 0.3, 0.05, 8000);
+    std::set<std::string> expect;
+    auto wav = [&] (const std::string& rel) { writeWav (root / rel, tone, 8000, 1); expect.insert (rel); };
+    wav ("Top_Kick.wav");
+    wav ("Top_Snare.WAV");                                         // upper-case extension
+    wav ("Top_Hat.Wav");
+    wav ("Breaks/Amen_170.wav");
+    wav ("Breaks/Think/Think_136.wav");
+    wav ("Breaks/Think/Chops/Chop_01.wav");
+    wav ("Packs/Pack A/Drums/Kicks/Deep/Kick_09.wav");              // depth 5
+    wav ("Packs/Pack B/Bass/Reese_F#.wav");
+    wav ("Packs/Pack C/Leads/Lead.wave");
+    writeAiff (root / "Old CD/Amen Break", tone, 44100);             // classic Mac file: no extension
+    expect.insert ("Old CD/Amen Break");
+    writeWav (root / "Old CD/Think.sample", tone, 8000, 1);          // unknown extension, WAV content
+    expect.insert ("Old CD/Think.sample");
+    // Left out, each for a reason.
+    writeWav (root / ".hidden_take.wav", tone, 8000, 1);             // hidden
+    writeWav (root / "Breaks/._Amen_170.wav", tone, 8000, 1);        // AppleDouble metadata (hidden)
+    writeWav (root / ".Trashes/old.wav", tone, 8000, 1);             // hidden folder
+    writeText (root / "Breaks/Amen_170.wav.asd", "ableton analysis");   // not audio (extension)
+    writeText (root / "Packs/Pack A/readme.txt", "licence");
+    writeText (root / "Packs/Pack B/Loop.rx2", "REX2 data");          // audio format this build does not read
+    writeText (root / "Old CD/Notes", "just text, no extension");     // not audio (content)
+    writeText (root / "Old CD/Empty", "");                            // empty
+#if ! defined(_WIN32)
+    // Links: a folder outside the library (followed), a folder inside it (left out: found at its own
+    // place), a loop, a broken link, and a link to a file.
+    writeWav (outside / "Shared Breaks/Apache.wav", tone, 8000, 1);
+    writeWav (outside / "Shared Breaks/Deep/Funky Drummer.wav", tone, 8000, 1);
+    fs::create_directory_symlink (outside / "Shared Breaks", root / "Linked Breaks");
+    expect.insert ("Linked Breaks/Apache.wav");
+    expect.insert ("Linked Breaks/Deep/Funky Drummer.wav");
+    fs::create_directory_symlink (root / "Breaks", root / "Packs/Breaks again");
+    fs::create_directory_symlink (root, root / "Packs/Pack C/back to the top");
+    fs::create_symlink (root / "nowhere.wav", root / "Packs/broken.wav");
+    fs::create_symlink (root / "Top_Kick.wav", root / "Packs/Kick shortcut.wav");
+    expect.insert ("Packs/Kick shortcut.wav");
+#endif
+    return expect;
+}
+
+} // namespace
+
+TEST_CASE ("Discovery finds audio at every depth, by extension in any case and by content, and names every file it leaves out (SV-R42)", "[library][discovery]")
+{
+    TempDir dir;
+    const auto root = dir.path / "External SSD" / "Jungle Samples";
+    const auto expect = makeLibrary (root, dir.path / "Elsewhere");
+    lib::DiscoveryReport r;
+    std::set<std::string> found;
+    std::map<std::string, lib::DiscoveredFile> byRel;
+    lib::discover (root, {}, [&] (lib::DiscoveredFile&& f) { found.insert (f.rel); byRel[f.rel] = f; }, r);
+    CHECK (found == expect);
+    CHECK (r.complete());
+    CHECK (r.directoriesUnreadable == 0);
+    CHECK (r.audioCandidates == (std::int64_t) expect.size());
+    CHECK (r.recognisedByContent == 2);
+    CHECK (byRel["Old CD/Amen Break"].decodeAs == "aiff");
+    CHECK (byRel["Old CD/Think.sample"].decodeAs == "wav");
+    CHECK (byRel["Top_Snare.WAV"].extension == "wav");
+    CHECK (r.excluded["hidden"] == 3);
+    CHECK (r.excluded["not_audio_extension"] == 2);
+    CHECK (r.excluded["unsupported_audio_format"] == 1);
+    CHECK (r.excludedExtensions["rx2"] == 1);
+    CHECK (r.excluded["not_audio_content"] == 1);
+    CHECK (r.excluded["empty_file"] == 1);
+#if ! defined(_WIN32)
+    CHECK (r.linksFollowed == 1);
+    CHECK (byRel["Linked Breaks/Deep/Funky Drummer.wav"].via == "folder link");
+    CHECK (r.excluded["link_inside_library"] == 2);                  // "Breaks again" and the loop to the top
+    CHECK (r.excluded["broken_link"] == 1);
+#endif
+    // Every reason has an example the owner can look at, and the record is valid JSON.
+    for (auto& [reason, n] : r.excluded)
+    {
+        bool example = false;
+        for (auto& e : r.examples) example = example || e.reason == reason;
+        CHECK (example);
+    }
+    auto j = sv::json::parse (r.toJson());
+    REQUIRE (j);
+    CHECK ((*j)["audio_candidates"].asNumber() == (double) expect.size());
+}
+
+TEST_CASE ("One folder that cannot be read is reported and never stops the walk (SV-R42)", "[library][discovery]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    const auto expect = makeLibrary (root, dir.path / "Elsewhere");
+    // The earlier walk ended at the first folder it could not open (any error but "permission
+    // denied"), after the files it had already passed, and reported the scan as complete: a library
+    // showed only its first few files. Simulated here for a folder early in the walk.
+    for (const std::string bad : { "Breaks", "Packs/Pack A", "Packs/Pack A/Drums/Kicks/Deep" })
+    {
+        INFO (bad);
+        lib::DiscoveryOptions o;
+        o.directoryErrorForTests = [&] (const std::string& rel) { return rel == bad ? std::string ("Operation not permitted") : std::string(); };
+        lib::DiscoveryReport r;
+        std::set<std::string> found;
+        lib::discover (root, o, [&] (lib::DiscoveredFile&& f) { found.insert (f.rel); }, r);
+        std::set<std::string> want;
+        for (auto& e : expect) if (! (e == bad || sv::startsWith (e, bad + "/"))) want.insert (e);
+        CHECK (found == want);                                      // everything else is still found
+        CHECK (r.directoriesUnreadable == 1);
+        REQUIRE (r.accessErrors.size() == 1);
+        CHECK (r.accessErrors[0].rel == bad);
+        CHECK (r.accessErrors[0].message == "Operation not permitted");
+        CHECK_FALSE (r.complete());
+        CHECK (r.underUnreadable (bad + "/x.wav"));
+        CHECK_FALSE (r.underUnreadable ("Top_Kick.wav"));
+    }
+    // The library's own folder unreadable: nothing found, said so.
+    lib::DiscoveryOptions o;
+    o.directoryErrorForTests = [] (const std::string& rel) { return rel.empty() ? std::string ("Input/output error") : std::string(); };
+    lib::DiscoveryReport r;
+    int n = 0;
+    lib::discover (root, o, [&] (lib::DiscoveredFile&&) { ++n; }, r);
+    CHECK (n == 0);
+    CHECK_FALSE (r.rootReadable);
+    CHECK (r.underUnreadable ("anything.wav"));
+}
+
+#if ! defined(_WIN32)
+TEST_CASE ("A folder without permission is reported with the system's error, not skipped silently (SV-R42)", "[library][discovery]")
+{
+    if (::geteuid() == 0) { WARN ("running as root: permissions are not enforced, test skipped"); return; }
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    writeWav (root / "a/one.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    writeWav (root / "b/two.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    writeWav (root / "c/three.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    ::chmod ((root / "b").c_str(), 0);
+    lib::DiscoveryReport r;
+    std::set<std::string> found;
+    lib::discover (root, {}, [&] (lib::DiscoveredFile&& f) { found.insert (f.rel); }, r);
+    ::chmod ((root / "b").c_str(), 0755);
+    CHECK (found == std::set<std::string> { "a/one.wav", "c/three.wav" });
+    REQUIRE (r.accessErrors.size() == 1);
+    CHECK (r.accessErrors[0].rel == "b");
+    CHECK_FALSE (r.accessErrors[0].message.empty());
+}
+#endif
+
+TEST_CASE ("Scanning a nested library finds every file; unreadable folders are recorded, warned about and not marked missing (SV-R42)", "[library][discovery][scan]")
+{
+    TempDir dir;
+    const auto root = dir.path / "External SSD" / "Samples";
+    const auto expect = makeLibrary (root, dir.path / "Elsewhere");
+    std::map<std::string, std::string> before;
+    for (auto& e : fs::recursive_directory_iterator (root)) if (e.is_regular_file() && ! e.is_symlink()) before[e.path().string()] = sha (e.path());
+    const auto dbFile = dir.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    {
+        lib::ScanOptions o; o.threads = 2;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.warnings().empty());
+        CHECK (s.progress().discovered.load() == (std::int64_t) expect.size());
+        CHECK (s.progress().directoriesUnreadable.load() == 0);
+    }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    std::set<std::string> indexed;
+    { auto st = db->prepare ("SELECT rel_path FROM sample_files WHERE status <> 'missing'"); while (st.step()) indexed.insert (st.text (0)); }
+    CHECK (indexed == expect);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == (std::int64_t) expect.size());   // the AIFF with no extension decodes too
+    {
+        auto j = sv::json::parse (db->scalarText ("SELECT discovery_json FROM scan_jobs ORDER BY id DESC LIMIT 1"));
+        REQUIRE (j);
+        CHECK ((*j)["complete"].asBool());
+        CHECK ((*j)["audio_candidates"].asNumber() == (double) expect.size());
+        CHECK ((*j)["excluded"]["hidden"].asNumber() == 3);
+    }
+    // A second, incremental scan in which one folder cannot be read: the scan says so, its files
+    // are not called missing, and every other file is found unchanged.
+    {
+        lib::ScanOptions o; o.threads = 2;
+        o.directoryErrorForTests = [] (const std::string& rel) { return rel == "Packs/Pack A" ? std::string ("Operation not permitted") : std::string(); };
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        REQUIRE (s.warnings().size() == 1);
+        CHECK (s.warnings()[0].find ("could not be read") != std::string::npos);
+        CHECK (s.progress().missing.load() == 0);
+        CHECK (s.progress().skipped.load() == (std::int64_t) expect.size() - 1);   // all but the one under Pack A
+    }
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+    {
+        auto j = sv::json::parse (db->scalarText ("SELECT discovery_json FROM scan_jobs ORDER BY id DESC LIMIT 1"));
+        REQUIRE (j);
+        CHECK_FALSE ((*j)["complete"].asBool());
+        REQUIRE ((*j)["access_errors"].items().size() == 1);
+        CHECK ((*j)["access_errors"].items()[0]["folder"].asString() == "Packs/Pack A");
+    }
+#if ! defined(_WIN32)
+    // A folder link whose target is not reachable (the other drive not mounted): its files cannot be
+    // checked, so they are not called missing; they are found again once the target is back.
+    fs::rename (dir.path / "Elsewhere" / "Shared Breaks", dir.path / "Elsewhere" / "Unmounted");
+    {
+        lib::ScanOptions o; o.threads = 2;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().missing.load() == 0);
+    }
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+    CHECK (db->scalarInt ("SELECT json_extract(discovery_json, '$.excluded.broken_link') FROM scan_jobs ORDER BY id DESC LIMIT 1") == 2);
+    fs::rename (dir.path / "Elsewhere" / "Unmounted", dir.path / "Elsewhere" / "Shared Breaks");
+#endif
+    // Sources never written (CLAUDE.md rule 1).
+    for (auto& [p, h] : before) CHECK (sha (p) == h);
+}
+
+#if defined(__APPLE__)
+TEST_CASE ("A library on a separately mounted volume (disk image) is found at every depth (SV-R42, macOS)", "[library][discovery][scan][macos]")
+{
+    TempDir dir;
+    const auto image = dir.path / "external.dmg", mount = dir.path / "mnt";
+    fs::create_directories (mount);
+    const std::string create = "hdiutil create -quiet -size 20m -fs ExFAT -volname SVEXT -type UDIF \"" + image.string() + "\"";
+    const std::string attach = "hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"";
+    if (std::system (create.c_str()) != 0 || std::system (attach.c_str()) != 0) { WARN ("hdiutil not available here; test skipped"); return; }
+    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
+    const auto root = mount / "Samples";
+    const auto tone = sine (220, 0.3, 0.05, 8000);
+    std::set<std::string> expect;
+    for (const char* rel : { "Kick.wav", "Breaks/Amen.WAV", "Breaks/Think/Think.wav", "Packs/A/B/C/D/Deep.aif" })
+    {
+        if (std::string (rel).size() > 4 && std::string (rel).substr (std::string (rel).size() - 4) == ".aif") writeAiff (root / rel, tone, 44100);
+        else writeWav (root / rel, tone, 8000, 1);
+        expect.insert (rel);
+    }
+    writeAiff (root / "Old CD/No Extension", tone, 44100);
+    expect.insert ("Old CD/No Extension");
+    const auto v = sv::platform::volumeForPath (root);
+    CHECK (v.storageKind != "internal");                            // a disk image is not the startup disk
+    const auto dbFile = dir.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "External"); }
+    { lib::ScanOptions o; o.threads = 2; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); CHECK (s.warnings().empty()); }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    std::set<std::string> indexed;
+    { auto st = db->prepare ("SELECT rel_path FROM sample_files"); while (st.step()) indexed.insert (st.text (0)); }
+    CHECK (indexed == expect);
+    // exFAT writes "._" files beside others on some systems: hidden, never indexed.
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE filename LIKE '._%'") == 0);
+}
+
+TEST_CASE ("Finder aliases to folders are followed and their files found (SV-R42, macOS)", "[library][discovery][macos]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib", target = dir.path / "Elsewhere" / "Breaks";
+    writeWav (root / "Here.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    writeWav (target / "Apache.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    REQUIRE (sv::platform::makeFinderAliasForTests (target, root / "Breaks alias"));
+    CHECK (sv::platform::isFinderAlias (root / "Breaks alias"));
+    lib::DiscoveryReport r;
+    std::set<std::string> found;
+    lib::discover (root, {}, [&] (lib::DiscoveredFile&& f) { found.insert (f.rel); }, r);
+    CHECK (found == std::set<std::string> { "Here.wav", "Breaks alias/Apache.wav" });
+    CHECK (r.aliasesFollowed == 1);
+}
+#endif
+
+TEST_CASE ("Storage kind is refreshed from each library's own folder, so no reachable library stays unknown for want of a match (SV-R38)", "[library][storage]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    writeWav (root / "a.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    auto db = sv::db::openLibraryDatabase (dir.path / "lib.sqlite");
+    lib::registerLibrary (*db, root, "Lib");
+    // As a volume row written before migration 0006 whose recorded identity is not the one any
+    // mount point reports (on macOS a library in the home folder is on the Data volume, while "/"
+    // reports the system volume): the old refresh never matched it, so it stayed "unknown" and was
+    // marked offline although its library was reachable.
+    db->exec ("UPDATE volumes SET storage_kind = 'unknown', storage_evidence = NULL, volume_uuid = 'not-the-mounted-identity'");
+    lib::refreshVolumeStates (*db);
+    CHECK (db->scalarText ("SELECT state FROM volumes") == "online");
+    const auto expected = sv::platform::volumeForPath (root);
+    CHECK (db->scalarText ("SELECT storage_kind FROM volumes") == expected.storageKind);
+    CHECK_FALSE (db->scalarText ("SELECT COALESCE(storage_evidence, '') FROM volumes").empty());
+#if defined(__APPLE__)
+    CHECK (db->scalarText ("SELECT storage_kind FROM volumes") == "internal");   // the temporary folder is on the startup disk
+#endif
+}

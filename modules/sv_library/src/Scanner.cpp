@@ -1,6 +1,7 @@
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/library/Changes.h"
+#include "sv/library/Discovery.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -303,8 +304,9 @@ void Scanner::start (std::int64_t libraryId)
     prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0; prog.bytes = 0; prog.finishedAt = 0;
     prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0; prog.failedUnchanged = 0;
     prog.analysisSeconds = 0; prog.discoverySeconds = 0; prog.metadataSeconds = 0; prog.workerLimitReductions = 0;
+    prog.directoriesVisited = 0; prog.directoriesUnreadable = 0; prog.filesSeen = 0; prog.excludedFiles = 0; prog.recognisedByContent = 0;
     prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
-    { std::lock_guard<std::mutex> l (m); error.clear(); }
+    { std::lock_guard<std::mutex> l (m); error.clear(); warningList.clear(); }
     thread = std::thread ([this, libraryId] { run (libraryId); });
 }
 void Scanner::pause() { pauseFlag = true; if (prog.state == 2) prog.state = 3; }
@@ -313,6 +315,7 @@ void Scanner::cancel() { cancelFlag = true; pauseFlag = false; }
 void Scanner::wait() { if (thread.joinable()) thread.join(); }
 bool Scanner::running() const { const int s = prog.state; return (s >= 1 && s <= 3) || s == 7; }
 std::string Scanner::lastError() const { std::lock_guard<std::mutex> l (m); return error; }
+std::vector<std::string> Scanner::warnings() const { std::lock_guard<std::mutex> l (m); return warningList; }
 
 void Scanner::run (std::int64_t onlyLibrary)
 {
@@ -444,59 +447,64 @@ void Scanner::run (std::int64_t onlyLibrary)
                 if (pendingNew.size() + pendingRevived.size() >= 200 || monotonicSeconds() - pendingSince >= 0.05) flush();
             };
 
-            std::error_code ec;
-            fs::recursive_directory_iterator it (lib.root, fs::directory_options::skip_permission_denied, ec), end;
-            while (! ec && it != end && ! cancelFlag)
+            // SV-R42: every directory is read on its own; one that cannot be read is recorded with the
+            // system's error and the walk continues (the old walk stopped at the first such error and
+            // reported the scan as complete). Every file not taken is counted under a reason.
+            DiscoveryReport report;
+            DiscoveryOptions dopts;
+            dopts.cancelled = [this] { return cancelFlag.load(); };
+            dopts.directoryErrorForTests = opts.directoryErrorForTests;
+            discover (lib.root, dopts, [&] (DiscoveredFile&& f)
             {
-                const fs::directory_entry entry = *it;
-                const std::string leaf = pathToUtf8 (entry.path().filename());
-                if (! leaf.empty() && leaf[0] == '.') { if (entry.is_directory (ec)) it.disable_recursion_pending(); it.increment (ec); continue; }
-                if (entry.is_regular_file (ec))
+                const std::string folderRel = f.rel.find ('/') == std::string::npos ? std::string() : f.rel.substr (0, f.rel.rfind ('/'));
+                const std::string leaf = f.rel.substr (f.rel.rfind ('/') == std::string::npos ? 0 : f.rel.rfind ('/') + 1);
+                if (opts.onFileFoundForTests) opts.onFileFoundForTests();
+                ++prog.discovered;
+                WorkItem w { 0, f.path, f.rel, f.decodeAs, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/'), lib.purpose };
+                if (auto k = known.find (f.rel); k != known.end())
                 {
-                    std::string ext = toLower (pathToUtf8 (entry.path().extension()));
-                    if (! ext.empty()) ext = ext.substr (1);
-                    if (audio::isSupportedExtension (ext))
-                    {
-                        const std::string rel = relativeUtf8 (entry.path(), lib.root);
-                        const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
-                        const std::int64_t size = (std::int64_t) entry.file_size (ec);
-                        const std::int64_t mtime = mtimeTicks (entry.path());
-                        if (opts.onFileFoundForTests) opts.onFileFoundForTests();
-                        ++prog.discovered;
-                        WorkItem w { 0, entry.path(), rel, ext, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/'), lib.purpose };
-                        if (auto k = known.find (rel); k != known.end())
-                        {
-                            seen.insert (k->second.id);
-                            w.sampleId = k->second.id;
-                            const bool unchanged = k->second.size == size && k->second.mtime == mtime;
-                            const bool current = k->second.status == "analysed" && k->second.current;
-                            if (unchanged && current && ! opts.full) { ++prog.skipped; it.increment (ec); continue; }
-                            const bool knownFailure = (k->second.status == "corrupt" || k->second.status == "unsupported")
-                                                      && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder";
-                            if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; it.increment (ec); continue; }
-                            if (unchanged && k->second.status == "analysed") ++prog.remeasured;
-                            if (k->second.status == "missing") { pendingRevived.push_back (k->second.id); maybeFlush(); }
-                            work.push_back (std::move (w));
-                        }
-                        else
-                        {
-                            work.push_back (std::move (w));
-                            pendingNew.push_back ({ work.size() - 1, rel, folderRel, leaf, ext, size, mtime });
-                            maybeFlush();
-                        }
-                    }
+                    seen.insert (k->second.id);
+                    w.sampleId = k->second.id;
+                    const bool unchanged = k->second.size == f.size && k->second.mtime == f.mtime;
+                    const bool current = k->second.status == "analysed" && k->second.current;
+                    if (unchanged && current && ! opts.full) { ++prog.skipped; return; }
+                    const bool knownFailure = (k->second.status == "corrupt" || k->second.status == "unsupported")
+                                              && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder";
+                    if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; return; }
+                    if (unchanged && k->second.status == "analysed") ++prog.remeasured;
+                    if (k->second.status == "missing") { pendingRevived.push_back (k->second.id); maybeFlush(); }
+                    work.push_back (std::move (w));
                 }
-                it.increment (ec);
-            }
+                else
+                {
+                    work.push_back (std::move (w));
+                    pendingNew.push_back ({ work.size() - 1, f.rel, folderRel, leaf, f.extension, f.size, f.mtime });
+                    maybeFlush();
+                }
+            }, report);
             flush();
-            if (ec) log::warning ("scan of " + pathToUtf8 (lib.root) + " stopped early: " + ec.message());
+            prog.directoriesVisited = prog.directoriesVisited.load() + report.directoriesVisited;
+            prog.directoriesUnreadable = prog.directoriesUnreadable.load() + report.directoriesUnreadable;
+            prog.filesSeen = prog.filesSeen.load() + report.files;
+            prog.recognisedByContent = prog.recognisedByContent.load() + report.recognisedByContent;
+            { std::int64_t n = 0; for (auto& [k, v] : report.excluded) n += v; prog.excludedFiles = prog.excludedFiles.load() + n; }
+            for (std::size_t i = 0; i < report.accessErrors.size() && i < 20; ++i)
+                log::warning ("scan of " + lib.name + ": folder \"" + report.accessErrors[i].rel + "\" could not be read: " + report.accessErrors[i].message);
+            if (report.directoriesUnreadable > 0)
+            {
+                std::lock_guard<std::mutex> l (m);
+                warningList.push_back (std::to_string (report.directoriesUnreadable) + (report.directoriesUnreadable == 1 ? " folder" : " folders")
+                                    + " in \"" + lib.name + "\" could not be read (" + report.accessErrors.front().message + ")");
+            }
+            db->prepare ("UPDATE scan_jobs SET discovery_json = ?2 WHERE id = ?1").bind (1, jobId.load()).bind (2, report.toJson()).exec();
             // Files no longer present keep their rows, labels and collections (§23); only the status
-            // changes. No filesystem calls here, in transactions of at most 500 updates.
-            if (! cancelFlag && ! ec)
+            // changes, and only where the walk read everything: nothing under a folder that could not
+            // be read is called missing. No filesystem calls here, in transactions of at most 500 updates.
+            if (! cancelFlag && report.rootReadable && ! report.cancelled)
             {
                 std::vector<std::int64_t> gone;
                 for (auto& [rel, k] : known)
-                    if (! seen.count (k.id) && k.status != "missing") gone.push_back (k.id);
+                    if (! seen.count (k.id) && k.status != "missing" && ! report.underUnreadable (rel)) gone.push_back (k.id);
                 for (std::size_t from = 0; from < gone.size(); from += 500)
                 {
                     db::Transaction t (*db);

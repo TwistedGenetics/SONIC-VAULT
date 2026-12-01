@@ -1,4 +1,5 @@
 #include "sv/library/Library.h"
+#include <map>
 #include "sv/library/Stages.h"
 #include <algorithm>
 #include <cctype>
@@ -162,6 +163,13 @@ int refreshVolumeStates (db::Database& db)
                 .bind (1, v.id).bind (2, state).bindOpt (3, path).bind (4, nowIso()).exec();
         }
     }
+    // SV-R38 (round 10): the storage kind of each volume that holds a reachable library comes from
+    // that library's own folder. Matching mount points by identity alone missed volumes whose
+    // folders are reached through another path (on macOS, a library in the home folder lives on the
+    // Data volume, whose identity differs from that of "/"), which left them "unknown" for good and
+    // could mark them offline while their libraries were reachable.
+    std::map<std::int64_t, bool> refreshed;
+    auto libVolume = db.prepare ("SELECT volume_id FROM libraries WHERE id = ?1");
     for (auto& l : listLibraries (db))
     {
         const std::string want = l.online ? (l.state == "offline" ? "online" : l.state) : "offline";
@@ -170,6 +178,22 @@ int refreshVolumeStates (db::Database& db)
             ++changes;
             db.prepare ("UPDATE libraries SET state = ?2 WHERE id = ?1").bind (1, l.id).bind (2, want).exec();
         }
+        if (! l.online) continue;
+        libVolume.reset();
+        libVolume.bind (1, l.id);
+        if (! libVolume.step()) continue;
+        const std::int64_t volumeId = libVolume.int64 (0);
+        if (refreshed.count (volumeId)) continue;
+        refreshed[volumeId] = true;
+        const auto v = platform::volumeForPath (l.root);
+        std::string evidence = v.storageEvidence;
+        auto stored = db.prepare ("SELECT volume_uuid FROM volumes WHERE id = ?1");
+        stored.bind (1, volumeId);
+        if (stored.step() && ! stored.isNull (0) && v.uuid && *v.uuid != stored.text (0))
+            evidence += "; the folder now reports another volume identity than the one recorded (a different or reformatted drive mounted at the same place?)";
+        db.prepare ("UPDATE volumes SET storage_kind = ?2, storage_evidence = ?3, is_removable = ?4, is_network = ?5, state = 'online' WHERE id = ?1"
+                    " AND (storage_kind IS NOT ?2 OR storage_evidence IS NOT ?3 OR is_removable <> ?4 OR is_network <> ?5 OR state <> 'online')")
+            .bind (1, volumeId).bind (2, v.storageKind).bind (3, evidence).bind (4, v.removable ? 1 : 0).bind (5, v.network ? 1 : 0).exec();
     }
     t.commit();
     return changes;

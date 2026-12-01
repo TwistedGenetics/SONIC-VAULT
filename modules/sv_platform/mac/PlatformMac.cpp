@@ -134,6 +134,77 @@ VolumeInfo volumeForPath (const fs::path& path)
     return v;
 }
 
+// ---- Finder aliases (SV-R42) -------------------------------------------------------------------------
+static CFURLRef fileUrl (const fs::path& p, bool directory)
+{
+    const std::string s = pathToUtf8 (p);
+    return CFURLCreateFromFileSystemRepresentation (nullptr, (const UInt8*) s.data(), (CFIndex) s.size(), directory);
+}
+
+bool isFinderAlias (const fs::path& file)
+{
+    CFURLRef url = fileUrl (file, false);
+    if (! url) return false;
+    bool alias = false, link = false;
+    CFTypeRef v = nullptr;
+    if (CFURLCopyResourcePropertyForKey (url, kCFURLIsAliasFileKey, &v, nullptr) && v) { alias = CFBooleanGetValue ((CFBooleanRef) v); CFRelease (v); v = nullptr; }
+    if (CFURLCopyResourcePropertyForKey (url, kCFURLIsSymbolicLinkKey, &v, nullptr) && v) { link = CFBooleanGetValue ((CFBooleanRef) v); CFRelease (v); v = nullptr; }
+    CFRelease (url);
+    return alias && ! link;   // the key is also true for symbolic links, which are handled as links
+}
+
+std::optional<fs::path> resolveFinderAlias (const fs::path& file, std::string* error)
+{
+    CFURLRef url = fileUrl (file, false);
+    if (! url) { if (error) *error = "not a file URL"; return std::nullopt; }
+    CFErrorRef err = nullptr;
+    CFDataRef data = CFURLCreateBookmarkDataFromFile (nullptr, url, &err);
+    CFRelease (url);
+    if (! data)
+    {
+        if (error) *error = "no bookmark data in the alias";
+        if (err) CFRelease (err);
+        return std::nullopt;
+    }
+    Boolean stale = false;
+    CFURLRef target = CFURLCreateByResolvingBookmarkData (nullptr, data, kCFURLBookmarkResolutionWithoutUIMask | kCFURLBookmarkResolutionWithoutMountingMask,
+                                                          nullptr, nullptr, &stale, &err);
+    CFRelease (data);
+    if (! target)
+    {
+        if (error)
+        {
+            *error = "the alias's target was not found (it may be on a drive that is not connected)";
+            if (err) { if (CFStringRef d = CFErrorCopyDescription (err)) { *error += ": " + cfString (d); CFRelease (d); } }
+        }
+        if (err) CFRelease (err);
+        return std::nullopt;
+    }
+    char buf[4096];
+    std::optional<fs::path> out;
+    if (CFURLGetFileSystemRepresentation (target, true, (UInt8*) buf, sizeof buf)) out = utf8ToPath (buf);
+    CFRelease (target);
+    if (! out && error) *error = "the alias's target has no file path";
+    return out;
+}
+
+bool makeFinderAliasForTests (const fs::path& target, const fs::path& alias)
+{
+    std::error_code ec;
+    CFURLRef t = fileUrl (target, fs::is_directory (target, ec));
+    CFURLRef a = fileUrl (alias, false);
+    bool ok = false;
+    if (t && a)
+        if (CFDataRef d = CFURLCreateBookmarkData (nullptr, t, kCFURLBookmarkCreationSuitableForBookmarkFile, nullptr, nullptr, nullptr))
+        {
+            ok = CFURLWriteBookmarkDataToFile (d, a, kCFURLBookmarkCreationSuitableForBookmarkFile, nullptr);
+            CFRelease (d);
+        }
+    if (t) CFRelease (t);
+    if (a) CFRelease (a);
+    return ok;
+}
+
 namespace {
 class FsEventsWatcher final : public FileWatcher
 {
