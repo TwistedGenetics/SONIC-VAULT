@@ -94,6 +94,8 @@ TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
     CHECK (png::decode ("GIF89a........").error().message.find ("GIF") != std::string::npos);
     CHECK (png::decode ("<svg xmlns=...").error().code == ErrorCode::notPng);
     CHECK (png::decode ("").error().code == ErrorCode::notPng);
+    CHECK (png::decode ("hello, not an image").error().message.find ("not an image Sonic Vault recognises") != std::string::npos);
+    CHECK (png::decode (std::string ("\x00\x00\x01\x00\x01\x00", 6)).error().message.find ("ICO") != std::string::npos);
 
     // Dimensions are refused from the header, before any image data is inflated.
     std::string huge = good;

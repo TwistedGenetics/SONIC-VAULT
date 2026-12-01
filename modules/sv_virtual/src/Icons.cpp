@@ -14,8 +14,11 @@ bool insideLibrary (db::Database& db, const fs::path& path)
 {
     std::error_code ec;
     const fs::path p = fs::weakly_canonical (path, ec);
-    if (ec) return false;
-    for (auto& l : library::listLibraries (db))
+    if (ec) return true;                              // cannot tell: refuse rather than risk writing into a library
+    std::vector<library::LibraryRow> libraries;
+    try { libraries = library::listLibraries (db); }
+    catch (const db::Error&) { return true; }         // the same
+    for (auto& l : libraries)
     {
         if (l.root.empty()) continue;
         const fs::path root = fs::weakly_canonical (l.root, ec);

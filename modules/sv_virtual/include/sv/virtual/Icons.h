@@ -20,7 +20,8 @@ struct IconImport
     std::filesystem::path storedAt;
 };
 
-/** Whether path is inside (or is) the root of a registered library. */
+/** Whether path is inside (or is) the root of a registered library. When that cannot be determined
+    (the path cannot be resolved, or the libraries cannot be read) the answer is true, so callers refuse. */
 bool insideLibrary (db::Database& db, const std::filesystem::path& path);
 
 /** Imports the PNG file. The file's size is checked before it is read. One undo step. */

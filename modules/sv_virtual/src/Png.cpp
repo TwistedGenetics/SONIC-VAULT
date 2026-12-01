@@ -267,7 +267,7 @@ std::string whatIsIt (std::string_view b)
     if (starts (std::string_view ("II*\0", 4)) || starts (std::string_view ("MM\0*", 4))) return "a TIFF image";
     if (b.size() >= 12 && b.substr (4, 4) == "ftyp") return "an HEIC or other ISO media file";
     if (starts ("<") || starts ("\xEF\xBB\xBF<")) return "a text or SVG file";
-    if (starts ("\x00\x00\x01\x00")) return "an ICO icon";
+    if (starts (std::string_view ("\x00\x00\x01\x00", 4))) return "an ICO icon";
     if (starts ("icns")) return "a macOS ICNS icon";
     return "not an image Sonic Vault recognises";
 }
