@@ -741,15 +741,22 @@ TEST_CASE ("Waveform failures are counted by reason; passing ones are tried agai
     std::ofstream (dir.path / "text.wav") << "not audio at all, just words in a file";
     std::ofstream (dir.path / "empty.wav", std::ios::binary);
     // A WAV that loses its second half after it was opened, as when a read fails part-way (a drive
-    // going away): fewer frames than its header declared.
+    // going away): fewer frames than its header declared. (Windows does not let a file be cut while
+    // it is open, so that part runs on macOS and Linux.)
+#if defined(_WIN32)
+    const bool shortRead = false;
+#else
+    const bool shortRead = true;
+#endif
     writeWav (dir.path / "short.wav", sine (220, 0.5, 2.0, 44100, 1), 44100, 1);
     wf::Options o; o.diskCache = dir.path / "cache.sqlite"; o.retryTransientAfter = std::chrono::milliseconds (0);
-    o.beforeDecodeForTests = [&] (const wf::Request& r)
-    { if (r.file.filename() == "short.wav") fs::resize_file (r.file, fs::file_size (r.file) / 2); };
+    if (shortRead)
+        o.beforeDecodeForTests = [&] (const wf::Request& r)
+        { if (r.file.filename() == "short.wav") fs::resize_file (r.file, fs::file_size (r.file) / 2); };
     wf::Service s (o, {});
     const auto r0 = req (dir.path / "short.wav");
     for (const char* f : { "cut.mp3", "text.wav", "empty.wav" }) s.request (req (dir.path / f));
-    s.request (r0);
+    if (shortRead) s.request (r0);
     wf::Request gone; gone.key = "gone"; gone.file = dir.path / "later.wav";
     s.request (gone);
     REQUIRE (s.waitIdle (std::chrono::seconds (30)));
@@ -761,10 +768,13 @@ TEST_CASE ("Waveform failures are counted by reason; passing ones are tried agai
     for (auto& [k, n] : c.failuresByReason) sum += n;
     CHECK (sum == 4);
     // The short WAV is drawn, but not kept on disk (a read that fails part-way must not be cached).
-    CHECK (c.generations == 1);
-    CHECK (c.generationsIncomplete == 1);
-    CHECK (c.diskWrites == 0);
-    CHECK (s.find (r0.key));
+    if (shortRead)
+    {
+        CHECK (c.generations == 1);
+        CHECK (c.generationsIncomplete == 1);
+        CHECK (c.diskWrites == 0);
+        CHECK (s.find (r0.key));
+    }
     // A file that was not there is tried again once it is; one that does not decode is not.
     writeWav (dir.path / "later.wav", sine (330, 0.5, 0.5, 44100, 1), 44100, 1);
     s.request (gone);
