@@ -54,9 +54,22 @@ std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t 
 
 // ---- SV-R29: audio-quality warning acknowledgements --------------------------------------------
 /** warning: clipping | float_over | dc_offset | truncated; verdict: acceptable | intentional.
-    The measurements are not changed. measuredWith records the method version acknowledged. */
+    The measurements are not changed. Records the method version (measuredWith), the current finding
+    and the source fingerprint (D-27). An earlier active acknowledgement of the same warning is ended
+    as "replaced", not deleted. */
 void acknowledgeWarning (db::Database& db, std::int64_t sampleId, const std::string& warning, const std::string& verdict, const std::string& measuredWith);
+/** Ends the active acknowledgement as "withdrawn"; it stays in the history. */
 void removeAcknowledgement (db::Database& db, std::int64_t sampleId, const std::string& warning);
-std::optional<std::string> acknowledgement (db::Database& db, std::int64_t sampleId, const std::string& warning);
+struct Acknowledgement
+{
+    std::string verdict, measuredWith, finding, acknowledgedAt;
+    std::string reviewReason;          // empty = current; source_changed | finding_changed = needs your review
+    bool needsReview() const { return ! reviewReason.empty(); }
+};
+/** The active acknowledgement of a warning, with its derived state. */
+std::optional<Acknowledgement> acknowledgement (db::Database& db, std::int64_t sampleId, const std::string& warning);
+struct AcknowledgementRecord { std::string warning, verdict, measuredWith, finding, acknowledgedAt, endedAt, endReason; };
+/** Every acknowledgement of a sample, oldest first, including withdrawn and replaced ones. */
+std::vector<AcknowledgementRecord> acknowledgementHistory (db::Database& db, std::int64_t sampleId);
 
 } // namespace sv::library

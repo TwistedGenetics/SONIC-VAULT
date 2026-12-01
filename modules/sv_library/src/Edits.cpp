@@ -184,26 +184,45 @@ void restoreUserField (db::Database& db, std::int64_t id, const UserFieldState& 
     else resetUserAttribute (db, id, f, c4);
 }
 
-// ---- SV-R29 ----------------------------------------------------------------------------------------
+// ---- SV-R29 and D-27 -------------------------------------------------------------------------------
 void acknowledgeWarning (db::Database& db, std::int64_t id, const std::string& warning, const std::string& verdict, const std::string& measuredWith)
 {
-    db.prepare ("INSERT INTO warning_acknowledgements (sample_id, warning, verdict, measured_with, acknowledged_at) VALUES (?1, ?2, ?3, ?4, ?5)"
-                " ON CONFLICT (sample_id, warning) DO UPDATE SET verdict = excluded.verdict, measured_with = excluded.measured_with,"
-                " acknowledged_at = excluded.acknowledged_at")
-        .bind (1, id).bind (2, warning).bind (3, verdict).bind (4, measuredWith).bind (5, nowIso()).exec();
+    db::Transaction t (db);   // a savepoint inside a caller's batch
+    const auto now = nowIso();
+    db.prepare ("UPDATE warning_acknowledgements SET ended_at = ?3, end_reason = 'replaced' WHERE sample_id = ?1 AND warning = ?2 AND ended_at IS NULL")
+        .bind (1, id).bind (2, warning).bind (3, now).exec();
+    // The finding and fingerprint use the same expressions as the warning_acknowledgement_state view.
+    db.prepare ("INSERT INTO warning_acknowledgements (sample_id, warning, verdict, measured_with, finding, source_fingerprint, acknowledged_at)"
+                " SELECT s.id, ?2, ?3, ?4,"
+                " CASE WHEN ?2 IN ('clipping', 'float_over') THEN COALESCE(f.clip_status, 'not_measured') ELSE 'present' END,"
+                " COALESCE(hex(s.content_hash), 'size:' || s.size_bytes || ';mtime:' || s.mtime_ns), ?5"
+                " FROM sample_files s LEFT JOIN sample_features f ON f.sample_id = s.id WHERE s.id = ?1")
+        .bind (1, id).bind (2, warning).bind (3, verdict).bind (4, measuredWith).bind (5, now).exec();
+    t.commit();
 }
 
 void removeAcknowledgement (db::Database& db, std::int64_t id, const std::string& warning)
 {
-    db.prepare ("DELETE FROM warning_acknowledgements WHERE sample_id = ?1 AND warning = ?2").bind (1, id).bind (2, warning).exec();
+    db.prepare ("UPDATE warning_acknowledgements SET ended_at = ?3, end_reason = 'withdrawn' WHERE sample_id = ?1 AND warning = ?2 AND ended_at IS NULL")
+        .bind (1, id).bind (2, warning).bind (3, nowIso()).exec();
 }
 
-std::optional<std::string> acknowledgement (db::Database& db, std::int64_t id, const std::string& warning)
+std::optional<Acknowledgement> acknowledgement (db::Database& db, std::int64_t id, const std::string& warning)
 {
-    auto st = db.prepare ("SELECT verdict FROM warning_acknowledgements WHERE sample_id = ?1 AND warning = ?2");
+    auto st = db.prepare ("SELECT verdict, measured_with, finding, acknowledged_at, COALESCE(review_reason, '') FROM warning_acknowledgement_state WHERE sample_id = ?1 AND warning = ?2");
     st.bind (1, id).bind (2, warning);
     if (! st.step()) return std::nullopt;
-    return st.text (0);
+    return Acknowledgement { st.text (0), st.text (1), st.text (2), st.text (3), st.text (4) };
+}
+
+std::vector<AcknowledgementRecord> acknowledgementHistory (db::Database& db, std::int64_t id)
+{
+    std::vector<AcknowledgementRecord> out;
+    auto st = db.prepare ("SELECT warning, verdict, measured_with, finding, acknowledged_at, COALESCE(ended_at, ''), COALESCE(end_reason, '')"
+                          " FROM warning_acknowledgements WHERE sample_id = ?1 ORDER BY id");
+    st.bind (1, id);
+    while (st.step()) out.push_back ({ st.text (0), st.text (1), st.text (2), st.text (3), st.text (4), st.text (5), st.text (6) });
+    return out;
 }
 
 } // namespace sv::library

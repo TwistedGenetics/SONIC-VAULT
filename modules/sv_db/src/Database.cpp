@@ -99,6 +99,8 @@ std::unique_ptr<Database> Database::openInMemory()
 
 Database::~Database() { if (db) sqlite3_close_v2 (db); }
 
+bool Database::inTransaction() const { return db && sqlite3_get_autocommit (db) == 0; }
+
 // ---- Interface priority for the write lock (SV-R26, round 6) -------------------------------------
 namespace {
 std::int64_t steadyMicros()
@@ -209,10 +211,16 @@ IntegrityReport Database::checkIntegrity (bool quick)
 
 Transaction::Transaction (Database& d, bool immediate) : db (d)
 {
+    nested = db.inTransaction();
+    if (nested) { db.exec ("SAVEPOINT sv_nested"); return; }
     if (! db.isInteractive()) yieldToInteractiveWriters();
     db.exec (immediate ? "BEGIN IMMEDIATE" : "BEGIN");
 }
-Transaction::~Transaction() { if (! done) { try { db.exec ("ROLLBACK"); } catch (...) {} } }
-void Transaction::commit() { db.exec ("COMMIT"); done = true; }
+Transaction::~Transaction()
+{
+    if (done) return;
+    try { db.exec (nested ? "ROLLBACK TO sv_nested; RELEASE sv_nested" : "ROLLBACK"); } catch (...) {}
+}
+void Transaction::commit() { db.exec (nested ? "RELEASE sv_nested" : "COMMIT"); done = true; }
 
 } // namespace sv::db

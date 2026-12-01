@@ -9,14 +9,37 @@
 INSERT OR IGNORE INTO attribute_defs (key, value_type, description) VALUES
  ('category', 'text', 'Present only as "no category, set by you" (value_state not_applicable); absent = the automatic category applies (SV-R24)');
 
--- SV-R29: a warning you have listened to and accepted. The measurements are never changed; the
--- acknowledgement records your verdict and the method that produced the warning. Removing it shows
--- the warning again.
+-- SV-R29 and D-27 (round 6): a warning you have listened to and accepted. The measurements are
+-- never changed. Each acknowledgement records your verdict, the method version that produced the
+-- warning, the finding it acknowledged and a fingerprint of the source file. History is kept:
+-- withdrawing or replacing one sets ended_at and end_reason; no row is deleted (except with the
+-- sample, when you remove a library). One acknowledgement per sample and warning is active.
 CREATE TABLE warning_acknowledgements (
-    sample_id       INTEGER NOT NULL REFERENCES sample_files(id) ON DELETE CASCADE,
-    warning         TEXT    NOT NULL CHECK (warning IN ('clipping', 'float_over', 'dc_offset', 'truncated')),
-    verdict         TEXT    NOT NULL CHECK (verdict IN ('acceptable', 'intentional')),
-    measured_with   TEXT,
-    acknowledged_at TEXT    NOT NULL,
-    PRIMARY KEY (sample_id, warning)
-) WITHOUT ROWID;
+    id                 INTEGER PRIMARY KEY,
+    sample_id          INTEGER NOT NULL REFERENCES sample_files(id) ON DELETE CASCADE,
+    warning            TEXT    NOT NULL CHECK (warning IN ('clipping', 'float_over', 'dc_offset', 'truncated')),
+    verdict            TEXT    NOT NULL CHECK (verdict IN ('acceptable', 'intentional')),
+    measured_with      TEXT    NOT NULL,     -- method version of the finding, e.g. clipping/2.0
+    finding            TEXT    NOT NULL,     -- the finding acknowledged, e.g. suspected_hard_clipping
+    source_fingerprint TEXT    NOT NULL,     -- content hash of the file, or size and modification time
+    acknowledged_at    TEXT    NOT NULL,
+    ended_at           TEXT,
+    end_reason         TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced'))
+);
+CREATE UNIQUE INDEX idx_ack_active ON warning_acknowledgements(sample_id, warning) WHERE ended_at IS NULL;
+CREATE INDEX idx_ack_sample ON warning_acknowledgements(sample_id);
+
+-- The state of each active acknowledgement, derived (never stored): it needs your review when the
+-- file has changed, or when the current finding differs from the one you acknowledged (for example
+-- a new method version classifies the file differently). A new method version that reaches the same
+-- finding leaves it current; measured_with still shows the version you acknowledged.
+CREATE VIEW warning_acknowledgement_state AS
+SELECT w.id, w.sample_id, w.warning, w.verdict, w.measured_with, w.finding, w.acknowledged_at,
+       CASE
+         WHEN w.source_fingerprint <> COALESCE(hex(s.content_hash), 'size:' || s.size_bytes || ';mtime:' || s.mtime_ns) THEN 'source_changed'
+         WHEN w.finding <> CASE WHEN w.warning IN ('clipping', 'float_over') THEN COALESCE(f.clip_status, 'not_measured') ELSE 'present' END THEN 'finding_changed'
+       END AS review_reason
+FROM warning_acknowledgements w
+JOIN sample_files s ON s.id = w.sample_id
+LEFT JOIN sample_features f ON f.sample_id = w.sample_id
+WHERE w.ended_at IS NULL;

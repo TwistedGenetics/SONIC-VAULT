@@ -102,12 +102,17 @@ std::string sectionCondition (HealthSection s)
             // SV-R29: a clipping or float-over warning you acknowledged is listed under "Acknowledged"
             // (its measurements are unchanged); the other warnings are unaffected.
             const std::string clip = "(f.clip_status IN ('suspected_hard_clipping', 'over_full_scale_float') AND " + currentStage ("clipping") + ")";
-            const std::string acked = "EXISTS (SELECT 1 FROM warning_acknowledgements w WHERE w.sample_id = s.id AND w.warning = "
-                                      "CASE f.clip_status WHEN 'over_full_scale_float' THEN 'float_over' ELSE 'clipping' END)";
+            // D-27: an acknowledgement counts only while it is current; one that needs your review (the
+            // file changed, or the finding differs from the one you acknowledged) is listed again.
+            const std::string ackOf = "FROM warning_acknowledgement_state w WHERE w.sample_id = s.id AND w.warning = "
+                                      "CASE f.clip_status WHEN 'over_full_scale_float' THEN 'float_over' ELSE 'clipping' END";
+            const std::string acked = "EXISTS (SELECT 1 " + ackOf + " AND w.review_reason IS NULL)";
+            const std::string review = "EXISTS (SELECT 1 " + ackOf + " AND w.review_reason IS NOT NULL)";
             const std::string other = "json_extract(f.extra_json, '$.warning') LIKE 'truncated%' OR (abs(f.dc_offset) - COALESCE(f.dc_uncertainty, 0) >= "
                                       + std::to_string (gDcWarning) + " AND " + currentStage ("dc") + ")";
             const std::string which = gAckFilter == 1 ? "(" + clip + " AND " + acked + ")"
                                     : gAckFilter == 2 ? "(" + clip + " OR " + other + ")"
+                                    : gAckFilter == 3 ? "(" + clip + " AND " + review + ")"
                                                       : "((" + clip + " AND NOT " + acked + ") OR " + other + ")";
             return " JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' AND " + which;
         }
@@ -238,7 +243,7 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
     else if (s == HealthSection::quality)
         extra = ", f.clip_status, f.hard_clip_events, f.full_scale_samples, COALESCE(json_extract(f.extra_json, '$.warning'), ''), f.dc_offset, s.duration_ms,"
                 " f.dc_uncertainty, f.clip_event_density, f.clip_affected_pct, " + currentStage ("clipping") + ", " + currentStage ("dc") + ","
-                " (SELECT w.verdict FROM warning_acknowledgements w WHERE w.sample_id = s.id AND w.warning ="
+                " (SELECT w.verdict || CASE WHEN w.review_reason IS NULL THEN '' ELSE ', needs review' END FROM warning_acknowledgement_state w WHERE w.sample_id = s.id AND w.warning ="
                 " CASE f.clip_status WHEN 'over_full_scale_float' THEN 'float_over' ELSE 'clipping' END)";
     else if (s == HealthSection::analysis)
         extra = ", s.status, (SELECT group_concat(a.stage || ' ' || a.version, ', ') FROM analysis_stages a WHERE a.sample_id = s.id AND " + staleStageCase() + ")";
@@ -428,8 +433,10 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
             while (st.step()) o << "  " << (st.isNull (0) ? std::string ("clipping not measured (older method; re-measured on the next scan)") : clipLabel (st.text (0))) << ": " << st.int64 (1) << "\n";
             o << "  shorter than the header says: " << c.db.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'") << "\n";
             o << "Acknowledged by you (listened to and accepted; measurements unchanged): "
-              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE verdict = 'intentional'") << " as intentional processing, "
-              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE verdict = 'acceptable'") << " as acceptable.\n";
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgement_state WHERE verdict = 'intentional' AND review_reason IS NULL") << " as intentional processing, "
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgement_state WHERE verdict = 'acceptable' AND review_reason IS NULL") << " as acceptable; "
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgement_state WHERE review_reason IS NOT NULL") << " need your review (the file changed, or the finding is no longer the one you acknowledged); "
+              << c.db.scalarInt ("SELECT count(*) FROM warning_acknowledgements WHERE ended_at IS NOT NULL") << " earlier acknowledgements kept in the history.\n";
             o << "These are measurements of the waveform, not judgements of how it sounds: suspected clipping can be deliberate limiting.\n";
             o << "Listed below: suspected hard clipping (three or more flat tops at full scale, entered and left abruptly), floating-point samples "
                  "above full scale, truncated files, and a DC offset of at least 0.02 on sounds of one second or longer. A sound that merely "

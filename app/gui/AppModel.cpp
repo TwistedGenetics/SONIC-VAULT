@@ -595,9 +595,15 @@ Detail AppModel::detail (std::int64_t id)
                              : status == "true_peak_over" ? "none; true peak over 0 dBTP" : status == "suspected_hard_clipping" ? "suspected hard clipping"
                              : status == "over_full_scale_float" ? "float samples over full scale" : status == "inconclusive" ? "inconclusive (lossy)" : status;
             // SV-R29: your acknowledgement is shown beside the measurement, which is unchanged.
-            auto ack = db->prepare ("SELECT verdict FROM warning_acknowledgements WHERE sample_id = ?1 AND warning IN ('clipping', 'float_over')");
+            auto ack = db->prepare ("SELECT verdict, measured_with, COALESCE(review_reason, '') FROM warning_acknowledgement_state WHERE sample_id = ?1 AND warning IN ('clipping', 'float_over')");
             ack.bind (1, id);
-            if (ack.step()) text += ack.text (0) == "intentional" ? "; acknowledged as intentional" : "; acknowledged as acceptable";
+            if (ack.step())
+            {
+                text += ack.text (0) == "intentional" ? "; acknowledged by you as intentional" : "; acknowledged by you as acceptable";
+                text += " (" + ack.text (1) + ")";
+                if (ack.text (2) == "source_changed") text += ", needs review: the file has changed since";
+                else if (ack.text (2) == "finding_changed") text += ", needs review: the finding differs from the one acknowledged";
+            }
             d.measurements.emplace_back ("Clipping", text + co);
             if (! fe.isNull (23) && fe.int64 (23) > 0)
             {
@@ -692,7 +698,7 @@ Detail AppModel::detail (std::int64_t id)
             ct.bind (1, id);
             if (ct.step() && ! ct.text (0).empty()) d.automaticText["content_type"] = ct.text (0);
         }
-        auto ack = db->prepare ("SELECT warning, verdict FROM warning_acknowledgements WHERE sample_id = ?1");
+        auto ack = db->prepare ("SELECT warning, verdict || CASE WHEN review_reason IS NULL THEN '' ELSE ', needs review' END FROM warning_acknowledgement_state WHERE sample_id = ?1");
         ack.bind (1, id);
         while (ack.step()) d.acknowledged[ack.text (0)] = ack.text (1);
     }

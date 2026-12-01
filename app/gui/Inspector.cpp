@@ -356,9 +356,11 @@ public:
         auto src = [&] (const char* key) { auto it = d.attributeSource.find (key); return it == d.attributeSource.end() ? std::string() : sourceLabel (it->second); };
         // SV-R24: yours, "none" set by you, or automatic; a Reset link when the value is yours.
         resetAreas.clear();
+        fieldRows.clear();
         auto provenance = [&] (const char* field, const std::string& automaticLabel) -> std::string
         {
             using M = library::UserFieldState::Mode;
+            fieldRows[field] = { 0, y, 118, 40 };   // right-click: Clear, Reset, Undo, Redo
             const auto it = d.fieldMode.find (field);
             const auto mode = it == d.fieldMode.end() ? M::automatic : it->second;
             if (mode == M::automatic) return automaticLabel;
@@ -397,9 +399,44 @@ public:
         g.drawFittedText (juce::String (d.absolutePath), juce::Rectangle<int> (120, (int) y + 2, (int) w - 120, 40), juce::Justification::topLeft, 2);
     }
 
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! sampleId || tab != 0 || ! e.mods.isPopupMenu()) return;
+        for (auto& [field, area] : fieldRows)
+            if (area.contains (e.position)) { showFieldMenu (field); return; }
+    }
+
+    /** SV-R24 (round 6): the four actions on a classification field, distinct and explicit. Clear sets
+        "none, set by you"; Reset returns to the automatic value; Undo and Redo name the edit. */
+    void showFieldMenu (const std::string& field)
+    {
+        using M = library::UserFieldState::Mode;
+        const auto it = d.fieldMode.find (field);
+        const auto mode = it == d.fieldMode.end() ? M::automatic : it->second;
+        const auto at = d.automaticText.find (field);
+        const juce::String automatic = at == d.automaticText.end() || at->second.empty() ? juce::String ("no automatic value") : juce::String (at->second);
+        juce::PopupMenu m;
+        m.addItem (1, "Clear: set to none", mode != M::cleared);
+        m.addItem (2, "Reset to automatic (" + automatic + ")", mode != M::automatic);
+        m.addSeparator();
+        m.addItem (3, model.canUndo() ? juce::String ("Undo " + model.undoLabel()) : juce::String ("Undo"), model.canUndo());
+        m.addItem (4, model.canRedo() ? juce::String ("Redo " + model.redoLabel()) : juce::String ("Redo"), model.canRedo());
+        const auto id = *sampleId;
+        juce::Component::SafePointer<InfoContent> safe (this);
+        m.showMenuAsync ({}, [safe, id, field] (int r)
+        {
+            if (! safe || r == 0) return;
+            auto& model = safe->model;
+            if (r == 1) model.clearField (id, field);
+            else if (r == 2) model.resetField (id, field);
+            else if (r == 3) model.undo();
+            else if (r == 4) model.redo();
+        });
+    }
+
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (! sampleId || tab != 0) return;
+        if (! sampleId || tab != 0 || e.mods.isPopupMenu()) return;
         for (auto& [field, area] : resetAreas)
             if (area.expanded (3).contains (e.position)) { model.resetField (*sampleId, field); return; }
         if (ratingArea.expanded (2).contains (e.position))
@@ -421,6 +458,8 @@ public:
                 const auto it = d.automaticText.find (field);
                 return "Reset to automatic: " + (it == d.automaticText.end() || it->second.empty() ? juce::String ("no automatic value") : juce::String (it->second));
             }
+        for (auto& [field, area] : fieldRows)
+            if (area.contains (p)) return "Right-click for Clear (set to none), Reset to automatic, Undo and Redo";
         return {};
     }
 
@@ -466,6 +505,7 @@ private:
     juce::Rectangle<float> ratingArea, heartArea;
     float warningHeight = 0;
     std::map<std::string, juce::Rectangle<float>> resetAreas;        // SV-R24: "Reset" links per field
+    std::map<std::string, juce::Rectangle<float>> fieldRows;         // SV-R24: label areas with the field menu
     static constexpr int categoryAutomaticId = 100000, categoryNoneId = 100001;
     juce::TextEditor root, tempo, key, tags, notes;
     juce::ComboBox category, typeBox;

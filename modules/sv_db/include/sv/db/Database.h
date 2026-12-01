@@ -87,6 +87,8 @@ public:
     std::string sqliteVersion() const;
     const std::filesystem::path& path() const { return file; }
     sqlite3* handle() const { return db; }
+    /** True while a transaction is open on this connection. */
+    bool inTransaction() const;
 
     /** SV-R26 (round 6): marks this as the interface's connection. When one of its writes has to
         wait for the database lock, background transactions (scanner, metadata pass) hold back before
@@ -112,7 +114,9 @@ double yieldToInteractiveWriters();
 struct YieldStats { std::int64_t count = 0; double totalMs = 0, maxMs = 0; };
 YieldStats interactiveYieldStats();
 
-/** RAII transaction. Rolls back unless commit() is called. */
+/** RAII transaction. Rolls back unless commit() is called. Inside another transaction on the same
+    connection it becomes a savepoint, so functions that make one change atomically can also be
+    combined into a larger one (several samples edited together, SV-R24). */
 class Transaction
 {
 public:
@@ -121,7 +125,7 @@ public:
     void commit();
 private:
     Database& db;
-    bool done = false;
+    bool done = false, nested = false;
 };
 
 // ---- Schema -------------------------------------------------------------------------------------

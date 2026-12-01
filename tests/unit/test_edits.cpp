@@ -16,11 +16,11 @@ namespace {
 struct Fixture
 {
     TempDir t;
-    fs::path dbFile;
+    fs::path dbFile, root;
     std::unique_ptr<sv::db::Database> db;
     Fixture()
     {
-        const auto root = t.path / "Library";
+        root = t.path / "Library";
         writeWav (root / "Samples" / "Bass" / "Dark_Reese_Bass_F#_174.wav", saw (46.25, 0.4, 1.0, 8000), 8000, 1);
         writeWav (root / "Samples" / "Keys" / "Rhodes_EP_C3.wav", sine (130.81, 0.4, 1.0, 8000), 8000, 1);
         writeWav (root / "Reference" / "DJ Nut Nut" / "DJ Nut Nut - Special Dedication.wav", sine (110, 0.3, 60.0, 4000), 4000, 1);
@@ -200,21 +200,65 @@ TEST_CASE ("Every edit can be undone exactly from its captured state (SV-R24)", 
     }
 }
 
-TEST_CASE ("Acknowledging a warning keeps every measurement (SV-R29)", "[edits]")
+TEST_CASE ("Acknowledging a warning keeps every measurement and its history (SV-R29, D-27)", "[edits]")
 {
     Fixture F;
     const auto reese = F.id ("Dark_Reese_Bass_F#_174.wav");
     const auto features = [&] { return F.db->scalarText ("SELECT COALESCE(clip_status, '') || '|' || COALESCE(hard_clip_events, '') || '|' || COALESCE(peak_dbfs, '') || '|' || COALESCE(dc_offset, '')"
                                                          " FROM sample_features WHERE sample_id = " + std::to_string (reese)); };
     const auto measured = features();
+    const auto finding = F.db->scalarText ("SELECT COALESCE(clip_status, 'not_measured') FROM sample_features WHERE sample_id = " + std::to_string (reese));
     CHECK_FALSE (lib::acknowledgement (*F.db, reese, "clipping"));
     lib::acknowledgeWarning (*F.db, reese, "clipping", "intentional", "clipping/2.0");
-    CHECK (lib::acknowledgement (*F.db, reese, "clipping") == std::optional<std::string> ("intentional"));
+    auto a = lib::acknowledgement (*F.db, reese, "clipping");
+    REQUIRE (a);
+    CHECK (a->verdict == "intentional");
+    CHECK (a->measuredWith == "clipping/2.0");
+    CHECK (a->finding == finding);
+    CHECK_FALSE (a->needsReview());
+    CHECK (features() == measured);                                             // measurements untouched
+    F.scan (true);                                                              // re-measured, file unchanged: still current
+    a = lib::acknowledgement (*F.db, reese, "clipping");
+    REQUIRE (a);
+    CHECK_FALSE (a->needsReview());
     CHECK (features() == measured);
-    F.scan (true);                                                               // re-measured: the acknowledgement stays
-    CHECK (lib::acknowledgement (*F.db, reese, "clipping") == std::optional<std::string> ("intentional"));
+
+    // Changing your verdict replaces the acknowledgement; the earlier one stays in the history.
+    lib::acknowledgeWarning (*F.db, reese, "clipping", "acceptable", "clipping/2.0");
+    CHECK (lib::acknowledgement (*F.db, reese, "clipping")->verdict == "acceptable");
+    // Withdrawing ends it; nothing is deleted.
     lib::removeAcknowledgement (*F.db, reese, "clipping");
     CHECK_FALSE (lib::acknowledgement (*F.db, reese, "clipping"));
+    auto h = lib::acknowledgementHistory (*F.db, reese);
+    REQUIRE (h.size() == 2);
+    CHECK (h[0].verdict == "intentional");
+    CHECK (h[0].endReason == "replaced");
+    CHECK (h[1].verdict == "acceptable");
+    CHECK (h[1].endReason == "withdrawn");
+    CHECK_FALSE (h[1].endedAt.empty());
+
+    // D-27: a different finding (as a new method version might produce) needs your review; the same
+    // finding from a newer method version does not.
+    lib::acknowledgeWarning (*F.db, reese, "clipping", "intentional", "clipping/2.0");
+    F.db->exec ("UPDATE sample_features SET clip_status = 'full_scale_peak' WHERE sample_id = " + std::to_string (reese));
+    a = lib::acknowledgement (*F.db, reese, "clipping");
+    REQUIRE (a);
+    CHECK (a->reviewReason == "finding_changed");
+    F.db->exec ("UPDATE sample_features SET clip_status = '" + finding + "' WHERE sample_id = " + std::to_string (reese));
+    F.db->exec ("UPDATE analysis_stages SET version = 'clipping/9.9' WHERE stage = 'clipping' AND sample_id = " + std::to_string (reese));
+    a = lib::acknowledgement (*F.db, reese, "clipping");
+    REQUIRE (a);
+    CHECK_FALSE (a->needsReview());
+    CHECK (a->measuredWith == "clipping/2.0");                                  // the version you acknowledged
+
+    // D-27: when the source file changes, the acknowledgement needs your review, and it is kept.
+    const auto file = F.root / "Samples" / "Bass" / "Dark_Reese_Bass_F#_174.wav";
+    writeWav (file, saw (55.0, 0.9, 1.5, 8000), 8000, 1);
+    F.scan();
+    a = lib::acknowledgement (*F.db, reese, "clipping");
+    REQUIRE (a);
+    CHECK (a->reviewReason == "source_changed");
+    CHECK (lib::acknowledgementHistory (*F.db, reese).size() == 3);
 }
 
 TEST_CASE ("Complete music is shown as music, never given instrument categories, and kept out of Review (SV-R28)", "[edits][search]")
@@ -303,4 +347,78 @@ TEST_CASE ("The pitch warning respects your root note and key, and keeps detecti
     CHECK_FALSE (pitchWarningText (m));
     PitchFacts mc; mc.music = true; mc.keyCleared = true;
     CHECK_FALSE (pitchWarningText (mc));
+}
+
+TEST_CASE ("An explicitly empty category stays empty through restart, rescans, re-analysis, reclassification and backup (SV-R24)", "[edits][persistence]")
+{
+    Fixture F;
+    // The DJ Nut Nut case: a "Top" category set by you on a track is cleared to "none, set by you".
+    const auto track = F.id ("DJ Nut Nut - Special Dedication.wav");
+    const auto reese = F.id ("Dark_Reese_Bass_F#_174.wav");
+    lib::setUserPrimaryCategory (*F.db, track, F.taxon ("loop.top"));
+    REQUIRE (F.primary (track) == "loop.top");
+    lib::clearUserCategory (*F.db, track);
+    lib::clearUserCategory (*F.db, reese);
+    const auto isNone = [&] (sv::db::Database& d, std::int64_t id)
+    {
+        return lib::categoryClearedByUser (d, id)
+            && d.scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = " + std::to_string (id)
+                            + " AND t.kind = 'category' AND l.state = 'active'") == 0;
+    };
+    CHECK (isNone (*F.db, track));
+    CHECK (isNone (*F.db, reese));
+
+    // Restart: the connection closed and the database opened again (migrations checked again).
+    F.db.reset();
+    F.db = sv::db::openLibraryDatabase (F.dbFile);
+    CHECK (isNone (*F.db, track));
+    CHECK (isNone (*F.db, reese));
+    // An incremental rescan, then a full re-analysis.
+    F.scan (false);
+    CHECK (isNone (*F.db, reese));
+    F.scan (true);
+    CHECK (isNone (*F.db, track));
+    CHECK (isNone (*F.db, reese));
+    // Reclassification when the name, folder and content-type rules change version (as after an
+    // upgrade): the metadata pass runs, and "none" holds.
+    F.db->exec ("UPDATE analysis_stages SET version = 'old' WHERE stage IN ('filename', 'folder', 'content_type')");
+    REQUIRE (lib::outdatedMetadataCount (*F.db) > 0);
+    F.scan (false);
+    CHECK (lib::outdatedMetadataCount (*F.db) == 0);
+    CHECK (isNone (*F.db, track));
+    CHECK (isNone (*F.db, reese));
+    // Backup (File > Back Up Database), then that backup opened as the library database (restoring it).
+    const auto backup = F.t.path / "backup" / "library.sqlite";
+    fs::create_directories (backup.parent_path());
+    F.db->backupTo (backup);
+    {
+        auto restored = sv::db::openLibraryDatabase (backup);
+        CHECK (isNone (*restored, track));
+        CHECK (isNone (*restored, reese));
+    }
+    // Reset returns the automatic value: for the track, still no instrument category (music).
+    lib::resetUserCategory (*F.db, track, false);
+    CHECK_FALSE (lib::categoryClearedByUser (*F.db, track));
+    CHECK (F.activeCategories (track) == 0);
+    lib::resetUserCategory (*F.db, reese, false);
+    CHECK_FALSE (lib::categoryClearedByUser (*F.db, reese));
+    CHECK (F.primary (reese).rfind ("bass", 0) == 0);
+}
+
+TEST_CASE ("Edits applied to several samples in one transaction follow the same rules as single edits (SV-R24)", "[edits]")
+{
+    Fixture F;
+    const auto ids = std::vector<std::int64_t> { F.id ("Dark_Reese_Bass_F#_174.wav"), F.id ("Rhodes_EP_C3.wav") };
+    std::vector<lib::UserFieldState> before;
+    for (auto id : ids) before.push_back (lib::captureUserField (*F.db, id, "category"));
+    {
+        sv::db::Transaction t (*F.db);
+        for (auto id : ids) lib::clearUserCategory (*F.db, id);
+        t.commit();
+    }
+    for (auto id : ids) CHECK (lib::captureUserField (*F.db, id, "category").mode == lib::UserFieldState::Mode::cleared);
+    F.scan (true);
+    for (auto id : ids) CHECK (lib::categoryClearedByUser (*F.db, id));
+    for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*F.db, ids[i], before[i], false);
+    for (auto id : ids) CHECK (lib::captureUserField (*F.db, id, "category").mode == lib::UserFieldState::Mode::automatic);
 }

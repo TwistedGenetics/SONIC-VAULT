@@ -119,6 +119,7 @@ public:
         ackFilter.addItem ("Not acknowledged", 1);
         ackFilter.addItem ("Acknowledged by you", 2);
         ackFilter.addItem ("All warnings", 3);
+        ackFilter.addItem ("Acknowledged, needs review", 4);
         ackFilter.setSelectedId (1, juce::dontSendNotification);
         ackFilter.onChange = [this] { loadEntries(); };
         ackFilter.setColour (juce::ComboBox::backgroundColourId, t.colour (C::well));
