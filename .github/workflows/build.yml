@@ -207,12 +207,20 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1920x1200x24" tools/gui/make_screenshots.sh build/linux-gui/tools/svault/svault \
             build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/showcase" build/linux-gui/screenshots
-      - name: Compare with baselines
-        run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
+      # Closeout: the report self-test runs before the comparison. After it, it was skipped whenever
+      # the comparison failed, which it has by design since round 5 (KI-34, KI-54).
       - name: Evidence report self-test
         run: |
           xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --evidence-selftest build/linux-gui/screenshots/evidence \
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite"
+      - name: Compare with baselines
+        run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
+      - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
+        if: failure() && hashFiles('build/linux-gui/screenshots/compare.json') != ''
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(r['image'] for r in json.load(open('build/linux-gui/screenshots/compare.json'))['results'] if r['status'] != 'PASS'))"); do
+            echo "=====PNG $f"; base64 -w 0 "build/linux-gui/screenshots/$f" | fold -w 4000; echo; echo "=====END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
