@@ -1,0 +1,64 @@
+#!/bin/sh
+# Checks the application taken out of the final DMG, not the development build (round 4
+# installation blocker). It must:
+#   - be the commit being built and carry the latest schema version in schema/migrations;
+#   - back up and upgrade an older library (the first test build's, schema 2), keeping user data;
+#   - open a library already at the current schema (the owner's case after an upgrade);
+#   - refuse a library newer than itself and leave that file byte-for-byte unchanged.
+# usage: check_packaged_app.sh DMG
+set -eu
+DMG="$1"
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+WORK=$(mktemp -d)
+fail() { echo "FAIL: $*"; exit 1; }
+
+MNT="$WORK/mnt"; mkdir -p "$MNT"
+n=0; until hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"; do n=$((n + 1)); [ "$n" -ge 5 ] && fail "cannot mount $DMG"; sleep 5; done
+[ -x "$MNT/SonicVault.app/Contents/MacOS/SonicVault" ] || fail "no SonicVault.app in the DMG"
+cp -R "$MNT/SonicVault.app" "$WORK/"
+hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
+APP="$WORK/SonicVault.app/Contents/MacOS/SonicVault"
+codesign --verify --deep --strict "$WORK/SonicVault.app" || fail "packaged app signature does not verify"
+
+# 1. Identity: the commit and schema compiled into the packaged executable.
+INFO=$("$APP" --build-info) || fail "--build-info failed"
+echo "$INFO"
+EXPECT_COMMIT=$(git -C "$ROOT" rev-parse --short=12 HEAD)
+EXPECT_SCHEMA=$(ls "$ROOT/schema/migrations" | sed -n 's/^\([0-9][0-9][0-9][0-9]\)_.*\.sql$/\1/p' | sort -n | tail -1 | sed 's/^0*//')
+echo "$INFO" | grep -qx "commit $EXPECT_COMMIT" || fail "packaged app is not commit $EXPECT_COMMIT"
+echo "$INFO" | grep -qx "schema $EXPECT_SCHEMA" || fail "packaged app is not schema $EXPECT_SCHEMA (latest migration file)"
+
+count() { python3 -I -c "import sqlite3, sys; d = sqlite3.connect(sys.argv[1]); print(d.execute(sys.argv[2]).fetchone()[0])" "$@"; }
+
+# 2. An older library: backed up, upgraded, user data kept.
+mkdir -p "$WORK/data"
+DB="$WORK/data/library.sqlite"
+cp "$ROOT/tests/fixtures/legacy/library-85407a4.sqlite" "$DB"
+SAMPLES=$(count "$DB" "SELECT count(*) FROM sample_files")
+OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-2 library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema 2 -> $EXPECT_SCHEMA " || fail "schema-2 library not upgraded to $EXPECT_SCHEMA"
+ls "$WORK/data/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken before upgrading"
+[ "$(count "$DB" "SELECT count(*) FROM sample_files")" = "$SAMPLES" ] || fail "sample count changed by the upgrade"
+[ "$(count "$DB" "SELECT count(*) FROM sample_user WHERE notes = 'play out at 174' AND rating = 5")" = "1" ] || fail "user notes or rating lost"
+
+# 3. The owner's case: a library already at the current schema opens.
+OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-$EXPECT_SCHEMA library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema $EXPECT_SCHEMA -> $EXPECT_SCHEMA " || fail "schema-$EXPECT_SCHEMA library not opened as current"
+[ "$(count "$DB" "SELECT count(*) FROM sample_files")" = "$SAMPLES" ] || fail "sample count changed on reopening"
+
+# 4. A newer library is refused and not modified.
+NEWER="$WORK/newer/library.sqlite"; mkdir -p "$WORK/newer"
+cp "$DB" "$NEWER"
+python3 -I -c "import sqlite3, sys; d = sqlite3.connect(sys.argv[1]); d.execute(\"INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, 'future', 'x', 'now')\", (int(sys.argv[2]) + 1,)); d.commit(); d.close()" "$NEWER" "$EXPECT_SCHEMA"
+H1=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
+if "$APP" --check-database "$NEWER" 2> "$WORK/refused.txt"; then fail "a newer library was opened"; fi
+cat "$WORK/refused.txt"
+grep -q "newer than this build ($EXPECT_SCHEMA)" "$WORK/refused.txt" || fail "unexpected refusal message"
+H2=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
+[ "$H1" = "$H2" ] || fail "the refused library file was modified"
+[ ! -d "$WORK/newer/backups" ] || [ -z "$(ls "$WORK/newer/backups")" ] || fail "a backup was written for a refused library"
+
+echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schema 2 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
+rm -rf "$WORK"

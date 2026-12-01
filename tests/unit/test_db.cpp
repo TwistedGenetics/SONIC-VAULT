@@ -2,6 +2,8 @@
 #include "sv/db/Database.h"
 #include "sv/core/Util.h"
 #include <filesystem>
+#include <fstream>
+#include <map>
 
 namespace fs = std::filesystem;
 
@@ -120,4 +122,43 @@ TEST_CASE ("Online backup produces an identical, valid copy", "[db]")
     auto copy = sv::db::Database::open (t.path / "copy.sqlite", sv::db::Database::Mode::readOnly);
     CHECK (copy->checkIntegrity (false).ok);
     CHECK (copy->scalarInt ("SELECT count(*) FROM taxonomy") == db->scalarInt ("SELECT count(*) FROM taxonomy"));
+}
+
+// Round 4 installation blocker: every migration script in the source tree must be compiled into
+// the build, in order, byte for byte; otherwise a build could report an older schema than its own
+// commit and refuse a library its scripts already upgraded.
+TEST_CASE ("The build contains every migration script in schema/, and its schema version is the latest", "[db]")
+{
+    const fs::path dir = fs::path (SV_SOURCE_DIR) / "schema" / "migrations";
+    int highest = 1;                                           // 1 = schema/sonic_vault.sql
+    std::map<int, std::string> files;
+    for (const auto& e : fs::directory_iterator (dir))
+    {
+        const auto name = e.path().filename().string();
+        if (e.path().extension() != ".sql" || name.size() < 5) continue;
+        const int v = std::stoi (name.substr (0, 4));
+        files[v] = e.path().stem().string();
+        highest = std::max (highest, v);
+    }
+    const auto& built = sv::db::builtinMigrations();
+    REQUIRE (! built.empty());
+    CHECK (built.back().version == highest);
+    CHECK ((int) built.size() == highest);
+    for (std::size_t i = 0; i < built.size(); ++i)
+    {
+        INFO (built[i].name);
+        CHECK (built[i].version == (int) i + 1);
+        if (built[i].version > 1)
+        {
+            REQUIRE (files.count (built[i].version) == 1);
+            CHECK (files[built[i].version] == built[i].name);
+            std::ifstream in (dir / (built[i].name + ".sql"), std::ios::binary);
+            const std::string onDisk ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+            CHECK (onDisk == built[i].sql);                    // also catches CRLF conversion of the scripts
+        }
+    }
+    // A fresh database ends at that version.
+    TempDir t;
+    auto db = sv::db::openLibraryDatabase (t.path / "library.sqlite");
+    CHECK (sv::db::schemaVersion (*db) == highest);
 }

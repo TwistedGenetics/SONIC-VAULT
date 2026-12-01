@@ -30,6 +30,22 @@ else()
   endif()
 endif()
 
+# Re-run configure whenever HEAD moves, so an existing build directory never reports an older
+# commit than the one it was built from (round 4 installation blocker; CI configures from scratch).
+execute_process(COMMAND git rev-parse --absolute-git-dir WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+                OUTPUT_VARIABLE sv_git_dir OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE sv_git_dir_rc)
+execute_process(COMMAND git symbolic-ref -q HEAD WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+                OUTPUT_VARIABLE sv_git_ref OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(sv_git_dir_rc EQUAL 0 AND EXISTS "${sv_git_dir}/HEAD")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sv_git_dir}/HEAD")
+  if(sv_git_ref AND EXISTS "${sv_git_dir}/${sv_git_ref}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sv_git_dir}/${sv_git_ref}")
+  endif()
+  if(EXISTS "${sv_git_dir}/packed-refs")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sv_git_dir}/packed-refs")
+  endif()
+endif()
+
 target_compile_definitions(SonicVaultApp PRIVATE
   SV_GIT_COMMIT="${SV_GIT_COMMIT}"
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0

@@ -358,11 +358,54 @@ const char* const buildStatusText =
     "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
     "- Named saved layouts, density settings and column reordering (Phase 2).\n";
 
+/** --build-info: what this executable is, for checking a packaged app against its commit. */
+int printBuildInfo()
+{
+    std::printf ("SONIC-VAULT %s\ncommit %s\nschema %d\n", SV_VERSION, SV_GIT_COMMIT, sv::db::builtinMigrations().back().version);
+    std::fflush (stdout);
+    return 0;
+}
+
+/** --check-database FILE: opens a library database exactly as the app does at start-up (an older
+    schema is backed up, then upgraded; a newer one is refused and left untouched) and reports the
+    result. Used by CI on the app taken out of the final DMG. Exit 0 when opened, 3 when refused. */
+int checkDatabase (const std::string& file)
+{
+    try
+    {
+        sv::db::MigrationReport r;
+        auto db = sv::db::openLibraryDatabase (file, &r);
+        std::printf ("schema %d -> %d (this build: %d)\n", r.fromVersion, r.toVersion, sv::db::builtinMigrations().back().version);
+        if (r.backup) std::printf ("backup %s\n", r.backup->string().c_str());
+        std::printf ("samples %lld\n", (long long) db->scalarInt ("SELECT count(*) FROM sample_files"));
+        std::fflush (stdout);
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf (stderr, "refused: %s\n", e.what());
+        return 3;
+    }
+}
+
+/** The start-up error, with this executable's identity so an older copy of the app is easy to spot. */
+juce::String databaseOpenError (const std::string& what)
+{
+    juce::String t (what);
+    t << "\n\nThis copy of SONIC-VAULT: build " << SV_GIT_COMMIT << ", database schema " << sv::db::builtinMigrations().back().version << ".";
+    if (juce::String (what).contains ("newer than this build"))
+        t << "\n\nYour library was upgraded by a newer SONIC-VAULT build. You are opening an older copy of the app."
+             " Quit it and open the newer one (its Help › About This Build shows the commit), for example the one installed from the latest disk image.";
+    t << "\n\nNothing has been changed. The database is in your Application Support folder.";
+    return t;
+}
+
 juce::String aboutText()
 {
     juce::String t;
     t << SV_PRODUCT_NAME << " " << SV_VERSION << " (Phase 1 test build)\n\n"
       << "Git commit: " << SV_GIT_COMMIT << "\n"
+      << "Database schema: " << sv::db::builtinMigrations().back().version << "\n"
 #if defined(__arm64__) || defined(__aarch64__)
       << "Architecture: Apple Silicon (arm64)\n"
 #else
@@ -750,6 +793,13 @@ public:
     {
         auto args = juce::StringArray::fromTokens (commandLine, true);
         for (auto& a : args) a = a.unquoted();
+        if (args.contains ("--build-info") || args.contains ("--check-database"))
+        {
+            setApplicationReturnValue (args.contains ("--build-info") ? printBuildInfo()
+                                                                       : checkDatabase (argValue (args, "--check-database").toStdString()));
+            quit();
+            return;
+        }
         Theme::loadDefault();
         lookAndFeel = std::make_unique<ModularLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
@@ -789,7 +839,7 @@ public:
         catch (const std::exception& e)
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "SONIC-VAULT could not open its library database",
-                                                    juce::String (e.what()) + "\n\nNothing has been changed. The database is in your Application Support folder.",
+                                                    databaseOpenError (e.what()),
                                                     "Quit", nullptr, juce::ModalCallbackFunction::create ([] (int) { juce::JUCEApplication::quit(); }));
         }
     }

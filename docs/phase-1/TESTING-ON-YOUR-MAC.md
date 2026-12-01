@@ -151,7 +151,17 @@ No Terminal needed. Note what you see for each; "as expected" is a useful answer
 
 ## 14. Round 4 re-test (the short version)
 
-No Terminal and no repeated benchmarks, apart from one run in step 5. Install the new disk image over the old app, open it, and leave it running until the status bar says the scan has finished. Help › About This Build shows the commit.
+No Terminal and no repeated benchmarks, apart from one run in step 5.
+
+**Before you start:**
+1. Quit every copy of SONIC-VAULT that is running.
+2. Eject any mounted SONIC-VAULT disk images.
+3. Drag the app from the **new** disk image onto Applications and choose Replace.
+4. Open it from Applications. Help › About This Build must show the new commit and "Database schema: 4" or higher.
+
+Once a newer build has upgraded your library, an older copy of the app refuses to open it ("newer than this build"). The library is not changed when that happens. From this build on, the message also names the copy's own build.
+
+Leave the app running until the status bar says the scan has finished.
 
 1. **Tracks (SV-R13).** Select the seven tracks from your screenshot: Nachtbraker – Woke, Randall – II Worlds, Tango – Future Followers, Wild Rythems – The Realm, DJ Nut Nut – Special Dedication, Bass Patrol – Where the Freak At, Boymerang – Soul Beat Runna. For each, check two things:
    - The Info tab's **Type** reads "Automatic: Track" (or the type you set).
