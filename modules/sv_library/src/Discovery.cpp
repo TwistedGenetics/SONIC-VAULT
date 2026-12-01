@@ -5,7 +5,9 @@
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
+#include <system_error>
 #include <fstream>
 #include <set>
 
@@ -38,9 +40,18 @@ bool certainlyNotAudio (const std::string& e)
 
 /** The decodable container the first bytes show, from unambiguous signatures only (a file with no
     audio extension must prove it is audio; an MPEG frame sync alone is not proof). */
-std::string strongContainer (const fs::path& p)
+std::string strongContainer (const fs::path& p, std::string& openError)
 {
+    errno = 0;
     std::ifstream in (p, std::ios::binary);
+    if (! in.is_open())
+    {
+        // Could not be opened to look (too many open files, no permission, an I/O error): that is
+        // said, never taken as "not audio".
+        const int e = errno;
+        openError = e != 0 ? std::generic_category().message (e) : std::string ("could not be opened");
+        return {};
+    }
     std::uint8_t h[64] {};
     in.read (reinterpret_cast<char*> (h), sizeof h);
     const auto n = (std::size_t) std::max<std::streamsize> (0, in.gcount());
@@ -118,7 +129,9 @@ struct Walker
         // carry no extension; renamed files keep their content).
         if (size == 0) { exclude ("empty_file", rel); return; }
         if (audio::isCloudPlaceholder (readPath)) { exclude ("cloud_placeholder_unknown_type", rel, "online-only; not downloaded to check its content"); return; }
-        const std::string c = strongContainer (readPath);
+        std::string openError;
+        const std::string c = strongContainer (readPath, openError);
+        if (! openError.empty()) { exclude ("unreadable_entry", rel, "could not be opened to check its content: " + openError); return; }
         if (c.empty())
         {
             ++r.excludedExtensions[ext.empty() ? std::string ("(no extension)") : ext];

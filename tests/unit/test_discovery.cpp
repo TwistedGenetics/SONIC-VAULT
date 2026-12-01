@@ -191,14 +191,22 @@ TEST_CASE ("A folder without permission is reported with the system's error, not
     writeWav (root / "b/two.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
     writeWav (root / "c/three.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
     ::chmod ((root / "b").c_str(), 0);
+    // A file with no extension that cannot be opened to look at its content: said, and never taken
+    // as "not audio" (the same happens when the process has too many files open).
+    writeWav (root / "c/Old Mac Sample", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    ::chmod ((root / "c/Old Mac Sample").c_str(), 0);
     lib::DiscoveryReport r;
     std::set<std::string> found;
     lib::discover (root, {}, [&] (lib::DiscoveredFile&& f) { found.insert (f.rel); }, r);
     ::chmod ((root / "b").c_str(), 0755);
+    ::chmod ((root / "c/Old Mac Sample").c_str(), 0644);
     CHECK (found == std::set<std::string> { "a/one.wav", "c/three.wav" });
     REQUIRE (r.accessErrors.size() == 1);
     CHECK (r.accessErrors[0].rel == "b");
     CHECK_FALSE (r.accessErrors[0].message.empty());
+    CHECK (r.excluded["unreadable_entry"] == 1);
+    CHECK (r.excluded.count ("not_audio_content") == 0);
+    CHECK (r.underUnreadable ("c/Old Mac Sample"));
 }
 #endif
 
@@ -343,3 +351,96 @@ TEST_CASE ("Storage kind is refreshed from each library's own folder, so no reac
     CHECK (db->scalarText ("SELECT storage_kind FROM volumes") == "internal");   // the temporary folder is on the startup disk
 #endif
 }
+
+#if ! defined(_WIN32)
+#include "sv/audio_io/AudioReader.h"
+#include "sv/engine/Audition.h"
+#include "sv/waveform/Service.h"
+#include <condition_variable>
+#include <fstream>
+#include <iterator>
+#include <mutex>
+#include <thread>
+
+namespace {
+/** Open file descriptors of this process (/dev/fd on macOS and Linux). */
+int openDescriptors()
+{
+    int n = 0;
+    std::error_code ec;
+    for (fs::directory_iterator it ("/dev/fd", ec), end; ! ec && it != end; it.increment (ec)) ++n;
+    return n;
+}
+} // namespace
+
+// SV-R42, round 10: the earlier walk kept one folder open per level, and a folder that could not be
+// opened for "too many open files" ended it. Whatever the walk does, nothing in scanning, decoding,
+// audition loading or waveform making may keep files open afterwards, including on the paths that
+// fail (an MP3 cut short, an MP3 named .wav, an empty file, text named as audio).
+TEST_CASE ("Scanning, decoding, audition loading and waveform making leave no file open, also when they fail (SV-R42)", "[library][discovery][scan][files]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    std::vector<fs::path> files;
+    for (int i = 0; i < 4; ++i)
+    {
+        files.push_back (root / ("Depth " + std::to_string (i)) / "Deeper" / ("tone_" + std::to_string (i) + ".wav"));
+        writeWav (files.back(), sine (110.0 + 30 * i, 0.4, 0.3, 44100, 2), 44100, 2);
+    }
+    writeAiff (root / "Old CD" / "Amen Break", sine (220, 0.4, 0.2, 8000), 8000);
+    files.push_back (root / "Old CD" / "Amen Break");
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    {
+        std::ifstream in (enc / "tone440.mp3", std::ios::binary);
+        const std::string b ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        fs::create_directories (root / "Broken");
+        std::ofstream (root / "Broken" / "Cut Short.mp3", std::ios::binary).write (b.data(), (std::streamsize) (b.size() / 40));
+        std::ofstream (root / "Broken" / "Really An MP3.wav", std::ios::binary).write (b.data(), (std::streamsize) b.size());
+        std::ofstream (root / "Broken" / "Empty.wav", std::ios::binary);
+        std::ofstream (root / "Broken" / "Notes.aif") << "not audio at all";
+    }
+    for (const char* f : { "Cut Short.mp3", "Really An MP3.wav", "Empty.wav", "Notes.aif" }) files.push_back (root / "Broken" / f);
+    const auto dbFile = dir.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Lib"); }
+    auto scan = [&] (bool full)
+    {
+        lib::ScanOptions o; o.threads = 2; o.full = full; o.peaksDatabase = dir.path / "peaks.sqlite";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+    };
+    auto loadAll = [&]
+    {
+        sv::engine::ClipLoader loader;
+        std::mutex m; std::condition_variable cv; int answered = 0;
+        std::int64_t id = 100;
+        for (auto& f : files)
+        {
+            loader.request (++id, f, 48000, [&] (sv::engine::ClipPtr, std::string) { std::lock_guard<std::mutex> l (m); ++answered; cv.notify_all(); });
+            std::unique_lock<std::mutex> l (m);
+            const int want = (int) (id - 100);
+            cv.wait_for (l, std::chrono::seconds (10), [&] { return answered >= want; });
+        }
+        for (auto& f : files) { std::string err; (void) sv::audio::decodeFile (f, &err); }
+        sv::waveform::Options o;
+        o.diskCache = dir.path / "cache" / "waveforms.sqlite";
+        sv::waveform::Service w (o, {});
+        for (auto& f : files)
+        {
+            sv::waveform::Request r;
+            std::error_code ec;
+            r.file = f;
+            r.expectedSize = (std::int64_t) fs::file_size (f, ec);
+            r.expectedMtimeNs = (std::int64_t) fs::last_write_time (f, ec).time_since_epoch().count();
+            r.key = sv::waveform::makeKey ({ 1, 2, 3 }, r.expectedSize, r.expectedMtimeNs) + ":" + f.filename().string();
+            w.request (r);
+        }
+        REQUIRE (w.waitIdle (std::chrono::seconds (30)));
+    };
+    // One round first, so that what is opened once per process (libraries, caches) is open already.
+    scan (true); loadAll();
+    const int before = openDescriptors();
+    for (int round = 0; round < 3; ++round) { scan (round == 0); scan (false); loadAll(); }
+    CHECK (openDescriptors() == before);
+}
+#endif

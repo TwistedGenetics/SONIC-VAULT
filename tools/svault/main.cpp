@@ -148,6 +148,7 @@ int main (int argc, char** argv)
             s.wait();
             printProgress (s.progress());
             std::fputc ('\n', stderr);
+            for (auto& w : s.warnings()) std::fprintf (stderr, "warning: %s\n", w.c_str());   // SV-R42: folders that could not be read
             if (! s.lastError().empty()) { std::fprintf (stderr, "%s\n", s.lastError().c_str()); return 1; }
         }
         else if (cmd == "query")

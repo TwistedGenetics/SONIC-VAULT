@@ -1,0 +1,152 @@
+{
+  "A": {
+    "expected_visible_audio": 13,
+    "open_file_limit": "unchanged",
+    "run_as": "this user",
+    "old": {
+      "first_scan": [
+        "finished    found 8  analysed 8  skipped 0  failed 0  ETA 0 s"
+      ],
+      "rescan": [
+        "finished    found 8  analysed 0  skipped 8  failed 0  ETA 0 s"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 8,
+      "missing": 0
+    },
+    "new": {
+      "first_scan": [
+        "finished    found 13  analysed 13  skipped 0  failed 0  ETA 0 s"
+      ],
+      "rescan": [
+        "finished    found 13  analysed 0  skipped 13  failed 0  ETA 0 s"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 13,
+      "missing": 0,
+      "walk": {
+        "complete": true,
+        "directories_visited": 15,
+        "directories_unreadable": 0,
+        "files": 14,
+        "audio_candidates": 13,
+        "recognised_by_content": 3,
+        "folder_links_followed": 1,
+        "excluded": {
+          "hidden": 1,
+          "not_audio_extension": 1
+        },
+        "access_errors": []
+      }
+    }
+  },
+  "B": {
+    "expected_visible_audio": 13,
+    "open_file_limit": "unchanged",
+    "run_as": "nobody",
+    "old": {
+      "first_scan": [
+        "finished    found 8  analysed 8  skipped 0  failed 0  ETA 0 s"
+      ],
+      "rescan": [
+        "finished    found 8  analysed 0  skipped 8  failed 0  ETA 0 s"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 8,
+      "missing": 0
+    },
+    "new": {
+      "first_scan": [
+        "finished    found 13  analysed 13  skipped 0  failed 0  ETA 0 s",
+        "warning: 1 folder in \"Samples SSD\" could not be read (Permission denied)"
+      ],
+      "rescan": [
+        "finished    found 13  analysed 0  skipped 13  failed 0  ETA 0 s",
+        "warning: 1 folder in \"Samples SSD\" could not be read (Permission denied)"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 13,
+      "missing": 0,
+      "walk": {
+        "complete": false,
+        "directories_visited": 16,
+        "directories_unreadable": 1,
+        "files": 14,
+        "audio_candidates": 13,
+        "recognised_by_content": 3,
+        "folder_links_followed": 1,
+        "excluded": {
+          "hidden": 1,
+          "not_audio_extension": 1
+        },
+        "access_errors": [
+          {
+            "code": "13",
+            "message": "Permission denied"
+          }
+        ]
+      }
+    }
+  },
+  "C": {
+    "expected_visible_audio": 13,
+    "open_file_limit": 12,
+    "run_as": "this user",
+    "old": {
+      "first_scan": [
+        "discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      2026-12-01T15:27:39.811Z [warning] scan of /tmp/r42/work/C/External SSD/Samples stopped early: Too many open files",
+        "finished    found 2  analysed 2  skipped 0  failed 0  ETA 0 s"
+      ],
+      "rescan": [
+        "discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      2026-12-01T15:27:40.317Z [warning] scan of /tmp/r42/work/C/External SSD/Samples stopped early: Too many open files",
+        "finished    found 2  analysed 0  skipped 2  failed 0  ETA 0 s"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 2,
+      "missing": 0
+    },
+    "new": {
+      "first_scan": [
+        "finished    found 13  analysed 13  skipped 0  failed 0  ETA 0 s"
+      ],
+      "rescan": [
+        "finished    found 13  analysed 0  skipped 13  failed 0  ETA 0 s"
+      ],
+      "exit": [
+        0,
+        0
+      ],
+      "indexed": 13,
+      "missing": 0,
+      "walk": {
+        "complete": true,
+        "directories_visited": 15,
+        "directories_unreadable": 0,
+        "files": 14,
+        "audio_candidates": 13,
+        "recognised_by_content": 3,
+        "folder_links_followed": 1,
+        "excluded": {
+          "hidden": 1,
+          "not_audio_extension": 1
+        },
+        "access_errors": []
+      }
+    }
+  }
+}
