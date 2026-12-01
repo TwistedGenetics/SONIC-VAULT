@@ -97,7 +97,13 @@ struct HealthResult
 /** One audition, broken into stages (SV-R18). Times in milliseconds; -1 = not applicable. */
 struct AuditionRecord
 {
-    std::string extension, location;      // location: internal | external | network | unknown (SV-R38)
+    // SV-R38: `location` is the storage kind recorded for the library's volume when the audition was
+    // requested (internal | external | network | unknown). Closeout: the report uses the storage of
+    // the volume that holds the file itself (library::locateSampleFiles), since a file found through
+    // a folder link or Finder alias can be on another drive than its library's folder.
+    std::string extension, location;
+    std::int64_t sampleId = 0, libraryId = 0, volumeId = 0;
+    std::string notPlayed;     // for auditions that never reached an audio block: why (closeout)
     double sourceSeconds = -1;
     bool cacheHit = false, progressive = false, limited = false;
     double selectionMs = -1;   // selection event to audition request
@@ -441,6 +447,17 @@ private:
     std::vector<ScanRecord> scans;
     std::vector<AuditionRecord> auditions;
     std::optional<AuditionRecord> pendingAudition;
+    // Closeout (SV-R38 evidence): auditions requested that never reached an audio block, with the
+    // reason, so a report shows every request; when this session began (the report's measurements
+    // cover this session only); and each auditioned file's own storage, found off the interface
+    // thread when a report is made.
+    std::vector<AuditionRecord> auditionsNotPlayed;
+    std::string sessionStartedAt;
+    std::map<std::int64_t, library::SampleFileLocation> auditionFiles;
+    bool auditionFilesChecked = false;
+    void completeAuditionIfStarted();
+    void auditionNotPlayed (const std::string& why);
+    std::vector<std::int64_t> auditionedSampleIds() const;
     std::int64_t selectionStartNs = 0, playCommandNs = 0;
     double scanStartCpu = 0;
     bool scanFull = false;

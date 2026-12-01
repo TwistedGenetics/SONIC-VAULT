@@ -54,6 +54,9 @@ StorageClass classifyStorage (const StorageFacts& f);
 
 /** The volume containing `path` (which must exist). */
 VolumeInfo volumeForPath (const std::filesystem::path& path);
+/** The device (file system) number of an existing path, following links: two paths are on the same
+    volume when their numbers are equal. One system call, no device queries; nullopt if it fails. */
+std::optional<std::uint64_t> deviceOf (const std::filesystem::path& path);
 
 /** SV-R42: true when `file` is a Finder alias (a bookmark file, not a symbolic link). macOS asks the
     file system; elsewhere the file's first bytes are checked for bookmark data. */

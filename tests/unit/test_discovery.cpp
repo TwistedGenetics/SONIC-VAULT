@@ -410,6 +410,89 @@ TEST_CASE ("Storage kind is refreshed from each library's own folder, so no reac
 #endif
 }
 
+// Phase 1 closeout (SV-R38 evidence): the owner's final report attributed all 41 auditions to
+// internal storage although auditions were made on both drives. Storage is recorded per volume and
+// an audition took its library folder's volume; a file found through a folder link (or a Finder
+// alias, SV-R42) on another drive was therefore attributed to the library's drive. Each file's own
+// volume is now used.
+namespace {
+/** Scans `root` as a library with a folder link "Linked" to `elsewhere` (another volume), sets the
+    library volume's recorded storage to internal, and checks each file's attribution. */
+void checkLinkedFileOnAnotherVolume (const fs::path& work, const fs::path& elsewhere)
+{
+    const auto root = work / "Lib";
+    writeWav (root / "Here.wav", sine (220, 0.3, 0.05, 8000), 8000, 1);
+    writeWav (elsewhere / "There.wav", sine (330, 0.3, 0.05, 8000), 8000, 1);
+    fs::create_directory_symlink (elsewhere, root / "Linked");
+    const auto dbFile = work / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Lib"); }
+    { lib::ScanOptions o; o.threads = 1; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    db->exec ("UPDATE volumes SET storage_kind = 'internal'");
+    const auto here = db->scalarInt ("SELECT id FROM sample_files WHERE rel_path = 'Here.wav'");
+    const auto there = db->scalarInt ("SELECT id FROM sample_files WHERE rel_path = 'Linked/There.wav'");
+    REQUIRE (here > 0);
+    REQUIRE (there > 0);
+    // What an audition recorded before the correction: the library's volume, for both files.
+    CHECK (db->scalarText ("SELECT v.storage_kind FROM sample_files s JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id"
+                           " WHERE s.id = " + std::to_string (there)) == "internal");
+    const auto loc = lib::locateSampleFiles (*db, { here, there, here });
+    REQUIRE (loc.size() == 2);
+    const auto& h = loc.at (here);
+    CHECK (h.reachable);
+    CHECK (h.sameVolumeAsLibrary);
+    CHECK (h.storageKind == "internal");                          // the library volume's recorded storage
+    CHECK (h.libraryId == db->scalarInt ("SELECT id FROM libraries"));
+    CHECK (h.volumeId == db->scalarInt ("SELECT id FROM volumes"));
+    const auto& t = loc.at (there);
+    CHECK (t.reachable);
+    CHECK_FALSE (t.sameVolumeAsLibrary);
+    CHECK (t.libraryStorage == "internal");
+    CHECK (t.storageKind == sv::platform::volumeForPath (elsewhere).storageKind);   // the other volume, as the system describes it
+    CHECK (t.storageEvidence.find ("another volume") != std::string::npos);
+    // A file that is no longer where the app opens it is not given any storage.
+    fs::remove (root / "Here.wav");
+    const auto gone = lib::locateSampleFiles (*db, { here });
+    CHECK_FALSE (gone.at (here).reachable);
+    CHECK (gone.at (here).storageKind == "unknown");
+}
+}
+
+#if ! defined(_WIN32)
+TEST_CASE ("An audition is attributed to the volume holding its file, not to its library's folder (SV-R38 closeout)", "[library][storage]")
+{
+    TempDir dir;
+    // A second file system: a RAM disk where the system has one (Linux runners mount /dev/shm).
+    const fs::path shm = "/dev/shm";
+    std::error_code ec;
+    const auto a = sv::platform::deviceOf (dir.path), b = fs::is_directory (shm, ec) ? sv::platform::deviceOf (shm) : std::nullopt;
+    if (! a || ! b || *a == *b) { SUCCEED ("no second file system here; covered by the macOS disk-image test"); return; }
+    const auto elsewhere = shm / ("sv-test-" + sv::newUuid());
+    struct Remove { fs::path p; ~Remove() { std::error_code e; fs::remove_all (p, e); } } cleanup { elsewhere };
+    fs::create_directories (elsewhere);
+    REQUIRE (sv::platform::deviceOf (elsewhere) != sv::platform::deviceOf (dir.path));
+    checkLinkedFileOnAnotherVolume (dir.path, elsewhere);
+}
+#endif
+
+#if defined(__APPLE__)
+TEST_CASE ("An audition of a file on an external drive reached from an internal library is attributed to the drive (SV-R38 closeout, macOS)", "[library][storage][macos]")
+{
+    // As the owner's setup: the library is on the startup disk; the file is on an exFAT volume.
+    TempDir dir;
+    const auto image = dir.path / "external.dmg", mount = dir.path / "mnt";
+    fs::create_directories (mount);
+    REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs ExFAT -volname SVEXT2 -type UDIF \"" + image.string() + "\"").c_str()) == 0);
+    REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
+    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
+    const auto work = dir.path / "work";
+    fs::create_directories (work);
+    REQUIRE (sv::platform::volumeForPath (work).storageKind == "internal");      // the temporary folder is on the startup disk
+    REQUIRE (sv::platform::volumeForPath (mount).storageKind != "internal");     // a disk image is not
+    checkLinkedFileOnAnotherVolume (work, mount / "Breaks");
+}
+#endif
+
 #if ! defined(_WIN32)
 #include "sv/audio_io/AudioReader.h"
 #include "sv/engine/Audition.h"

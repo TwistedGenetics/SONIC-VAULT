@@ -4,13 +4,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sys/types.h>
+#include <sys/stat.h>          // deviceOf (every system)
 #if defined(_WIN32)
   #include <windows.h>
   #include <shlobj.h>
 #elif ! defined(__APPLE__)
   #include <fstream>
   #include <sstream>
-  #include <sys/stat.h>
   #include <sys/statvfs.h>
 #endif
 
@@ -178,5 +179,17 @@ std::unique_ptr<FileWatcher> FileWatcher::create (const std::vector<fs::path>&, 
     return nullptr;   // not implemented off macOS yet; libraries are rescanned on request
 }
 #endif
+
+std::optional<std::uint64_t> deviceOf (const fs::path& path)
+{
+#if defined(_WIN32)
+    struct _stat64 st {};
+    if (_wstat64 (path.c_str(), &st) != 0) return std::nullopt;
+#else
+    struct stat st {};
+    if (::stat (path.c_str(), &st) != 0) return std::nullopt;
+#endif
+    return (std::uint64_t) st.st_dev;
+}
 
 } // namespace sv::platform

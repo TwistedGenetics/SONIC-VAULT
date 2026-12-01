@@ -263,6 +263,14 @@ private:
                 if (w.interfaceThreadDiskOrDecode != 0) { std::fprintf (stderr, "waveform disk reads or decoding on the interface thread (SV-R37)\n"); rc = 1; }
                 if (w.lookups == 0) { std::fprintf (stderr, "no waveform was drawn (SV-R32)\n"); rc = 1; }
             }
+            {
+                // Closeout (SV-R38): every audition is attributed to the volume holding its file, and
+                // every request is accounted for (played or not, with the reason).
+                const auto at = md.find ("Auditions requested in this session");
+                std::fputs (at == std::string::npos ? "no audition accounting\n" : (md.substr (at, md.find ('\n', at) - at) + "\n").c_str(), stdout);
+                if (at == std::string::npos) { std::fprintf (stderr, "the report does not account for audition requests\n"); rc = 1; }
+                if (md.find ("own volume not checked") != std::string::npos) { std::fprintf (stderr, "an audition was not attributed to its file's own volume (SV-R38)\n"); rc = 1; }
+            }
             while (model->canUndo()) model->undo();   // the edits made by the script are undone
             std::fprintf (stdout, "script: %d actions, %d edits or undos\n", action, edits);
             const auto at = md.find ("## Interface responsiveness");

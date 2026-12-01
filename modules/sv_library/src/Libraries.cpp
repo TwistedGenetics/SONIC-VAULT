@@ -212,6 +212,57 @@ int refreshVolumeStates (db::Database& db)
     return changes;
 }
 
+std::map<std::int64_t, SampleFileLocation> locateSampleFiles (db::Database& db, const std::vector<std::int64_t>& sampleIds)
+{
+    std::map<std::int64_t, SampleFileLocation> out;
+    std::map<std::uint64_t, platform::VolumeInfo> otherVolumes;     // one device query per volume
+    auto st = db.prepare ("SELECT l.id, v.id, v.storage_kind, v.last_mount_path, l.root_rel_path, s.rel_path"
+                          " FROM sample_files s JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
+    for (auto id : sampleIds)
+    {
+        if (out.count (id)) continue;
+        st.reset();
+        st.bind (1, id);
+        if (! st.step()) continue;
+        SampleFileLocation loc;
+        loc.libraryId = st.int64 (0);
+        loc.volumeId = st.int64 (1);
+        loc.libraryStorage = st.text (2);
+        fs::path root = utf8ToPath (st.text (3));
+        if (! st.text (4).empty()) root /= utf8ToPath (st.text (4));
+        const fs::path file = root / utf8ToPath (st.text (5));
+        std::error_code ec;
+        loc.reachable = fs::is_regular_file (file, ec);
+        if (! loc.reachable)
+        {
+            loc.storageEvidence = "the file is not at the path the app opens it by";
+            out[id] = loc;
+            continue;
+        }
+        const auto fileDevice = platform::deviceOf (file), rootDevice = platform::deviceOf (root);
+        loc.sameVolumeAsLibrary = fileDevice && rootDevice && *fileDevice == *rootDevice;
+        if (loc.sameVolumeAsLibrary)
+        {
+            loc.storageKind = loc.libraryStorage;
+            loc.storageEvidence = "on its library's volume";
+        }
+        else
+        {
+            const std::uint64_t key = fileDevice.value_or (0);
+            auto it = otherVolumes.find (key);
+            if (it == otherVolumes.end() || ! fileDevice)
+            {
+                const auto canon = fs::canonical (file, ec);
+                it = otherVolumes.insert_or_assign (key, platform::volumeForPath (ec ? file : canon)).first;
+            }
+            loc.storageKind = it->second.storageKind;
+            loc.storageEvidence = "on another volume than its library's folder (reached through a folder link or Finder alias): " + it->second.storageEvidence;
+        }
+        out[id] = loc;
+    }
+    return out;
+}
+
 // ---- library management (SV-R19) ---------------------------------------------------------------------
 static void requireLibrary (db::Database& db, std::int64_t id)
 {

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <set>
 #include <sstream>
 
 namespace sv::gui {
@@ -83,6 +84,7 @@ private:
 
 AppModel::AppModel (Options o) : opts (std::move (o))
 {
+    sessionStartedAt = nowIso();
     db = db::openLibraryDatabase (opts.database);
     // SV-R26: a commit on this (the interface's) connection must not run a WAL checkpoint, which
     // copies pages into the database file and can take tens of milliseconds. Scanner connections
@@ -1195,34 +1197,7 @@ void AppModel::poll()
         }
     }
     { StallScope scope ("free finished sounds"); engine.collectGarbage(); }   // large buffers are released here, never on the audio thread
-    if (auditionRequestedNanos != 0 && engine.clipsStarted() != clipsStartedSeen)
-    {
-        clipsStartedSeen = engine.clipsStarted();
-        // SV-R36: one event, two named spans with fixed boundaries, both recorded together:
-        //  - selection to first audio block (authoritative): from the selection input event (the
-        //    key press or click, before the interface updates for the new selection), or from the
-        //    audition request when there was no selection event (Space, a repeat), to the audio
-        //    thread starting to render the sound;
-        //  - audition request to first audio block: the same end point, from the audition request,
-        //    after the interface has handled the selection. The difference is selection handling.
-        const double requestToBlock = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
-        const double selection = pendingAudition ? std::max (0.0, pendingAudition->selectionMs) : 0.0;
-        if (requestToBlock >= 0 && auditionFirstBlockMs.size() < 100000)
-        {
-            auditionFirstBlockMs.push_back (requestToBlock + selection);
-            auditionRequestToBlockMs.push_back (requestToBlock);
-        }
-        if (pendingAudition && playCommandNs > 0)
-        {
-            pendingAudition->commandToBlockMs = (double) (engine.lastStartNanos() - playCommandNs) / 1e6;
-            pendingAudition->requestToBlockMs = requestToBlock;
-            pendingAudition->totalMs = requestToBlock + selection;
-            if (auditions.size() < 100000) auditions.push_back (*pendingAudition);
-        }
-        pendingAudition.reset();
-        playCommandNs = 0;
-        auditionRequestedNanos = 0;
-    }
+    completeAuditionIfStarted();
     if (scanner)
     {
         const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load() + scanner->progress().metadataDone.load();
@@ -1353,12 +1328,66 @@ std::string AppModel::measurementsText() const
     return o.str();
 }
 
+void AppModel::completeAuditionIfStarted()
+{
+    if (auditionRequestedNanos == 0 || engine.clipsStarted() == clipsStartedSeen) return;
+    {
+        clipsStartedSeen = engine.clipsStarted();
+        // SV-R36: one event, two named spans with fixed boundaries, both recorded together:
+        //  - selection to first audio block (authoritative): from the selection input event (the
+        //    key press or click, before the interface updates for the new selection), or from the
+        //    audition request when there was no selection event (Space, a repeat), to the audio
+        //    thread starting to render the sound;
+        //  - audition request to first audio block: the same end point, from the audition request,
+        //    after the interface has handled the selection. The difference is selection handling.
+        const double requestToBlock = (double) (engine.lastStartNanos() - auditionRequestedNanos) / 1.0e6;
+        const double selection = pendingAudition ? std::max (0.0, pendingAudition->selectionMs) : 0.0;
+        if (requestToBlock >= 0 && auditionFirstBlockMs.size() < 100000)
+        {
+            auditionFirstBlockMs.push_back (requestToBlock + selection);
+            auditionRequestToBlockMs.push_back (requestToBlock);
+        }
+        if (pendingAudition && playCommandNs > 0)
+        {
+            pendingAudition->commandToBlockMs = (double) (engine.lastStartNanos() - playCommandNs) / 1e6;
+            pendingAudition->requestToBlockMs = requestToBlock;
+            pendingAudition->totalMs = requestToBlock + selection;
+            if (auditions.size() < 100000) auditions.push_back (*pendingAudition);
+        }
+        pendingAudition.reset();
+        playCommandNs = 0;
+        auditionRequestedNanos = 0;
+    }
+}
+
+void AppModel::auditionNotPlayed (const std::string& why)
+{
+    if (! pendingAudition) return;
+    pendingAudition->notPlayed = why;
+    if (auditionsNotPlayed.size() < 100000) auditionsNotPlayed.push_back (*pendingAudition);
+    pendingAudition.reset();
+    playCommandNs = 0;
+    auditionRequestedNanos = 0;
+}
+
+std::vector<std::int64_t> AppModel::auditionedSampleIds() const
+{
+    std::set<std::int64_t> ids;
+    for (auto* list : { &auditions, &auditionsNotPlayed })
+        for (auto& a : *list) ids.insert (a.sampleId);
+    return { ids.begin(), ids.end() };
+}
+
 void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
     if (! r || ! audioAvailable()) return;
     const auto id = r->id;
+    // Closeout: an audition whose first block was rendered since the last poll is recorded now, not
+    // lost when this request replaces it (fast browsing); one that never played is recorded as such.
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a newer audition request before it played");
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
     clipsStartedSeen = engine.clipsStarted();
     auditionRequestedNanos = steadyNs();
@@ -1368,11 +1397,15 @@ void AppModel::auditionSelected()
     rec.sourceSeconds = r->durationMs >= 0 ? (double) r->durationMs / 1000.0 : -1.0;
     // SV-R38: the storage kind the system reported for the volume (internal, external, network or
     // unknown); never assumed internal.
+    // Closeout: the library and volume are recorded too (numbers, no names), so the report can show
+    // which volume each audition was attributed to.
+    rec.sampleId = id;
     {
-        auto vk = db->prepare ("SELECT v.storage_kind FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+        auto vk = db->prepare ("SELECT v.storage_kind, l.id, v.id FROM sample_files s JOIN libraries l ON l.id = s.library_id"
                                " JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
         vk.bind (1, id);
-        rec.location = vk.step() ? vk.text (0) : std::string ("unknown");
+        if (vk.step()) { rec.location = vk.text (0); rec.libraryId = vk.int64 (1); rec.volumeId = vk.int64 (2); }
+        else rec.location = "unknown";
     }
     if (selectionStartNs > 0) rec.selectionMs = (double) (auditionRequestedNanos - selectionStartNs) / 1e6;
     selectionStartNs = 0;
@@ -1387,12 +1420,27 @@ void AppModel::auditionSelected()
         return;
     }
     pendingAudition = rec;
-    loader.request (id, absolutePath (id), engine.deviceRate(), [this, id] (engine::ClipPtr clip, std::string)
+    const auto flag = alive;
+    loader.request (id, absolutePath (id), engine.deviceRate(), [this, flag, id] (engine::ClipPtr clip, std::string)
     {
-        if (! clip) return;
-        juce::MessageManager::callAsync ([this, clip, id]
+        if (! clip)
         {
-            if (selectedId() == id)
+            // Closeout: a failed load is recorded (the reason only; the loader's message can name the file).
+            juce::MessageManager::callAsync ([this, flag, id]
+            {
+                if (*flag && pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
+            });
+            return;
+        }
+        juce::MessageManager::callAsync ([this, flag, clip, id]
+        {
+            if (! *flag) return;
+            if (selectedId() != id)
+            {
+                if (pendingAudition && pendingAudition->sampleId == id && playCommandNs == 0)
+                    auditionNotPlayed ("another sample was selected before the sound was ready");
+                return;
+            }
             {
                 playCommandNs = steadyNs();
                 if (pendingAudition)

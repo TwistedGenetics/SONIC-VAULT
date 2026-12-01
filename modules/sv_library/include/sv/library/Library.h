@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -69,6 +70,22 @@ int refreshVolumeStates (db::Database& db);
 /** Test hook (SV-R26): called before each operating-system volume query refreshVolumeStates makes,
     so a test can check that none is made while its transaction is open. */
 void setVolumeQueryHookForTests (std::function<void()> hook);
+
+/** SV-R38 (closeout): where catalogued files are, for the audition evidence. Storage is recorded per
+    volume and a library's files are normally on its folder's volume, but a file found through a
+    folder link or a Finder alias (SV-R42) can be on another drive: each file's own volume is used.
+    Asks the file system (one call per file, one device query per other volume found), so it is
+    never called on the interface thread. */
+struct SampleFileLocation
+{
+    std::int64_t libraryId = 0, volumeId = 0;
+    std::string libraryStorage = "unknown";   // the storage kind recorded for the library's volume
+    bool reachable = false;                   // the file exists at the path the app opens it by
+    bool sameVolumeAsLibrary = false;         // the file and its library's folder are on one volume
+    std::string storageKind = "unknown";      // of the volume that holds the file; unknown if not reachable
+    std::string storageEvidence;
+};
+std::map<std::int64_t, SampleFileLocation> locateSampleFiles (db::Database& db, const std::vector<std::int64_t>& sampleIds);
 
 // ---- resolution -------------------------------------------------------------------------------
 struct ResolveInput

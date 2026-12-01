@@ -323,6 +323,8 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
     json::Value j = json::Value::object();
     j.set ("report", "sonic-vault-health-engineering/1");
     j.set ("generated_at", nowIso());
+    // Closeout: the measurements below cover this session only (they are kept in memory).
+    j.set ("session_started_at", sessionStartedAt);
     j.set ("note", "Measured by the application on this machine. Implementation-generated evidence, not independent verification. Contains no file names, folder names or paths.");
 
     json::Value build = json::Value::object();
@@ -362,6 +364,12 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
     j.set ("audio", audio);
 
     j.set ("library", precomputedLibrary ? *precomputedLibrary : libraryStatsJson (*db, opts.database, opts.peaks));
+    if (! precomputedLibrary)
+    {
+        // Synchronous callers (the self-tests): each auditioned file's own volume is checked here.
+        auditionFiles = library::locateSampleFiles (*db, auditionedSampleIds());
+        auditionFilesChecked = true;
+    }
 
     json::Value scanArr = json::Value::array();
     for (auto& r : scans)
@@ -527,7 +535,9 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
 
     json::Value au = json::Value::object();
     // SV-R36: every span names its start and end; the same auditions are counted in each.
-    au.set ("method", "Selection to first audio block (authoritative): from the selection input event (key press or click; the audition request when there was "
+    au.set ("session_started_at", sessionStartedAt);
+    au.set ("method", "Auditions in this session only (since the app started; they are kept in memory, so auditions made before the app was last "
+                      "started are not included). Selection to first audio block (authoritative): from the selection input event (key press or click; the audition request when there was "
                       "no selection event) to the audio thread starting to render the new sound, steady clock. Audition request to first audio block: the same "
                       "auditions and end point, from the audition request, after the interface has handled the selection. Audition request to play command: "
                       "decoding and conversion, or a cache hit. The device's buffer and reported output latency are added for the estimate at the output.");
@@ -567,7 +577,52 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
             return std::string (d < 0 ? "length not yet known" : d < 1 ? "under 1 s" : d < 10 ? "1-10 s" : d < 60 ? "10-60 s" : d < 600 ? "1-10 min" : "over 10 min");
         }));
         // SV-R38: storage as the system reported it; a sound already decoded in memory is counted on its own.
-        au.set ("by_storage", group ([] (const AuditionRecord& a) { return a.cacheHit ? a.location + ", decoded sound in memory" : a.location + ", read from storage"; }));
+        // Closeout: the storage is that of the volume holding the file itself, checked when the report
+        // is made (off the interface thread), not that of the library's folder: a file found through a
+        // folder link or Finder alias can be on another drive. Each audition's library and volume
+        // (numbers only) are listed beside the volumes table.
+        auto fileStorageOf = [this] (const AuditionRecord& a) -> std::string
+        {
+            const auto it = auditionFiles.find (a.sampleId);
+            if (it == auditionFiles.end()) return a.location + " (its library's volume; the file's own volume not checked)";
+            const auto& f = it->second;
+            if (! f.reachable) return "unknown (the file was not at the path the app opens it by when the report was made)";
+            return f.sameVolumeAsLibrary ? f.storageKind : f.storageKind + " (on another volume than its library's folder)";
+        };
+        au.set ("storage_method", "Each audition is attributed to the volume that holds its file, checked when the report is made: the file's device is "
+                                  "compared with its library folder's; on the same volume the library volume's storage is used (see the volumes table), "
+                                  "otherwise the other volume is asked what it is. The library rows give the library and volume numbers each audition "
+                                  "belonged to, with that volume's recorded storage at the time of the audition.");
+        au.set ("by_storage", group ([&] (const AuditionRecord& a) { return fileStorageOf (a) + (a.cacheHit ? ", decoded sound in memory" : ", read from storage"); }));
+        au.set ("by_library", group ([] (const AuditionRecord& a)
+        {
+            return "library #" + std::to_string (a.libraryId) + " on volume #" + std::to_string (a.volumeId) + " (" + a.location + " when auditioned)";
+        }));
+        std::int64_t onOtherVolume = 0, notReachable = 0;
+        for (auto& a : auditions)
+            if (auto it = auditionFiles.find (a.sampleId); it != auditionFiles.end())
+            {
+                onOtherVolume += it->second.reachable && ! it->second.sameVolumeAsLibrary;
+                notReachable += ! it->second.reachable;
+            }
+        au.set ("files_on_another_volume_than_their_library", onOtherVolume);
+        au.set ("files_not_at_their_path_when_reported", notReachable);
+        au.set ("file_volumes_checked", auditionFilesChecked);
+        // Closeout: every audition requested in this session, including those that never reached an
+        // audio block, by reason and by storage.
+        au.set ("requested", (std::int64_t) (auditions.size() + auditionsNotPlayed.size()));
+        au.set ("reached_first_block", (std::int64_t) auditions.size());
+        {
+            json::Value reasons = json::Value::object(), byStorage = json::Value::object();
+            for (auto& a : auditionsNotPlayed)
+            {
+                reasons.set (a.notPlayed, reasons[a.notPlayed].asNumber() + 1);
+                const auto k = fileStorageOf (a);
+                byStorage.set (k, byStorage[k].asNumber() + 1);
+            }
+            au.set ("not_played_by_reason", reasons);
+            au.set ("not_played_by_storage", byStorage);
+        }
         std::int64_t hits = 0, progressive = 0, limited = 0;
         for (auto& a : auditions) { hits += a.cacheHit; progressive += a.progressive; limited += a.limited; }
         au.set ("cache_hits", hits); au.set ("progressive_starts", progressive); au.set ("limited_to_first_10_minutes", limited);
@@ -619,7 +674,8 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
 
     std::ostringstream o;
     o << "# SONIC-VAULT health and engineering report\n\n";
-    o << "Generated " << str (j, "generated_at") << " by the app on this computer.\n\n";
+    o << "Generated " << str (j, "generated_at") << " by the app on this computer. The measurements cover this session only: since the app started at "
+      << str (j, "session_started_at") << ".\n\n";
     o << "These figures were measured by the application itself: they are implementation-generated evidence, not independent verification. "
          "The report contains counts and timings only, with no file names, folder names or paths.\n\n";
 
@@ -836,9 +892,20 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
          "selection before the audition is requested. The stage totals below are the same two spans.\n";
     o << "\nStages (SV-R18), in milliseconds:\n\n| Stage | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
     for (auto& [k, v] : get (au, "stages").members()) { std::string label = k; std::replace (label.begin(), label.end(), '_', ' '); o << statsRow (label, statsFromJson (v)); }
-    o << "\nSelection to first audio block by format, length and storage:\n\n| Group | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
-    for (const char* g : { "by_format", "by_length", "by_storage" })
+    o << "\nSelection to first audio block by format, length, storage and library:\n\n| Group | Auditions | p50 | p95 | max |\n|---|---|---|---|---|\n";
+    for (const char* g : { "by_format", "by_length", "by_storage", "by_library" })
         for (auto& [k, v] : get (au, g).members()) o << statsRow (std::string (g + 3) + ": " + k, statsFromJson (v));
+    o << "\n" << str (au, "storage_method") << " Files on another volume than their library's folder: " << num (au, "files_on_another_volume_than_their_library", 0)
+      << "; files not at their path when the report was made: " << num (au, "files_not_at_their_path_when_reported", 0) << ".\n";
+    o << "\nAuditions requested in this session: " << num (au, "requested", 0) << "; reached an audio block: " << num (au, "reached_first_block", 0) << ".";
+    if (! get (au, "not_played_by_reason").members().empty())
+    {
+        o << " Not played:\n\n| Reason | Count |\n|---|---|\n";
+        for (auto& [k, v] : get (au, "not_played_by_reason").members()) o << "| " << k << " | " << fixed (v.asNumber(), 0) << " |\n";
+        o << "\n| Storage of the files not played | Count |\n|---|---|\n";
+        for (auto& [k, v] : get (au, "not_played_by_storage").members()) o << "| " << k << " | " << fixed (v.asNumber(), 0) << " |\n";
+    }
+    o << "\n";
     o << "\nCache hits " << num (au, "cache_hits", 0) << ", playback started while loading " << num (au, "progressive_starts", 0)
       << ", limited to the first 10 minutes " << num (au, "limited_to_first_10_minutes", 0) << ".\n";
     o << "Playback caught up with loading (underruns, faded to silence and resumed): " << num (au, "underruns", 0)
@@ -903,17 +970,26 @@ void AppModel::reportAsync (std::function<void (std::string markdown, std::strin
     StallScope stallScope ("report: request");
     const auto flag = alive;
     const fs::path file = opts.database, peaksFile = opts.peaks;
-    background.push_back (std::async (std::launch::async, [this, flag, file, peaksFile, done]
+    const auto auditioned = auditionedSampleIds();
+    background.push_back (std::async (std::launch::async, [this, flag, file, peaksFile, done, auditioned]
     {
         json::Value lib;
+        std::map<std::int64_t, library::SampleFileLocation> files;
         std::string error;
-        try { auto conn = db::Database::open (file); lib = libraryStatsJson (*conn, file, peaksFile); }
+        try
+        {
+            auto conn = db::Database::open (file);
+            lib = libraryStatsJson (*conn, file, peaksFile);
+            files = library::locateSampleFiles (*conn, auditioned);      // closeout: each auditioned file's own volume
+        }
         catch (const std::exception& e) { error = e.what(); }
         // The rest of the report is the app's own measurements: assembled on the message thread.
-        juce::MessageManager::callAsync ([this, flag, done, lib = std::move (lib), error]
+        juce::MessageManager::callAsync ([this, flag, done, lib = std::move (lib), files = std::move (files), error]
         {
             if (! *flag || ! done) return;
             if (! error.empty()) { done ({}, {}, error); return; }
+            auditionFiles = files;
+            auditionFilesChecked = true;
             done (evidenceMarkdown (&lib), evidenceJson (&lib), {});
         });
     }));
