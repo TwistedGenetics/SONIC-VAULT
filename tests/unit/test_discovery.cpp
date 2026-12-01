@@ -370,6 +370,24 @@ TEST_CASE ("Finder aliases to folders are followed and their files found (SV-R42
 }
 #endif
 
+// SV-R26 rule, kept by the round 10 refresh: the volume refresh asks the operating system about
+// drives with no transaction open, so an edit in the interface never waits for a drive (round 10 had
+// put the per-library query inside the write transaction).
+TEST_CASE ("Volume refresh asks the system about drives with no transaction open (SV-R26, SV-R38)", "[library][storage][contention]")
+{
+    TempDir dir;
+    fs::create_directories (dir.path / "Lib");
+    auto db = sv::db::openLibraryDatabase (dir.path / "lib.sqlite");
+    lib::registerLibrary (*db, dir.path / "Lib", "Lib");
+    int queries = 0, insideTransaction = 0;
+    lib::setVolumeQueryHookForTests ([&] { ++queries; insideTransaction += db->inTransaction() ? 1 : 0; });
+    lib::refreshVolumeStates (*db);
+    lib::setVolumeQueryHookForTests ({});
+    CHECK (queries >= 2);                  // the recorded mount point and the library's own folder
+    CHECK (insideTransaction == 0);
+    CHECK (db->scalarText ("SELECT state FROM volumes") == "online");
+}
+
 TEST_CASE ("Storage kind is refreshed from each library's own folder, so no reachable library stays unknown for want of a match (SV-R38)", "[library][storage]")
 {
     TempDir dir;

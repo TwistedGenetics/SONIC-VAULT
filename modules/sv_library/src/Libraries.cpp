@@ -124,9 +124,14 @@ std::vector<LibraryRow> listLibraries (db::Database& db)
     return out;
 }
 
+namespace { std::function<void()> volumeQueryHook; }
+void setVolumeQueryHookForTests (std::function<void()> hook) { volumeQueryHook = std::move (hook); }
+
 int refreshVolumeStates (db::Database& db)
 {
-    // Candidate mount points: last known paths plus, on macOS, everything under /Volumes.
+    // Every question to the file system and the operating system is asked first, with no transaction
+    // open: the write lock is held only for the updates, so an edit in the interface never waits for
+    // a drive (SV-R26: no I/O inside transactions; the round 10 library refresh had broken that).
     std::vector<fs::path> candidates;
     { auto st = db.prepare ("SELECT DISTINCT last_mount_path FROM volumes"); while (st.step()) candidates.push_back (utf8ToPath (st.text (0))); }
 #if defined(__APPLE__)
@@ -134,14 +139,37 @@ int refreshVolumeStates (db::Database& db)
     for (auto& e : fs::directory_iterator ("/Volumes", ec)) candidates.push_back (e.path());
 #endif
     std::vector<platform::VolumeInfo> mounted;
-    for (auto& c : candidates) { std::error_code e2; if (fs::exists (c, e2)) mounted.push_back (platform::volumeForPath (c)); }
+    for (auto& c : candidates) { std::error_code e2; if (fs::exists (c, e2)) { if (volumeQueryHook) volumeQueryHook(); mounted.push_back (platform::volumeForPath (c)); } }
+    struct V { std::int64_t id; std::optional<std::string> uuid; std::string path, state; };
+    std::vector<V> vols;
+    { auto st = db.prepare ("SELECT id, volume_uuid, last_mount_path, state FROM volumes"); while (st.step()) vols.push_back ({ st.int64 (0), st.optText (1), st.text (2), st.text (3) }); }
+    // SV-R38 (round 10): the storage kind of each volume that holds a reachable library comes from
+    // that library's own folder. Matching mount points by identity alone missed volumes whose
+    // folders are reached through another path (on macOS, a library in the home folder lives on the
+    // Data volume, whose identity differs from that of "/"), which left them "unknown" for good and
+    // could mark them offline while their libraries were reachable.
+    struct L { std::int64_t id, volumeId; std::string state; bool online; std::optional<platform::VolumeInfo> info; std::optional<std::string> recordedUuid; };
+    std::vector<L> libs;
+    {
+        std::map<std::int64_t, bool> asked;
+        for (auto& l : listLibraries (db))
+        {
+            L x { l.id, 0, l.state, l.online, std::nullopt, std::nullopt };
+            auto lv = db.prepare ("SELECT l.volume_id, v.volume_uuid FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.id = ?1");
+            lv.bind (1, l.id);
+            if (lv.step()) { x.volumeId = lv.int64 (0); x.recordedUuid = lv.optText (1); }
+            if (l.online && x.volumeId != 0 && ! asked.count (x.volumeId))
+            {
+                asked[x.volumeId] = true;
+                if (volumeQueryHook) volumeQueryHook();
+                x.info = platform::volumeForPath (l.root);
+            }
+            libs.push_back (std::move (x));
+        }
+    }
 
     int changes = 0;
     db::Transaction t (db);
-    auto st = db.prepare ("SELECT id, volume_uuid, last_mount_path, state FROM volumes");
-    struct V { std::int64_t id; std::optional<std::string> uuid; std::string path, state; };
-    std::vector<V> vols;
-    while (st.step()) vols.push_back ({ st.int64 (0), st.optText (1), st.text (2), st.text (3) });
     for (auto& v : vols)
     {
         std::optional<std::string> path;
@@ -163,14 +191,7 @@ int refreshVolumeStates (db::Database& db)
                 .bind (1, v.id).bind (2, state).bindOpt (3, path).bind (4, nowIso()).exec();
         }
     }
-    // SV-R38 (round 10): the storage kind of each volume that holds a reachable library comes from
-    // that library's own folder. Matching mount points by identity alone missed volumes whose
-    // folders are reached through another path (on macOS, a library in the home folder lives on the
-    // Data volume, whose identity differs from that of "/"), which left them "unknown" for good and
-    // could mark them offline while their libraries were reachable.
-    std::map<std::int64_t, bool> refreshed;
-    auto libVolume = db.prepare ("SELECT volume_id FROM libraries WHERE id = ?1");
-    for (auto& l : listLibraries (db))
+    for (auto& l : libs)
     {
         const std::string want = l.online ? (l.state == "offline" ? "online" : l.state) : "offline";
         if (want != l.state)
@@ -178,22 +199,14 @@ int refreshVolumeStates (db::Database& db)
             ++changes;
             db.prepare ("UPDATE libraries SET state = ?2 WHERE id = ?1").bind (1, l.id).bind (2, want).exec();
         }
-        if (! l.online) continue;
-        libVolume.reset();
-        libVolume.bind (1, l.id);
-        if (! libVolume.step()) continue;
-        const std::int64_t volumeId = libVolume.int64 (0);
-        if (refreshed.count (volumeId)) continue;
-        refreshed[volumeId] = true;
-        const auto v = platform::volumeForPath (l.root);
+        if (! l.info) continue;
+        const auto& v = *l.info;
         std::string evidence = v.storageEvidence;
-        auto stored = db.prepare ("SELECT volume_uuid FROM volumes WHERE id = ?1");
-        stored.bind (1, volumeId);
-        if (stored.step() && ! stored.isNull (0) && v.uuid && *v.uuid != stored.text (0))
+        if (l.recordedUuid && v.uuid && *v.uuid != *l.recordedUuid)
             evidence += "; the folder now reports another volume identity than the one recorded (a different or reformatted drive mounted at the same place?)";
         db.prepare ("UPDATE volumes SET storage_kind = ?2, storage_evidence = ?3, is_removable = ?4, is_network = ?5, state = 'online' WHERE id = ?1"
                     " AND (storage_kind IS NOT ?2 OR storage_evidence IS NOT ?3 OR is_removable <> ?4 OR is_network <> ?5 OR state <> 'online')")
-            .bind (1, volumeId).bind (2, v.storageKind).bind (3, evidence).bind (4, v.removable ? 1 : 0).bind (5, v.network ? 1 : 0).exec();
+            .bind (1, l.volumeId).bind (2, v.storageKind).bind (3, evidence).bind (4, v.removable ? 1 : 0).bind (5, v.network ? 1 : 0).exec();
     }
     t.commit();
     return changes;

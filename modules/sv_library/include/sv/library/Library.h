@@ -66,6 +66,9 @@ RelocationCheck relocateLibrary (db::Database& db, std::int64_t libraryId, const
 /** Re-resolves volume mount points (volumes can come back under a different /Volumes path) and
     marks libraries online or offline. Returns the number of state changes. */
 int refreshVolumeStates (db::Database& db);
+/** Test hook (SV-R26): called before each operating-system volume query refreshVolumeStates makes,
+    so a test can check that none is made while its transaction is open. */
+void setVolumeQueryHookForTests (std::function<void()> hook);
 
 // ---- resolution -------------------------------------------------------------------------------
 struct ResolveInput
