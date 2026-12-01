@@ -1505,7 +1505,7 @@ The commits:
 - `0bad1ab`: the reproduction of SV-R39 and SV-R40 against `cd65325d`.
 - `514280b`: the waveform failure test's short-read part on macOS and Linux only (Windows cannot cut an open file).
 - `7335dd1`: the volume refresh's system queries moved out of its transaction (a round 10 regression of the SV-R26 rule, found while checking a Windows CI failure).
-- The commit after `d9fe9e4`: the interface-wait timing checks run alone in ctest (limits unchanged).
+- `8f3998b`: the interface-wait timing checks run alone in ctest (limits unchanged).
 
 ### SV-R38: APFS internal storage identification
 

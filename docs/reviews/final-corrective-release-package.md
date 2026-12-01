@@ -170,7 +170,15 @@ The failures come from running beside other tests, not from this release. These 
 
 **Found while checking that failure, and corrected (`7335dd1`).** Round 10's storage refresh asked the operating system about each library's drive *inside* its write transaction, against the round 6 rule (SV-R26) that nothing waits on a drive while the write lock is held. Every query is now made first. A test fails with the round 10 structure and passes now.
 
-**This release's run:** in the pull request description. The screenshot comparison fails by design (KI-34, KI-54).
+**This release, `862e9c3d77d9`, CI run 46705769652:**
+- macOS: 139 of 139 tests pass, including the APFS disk-image, exFAT disk-image and Finder alias tests. The volume evidence on the hosted Mac reads "APFS container: disk2; physical disk: disk0 (the startup disk)".
+- Linux with ASan and UBSan: 133 of 133. Windows: 129 of 129, with the timing checks run alone.
+- The evidence self-test, with its privacy check, passes.
+- The interaction self-test on the hosted Mac: 0 waveform disk reads or decodes on the interface thread (5,010 lookups); 0 foreground intervals over 83 ms outside scanning.
+- Packaged-app check: the app taken out of the DMG is `862e9c3d77d9`, schema 7; schemas 2 to 6 upgrade with a backup; a newer library is refused unchanged.
+- DMG: `SONIC-VAULT-0.1.0-862e9c3d-macOS.dmg`, 6,533,434 bytes, SHA-256 `dbe6e2ab37f0d7949fe67ea17e45440c9114d3aecda0daf8479e6362e002280c`. Its decompressed image contains commit `862e9c3d77d9`, migration 0007, `waveform/2`, `filename/1.4`, the root note conflict text and the physical-disk evidence (checked outside a Mac).
+- Only the screenshot comparisons fail, by design (KI-34, KI-54).
+- Later commits change only documents.
 
 ## 9. Decisions and known issues
 
