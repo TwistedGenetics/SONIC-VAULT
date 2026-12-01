@@ -719,13 +719,13 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
 
     // SV-R42: what each library's latest folder walk saw (Library Health › Folder walk lists the folders).
     o << "### Folder walks (latest scan of each library)\n\n"
-         "| Library | Storage | Files known | Folders read | Folders not read | Files seen | Audio files | By content | Left out | Every folder read |\n|---|---|---|---|---|---|---|---|---|---|\n";
+         "| Library | Storage | Files known | Folders read | Folders not read | Files seen | Audio files | By content | Folder links / Finder aliases followed | Left out | Every folder read |\n|---|---|---|---|---|---|---|---|---|---|---|\n";
     for (auto& w : get (l, "folder_walks").items())
     {
         const auto& d = get (w, "latest_walk");
         if (! d.isObject())
         {
-            o << "| " << str (w, "library") << " | " << str (w, "storage") << " | " << num (w, "files_known", 0) << " | not recorded (no scan by this version yet) | | | | | | |\n";
+            o << "| " << str (w, "library") << " | " << str (w, "storage") << " | " << num (w, "files_known", 0) << " | not recorded (no scan by this version yet) | | | | | | | |\n";
             continue;
         }
         std::string left;
@@ -736,7 +736,8 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
         if (! errors.empty()) errors += ")";
         o << "| " << str (w, "library") << " | " << str (w, "storage") << " | " << num (w, "files_known", 0) << " | " << num (d, "directories_visited", 0)
           << " | " << num (d, "directories_unreadable", 0) << errors << " | " << num (d, "files", 0) << " | " << num (d, "audio_candidates", 0) << " | "
-          << num (d, "recognised_by_content", 0) << " | " << (left.empty() ? std::string ("nothing") : left) << " | "
+          << num (d, "recognised_by_content", 0) << " | " << num (d, "folder_links_followed", 0) << " / " << num (d, "finder_aliases_followed", 0) << " | "
+          << (left.empty() ? std::string ("nothing") : left) << " | "
           << (get (d, "complete").isBool() && get (d, "complete").asBool() ? "yes" : "**no**") << " |\n";
     }
     o << "\n### Volumes (SV-R38)\n\n| Volume | Storage | What the system reported | File system | State | Libraries |\n|---|---|---|---|---|---|\n";
