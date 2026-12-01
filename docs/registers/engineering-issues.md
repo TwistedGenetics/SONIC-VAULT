@@ -1505,6 +1505,7 @@ The commits:
 - `0bad1ab`: the reproduction of SV-R39 and SV-R40 against `cd65325d`.
 - `514280b`: the waveform failure test's short-read part on macOS and Linux only (Windows cannot cut an open file).
 - `7335dd1`: the volume refresh's system queries moved out of its transaction (a round 10 regression of the SV-R26 rule, found while checking a Windows CI failure).
+- The commit after `d9fe9e4`: the interface-wait timing checks run alone in ctest (limits unchanged).
 
 ### SV-R38: APFS internal storage identification
 
@@ -1623,7 +1624,15 @@ The commits:
 - the test also failed on Windows at earlier commits (`92f707e`, `7341194`, `ec2386d`: p99 505, 310 and 44 ms);
 - in the sandbox it measures p99 6 to 19 ms, before and after this cycle's changes, also with four copies running at once.
 
-It is a known flaky timing check on hosted Windows machines (KI-66). The reference-Mac measurement of responsiveness is separate (A-02).
+A **controlled comparison** settled it. Temporary branches ran the Windows job only, for the round 10 code (`c098cd8`) and this release (`d9fe9e4`), side by side. Each ran the full suite once in parallel, then the two timing tests alone, eight times each:
+
+| | Round 10 (`c098cd8`) | This release (`d9fe9e4`) |
+|---|---|---|
+| SV-R03 alone, 8 runs: p99 / max | 48 to 100 ms / 140 to 208 ms in 7 runs; **388 / 513 ms in 1 run** | 32 to 105 ms / 143 to 207 ms in all 8 runs |
+| SV-R26 alone, 8 runs: longest wait | not printed by that version of the test | 16 to 32 ms |
+| Full suite, in parallel | passed | SV-R03 failed (p99 257 ms) |
+
+Alone, this release is within the limits in every run, and no worse than round 10. Beside other tests, both versions sometimes fail. The checks therefore measured the CI machine's load as much as the code. They now **run alone** (`RUN_SERIAL` for tests tagged `[contention]` or `[responsiveness]`), with their limits unchanged (E-88, KI-66). The temporary branches `ci-compare/round10-c098cd8` and `ci-compare/final-d9fe9e4` could not be deleted from here and are for the owner to delete. The reference-Mac measurement of responsiveness is separate (A-02).
 
 ### SV-R35: monitoring
 

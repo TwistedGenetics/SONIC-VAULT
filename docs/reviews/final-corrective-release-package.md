@@ -160,7 +160,13 @@ The diagnostics (Library Health › Folder walk, `folder_walks`) and all `[disco
 - Linux with ASan and UBSan: 132 of 132.
 - Windows failed two tests on `7076f92`:
   - The new failure test cut a file while it was open, which Windows does not allow. That part now runs on macOS and Linux only (`514280b`).
-  - The SV-R03 edit-latency check exceeded its limits on the hosted Windows machine (p99 383 ms, max 1,240 ms). It failed again in one run of `35c9e30` (p99 487 ms, max 698 ms) and passed in the other run of the same commit. It had also failed intermittently at earlier commits, and it measures p99 6 to 19 ms in the sandbox, before and after this cycle. It is a known flaky timing check on hosted Windows machines (KI-66), not a regression.
+  - The SV-R03 edit-latency check exceeded its limits on the hosted Windows machine (p99 383 ms, max 1,240 ms). It failed again in one run of `35c9e30` (p99 487 ms, max 698 ms) and passed in the other run of the same commit. It had also failed intermittently at earlier commits, and it measures p99 6 to 19 ms in the sandbox, before and after this cycle.
+
+**Controlled comparison on the hosted Windows machine.** Temporary branches ran the round 10 code and this release side by side, with each timing test run alone eight times:
+- **This release:** SV-R03 within the limits in all 8 runs (p99 32 to 105 ms, max 143 to 207 ms); SV-R26 longest wait 16 to 32 ms.
+- **Round 10:** 7 of 8 runs within the limits; one run at p99 388 ms.
+
+The failures come from running beside other tests, not from this release. These checks now run alone (`RUN_SERIAL`), with their limits unchanged (E-88, KI-66). The two temporary branches (`ci-compare/...`) could not be deleted from here.
 
 **Found while checking that failure, and corrected (`7335dd1`).** Round 10's storage refresh asked the operating system about each library's drive *inside* its write transaction, against the round 6 rule (SV-R26) that nothing waits on a drive while the write lock is held. Every query is now made first. A test fails with the round 10 structure and passes now.
 
@@ -168,7 +174,7 @@ The diagnostics (Library Health › Folder walk, `folder_walks`) and all `[disco
 
 ## 9. Decisions and known issues
 
-- **Engineering decisions:** E-81 to E-87 ([decision register](../registers/decision-register.md)).
+- **Engineering decisions:** E-81 to E-88 ([decision register](../registers/decision-register.md)).
 - **Known issues:**
   - KI-55 is closed;
   - KI-59 is updated (titles received; readings to confirm);

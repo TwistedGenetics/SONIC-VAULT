@@ -160,6 +160,7 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-85 | Waveform generation failures are counted by reason code; files whose analysis failed are not decoded again to draw them; failures that may pass are retried after 20 s when asked for; a decode that ends before its declared length is not written to the disk cache. | 2026-12-01 | 1 | The single waveform failure (no reason recorded) |
 | E-86 | SV-R42 closed for owner acceptance on the owner's confirmation (an oversight); the discovery corrections, diagnostics and tests stay. | 2026-12-01 | 1 | Owner instruction |
 | E-87 | `refreshVolumeStates` makes every file-system and operating-system query before its transaction; a test hook checks it. Restates the round 6 rule (no I/O inside transactions) for the storage refresh. | 2026-12-01 | 1 | Round 10 regression of SV-R26 |
+| E-88 | Tests tagged `[contention]` or `[responsiveness]` (the interface-wait timing checks) run alone in ctest (`RUN_SERIAL`); their limits are unchanged. | 2026-12-01 | 1 | Controlled comparison on the hosted Windows machine: within the limits alone, failing beside other tests |
 
 ## Confirmations
 
