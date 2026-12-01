@@ -628,3 +628,221 @@ The owner ran the corrected benchmark: all seven queries returned their expected
 ### Round 5: owner migration re-test completed (re-test of `aa4cf52`)
 
 The owner's library migrated on first start: 0 pending, 0 outdated, 0 missing (SV-R14 counts). The re-test exposed the round 4 installation blocker (KI-39, an older app copy), which was corrected before the re-test was repeated. **Recorded as completed**, subject to independent review. Round 5 adds migration 0005 (SV-R24, SV-R29), which only adds a table and a marker; `test_upgrade.cpp` and `test_db.cpp` cover it, and the packaged-app check opens schema 2 and current databases with the app taken out of the final DMG.
+
+---
+
+## SV-R24: reset, clear and set for manual metadata
+
+**Finding (owner, round 5).** A category, content type, root note, tempo or key that the owner had set could only be replaced with another value. It could not be returned to the automatic value, or set to "none" deliberately. DJ Nut Nut's "Top" was such a value.
+
+1. **Reproduction status.** **Reproduced** from the source and in tests: `aa4cf52` had set operations only.
+2. **Root cause (confirmed).** Two gaps.
+   - Phase 1 built "set by you" (`user_override`) but no inverse operation.
+   - Clearing a field removed the value without a marker. Automation then filled it in again on the next resolution, so "none" could not be kept.
+3. **Source files and functions.**
+   - `modules/sv_library/include/sv/library/Edits.h`, `src/Edits.cpp` (new): `UserFieldState`, `captureUserField`, `restoreUserField`, `resetUserCategory`, `clearUserCategory`, `categoryClearedByUser`, `resetUserAttribute`, `clearUserAttribute`, `automaticAttribute`.
+   - `modules/sv_library/src/Resolve.cpp`: the "none" marker suppresses automatic categories.
+   - `schema/migrations/0005_user_resets_and_acknowledgements.sql`.
+   - `modules/sv_search/src/Search.cpp`: `Row.categoryCleared`; Review leaves the marker out.
+   - `app/gui/AppModel.cpp`: `resetField`, `clearField`, `recordEdit`, `undo`, `redo`, `Detail.fieldMode`, `automaticText`.
+   - `app/gui/Inspector.cpp`: provenance lines and Reset links; category list starting "Automatic: …", "No category".
+   - `app/Main.cpp`: Edit menu, Cmd-Z, Shift-Cmd-Z.
+4. **Correction.**
+   - **Three states per field**, each shown under the field name: **automatic** ("from name", "from folder", "automatic", or the measurement), **set by you**, and **none, set by you**. This covers category, type, root note, tempo and key.
+     - Category "none" is a `sample_attributes` row (`attr_key` 'category', `not_applicable`, `user_override`). While it stands, automation adds no category labels, chooses no primary category, and keeps the file out of Review.
+     - "None" for a root note, tempo or key is the same kind of row for that attribute.
+   - **Reset** removes your value or your "none" and resolves the automatic value again. The Reset link's tooltip says what the automatic value will be.
+     - Your earlier assertion is retired as evidence too; otherwise it would win again.
+     - Labels you rejected stay rejected.
+   - **Only the named field changes.** Rating, favourite, notes, tags and the other fields are untouched.
+   - **Session undo and redo** of every metadata edit (Edit menu, Cmd-Z, Shift-Cmd-Z). Each edit captures the field's exact state before and after, so undo restores provenance as well as value.
+     - Kept for the session, at most 200 steps.
+     - The persistent undo journal remains F-06 in Phase 2, as the roadmap has it. Recipes are not involved: metadata is not audio.
+   - Rating, favourite, notes and tags have no automatic value; they are set or emptied, with undo.
+5. **Regression tests.**
+   - Database and resolver, in `tests/unit/test_edits.cpp`:
+     - `A category can be set, cleared to none, and reset to automatic, each with its own provenance (SV-R24)`: the DJ Nut Nut case; "none" survives a full rescan and stays out of Review; reset restores the automatic category; a rejected label stays rejected; unrelated fields unchanged.
+     - `Root note, tempo and key can be reset to automatic, not only replaced or emptied (SV-R24)`.
+     - `Every edit can be undone exactly from its captured state (SV-R24)`: 13 edits across every field, undone and redone.
+   - Interface model: the evidence self-test sets, clears, resets, undoes and redoes a root note and a key through `AppModel`, checking each state's provenance. It runs in CI on Linux and on the DMG's app on macOS.
+   - Interface rendering: `layouts/info-set-by-you-with-reset.png` (for review, not a baseline). There is no automated click test of the Reset links.
+6. **Validation methodology.** Tests above; owner check on his library (testing guide §15: reset DJ Nut Nut's Top).
+7. **Phase allocation.** Phase 1. Persistent undo journal F-06: Phase 2.
+8. **Resolution status.** Corrected; awaiting the owner's check.
+
+## SV-R25: repeated incremental scans
+
+**Finding (owner, round 5).** The owner's report listed a run of incremental scans that he had not started, each with the same counts.
+
+1. **Reproduction status.** **Reproduced** in the sandbox with the interaction self-test and in the evidence self-test, before any cause was assumed. There were two mechanisms; a third was suspected and checked.
+2. **Root cause (confirmed for two; one checked).**
+   - **Repeated records (confirmed).** `AppModel::poll` decided that a scan had finished by comparing a marker with the progress count. The results-refresh branch overwrote that marker (`lastAnalysedSeen = -1`) with the current count. So, 1.5 s after a scan ended, the finished branch ran again: it recorded the last scan again and refreshed the results, and it did so every 1.5 s. These were not new scans. This explains a run of identical rows.
+   - **Known failures re-read (confirmed).** The scanner skipped an unchanged file only when its status was "analysed". Every scan therefore re-decoded the files that had already failed with the current decoders (the owner's 6, 20.1 MB). The start-up check already counted them as current.
+   - **File notifications (checked).** Any notification set a "files changed" flag, which started a scan. Hidden files, non-audio files and attribute-only changes were included. The owner's report did not record why a scan started, so it is not known whether this happened on his Mac. The one real incremental scan in his report is most likely Retry All Failed, step 2 of the re-test; that is not proven.
+3. **Source files and functions.**
+   - `app/gui/AppModel.cpp`: `poll`, `rescan(full, libraryId, reason)`, `handleFileChanges`, `pendingScanReason`.
+   - `modules/sv_library/src/Scanner.cpp`: the `knownFailure` skip; `ScanOptions.reason`.
+   - `modules/sv_library/src/Changes.cpp` (new): `classifyEvent`, `verifyChanges`, `fileModificationTicks`.
+   - `modules/sv_platform`: `FileEvent` with kinds; `mac/PlatformMac.cpp` maps the FSEvents flags.
+   - `app/gui/Evidence.cpp`: scans table with the reason; file-notification section.
+4. **Correction.**
+   - **One record per scan.** The finished state is a single transition, recorded once.
+   - **Known failures are not retried** while the file and the decoders are unchanged. They are retried when the file changes, when a decoder version changes, on Re-analyse Every File, and on Retry (one file or all). Cloud placeholders are always rechecked.
+   - **Notifications are filtered** on the watcher thread. Hidden paths, non-audio files and attribute-only changes are ignored.
+   - **Notifications are checked against the catalogue before any scan.** This runs on a worker with its own read-only connection: size, modification time and status, for at most 500 paths. A scan starts only if a file was added, changed or removed, and at most once every 5 s.
+   - Notifications are matched to a library by file identity as well as by spelling. This handles macOS firmlinks and `/private`, Windows short names and drive-letter case; CI on macOS and Windows found the case.
+   - **Every scan records why it started**: library added, start-up update (with counts), menu command, Retry, purpose or location changed, files changed on disk (with the counts checked), self-tests.
+   - The report lists scans with their reason, the known failures not retried, and the notification counts (received, ignored, checked, checks finding no change, scans started).
+5. **Regression tests.** In `tests/unit/test_scanning.cpp`:
+   - `Filesystem notifications that cannot change the catalogue are ignored (SV-R25)`;
+   - `Notified files are checked against the catalogue before any rescan (SV-R25)`;
+   - `Notifications are matched to a library however its folder is spelled (SV-R25)`;
+   - `Files that failed with this build's decoders are not decoded again while unchanged (SV-R25)`.
+
+   The evidence self-test fails if one scan is recorded more than once.
+6. **Validation methodology.** Tests and self-tests above. On the owner's Mac, the report from the SV-R26 scan shows every scan with its reason; repeated scans without a reason should no longer occur (testing guide §15).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; awaiting the owner's report.
+
+## SV-R26: interface responsiveness during scanning
+
+**Finding (owner, round 5).** While scanning, the message thread's longest interval was **612.1 ms**, with **9 intervals over 83 ms**, against the Phase 1 target of none over 83 ms. A **blocker** for Phase 1.
+
+1. **Reproduction status.** **Partly reproduced.** The interaction self-test (`--interaction-selftest`) runs the real window during a full rescan of 3,000 generated files, with scripted use: selections deep in the list, searches, view changes, Library Health, building the report. It reproduced long intervals and, with attribution, found three message-thread causes. The 612 ms on the reference Mac has **not** been reproduced or explained interval by interval. The round 4 build did not record which operations ran inside a long interval.
+2. **Root cause.** Three message-thread causes **confirmed by attribution**:
+   - the top bar ran the Review count query on every 30 Hz tick;
+   - keeping the selection after a refresh paged through up to 4,000 rows to find it again;
+   - Library Health and the report ran their queries on the message thread.
+
+   Also, scan workers defaulted to every core at normal priority. That competes with the interface on a busy machine. It is a **likely** contributor, not proven on the reference Mac.
+3. **Source files and functions.**
+   - `app/gui/StallMonitor.h/.cpp` (new).
+   - `app/gui/AppModel.cpp`: `poll` (single tick), `updateReviewCount`, `refresh` (uses `indexOf`), `healthAsync`, `healthExportAsync`, `reportAsync`, `background` futures, adaptive worker limit.
+   - `app/gui/LibraryHealth.cpp`: `HealthContext`; queries on their own connections.
+   - `app/gui/HealthWindow.cpp`: asynchronous requests with generations, `SafePointer`.
+   - `app/gui/Panels.cpp`: `TopBar::updateFromModel` without database work.
+   - `modules/sv_search/src/Search.cpp`: `Engine::indexOf` (`row_number()`); Review with per-row `NOT EXISTS`.
+   - `modules/sv_core/src/ThreadPool.cpp`: bounded count, utility QoS.
+   - `modules/sv_library/src/Scanner.cpp`: worker gate, `setWorkerLimit`.
+   - `app/gui/MainComponent.cpp`: paint timing.
+   - `app/Main.cpp`: `InteractionSelfTest`.
+4. **Correction.**
+   - **Attribution, without filtering.** Every 30 Hz interval is kept: none is reset, trimmed or filtered. Intervals of 60 ms or more are listed with the timed message-thread operations inside them (search, refresh, inspector, paint, Library Health, report and others), nested, plus the time not covered by them. The report gives p50, p95, p99, max, and the counts over 50 and over 83 ms, separately while scanning and not scanning. Paint time is measured.
+   - **Message-thread work removed or moved.**
+     - The Review count runs only when data changes, using per-row lookups.
+     - Re-finding the selection is one `row_number()` query in every sort order.
+     - Library Health counts, lists, summaries and export, and the report, run on worker threads with their own connections. Late results are ignored.
+   - **Bounded, background-priority, adaptive workers.**
+     - Default worker count: cores − 2, between 1 and 10. On the M2 Max (12 cores), 10.
+     - Workers run at utility QoS on macOS (nice 10 on Linux).
+     - After an interval over 83 ms, the app halves the scan's worker limit for 10 s and then restores it. The report counts these reductions.
+     - This changes how much work competes with the interface, not what is measured.
+5. **Regression tests.**
+   - `Long interface intervals keep the operations that ran inside them; none are filtered (SV-R26)`.
+   - `A sample's position in the results is found with one query, in every sort order (SV-R26)`.
+   - The interaction self-test runs in CI on macOS. It reports and never fails on timing: hosted virtual machines cannot test a timing target.
+6. **Validation methodology and current figures (implementation evidence only).**
+   - **Sandbox** (Linux, 2 vCPU, Xvfb software rendering, 1 worker; 3,000 files, full rescan with scripted use; `bd0c099`'s code): while scanning, 1,185 intervals, p95 42.8 ms, max 100.3 ms, 40 over 50 ms, **3 over 83 ms**; not scanning, max 95.1 ms, 1 over 83 ms.
+     - The three over 83 ms while scanning: 100.3 ms (paint 25 ms, selection 8 ms, 32 ms uncovered), 93.0 ms (paint 29 ms, search 5 ms, 23 ms uncovered), 85.4 ms (51 ms uncovered).
+     - The remaining long intervals are software painting and time not covered by any app operation (scheduling on two shared cores). No database query on the message thread now appears in them.
+   - **Hosted Mac:** the figures from the CI run are in the review package (review-5-package.md).
+   - **The target is not shown to be met** by either.
+   - **Acceptance needs one scan on the reference Mac with the app open**, then the report (testing guide §15). If long intervals remain there, the report names what ran inside each one.
+7. **Phase allocation.** Phase 1 blocker.
+8. **Resolution status.** **Open (blocker).** Causes found by attribution are corrected. Not shown on the reference Mac. Phase 1 is not signed off.
+
+## SV-R27: scan timing and statistics
+
+**Finding (owner, round 5).** The analysis-stage time looked too short for the work done. Scans that decoded no files showed throughput figures. CPU and memory were not labelled.
+
+1. **Reproduction status.** **Reproduced** by arithmetic from the owner's report and in a test with two libraries.
+2. **Root cause (confirmed).**
+   - The analysis-stage timer was restarted for each library, so the stage time, and the throughput computed from it, covered only the last library.
+   - Throughput was computed whether or not anything was decoded, so a zero-file scan reported a rate.
+   - CPU time and peak memory are process-wide (interface, audio, everything since start) but were shown beside the scan as if they were its own.
+3. **Source files and functions.** `modules/sv_library/src/Scanner.cpp` (timing accumulation); `modules/sv_library/include/sv/library/Library.h` (`ScanProgress.metadataSeconds`, `discoverySeconds`, `analysisSeconds`, `analysisElapsed()`); `app/gui/AppModel.h` (`ScanRecord`); `app/gui/Evidence.cpp` (`recordFinishedScan`, scans tables).
+4. **Correction.**
+   - Times are summed per part over all libraries: metadata pass, folder walk, analysis stage (decode, measure, write; it overlaps reading the drive).
+   - The report separates **end to end** (wall clock from start to finish) from **analysis-stage** throughput, in files/s and MB/s.
+   - A scan that decoded nothing shows "none", not a rate.
+   - CPU time and peak memory are labelled as **the whole app's** (peak since the app started).
+   - The report shows the worker count actually used and how often it was reduced (SV-R26).
+5. **Regression tests.** `Scan timing adds up over every library; zero-file scans have no throughput (SV-R27)` (`test_scanning.cpp`).
+6. **Validation methodology.** Test above; the owner's report from the SV-R26 scan.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; awaiting the owner's report.
+
+## SV-R28: music shown as Unclassified; Review queue
+
+**Finding (owner, round 5).** Complete tracks with no instrument category (correct after SV-R13) were shown as "Unclassified" in the browser. The Review badge counted files that the Review list did not show.
+
+1. **Reproduction status.** **Reproduced** with the round 5 fixtures and from the source.
+2. **Root cause (confirmed).**
+   - The browser showed "Unclassified" whenever there was no primary category; it did not look at the content type.
+   - The badge came from a separate query that did not apply the music exclusion. The Review list uses the ordinary search filter, which leaves music out.
+3. **Source files and functions.** `modules/sv_search/src/Search.cpp` (`Row.isMusic`, `Row.categoryCleared`, same music definition as the search filter); `modules/sv_search/include/sv/search/Search.h`; `app/gui/Panels.cpp` (`Browser::paintItem`); `app/gui/AppModel.cpp` (`updateReviewCount`).
+4. **Correction.**
+   - What a file is, when it has no instrument category: Track, DJ mix or Long recording from its content type; "No category" when you cleared it (SV-R24); "Unclassified" only otherwise.
+   - Music is decided as searches decide it: track or DJ mix, or anything in a reference library that you have not typed as a sample.
+   - Content type and category stay separate fields; the Info tab shows both (Type and Category).
+   - Music is **never** given an instrument category automatically. A category you set on a track yourself is kept.
+   - The Review badge counts exactly what the Review list shows, and is recounted when data changes.
+5. **Regression tests.** `Complete music is shown as music, never given instrument categories, and kept out of Review (SV-R28)` (`test_edits.cpp`). It covers:
+   - your track type;
+   - a full rescan;
+   - browsing;
+   - the Review list and its count agreeing;
+   - the reference purpose;
+   - a category you set on a track surviving a rescan.
+
+   The browser text itself has no automated test; it is in the renderings.
+6. **Validation methodology.** Test above; owner check (testing guide §15).
+7. **Phase allocation.** Phase 1. Audio-based music recognition remains Phase 4.
+8. **Resolution status.** Corrected; awaiting the owner's check.
+
+## SV-R29: acknowledging suspected clipping
+
+**Finding (owner, round 5).** Many flagged files are clipped on purpose (hardcore kicks, distorted 808s) or acceptably. There was no way to record that, so the warnings could not be worked through.
+
+1. **Reproduction status.** Not a defect: a missing function.
+2. **Root cause.** Phase 1 reported warnings with no state of their own.
+3. **Source files and functions.**
+   - `schema/migrations/0005_user_resets_and_acknowledgements.sql`: `warning_acknowledgements` (sample, warning `clipping`, `float_over`, `dc_offset` or `truncated`, verdict `acceptable` or `intentional`, `measured_with`, time).
+   - `modules/sv_library/src/Edits.cpp`: `acknowledgeWarning`, `acknowledgement`, `removeAcknowledgement`.
+   - `app/gui/LibraryHealth.cpp`: quality list filter and counts.
+   - `app/gui/HealthWindow.cpp`: Acknowledge…, Withdraw Acknowledgement, the filter.
+   - `app/gui/AppModel.cpp`: `acknowledgeWarnings`, `Detail.acknowledged`.
+   - `app/gui/Inspector.cpp`: Analysis tab.
+4. **Correction.**
+   - In Library Health › Audio quality warnings, select files and choose **Acknowledge…**: "intentional processing" or "acceptable".
+     - A confirmation states how many files it applies to; batches are one transaction.
+     - **Withdraw Acknowledgement** reverses it.
+   - A filter shows warnings not acknowledged (the default), acknowledged, or all.
+   - The summary counts acknowledgements by verdict. The Analysis tab shows yours beside the measurement.
+   - **Measurements are never changed** and stay visible. The acknowledgement records the method version it was made against (`clipping/2.0`).
+   - **Samples are never modified**: nothing is normalised, repaired or rewritten.
+   - Acknowledgement is not deletion and not a change of class: the file is still "suspected hard clipping".
+5. **Regression tests.** `Acknowledging a warning keeps every measurement (SV-R29)` (`test_edits.cpp`): measurements unchanged; the acknowledgement survives a full re-measurement; withdrawal. The Library Health filter has no automated test; it is in the rendering `layouts/health-audio-quality-warnings.png`.
+6. **Validation methodology.** Test above; owner check (testing guide §15).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Implemented; awaiting the owner's check. Open question for the owner: whether an acknowledgement should lapse when the clipping method changes. At present it stays, and records the version it was made against.
+
+## SV-R30: pitch warning and manual key; warning wrapping
+
+**Finding (owner, round 5).** The Info tab warned "Root note and key not assigned" on a file whose key the owner had typed. Long warnings were cut off at narrow inspector widths.
+
+1. **Reproduction status.** **Reproduced** from the source and in the renderings.
+2. **Root cause (confirmed).**
+   - The warning was built from the automatic pitch result alone. It never looked at the values you had set or cleared.
+   - It merged three different things into one message: single-sound pitch detection (Phase 1, gives a root note), musical key detection (Phase 4, not in this build) and your own values.
+   - The warning box had a fixed height of two lines.
+3. **Source files and functions.** `app/gui/PitchWarning.h` (new: `PitchFacts`, `pitchWarningText`); `app/gui/AppModel.cpp` (`pitchWarning`); `app/gui/Inspector.cpp` (`layout`: `warningHeight` from the wrapped text).
+4. **Correction.**
+   - A root note or key that you set, or cleared to "none", is **never reported as missing**.
+   - For a sample, the warning names what is missing ("No root note") and why, and attributes it to automatic single-sound pitch detection. A key you set is shown as "set by you".
+   - For complete music, there is no root-note warning. Without a key, it says that single-sound pitch detection does not apply and that key detection for music arrives in Phase 4. With a key, there is no warning.
+   - The box grows to the full wrapped height of its text at any inspector width.
+5. **Regression tests.** `The pitch warning respects your root note and key, and keeps detection and your values apart (SV-R30)` (`test_edits.cpp`); the evidence self-test checks that a cleared root note is not reported missing. The wrapping is in the renderings (`main-grid.png` at the approved width, `layouts/rack-hidden-sidebar-narrow.png` at 330 points); it has no automated test.
+6. **Validation methodology.** Tests above; renderings; owner check (testing guide §15).
+7. **Phase allocation.** Phase 1. Key detection for music: Phase 4.
+8. **Resolution status.** Corrected; awaiting the owner's check and visual review.

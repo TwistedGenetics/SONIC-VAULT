@@ -68,6 +68,24 @@ The owner approved D-09 to D-20 in "Final Owner Decision Approvals and Independe
 | Q3 Content type | Duration is **supporting evidence, not a boundary**. Recognise short album intros and interludes, extended ambient samples, long synthesiser recordings and complete tracks. Do not make every reference recording over 20 minutes a DJ mix. Keep user overrides; use unknown when evidence is insufficient. | E-35; `content-type/2.0` |
 | Q4 Underruns | Implement real-time-safe **underrun fade-down and recovery now** (2–5 ms ramps, low-watermark detection, smooth recovery); record underrun counts; no locks, allocations or file access on the audio thread. | E-36 |
 
+## Owner results and instructions recorded (round 5, 1 December 2026)
+
+| Item | Owner's ruling | Where |
+|---|---|---|
+| SV-R13 | Verified for the reported tracks; ordinary sample-search exclusion kept as a separate acceptance item. | Acceptance A-13 |
+| SV-R14 | Results recorded (10,255 indexed, 10,249 analysed, 2 unreadable, 4 unsupported, 20 Core Audio fallbacks). The six files are not to be assumed corrupt without independent verification. | E-53; testing guide §15 |
+| SV-R16 | Counts recorded. Listening evidence is not validation of the mechanism; measured waveform characteristics and perceived quality stay distinct. | SV-R16 round 5 |
+| SV-R21 | Met on the reference Mac, subject to independent review; no facet optimisation needed. | Acceptance A-01 |
+| SV-R22 | Owner migration re-test completed. | Acceptance A-12 |
+| SV-R26 | Responsiveness is a Phase 1 blocker; stalls are not to be concealed by resetting or filtering. | E-42 to E-44 |
+| Phase 1 | Not signed off. | Acceptance register |
+
+## Decisions proposed to the owner (round 5)
+
+| ID | Question | Proposal | Default in this build |
+|---|---|---|---|
+| D-27 | Should an acknowledgement of a quality warning (SV-R29) lapse when the measuring method changes (for example `clipping/2.0` to a later version)? | Keep it, show the version it was made against, and flag it for re-confirmation when the method changes. | Kept; version recorded; no re-confirmation prompt yet. |
+
 ## Confirmations
 
 | ID | Confirmation | Status | Notes |
@@ -132,6 +150,21 @@ Added as they are made; each is reviewable in the phase package and reversible u
 | E-36 | Audition underruns: low watermark at a 3 ms ramp ahead, fade-down adapting to reach zero where ready audio ends, silent hold, fade-up after 20 ms is buffered; counts via atomics. | 2026-12-01 | 1 | Q4. |
 | E-37 | The 100,000-row benchmark has genres from pack folders and returns its ground truth; each query's expected count comes from the generator's record; a wrong count fails the query whatever its speed. Search index filters are ordered by estimated size. | 2026-12-01 | 1 | SV-R21. |
 | E-38 | Named synonyms (`=amen`, `=think` in the taxonomy) classify like any synonym but, in a search, also require the word; phrase plurals ("drum loops") are tried before splitting into words. | 2026-12-01 | 1 | SV-R21: the correctness check found both defects. |
+| E-39 | An unchanged file whose failure was produced by the current decoders is not decoded again by a scan. It is retried when the file changes, when a decoder version changes, on Re-analyse Every File and on Retry; cloud placeholders are always rechecked. | 2026-12-01 | 1 | SV-R25: every scan re-read the same 6 failed files (20.1 MB). |
+| E-40 | File notifications carry their kind and are filtered on the watcher thread (hidden paths, non-audio files and attribute-only changes ignored). The rest are checked against the catalogue (size, modification time, status; at most 500 paths) on a worker before a scan starts; at most one automatic scan every 5 s. Libraries are matched by path prefix, then by file identity. | 2026-12-01 | 1 | SV-R25. |
+| E-41 | Every scan records why it started (menu command, library added or changed, start-up update with counts, Retry, files changed on disk with the counts checked, self-test), and a scan is recorded exactly once. | 2026-12-01 | 1 | SV-R25: a scan's cause must be visible in the report. |
+| E-42 | Interface responsiveness is measured without filtering: every 30 Hz interval is kept, and intervals of 60 ms or more are listed with the timed message-thread operations inside them and the time not covered by them. Timing targets are judged only on the reference Mac; hosted machines report. | 2026-12-01 | 1 | SV-R26: do not conceal stalls; attribute them. |
+| E-43 | No database query runs on the message thread for Library Health, its export or the report: they run on worker threads with their own connections and deliver results through the message queue, discarding results no longer wanted. The Review count runs only when data changes. | 2026-12-01 | 1 | SV-R26 causes found by attribution. |
+| E-44 | Scan workers: default count cores - 2, between 1 and 10; utility QoS on macOS (nice 10 elsewhere); after an interval over 83 ms the app halves the worker limit for 10 s, then restores it. Reductions are reported. | 2026-12-01 | 1 | SV-R26: bounded and adaptive concurrency. |
+| E-45 | Scan statistics: times summed per part over all libraries; end-to-end and analysis-stage throughput reported separately; no throughput for scans that decoded nothing; CPU time and peak memory labelled as the whole app's. | 2026-12-01 | 1 | SV-R27. |
+| E-46 | Readers may give an upper bound on their length (`framesUpperBound`). For MPEG audio: Xing/Info or VBRI count (scaled to the data size), else the first frame's size for constant bit rate, else the lowest bit rate; at most 256 KiB read. The loader sizes the buffer from it and loads progressively; playback ends where decoded audio ends. Analysed lengths are unaffected. | 2026-12-01 | 1 | SV-R18 outlier (575.5 ms on a long MP3). |
+| E-47 | Clip buffers are allocated without zero-filling (`DefaultInitAllocator`). The loader writes every frame before publishing it; the audio thread reads only below the published mark. | 2026-12-01 | 1 | SV-R18: zero-filling a 10-minute stereo buffer took 0.1-0.2 s before the first block. |
+| E-48 | Each user-editable field has three states with distinct provenance: automatic, set by you, none set by you. "None" is a `user_override` row with value state `not_applicable` (category: `attr_key` 'category', migration 0005); while it stands automation fills nothing in and the file is not in Review. Reset retires your assertion and resolves the automatic value; rejected labels stay rejected; only the named field changes. | 2026-12-01 | 1 | SV-R24. |
+| E-49 | Session undo and redo of metadata edits capture and restore each field's exact state (value and provenance), at most 200 steps. It is a precursor of the persistent undo journal (F-06, Phase 2), not a replacement. | 2026-12-01 | 1 | SV-R24: undo consistent with the roadmap. |
+| E-50 | Audio-quality warnings can be acknowledged per file as "intentional processing" or "acceptable" (`warning_acknowledgements`, recording the method version). Acknowledgement changes neither the measurement nor the class, never modifies the sample, and is filtered in Library Health (not acknowledged by default). | 2026-12-01 | 1 | SV-R29. |
+| E-51 | Without an instrument category, the browser shows what the file is: Track, DJ mix or Long recording from its content type, "No category" when cleared by you, otherwise "Unclassified". Music is decided as search decides it. The Review badge counts the Review list exactly. | 2026-12-01 | 1 | SV-R28. |
+| E-52 | Missing pitch information is explained per source: automatic single-sound pitch detection (root note, Phase 1), key detection for music (Phase 4), and your own values, which are never reported as missing. | 2026-12-01 | 1 | SV-R30. |
+| E-53 | Failure reasons state what the build observed ("not recognised as audio by this build"), not a verdict on the file. A file is not called corrupt without verification by other software. | 2026-12-01 | 1 | SV-R14: owner instruction, round 5. |
 
 ## ADR index
 

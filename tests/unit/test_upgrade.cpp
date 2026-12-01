@@ -42,7 +42,7 @@ struct Legacy
 
     /** Copies the fixture, regenerates its audio, upgrades the database, points the library at the
         new folder and records the files as unchanged (as on the owner's Mac). */
-    Legacy()
+    explicit Legacy (const char* fixture = "library-85407a4.sqlite")
     {
         root = dir.path / "Library";
         for (const auto& f : kLegacyFiles) writeWav (root / f.rel, sine (f.freq, 0.3, f.seconds, 4000), 4000, 1);
@@ -56,8 +56,8 @@ struct Legacy
             o.write (b.data(), (std::streamsize) (b.size() / 40));
         }
         dbFile = dir.path / "library.sqlite";
-        fs::copy_file (sourceDir() / "tests" / "fixtures" / "legacy" / "library-85407a4.sqlite", dbFile);
-        db = sv::db::openLibraryDatabase (dbFile);                      // migrations 0003 and 0004
+        fs::copy_file (sourceDir() / "tests" / "fixtures" / "legacy" / fixture, dbFile);
+        db = sv::db::openLibraryDatabase (dbFile);                      // the migrations the fixture lacks
         libraryId = db->scalarInt ("SELECT id FROM libraries");
         lib::relocateLibrary (*db, libraryId, root, true);
         auto st = db->prepare ("SELECT id, rel_path FROM sample_files");
@@ -232,4 +232,49 @@ TEST_CASE ("An interrupted reclassification resumes, and measurements are redone
     CHECK (L.db->checkIntegrity (false).ok);
     { lib::Scanner s (L.dbFile, o); s.start(); s.wait(); }
     CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+}
+
+// Round 5: the owner's library is at schema 4, written by the round 4 build (aa4cf52). The fixture
+// is the first build's database upgraded and fully scanned by aa4cf52's own code
+// (tools/repro/make_schema4_fixture.sh). Opening it with this build must add migration 0005 with a
+// backup, keep every user value, and leave nothing to re-analyse: no stage version changed in round
+// 5, so no full rescan of the owner's library is needed.
+TEST_CASE ("A schema 4 library from the round 4 build opens at the current schema, keeps user data and needs no re-analysis (round 5)", "[upgrade][library][scan]")
+{
+    {
+        // The fixture really is schema 4 from aa4cf52.
+        auto raw = sv::db::Database::open (sourceDir() / "tests" / "fixtures" / "legacy" / "library-aa4cf52-schema4.sqlite", sv::db::Database::Mode::readOnly);
+        REQUIRE (raw->scalarInt ("SELECT max(version) FROM schema_migrations") == 4);
+    }
+    Legacy L ("library-aa4cf52-schema4.sqlite");
+    CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name = 'warning_acknowledgements'") == 1);
+    // A backup is written before migrating.
+    CHECK (fs::exists (L.dir.path / "backups"));
+    CHECK_FALSE (fs::is_empty (L.dir.path / "backups"));
+
+    // User data as the round 4 build left it: a locked root note of your own, a rating and a note,
+    // a label you rejected and a category you confirmed.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
+    CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+    CHECK (L.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 6") == 5);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'active' AND source = 'user_override'") == 1);
+
+    // Nothing to redo: no classification or measurement is outdated.
+    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+    CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+    {
+        lib::ScanOptions o; o.threads = 2;
+        lib::Scanner s (L.dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().remeasured.load() == 0);
+        CHECK (s.progress().metadataTotal.load() == 0);
+        CHECK (s.progress().failedUnchanged.load() == 1);                // the cut-short MP3: not decoded again (SV-R25)
+        CHECK (s.progress().failed.load() == 0);
+    }
+    // The user values survive the scan as well.
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
 }
