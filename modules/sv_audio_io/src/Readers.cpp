@@ -22,6 +22,99 @@ static_assert (std::endian::native == std::endian::little, "canonical PCM hashin
 
 namespace sv::audio {
 
+// ---- MPEG audio length bound (SV-R18) --------------------------------------------------------------
+namespace {
+struct MpegFrame { int version = 0, layer = 0, bitrateKbps = 0, sampleRate = 0, samples = 0, bytes = 0, channels = 0; };
+
+bool parseMpegHeader (const std::uint8_t* h, MpegFrame& f)
+{
+    if (h[0] != 0xFF || (h[1] & 0xE0) != 0xE0) return false;
+    const int v = (h[1] >> 3) & 3, l = (h[1] >> 1) & 3, bi = (h[2] >> 4) & 15, si = (h[2] >> 2) & 3, pad = (h[2] >> 1) & 1;
+    if (v == 1 || l == 0 || bi == 0 || bi == 15 || si == 3) return false;
+    static const int rates[3][3] = { { 11025, 12000, 8000 }, { 22050, 24000, 16000 }, { 44100, 48000, 32000 } };   // 2.5, 2, 1
+    static const int brV1[3][15] = { { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 },      // layer III
+                                     { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 },     // layer II
+                                     { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448 } };// layer I
+    static const int brV2[2][15] = { { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 },            // layers II, III
+                                     { 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256 } };   // layer I
+    const bool mpeg1 = v == 3;
+    f.version = mpeg1 ? 1 : v == 2 ? 2 : 25;
+    f.layer = 4 - l;                                                         // 1, 2, 3
+    f.sampleRate = rates[mpeg1 ? 2 : v == 2 ? 1 : 0][si];
+    f.bitrateKbps = mpeg1 ? brV1[3 - f.layer][bi] : brV2[f.layer == 1 ? 1 : 0][bi];
+    f.samples = f.layer == 1 ? 384 : (f.layer == 2 || mpeg1) ? 1152 : 576;
+    f.bytes = f.layer == 1 ? (12 * f.bitrateKbps * 1000 / f.sampleRate + pad) * 4 : f.samples / 8 * f.bitrateKbps * 1000 / f.sampleRate + pad;
+    f.channels = ((h[3] >> 6) & 3) == 3 ? 1 : 2;
+    return f.bytes > 4;
+}
+
+std::uint32_t mpegBe32 (const std::uint8_t* p) { return ((std::uint32_t) p[0] << 24) | ((std::uint32_t) p[1] << 16) | ((std::uint32_t) p[2] << 8) | p[3]; }
+} // namespace
+
+std::int64_t mpegFramesUpperBound (const std::uint8_t* head, std::size_t n, std::uint64_t fileBytes)
+{
+    std::size_t at = 0;
+    if (n >= 10 && head[0] == 'I' && head[1] == 'D' && head[2] == '3')
+        at = 10 + (((std::size_t) head[6] & 0x7F) << 21 | ((std::size_t) head[7] & 0x7F) << 14 | ((std::size_t) head[8] & 0x7F) << 7 | ((std::size_t) head[9] & 0x7F))
+             + ((head[5] & 0x10) ? 10 : 0);
+    // The first frame whose successor also starts where its length says (rules out false syncs).
+    MpegFrame first;
+    for (; at + 4 <= n; ++at)
+    {
+        MpegFrame f, g;
+        if (! parseMpegHeader (head + at, f)) continue;
+        if (at + (std::size_t) f.bytes + 4 > n) { first = f; break; }      // cannot check further: accept
+        if (parseMpegHeader (head + at + f.bytes, g) && g.sampleRate == f.sampleRate && g.layer == f.layer) { first = f; break; }
+    }
+    if (first.bytes == 0) return -1;
+    const std::uint64_t data = fileBytes > at ? fileBytes - at : 0;
+    const std::int64_t spf = first.samples;
+
+    // Xing / Info (layer III) or VBRI: the encoder's own frame count.
+    std::int64_t tagged = -1;
+    if (first.layer == 3)
+    {
+        const std::size_t side = first.version == 1 ? (first.channels == 1 ? 17 : 32) : (first.channels == 1 ? 9 : 17);
+        const std::size_t x = at + 4 + side;
+        if (x + 16 <= n && (std::memcmp (head + x, "Xing", 4) == 0 || std::memcmp (head + x, "Info", 4) == 0))
+        {
+            const auto flags = mpegBe32 (head + x + 4);
+            if (flags & 1)
+            {
+                const std::int64_t frames = mpegBe32 (head + x + 8);
+                std::int64_t bytes = (flags & 2) && x + 16 <= n ? (std::int64_t) mpegBe32 (head + x + 12) : 0;
+                tagged = frames + 1;
+                if (bytes > 0 && (std::int64_t) data > bytes + bytes / 50)           // more data than the tag says: scale
+                    tagged = std::max (tagged, (std::int64_t) ((double) frames * (double) data / (double) bytes) + 2);
+            }
+        }
+        const std::size_t v = at + 4 + 32;
+        if (tagged < 0 && v + 18 <= n && std::memcmp (head + v, "VBRI", 4) == 0) tagged = (std::int64_t) mpegBe32 (head + v + 14) + 1;
+    }
+    // Constant bit rate: every frame the same size (at least, without padding).
+    const std::int64_t minFrame = first.layer == 1 ? (12 * first.bitrateKbps * 1000 / first.sampleRate) * 4
+                                                   : first.samples / 8 * first.bitrateKbps * 1000 / first.sampleRate;
+    bool constant = true;
+    std::size_t p = at + (std::size_t) first.bytes;
+    for (int k = 0; k < 8 && p + 4 <= n; ++k)
+    {
+        MpegFrame f;
+        if (! parseMpegHeader (head + p, f)) break;
+        if (f.bitrateKbps != first.bitrateKbps) { constant = false; break; }
+        p += (std::size_t) f.bytes;
+    }
+    std::int64_t frames;
+    if (tagged > 0) frames = tagged;
+    else if (constant && minFrame > 0) frames = (std::int64_t) (data / (std::uint64_t) minFrame) + 2;
+    else
+    {
+        // Variable bit rate without a tag: assume the lowest bit rate of this MPEG version.
+        const int lowest = first.version == 1 ? 32 : 8;
+        frames = (std::int64_t) ((double) data * 8.0 / (lowest * 1000.0) * first.sampleRate / (double) spf) + 2;
+    }
+    return frames * spf;
+}
+
 #if defined(__APPLE__)
 std::unique_ptr<AudioReader> openAppleFile (const std::filesystem::path& file, std::string* error);   // AppleReader.cpp
 #endif
@@ -169,6 +262,7 @@ public:
         }
         if (! ok) { if (error) *error = "not a readable MP3 file"; return nullptr; }
         r->opened = true;
+        if (file) r->path = *file;
         auto& i = r->info_;
         i.container = "mp3"; i.codec = "mp3";
         i.sampleRate = (int) r->mp3.sampleRate; i.channels = (int) r->mp3.channels;
@@ -176,6 +270,28 @@ public:
         return r;
     }
     ~Mp3Reader() override { if (opened) drmp3_uninit (&mp3); }
+    /** dr_mp3 knows the length only after decoding everything; the audition loader needs a bound
+        to start playing progressively (SV-R18). Reads at most the first 256 KiB. */
+    std::int64_t framesUpperBound() override
+    {
+        if (bound != 0) return bound;
+        std::vector<std::uint8_t> head;
+        std::uint64_t total = 0;
+        if (bytes) { total = bytes->size(); head.assign (bytes->begin(), bytes->begin() + (std::ptrdiff_t) std::min<std::size_t> (bytes->size(), 256 * 1024)); }
+        else
+        {
+            std::ifstream in (path, std::ios::binary);
+            head.resize (256 * 1024);
+            in.read ((char*) head.data(), (std::streamsize) head.size());
+            head.resize ((std::size_t) std::max<std::streamsize> (0, in.gcount()));
+            std::error_code ec;
+            total = (std::uint64_t) std::filesystem::file_size (path, ec);
+            if (ec) total = head.size();
+        }
+        bound = mpegFramesUpperBound (head.data(), head.size(), total);
+        if (bound == 0) bound = -1;
+        return bound;
+    }
     std::int64_t read (float* out, std::int64_t frames) override
     {
         return (std::int64_t) drmp3_read_pcm_frames_f32 (&mp3, (drmp3_uint64) frames, out);
@@ -184,6 +300,8 @@ private:
     drmp3 mp3 {};
     bool opened = false;
     Bytes bytes;
+    std::filesystem::path path;
+    std::int64_t bound = 0;
 };
 
 class OggReader final : public AudioReader

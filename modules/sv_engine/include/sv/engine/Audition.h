@@ -29,6 +29,7 @@ struct LoadTiming
     std::string extension;
     double sourceSeconds = -1;      // from the header; -1 unknown
     bool progressive = false;       // playback started before the whole clip was decoded
+    bool lengthFromBound = false;   // the length was an upper bound (MP3), not the header's (SV-R18)
 };
 
 struct AudioClip

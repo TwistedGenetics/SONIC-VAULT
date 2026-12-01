@@ -103,8 +103,13 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     const int ch = std::max (1, info.channels);
     c->channels = ch;
     if (info.sampleRate <= 0) { error = "invalid sample rate"; return nullptr; }
-    c->timing.sourceSeconds = info.frames > 0 ? (double) info.frames / info.sampleRate : -1;
-    if (! isUrgent && (info.frames < 0 || c->timing.sourceSeconds > prefetchMaxSeconds)) return nullptr;   // prefetch short sounds only
+    // SV-R18: a stream whose exact length is known only after decoding (MP3) still loads
+    // progressively, into a buffer sized from the reader's upper bound; playback ends where the
+    // decoded audio ends. Only a reader with no bound at all decodes everything before playing.
+    const std::int64_t knownFrames = info.frames > 0 ? info.frames : reader->framesUpperBound();
+    c->timing.lengthFromBound = info.frames <= 0 && knownFrames > 0;
+    c->timing.sourceSeconds = knownFrames > 0 ? (double) knownFrames / info.sampleRate : -1;   // approximate when from a bound
+    if (! isUrgent && (knownFrames <= 0 || c->timing.sourceSeconds > prefetchMaxSeconds)) return nullptr;   // prefetch short sounds only
 
     const double ratio = job.rate / info.sampleRate;
     const bool convert = std::abs (ratio - 1.0) > 1e-9;
@@ -112,7 +117,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     constexpr int chunk = 16384;
     std::vector<float> block ((std::size_t) chunk * (std::size_t) ch);
 
-    if (info.frames <= 0)
+    if (knownFrames <= 0)
     {
         // Length unknown before decoding (rare): decode up to the limit, then convert in one pass.
         std::vector<float> all;
@@ -129,8 +134,8 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         return c;
     }
 
-    const std::int64_t inFrames = std::min (info.frames, limitIn);
-    c->limitedForAudition = info.frames > limitIn;
+    const std::int64_t inFrames = std::min (knownFrames, limitIn);
+    c->limitedForAudition = info.frames > limitIn;                     // a bound alone does not say the file is longer
     const std::int64_t outFrames = convert ? (std::int64_t) std::ceil ((double) inFrames * ratio) : inFrames;
     c->samples.resize ((std::size_t) outFrames * (std::size_t) ch);   // sized once: the audio thread never sees a reallocation
     c->readyFrames.store (0, std::memory_order_release);

@@ -27,6 +27,13 @@ struct AudioInfo
     std::string decoder;            // 'dr_wav/0.14.7', ... (recorded with analysis results)
 };
 
+/** An upper bound on the frames an MPEG audio stream decodes to (SV-R18), from the first part of the
+    file: the Xing/Info or VBRI frame count (scaled up if the file holds more data than it says),
+    otherwise the stream's size at its first frame's size for a constant bit rate, otherwise its size
+    at the lowest bit rate. `head` is the start of the file (64 KiB after any ID3v2 tag is enough);
+    `fileBytes` its total size. -1 if no MPEG audio frame is found. */
+std::int64_t mpegFramesUpperBound (const std::uint8_t* head, std::size_t headBytes, std::uint64_t fileBytes);
+
 class AudioReader
 {
 public:
@@ -36,6 +43,10 @@ public:
     virtual std::int64_t read (float* interleaved, std::int64_t frames) = 0;
     /** Adds a note to the decoder description (fallback used, extension mismatch). */
     void annotateDecoder (const std::string& note) { info_.decoder += note; }
+    /** At least as many frames as read() will return, or -1 when not known. For playback buffers
+        only (SV-R18): it may exceed the decoded length (encoder padding), so it is not the file's
+        length and is never used for analysis. Default: the exact length when the header gives one. */
+    virtual std::int64_t framesUpperBound() { return info_.frames; }
 protected:
     AudioInfo info_;
 };

@@ -476,3 +476,120 @@ TEST_CASE ("Audition loading across formats, rapid navigation, cold and warm cac
     const auto last = wait (619);
     CHECK (last != nullptr);
 }
+
+// ---- SV-R18 round 5: long MP3s load progressively -------------------------------------------------
+namespace {
+/** The fixture's frames after its ID3 tag and LAME "Info" frame, so a long stream can be built by
+    repeating them (constant 128 kbit/s, MPEG-1 layer III, 44.1 kHz). */
+struct Mp3Parts { std::string head, body; };
+Mp3Parts mp3Parts()
+{
+    std::ifstream in (sourceDir() / "tests" / "fixtures" / "encoded" / "tone440.mp3", std::ios::binary);
+    std::string b ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    const std::size_t id3 = 20;
+    auto frameLen = [&] (std::size_t at) { const int pad = ((unsigned char) b[at + 2] >> 1) & 1; return (std::size_t) (144 * 128000 / 44100 + pad); };
+    const std::size_t afterInfo = id3 + frameLen (id3);
+    return { b.substr (0, afterInfo), b.substr (afterInfo) };
+}
+std::int64_t decodedFrames (const fs::path& p)
+{
+    std::string err;
+    auto d = sv::audio::decodeFile (p, &err);
+    REQUIRE (d);
+    return (std::int64_t) d->samples.size() / std::max (1, d->info.channels);
+}
+std::int64_t boundOf (const std::string& bytes)
+{
+    return sv::audio::mpegFramesUpperBound ((const std::uint8_t*) bytes.data(), std::min<std::size_t> (bytes.size(), 256 * 1024), bytes.size());
+}
+} // namespace
+
+TEST_CASE ("MP3 length bounds never fall short of the decoded audio (SV-R18)", "[engine][mp3]")
+{
+    TempDir t;
+    const auto parts = mp3Parts();
+    // As the encoder wrote it: the Info frame's count.
+    {
+        const auto file = sourceDir() / "tests" / "fixtures" / "encoded" / "tone440.mp3";
+        std::ifstream in (file, std::ios::binary);
+        std::string b ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        const auto actual = decodedFrames (file);
+        const auto bound = boundOf (b);
+        INFO ("decoded " << actual << ", bound " << bound);
+        CHECK (bound >= actual);
+        CHECK (bound <= actual + 3 * 1152);
+    }
+    // Joined streams (the Info frame describes only the first part): scaled by the data size.
+    {
+        std::string joined = parts.head;
+        for (int i = 0; i < 300; ++i) joined += parts.body;
+        std::ofstream (t.path / "joined.mp3", std::ios::binary) << joined;
+        const auto actual = decodedFrames (t.path / "joined.mp3");
+        const auto bound = boundOf (joined);
+        INFO ("decoded " << actual << ", bound " << bound);
+        CHECK (bound >= actual);           // dr_mp3 itself stops at the Info frame's count; the bound stays above it
+    }
+    // Constant bit rate without any tag: from the first frame's size.
+    {
+        std::string plain;
+        for (int i = 0; i < 300; ++i) plain += parts.body;
+        std::ofstream (t.path / "plain.mp3", std::ios::binary) << plain;
+        const auto actual = decodedFrames (t.path / "plain.mp3");
+        const auto bound = boundOf (plain);
+        INFO ("decoded " << actual << ", bound " << bound);
+        CHECK (bound >= actual);
+        CHECK (bound <= actual + actual / 100 + 4 * 1152);   // frames counted at their unpadded size: slightly over
+    }
+    // Variable bit rate without a tag (frame headers only): the lowest bit rate gives a safe bound.
+    {
+        std::string vbr;
+        const unsigned char rates[] = { 0x90, 0xB0, 0x50, 0xE0 };       // 128, 192, 64, 320 kbit/s
+        const int kbps[] = { 128, 192, 64, 320 };
+        std::int64_t frames = 0;
+        for (int i = 0; i < 400; ++i, ++frames)
+        {
+            const int k = i % 4;
+            std::string f (144 * kbps[k] * 1000 / 44100, '\0');
+            f[0] = (char) 0xFF; f[1] = (char) 0xFB; f[2] = (char) rates[k]; f[3] = (char) 0x44;
+            vbr += f;
+        }
+        const auto bound = boundOf (vbr);
+        CHECK (bound >= frames * 1152);
+    }
+    // Not MPEG audio at all.
+    const std::string junk (4096, 'x');
+    CHECK (boundOf (junk) == -1);
+}
+
+TEST_CASE ("A long MP3 starts playing before it finishes decoding, and ends where its audio ends (SV-R18)", "[engine][mp3]")
+{
+    TempDir t;
+    const auto parts = mp3Parts();
+    std::string stream;
+    for (int i = 0; i < 1200; ++i) stream += parts.body;               // about 13 minutes, no tag: the length is unknown until decoded
+    std::ofstream (t.path / "track.mp3", std::ios::binary) << stream;
+    sv::engine::ClipLoader loader;
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
+    loader.request (11, t.path / "track.mp3", 48000, [&] (ClipPtr c, std::string)
+    {
+        std::lock_guard<std::mutex> l (m);
+        got = c; availableAtCallback = c ? c->available() : -1; ready = true; cv.notify_one();
+    });
+    { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (30), [&] { return ready; }); }
+    REQUIRE (got);
+    CHECK (got->timing.progressive);                                     // it used to decode everything first
+    CHECK (got->timing.lengthFromBound);
+    CHECK (availableAtCallback < got->capacityFrames());
+    for (int i = 0; i < 15000 && got->readyFrames.load() >= 0; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    REQUIRE (got->readyFrames.load() < 0);
+    const double firstMs = (double) (got->timing.firstReadyNs - got->timing.startedNs) / 1e6;
+    const double allMs = (double) (got->timing.completedNs.load() - got->timing.startedNs) / 1e6;
+    INFO ("playable after " << firstMs << " ms, fully loaded after " << allMs << " ms");
+    CHECK (firstMs < allMs / 10);
+    // Audition plays the first 10 minutes; with the 1.088 ratio that is 10 minutes at 48 kHz.
+    const auto decoded = std::min<std::int64_t> (decodedFrames (t.path / "track.mp3"), (std::int64_t) (sv::engine::ClipLoader::maxAuditionSeconds * 44100));
+    const auto expected = (std::int64_t) std::ceil ((double) decoded * 48000.0 / 44100.0);
+    INFO ("clip " << got->frames() << " frames, expected " << expected << ", capacity " << got->capacityFrames());
+    CHECK (std::abs (got->frames() - expected) <= 2);
+    CHECK (got->available() == got->frames());
+}
