@@ -146,7 +146,14 @@ The round 10 instructions ask for these to continue, but their definitions have 
   - Linux with sanitizers and Windows: pass.
   - The macOS **evidence self-test failed its privacy check.** The new Folder walk summary named the library in the privacy-safe Library Health export. Corrected in `24744b6`: without "Include file names and paths", libraries appear as "library #id", the status line included.
 - **The screenshot comparison** fails by design (KI-34, KI-54).
-- **The round's final CI run:** in the pull request description.
+- **The round's build, `cd65325d166b`, CI run 46683011080:**
+  - macOS: 130 of 130 tests pass, including the exFAT disk image (14.8 s; it fails rather than skips), Finder alias, read-error retry and storage tests.
+  - Linux with ASan and UBSan: 125; Windows: 121.
+  - Evidence self-test: passes, with the privacy check.
+  - Interaction self-test on the hosted Mac: 0 waveform disk reads or decodes on the interface thread (4,989 lookups); 0 foreground intervals over 83 ms outside scanning.
+  - Packaged-app check: the app taken out of the DMG is `cd65325d166b`, schema 7; schemas 2 to 6 upgrade with a backup; a newer library is refused unchanged.
+  - DMG: `SONIC-VAULT-0.1.0-cd65325d-macOS.dmg`, 6,508,919 bytes, SHA-256 `7efb1d49280ad8b928cd99c068fa7def3f4236d809fa626a60b5e956f1e12f3f`. Its decompressed image contains commit `cd65325d166b`, migration 0007, `discovery/2` and "Show All Samples" (checked outside a Mac).
+  - Later commits change only documents and the packaged-app check's summary line.
 
 ## 9. Decisions
 

@@ -116,5 +116,5 @@ H2=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
 [ "$H1" = "$H2" ] || fail "the refused library file was modified"
 [ ! -d "$WORK/newer/backups" ] || [ -z "$(ls "$WORK/newer/backups")" ] || fail "a backup was written for a refused library"
 
-echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3, 4 and 5 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
+echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3, 4, 5 and 6 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
 rm -rf "$WORK"
