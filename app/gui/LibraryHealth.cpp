@@ -188,7 +188,23 @@ namespace {
 using HealthCounts = std::array<std::int64_t, (std::size_t) HealthSection::count>;
 /** SV-R42: the latest scan of each library that recorded its folder walk. */
 const char* latestDiscoveryJoin = " WHERE j.discovery_json IS NOT NULL AND j.id = (SELECT max(k.id) FROM scan_jobs k WHERE k.library_id = j.library_id AND k.discovery_json IS NOT NULL)";
-struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; int ackFilter = 0; };
+struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; int ackFilter = 0;
+                       bool names = true;   // false in the privacy-safe export: libraries are "library #id" (E-29)
+};
+
+/** `text` with every library name replaced by "library #id" (for the privacy-safe export). */
+std::string withoutLibraryNames (db::Database& db, std::string text)
+{
+    auto st = db.prepare ("SELECT id, name FROM libraries ORDER BY length(name) DESC");
+    while (st.step())
+    {
+        const std::string name = st.text (1), id = "library #" + std::to_string (st.int64 (0));
+        if (name.empty()) continue;
+        for (std::size_t at = text.find (name); at != std::string::npos; at = text.find (name, at + id.size()))
+            text.replace (at, name.size(), id);
+    }
+    return text;
+}
 
 HealthCounts countsImpl (HealthContext& c)
 {
@@ -429,7 +445,7 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
             for (const auto& l : library::listLibraries (c.db))
                 o << "  " << l.name << ": " << (l.purpose == "reference" ? "reference music" : l.purpose == "mixed" ? "mixed" : "samples")
                   << (l.enabled ? "" : ", disabled") << (l.online ? "" : ", offline") << "\n";
-            o << "\n" << c.status << "\n\nChoose a section on the left for the files behind each number.";
+            o << "\n" << (c.names ? c.status : withoutLibraryNames (c.db, c.status)) << "\n\nChoose a section on the left for the files behind each number.";
             break;
         }
         case HealthSection::analysis:
@@ -469,8 +485,10 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
             // SV-R42: what the latest walk of each library saw, so a library with fewer files than its
             // folder can be explained.
             o << "What the latest scan of each library found in its folders, and what it left out and why.\n\n";
-            auto st = c.db.prepare (std::string ("SELECT l.name, j.discovery_json, j.finished_at, j.kind FROM scan_jobs j JOIN libraries l ON l.id = j.library_id")
+            auto st = c.db.prepare (std::string ("SELECT CASE WHEN ?1 THEN l.name ELSE 'library #' || l.id END, j.discovery_json, j.finished_at, j.kind"
+                                                 " FROM scan_jobs j JOIN libraries l ON l.id = j.library_id")
                                     + latestDiscoveryJoin + " ORDER BY l.name");
+            st.bind (1, c.names ? 1 : 0);
             bool any = false;
             while (st.step())
             {
@@ -531,6 +549,7 @@ std::string exportImpl (HealthContext& c, bool includeNames, const std::string& 
     o << "# SONIC-VAULT library health\n\n"
       << (includeNames ? "This export includes file names and library-relative paths (you chose to include them).\n\n"
                        : "Counts and reasons only: no file names, folder names or paths.\n\n");
+    c.names = includeNames;
     for (int i = 0; i < (int) HealthSection::count; ++i)
     {
         const auto s = (HealthSection) i;
