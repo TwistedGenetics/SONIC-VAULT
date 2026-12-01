@@ -200,9 +200,9 @@ filter   := upper | lower | nospace
 | `root` | root note name in the chosen convention (C3 or C4 = middle C, D-12) and accidental style (`#`, `s` or flats) | catalogue / recipe |
 | `root_midi` | root note as a MIDI number | catalogue / recipe |
 | `type` | `one-shot`, `loop`, ... | catalogue |
-| `n` | 1-based position in its folder, in the user's order | tree |
+| `n` | 1-based position in its collection node, in the user's order (in `flat` and `sections` exports several nodes share a folder, so use `global` there) | tree |
 | `global` | 1-based position in the whole export | tree |
-| `count` | number of items in its folder | tree |
+| `count` | number of items in its collection node | tree |
 | `pack`, `pack_short`, `manufacturer`, `version` | pack metadata | pack project |
 | `channels` | `mono` or `stereo` (of the output) | item / target |
 
@@ -382,7 +382,8 @@ path, kind (original or virtual), item id, method (copy or render), state (done,
 error code and detail, source content hash (xxh3-128), recipe hash, render key, output bytes, output
 SHA-256, and the original's file name; plan warnings. Paths are UTF-8, `/`-separated, NFC. The manifest
 lets a re-import relink files to their sources and lets the owner verify a pack (`shasum -a 256`). A
-profile may ask for the manifest beside the pack instead of inside it, for devices that show every file.
+profile may later ask for the manifest beside the pack instead of inside it, for devices that show every
+file; only `inside` is implemented, and the profile loader refuses the others.
 
 ## 8. DAW drag-and-drop matrix (SV-R09; plan)
 
@@ -417,9 +418,11 @@ pack project out as a folder rendered into the kept area), and file promises
 ## 9. Hardware sampler export profiles (research; all device facts to verify)
 
 Profiles are data: `schema/export-profiles/<id>.json`, validated by
-`schema/export-profiles/export-profile.schema.json`. **Every device fact carries its own status**
-(`to-verify` until checked against the cited vendor document, then `verified` with the document and
-date). A profile also carries `compatibility: untested` until the owner's device test passes. Fields:
+`schema/export-profiles/export-profile.schema.json`, and read by `settingsFromProfile` (prototype), which
+turns a profile's proposed `export` block into the planner's settings. **Every device fact carries its own
+status**: in this increment every fact has `source: author-knowledge`, `status: to-verify` and
+`check_against`, the document it must be checked against; after checking it becomes `verified` with that
+document and the date, or `contradicted` with a note. A profile also carries `compatibility: untested` until the owner's device test passes. Fields:
 audio (containers, rates, bit depths, channels, maximum length), names (charset, maximum length, case),
 file system of the storage medium, folder layout, program and kit formats, metadata chunks read, and the
 verification plan.
@@ -481,7 +484,7 @@ Proposed (`schema/proposed/F-render-cache.sql`, for the lead; not a migration nu
 | Planner | mock C3 tree to folder hierarchy in each mode; same item twice; empty folders; method choice; issues; byte-identical plans on repeated runs |
 | Folder export | writes into a temporary directory; sources hashed before and after; outputs byte-equal to sources; manifest content; existing target refused; replace only with a fresh confirmation; library guard both ways; per-item failures (missing source, changed source); destination failures injected (disk full after N bytes, permission denied, failed rename, failed sync) leave nothing at the target and no staging folder |
 | ZIP | archive read back by Python's `zipfile` (names, CRCs, contents, UTF-8 flag) and checked against the manifest's SHA-256 values with `hashlib`; failure injection as for folders |
-| Profiles | every profile validates against the schema; every device fact has a status; no profile claims compatibility |
+| Profiles | every profile validates against the schema (when `jsonschema` is available) and against standard-library structural checks; every device fact is to-verify with a document to check it against; no profile claims compatibility; every profile loads into the planner and gives clean names for its target |
 | Render cache | design only in this increment (planned: budget, LRU order, pins per owner, clear never touches kept or outside files) |
 | Integration | design: with B's store and C's renderer, export of 1,000 originals (Phase 2 exit) and a full test pack (Phase 6 exit) |
 | Devices | owner tests per profile (Phase 6 exit) |

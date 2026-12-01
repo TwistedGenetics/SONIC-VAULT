@@ -13,3 +13,48 @@ Architecture document; naming-template engine with collision handling and invali
 
 ## Integration dependencies
 C3 from B, C4 from C. Provides C6 (render cache) to C.
+
+## Status
+
+**1 December 2026, first increment** (branch `phase-6/export`, from `develop` at `b4693c3`). Architecture and
+isolated prototypes only; nothing is integrated with B, C or the database, and no profile is verified.
+
+**Delivered**
+- [Architecture](../research/export/ARCHITECTURE.md) (proposed): ports for C3 and the catalogue, pack
+  construction, rendering through C4 and the C6 cache design (two areas: disposable LRU cache and D-10's
+  kept Rendered Audio), `naming-template/1.0`, file-system rules, Unicode on macOS, collisions, folder and
+  ZIP export with atomicity and confirmation rules, `export-manifest/1.0`, export conversion, the SV-R09
+  DAW drag matrix and owner test plan, device profiles, schema needs, open questions.
+- `modules/sv_export` (headless, links `sv_core` only, no new dependency): Unicode NFC/NFD, case folding
+  and ASCII transliteration (tables generated from Unicode 15.1.0); name rules for APFS, HFS+, exFAT,
+  FAT32, NTFS, ext4; the template engine; the planner (tree, flat, sections; suffix, skip, fail
+  collisions); the `ExportFs` port with the real file system; the folder exporter and an own STORE-only
+  ZIP writer, both atomic (staging beside the target, no-replace rename), with the library guard,
+  replace-with-confirmation, per-item failures and the manifest; a profile loader.
+- `schema/export-profiles`: nine draft profiles and their JSON schema. Every device fact is
+  `to-verify` (written from knowledge, no vendor document consulted), every profile `untested`.
+- `schema/proposed/F-render-cache.sql`: per-owner cache pins (C6), tested on top of schema 7.
+
+**Tests** (commit `8774d95`, Linux x86-64, GCC, sandbox): `sv_tests_export`, 41 Catch2 test cases, all
+passed in a RelWithDebInfo build and in an ASan + UBSan build; as root one case (real read-only
+destination) is skipped, and run as an unprivileged user all 41 pass. The ZIP tests are checked by Python's
+`zipfile` and `hashlib`. Python (standard library): 13 tests for the profiles and the proposed schema; two
+of them need the optional `jsonschema` package and report skipped without it (CI does not install it).
+Not run here: macOS and Windows builds (the macOS `renamex_np` path and the Windows code paths are
+compiled only by CI), and no device or DAW test of any kind.
+
+**Not done yet (next increments)**
+- C6 render cache implementation (design only); the render path (`ItemSource` for virtual samples and
+  conversion-only renders) waits for C4; until then render items fail with `render_unavailable`.
+- Program writers (SFZ, Decent Sampler, MPC XPM), the kit builder, pack QA (F-21), previews (F-22).
+- Manifest beside the pack; ZIP64; compression (not proposed); start-up sweep of stale staging folders;
+  persistence in `export_jobs` and `export_items`; GUI.
+
+**Limitations**
+- Collision keys are deliberately conservative (full case folding + NFD); a few names that a
+  case-sensitive volume would keep apart get suffixes.
+- `upper`/`lower` template filters change ASCII letters only.
+- On platforms without an exclusive rename the final step checks then renames (not atomic against other
+  writers); Linux and macOS use the exclusive rename.
+- Free space is checked against an estimate before writing; a disk filled by another program during the
+  export is handled as a destination failure (tested by injection).
