@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <set>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -135,19 +136,20 @@ TEST_CASE ("Tracks get no labels from their titles, are left out of sample searc
     CHECK (tracks[0].contentType == "track");
     sv::search::Query browse; browse.libraryId = db->scalarInt ("SELECT id FROM libraries");
     CHECK (e.count (browse) == 2);                                                               // browsing shows everything
-    // Purpose "reference": everything becomes music at once, and the sample loses its categories.
+    // Purpose "reference": the track stays music. Round 6: the purpose is evidence, not an override;
+    // the 1 s sample is a one-shot by the sample rules (a sound shorter than 10 s), keeps its
+    // categories and stays in sample searches. (Round 4 made it "unknown" and treated it as music.)
     lib::setLibraryPurpose (*db, *browse.libraryId, "reference");
-    // The 1 s sample in a reference library is "unknown" (round 4, Q3: no type invented), but the
-    // purpose still treats it as music: no categories, and not in sample searches.
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE content_type = 'track'") == 1);
-    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE content_type = 'unknown'") == 1);
+    CHECK (db->scalarText ("SELECT content_type FROM sample_files WHERE filename LIKE 'Dark_Reese%'") == "one_shot");
     {
         const auto v2 = lib::Vocabulary::load (*db);
         sv::search::Engine e2 (*db, v2);
-        CHECK (e2.run (sv::search::parseQueryText (v2, "reese").query).empty());
-        CHECK (e2.count (sv::search::parseQueryText (v2, "reference").query) == 2);
+        CHECK (e2.run (sv::search::parseQueryText (v2, "reese").query).size() == 1);
+        CHECK (e2.count (sv::search::parseQueryText (v2, "reference").query) == 1);
     }
-    CHECK (db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE t.kind = 'category' AND l.state = 'active'") == 0);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id JOIN sample_files f ON f.id = l.sample_id"
+                          " WHERE f.filename LIKE 'Big Vern%' AND t.kind = 'category' AND l.state = 'active'") == 0);
     lib::setLibraryPurpose (*db, *browse.libraryId, "samples");
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id JOIN sample_files f ON f.id = l.sample_id"
                           " WHERE f.filename LIKE 'Dark_Reese%' AND t.slug LIKE 'bass%' AND l.state = 'active'") >= 1);
@@ -175,6 +177,94 @@ TEST_CASE ("Tracks get no labels from their titles, are left out of sample searc
     CHECK (db->scalarText ("SELECT content_type_user FROM sample_files WHERE id = " + std::to_string (reese)) == "track");
     lib::setUserContentType (*db, reese, std::nullopt);
     CHECK (categories (reese) >= 1);
+}
+
+TEST_CASE ("A mixed collection: tracks, mixes, acapellas, stems, loops, one-shots, field recordings, misleading names and folders (SV-R13, SV-R28, round 6)", "[library][content]")
+{
+    auto db = memoryDb();
+    const auto v = lib::Vocabulary::load (*db);
+    struct Case { const char* stem; std::vector<std::string> folders; double seconds; const char* purpose; const char* expected; };
+    const Case cases[] = {
+        // Complete music.
+        { "Nachtbraker - Woke", { "Nachtbraker - Woke EP" }, 307, "mixed", "track" },
+        { "Big Vern - Big Bass", { "Big Vern - Big Bass EP" }, 360, "samples", "track" },                       // a title, not a bass
+        { "Bass Patrol - Where the Freak At", {}, 290, "mixed", "track" },
+        { "Artist - Title (Instrumental)", { "Artist - Title (12in)" }, 330, "mixed", "track" },               // an instrumental version is music
+        { "DJ Hype - Live at Telepathy 1995", { "Mixes" }, 3600, "mixed", "dj_mix" },
+        { "Randall - Mixtape Side A", {}, 2700, "samples", "dj_mix" },
+        // Source material: acapellas, stems, field recordings.
+        { "Artist - Title (Acapella)", { "Artist - Title (12in)" }, 240, "mixed", "long_recording" },
+        { "Title - Drums Stem", { "Stems" }, 300, "mixed", "long_recording" },
+        { "Field Recording - Rain on Tin Roof", { "Field" }, 1500, "mixed", "long_recording" },
+        { "Modular Jam 2026-03-01", {}, 900, "samples", "long_recording" },
+        { "Acapella_Vocal_Hook_174_Am", { "Vocals" }, 8, "samples", "loop" },
+        // Samples.
+        { "Kick_Punchy_01", { "Drums", "Kicks" }, 0.3, "samples", "one_shot" },
+        { "Amen_Break_170bpm", { "Breaks" }, 5.6, "samples", "break" },
+        { "Hat_Loop_174", { "Drums", "Loops" }, 2.7, "samples", "loop" },
+        { "Reese - Dark", {}, 2.0, "samples", "one_shot" },                                                      // titled like a track, 2 s
+        // Ambiguous folders.
+        { "Artist - Title", { "Breaks" }, 300, "mixed", "track" },                                              // a track in a "Breaks" folder
+        { "Snare_01", { "Tracks" }, 0.4, "mixed", "one_shot" },                                                // a snare in a "Tracks" folder
+        // Reference library: the purpose is evidence, not an override (round 6).
+        { "Untitled 07", {}, 200, "reference", "track" },
+        { "Kick_Punchy_01", { "Reference" }, 0.3, "reference", "one_shot" },
+        { "Hat_Loop_174", {}, 2.7, "reference", "loop" },
+        { "Artist - Title (Acapella)", {}, 240, "reference", "long_recording" },
+        { "Untitled long take", {}, 3000, "reference", "unknown" },                                              // not identified: never "track"
+    };
+    for (const auto& c : cases)
+    {
+        const auto r = classify (v, c.stem, c.folders, c.seconds, c.purpose);
+        INFO (c.stem << " in " << c.purpose << ", " << c.seconds << " s: " << r.type << " (" << r.reason << ")");
+        CHECK (r.type == c.expected);
+    }
+}
+
+TEST_CASE ("Music is left out of sample searches by default, found with an explicit music search, and owner decisions win (SV-R13, SV-R28, round 6)", "[library][content][scan][search]")
+{
+    TempDir dir;
+    const auto samples = dir.path / "Samples", reference = dir.path / "Reference";
+    const auto dbFile = dir.path / "lib.sqlite";
+    writeWav (samples / "Big Vern - Big Bass EP" / "Big Vern - Big Bass.wav", sine (110, 0.3, 150, 4000), 4000, 1);
+    writeWav (samples / "Drums" / "Kicks" / "Kick_Punchy_01.wav", sine (55, 0.8, 0.3, 44100), 44100, 1);
+    writeWav (samples / "Vocals" / "Artist - Title (Acapella).wav", sine (440, 0.2, 90, 4000), 4000, 1);
+    writeWav (reference / "Untitled 07.wav", sine (220, 0.3, 100, 4000), 4000, 1);
+    writeWav (reference / "Kick_Hard_02.wav", sine (60, 0.8, 0.3, 44100), 44100, 1);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        lib::registerLibrary (*db, samples, "Samples");
+        const auto ref = lib::registerLibrary (*db, reference, "Reference");
+        lib::setLibraryPurpose (*db, ref, "reference");
+    }
+    { lib::ScanOptions o; o.threads = 2; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto vocab = lib::Vocabulary::load (*db);
+    sv::search::Engine e (*db, vocab);
+    auto names = [&] (const std::string& text)
+    {
+        std::set<std::string> out;
+        for (auto& r : e.run (sv::search::parseQueryText (vocab, text).query)) out.insert (r.filename);
+        return out;
+    };
+    // Ordinary sample searches: no complete music; samples from both libraries.
+    CHECK (names ("bass").count ("Big Vern - Big Bass.wav") == 0);
+    CHECK (names ("kick") == std::set<std::string> { "Kick_Punchy_01.wav", "Kick_Hard_02.wav" });
+    CHECK (names ("").count ("Untitled 07.wav") == 0);
+    CHECK (names ("").count ("Artist - Title (Acapella).wav") == 1);                // source material, searchable
+    // Explicit music search.
+    CHECK (names ("tracks") == std::set<std::string> { "Big Vern - Big Bass.wav", "Untitled 07.wav" });
+    CHECK (names ("reference") == std::set<std::string> { "Big Vern - Big Bass.wav", "Untitled 07.wav" });   // all music
+    // Owner decisions win: your type on the acapella makes it music; your type on a track makes it a sample.
+    const auto acapella = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Artist - Title (Acapella).wav'");
+    const auto track = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Big Vern - Big Bass.wav'");
+    lib::setUserContentType (*db, acapella, std::string ("track"));
+    lib::setUserContentType (*db, track, std::string ("loop"));
+    CHECK (names ("").count ("Artist - Title (Acapella).wav") == 0);
+    CHECK (names ("bass").count ("Big Vern - Big Bass.wav") == 1);
+    { lib::ScanOptions o; o.threads = 2; o.full = true; lib::Scanner s (dbFile, o); s.start(); s.wait(); }
+    CHECK (names ("").count ("Artist - Title (Acapella).wav") == 0);                // kept through a full rescan
+    CHECK (names ("bass").count ("Big Vern - Big Bass.wav") == 1);
 }
 
 // ---- SV-R14: decoding ------------------------------------------------------------------------------

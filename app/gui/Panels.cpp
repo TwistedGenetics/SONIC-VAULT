@@ -741,8 +741,11 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     const juce::String cat = ! row->categoryName.empty() ? shortCategoryName (row->categoryName, row->categorySlug)
                            : row->categoryCleared ? juce::String ("No category")
                            : row->contentType == "dj_mix" ? juce::String ("DJ mix")
-                           : row->contentType == "track" || row->isMusic ? juce::String ("Track")
+                           : row->contentType == "track" ? juce::String ("Track")
                            : row->contentType == "long_recording" ? juce::String ("Long recording")
+                           // Round 6: in a reference library but not identified as a track or mix;
+                           // never presented as a positively identified track.
+                           : row->isMusic ? juce::String ("Unidentified (reference)")
                            : juce::String ("Unclassified");
     const auto naming = model.c4IsMiddleC() ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
     juce::String pitchOrTempo = row->rootMidi ? juce::String (midiNoteName (*row->rootMidi, naming))

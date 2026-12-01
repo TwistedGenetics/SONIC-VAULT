@@ -18,7 +18,7 @@ inline constexpr const char* nameParserVersion = "name-parser/1.2";
 // each has its own version so a change to one is visible on its own.
 inline constexpr const char* filenameRulesVersion = "filename/1.2";
 inline constexpr const char* folderRulesVersion = "folder/1.2";
-inline constexpr const char* contentTypeVersion = "content-type/2.0";
+inline constexpr const char* contentTypeVersion = "content-type/2.1";   // 2.1 (round 6): sample evidence in reference libraries
 
 struct Term
 {

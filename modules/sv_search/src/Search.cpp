@@ -194,10 +194,11 @@ std::string Engine::sql (const Query& q, bool countOnly) const
     }
     else
     {
-        // Music: tracks and DJ mixes, and anything in a reference library unless you marked it as a
-        // sample type (round 4, Q3: long recordings are source material and stay searchable).
+        // Music: tracks and DJ mixes, and what a reference library holds unless it is a sample type,
+        // yours or automatic (round 4, Q3: long recordings are source material and stay searchable;
+        // round 6: the reference purpose does not override stronger sample evidence).
         const std::string music = std::string ("(") + effectiveType + " IN ('track','dj_mix') OR (s.library_id IN (SELECT id FROM libraries WHERE purpose = 'reference')"
-                                  " AND COALESCE(s.content_type_user, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))";
+                                  " AND " + effectiveType + " NOT IN ('one_shot','break','loop','multisample','long_recording')))";
         if (q.music == Query::Music::only) w += " AND " + music;
         else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId) w += " AND NOT " + music;
     }
@@ -271,7 +272,7 @@ std::vector<Row> Engine::run (const Query& q)
         " EXISTS (SELECT 1 FROM sample_attributes cc WHERE cc.sample_id = s.id AND cc.attr_key = 'category'),"
         // The same definition of music as the search filter (SV-R13, SV-R28).
         " (COALESCE(s.content_type_user, s.content_type, '') IN ('track','dj_mix') OR (l.purpose = 'reference'"
-        "  AND COALESCE(s.content_type_user, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))"
+        "  AND COALESCE(s.content_type_user, s.content_type, '') NOT IN ('one_shot','break','loop','multisample','long_recording')))"
         " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id JOIN libraries l ON l.id = s.library_id"
         " LEFT JOIN sample_user u ON u.sample_id = s.id"
         " LEFT JOIN sample_attributes ab ON ab.sample_id = s.id AND ab.attr_key = 'bpm' AND ab.value_state = 'known'"

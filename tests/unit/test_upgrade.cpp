@@ -261,19 +261,23 @@ TEST_CASE ("A schema 4 library from the round 4 build opens at the current schem
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'active' AND source = 'user_override'") == 1);
 
-    // Nothing to redo: no classification or measurement is outdated.
-    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+    // No measurement is outdated, so nothing is decoded again. Round 6 changed the content-type
+    // rules (content-type/2.1: sample evidence in reference libraries, acapellas and stems), so the
+    // classification-only metadata pass runs once: names, folders and types, no decoding.
     CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+    const auto outdatedTypes = lib::outdatedMetadataCount (*L.db);
+    CHECK (outdatedTypes == L.db->scalarInt ("SELECT count(*) FROM sample_files WHERE status <> 'missing'"));   // every file, once
     {
         lib::ScanOptions o; o.threads = 2;
         lib::Scanner s (L.dbFile, o);
         s.start(); s.wait();
         REQUIRE (s.lastError().empty());
         CHECK (s.progress().remeasured.load() == 0);
-        CHECK (s.progress().metadataTotal.load() == 0);
+        CHECK (s.progress().metadataTotal.load() == outdatedTypes);
         CHECK (s.progress().failedUnchanged.load() == 1);                // the cut-short MP3: not decoded again (SV-R25)
         CHECK (s.progress().failed.load() == 0);
     }
+    CHECK (lib::outdatedMetadataCount (*L.db) == 0);
     // The user values survive the scan as well.
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);

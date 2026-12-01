@@ -44,8 +44,10 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     // SV-R13: a complete track, DJ mix or long recording is named with titles ("Big Bass", "Jungle
     // Fever"), not sound descriptions. Its name gives no category, characteristic, note or one-shot
     // evidence; genres count only from folder names.
-    // Round 4 (Q3): in a reference library everything is treated as music unless the user set a
-    // sample type, even where the automatic type is "unknown".
+    // Round 4 (Q3), round 6: in a reference library everything is treated as music unless its type,
+    // yours or automatic, is a sample type; an "unknown" type there is treated as music. Automatic
+    // sample types in a reference library come only from strong evidence (sample naming, sampler
+    // metadata, a sound shorter than 10 s, acapella or stem naming).
     const bool userSample = ! in.contentType.empty() && ! isMusicContent (in.contentType) && in.contentType != "unknown";
     const bool music = isMusicContent (in.contentType) || (in.referenceLibrary && ! userSample);
     const std::string featuresProducer = in.featuresProducer.empty() ? std::string (analysis::featuresAlgoVersion) : in.featuresProducer;

@@ -68,6 +68,11 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     // recordings. Long, but not complete music.
     const bool sourceWords = hasWord (nameTokens, { "ambient", "ambience", "atmosphere", "atmos", "drone", "texture", "field", "recording",
                                                     "jam", "improv", "modular", "synth", "patch", "noise", "foley", "room", "tone" });
+    // Round 6: acapellas and stems are source material producers sample from, not complete music,
+    // even when named like a release ("Artist - Title (Acapella)"). An instrumental version is a
+    // complete track and stays one.
+    const bool stemWords = hasWord (nameTokens, { "acapella", "acappella", "accapella", "acapellas", "capella", "stem", "stems" })
+                           || hasWord (folderTokens, { "acapella", "acapellas", "acappella", "stems" });
     const auto* p = in.parsed;
     const bool loopWord = hasWord (nameTokens, { "loop", "loops" }) || (p && p->oneShot && ! *p->oneShot);
     const bool oneShotWord = hasWord (nameTokens, { "oneshot", "hit", "shot", "stab", "chop" }) || (p && p->oneShot && *p->oneShot);
@@ -84,8 +89,11 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
 
     // 1. A reference library holds music. Naming decides track or mix; duration only supports it,
     //    and a long recording not named as a mix stays "unknown" (it is still treated as music,
-    //    because of the library's purpose).
-    if (in.libraryPurpose == "reference")
+    //    because of the library's purpose). Round 6: the purpose is evidence, not an override.
+    //    Strong sample evidence (loop or one-shot naming, sampler metadata) or a sound shorter than
+    //    10 s that is not an album piece is classified by the sample rules below, as anywhere else.
+    const bool shortSound = known && sec < 10 && ! albumPiece;
+    if (in.libraryPurpose == "reference" && ! strongSample && ! shortSound && ! stemWords)
     {
         if (mixWords && (! known || sec >= 10 * 60)) set ("dj_mix", 0.85, "reference library; mix naming" + secs());
         else if (albumPiece) set ("track", 0.85, "reference library; intro, interlude or outro" + secs());
@@ -100,7 +108,7 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     if (mixWords && known && sec >= 20 * 60) { set ("dj_mix", 0.85, "mix naming; longer than 20 minutes"); return r; }
 
     // 3. Complete tracks: title naming in a release folder, or title naming with a track's length.
-    if (! strongSample && ! sourceWords)
+    if (! strongSample && ! sourceWords && ! stemWords)
     {
         if (trackTitle && releaseFolder && (albumPiece || ! known || sec >= 45))
         { set ("track", known && sec >= 90 ? 0.9 : 0.7, "\"Artist - Title\" naming in a release folder" + secs()); return r; }
@@ -116,6 +124,7 @@ ContentTypeResult classifyContent (const ContentTypeInput& in)
     // 4. Long source material: field and synthesiser recordings, extended ambience. Not music, so
     //    it keeps its labels and appears in sample searches.
     if (known && sec >= 20 * 60) { set ("long_recording", 0.6, "longer than 20 minutes; not named as a mix or release"); return r; }
+    if (known && sec >= 60 && stemWords) { set ("long_recording", 0.65, "long; acapella or stem naming" + secs()); return r; }
     if (known && sec >= 60 && (sourceWords || (! sampleCues && ! trackTitle && sec >= 180)))
     { set ("long_recording", sourceWords ? 0.65 : 0.45, std::string (sourceWords ? "long; ambience, drone, field or synthesiser naming" : "long; no sample naming") + secs()); return r; }
 
