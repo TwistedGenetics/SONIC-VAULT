@@ -1,5 +1,6 @@
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
+#include "sv/library/Changes.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -22,12 +23,18 @@ namespace fs = std::filesystem;
 
 double ScanProgress::etaSeconds() const
 {
-    const double since = analysingSince.load();
+    const double elapsed = analysisElapsed();
     const auto done = analysed.load() + failed.load();
     const auto todo = queued.load() - done;
-    if (since <= 0 || done < 8 || todo <= 0) return todo <= 0 ? 0 : -1;
-    const double rate = (double) done / std::max (1e-3, monotonicSeconds() - since);
+    if (elapsed <= 0 || done < 8 || todo <= 0) return todo <= 0 ? 0 : -1;
+    const double rate = (double) done / std::max (1e-3, elapsed);
     return (double) todo / rate;
+}
+
+double ScanProgress::analysisElapsed() const
+{
+    const double since = analysingSince.load();
+    return analysisSeconds.load() + (since > 0 ? monotonicSeconds() - since : 0.0);
 }
 
 std::unique_ptr<db::Database> openPeaksDatabase (const fs::path& file)
@@ -73,12 +80,7 @@ struct Result
     std::int64_t headerFrames = -1;     // what the header declared, to spot truncated files
 };
 
-std::int64_t mtimeTicks (const fs::path& p)
-{
-    std::error_code ec;
-    const auto t = fs::last_write_time (p, ec);
-    return ec ? 0 : (std::int64_t) t.time_since_epoch().count();
-}
+std::int64_t mtimeTicks (const fs::path& p) { return fileModificationTicks (p); }   // shared with change checks (SV-R25)
 
 Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOptions& opts)
 {
@@ -299,7 +301,8 @@ void Scanner::start (std::int64_t libraryId)
     wait();
     cancelFlag = false; pauseFlag = false;
     prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0; prog.bytes = 0; prog.finishedAt = 0;
-    prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0;
+    prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0; prog.failedUnchanged = 0;
+    prog.analysisSeconds = 0; prog.discoverySeconds = 0; prog.metadataSeconds = 0; prog.workerLimitReductions = 0;
     prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
     { std::lock_guard<std::mutex> l (m); error.clear(); }
     thread = std::thread ([this, libraryId] { run (libraryId); });
@@ -325,9 +328,11 @@ void Scanner::run (std::int64_t onlyLibrary)
         // passes resume: each file's stage versions are written with its labels.
         {
             prog.state = 7;
+            const double t0 = monotonicSeconds();
             MetadataFilter mf;
             mf.libraryId = onlyLibrary;
             updateMetadata (*db, mf, opts.c4IsMiddleC, &cancelFlag, &prog.metadataDone, &prog.metadataTotal);
+            prog.metadataSeconds = monotonicSeconds() - t0;
             prog.state = 1;
         }
         const Vocabulary vocab = Vocabulary::load (*db);
@@ -352,20 +357,29 @@ void Scanner::run (std::int64_t onlyLibrary)
 
             // ---- stage 1: discovery ------------------------------------------------------------
             prog.state = 1;
+            const double discoveryStart = monotonicSeconds();
             // A file is current when every measurement of the decode pass is at this build's version
             // (SV-R22); one outdated measurement re-runs the pass for that file, since they share
             // one decode. Classification-only changes were handled by the metadata pass above.
-            struct Known { std::int64_t id, size, mtime; std::string status; bool current; };
+            // SV-R25: a file that failed with this build's decoders is not decoded again while it is
+            // unchanged (the result would be the same); it is retried when it changes, when the
+            // decoders change, on Re-analyse Every File, or on Retry (which re-queues it). Cloud
+            // placeholders are re-checked each scan: that reads no audio, and it notices a download.
+            struct Known { std::int64_t id, size, mtime; std::string status, errorCode; bool current, failedCurrent; };
             std::unordered_map<std::string, Known> known;
             {
                 std::string cur;
                 for (const auto& st : requiredStages)
                     cur += std::string (cur.empty() ? "" : " OR ") + "(a.stage = '" + st + "' AND a.version = '" + currentStageVersion (st) + "')";
                 auto st = db->prepare ("SELECT s.id, s.rel_path, s.size_bytes, s.mtime_ns, s.status,"
-                                       " (SELECT count(*) FROM analysis_stages a WHERE a.sample_id = s.id AND a.state <> 'failed' AND (" + cur + "))"
+                                       " (SELECT count(*) FROM analysis_stages a WHERE a.sample_id = s.id AND a.state <> 'failed' AND (" + cur + ")),"
+                                       " COALESCE(s.error_code, ''),"
+                                       " EXISTS (SELECT 1 FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = 'decode' AND a.state = 'failed' AND a.version = '"
+                                       + std::string (audio::decodeStageVersion) + "')"
                                        " FROM sample_files s WHERE s.library_id = ?1");
                 st.bind (1, lib.id);
-                while (st.step()) known[st.text (1)] = { st.int64 (0), st.int64 (2), st.int64 (3), st.text (4), st.int64 (5) == (std::int64_t) requiredStages.size() };
+                while (st.step()) known[st.text (1)] = { st.int64 (0), st.int64 (2), st.int64 (3), st.text (4), st.text (6),
+                                                          st.int64 (5) == (std::int64_t) requiredStages.size(), st.int64 (7) != 0 };
             }
             std::unordered_map<std::string, std::int64_t> folderIds;
             { auto st = db->prepare ("SELECT id, rel_path FROM folders WHERE library_id = ?1"); st.bind (1, lib.id);
@@ -427,6 +441,9 @@ void Scanner::run (std::int64_t onlyLibrary)
                             const bool unchanged = k->second.size == size && k->second.mtime == mtime;
                             const bool current = k->second.status == "analysed" && k->second.current;
                             if (unchanged && current && ! opts.full) { ++prog.skipped; it.increment (ec); continue; }
+                            const bool knownFailure = (k->second.status == "corrupt" || k->second.status == "unsupported")
+                                                      && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder";
+                            if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; it.increment (ec); continue; }
                             if (unchanged && k->second.status == "analysed") ++prog.remeasured;
                             if (k->second.status == "missing")
                                 db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, k->second.id).exec();
@@ -459,9 +476,13 @@ void Scanner::run (std::int64_t onlyLibrary)
             commitSome (true);
             tx.reset();
 
+            prog.discoverySeconds = prog.discoverySeconds.load() + (monotonicSeconds() - discoveryStart);
+
             // ---- stages 2–3: decode, hash, peaks, measurements, resolution --------------------
+            // Times and counts add up over all libraries (SV-R27: the analysis time used to restart
+            // for each library, so throughput was computed over the last library's time only).
             prog.state = pauseFlag ? 3 : 2;
-            prog.queued = (std::int64_t) work.size();
+            prog.queued = prog.queued.load() + (std::int64_t) work.size();
             prog.analysingSince = monotonicSeconds();
             std::mutex rm;
             std::condition_variable rcv;
@@ -470,6 +491,8 @@ void Scanner::run (std::int64_t onlyLibrary)
             bool feederDone = false;
             {
                 ThreadPool pool (opts.threads ? opts.threads : ThreadPool::defaultThreadCount());
+                workerMax = (int) pool.size();
+                if (workerLimit.load() <= 0 || workerLimit.load() > workerMax) workerLimit = workerMax.load();
                 std::thread feeder ([&]
                 {
                     for (auto& w : work)
@@ -479,9 +502,19 @@ void Scanner::run (std::int64_t onlyLibrary)
                         pool.submit ([&, w]
                         {
                             while (pauseFlag && ! cancelFlag) std::this_thread::sleep_for (std::chrono::milliseconds (50));
+                            // SV-R26: at most workerLimit files are decoded at once; the app lowers it
+                            // for a while when the interface misses frames, and raises it again after.
+                            bool entered = false;
+                            while (! cancelFlag)
+                            {
+                                int n = activeWorkers.load();
+                                if (n < std::max (1, workerLimit.load()) && activeWorkers.compare_exchange_weak (n, n + 1)) { entered = true; break; }
+                                std::this_thread::sleep_for (std::chrono::milliseconds (5));
+                            }
                             Result r;
                             if (cancelFlag) { r.item = w; r.errorCode = "cancelled"; }
                             else r = analyseOne (w, vocab, opts);
+                            if (entered) activeWorkers.fetch_sub (1);
                             std::lock_guard<std::mutex> l (rm);
                             results.push_back (std::move (r));
                             ++produced;
@@ -537,6 +570,8 @@ void Scanner::run (std::int64_t onlyLibrary)
                 feeder.join();
                 pool.waitIdle();
             }
+            prog.analysisSeconds = prog.analysisSeconds.load() + (monotonicSeconds() - prog.analysingSince.load());
+            prog.analysingSince = 0;
             db->prepare ("UPDATE scan_jobs SET state = ?2, finished_at = ?3, files_discovered = ?4, files_analysed = ?5, files_failed = ?6 WHERE id = ?1")
                 .bind (1, jobId.load()).bind (2, cancelFlag ? "cancelled" : "completed").bind (3, nowIso())
                 .bind (4, prog.discovered.load()).bind (5, prog.analysed.load()).bind (6, prog.failed.load()).exec();

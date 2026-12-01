@@ -2,8 +2,10 @@
 // The interface's view of the library: queries, selection, sidebar tree, details, edits, scanning and
 // audition. Runs on the message thread; background work happens in sv_library / sv_engine threads.
 #include "sv/analysis/Features.h"
+#include "sv/core/Json.h"
 #include "sv/audio_io/Peaks.h"
 #include "sv/engine/Audition.h"
+#include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
@@ -14,8 +16,10 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
@@ -36,9 +40,23 @@ struct ScanRecord
 {
     bool full = false;
     std::string outcome;                         // completed, cancelled, failed
+    std::string reason;                          // why it started (SV-R25)
     std::int64_t discovered = 0, analysed = 0, failed = 0, skipped = 0, missing = 0, bytes = 0;
-    double wallSeconds = 0, analysisSeconds = 0, cpuSeconds = 0, peakRssMb = 0;
+    std::int64_t failedUnchanged = 0, remeasured = 0, queued = 0, workerLimitReductions = 0;
+    /** Wall-clock seconds end to end, and the parts (SV-R27): the metadata pass, walking the
+        folders, and the analysis stage (decode, measure, write), each summed over all libraries. */
+    double wallSeconds = 0, metadataSeconds = 0, discoverySeconds = 0, analysisSeconds = 0;
+    /** Process-wide figures: CPU time of the whole app during the scan (interface and audio
+        included), and the app's peak resident memory since it started (not the scan's own). */
+    double processCpuSeconds = 0, processPeakRssMb = 0;
     int analysisThreads = 0;
+};
+
+/** File-change notifications and what came of them (SV-R25). */
+struct WatchStats
+{
+    std::int64_t notifications = 0, ignored = 0, checks = 0, checksWithoutChange = 0, scansStarted = 0;
+    std::string lastCheck;                        // the last check's result, without file names
 };
 
 /** Browser display choices (SV-R17). Defaults reproduce the approved design. */
@@ -61,6 +79,16 @@ struct HealthEntry
     std::string file, folder, library, reason, detail, code, extension;
     std::filesystem::path path;
     bool canRetry = false;
+};
+
+/** One Library Health section, computed on a worker thread (SV-R26). */
+struct HealthResult
+{
+    HealthSection section {};
+    std::array<std::int64_t, (std::size_t) HealthSection::count> counts {};
+    bool hasCounts = false;
+    std::string summary, error;
+    std::vector<HealthEntry> entries;
 };
 
 /** One audition, broken into stages (SV-R18). Times in milliseconds; -1 = not applicable. */
@@ -164,6 +192,8 @@ public:
     void setView (View v) { view = v; notify (onResults); }
     View currentView() const { return view; }
     std::int64_t resultCount() const { return total; }
+    /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
+    std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
     int selectedIndex() const { return selected; }
     std::optional<std::int64_t> selectedId();
@@ -193,7 +223,8 @@ public:
     // ---- libraries and scanning --------------------------------------------------------------
     BrowserPrefs prefs;
     std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
-    void rescan (bool full, std::int64_t libraryId = 0);
+    /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
+    void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
     // ---- library management (SV-R19); none of these touches audio files -------------------------
     void renameLibrary (std::int64_t id, const std::string& name);
     void setLibraryEnabled (std::int64_t id, bool enabled);
@@ -231,6 +262,11 @@ public:
     std::string healthSummary (HealthSection s);
     /** Markdown for Export. Counts and reasons only, unless `includeNames` (library-relative paths). */
     std::string healthExport (bool includeNames);
+    /** The same queries on a worker thread with its own connection; `done` runs on the message
+        thread (SV-R26: the window never queries on the message thread). */
+    void healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done);
+    void healthExportAsync (bool includeNames, std::function<void (std::string text, std::string error)> done);
+    std::string healthPerformanceText();
     void poll();     // ~30 Hz from the UI timer
     /** Measurements for the Phase 1 exit criteria (also written to the log). */
     std::string measurementsText() const;
@@ -246,10 +282,14 @@ public:
     const PerformanceCheck& syntheticBenchmark() const { return synth; }
     bool benchmarkRunning() const { return perf.running || synth.running; }
     const std::vector<ScanRecord>& scanRecords() const { return scans; }
+    const WatchStats& watchStats() const { return watch; }
     /** The evidence report (Markdown and JSON). It contains counts and timings only: no file names,
         folder names or paths. */
-    std::string evidenceMarkdown();
-    std::string evidenceJson();
+    std::string evidenceMarkdown (const json::Value* precomputedLibrary = nullptr);
+    std::string evidenceJson (const json::Value* precomputedLibrary = nullptr);
+    /** The report with its library counts queried on a worker thread (SV-R26); `done` runs on the
+        message thread. */
+    void reportAsync (std::function<void (std::string markdown, std::string json, std::string error)> done);
     /** Where the report may be written: the Desktop, unless that is inside a registered library
         (sources are read-only), in which case the app data folder. */
     std::filesystem::path evidenceFolder();
@@ -287,7 +327,13 @@ private:
 
     Options opts;
     std::int64_t scanLibraryId = 0;
-    bool metadataPending = false;     // a purpose changed while a scan ran: reclassify when it ends
+    std::string pendingScanReason;    // something asked for a scan while one ran: start it when that ends
+    std::string scanReason;           // why the running (or last) scan started
+    bool scanRecorded = true;         // the last scan's record has been taken (SV-R25)
+    std::string lastStatusText;
+    std::int64_t reviewTotal = 0;
+    double lastReviewCount = 0;
+    void updateReviewCount();
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
@@ -308,6 +354,15 @@ private:
     double lastRefresh = 0;
     std::unique_ptr<platform::FileWatcher> watcher;
     std::atomic<bool> filesChanged { false };
+    // SV-R25: notifications that could matter (filtered on the watcher's thread), checked against
+    // the catalogue on a worker thread before any scan starts.
+    std::mutex watchMutex;
+    std::vector<platform::FileEvent> watchEvents;
+    std::atomic<std::int64_t> watchNotifications { 0 }, watchIgnored { 0 };
+    std::future<library::ChangeSummary> changeCheck;
+    WatchStats watch;
+    double lastAutoScanMs = 0, workerReducedAtMs = 0;
+    void handleFileChanges (double nowMs);
 
     engine::AuditionEngine engine;
     engine::ClipLoader loader;
@@ -320,9 +375,9 @@ private:
     std::array<std::atomic<int>, 128> notes {};
     std::array<std::atomic<float>, 8> activity {};
     std::atomic<int> activityIndex { 0 };
-    // Exit-criteria instrumentation: message-thread gaps while scanning, selection-to-play latency.
-    double lastPoll = 0, maxStallDuringScanMs = 0;
-    std::vector<double> stallsDuringScanMs, auditionLatencyMs;
+    // Exit-criteria instrumentation: message-thread intervals are kept by StallMonitor (SV-R26);
+    // selection-to-play latency here.
+    std::vector<double> auditionLatencyMs;
     double auditionRequestedAt = 0;
     // Selection to the first rendered audio block (steady_clock ns), and query latencies.
     std::int64_t auditionRequestedNanos = 0;
@@ -337,6 +392,7 @@ private:
     PerformanceCheck perf, synth;
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
     void recordFinishedScan();
 };
 

@@ -209,12 +209,15 @@ TEST_CASE ("An interrupted reclassification resumes, and measurements are redone
     // Tracks still have no instrument labels after the full re-analysis.
     for (auto* t : kTracks) if (std::string (t) != "Wild Rythems - The Realm.wav") CHECK (L.activeCategories (L.id (t)) == 0);
 
-    // A second scan finds everything current: nothing is decoded again except the failure.
+    // A second scan finds everything current. Round 5 (SV-R25): the failure is not decoded again
+    // either, because it is unchanged and failed with this build's decoders.
     {
         lib::Scanner s (L.dbFile, o);
         s.start(); s.wait();
         CHECK (s.progress().remeasured.load() == 0);
-        CHECK (s.progress().skipped.load() == 11);
+        CHECK (s.progress().skipped.load() == 12);
+        CHECK (s.progress().failedUnchanged.load() == 1);
+        CHECK (s.progress().failed.load() == 0);
     }
 
     // A scan cancelled part-way leaves consistent data; the next scan completes it.

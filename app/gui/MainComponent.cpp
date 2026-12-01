@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "Widgets.h"
 
 namespace sv::gui {
@@ -55,10 +56,11 @@ MainComponent::MainComponent (AppModel& m)
         d->setTooltip ("Drag to resize. Double-click to hide or show the panel.");
         addAndMakeVisible (*d);
     }
-    model.onResults = [this] { browserPanel.updateFromModel(); top.repaint(); };
-    model.onSelection = [this] { inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
-    model.onData = [this] { sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
-    model.onStatus = [this] { top.updateFromModel(); };
+    // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
+    model.onResults = [this] { StallScope s ("update browser"); browserPanel.updateFromModel(); top.updateFromModel(); };
+    model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
+    model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     rail.onSelect = [this] (int i)
     {
@@ -111,6 +113,10 @@ void MainComponent::timerCallback()
 
 void MainComponent::paint (juce::Graphics& g)
 {
+    // SV-R26: painting the window (this component and its children) is timed from here to
+    // paintOverChildren().
+    StallMonitor::get().beginOp ("paint window", StallMonitor::nowMs());
+    paintOpen = true;
     const auto& t = theme();
     g.fillAll (t.colour (C::base));
     if (phaseMessage.isNotEmpty())
@@ -208,5 +214,10 @@ void MainComponent::resized()
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& k) { return browserPanel.keyPressed (k); }
+
+void MainComponent::paintOverChildren (juce::Graphics&)
+{
+    if (paintOpen) { StallMonitor::get().endOp (StallMonitor::nowMs()); paintOpen = false; }
+}
 
 } // namespace sv::gui

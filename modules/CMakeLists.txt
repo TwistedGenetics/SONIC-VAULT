@@ -56,7 +56,7 @@ endif()
 
 sv_module(sv_library
   SOURCES sv_library/src/NameParser.cpp sv_library/src/ContentType.cpp sv_library/src/Stages.cpp sv_library/src/Libraries.cpp sv_library/src/Resolve.cpp
-          sv_library/src/Scanner.cpp sv_library/src/Health.cpp
+          sv_library/src/Scanner.cpp sv_library/src/Health.cpp sv_library/src/Changes.cpp
   DEPS sv_core sv_db sv_audio_io sv_analysis sv_platform)
 
 sv_module(sv_search SOURCES sv_search/src/Search.cpp DEPS sv_core sv_db sv_library)

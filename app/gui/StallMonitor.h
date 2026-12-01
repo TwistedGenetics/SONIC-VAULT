@@ -1,0 +1,74 @@
+#pragma once
+// Message-thread stall attribution (SV-R26). Every interval of the interface timer is kept, none
+// filtered or reset. Operations on the message thread are timed in scopes; when an interval is long,
+// it is stored with the operations that ran inside it, so a slow tick can be tied to a cause.
+// Message thread only (no locking). JUCE-free so the arithmetic is unit-tested.
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace sv::gui {
+
+class StallMonitor
+{
+public:
+    struct Op { std::string name; double startMs = 0, endMs = 0; int depth = 0; };
+    struct Stall
+    {
+        double atSeconds = 0;          // since the monitor started
+        double intervalMs = 0;
+        bool scanning = false;
+        int workerLimit = 0, workers = 0;
+        std::vector<Op> ops;           // operations inside the interval, longest first (at most 6)
+        double attributedMs = 0;       // time inside top-level operations
+    };
+
+    static StallMonitor& get();
+    static double nowMs();
+
+    /** Long interval threshold: the agreed criterion counts intervals over 83 ms (a 50 ms stall at
+        a 33 ms timer); stalls from 60 ms are kept so near misses are visible too. */
+    static constexpr double recordFromMs = 60.0;
+
+    /** Called at the start of each timer callback. Returns the interval since the previous tick
+        (0 for the first) and stores it, with its attribution when long. */
+    double tick (double atMs, bool scanning, int workerLimit = 0, int workers = 0);
+    void beginOp (const char* name, double atMs);
+    void endOp (double atMs);
+
+    /** Every interval, kept for percentiles (up to 2 million per mode; the counts below are exact
+        even beyond that). */
+    const std::vector<double>& intervals (bool scanning) const { return scanning ? scanIntervals : idleIntervals; }
+    struct Counts { std::int64_t ticks = 0, over50 = 0, over83 = 0; double maxMs = 0; };
+    const Counts& counts (bool scanning) const { return scanning ? scanCounts : idleCounts; }
+    const std::vector<Stall>& stalls() const { return stallList; }
+    std::int64_t droppedStalls() const { return dropped; }
+    /** Total time and count of each operation name over the session (for the report). */
+    struct OpTotal { std::string name; std::int64_t count = 0; double totalMs = 0, maxMs = 0; };
+    std::vector<OpTotal> totals() const;
+    void reset();                      // tests only
+
+private:
+    double started = -1, lastTick = -1;
+    std::thread::id owner;             // the message thread (set by the first tick); other threads are ignored
+    bool foreign() const { return owner != std::thread::id() && owner != std::this_thread::get_id(); }
+    std::vector<Op> open, recent;      // open scopes; finished ops since the last tick
+    std::vector<double> scanIntervals, idleIntervals;
+    Counts scanCounts, idleCounts;
+    std::vector<Stall> stallList;
+    std::vector<OpTotal> opTotals;
+    std::int64_t dropped = 0;
+};
+
+/** Times one message-thread operation for StallMonitor. */
+struct StallScope
+{
+    explicit StallScope (const char* name) { StallMonitor::get().beginOp (name, StallMonitor::nowMs()); }
+    ~StallScope() { StallMonitor::get().endOp (StallMonitor::nowMs()); }
+    StallScope (const StallScope&) = delete;
+    StallScope& operator= (const StallScope&) = delete;
+};
+
+} // namespace sv::gui

@@ -103,14 +103,30 @@ public:
     }
     bool ok() const { return stream != nullptr; }
 private:
-    static void callback (ConstFSEventStreamRef, void* info, size_t n, void* eventPaths, const FSEventStreamEventFlags*, const FSEventStreamEventId*)
+    static void callback (ConstFSEventStreamRef, void* info, size_t n, void* eventPaths, const FSEventStreamEventFlags* flags, const FSEventStreamEventId*)
     {
         auto* self = static_cast<FsEventsWatcher*> (info);
         auto** paths = static_cast<char**> (eventPaths);
-        std::vector<std::string> changed;
-        changed.reserve (n);
-        for (size_t i = 0; i < n; ++i) changed.emplace_back (paths[i]);
-        if (self->cb) self->cb (changed);
+        std::vector<FileEvent> events;
+        events.reserve (n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const FSEventStreamEventFlags f = flags ? flags[i] : 0;
+            std::uint32_t e = 0;
+            if (f & kFSEventStreamEventFlagItemCreated) e |= FileEvent::created;
+            if (f & kFSEventStreamEventFlagItemRemoved) e |= FileEvent::removed;
+            if (f & kFSEventStreamEventFlagItemRenamed) e |= FileEvent::renamed;
+            if (f & kFSEventStreamEventFlagItemModified) e |= FileEvent::contentModified;
+            if (f & (kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemChangeOwner)) e |= FileEvent::metadataModified;
+            if (f & (kFSEventStreamEventFlagItemXattrMod | kFSEventStreamEventFlagItemFinderInfoMod)) e |= FileEvent::attributesModified;
+            if (f & kFSEventStreamEventFlagItemIsFile) e |= FileEvent::isFile;
+            if (f & kFSEventStreamEventFlagItemIsDir) e |= FileEvent::isDirectory;
+            if (f & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped
+                     | kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount))
+                e |= FileEvent::rescanRequired;
+            events.push_back ({ paths[i], e });
+        }
+        if (self->cb) self->cb (events);
     }
     Callback cb;
     dispatch_queue_t queue = nullptr;

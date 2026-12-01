@@ -73,6 +73,15 @@ jobs:
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --with-100k
+      - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          SV=build/macos-arm64/tools/svault/svault
+          W="$RUNNER_TEMP/interaction"
+          "$SV" gen-library "$W/lib" --count 3000 --seed 5 > /dev/null
+          "$SV" --db "$W/data/library.sqlite" add-library "$W/lib" > /dev/null
+          "$SV" --db "$W/data/library.sqlite" scan > /dev/null
+          "$APP" --interaction-selftest build/macos-arm64/interaction --db "$W/data/library.sqlite" --peaks "$W/data/peaks.sqlite"
       - name: Package the test build (DMG, ad-hoc signed) and run the app from it
         run: |
           VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"

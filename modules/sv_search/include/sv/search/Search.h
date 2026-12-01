@@ -72,6 +72,10 @@ public:
     Engine (db::Database& database, const library::Vocabulary& vocabulary) : db (database), vocab (vocabulary) {}
     std::vector<Row> run (const Query& q);
     std::int64_t count (const Query& q);
+    /** Position of a sample in q's ordered results (0-based), or nothing if q does not return it.
+        One query, so keeping a selection across a refresh does not page through the results
+        (SV-R26). q.limit and q.offset are ignored. */
+    std::optional<std::int64_t> indexOf (const Query& q, std::int64_t sampleId);
     /** The SQL used for q (for tests and EXPLAIN QUERY PLAN). */
     std::string sql (const Query& q, bool countOnly) const;
 private:

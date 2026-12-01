@@ -128,12 +128,39 @@ public:
 
     void select (HealthSection s) { sections.selectRow ((int) s); showSection (s); }
 
+    // SV-R26: the queries run on a worker thread (AppModel::healthAsync); the window shows the
+    // result when it arrives and ignores results it no longer needs.
     void refresh()
     {
-        counts = model.healthCounts();
-        sections.updateContent();
-        sections.repaint();
-        showSection (current);
+        request (true);
+    }
+
+    void request (bool withCounts)
+    {
+        const int generation = ++requests;
+        if (isList() && entries.empty()) details.setText ("Loading...", false);
+        if (summary.isEmpty()) summary.setText ("Loading...", false);
+        juce::Component::SafePointer<Content> safe (this);
+        model.healthAsync (current, search.getText().toStdString(), limit, withCounts, [safe, generation] (HealthResult r)
+        {
+            if (safe == nullptr || generation != safe->requests || r.section != safe->current) return;
+            safe->show (std::move (r));
+        });
+    }
+
+    void show (HealthResult r)
+    {
+        if (r.hasCounts)
+        {
+            counts = r.counts;
+            sections.updateContent();
+            sections.repaint();
+        }
+        const auto s = current;
+        summary.setText (! r.error.empty() ? juce::String ("Could not read the library database: ") + juce::String (r.error)
+                         : s == HealthSection::performance ? alignTables (r.summary) : juce::String::fromUTF8 (r.summary.c_str()), false);
+        entries = std::move (r.entries);
+        showEntries();
     }
 
     void resized() override
@@ -184,15 +211,17 @@ private:
         retryAll.setVisible (s == HealthSection::decode || s == HealthSection::unsupported);
         title.setText (AppModel::healthSectionName (s), juce::dontSendNotification);
         styleEditor (summary, s == HealthSection::performance);
-        const auto text = model.healthSummary (s);
-        summary.setText (s == HealthSection::performance ? alignTables (text) : juce::String::fromUTF8 (text.c_str()), false);
-        loadEntries();
+        summary.setText ("Loading...", false);
+        entries.clear();
+        showEntries();
+        request (false);
         resized();
     }
 
-    void loadEntries()
+    void loadEntries() { request (false); }
+
+    void showEntries()
     {
-        entries = isList() ? model.healthEntries (current, search.getText().toStdString(), limit) : std::vector<HealthEntry>();
         table.deselectAllRows();
         table.updateContent();
         table.repaint();
@@ -328,16 +357,34 @@ private:
     void exportReport()
     {
         const bool names = includeNames.getToggleState();
-        auto write = [this, names]
+        juce::Component::SafePointer<Content> safe (this);
+        auto write = [safe, names]
+        {
+            if (safe == nullptr) return;
+            safe->model.healthExportAsync (names, [safe, names] (std::string text, std::string error)
+            {
+                if (safe != nullptr) safe->writeExport (names, text, error);
+            });
+        };
+        if (! names) { write(); return; }
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Include file names?",
+            "The export will list file names and their folders inside each library. Only do this for your own records, "
+            "or if you are happy to share those names.", "Export with names", "Cancel", this,
+            juce::ModalCallbackFunction::create ([write] (int ok) { if (ok) write(); }));
+    }
+
+    void writeExport (bool names, const std::string& text, const std::string& error)
+    {
         {
             try
             {
+                if (! error.empty()) throw std::runtime_error (error);
                 const auto folder = model.evidenceFolder();
                 std::filesystem::create_directories (folder);
                 const juce::File dir (juce::String::fromUTF8 (pathToUtf8 (folder).c_str()));
                 const auto f = dir.getChildFile ("SONIC-VAULT library health " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S")
                                                  + (names ? " (with file names)" : "") + ".md");
-                if (! f.replaceWithText (juce::String::fromUTF8 (model.healthExport (names).c_str())))
+                if (! f.replaceWithText (juce::String::fromUTF8 (text.c_str())))
                     throw std::runtime_error ("could not write to " + pathToUtf8 (folder));
                 f.revealToUser();
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Library health exported",
@@ -349,18 +396,14 @@ private:
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not export", e.what());
             }
-        };
-        if (! names) { write(); return; }
-        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Include file names?",
-            "The export will list file names and their folders inside each library. Only do this for your own records, "
-            "or if you are happy to share those names.", "Export with names", "Cancel", this,
-            juce::ModalCallbackFunction::create ([write] (int ok) { if (ok) write(); }));
+        }
     }
 
     AppModel& model;
     SectionModel sectionModel;
     HealthSection current = HealthSection::overview;
     std::array<std::int64_t, (std::size_t) HealthSection::count> counts {};
+    int requests = 0;
     std::vector<HealthEntry> entries;
     static constexpr std::size_t limit = 5000;
     juce::ListBox sections;

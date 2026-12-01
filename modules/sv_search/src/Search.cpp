@@ -219,8 +219,10 @@ std::string Engine::sql (const Query& q, bool countOnly) const
     if (q.duplicatesOnly)
         w += " AND s.content_hash IN (SELECT content_hash FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)";
     if (q.needsReview)
-        w += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE has_conflict = 1)"
-             " OR s.id NOT IN (SELECT sample_id FROM sample_labels WHERE is_primary = 1 AND state = 'active' AND confidence >= 0.5))";
+        // Per-row lookups on the label table's primary key (sample_id, taxon_id) instead of building
+        // the whole set of confidently labelled samples (SV-R26: this count ran during every refresh).
+        w += " AND (EXISTS (SELECT 1 FROM sample_attributes ac WHERE ac.sample_id = s.id AND ac.has_conflict = 1)"
+             " OR NOT EXISTS (SELECT 1 FROM sample_labels lr WHERE lr.sample_id = s.id AND lr.is_primary = 1 AND lr.state = 'active' AND lr.confidence >= 0.5))";
     if (countOnly) return "SELECT count(*) FROM sample_files s WHERE " + w;
 
     const char* dir = q.descending ? " DESC" : "";
@@ -298,6 +300,25 @@ std::int64_t Engine::estimate (const std::string& sel) const
     const std::int64_t n = st.step() ? st.int64 (0) : 0;
     estimates[sel] = n;
     return n;
+}
+
+std::optional<std::int64_t> Engine::indexOf (const Query& q, std::int64_t sampleId)
+{
+    if (q.expectedMatches == 0) return std::nullopt;
+    Query all = q;
+    all.offset = 0;
+    std::string base = sql (all, false);
+    base = base.substr (0, base.rfind (" LIMIT "));
+    const auto orderAt = base.rfind (" ORDER BY ");
+    const auto fromAt = base.find (" FROM ");
+    if (orderAt == std::string::npos || fromAt == std::string::npos) return std::nullopt;
+    const std::string order = base.substr (orderAt + 10);
+    const std::string body = base.substr (fromAt, orderAt - fromAt);
+    auto st = db.prepare ("SELECT rn FROM (SELECT s.id AS sid, row_number() OVER (ORDER BY " + order + ") - 1 AS rn" + body + ") WHERE sid = ?9");
+    bindCommon (st, q);
+    st.bind (9, sampleId);
+    if (! st.step()) return std::nullopt;
+    return st.int64 (0);
 }
 
 std::int64_t Engine::count (const Query& q)

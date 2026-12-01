@@ -333,8 +333,8 @@ TEST_CASE ("FSEvents reports new files in a watched library folder", "[platform]
 {
     TempDir t;
     std::mutex m; std::condition_variable cv; std::vector<std::string> seen;
-    auto w = sv::platform::FileWatcher::create ({ t.path }, [&] (const std::vector<std::string>& p)
-    { std::lock_guard<std::mutex> l (m); seen.insert (seen.end(), p.begin(), p.end()); cv.notify_all(); }, 0.2);
+    auto w = sv::platform::FileWatcher::create ({ t.path }, [&] (const std::vector<sv::platform::FileEvent>& events)
+    { std::lock_guard<std::mutex> l (m); for (auto& e : events) seen.push_back (e.pathUtf8); cv.notify_all(); }, 0.2);
     REQUIRE (w);
     std::this_thread::sleep_for (std::chrono::milliseconds (500));
     writeWav (t.path / "new_kick.wav", sine (55, 0.5, 0.1, 44100), 44100, 1);

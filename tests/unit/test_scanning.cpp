@@ -1,0 +1,259 @@
+// Round 5: repeated scans (SV-R25) and scan statistics (SV-R27).
+#include <catch2/catch_test_macros.hpp>
+#include "TestSupport.h"
+#include "sv/db/Database.h"
+#include "sv/library/Changes.h"
+#include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include <fstream>
+
+using namespace svtest;
+namespace lib = sv::library;
+using sv::platform::FileEvent;
+
+namespace {
+void writeBytes (const fs::path& p, const std::string& bytes)
+{
+    fs::create_directories (p.parent_path());
+    std::ofstream (p, std::ios::binary).write (bytes.data(), (std::streamsize) bytes.size());
+}
+FileEvent ev (const fs::path& p, std::uint32_t flags) { return { sv::pathToUtf8 (p), flags }; }
+
+struct Scan
+{
+    std::int64_t analysed, failed, skipped, failedUnchanged, bytes, queued;
+    double analysisSeconds, wallSeconds;
+};
+Scan scan (const fs::path& dbFile, bool full = false, int threads = 2)
+{
+    lib::ScanOptions o; o.threads = (std::size_t) threads; o.full = full; o.reason = "test";
+    lib::Scanner s (dbFile, o);
+    s.start(); s.wait();
+    REQUIRE (s.lastError().empty());
+    const auto& p = s.progress();
+    return { p.analysed.load(), p.failed.load(), p.skipped.load(), p.failedUnchanged.load(), p.bytes.load(), p.queued.load(),
+             p.analysisSeconds.load(), p.finishedAt.load() - p.startedAt.load() };
+}
+} // namespace
+
+TEST_CASE ("Filesystem notifications that cannot change the catalogue are ignored (SV-R25)", "[scan][watch]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    const std::vector<fs::path> roots { root };
+    using R = lib::EventRelevance;
+    const auto file = FileEvent::isFile, dir = FileEvent::isDirectory;
+    // Noise the scanner never reads.
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / ".DS_Store", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "._kick.wav", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / ".Spotlight-V100" / "Store-V2" / "x" / "live.0.indexHead", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / ".fseventsd" / "0000001", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.asd", file | FileEvent::created)) == R::ignored);       // DAW analysis file
+    CHECK (lib::classifyEvent (roots, ev (root / "notes.txt", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::attributesModified)) == R::ignored);   // xattr / Finder info only
+    CHECK (lib::classifyEvent (roots, ev (root, dir | FileEvent::attributesModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (t.path / "Elsewhere" / "kick.wav", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks", dir | FileEvent::metadataModified)) == R::ignored);
+    // Changes a scan would see.
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::created)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "KICK.WAV", file | FileEvent::contentModified)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::metadataModified)) == R::audioFile);   // could be a new mtime
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::removed)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "New pack", dir | FileEvent::created)) == R::folder);
+    CHECK (lib::classifyEvent (roots, ev (root / "Old pack", dir | FileEvent::renamed)) == R::folder);
+    CHECK (lib::classifyEvent (roots, ev (root, FileEvent::rescanRequired)) == R::rescanRequired);
+}
+
+TEST_CASE ("Notified files are checked against the catalogue before any rescan (SV-R25)", "[scan][watch]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    writeWav (root / "a.wav", sine (220, 0.3, 0.2, 8000), 8000, 1);
+    writeWav (root / "b.wav", sine (330, 0.3, 0.2, 8000), 8000, 1);
+    writeWav (root / "c.wav", sine (440, 0.3, 0.2, 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto f = FileEvent::isFile;
+
+    // Read, opened, attributes touched: nothing a scan would act on.
+    auto s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::metadataModified), ev (root / "b.wav", f | FileEvent::contentModified) });
+    CHECK_FALSE (s.any());
+    CHECK (s.unchanged == 2);
+    CHECK (s.text().find ("no change") != std::string::npos);
+
+    // Real changes.
+    writeWav (root / "a.wav", sine (220, 0.3, 0.5, 8000), 8000, 1);              // new size
+    writeWav (root / "d.wav", sine (550, 0.3, 0.2, 8000), 8000, 1);              // new file
+    fs::remove (root / "c.wav");
+    s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::contentModified), ev (root / "d.wav", f | FileEvent::created),
+                                   ev (root / "c.wav", f | FileEvent::removed), ev (root / "b.wav", f | FileEvent::contentModified),
+                                   ev (root / ".DS_Store", f | FileEvent::contentModified) });
+    CHECK (s.modified == 1);
+    CHECK (s.added == 1);
+    CHECK (s.removed == 1);
+    CHECK (s.unchanged == 1);
+    CHECK (s.any());
+
+    // Beyond the check limit, the rest counts as changed rather than being ignored.
+    s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::contentModified), ev (root / "b.wav", f | FileEvent::contentModified) }, 1);
+    CHECK (s.unchecked == 1);
+    CHECK (s.any());
+}
+
+TEST_CASE ("Files that failed with this build's decoders are not decoded again while unchanged (SV-R25)", "[scan]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    writeWav (root / "kick.wav", sine (55, 0.5, 0.3, 8000), 8000, 1);
+    writeWav (root / "snare.wav", sine (200, 0.5, 0.2, 8000), 8000, 1);
+    writeBytes (root / "notes.wav", std::string (4096, 'x'));                    // not audio
+    writeBytes (root / "empty.wav", "");                                         // empty
+    std::string truncated = "RIFF\x24\x00\x00\x00WAVEfmt ";
+    writeBytes (root / "broken.wav", truncated);                                 // damaged header
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+
+    const auto first = scan (dbFile);
+    CHECK (first.analysed == 2);
+    CHECK (first.failed == 3);
+
+    // The owner's loop: every following scan re-read the failures ("0 analysed, 6 failed, 20.1 MB").
+    const auto second = scan (dbFile);
+    CHECK (second.analysed == 0);
+    CHECK (second.failed == 0);
+    CHECK (second.failedUnchanged == 3);
+    CHECK (second.skipped == 5);
+    CHECK (second.bytes == 0);
+    CHECK (second.queued == 0);
+
+    // Still reported as failures, with their reasons.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported')") == 3);
+        CHECK (lib::outdatedMeasurementCount (*db, false) == 0);              // and the start-up check agrees
+    }
+
+    // A changed file is retried.
+    writeBytes (root / "notes.wav", std::string (5000, 'y'));
+    const auto third = scan (dbFile);
+    CHECK (third.failed == 1);
+    CHECK (third.failedUnchanged == 2);
+
+    // Re-analyse Every File retries them all.
+    const auto full = scan (dbFile, true);
+    CHECK (full.failed == 3);
+    CHECK (full.failedUnchanged == 0);
+
+    // Retry (Library Health or Retry All Failed) re-queues them.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE status IN ('corrupt', 'unsupported')");
+    }
+    const auto retried = scan (dbFile);
+    CHECK (retried.failed == 3);
+
+    // A decoder change (an older decode version on the failure) retries them too.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("UPDATE analysis_stages SET version = 'decode/1.0' WHERE stage = 'decode' AND state = 'failed'");
+    }
+    const auto upgraded = scan (dbFile);
+    CHECK (upgraded.failed == 3);
+    CHECK (upgraded.failedUnchanged == 0);
+}
+
+TEST_CASE ("Scan timing adds up over every library; zero-file scans have no throughput (SV-R27)", "[scan]")
+{
+    TempDir t;
+    const fs::path big = t.path / "Big", small = t.path / "Small";
+    for (int i = 0; i < 40; ++i) writeWav (big / ("tone" + std::to_string (i) + ".wav"), sine (100 + i, 0.3, 2.0, 22050), 22050, 1);
+    writeWav (small / "one.wav", sine (440, 0.3, 0.1, 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, big, "Big"); lib::registerLibrary (*db, small, "Small"); }
+    const auto s = scan (dbFile, false, 1);
+    CHECK (s.analysed == 41);
+    CHECK (s.queued == 41);                                                     // over both libraries, not the last one
+    // The analysis stage of the big library dominates; previously only the last (small) library's
+    // stage was counted, giving a tiny time and an impossible MB/s.
+    CHECK (s.analysisSeconds > 0.5 * s.wallSeconds);
+    CHECK (s.analysisSeconds <= s.wallSeconds + 1e-6);
+
+    const auto again = scan (dbFile);
+    CHECK (again.analysed == 0);
+    CHECK (again.bytes == 0);
+}
+
+// ---- SV-R26 ---------------------------------------------------------------------------------------
+#include "sv/search/Search.h"
+#include "StallMonitor.h"
+
+TEST_CASE ("A sample's position in the results is found with one query, in every sort order (SV-R26)", "[search][ui]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    for (int i = 0; i < 60; ++i)
+        writeWav (root / ((i % 2 ? "Kick_" : "Snare_") + std::to_string (100 - i) + ".wav"), sine (100 + i, 0.3, 0.05 + 0.01 * (i % 7), 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto vocab = lib::Vocabulary::load (*db);
+    sv::search::Engine e (*db, vocab);
+    using Sort = sv::search::Query::Sort;
+    for (const char* text : { "", "kick" })
+        for (auto sort : { Sort::name, Sort::duration, Sort::recent, Sort::rating })
+            for (bool desc : { false, true })
+            {
+                auto q = sv::search::parseQueryText (vocab, text).query;
+                q.sort = sort; q.descending = desc; q.limit = 1000;
+                q.expectedMatches = e.count (q);
+                const auto rows = e.run (q);
+                REQUIRE (! rows.empty());
+                for (std::size_t i = 0; i < rows.size(); i += 7)
+                {
+                    INFO ("text '" << text << "', sort " << (int) sort << (desc ? " desc" : "") << ", row " << i);
+                    CHECK (e.indexOf (q, rows[i].id) == std::optional<std::int64_t> ((std::int64_t) i));
+                }
+            }
+    auto kicks = sv::search::parseQueryText (vocab, "kick").query;
+    kicks.expectedMatches = e.count (kicks);
+    const auto snare = db->scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Snare%' LIMIT 1");
+    CHECK_FALSE (e.indexOf (kicks, snare).has_value());              // not in these results
+}
+
+TEST_CASE ("Long interface intervals keep the operations that ran inside them; none are filtered (SV-R26)", "[ui]")
+{
+    auto& m = sv::gui::StallMonitor::get();
+    m.reset();
+    m.tick (0, true);
+    m.tick (33, true);
+    m.beginOp ("refresh results", 40);
+    m.beginOp ("count review queue", 45);
+    m.endOp (70);
+    m.endOp (130);
+    m.beginOp ("paint window", 131);
+    m.endOp (135);
+    m.tick (150, true);                                             // 117 ms: a stall
+    m.tick (183, true);
+    m.tick (400, false);                                            // 217 ms with nothing timed: still kept
+    REQUIRE (m.stalls().size() == 2);
+    const auto& s = m.stalls()[0];
+    CHECK (s.intervalMs == 117);
+    CHECK (s.scanning);
+    REQUIRE (s.ops.size() == 3);
+    CHECK (s.ops[0].name == "refresh results");                     // longest first
+    CHECK (s.ops[1].name == "count review queue");
+    CHECK (s.ops[1].depth == 1);
+    CHECK (s.attributedMs == 94);                                   // top-level only: 90 + 4
+    CHECK (m.stalls()[1].ops.empty());
+    CHECK (m.intervals (true).size() == 3);                         // every interval kept
+    CHECK (m.counts (true).over83 == 1);
+    CHECK (m.counts (false).over83 == 1);
+    CHECK (m.counts (false).maxMs == 217);
+    const auto totals = m.totals();
+    REQUIRE (! totals.empty());
+    CHECK (totals[0].name == "refresh results");
+    m.reset();
+}

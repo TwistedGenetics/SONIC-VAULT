@@ -1,4 +1,5 @@
 #include "AppModel.h"
+#include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/analysis/Features.h"
 #include "sv/db/Database.h"
@@ -68,6 +69,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     library::refreshVolumeStates (*db);
     parsed = search::parseQueryText (*vocab, "");
     runQuery();
+    updateReviewCount();
 
     if (opts.audio)
     {
@@ -89,11 +91,8 @@ AppModel::AppModel (Options o) : opts (std::move (o))
         const auto metadata = library::outdatedMetadataCount (*db);
         const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
         if (metadata > 0 || measurements > 0)
-        {
-            log::info ("start-up: " + std::to_string (metadata) + " files with outdated classification, " + std::to_string (measurements)
-                       + " with outdated measurements; starting an update scan");
-            rescan (false);
-        }
+            rescan (false, 0, "start-up update: " + std::to_string (metadata) + " files with outdated classification, "
+                              + std::to_string (measurements) + " with outdated measurements");
     }
 }
 
@@ -112,7 +111,23 @@ void AppModel::startWatching()
     std::vector<fs::path> roots;
     for (auto& l : library::listLibraries (*db)) if (l.online) roots.push_back (l.root);
     if (roots.empty()) { watcher.reset(); return; }
-    watcher = platform::FileWatcher::create (roots, [this] (const std::vector<std::string>&) { filesChanged = true; }, 2.0);
+    // SV-R25: only notifications a scan could act on are kept (hidden files, files the scanner never
+    // reads and attribute-only changes are counted and dropped here, on the watcher's thread).
+    watcher = platform::FileWatcher::create (roots, [this, roots] (const std::vector<platform::FileEvent>& events)
+    {
+        std::vector<platform::FileEvent> keep;
+        for (const auto& e : events)
+            if (library::classifyEvent (roots, e) != library::EventRelevance::ignored) keep.push_back (e);
+        watchNotifications += (std::int64_t) events.size();
+        watchIgnored += (std::int64_t) (events.size() - keep.size());
+        if (keep.empty()) return;
+        {
+            std::lock_guard<std::mutex> l (watchMutex);
+            if (watchEvents.size() < 20000) watchEvents.insert (watchEvents.end(), keep.begin(), keep.end());
+            else watchEvents.push_back ({ {}, platform::FileEvent::rescanRequired });    // too many: rescan rather than drop them
+        }
+        filesChanged = true;
+    }, 2.0);
 }
 
 // ---- browsing -------------------------------------------------------------------------------------
@@ -130,6 +145,7 @@ void AppModel::setSource (const Source& s)
 
 void AppModel::runQuery()
 {
+    StallScope stallScope ("search");
     parsed = search::parseQueryText (*vocab, text.toStdString());
     auto& q = parsed.query;
     switch (src.kind)
@@ -192,6 +208,7 @@ static std::int64_t steadyNs() { return (std::int64_t) std::chrono::duration_cas
 
 void AppModel::select (int index, bool audition)
 {
+    StallScope stallScope ("select sample");
     if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
@@ -213,17 +230,32 @@ bool AppModel::selectBySubstring (const std::string& fragment)
 
 void AppModel::refresh (bool keepSelection)
 {
+    StallScope stallScope ("refresh results");
     const auto id = selectedId();
     pages.clear();
     total = engineSearch->count (parsed.query);
     parsed.query.expectedMatches = total;
     treeDirty = true;
+    // SV-R26: one query finds where the selected sample now is (it used to page through up to
+    // 4,000 rows, 20 queries, whenever the selection was not near the top).
     if (keepSelection && id)
-        for (int i = 0; i < (int) std::min<std::int64_t> (total, 4000); ++i)
-            if (auto* r = row (i); r && r->id == *id) { selected = i; break; }
+        if (auto i = engineSearch->indexOf (parsed.query, *id)) selected = (int) *i;
     if (selected >= total) selected = (int) total - 1;
+    // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
+    const double nowS = StallMonitor::nowMs() / 1000.0;
+    if (! scanRunning() || nowS - lastReviewCount > 10.0) { updateReviewCount(); lastReviewCount = nowS; }
     notify (onResults);
     notify (onData);
+}
+
+void AppModel::updateReviewCount()
+{
+    // SV-R28: the badge counts exactly what the Review list shows (music is not reviewed for
+    // instrument categories), and it is counted when the data changes, not on every status tick.
+    StallScope scope ("count review queue");
+    search::Query q;
+    q.needsReview = true;
+    reviewTotal = engineSearch->count (q);
 }
 
 std::string AppModel::resultSummary() const
@@ -245,6 +277,7 @@ std::string AppModel::resultSummary() const
 // ---- sidebar ----------------------------------------------------------------------------------------
 const std::vector<TreeItem>& AppModel::tree()
 {
+    StallScope stallScope ("rebuild sidebar");
     if (! treeDirty) return treeItems;
     treeDirty = false;
     treeItems.clear();
@@ -359,6 +392,7 @@ fs::path AppModel::absolutePath (std::int64_t id)
 
 Detail AppModel::detail (std::int64_t id)
 {
+    StallScope stallScope ("load sample details");
     Detail d;
     const auto& th = theme();
     auto st = db->prepare ("SELECT s.filename, fo.rel_path, l.name, v.last_mount_path, l.root_rel_path, s.container, s.codec, s.sample_rate, s.bit_depth,"
@@ -587,6 +621,7 @@ Detail AppModel::detail (std::int64_t id)
 
 const audio::OverviewPeaks* AppModel::peaks (const std::vector<std::uint8_t>& hash)
 {
+    StallScope stallScope ("load waveform peaks");
     if (hash.empty()) return nullptr;
     const std::string key (hash.begin(), hash.end());
     if (auto it = peakCache.find (key); it != peakCache.end()) return it->second.get();
@@ -636,7 +671,7 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
     if (purpose != "samples") library::setLibraryPurpose (*db, id, purpose, middleC4);
     treeDirty = true;
     startWatching();
-    rescan (false);
+    rescan (false, 0, "library added");
     return id;
 }
 
@@ -647,8 +682,8 @@ void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose)
     // The library's content types become outdated; the scan's metadata pass reclassifies them with
     // progress instead of blocking the interface (SV-R22).
     library::setLibraryPurpose (*db, id, purpose, middleC4, false);
-    if (scanRunning()) metadataPending = true;
-    else rescan (false, id);
+    if (scanRunning()) pendingScanReason = "library purpose changed";
+    else rescan (false, id, "library purpose changed");
     refresh (true);
     notify (onData);
 }
@@ -664,13 +699,13 @@ void AppModel::removeLibrary (std::int64_t id)
 library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
 {
     auto c = library::relocateLibrary (*db, id, root, apply);
-    if (apply) { treeDirty = true; startWatching(); rescan (false); }
+    if (apply) { treeDirty = true; startWatching(); rescan (false, 0, "library location changed"); }
     return c;
 }
 void AppModel::rescanLibrary (std::int64_t id, bool full)
 {
     if (scanner && scanner->running()) return;
-    rescan (full, id);
+    rescan (full, id, full ? "Re-analyse Every File (library menu)" : "Rescan New and Changed Files (library menu)");
 }
 void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
 std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
@@ -684,7 +719,7 @@ void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
     auto st = db->prepare ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE id = ?1 AND status IN ('corrupt', 'unsupported', 'analysed')");
     for (auto id : ids) st.bind (1, id).exec();
     t.commit();
-    rescan (false);
+    rescan (false, 0, "Retry Analysis (" + std::to_string (ids.size()) + " files)");
 }
 std::int64_t AppModel::retryAllFailed()
 {
@@ -693,8 +728,9 @@ std::int64_t AppModel::retryAllFailed()
     // The failure is kept in the stage table until the retry replaces it; the file is queued.
     db->exec ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE status IN ('corrupt', 'unsupported')");
     t.commit();
-    if (scanRunning()) metadataPending = true;    // retried when the running scan ends
-    else rescan (false);
+    const std::string why = "Retry All Failed (" + std::to_string (n) + " files)";
+    if (scanRunning()) pendingScanReason = why;    // retried when the running scan ends
+    else rescan (false, 0, why);
     refresh (true);
     notify (onData);
     return n;
@@ -704,17 +740,22 @@ std::vector<library::StageCounts> AppModel::stageCounts() { return library::stag
 
 void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type) { library::setUserContentType (*db, id, std::move (type), middleC4); refresh (true); notify (onData); }
 
-void AppModel::rescan (bool full, std::int64_t libraryId)
+void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason)
 {
     if (scanner && scanner->running()) return;
+    StallScope scope ("start scan");
     library::ScanOptions o;
     o.full = full;
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
+    o.reason = reason;
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
     scanFull = full;
+    scanReason = reason;
+    scanRecorded = false;
+    log::info ("scan started (" + std::string (full ? "full" : "incremental") + "): " + reason);
     scanner->start (libraryId);
     if (paused) scanner->pause();
     lastAnalysedSeen = 0;
@@ -760,15 +801,30 @@ std::string AppModel::healthText()
 
 void AppModel::poll()
 {
-    const double nowMs = juce::Time::getMillisecondCounterHiRes();
-    if (lastPoll > 0 && scanner && scanner->running())
+    // SV-R26: every interval is recorded (never filtered or reset), with the message-thread
+    // operations that ran inside the long ones.
+    const double nowMs = StallMonitor::nowMs();
+    const bool scanningNow = scanner && scanner->running();
+    const double interval = StallMonitor::get().tick (nowMs, scanningNow, scanningNow ? scanner->workerLimitNow() : 0,
+                                                      scanningNow ? scanner->workerCount() : 0);
+    // Adaptive concurrency (SV-R26): when the interface misses a frame during a scan, decode with
+    // half the workers for 10 s, then return to all of them.
+    if (scanningNow && scanner->workerCount() > 1)
     {
-        const double gap = nowMs - lastPoll;                  // expected ~33 ms at 30 Hz
-        maxStallDuringScanMs = std::max (maxStallDuringScanMs, gap);
-        stallsDuringScanMs.push_back (gap);
-        if (stallsDuringScanMs.size() > 200000) stallsDuringScanMs.erase (stallsDuringScanMs.begin(), stallsDuringScanMs.begin() + 100000);
+        if (interval > 83.3)
+        {
+            if (scanner->workerLimitNow() > std::max (1, scanner->workerCount() / 2))
+                log::info ("interface interval " + fmt1 (interval) + " ms during a scan: decoding with " + std::to_string (std::max (1, scanner->workerCount() / 2))
+                           + " of " + std::to_string (scanner->workerCount()) + " workers for 10 s");
+            scanner->setWorkerLimit (std::max (1, scanner->workerCount() / 2));
+            workerReducedAtMs = nowMs;
+        }
+        else if (workerReducedAtMs > 0 && nowMs - workerReducedAtMs > 10000)
+        {
+            scanner->setWorkerLimit (scanner->workerCount());
+            workerReducedAtMs = 0;
+        }
     }
-    lastPoll = nowMs;
     engine.collectGarbage();
     if (auditionRequestedNanos != 0 && engine.clipsStarted() != clipsStartedSeen)
     {
@@ -788,32 +844,92 @@ void AppModel::poll()
     if (scanner)
     {
         const auto analysed = scanner->progress().analysed.load() + scanner->progress().discovered.load() + scanner->progress().metadataDone.load();
-        const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-        if (analysed != lastAnalysedSeen && now - lastRefresh > 1.5)
+        const double now = nowMs / 1000.0;
+        // While the scan runs, results are refreshed at most every 1.5 s as files are added. (SV-R25:
+        // this also ran after the scan had ended and re-armed the "finished" branch below, so the
+        // last scan was recorded again, and the results refreshed, every 1.5 s indefinitely.)
+        if (scanner->running() && analysed != lastAnalysedSeen && now - lastRefresh > 1.5)
         {
+            StallScope scope ("refresh results during scan");
             lastAnalysedSeen = analysed;
             lastRefresh = now;
-            vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
-            engineSearch = std::make_unique<search::Engine> (*db, *vocab);
+            {
+                StallScope v ("reload vocabulary");
+                vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
+                engineSearch = std::make_unique<search::Engine> (*db, *vocab);
+            }
             refresh (true);
         }
-        notify (onStatus);
-        if (! scanner->running() && scanner->progress().state.load() >= 4 && lastAnalysedSeen >= 0)
+        if (! scanner->running() && scanner->progress().state.load() >= 4 && ! scanRecorded)
         {
-            lastAnalysedSeen = -1;
+            StallScope scope ("scan finished");
+            scanRecorded = true;
             recordFinishedScan();
             refresh (true);
-            log::info (measurementsText());
+            log::info ("scan finished: " + scanReason + "\n" + measurementsText());
         }
-        if (! scanner->running() && metadataPending && scanner->progress().state.load() != 5)
+        if (! scanner->running() && ! pendingScanReason.empty() && scanner->progress().state.load() != 5)
         {
-            metadataPending = false;
-            rescan (false);
+            const auto why = pendingScanReason;
+            pendingScanReason.clear();
+            rescan (false, 0, why + " (requested during the previous scan)");
         }
     }
-    if (filesChanged.exchange (false) && ! (scanner && scanner->running())) rescan (false);
+    handleFileChanges (nowMs);
+    background.erase (std::remove_if (background.begin(), background.end(),
+                                      [] (std::future<void>& f) { return f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }),
+                      background.end());
+    // The status line is updated when its text changes (it used to be rebuilt, with a database
+    // count, on every tick while a scanner existed).
+    if (const auto st = statusText(); st != lastStatusText)
+    {
+        StallScope scope ("status update");
+        lastStatusText = st;
+        notify (onStatus);
+    }
     for (auto& a : activity) a.store (a.load() * 0.85f);
-    notify (onTransport);
+    {
+        StallScope scope ("transport update");
+        notify (onTransport);
+    }
+}
+
+void AppModel::handleFileChanges (double nowMs)
+{
+    // SV-R25: notifications are checked against the catalogue (on a worker thread) and a scan starts
+    // only if a file a scan would act on was added, changed or removed, at most every 5 s.
+    if (changeCheck.valid())
+    {
+        if (changeCheck.wait_for (std::chrono::seconds (0)) != std::future_status::ready) return;
+        library::ChangeSummary s;
+        try { s = changeCheck.get(); }
+        catch (const std::exception& e) { s.unchecked = 1; log::warning (std::string ("file change check failed: ") + e.what()); }
+        ++watch.checks;
+        watch.lastCheck = s.text();
+        if (! s.any())
+        {
+            ++watch.checksWithoutChange;
+            log::info ("file notifications checked, no scan needed: " + s.text());
+            return;
+        }
+        const std::string why = "files changed on disk: " + s.text();
+        if (scanner && scanner->running()) { pendingScanReason = why; return; }
+        ++watch.scansStarted;
+        lastAutoScanMs = nowMs;
+        rescan (false, 0, why);
+        return;
+    }
+    if (! filesChanged.load() || (scanner && scanner->running()) || nowMs - lastAutoScanMs < 5000) return;
+    filesChanged = false;
+    std::vector<platform::FileEvent> events;
+    { std::lock_guard<std::mutex> l (watchMutex); events.swap (watchEvents); }
+    if (events.empty()) return;
+    const fs::path file = opts.database;
+    changeCheck = std::async (std::launch::async, [file, events = std::move (events)]
+    {
+        auto readDb = db::Database::open (file, db::Database::Mode::readOnly);
+        return library::verifyChanges (*readDb, events);
+    });
 }
 
 // ---- audition -----------------------------------------------------------------------------------------
@@ -822,10 +938,12 @@ double percentileOf (std::vector<double> v, double p) { return search::percentil
 std::string AppModel::measurementsText() const
 {
     std::ostringstream o;
-    o << "UI message-thread gaps while scanning (timer at 30 Hz, expected ~33 ms): ";
-    if (stallsDuringScanMs.empty()) o << "no scan observed";
-    else o << "p50 " << fmt1 (percentileOf (stallsDuringScanMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (stallsDuringScanMs, 0.95))
-           << " ms, max " << fmt1 (maxStallDuringScanMs) << " ms over " << stallsDuringScanMs.size() << " ticks";
+    const auto& gaps = StallMonitor::get().intervals (true);
+    const auto& gapCounts = StallMonitor::get().counts (true);
+    o << "UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): ";
+    if (gapCounts.ticks == 0) o << "no scan observed";
+    else o << "p50 " << fmt1 (percentileOf (gaps, 0.5)) << " ms, p95 " << fmt1 (percentileOf (gaps, 0.95))
+           << " ms, max " << fmt1 (gapCounts.maxMs) << " ms over " << gapCounts.ticks << " ticks; " << gapCounts.over83 << " over 83 ms";
     o << "\nSelection to first audio block (play command reaches the audio thread): ";
     if (auditionFirstBlockMs.empty()) o << "no auditions yet";
     else o << "p50 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.5)) << " ms, p95 " << fmt1 (percentileOf (auditionFirstBlockMs, 0.95)) << " ms";
@@ -842,6 +960,7 @@ std::string AppModel::measurementsText() const
 
 void AppModel::auditionSelected()
 {
+    StallScope stallScope ("start audition");
     auto* r = row (selected);
     if (! r || ! devices) return;
     const auto id = r->id;

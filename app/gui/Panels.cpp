@@ -46,12 +46,17 @@ void TopBar::textEditorReturnKeyPressed (juce::TextEditor&) { model.setQueryText
 
 void TopBar::updateFromModel()
 {
-    statusLine = model.statusText();
-    cpuLine = model.audioDevices() != nullptr ? "CPU " + juce::String ((int) std::lround (model.cpuPercent())) + " %" : juce::String();
-    reviewCount = model.database().scalarInt (
-        "SELECT count(*) FROM sample_files s WHERE s.status <> 'trashed' AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE has_conflict = 1)"
-        " OR s.id NOT IN (SELECT sample_id FROM sample_labels WHERE is_primary = 1 AND state = 'active' AND confidence >= 0.5))");
-    resized();
+    // SV-R26: no database work here (it ran on every status tick). The review count is the model's,
+    // counted when the data changes; the tabs are laid out again only when it changes.
+    const juce::String status = model.statusText();
+    const juce::String cpu = model.audioDevices() != nullptr ? "CPU " + juce::String ((int) std::lround (model.cpuPercent())) + " %" : juce::String();
+    const auto review = model.reviewCount();
+    if (status == statusLine && cpu == cpuLine && review == reviewCount) return;
+    const bool relayout = review != reviewCount;
+    statusLine = status;
+    cpuLine = cpu;
+    reviewCount = review;
+    if (relayout) resized();
     repaint();
 }
 

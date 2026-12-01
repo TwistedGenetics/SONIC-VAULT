@@ -5,6 +5,7 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/StallMonitor.h"
 #include "gui/Theme.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -139,6 +140,76 @@ int runScreenshots (const juce::StringArray& args)
     return ok ? 0 : 1;
 }
 
+/** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
+    while it runs (a selection deep in a long list, searches, view changes, Library Health, building
+    the report), then the interface measurements. Reports; never fails on timing.
+    SonicVault --interaction-selftest OUTDIR --db FILE --peaks FILE */
+class InteractionSelfTest final : private juce::Timer
+{
+public:
+    InteractionSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--interaction-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        main = std::make_unique<MainComponent> (*model);
+        main->setSize (1600, 1000);
+        window = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT interaction self-test", juce::Colours::black, 0);
+        window->setContentNonOwned (main.get(), true);
+        window->setVisible (true);
+        model->setView (View::list);
+        model->rescan (true, 0, "interaction self-test");
+        startTimer (400);
+    }
+    ~InteractionSelfTest() override { stopTimer(); window.reset(); main.reset(); model.reset(); }
+private:
+    void timerCallback() override
+    {
+        const bool scanning = model->scanRunning();
+        if (! scanning) ++cyclesAfterScan;
+        const auto total = model->resultCount();
+        switch (action++ % 10)
+        {
+            case 0: if (total > 0) model->select ((int) std::min<std::int64_t> (total - 1, 3000 + 37 * (action / 10) % std::max<std::int64_t> (1, total)), false); break;
+            case 1: model->setQueryText ("kick"); break;
+            case 2: model->setQueryText (""); break;
+            case 3: model->setView (View::waveforms); break;
+            case 4: model->setView (View::grid); break;
+            case 5: model->healthAsync (HealthSection::quality, {}, 5000, true, [] (HealthResult) {}); break;   // as the Library Health window does
+            case 6: model->reportAsync ([] (std::string, std::string, std::string) {}); break;                   // as Help › Export does
+            case 7: if (total > 1) model->select (std::min ((int) total - 1, model->selectedIndex() + 1), false); break;
+            case 8: model->setView (View::list); break;
+            case 9: model->stageCounts(); break;
+        }
+        if (cyclesAfterScan < 30) return;
+        stopTimer();
+        int rc = 0;
+        try
+        {
+            fs::create_directories (out);
+            const auto md = model->evidenceMarkdown();
+            juce::File (juce::String ((out / "interaction.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
+            juce::File (juce::String ((out / "interaction.json").string())).replaceWithText (juce::String::fromUTF8 (model->evidenceJson().c_str()));
+            if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once (SV-R25)\n", (int) model->scanRecords().size()); rc = 1; }
+            const auto at = md.find ("## Interface responsiveness");
+            std::fputs (at == std::string::npos ? "no interface section\n" : md.substr (at, md.find ("## Search latency", at) - at).c_str(), stdout);
+        }
+        catch (const std::exception& e) { std::fprintf (stderr, "interaction self-test failed: %s\n", e.what()); rc = 1; }
+        done (rc);
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<MainComponent> main;
+    std::unique_ptr<juce::DocumentWindow> window;
+    std::function<void (int)> done;
+    int action = 0, cyclesAfterScan = 0;
+};
+
 /** Headless self-test of the evidence path (CI): a full rescan of the given database while the
     30 Hz timer runs, a few searches, the performance check, then the report written to OUTDIR.
     SonicVault --evidence-selftest OUTDIR --db FILE --peaks FILE */
@@ -156,7 +227,7 @@ public:
         o.autoUpdate = false;
         synthetic = args.contains ("--with-100k");
         model = std::make_unique<AppModel> (o);
-        model->rescan (true);
+        model->rescan (true, 0, "evidence self-test");
         startTimerHz (30);
     }
 private:
@@ -187,7 +258,7 @@ private:
                 const auto js = model->evidenceJson();
                 juce::File (juce::String ((out / "evidence.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
-                for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness while scanning", "Performance check", "## Selection-to-sound latency" })
+                for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
                 if (synthetic)
                     for (auto& r : model->syntheticBenchmark().results)
@@ -196,6 +267,9 @@ private:
                 if (synthetic && (md.find ("100,000-sample benchmark (Help") == std::string::npos || ! model->syntheticBenchmark().error.empty()))
                 { std::fprintf (stderr, "synthetic benchmark missing or failed: %s\n", model->syntheticBenchmark().error.c_str()); rc = 1; }
                 if (! model->performanceCheck().error.empty()) { std::fprintf (stderr, "performance check failed: %s\n", model->performanceCheck().error.c_str()); rc = 1; }
+                // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
+                // again every 1.5 s after it ended).
+                if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
                 // Privacy (SV-R15): the evidence report and the default Library Health export contain no
                 // file names, folder paths or library names; the opt-in export does contain file names.
                 const auto health = model->healthExport (false);
@@ -607,8 +681,8 @@ public:
                     askPurposeAndAdd (f);
                 });
                 break;
-            case 2: model.rescan (false); break;
-            case 3: model.rescan (true); break;
+            case 2: model.rescan (false, 0, "Rescan New and Changed Files (Library menu)"); break;
+            case 3: model.rescan (true, 0, "Re-analyse Every File (Library menu)"); break;
             case 4: model.pauseAnalysis (! model.analysisPaused()); break;
             case 5:
                 if (! health) health = std::make_unique<HealthWindow> (model);
@@ -741,6 +815,16 @@ private:
 
     void createEvidenceReport()
     {
+        // SV-R26: the library counts are read on a worker thread; the files are written when ready.
+        model.reportAsync ([this] (std::string markdown, std::string jsonText, std::string error)
+        {
+            if (! error.empty()) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not save the report", error); return; }
+            writeEvidenceReport (markdown, jsonText);
+        });
+    }
+
+    void writeEvidenceReport (const std::string& markdown, const std::string& jsonText)
+    {
         try
         {
             const auto folder = model.evidenceFolder();
@@ -749,7 +833,7 @@ private:
             const juce::File dir (juce::String (folder.string()));
             const auto md = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".md");
             const auto js = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".json");
-            if (! md.replaceWithText (juce::String::fromUTF8 (model.evidenceMarkdown().c_str())) || ! js.replaceWithText (juce::String::fromUTF8 (model.evidenceJson().c_str())))
+            if (! md.replaceWithText (juce::String::fromUTF8 (markdown.c_str())) || ! js.replaceWithText (juce::String::fromUTF8 (jsonText.c_str())))
                 throw std::runtime_error ("could not write to " + folder.string());
             md.revealToUser();
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Report saved",
@@ -808,6 +892,11 @@ public:
             selfTest = std::make_unique<EvidenceSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--interaction-selftest"))
+        {
+            interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--screenshot"))
         {
             int rc = 1;
@@ -846,6 +935,7 @@ public:
     void shutdown() override
     {
         selfTest.reset();
+        interactionTest.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
@@ -861,6 +951,7 @@ private:
     std::unique_ptr<Settings> settings;
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<EvidenceSelfTest> selfTest;
+    std::unique_ptr<InteractionSelfTest> interactionTest;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)

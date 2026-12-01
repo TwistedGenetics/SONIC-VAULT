@@ -26,6 +26,7 @@ public:
     explicit MainComponent (AppModel& m);
     ~MainComponent() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     Browser& browser() { return browserPanel; }
@@ -42,6 +43,7 @@ public:
     /** Called after the user resizes, hides or shows a panel (to persist the layout). */
     std::function<void()> onLayoutChanged;
 private:
+    bool paintOpen = false;
     int sizeOf (Panel p) const;
     void dragPanel (Panel p, int startSize, int delta);
     void layoutChanged();

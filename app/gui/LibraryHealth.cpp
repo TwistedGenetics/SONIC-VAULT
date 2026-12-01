@@ -1,6 +1,8 @@
 // Library Health window data (SV-R15): one query per section, plain-language reasons, and an export
 // that contains counts and reasons only unless the user asks for file names.
 #include "AppModel.h"
+#include "StallMonitor.h"
+#include <future>
 #include "sv/analysis/Features.h"
 #include "sv/core/Util.h"
 #include "sv/library/Stages.h"
@@ -70,7 +72,7 @@ std::string currentStage (const char* stage)
            + library::currentStageVersion (stage) + "')";
 }
 
-double gDcWarning = 0.010;   // set from the model's thresholds before each query
+thread_local double gDcWarning = 0.010;   // set from the thresholds before each query (per thread: SV-R26)
 
 std::string sectionCondition (HealthSection s)
 {
@@ -162,33 +164,37 @@ const char* AppModel::healthSectionName (HealthSection s)
     }
 }
 
-std::array<std::int64_t, (std::size_t) HealthSection::count> AppModel::healthCounts()
+namespace {
+using HealthCounts = std::array<std::int64_t, (std::size_t) HealthSection::count>;
+struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; };
+
+HealthCounts countsImpl (HealthContext& c)
 {
-    gDcWarning = dcThresholds.warning;
-    library::refreshVolumeStates (*db);
-    std::array<std::int64_t, (std::size_t) HealthSection::count> n {};
+    gDcWarning = c.dc.warning;
+    library::refreshVolumeStates (c.db);
+    HealthCounts n {};
     n.fill (-1);
-    n[(std::size_t) HealthSection::overview] = db->scalarInt ("SELECT count(*) FROM sample_files");
+    n[(std::size_t) HealthSection::overview] = c.db.scalarInt ("SELECT count(*) FROM sample_files");
     for (auto s : { HealthSection::analysis, HealthSection::decode, HealthSection::unsupported, HealthSection::missing,
                     HealthSection::duplicates, HealthSection::quality })
     {
-        auto st = db->prepare ("SELECT count(*)" + std::string (fileJoins) + sectionCondition (s) + filterClause);
+        auto st = c.db.prepare ("SELECT count(*)" + std::string (fileJoins) + sectionCondition (s) + filterClause);
         st.bind (1, "").bind (2, "%");
         n[(std::size_t) s] = st.step() ? st.int64 (0) : 0;
     }
-    n[(std::size_t) HealthSection::offline] = db->scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'");
+    n[(std::size_t) HealthSection::offline] = c.db.scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'");
     return n;
 }
 
-std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::string& filter, std::size_t limit)
+std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const std::string& filter, std::size_t limit)
 {
-    gDcWarning = dcThresholds.warning;
+    gDcWarning = c.dc.warning;
     std::vector<HealthEntry> out;
     if (s == HealthSection::overview || s == HealthSection::performance) return out;
     if (s == HealthSection::offline)
     {
-        library::refreshVolumeStates (*db);
-        auto st = db->prepare ("SELECT l.id, l.name, v.last_mount_path, l.root_rel_path, v.name, (SELECT count(*) FROM sample_files WHERE library_id = l.id)"
+        library::refreshVolumeStates (c.db);
+        auto st = c.db.prepare ("SELECT l.id, l.name, v.last_mount_path, l.root_rel_path, v.name, (SELECT count(*) FROM sample_files WHERE library_id = l.id)"
                                " FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE (l.state = 'offline' OR v.state = 'offline')"
                                " AND (?1 = '' OR l.name LIKE ?2 ESCAPE '\\' OR v.name LIKE ?2 ESCAPE '\\') ORDER BY l.name");
         st.bind (1, filter).bind (2, likePattern (filter));
@@ -223,7 +229,7 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
         extra = ", (SELECT a.version FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = 'decode'),"
                 " (SELECT COALESCE(a.detail, '') FROM analysis_stages a WHERE a.sample_id = s.id AND a.stage = 'decode'), COALESCE(s.last_probed_at, '')";
 
-    auto st = db->prepare (std::string (fileColumns) + extra + fileJoins + sectionCondition (s) + filterClause + order + " LIMIT ?3");
+    auto st = c.db.prepare (std::string (fileColumns) + extra + fileJoins + sectionCondition (s) + filterClause + order + " LIMIT ?3");
     st.bind (1, filter).bind (2, likePattern (filter)).bind (3, (std::int64_t) limit);
     std::string lastHash;
     int group = 0;
@@ -283,7 +289,7 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
                 if (dcCurrent && ! st.isNull (14))
                 {
                     const double u = st.isNull (16) ? 0.0 : st.real (16);
-                    const auto level = analysis::dcLevel (st.real (14), u, dcThresholds);
+                    const auto level = analysis::dcLevel (st.real (14), u, c.dc);
                     if (level >= analysis::DcLevel::warning)
                         why.push_back ("DC offset " + dbFixed (st.real (14), 4) + " +/- " + dbFixed (u, 4) + " (" + analysis::dcLevelName (level) + ")");
                 }
@@ -295,7 +301,7 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
             case HealthSection::analysis:
             {
                 const auto status = st.text (10);
-                const bool queued = scanRunning();
+                const bool queued = c.scanning;
                 if (status == "discovered" || status == "probed")
                 {
                     e.reason = queued ? "Not yet analysed (queued)" : "Not yet analysed";
@@ -317,15 +323,15 @@ std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::st
     return out;
 }
 
-std::string AppModel::healthSummary (HealthSection s)
+std::string summaryImpl (HealthContext& c, HealthSection s)
 {
     std::ostringstream o;
     auto byCode = [&] (const char* status)
     {
-        auto st = db->prepare ("SELECT COALESCE(error_code, ''), count(*) FROM sample_files WHERE status = ?1 GROUP BY 1 ORDER BY 2 DESC");
+        auto st = c.db.prepare ("SELECT COALESCE(error_code, ''), count(*) FROM sample_files WHERE status = ?1 GROUP BY 1 ORDER BY 2 DESC");
         st.bind (1, status);
         while (st.step()) o << "  " << reasonFor (st.text (0)) << ": " << st.int64 (1) << "\n";
-        auto ex = db->prepare ("SELECT extension, count(*) FROM sample_files WHERE status = ?1 GROUP BY 1 ORDER BY 2 DESC LIMIT 12");
+        auto ex = c.db.prepare ("SELECT extension, count(*) FROM sample_files WHERE status = ?1 GROUP BY 1 ORDER BY 2 DESC LIMIT 12");
         ex.bind (1, status);
         std::string exts;
         while (ex.step()) exts += (exts.empty() ? "" : ", ") + (ex.text (0).empty() ? std::string ("no extension") : "." + ex.text (0)) + " " + std::to_string (ex.int64 (1));
@@ -335,9 +341,9 @@ std::string AppModel::healthSummary (HealthSection s)
     {
         case HealthSection::overview:
         {
-            library::refreshVolumeStates (*db);
-            const auto h = library::healthReport (*db);
-            const auto n = healthCounts();
+            library::refreshVolumeStates (c.db);
+            const auto h = library::healthReport (c.db);
+            const auto n = countsImpl (c);
             o << "Files known: " << h.samples << "\n"
               << "Analysed: " << h.analysed << "\n"
               << "Waiting for analysis or out of date: " << n[(std::size_t) HealthSection::analysis] << "\n"
@@ -349,13 +355,13 @@ std::string AppModel::healthSummary (HealthSection s)
               << "Audio quality warnings: " << n[(std::size_t) HealthSection::quality] << "\n"
               << "Files you have edited: " << h.userEdited << "\n\n";
             o << "Content types (automatic, or yours where you set one):\n";
-            auto ct = db->prepare ("SELECT COALESCE(content_type_user, content_type, ''), count(*) FROM sample_files GROUP BY 1 ORDER BY 2 DESC");
+            auto ct = c.db.prepare ("SELECT COALESCE(content_type_user, content_type, ''), count(*) FROM sample_files GROUP BY 1 ORDER BY 2 DESC");
             while (ct.step()) o << "  " << (ct.text (0).empty() ? std::string ("Not classified yet") : typeLabel (ct.text (0))) << ": " << ct.int64 (1) << "\n";
             o << "\nLibraries:\n";
-            for (const auto& l : library::listLibraries (*db))
+            for (const auto& l : library::listLibraries (c.db))
                 o << "  " << l.name << ": " << (l.purpose == "reference" ? "reference music" : l.purpose == "mixed" ? "mixed" : "samples")
                   << (l.enabled ? "" : ", disabled") << (l.online ? "" : ", offline") << "\n";
-            o << "\n" << statusText() << "\n\nChoose a section on the left for the files behind each number.";
+            o << "\n" << c.status << "\n\nChoose a section on the left for the files behind each number.";
             break;
         }
         case HealthSection::analysis:
@@ -363,12 +369,12 @@ std::string AppModel::healthSummary (HealthSection s)
             o << "Each result records the method that produced it. Results from an older method are outdated, not current: a scan redoes "
                  "only what changed (names, folders and content types without decoding).\n\n";
             o << "Stage: complete / outdated / not yet analysed / failed / unavailable\n";
-            for (const auto& c : library::stageCounts (*db))
+            for (const auto& c : library::stageCounts (c.db))
             {
                 if (c.current.empty()) { o << "  " << c.label << ": not in this build\n"; continue; }
                 o << "  " << c.label << " (" << c.current << "): " << c.complete << " / " << c.outdated << " / " << c.notAnalysed << " / " << c.failed << " / " << c.unavailable << "\n";
             }
-            o << (scanRunning() ? "A scan is running now: outdated and unanalysed files are queued." : "No scan is running. Retry Analysis starts one for the selected files.");
+            o << (c.scanning ? "A scan is running now: outdated and unanalysed files are queued." : "No scan is running. Retry Analysis starts one for the selected files.");
             break;
         }
         case HealthSection::decode:
@@ -397,30 +403,22 @@ std::string AppModel::healthSummary (HealthSection s)
         case HealthSection::quality:
         {
             o << "Warnings from measurement, by kind:\n";
-            auto st = db->prepare ("SELECT f.clip_status, count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id"
+            auto st = c.db.prepare ("SELECT f.clip_status, count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id"
                                    " WHERE s.status = 'analysed' GROUP BY 1 ORDER BY 2 DESC");
             while (st.step()) o << "  " << (st.isNull (0) ? std::string ("clipping not measured (older method; re-measured on the next scan)") : clipLabel (st.text (0))) << ": " << st.int64 (1) << "\n";
-            o << "  shorter than the header says: " << db->scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'") << "\n";
+            o << "  shorter than the header says: " << c.db.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'") << "\n";
             o << "Listed below: suspected hard clipping (three or more flat tops at full scale, entered and left abruptly), floating-point samples "
                  "above full scale, truncated files, and a DC offset of at least 0.02 on sounds of one second or longer. A sound that merely "
                  "peaks at full scale (normalised) is not a warning. Nothing is repaired or normalised.";
             break;
         }
-        case HealthSection::performance:
-        {
-            const auto md = evidenceMarkdown();
-            const auto from = md.find ("## Scans in this session");
-            const auto to = md.find ("## Not covered by this report");
-            o << (from == std::string::npos ? md : md.substr (from, to == std::string::npos ? std::string::npos : to - from));
-            o << "\nHelp > Run Performance Check and Help > Run 100,000-Sample Search Benchmark add search timings here.";
-            break;
-        }
+        case HealthSection::performance: break;    // built from the app's measurements by AppModel::healthSummary
         default: break;
     }
     return o.str();
 }
 
-std::string AppModel::healthExport (bool includeNames)
+std::string exportImpl (HealthContext& c, bool includeNames, const std::string& performanceText)
 {
     std::ostringstream o;
     o << "# SONIC-VAULT library health\n\n"
@@ -430,8 +428,8 @@ std::string AppModel::healthExport (bool includeNames)
     {
         const auto s = (HealthSection) i;
         if (s == HealthSection::performance) continue;
-        o << "## " << healthSectionName (s) << "\n\n";
-        auto text = healthSummary (s);
+        o << "## " << AppModel::healthSectionName (s) << "\n\n";
+        auto text = summaryImpl (c, s);
         if (! includeNames && s == HealthSection::overview)
         {
             // Library names can identify a collection; leave them out of the privacy-safe export.
@@ -442,7 +440,7 @@ std::string AppModel::healthExport (bool includeNames)
         o << "```\n" << text << "\n```\n\n";
         if (includeNames)
         {
-            const auto entries = healthEntries (s, {}, 5000);
+            const auto entries = entriesImpl (c, s, {}, 5000);
             for (const auto& e : entries)
                 o << "- " << e.library << ": " << (e.folder.empty() || s == HealthSection::offline ? "" : e.folder + "/") << e.file << " | " << e.reason
                   << (e.detail.empty() ? "" : " | " + e.detail) << "\n";
@@ -450,8 +448,102 @@ std::string AppModel::healthExport (bool includeNames)
             if (! entries.empty()) o << "\n";
         }
     }
-    o << "## Performance\n\n" << healthSummary (HealthSection::performance) << "\n";
+    o << "## Performance\n\n" << performanceText << "\n";
     return o.str();
+}
+
+} // namespace
+
+// The section queries run on whichever connection the caller passes: the interface's own for the
+// self-test and other synchronous callers, a worker's own for the Library Health window (SV-R26),
+// so the window never queries (or waits for the scanner's write lock) on the message thread.
+std::array<std::int64_t, (std::size_t) HealthSection::count> AppModel::healthCounts()
+{
+    StallScope stallScope ("library health: counts");
+    HealthContext c { *db, dcThresholds, scanRunning(), statusText() };
+    return countsImpl (c);
+}
+
+std::vector<HealthEntry> AppModel::healthEntries (HealthSection s, const std::string& filter, std::size_t limit)
+{
+    StallScope stallScope ("library health: list");
+    HealthContext c { *db, dcThresholds, scanRunning(), statusText() };
+    return entriesImpl (c, s, filter, limit);
+}
+
+std::string AppModel::healthPerformanceText()
+{
+    std::ostringstream o;
+    const auto md = evidenceMarkdown();
+    const auto from = md.find ("## Scans in this session");
+    const auto to = md.find ("## Not covered by this report");
+    o << (from == std::string::npos ? md : md.substr (from, to == std::string::npos ? std::string::npos : to - from));
+    o << "\nHelp > Run Performance Check and Help > Run 100,000-Sample Search Benchmark add search timings here.";
+    return o.str();
+}
+
+std::string AppModel::healthSummary (HealthSection s)
+{
+    StallScope stallScope ("library health: summary");
+    if (s == HealthSection::performance) return healthPerformanceText();
+    HealthContext c { *db, dcThresholds, scanRunning(), statusText() };
+    return summaryImpl (c, s);
+}
+
+std::string AppModel::healthExport (bool includeNames)
+{
+    StallScope stallScope ("library health: export");
+    HealthContext c { *db, dcThresholds, scanRunning(), statusText() };
+    return exportImpl (c, includeNames, healthPerformanceText());
+}
+
+void AppModel::healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done)
+{
+    StallScope stallScope ("library health: request");
+    const auto flag = alive;
+    const fs::path file = opts.database;
+    const auto dc = dcThresholds;
+    const bool scanning = scanRunning();
+    const std::string status = statusText();
+    // The performance text comes from the app's own measurements: built here, cheaply.
+    std::string performance = s == HealthSection::performance ? healthPerformanceText() : std::string();
+    background.push_back (std::async (std::launch::async, [=, performance = std::move (performance)]
+    {
+        HealthResult r;
+        r.section = s;
+        try
+        {
+            auto conn = db::Database::open (file);       // read-write: refreshing volume states writes
+            HealthContext c { *conn, dc, scanning, status };
+            if (withCounts) { r.counts = countsImpl (c); r.hasCounts = true; }
+            r.summary = s == HealthSection::performance ? performance : summaryImpl (c, s);
+            r.entries = entriesImpl (c, s, filter, limit);
+        }
+        catch (const std::exception& e) { r.error = e.what(); }
+        juce::MessageManager::callAsync ([flag, done, r = std::move (r)]() mutable { if (*flag && done) done (std::move (r)); });
+    }));
+}
+
+void AppModel::healthExportAsync (bool includeNames, std::function<void (std::string text, std::string error)> done)
+{
+    const auto flag = alive;
+    const fs::path file = opts.database;
+    const auto dc = dcThresholds;
+    const bool scanning = scanRunning();
+    const std::string status = statusText();
+    std::string performance = healthPerformanceText();
+    background.push_back (std::async (std::launch::async, [=, performance = std::move (performance)]
+    {
+        std::string text, error;
+        try
+        {
+            auto conn = db::Database::open (file);
+            HealthContext c { *conn, dc, scanning, status };
+            text = exportImpl (c, includeNames, performance);
+        }
+        catch (const std::exception& e) { error = e.what(); }
+        juce::MessageManager::callAsync ([flag, done, text = std::move (text), error = std::move (error)] { if (*flag && done) done (text, error); });
+    }));
 }
 
 } // namespace sv::gui

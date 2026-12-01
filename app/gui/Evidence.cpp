@@ -3,6 +3,7 @@
 // and selection-to-sound latency on the user's audio device. The report holds counts and timings
 // only; it never contains file names, folder names or paths, so it can be shared as it is.
 #include "AppModel.h"
+#include "StallMonitor.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -54,18 +55,22 @@ void AppModel::recordFinishedScan()
     r.full = scanFull;
     const int st = p.state.load();
     r.outcome = st == 4 ? "completed" : st == 5 ? "cancelled" : "failed";
+    r.reason = scanReason;
     r.discovered = p.discovered; r.analysed = p.analysed; r.failed = p.failed; r.skipped = p.skipped; r.missing = p.missing; r.bytes = p.bytes;
+    r.failedUnchanged = p.failedUnchanged; r.remeasured = p.remeasured; r.queued = p.queued; r.workerLimitReductions = p.workerLimitReductions;
     const double end = p.finishedAt.load() > 0 ? p.finishedAt.load() : monotonicSeconds();
     r.wallSeconds = end - p.startedAt.load();
-    r.analysisSeconds = p.analysingSince.load() > 0 ? end - p.analysingSince.load() : 0;
-    r.cpuSeconds = processCpuSeconds() - scanStartCpu;
-    r.peakRssMb = processPeakRssMb();
-    r.analysisThreads = (int) std::max (1u, std::thread::hardware_concurrency() - 1);   // ScanOptions::threads = 0
+    r.metadataSeconds = p.metadataSeconds; r.discoverySeconds = p.discoverySeconds;
+    r.analysisSeconds = p.analysisElapsed();                 // summed over every library (SV-R27)
+    r.processCpuSeconds = processCpuSeconds() - scanStartCpu;
+    r.processPeakRssMb = processPeakRssMb();
+    r.analysisThreads = scanner->workerCount();              // the pool the scan actually used
     scans.push_back (r);
 }
 
 void AppModel::startSyntheticBenchmark (std::function<void()> done)
 {
+    StallScope stallScope ("start 100k benchmark");
     if (benchmarkRunning()) return;
     if (perfThread.joinable()) perfThread.join();
     synth = PerformanceCheck {};
@@ -120,6 +125,7 @@ void AppModel::startSyntheticBenchmark (std::function<void()> done)
 
 void AppModel::startPerformanceCheck (std::function<void()> done)
 {
+    StallScope stallScope ("start performance check");
     if (benchmarkRunning()) return;
     if (perfThread.joinable()) perfThread.join();
     perf = PerformanceCheck {};
@@ -222,8 +228,49 @@ double fileMb (const fs::path& p) { std::error_code ec; const auto n = fs::file_
 
 } // namespace
 
-std::string AppModel::evidenceJson()
+/** The library counts in the report (codes and counts only), on any connection, so the report can
+    be assembled without querying on the message thread (SV-R26). */
+json::Value libraryStatsJson (db::Database& conn, const fs::path& dbFile, const fs::path& peaksFile)
 {
+    library::refreshVolumeStates (conn);
+    const auto h = library::healthReport (conn);
+    json::Value lib = json::Value::object();
+    std::int64_t online = 0, offline = 0;
+    for (auto& l : library::listLibraries (conn)) (l.online ? online : offline)++;
+    lib.set ("libraries_online", online); lib.set ("libraries_offline", offline);
+    lib.set ("samples", h.samples); lib.set ("analysed", h.analysed); lib.set ("pending", h.pending);
+    lib.set ("missing", h.missing); lib.set ("offline", h.offline); lib.set ("corrupt", h.corrupt); lib.set ("unsupported", h.unsupported);
+    lib.set ("clipped", h.clipped); lib.set ("duplicate_groups", h.duplicateGroups); lib.set ("duplicate_files", h.duplicateFiles);
+    lib.set ("user_edited", h.userEdited);
+    lib.set ("total_gb", (double) conn.scalarInt ("SELECT COALESCE(sum(size_bytes), 0) FROM sample_files WHERE status <> 'trashed'") / 1e9);
+    lib.set ("total_hours", (double) conn.scalarInt ("SELECT COALESCE(sum(duration_ms), 0) FROM sample_files WHERE status = 'analysed'") / 3.6e6);
+    json::Value formats = json::Value::object();
+    auto st = conn.prepare ("SELECT COALESCE(container, extension), count(*) FROM sample_files WHERE status <> 'trashed' GROUP BY 1 ORDER BY 2 DESC");
+    while (st.step()) formats.set (st.text (0), st.int64 (1));
+    lib.set ("files_by_format", formats);
+    // SV-R13, SV-R14, SV-R16 breakdowns (codes and counts only).
+    auto countBy = [&] (const std::string& sql)
+    {
+        json::Value o = json::Value::object();
+        auto q = conn.prepare (sql);
+        while (q.step()) o.set (q.isNull (0) ? std::string ("not set") : q.text (0), q.int64 (1));
+        return o;
+    };
+    lib.set ("content_types", countBy ("SELECT COALESCE(content_type_user, content_type), count(*) FROM sample_files WHERE status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("clip_status", countBy ("SELECT f.clip_status, count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id WHERE s.status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("unreadable_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'corrupt' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("unsupported_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'unsupported' GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("failures_by_extension", countBy ("SELECT extension, count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported') GROUP BY 1 ORDER BY 2 DESC"));
+    lib.set ("truncated_but_analysed", conn.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'"));
+    lib.set ("decoded_by_platform_fallback", conn.scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.decoder') LIKE '%fallback%'"));
+    lib.set ("database_mb", fileMb (dbFile));
+    lib.set ("peak_cache_mb", fileMb (peaksFile));
+    return lib;
+}
+
+std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
+{
+    StallScope stallScope ("build report");
     json::Value j = json::Value::object();
     j.set ("report", "sonic-vault-health-engineering/1");
     j.set ("generated_at", nowIso());
@@ -265,61 +312,86 @@ std::string AppModel::evidenceJson()
     if (audio.members().empty()) audio.set ("device", "none open");
     j.set ("audio", audio);
 
-    library::refreshVolumeStates (*db);
-    const auto h = library::healthReport (*db);
-    json::Value lib = json::Value::object();
-    std::int64_t online = 0, offline = 0;
-    for (auto& l : library::listLibraries (*db)) (l.online ? online : offline)++;
-    lib.set ("libraries_online", online); lib.set ("libraries_offline", offline);
-    lib.set ("samples", h.samples); lib.set ("analysed", h.analysed); lib.set ("pending", h.pending);
-    lib.set ("missing", h.missing); lib.set ("offline", h.offline); lib.set ("corrupt", h.corrupt); lib.set ("unsupported", h.unsupported);
-    lib.set ("clipped", h.clipped); lib.set ("duplicate_groups", h.duplicateGroups); lib.set ("duplicate_files", h.duplicateFiles);
-    lib.set ("user_edited", h.userEdited);
-    lib.set ("total_gb", (double) db->scalarInt ("SELECT COALESCE(sum(size_bytes), 0) FROM sample_files WHERE status <> 'trashed'") / 1e9);
-    lib.set ("total_hours", (double) db->scalarInt ("SELECT COALESCE(sum(duration_ms), 0) FROM sample_files WHERE status = 'analysed'") / 3.6e6);
-    json::Value formats = json::Value::object();
-    auto st = db->prepare ("SELECT COALESCE(container, extension), count(*) FROM sample_files WHERE status <> 'trashed' GROUP BY 1 ORDER BY 2 DESC");
-    while (st.step()) formats.set (st.text (0), st.int64 (1));
-    lib.set ("files_by_format", formats);
-    // SV-R13, SV-R14, SV-R16 breakdowns (codes and counts only).
-    auto countBy = [&] (const std::string& sql)
-    {
-        json::Value o = json::Value::object();
-        auto q = db->prepare (sql);
-        while (q.step()) o.set (q.isNull (0) ? std::string ("not set") : q.text (0), q.int64 (1));
-        return o;
-    };
-    lib.set ("content_types", countBy ("SELECT COALESCE(content_type_user, content_type), count(*) FROM sample_files WHERE status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
-    lib.set ("clip_status", countBy ("SELECT f.clip_status, count(*) FROM sample_features f JOIN sample_files s ON s.id = f.sample_id WHERE s.status = 'analysed' GROUP BY 1 ORDER BY 2 DESC"));
-    lib.set ("unreadable_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'corrupt' GROUP BY 1 ORDER BY 2 DESC"));
-    lib.set ("unsupported_by_reason", countBy ("SELECT error_code, count(*) FROM sample_files WHERE status = 'unsupported' GROUP BY 1 ORDER BY 2 DESC"));
-    lib.set ("failures_by_extension", countBy ("SELECT extension, count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported') GROUP BY 1 ORDER BY 2 DESC"));
-    lib.set ("truncated_but_analysed", db->scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.warning') LIKE 'truncated%'"));
-    lib.set ("decoded_by_platform_fallback", db->scalarInt ("SELECT count(*) FROM sample_features WHERE json_extract(extra_json, '$.decoder') LIKE '%fallback%'"));
-    lib.set ("database_mb", fileMb (opts.database));
-    lib.set ("peak_cache_mb", fileMb (opts.peaks));
-    j.set ("library", lib);
+    j.set ("library", precomputedLibrary ? *precomputedLibrary : libraryStatsJson (*db, opts.database, opts.peaks));
 
     json::Value scanArr = json::Value::array();
     for (auto& r : scans)
     {
         json::Value s = json::Value::object();
+        s.set ("reason", r.reason);
         s.set ("kind", r.full ? "full" : "incremental"); s.set ("outcome", r.outcome);
         s.set ("discovered", r.discovered); s.set ("analysed", r.analysed); s.set ("failed", r.failed); s.set ("unchanged_skipped", r.skipped); s.set ("missing", r.missing);
-        s.set ("bytes_read", r.bytes); s.set ("wall_seconds", r.wallSeconds); s.set ("analysis_seconds", r.analysisSeconds);
-        s.set ("files_per_second", r.analysisSeconds > 0 ? (double) (r.analysed + r.failed) / r.analysisSeconds : 0.0);
-        s.set ("mb_per_second", r.analysisSeconds > 0 ? (double) r.bytes / 1e6 / r.analysisSeconds : 0.0);
-        s.set ("process_cpu_seconds", r.cpuSeconds); s.set ("peak_memory_mb", r.peakRssMb); s.set ("analysis_threads", r.analysisThreads);
+        s.set ("known_failures_not_retried", r.failedUnchanged); s.set ("remeasured", r.remeasured); s.set ("queued", r.queued);
+        s.set ("bytes_read", r.bytes);
+        // SV-R27: end-to-end wall-clock figures, and the analysis stage's own, kept apart. A scan
+        // that decoded nothing has no throughput (null), however many files it found unchanged.
+        s.set ("wall_seconds", r.wallSeconds);
+        s.set ("metadata_pass_seconds", r.metadataSeconds); s.set ("folder_walk_seconds", r.discoverySeconds); s.set ("analysis_stage_seconds", r.analysisSeconds);
+        const auto decoded = r.analysed + r.failed;
+        auto rate = [] (double amount, double seconds) { return seconds > 0 ? json::Value (amount / seconds) : json::Value(); };
+        s.set ("end_to_end_files_per_second", decoded > 0 ? rate ((double) decoded, r.wallSeconds) : json::Value());
+        s.set ("end_to_end_mb_per_second", decoded > 0 ? rate ((double) r.bytes / 1e6, r.wallSeconds) : json::Value());
+        s.set ("analysis_stage_files_per_second", decoded > 0 ? rate ((double) decoded, r.analysisSeconds) : json::Value());
+        s.set ("analysis_stage_mb_per_second", decoded > 0 ? rate ((double) r.bytes / 1e6, r.analysisSeconds) : json::Value());
+        s.set ("app_process_cpu_seconds_during_scan", r.processCpuSeconds); s.set ("app_process_peak_memory_mb_since_launch", r.processPeakRssMb);
+        s.set ("analysis_threads", r.analysisThreads); s.set ("worker_limit_reductions", r.workerLimitReductions);
         scanArr.push (s);
     }
     j.set ("scans", scanArr);
 
+    json::Value watchJ = json::Value::object();
+    watchJ.set ("notifications", watchNotifications.load()); watchJ.set ("ignored_as_irrelevant", watchIgnored.load());
+    watchJ.set ("checks_against_catalogue", watch.checks); watchJ.set ("checks_finding_no_change", watch.checksWithoutChange);
+    watchJ.set ("scans_started_by_file_changes", watch.scansStarted); watchJ.set ("last_check", watch.lastCheck);
+    j.set ("file_change_notifications", watchJ);
+
+    // SV-R26: every interval is counted; long ones carry the message-thread operations inside them.
+    const auto& mon = StallMonitor::get();
     json::Value ui = json::Value::object();
-    ui.set ("method", "Gaps between 30 Hz timer callbacks on the message thread while a scan runs (expected 33.3 ms). A gap of 83.3 ms means the thread was blocked about 50 ms.");
-    ui.set ("gaps", statsJson (stats (stallsDuringScanMs)));
-    ui.set ("gaps_over_50ms", (std::int64_t) std::count_if (stallsDuringScanMs.begin(), stallsDuringScanMs.end(), [] (double g) { return g > 50; }));
-    ui.set ("gaps_over_83ms", (std::int64_t) std::count_if (stallsDuringScanMs.begin(), stallsDuringScanMs.end(), [] (double g) { return g > 83.3; }));
-    j.set ("interface_while_scanning", ui);
+    ui.set ("method", "Intervals between 30 Hz timer callbacks on the message thread (expected 33.3 ms), all kept, none filtered. An interval of 83.3 ms means the thread was blocked about 50 ms. "
+                      "Intervals from 60 ms are listed with the timed message-thread operations that ran inside them; time not covered by them was spent painting, in the system, or waiting to be scheduled.");
+    auto counts = [&] (bool scanning)
+    {
+        const auto& c = mon.counts (scanning);
+        json::Value v = statsJson (stats (mon.intervals (scanning)));
+        v.set ("ticks_counted", c.ticks); v.set ("over_50ms", c.over50); v.set ("over_83ms", c.over83); v.set ("max_ms_exact", c.maxMs);
+        return v;
+    };
+    ui.set ("while_scanning", counts (true));
+    ui.set ("not_scanning", counts (false));
+    json::Value stallArr = json::Value::array();
+    {
+        auto list = mon.stalls();
+        std::sort (list.begin(), list.end(), [] (const auto& a, const auto& b) { return a.intervalMs > b.intervalMs; });
+        if (list.size() > 40) list.resize (40);
+        for (const auto& st : list)
+        {
+            json::Value v = json::Value::object();
+            v.set ("at_seconds", st.atSeconds); v.set ("interval_ms", st.intervalMs); v.set ("scanning", st.scanning);
+            v.set ("worker_limit", (std::int64_t) st.workerLimit); v.set ("workers", (std::int64_t) st.workers);
+            v.set ("attributed_ms", st.attributedMs);
+            json::Value ops = json::Value::array();
+            for (const auto& op : st.ops)
+            {
+                json::Value o2 = json::Value::object();
+                o2.set ("operation", op.name); o2.set ("ms", op.endMs - op.startMs); o2.set ("nested", op.depth > 0);
+                ops.push (o2);
+            }
+            v.set ("operations", ops);
+            stallArr.push (v);
+        }
+    }
+    ui.set ("longest_intervals", stallArr);
+    ui.set ("long_intervals_not_listed", mon.droppedStalls());
+    json::Value totalsArr = json::Value::array();
+    for (const auto& t : mon.totals())
+    {
+        json::Value v = json::Value::object();
+        v.set ("operation", t.name); v.set ("count", t.count); v.set ("total_ms", t.totalMs); v.set ("max_ms", t.maxMs);
+        totalsArr.push (v);
+    }
+    ui.set ("message_thread_operations", totalsArr);
+    j.set ("interface", ui);
 
     json::Value search = json::Value::object();
     search.set ("method", "Each query the app ran: count, then the first page of 200, on the interface's connection.");
@@ -414,9 +486,9 @@ std::string AppModel::evidenceJson()
     return json::write (j);
 }
 
-std::string AppModel::evidenceMarkdown()
+std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
 {
-    const auto parsed = json::parse (evidenceJson());
+    const auto parsed = json::parse (evidenceJson (precomputedLibrary));
     const json::Value j = parsed ? *parsed : json::Value::object();
     auto get = [] (const json::Value& v, const std::string& k) -> const json::Value& { return v[k]; };
     auto num = [&] (const json::Value& v, const std::string& k, int decimals = 1) { const auto& x = get (v, k); return x.isNumber() ? fixed (x.asNumber(), decimals) : std::string ("-"); };
@@ -470,24 +542,59 @@ std::string AppModel::evidenceMarkdown()
     if (get (j, "scans").items().empty()) o << "No scan finished while the app was open. Use Library › Rescan or add a library, then create the report again.\n\n";
     else
     {
-        o << "| Kind | Outcome | Analysed | Failed | Unchanged | Data read | Time | Files/s | MB/s | CPU time | Peak memory |\n|---|---|---|---|---|---|---|---|---|---|---|\n";
+        o << "| Why it started | Kind | Outcome | Analysed | Failed | Known failures not retried | Unchanged | Data read |\n|---|---|---|---|---|---|---|---|\n";
         for (auto& s : get (j, "scans").items())
-            o << "| " << str (s, "kind") << " | " << str (s, "outcome") << " | " << num (s, "analysed", 0) << " | " << num (s, "failed", 0) << " | " << num (s, "unchanged_skipped", 0)
-              << " | " << fixed (get (s, "bytes_read").asNumber() / 1e6, 1) << " MB | " << num (s, "wall_seconds") << " s (analysis " << num (s, "analysis_seconds") << " s) | "
-              << num (s, "files_per_second") << " | " << num (s, "mb_per_second") << " | " << num (s, "process_cpu_seconds") << " s | " << num (s, "peak_memory_mb", 0) << " MB |\n";
-        const auto threads = get (get (j, "scans").items().back(), "analysis_threads").asNumber();
-        o << "\nCPU time is the whole app's, and peak memory is the app's highest so far. Analysis used " << fixed (threads, 0) << (threads == 1 ? " thread" : " threads")
-          << "; MB/s and files/s are over the analysis stage.\n\n";
+            o << "| " << str (s, "reason") << " | " << str (s, "kind") << " | " << str (s, "outcome") << " | " << num (s, "analysed", 0) << " | " << num (s, "failed", 0)
+              << " | " << num (s, "known_failures_not_retried", 0) << " | " << num (s, "unchanged_skipped", 0) << " | " << fixed (get (s, "bytes_read").asNumber() / 1e6, 1) << " MB |\n";
+        auto rateText = [&] (const json::Value& s, const char* key) { const auto& v = get (s, key); return v.isNumber() ? fixed (v.asNumber(), 1) : std::string ("n/a (nothing decoded)"); };
+        o << "\n| Wall time | Metadata pass | Folder walk | Analysis stage | End to end: files/s, MB/s | Analysis stage: files/s, MB/s | Workers | App CPU time | App peak memory |\n|---|---|---|---|---|---|---|---|---|\n";
+        for (auto& s : get (j, "scans").items())
+            o << "| " << num (s, "wall_seconds") << " s | " << num (s, "metadata_pass_seconds") << " s | " << num (s, "folder_walk_seconds") << " s | " << num (s, "analysis_stage_seconds") << " s | "
+              << rateText (s, "end_to_end_files_per_second") << ", " << rateText (s, "end_to_end_mb_per_second") << " | "
+              << rateText (s, "analysis_stage_files_per_second") << ", " << rateText (s, "analysis_stage_mb_per_second") << " | "
+              << num (s, "analysis_threads", 0) << (get (s, "worker_limit_reductions").asNumber() > 0 ? " (lowered " + fixed (get (s, "worker_limit_reductions").asNumber(), 0) + "×)" : std::string())
+              << " | " << num (s, "app_process_cpu_seconds_during_scan") << " s | " << num (s, "app_process_peak_memory_mb_since_launch", 0) << " MB |\n";
+        o << "\nEnd to end is from the start of the scan to its end, over all libraries. The analysis stage is decoding, measuring and writing results, summed over all libraries "
+             "(it overlaps reading the drive). Analysis threads run at background priority, and the app halves them for 10 s when the interface misses a frame. "
+             "CPU time and peak memory are the whole app's (interface and audio included); peak memory is the highest since the app started, not the scan's own.\n\n";
     }
 
-    const auto& ui = get (j, "interface_while_scanning");
-    const auto& gaps = get (ui, "gaps");
-    o << "## Interface responsiveness while scanning\n\n" << str (ui, "method") << "\n\n";
-    if (get (gaps, "count").asNumber() <= 0) o << "Not measured: no scan ran while the app was open.\n\n";
-    else
-        o << "| Timer ticks | p50 | p95 | p99 | max | gaps > 50 ms | gaps > 83 ms |\n|---|---|---|---|---|---|---|\n| " << num (gaps, "count", 0) << " | " << num (gaps, "p50_ms") << " ms | "
-          << num (gaps, "p95_ms") << " ms | " << num (gaps, "p99_ms") << " ms | " << num (gaps, "max_ms") << " ms | " << num (ui, "gaps_over_50ms", 0) << " | " << num (ui, "gaps_over_83ms", 0) << " |\n\n"
-          << "Phase 1 target: no message-thread stall longer than 50 ms.\n\n";
+    const auto& fw = get (j, "file_change_notifications");
+    o << "## File change notifications\n\n| Notifications | Ignored (hidden files, not audio, attributes only) | Checked against the catalogue | Checks finding no change | Scans started by changes |\n|---|---|---|---|---|\n| "
+      << num (fw, "notifications", 0) << " | " << num (fw, "ignored_as_irrelevant", 0) << " | " << num (fw, "checks_against_catalogue", 0) << " | " << num (fw, "checks_finding_no_change", 0) << " | "
+      << num (fw, "scans_started_by_file_changes", 0) << " |\n\n";
+
+    const auto& ui = get (j, "interface");
+    o << "## Interface responsiveness\n\n" << str (ui, "method") << "\n\n";
+    o << "| When | Timer intervals | p50 | p95 | p99 | max | over 50 ms | over 83 ms |\n|---|---|---|---|---|---|---|---|\n";
+    for (auto [label, key] : { std::pair { "While scanning", "while_scanning" }, std::pair { "Not scanning", "not_scanning" } })
+    {
+        const auto& g = get (ui, key);
+        o << "| " << label << " | " << num (g, "ticks_counted", 0) << " | " << num (g, "p50_ms") << " ms | " << num (g, "p95_ms") << " ms | " << num (g, "p99_ms") << " ms | "
+          << num (g, "max_ms_exact") << " ms | " << num (g, "over_50ms", 0) << " | " << num (g, "over_83ms", 0) << " |\n";
+    }
+    o << "\nPhase 1 target: no message-thread stall longer than 50 ms while scanning (no interval over 83 ms).\n\n";
+    if (! get (ui, "longest_intervals").items().empty())
+    {
+        o << "Longest intervals, with the operations that ran inside them:\n\n| At | Interval | Scanning | Workers | Operations (ms) | Not covered by them |\n|---|---|---|---|---|---|\n";
+        for (auto& st : get (ui, "longest_intervals").items())
+        {
+            std::string ops;
+            for (auto& op : get (st, "operations").items())
+                ops += (ops.empty() ? "" : ", ") + std::string (get (op, "nested").asBool() ? "↳ " : "") + str (op, "operation") + " " + fixed (get (op, "ms").asNumber(), 0);
+            const double uncovered = get (st, "interval_ms").asNumber() - 33.3 - get (st, "attributed_ms").asNumber();
+            o << "| " << num (st, "at_seconds") << " s | " << num (st, "interval_ms") << " ms | " << (get (st, "scanning").asBool() ? "yes" : "no") << " | "
+              << num (st, "worker_limit", 0) << " of " << num (st, "workers", 0) << " | " << (ops.empty() ? "none timed" : ops) << " | " << fixed (std::max (0.0, uncovered), 0) << " ms |\n";
+        }
+        o << "\n";
+    }
+    if (! get (ui, "message_thread_operations").items().empty())
+    {
+        o << "Timed message-thread operations over the session:\n\n| Operation | Count | Total | Longest |\n|---|---|---|---|\n";
+        for (auto& t : get (ui, "message_thread_operations").items())
+            o << "| " << str (t, "operation") << " | " << num (t, "count", 0) << " | " << num (t, "total_ms", 0) << " ms | " << num (t, "max_ms") << " ms |\n";
+        o << "\n";
+    }
 
     const auto& se = get (j, "search");
     auto statsFromJson = [&] (const json::Value& v) { Stats s; s.n = (std::size_t) get (v, "count").asNumber(); s.p50 = get (v, "p50_ms").asNumber(); s.p95 = get (v, "p95_ms").asNumber(); s.max = get (v, "max_ms").asNumber(); return s; };
@@ -548,6 +655,27 @@ std::string AppModel::evidenceMarkdown()
          "Visual comparison with the mockup, drag-and-drop into a DAW, running on macOS 13, and screenshot-baseline approval are checked by hand "
          "(see the testing guide).\n";
     return o.str();
+}
+
+void AppModel::reportAsync (std::function<void (std::string markdown, std::string json, std::string error)> done)
+{
+    StallScope stallScope ("report: request");
+    const auto flag = alive;
+    const fs::path file = opts.database, peaksFile = opts.peaks;
+    background.push_back (std::async (std::launch::async, [this, flag, file, peaksFile, done]
+    {
+        json::Value lib;
+        std::string error;
+        try { auto conn = db::Database::open (file); lib = libraryStatsJson (*conn, file, peaksFile); }
+        catch (const std::exception& e) { error = e.what(); }
+        // The rest of the report is the app's own measurements: assembled on the message thread.
+        juce::MessageManager::callAsync ([this, flag, done, lib = std::move (lib), error]
+        {
+            if (! *flag || ! done) return;
+            if (! error.empty()) { done ({}, {}, error); return; }
+            done (evidenceMarkdown (&lib), evidenceJson (&lib), {});
+        });
+    }));
 }
 
 } // namespace sv::gui

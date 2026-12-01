@@ -2,6 +2,7 @@
 // Library registration, scanning, resolution of evidence into displayed values, user edits and the
 // health report (§4, §5, §7, §23). The scanner only ever reads library files (I-1).
 #include "sv/library/NameParser.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -107,6 +108,7 @@ struct ScanOptions
     int maxChannels = 32;
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
+    std::string reason;                        // why this scan was started (SV-R25), for logs and reports
 };
 
 struct ScanProgress
@@ -117,7 +119,14 @@ struct ScanProgress
     std::atomic<std::int64_t> metadataTotal { 0 }, metadataDone { 0 };   // metadata pass (SV-R22)
     std::atomic<std::int64_t> remeasured { 0 }; // files analysed again because a measurement version changed
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
+    std::atomic<std::int64_t> failedUnchanged { 0 };   // known failures skipped because unchanged (SV-R25)
+    std::atomic<std::int64_t> workerLimitReductions { 0 };   // times the app lowered the worker limit (SV-R26)
     std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds
+    /** Seconds spent in each part, summed over all libraries (SV-R27). analysingSince is the start
+        of the analysis stage of the library being scanned now (0 between libraries). */
+    std::atomic<double> metadataSeconds { 0 }, discoverySeconds { 0 }, analysisSeconds { 0 };
+    /** Analysis-stage seconds so far, including the library in progress. */
+    double analysisElapsed() const;
     /** Estimated seconds remaining, from the analysis rate so far (-1 = unknown). */
     double etaSeconds() const;
 };
@@ -138,8 +147,16 @@ public:
     const ScanProgress& progress() const { return prog; }
     std::string lastError() const;
     std::int64_t lastJobId() const { return jobId; }
+    const ScanOptions& options() const { return opts; }
+    /** Adaptive concurrency (SV-R26): how many files may be decoded at once, 1 to workerCount(). The
+        app lowers it while the interface is missing frames and restores it afterwards. Safe to call
+        from any thread at any time. */
+    void setWorkerLimit (int n) { if (n < workerLimit.load()) ++prog.workerLimitReductions; workerLimit = std::max (1, n); }
+    int workerLimitNow() const { return workerLimit.load(); }
+    int workerCount() const { return workerMax.load(); }
 private:
     void run (std::int64_t libraryId);
+    std::atomic<int> workerLimit { 0 }, workerMax { 0 }, activeWorkers { 0 };
     std::filesystem::path dbFile;
     ScanOptions opts;
     ScanProgress prog;
