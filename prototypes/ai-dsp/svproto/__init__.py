@@ -11,6 +11,6 @@ Modules:
     tempo       tempo/0.1.0-proto onset-strength periodicity with loop-length snapping
     pitch       pitch-track/0.1.0-proto (pYIN-style), octave-check/0.1.0-proto, polyphony/0.1.0-proto,
                 root-note/0.1.0-proto
-    classify    classifier/0.1.0-proto DSP-feature baseline on generated classes
+    classify    classifier/0.1.0-proto DSP-feature baseline on generated classes (evaluation machinery)
     validation  DSP-Lab-compatible records (PASS/FAIL/ERROR/SKIP; missing data is ERROR)
 """

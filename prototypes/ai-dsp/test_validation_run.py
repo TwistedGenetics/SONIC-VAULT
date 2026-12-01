@@ -26,7 +26,7 @@ class TestValidationRun(unittest.TestCase):
             md = open(os.path.join(d, "validation.md")).read()
             self.assertIn("## Limitations", md)
             self.assertIn("Synthetic material only", md)
-            for section in ("key", "tempo", "pitch"):
+            for section in ("key", "tempo", "pitch", "classifier"):
                 self.assertIn(section, rep.summaries)
 
 
