@@ -16,7 +16,7 @@ Parallel development (D-29). One owner per path. An agent edits only paths its s
 | `docs/streams/<stream>.md` | that stream | its brief, status and limitations |
 | `docs/phase-1/`, `docs/reviews/` | Stream A | |
 | `modules/sv_core`, `sv_platform`, `sv_audio_io`, `sv_library`, `sv_engine`, `sv_waveform`, existing `sv_search` and `sv_analysis` files, `app/`, `tools/svault/`, `tests/unit/` (existing files), `tests/gui/`, `tests/fixtures/` | Stream A (fixes only) | Feature streams do not change Phase 1 code. They ask Stream A or the lead |
-| `modules/sv_virtual/`, `modules/sv_search/src/Smart*`, `modules/sv_search/include/sv/search/Smart*`, `design/organisation/`, `resources/icons/builtin/`, `tests/streams/organisation*` | Stream B | |
+| `modules/sv_virtual/`, `modules/sv_search/src/Smart*`, `modules/sv_search/include/sv/search/Smart*`, `design/organisation/`, new icon files in `design/icons/` (existing icons stay Stream A's), `tests/streams/organisation*` | Stream B | |
 | `modules/sv_recipe/`, `modules/sv_render/`, `modules/sv_editor/`, `modules/sv_dsp/`, `design/editor/`, `tests/streams/editor*`, `docs/research/editor/` | Stream C | `docs/phase-0/04` (the Paula's Revenge reuse assessment) is updated through the lead |
 | `modules/sv_ml/`, `modules/sv_analysis/src/ml_*`, `modules/sv_analysis/include/sv/analysis/ml_*`, `tools/model-pipeline/`, `prototypes/ai-dsp/`, `docs/research/ai-dsp/`, `tests/dsp/ai-dsp/`, `tests/streams/ai-dsp*` | Stream D | |
 | `modules/sv_similarity/`, `prototypes/similarity/`, `docs/research/similarity/`, `tests/streams/similarity*` | Stream E | |
