@@ -2,6 +2,8 @@
 
 SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Round 4 (1 December 2026) answers the owner's re-test of `d57332e` (same Mac and library): SV-R13 is reopened, SV-R14 and SV-R16 to SV-R18 are updated, and SV-R20 to SV-R22 are new; each has a "Round 4" part with the eight items again. Round 5 (1 December 2026) answers the owner's re-test of `aa4cf52` (schema 4, same Mac, macOS 26.5.2): SV-R13, SV-R14, SV-R16, SV-R18, SV-R21 and SV-R22 get a "Round 5" part, and SV-R24 to SV-R30 are new. The owner's round 5 instructions number the new findings from SV-R24; no SV-R23 was given in them, and none is used here. The round 4 installation blocker is KI-39 in the [known issues](known-issues.md). The independent engineering answers Q1 to Q4 that these corrections follow are recorded in the [decision register](decision-register.md). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
 
+Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
+
 All evidence below was produced by this implementation (its own tests, its own CI runs, its own measurements). **None of it is independent verification.** Where a result was measured only in the Linux sandbox or on a GitHub-hosted macOS virtual machine, the entry says so.
 
 ## How entries are classified
@@ -31,23 +33,23 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R10 | No reference-Mac profiling | Unverified | App measures and reports scan throughput, CPU, memory, UI gaps, search and audition latency | Owner runs it on the reference Mac; streaming queue before 1M (Phase 5) |
 | SV-R11 | Source protection covers scanning only | Engineering risk | Extended to extended attributes and audition reads | Each later phase adds its operations (editing, rendering, export, Finder tags) |
 | SV-R12 | Dual-mono loudness convention undocumented | Limitation (documentation) | Documented below; recorded per sample; short sounds report "unavailable" | Inspector rows await owner decision D-23 |
-| SV-R13 | Complete tracks classified as instruments | Confirmed defect | **Round 5: verified by the owner** for the reported tracks (6 are "Automatic: Track"; DJ Nut Nut's Top was a category he had set). Corrected by supersession per producer family and metadata-only reclassification | Exclusion from ordinary sample searches is a separate acceptance item, still to be confirmed |
-| SV-R14 | Decoding failures and unsupported files | 243 and 26: corrected | **Round 5, owner's results**: 10,255 indexed, 10,249 analysed, 0 pending/outdated/missing; 2 unreadable (empty 1, decode error 1), 4 unsupported (not audio 4); 20 decoded by the Core Audio fallback | The 6 files are **not** assumed corrupt: independent check of each (testing guide §15) |
+| SV-R13 | Complete tracks classified as instruments | Confirmed defect | Round 5: verified by the owner for the reported tracks. **Round 6**: reference purpose is evidence, not an override; acapellas and stems are source material; 22-case mixed collection and scanned search tests | Owner: ordinary sample searches return no complete music (A-13) |
+| SV-R14 | Decoding failures and unsupported files | Corrected | Round 5 owner results: 2 unreadable, 4 unsupported, 20 Core Audio fallbacks. Reasons state what this build observed. **Round 6**: owner check procedure with other software; each file's decoder attempts are recorded | Owner's check of the six files (testing guide) |
 | SV-R15 | Library Health is a fixed-size dialog | Confirmed defect (usability) | Corrected: resizable Library Health window with nine sections, search, details, Reveal, Retry, privacy-safe export | Owner use on the real library |
-| SV-R16 | Clipping methodology | Confirmed defect, corrected | **Round 5, owner's results**: 834 suspected, 1,960 full-scale, 2,457 true-peak overs, 39 float overs, 450 inconclusive, 1,015 warnings. Listening agrees with many flags; that is perception, not proof of the mechanism. Acknowledgements added (SV-R29) | Thresholds provisional; mechanism validation against references (Q1) |
+| SV-R16 | Clipping methodology | Confirmed defect, corrected | Round 5 owner counts recorded. **Round 6**: twelve corpus rows (kicks, 808s, Reese, saturated and clipped breaks, squares, clean normalised), one checked independently; DC uncertainty labelled an estimate. 64 DSP rows PASS | Thresholds provisional; mechanism validation against references |
 | SV-R17 | Result text overlapping the percentage; pitch message | Confirmed defects | Round 4: no overlap; six pitch explanations; D-24 to D-26 implemented | Visual review of the new renderings |
-| SV-R18 | Audition latency | **Provisionally improved**; round 5 outlier root-caused | **Round 5**: the 575.5 ms long-MP3 outlier: MP3s had no known length, so the whole file was decoded first. Now loaded progressively from a length bound, and clip buffers are no longer zero-filled (13-minute MP3, sandbox: 2.1-2.3 ms to playable, was about 1.9 s) | One long MP3 audition on the reference Mac |
+| SV-R18 | Audition latency | **Provisionally improved** | Round 5: long-MP3 outlier root-caused (no length; zero-filled buffers). **Round 6**: boundary test with poisoned buffers on slow storage with underruns; cancellation, 8-192 kHz sources, shutdown mid-load; ThreadSanitizer | One long-MP3 audition on the reference Mac |
 | SV-R19 | No library management | Limitation | Corrected: rename, purpose, rescan, re-analyse, reveal, change location, disable, remove with backup and protection; overlap refused | Per-library pause (Phase 2) |
 | SV-R20 | MP3 listed as 0.00 s | Confirmed defect (display) | Unknown lengths read "pending", "unreadable", "not analysed" or "missing" | Owner re-test |
 | SV-R21 | Benchmark query with zero results counted as a pass | Confirmed defect (method), plus two search defects | **Round 5: met on the reference Mac** (all seven correct; p95 68.3 ms during a scan, 36.1 ms after), subject to independent review. No facet optimisation needed | Independent review of the run |
-| SV-R22 | Analysis migration and versioning | Confirmed defect, corrected | **Round 5: owner's migration re-test completed** (0 pending, 0 outdated) | Independent review |
-| SV-R24 | Manual metadata could only be replaced, not reset or cleared | Confirmed defect (usability) | Corrected: automatic, yours and "none, set by you", per field, with distinct provenance; Reset in the inspector; session undo and redo | Owner check on DJ Nut Nut's Top (testing guide §15) |
-| SV-R25 | Repeated incremental scans | Confirmed defect, reproduced | Corrected: one record per scan (the finished branch re-armed itself); unchanged known failures not re-decoded; notifications filtered and checked before a scan; every scan records why it started | Owner's report shows no repeated scans and their reasons |
-| SV-R26 | Interface stalls during scanning (max 612.1 ms; 9 intervals over 83 ms) | **Blocker**, partly reproduced | Message-thread causes found by attribution and moved or removed; bounded, background-priority, adaptive workers. Sandbox and hosted-Mac figures in the entry; the target is not shown to be met | One scan with the app open on the reference Mac |
-| SV-R27 | Analysis-stage timer, throughput and zero-file statistics | Confirmed defects | Corrected: timers summed over libraries; end-to-end and stage throughput separate; no throughput for scans that decoded nothing; CPU and memory labelled whole-app | The same scan as SV-R26 |
-| SV-R28 | Music shown as Unclassified; Review badge | Confirmed defects (display) | Corrected: Track, DJ mix or Long recording shown; the badge counts the Review list exactly; music never gets instrument categories | Owner check |
-| SV-R29 | No way to accept suspected clipping | Limitation | Corrected: acknowledge as acceptable or intentional, filtered, in batches with a confirmation; measurements unchanged; samples never modified | Owner check |
-| SV-R30 | Pitch warning ignored a manual key; warnings cut at narrow widths | Confirmed defects | Corrected: your values are never reported as missing; pitch detection, key detection and your values kept apart; warnings wrap to full height | Owner check |
+| SV-R22 | Analysis migration and versioning | Confirmed defect, corrected | Round 5: owner re-test completed. **Round 6**: fixtures for every released schema (2, 3, 4) with collections, favourites, virtual samples; failed upgrade rolls back; backup restores; newer refused unchanged | Independent review |
+| SV-R24 | Manual metadata could only be replaced, not reset or cleared | Confirmed defect (usability) | Three-state model approved in principle (round 6). **Round 6**: Clear, Reset, Undo, Redo on every classification field; "none" persists through restart, rescans, re-analysis, reclassification, backup and restore; batches compose | Owner check on DJ Nut Nut's Top |
+| SV-R25 | Repeated incremental scans | Confirmed defect, corrected | **Round 6**: every scan stores its reason and how it ended (completed, cancelled, failed, offline, interrupted); tests for cancel, two libraries, unchanged, drive away and back, interrupted | Owner's report: each scan once, with its reason |
+| SV-R26 | Interface stalls during scanning (max 612.1 ms; 9 intervals over 83 ms) | **Blocker, open** | **Round 6**: interface writes were starved by the scanner (reproduced: 229-334 ms; Windows CI 892 ms); fair locking both ways; no I/O inside transactions; connection opening fixed; combined stress script. Sandbox: 1 interval over 83 ms. Hosted Mac: about 180 ms intervals even when idle (environment) | One scan with the app in use on the reference Mac |
+| SV-R27 | Analysis-stage timer, throughput and zero-file statistics | Confirmed defects, corrected | Round 5 correction; **round 6**: the lifecycle test checks counts over two libraries | The same scan as SV-R26 |
+| SV-R28 | Music shown as Unclassified; Review badge | Confirmed defects, corrected | **Round 6**: unidentified reference content shows "Unidentified (reference)", never "Track" | Owner check |
+| SV-R29 | No way to accept suspected clipping | Limitation, corrected | **Round 6 (D-27)**: history kept, method version and source fingerprint recorded, "needs review" when the file or finding changes | Owner check |
+| SV-R30 | Pitch warning ignored a manual key; warnings cut at narrow widths | Confirmed defects, corrected | Round 5 correction and tests; **round 6**: limitations of the pitch corpus documented | Owner check and visual review |
 
 ---
 
@@ -846,3 +848,277 @@ The owner's library migrated on first start: 0 pending, 0 outdated, 0 missing (S
 6. **Validation methodology.** Tests above; renderings; owner check (testing guide §15).
 7. **Phase allocation.** Phase 1. Key detection for music: Phase 4.
 8. **Resolution status.** Corrected; awaiting the owner's check and visual review.
+
+---
+
+## Round 6 corrections (1 December 2026)
+
+The reviewer's round 6 instructions withheld Phase 1 acceptance and asked for the work below. Each part follows the eight headings used above. All evidence is implementation-generated: SONIC-VAULT's own tests, CI runs, sandbox runs and an independent computation for one DSP expectation. **Phase 1 is not signed off; Phase 2 has not started.**
+
+### SV-R26, round 6: message-thread audit and fair database locking (blocker)
+
+1. **Reproduction status.** **Reproduced**, with a new test, before any change was made: a write from another connection, made every 5 ms during a scan, waited **229 to 334 ms** in the sandbox. Windows CI then showed the existing SV-R03 contention test with interface edits at **p99 489 ms, max 892 ms**. The owner's 612.1 ms interval itself is still not reproduced interval by interval.
+2. **Root causes (confirmed).**
+   - **Writer starvation.** The analysis writer started its next transaction straight after each commit. SQLite's busy handler retries with back-off up to 100 ms, so an interface write (edit, rating, undo, all on the message thread) kept missing the lock for as long as analysis ran, up to the 5 s timeout.
+   - **I/O inside a transaction.** The folder walk held one write transaction open across the reads of up to 500 files, so a write could wait for a slow or sleeping drive.
+   - **The reverse, found by repeated runs.** A scanner with the default back-off could lose every race to an interface polling every 1 ms, and the scan failed.
+   - **Pre-existing.** Every connection set `journal_mode = WAL` before any busy handler, so opening a connection while another was busy failed at once (`SQLITE_BUSY_RECOVERY`, code 261).
+   - **Checkpoints.** WAL checkpoints could run on the message thread when an interface commit crossed the threshold. Not measured as a stall; removed as a risk.
+3. **Source files and functions.**
+   - `modules/sv_db/src/Database.cpp`: `applyPragmas`, `Database::setInteractive`, `interactiveBusyHandler`, `backgroundBusyHandler`, `yieldToInteractiveWriters`, `Transaction`.
+   - `modules/sv_library/src/Scanner.cpp`: discovery `flush`/`maybeFlush`; missing files marked in batches.
+   - `app/gui/AppModel.cpp`: `setInteractive`, `wal_autocheckpoint = 0`, background checkpoint, `recordEdit`/`undo`/`redo` error handling, "free finished sounds" timing, App Nap activity, simulated audio output.
+   - `app/gui/MacSystem.mm`: `appInFrontAndVisible`, `beginUserInitiatedActivity`.
+   - `app/gui/StallMonitor.*`: per-interval foreground state.
+   - `app/gui/Evidence.cpp`: foreground split, background yield counts.
+   - `app/Main.cpp`: `InteractionSelfTest` stress script.
+4. **Correction.**
+   - **No filesystem calls inside transactions.** Discovery writes in short transactions of 200 changes or 50 ms.
+   - **The interface goes first.** The interface's connection is interactive: when one of its writes waits for the lock, background transactions hold back (at most 250 ms) before starting their next one.
+   - **Neither side can starve the other.** Background connections poll every 1 ms for up to 30 s instead of backing off.
+   - **Opening a connection.** The busy timeout is set before the journal mode.
+   - **No checkpoints on the interface's connection.** An idle app checkpoints on a worker every 30 s.
+   - **Failed edits.** A failed edit, undo or redo shows in the status line; it used to throw out of the message thread and end the app (found by the stress script).
+   - **App Nap.** A scan holds a macOS user-initiated activity, so the app is not napped. Every interval records whether the app was active with a visible window. The report splits the counts by that state without removing anything from the totals.
+   - **Threshold.** Unchanged: no interval over 83 ms while scanning.
+5. **Regression tests.**
+   - `Interface writes during a scan wait only for the current short transaction (SV-R26)`: a slow drive (5 ms per file); now 13 to 23 ms in the sandbox and up to 111 ms on hosted Windows; limit 250 ms.
+   - `Edits stay responsive while scanning, cancelling and backing up concurrently (SV-R03)`: now with an interactive connection, as the app has. p99 14 to 16 ms, max 40 ms in the sandbox. Before the busy-timeout fix, 4 of 6 combined runs failed with code 261; after it, 8 of 8 passed.
+   - **Stress script** (`--interaction-selftest`, CI on macOS): a full scan of 3,000 files combined with:
+     - auditions through a simulated real-time output (512 frames at 44.1 kHz);
+     - ratings, clearing, tempo edits and undo;
+     - searches and view changes;
+     - window resizing;
+     - arrow and page navigation deep in the list;
+     - Library Health and the report.
+6. **Validation methodology and figures** (median, p95, p99, maximum and violations, never averaged):
+
+   | Where | When | Intervals | p50 | p95 | p99 | max | over 50 ms | over 83 ms |
+   |---|---|---|---|---|---|---|---|---|
+   | Sandbox (2 vCPU, Xvfb software rendering), 178 actions, 44 edits or undos, 34 auditions | scanning | 952 | 33.1 ms | 43.8 ms | 68.5 ms | 99.6 ms | 35 | **1** |
+   | Sandbox | not scanning | 351 | 33.2 ms | 40.3 ms | 53.6 ms | 59.6 ms | 8 | 0 |
+   | Hosted Mac (CI, `92f707e`), 289 actions, 72 edits or undos | scanning | 701 | 103.4 ms | 180.9 ms | 184.4 ms | 680.5 ms | 572 | 437 |
+   | Hosted Mac | not scanning | 132 | 121.6 ms | 178.8 ms | 210.7 ms | 286.2 ms | 104 | 88 |
+
+   - **Sandbox attribution.**
+     - The interval over 83 ms (99.6 ms): painting 34 ms, 31 ms not covered by any operation.
+     - Longest operations: edit 31.4 ms, undo 40.9 ms, painting 39.2 ms, refresh during scan 18.3 ms.
+     - Background transactions held back 5 times, 77 ms in total.
+   - **Hosted-Mac attribution.**
+     - Intervals sit at about 180 ms whether or not a scan runs, idle included. About 150 ms of each is covered by no app operation.
+     - The app was never the active app with a visible window there, and preventing App Nap did not change the cadence. So App Nap is **not confirmed** as the cause. The hosted runner's environment is the likely cause (a virtual machine, no active session); that is not proven.
+     - Longest operations there: inspector update after a selection 62.8 ms (candidate; first selection), painting 29.5 ms, undo 13.9 ms, edit 10.9 ms.
+   - **Not shown to be met.** The target is not shown to be met by either environment. The reference Mac decides: one scan with the app in use (testing guide), with the report attributing any long interval.
+7. **Phase allocation.** Phase 1 blocker. The asynchronous write queue (Phase 2) is **not** brought forward yet: after these corrections, edits and undo are not the main operation in any interval over 83 ms in either environment. It is brought forward if the reference-Mac report shows them causing one (KI-42).
+8. **Resolution status.** **Open (blocker).** Causes found are corrected and tested; acceptance needs the reference-Mac measurement and independent review.
+
+**Message-thread audit (round 6 list).** Each item from the reviewer's list, where it runs and how it is bounded. "Timed" means it appears by name in the report's operation table and in long-interval attribution.
+
+| Operation | Where it runs | Bound and evidence |
+|---|---|---|
+| SQLite queries for display (search, page of rows, details, provenance, sidebar, Review count, peaks) | Message thread, read-only in WAL (never blocked by writers) | Timed; sandbox longest: search 7.2 ms, select 11.8 ms, details 2.1 ms, sidebar 3.8 ms, Review count 7.5 ms |
+| SQLite writes and transactions (edits, ratings, favourites, undo, redo, acknowledgements) | Message thread, interactive connection | Wait at most for one short background transaction (test above); timed: edit 31.4 ms, undo 40.9 ms (sandbox); edit 10.9 ms, undo 13.9 ms (hosted Mac) |
+| Lock contention | Interface first; background yields; both poll at 1 ms | Tests above |
+| Library enumeration (folder walk) | Scanner thread | No transaction held across it |
+| Waveform generation | Scanner workers | Not on the message thread |
+| Waveform rendering | Message thread (paint) | Timed: painting 39.2 ms sandbox (software), 29.5 ms hosted Mac |
+| Thumbnails and image decoding | None in Phase 1 | Not applicable |
+| Inspector refreshes | Message thread | Timed: 11.7 ms sandbox, 62.8 ms hosted Mac (candidate) |
+| Sorting and filtering | SQL on the message thread; re-finding the selection is one `row_number()` query | Timed as search and refresh |
+| Table model updates | Message thread, paged rows (no full reload) | Timed: "update browser" under 8 ms |
+| Scan progress notifications | Atomics read by the 30 Hz tick; status line only when its text changes | Timed: under 1 ms |
+| Filesystem notifications | Watcher thread; catalogue check on a worker | Not on the message thread |
+| Audition requests | Message thread posts; decoding on the loader thread | Timed: "start audition" under 0.2 ms |
+| Allocation and destruction of large objects | Clip buffers freed on the message thread from the retire queue, never on the audio thread; no longer zero-filled | Timed: "free finished sounds" under 0.1 ms |
+| Logging | Calling thread, a short write under a mutex; the message thread logs only scan start and end | Not timed separately; inside "scan finished" |
+| Report and Library Health generation | Worker threads with their own connections | Timed: "report: request" and "library health: request" under 1.2 ms |
+
+### SV-R24, round 6: three-state metadata (approved in principle)
+
+1. **Reproduction status.** Two new defects reproduced by tests:
+   - edit functions could not be combined into one transaction ("cannot start a transaction within a transaction");
+   - "Clear" existed only implicitly (choosing "No category", or emptying a field).
+2. **Root cause.** Each library edit function opened its own transaction. The inspector offered Reset as a link but no explicit Clear.
+3. **Source files and functions.** `modules/sv_db/src/Database.cpp` (`Transaction` as a savepoint when nested); `app/gui/Inspector.cpp` (`showFieldMenu`, `fieldRows`); `tests/unit/test_edits.cpp`.
+4. **Correction.**
+   - **Explicit actions.** Right-clicking a field's name (category, type, root note, tempo, key) offers:
+     - **Clear: set to none**;
+     - **Reset to automatic (value)**;
+     - **Undo (edit)** and **Redo (edit)**, both named.
+   - The Reset link and the Edit menu stay.
+   - **Batches.** Edit functions compose into one transaction as savepoints.
+   - **Audio.** No source file is touched by any metadata change (INV-01).
+5. **Regression tests.**
+   - `An explicitly empty category stays empty through restart, rescans, re-analysis, reclassification and backup (SV-R24)`: the DJ Nut Nut case, reopening the database, incremental and full rescans, the metadata pass after a rules version change, backup and opening the backup.
+   - `Edits applied to several samples in one transaction follow the same rules as single edits (SV-R24)`.
+   - Migration: "none" made after upgrading survives a restart (`[migration]`).
+   - Interface model: the evidence self-test.
+6. **Validation methodology.** Tests; owner check (testing guide).
+7. **Phase allocation.** Phase 1. Bulk editing across many samples, with the persistent journal (F-06), is Phase 2 (KI-48).
+8. **Resolution status.** Corrected; awaiting the owner's check.
+
+### SV-R29 and D-27, round 6: acknowledgement history
+
+1. **Reproduction status.** Not a defect. Round 5's table kept only the latest acknowledgement, and withdrawal deleted it.
+2. **Root cause.** One row per sample and warning; no fingerprint.
+3. **Source files and functions.** `schema/migrations/0005_user_resets_and_acknowledgements.sql` (table, view `warning_acknowledgement_state`); `modules/sv_library/src/Edits.cpp` (`acknowledgeWarning`, `removeAcknowledgement`, `acknowledgement`, `acknowledgementHistory`); `app/gui/LibraryHealth.cpp`, `HealthWindow.cpp` (filter "Acknowledged, needs review"), `AppModel.cpp` (Analysis tab text).
+4. **Correction (D-27).**
+   - **What each acknowledgement records:** your verdict, the method version, the finding acknowledged, and a fingerprint of the source (its content hash, or else size and modification time).
+   - **History.** Withdrawing or changing the verdict ends the row ("withdrawn" or "replaced"); nothing is deleted.
+   - **Needs review.** An acknowledgement needs review when the file has changed, or when the current finding differs from the one acknowledged. A newer method that reaches the same finding leaves it current.
+   - **Display.** Needs-review warnings are listed again under "Not acknowledged" and under their own filter. Measurements are never changed.
+   - **Schema.** Migration 0005 was changed before any release; no owner database contains it.
+5. **Regression tests.** `Acknowledging a warning keeps every measurement and its history (SV-R29, D-27)`: measurements unchanged; re-measurement; replacement; withdrawal; history of two; finding changed (needs review); method changed with the same finding (current); source file changed (needs review); history of three.
+6. **Validation methodology.** Tests; owner check.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Implemented; awaiting the owner's check.
+
+### SV-R13 and SV-R28, round 6: reference purpose as evidence
+
+1. **Reproduction status.** Reproduced from the source.
+   - In a reference library every file not typed by you as a sample was treated as music. A 1 s kick there was hidden from sample searches.
+   - Unidentified reference content was shown as "Track".
+   - Acapellas named like releases became tracks.
+2. **Root cause.** Round 4's Q3 rule (reference purpose overrides the type), and a browser label that used the music flag as "Track".
+3. **Source files and functions.** `modules/sv_library/src/ContentType.cpp` (`classifyContent`, content-type/2.1), `Resolve.cpp`, `modules/sv_search/src/Search.cpp` (music definition), `app/gui/Panels.cpp` (label).
+4. **Correction.**
+   - **Strong sample evidence wins in a reference library.** Loop or one-shot naming, sampler metadata, a sound under 10 s that is not an album piece, or acapella/stem naming: the file is classified by the sample rules.
+   - **What counts as music there.** Music in a reference library is anything whose type, yours or automatic, is not a sample type.
+   - **Acapellas and stems** are source material: a long recording when 60 s or longer. An instrumental version stays a track.
+   - **Unidentified reference content** shows "Unidentified (reference)", never "Track".
+   - **Your decisions win** (`content_type_user`).
+   - The version change runs the classification-only pass once on upgrade, with no decoding.
+5. **Regression tests.**
+   - `A mixed collection: tracks, mixes, acapellas, stems, loops, one-shots, field recordings, misleading names and folders`: 22 cases.
+   - `Music is left out of sample searches by default, found with an explicit music search, and owner decisions win`: two scanned libraries, a full rescan.
+   - The round 4 reference test is updated: its 1 s sample is now a one-shot.
+6. **Validation methodology.** Tests; owner check that ordinary sample searches return no complete music (A-13).
+7. **Phase allocation.** Phase 1. Audio-based music recognition remains Phase 4.
+8. **Resolution status.** Corrected; owner check outstanding.
+
+### SV-R18, round 6: validating progressive loading
+
+1. **Reproduction status.** Validation work; no new defect in the loader. ThreadSanitizer found a race in a dependency (see SV-R16).
+2. **Root cause.** Not applicable.
+3. **Source files and functions.** `modules/sv_engine/include/sv/engine/Audition.h`, `src/ClipLoader.cpp` (test hooks `poisonUnwrittenForTests`, `readDelayMicrosForTests`, off by default); `tests/unit/test_engine.cpp`.
+4. **Correction.** Test hooks only. Underrun recovery stays as built, with internal constants (3 ms ramps, 20 ms recovery); no adaptive buffering is added.
+5. **Regression tests.**
+   - `Unwritten frames never reach the output, on slow storage with underruns and recovery`:
+     - every new buffer is filled with NaN before loading;
+     - a 20 s clip loads slower than real time while a real-time render loop plays it, at 44.1 and 48 kHz;
+     - no NaN reaches the output, and playback catches up (5 underruns at 44.1 kHz) and resumes.
+   - `Repeated cancellation and loading, every source rate, and shutdown during a load`:
+     - 60 requests, each abandoning the last;
+     - sources from 8 kHz to 192 kHz converted with correct length and pitch;
+     - destroying the loader mid-load returns in about 60 ms.
+   - Simultaneous scanning and auditioning: the stress script (SV-R26).
+   - Seeking: Phase 1 has none (KI-47).
+6. **Validation methodology.**
+   - **Sanitizers.** ASan and UBSan run all tests on Linux CI.
+   - **ThreadSanitizer**, local run of the engine, scanning, edits, upgrade, lifecycle and stress tests (48 cases): no race in SONIC-VAULT's code. The only reports are in libebur128 (KI-43). Two timing checks fail under TSan's slowdown (KI-44).
+   - **Real-time hooks.** No allocation, free, lock or I/O on the audio thread (`[rt]` tests).
+   - **On the owner's Mac.** One long-MP3 audition and an external SSD (testing guide).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** **Provisionally improved**, pending the reference-Mac audition figures.
+
+### SV-R16, round 6: wider corpus and DC wording
+
+1. **Reproduction status.** Validation work. Three of my own expected values were wrong (see 6); the detector was right.
+2. **Root cause.** Not applicable.
+3. **Source files and functions.**
+   - `tests/dsp/dsp_report.cpp` (DSP-R16-11 to -20);
+   - `tests/dsp/independent/true_peak_saturated_break.py`;
+   - `modules/sv_analysis/src/Analyser.cpp` (DC comment; `ebur128_init` serialised);
+   - `app/gui/AppModel.cpp` (DC text).
+4. **Correction.**
+   - **Corpus.** Asymmetric kick, normalised and hard-clipped; 808 with pitch glide, normalised and tanh-saturated; Reese from naive saws at −0.3 and −3 dBFS, and hard-clipped; a jungle break saturated at −0.5, −3 and −8 dBFS, and hard-clipped; square waves at −1 and −3 dBFS; a clean sine normalised in 24-bit.
+   - **DC wording.** The uncertainty is shown as "estimated uncertainty". It is a guaranteed bound only for a pure tone's incomplete cycle (KI-46).
+   - **Measured, not judged.** Classes describe the waveform: a normalised sample, a distorted bass or a clipped break is not "defective" because of its class (KI-45).
+5. **Regression tests.** DSP report: 64 rows, all PASS.
+6. **Validation methodology.**
+   - Expected classes come from the signals, not the detector. Naive saw and square edges and saturated noise overshoot when reconstructed (Gibbs), so "true peak over" is correct for the Reese at −0.3 dBFS, the square at −1 dBFS and the saturated break at −0.5 and −3 dBFS.
+   - The break at −3 dBFS was checked **independently** with scipy's 8× polyphase resampling: +2.61 dBTP (and −2.39 dBTP at −8 dBFS, where "none" is expected and measured).
+   - Soft saturation is not detected (DSP-R16-14).
+7. **Phase allocation.** Phase 1; validation against reference material with known answers continues.
+8. **Resolution status.** Measured; thresholds provisional; mechanism validation outstanding.
+
+### SV-R25 and SV-R27, round 6: scan lifecycle
+
+1. **Reproduction status.** Reproduced from the source.
+   - The reason of a scan was kept only in memory.
+   - A scan interrupted by the app stopping stayed "running" in the database.
+   - An offline library's job was "failed" with no cause.
+2. **Root cause.** `scan_jobs` had no reason or outcome detail.
+3. **Source files and functions.** Migration 0005 (`scan_jobs.reason`, `ended_by`); `modules/sv_library/src/Scanner.cpp` (`run`, `markInterruptedScans`); `app/gui/AppModel.cpp` (start-up).
+4. **Correction.**
+   - Every scan job stores its reason and how it ended: completed, cancelled, failed, offline or interrupted.
+   - A scan left running by a previous session is marked interrupted at start-up.
+   - A scan that fails records it.
+   - Round 5's corrections stand: one record per scan, no automatic re-decoding of unchanged failures, notifications filtered and checked, throughput separated and summed over libraries, no rate for zero-file scans.
+5. **Regression tests.** `Every scan records its reason, lifecycle and outcome: completed, cancelled, offline, interrupted (SV-R25, round 6)`:
+   - cancelled part-way, then completed without re-analysing;
+   - two libraries, one job each, counts added up;
+   - unchanged files skipped;
+   - an external drive away (offline; data kept, nothing marked missing) and back (nothing re-analysed);
+   - an interrupted job;
+   - the app's own database, journal and log inside a library never starting a scan.
+
+   Round 5's watcher, verification, known-failure and timing tests remain.
+6. **Validation methodology.** Tests; the owner's report.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; awaiting the owner's report.
+
+### SV-R22, round 6: every released schema
+
+1. **Reproduction status.** Coverage gap. Only schemas 2 and 4 had fixtures, without collections or favourites.
+2. **Root cause.** Fixtures were made for the findings of the time.
+3. **Source files and functions.**
+   - `tests/fixtures/legacy/library-d57332e-schema3.sqlite` (new) and `library-aa4cf52-schema4.sqlite` (rebuilt);
+   - `tools/repro/fixture_user_data.sql`, `make_schema_fixtures.sh`;
+   - `tests/unit/test_upgrade.cpp`;
+   - `tools/package/check_packaged_app.sh`.
+4. **Correction.**
+   - **Released test builds:** `85407a4` (schema 2), `d57332e` (schema 3), `e93a165` and `aa4cf52` (schema 4).
+   - **How the fixtures are made.** Each starts from the first build's fixture plus the same user data (favourites, tags, a song project with two originals and a virtual sample, its recipe). It is then migrated and fully scanned by that build's own code.
+5. **Regression tests.**
+   - `Libraries from every released test build upgrade with all user data kept (SV-R22, round 6)`, for schemas 2, 3 and 4:
+     - a backup named for the old version;
+     - locked root note, rating, notes, favourites, tags, rejected and confirmed labels, collections, virtual sample and recipe kept;
+     - nothing outdated after one scan;
+     - "none" and an acknowledgement made after upgrading survive a restart.
+   - `A failed upgrade leaves the library as it was; the backup restores; newer libraries are refused unchanged`:
+     - an object in the way of migration 0005 makes the whole upgrade fail, leaving schema 4 and all data, with nothing half-applied;
+     - the upgrade succeeds once the object is removed;
+     - the pre-upgrade backup restores and upgrades again;
+     - a newer library is refused byte-identical, with no backup.
+   - **Packaged-app check.** The app taken out of the final DMG upgrades schemas 2, 3 and 4.
+6. **Validation methodology.** Tests; the packaged-app check on CI; the owner's first start of this build (schema 4 to 5).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected; independent review outstanding. The owner is never asked to delete or recreate a library as a workaround.
+
+### SV-R14, round 6: owner verification of the six files
+
+1. **Reproduction status.** The files are the owner's; not seen.
+2. **Root cause.** Not established, and not assumed to be corruption.
+3. **Source files and functions.** `app/gui/LibraryHealth.cpp` (reasons and the "tried" decoders per file); `docs/phase-1/TESTING-ON-YOUR-MAC.md`.
+4. **Correction.**
+   - **What is recorded.** Each failure records the decoder version, every decoder tried and its reason, as listed in Library Health › Decode failures and › Unsupported.
+   - **Owner procedure (testing guide).** Using software other than SONIC-VAULT:
+     - Reveal in Finder;
+     - Quick Look;
+     - Get Info for the size;
+     - optionally QuickTime Player or another audio editor.
+5. **Regression tests.** Round 5's (known failures not re-decoded). The procedure is manual.
+6. **Validation methodology.** The owner's check with independent software.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Outstanding (owner check).
+
+### SV-R30, round 6: pitch corpus limitations
+
+The pitch characterisation corpus (SV-R04) is retained in the DSP report: detuned Reese, FM bass, sub bass, missing fundamental, distorted bass, supersaw, a 60 ms sine, an 808 pitch drop, vibrato, a C major chord, snare, closed hi-hat and white noise. Its limits:
+- it is synthetic;
+- the detector estimates a single fundamental (monophonic) and is not a key detector;
+- chords and polyphonic material are expected to give no root note;
+- the confidence threshold is provisional.
+
+Manual notes and keys are stored apart from detector output and are never reported as missing (round 5 tests). No change in round 6.

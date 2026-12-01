@@ -177,6 +177,53 @@ Leave the app running until the status bar says the scan has finished.
 
 Send the two report files, the Library Health export, and a line on each step ("as expected" is enough).
 
+## 15. Rounds 5 and 6: one test session
+
+One sitting of about 45 minutes. No Terminal, no full-library rescan, no repeated benchmarks.
+
+**Before you start:**
+1. Quit every copy of SONIC-VAULT.
+2. Eject any mounted SONIC-VAULT disk images.
+3. Drag the app from the **new** disk image onto Applications and choose Replace.
+4. Open it from Applications.
+5. Check Help › About This Build: it must show the commit named in the build notes and "Database schema: 5".
+
+Your library moves from schema 4 to 5 on first start. A backup is saved first, in the `backups` folder next to the database. The status bar then shows "Updating classifications" once: names, folders and types only, nothing decoded. Let it finish.
+
+1. **The main measurement (SV-R26, SV-R27, SV-R25).** In the sidebar, right-click one library of a few thousand files › **Re-analyse Every File**. This re-measures that library only, not your whole collection; the measurement needs a scan running while you use the app. While it runs, use the app normally for 10 minutes, keeping SONIC-VAULT in front:
+   - click through lists and press the arrow keys, so samples play;
+   - search a few words;
+   - switch List, Waveforms and Grid;
+   - drag the window edge to resize it;
+   - give a few samples a rating, then press Cmd-Z.
+
+   Leave it running until the status bar says the scan has finished.
+2. **Long MP3 and external drive (SV-R18).** Click a long MP3 (over 5 minutes) on your external SSD, then two or three other long files. Sound should start at once.
+3. **DJ Nut Nut (SV-R24).** Select DJ Nut Nut – Special Dedication. Under Category it says "set by you" with a **Reset** link.
+   - Right-click the word **Category**: the menu offers Clear, Reset to automatic, Undo and Redo.
+   - Choose **Clear: set to none**. It reads "none, set by you".
+   - Choose **Undo** (Cmd-Z), then **Reset to automatic**. It reads "Automatic", with no category, because it is a track.
+4. **Music (SV-R13, SV-R28).** Search **bass**, **piano**, **drum** and **top**: no complete track should appear. Browse a folder of tracks: each shows Track, DJ mix or Long recording, not "Unclassified". Search **tracks** to see them listed.
+5. **Clipping (SV-R29, D-27).**
+   - Library › Library Health… › **Audio quality warnings**.
+   - Select two or three files you clipped on purpose, choose **Acknowledge…** › intentional, and confirm.
+   - They disappear from "Not acknowledged" and appear under "Acknowledged by you". Their measurements are unchanged on the Analysis tab.
+6. **Pitch warning (SV-R30).** Pick a sample with no root note. Type a key into **Key** (for example F minor). The warning must not say the key is missing.
+7. **The six unread files (SV-R14).** You don't need SONIC-VAULT to judge these; use other software:
+   - In Library Health › **Decode failures** and › **Unsupported**, select each file. The panel lists the reason and the decoders tried.
+   - Choose **Reveal in Finder**, then press Space (Quick Look): does it play?
+   - Use File › Get Info for its size (0 bytes means empty).
+   - Optionally open it in QuickTime Player or your audio editor.
+   - Note, for each file, whether it plays elsewhere. A file that plays elsewhere but not here is a SONIC-VAULT decoder gap, and becomes a defect.
+8. **Report.** Help › **Export Health and Engineering Report**. It now records:
+   - each scan once, with why it started and how it ended;
+   - the interface intervals while scanning, with what ran inside each long one;
+   - whether the app was in front;
+   - edit timings and the long-MP3 audition.
+9. **Screenshots.** Look at the new renderings sent with this build: field provenance with Reset, the field menu, Library Health with acknowledgements, the narrow inspector, and the 2× rendering. Say whether they may replace the approved baselines. Until you approve them, they stay unchanged.
+
+Send the two report files, the Library Health export, and one line per step ("as expected" is enough).
+
 ## What this does not cover
 
 - Running on macOS 13 (owner decision D-22).

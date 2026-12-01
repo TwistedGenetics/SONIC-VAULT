@@ -2,11 +2,13 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status (round 4, 1 December 2026): corrections for SV-R13 to SV-R22 implemented; acceptance conditional.** The owner has approved D-01 to D-26 and confirmed C-01 to C-03. Phase 1 is **not** accepted and not complete. Outstanding (§15, [acceptance register](../registers/phase-1-acceptance.md)):
-- the owner's round 4 re-test;
-- a completed scan in one session (throughput);
-- one run of the corrected 100k benchmark;
-- the visual review of the new renderings, before the screenshot baselines are replaced.
+**Status (round 6, 1 December 2026): corrections for SV-R13 to SV-R30 and the reviewer's round 6 instructions implemented as one corrective release; formal acceptance withheld.** One blocker is open: interface responsiveness while scanning (SV-R26, A-02). Phase 1 is **not** accepted and not complete, and Phase 2 is on hold. Rounds 5 and 6 are described in the [round 5](../reviews/review-5-package.md) and [round 6](../reviews/review-6-package.md) review packages; the build's commit, schema, CI run and DMG are in the pull request description. Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
+- the owner's one-session test of this build ([testing guide §15](TESTING-ON-YOUR-MAC.md#15-rounds-5-and-6-one-test-session)), which measures SV-R26 on the reference Mac;
+- the owner's checks of the six unread files, search exclusion of music, manual metadata and acknowledgements;
+- the visual review of the new renderings, before the screenshot baselines are replaced;
+- independent review of the evidence.
+
+Sections 1 to 15 below describe the implementation as of round 4; later corrections are in the review packages and the [engineering issue register](../registers/engineering-issues.md).
 
 Everything below was produced by this implementation (its tests, its CI runs, its measurements). **None of it is independent verification.**
 
