@@ -1,0 +1,109 @@
+{
+ "grey1-dynamic.png": {
+  "bitDepth": 1,
+  "bytes": 113,
+  "colourType": 0,
+  "height": 16,
+  "pixelsSha256": "e773d3e9138c4bca4663665de13fb518d2bb7c019c7c78479342acab573ee3c4",
+  "width": 19
+ },
+ "grey8-huffman-avg.png": {
+  "bitDepth": 8,
+  "bytes": 223,
+  "colourType": 0,
+  "height": 16,
+  "pixelsSha256": "fed360678e2166ef63d1e41ba58a71d9a4f89b1d0a63aafd8182ff1485f4a79c",
+  "width": 17
+ },
+ "greyalpha16-dynamic.png": {
+  "bitDepth": 16,
+  "bytes": 343,
+  "colourType": 4,
+  "height": 16,
+  "pixelsSha256": "3e0f1f93a5c0c7b4a3d1a645bcba2fa0049e2a33951cf089246e692b4ddba495",
+  "width": 16
+ },
+ "interlaced.png": {
+  "bitDepth": 8,
+  "bytes": 2134,
+  "colourType": 6,
+  "height": 32,
+  "pixelsSha256": "6615c300243cb004a884f583c9f014db9ebac8248765225cd70ab560bb20f008",
+  "refuse": "unsupported",
+  "width": 32
+ },
+ "palette-index-out-of-range.png": {
+  "bitDepth": 4,
+  "bytes": 90,
+  "colourType": 3,
+  "height": 16,
+  "pixelsSha256": "606e0e69f4c8ca68897ae9f11bd44447bc7054c5adc4540f7d204841ea6b1035",
+  "refuse": "damaged",
+  "width": 20
+ },
+ "palette4-dynamic.png": {
+  "bitDepth": 4,
+  "bytes": 215,
+  "colourType": 3,
+  "height": 16,
+  "pixelsSha256": "507fc882775b5d2494445c1ece49b7a03b098cf8c48325e9f339a09905a795b4",
+  "width": 20
+ },
+ "rgb16-rle-up.png": {
+  "bitDepth": 16,
+  "bytes": 1744,
+  "colourType": 2,
+  "height": 18,
+  "pixelsSha256": "e3b6f036b2cc7b3ae194a77909889116847b179be3ccb391174baf35153d013f",
+  "width": 20
+ },
+ "rgb8-stored-sub.png": {
+  "bitDepth": 8,
+  "bytes": 3172,
+  "colourType": 2,
+  "height": 32,
+  "pixelsSha256": "8b3a2708ebc2386ac8e1ce75e0607b8feab542ab31b4a23ba04de67765bbe8db",
+  "width": 32
+ },
+ "rgba8-dynamic-allfilters.png": {
+  "bitDepth": 8,
+  "bytes": 1603,
+  "colourType": 6,
+  "height": 32,
+  "pixelsSha256": "6615c300243cb004a884f583c9f014db9ebac8248765225cd70ab560bb20f008",
+  "width": 32
+ },
+ "rgba8-fixed-paeth.png": {
+  "bitDepth": 8,
+  "bytes": 490,
+  "colourType": 6,
+  "height": 32,
+  "pixelsSha256": "2d8ab9fb9930ad81f9a81b7e2ce21cd157a528babbb4aa3ce8be608fd759ebae",
+  "width": 32
+ },
+ "rgba8-large-400.png": {
+  "bitDepth": 8,
+  "bytes": 20237,
+  "colourType": 6,
+  "height": 400,
+  "pixelsSha256": "55163289329aa263dedd5d5509048c4e402c9c75253d8b954b76a41f9c15b5c3",
+  "width": 400
+ },
+ "rgba8-split-idat-text.png": {
+  "bitDepth": 8,
+  "bytes": 1818,
+  "colourType": 6,
+  "height": 32,
+  "pixelsSha256": "97256cbc6e0f2088ea35146dc59a6763761a6eb136459c12b24f40667cf34f2a",
+  "width": 32
+ },
+ "unknown-critical-chunk.png": {
+  "bitDepth": 8,
+  "bytes": 2147,
+  "colourType": 6,
+  "height": 32,
+  "pixelsSha256": "6615c300243cb004a884f583c9f014db9ebac8248765225cd70ab560bb20f008",
+  "refuse": "unsupported",
+  "width": 32
+ }
+}

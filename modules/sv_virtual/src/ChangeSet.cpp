@@ -161,21 +161,36 @@ bool Cell::operator== (const Cell& o) const
 
 bool isOrganisationTable (std::string_view table) { return tableRank (table) >= 0; }
 
-std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::int64_t rowid)
+RowReader::RowReader (db::Database& database) : db (database) {}
+RowReader::~RowReader() = default;
+
+std::optional<RowImage> RowReader::read (std::string_view table, std::int64_t rowid)
 {
     if (! isOrganisationTable (table)) throw db::Error ("not an organisation table: " + std::string (table));
-    const auto cols = columns (db, table);
-    if (cols.empty()) return std::nullopt;
-    std::string sql = "SELECT ";
-    for (std::size_t i = 0; i < cols.size(); ++i)
-        sql += (i ? ", typeof(" : "typeof(") + ident (cols[i]) + "), " + ident (cols[i]);
-    sql += " FROM " + ident (table) + " WHERE rowid = ?1";
-    auto st = db.prepare (sql);
+    auto it = cache.find (std::string (table));
+    if (it == cache.end())
+    {
+        Entry e;
+        e.columns = columns (db, table);
+        if (! e.columns.empty())
+        {
+            std::string sql = "SELECT ";
+            for (std::size_t i = 0; i < e.columns.size(); ++i)
+                sql += (i ? ", typeof(" : "typeof(") + ident (e.columns[i]) + "), " + ident (e.columns[i]);
+            sql += " FROM " + ident (table) + " WHERE rowid = ?1";
+            e.select = std::make_unique<db::Statement> (db.prepare (sql));
+        }
+        it = cache.emplace (std::string (table), std::move (e)).first;
+    }
+    auto& e = it->second;
+    if (! e.select) return std::nullopt;
+    auto& st = *e.select;
+    st.reset();
     st.bind (1, rowid);
-    if (! st.step()) return std::nullopt;
+    if (! st.step()) { st.reset(); return std::nullopt; }
     RowImage row;
-    row.reserve (cols.size());
-    for (std::size_t i = 0; i < cols.size(); ++i)
+    row.reserve (e.columns.size());
+    for (std::size_t i = 0; i < e.columns.size(); ++i)
     {
         const int at = (int) (2 * i);
         const std::string type = st.text (at);
@@ -184,9 +199,16 @@ std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::
         else if (type == "real") { c.type = Cell::Type::real; c.r = st.real (at + 1); }
         else if (type == "text") { c.type = Cell::Type::text; c.s = st.text (at + 1); }
         else if (type == "blob") { c.type = Cell::Type::blob; auto b = st.blob (at + 1); c.s.assign (b.begin(), b.end()); }
-        row.emplace_back (cols[i], std::move (c));
+        row.emplace_back (e.columns[i], std::move (c));
     }
+    st.reset();
     return row;
+}
+
+std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::int64_t rowid)
+{
+    RowReader r (db);
+    return r.read (table, rowid);
 }
 
 // ---- recording -------------------------------------------------------------------------------------
@@ -194,7 +216,7 @@ void ChangeRecorder::touch (std::string_view table, std::int64_t rowid)
 {
     const auto key = std::make_pair (std::string (table), rowid);
     if (before.count (key)) return;
-    before.emplace (key, readRow (db, table, rowid));
+    before.emplace (key, reader.read (table, rowid));
     order.push_back (key);
 }
 
@@ -247,7 +269,7 @@ ChangeSet ChangeRecorder::finish (std::string label)
     cs.label = std::move (label);
     for (auto& key : order)
     {
-        auto after = readRow (db, key.first, key.second);
+        auto after = reader.read (key.first, key.second);
         const auto& b = before.at (key);
         if (b == after) continue;
         cs.rows.push_back ({ key.first, key.second, b, std::move (after) });
@@ -370,11 +392,12 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
     try
     {
         db::Transaction t (db);
+        RowReader reader (db);
         // 1. Every row must be exactly as expected.
         for (auto& s : steps)
         {
             if (! tableExists (db, s.rc->table)) return conflict ("the table " + s.rc->table + " does not exist in this database");
-            const auto cur = readRow (db, s.rc->table, s.rc->rowid);
+            const auto cur = reader.read (s.rc->table, s.rc->rowid);
             const auto& exp = *s.expected;
             const auto& tgt = *s.target;
             if (! exp) { if (cur) return conflict (describe (*s.rc) + " exists again"); continue; }
@@ -417,7 +440,10 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             }
         }
         db.exec ("PRAGMA defer_foreign_keys = ON");
-        // 3. Inserts, parents first.
+        // Order: updates (rows that point away from rows about to go are moved first, so deleting never
+        // cascades into them), then deletes (so a restored row can take back a unique uuid), then inserts,
+        // parents first. Foreign keys are checked at the end (deferred), so the order of references
+        // between new rows does not matter.
         std::vector<Step> inserts, updates, deletes;
         for (auto& s : steps)
         {
@@ -425,9 +451,29 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             else if (*s.target && *s.expected) updates.push_back (s);
             else deletes.push_back (s);
         }
+        // 3. Updates: only the columns the change set changed.
+        for (auto& s : updates)
+        {
+            const auto cols = changedColumns (*s.rc->before, *s.rc->after);
+            if (cols.empty()) continue;
+            std::string sql = "UPDATE " + ident (s.rc->table) + " SET ";
+            for (std::size_t i = 0; i < cols.size(); ++i) sql += (i ? ", " : "") + ident (cols[i]) + " = ?" + std::to_string (i + 2);
+            auto st = db.prepare (sql + " WHERE rowid = ?1");
+            st.bind (1, s.rc->rowid);
+            for (std::size_t i = 0; i < cols.size(); ++i) bindCell (st, (int) i + 2, *find (**s.target, cols[i]));
+            st.exec();
+        }
         auto rank = [] (const Step& s) { return tableRank (s.rc->table); };
+        // 4. Deletes, children first.
+        std::stable_sort (deletes.begin(), deletes.end(), [&] (const Step& a, const Step& b) { return rank (a) > rank (b); });
+        for (auto& s : deletes)
+        {
+            auto st = db.prepare ("DELETE FROM " + ident (s.rc->table) + " WHERE rowid = ?1");
+            st.bind (1, s.rc->rowid);
+            st.exec();
+        }
+        // 5. Inserts, parents first.
         std::stable_sort (inserts.begin(), inserts.end(), [&] (const Step& a, const Step& b) { return rank (a) < rank (b); });
-        std::vector<bool> done (inserts.size(), false);
         auto parentOf = [] (const RowImage& r) -> std::optional<std::int64_t>
         {
             const Cell* p = find (r, "parent_id");
@@ -445,53 +491,38 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             for (std::size_t i = 0; i < row.size(); ++i) bindCell (st, (int) i + 2, row[i].second);
             st.exec();
         };
-        for (std::size_t pass = 0, left = inserts.size(); left > 0; ++pass)
+        // Nodes wait for a parent that is itself still to be inserted; each pass inserts one more level.
+        std::set<std::int64_t> waitingNodes;
+        for (auto& s : inserts) if (s.rc->table == "collection_nodes") waitingNodes.insert (s.rc->rowid);
+        std::vector<bool> done (inserts.size(), false);
+        for (std::size_t left = inserts.size(); left > 0;)
         {
             std::size_t progress = 0;
+            std::vector<std::int64_t> insertedNodes;
             for (std::size_t i = 0; i < inserts.size(); ++i)
             {
                 if (done[i]) continue;
                 const auto& s = inserts[i];
-                if (s.rc->table == "collection_nodes" && pass < inserts.size())
+                const bool node = s.rc->table == "collection_nodes";
+                if (node)
                 {
-                    // Wait for a parent that is itself still to be inserted.
                     const auto p = parentOf (**s.target);
-                    bool waiting = false;
-                    if (p) for (std::size_t j = 0; j < inserts.size(); ++j)
-                        if (! done[j] && j != i && inserts[j].rc->table == "collection_nodes" && inserts[j].rc->rowid == *p) waiting = true;
-                    if (waiting) continue;
+                    if (p && *p != s.rc->rowid && waitingNodes.count (*p)) continue;
                 }
+                else if (! waitingNodes.empty() && rank (s) > tableRank ("collection_nodes")) continue;   // rows of nodes come after the nodes
                 insertRow (s);
                 done[i] = true;
                 --left;
                 ++progress;
+                if (node) insertedNodes.push_back (s.rc->rowid);
             }
-            if (progress == 0 && pass >= inserts.size()) break;
-        }
-        // 4. Updates: only the columns the change set changed.
-        for (auto& s : updates)
-        {
-            const auto cols = changedColumns (*s.rc->before, *s.rc->after);
-            if (cols.empty()) continue;
-            std::string sql = "UPDATE " + ident (s.rc->table) + " SET ";
-            for (std::size_t i = 0; i < cols.size(); ++i) sql += (i ? ", " : "") + ident (cols[i]) + " = ?" + std::to_string (i + 2);
-            auto st = db.prepare (sql + " WHERE rowid = ?1");
-            st.bind (1, s.rc->rowid);
-            for (std::size_t i = 0; i < cols.size(); ++i) bindCell (st, (int) i + 2, *find (**s.target, cols[i]));
-            st.exec();
-        }
-        // 5. Deletes, children first.
-        std::stable_sort (deletes.begin(), deletes.end(), [&] (const Step& a, const Step& b) { return rank (a) > rank (b); });
-        for (auto& s : deletes)
-        {
-            auto st = db.prepare ("DELETE FROM " + ident (s.rc->table) + " WHERE rowid = ?1");
-            st.bind (1, s.rc->rowid);
-            st.exec();
+            for (auto id : insertedNodes) waitingNodes.erase (id);
+            if (progress == 0) return conflict ("the recorded folders refer to each other in a loop");
         }
         // 6. Every row must now be the target.
         for (auto& s : steps)
         {
-            const auto cur = readRow (db, s.rc->table, s.rc->rowid);
+            const auto cur = reader.read (s.rc->table, s.rc->rowid);
             const auto& tgt = *s.target;
             bool ok = (! tgt && ! cur) || (tgt && cur && (*s.expected ? [&] {
                 for (auto& col : changedColumns (*s.rc->before, *s.rc->after))

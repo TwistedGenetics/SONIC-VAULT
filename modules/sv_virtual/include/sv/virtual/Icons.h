@@ -1,0 +1,37 @@
+#pragma once
+// User PNG icons (Stream B, item 4). An imported icon is checked completely (png::decode) and stored as
+// app data, <icon folder>/<sha256>.png, never inside a sample library; the user's original file is only
+// read. The icons table (schema 2) records it by content hash, so importing the same image twice gives
+// the same icon.
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/Png.h"
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace sv::virt {
+
+struct IconImport
+{
+    std::int64_t iconId = 0;
+    std::string sha256;              // 64 hex digits
+    int width = 0, height = 0;
+    bool alreadyImported = false;    // the same image was imported before; nothing new was stored
+    std::filesystem::path storedAt;
+};
+
+/** Whether path is inside (or is) the root of a registered library. */
+bool insideLibrary (db::Database& db, const std::filesystem::path& path);
+
+/** Imports the PNG file. The file's size is checked before it is read. One undo step. */
+Result<IconImport> importIcon (Organiser& organiser, const std::filesystem::path& file, const std::filesystem::path& iconFolder,
+                               const png::Limits& limits = {});
+/** The same for PNG bytes already in memory (a backup's embedded icon); originalName is for display. */
+Result<IconImport> importIconBytes (Organiser& organiser, std::string_view bytes, const std::string& originalName,
+                                    const std::filesystem::path& iconFolder, const png::Limits& limits = {});
+
+/** Stores checked PNG bytes in the icon folder (atomically; an existing correct copy is kept) without a
+    database change. Used by importIconBytes and by restore inside its own transaction. */
+Result<std::filesystem::path> storeIconFile (db::Database& db, std::string_view bytes, const std::string& sha256, const std::filesystem::path& iconFolder);
+
+} // namespace sv::virt

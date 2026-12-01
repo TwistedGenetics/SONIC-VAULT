@@ -1,0 +1,131 @@
+#pragma once
+// Contract C7, organisation-backup/1.0 (docs/architecture/INTEGRATION-CONTRACTS.md). Provided by
+// Stream B; consumed by the lead's snapshots (F-42) and Stream F.
+//
+// A backup is one JSON document: groups, folders, collections, smart folders (with their rules),
+// saved searches, colours, icons (built-in keys; custom PNGs by SHA-256, optionally embedded), collapsed
+// state and order, and items by sample content hash plus library UUID and library-relative path (and
+// virtual samples by UUID), so it survives relinking. Its "integrity" member is the SHA-256 of the
+// rest of the document in canonical JSON (keys sorted, no whitespace).
+//
+// Reading checks, in this order, before anything else happens: that the text is JSON; that it is an
+// organisation backup; its version (a newer one is refused); its checksum (a damaged or edited one is
+// refused); and its structure (identifiers, the tree, kind rules, nesting, rules of smart folders).
+// planRestore then matches every item against the catalogue without changing anything. restore applies
+// the plan as one transaction and one undo step. Nothing here reads, writes or moves audio, and
+// unmatched items are never dropped: they are kept as pending items (with the proposed migration) or,
+// without it, the restore is refused unless the caller accepts them after seeing the report.
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/Png.h"
+#include "sv/core/Json.h"
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sv::virt {
+
+inline constexpr const char* backupFormat = "sonic-vault/organisation-backup";
+inline constexpr const char* backupContractVersion = "organisation-backup/1.0";
+inline constexpr int backupMajor = 1, backupMinor = 0;
+/** Backups larger than this are refused before they are read. */
+inline constexpr std::uintmax_t maxBackupBytes = 1024ull * 1024ull * 1024ull;
+
+struct BackupOptions
+{
+    bool embedCustomIcons = true;            // include the PNG bytes of custom icons (base64)
+    std::filesystem::path iconFolder;        // where custom icons are stored (<data folder>/icons)
+    std::string createdBy = "Sonic Vault";   // application name and version, for the reader
+};
+
+/** The document (with its integrity member). */
+Result<json::Value> makeBackup (Organiser& organiser, const BackupOptions& options);
+/** Indented JSON text of a document. */
+std::string backupText (const json::Value& document);
+/** Writes a backup file atomically. Refuses a destination inside a sample library. */
+Result<void> writeBackupFile (Organiser& organiser, const std::filesystem::path& file, const BackupOptions& options);
+
+struct BackupSummary
+{
+    std::string version, createdAt, createdBy;
+    int groups = 0, folders = 0, collections = 0, smartFolders = 0, songProjects = 0, packProjects = 0;
+    int savedSearches = 0, items = 0, pendingItems = 0, customIcons = 0, embeddedIcons = 0;
+    int deepest = 0;                          // nesting depth of the deepest node
+};
+
+struct VerifiedBackup
+{
+    json::Value document;
+    BackupSummary summary;
+};
+
+/** Checks a backup's text: JSON, format, version, integrity, structure. */
+Result<VerifiedBackup> readBackup (std::string_view text);
+Result<VerifiedBackup> readBackupFile (const std::filesystem::path& file);
+
+struct ItemMatch
+{
+    enum class How
+    {
+        content,              // the same file (content hash), at the same or another path
+        path,                 // the same library and path; the backup had no content hash
+        pathContentChanged,   // the same library and path, but its content changed since the backup
+        otherLibraryPath,     // the same path in one other library (the library was registered again)
+        virtualSample,        // a virtual sample with the same UUID
+        unresolved,           // nothing matched; kept as pending (or reported)
+    };
+    std::string nodeUuid;
+    std::size_t index = 0;                    // position in the node's list in the backup
+    How how = How::unresolved;
+    std::optional<ItemRef> ref;               // set unless unresolved
+    std::string description;                  // file name and library path, for the report
+    std::string reason;                       // for unresolved and changed matches
+    std::string sortKey;
+    json::Value reference;                    // the item as in the backup
+};
+
+struct RestorePlan
+{
+    VerifiedBackup backup;
+    std::vector<ItemMatch> items;             // every item and pending item in the backup, in document order
+    int byContent = 0, byPath = 0, changed = 0, otherLibrary = 0, virtualSamples = 0, unresolved = 0;
+    std::vector<std::string> warnings;        // icons that are missing, smart folder rules that refer to missing taxonomy
+};
+
+/** Matches every item against this database. Changes nothing. */
+Result<RestorePlan> planRestore (Organiser& organiser, const VerifiedBackup& backup);
+
+enum class RestoreMode
+{
+    replace,       // the backup becomes the organisation (the current one goes; undo brings it back)
+    addAsGroup,    // the backup is added inside a new top-level group, with new identities
+};
+
+struct RestoreOptions
+{
+    RestoreMode mode = RestoreMode::replace;
+    std::string groupName;                    // addAsGroup; default "Restored <date>"
+    /** Without the proposed migration unmatched items cannot be kept; the restore is refused unless
+        this is set (after the person has seen the plan's list). With the migration they are kept as
+        pending items and this is not needed. */
+    bool acceptUnresolved = false;
+    std::filesystem::path iconFolder;         // where embedded custom icons are stored
+    png::Limits iconLimits;
+};
+
+struct RestoreReport
+{
+    int nodes = 0, items = 0, pending = 0, savedSearches = 0, iconsStored = 0;
+    std::vector<ItemMatch> unresolved;        // also stored as pending when the database supports it
+    std::vector<std::string> warnings;
+    std::optional<NodeId> group;              // addAsGroup: the new group
+};
+
+Result<RestoreReport> restore (Organiser& organiser, const RestorePlan& plan, const RestoreOptions& options);
+
+/** Tries pending items again (after a drive returns or a library is added) and turns the ones that now
+    match into items. One undo step when anything matched. Returns how many were matched. */
+Result<int> resolvePending (Organiser& organiser);
+
+} // namespace sv::virt

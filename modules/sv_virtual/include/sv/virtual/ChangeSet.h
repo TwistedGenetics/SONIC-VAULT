@@ -12,6 +12,7 @@
 #include "sv/core/Json.h"
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -19,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace sv::db { class Database; }
+namespace sv::db { class Database; class Statement; }
 
 namespace sv::virt {
 
@@ -59,6 +60,23 @@ struct ChangeSet
     deleted. Anything else in a change set is refused. */
 bool isOrganisationTable (std::string_view table);
 
+/** Reads organisation rows, keeping one prepared statement per table. */
+class RowReader
+{
+public:
+    explicit RowReader (db::Database& database);
+    ~RowReader();
+    RowReader (const RowReader&) = delete;
+    RowReader& operator= (const RowReader&) = delete;
+    /** One row with every column; nothing when it does not exist. */
+    std::optional<RowImage> read (std::string_view table, std::int64_t rowid);
+
+private:
+    struct Entry { std::vector<std::string> columns; std::unique_ptr<db::Statement> select; };
+    db::Database& db;
+    std::map<std::string, Entry> cache;
+};
+
 /** Reads one row; nothing when it does not exist. */
 std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::int64_t rowid);
 
@@ -68,7 +86,7 @@ std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::
 class ChangeRecorder
 {
 public:
-    explicit ChangeRecorder (db::Database& database) : db (database) {}
+    explicit ChangeRecorder (db::Database& database) : db (database), reader (database) {}
     void touch (std::string_view table, std::int64_t rowid);
     void inserted (std::string_view table, std::int64_t rowid);
     /** A node, all its descendants, and their items, saved query and pending items. */
@@ -79,6 +97,7 @@ public:
 
 private:
     db::Database& db;
+    RowReader reader;
     std::map<std::pair<std::string, std::int64_t>, std::optional<RowImage>> before;
     std::vector<std::pair<std::string, std::int64_t>> order;
 };

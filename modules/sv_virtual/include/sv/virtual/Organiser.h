@@ -174,6 +174,10 @@ public:
     /** Runs fn in one transaction recorded as one undo step (for restore and import in this module).
         An error from fn rolls everything back and records nothing. */
     Result<void> record (std::string label, const std::function<Result<void> (ChangeRecorder&)>& fn);
+    /** Inside record(): a sort key for a new node at position under parent (rebalancing siblings when
+        needed, recorded in rec). For operations in this module. */
+    Result<std::string> sortKeyAt (std::optional<NodeId> parent, std::optional<std::size_t> position, ChangeRecorder& rec)
+    { return keyForPosition (parent, position, std::nullopt, rec); }
 
 private:
     Result<NodeInfo> nodeUnchecked (NodeId id) const;

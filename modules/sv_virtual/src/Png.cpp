@@ -1,0 +1,432 @@
+// PNG and zlib/deflate decoding for icon checks. Written for Sonic Vault from the specifications
+// (ISO/IEC 15948 PNG, RFC 1950 zlib, RFC 1951 deflate); no third-party code.
+#include "sv/virtual/Png.h"
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace sv::virt::png {
+
+// ---- checksums -------------------------------------------------------------------------------------
+std::uint32_t crc32 (const std::uint8_t* data, std::size_t size, std::uint32_t crc)
+{
+    static const std::array<std::uint32_t, 256> table = []
+    {
+        std::array<std::uint32_t, 256> t {};
+        for (std::uint32_t n = 0; n < 256; ++n)
+        {
+            std::uint32_t c = n;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            t[n] = c;
+        }
+        return t;
+    }();
+    std::uint32_t c = crc ^ 0xFFFFFFFFu;
+    for (std::size_t i = 0; i < size; ++i) c = table[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+std::uint32_t adler32 (const std::uint8_t* data, std::size_t size)
+{
+    std::uint32_t a = 1, b = 0;
+    for (std::size_t i = 0; i < size; ++i) { a = (a + data[i]) % 65521u; b = (b + a) % 65521u; }
+    return (b << 16) | a;
+}
+
+// ---- inflate ---------------------------------------------------------------------------------------
+namespace {
+Error damaged (std::string why) { return fail (ErrorCode::damaged, std::move (why)); }
+
+class Bits
+{
+public:
+    Bits (const std::uint8_t* p, std::size_t n) : data (p), size (n) {}
+    bool get (int k, std::uint32_t& out)
+    {
+        while (count < k)
+        {
+            if (pos >= size) return false;
+            buffer |= (std::uint32_t) data[pos++] << count;
+            count += 8;
+        }
+        out = k == 0 ? 0 : buffer & ((1u << k) - 1u);
+        buffer = k == 32 ? 0 : buffer >> k;
+        count -= k;
+        return true;
+    }
+    void alignToByte() { const int drop = count & 7; buffer >>= drop; count -= drop; }
+    bool byte (std::uint8_t& out)
+    {
+        std::uint32_t v;
+        if (! get (8, v)) return false;
+        out = (std::uint8_t) v;
+        return true;
+    }
+    /** Bytes not yet consumed (after alignToByte the buffered bits are whole bytes). */
+    std::size_t remaining() const { return size - pos + (std::size_t) (count / 8); }
+
+private:
+    const std::uint8_t* data;
+    std::size_t size, pos = 0;
+    std::uint32_t buffer = 0;
+    int count = 0;
+};
+
+// Canonical Huffman code: counts per length and symbols in code order.
+struct Code
+{
+    std::array<std::uint16_t, 16> count {};
+    std::vector<std::uint16_t> symbol;
+};
+
+bool buildCode (Code& c, const std::uint8_t* lengths, int n)
+{
+    c.count.fill (0);
+    for (int s = 0; s < n; ++s) ++c.count[lengths[s]];
+    c.count[0] = 0;
+    int left = 1;
+    for (int len = 1; len <= 15; ++len)
+    {
+        left <<= 1;
+        left -= c.count[(std::size_t) len];
+        if (left < 0) return false;                 // over-subscribed: not a valid code
+    }
+    std::array<std::uint16_t, 16> offset {};
+    for (int len = 1; len < 15; ++len) offset[(std::size_t) len + 1] = (std::uint16_t) (offset[(std::size_t) len] + c.count[(std::size_t) len]);
+    c.symbol.assign ((std::size_t) n, 0);
+    for (int s = 0; s < n; ++s) if (lengths[s]) c.symbol[offset[lengths[s]]++] = (std::uint16_t) s;
+    return true;
+}
+
+// The next symbol, or -1 at the end of the input, -2 for a code the table does not contain.
+int decodeSymbol (Bits& in, const Code& c)
+{
+    int code = 0, first = 0, index = 0;
+    for (int len = 1; len <= 15; ++len)
+    {
+        std::uint32_t bit;
+        if (! in.get (1, bit)) return -1;
+        code |= (int) bit;
+        const int count = c.count[(std::size_t) len];
+        if (code - first < count) return c.symbol[(std::size_t) (index + code - first)];
+        index += count;
+        first += count;
+        first <<= 1;
+        code <<= 1;
+    }
+    return -2;
+}
+
+constexpr std::uint16_t lengthBase[] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
+constexpr std::uint8_t lengthExtra[] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
+constexpr std::uint16_t distBase[] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073,
+                                       4097, 6145, 8193, 12289, 16385, 24577 };
+constexpr std::uint8_t distExtra[] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
+
+Result<void> inflateBlock (Bits& in, const Code& lit, const Code& dist, std::vector<std::uint8_t>& out, std::size_t limit)
+{
+    while (true)
+    {
+        const int sym = decodeSymbol (in, lit);
+        if (sym == -1) return damaged ("the image data ends in the middle of a block");
+        if (sym < 0) return damaged ("the image data contains an invalid code");
+        if (sym < 256)
+        {
+            if (out.size() >= limit) return damaged ("the image data is longer than the image");
+            out.push_back ((std::uint8_t) sym);
+            continue;
+        }
+        if (sym == 256) return {};
+        const int li = sym - 257;
+        if (li >= 29) return damaged ("the image data contains an invalid length code");
+        std::uint32_t extra;
+        if (! in.get (lengthExtra[li], extra)) return damaged ("the image data ends early");
+        const std::size_t length = lengthBase[li] + extra;
+        const int ds = decodeSymbol (in, dist);
+        if (ds == -1) return damaged ("the image data ends early");
+        if (ds < 0 || ds >= 30) return damaged ("the image data contains an invalid distance code");
+        if (! in.get (distExtra[ds], extra)) return damaged ("the image data ends early");
+        const std::size_t distance = distBase[ds] + extra;
+        if (distance > out.size()) return damaged ("the image data refers back before its start");
+        if (out.size() + length > limit) return damaged ("the image data is longer than the image");
+        const std::size_t from = out.size() - distance;
+        for (std::size_t k = 0; k < length; ++k) out.push_back (out[from + k]);   // may overlap: byte by byte
+    }
+}
+} // namespace
+
+Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expected)
+{
+    const auto* p = reinterpret_cast<const std::uint8_t*> (zlib.data());
+    if (zlib.size() < 6) return damaged ("the image data is too short");
+    const unsigned cmf = p[0], flg = p[1];
+    if ((cmf & 0x0F) != 8 || (cmf >> 4) > 7) return damaged ("the image data is not deflate-compressed");
+    if (((cmf << 8) | flg) % 31 != 0) return damaged ("the image data's header is damaged");
+    if (flg & 0x20) return damaged ("the image data needs a preset dictionary, which PNG does not allow");
+
+    std::vector<std::uint8_t> out;
+    out.reserve (expected);
+    Bits in (p + 2, zlib.size() - 2);
+    static const Code fixedLit = []
+    {
+        std::array<std::uint8_t, 288> l {};
+        for (int i = 0; i < 288; ++i) l[(std::size_t) i] = (std::uint8_t) (i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8);
+        Code c; buildCode (c, l.data(), 288); return c;
+    }();
+    static const Code fixedDist = []
+    {
+        std::array<std::uint8_t, 30> l {};
+        l.fill (5);
+        Code c; buildCode (c, l.data(), 30); return c;
+    }();
+    bool last = false;
+    while (! last)
+    {
+        std::uint32_t header;
+        if (! in.get (3, header)) return damaged ("the image data ends early");
+        last = header & 1;
+        const unsigned type = header >> 1;
+        if (type == 0)
+        {
+            in.alignToByte();
+            std::uint8_t b[4];
+            for (auto& x : b) if (! in.byte (x)) return damaged ("the image data ends early");
+            const unsigned len = b[0] | (b[1] << 8), nlen = b[2] | (b[3] << 8);
+            if (len != (~nlen & 0xFFFFu)) return damaged ("a stored block's length is damaged");
+            if (out.size() + len > expected) return damaged ("the image data is longer than the image");
+            for (unsigned k = 0; k < len; ++k) { std::uint8_t x; if (! in.byte (x)) return damaged ("the image data ends early"); out.push_back (x); }
+        }
+        else if (type == 1)
+        {
+            if (auto r = inflateBlock (in, fixedLit, fixedDist, out, expected); ! r) return r.error();
+        }
+        else if (type == 2)
+        {
+            std::uint32_t hlit, hdist, hclen;
+            if (! in.get (5, hlit) || ! in.get (5, hdist) || ! in.get (4, hclen)) return damaged ("the image data ends early");
+            hlit += 257; hdist += 1; hclen += 4;
+            if (hlit > 286 || hdist > 30) return damaged ("a compressed block's header is damaged");
+            static const std::uint8_t order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+            std::array<std::uint8_t, 19> clLengths {};
+            for (std::uint32_t k = 0; k < hclen; ++k) { std::uint32_t v; if (! in.get (3, v)) return damaged ("the image data ends early"); clLengths[order[k]] = (std::uint8_t) v; }
+            Code cl;
+            if (! buildCode (cl, clLengths.data(), 19)) return damaged ("a compressed block's code table is damaged");
+            std::array<std::uint8_t, 316> lengths {};
+            std::uint32_t k = 0;
+            while (k < hlit + hdist)
+            {
+                const int sym = decodeSymbol (in, cl);
+                if (sym == -1) return damaged ("the image data ends early");
+                if (sym < 0) return damaged ("a compressed block's code table is damaged");
+                if (sym < 16) { lengths[k++] = (std::uint8_t) sym; continue; }
+                std::uint8_t value = 0;
+                std::uint32_t repeat = 0, extra = 0;
+                if (sym == 16)
+                {
+                    if (k == 0) return damaged ("a compressed block's code table repeats nothing");
+                    value = lengths[k - 1];
+                    if (! in.get (2, extra)) return damaged ("the image data ends early");
+                    repeat = 3 + extra;
+                }
+                else if (sym == 17) { if (! in.get (3, extra)) return damaged ("the image data ends early"); repeat = 3 + extra; }
+                else { if (! in.get (7, extra)) return damaged ("the image data ends early"); repeat = 11 + extra; }
+                if (k + repeat > hlit + hdist) return damaged ("a compressed block's code table is too long");
+                while (repeat--) lengths[k++] = value;
+            }
+            if (lengths[256] == 0) return damaged ("a compressed block has no end code");
+            Code lit, dist;
+            if (! buildCode (lit, lengths.data(), (int) hlit)) return damaged ("a compressed block's literal code is damaged");
+            if (! buildCode (dist, lengths.data() + hlit, (int) hdist)) return damaged ("a compressed block's distance code is damaged");
+            if (auto r = inflateBlock (in, lit, dist, out, expected); ! r) return r.error();
+        }
+        else return damaged ("the image data uses an invalid block type");
+    }
+    if (out.size() != expected) return damaged ("the image data ends before the image is complete");
+    in.alignToByte();
+    std::uint8_t a[4];
+    for (auto& x : a) if (! in.byte (x)) return damaged ("the image data's checksum is missing");
+    const std::uint32_t want = ((std::uint32_t) a[0] << 24) | ((std::uint32_t) a[1] << 16) | ((std::uint32_t) a[2] << 8) | a[3];
+    if (want != adler32 (out.data(), out.size())) return damaged ("the image data fails its checksum");
+    if (in.remaining() != 0) return damaged ("there is extra data after the image data");
+    return out;
+}
+
+// ---- PNG -------------------------------------------------------------------------------------------
+namespace {
+std::uint32_t be32 (const std::uint8_t* p) { return ((std::uint32_t) p[0] << 24) | ((std::uint32_t) p[1] << 16) | ((std::uint32_t) p[2] << 8) | p[3]; }
+
+std::string whatIsIt (std::string_view b)
+{
+    auto starts = [&] (std::string_view s) { return b.substr (0, s.size()) == s; };
+    if (starts ("\xFF\xD8\xFF")) return "a JPEG image";
+    if (starts ("GIF87a") || starts ("GIF89a")) return "a GIF image";
+    if (starts ("BM")) return "a BMP image";
+    if (starts ("RIFF") && b.size() >= 12 && b.substr (8, 4) == "WEBP") return "a WebP image";
+    if (starts (std::string_view ("II*\0", 4)) || starts (std::string_view ("MM\0*", 4))) return "a TIFF image";
+    if (b.size() >= 12 && b.substr (4, 4) == "ftyp") return "an HEIC or other ISO media file";
+    if (starts ("<") || starts ("\xEF\xBB\xBF<")) return "a text or SVG file";
+    if (starts ("\x00\x00\x01\x00")) return "an ICO icon";
+    if (starts ("icns")) return "a macOS ICNS icon";
+    return "not an image Sonic Vault recognises";
+}
+
+std::string mb (std::size_t bytes)
+{
+    char buf[32];
+    std::snprintf (buf, sizeof buf, "%.1f MB", (double) bytes / (1024.0 * 1024.0));
+    return buf;
+}
+
+int paeth (int a, int b, int c)
+{
+    const int p = a + b - c;
+    const int pa = std::abs (p - a), pb = std::abs (p - b), pc = std::abs (p - c);
+    if (pa <= pb && pa <= pc) return a;
+    return pb <= pc ? b : c;
+}
+} // namespace
+
+Result<Image> decode (std::string_view bytes, const Limits& limits)
+{
+    if (bytes.size() > limits.maxFileBytes)
+        return fail (ErrorCode::tooLarge, "The file is " + mb (bytes.size()) + "; icons can be up to " + mb (limits.maxFileBytes) + ".");
+    static constexpr std::string_view signature ("\x89PNG\r\n\x1A\n", 8);
+    if (bytes.substr (0, 8) != signature)
+        return fail (ErrorCode::notPng, "This is " + whatIsIt (bytes) + ", not a PNG file. Icons must be PNG files.");
+
+    const auto* p = reinterpret_cast<const std::uint8_t*> (bytes.data());
+    const std::size_t n = bytes.size();
+    std::size_t pos = 8;
+    Image img;
+    bool haveHeader = false, havePalette = false, inData = false, dataDone = false, haveEnd = false;
+    int chunks = 0;
+    std::string compressed;
+    while (pos < n)
+    {
+        if (n - pos < 12) return damaged ("The PNG is damaged: it ends in the middle of a chunk.");
+        if (++chunks > 100000) return damaged ("The PNG is damaged: it has too many chunks.");
+        const std::uint32_t len = be32 (p + pos);
+        if (len > 0x7FFFFFFFu || len > n - pos - 12) return damaged ("The PNG is damaged: a chunk is longer than the file.");
+        const std::uint8_t* type = p + pos + 4;
+        for (int k = 0; k < 4; ++k)
+            if (! ((type[k] >= 'A' && type[k] <= 'Z') || (type[k] >= 'a' && type[k] <= 'z'))) return damaged ("The PNG is damaged: a chunk has an invalid name.");
+        const std::string name (reinterpret_cast<const char*> (type), 4);
+        const std::uint8_t* data = p + pos + 8;
+        if (crc32 (type, 4 + len) != be32 (data + len)) return damaged ("The PNG is damaged: the " + name + " chunk fails its checksum.");
+        pos += 12 + len;
+        if (haveEnd) return damaged ("The PNG is damaged: there is data after its end.");
+        if (! haveHeader && name != "IHDR") return damaged ("The PNG is damaged: it does not start with its header.");
+        if (inData && name != "IDAT") { inData = false; dataDone = true; }
+
+        if (name == "IHDR")
+        {
+            if (haveHeader) return damaged ("The PNG is damaged: it has two headers.");
+            if (len != 13) return damaged ("The PNG is damaged: its header has the wrong length.");
+            haveHeader = true;
+            const std::uint32_t w = be32 (data), h = be32 (data + 4);
+            img.bitDepth = data[8];
+            img.colourType = data[9];
+            if (w == 0 || h == 0 || w > 0x7FFFFFFFu || h > 0x7FFFFFFFu) return damaged ("The PNG is damaged: its size is invalid.");
+            const int d = img.bitDepth;
+            bool combo = false;
+            switch (img.colourType)
+            {
+                case 0: combo = d == 1 || d == 2 || d == 4 || d == 8 || d == 16; img.channels = 1; break;
+                case 2: combo = d == 8 || d == 16; img.channels = 3; break;
+                case 3: combo = d == 1 || d == 2 || d == 4 || d == 8; img.channels = 1; break;
+                case 4: combo = d == 8 || d == 16; img.channels = 2; break;
+                case 6: combo = d == 8 || d == 16; img.channels = 4; break;
+                default: break;
+            }
+            if (! combo) return damaged ("The PNG is damaged: colour type " + std::to_string (img.colourType) + " with bit depth " + std::to_string (d) + " is not valid.");
+            if (data[10] != 0 || data[11] != 0) return damaged ("The PNG is damaged: it names an unknown compression or filter method.");
+            if (data[12] > 1) return damaged ("The PNG is damaged: it names an unknown interlace method.");
+            if (data[12] == 1) return fail (ErrorCode::unsupported, "This PNG is interlaced, which icons do not support yet. Save it again without interlacing.");
+            const std::string size = std::to_string (w) + " × " + std::to_string (h) + " px";
+            if ((int) std::min<std::uint32_t> (w, 1u << 30) > limits.maxSide || (int) std::min<std::uint32_t> (h, 1u << 30) > limits.maxSide)
+                return fail (ErrorCode::tooLarge, "The image is " + size + "; icons can be up to " + std::to_string (limits.maxSide) + " × " + std::to_string (limits.maxSide) + " px.");
+            if ((int) w < limits.minSide || (int) h < limits.minSide)
+                return fail (ErrorCode::tooSmall, "The image is " + size + "; icons need at least " + std::to_string (limits.minSide) + " × " + std::to_string (limits.minSide) + " px.");
+            img.width = (int) w;
+            img.height = (int) h;
+            img.rowBytes = ((std::size_t) img.width * (std::size_t) img.channels * (std::size_t) img.bitDepth + 7) / 8;
+        }
+        else if (name == "PLTE")
+        {
+            if (havePalette) return damaged ("The PNG is damaged: it has two palettes.");
+            if (dataDone || inData) return damaged ("The PNG is damaged: its palette comes after the image data.");
+            if (img.colourType == 0 || img.colourType == 4) return damaged ("The PNG is damaged: a greyscale image has a palette.");
+            if (len == 0 || len % 3 != 0 || len / 3 > 256) return damaged ("The PNG is damaged: its palette has an invalid length.");
+            if (img.colourType == 3 && (int) (len / 3) > (1 << img.bitDepth)) return damaged ("The PNG is damaged: its palette is larger than its bit depth allows.");
+            havePalette = true;
+            img.palette.assign (data, data + len);
+        }
+        else if (name == "IDAT")
+        {
+            if (dataDone) return damaged ("The PNG is damaged: its image data is split by other chunks.");
+            if (img.colourType == 3 && ! havePalette) return damaged ("The PNG is damaged: a palette image has no palette.");
+            inData = true;
+            compressed.append (reinterpret_cast<const char*> (data), len);
+        }
+        else if (name == "IEND")
+        {
+            if (len != 0) return damaged ("The PNG is damaged: its end marker has data.");
+            haveEnd = true;
+        }
+        else if (! (type[0] & 0x20))
+            return fail (ErrorCode::unsupported, "This PNG needs a feature (the " + name + " chunk) that icons do not support.");
+        // Other ancillary chunks (text, colour profiles, transparency...) are checked by CRC and ignored.
+    }
+    if (! haveEnd) return damaged ("The PNG is damaged: it has no end marker, so it may be incomplete.");
+    if (compressed.empty()) return damaged ("The PNG is damaged: it has no image data.");
+
+    const std::size_t stride = img.rowBytes + 1;
+    auto raw = inflateZlib (compressed, stride * (std::size_t) img.height);
+    if (! raw) return damaged ("The PNG is damaged: " + raw.error().message + ".");
+
+    // Undo the per-row filters (PNG filter method 0).
+    const std::size_t bpp = std::max<std::size_t> (1, (std::size_t) img.channels * (std::size_t) img.bitDepth / 8);
+    img.pixels.assign (img.rowBytes * (std::size_t) img.height, 0);
+    const std::vector<std::uint8_t> zeros (img.rowBytes, 0);
+    for (int y = 0; y < img.height; ++y)
+    {
+        const std::uint8_t* src = raw->data() + (std::size_t) y * stride;
+        const int filter = src[0];
+        ++src;
+        std::uint8_t* row = img.pixels.data() + (std::size_t) y * img.rowBytes;
+        const std::uint8_t* up = y ? row - img.rowBytes : zeros.data();
+        for (std::size_t x = 0; x < img.rowBytes; ++x)
+        {
+            const int a = x >= bpp ? row[x - bpp] : 0, b = up[x], c = x >= bpp ? up[x - bpp] : 0;
+            int v = src[x];
+            switch (filter)
+            {
+                case 0: break;
+                case 1: v += a; break;
+                case 2: v += b; break;
+                case 3: v += (a + b) / 2; break;
+                case 4: v += paeth (a, b, c); break;
+                default: return damaged ("The PNG is damaged: row " + std::to_string (y + 1) + " uses an unknown filter.");
+            }
+            row[x] = (std::uint8_t) v;
+        }
+    }
+    if (img.colourType == 3)
+    {
+        const int entries = (int) img.palette.size() / 3;
+        const int perByte = 8 / img.bitDepth;
+        for (int y = 0; y < img.height; ++y)
+            for (int x = 0; x < img.width; ++x)
+            {
+                const std::uint8_t byte = img.pixels[(std::size_t) y * img.rowBytes + (std::size_t) (x / perByte)];
+                const int shift = 8 - img.bitDepth * (1 + x % perByte);
+                const int index = (byte >> shift) & ((1 << img.bitDepth) - 1);
+                if (index >= entries) return damaged ("The PNG is damaged: a pixel uses colour " + std::to_string (index) + ", which its palette does not have.");
+            }
+    }
+    return img;
+}
+
+} // namespace sv::virt::png
