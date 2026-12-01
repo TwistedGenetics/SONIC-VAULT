@@ -8,6 +8,7 @@
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
 #include <chrono>
+#include <map>
 #include <cmath>
 #include <thread>
 
@@ -363,4 +364,115 @@ TEST_CASE ("The engine holds a clip that is still loading, then continues withou
     e.stop();
     for (int i = 0; i < 4; ++i) e.process (ch, 2, 64);
     e.collectGarbage();
+}
+
+TEST_CASE ("Progressive-playback underruns fade down, hold, and fade up without a click (round 4, Q4)", "[engine][rt]")
+{
+    const double rate = 48000;
+    sv::engine::AuditionEngine e;
+    e.prepare (rate, 64);
+    auto c = std::make_shared<sv::engine::AudioClip>();
+    c->sampleId = 9; c->sampleRate = (int) rate; c->channels = 1;
+    c->samples.resize (48000);
+    for (std::size_t i = 0; i < c->samples.size(); ++i) c->samples[i] = (float) (0.5 * std::sin (2 * svtest::pi * 1000 * (double) i / rate));
+    const float maxStep = (float) (0.5 * 2 * svtest::pi * 1000 / rate) * 1.05f;     // the sine's own steepest step
+    c->readyFrames.store (2000);
+    e.play (c, false);
+    std::vector<float> l (64), r (64), all;
+    float* ch[2] = { l.data(), r.data() };
+    auto run = [&] (int blocks) { for (int b = 0; b < blocks; ++b) { e.process (ch, 2, 64); all.insert (all.end(), l.begin(), l.end()); } };
+    sv::rt::resetViolations();
+
+    run (40);                                        // 2,560 frames requested, 2,000 ready: fades down, then holds
+    CHECK (e.underruns() == 1);
+    CHECK (e.lowWatermarkEvents() == 1);
+    for (std::size_t i = 1; i < all.size(); ++i) { INFO ("frame " << i); REQUIRE (std::abs (all[i] - all[i - 1]) <= maxStep); }
+    const auto held = all.size();
+    CHECK (std::abs (all[1998]) < 0.01f);            // the fade reached zero where the ready audio ends
+    CHECK (all[2100] == 0.0f);                       // silence while held
+    CHECK (e.isPlaying());
+
+    c->readyFrames.store (2000 + 500);               // some audio arrives, but less than 20 ms ahead: still held
+    run (4);
+    for (std::size_t i = held; i < all.size(); ++i) CHECK (all[i] == 0.0f);
+    CHECK (e.underruns() == 1);
+
+    c->readyFrames.store (2000 + 4000);              // enough buffered: fades up from the held position
+    const auto resume = all.size();
+    run (10);
+    for (std::size_t i = resume + 1; i < all.size(); ++i) { INFO ("frame " << i); REQUIRE (std::abs (all[i] - all[i - 1]) <= maxStep); }
+    // Continuity: once fully up, the output is the source continuing from frame 2000.
+    const std::size_t steady = resume + 3 * 64;
+    CHECK (std::abs (all[steady] - c->samples[2000 + (steady - resume)]) < 1e-4f);
+
+    // Audio arriving during a fade-down: it fades back up without going silent.
+    auto d = std::make_shared<sv::engine::AudioClip>();
+    d->sampleId = 10; d->sampleRate = (int) rate; d->channels = 1;
+    d->samples = c->samples;
+    d->readyFrames.store (200);
+    e.play (d, false);
+    const auto under0 = e.underruns(), low0 = e.lowWatermarkEvents();
+    e.process (ch, 2, 64);                           // into the fade-down (144-frame ramp, 200 ready)
+    d->readyFrames.store (-1);                       // the whole clip is now loaded
+    e.process (ch, 2, 64);
+    e.process (ch, 2, 64);
+    CHECK (e.lowWatermarkEvents() == low0 + 1);
+    CHECK (e.underruns() == under0);                 // never went silent
+
+    CHECK (sv::rt::violations().allocations == 0);
+    CHECK (sv::rt::violations().frees == 0);
+    CHECK (sv::rt::violations().locks == 0);
+    CHECK (sv::rt::violations().blocking == 0);
+    CHECK (sv::rt::violations().io == 0);
+    e.stop();
+    for (int i = 0; i < 4; ++i) e.process (ch, 2, 64);
+    e.collectGarbage();
+}
+
+TEST_CASE ("Audition loading across formats, rapid navigation, cold and warm cache (SV-R18, round 4)", "[engine][formats]")
+{
+    TempDir t;
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    std::vector<fs::path> files { enc / "tone440.aiff", enc / "tone440.flac", enc / "tone440.mp3", enc / "tone440.ogg" };
+    writeWav (t.path / "tone.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
+    writeWav (t.path / "track.wav", sine (110, 0.4, 240.0, 22050), 22050, 2);           // a 4-minute track
+    files.push_back (t.path / "tone.wav");
+    sv::engine::ClipLoader loader;
+    std::mutex m; std::condition_variable cv;
+    std::map<std::int64_t, ClipPtr> got;
+    auto request = [&] (std::int64_t id, const fs::path& f)
+    {
+        loader.request (id, f, 48000, [&, id] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got[id] = c; cv.notify_all(); });
+    };
+    auto wait = [&] (std::int64_t id)
+    {
+        std::unique_lock<std::mutex> l (m);
+        cv.wait_for (l, std::chrono::seconds (30), [&] { return got.count (id) > 0; });
+        return got.count (id) ? got[id] : nullptr;
+    };
+    // Cold: every format becomes playable, at the device rate, with a non-trivial signal.
+    std::int64_t id = 100;
+    for (const auto& f : files)
+    {
+        INFO (f.filename().string());
+        request (++id, f);
+        const auto c = wait (id);
+        REQUIRE (c);
+        CHECK (c->sampleRate == 48000);
+        CHECK (c->available() > 0);
+        for (int i = 0; i < 2000 && loader.cached (id, 48000) != c; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        float peak = 0; for (std::int64_t i = 0; i < c->available() * c->channels; ++i) peak = std::max (peak, std::abs (c->samples[(std::size_t) i]));
+        CHECK (peak > 0.1f);
+    }
+    // Warm: the same files come from the cache.
+    for (std::int64_t k = 101; k <= id; ++k) CHECK (loader.cached (k, 48000) != nullptr);
+    // A long track: playable before it is fully loaded, and not cached while loading.
+    request (500, t.path / "track.wav");
+    const auto track = wait (500);
+    REQUIRE (track);
+    CHECK (track->timing.progressive);
+    // Rapid keyboard navigation: twenty requests in quick succession; the last one wins and arrives.
+    for (int k = 0; k < 20; ++k) request (600 + k, files[(std::size_t) k % files.size()]);
+    const auto last = wait (619);
+    CHECK (last != nullptr);
 }

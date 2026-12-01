@@ -13,6 +13,8 @@ void AuditionEngine::prepare (double deviceRate, int)
 {
     rate = deviceRate > 0 ? deviceRate : 48000;
     fadeFrames = std::max (1, (int) std::lround (rate * declickMs / 1000.0));
+    rampFrames = std::max (1, (int) std::lround (rate * underrunRampMs / 1000.0));
+    recoverFrames = rampFrames + std::max (1, (int) std::lround (rate * underrunRecoverMs / 1000.0));
 }
 
 void AuditionEngine::play (ClipPtr clip, bool loop, std::int64_t startFrame)
@@ -74,6 +76,8 @@ void AuditionEngine::startVoice (Command& c) noexcept
     v.fade = c.start > 0 ? 1 : 0;
     v.phase = c.start > 0 ? 0.0f : 1.0f;
     v.step = 1.0f / (float) fadeFrames;
+    v.under = 0;
+    v.underGain = 1.0f;
     if (! v.active) retire (v);
 }
 
@@ -117,12 +121,30 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
                 if (v.loop && len > 0 && avail >= len) v.pos = xf;
                 else { v.active = false; break; }
             }
-            if (v.pos >= avail)
+            // Progressive playback catching up with the loader (round 4, Q4). At the low watermark
+            // (fewer frames ready than a ramp) the voice fades down so it reaches zero exactly where
+            // the ready audio ends, holds silently, and fades up once 20 ms is buffered ahead again.
+            // Atomics only: no locks, allocation or file access on this thread.
+            if (avail < len)
             {
-                // Still loading: hold the position (silence for the rest of this block). A sound that
-                // is fading out simply ends.
-                if (v.fade == -1) v.active = false;
+                const std::int64_t ahead = avail - v.pos;
+                if (v.under == 0 && ahead <= rampFrames) { v.under = 1; lowWaterCount.fetch_add (1, std::memory_order_relaxed); }
+                else if ((v.under == 1 || v.under == 2) && ahead >= recoverFrames) v.under = 3;
+            }
+            else if (v.under == 1 || v.under == 2) v.under = 3;     // loading finished
+            if (v.under == 2 || v.pos >= avail)
+            {
+                // Hold the position (silence for the rest of this block). A sound fading out simply ends.
+                if (v.fade == -1) { v.active = false; break; }
+                if (v.under != 2) { v.under = 2; v.underGain = 0.0f; underrunCount.fetch_add (1, std::memory_order_relaxed); }
                 break;
+            }
+            if (v.under == 1)
+                v.underGain = std::max (0.0f, v.underGain - v.underGain / (float) std::max<std::int64_t> (1, avail - v.pos));
+            else if (v.under == 3)
+            {
+                v.underGain = std::min (1.0f, v.underGain + 1.0f / (float) rampFrames);
+                if (v.underGain >= 1.0f) v.under = 0;
             }
             float fadeGain = 1.0f;
             if (v.fade != 0)
@@ -143,7 +165,7 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
                 l = l * a + h[0] * b;
                 r = r * a + (cc > 1 ? h[1] : h[0]) * b;
             }
-            const float m = fadeGain * g;
+            const float m = fadeGain * g * v.underGain;
             out[0][i] += l * m;
             if (numChannels > 1) out[1][i] += r * m;
             ++v.pos;

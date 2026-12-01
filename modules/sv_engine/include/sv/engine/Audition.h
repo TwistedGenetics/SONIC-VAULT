@@ -81,6 +81,13 @@ public:
     /** How many clips the audio thread has started, and the steady_clock time (ns since its epoch)
         of the most recent start: the moment the first block containing that clip was rendered. */
     std::uint64_t clipsStarted() const { return startedCount.load(); }
+    /** Progressive-playback underruns (round 4, Q4): times playback caught up with the loader and
+        went silent (after a fade-down), and times the low watermark started a fade-down at all
+        (some recover before reaching silence). Counted on the audio thread with atomics only. */
+    std::uint64_t underruns() const { return underrunCount.load(); }
+    std::uint64_t lowWatermarkEvents() const { return lowWaterCount.load(); }
+    static constexpr double underrunRampMs = 3.0;      // fade-down and fade-up (2-5 ms window)
+    static constexpr double underrunRecoverMs = 20.0;  // audio buffered ahead before playing resumes
     std::int64_t lastStartNanos() const { return startedAtNanos.load(); }
 
 private:
@@ -100,6 +107,8 @@ private:
         float phase = 1;              // 0..1 along the fade curve
         int fade = 0;                 // +1 fading in, -1 fading out, 0 steady
         bool loop = false, active = false, primary = false;
+        int under = 0;                // underrun state: 0 steady, 1 fading down, 2 held (silent), 3 fading up
+        float underGain = 1;          // 0..1 underrun ramp
     };
     void startVoice (Command& c) noexcept;
     void retire (Voice& v) noexcept;
@@ -107,6 +116,8 @@ private:
 
     double rate = 48000;
     int fadeFrames = 240;
+    int rampFrames = 144, recoverFrames = 1104;   // set by prepare()
+    std::atomic<std::uint64_t> underrunCount { 0 }, lowWaterCount { 0 };
     SpscQueue<Command> commands { 64 };
     SpscQueue<ClipPtr> retired { 1024 };
     // Audio-thread overflow for retired clips when the UI has not collected for a long time; retried
