@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "generator": "tests/streams/editor/tools/make_recipe_vectors.py",
+  "python": "3.13.18",
+  "jsonschema": "4.26.0"
+ },
+ "examples": [
+  {
+   "file": "break_think_136_to_170_akai.json",
+   "canonical": "{\"channels\":{\"mode\":\"mono_to_stereo\"},\"effects\":[{\"algorithm\":\"tg.eracrush/1\",\"bypass\":false,\"id\":\"43b5226d-8f53-54f9-8fd7-d18bd4a124a9\",\"params\":{\"drive\":0.3,\"machine\":\"sp1200\",\"mix\":1.0},\"type\":\"vintage_sampler\"}],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"linear\",\"frames\":0}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"crossfade_curve\":\"linear\",\"crossfade_frames\":0,\"enabled\":true,\"end_frame\":155647,\"mode\":\"forward\",\"start_frame\":0},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":true},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":null,\"target_note\":null,\"transpose_semitones\":0},\"region\":{\"dc_remove\":true,\"end_frame\":155647,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:0a1b2c3d4e5f60718293a4b5c6d7e8f9\",\"channels\":1,\"frames\":155647,\"sample_rate\":44100,\"sample_uuid\":\"e81cde68-1c3a-5fb3-9066-1b73f8c50961\"},\"time\":{\"akai\":{\"cycle_freq\":0,\"cycle_length\":1000},\"algorithm\":\"akai_classic\",\"mode\":\"bpm_sync\",\"source_bpm\":136.0,\"target_bpm\":170.0,\"transient_preserve\":true}}",
+   "sha256": "3e556cb05bef8f35c21a49453b22ef40941faf8c8aef7514b20eb1b6cf3770b6",
+   "phase0_raw_sha256": "eca38da147dc3ff1b674403a8e6c6bda75e5865593c1cf1537429f32eb2afeb2",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_distorted.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[{\"algorithm\":\"tg.saturation/1\",\"bypass\":false,\"id\":\"64b89c4b-615a-5012-9567-cf737997f631\",\"params\":{\"drive_db\":18.0,\"mix\":0.85,\"model\":\"tape\",\"output_db\":-9.0,\"oversampling\":4},\"type\":\"saturation\"},{\"algorithm\":\"tg.softclip/1\",\"bypass\":false,\"id\":\"773d69aa-1641-544b-87d4-6056c90656d0\",\"params\":{\"ceiling_dbfs\":-1.0,\"knee\":0.4,\"oversampling\":4},\"type\":\"soft_clip\"}],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"true_peak\",\"target\":-1.0}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":30,\"transpose_semitones\":0},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "122f476f094ce77b92f48734197946409c70f5d5d69cbf7259cb0ecea41e685f",
+   "phase0_raw_sha256": "6ece1bd15d95bcda1007610740294f7cb39e5aea532bfb346fb9cf645180d69f",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_f.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":29,\"transpose_semitones\":-1},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "7476977abdb741da0c4debf5fc91725352af4d334cc1c592e6b21e9ad5436e71",
+   "phase0_raw_sha256": "3615d28aa369bd9f899eea1a1491982d047f40d961f07d2416b068bfd14aa902",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_filtered.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[{\"algorithm\":\"tg.svf/1\",\"bypass\":false,\"id\":\"62066f26-e2e5-51ce-bf4e-80c081737ff6\",\"params\":{\"cutoff_hz\":900.0,\"resonance\":0.2,\"shape\":\"lowpass\",\"slope_db_oct\":24},\"type\":\"filter\"},{\"algorithm\":\"tg.eq.biquad/1\",\"bypass\":true,\"id\":\"0c6270f9-3f9b-5ced-8d6d-18f970136a4a\",\"params\":{\"bands\":[{\"freq_hz\":80.0,\"gain_db\":2.5,\"kind\":\"low_shelf\",\"q\":0.7}],\"phase\":\"minimum\"},\"type\":\"eq\"}],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":30,\"transpose_semitones\":0},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "39d39841370eb3054a265878ba6efad5e58d1b1b2228cbc287506af03794076d",
+   "phase0_raw_sha256": "47da8a7d91a09461ce3e567bc20faab08c999158c0d40067aa79215ad3863f33",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_fsharp.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":30,\"transpose_semitones\":0},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "72419280d772707c3d8a3072869211bffaf2dbdb802d767284bc340d27e99838",
+   "phase0_raw_sha256": "6da958cbe3195f1a4816618b3fbf0bfa56d683134cd7b0e753a88dc68bcb3cda",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_g.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":31,\"transpose_semitones\":1},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "1894c2799d2f99c56328f7b13e555009345ee6c2ca799f2d3384b6f0612e5f33",
+   "phase0_raw_sha256": "19c94e930513b957eb36c25a022744e40ccefa643f12de963f57933a91678d24",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_reverse.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"exponential\",\"frames\":2205,\"shape\":0.4},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":441}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":30,\"transpose_semitones\":0},\"region\":{\"dc_remove\":false,\"end_frame\":88200,\"reverse\":true,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "9c239cbb99a3c1dc89dc0e55b42c9cd69cb0ac12b0ddab955fb806d0c6cd6728",
+   "phase0_raw_sha256": "6c88cce5459b68d643de08f3a90c195a7dfa3c8e4e90c3b7927d6956a217ef02",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "reese_short.json",
+   "canonical": "{\"channels\":{\"mode\":\"preserve\"},\"effects\":[],\"engine\":{\"algorithms\":{\"resampler\":\"tg.sinc.kaiser/1\",\"stretcher\":\"signalsmith.stretch/1.1\"},\"render_version\":\"0.1.0\"},\"envelope\":{\"amp\":null,\"fade_in\":{\"curve\":\"linear\",\"frames\":0},\"fade_out\":{\"curve\":\"equal_power\",\"frames\":4410}},\"format\":\"tg.sonicvault.recipe\",\"level\":{\"gain_db\":0.0,\"normalise\":{\"mode\":\"none\"}},\"loop\":{\"enabled\":false},\"metadata_out\":{\"write_loop_points\":true,\"write_root_note\":true,\"write_tempo\":false},\"pitch\":{\"fine_cents\":0.0,\"mode\":\"repitch\",\"root_note\":{\"midi\":30,\"source\":\"user\"},\"target_note\":30,\"transpose_semitones\":0},\"region\":{\"dc_remove\":false,\"end_frame\":26460,\"reverse\":false,\"start_frame\":0},\"schema_version\":\"1.0.0\",\"source\":{\"audio_hash\":\"xxh3-128:5f2c9a1e0b7d4c3a9e8f1d2b3c4a5e6f\",\"channels\":2,\"frames\":88200,\"sample_rate\":44100,\"sample_uuid\":\"4bf21da7-2d14-5401-b704-60a0eaa88772\"},\"time\":{\"mode\":\"none\"}}",
+   "sha256": "d5090b308e2909808ce10f57b81e52e500710a82538dea764a76b06f6a3f51d5",
+   "phase0_raw_sha256": "f95a3a32dc4a17b150a44f75965e11bd1895559f08e63cf07a2c443cad814f03",
+   "canonical_is_phase0_fixed_point": true
+  },
+  {
+   "file": "invalid/bad_bpm_sync_without_source_bpm.json",
+   "valid": false,
+   "reason": "semantic: time: mode bpm_sync needs source_bpm"
+  },
+  {
+   "file": "invalid/bad_duplicate_stage_id.json",
+   "valid": false,
+   "reason": "semantic: effects: duplicate stage id"
+  },
+  {
+   "file": "invalid/bad_loop_reversed.json",
+   "valid": false,
+   "reason": "semantic: loop: points must satisfy region.start <= start < end <= region.end"
+  },
+  {
+   "file": "invalid/bad_missing_engine.json",
+   "valid": false,
+   "reason": "schema: 'engine' is a required property"
+  },
+  {
+   "file": "invalid/bad_oversampling_factor.json",
+   "valid": false,
+   "reason": "schema: {'id': 'dc72f113-00d6-5b78-a2ac-95426c84c265', 'type': 'saturation', 'bypass': False, 'algorithm': 'tg.saturation/1', 'params': {'model': 'tape', 'drive_db': 18"
+  },
+  {
+   "file": "invalid/bad_pitch_inconsistent.json",
+   "valid": false,
+   "reason": "semantic: pitch: target_note - root_note.midi != transpose_semitones"
+  },
+  {
+   "file": "invalid/bad_region_past_end.json",
+   "valid": false,
+   "reason": "semantic: region 0..90000 outside source 0..88200"
+  },
+  {
+   "file": "invalid/bad_unknown_effect.json",
+   "valid": false,
+   "reason": "schema: {'id': 'cbb6dbc1-a7f8-593b-ba27-a6528db1a1e3', 'type': 'reverb', 'bypass': False, 'algorithm': 'x.y/1', 'params': {}} is not valid under any of the given schema"
+  }
+ ]
+}
