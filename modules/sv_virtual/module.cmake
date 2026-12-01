@@ -1,0 +1,11 @@
+# Stream B (library organisation): the headless organisation model, contract C3 (CollectionStore) and
+# C7 (organisation backup). Included by modules/CMakeLists.txt (D-29 hook); this file belongs to Stream B.
+sv_module(sv_virtual
+  SOURCES sv_virtual/src/Common.cpp sv_virtual/src/SortKey.cpp sv_virtual/src/ChangeSet.cpp
+          sv_virtual/src/Organiser.cpp sv_virtual/src/Store.cpp
+  DEPS sv_core sv_db sv_search sv_library)
+
+# Stream B's new files in sv_search (module ownership register: modules/sv_search/src/Smart*): stored
+# query definitions for smart folders and saved searches. Added to the existing sv_search target here so
+# the lead-owned modules/CMakeLists.txt does not change; the lead may move this line there at integration.
+target_sources(sv_search PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/sv_search/src/SmartQuery.cpp")

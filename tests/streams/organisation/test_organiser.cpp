@@ -1,0 +1,599 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include "OrgSupport.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/CollectionStore.h"
+#include "sv/library/Library.h"
+#include "sv/search/SmartQuery.h"
+#include <algorithm>
+#include <random>
+
+using namespace sv::virt;
+using orgtest::OrgDb;
+
+namespace {
+// Undo and redo of the last step reproduce the tables exactly.
+void checkUndoRedo (Organiser& o, sv::db::Database& db, const std::string& before)
+{
+    const std::string after = orgtest::dumpTables (db);
+    REQUIRE (after != before);
+    REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (db) == before);
+    REQUIRE (o.redo().ok());
+    CHECK (orgtest::dumpTables (db) == after);
+}
+
+std::vector<std::string> names (Organiser& o, std::optional<NodeId> parent)
+{
+    std::vector<std::string> out;
+    for (auto id : *o.children (parent)) out.push_back (o.node (id)->name);
+    return out;
+}
+
+NodeId make (Organiser& o, NodeKind k, const std::string& name, std::optional<NodeId> parent = {}, std::optional<std::size_t> pos = {})
+{
+    NewNode n;
+    n.kind = k; n.name = name; n.parent = parent; n.position = pos;
+    auto r = o.create (n);
+    if (! r) FAIL ("create " << name << ": " << r.error().message);
+    return *r;
+}
+} // namespace
+
+TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each is one undo step", "[organisation]")
+{
+    const bool proposed = GENERATE (false, true);
+    CAPTURE (proposed);
+    OrgDb t (proposed);
+    Organiser o (*t.db);
+    CHECK (o.capabilities().collectionKind == proposed);
+    CHECK (o.capabilities().savedSearchOrder == proposed);
+    CHECK (o.capabilities().pendingItems == proposed);
+
+    std::string before = orgtest::dumpTables (*t.db);
+    const auto projects = make (o, NodeKind::group, "My projects");
+    checkUndoRedo (o, *t.db, before);
+    before = orgtest::dumpTables (*t.db);
+    const auto song = make (o, NodeKind::songProject, "Dark Jungle Track 001", projects);
+    checkUndoRedo (o, *t.db, before);
+    const auto drums = make (o, NodeKind::folder, "Drums", song);
+    const auto bass = make (o, NodeKind::folder, "Bass", song);
+    CHECK (names (o, song) == std::vector<std::string> { "Drums", "Bass" });
+    CHECK (o.node (bass)->position == 1);
+    CHECK (*o.depth (bass) == 3);
+
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.rename (bass, "Basses").ok());
+    CHECK (o.undoLabel() == "Rename folder “" "Bass" "”");
+    checkUndoRedo (o, *t.db, before);
+
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setColour (drums, "#6bbbf3").ok());
+    CHECK (o.node (drums)->colour == std::optional<std::string> ("#6BBBF3"));
+    checkUndoRedo (o, *t.db, before);
+    CHECK (o.setColour (drums, "blue").error().code == ErrorCode::invalidArgument);
+    CHECK (o.setColour (drums, "#12345G").error().code == ErrorCode::invalidArgument);
+
+    const auto icon = o.builtinIcon ("category.drums");
+    REQUIRE (icon.ok());
+    CHECK (*o.builtinIcon ("category.drums") == *icon);              // one row per key
+    CHECK (o.builtinIcon ("../etc").error().code == ErrorCode::invalidArgument);
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setIcon (drums, *icon).ok());
+    CHECK (o.node (drums)->icon->key == "category.drums");
+    checkUndoRedo (o, *t.db, before);
+    CHECK (o.setIcon (drums, 99999).error().code == ErrorCode::notFound);
+
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setDescription (drums, std::string ("Kicks, snares, breaks")).ok());
+    checkUndoRedo (o, *t.db, before);
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setCollapsed (song, true).ok());
+    CHECK (o.node (song)->collapsed);
+    checkUndoRedo (o, *t.db, before);
+
+    // Unchanged values are not undo steps.
+    const auto steps = o.history().size();
+    REQUIRE (o.rename (drums, "Drums").ok());
+    REQUIRE (o.setCollapsed (song, true).ok());
+    CHECK (o.history().size() == steps);
+
+    // Names: not empty, not too long, no control characters, valid UTF-8.
+    CHECK (o.rename (drums, "  ").error().code == ErrorCode::invalidArgument);
+    CHECK (o.rename (drums, std::string (201, 'x')).error().code == ErrorCode::invalidArgument);
+    CHECK (o.rename (drums, "a\tb").error().code == ErrorCode::invalidArgument);
+    CHECK (o.rename (drums, std::string ("bad \xC3\x28")).error().code == ErrorCode::invalidArgument);
+    CHECK (o.rename (drums, "Br\xC3\xBC" "cke \xF0\x9F\x8E\xB5").ok());
+
+    // Collections need the proposed migration.
+    NewNode c; c.kind = NodeKind::collection; c.name = "Rollers set"; c.parent = projects;
+    auto coll = o.create (c);
+    if (proposed) { REQUIRE (coll.ok()); CHECK (o.node (*coll)->kind == NodeKind::collection); }
+    else CHECK (coll.error().code == ErrorCode::schemaUnsupported);
+
+    // Undo everything: back to empty organisation tables; redo everything: the same tables again.
+    const std::string full = orgtest::dumpTables (*t.db);
+    while (o.canUndo()) REQUIRE (o.undo().ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
+    while (o.canRedo()) REQUIRE (o.redo().ok());
+    CHECK (orgtest::dumpTables (*t.db) == full);
+    CHECK (o.undo().ok());
+    CHECK (o.redo().ok());
+    CHECK (o.redo().error().code == ErrorCode::nothingToUndo);
+}
+
+TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and smart folders", "[organisation]")
+{
+    OrgDb t (true);
+    Organiser o (*t.db);
+    const auto group = make (o, NodeKind::group, "Group");
+    const auto sub = make (o, NodeKind::group, "Subgroup", group);                   // subgroups are allowed
+    const auto folder = make (o, NodeKind::folder, "Folder", sub);
+    const auto pack = make (o, NodeKind::packProject, "Pack", group);
+    const auto coll = make (o, NodeKind::collection, "Crate", folder);
+    auto smart = o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180"));
+    REQUIRE (smart.ok());
+
+    auto refused = [&] (NodeKind k, std::optional<NodeId> parent)
+    {
+        NewNode n; n.kind = k; n.name = "x"; n.parent = parent;
+        auto r = o.create (n);
+        return ! r.ok() && r.error().code == ErrorCode::notAllowed;
+    };
+    CHECK (refused (NodeKind::group, folder));            // a group inside a folder
+    CHECK (refused (NodeKind::folder, coll));             // collections have no child nodes
+    CHECK (refused (NodeKind::folder, *smart));           // nor do smart folders
+    CHECK (refused (NodeKind::songProject, pack));
+    CHECK (refused (NodeKind::smartFolder, std::nullopt)); // smart folders need their rules
+    const auto loose = make (o, NodeKind::folder, "Loose");
+    CHECK (o.move (sub, loose, {}).error().code == ErrorCode::notAllowed);       // a group into a folder
+    CHECK (o.move (loose, coll, {}).error().code == ErrorCode::notAllowed);      // a folder into a collection
+    CHECK (o.move (sub, folder, {}).error().code == ErrorCode::cycle);           // folder is inside sub
+
+    const auto ids = t.samples (3);
+    CHECK (o.addItems (group, { { ItemRef::Kind::sample, ids[0] } }).error().code == ErrorCode::notAllowed);
+    CHECK (o.addItems (*smart, { { ItemRef::Kind::sample, ids[0] } }).error().code == ErrorCode::notAllowed);
+    CHECK (o.addItems (coll, { { ItemRef::Kind::sample, 999999 } }).error().code == ErrorCode::notFound);
+    CHECK (o.addItems (coll, { { ItemRef::Kind::virtualSample, 1 } }).error().code == ErrorCode::notFound);
+    REQUIRE (o.addItems (coll, { { ItemRef::Kind::sample, ids[0] } }).ok());
+    REQUIRE (o.addItems (pack, { { ItemRef::Kind::sample, ids[1] } }).ok());
+
+    // The proposed migration's triggers refuse the same things if the code were bypassed.
+    CHECK_THROWS (t.db->exec ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, sort_key, created_at, updated_at) VALUES ('t1', "
+                              + std::to_string (coll.value) + ", 'folder', 'x', 'a', 'now', 'now')"));
+    CHECK_THROWS (t.db->exec ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES ("
+                              + std::to_string (group.value) + ", 'original', " + std::to_string (ids[2]) + ", 'a', 'now')"));
+    CHECK_THROWS (t.db->exec ("UPDATE collection_nodes SET parent_id = id WHERE id = " + std::to_string (folder.value)));
+}
+
+TEST_CASE ("Organiser: nesting refuses cycles and the depth limit, and changes nothing when it refuses", "[organisation]")
+{
+    const bool proposed = GENERATE (false, true);
+    OrgDb t (proposed, 0);
+    Organiser o (*t.db);
+    std::vector<NodeId> chain;
+    std::optional<NodeId> parent;
+    for (int d = 1; d <= maxDepth; ++d) { chain.push_back (make (o, NodeKind::folder, "Level " + std::to_string (d), parent)); parent = chain.back(); }
+    CHECK (*o.depth (chain.back()) == maxDepth);
+    NewNode deeper; deeper.name = "Too deep"; deeper.parent = chain.back();
+    CHECK (o.create (deeper).error().code == ErrorCode::depthLimit);
+
+    const auto tables = orgtest::dumpTables (*t.db);
+    CHECK (o.move (chain[3], chain[3], {}).error().code == ErrorCode::cycle);
+    CHECK (o.move (chain[3], chain[7], {}).error().code == ErrorCode::cycle);
+    CHECK (o.move (chain[0], chain.back(), {}).error().code == ErrorCode::cycle);
+    // A two-level subtree moved under level 15 would reach depth 17.
+    const auto side = make (o, NodeKind::folder, "Side");
+    const auto sideChild = make (o, NodeKind::folder, "Side child", side);
+    (void) sideChild;
+    const auto tables2 = orgtest::dumpTables (*t.db);
+    CHECK (o.move (side, chain[14], {}).error().code == ErrorCode::depthLimit);
+    CHECK (orgtest::dumpTables (*t.db) == tables2);
+    REQUIRE (o.move (side, chain[13], {}).ok());              // depth 15 + 1 = 16: allowed
+    CHECK (*o.depth (sideChild) == maxDepth);
+    REQUIRE (o.undo().ok());
+    REQUIRE (o.undo().ok());
+    REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (*t.db) == tables);
+}
+
+TEST_CASE ("Organiser: reordering and nesting keep a stable user order (random moves against a model)", "[organisation][order]")
+{
+    const bool proposed = GENERATE (false, true);
+    OrgDb t (proposed, 0);
+    Organiser o (*t.db);
+    // Model: parent -> ordered children (by name; names are unique here).
+    std::map<std::string, std::vector<std::string>> model;
+    std::map<std::string, NodeId> ids;
+    const std::vector<std::string> parents = { "", "A", "B", "C" };
+    for (auto& p : { "A", "B", "C" }) { ids[p] = make (o, NodeKind::folder, p); model[""].push_back (p); }
+    std::mt19937 g (99);
+    int counter = 0;
+    for (int i = 0; i < 40; ++i)
+    {
+        const std::string parent = parents[1 + (std::size_t) (i % 3)];
+        auto& list = model[parent];
+        std::uniform_int_distribution<std::size_t> at (0, list.size());
+        const std::size_t pos = at (g);
+        const std::string name = "n" + std::to_string (counter++);
+        ids[name] = make (o, NodeKind::folder, name, ids[parent], pos);
+        list.insert (list.begin() + (std::ptrdiff_t) pos, name);
+    }
+    const std::string initial = orgtest::dumpTables (*t.db);
+    std::vector<std::string> snapshots { initial };
+    for (int i = 0; i < 200; ++i)
+    {
+        // Pick a leaf folder (n*) and move it to a random parent among A, B, C at a random index.
+        std::vector<std::string> leaves;
+        for (auto& [p, kids] : model) if (! p.empty()) for (auto& k : kids) leaves.push_back (k);
+        const std::string leaf = leaves[std::uniform_int_distribution<std::size_t> (0, leaves.size() - 1) (g)];
+        std::string from;
+        for (auto& [p, kids] : model) if (std::find (kids.begin(), kids.end(), leaf) != kids.end()) from = p;
+        const std::string to = parents[1 + std::uniform_int_distribution<std::size_t> (0, 2) (g)];
+        auto& src = model[from];
+        src.erase (std::find (src.begin(), src.end(), leaf));
+        auto& dst = model[to];
+        const std::size_t pos = std::uniform_int_distribution<std::size_t> (0, dst.size() + 2) (g);   // past the end = last
+        const auto steps = o.history().size();
+        const auto r = o.move (ids[leaf], ids[to], pos);
+        REQUIRE (r.ok());
+        dst.insert (dst.begin() + (std::ptrdiff_t) std::min (pos, dst.size()), leaf);
+        for (auto& p : { "A", "B", "C" }) REQUIRE (names (o, ids[p]) == model[p]);
+        if (o.history().size() != steps || steps == undoLimit) snapshots.push_back (orgtest::dumpTables (*t.db));   // a move to the same place is not a step
+        else CHECK (orgtest::dumpTables (*t.db) == snapshots.back());
+    }
+    // Siblings never share a key, and keys stay short (long keys are rebalanced).
+    CHECK (t.db->scalarInt ("SELECT max(length(sort_key)) FROM collection_nodes") <= 24);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM (SELECT parent_id, sort_key FROM collection_nodes GROUP BY parent_id, sort_key HAVING count(*) > 1)") == 0);
+    // Walking the undo history back reproduces every earlier state exactly.
+    const std::size_t steps = std::min<std::size_t> (o.history().size(), snapshots.size() - 1);
+    for (std::size_t k = 0; k < steps; ++k)
+    {
+        REQUIRE (o.undo().ok());
+        REQUIRE (orgtest::dumpTables (*t.db) == snapshots[snapshots.size() - 2 - k]);
+    }
+}
+
+TEST_CASE ("Organiser: older data with equal sort keys is rebalanced, not misordered", "[organisation][order]")
+{
+    OrgDb t (false, 20);
+    Organiser o (*t.db);
+    const auto f = make (o, NodeKind::folder, "Breaks");
+    // Phase 1's showcase seeding gives every item the key 'a'.
+    for (auto id : t.samples (5))
+        t.db->prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (?1, 'original', ?2, 'a', 'now')")
+            .bind (1, f.value).bind (2, id).exec();
+    auto before = *o.items (f);
+    const auto sixth = t.samples (6).back();
+    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, sixth } }, 2).ok());
+    auto after = *o.items (f);
+    REQUIRE (after.size() == 6);
+    CHECK (after[2].ref.id == sixth);
+    std::vector<std::int64_t> rest;
+    for (std::size_t i = 0; i < after.size(); ++i) if (i != 2) rest.push_back (after[i].ref.id);
+    std::vector<std::int64_t> was;
+    for (auto& i : before) was.push_back (i.ref.id);
+    CHECK (rest == was);                                                // the old order is kept
+    CHECK (t.db->scalarInt ("SELECT count(DISTINCT sort_key) FROM collection_items WHERE node_id = " + std::to_string (f.value)) == 6);
+    REQUIRE (o.undo().ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items WHERE sort_key = 'a'") == 5);   // undo restores the old keys
+}
+
+TEST_CASE ("Organiser: items are added, reordered, moved, copied, renamed and removed; undo restores each exactly", "[organisation][items]")
+{
+    const bool proposed = GENERATE (false, true);
+    OrgDb t (proposed);
+    Organiser o (*t.db);
+    const auto a = make (o, NodeKind::folder, "A");
+    const auto b = make (o, NodeKind::folder, "B");
+    const auto s = t.samples (8);
+    auto ref = [&] (int i) { return ItemRef { ItemRef::Kind::sample, s[(std::size_t) i] }; };
+    auto order = [&] (NodeId n) { std::vector<std::int64_t> v; for (auto& i : *o.items (n)) v.push_back (i.ref.id); return v; };
+
+    std::string before = orgtest::dumpTables (*t.db);
+    auto added = o.addItems (a, { ref (0), ref (1), ref (2), ref (1) });
+    REQUIRE (added.ok());
+    CHECK (added->added.size() == 3);                       // the repeated sample is added once
+    checkUndoRedo (o, *t.db, before);
+    CHECK (order (a) == std::vector<std::int64_t> { s[0], s[1], s[2] });
+
+    auto again = o.addItems (a, { ref (1), ref (3) }, 0);
+    REQUIRE (again.ok());
+    CHECK (again->alreadyPresent == std::vector<ItemRef> { ref (1) });
+    CHECK (order (a) == std::vector<std::int64_t> { s[3], s[0], s[1], s[2] });
+    const auto only = o.addItems (a, { ref (1) });
+    REQUIRE (only.ok());
+    CHECK (only->added.empty());
+
+    auto items = *o.items (a);
+    // Reorder within the folder: s[2] to the front.
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.moveItems ({ items[3].itemId }, a, 0).ok());
+    CHECK (order (a) == std::vector<std::int64_t> { s[2], s[3], s[0], s[1] });
+    checkUndoRedo (o, *t.db, before);
+
+    // Move two items to B (in the order given), copy one to B, and a move of an item B already has.
+    items = *o.items (a);
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.moveItems ({ items[3].itemId, items[1].itemId }, b, {}).ok());
+    CHECK (order (a) == std::vector<std::int64_t> { s[2], s[0] });
+    CHECK (order (b) == std::vector<std::int64_t> { s[1], s[3] });
+    checkUndoRedo (o, *t.db, before);
+    items = *o.items (a);
+    REQUIRE (o.moveItems ({ items[0].itemId }, b, 1, true).ok());
+    CHECK (order (a) == std::vector<std::int64_t> { s[2], s[0] });
+    CHECK (order (b) == std::vector<std::int64_t> { s[1], s[2], s[3] });
+    REQUIRE (o.moveItems ({ items[0].itemId }, b, {}).ok());          // B has it: the move only takes it out of A
+    CHECK (order (a) == std::vector<std::int64_t> { s[0] });
+    CHECK (order (b) == std::vector<std::int64_t> { s[1], s[2], s[3] });
+
+    const auto first = (*o.items (b))[0].itemId;
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setItemDisplayName (first, std::string ("Intro reese")).ok());
+    CHECK ((*o.items (b))[0].displayName == std::optional<std::string> ("Intro reese"));
+    checkUndoRedo (o, *t.db, before);
+
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.removeItems ({ first }).ok());
+    CHECK (order (b) == std::vector<std::int64_t> { s[2], s[3] });
+    checkUndoRedo (o, *t.db, before);
+    CHECK (o.removeItems ({ 424242 }).error().code == ErrorCode::notFound);
+    CHECK (o.moveItems ({ 424242 }, a, {}).error().code == ErrorCode::notFound);
+
+    // Removing references never removes samples.
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM sample_files") == 120);
+}
+
+TEST_CASE ("Organiser: deleting a node removes its descendants and references only; undo brings back the same rows", "[organisation]")
+{
+    const bool proposed = GENERATE (false, true);
+    OrgDb t (proposed);
+    Organiser o (*t.db);
+    const auto g = make (o, NodeKind::group, "My projects");
+    const auto song = make (o, NodeKind::songProject, "Track", g);
+    const auto drums = make (o, NodeKind::folder, "Drums", song);
+    const auto kicks = make (o, NodeKind::folder, "Kicks", drums);
+    auto smart = o.createSmartFolder ("Fast breaks", song, orgtest::textQuery ("breaks 170-180"));
+    REQUIRE (smart.ok());
+    const auto s = t.samples (4);
+    REQUIRE (o.addItems (kicks, { { ItemRef::Kind::sample, s[0] }, { ItemRef::Kind::sample, s[1] } }).ok());
+    REQUIRE (o.addItems (drums, { { ItemRef::Kind::sample, s[2] } }).ok());
+    // A pack-project row (Stream F's table) and an export job that came from this node.
+    const auto pack = make (o, NodeKind::packProject, "Pack", g);
+    t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'Pack', '{n}', '{}', 'now')").bind (1, pack.value).exec();
+    t.db->prepare ("INSERT INTO export_jobs (uuid, source_node_id, destination_path, settings_json, state) VALUES ('job-1', ?1, '/tmp/x', '{}', 'completed')").bind (1, song.value).exec();
+    const auto samplesBefore = t.db->scalarInt ("SELECT count(*) FROM sample_files");
+
+    const std::string before = orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs");
+    REQUIRE (o.remove (song).ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);         // the group and the pack remain
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items") == 0);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries") == 0);
+    CHECK (t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == "NULL");
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM sample_files") == samplesBefore);
+    REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == before);
+    REQUIRE (o.redo().ok());
+    REQUIRE (o.undo().ok());
+
+    REQUIRE (o.remove (pack).ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM pack_projects") == 0);
+    REQUIRE (o.undo().ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM pack_projects") == 1);
+    CHECK (orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == before);
+}
+
+TEST_CASE ("Organiser: duplicating a folder copies its tree, items and rules with new identities", "[organisation]")
+{
+    OrgDb t (true);
+    Organiser o (*t.db);
+    const auto song = make (o, NodeKind::songProject, "Track");
+    const auto drums = make (o, NodeKind::folder, "Drums", song);
+    make (o, NodeKind::folder, "After", std::nullopt);
+    REQUIRE (o.addItems (drums, { { ItemRef::Kind::sample, t.samples (1)[0] } }).ok());
+    REQUIRE (o.createSmartFolder ("Rules", song, orgtest::textQuery ("kick")).ok());
+    const std::string before = orgtest::dumpTables (*t.db);
+    auto copy = o.duplicate (song);
+    REQUIRE (copy.ok());
+    CHECK (names (o, std::nullopt) == std::vector<std::string> { "Track", "Track copy", "After" });
+    CHECK (names (o, *copy) == names (o, song));
+    CHECK (o.node (*copy)->uuid != o.node (song)->uuid);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items") == 2);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries") == 2);
+    CHECK (t.db->scalarInt ("SELECT count(DISTINCT uuid) FROM collection_nodes") == t.db->scalarInt ("SELECT count(*) FROM collection_nodes"));
+    REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (*t.db) == before);
+}
+
+TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; saved searches keep the user's order", "[organisation][smart]")
+{
+    const bool proposed = GENERATE (false, true);
+    OrgDb t (proposed);
+    Organiser o (*t.db);
+    sv::search::SmartQuery q;
+    q.text = "reese";
+    q.categories = { "bass.reese" };
+    q.bpmMin = 170; q.bpmMax = 176; q.pitchClass = 6; q.minRating = 3;
+    auto smart = o.createSmartFolder ("Rolling Reese in F#", std::nullopt, q);
+    REQUIRE (smart.ok());
+    CHECK (*o.smartQuery (*smart) == q);
+    CHECK (t.db->scalarText ("SELECT query_json FROM saved_queries") ==
+           "{\"version\":1,\"text\":\"reese\",\"categories\":[\"bass.reese\"],\"bpmMin\":170,\"bpmMax\":176,\"pitchClass\":6,\"minRating\":3}");
+    REQUIRE (o.rename (*smart, "Reese F#").ok());
+    CHECK (t.db->scalarText ("SELECT name FROM saved_queries WHERE node_id = " + std::to_string (smart->value)) == "Reese F#");
+    auto q2 = q; q2.bpmMax = 180;
+    std::string before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.setSmartQuery (*smart, q2).ok());
+    checkUndoRedo (o, *t.db, before);
+    CHECK (o.smartQuery (*smart)->bpmMax == 180);
+
+    // A stored definition from a newer version, or one with an unknown rule, is refused with a reason.
+    t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":2,\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
+    CHECK (o.smartQuery (*smart).error().code == ErrorCode::newerVersion);
+    t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"x\",\"mood\":\"dark\"}' WHERE node_id = " + std::to_string (smart->value));
+    CHECK (o.smartQuery (*smart).error().code == ErrorCode::damaged);
+    t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"breaks 165-180\"}' WHERE node_id = " + std::to_string (smart->value));  // Phase 1 form
+    CHECK (o.smartQuery (*smart)->text == "breaks 165-180");
+
+    std::vector<std::int64_t> saved;
+    for (auto n : { "Dark subs", "Breaks for the 174 version", "Vocal shouts" })
+    { auto r = o.saveSearch (n, orgtest::textQuery (n)); REQUIRE (r.ok()); saved.push_back (*r); }
+    auto list = [&] { std::vector<std::string> v; for (auto& s : *o.savedSearches()) v.push_back (s.name); return v; };
+    if (proposed)
+    {
+        CHECK (list() == std::vector<std::string> { "Dark subs", "Breaks for the 174 version", "Vocal shouts" });
+        before = orgtest::dumpTables (*t.db);
+        REQUIRE (o.moveSavedSearch (saved[2], 0).ok());
+        CHECK (list() == std::vector<std::string> { "Vocal shouts", "Dark subs", "Breaks for the 174 version" });
+        checkUndoRedo (o, *t.db, before);
+        REQUIRE (o.moveSavedSearch (saved[2], 2).ok());
+        CHECK (list() == std::vector<std::string> { "Dark subs", "Breaks for the 174 version", "Vocal shouts" });
+        auto at1 = o.saveSearch ("Unrated one-shots", sv::search::SmartQuery(), 1);
+        REQUIRE (at1.ok());
+        CHECK (list()[1] == "Unrated one-shots");
+    }
+    else
+    {
+        CHECK (list() == std::vector<std::string> { "Breaks for the 174 version", "Dark subs", "Vocal shouts" });   // by name
+        CHECK (o.moveSavedSearch (saved[2], 0).error().code == ErrorCode::schemaUnsupported);
+    }
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.renameSavedSearch (saved[0], "Dark sub bass").ok());
+    checkUndoRedo (o, *t.db, before);
+    before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.deleteSavedSearch (saved[1]).ok());
+    checkUndoRedo (o, *t.db, before);
+    CHECK (o.deleteSavedSearch (saved[1]).error().code == ErrorCode::notFound);
+}
+
+TEST_CASE ("Organiser: undo and redo refuse, changing nothing, when the rows were changed by something else", "[organisation][undo]")
+{
+    OrgDb t (true);
+    Organiser o (*t.db);
+    const auto f = make (o, NodeKind::folder, "Bass");
+    REQUIRE (o.rename (f, "Basses").ok());
+    t.db->exec ("UPDATE collection_nodes SET name = 'Changed elsewhere' WHERE id = " + std::to_string (f.value));
+    std::string tables = orgtest::dumpTables (*t.db);
+    auto u = o.undo();
+    REQUIRE_FALSE (u.ok());
+    CHECK (u.error().code == ErrorCode::conflict);
+    CHECK (orgtest::dumpTables (*t.db) == tables);
+    CHECK (o.canUndo());                                        // still there, nothing lost
+
+    // A row outside the change set now depends on a node the undo would delete.
+    Organiser o2 (*t.db);
+    const auto g = make (o2, NodeKind::folder, "New");
+    t.db->prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (?1, 'original', ?2, 'V', 'now')")
+        .bind (1, g.value).bind (2, t.samples (1)[0]).exec();
+    tables = orgtest::dumpTables (*t.db);
+    CHECK (o2.undo().error().code == ErrorCode::conflict);
+    CHECK (orgtest::dumpTables (*t.db) == tables);
+
+    // Collapsing in the interface between a change and its undo does not block the undo.
+    Organiser o3 (*t.db);
+    const auto h = make (o3, NodeKind::folder, "Collapsible");
+    t.db->exec ("UPDATE collection_nodes SET collapsed = 1 WHERE id = " + std::to_string (h.value));
+    CHECK (o3.undo().ok());
+}
+
+TEST_CASE ("Organiser: a change set survives JSON and applies the same after the round trip", "[organisation][undo]")
+{
+    OrgDb t (true);
+    Organiser o (*t.db);
+    const auto g = make (o, NodeKind::group, "Group \"quoted\"");
+    const auto f = make (o, NodeKind::songProject, "Track", g);
+    REQUIRE (o.setColour (f, "#33B9A9").ok());
+    NewNode withTempo; withTempo.kind = NodeKind::songProject; withTempo.name = "Tempo"; withTempo.tempoBpm = 174.5; withTempo.parent = g;
+    REQUIRE (o.create (withTempo).ok());
+    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, t.samples (1)[0] } }).ok());
+    const std::string before = orgtest::dumpTables (*t.db);
+    REQUIRE (o.remove (g).ok());
+    const auto& cs = o.history().back();
+    const std::string text = sv::json::write (cs.toJson());
+    auto parsed = ChangeSet::fromJson (*sv::json::parse (text));
+    REQUIRE (parsed.ok());
+    CHECK (sv::json::write (parsed->toJson()) == text);
+    REQUIRE (apply (*t.db, *parsed, Direction::revert).ok());
+    CHECK (orgtest::dumpTables (*t.db) == before);
+
+    // Change sets only ever touch organisation tables.
+    auto evil = *sv::json::parse (text);
+    auto bad = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"sample_files\",\"rowid\":1,\"before\":null,\"after\":{}}]}");
+    CHECK (ChangeSet::fromJson (*bad).error().code == ErrorCode::damaged);
+    (void) evil;
+}
+
+TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and smart folders equal to their search", "[organisation][c3][smart]")
+{
+    OrgDb t (true, 3000, 11);
+    const auto vocab = sv::library::Vocabulary::load (*t.db);
+    Organiser o (*t.db);
+    auto store = makeDatabaseStore (*t.db, vocab);
+    const auto g = make (o, NodeKind::group, "Smart folders");
+    const auto f = make (o, NodeKind::folder, "Picked", std::nullopt, 0);
+    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, 5 }, { ItemRef::Kind::sample, 2 } }).ok());
+    auto top = store->children (std::nullopt);
+    REQUIRE (top.ok());
+    REQUIRE (top->size() == 2);
+    CHECK ((*top)[0] == f);
+    CHECK (store->info (g)->position == 1);
+    CHECK (store->info (g)->kind == NodeKind::group);
+    CHECK (*store->items (f) == std::vector<ItemRef> { { ItemRef::Kind::sample, 5 }, { ItemRef::Kind::sample, 2 } });
+    CHECK (store->items (g)->empty());
+    CHECK (store->info ({ 777 }).error().code == ErrorCode::notFound);
+
+    sv::search::Engine engine (*t.db, vocab);
+    auto check = [&] (const std::string& name, const sv::search::SmartQuery& sq, const sv::search::Query& equivalent)
+    {
+        auto node = o.createSmartFolder (name, g, sq);
+        REQUIRE (node.ok());
+        auto got = store->items (*node);
+        REQUIRE (got.ok());
+        const auto want = sv::search::allResultIds (engine, equivalent);
+        std::vector<std::int64_t> ids;
+        for (auto& r : *got) ids.push_back (r.id);
+        INFO (name << ": " << ids.size() << " results");
+        CHECK (ids == want);
+        return ids.size();
+    };
+    // Text rules: the smart folder is the search bar's parse of the same words.
+    std::size_t nonEmpty = 0;
+    for (auto& c : sv::search::standardBenchmarkCases())
+    {
+        sv::search::SmartQuery sq;
+        sq.text = c.text;
+        sq.durationMaxMs = c.durationMaxMs;
+        sq.favouritesOnly = c.favouritesOnly;
+        auto q = sv::search::parseQueryText (vocab, c.text).query;
+        q.durationMaxMs = c.durationMaxMs;
+        q.favouritesOnly = c.favouritesOnly;
+        if (check ("text: " + c.name, sq, q) > 0) ++nonEmpty;
+    }
+    CHECK (nonEmpty >= 5);                                // the equivalences are not all trivially empty
+    // Structured rules, against a Query built by hand from the taxonomy (not through compile()).
+    sv::search::SmartQuery sq;
+    sq.categories = { "bass.reese" };
+    sq.genres = { "jungle" };
+    sq.bpmMin = 165; sq.bpmMax = 180;
+    sq.sort = sv::search::Query::Sort::bpm; sq.descending = true;
+    sv::search::Query q;
+    q.categories = { vocab.bySlug ("category", "bass.reese")->taxonId };
+    q.genres = { vocab.bySlug ("genre", "jungle")->taxonId };
+    q.bpmMin = 165; q.bpmMax = 180;
+    q.sort = sv::search::Query::Sort::bpm; q.descending = true;
+    check ("structured", sq, q);
+    sv::search::SmartQuery notes;
+    notes.text = "bass";
+    notes.pitchClass = 6;
+    notes.minRating = 2;
+    auto q2 = sv::search::parseQueryText (vocab, "bass").query;
+    q2.pitchClass = 6; q2.minRating = 2;
+    check ("notes and rating", notes, q2);
+
+    // A rule naming a category this database does not have is an error, never "everything".
+    sv::search::SmartQuery missing;
+    missing.categories = { "bass.does-not-exist" };
+    auto node = o.createSmartFolder ("Missing", g, missing);
+    REQUIRE (node.ok());
+    CHECK (store->items (*node).error().code == ErrorCode::notFound);
+}

@@ -1,0 +1,191 @@
+#pragma once
+// The organisation model (Stream B): groups and subgroups, nested folders, collections, smart folders,
+// saved searches, song and pack project shells; colours, icons, collapsed state and user order; items
+// (references to original or virtual samples). Built on schema 1's collection_nodes, collection_items
+// and saved_queries and schema 2's icons; the proposed organisation migration
+// (schema/proposed/B-organisation.sql) adds the 'collection' kind, an order for saved searches and
+// pending items, and is detected at run time (Capabilities).
+//
+// Rules:
+//  * Nothing here reads, writes, moves or deletes an audio file. Deleting a node removes the node, its
+//    descendants and their references only.
+//  * Every change is one transaction and one undo step (ChangeSet). undo()/redo() refuse, changing
+//    nothing, if the rows were changed by something else in the meantime.
+//  * A node can never be moved into itself or a descendant; nesting is limited to maxDepth levels.
+//  * Kind rules: groups sit at the top level or in a group; collections and smart folders have no child
+//    nodes; items go in folders, collections and song or pack projects, never in a group or smart folder.
+//
+// Not thread-safe: one Organiser per database connection, used from one thread at a time.
+#include "sv/virtual/ChangeSet.h"
+#include "sv/virtual/CollectionStore.h"
+#include "sv/virtual/Result.h"
+#include "sv/search/SmartQuery.h"
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace sv::db { class Database; class Statement; }
+
+namespace sv::virt {
+
+/** Deepest nesting: a top-level node is at depth 1. */
+inline constexpr int maxDepth = 16;
+inline constexpr std::size_t maxNameLength = 200;
+inline constexpr std::size_t maxDescriptionLength = 4000;
+/** Undo steps kept per session (the same bound as the Phase 1 metadata undo, E-49). */
+inline constexpr std::size_t undoLimit = 200;
+
+/** What the database's schema supports (the proposed organisation migration adds the last three). */
+struct Capabilities
+{
+    bool collectionKind = false;      // collection_nodes.kind accepts 'collection'
+    bool savedSearchOrder = false;    // saved_queries.sort_key
+    bool pendingItems = false;        // collection_pending_items
+};
+Capabilities probeCapabilities (db::Database& db);
+
+/** Whether a node of kind child may be placed under parent (no parent = the top level). */
+bool childAllowed (std::optional<NodeKind> parent, NodeKind child);
+/** Whether a node of this kind holds items of its own. */
+bool holdsItems (NodeKind k);
+/** "#RRGGBB" (upper case) from "#rrggbb" or "#RRGGBB"; nothing for anything else. */
+std::optional<std::string> normaliseColour (std::string_view colour);
+/** Built-in icon keys: "ui.", "category." or "genre." followed by lower-case words, digits, dots and dashes. */
+bool validBuiltinIconKey (std::string_view key);
+
+struct ItemInfo
+{
+    std::int64_t itemId = 0;
+    NodeId node;
+    ItemRef ref;
+    std::string sortKey;
+    std::optional<std::string> displayName;
+    std::string addedAt;
+};
+
+struct PendingItem
+{
+    std::int64_t id = 0;
+    NodeId node;
+    std::string sortKey;
+    std::string referenceJson;     // the item as it was in the backup
+    std::string reason;
+};
+
+struct SavedSearch
+{
+    std::int64_t id = 0;
+    std::string name;
+    search::SmartQuery query;
+    std::string sortKey;           // empty without the proposed migration (then ordered by name)
+};
+
+struct NewNode
+{
+    NodeKind kind = NodeKind::folder;
+    std::string name;
+    std::optional<NodeId> parent;
+    std::optional<std::size_t> position;       // index among the new siblings; nothing = at the end
+    std::optional<std::string> colour;
+    std::optional<std::int64_t> iconId;
+    std::optional<std::string> description;
+    std::optional<double> tempoBpm;            // song projects
+    std::optional<std::string> keyText;
+};
+
+struct AddItemsReport
+{
+    std::vector<std::int64_t> added;           // new collection_items ids, in order
+    std::vector<ItemRef> alreadyPresent;       // skipped: the node already holds them
+};
+
+class Organiser
+{
+public:
+    explicit Organiser (db::Database& database);
+    const Capabilities& capabilities() const { return caps; }
+    db::Database& database() { return db; }
+
+    // ---- reading ------------------------------------------------------------------------------------
+    Result<NodeInfo> node (NodeId id) const;
+    Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const;
+    /** 1 for a top-level node. */
+    Result<int> depth (NodeId id) const;
+    Result<std::vector<ItemInfo>> items (NodeId id) const;
+    Result<std::vector<PendingItem>> pendingItems (NodeId id) const;
+    Result<search::SmartQuery> smartQuery (NodeId id) const;
+    Result<std::vector<SavedSearch>> savedSearches() const;
+    std::optional<NodeId> findByUuid (std::string_view uuid) const;
+
+    // ---- nodes --------------------------------------------------------------------------------------
+    Result<NodeId> create (const NewNode& n);
+    Result<void> rename (NodeId id, std::string_view name);
+    Result<void> setDescription (NodeId id, std::optional<std::string> description);
+    Result<void> setColour (NodeId id, std::optional<std::string> colour);
+    Result<void> setIcon (NodeId id, std::optional<std::int64_t> iconId);
+    Result<void> setCollapsed (NodeId id, bool collapsed);
+    /** Nest and reorder: moves the node (with everything inside it) under parent so that it becomes the
+        child at index position (nothing, or past the end = last). */
+    Result<void> move (NodeId id, std::optional<NodeId> parent, std::optional<std::size_t> position);
+    /** Deletes the node, its descendants and their references. Never touches audio. */
+    Result<void> remove (NodeId id);
+    /** Deep copy next to the original: nodes, items, smart queries; new UUIDs; virtual samples are
+        referenced, not cloned (doc 10). */
+    Result<NodeId> duplicate (NodeId id);
+
+    /** The icons row for a built-in icon key, created when first used. */
+    Result<std::int64_t> builtinIcon (std::string_view key);
+
+    // ---- items --------------------------------------------------------------------------------------
+    /** Adds references at position (nothing = the end). Items the node already holds are skipped and
+        reported. Samples and virtual samples must exist. */
+    Result<AddItemsReport> addItems (NodeId node, const std::vector<ItemRef>& refs, std::optional<std::size_t> position = {});
+    Result<void> removeItems (const std::vector<std::int64_t>& itemIds);
+    /** Moves (or with copy, copies) items into target, in the order given, so that the first one becomes
+        the target's item at index position (nothing = at the end). Items the target already holds are
+        not duplicated (a move then just takes them out of their source). */
+    Result<void> moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy = false);
+    Result<void> setItemDisplayName (std::int64_t itemId, std::optional<std::string> name);
+
+    // ---- smart folders and saved searches ------------------------------------------------------------
+    Result<NodeId> createSmartFolder (std::string_view name, std::optional<NodeId> parent, const search::SmartQuery& q,
+                                      std::optional<std::size_t> position = {});
+    Result<void> setSmartQuery (NodeId id, const search::SmartQuery& q);
+    Result<std::int64_t> saveSearch (std::string_view name, const search::SmartQuery& q, std::optional<std::size_t> position = {});
+    Result<void> renameSavedSearch (std::int64_t id, std::string_view name);
+    Result<void> setSavedSearchQuery (std::int64_t id, const search::SmartQuery& q);
+    /** Makes the saved search the one at index position. Needs the proposed migration (saved_queries.sort_key). */
+    Result<void> moveSavedSearch (std::int64_t id, std::size_t position);
+    Result<void> deleteSavedSearch (std::int64_t id);
+
+    // ---- undo ---------------------------------------------------------------------------------------
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
+    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    Result<void> undo();
+    Result<void> redo();
+    const std::vector<ChangeSet>& history() const { return undoStack; }
+
+    /** Runs fn in one transaction recorded as one undo step (for restore and import in this module).
+        An error from fn rolls everything back and records nothing. */
+    Result<void> record (std::string label, const std::function<Result<void> (ChangeRecorder&)>& fn);
+
+private:
+    Result<NodeInfo> nodeUnchecked (NodeId id) const;
+    Result<void> checkName (std::string_view name) const;
+    Result<std::string> keyForPosition (std::optional<NodeId> parent, std::optional<std::size_t> position, std::optional<NodeId> moving, ChangeRecorder& rec);
+    Result<std::string> itemKeyForPosition (NodeId node, std::optional<std::size_t> position, const std::vector<std::int64_t>& moving, ChangeRecorder& rec);
+    Result<int> subtreeHeight (NodeId id) const;
+    Result<void> updateNode (NodeId id, std::string label, const std::function<void (db::Statement&)>& bind, const char* setSql);
+
+    db::Database& db;
+    Capabilities caps;
+    std::vector<ChangeSet> undoStack, redoStack;
+};
+
+} // namespace sv::virt
