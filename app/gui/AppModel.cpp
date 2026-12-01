@@ -1,4 +1,5 @@
 #include "AppModel.h"
+#include "MacSystem.h"
 #include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
@@ -83,6 +84,12 @@ private:
 AppModel::AppModel (Options o) : opts (std::move (o))
 {
     db = db::openLibraryDatabase (opts.database);
+    // SV-R26: a commit on this (the interface's) connection must not run a WAL checkpoint, which
+    // copies pages into the database file and can take tens of milliseconds. Scanner connections
+    // checkpoint as usual, and an idle app checkpoints on a worker (poll).
+    db->exec ("PRAGMA wal_autocheckpoint = 0");
+    // SV-R26 (round 6): interface writes get the lock ahead of background transactions.
+    db->setInteractive();
     peaksDb = library::openPeaksDatabase (opts.peaks);
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
@@ -101,6 +108,23 @@ AppModel::AppModel (Options o) : opts (std::move (o))
         for (auto& info : juce::MidiInput::getAvailableDevices())
             if (auto in = juce::MidiInput::openDevice (info.identifier, midiCallback.get()))
             { in->start(); midiInputs.push_back (std::move (in)); }
+    }
+    else if (opts.simulatedAudio)
+    {
+        engine.prepare (44100.0, 512);
+        simulatedRunning = true;
+        simulatedOutput = std::thread ([this]
+        {
+            std::vector<float> l (512), r (512);
+            float* outs[2] { l.data(), r.data() };
+            auto next = std::chrono::steady_clock::now();
+            while (simulatedRunning)
+            {
+                engine.process (outs, 2, 512);
+                next += std::chrono::microseconds (11610);   // 512 frames at 44.1 kHz
+                std::this_thread::sleep_until (next);
+            }
+        });
     }
     if (opts.watchFolders) startWatching();
     // SV-R22: classifications or measurements from an older version are redone at once. The scan's
@@ -121,9 +145,12 @@ AppModel::~AppModel()
     alive->store (false);
     if (perfThread.joinable()) perfThread.join();
     if (scanner) { scanner->cancel(); scanner->wait(); }
+    if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
     watcher.reset();
     for (auto& m : midiInputs) m->stop();
     if (devices && callback) devices->removeAudioCallback (callback.get());
+    simulatedRunning = false;
+    if (simulatedOutput.joinable()) simulatedOutput.join();
 }
 
 void AppModel::startWatching()
@@ -235,7 +262,7 @@ void AppModel::select (int index, bool audition)
     notify (onSelection);
     if (audition) auditionSelected();
     // Prefetch neighbours so arrow-key browsing starts immediately.
-    if (devices)
+    if (audioAvailable())
         for (int n : { selected + 1, selected - 1 })
             if (auto* r = row (n))
                 if (! loader.cached (r->id, engine.deviceRate())) loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
@@ -717,9 +744,22 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
     UndoEntry e;
     e.sampleId = id;
     e.label = label;
-    e.before = library::captureUserField (*db, id, field);
-    change();
-    e.after = library::captureUserField (*db, id, field);
+    // A database error (for example the lock not obtained within 5 s) must not end the app: the
+    // change is not made, nothing is recorded for undo, and the status line says so.
+    try
+    {
+        e.before = library::captureUserField (*db, id, field);
+        change();
+        e.after = library::captureUserField (*db, id, field);
+    }
+    catch (const std::exception& ex)
+    {
+        log::error ("could not save a change to " + label + " of sample " + std::to_string (id) + ": " + ex.what());
+        editError = "Could not save the change to " + label + ": " + ex.what();
+        notify (onStatus);
+        return;
+    }
+    editError.clear();
     if (e.before == e.after) return;
     undoStack.push_back (std::move (e));
     if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
@@ -794,8 +834,11 @@ void AppModel::undo()
 {
     if (undoStack.empty()) return;
     auto e = undoStack.back();
+    StallScope scope ("undo");
+    try { library::restoreUserField (*db, e.sampleId, e.before, middleC4); }
+    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    editError.clear();
     undoStack.pop_back();
-    library::restoreUserField (*db, e.sampleId, e.before, middleC4);
     redoStack.push_back (e);
     afterEdit (e.sampleId, true);
 }
@@ -804,8 +847,11 @@ void AppModel::redo()
 {
     if (redoStack.empty()) return;
     auto e = redoStack.back();
+    StallScope scope ("redo");
+    try { library::restoreUserField (*db, e.sampleId, e.after, middleC4); }
+    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    editError.clear();
     redoStack.pop_back();
-    library::restoreUserField (*db, e.sampleId, e.after, middleC4);
     undoStack.push_back (e);
     afterEdit (e.sampleId, true);
 }
@@ -931,6 +977,9 @@ void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& rea
     scanReason = reason;
     scanRecorded = false;
     log::info ("scan started (" + std::string (full ? "full" : "incremental") + "): " + reason);
+    // SV-R26: a scan is user-initiated work; macOS must not nap the app while it runs (App Nap
+    // throttles timers and slows the scan when the window is hidden).
+    if (! scanActivityHeld) { beginUserInitiatedActivity ("Scanning sample libraries"); scanActivityHeld = true; }
     scanner->start (libraryId);
     if (paused) scanner->pause();
     lastAnalysedSeen = 0;
@@ -946,6 +995,7 @@ void AppModel::pauseAnalysis (bool p)
 
 std::string AppModel::statusText() const
 {
+    if (! editError.empty()) return editError;
     if (! scanner) return "Library up to date";
     const auto& p = scanner->progress();
     switch (p.state.load())
@@ -981,7 +1031,7 @@ void AppModel::poll()
     const double nowMs = StallMonitor::nowMs();
     const bool scanningNow = scanner && scanner->running();
     const double interval = StallMonitor::get().tick (nowMs, scanningNow, scanningNow ? scanner->workerLimitNow() : 0,
-                                                      scanningNow ? scanner->workerCount() : 0);
+                                                      scanningNow ? scanner->workerCount() : 0, appInFrontAndVisible());
     // Adaptive concurrency (SV-R26): when the interface misses a frame during a scan, decode with
     // half the workers for 10 s, then return to all of them.
     if (scanningNow && scanner->workerCount() > 1)
@@ -1000,7 +1050,7 @@ void AppModel::poll()
             workerReducedAtMs = 0;
         }
     }
-    engine.collectGarbage();
+    { StallScope scope ("free finished sounds"); engine.collectGarbage(); }   // large buffers are released here, never on the audio thread
     if (auditionRequestedNanos != 0 && engine.clipsStarted() != clipsStartedSeen)
     {
         clipsStartedSeen = engine.clipsStarted();
@@ -1039,6 +1089,7 @@ void AppModel::poll()
         {
             StallScope scope ("scan finished");
             scanRecorded = true;
+            if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
             recordFinishedScan();
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
@@ -1051,6 +1102,17 @@ void AppModel::poll()
         }
     }
     handleFileChanges (nowMs);
+    // With automatic checkpoints off on this connection, an idle app checkpoints the WAL on a worker
+    // with its own connection every 30 s (a scan's connections checkpoint on their own).
+    if (! scanningNow && nowMs - lastCheckpointMs > 30000.0)
+    {
+        lastCheckpointMs = nowMs;
+        background.push_back (std::async (std::launch::async, [file = opts.database]
+        {
+            try { db::Database::open (file)->exec ("PRAGMA wal_checkpoint(PASSIVE)"); }
+            catch (const std::exception& e) { log::warning (std::string ("background checkpoint: ") + e.what()); }
+        }));
+    }
     background.erase (std::remove_if (background.begin(), background.end(),
                                       [] (std::future<void>& f) { return f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }),
                       background.end());
@@ -1137,7 +1199,7 @@ void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
-    if (! r || ! devices) return;
+    if (! r || ! audioAvailable()) return;
     const auto id = r->id;
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
     clipsStartedSeen = engine.clipsStarted();

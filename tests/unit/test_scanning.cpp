@@ -5,7 +5,10 @@
 #include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
+#include <atomic>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -280,4 +283,56 @@ TEST_CASE ("Long interface intervals keep the operations that ran inside them; n
     REQUIRE (! totals.empty());
     CHECK (totals[0].name == "refresh results");
     m.reset();
+}
+
+TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    for (int i = 0; i < 300; ++i) writeWav (root / ("Folder" + std::to_string (i / 50)) / ("tone_" + std::to_string (i) + ".wav"), sine (220, 0.3, 0.02, 8000), 8000, 1);
+    const auto dbFile = dir.path / "library.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        sv::library::registerLibrary (*db, root, "Lib");
+    }
+    // Round 6, reproduced here before the fix: an interface write waited 229-334 ms, because (1) the
+    // folder walk kept one write transaction open across the reads of up to 500 files (here the whole
+    // walk: a slow drive, 3 ms per file), and (2) the analysis writer began its next transaction
+    // straight after each commit, so SQLite's busy handler kept missing the lock (starvation, up to
+    // the 5 s timeout on a large library). Now: no filesystem calls inside transactions, and
+    // background transactions yield to a waiting interface connection. Sandbox: 13-23 ms.
+    sv::library::ScanOptions o;
+    o.threads = 1;
+    o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (3)); };
+    sv::library::Scanner s (dbFile, o);
+    std::atomic<bool> stop { false };
+    double longestWaitMs = 0;
+    int writes = 0;
+    std::thread editor ([&]
+    {
+        auto ui = sv::db::Database::open (dbFile);
+        ui->setInteractive();                  // as the interface's connection is
+        while (! stop)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            {
+                sv::db::Transaction t (*ui);   // BEGIN IMMEDIATE, as an edit does
+                ui->exec ("UPDATE libraries SET name = name");
+                t.commit();
+            }
+            const double w = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+            longestWaitMs = std::max (longestWaitMs, w);
+            ++writes;
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        }
+    });
+    s.start(); s.wait();
+    stop = true;
+    editor.join();
+    REQUIRE (s.lastError().empty());
+    CHECK (s.progress().discovered.load() == 300);
+    INFO ("longest wait for a write: " << longestWaitMs << " ms over " << writes << " writes");
+    CHECK (writes > 20);
+    CHECK (longestWaitMs < 100.0);
+    CHECK (sv::db::interactiveYieldStats().count > 0);   // background transactions did hold back
 }

@@ -34,7 +34,7 @@ void StallMonitor::endOp (double atMs)
     if (recent.size() < 4096) recent.push_back (std::move (op));
 }
 
-double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int workers)
+double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int workers, bool inFront)
 {
     if (owner == std::thread::id()) owner = std::this_thread::get_id();
     if (foreign()) return 0;
@@ -50,12 +50,25 @@ double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int work
         if (interval > 50.0) ++c.over50;
         if (interval > 83.3) ++c.over83;
         c.maxMs = std::max (c.maxMs, interval);
+        if (inFront)
+        {
+            c.frontMaxMs = std::max (c.frontMaxMs, interval);
+            if (interval > 50.0) ++c.frontOver50;
+            if (interval > 83.3) ++c.frontOver83;
+        }
+        else
+        {
+            ++c.backgroundTicks;
+            if (interval > 83.3) ++c.backgroundOver83;
+            c.backgroundMaxMs = std::max (c.backgroundMaxMs, interval);
+        }
         if (interval >= recordFromMs)
         {
             Stall s;
             s.atSeconds = (atMs - started) / 1000.0;
             s.intervalMs = interval;
             s.scanning = scanning;
+            s.inFront = inFront;
             s.workerLimit = workerLimit;
             s.workers = workers;
             // Operations that finished in this interval, plus any still open (the timer itself

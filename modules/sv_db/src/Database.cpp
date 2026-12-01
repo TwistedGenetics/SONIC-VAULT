@@ -1,4 +1,9 @@
 #include "sv/db/Database.h"
+#include <algorithm>
+#include <thread>
+#include <mutex>
+#include <chrono>
+#include <atomic>
 #include "sv/core/Util.h"
 #include <sqlite3.h>
 #include <utility>
@@ -94,6 +99,59 @@ std::unique_ptr<Database> Database::openInMemory()
 
 Database::~Database() { if (db) sqlite3_close_v2 (db); }
 
+// ---- Interface priority for the write lock (SV-R26, round 6) -------------------------------------
+namespace {
+std::int64_t steadyMicros()
+{
+    using namespace std::chrono;
+    return duration_cast<microseconds> (steady_clock::now().time_since_epoch()).count();
+}
+std::atomic<std::int64_t> interactiveWaitingAt { -1'000'000'000 };   // last time an interface write was waiting
+std::mutex yieldMutex;
+YieldStats yieldStats;
+
+int interactiveBusyHandler (void*, int attempt)
+{
+    // Called by SQLite while the interface's connection waits for a lock: tell background writers,
+    // wait 1 ms and try again, for at most about 5 s (the busy_timeout of other connections).
+    interactiveWaitingAt.store (steadyMicros());
+    if (attempt >= 5000) return 0;
+    std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    interactiveWaitingAt.store (steadyMicros());
+    return 1;
+}
+} // namespace
+
+void Database::setInteractive()
+{
+    interactive = true;
+    sqlite3_busy_handler (db, interactiveBusyHandler, nullptr);
+}
+
+double yieldToInteractiveWriters()
+{
+    const auto start = steadyMicros();
+    auto now = start;
+    while (now - interactiveWaitingAt.load() < 20'000 && now - start < 250'000)
+    {
+        std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        now = steadyMicros();
+    }
+    const double ms = (double) (now - start) / 1000.0;
+    if (ms > 0.0 && now != start)
+    {
+        std::lock_guard<std::mutex> l (yieldMutex);
+        ++yieldStats.count; yieldStats.totalMs += ms; yieldStats.maxMs = std::max (yieldStats.maxMs, ms);
+    }
+    return now == start ? 0.0 : ms;
+}
+
+YieldStats interactiveYieldStats()
+{
+    std::lock_guard<std::mutex> l (yieldMutex);
+    return yieldStats;
+}
+
 void Database::exec (std::string_view sql)
 {
     char* err = nullptr;
@@ -149,7 +207,11 @@ IntegrityReport Database::checkIntegrity (bool quick)
     return r;
 }
 
-Transaction::Transaction (Database& d, bool immediate) : db (d) { db.exec (immediate ? "BEGIN IMMEDIATE" : "BEGIN"); }
+Transaction::Transaction (Database& d, bool immediate) : db (d)
+{
+    if (! db.isInteractive()) yieldToInteractiveWriters();
+    db.exec (immediate ? "BEGIN IMMEDIATE" : "BEGIN");
+}
 Transaction::~Transaction() { if (! done) { try { db.exec ("ROLLBACK"); } catch (...) {} } }
 void Transaction::commit() { db.exec ("COMMIT"); done = true; }
 

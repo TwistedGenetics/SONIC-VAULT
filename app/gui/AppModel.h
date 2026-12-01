@@ -183,6 +183,9 @@ public:
         /** Start a scan at once when classifications or measurements are from an older version
             (SV-R22); its metadata pass runs first and shows progress. Off for screenshots and tests. */
         bool autoUpdate = true;
+        /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
+            512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
+        bool simulatedAudio = false;
     };
     explicit AppModel (Options);
     ~AppModel();
@@ -352,6 +355,12 @@ private:
     std::string pendingScanReason;    // something asked for a scan while one ran: start it when that ends
     std::string scanReason;           // why the running (or last) scan started
     bool scanRecorded = true;         // the last scan's record has been taken (SV-R25)
+    bool scanActivityHeld = false;   // macOS user-initiated activity during a scan (no App Nap)
+    double lastCheckpointMs = 0;      // last background WAL checkpoint (SV-R26)
+    std::string editError;            // last failed edit, shown in the status line until the next edit
+    std::thread simulatedOutput;      // Options::simulatedAudio
+    std::atomic<bool> simulatedRunning { false };
+    bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
     std::string lastStatusText;
     std::int64_t reviewTotal = 0;
     double lastReviewCount = 0;

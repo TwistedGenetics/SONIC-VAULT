@@ -5,6 +5,7 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
 #include "sv/core/Log.h"
@@ -171,8 +172,13 @@ public:
         o.database = argValue (args, "--db").toStdString();
         o.peaks = argValue (args, "--peaks").toStdString();
         o.audio = false;
+        o.simulatedAudio = true;    // auditions render in real time without a sound card
         o.watchFolders = false;
         o.autoUpdate = false;
+        // The whole session is user-initiated work: macOS must not nap the app while it is measured
+        // (on a hosted runner the window is never the active app). Recorded in the output.
+        beginUserInitiatedActivity ("Interaction self-test");
+        std::fprintf (stdout, "macOS App Nap: prevented for the whole self-test (user-initiated activity)\n");
         model = std::make_unique<AppModel> (o);
         main = std::make_unique<MainComponent> (*model);
         main->setSize (1600, 1000);
@@ -181,29 +187,41 @@ public:
         window->setVisible (true);
         model->setView (View::list);
         model->rescan (true, 0, "interaction self-test");
-        startTimer (400);
+        startTimer (250);
     }
-    ~InteractionSelfTest() override { stopTimer(); window.reset(); main.reset(); model.reset(); }
+    ~InteractionSelfTest() override { stopTimer(); window.reset(); main.reset(); model.reset(); endUserInitiatedActivity(); }
 private:
     void timerCallback() override
     {
         const bool scanning = model->scanRunning();
         if (! scanning) ++cyclesAfterScan;
         const auto total = model->resultCount();
-        switch (action++ % 10)
+        // Round 6 stress script (SV-R26): scanning combined with auditioning (simulated real-time
+        // output), editing and undo (database writes from the interface), searching, view changes,
+        // window resizing, navigation deep in a large list, Library Health and the report.
+        const int step = action++;
+        const int sel = model->selectedIndex();
+        const auto selId = model->selectedId();
+        switch (step % 16)
         {
-            case 0: if (total > 0) model->select ((int) std::min<std::int64_t> (total - 1, 3000 + 37 * (action / 10) % std::max<std::int64_t> (1, total)), false); break;
+            case 0: if (total > 0) model->select ((int) std::min<std::int64_t> (total - 1, 3000 + 37 * (step / 16) % std::max<std::int64_t> (1, total)), true); break;
             case 1: model->setQueryText ("kick"); break;
             case 2: model->setQueryText (""); break;
             case 3: model->setView (View::waveforms); break;
-            case 4: model->setView (View::grid); break;
+            case 4: if (total > 1) model->select (std::min ((int) total - 1, sel + 1), true); break;      // arrow down: audition
             case 5: model->healthAsync (HealthSection::quality, {}, 5000, true, [] (HealthResult) {}); break;   // as the Library Health window does
             case 6: model->reportAsync ([] (std::string, std::string, std::string) {}); break;                   // as Help › Export does
-            case 7: if (total > 1) model->select (std::min ((int) total - 1, model->selectedIndex() + 1), false); break;
-            case 8: model->setView (View::list); break;
-            case 9: model->stageCounts(); break;
+            case 7: if (selId) { model->setRating (*selId, 1 + step % 5); ++edits; } break;
+            case 8: model->setView (View::grid); break;
+            case 9: window->setSize ((step / 16) % 2 == 0 ? 1100 : 1600, (step / 16) % 2 == 0 ? 760 : 1000); break;
+            case 10: if (selId) { model->clearField (*selId, "category"); ++edits; } break;
+            case 11: if (model->canUndo()) { model->undo(); ++edits; } break;
+            case 12: if (total > 10) model->select (std::max (0, std::min ((int) total - 1, sel + 9)), true); break;   // page down
+            case 13: model->setView (View::list); break;
+            case 14: if (selId) { model->setUserNumber (*selId, "bpm", 170.0 + step % 5); ++edits; } break;
+            case 15: model->stageCounts(); break;
         }
-        if (cyclesAfterScan < 30) return;
+        if (cyclesAfterScan < 48) return;
         stopTimer();
         int rc = 0;
         try
@@ -213,6 +231,8 @@ private:
             juce::File (juce::String ((out / "interaction.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
             juce::File (juce::String ((out / "interaction.json").string())).replaceWithText (juce::String::fromUTF8 (model->evidenceJson().c_str()));
             if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once (SV-R25)\n", (int) model->scanRecords().size()); rc = 1; }
+            while (model->canUndo()) model->undo();   // the edits made by the script are undone
+            std::fprintf (stdout, "script: %d actions, %d edits or undos\n", action, edits);
             const auto at = md.find ("## Interface responsiveness");
             std::fputs (at == std::string::npos ? "no interface section\n" : md.substr (at, md.find ("## Search latency", at) - at).c_str(), stdout);
         }
@@ -224,7 +244,7 @@ private:
     std::unique_ptr<MainComponent> main;
     std::unique_ptr<juce::DocumentWindow> window;
     std::function<void (int)> done;
-    int action = 0, cyclesAfterScan = 0;
+    int action = 0, cyclesAfterScan = 0, edits = 0;
 };
 
 /** Headless self-test of the evidence path (CI): a full rescan of the given database while the

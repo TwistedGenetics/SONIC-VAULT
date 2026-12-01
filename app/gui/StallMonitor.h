@@ -20,6 +20,7 @@ public:
         double atSeconds = 0;          // since the monitor started
         double intervalMs = 0;
         bool scanning = false;
+        bool inFront = true;           // the app was active with a visible window (not napped by macOS)
         int workerLimit = 0, workers = 0;
         std::vector<Op> ops;           // operations inside the interval, longest first (at most 6)
         double attributedMs = 0;       // time inside top-level operations
@@ -34,14 +35,19 @@ public:
 
     /** Called at the start of each timer callback. Returns the interval since the previous tick
         (0 for the first) and stores it, with its attribution when long. */
-    double tick (double atMs, bool scanning, int workerLimit = 0, int workers = 0);
+    double tick (double atMs, bool scanning, int workerLimit = 0, int workers = 0, bool inFront = true);
     void beginOp (const char* name, double atMs);
     void endOp (double atMs);
 
     /** Every interval, kept for percentiles (up to 2 million per mode; the counts below are exact
         even beyond that). */
     const std::vector<double>& intervals (bool scanning) const { return scanning ? scanIntervals : idleIntervals; }
-    struct Counts { std::int64_t ticks = 0, over50 = 0, over83 = 0; double maxMs = 0; };
+    /** Exact counts. The background figures are the subset of intervals that ended while the app
+        was not in front with a visible window, when macOS may throttle its timers; they are part of
+        the totals, not removed from them. */
+    struct Counts { std::int64_t ticks = 0, over50 = 0, over83 = 0; double maxMs = 0;
+                    std::int64_t backgroundTicks = 0, backgroundOver83 = 0; double backgroundMaxMs = 0;
+                    double frontMaxMs = 0; std::int64_t frontOver50 = 0, frontOver83 = 0; };
     const Counts& counts (bool scanning) const { return scanning ? scanCounts : idleCounts; }
     const std::vector<Stall>& stalls() const { return stallList; }
     std::int64_t droppedStalls() const { return dropped; }

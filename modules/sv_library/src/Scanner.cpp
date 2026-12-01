@@ -387,12 +387,14 @@ void Scanner::run (std::int64_t onlyLibrary)
 
             std::vector<WorkItem> work;
             std::unordered_set<std::int64_t> seen;
-            auto tx = std::make_unique<db::Transaction> (*db);
-            int pendingWrites = 0;
-            auto commitSome = [&] (bool force)
-            {
-                if (force || ++pendingWrites >= 500) { tx->commit(); tx = std::make_unique<db::Transaction> (*db); pendingWrites = 0; }
-            };
+            // SV-R26 (round 6): the walk used to hold one write transaction across up to 500 inserts
+            // and all the directory reads between them, so an edit in the interface could wait for the
+            // drive. Changes are now buffered and written in short transactions that contain no
+            // filesystem calls: at most 200 changes, or what accumulated in 50 ms.
+            struct NewFile { std::size_t workIndex; std::string rel, folderRel, leaf, ext; std::int64_t size, mtime; };
+            std::vector<NewFile> pendingNew;
+            std::vector<std::int64_t> pendingRevived;
+            double pendingSince = -1;
             auto insFolder = db->prepare ("INSERT INTO folders (library_id, parent_id, name, rel_path, depth) VALUES (?1, ?2, ?3, ?4, ?5)");
             auto insSample = db->prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, status, scan_stage, first_seen_at, last_seen_at)"
                                           " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'discovered', 0, ?9, ?9)");
@@ -410,9 +412,35 @@ void Scanner::run (std::int64_t onlyLibrary)
                     insFolder.bind (1, lib.id).bind (2, parent).bind (3, part).bind (4, cur).bind (5, depth).exec();
                     parent = db->lastInsertId();
                     folderIds[cur] = parent;
-                    commitSome (false);
                 }
                 return parent;
+            };
+            auto flush = [&]
+            {
+                if (pendingNew.empty() && pendingRevived.empty()) return;
+                db::Transaction t (*db);
+                for (const auto id : pendingRevived)
+                    db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, id).exec();
+                const auto now = nowIso();
+                for (const auto& n : pendingNew)
+                {
+                    const std::int64_t folderId = ensureFolder (n.folderRel);
+                    insSample.bind (1, newUuid()).bind (2, lib.id).bind (3, folderId).bind (4, n.rel).bind (5, n.leaf).bind (6, n.ext)
+                             .bind (7, n.size).bind (8, n.mtime).bind (9, now).exec();
+                    const auto id = db->lastInsertId();
+                    work[n.workIndex].sampleId = id;
+                    seen.insert (id);
+                    refreshSearchText (*db, id);   // searchable by name before analysis finishes
+                }
+                t.commit();
+                pendingNew.clear();
+                pendingRevived.clear();
+                pendingSince = -1;
+            };
+            auto maybeFlush = [&]
+            {
+                if (pendingSince < 0) pendingSince = monotonicSeconds();
+                if (pendingNew.size() + pendingRevived.size() >= 200 || monotonicSeconds() - pendingSince >= 0.05) flush();
             };
 
             std::error_code ec;
@@ -432,6 +460,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                         const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
                         const std::int64_t size = (std::int64_t) entry.file_size (ec);
                         const std::int64_t mtime = mtimeTicks (entry.path());
+                        if (opts.onFileFoundForTests) opts.onFileFoundForTests();
                         ++prog.discovered;
                         WorkItem w { 0, entry.path(), rel, ext, folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/'), lib.purpose };
                         if (auto k = known.find (rel); k != known.end())
@@ -445,36 +474,39 @@ void Scanner::run (std::int64_t onlyLibrary)
                                                       && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder";
                             if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; it.increment (ec); continue; }
                             if (unchanged && k->second.status == "analysed") ++prog.remeasured;
-                            if (k->second.status == "missing")
-                                db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, k->second.id).exec();
+                            if (k->second.status == "missing") { pendingRevived.push_back (k->second.id); maybeFlush(); }
+                            work.push_back (std::move (w));
                         }
                         else
                         {
-                            const std::int64_t folderId = ensureFolder (folderRel);
-                            insSample.bind (1, newUuid()).bind (2, lib.id).bind (3, folderId).bind (4, rel).bind (5, leaf).bind (6, ext)
-                                     .bind (7, size).bind (8, mtime).bind (9, nowIso()).exec();
-                            w.sampleId = db->lastInsertId();
-                            seen.insert (w.sampleId);
-                            refreshSearchText (*db, w.sampleId);   // searchable by name before analysis finishes
-                            commitSome (false);
+                            work.push_back (std::move (w));
+                            pendingNew.push_back ({ work.size() - 1, rel, folderRel, leaf, ext, size, mtime });
+                            maybeFlush();
                         }
-                        work.push_back (std::move (w));
                     }
                 }
                 it.increment (ec);
             }
+            flush();
             if (ec) log::warning ("scan of " + pathToUtf8 (lib.root) + " stopped early: " + ec.message());
-            // Files no longer present keep their rows, labels and collections (§23); only the status changes.
+            // Files no longer present keep their rows, labels and collections (§23); only the status
+            // changes. No filesystem calls here, in transactions of at most 500 updates.
             if (! cancelFlag && ! ec)
+            {
+                std::vector<std::int64_t> gone;
                 for (auto& [rel, k] : known)
-                    if (! seen.count (k.id) && k.status != "missing")
+                    if (! seen.count (k.id) && k.status != "missing") gone.push_back (k.id);
+                for (std::size_t from = 0; from < gone.size(); from += 500)
+                {
+                    db::Transaction t (*db);
+                    for (std::size_t i = from; i < std::min (gone.size(), from + 500); ++i)
                     {
-                        db->prepare ("UPDATE sample_files SET status = 'missing' WHERE id = ?1").bind (1, k.id).exec();
+                        db->prepare ("UPDATE sample_files SET status = 'missing' WHERE id = ?1").bind (1, gone[i]).exec();
                         ++prog.missing;
-                        commitSome (false);
                     }
-            commitSome (true);
-            tx.reset();
+                    t.commit();
+                }
+            }
 
             prog.discoverySeconds = prog.discoverySeconds.load() + (monotonicSeconds() - discoveryStart);
 

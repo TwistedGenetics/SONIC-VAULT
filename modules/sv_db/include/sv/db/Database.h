@@ -88,11 +88,29 @@ public:
     const std::filesystem::path& path() const { return file; }
     sqlite3* handle() const { return db; }
 
+    /** SV-R26 (round 6): marks this as the interface's connection. When one of its writes has to
+        wait for the database lock, background transactions (scanner, metadata pass) hold back before
+        starting their next transaction, so the interface gets the lock as soon as the current one
+        commits instead of being starved by back-to-back background transactions. Waits are still
+        limited to 5 s. */
+    void setInteractive();
+    bool isInteractive() const { return interactive; }
+
 private:
     Database() = default;
     sqlite3* db = nullptr;
     std::filesystem::path file;
+    bool interactive = false;
 };
+
+/** Background writers call this before starting a write transaction: if an interactive connection
+    has been waiting for the lock within the last 20 ms, it waits (at most 250 ms) until that has
+    stopped. Transaction does this automatically on non-interactive connections. Returns the time
+    spent waiting, in milliseconds. */
+double yieldToInteractiveWriters();
+/** Times background transactions held back for the interface, and in total (for reports and tests). */
+struct YieldStats { std::int64_t count = 0; double totalMs = 0, maxMs = 0; };
+YieldStats interactiveYieldStats();
 
 /** RAII transaction. Rolls back unless commit() is called. */
 class Transaction

@@ -355,6 +355,10 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         const auto& c = mon.counts (scanning);
         json::Value v = statsJson (stats (mon.intervals (scanning)));
         v.set ("ticks_counted", c.ticks); v.set ("over_50ms", c.over50); v.set ("over_83ms", c.over83); v.set ("max_ms_exact", c.maxMs);
+        // The same intervals split by whether the app was in front with a visible window; a subset
+        // for diagnosis, not a substitute for the totals above.
+        v.set ("in_front_max_ms", c.frontMaxMs); v.set ("in_front_over_50ms", c.frontOver50); v.set ("in_front_over_83ms", c.frontOver83);
+        v.set ("background_ticks", c.backgroundTicks); v.set ("background_over_83ms", c.backgroundOver83); v.set ("background_max_ms", c.backgroundMaxMs);
         return v;
     };
     ui.set ("while_scanning", counts (true));
@@ -367,7 +371,7 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         for (const auto& st : list)
         {
             json::Value v = json::Value::object();
-            v.set ("at_seconds", st.atSeconds); v.set ("interval_ms", st.intervalMs); v.set ("scanning", st.scanning);
+            v.set ("at_seconds", st.atSeconds); v.set ("interval_ms", st.intervalMs); v.set ("scanning", st.scanning); v.set ("in_front", st.inFront);
             v.set ("worker_limit", (std::int64_t) st.workerLimit); v.set ("workers", (std::int64_t) st.workers);
             v.set ("attributed_ms", st.attributedMs);
             json::Value ops = json::Value::array();
@@ -391,6 +395,12 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         totalsArr.push (v);
     }
     ui.set ("message_thread_operations", totalsArr);
+    {
+        const auto y = db::interactiveYieldStats();
+        json::Value v = json::Value::object();
+        v.set ("count", y.count); v.set ("total_ms", y.totalMs); v.set ("max_ms", y.maxMs);
+        ui.set ("background_transactions_held_for_interface_writes", v);
+    }
     j.set ("interface", ui);
 
     json::Value search = json::Value::object();
@@ -573,10 +583,20 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
         o << "| " << label << " | " << num (g, "ticks_counted", 0) << " | " << num (g, "p50_ms") << " ms | " << num (g, "p95_ms") << " ms | " << num (g, "p99_ms") << " ms | "
           << num (g, "max_ms_exact") << " ms | " << num (g, "over_50ms", 0) << " | " << num (g, "over_83ms", 0) << " |\n";
     }
-    o << "\nPhase 1 target: no message-thread stall longer than 50 ms while scanning (no interval over 83 ms).\n\n";
+    o << "\nPhase 1 target: no message-thread stall longer than 50 ms while scanning (no interval over 83 ms), judged on all intervals above.\n\n";
+    o << "The same intervals by whether SONIC-VAULT was the active app with a visible window. When it is not, macOS may throttle its timers (App Nap) and intervals lengthen without any work on the message thread; "
+         "this split explains intervals, it does not remove them from the totals. During scans the app asks macOS not to nap it.\n\n"
+         "| When | In front: max | In front: over 50 ms | In front: over 83 ms | In background or hidden: intervals | over 83 ms | max |\n|---|---|---|---|---|---|---|\n";
+    for (auto [label, key] : { std::pair { "While scanning", "while_scanning" }, std::pair { "Not scanning", "not_scanning" } })
+    {
+        const auto& g = get (ui, key);
+        o << "| " << label << " | " << num (g, "in_front_max_ms") << " ms | " << num (g, "in_front_over_50ms", 0) << " | " << num (g, "in_front_over_83ms", 0) << " | "
+          << num (g, "background_ticks", 0) << " | " << num (g, "background_over_83ms", 0) << " | " << num (g, "background_max_ms") << " ms |\n";
+    }
+    o << "\n";
     if (! get (ui, "longest_intervals").items().empty())
     {
-        o << "Longest intervals, with the operations that ran inside them:\n\n| At | Interval | Scanning | Workers | Operations (ms) | Not covered by them |\n|---|---|---|---|---|---|\n";
+        o << "Longest intervals, with the operations that ran inside them:\n\n| At | Interval | Scanning | App in front | Workers | Operations (ms) | Not covered by them |\n|---|---|---|---|---|---|---|\n";
         for (auto& st : get (ui, "longest_intervals").items())
         {
             std::string ops;
@@ -584,9 +604,15 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
                 ops += (ops.empty() ? "" : ", ") + std::string (get (op, "nested").asBool() ? "↳ " : "") + str (op, "operation") + " " + fixed (get (op, "ms").asNumber(), 0);
             const double uncovered = get (st, "interval_ms").asNumber() - 33.3 - get (st, "attributed_ms").asNumber();
             o << "| " << num (st, "at_seconds") << " s | " << num (st, "interval_ms") << " ms | " << (get (st, "scanning").asBool() ? "yes" : "no") << " | "
-              << num (st, "worker_limit", 0) << " of " << num (st, "workers", 0) << " | " << (ops.empty() ? "none timed" : ops) << " | " << fixed (std::max (0.0, uncovered), 0) << " ms |\n";
+              << (get (st, "in_front").asBool() ? "yes" : "no") << " | " << num (st, "worker_limit", 0) << " of " << num (st, "workers", 0) << " | " << (ops.empty() ? "none timed" : ops) << " | " << fixed (std::max (0.0, uncovered), 0) << " ms |\n";
         }
         o << "\n";
+    }
+    {
+        const auto& y = get (ui, "background_transactions_held_for_interface_writes");
+        o << "Interface writes (edits, ratings, undo) take the database lock ahead of the scanner: background transactions held back "
+          << num (y, "count", 0) << " times, " << num (y, "total_ms", 0) << " ms in total, longest " << num (y, "max_ms") << " ms. "
+             "The time an edit waited is in \"edit metadata\" below.\n\n";
     }
     if (! get (ui, "message_thread_operations").items().empty())
     {

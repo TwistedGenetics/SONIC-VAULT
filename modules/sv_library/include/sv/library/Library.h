@@ -109,6 +109,9 @@ struct ScanOptions
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
     std::string reason;                        // why this scan was started (SV-R25), for logs and reports
+    /** Tests only: called for each audio file found by the folder walk, outside any transaction
+        (simulates a slow drive; SV-R26). */
+    std::function<void()> onFileFoundForTests;
 };
 
 struct ScanProgress
