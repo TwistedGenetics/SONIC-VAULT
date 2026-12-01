@@ -4,6 +4,9 @@
 #include "TestSupport.h"
 #include "sv/analysis/Features.h"
 #include <algorithm>
+#include <atomic>
+#include <thread>
+#include <tuple>
 
 using namespace svtest;
 using Catch::Matchers::WithinAbs;
@@ -187,4 +190,57 @@ TEST_CASE ("DC offset: per channel, quiet passages, and short low sounds not mis
     // Thresholds are configurable.
     CHECK (an::dcLevel (0.004, 0.0, { 0.001, 0.002, 0.003, 0.010 }) == an::DcLevel::warning);
     CHECK (an::dcLevel (-0.03, 0.0, t) == an::DcLevel::significant);
+}
+
+// ---- SV-R31: libebur128 (1.2.6) thread safety -------------------------------------------------------
+// ebur128_init rewrites file-scope tables (relative_gate_factor, minus_twenty_decibels,
+// histogram_energy_boundaries[0], and in histogram mode the whole histogram tables) on every call,
+// while ebur128_add_frames_float, ebur128_loudness_global and ebur128_loudness_range read them. In a
+// scan, one worker starting a file initialises while others measure: a data race that
+// ThreadSanitizer reports (minimal reproduction: this test under SV_TSAN). The results must also be
+// identical whether files are measured one at a time or in parallel.
+TEST_CASE ("Loudness, true peak and loudness range are identical measured in parallel and serially (SV-R31)", "[analysis][loudness][threads]")
+{
+    struct Job { std::vector<float> x; int rate, channels; };
+    std::vector<Job> jobs;
+    for (int i = 0; i < 24; ++i)
+    {
+        const int rate = i % 3 == 0 ? 44100 : i % 3 == 1 ? 48000 : 96000, ch = 1 + i % 2;
+        const double secs = 0.5 + 0.25 * (i % 7);                 // 0.5 to 2 s; a few over 3 s for the range below
+        std::vector<float> x ((std::size_t) (secs * rate) * (std::size_t) ch);
+        for (std::size_t n = 0; n < x.size() / (std::size_t) ch; ++n)
+            for (int c = 0; c < ch; ++c)
+                x[n * (std::size_t) ch + (std::size_t) c] = (float) ((0.1 + 0.03 * i) * std::sin (2 * pi * (60.0 + 37.0 * i + 11.0 * c) * (double) n / rate));
+        jobs.push_back ({ std::move (x), rate, ch });
+    }
+    for (int i = 0; i < 3; ++i)                                       // long enough for a loudness range
+    {
+        std::vector<float> x ((std::size_t) (4.5 * 48000));
+        for (std::size_t n = 0; n < x.size(); ++n) x[n] = (float) ((0.05 + 0.2 * (double) n / (double) x.size()) * std::sin (2 * pi * 220.0 * (double) n / 48000));
+        jobs.push_back ({ std::move (x), 48000, 1 });
+    }
+    auto measure = [] (const Job& j)
+    {
+        an::Analyser a (j.rate, j.channels, {});
+        for (std::size_t from = 0; from < j.x.size(); from += 4096 * (std::size_t) j.channels)
+            a.add (j.x.data() + from, (std::int64_t) (std::min<std::size_t> (4096 * (std::size_t) j.channels, j.x.size() - from) / (std::size_t) j.channels));
+        const auto f = a.finish();
+        return std::tuple { f.loudnessLufs, f.truePeakDbtp, f.loudnessRangeLu };
+    };
+    std::vector<std::tuple<std::optional<double>, std::optional<double>, std::optional<double>>> serial, parallel (jobs.size());
+    for (const auto& j : jobs) serial.push_back (measure (j));
+    for (int round = 0; round < 3; ++round)
+    {
+        std::atomic<std::size_t> next { 0 };
+        std::vector<std::thread> pool;
+        for (int t = 0; t < 8; ++t)
+            pool.emplace_back ([&] { for (std::size_t k; (k = next++) < jobs.size();) parallel[k] = measure (jobs[k]); });
+        for (auto& t : pool) t.join();
+        for (std::size_t k = 0; k < jobs.size(); ++k)
+        {
+            INFO ("job " << k << ", round " << round);
+            CHECK (parallel[k] == serial[k]);                         // bit-identical, not just close
+        }
+    }
+    CHECK (std::get<2> (serial.back()).has_value());                  // the range was measured
 }

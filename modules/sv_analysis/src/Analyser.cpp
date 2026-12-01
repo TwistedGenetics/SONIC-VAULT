@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <shared_mutex>
 
 namespace sv::analysis {
 
@@ -11,6 +12,19 @@ static std::optional<double> toDb (double linear)
     if (! (linear > 0)) return std::nullopt;
     return 20.0 * std::log10 (linear);
 }
+
+namespace {
+/** SV-R31: libebur128 1.2.6 keeps gating and histogram tables in file-scope variables that
+    ebur128_init rewrites on every call and that ebur128_add_frames_float, _loudness_momentary,
+    _loudness_global and _loudness_range read. Every libebur128 call in SONIC-VAULT holds this lock:
+    shared for those that may read the tables, exclusive for ebur128_init. Scan workers still measure
+    in parallel; only starting a file waits for the calls already in progress. */
+std::shared_mutex& ebur128Tables()
+{
+    static std::shared_mutex m;
+    return m;
+}
+} // namespace
 
 struct Analyser::Impl
 {
@@ -58,13 +72,8 @@ struct Analyser::Impl
         if (channels <= 64)
         {
             {
-                // Round 6 (ThreadSanitizer): ebur128_init rewrites the library's static gate and
-                // histogram tables on every call, so scan workers initialising at the same time race
-                // on them. The values written are always the same; the calls are serialised here so
-                // that writers never overlap. A worker reading the tables while another rewrites them
-                // with identical values remains (third-party code, documented in the known issues).
-                static std::mutex ebur128InitMutex;
-                std::lock_guard<std::mutex> lock (ebur128InitMutex);
+                // SV-R31: ebur128_init writes the library's file-scope tables; it runs exclusively.
+                std::unique_lock<std::shared_mutex> lock (ebur128Tables());
                 ebu = ebur128_init ((unsigned) channels, (unsigned long) rate,
                                     EBUR128_MODE_I | EBUR128_MODE_M | EBUR128_MODE_LRA | EBUR128_MODE_TRUE_PEAK);
             }
@@ -94,9 +103,13 @@ struct Analyser::Impl
     void flushChunk()
     {
         if (chunkFill == 0 || ! ebu) { chunkFill = 0; return; }
-        ebur128_add_frames_float (ebu, chunk.data(), (size_t) chunkFill);
+        { std::shared_lock<std::shared_mutex> lock (ebur128Tables()); ebur128_add_frames_float (ebu, chunk.data(), (size_t) chunkFill); }
         double m;
-        if (frames >= rate * 4 / 10 && ebur128_loudness_momentary (ebu, &m) == EBUR128_SUCCESS && m > maxMomentary) maxMomentary = m;
+        if (frames >= rate * 4 / 10)
+        {
+            std::shared_lock<std::shared_mutex> lock (ebur128Tables());
+            if (ebur128_loudness_momentary (ebu, &m) == EBUR128_SUCCESS && m > maxMomentary) maxMomentary = m;
+        }
         chunkFill = 0;
     }
 };
@@ -227,6 +240,7 @@ Features Analyser::finish()
     if (s.ebu)
     {
         double v;
+        std::shared_lock<std::shared_mutex> lock (ebur128Tables());   // SV-R31: the tables are read below
         if (ebur128_loudness_global (s.ebu, &v) == EBUR128_SUCCESS && std::isfinite (v) && v > -70.0) f.loudnessLufs = v;
         if (std::isfinite (s.maxMomentary) && s.maxMomentary > -70.0) f.loudnessMaxMomentary = s.maxMomentary;
         if (f.durationMs >= 3000.0 && ebur128_loudness_range (s.ebu, &v) == EBUR128_SUCCESS && std::isfinite (v)) f.loudnessRangeLu = v;
