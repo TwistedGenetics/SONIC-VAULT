@@ -6,7 +6,7 @@ This guide gets the Phase 1 test build onto the reference Mac and collects the e
 
 You need about 15 minutes of your time plus however long your library takes to scan. Use headphones or your audio interface for the audition tests.
 
-**Updating from an earlier test build.** If you have tested before, you only need [section 16](#16-final-corrective-build-targeted-checks). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
+**Updating from an earlier test build.** If you have tested before, you only need [section 17](#17-round-10-build-the-external-ssd-library-and-searching-every-library) (and any step of [section 16](#16-final-corrective-build-targeted-checks) you have not done yet). Install the new build over the old one (step 1, Option A). On first start the app does the rest automatically:
 - It backs up and upgrades your library database.
 - It corrects outdated classifications without decoding any audio. The status in the **top bar**, at the top right of the window, shows "Updating classifications N of M". (Earlier versions of this guide said "the status bar"; there is no status bar at the bottom of the window.)
 - It re-measures only files whose measurements came from an older method, and retries every file that failed before.
@@ -256,6 +256,35 @@ About 15 minutes. Only what the final corrective build changed; nothing from sec
    - The *Waveforms* table shows "0 (must be 0)" for disk reads or decoding on the interface thread.
    - *Foreground intervals over 83 ms while not scanning* lists any long pause, with what the system was doing.
 8. **Renderings.** Say whether the new waveform style (see the review package) may replace the approved one. ADR-0009 is proposed until you decide.
+
+Send the report files and one line per step ("as expected" is enough).
+
+## 17. Round 10 build: the external SSD library and searching every library
+
+About 15 minutes, plus the time it takes to analyse the files the earlier builds did not find on the external SSD. Only what round 10 changed. No Terminal, no full rescan, no benchmark; nothing needs deleting or rebuilding.
+
+**Install** as in section 16. Help › About This Build must show the commit named in the build notes and "Database schema: 7". Your library moves from schema 6 to 7 on first start, with a backup first; nothing is re-analysed.
+
+1. **The external SSD library (SV-R42).** Connect the SSD. Right-click that library in the sidebar and choose **Rescan New and Changed Files** (or Library › Rescan New and Changed Files).
+   - The status at the top right shows "Finding samples: N in M folders", then the analysis of the files that are new to SONIC-VAULT.
+   - When it has finished, the library's count in the sidebar should match what you see in Finder (Finder also counts files that are not audio).
+   - If any folder could not be read, the status says so: "N folders in "…" could not be read: see Library Health › Folder walk". That is no longer hidden.
+2. **Library Health › Folder walk.** Open Library › Library Health and choose **Folder walk**.
+   - The top part shows, for each library: folders read and not read, files seen, audio files (and how many recognised by content: old Mac files with no extension), links and Finder aliases followed, and what was left out and why.
+   - The list shows each folder that could not be read with macOS's message, and examples of files left out.
+   - If a folder says **"Operation not permitted"**, macOS is not letting SONIC-VAULT read it: open System Settings › Privacy & Security › **Files & Folders**, allow SonicVault **Removable Volumes** (if SonicVault is not listed there, add it under **Full Disk Access**), then rescan the library.
+   - The example names appear on your screen only. The exported report has counts and reasons, without names or paths, unless you tick "Include file names and paths".
+3. **All Samples (SV-R43).** At the top of the sidebar, **All Samples** shows the number of files in all your libraries together.
+   - Click it and search, for example **kick**. Results come from the internal disk and the SSD; the results line starts "in all libraries".
+   - The box to the left of the search field always says what you are searching: "All libraries", "Library: …" or "Folder: …". Click it to switch between **All libraries**, **This library** and **This folder** (taken from the sidebar, or from the selected sample when you are in All Samples).
+   - Library › **Show All Samples** does the same as clicking All Samples. Filters and the rule that leaves complete music out of sample searches work in every scope.
+   - Audition one result from each drive, and change one field (for example the rating) on each.
+4. **Storage (SV-R38).** Audition about five files from each drive.
+5. **Report.** Help › **Export Health and Engineering Report**. Check:
+   - *Selection-to-sound latency*, "by storage": internal and external, or "unknown" with the system's reason; never a guess.
+   - *Folder walks*: for each library, the folders read and not read, and audio files found.
+   - *Volumes*: each drive's storage kind with what macOS reported.
+6. **Optional, if you want to name the old cause.** Help › **Show App Data Folder**, open `sonic-vault.log` in TextEdit and search for **stopped early**. The words after "stopped early:" are the error the earlier build hit (for example "Operation not permitted" or "Too many open files"). The line also contains the library's folder path, so send only those words.
 
 Send the report files and one line per step ("as expected" is enough).
 

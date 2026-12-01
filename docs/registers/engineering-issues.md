@@ -1,8 +1,10 @@
-# Engineering issue register: findings SV-R01 to SV-R38
+# Engineering issue register: findings SV-R01 to SV-R43
 
 SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Round 4 (1 December 2026) answers the owner's re-test of `d57332e` (same Mac and library): SV-R13 is reopened, SV-R14 and SV-R16 to SV-R18 are updated, and SV-R20 to SV-R22 are new; each has a "Round 4" part with the eight items again. Round 5 (1 December 2026) answers the owner's re-test of `aa4cf52` (schema 4, same Mac, macOS 26.5.2): SV-R13, SV-R14, SV-R16, SV-R18, SV-R21 and SV-R22 get a "Round 5" part, and SV-R24 to SV-R30 are new. The owner's round 5 instructions number the new findings from SV-R24; no SV-R23 was given in them, and none is used here. The round 4 installation blocker is KI-39 in the [known issues](known-issues.md). The independent engineering answers Q1 to Q4 that these corrections follow are recorded in the [decision register](decision-register.md). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
 
 The final Phase 1 corrective cycle (rounds 7 and 8, 1 December 2026) answers the reviewer's instructions after the owner's acceptance testing of `c7b7b5f7`: SV-R31 to SV-R38 and the metadata menu are in the section [Final corrective cycle](#final-corrective-cycle-rounds-7-and-8-1-december-2026) at the end, and the owner's results for `c7b7b5f7` update SV-R14, SV-R24, SV-R25, SV-R26 and SV-R28 in the summary.
+
+Round 10 (1 December 2026) answers the owner's testing of build `8a1adc45b0ef` (schema 6): SV-R42 (library discovery on an external SSD), SV-R43 (global search) and a follow-up to SV-R38 are in the section [Round 10](#round-10-1-december-2026) at the end. SV-R39 to SV-R41 are named in the round 10 instructions as outstanding, but their definitions have not been received in this workstream; they are recorded as such and not guessed. (The traceability ID R-SV39, the metadata menu, is a different numbering and is not SV-R39.)
 
 Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
 
@@ -59,7 +61,10 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R35 | Two foreground intervals over 83 ms outside scanning (474.6 ms, ~441 ms not covered) | Not reproduced; instrumentation added | Each long interval now records message-thread CPU, pages read from disk, time since input, system events and states; reported separately from the scanning test. Sandbox self-test: 0 such intervals | The owner's next report (section 16) |
 | SV-R36 | Two different audition summaries for the same 45 auditions | Confirmed defect (reporting), corrected | The two started at different points (selection event vs audition request). One authoritative span (selection to first audio block), the other named for what it is; same events in both | None |
 | SV-R37 | 58,696 waveform "peak loads" | Confirmed defect (instrumentation and design), corrected | Every paint of every row counted as a "load" and a miss read SQLite on the interface thread. Paint now looks in memory only; a service with bounded caches does the rest; counters in the report; self-test: 0 disk reads or decoding on the interface thread | Owner's report (section 16) |
-| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal | Owner's report (section 16) |
+| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected; **round 10 follow-up corrected** | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal. Owner, `8a1adc45b0ef`: 8 external, **44 unknown**. Round 10: a volume row recorded under an identity no mount point reports again was never refreshed and stayed unknown; storage is now also taken from each reachable library's own folder, with any identity mismatch stated | The owner's next report (testing guide §17): every audition internal or external, or unknown with its reason |
+| SV-R39 to SV-R41 | Named as outstanding in the round 10 instructions | Not received | The definitions have not reached this workstream; nothing is guessed | The owner or reviewer forwards them |
+| SV-R42 | External SSD library shows 3 of its many files; rescan "0 new, 0 failures, 3 unchanged, about 0 s" | Confirmed defects (discovery), corrected; **the owner's case not yet confirmed**; potential Phase 1 blocker until it is | The walk ended at the first folder error other than "permission denied", after the files already passed, logged one line and reported the scan as finished; folders refused with "permission denied" were skipped without a word; files with no extension, folder links and Finder aliases were never seen. Reproduced against `8a1adc45b0ef`: 2 of 13 files in every scan, "0 new, 0 failed", with one folder that cannot be opened. Now every folder is read on its own, every error recorded, every file not taken counted with its reason (Library Health › Folder walk, the report) | The owner's rescan of the affected library (testing guide §17) |
+| SV-R43 | Global search across libraries | Existed but hidden; made explicit | The "all libraries" view was the launch default but reachable only through the Browse tab or by clicking the selected sidebar item again. Now: **All Samples** at the top of the sidebar with the combined count, a scope selector beside the search field (All libraries / This library / This folder), and Library › Show All Samples | Owner check (testing guide §17) |
 | Menu | Metadata field menu hard to discover | Usability defect, corrected | A visible ••• control beside each classification field opens the Clear / Reset / Undo / Redo menu; right-click kept | Owner check (section 16) |
 
 ---
@@ -1368,3 +1373,118 @@ The commits:
 ### Testing guide correction
 
 The guide said "the status bar" for re-analysis progress. That status is in the **top bar, at the top right of the window**, and every mention is corrected. Section 15 is marked as completed and not to be repeated. Section 16 is the targeted check list for this build.
+
+## Round 10 (1 December 2026)
+
+The owner tested build `8a1adc45b0ef` (schema 6) and reported a library on an external SSD that shows only three of its files (SV-R42), asked for global search to be made explicit (SV-R43), and reported 44 auditions with storage "unknown" (SV-R38 follow-up). Each part follows the eight headings above. All evidence is implementation-generated: this implementation's own tests, CI runs and sandbox runs. **Phase 1 remains on hold** pending the owner's confirmation of SV-R42 and independent engineering acceptance.
+
+The commits:
+- `9500c16`: discovery (SV-R42), migration 0007, the SV-R38 refresh.
+- `3203f1c`: All Samples and the scope selector (SV-R43); Folder walk in Library Health and the report.
+- `ec2386d`: the schema 6 upgrade fixture.
+- `0d70fb3`: the reproduction against `8a1adc45b0ef`; files that cannot be opened to check are reported; the open-file test.
+- `24744b6`: library names kept out of the privacy-safe Library Health export (found by the CI evidence self-test).
+- `d49f97d`: the disk-image test fails instead of skipping.
+- `7cc090b`: files that could not be read from the disk keep the system's reason and are retried by every scan.
+
+### SV-R42: external SSD library discovery
+
+1. **Reproduction status.** The mechanism is **reproduced** in the sandbox against the owner's build: `tools/repro/sv_r42_discovery_repro.py` generates a library with audio at depths 0 to 5, scans it twice (a first scan and an incremental rescan) with the svault of `8a1adc45b0ef` and with this branch's. Results: [sv-r42-reproduction.json](../reviews/round-10/sv-r42-reproduction.json).
+
+   | Scenario (13 visible audio files) | `8a1adc45b0ef` | This branch |
+   |---|---|---|
+   | A. Every folder readable | 8 indexed; rescan 0 new, 8 unchanged; no warning | 13 indexed; walk complete; 3 recognised by content, 1 folder link followed |
+   | B. One folder without permission (run as a non-root user) | 8 indexed; the folder skipped **without any message** | 13 indexed; warning "1 folder in "Samples SSD" could not be read (Permission denied)"; recorded with the error |
+   | C. One folder that cannot be opened for another reason (open-file limit 12, so "Too many open files") | **2 indexed in every scan**; first scan "finished, found 2, failed 0"; rescan "found 2, analysed 0, skipped 2, failed 0"; the only trace is a log line "stopped early" | 13 indexed; walk complete |
+
+   Scenario C is the owner's pattern: a few files, a rescan with 0 new, 0 failures and the rest unchanged, in about no time, the same in every scan. **The owner's folder itself has not been examined** (the collection stays on the owner's Mac), so which error stops the walk there is **not established**. The new build names it: after one rescan, Library Health › Folder walk shows each folder that could not be read with the system's message, and the report's `folder_walks` gives the counts and error codes without paths.
+
+2. **Root cause.** The walk in `Scanner::run` (`8a1adc45b0ef`, lines 447-492) was one `std::filesystem::recursive_directory_iterator` with `skip_permission_denied`, sharing one error code with the file checks:
+   - **Any error other than "permission denied" while opening or reading a folder ended the whole walk** (EPERM "Operation not permitted", EIO, EMFILE "Too many open files", ENAMETOOLONG for paths over macOS's 1,024 bytes, a drive going away). The files already passed, in the file system's listing order, were kept; the rest were never seen. One line went to the log, the scan was reported as finished, and the missing-file step was skipped, so nothing was marked missing either. A rescan stops at the same folder, so it finds the same few files, all unchanged: **0 new, 0 failures, N unchanged, in about no time**.
+   - **Folders refused with "permission denied" were skipped silently**, everywhere in the tree.
+   - **One open folder per level**: the iterator held every folder open down the current path, so a deep tree used one file descriptor per level.
+   - **Extension only**: a file was taken only if its extension was supported. Classic Mac AIFF and WAV files often have none, and were never seen.
+   - **Links and aliases**: symbolic links to folders were not followed, and Finder aliases (files, not audio by extension) were ignored.
+
+   A related defect found while reproducing: a file that could not be **opened** during analysis (no permission, too many open files, an I/O error, a drive going away) was recorded as "cannot open for reading" without the reason and, being unchanged, was then treated as a known failure that rescans do not retry (E-39), until Retry All Failed. It did not cause the owner's numbers (they show 0 failures), but it would have hidden files after a drive problem.
+
+   Checked and **not** a cause: extension case (already compared in lower case: `.WAV`, `.Aif` were found); hidden files (only names starting with a dot, which includes macOS's `._` AppleDouble files on exFAT); incremental filtering (unchanged files skip analysis, never discovery); overlap detection (applies when a library is added, not to files); volume identity and remount (a library whose volume is not mounted is reported offline, not "finished"). The library's root folder: the walk starts at the folder registered for the library; if that is a subfolder of the one the owner looks at, only its files appear. Library › Manage Libraries shows the folder.
+
+3. **Source files and functions.**
+   - `modules/sv_library/include/sv/library/Discovery.h`, `src/Discovery.cpp`: `discover`, `Walker::walk`, `Walker::file`, `strongContainer`, `DiscoveryReport` (`toJson`, `complete`, `underUnreadable`), `exclusionReasonText`.
+   - `modules/sv_library/src/Scanner.cpp`: `Scanner::run`, stage 1; `Scanner::warnings`.
+   - `schema/migrations/0007_discovery_record.sql`: `scan_jobs.discovery_json`.
+   - `modules/sv_platform`: `isFinderAlias`, `resolveFinderAlias` (macOS: CFURL bookmark data; elsewhere: none).
+   - `app/gui/LibraryHealth.cpp` (Folder walk section), `app/gui/Evidence.cpp` (`folder_walks`), `AppModel::statusText`, `tools/svault` (`scan` prints warnings).
+
+4. **Correction.**
+   - **Every folder is read on its own** with `directory_iterator` and error codes. A folder that cannot be opened, or is read only part-way, is recorded with the system's error code and message, and the walk continues with the rest. One folder is open at a time.
+   - **Nothing is skipped silently.** Every file not taken is counted under a reason, with up to ten examples each: hidden, not an audio file (by extension), an audio or sampler format this build does not read (REX, SD2, sampler programs), no audio extension and not audio content, empty, an online-only file with no audio extension, a broken link, a link loop, a link into the same library, an unresolved Finder alias, a device or pipe, an entry that could not be examined, more than 128 folders deep.
+   - **Files with no or an unknown extension** are taken when their first 64 bytes are an unambiguous container (RIFF/WAVE, RF64, Wave64, FORM/AIFF, fLaC, OggS, caff, ftyp, ID3). A file that cannot be opened to look is reported as "could not be examined", never as "not audio".
+   - **Folder links** outside the library are followed (once each; loops and links back into the library are not). **Finder aliases** to folders and files are resolved on macOS without showing any interface or mounting anything.
+   - **Missing files**: nothing under a folder that could not be read, and nothing behind a link or alias whose target could not be checked, is marked missing. Files are marked missing only where the walk read everything.
+   - **Reporting**: each scan stores its walk (`discovery/2`) in `scan_jobs.discovery_json` (migration 0007). The status line says "N folders in "Library" could not be read: see Library Health › Folder walk" instead of "Library up to date"; while finding samples it shows files and folders so far. Library Health › Folder walk lists, per library, folders read and not readable, files seen, audio files (and how many by content), links and aliases followed, what was left out and why, and every folder that could not be read. The report's `folder_walks` has the same counts and the error codes, without paths or names.
+   - **Read errors**: a file that could not be read from the disk keeps the system's reason ("cannot open for reading: Permission denied") and is tried again by every scan, as a cloud placeholder is; it is never a known failure.
+   - The owner does not need to delete or rebuild anything: the next rescan (Library › Rescan New and Changed Files, or the library's own Rescan) finds the files the earlier walks did not reach.
+
+5. **Regression tests** (`tests/unit/test_discovery.cpp`, `[discovery]`):
+   - "Discovery finds audio at every depth, by extension in any case and by content, and names every file it leaves out (SV-R42)".
+   - "One folder that cannot be read is reported and never stops the walk (SV-R42)": an injected error at three depths, and at the root.
+   - "A folder without permission is reported with the system's error, not skipped silently (SV-R42)": chmod 000 on a folder and on a file with no extension. Skipped as root; run as a non-root user in the sandbox (7 assertions pass) and on the CI machines.
+   - "Scanning a nested library finds every file; unreadable folders are recorded, warned about and not marked missing (SV-R42)": the record, the warning, nothing marked missing, an unreachable link target, sources unchanged.
+   - "A library on a separately mounted volume (disk image) is found at every depth (SV-R42, macOS)": an exFAT disk image made with `hdiutil`, at every depth.
+   - "Finder aliases to folders are followed and their files found (SV-R42, macOS)".
+   - "Scanning, decoding, audition loading and waveform making leave no file open, also when they fail (SV-R42)": the number of open files is unchanged after three rounds of scans, decodes, audition loads and waveform requests, including an MP3 cut short, an MP3 named `.wav`, an empty file and text named `.aif` (POSIX).
+   - "A file that could not be read from the disk keeps the system's reason and is tried again by the next scan (SV-R42)" (non-root).
+   - The schema 6 upgrade test checks that the first scan after the upgrade records a complete walk with every file.
+
+6. **Validation methodology.**
+   - The reproduction above, before (`8a1adc45b0ef`) and after, on Linux (libstdc++). The macOS standard library (libc++) behaves the same way for these errors; the macOS-only tests run on the CI Mac.
+   - Tests in the sandbox (as root and, for permissions, as a non-root user) and under ThreadSanitizer: 0 reports.
+   - Each new test was checked to fail without its correction where that applies: the unreachable-link check (two files marked missing), the read-error retry (four assertions), the two storage tests.
+   - The disk-image test fails instead of skipping if `hdiutil` cannot make or mount the image, so a green macOS run means it really ran.
+   - The CI evidence self-test caught the library name in the privacy-safe Library Health export (the new Folder walk summary); corrected before this package.
+   - **What would confirm it on the owner's library**: one rescan of the affected library with this build; Library Health › Folder walk then shows the files found and, for any folder still not read, the error.
+
+7. **Phase allocation.** Phase 1.
+
+8. **Resolution status.** The discovery defects are corrected in this build. **The owner's case is not confirmed**: SV-R42 stays a potential Phase 1 blocker until the owner's rescan shows the files, or names a reason this build cannot overcome (for example macOS refusing the app access to the drive, which needs the owner's permission in System Settings › Privacy & Security, and which the report will show as "Operation not permitted").
+
+### SV-R43: global search across libraries
+
+1. **Reproduction status.** **Established from the code.** Global search already existed: the source "all" searches every enabled library at once and is the launch default. It was reachable only by choosing the Browse tab or by clicking the already selected sidebar item again, neither of them documented, and nothing named the active scope except the results line ("from Library A and Library B").
+2. **Root cause.** No visible entry point and no scope indicator.
+3. **Source files and functions.**
+   - `app/gui/AppModel.cpp`: `tree` (the All Samples item), `allSamplesCount`, `scopeLabel`, `scopeChoices`, `resultSummary`.
+   - `app/gui/Panels.cpp`: `Sidebar` (selection, click, tooltip), `TopBar` (`scopeBox`, `showScopeMenu`, `onScopeChanged`).
+   - `app/Main.cpp`: Library › Show All Samples. `modules/sv_search`: `Row.libraryId`.
+4. **Correction.**
+   - **All Samples** is the first sidebar entry, above the collection groups and libraries, with the combined indexed count of every enabled library (the same count rule as each library's). Selecting it searches every library on every drive.
+   - A **scope selector** sits immediately left of the search field and always names the active scope: "All libraries", "Library: …", "Folder: …", or the collection or smart folder. Its menu offers **All libraries**, **This library** and **This folder**, taken from the sidebar selection or, when the sidebar shows All Samples, from the selected sample. A choice that needs a library or folder says so when none is in context.
+   - The results line starts with the scope ("in all libraries: …").
+   - **Library › Show All Samples (search every library)**. No keyboard shortcut was added.
+   - Filters (type, category, BPM, key, tags, favourites), the music rule, sorting, auditioning and metadata editing are the same code for every scope: the scope only sets which libraries and folders the search covers.
+   - Palette, fonts, spacing and layout are those of Concept 2 Modular Dark; the pill uses the existing control style. The screenshot baselines are unchanged (KI-34, KI-54); renderings of the new elements are in the review package.
+5. **Regression tests.** "All libraries: one search over every enabled library, with the same filters and music rule; library and folder scopes narrow it (SV-R43)" (`[search][scope]`): two libraries in different folders, the same query in all three scopes, a music file excluded in every scope, a disabled library excluded.
+6. **Validation methodology.** The test; renderings by the Linux development build (`scope-this-folder.png`, the sidebar in every layout rendering). Auditioning and editing across libraries use the same sample-id code path as every source; they are not separately tested with two physical drives here.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Implemented, subject to the owner's check (testing guide §17).
+
+### SV-R38 follow-up: 44 auditions with storage "unknown"
+
+1. **Reproduction status.** **Explained from the code; reproduced in tests.** The owner's report: 8 external, 44 unknown, 0 internal. The owner's drives cannot be examined from here.
+2. **Root cause.** `refreshVolumeStates` refreshed a volume's storage only when one of the mount points it checks (each volume's last mount path and, on macOS, everything in /Volumes) reported the same identity as recorded. A volume row recorded under an identity that no such mount point reports again was never refreshed: it kept the "unknown" that migration 0006 gives existing rows, and could be marked offline while its library was reachable. On macOS this is the likely case for a library in the home folder: the folder is on the Data volume, whose identity differs from that of "/". The 8 external auditions came from the SSD library, whose volume is found under /Volumes. This is the most likely explanation of the 44; the report's new `volumes` table will confirm or refute it.
+3. **Source files and functions.** `modules/sv_library/src/Libraries.cpp`: `refreshVolumeStates`.
+4. **Correction.** After matching mount points as before, each reachable library's volume is refreshed from `volumeForPath` on the library's own folder: storage kind, evidence, removable and network flags, online. If the folder now reports a different identity from the one recorded, the evidence says so. The classification rules (E-68) are unchanged: **unknown is never shown as internal**, and a volume that the system cannot place stays unknown with the facts that were reported.
+5. **Regression tests.** "Storage kind is refreshed from each library's own folder, so no reachable library stays unknown for want of a match (SV-R38)"; the schema 6 upgrade test (a volume row recorded under an identity no mount point reports). Both fail on `8a1adc45b0ef`'s code and pass on this branch.
+6. **Validation methodology.** The tests; the engineering report's new `volumes` table (storage kind, evidence, file system and state per volume, no paths or names).
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected in the code; the owner's next report shows the storage of each audition.
+
+### SV-R39 to SV-R41
+
+The round 10 instructions ask for "the outstanding SV-R39 through SV-R41 investigations" to continue. No definitions for SV-R39, SV-R40 or SV-R41 have reached this workstream: the earlier instructions numbered the final cycle SV-R31 to SV-R38 and the metadata menu. Nothing is guessed. They will be investigated when the owner or the reviewer forwards them.
+
+### Owner results for `8a1adc45b0ef` (report of 1 December 2026, 14:52:33 UTC)
+
+Recorded in the [acceptance register](phase-1-acceptance.md): 52 auditions with 0 underruns; 0 interface intervals over 83 ms; 327 waveform generations with 0 failures; 0 waveform disk reads or decodes on the message thread; waveform memory cache 43.8 MB. They bear on SV-R35 (no long foreground interval in this session), SV-R36 and SV-R37 (the waveform service as designed), and were produced by the app's own instrumentation on the reference Mac.

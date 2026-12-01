@@ -136,6 +136,19 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-71 | Each long interface interval records message-thread CPU time, pages read from disk, time since input, system events and states (menu tracking, live resize, modal). Foreground intervals over 83 ms outside scanning are reported apart from the scanning test. | 2026-12-01 | 1 | SV-R35 |
 | E-72 | Upgrade fixtures include schema 5 (`c7b7b5f7`), with cleared fields, acknowledgement history and a type set by you (`fixture_user_data_schema5.sql`). | 2026-12-01 | 1 | Final cycle: preserve owner data across 0006 |
 
+## Engineering decisions, round 10
+
+| ID | Decision | Date | Phase | Reason |
+|---|---|---|---|---|
+| E-73 | Discovery (`discovery/2`) reads each folder on its own with error codes; one folder open at a time. A folder that cannot be opened or read to its end is recorded with the system's error and the walk continues. Every file not taken is counted under a reason with up to ten examples. A file with no or an unknown extension is taken when its first 64 bytes are an unambiguous audio container; one that cannot be opened to look is "could not be examined", never "not audio". | 2026-12-01 | 1 | SV-R42: the earlier walk ended at the first folder error (other than permission denied) and reported the scan as finished |
+| E-74 | Symbolic links to folders outside the library are followed once each; loops and links back into the library are not (their files are found at their own place). Finder aliases to folders and files are resolved on macOS without interface or mounting. | 2026-12-01 | 1 | SV-R42: linked and aliased folders were never seen |
+| E-75 | Files are marked missing only where the walk read everything: never under a folder that could not be read, never behind a link or alias whose target could not be checked, never for an entry that could not be examined. | 2026-12-01 | 1 | SV-R42; §23: absence must be established, not assumed |
+| E-76 | Each scan stores its walk record in `scan_jobs.discovery_json` (migration 0007). Library Health › Folder walk shows it; the report's `folder_walks` and the privacy-safe Library Health export give counts and error codes with libraries as "library #id", no names or paths. | 2026-12-01 | 1 | SV-R42 diagnostics; E-29 privacy |
+| E-77 | The storage of each reachable library's volume is also refreshed from the library's own folder after mount points are matched; an identity mismatch is stated in the evidence. Unknown is still never shown as internal (E-68). | 2026-12-01 | 1 | SV-R38 follow-up: a row recorded under an identity no mount point reports stayed "unknown" |
+| E-78 | Global search is explicit: **All Samples** is the first sidebar entry, with the combined count of every enabled library; a scope selector left of the search field names the active scope and offers All libraries / This library / This folder; Library › Show All Samples. No keyboard shortcut. Built in the Concept 2 Modular Dark style; screenshot baselines unchanged until the owner approves (KI-34, KI-54). | 2026-12-01 | 1 | SV-R43, requested by the owner |
+| E-79 | Upgrade fixtures include schema 6 (`8a1adc45b0ef`), built from the schema 5 fixture so it carries that user data, with the SV-R38 volume state (`fixture_user_data_schema6.sql`, a constructed state). | 2026-12-01 | 1 | Preserve owner data across 0007 |
+| E-80 | A file that could not be read from the disk (`read_error`) is never a known failure: every scan tries it again, and its record keeps the system's reason. Supplements E-39. | 2026-12-01 | 1 | SV-R42: a drive problem must not hide files until Retry All Failed |
+
 ## Confirmations
 
 | ID | Confirmation | Status | Notes |
