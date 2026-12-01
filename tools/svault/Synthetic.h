@@ -33,6 +33,10 @@ std::int64_t expectedMatches (const std::vector<SyntheticRow>& truth, const std:
 void generateLibrary (const std::filesystem::path& root, int count, unsigned seed);
 /** Writes the small library used for GUI screenshots (names from the approved mockup). */
 void generateShowcase (const std::filesystem::path& root);
+/** SV-R32: the waveform evidence set (before-and-after renderings): an impulse, a closed hat, a snare,
+    a kick, an 808, a stereo Reese, a break, an asymmetric stereo sound and a ten-minute recording,
+    as 16-bit WAV files. The same signal definitions as tests/unit/test_waveform.cpp. */
+void generateWaveformSet (const std::filesystem::path& root);
 /** Demo collections for screenshots: the groups, projects and smart folders shown in the mockup's
     sidebar, filled with showcase samples (run after scanning the showcase library). */
 void seedShowcaseCollections (sv::db::Database& db);

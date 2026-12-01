@@ -44,10 +44,18 @@ int runScreenshots (const juce::StringArray& args)
     main.setSize (1600, 1000);
     const float scale = argValue (args, "--scale", "1").getFloatValue();
     const auto select = argValue (args, "--select").toStdString();
+    // SV-R32: waveform levels are made on demand off the interface thread. A rendering draws once
+    // (which asks for the visible ones), waits for them, then draws what a user sees a moment later.
+    auto snap = [&] (float sc)
+    {
+        main.createComponentSnapshot (main.getLocalBounds(), true, sc);
+        if (! model.waitForWaveforms (60000)) std::fprintf (stderr, "waveforms still being made after 60 s\n");
+        return main.createComponentSnapshot (main.getLocalBounds(), true, sc);
+    };
     auto shot = [&] (const std::string& name)
     {
         main.refreshAll();
-        auto image = main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+        auto image = snap (scale);
         juce::File file (juce::String ((out / (name + ".png")).string()));
         file.deleteFile();
         juce::FileOutputStream stream (file);
@@ -89,7 +97,7 @@ int runScreenshots (const juce::StringArray& args)
         {
             main.setPanelLayout (l);
             main.refreshAll();
-            auto image = main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+            auto image = snap (scale);
             juce::File file (juce::String ((sub / (name + ".png")).string()));
             file.deleteFile();
             juce::FileOutputStream stream (file);
@@ -120,14 +128,14 @@ int runScreenshots (const juce::StringArray& args)
         model.prefs.colType = model.prefs.colFormat = model.prefs.colRate = model.prefs.colLibrary = model.prefs.colFolder = true;
         model.setView (View::list);
         main.refreshAll();
-        ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "option-list-all-columns") && ok;
+        ok = save (snap (scale), "option-list-all-columns") && ok;
         model.prefs = {};
         model.prefs.waveformRowSize = 3;
         model.prefs.rackWaveform = true;
         model.setView (View::waveforms);
         if (! select.empty()) model.selectBySubstring (select);
         main.refreshAll();
-        ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "option-waveforms-extra-tall-rack-waveform") && ok;
+        ok = save (snap (scale), "option-waveforms-extra-tall-rack-waveform") && ok;
         model.prefs = {};
         // SV-R24 and SV-R30, for review: a root note and key set by you, the category cleared to
         // "none", with their provenance and Reset links. Undone afterwards: the library is unchanged.
@@ -142,9 +150,9 @@ int runScreenshots (const juce::StringArray& args)
             model.setUserText (*id, "key", std::string ("F minor"));
             model.clearField (*id, "category");
             main.refreshAll();
-            ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "info-set-by-you-with-reset") && ok;
+            ok = save (snap (scale), "info-set-by-you-with-reset") && ok;
             // Round 6: high-DPI rendering, as on a Retina display (2 pixels per point).
-            ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, 2.0f), "high-dpi-2x-info-set-by-you") && ok;
+            ok = save (snap (2.0f), "high-dpi-2x-info-set-by-you") && ok;
             while (model.canUndo()) model.undo();
             main.refreshAll();
         }
@@ -233,6 +241,16 @@ private:
             juce::File (juce::String ((out / "interaction.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
             juce::File (juce::String ((out / "interaction.json").string())).replaceWithText (juce::String::fromUTF8 (model->evidenceJson().c_str()));
             if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once (SV-R25)\n", (int) model->scanRecords().size()); rc = 1; }
+            {
+                // SV-R37: waveforms were drawn in every view of the script; none read the disk or
+                // decoded on the interface thread.
+                const auto w = model->waveformCounters();
+                std::fprintf (stdout, "waveforms: %lld lookups, %lld in memory, %lld requests (%lld merged), %lld disk reads, %lld generations, %lld on the interface thread\n",
+                              (long long) w.lookups, (long long) w.memoryHits, (long long) w.requests, (long long) w.requestsMerged,
+                              (long long) w.diskReads, (long long) w.generations, (long long) w.interfaceThreadDiskOrDecode);
+                if (w.interfaceThreadDiskOrDecode != 0) { std::fprintf (stderr, "waveform disk reads or decoding on the interface thread (SV-R37)\n"); rc = 1; }
+                if (w.lookups == 0) { std::fprintf (stderr, "no waveform was drawn (SV-R32)\n"); rc = 1; }
+            }
             while (model->canUndo()) model->undo();   // the edits made by the script are undone
             std::fprintf (stdout, "script: %d actions, %d edits or undos\n", action, edits);
             const auto at = md.find ("## Interface responsiveness");

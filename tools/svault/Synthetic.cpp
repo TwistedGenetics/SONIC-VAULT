@@ -53,6 +53,19 @@ void writeWav16 (const fs::path& file, const std::vector<float>& x, int rate)
     std::ofstream (file, std::ios::binary).write (d.data(), (std::streamsize) d.size());
 }
 
+/** Interleaved 16-bit WAV with any channel count. */
+void writeWavInterleaved (const fs::path& file, const std::vector<float>& x, int rate, int channels)
+{
+    std::string d;
+    auto p16 = [&] (std::uint16_t v) { d += (char) (v & 255); d += (char) (v >> 8); };
+    auto p32 = [&] (std::uint32_t v) { for (int i = 0; i < 4; ++i) d += (char) ((v >> (8 * i)) & 255); };
+    d += "RIFF"; p32 ((std::uint32_t) (36 + x.size() * 2)); d += "WAVEfmt "; p32 (16); p16 (1); p16 ((std::uint16_t) channels); p32 ((std::uint32_t) rate);
+    p32 ((std::uint32_t) (rate * 2 * channels)); p16 ((std::uint16_t) (2 * channels)); p16 (16); d += "data"; p32 ((std::uint32_t) (x.size() * 2));
+    for (float f : x) p16 ((std::uint16_t) (std::int16_t) std::lround (std::max (-1.0f, std::min (1.0f, f)) * 32767));
+    fs::create_directories (file.parent_path());
+    std::ofstream (file, std::ios::binary).write (d.data(), (std::streamsize) d.size());
+}
+
 std::vector<float> render (std::mt19937& g, const Kind& k, double seconds, int rootMidi, int rate)
 {
     const auto n = (std::size_t) (seconds * rate);
@@ -301,6 +314,78 @@ std::int64_t expectedMatches (const std::vector<SyntheticRow>& truth, const std:
     std::int64_t n = 0;
     for (const auto& r : truth) n += want (r) ? 1 : 0;
     return n;
+}
+
+void generateWaveformSet (const fs::path& root)
+{
+    constexpr double pi = 3.14159265358979323846;
+    const int R = 44100;
+    std::mt19937 g (3);
+    std::uniform_real_distribution<float> u (-1.0f, 1.0f);
+    auto env = [] (double t, double tau) { return (float) std::exp (-t / tau); };
+    {
+        std::vector<float> x (10000, 0.0f); x[4321] = 1.0f; x[7000] = -0.7f;
+        writeWavInterleaved (root / "Impulse_Single_Sample.wav", x, R, 1);
+    }
+    {
+        std::vector<float> x;
+        for (int i = 0; i < (int) (0.12 * R); ++i) { const float e = env (i / (double) R, 0.015); x.push_back (0.9f * e * u (g)); x.push_back (0.7f * e * u (g)); }
+        writeWavInterleaved (root / "Hat_Closed_Stereo_Noise.wav", x, R, 2);
+    }
+    {
+        std::vector<float> x;
+        for (int i = 0; i < (int) (0.3 * R); ++i) { const double t = i / (double) R; x.push_back ((float) (0.6 * env (t, 0.06) * u (g) + 0.5 * env (t, 0.08) * std::sin (2 * pi * 180 * t))); }
+        writeWavInterleaved (root / "Snare_Crack.wav", x, R, 1);
+    }
+    {
+        std::vector<float> x; double ph = 0;
+        for (int i = 0; i < (int) (0.5 * R); ++i)
+        { const double t = i / (double) R, f = 45 + 105 * std::exp (-t / 0.03); ph += 2 * pi * f / R; x.push_back ((float) (0.95 * env (t, 0.25) * (std::sin (ph) + (t < 0.004 ? 0.4 : 0.0)))); }
+        writeWavInterleaved (root / "Kick_Sweep_Asymmetric.wav", x, R, 1);
+    }
+    {
+        std::vector<float> x;
+        for (int i = 0; i < 3 * R; ++i) { const double t = i / (double) R; x.push_back ((float) (0.9 * env (t, 1.2) * std::sin (2 * pi * 45 * t))); }
+        writeWavInterleaved (root / "808_Long_Decay.wav", x, R, 1);
+    }
+    {
+        auto saw = [] (double f, double t) { const double v = f * t; return 2.0 * (v - std::floor (v + 0.5)); };
+        std::vector<float> x;
+        for (int i = 0; i < 4 * R; ++i) { const double t = i / (double) R; x.push_back ((float) (0.35 * (saw (55.0, t) + saw (55.5, t)))); x.push_back ((float) (0.35 * (saw (54.5, t) + saw (55.2, t)))); }
+        writeWavInterleaved (root / "Reese_Stereo_Detuned.wav", x, R, 2);
+    }
+    {
+        std::vector<float> x ((size_t) (5.5 * R), 0.0f);
+        const char pattern[] = "KHSHKKSHKHSHKKSH";
+        for (int h = 0; h < 16; ++h)
+        {
+            const int at = (int) (h * 5.5 / 16 * R);
+            for (int i = 0; i < 12000 && at + i < (int) x.size(); ++i)
+            {
+                const double t = i / (double) R;
+                x[(size_t) (at + i)] += pattern[h] == 'K' ? (float) (0.9 * env (t, 0.08) * std::sin (2 * pi * 60 * t))
+                                      : pattern[h] == 'S' ? (float) (0.8 * env (t, 0.05) * u (g)) : (float) (0.4 * env (t, 0.01) * u (g));
+            }
+        }
+        writeWavInterleaved (root / "Break_Amen_Style.wav", x, R, 1);
+    }
+    {
+        std::vector<float> x;
+        for (int i = 0; i < R; ++i) { const double v = std::sin (2 * pi * 100 * i / (double) R); x.push_back ((float) std::max (0.0, 0.8 * v)); x.push_back ((float) -std::abs (0.3 * v)); }
+        writeWavInterleaved (root / "Asymmetric_Stereo.wav", x, R, 2);
+    }
+    {
+        const int r = 22050;
+        const std::int64_t frames = (std::int64_t) 600 * r, click = (std::int64_t) (461.3 * r);
+        std::vector<float> x ((size_t) frames);
+        for (std::int64_t f = 0; f < frames; ++f)
+        {
+            const double t = (double) f / r;
+            const int second = (int) t;
+            x[(size_t) f] = f == click ? -0.95f : second % 10 >= 7 ? 0.0f : (float) (0.5 * std::exp (-(t - second) / 0.4) * std::sin (2 * pi * 220 * t));
+        }
+        writeWavInterleaved (root / "Long_Recording_10_Minutes.wav", x, r, 1);
+    }
 }
 
 } // namespace svault

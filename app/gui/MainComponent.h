@@ -61,6 +61,13 @@ private:
     juce::Rectangle<int> phaseArea;
     PanelLayout layout;
     std::unique_ptr<Divider> sidebarDivider, inspectorDivider, rackDivider;
+    /** SV-R35: notes every mouse and key input for the responsiveness report (time since input). */
+    struct InputNoter : juce::MouseListener
+    {
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    } inputNoter;
     juce::TooltipWindow tooltips { this, 700 };
 };
 

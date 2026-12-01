@@ -12,3 +12,4 @@ Format: one file per decision, `ADR-NNNN-title.md`, with Status (Proposed / Acce
 | [0006](ADR-0006-analysis-worker-process.md) | Decode untrusted files and run inference in a helper process | Accepted 2026-11-30 (Phase 1 authorised) |
 | [0007](ADR-0007-personal-use-posture.md) | Personal-use licensing and distribution posture (D-02, D-04, D-06, D-07) | Accepted 2026-11-30 |
 | [0008](ADR-0008-gui-design-system.md) | GUI direction (Concept 2 Modular) and centralised theme architecture | Accepted 2026-11-30 (D-03) |
+| [0009](ADR-0009-multiresolution-waveforms.md) | Multiresolution waveform engine: signed per-channel min/max levels, device-pixel drawing, on-demand service with bounded caches (supersedes the waveform paragraph of 0008 when approved) | Proposed 2026-12-01 (SV-R32, SV-R37) |

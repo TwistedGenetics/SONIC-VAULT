@@ -1,4 +1,5 @@
 #include "Widgets.h"
+#include <algorithm>
 #include <cmath>
 
 namespace sv::gui {
@@ -47,6 +48,91 @@ void drawWaveFilled (juce::Graphics& g, juce::Rectangle<float> a, const audio::O
             const float top = cy - (float) hi / 127.0f * amp, bottom = cy - (float) lo / 127.0f * amp;
             g.fillRect (a.getX() + (float) x, top, 1.3f, std::max (1.0f, bottom - top));
         }
+    }
+    if (playhead >= 0.0f && playhead <= 1.0f)
+    {
+        g.setColour (playColour);
+        g.fillRect (a.getX() + playhead * a.getWidth() - 1.0f, a.getY(), 2.0f, a.getHeight());
+    }
+}
+
+void drawWaveform (juce::Graphics& g, juce::Rectangle<float> a, const waveform::Levels* L, WaveDetail detail, juce::Colour wave, juce::Colour mid,
+                   float playhead, juce::Colour playColour, const juce::String& note, juce::Colour noteColour)
+{
+    const float scale = std::max (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const float px = 1.0f / scale;                                           // one device pixel
+    // Align to device pixels so each column is exactly one device pixel wide (no blurred seams).
+    const float x0 = std::round (a.getX() * scale) / scale, x1 = std::round (a.getRight() * scale) / scale;
+    const int columns = std::max (1, (int) std::lround ((x1 - x0) * scale));
+    const int channels = L ? L->channels : 1;
+    const bool perChannel = L && detail != WaveDetail::thumbnail && channels > 1 && channels <= 8
+                            && a.getHeight() / (float) channels >= (detail == WaveDetail::large ? 24.0f : 22.0f);
+    const int lanes = perChannel ? channels : 1;
+    const float gap = lanes > 1 ? 4.0f : 0.0f;
+    const float laneH = (a.getHeight() - gap * (float) (lanes - 1)) / (float) lanes;
+    static thread_local std::vector<waveform::Levels::Column> env;
+    for (int lane = 0; lane < lanes; ++lane)
+    {
+        const float top = a.getY() + (float) lane * (laneH + gap);
+        const float cy = std::round ((top + laneH / 2.0f) * scale) / scale, amp = laneH * 0.48f;
+        g.setColour (mid);
+        g.fillRect (x0, cy, x1 - x0, px);
+        if (L == nullptr || L->frames <= 0) continue;
+        const int channel = perChannel ? lane : (channels == 1 ? 0 : -1);
+        auto y = [&] (float v) { return cy - std::clamp (v, -1.04f, 1.04f) * amp; };
+        g.setColour (wave);
+        const double framesPerColumn = (double) L->frames / columns;
+        if (L->sampleExact() && framesPerColumn <= 0.5)
+        {
+            // Fewer samples than columns: the samples themselves, joined by straight lines one device
+            // pixel wide, with a dot on each when there is room. Folded lanes draw every channel.
+            const float w = x1 - x0;
+            for (int ch = channel < 0 ? 0 : channel; ch < (channel < 0 ? channels : channel + 1); ++ch)
+            {
+                juce::Path p;
+                for (std::int64_t f = 0; f < L->frames; ++f)
+                {
+                    const float x = x0 + ((float) f + 0.5f) / (float) L->frames * w;
+                    if (f == 0) p.startNewSubPath (x, y (L->sample (f, ch))); else p.lineTo (x, y (L->sample (f, ch)));
+                }
+                g.strokePath (p, juce::PathStrokeType (std::max (px, 1.0f)));
+                if (w / (float) L->frames >= 6.0f)
+                    for (std::int64_t f = 0; f < L->frames; ++f)
+                        g.fillEllipse (x0 + ((float) f + 0.5f) / (float) L->frames * w - 2.0f, y (L->sample (f, ch)) - 2.0f, 4.0f, 4.0f);
+            }
+        }
+        else
+        {
+            L->envelope (0, L->frames, columns, channel, env);
+            juce::RectangleList<float> rects;
+            rects.ensureStorageAllocated (columns);
+            for (int c = 0; c < columns; ++c)
+            {
+                const auto& e = env[(size_t) c];
+                if (e.empty) continue;
+                float t = y (e.max), b = y (e.min);
+                if (b - t < px) { const float m = (t + b) / 2.0f; t = m - px / 2.0f; b = m + px / 2.0f; }   // at least one device pixel
+                rects.addWithoutMerging ({ x0 + (float) c * px, t, px, b - t });
+            }
+            g.fillRectList (rects);
+        }
+        if (detail == WaveDetail::large && perChannel)
+        {
+            // The lane's channel, on a small chip so it stays legible over the waveform.
+            const auto label = channels == 2 ? juce::String (lane == 0 ? "L" : "R") : juce::String (lane + 1);
+            const auto chip = juce::Rectangle<float> (x0 + 2, top + 1, 18, 16);
+            g.setColour (theme().colour (C::well).withAlpha (0.85f));
+            g.fillRoundedRectangle (chip, 3.0f);
+            g.setColour (noteColour.isTransparent() ? mid : noteColour);
+            g.setFont (theme().font (F::label, Weight::bold));
+            g.drawText (label, chip, juce::Justification::centred, false);
+        }
+    }
+    if (L == nullptr && note.isNotEmpty())
+    {
+        g.setColour (noteColour);
+        g.setFont (theme().font (F::secondary));
+        g.drawText (note, a.withSizeKeepingCentre (a.getWidth(), 18).translated (0, -14), juce::Justification::centred, true);
     }
     if (playhead >= 0.0f && playhead <= 1.0f)
     {

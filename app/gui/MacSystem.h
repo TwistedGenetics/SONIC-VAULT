@@ -16,4 +16,9 @@ bool appInFrontAndVisible();
     No effect on other systems. Message thread. */
 void beginUserInitiatedActivity (const char* reason);
 void endUserInitiatedActivity();
+
+/** SV-R35: records system events on the message thread for the responsiveness report: application
+    activation, system sleep and wake, display sleep and changes, thermal state, and the states menu
+    tracking and window live resize. Idempotent. Other systems: nothing. */
+void installSystemEventObservers();
 }

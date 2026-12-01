@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "StallMonitor.h"
+#include "MacSystem.h"
 #include "Widgets.h"
 
 namespace sv::gui {
@@ -37,9 +38,15 @@ private:
     bool verticalLine;
 };
 
+void MainComponent::InputNoter::mouseDown (const juce::MouseEvent&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+void MainComponent::InputNoter::mouseDrag (const juce::MouseEvent&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+void MainComponent::InputNoter::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+
 MainComponent::MainComponent (AppModel& m)
     : model (m), top (m), sidebar (m), browserPanel (m), inspectorPanel (m), rack (m), audition (m)
 {
+    juce::Desktop::getInstance().addGlobalMouseListener (&inputNoter);
+    installSystemEventObservers();
     for (auto* c : std::initializer_list<juce::Component*> { &top, &rail, &sidebar, &browserPanel, &inspectorPanel, &rack, &audition })
         addAndMakeVisible (c);
     sidebarDivider = std::make_unique<Divider> (true);
@@ -62,6 +69,7 @@ MainComponent::MainComponent (AppModel& m)
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
+    model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
     {
         Source s;
@@ -84,7 +92,7 @@ MainComponent::MainComponent (AppModel& m)
     startTimerHz (30);
 }
 
-MainComponent::~MainComponent() { stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = nullptr; }
+MainComponent::~MainComponent() { juce::Desktop::getInstance().removeGlobalMouseListener (&inputNoter); stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = model.onWaveforms = nullptr; }
 
 void MainComponent::refreshAll() { top.updateFromModel(); browserPanel.updateFromModel(); inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
 
@@ -215,6 +223,7 @@ void MainComponent::resized()
 
 bool MainComponent::keyPressed (const juce::KeyPress& k)
 {
+    StallMonitor::get().noteInput (StallMonitor::nowMs());   // SV-R35
     // SV-R24: undo and redo of metadata edits (text fields handle their own when they have focus).
     if (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z')
         if (k.getModifiers().isCommandDown())

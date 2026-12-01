@@ -374,6 +374,13 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
             v.set ("at_seconds", st.atSeconds); v.set ("interval_ms", st.intervalMs); v.set ("scanning", st.scanning); v.set ("in_front", st.inFront);
             v.set ("worker_limit", (std::int64_t) st.workerLimit); v.set ("workers", (std::int64_t) st.workers);
             v.set ("attributed_ms", st.attributedMs);
+            // SV-R35
+            if (st.threadCpuMs >= 0) v.set ("message_thread_cpu_ms", st.threadCpuMs);
+            if (st.majorFaults >= 0) v.set ("major_page_faults", st.majorFaults);
+            if (st.sinceInputMs >= 0) v.set ("ms_since_input", st.sinceInputMs);
+            json::Value evs = json::Value::array();
+            for (const auto& e : st.events) evs.push (e);
+            v.set ("system_events", evs);
             json::Value ops = json::Value::array();
             for (const auto& op : st.ops)
             {
@@ -386,6 +393,28 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         }
     }
     ui.set ("longest_intervals", stallArr);
+    // SV-R35: every interval over 83 ms with the app in front while not scanning, kept apart from the
+    // scanning responsiveness test.
+    {
+        json::Value arr = json::Value::array();
+        for (const auto& st : mon.stalls())
+        {
+            if (st.scanning || ! st.inFront || st.intervalMs <= 83.3) continue;
+            json::Value v = json::Value::object();
+            v.set ("at_seconds", st.atSeconds); v.set ("interval_ms", st.intervalMs); v.set ("attributed_ms", st.attributedMs);
+            if (st.threadCpuMs >= 0) v.set ("message_thread_cpu_ms", st.threadCpuMs);
+            if (st.majorFaults >= 0) v.set ("major_page_faults", st.majorFaults);
+            if (st.sinceInputMs >= 0) v.set ("ms_since_input", st.sinceInputMs);
+            json::Value evs = json::Value::array();
+            for (const auto& e : st.events) evs.push (e);
+            v.set ("system_events", evs);
+            json::Value ops = json::Value::array();
+            for (const auto& op : st.ops) { json::Value o2 = json::Value::object(); o2.set ("operation", op.name); o2.set ("ms", op.endMs - op.startMs); o2.set ("nested", op.depth > 0); ops.push (o2); }
+            v.set ("operations", ops);
+            arr.push (v);
+        }
+        ui.set ("foreground_over_83ms_not_scanning", arr);
+    }
     ui.set ("long_intervals_not_listed", mon.droppedStalls());
     json::Value totalsArr = json::Value::array();
     for (const auto& t : mon.totals())
@@ -501,6 +530,25 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         au.set ("estimated_selection_to_sound_p95_ms", s.p95 + outputLatencyMs);
     }
     j.set ("audition", au);
+    {
+        // SV-R37: what drawing waveforms asked for and what it cost, counted by the service. Paint
+        // only looks in memory; disk reads and decoding happen on the service's workers.
+        const auto w = waveformCounters();
+        json::Value v = json::Value::object();
+        v.set ("algorithm", waveform::algorithmVersion);
+        v.set ("method", "Counted by the waveform service since the app started. A lookup is one waveform drawn (memory only); a miss queues a request; "
+                         "requests for a key already queued are merged; workers read the disk cache or decode the source; both caches are bounded "
+                         "and least-recently-used.");
+        v.set ("lookups", w.lookups); v.set ("memory_hits", w.memoryHits); v.set ("memory_misses", w.memoryMisses);
+        v.set ("requests", w.requests); v.set ("requests_merged", w.requestsMerged);
+        v.set ("disk_reads", w.diskReads); v.set ("disk_hits", w.diskHits); v.set ("disk_writes", w.diskWrites);
+        v.set ("generations", w.generations); v.set ("generation_failures", w.generationFailures); v.set ("stale_sources", w.staleSources);
+        v.set ("generation_ms_total", w.generationMsTotal); v.set ("generation_ms_max", w.generationMsMax); v.set ("disk_read_ms_max", w.diskReadMsMax);
+        v.set ("memory_evictions", w.memoryEvictions); v.set ("disk_evictions", w.diskEvictions); v.set ("outdated_removed", w.outdatedRemoved);
+        v.set ("memory_bytes", w.memoryBytes); v.set ("memory_entries", w.memoryEntries); v.set ("disk_bytes", w.diskBytes);
+        v.set ("disk_or_decoding_on_interface_thread", w.interfaceThreadDiskOrDecode);
+        j.set ("waveforms", v);
+    }
     return json::write (j);
 }
 
@@ -602,6 +650,33 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
           << num (g, "background_ticks", 0) << " | " << num (g, "background_over_83ms", 0) << " | " << num (g, "background_max_ms") << " ms |\n";
     }
     o << "\n";
+    // SV-R35: foreground intervals over 83 ms outside scanning, each with what the message thread and
+    // the system were doing. CPU near the interval means the message thread was busy (in timed
+    // operations or in untimed drawing and event handling); CPU near zero means it was waiting or
+    // not scheduled, and the events column shows what the system reported meanwhile.
+    {
+        const auto& fg = get (ui, "foreground_over_83ms_not_scanning").items();
+        o << "Foreground intervals over 83 ms while not scanning (SV-R35; kept apart from the scanning test): " << fg.size() << ".\n\n";
+        if (! fg.empty())
+        {
+            o << "| At | Interval | Timed operations (ms) | Not covered | Message thread CPU | Pages read from disk | Since last input | System events and states |\n|---|---|---|---|---|---|---|---|\n";
+            for (auto& st : fg)
+            {
+                std::string ops, evs;
+                for (auto& op : get (st, "operations").items())
+                    ops += (ops.empty() ? "" : ", ") + std::string (get (op, "nested").asBool() ? "↳ " : "") + str (op, "operation") + " " + fixed (get (op, "ms").asNumber(), 0);
+                for (auto& e : get (st, "system_events").items()) evs += (evs.empty() ? "" : "; ") + e.asString();
+                const double uncovered = get (st, "interval_ms").asNumber() - 33.3 - get (st, "attributed_ms").asNumber();
+                o << "| " << num (st, "at_seconds") << " s | " << num (st, "interval_ms") << " ms | " << (ops.empty() ? "none timed" : ops) << " | "
+                  << fixed (std::max (0.0, uncovered), 0) << " ms | "
+                  << (get (st, "message_thread_cpu_ms").isNumber() ? num (st, "message_thread_cpu_ms") + " ms" : std::string ("not measured")) << " | "
+                  << (get (st, "major_page_faults").isNumber() ? num (st, "major_page_faults", 0) : std::string ("not measured")) << " | "
+                  << (get (st, "ms_since_input").isNumber() ? num (st, "ms_since_input", 0) + " ms" : std::string ("no input yet")) << " | "
+                  << (evs.empty() ? "none" : evs) << " |\n";
+            }
+            o << "\n";
+        }
+    }
     if (! get (ui, "longest_intervals").items().empty())
     {
         o << "Longest intervals, with the operations that ran inside them:\n\n| At | Interval | Scanning | App in front | Workers | Operations (ms) | Not covered by them |\n|---|---|---|---|---|---|---|\n";
@@ -688,6 +763,22 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
           << " ms, p95 " << num (au, "estimated_selection_to_sound_p95_ms") << " ms. The device's reported latency is not checked against a loopback measurement.\n\n";
     else o << "\nNo auditions yet, or no audio device open.\n\n";
 
+    {
+        const auto& w = get (j, "waveforms");
+        o << "## Waveforms\n\n" << str (w, "method") << " Algorithm " << str (w, "algorithm") << ".\n\n"
+          << "| Measure | Count |\n|---|---|\n"
+          << "| Lookups (waveforms drawn) | " << num (w, "lookups", 0) << " |\n"
+          << "| Found in memory | " << num (w, "memory_hits", 0) << " |\n"
+          << "| Not in memory (request queued) | " << num (w, "memory_misses", 0) << " |\n"
+          << "| Requests / merged with a queued one | " << num (w, "requests", 0) << " / " << num (w, "requests_merged", 0) << " |\n"
+          << "| Disk cache reads / hits / writes | " << num (w, "disk_reads", 0) << " / " << num (w, "disk_hits", 0) << " / " << num (w, "disk_writes", 0) << " |\n"
+          << "| Decoded from the source (generations) / failed | " << num (w, "generations", 0) << " / " << num (w, "generation_failures", 0) << " |\n"
+          << "| Generation time, total / longest | " << num (w, "generation_ms_total", 0) << " ms / " << num (w, "generation_ms_max") << " ms |\n"
+          << "| Evicted from memory / from disk / outdated removed | " << num (w, "memory_evictions", 0) << " / " << num (w, "disk_evictions", 0) << " / " << num (w, "outdated_removed", 0) << " |\n"
+          << "| Memory in use | " << fixed (get (w, "memory_bytes").asNumber() / 1048576.0, 1) << " MB in " << num (w, "memory_entries", 0) << " waveforms |\n"
+          << "| Disk cache | " << fixed (get (w, "disk_bytes").asNumber() / 1048576.0, 1) << " MB |\n"
+          << "| Disk reads or decoding on the interface thread | " << num (w, "disk_or_decoding_on_interface_thread", 0) << " (must be 0) |\n\n";
+    }
     o << "## Not covered by this report\n\n"
          "Visual comparison with the mockup, drag-and-drop into a DAW, running on macOS 13, and screenshot-baseline approval are checked by hand "
          "(see the testing guide).\n";

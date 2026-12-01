@@ -37,6 +37,34 @@ std::string sourceLabel (const std::string& s)
 } // namespace
 
 // The scrolling content of the Info and Analysis tabs.
+/** Metadata menu discoverability (final Phase 1 cycle): a compact, always-visible control beside an
+    editable classification field that opens the same menu as a right-click on the field's name
+    (Clear, Reset, Undo, Redo). Three dots in the text colour; a raised well on hover and focus. */
+class FieldMenuButton final : public juce::Button
+{
+public:
+    explicit FieldMenuButton (const juce::String& fieldName) : juce::Button ("Actions for " + fieldName)
+    {
+        setTooltip ("Clear, reset, undo or redo " + fieldName.toLowerCase() + " (also on right-click)");
+        setTitle ("Actions for " + fieldName);
+        setWantsKeyboardFocus (true);
+    }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto& t = theme();
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        if (over || down || hasKeyboardFocus (false))
+        {
+            g.setColour (t.colour (down ? C::line : C::raised));
+            g.fillRoundedRectangle (r, 5.0f);
+        }
+        if (hasKeyboardFocus (false)) { g.setColour (t.colour (C::focus)); g.drawRoundedRectangle (r, 5.0f, 1.5f); }
+        g.setColour (t.colour (over ? C::ink : C::ink2));
+        const float cx = r.getCentreX(), cy = r.getCentreY(), d = 3.4f, gap = 6.0f;
+        for (int k = -1; k <= 1; ++k) g.fillEllipse (cx + (float) k * gap - d / 2, cy - d / 2, d, d);
+    }
+};
+
 class InfoContent final : public juce::Component, public juce::TooltipClient
 {
 public:
@@ -65,6 +93,12 @@ public:
         key.setTextToShowWhenEmpty ("e.g. F# minor", t.colour (C::ink3));
         tags.setTextToShowWhenEmpty ("add tags, separated by commas", t.colour (C::ink3));
         notes.setTextToShowWhenEmpty ("notes", t.colour (C::ink3));
+        for (auto& [field, b] : fieldButtons)
+        {
+            addAndMakeVisible (*b);
+            const std::string f = field;
+            b->onClick = [this, f] { if (auto* btn = buttonFor (f)) showFieldMenu (f, btn); };
+        }
         category.setColour (juce::ComboBox::backgroundColourId, t.colour (C::well));
         category.setColour (juce::ComboBox::outlineColourId, t.colour (C::line));
         category.setColour (juce::ComboBox::textColourId, t.colour (C::ink));
@@ -183,12 +217,20 @@ public:
         const float label = 120, ew = w - label;
         const int rowH = 40;
         auto place = [&] (juce::Component& c, int h) { c.setBounds ((int) label, (int) y + 4, (int) ew, std::min (h, 40) == 40 ? 32 : h - 8); y += (float) h; };
+        // A classification field with its menu control at the right (32 x 32, 4 px from the field).
+        constexpr int menuW = 32, menuGap = 4;
+        auto placeWithMenu = [&] (juce::Component& c, const char* field)
+        {
+            c.setBounds ((int) label, (int) y + 4, (int) ew - menuW - menuGap, 32);
+            if (auto* b = buttonFor (field)) b->setBounds ((int) label + (int) ew - menuW, (int) y + 4, menuW, 32);
+            y += (float) rowH;
+        };
         y += 28;                        // Format (text)
-        place (category, rowH);
-        place (typeBox, rowH);
-        place (root, rowH);
-        place (tempo, rowH);
-        place (key, rowH);
+        placeWithMenu (category, "category");
+        placeWithMenu (typeBox, "content_type");
+        placeWithMenu (root, "root_note");
+        placeWithMenu (tempo, "bpm");
+        placeWithMenu (key, "key");
         y += 30;                        // Rating + favourite (painted)
         place (tags, rowH);
         place (notes, 70);
@@ -424,7 +466,7 @@ public:
 
     /** SV-R24 (round 6): the four actions on a classification field, distinct and explicit. Clear sets
         "none, set by you"; Reset returns to the automatic value; Undo and Redo name the edit. */
-    void showFieldMenu (const std::string& field)
+    void showFieldMenu (const std::string& field, juce::Component* target = nullptr)
     {
         using M = library::UserFieldState::Mode;
         const auto it = d.fieldMode.find (field);
@@ -439,7 +481,7 @@ public:
         m.addItem (4, model.canRedo() ? juce::String ("Redo " + model.redoLabel()) : juce::String ("Redo"), model.canRedo());
         const auto id = *sampleId;
         juce::Component::SafePointer<InfoContent> safe (this);
-        m.showMenuAsync ({}, [safe, id, field] (int r)
+        m.showMenuAsync (target != nullptr ? juce::PopupMenu::Options().withTargetComponent (target) : juce::PopupMenu::Options(), [safe, id, field] (int r)
         {
             if (! safe || r == 0) return;
             auto& model = safe->model;
@@ -475,7 +517,7 @@ public:
                 return "Reset to automatic: " + (it == d.automaticText.end() || it->second.empty() ? juce::String ("no automatic value") : juce::String (it->second));
             }
         for (auto& [field, area] : fieldRows)
-            if (area.contains (p)) return "Right-click for Clear (set to none), Reset to automatic, Undo and Redo";
+            if (area.contains (p)) return "Right-click here, or use the three-dot control beside the field, for Clear (set to none), Reset to automatic, Undo and Redo";
         return {};
     }
 
@@ -524,6 +566,14 @@ private:
     std::map<std::string, juce::Rectangle<float>> fieldRows;         // SV-R24: label areas with the field menu
     static constexpr int categoryAutomaticId = 100000, categoryNoneId = 100001;
     juce::TextEditor root, tempo, key, tags, notes;
+    std::vector<std::pair<std::string, std::unique_ptr<FieldMenuButton>>> fieldButtons = [] {
+        std::vector<std::pair<std::string, std::unique_ptr<FieldMenuButton>>> v;
+        for (auto [f, n] : { std::pair<const char*, const char*> { "category", "Category" }, { "content_type", "Type" }, { "root_note", "Root note" },
+                             { "bpm", "Tempo" }, { "key", "Key" } })
+            v.emplace_back (f, std::make_unique<FieldMenuButton> (n));
+        return v;
+    }();
+    FieldMenuButton* buttonFor (const std::string& f) { for (auto& [k, b] : fieldButtons) if (k == f) return b.get(); return nullptr; }
     juce::ComboBox category, typeBox;
     static constexpr const char* typeIds[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording", "unknown" };
     static juce::String typeName (const std::string& t)

@@ -9,6 +9,7 @@ add_executable(sv_tests
   unit/test_engine.cpp
   unit/test_findings.cpp
   unit/test_pitch_and_type.cpp
+  unit/test_waveform.cpp
   unit/test_upgrade.cpp
   unit/test_measurements.cpp
   unit/test_benchmark.cpp
@@ -16,7 +17,7 @@ add_executable(sv_tests
   unit/test_scanning.cpp
   unit/test_edits.cpp
   ${PROJECT_SOURCE_DIR}/app/gui/StallMonitor.cpp)
-target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine Catch2::Catch2 sv_build_flags)
+target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # JUCE-free layout arithmetic from the app (SV-R17).
 target_include_directories(sv_tests PRIVATE "${PROJECT_SOURCE_DIR}/app/gui")

@@ -94,6 +94,25 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     if (const int n = library::markInterruptedScans (*db); n > 0)
         log::info (std::to_string (n) + " scan(s) from the previous session were interrupted and are recorded as such");
     peaksDb = library::openPeaksDatabase (opts.peaks);
+    {
+        // SV-R32: waveform levels are made on demand and cached beside the peaks file (a rebuildable
+        // cache; deleting it costs only regeneration).
+        waveform::Options wo;
+        wo.diskCache = (opts.peaks.empty() ? platform::cacheFolder() : opts.peaks.parent_path()) / "waveforms.sqlite";
+        wo.interfaceThread = std::this_thread::get_id();
+        const auto pending = waveformRepaintPending;
+        const auto flag = alive;
+        waveforms = std::make_unique<waveform::Service> (wo, [this, pending, flag] (const std::string&)
+        {
+            // Coalesced: one repaint for however many levels became ready meanwhile.
+            if (pending->exchange (true)) return;
+            juce::MessageManager::callAsync ([this, pending, flag]
+            {
+                pending->store (false);
+                if (flag->load() && onWaveforms) onWaveforms();
+            });
+        });
+    }
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
     library::refreshVolumeStates (*db);
@@ -146,6 +165,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
 AppModel::~AppModel()
 {
     alive->store (false);
+    waveforms.reset();   // stops its workers before anything they could call back into goes
     if (perfThread.joinable()) perfThread.join();
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
@@ -736,20 +756,28 @@ Detail AppModel::detail (std::int64_t id)
     return d;
 }
 
-const audio::OverviewPeaks* AppModel::peaks (const std::vector<std::uint8_t>& hash)
+std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& row, int priority)
 {
-    StallScope stallScope ("load waveform peaks");
-    if (hash.empty()) return nullptr;
-    const std::string key (hash.begin(), hash.end());
-    if (auto it = peakCache.find (key); it != peakCache.end()) return it->second.get();
-    std::unique_ptr<audio::OverviewPeaks> p;
-    if (auto bytes = library::readPeaks (*peaksDb, hash))
+    if (! waveforms || row.status == "missing" || ! row.libraryOnline) return nullptr;
+    const auto key = waveform::makeKey (row.audioHash, row.sizeBytes, row.mtimeNs);
+    if (auto l = waveforms->find (key)) return l;
+    // Not in memory: queue it (merged with an earlier request for the same key). The path comes from
+    // the interface's own connection (an indexed lookup, once per row while it is missing).
+    auto it = waveformPaths.find (row.id);
+    if (it == waveformPaths.end())
     {
-        p = std::make_unique<audio::OverviewPeaks> (audio::OverviewPeaks::decode (bytes->data(), bytes->size()));
-        if (p->columns() == 0) p.reset();
+        if (waveformPaths.size() > 20000) waveformPaths.clear();
+        it = waveformPaths.emplace (row.id, absolutePath (row.id)).first;
     }
-    if (peakCache.size() > 4000) peakCache.clear();
-    return (peakCache[key] = std::move (p)).get();
+    waveform::Request r;
+    r.key = key; r.file = it->second; r.expectedSize = row.sizeBytes; r.expectedMtimeNs = row.mtimeNs; r.priority = priority;
+    waveforms->request (std::move (r));
+    return nullptr;
+}
+
+std::string AppModel::waveformFailure (const search::Row& row)
+{
+    return waveforms ? waveforms->failure (waveform::makeKey (row.audioHash, row.sizeBytes, row.mtimeNs)) : std::string();
 }
 
 // ---- your edits (SV-R24): every change is recorded for undo -----------------------------------------
@@ -1061,6 +1089,8 @@ void AppModel::poll()
     // operations that ran inside the long ones.
     const double nowMs = StallMonitor::nowMs();
     const bool scanningNow = scanner && scanner->running();
+    // SV-R35: a JUCE pop-up menu or modal window open during an interval is recorded with it.
+    StallMonitor::get().noteState ("pop-up menu or modal window", juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0, nowMs);
     const double interval = StallMonitor::get().tick (nowMs, scanningNow, scanningNow ? scanner->workerLimitNow() : 0,
                                                       scanningNow ? scanner->workerCount() : 0, appInFrontAndVisible());
     // Adaptive concurrency (SV-R26): when the interface misses a frame during a scan, decode with

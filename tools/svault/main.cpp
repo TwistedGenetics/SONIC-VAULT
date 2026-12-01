@@ -70,6 +70,7 @@ int usage()
                "  gen-rows --count N [--seed S]       synthetic rows for search benchmarks (no audio)\n"
                "  gen-library DIR --count N [--seed S] generated WAV files for scan benchmarks\n"
                "  gen-showcase DIR                    the small library used for GUI screenshots\n"
+               "  gen-waveform-set DIR                reference signals for waveform renderings (SV-R32)\n"
                "  seed-showcase                       demo collections for screenshots (after scanning the showcase)\n"
                "  bench-search [--runs N] [--out FILE] search latency p50/p95/max per query\n"
                "  bench-scan DIR [--threads N] [--out FILE]  scan throughput on a generated library");
@@ -113,10 +114,11 @@ int main (int argc, char** argv)
     const std::string cmd = a.positional[0];
     try
     {
-        if (cmd == "gen-library" || cmd == "gen-showcase")
+        if (cmd == "gen-library" || cmd == "gen-showcase" || cmd == "gen-waveform-set")
         {
             if (a.positional.size() < 2) return usage();
             if (cmd == "gen-showcase") svault::generateShowcase (a.positional[1]);
+            else if (cmd == "gen-waveform-set") svault::generateWaveformSet (a.positional[1]);
             else svault::generateLibrary (a.positional[1], std::stoi (a.get ("count", "1000")), (unsigned) std::stoul (a.get ("seed", "1")));
             return 0;
         }

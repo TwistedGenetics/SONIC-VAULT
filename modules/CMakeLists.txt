@@ -63,5 +63,8 @@ sv_module(sv_library
 
 sv_module(sv_search SOURCES sv_search/src/Search.cpp DEPS sv_core sv_db sv_library)
 
+# Multiresolution waveforms (SV-R32, SV-R37): levels, the on-demand service and its bounded caches.
+sv_module(sv_waveform SOURCES sv_waveform/src/Levels.cpp sv_waveform/src/Service.cpp DEPS sv_core sv_db sv_audio_io)
+
 sv_module(sv_engine SOURCES sv_engine/src/Audition.cpp sv_engine/src/ClipLoader.cpp
   DEPS sv_core sv_audio_io PRIVATE_DEPS sv_tp_r8brain)

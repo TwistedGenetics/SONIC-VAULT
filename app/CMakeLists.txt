@@ -60,7 +60,7 @@ if(SV_LINUX_DEV_GUI)
 endif()
 
 target_link_libraries(SonicVaultApp PRIVATE
-  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine
+  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform
   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 

@@ -285,6 +285,40 @@ TEST_CASE ("Long interface intervals keep the operations that ran inside them; n
     m.reset();
 }
 
+TEST_CASE ("Long intervals record message-thread CPU, page faults, input and system events (SV-R35)", "[ui]")
+{
+    auto& m = sv::gui::StallMonitor::get();
+    m.reset();
+    m.setCountersForTests (1000, 10);
+    m.tick (0, false);
+    m.setCountersForTests (1030, 10);
+    m.tick (33, false);
+    m.noteInput (40);
+    m.noteState ("menu tracking", true, 50);
+    m.noteEvent ("app became active", 60);
+    m.setCountersForTests (1042, 25);                               // 12 ms of CPU in a 467 ms interval, 15 pages read
+    m.tick (500, false);
+    m.noteState ("menu tracking", false, 510);                      // still counts for the next interval
+    m.noteState ("window live resize", false, 515);                 // never active: not recorded
+    m.setCountersForTests (1150, 25);
+    m.tick (620, false);                                            // 120 ms, busy
+    m.setCountersForTests (1160, 25);
+    m.tick (700, false);                                            // 80 ms: kept (>= 60), no states left
+    REQUIRE (m.stalls().size() == 3);
+    const auto& a = m.stalls()[0];
+    CHECK (a.intervalMs == 467);
+    CHECK (a.threadCpuMs == 12);                                    // waiting or not scheduled, not busy
+    CHECK (a.majorFaults == 15);
+    CHECK (a.sinceInputMs == 460);
+    CHECK (a.events == std::vector<std::string> { "app became active", "menu tracking (during)" });
+    const auto& b = m.stalls()[1];
+    CHECK (b.threadCpuMs == 108);                                   // busy
+    CHECK (b.majorFaults == 0);
+    CHECK (b.events == std::vector<std::string> { "menu tracking (during)" });
+    CHECK (m.stalls()[2].events.empty());
+    m.reset();
+}
+
 TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness]")
 {
     TempDir dir;

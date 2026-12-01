@@ -63,6 +63,7 @@ struct Row
     std::optional<int> rootMidi;
     std::optional<int> pitchClassOnly;     // SV-R34: a pitch class with no established octave (no root note row)
     double contentTypeConfidence = 0;      // 1 when set by you (SV-R33: automatic types below 0.55 are uncertain)
+    std::int64_t sizeBytes = -1, mtimeNs = -1;   // the file as last scanned (waveform fingerprint, SV-R32)
     std::optional<std::string> key;
     int rating = 0;
     bool favourite = false;

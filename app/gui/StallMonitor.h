@@ -24,6 +24,13 @@ public:
         int workerLimit = 0, workers = 0;
         std::vector<Op> ops;           // operations inside the interval, longest first (at most 6)
         double attributedMs = 0;       // time inside top-level operations
+        // SV-R35: what the message thread and the system did during the interval.
+        double threadCpuMs = -1;       // CPU time the message thread used in the interval (-1: not measured).
+                                       // Near the interval: the thread was busy (timed or not); near 0: it
+                                       // was waiting or not scheduled.
+        std::int64_t majorFaults = -1; // pages the process had to read from disk during the interval (-1: not measured)
+        std::vector<std::string> events;   // system events in the interval, and states active during it
+        double sinceInputMs = -1;      // time from the last mouse or key input to the end of the interval (-1: none)
     };
 
     static StallMonitor& get();
@@ -38,6 +45,15 @@ public:
     double tick (double atMs, bool scanning, int workerLimit = 0, int workers = 0, bool inFront = true);
     void beginOp (const char* name, double atMs);
     void endOp (double atMs);
+    /** SV-R35: a system event on the message thread (application activated, system woke, ...). */
+    void noteEvent (const std::string& name, double atMs);
+    /** SV-R35: a state that lasts (menu tracking, live resize, modal window): recorded on any long
+        interval it overlaps. */
+    void noteState (const std::string& name, bool active, double atMs);
+    /** SV-R35: the time of the latest mouse or key input. */
+    void noteInput (double atMs) { lastInput = atMs; }
+    /** Test hook: replaces the message thread CPU and fault counters (both cumulative). */
+    void setCountersForTests (double threadCpuMs, std::int64_t majorFaults) { testCpu = threadCpuMs; testFaults = majorFaults; useTestCounters = true; }
 
     /** Every interval, kept for percentiles (up to 2 million per mode; the counts below are exact
         even beyond that). */
@@ -66,6 +82,17 @@ private:
     std::vector<Stall> stallList;
     std::vector<OpTotal> opTotals;
     std::int64_t dropped = 0;
+    struct Event { std::string name; double atMs; };
+    std::vector<Event> events;         // since the last tick
+    std::vector<std::pair<std::string, double>> activeStates;   // name, since
+    std::vector<std::string> statesDuring;                      // states active at some point since the last tick
+    double lastInput = -1, lastCpu = -1;
+    std::int64_t lastFaults = -1;
+    bool useTestCounters = false;
+    double testCpu = 0;
+    std::int64_t testFaults = 0;
+    double threadCpuNow() const;
+    std::int64_t majorFaultsNow() const;
 };
 
 /** Times one message-thread operation for StallMonitor. */

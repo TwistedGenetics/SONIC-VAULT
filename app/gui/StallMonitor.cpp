@@ -1,5 +1,12 @@
 #include "StallMonitor.h"
 #include <algorithm>
+#if defined(_WIN32)
+  #define NOMINMAX
+  #include <windows.h>
+#else
+  #include <sys/resource.h>
+  #include <time.h>
+#endif
 
 namespace sv::gui {
 
@@ -34,11 +41,56 @@ void StallMonitor::endOp (double atMs)
     if (recent.size() < 4096) recent.push_back (std::move (op));
 }
 
+double StallMonitor::threadCpuNow() const
+{
+    if (useTestCounters) return testCpu;
+#if defined(_WIN32)
+    FILETIME c, e, k, u;
+    if (! GetThreadTimes (GetCurrentThread(), &c, &e, &k, &u)) return -1;
+    auto ms = [] (const FILETIME& f) { return (double) ((ULONGLONG) f.dwHighDateTime << 32 | f.dwLowDateTime) / 10000.0; };
+    return ms (k) + ms (u);
+#else
+    timespec ts {};
+    if (clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts) != 0) return -1;
+    return (double) ts.tv_sec * 1000.0 + (double) ts.tv_nsec / 1.0e6;
+#endif
+}
+
+std::int64_t StallMonitor::majorFaultsNow() const
+{
+    if (useTestCounters) return testFaults;
+#if defined(_WIN32)
+    return -1;
+#else
+    rusage r {};
+    if (getrusage (RUSAGE_SELF, &r) != 0) return -1;
+    return (std::int64_t) r.ru_majflt;
+#endif
+}
+
+void StallMonitor::noteEvent (const std::string& name, double atMs)
+{
+    if (foreign()) return;
+    if (events.size() < 256) events.push_back ({ name, atMs });
+}
+
+void StallMonitor::noteState (const std::string& name, bool active, double atMs)
+{
+    if (foreign()) return;
+    auto it = std::find_if (activeStates.begin(), activeStates.end(), [&] (const auto& p) { return p.first == name; });
+    const bool was = it != activeStates.end();
+    if (active && ! was) activeStates.push_back ({ name, atMs });
+    if (! active && was) activeStates.erase (it);
+    if ((active || was) && std::find (statesDuring.begin(), statesDuring.end(), name) == statesDuring.end()) statesDuring.push_back (name);
+}
+
 double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int workers, bool inFront)
 {
     if (owner == std::thread::id()) owner = std::this_thread::get_id();
     if (foreign()) return 0;
     if (started < 0) started = atMs;
+    const double cpu = threadCpuNow();
+    const std::int64_t faults = majorFaultsNow();
     double interval = 0;
     if (lastTick >= 0)
     {
@@ -80,12 +132,24 @@ double StallMonitor::tick (double atMs, bool scanning, int workerLimit, int work
             std::sort (ops.begin(), ops.end(), [] (const Op& a, const Op& b) { return a.endMs - a.startMs > b.endMs - b.startMs; });
             if (ops.size() > 6) ops.resize (6);
             s.ops = std::move (ops);
+            if (cpu >= 0 && lastCpu >= 0) s.threadCpuMs = cpu - lastCpu;
+            if (faults >= 0 && lastFaults >= 0) s.majorFaults = faults - lastFaults;
+            for (auto& e : events) s.events.push_back (e.name);
+            for (auto& st : activeStates)
+                if (std::find (statesDuring.begin(), statesDuring.end(), st.first) == statesDuring.end()) statesDuring.push_back (st.first);
+            for (auto& st : statesDuring) s.events.push_back (st + " (during)");
+            if (lastInput >= 0) s.sinceInputMs = atMs - lastInput;
             if (stallList.size() < 2000) stallList.push_back (std::move (s));
             else ++dropped;
         }
     }
     lastTick = atMs;
+    lastCpu = cpu;
+    lastFaults = faults;
     recent.clear();
+    events.clear();
+    statesDuring.clear();
+    for (auto& st : activeStates) statesDuring.push_back (st.first);   // still active: counts for the next interval too
     return interval;
 }
 

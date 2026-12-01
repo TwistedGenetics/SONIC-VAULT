@@ -2,11 +2,21 @@
 // Drawing helpers shared by the panels. All colours and sizes come from Theme.
 #include "Theme.h"
 #include "sv/audio_io/Peaks.h"
+#include "sv/waveform/Levels.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace sv::gui {
 
-/** Mirrored vertical bars, as the mockup's tiles (4 px pitch). */
+/** SV-R32: how much a waveform shows. Thumbnail: all channels together (small tiles). Browser: one
+    lane per channel when there is room. Large: one lane per channel, labelled. */
+enum class WaveDetail { thumbnail, browser, large };
+/** SV-R32: the signed minimum and maximum of every device-pixel column (Retina: two or three columns
+    per point), from the waveform levels; nothing is averaged, mirrored or smoothed. Where a column
+    covers less than a sample (a very short sound in a wide view) the samples themselves are drawn,
+    joined by straight lines. Null levels draw the centre line and, if given, a short note. */
+void drawWaveform (juce::Graphics&, juce::Rectangle<float> area, const waveform::Levels* levels, WaveDetail detail, juce::Colour wave,
+                   juce::Colour mid, float playhead = -1.0f, juce::Colour playColour = {}, const juce::String& note = {}, juce::Colour noteColour = {});
+/** Mirrored vertical bars, as the mockup's tiles (4 px pitch). Superseded by drawWaveform (SV-R32). */
 void drawWaveBars (juce::Graphics&, juce::Rectangle<float> area, const audio::OverviewPeaks* peaks, juce::Colour wave, juce::Colour mid);
 /** Filled min/max columns with an optional playhead (0..1), as the mockup's overview panel. */
 void drawWaveFilled (juce::Graphics&, juce::Rectangle<float> area, const audio::OverviewPeaks* peaks, juce::Colour wave, juce::Colour mid,

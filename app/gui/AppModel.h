@@ -11,6 +11,7 @@
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
+#include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
@@ -223,7 +224,14 @@ public:
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
     std::filesystem::path absolutePath (std::int64_t id);
-    const audio::OverviewPeaks* peaks (const std::vector<std::uint8_t>& audioHash);
+    /** SV-R32, SV-R37: the waveform levels of a row, from memory only; when not there yet, queues
+        their generation (off this thread) and returns null. Never reads the disk or decodes, so it
+        is safe in paint. Priority: the large display above the browser rows. */
+    std::shared_ptr<const waveform::Levels> waveform (const search::Row& row, int priority);
+    waveform::Counters waveformCounters() const { return waveforms ? waveforms->counters() : waveform::Counters(); }
+    /** Renderings and self-tests: waits until every queued waveform is made (or the timeout). */
+    bool waitForWaveforms (int timeoutMs) { return ! waveforms || waveforms->waitIdle (std::chrono::milliseconds (timeoutMs)); }
+    std::string waveformFailure (const search::Row& row);
     void setRating (std::int64_t id, int stars);
     void toggleFavourite (std::int64_t id);
     void setUserNumber (std::int64_t id, const std::string& key, std::optional<double> value);
@@ -346,6 +354,7 @@ public:
     void setC4IsMiddleC (bool b) { middleC4 = b; notify (onData); }
 
     std::function<void()> onResults, onSelection, onData, onStatus, onTransport;
+    std::function<void()> onWaveforms;   // new waveform levels are ready: repaint (no re-query)
 
 private:
     void notify (const std::function<void()>& f) { if (f) f(); }
@@ -380,7 +389,9 @@ private:
     int selected = -1;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
-    std::map<std::string, std::unique_ptr<audio::OverviewPeaks>> peakCache;
+    std::unique_ptr<waveform::Service> waveforms;
+    std::shared_ptr<std::atomic<bool>> waveformRepaintPending = std::make_shared<std::atomic<bool>> (false);
+    std::map<std::int64_t, std::filesystem::path> waveformPaths;   // sample id -> path, for requests (cleared with results)
 
     std::unique_ptr<library::Scanner> scanner;
     bool paused = false, middleC4 = false;

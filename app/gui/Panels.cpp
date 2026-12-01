@@ -756,7 +756,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     // SV-R20: a duration that is not established is never shown as 0.00 s.
     const juce::String dur = durationText (*row);
     const bool review = ! row->categoryName.empty() && row->categoryConfidence < 0.5;
-    const auto* peaks = model.peaks (row->audioHash);
+    // SV-R32, SV-R37: levels from memory only; generated off this thread when missing.
+    const auto levels = model.waveform (*row, 1);
     const auto pf = t.font (F::label, Weight::semibold);
     const bool missing = row->status == "missing" || ! row->libraryOnline;
 
@@ -775,7 +776,11 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             g.drawText (name, in.removeFromTop (20), juce::Justification::centredLeft, true);
             in.removeFromTop (6);
             const float waveH = card ? 104.0f : t.size (S::tileWaveHeight);
-            drawWaveBars (g, in.removeFromTop (waveH), peaks, selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+            {
+                const auto wa = in.removeFromTop (waveH);
+                drawWaveform (g, wa, levels.get(), wa.getHeight() < 48.0f ? WaveDetail::thumbnail : WaveDetail::browser,
+                              selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+            }
             in.removeFromTop (6);
             auto info = in.removeFromTop (22);
             const float pw = pillWidth (cat, pf, 8);
@@ -838,7 +843,11 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.drawText (cat + "  " + pitchOrTempo + "  " + dur, left.withTrimmedBottom (6), juce::Justification::centredLeft, true);
                 auto rating = in.removeFromRight (90);
                 drawStars (g, rating.withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
-                drawWaveFilled (g, in.reduced (8, 6), peaks, selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+                {
+                    const auto wa = in.reduced (8, 6);
+                    drawWaveform (g, wa, levels.get(), wa.getHeight() < 48.0f ? WaveDetail::thumbnail : WaveDetail::browser,
+                                  selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+                }
                 break;
             }
             if (model.currentView() == View::list && model.prefs.anyExtraColumn())
@@ -1023,7 +1032,20 @@ void Rack::paint (juce::Graphics& g)
     in.removeFromTop (6);
     const bool playingThis = id && model.playing();
     const float playhead = playingThis && model.lengthSeconds() > 0 ? (float) (model.positionSeconds() / model.lengthSeconds()) : -1.0f;
-    drawWaveFilled (g, in, row ? model.peaks (row->audioHash) : nullptr, t.colour (C::waveOverview), t.colour (C::waveOverviewMid), playhead, t.colour (C::amber));
+    {
+        // SV-R32: the large display, one lane per channel, at device-pixel resolution; asked for ahead
+        // of the browser rows.
+        const auto levels = row ? model.waveform (*row, 10) : nullptr;
+        juce::String note;
+        if (row && ! levels)
+        {
+            const auto why = model.waveformFailure (*row);
+            note = row->status == "missing" || ! row->libraryOnline ? juce::String ("The file is not available")
+                 : why.empty() ? juce::String ("Drawing the waveform") : juce::String ("No waveform: ") + juce::String (why);
+        }
+        drawWaveform (g, in, levels.get(), WaveDetail::large, t.colour (C::waveOverview), t.colour (C::waveOverviewMid), playhead, t.colour (C::amber),
+                      note, t.colour (C::ink2));
+    }
     if (row)
     {
         g.setColour (t.colour (C::ink2));

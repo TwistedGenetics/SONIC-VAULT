@@ -6,4 +6,5 @@ bool systemPrefersOverlayScrollbars() { return false; }
 bool appInFrontAndVisible() { return juce::Process::isForegroundProcess(); }
 void beginUserInitiatedActivity (const char*) {}
 void endUserInitiatedActivity() {}
+void installSystemEventObservers() {}
 }
