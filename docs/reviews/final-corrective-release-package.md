@@ -51,6 +51,7 @@ The project is private, personal-use and local-first. There is no telemetry, clo
 | 5 | Waveform failures | `Service.cpp` (`generate`, `request`, `reasonCode`); `app/gui/AppModel.cpp` (`waveform`, `waveformFailure`); `app/gui/Evidence.cpp` (Waveforms) |
 | 6 | Tests | `tests/unit/test_waveform.cpp` (`[precision]`, `[cache]`, `[failures]`); `tests/unit/test_pitch_and_type.cpp` (SV-R38, SV-R41) |
 | 7 | Reproductions against `cd65325d` | `tools/repro/sv_r39_r40_previous_build.sh` |
+| 8 | System queries outside the volume refresh transaction | `modules/sv_library/src/Libraries.cpp` (`refreshVolumeStates`); `tests/unit/test_discovery.cpp` |
 
 ## 3. SV-R39 and SV-R40: waveforms
 
@@ -155,21 +156,23 @@ The diagnostics (Library Health › Folder walk, `folder_walks`) and all `[disco
 
 **Flaky test fixed.** The SV-R37 service test failed 8 times in 24 parallel runs before the `waitIdle` correction, and 0 in 30 after.
 
-**CI on `7076f92`** (the code of this release, before the Windows adjustment):
+**CI on `7076f92` and `35c9e30`** (before the last fix):
 - Linux with ASan and UBSan: 132 of 132.
-- Windows failed two tests:
-  - The new failure test cut a file while it was open, which Windows does not allow. That part now runs on macOS and Linux only.
-  - The SV-R03 edit-latency check measured p99 383 ms and max 1,240 ms on the hosted Windows machine, against limits of 250 and 1,000 ms. The same check in the sandbox measures p99 about 19 ms and max under 36 ms. It is re-run on the final build, and the result is recorded in the pull request.
+- Windows failed two tests on `7076f92`:
+  - The new failure test cut a file while it was open, which Windows does not allow. That part now runs on macOS and Linux only (`514280b`).
+  - The SV-R03 edit-latency check exceeded its limits on the hosted Windows machine (p99 383 ms, max 1,240 ms). It failed again in one run of `35c9e30` (p99 487 ms, max 698 ms) and passed in the other run of the same commit. It had also failed intermittently at earlier commits, and it measures p99 6 to 19 ms in the sandbox, before and after this cycle. It is a known flaky timing check on hosted Windows machines (KI-66), not a regression.
+
+**Found while checking that failure, and corrected (`7335dd1`).** Round 10's storage refresh asked the operating system about each library's drive *inside* its write transaction, against the round 6 rule (SV-R26) that nothing waits on a drive while the write lock is held. Every query is now made first. A test fails with the round 10 structure and passes now.
 
 **This release's run:** in the pull request description. The screenshot comparison fails by design (KI-34, KI-54).
 
 ## 9. Decisions and known issues
 
-- **Engineering decisions:** E-81 to E-86 ([decision register](../registers/decision-register.md)).
+- **Engineering decisions:** E-81 to E-87 ([decision register](../registers/decision-register.md)).
 - **Known issues:**
   - KI-55 is closed;
   - KI-59 is updated (titles received; readings to confirm);
-  - KI-61 to KI-65 are new ([known issues](../registers/known-issues.md)).
+  - KI-61 to KI-66 are new ([known issues](../registers/known-issues.md)).
 - **ADR-0009:** gains a `waveform/2` revision. Its style question (D-28) is the owner's, and is still open.
 - **Traceability:** the metadata menu is now R-MENU (it was R-SV39), so R-SV39 to R-SV41 follow the findings.
 

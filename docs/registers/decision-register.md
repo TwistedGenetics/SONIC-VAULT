@@ -159,6 +159,7 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-84 | Root note: explicit evidence (sampler metadata, then an octave written with the note) is always recorded and comes before the measured pitch; a written octave is read in your convention unless the measurement matches the other convention's reading within half a semitone; a conflict is any explicit value that differs (octaves included), a measurement more than half a semitone away, or the name's pitch class; conflicts are described in the inspector with each source's value. `name-parser/1.4`, `filename/1.4`. | 2026-12-01 | 1 | SV-R41 |
 | E-85 | Waveform generation failures are counted by reason code; files whose analysis failed are not decoded again to draw them; failures that may pass are retried after 20 s when asked for; a decode that ends before its declared length is not written to the disk cache. | 2026-12-01 | 1 | The single waveform failure (no reason recorded) |
 | E-86 | SV-R42 closed for owner acceptance on the owner's confirmation (an oversight); the discovery corrections, diagnostics and tests stay. | 2026-12-01 | 1 | Owner instruction |
+| E-87 | `refreshVolumeStates` makes every file-system and operating-system query before its transaction; a test hook checks it. Restates the round 6 rule (no I/O inside transactions) for the storage refresh. | 2026-12-01 | 1 | Round 10 regression of SV-R26 |
 
 ## Confirmations
 

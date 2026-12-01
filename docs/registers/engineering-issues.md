@@ -1503,6 +1503,8 @@ The commits:
 - `a5dc172`: SV-R39, SV-R40 and the waveform failure work.
 - `7076f92`: SV-R41.
 - `0bad1ab`: the reproduction of SV-R39 and SV-R40 against `cd65325d`.
+- `514280b`: the waveform failure test's short-read part on macOS and Linux only (Windows cannot cut an open file).
+- `7335dd1`: the volume refresh's system queries moved out of its transaction (a round 10 regression of the SV-R26 rule, found while checking a Windows CI failure).
 
 ### SV-R38: APFS internal storage identification
 
@@ -1604,6 +1606,24 @@ The commits:
 6. **Validation methodology.** The owner's next report lists the reason for any failure.
 7. **Phase allocation.** Phase 1.
 8. **Resolution status.** Instrumented and corrected for the known causes; the owner's next report names any further one.
+
+### Round 10 regression of the SV-R26 rule: system queries inside the volume refresh transaction
+
+1. **Reproduction status.** **Established from the code and reproduced by a test**, while checking a Windows CI failure (below).
+2. **Root cause.** Round 10's SV-R38 refresh called `volumeForPath` for each reachable library, and listed the libraries (one folder check each), inside the write transaction of `refreshVolumeStates`. Round 6 established that nothing waits on the file system or the operating system while the write lock is held (SV-R26): an interface edit could wait for a slow or sleeping drive's answer, and, with the APFS change, for an I/O Registry walk on macOS.
+3. **Source files and functions.** `modules/sv_library/src/Libraries.cpp`: `refreshVolumeStates`.
+4. **Correction.** Every question to the file system and the operating system is asked first; the transaction only writes.
+5. **Regression tests.** "Volume refresh asks the system about drives with no transaction open (SV-R26, SV-R38)": a test hook counts the system queries and whether a transaction is open at each. It fails with the round 10 structure (one query inside the transaction).
+6. **Validation methodology.** The test; the existing storage and contention tests; ThreadSanitizer.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Corrected.
+
+**The Windows CI failure that prompted the check** was the SV-R03 edit-latency test ("Edits stay responsive while scanning, cancelling and backing up concurrently"). It exceeded its limits (p99 250 ms, max 1,000 ms) on the hosted Windows machine in two runs of this cycle: p99 383 ms, max 1,240 ms; then p99 487 ms, max 698 ms. That is **not** a regression of this cycle:
+- the same commit (`35c9e30`) passed the same test in its other run (pull request, 128 of 128 on Windows);
+- the test also failed on Windows at earlier commits (`92f707e`, `7341194`, `ec2386d`: p99 505, 310 and 44 ms);
+- in the sandbox it measures p99 6 to 19 ms, before and after this cycle's changes, also with four copies running at once.
+
+It is a known flaky timing check on hosted Windows machines (KI-66). The reference-Mac measurement of responsiveness is separate (A-02).
 
 ### SV-R35: monitoring
 
