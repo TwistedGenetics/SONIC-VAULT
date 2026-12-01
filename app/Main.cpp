@@ -267,7 +267,7 @@ private:
                 // Closeout (SV-R38): every audition is attributed to the volume holding its file, and
                 // every request is accounted for (played or not, with the reason).
                 const auto at = md.find ("Auditions requested in this session");
-                std::fputs (at == std::string::npos ? "no audition accounting\n" : (md.substr (at, md.find ('\n', at) - at) + "\n").c_str(), stdout);
+                std::fputs (at == std::string::npos ? "no audition accounting\n" : (md.substr (at, md.find ("\nCache hits", at) - at) + "\n").c_str(), stdout);
                 if (at == std::string::npos) { std::fprintf (stderr, "the report does not account for audition requests\n"); rc = 1; }
                 if (md.find ("own volume not checked") != std::string::npos) { std::fprintf (stderr, "an audition was not attributed to its file's own volume (SV-R38)\n"); rc = 1; }
             }
