@@ -778,7 +778,16 @@ Detail AppModel::detail (std::int64_t id)
                 f0.bind (1, id);
                 if (f0.step()) hz = " " + fmt1 (f0.real (0), 1) + " Hz";
             }
-            d.automaticText["root_note"] = midiNoteName ((int) std::lround (*a->number), naming) + ", " + from (a->source) + hz;
+            // SV-R41: a name written in the other octave convention, confirmed by the measured pitch.
+            std::string convention;
+            if (a->source == "filename" || a->source == "folder")
+            {
+                auto cn = db->prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'root_note' AND superseded_at IS NULL AND source = ?2"
+                                       " AND value_num = ?3 AND json_extract(evidence_json, '$.convention_note') IS NOT NULL");
+                cn.bind (1, id).bind (2, a->source).bind (3, *a->number);
+                if (cn.step()) convention = " (written in the other octave convention; the measured pitch agrees)";
+            }
+            d.automaticText["root_note"] = midiNoteName ((int) std::lround (*a->number), naming) + ", " + from (a->source) + hz + convention;
         }
         else if (auto pc = library::automaticAttribute (*db, id, "pitch_class"); pc && pc->number)
         {
@@ -804,6 +813,10 @@ Detail AppModel::detail (std::int64_t id)
         auto ack = db->prepare ("SELECT warning, verdict || CASE WHEN review_reason IS NULL THEN '' ELSE ', needs review' END FROM warning_acknowledgement_state WHERE sample_id = ?1");
         ack.bind (1, id);
         while (ack.step()) d.acknowledged[ack.text (0)] = ack.text (1);
+        // SV-R41: root note evidence that disagrees (octave or pitch class) is described in the
+        // warning box, with each source's value; nothing is said once the root note is yours.
+        if (auto conflict = library::rootNoteConflictText (*db, id, middleC4))
+            d.warning = d.warning ? *d.warning + "\n\n" + *conflict : *conflict;
     }
     auto tg = db->prepare ("SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name");
     tg.bind (1, id);

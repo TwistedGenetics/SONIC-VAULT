@@ -231,6 +231,103 @@ TEST_CASE ("Root note only from sampler metadata, measured pitch, a written octa
     CHECK (primarySlug (akov) == "bass");
 }
 
+// SV-R41 (final cycle): an octave is explicit evidence only from sampler metadata or an octave
+// written with the note. Explicit evidence is always recorded and outranks the measured octave; the
+// measurement is recorded beside it. A written octave is read in your convention (C3 or C4 = MIDI 60);
+// when the measurement matches the other convention's reading exactly, that reading is used (an
+// explained difference, not a conflict). Any other disagreement, in pitch class or in octave, is a
+// conflict, flagged (Review) and described with each source's value.
+TEST_CASE ("Explicit octave evidence is recorded and outranks the measured octave; octave conflicts are detected and described (SV-R41)", "[library][scan][pitch]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    const auto dbFile = dir.path / "lib.sqlite";
+    // 46.25 Hz is F#0 with C3 = MIDI 60 (MIDI 30); 92.5 Hz is F#1 (MIDI 42).
+    writeWav (root / "Bass_F#0.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1);   // written octave, measurement agrees
+    writeWav (root / "Bass_F#1.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1);   // written in the other convention (C4 = MIDI 60)
+    writeWav (root / "Bass_F#3.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1);   // three octaves from the measurement: a conflict
+    writeWav (root / "Bass_F#.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1);    // no octave: measured octave, no conflict
+    writeWav (root / "Bass_G#.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1);    // no octave, another pitch class: conflict
+    writeWav (root / "Lead_C#3.wav", noise (0.4, 1.0, 44100, 8), 44100, 1);      // written octave, nothing measurable
+    WavOptions smpl; smpl.smplRoot = 42;                                           // the sampler data says F#1
+    writeWav (root / "Keys_Sampled.wav", sine (46.25, 0.6, 1.0, 44100), 44100, 1, smpl);       // measured an octave lower
+    writeWav (root / "Keys_F#1_Sampled.wav", sine (92.5, 0.6, 1.0, 44100), 44100, 1, smpl);   // everything agrees: F#1
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Lib"); }
+    { lib::ScanOptions o; o.threads = 2; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    auto id = [&] (const char* f) { return db->scalarInt (std::string ("SELECT id FROM sample_files WHERE filename = '") + f + "'"); };
+    auto rootOf = [&] (std::int64_t s) { return db->scalarInt ("SELECT COALESCE(MAX(CAST(round(value_num) AS INTEGER)), -1) FROM sample_attributes WHERE attr_key = 'root_note' AND sample_id = " + std::to_string (s)); };
+    auto sourceOf = [&] (std::int64_t s) { return db->scalarText ("SELECT COALESCE(MAX(source), '') FROM sample_attributes WHERE attr_key = 'root_note' AND sample_id = " + std::to_string (s)); };
+    auto conflict = [&] (std::int64_t s) { return db->scalarInt ("SELECT COALESCE(MAX(has_conflict), 0) FROM sample_attributes WHERE attr_key = 'root_note' AND sample_id = " + std::to_string (s)) == 1; };
+
+    const auto f0 = id ("Bass_F#0.wav"), f1 = id ("Bass_F#1.wav"), f3 = id ("Bass_F#3.wav"), f = id ("Bass_F#.wav"), gs = id ("Bass_G#.wav");
+    const auto lead = id ("Lead_C#3.wav"), smp = id ("Keys_Sampled.wav"), agree = id ("Keys_F#1_Sampled.wav");
+    // Written octave, measurement agrees: the written one, no conflict; both recorded.
+    CHECK (rootOf (f0) == 30);
+    CHECK (sourceOf (f0) == "filename");
+    CHECK_FALSE (conflict (f0));
+    REQUIRE (lib::rootNoteEvidence (*db, f0).size() == 2);
+    CHECK (lib::rootNoteEvidence (*db, f0)[0].explicitOctave);
+    CHECK_FALSE (lib::rootNoteConflictText (*db, f0, false));
+    // Written in the other convention: "F#1" is MIDI 30 with C4 = MIDI 60, which the measurement
+    // confirms; read so, not a conflict.
+    CHECK (rootOf (f1) == 30);
+    CHECK (sourceOf (f1) == "filename");
+    CHECK_FALSE (conflict (f1));
+    CHECK (db->scalarInt ("SELECT count(*) FROM assertions WHERE superseded_at IS NULL AND subject = 'root_note' AND sample_id = " + std::to_string (f1)
+                          + " AND json_extract(evidence_json, '$.convention_note') IS NOT NULL") == 1);
+    // Written octave that no convention reconciles with the measurement: the written one is kept
+    // (explicit evidence), and the octave conflict is detected; the earlier rule compared pitch
+    // classes only, so it was not.
+    CHECK (rootOf (f3) == 66);
+    CHECK (sourceOf (f3) == "filename");
+    CHECK (conflict (f3));
+    {
+        const auto t = lib::rootNoteConflictText (*db, f3, false);
+        REQUIRE (t);
+        INFO (*t);
+        CHECK (t->find ("the name says F#3 (octave written)") != std::string::npos);
+        CHECK (t->find ("the measured pitch is F#0") != std::string::npos);
+        CHECK (t->find ("Octaves apart") != std::string::npos);
+        CHECK (t->find ("Shown: F#3, from the name") != std::string::npos);
+    }
+    // No octave in the name: the name's pitch class with the measured octave, once, no conflict.
+    CHECK (rootOf (f) == 30);
+    CHECK (sourceOf (f) == "dsp");
+    CHECK_FALSE (conflict (f));
+    CHECK (lib::rootNoteEvidence (*db, f).size() == 1);
+    // Another pitch class in the name: the measurement, with the conflict.
+    CHECK (rootOf (gs) == 30);
+    CHECK (conflict (gs));
+    {
+        const auto t = lib::rootNoteConflictText (*db, gs, false);
+        REQUIRE (t);
+        CHECK (t->find ("the name says G# (no octave)") != std::string::npos);
+    }
+    // Nothing measurable: the written octave in your convention.
+    CHECK (rootOf (lead) == 61);
+    CHECK_FALSE (conflict (lead));
+    // Sampler metadata is explicit and comes first; a measurement an octave away is a conflict.
+    CHECK (rootOf (smp) == 42);
+    CHECK (sourceOf (smp) == "embedded");
+    CHECK (conflict (smp));
+    CHECK (rootOf (agree) == 42);
+    CHECK_FALSE (conflict (agree));
+    // "Reset to automatic" offers the same value as resolution.
+    CHECK (lib::automaticAttribute (*db, f3, "root_note")->number == 66.0);
+    CHECK (lib::automaticAttribute (*db, smp, "root_note")->source == "embedded");
+    // Your value ends the question: no conflict text while it stands.
+    lib::setUserAttribute (*db, f3, "root_note", 30.0, std::nullopt, false);
+    CHECK_FALSE (lib::rootNoteConflictText (*db, f3, false));
+    // With C4 = MIDI 60 as your convention, "F#1" reads as MIDI 30 directly, and "F#0" (MIDI 18 in
+    // that convention) is recognised as the other convention's F#0 = MIDI 30.
+    { lib::ScanOptions o; o.threads = 2; o.full = true; o.c4IsMiddleC = true; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); }
+    CHECK (rootOf (f1) == 30);
+    CHECK_FALSE (conflict (f1));
+    CHECK (rootOf (f0) == 30);
+    CHECK_FALSE (conflict (f0));
+}
+
 TEST_CASE ("Storage kind comes from what the system reports and is never assumed internal (SV-R38)", "[platform][storage]")
 {
     using sv::platform::StorageFacts;

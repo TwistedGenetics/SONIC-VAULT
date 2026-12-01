@@ -1,4 +1,5 @@
 #include "sv/library/Library.h"
+#include "sv/library/Edits.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/db/Database.h"
@@ -110,9 +111,19 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     //  - When the name's pitch class and the measured pitch agree, the root note is the measured
     //    one (the octave comes from the measurement, so its source is "dsp"); when they disagree,
     //    both are kept and the conflict is flagged.
+    // SV-R41 (final cycle): an octave is explicit evidence only when sampler metadata in the file
+    // gives the root note or the octave is written with the note in the name or folder ("F#1").
+    // Explicit evidence is always recorded, whatever the measurement says, and outranks the measured
+    // octave; the measurement is recorded beside it, and any disagreement, in pitch class or in
+    // octave, is a conflict (flagged, shown with each source's value, and in Review).
     const bool dspOk = ! music && f && f->pitchGate == "ok" && f->detectedMidi;
+    bool measuredWithName = false;
     if (info && info->embeddedRootMidi)
-        as.push_back ({ "root_note", std::nullopt, (double) *info->embeddedRootMidi, std::nullopt, "embedded", 0.9, embeddedProducer, "{}" });
+    {
+        json::Value e = json::Value::object();
+        e.set ("octave_from", "sampler metadata in the file");
+        as.push_back ({ "root_note", std::nullopt, (double) *info->embeddedRootMidi, std::nullopt, "embedded", 0.9, embeddedProducer, json::write (e) });
+    }
     if (p && p->note && ! music)
     {
         const auto& n = *p->note;
@@ -122,8 +133,27 @@ void resolveSample (db::Database& db, const ResolveInput& in)
             e.set ("octave_written", n.octaveDigit ? json::Value (*n.octaveDigit) : json::Value());
             as.push_back ({ "pitch_class", std::nullopt, (double) n.pitchClass, std::nullopt, n.source, n.confidence, nameParserVersion, json::write (e) });
         }
-        if (dspOk)
+        if (n.octaveDigit)
         {
+            // A written octave is read in your octave convention (C3 or C4 = MIDI 60). Names are
+            // written in both conventions, so when the measured pitch matches the other reading
+            // exactly (within half a semitone), that reading is the evidence: an explained difference
+            // of convention, not a conflict. Otherwise your convention's reading stands, and a
+            // measurement elsewhere is a conflict.
+            const int mine = std::clamp (midiFromNote (n.pitchClass, *n.octaveDigit, in.c4IsMiddleC), 0, 127);
+            const int other = std::clamp (midiFromNote (n.pitchClass, *n.octaveDigit, ! in.c4IsMiddleC), 0, 127);
+            const bool otherConvention = dspOk && std::abs (mine - *f->detectedMidi) > 0.5 && std::abs (other - *f->detectedMidi) <= 0.5;
+            json::Value e = json::Value::object();
+            e.set ("matched", n.matched); e.set ("octave_from", "written in the name");
+            e.set ("octave_convention", (in.c4IsMiddleC != otherConvention) ? "C4 = MIDI 60" : "C3 = MIDI 60");
+            if (otherConvention) e.set ("convention_note", "the other octave convention, confirmed by the measured pitch");
+            as.push_back ({ "root_note", std::nullopt, (double) (otherConvention ? other : mine), std::nullopt, n.source,
+                            otherConvention ? 0.9 : n.confidence * 0.75, nameParserVersion, json::write (e) });
+        }
+        else if (dspOk)
+        {
+            // No octave in the name: the name's pitch class with the measured octave, when the
+            // measurement is within half a semitone of that pitch class.
             const int nearest = nearestWithPitchClass (n.pitchClass, *f->detectedMidi);
             if (std::abs (nearest - *f->detectedMidi) <= 0.5)
             {
@@ -131,17 +161,11 @@ void resolveSample (db::Database& db, const ResolveInput& in)
                 e.set ("pitch_class_from", n.source); e.set ("matched", n.matched); e.set ("octave_from", "measured pitch");
                 e.set ("f0_hz", *f->f0Hz); e.set ("detected_midi", *f->detectedMidi);
                 as.push_back ({ "root_note", std::nullopt, (double) nearest, std::nullopt, "dsp", 0.95, featuresProducer, json::write (e) });
+                measuredWithName = true;   // the same measurement: not recorded twice
             }
         }
-        else if (n.octaveDigit)
-        {
-            json::Value e = json::Value::object();
-            e.set ("matched", n.matched); e.set ("octave_from", "written in the name"); e.set ("octave_convention", in.c4IsMiddleC ? "C4 = MIDI 60" : "C3 = MIDI 60");
-            as.push_back ({ "root_note", std::nullopt, (double) std::clamp (midiFromNote (n.pitchClass, *n.octaveDigit, in.c4IsMiddleC), 0, 127),
-                            std::nullopt, n.source, n.confidence * 0.75, nameParserVersion, json::write (e) });
-        }
     }
-    if (dspOk)
+    if (dspOk && ! measuredWithName)
     {
         json::Value e = json::Value::object();
         e.set ("f0_hz", *f->f0Hz); e.set ("detected_midi", *f->detectedMidi);
@@ -180,10 +204,16 @@ void resolveSample (db::Database& db, const ResolveInput& in)
         const bool pitchClassKey = std::string (key) == "pitch_class";
         // SV-R34: the pitch class is resolved from every pitch evidence: notes in the name and every
         // absolute root note (sampler metadata, measured pitch), reduced to its pitch class.
+        const bool rootKey = std::string (key) == "root_note";
         auto c = db.prepare (pitchClassKey
             ? std::string ("SELECT CASE WHEN subject = 'root_note' THEN CAST(round(value_num) AS INTEGER) % 12 ELSE value_num END, value_text, source, confidence"
                            " FROM assertions WHERE sample_id = ?1 AND subject IN ('pitch_class', 'root_note') AND value_num IS NOT NULL"
                            " AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC"
+            : rootKey
+            // SV-R41: explicit octave evidence first (sampler metadata, then an octave written in the
+            // name or folder), then the measurement.
+            ? std::string ("SELECT value_num, value_text, source, confidence FROM assertions WHERE sample_id = ?1 AND subject = ?2 "
+                           "AND superseded_at IS NULL ORDER BY ") + rootNoteEvidenceOrder + ", confidence DESC"
             : std::string ("SELECT value_num, value_text, source, confidence FROM assertions WHERE sample_id = ?1 AND subject = ?2 "
                            "AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC");
         c.bind (1, in.sampleId);
@@ -198,15 +228,13 @@ void resolveSample (db::Database& db, const ResolveInput& in)
         while (c.step())
         {
             if (std::string (key) == "bpm" && num && c.optReal (0)) conflict = conflict || std::abs (*c.optReal (0) - *num) > 1.5;
-            if (std::string (key) == "root_note" && num && c.optReal (0)) conflict = conflict || ((int) std::lround (*c.optReal (0)) % 12) != ((int) std::lround (*num) % 12);
             if (std::string (key) == "key" && txt && c.optText (1)) conflict = conflict || *c.optText (1) != *txt;
             if (pitchClassKey && num && c.optReal (0)) conflict = conflict || (int) std::lround (*c.optReal (0)) != (int) std::lround (*num);
         }
-        // A root note whose pitch class differs from the name's note is flagged, whatever its source.
-        if (std::string (key) == "root_note" && num)
-            conflict = conflict || db.prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND superseded_at IS NULL"
-                                               " AND CAST(round(value_num) AS INTEGER) <> ?2")
-                                       .bind (1, in.sampleId).bind (2, (std::int64_t) (((int) std::lround (*num) % 12 + 12) % 12)).step();
+        // SV-R41: a root note conflicts when any evidence points elsewhere: an explicit value (sampler
+        // metadata, a written octave) that differs by any number of semitones, octaves included; a
+        // measurement more than half a semitone away; or the name's pitch class.
+        if (rootKey && num) conflict = conflict || rootNoteConflicts (db, in.sampleId, (int) std::lround (*num));
         db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, locked, has_conflict, updated_at)"
                     " VALUES (?1, ?2, ?3, ?4, 'known', ?5, ?6, 0, ?7, ?8)"
                     " ON CONFLICT (sample_id, attr_key) DO UPDATE SET value_num = excluded.value_num, value_text = excluded.value_text,"

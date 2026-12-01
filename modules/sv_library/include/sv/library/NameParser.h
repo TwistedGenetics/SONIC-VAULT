@@ -13,10 +13,10 @@ namespace sv::db { class Database; }
 
 namespace sv::library {
 
-inline constexpr const char* nameParserVersion = "name-parser/1.3";   // 1.3 (SV-R33, SV-R34): loop words, keys, pitch class
+inline constexpr const char* nameParserVersion = "name-parser/1.4";   // 1.3 (SV-R33, SV-R34): loop words, keys, pitch class; 1.4 (SV-R41): explicit octave evidence always recorded
 // Stage versions recorded per file (SV-R22). The parser handles file and folder names in one pass;
 // each has its own version so a change to one is visible on its own.
-inline constexpr const char* filenameRulesVersion = "filename/1.3";
+inline constexpr const char* filenameRulesVersion = "filename/1.4";   // 1.4 (SV-R41): root note from explicit octave evidence first; octave conflicts
 inline constexpr const char* folderRulesVersion = "folder/1.3";
 inline constexpr const char* contentTypeVersion = "content-type/2.2";   // 2.1 (round 6): sample evidence in reference libraries; 2.2 (SV-R33): loop categories, tempo before length
 

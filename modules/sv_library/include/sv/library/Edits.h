@@ -50,6 +50,28 @@ bool categoryClearedByUser (db::Database& db, std::int64_t sampleId);
 /** What automation gives a field without your value (for "Reset to automatic (...)"), or nothing. */
 struct AutomaticValue { std::optional<double> number; std::optional<std::string> text; std::optional<std::int64_t> taxon; std::string source; };
 std::optional<AutomaticValue> automaticAttribute (db::Database& db, std::int64_t sampleId, const std::string& key);
+
+// ---- SV-R41: root note evidence and conflicts ---------------------------------------------------
+/** ORDER BY terms for root note assertions: explicit octave evidence first (sampler metadata in the
+    file, then an octave written in the name or folder), then the measured pitch. */
+extern const char* rootNoteEvidenceOrder;
+/** One piece of automatic root note evidence, as recorded. */
+struct RootEvidence
+{
+    std::string source;                   // embedded | filename | folder | dsp
+    int midi = 0;                         // what it gives as the root note
+    bool explicitOctave = false;          // sampler metadata, or an octave written with the note
+    std::optional<double> detectedMidi;   // measured pitch (fractional MIDI), for dsp
+    std::optional<double> hz;             // measured fundamental, for dsp
+};
+/** The live automatic root note evidence of a sample, explicit first. */
+std::vector<RootEvidence> rootNoteEvidence (db::Database& db, std::int64_t sampleId);
+/** True when any evidence points away from `chosenMidi`: an explicit value that differs (octaves
+    included), a measurement more than half a semitone away, or the name's pitch class. */
+bool rootNoteConflicts (db::Database& db, std::int64_t sampleId, int chosenMidi);
+/** For the inspector: a sentence naming each source that disagrees about the automatic root note,
+    with its value, or nothing when they agree or the root note is yours. */
+std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t sampleId, bool c4IsMiddleC);
 std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t sampleId);
 
 // ---- SV-R29: audio-quality warning acknowledgements --------------------------------------------

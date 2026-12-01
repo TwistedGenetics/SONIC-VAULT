@@ -1,4 +1,6 @@
 #include "sv/library/Edits.h"
+#include <cmath>
+#include <cstdio>
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/core/Util.h"
@@ -81,16 +83,103 @@ void resetUserAttribute (db::Database& db, std::int64_t id, const std::string& k
     reresolve (db, id, c4);
 }
 
+const char* rootNoteEvidenceOrder = "CASE source WHEN 'embedded' THEN 3 WHEN 'filename' THEN 2 WHEN 'folder' THEN 2 ELSE 1 END DESC";
+
 std::optional<AutomaticValue> automaticAttribute (db::Database& db, std::int64_t id, const std::string& key)
 {
-    auto st = db.prepare ("SELECT value_num, value_text, source FROM assertions WHERE sample_id = ?1 AND subject = ?2 AND superseded_at IS NULL"
-                          " AND producer <> 'user' AND source NOT IN ('user_confirmed','user_override') ORDER BY confidence DESC LIMIT 1");
+    // The same order as resolution (SV-R41: for the root note, explicit octave evidence first).
+    auto st = db.prepare (std::string ("SELECT value_num, value_text, source FROM assertions WHERE sample_id = ?1 AND subject = ?2 AND superseded_at IS NULL"
+                          " AND producer <> 'user' AND source NOT IN ('user_confirmed','user_override') ORDER BY ")
+                          + (key == "root_note" ? std::string (rootNoteEvidenceOrder) + ", " : std::string()) + "confidence DESC LIMIT 1");
     st.bind (1, id).bind (2, key);
     if (! st.step()) return std::nullopt;
     AutomaticValue v;
     v.number = st.optReal (0); v.text = st.optText (1); v.source = st.text (2);
     if (! v.number && ! v.text) return std::nullopt;
     return v;
+}
+
+std::vector<RootEvidence> rootNoteEvidence (db::Database& db, std::int64_t id)
+{
+    std::vector<RootEvidence> out;
+    auto st = db.prepare (std::string ("SELECT source, value_num, json_extract(evidence_json, '$.detected_midi'), json_extract(evidence_json, '$.f0_hz'),"
+                                       " COALESCE(json_extract(evidence_json, '$.octave_from'), '') FROM assertions"
+                                       " WHERE sample_id = ?1 AND subject = 'root_note' AND superseded_at IS NULL AND value_num IS NOT NULL"
+                                       " AND producer <> 'user' AND source NOT IN ('user_confirmed','user_override') ORDER BY ")
+                          + rootNoteEvidenceOrder + ", confidence DESC");
+    st.bind (1, id);
+    while (st.step())
+    {
+        RootEvidence e;
+        e.source = st.text (0);
+        e.midi = (int) std::lround (st.real (1));
+        e.explicitOctave = e.source == "embedded" || ((e.source == "filename" || e.source == "folder") && st.text (4) == "written in the name");
+        e.detectedMidi = st.optReal (2);
+        e.hz = st.optReal (3);
+        out.push_back (e);
+    }
+    return out;
+}
+
+bool rootNoteConflicts (db::Database& db, std::int64_t id, int chosen)
+{
+    for (const auto& e : rootNoteEvidence (db, id))
+    {
+        if (e.source == "dsp") { if (std::abs (e.detectedMidi.value_or ((double) e.midi) - chosen) > 0.5) return true; }
+        else if (e.midi != chosen) return true;
+    }
+    return db.prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND superseded_at IS NULL"
+                       " AND CAST(round(value_num) AS INTEGER) <> ?2")
+               .bind (1, id).bind (2, (std::int64_t) ((chosen % 12 + 12) % 12)).step();
+}
+
+std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t id, bool c4)
+{
+    auto a = db.prepare ("SELECT value_num, source, has_conflict FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note' AND value_state = 'known'");
+    a.bind (1, id);
+    if (! a.step() || a.isNull (0) || a.int32 (2) == 0) return std::nullopt;
+    const std::string chosenSource = a.text (1);
+    if (chosenSource == "user_override" || chosenSource == "user_confirmed") return std::nullopt;   // you decided
+    const int chosen = (int) std::lround (a.real (0));
+    const auto naming = c4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+    const auto ev = rootNoteEvidence (db, id);
+    auto describe = [&] (const RootEvidence& e)
+    {
+        char hz[32] = "";
+        if (e.hz) std::snprintf (hz, sizeof hz, " (%.1f Hz)", *e.hz);
+        const std::string note = midiNoteName (e.midi, naming);
+        if (e.source == "embedded") return "the file's sampler data says " + note;
+        if (e.source == "dsp") return "the measured pitch is " + midiNoteName ((int) std::lround (e.detectedMidi.value_or (e.midi)), naming) + hz;
+        return std::string (e.source == "folder" ? "the folder name says " : "the name says ") + note + (e.explicitOctave ? " (octave written)" : "");
+    };
+    std::vector<std::string> parts;
+    int octavesApart = 0;
+    for (const auto& e : ev)
+    {
+        const double v = e.source == "dsp" ? e.detectedMidi.value_or (e.midi) : (double) e.midi;
+        parts.push_back (describe (e));
+        const int diff = (int) std::lround (v) - chosen;
+        if (diff != 0 && diff % 12 == 0) octavesApart = std::max (octavesApart, std::abs (diff) / 12);
+    }
+    {
+        auto pc = db.prepare ("SELECT CAST(round(value_num) AS INTEGER), source FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class'"
+                              " AND superseded_at IS NULL AND CAST(round(value_num) AS INTEGER) <> ?2 LIMIT 1");
+        pc.bind (1, id).bind (2, (std::int64_t) ((chosen % 12 + 12) % 12));
+        if (pc.step())
+        {
+            static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            parts.push_back (std::string (pc.text (1) == "folder" ? "the folder name says " : "the name says ") + names[((pc.int32 (0) % 12) + 12) % 12] + " (no octave)");
+        }
+    }
+    if (parts.size() < 2) return std::nullopt;
+    std::string s = "Root note evidence disagrees: ";
+    for (std::size_t i = 0; i < parts.size(); ++i) s += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
+    s += ". Shown: " + midiNoteName (chosen, naming) + (chosenSource == "embedded" ? ", from the file" : chosenSource == "dsp" ? ", measured" : ", from the name") + ".";
+    if (octavesApart > 0)
+        s += std::string (octavesApart == 1 ? " One octave apart" : " Octaves apart") + ", which neither octave convention (C3 or C4 = MIDI 60) explains;"
+             " a measured octave can be wrong on sounds with strong harmonics.";
+    s += " Set the root note to decide.";
+    return s;
 }
 
 std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t id)
