@@ -100,7 +100,7 @@ The generated report lists them in full. In short:
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -r prototypes/ai-dsp/requirements.txt
-python -m unittest discover -s prototypes/ai-dsp -p 'test_*.py'            # 38 tests
+python -m unittest discover -s prototypes/ai-dsp -p 'test_*.py'            # 38 tests at 18bc853; 44 with the schema test (11d1aea)
 python prototypes/ai-dsp/run_validation.py --out /tmp/svd-validation      # exit 1 while F-D1 and F-D3 stand
 ```
 
