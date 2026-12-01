@@ -82,6 +82,22 @@ ls "$WORK/data5/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken befo
 [ "$(count "$DB5" "SELECT count(*) FROM sample_files WHERE content_type_user = 'loop'")" = "1" ] || fail "type set by you lost in the schema-5 upgrade"
 [ "$(count "$DB5" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-5 upgrade"
 
+# 2d. The owner's library at round 10: schema 6, written and scanned by build 8a1adc45b0ef (carries
+#     the schema 5 user data; its volume row is in the SV-R38 'unknown' state).
+DB6="$WORK/data6/library.sqlite"; mkdir -p "$WORK/data6"
+cp "$ROOT/tests/fixtures/legacy/library-8a1adc4-schema6.sqlite" "$DB6"
+SAMPLES6=$(count "$DB6" "SELECT count(*) FROM sample_files")
+OUT=$("$APP" --check-database "$DB6") || fail "the packaged app refused a schema-6 library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema 6 -> $EXPECT_SCHEMA " || fail "schema-6 library not upgraded to $EXPECT_SCHEMA"
+ls "$WORK/data6/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken before upgrading the schema-6 library"
+[ "$(count "$DB6" "SELECT count(*) FROM sample_files")" = "$SAMPLES6" ] || fail "sample count changed by the schema-6 upgrade"
+[ "$(count "$DB6" "SELECT count(*) FROM warning_acknowledgements WHERE sample_id = 1")" = "2" ] || fail "acknowledgement history lost in the schema-6 upgrade"
+[ "$(count "$DB6" "SELECT count(*) FROM sample_attributes WHERE value_state = 'not_applicable' AND source = 'user_override'")" = "2" ] || fail "cleared fields lost in the schema-6 upgrade"
+[ "$(count "$DB6" "SELECT count(*) FROM sample_files WHERE content_type_user = 'loop'")" = "1" ] || fail "type set by you lost in the schema-6 upgrade"
+[ "$(count "$DB6" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-6 upgrade"
+[ "$(count "$DB6" "SELECT count(*) FROM pragma_table_info('scan_jobs') WHERE name = 'discovery_json'")" = "1" ] || fail "folder-walk record column missing after the schema-6 upgrade"
+
 # 3. The owner's case: a library already at the current schema opens.
 OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-$EXPECT_SCHEMA library"
 echo "$OUT"

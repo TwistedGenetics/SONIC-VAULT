@@ -350,6 +350,67 @@ TEST_CASE ("A schema 5 library from the acceptance build opens at the current sc
     CHECK (L.db->scalarInt ("SELECT value_num FROM sample_attributes WHERE sample_id = 1 AND attr_key = 'pitch_class'") == 6);
 }
 
+// Round 10: the owner's library is at schema 6, written by build 8a1adc45b0ef. The fixture is the
+// schema 5 fixture upgraded and scanned by 8a1adc45b0ef's own svault (so it carries the schema 5 user
+// data), with its volume row put in the state the SV-R38 follow-up points to: recorded under an
+// identity that no mount point reports again, storage 'unknown' (tools/repro/fixture_user_data_schema6.sql,
+// a constructed state, not owner data). Opening it must add migration 0007 with a backup and keep
+// everything; the next scan must record the folder walk and identify the storage from the library's
+// own folder, with the identity mismatch stated in the evidence, never guessing.
+TEST_CASE ("A schema 6 library from build 8a1adc45b0ef opens at the current schema, keeps its user data, records the folder walk and identifies its storage (round 10)", "[upgrade][library][scan][storage]")
+{
+    {
+        auto raw = sv::db::Database::open (sourceDir() / "tests" / "fixtures" / "legacy" / "library-8a1adc4-schema6.sqlite", sv::db::Database::Mode::readOnly);
+        REQUIRE (raw->scalarInt ("SELECT max(version) FROM schema_migrations") == 6);
+        REQUIRE (raw->scalarInt ("SELECT count(*) FROM volumes WHERE storage_kind = 'unknown' AND volume_uuid LIKE 'FIXTURE-%'") == 1);
+    }
+    Legacy L ("library-8a1adc4-schema6.sqlite");
+    CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
+    bool backedUp = false;
+    for (auto& e : fs::directory_iterator (L.dir.path / "backups"))
+        backedUp = backedUp || e.path().filename().string().find ("-v6-") != std::string::npos;
+    CHECK (backedUp);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM pragma_table_info('scan_jobs') WHERE name = 'discovery_json'") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM scan_jobs WHERE discovery_json IS NOT NULL") == 0);   // earlier scans have no record
+
+    // The test moved the library to a new folder; put it back on the volume row the fixture recorded,
+    // at the same place, as on the owner's Mac (a library in the home folder on the Data volume).
+    const auto recorded = std::to_string (L.db->scalarInt ("SELECT id FROM volumes WHERE volume_uuid LIKE 'FIXTURE-%'"));
+    L.db->exec ("UPDATE volumes SET last_mount_path = (SELECT v.last_mount_path FROM volumes v JOIN libraries l ON l.volume_id = v.id) WHERE id = " + recorded);
+    L.db->exec ("UPDATE libraries SET volume_id = " + recorded);
+    REQUIRE (L.db->scalarText ("SELECT storage_kind FROM volumes WHERE id = " + recorded) == "unknown");
+    {
+        lib::ScanOptions o; o.threads = 2; o.peaksDatabase = L.dir.path / "peaks.sqlite";
+        lib::Scanner s (L.dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().remeasured.load() == 0);
+        CHECK (s.progress().failed.load() == 0);
+        CHECK (s.warnings().empty());
+    }
+    // SV-R38 follow-up: identified from the library's own folder, with what the system said.
+    CHECK (L.db->scalarText ("SELECT state FROM volumes WHERE id = " + recorded) == "online");
+    CHECK (L.db->scalarText ("SELECT storage_kind FROM volumes WHERE id = " + recorded) != "unknown");
+    CHECK_FALSE (L.db->scalarText ("SELECT COALESCE(storage_evidence, '') FROM volumes WHERE id = " + recorded).empty());
+#if defined(__APPLE__)
+    CHECK (L.db->scalarText ("SELECT storage_kind FROM volumes WHERE id = " + recorded) == "internal");   // the test folder is on the startup disk
+    CHECK (L.db->scalarText ("SELECT storage_evidence FROM volumes WHERE id = " + recorded).find ("another volume identity") != std::string::npos);
+#endif
+    // SV-R42: the walk is recorded, complete, and found every file.
+    CHECK (L.db->scalarInt ("SELECT json_extract(discovery_json, '$.complete') FROM scan_jobs WHERE discovery_json IS NOT NULL ORDER BY id DESC LIMIT 1") == 1);
+    CHECK (L.db->scalarInt ("SELECT json_extract(discovery_json, '$.audio_candidates') FROM scan_jobs WHERE discovery_json IS NOT NULL ORDER BY id DESC LIMIT 1")
+           == L.db->scalarInt ("SELECT count(*) FROM sample_files"));
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+    // The schema 5 user data is all still there.
+    CHECK (lib::categoryClearedByUser (*L.db, 3));
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE sample_id = 2 AND attr_key = 'root_note' AND value_state = 'not_applicable' AND source = 'user_override'") == 1);
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
+    CHECK (L.db->scalarText ("SELECT content_type_user FROM sample_files WHERE id = 12") == "loop");
+    CHECK (lib::acknowledgementHistory (*L.db, 1).size() == 2);
+    CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+    CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+}
+
 // Round 6 (SV-R22): every released test-build schema upgrades to this build's schema keeping all user
 // data, failed upgrades leave the library as it was, the backup taken before upgrading can be restored,
 // and a newer library is refused without being changed.
@@ -357,7 +418,8 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
 {
     struct Fixture { const char* file; int schema; bool addUserData; };
     for (const auto& f : { Fixture { "library-85407a4.sqlite", 2, true }, Fixture { "library-d57332e-schema3.sqlite", 3, false },
-                           Fixture { "library-aa4cf52-schema4.sqlite", 4, false }, Fixture { "library-c7b7b5f-schema5.sqlite", 5, false } })
+                           Fixture { "library-aa4cf52-schema4.sqlite", 4, false }, Fixture { "library-c7b7b5f-schema5.sqlite", 5, false },
+                           Fixture { "library-8a1adc4-schema6.sqlite", 6, false } })
     {
         DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
         {
@@ -395,7 +457,7 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
             CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1") == 1);
             // New kinds of data after the upgrade (cleared category, acknowledgement) survive a restart.
             const auto historyBefore = lib::acknowledgementHistory (*L.db, 1).size();
-            CHECK (historyBefore == (f.schema == 5 ? 2u : 0u));   // the schema 5 fixture has a replaced and an active acknowledgement
+            CHECK (historyBefore == (f.schema >= 5 ? 2u : 0u));   // the schema 5 and 6 fixtures have a replaced and an active acknowledgement
             lib::clearUserCategory (*L.db, 3);
             lib::acknowledgeWarning (*L.db, 1, "clipping", "intentional", "clipping/2.0");
             L.db.reset();
