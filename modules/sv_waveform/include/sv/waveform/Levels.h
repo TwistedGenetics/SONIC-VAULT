@@ -12,8 +12,10 @@
 
 namespace sv::waveform {
 
-/** Recorded with every cached level set; a different version is never used (it is regenerated). */
-inline constexpr const char* algorithmVersion = "waveform/1";
+/** Recorded with every cached level set; a different version is never used (it is regenerated).
+    waveform/2 (final corrective cycle, SV-R39, SV-R40): strict quantisation bounds, non-finite
+    samples, a checksummed and fully validated cache format. */
+inline constexpr const char* algorithmVersion = "waveform/2";
 /** The finest level is halved when it reaches this many blocks, so it ends with 8,192 to 16,383
     blocks: exact (to within a quarter column) at display widths up to 8,192 device pixels. */
 inline constexpr std::int64_t baseBlockLimit = 16384;
@@ -33,11 +35,16 @@ struct Levels
     int sampleRate = 0;
     int channels = 0;                   // channels stored (up to maxChannels)
     int sourceChannels = 0;             // channels in the file
-    float fullScale = 1.0f;             // largest absolute sample value, at least 1 (float files may exceed 1)
+    float fullScale = 1.0f;             // largest absolute finite sample value, at least 1 (float files may exceed 1)
+    std::int64_t nonFinite = 0;         // NaN or infinite samples in the source (drawn at full scale, never as numbers)
     std::vector<Level> levels;          // [0] finest
 
     std::size_t bytes() const;
     std::vector<std::uint8_t> encode() const;
+    /** SV-R40: decodes a cache entry, or nothing when it is not exactly what encode() writes: wrong
+        magic, version or checksum; truncated or extra bytes; counts that do not follow from the frame
+        count; a level that does not merge the one below it; a block whose minimum exceeds its
+        maximum. Anything decoded is safe to draw (every index the envelope can use is in range). */
     static std::optional<Levels> decode (const std::uint8_t* data, std::size_t size);
 
     /** True when the finest level holds every sample (block size 1). */
@@ -54,13 +61,21 @@ struct Levels
 
     struct Column { float min = 0, max = 0; bool empty = true; };
     /** The signed envelope of frames [start, end) in `columns` equal columns, for one channel
-        (channel >= 0) or all channels together (-1). Amplitude units (1.0 = full scale). A column
-        never shows less than the samples it covers; it may include up to one block more on each
-        side. A column with no frames (more columns than frames) is empty. */
+        (channel >= 0) or all channels together (-1). Amplitude units (1.0 = full scale).
+        Precision (SV-R39):
+        - amplitude: a column's [min, max] contains every sample it covers, exactly (no tolerance),
+          and exceeds them by less than one quantisation step (fullScale / 32767) on each side;
+        - time: whole blocks of coarser levels are used inside the column and finer levels at its
+          edges, so a column includes samples outside its frames only within the finest block at
+          each edge (none when the finest level holds every sample: sounds up to 16,384 frames).
+        A column with no frames (more columns than frames) is empty. */
     void envelope (std::int64_t start, std::int64_t end, int columns, int channel, std::vector<Column>& out) const;
 
-    /** Sample value (amplitude units) at a frame when sampleExact(); 0 otherwise. */
+    /** Sample value (amplitude units) at a frame when sampleExact(), to within half a quantisation
+        step; 0 otherwise. */
     float sample (std::int64_t frame, int channel) const;
+private:
+    void accumulate (std::size_t level, std::int64_t a, std::int64_t b, int c0, int c1, int& lo, int& hi) const;
 };
 
 /** Builds levels while the audio is read, in one pass, with memory bounded by baseBlockLimit. */
@@ -76,6 +91,7 @@ private:
     std::vector<float> base;            // finished blocks: per channel min, max
     std::vector<float> cur;             // the block being filled
     float absMax = 0;
+    std::int64_t nonFinite = 0;
     void closeBlock();
     void halve();
 };

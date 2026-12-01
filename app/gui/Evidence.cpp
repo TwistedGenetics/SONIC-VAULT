@@ -596,6 +596,14 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
         v.set ("memory_evictions", w.memoryEvictions); v.set ("disk_evictions", w.diskEvictions); v.set ("outdated_removed", w.outdatedRemoved);
         v.set ("memory_bytes", w.memoryBytes); v.set ("memory_entries", w.memoryEntries); v.set ("disk_bytes", w.diskBytes);
         v.set ("disk_or_decoding_on_interface_thread", w.interfaceThreadDiskOrDecode);
+        // Final cycle: why waveforms could not be made (reason codes, no file names), short reads,
+        // retries, and the cache file's health (SV-R40).
+        json::Value reasons = json::Value::object();
+        for (auto& [code, n] : w.failuresByReason) reasons.set (code, n);
+        v.set ("generation_failures_by_reason", reasons);
+        v.set ("generations_incomplete", w.generationsIncomplete); v.set ("retries_after_failure", w.retriesAfterFailure);
+        v.set ("disk_entries_rejected", w.diskRejected); v.set ("disk_errors", w.diskErrors); v.set ("disk_cache_rebuilt", w.diskRebuilt);
+        v.set ("disk_cache_disabled", w.diskDisabled);
         j.set ("waveforms", v);
     }
     return json::write (j);
@@ -854,7 +862,35 @@ std::string AppModel::evidenceMarkdown (const json::Value* precomputedLibrary)
           << "| Evicted from memory / from disk / outdated removed | " << num (w, "memory_evictions", 0) << " / " << num (w, "disk_evictions", 0) << " / " << num (w, "outdated_removed", 0) << " |\n"
           << "| Memory in use | " << fixed (get (w, "memory_bytes").asNumber() / 1048576.0, 1) << " MB in " << num (w, "memory_entries", 0) << " waveforms |\n"
           << "| Disk cache | " << fixed (get (w, "disk_bytes").asNumber() / 1048576.0, 1) << " MB |\n"
-          << "| Disk reads or decoding on the interface thread | " << num (w, "disk_or_decoding_on_interface_thread", 0) << " (must be 0) |\n\n";
+          << "| Disk reads or decoding on the interface thread | " << num (w, "disk_or_decoding_on_interface_thread", 0) << " (must be 0) |\n"
+          << "| Decoded fewer frames than the file declares (drawn, not cached) | " << num (w, "generations_incomplete", 0) << " |\n"
+          << "| Tried again after the file was not available or a read failed | " << num (w, "retries_after_failure", 0) << " |\n"
+          << "| Cache entries rejected (damaged; made again) / cache file errors / cache file set aside | " << num (w, "disk_entries_rejected", 0) << " / "
+          << num (w, "disk_errors", 0) << " / " << num (w, "disk_cache_rebuilt", 0) << (get (w, "disk_cache_disabled").isBool() && get (w, "disk_cache_disabled").asBool() ? " (memory only for this session)" : "") << " |\n\n";
+        // Why generation failed, by reason (no file names).
+        const auto& reasons = get (w, "generation_failures_by_reason");
+        if (reasons.isObject() && ! reasons.members().empty())
+        {
+            auto label = [] (const std::string& c) -> std::string
+            {
+                if (c == "not_available") return "the file was not reachable (moved, renamed, or its drive asleep or away)";
+                if (c == "cloud_placeholder") return "online-only file, not downloaded";
+                if (c == "no_audio") return "the file holds no audio";
+                if (c == "empty") return "empty file";
+                if (c == "read_error") return "could not be read from the disk";
+                if (c == "decode_error") return "could not be decoded";
+                if (c == "truncated") return "shorter than its header says";
+                if (c == "bad_header") return "damaged header";
+                if (c == "not_audio") return "not recognised as audio";
+                if (c == "codec_unsupported") return "a codec this build does not decode";
+                if (c == "open_failed") return "could not be opened";
+                return c;
+            };
+            o << "Waveforms that could not be made, by reason (files whose analysis already failed are not asked for; Library Health lists them):\n\n"
+              << "| Reason | Count |\n|---|---|\n";
+            for (auto& [code, n] : reasons.members()) o << "| " << label (code) << " (" << code << ") | " << (std::int64_t) n.asNumber() << " |\n";
+            o << "\n";
+        }
     }
     o << "## Not covered by this report\n\n"
          "Visual comparison with the mockup, drag-and-drop into a DAW, running on macOS 13, and screenshot-baseline approval are checked by hand "

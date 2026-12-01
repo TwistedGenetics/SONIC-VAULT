@@ -817,6 +817,9 @@ Detail AppModel::detail (std::int64_t id)
 std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& row, int priority)
 {
     if (! waveforms || row.status == "missing" || ! row.libraryOnline) return nullptr;
+    // A file whose analysis could not decode it is not decoded again to draw it (the same decoders
+    // would fail the same way); the display says why, and Library Health lists it.
+    if (row.status == "corrupt" || row.status == "unsupported") return nullptr;
     const auto key = waveform::makeKey (row.audioHash, row.sizeBytes, row.mtimeNs);
     if (auto l = waveforms->find (key)) return l;
     // Not in memory: queue it (merged with an earlier request for the same key). The path comes from
@@ -835,6 +838,8 @@ std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& r
 
 std::string AppModel::waveformFailure (const search::Row& row)
 {
+    if (row.status == "corrupt") return "the file could not be decoded when it was analysed (see Library Health › Decode failures)";
+    if (row.status == "unsupported") return "a format this build does not analyse (see Library Health › Unsupported)";
     return waveforms ? waveforms->failure (waveform::makeKey (row.audioHash, row.sizeBytes, row.mtimeNs)) : std::string();
 }
 

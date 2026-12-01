@@ -4,6 +4,8 @@
 #include "sv/core/Util.h"
 #include <algorithm>
 #include <cstdio>
+#include <set>
+#include <stdexcept>
 
 namespace sv::waveform {
 namespace fs = std::filesystem;
@@ -40,24 +42,73 @@ bool statFile (const fs::path& p, std::int64_t& size, std::int64_t& mtimeNs)
 
 Service::Service (Options o, std::function<void (const std::string&)> ready) : opts (std::move (o)), onReady (std::move (ready))
 {
-    if (! opts.diskCache.empty())
+    if (! opts.diskCache.empty() && ! openDisk())
     {
-        try
+        // SV-R40: the cache is rebuildable, never user data. A file that cannot be used (not a
+        // database, damaged, another layout) is set aside once and a new one started; if that fails
+        // too, the service runs on memory only.
+        disk.reset();
+        std::error_code ec;
+        const auto aside = fs::path (opts.diskCache.string() + ".damaged");
+        for (const char* sfx : { "", "-wal", "-shm" })
         {
-            fs::create_directories (opts.diskCache.parent_path());
-            disk = db::Database::open (opts.diskCache);
-            disk->exec ("CREATE TABLE IF NOT EXISTS waveforms (key TEXT PRIMARY KEY, algorithm TEXT NOT NULL, data BLOB NOT NULL,"
-                        " size INTEGER NOT NULL, last_used INTEGER NOT NULL) WITHOUT ROWID");
-            disk->exec ("CREATE INDEX IF NOT EXISTS idx_waveforms_used ON waveforms(last_used)");
-            // A different algorithm's levels are never shown: removed when the service starts.
-            auto old = disk->prepare ("DELETE FROM waveforms WHERE algorithm <> ?1");
-            old.bind (1, algorithmVersion).exec();
-            c.outdatedRemoved = disk->changes();
-            c.diskBytes = disk->scalarInt ("SELECT COALESCE(SUM(size), 0) FROM waveforms");
+            fs::remove (fs::path (aside.string() + sfx), ec);
+            if (fs::exists (fs::path (opts.diskCache.string() + sfx), ec)) fs::rename (fs::path (opts.diskCache.string() + sfx), fs::path (aside.string() + sfx), ec);
         }
-        catch (const std::exception&) { disk.reset(); }   // a damaged cache is not fatal: memory only
+        ++c.diskRebuilt;
+        if (! openDisk()) { disk.reset(); c.diskDisabled = true; }
     }
     for (int i = 0; i < std::max (1, opts.workers); ++i) threads.emplace_back ([this] { worker(); });
+}
+
+bool Service::openDisk()
+{
+    try
+    {
+        fs::create_directories (opts.diskCache.parent_path());
+        disk = db::Database::open (opts.diskCache);
+        // A table with any other layout (an older or foreign file) is replaced: it is only a cache.
+        bool layout = true;
+        {
+            std::set<std::string> cols;
+            auto st = disk->prepare ("SELECT name FROM pragma_table_info('waveforms')");
+            while (st.step()) cols.insert (st.text (0));
+            layout = cols.empty() || cols == std::set<std::string> { "key", "algorithm", "data", "size", "last_used" };
+        }
+        if (! layout) disk->exec ("DROP TABLE waveforms");
+        disk->exec ("CREATE TABLE IF NOT EXISTS waveforms (key TEXT PRIMARY KEY, algorithm TEXT NOT NULL, data BLOB NOT NULL,"
+                    " size INTEGER NOT NULL, last_used INTEGER NOT NULL) WITHOUT ROWID");
+        disk->exec ("CREATE INDEX IF NOT EXISTS idx_waveforms_used ON waveforms(last_used)");
+        // A different algorithm's levels are never shown: removed when the service starts.
+        auto old = disk->prepare ("DELETE FROM waveforms WHERE algorithm <> ?1");
+        old.bind (1, algorithmVersion).exec();
+        c.outdatedRemoved += disk->changes();
+        // Sizes are the stored bytes themselves, not a column that could disagree with them.
+        c.diskBytes = disk->scalarInt ("SELECT COALESCE(SUM(length(data)), 0) FROM waveforms");
+        return true;
+    }
+    catch (const std::exception&) { return false; }
+}
+
+void Service::diskFailed (const char*)
+{
+    // The cache file failed while in use (damaged pages, a full or vanished disk): the session goes
+    // on from memory, and the next start checks the file again (and sets it aside if it fails).
+    disk.reset();
+    std::lock_guard<std::mutex> g (m);
+    ++c.diskErrors;
+    c.diskDisabled = true;
+}
+
+std::string Service::reasonCode (const std::string& failure)
+{
+    if (failure.rfind ("the file is not available", 0) == 0) return "not_available";
+    if (failure.rfind ("the file is in the cloud", 0) == 0) return "cloud_placeholder";
+    if (failure.rfind ("the file holds no audio", 0) == 0) return "no_audio";
+    if (failure.rfind ("the file could not be opened", 0) == 0) return "open_failed";
+    const auto colon = failure.find (':');
+    if (colon != std::string::npos && colon > 0 && colon < 24 && failure.find (' ') > colon) return failure.substr (0, colon);   // "decode_error: ..."
+    return "other";
 }
 
 Service::~Service()
@@ -82,7 +133,16 @@ void Service::request (Request r)
 {
     {
         std::lock_guard<std::mutex> g (m);
-        if (stopping || memory.count (r.key) || running.count (r.key) || failures.count (r.key)) return;
+        if (stopping || memory.count (r.key) || running.count (r.key)) return;
+        if (auto f = failures.find (r.key); f != failures.end())
+        {
+            // A failure that may pass (the drive was asleep or away, a read error) is tried again
+            // after a while; one that will not (the file does not decode) is not, this session.
+            const bool transient = f->second.code == "not_available" || f->second.code == "read_error" || f->second.code == "open_failed";
+            if (! transient || std::chrono::steady_clock::now() - f->second.at < opts.retryTransientAfter) return;
+            failures.erase (f);
+            ++c.retriesAfterFailure;
+        }
         ++c.requests;
         auto q = std::find_if (queue.begin(), queue.end(), [&] (const Request& x) { return x.key == r.key; });
         if (q != queue.end())
@@ -107,7 +167,7 @@ std::string Service::failure (const std::string& key)
 {
     std::lock_guard<std::mutex> g (m);
     auto it = failures.find (key);
-    return it == failures.end() ? std::string() : it->second;
+    return it == failures.end() ? std::string() : it->second.message;
 }
 
 Counters Service::counters() const
@@ -122,7 +182,7 @@ Counters Service::counters() const
 bool Service::waitIdle (std::chrono::milliseconds timeout)
 {
     std::unique_lock<std::mutex> g (m);
-    return idle.wait_for (g, timeout, [this] { return queue.empty() && running.empty(); });
+    return idle.wait_for (g, timeout, [this] { return queue.empty() && running.empty() && delivering == 0; });
 }
 
 void Service::insert (const std::string& key, std::shared_ptr<const Levels> l)
@@ -145,24 +205,39 @@ void Service::insert (const std::string& key, std::shared_ptr<const Levels> l)
 
 std::shared_ptr<const Levels> Service::readDisk (const std::string& key)
 {
-    if (! disk) return nullptr;
     const auto t0 = std::chrono::steady_clock::now();
-    std::lock_guard<std::mutex> g (diskMutex);
     std::shared_ptr<const Levels> out;
+    bool rejected = false, attempted = false;
     {
-        auto st = disk->prepare ("SELECT data FROM waveforms WHERE key = ?1 AND algorithm = ?2");
-        st.bind (1, key).bind (2, algorithmVersion);
-        if (st.step())
+        std::lock_guard<std::mutex> g (diskMutex);
+        if (! disk) return nullptr;
+        attempted = true;
+        try
         {
-            const auto bytes = st.blob (0);
-            if (auto l = Levels::decode (bytes.data(), bytes.size())) out = std::make_shared<const Levels> (std::move (*l));
+            if (opts.diskFaultForTests && opts.diskFaultForTests()) throw std::runtime_error ("database disk image is malformed (test)");
+            {
+                auto st = disk->prepare ("SELECT data FROM waveforms WHERE key = ?1 AND algorithm = ?2");
+                st.bind (1, key).bind (2, algorithmVersion);
+                if (st.step())
+                {
+                    const auto bytes = st.blob (0);
+                    if (auto l = Levels::decode (bytes.data(), bytes.size())) out = std::make_shared<const Levels> (std::move (*l));
+                    else rejected = true;
+                }
+            }
+            // SV-R40: an entry that fails validation is removed (and made again from the source);
+            // one that passes is marked as used.
+            if (rejected) disk->prepare ("DELETE FROM waveforms WHERE key = ?1").bind (1, key).exec();
+            else if (out) disk->prepare ("UPDATE waveforms SET last_used = ?2 WHERE key = ?1").bind (1, key).bind (2, nowSeconds()).exec();
         }
+        catch (const std::exception&) { out.reset(); diskFailed ("read"); }
     }
-    if (out) disk->prepare ("UPDATE waveforms SET last_used = ?2 WHERE key = ?1").bind (1, key).bind (2, nowSeconds()).exec();
+    if (! attempted) return nullptr;
     const double ms = msSince (t0);
     std::lock_guard<std::mutex> g2 (m);
     ++c.diskReads;
     if (out) ++c.diskHits;
+    if (rejected) ++c.diskRejected;
     c.diskReadMsMax = std::max (c.diskReadMsMax, ms);
     if (onInterfaceThread()) ++c.interfaceThreadDiskOrDecode;
     return out;
@@ -170,23 +245,23 @@ std::shared_ptr<const Levels> Service::readDisk (const std::string& key)
 
 void Service::writeDisk (const std::string& key, const Levels& l)
 {
-    if (! disk) return;
     const auto bytes = l.encode();
     std::int64_t evicted = 0, total = 0;
     {
         std::lock_guard<std::mutex> g (diskMutex);
+        if (! disk) return;
         try
         {
             db::Transaction t (*disk);
             disk->prepare ("INSERT INTO waveforms (key, algorithm, data, size, last_used) VALUES (?1, ?2, ?3, ?4, ?5)"
                            " ON CONFLICT (key) DO UPDATE SET algorithm = excluded.algorithm, data = excluded.data, size = excluded.size, last_used = excluded.last_used")
                 .bind (1, key).bind (2, algorithmVersion).bindBlob (3, bytes.data(), bytes.size()).bind (4, (std::int64_t) bytes.size()).bind (5, nowSeconds()).exec();
-            total = disk->scalarInt ("SELECT COALESCE(SUM(size), 0) FROM waveforms");
+            total = disk->scalarInt ("SELECT COALESCE(SUM(length(data)), 0) FROM waveforms");
             // Bounded by bytes: the least recently used go first, down to 90 % of the cap.
             if ((std::uint64_t) total > opts.diskCapBytes)
             {
                 const std::int64_t target = (std::int64_t) (opts.diskCapBytes / 10 * 9);
-                auto st = disk->prepare ("SELECT key, size FROM waveforms WHERE key <> ?1 ORDER BY last_used, key");
+                auto st = disk->prepare ("SELECT key, length(data) FROM waveforms WHERE key <> ?1 ORDER BY last_used, key");
                 st.bind (1, key);
                 std::vector<std::string> victims;
                 std::int64_t left = total;
@@ -197,7 +272,7 @@ void Service::writeDisk (const std::string& key, const Levels& l)
             }
             t.commit();
         }
-        catch (const std::exception&) { return; }   // full disk or damaged cache: the levels stay in memory
+        catch (const std::exception&) { diskFailed ("write"); return; }   // full disk or damaged cache: the levels stay in memory
     }
     std::lock_guard<std::mutex> g (m);
     ++c.diskWrites;
@@ -205,9 +280,8 @@ void Service::writeDisk (const std::string& key, const Levels& l)
     c.diskBytes = total;
 }
 
-std::shared_ptr<const Levels> Service::generate (const Request& r, bool& stale, std::string& error)
+std::shared_ptr<const Levels> Service::generate (const Request& r, bool& stale, bool& incomplete, std::string& error)
 {
-    if (opts.beforeDecodeForTests) opts.beforeDecodeForTests (r);
     const auto t0 = std::chrono::steady_clock::now();
     std::int64_t size = -1, mtime = -1;
     if (! statFile (r.file, size, mtime)) { error = "the file is not available"; return nullptr; }
@@ -217,6 +291,8 @@ std::shared_ptr<const Levels> Service::generate (const Request& r, bool& stale, 
     std::string why;
     auto reader = audio::openFile (r.file, &why);
     if (! reader) { error = why.empty() ? std::string ("the file could not be opened") : why; return nullptr; }
+    const std::int64_t declared = reader->info().frames;   // what the header declares, before reading
+    if (opts.beforeDecodeForTests) opts.beforeDecodeForTests (r);
     const int ch = std::max (1, reader->info().channels);
     LevelBuilder b (ch, reader->info().sampleRate);
     std::vector<float> buf ((std::size_t) 8192 * (std::size_t) ch);
@@ -229,9 +305,14 @@ std::shared_ptr<const Levels> Service::generate (const Request& r, bool& stale, 
     }
     auto levels = std::make_shared<const Levels> (b.finish());
     if (levels->frames == 0) { error = "the file holds no audio"; return nullptr; }
+    // Fewer frames than the file declares: a damaged file, or a read that failed part-way (a drive
+    // going away). Drawn, but not kept on disk, so a passing read error is never cached.
+    // (The scanner's tolerance: 1 % or 64 frames, for encoder padding.)
+    incomplete = declared > 0 && levels->frames < declared - std::max<std::int64_t> (declared / 100, 64);
     const double ms = msSince (t0);
     std::lock_guard<std::mutex> g (m);
     ++c.generations;
+    if (incomplete) ++c.generationsIncomplete;
     c.generationMsTotal += ms;
     c.generationMsMax = std::max (c.generationMsMax, ms);
     if (stale) ++c.staleSources;
@@ -256,21 +337,36 @@ void Service::worker()
             running.insert (r.key);
         }
         std::shared_ptr<const Levels> l = readDisk (r.key);
-        bool stale = false;
+        bool stale = false, incomplete = false;
         std::string error;
         if (! l)
         {
-            l = generate (r, stale, error);
-            if (l && ! stale) writeDisk (r.key, *l);
+            try { l = generate (r, stale, incomplete, error); }
+            catch (const std::exception& e) { l.reset(); error = std::string ("other: ") + e.what(); }   // never ends the worker
+            if (l && ! stale && ! incomplete) writeDisk (r.key, *l);
         }
         {
             std::lock_guard<std::mutex> g (m);
             running.erase (r.key);
             if (l) insert (r.key, l);
-            else if (error != "stopped") { failures[r.key] = error; ++c.generationFailures; }
-            if (queue.empty() && running.empty()) idle.notify_all();
+            else if (error != "stopped")
+            {
+                const auto code = reasonCode (error);
+                failures[r.key] = { error, code, std::chrono::steady_clock::now() };
+                ++c.generationFailures;
+                ++c.failuresByReason[code];
+            }
+            if (l && onReady) ++delivering;
+            if (queue.empty() && running.empty() && delivering == 0) idle.notify_all();
         }
-        if (l && onReady) onReady (r.key);
+        if (l && onReady)
+        {
+            // Idle means every ready callback has returned, not only that the work is done.
+            onReady (r.key);
+            std::lock_guard<std::mutex> g (m);
+            --delivering;
+            if (queue.empty() && running.empty() && delivering == 0) idle.notify_all();
+        }
     }
 }
 

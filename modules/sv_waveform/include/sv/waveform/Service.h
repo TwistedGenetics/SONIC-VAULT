@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <functional>
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -47,8 +48,15 @@ struct Options
     std::size_t memoryCapBytes = 96u << 20;           // 96 MiB
     int workers = 2;
     std::thread::id interfaceThread;                  // disk and decoding there are counted as violations
-    /** Test hook: called on a worker before decoding (to slow generation down). */
+    /** Failure reasons that may pass (the file not reachable, a read error) are tried again when
+        asked for after this long; the others (the file does not decode) are not, while the service
+        runs. */
+    std::chrono::milliseconds retryTransientAfter { 20000 };
+    /** Test hook: called on a worker once the source is open, before decoding (to slow generation
+        down, or to change the file under the reader as a failing drive would). */
     std::function<void (const Request&)> beforeDecodeForTests;
+    /** Test hook: true makes the next cache read fail as a damaged file would (SV-R40). */
+    std::function<bool()> diskFaultForTests;
 };
 
 /** Every counter since the service started (SV-R37: what the interface asked and what it cost). */
@@ -58,7 +66,14 @@ struct Counters
     std::int64_t requests = 0, requestsMerged = 0;          // queued, and duplicates of queued keys
     std::int64_t diskReads = 0, diskHits = 0, diskWrites = 0;
     std::int64_t generations = 0, generationFailures = 0, staleSources = 0;
+    std::int64_t generationsIncomplete = 0;                 // decoded fewer frames than the file declares (not cached on disk)
+    std::int64_t retriesAfterFailure = 0;                   // transient failures asked for again after the wait
+    std::map<std::string, std::int64_t> failuresByReason;   // reason code -> count (no file names)
     std::int64_t memoryEvictions = 0, diskEvictions = 0, outdatedRemoved = 0;
+    std::int64_t diskRejected = 0;                          // SV-R40: entries that failed validation (removed, made again)
+    std::int64_t diskErrors = 0;                            // SV-R40: cache file errors while reading or writing
+    std::int64_t diskRebuilt = 0;                           // SV-R40: a damaged cache file set aside and started again
+    bool diskDisabled = false;                              // SV-R40: the cache file failed in this session; memory only
     std::int64_t interfaceThreadDiskOrDecode = 0;           // must stay 0
     double generationMsTotal = 0, generationMsMax = 0, diskReadMsMax = 0;
     std::int64_t memoryBytes = 0, memoryEntries = 0, diskBytes = 0;
@@ -78,6 +93,8 @@ public:
     void request (Request r);
     /** Why a key could not be made (empty when it was not tried or succeeded). */
     std::string failure (const std::string& key);
+    /** The reason code of a failure message ("decode_error", "not_available", ...). */
+    static std::string reasonCode (const std::string& failure);
     Counters counters() const;
     /** Waits until no request is queued or running (tests, renderings). False on timeout. */
     bool waitIdle (std::chrono::milliseconds timeout);
@@ -93,19 +110,23 @@ private:
     std::size_t memBytes = 0;
     std::deque<Request> queue;
     std::set<std::string> running;
-    std::unordered_map<std::string, std::string> failures;
+    int delivering = 0;                        // ready callbacks not yet returned (waitIdle waits for them)
+    struct Failure { std::string message, code; std::chrono::steady_clock::time_point at; };
+    std::unordered_map<std::string, Failure> failures;
     std::int64_t sequence = 0;
     bool stopping = false;
     Counters c;
     std::vector<std::thread> threads;
     std::mutex diskMutex;                      // one writer at a time on the cache file
     std::unique_ptr<db::Database> disk;
+    bool openDisk();                           // creates or checks the cache; false when it cannot be used
+    void diskFailed (const char* where);       // diskMutex held: stop using the file for this session
 
     void worker();
     void insert (const std::string& key, std::shared_ptr<const Levels> l);   // lock held
     std::shared_ptr<const Levels> readDisk (const std::string& key);
     void writeDisk (const std::string& key, const Levels& l);
-    std::shared_ptr<const Levels> generate (const Request& r, bool& stale, std::string& error);
+    std::shared_ptr<const Levels> generate (const Request& r, bool& stale, bool& incomplete, std::string& error);
     bool onInterfaceThread() const { return opts.interfaceThread != std::thread::id() && std::this_thread::get_id() == opts.interfaceThread; }
 };
 

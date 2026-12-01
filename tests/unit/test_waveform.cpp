@@ -11,6 +11,9 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <atomic>
+#include <cstring>
+#include <limits>
 
 using namespace svtest;
 namespace wf = sv::waveform;
@@ -442,4 +445,333 @@ TEST_CASE ("Waveform caches are bounded on disk, invalidated by algorithm versio
         s.request (r);
         CHECK (s.counters().requests == 1);
     }
+}
+
+// ---- final corrective cycle: SV-R39 (envelope precision), SV-R40 (cache robustness), failures -----
+
+namespace {
+/** The exact per-column bounds from the PCM (the reference), and the bounds within the finest block
+    at each edge (the most the envelope may reach). */
+void checkPrecision (const Signal& s, const wf::Levels& L, std::int64_t start, std::int64_t end, int columns)
+{
+    INFO (s.name << ", frames " << start << "-" << end << ", " << columns << " columns");
+    const double step = L.fullScale / 32767.0;
+    const std::int64_t fb = L.levels[0].blockFrames;
+    const double span = (double) (end - start);
+    for (int ch = -1; ch < s.channels; ++ch)
+    {
+        std::vector<wf::Levels::Column> env;
+        L.envelope (start, end, columns, ch, env);
+        const int c0 = ch < 0 ? 0 : ch, c1 = ch < 0 ? s.channels : ch + 1;
+        int failures = 0;
+        for (int col = 0; col < columns && failures < 5; ++col)
+        {
+            const std::int64_t a = start + (std::int64_t) std::floor (span * col / columns), b = start + (std::int64_t) std::floor (span * (col + 1) / columns);
+            if (b <= a) continue;
+            float lo = 1e9f, hi = -1e9f, xlo = 1e9f, xhi = -1e9f;
+            for (std::int64_t f = a; f < b; ++f) for (int c = c0; c < c1; ++c) { lo = std::min (lo, s.at (f, c)); hi = std::max (hi, s.at (f, c)); }
+            const std::int64_t xa = a / fb * fb, xb = std::min<std::int64_t> (s.frames(), ((b - 1) / fb + 1) * fb);
+            for (std::int64_t f = xa; f < xb; ++f) for (int c = c0; c < c1; ++c) { xlo = std::min (xlo, s.at (f, c)); xhi = std::max (xhi, s.at (f, c)); }
+            const auto& e = env[(size_t) col];
+            // Contains every sample exactly; reaches no further than the finest block at each edge,
+            // plus less than one quantisation step (and the float rounding of the result).
+            const bool ok = ! e.empty && e.min <= lo && e.max >= hi && e.min >= xlo - step - 1e-6 && e.max <= xhi + step + 1e-6;
+            if (! ok)
+            {
+                ++failures;
+                UNSCOPED_INFO ("channel " << ch << " column " << col << ": engine [" << e.min << ", " << e.max << "], PCM [" << lo << ", " << hi
+                               << "], within the finest block [" << xlo << ", " << xhi << "]");
+            }
+        }
+        CHECK (failures == 0);
+    }
+}
+
+Signal longRecording()
+{
+    // Two minutes at 8 kHz (960,000 frames): finest block 64 frames, five coarser levels.
+    Signal s { "long recording 2 min", 8000, 1, {} };
+    std::mt19937 rng (11); std::uniform_real_distribution<float> u (-1.0f, 1.0f);
+    for (int i = 0; i < 120 * 8000; ++i)
+    {
+        const double t = i / 8000.0;
+        const int second = (int) t;
+        s.pcm.push_back (second % 3 == 2 ? 0.0f : (float) (0.6 * std::exp (-(t - second) / 0.3) * u (rng)));
+    }
+    s.pcm[123457] = 0.99f;    // single-sample clicks off the block grid
+    s.pcm[700001] = -0.97f;
+    return s;
+}
+
+/** Re-signs a blob after an edit, as a faulty or hostile writer would (so validation, not the
+    checksum, has to catch it). */
+void resign (std::vector<std::uint8_t>& b)
+{
+    const auto h = sv::xxh3_128 (b.data(), b.size() - 16);
+    std::memcpy (b.data() + b.size() - 16, h.bytes.data(), 16);
+}
+} // namespace
+
+TEST_CASE ("Every column contains its samples exactly and reaches beyond them only within the finest block at its edges (SV-R39)", "[waveform][precision]")
+{
+    std::mt19937 rng (17);
+    for (const auto& s : { impulse(), hat(), snare(), kick(), eight08(), reese(), amen(), asymmetric(), longRecording() })
+    {
+        const auto L = build (s);
+        for (int columns : { 1, 3, 64, 260, 1000, 1600, 4096, 9000 }) checkPrecision (s, L, 0, s.frames(), columns);
+        // Views of part of the file (zoomed), at odd offsets.
+        for (int i = 0; i < 6; ++i)
+        {
+            std::uniform_int_distribution<std::int64_t> pos (0, s.frames() - 2);
+            const std::int64_t a = pos (rng), b = std::min (s.frames(), a + 1 + pos (rng) / 3);
+            checkPrecision (s, L, a, b, 1 + (int) (rng() % 1200));
+        }
+    }
+}
+
+TEST_CASE ("A transient on a column boundary is drawn in its own column only, and quantisation never cuts a sample (SV-R39)", "[waveform][precision]")
+{
+    // 10,000 frames (every sample kept) in 100 columns of 100 frames; impulses on the first frame of
+    // column 41 and the last frame of column 58, off the 16-frame block grid. Earlier, columns read
+    // whole blocks of up to a quarter column, so each impulse also showed in the neighbouring column
+    // (build cd65325d: column 40 showed 0.900, column 59 showed -0.800).
+    Signal s { "boundary impulses", 44100, 1, std::vector<float> (10000, 0.0f) };
+    s.pcm[4100] = 0.9f;
+    s.pcm[5899] = -0.8f;
+    const auto L = build (s);
+    REQUIRE (L.sampleExact());
+    std::vector<wf::Levels::Column> e;
+    L.envelope (0, 10000, 100, 0, e);
+    CHECK (e[41].max >= 0.9f);
+    CHECK (e[40].max == 0.0f);
+    CHECK (e[58].min <= -0.8f);
+    CHECK (e[59].min == 0.0f);
+    // Values just under a quantisation step boundary: the drawn minimum is never above the sample
+    // (build cd65325d: 1,365 of these 1,999 samples lay outside their column, by under 0.001 step).
+    Signal q { "near steps", 44100, 1, {} };
+    for (int k = 1; k < 2000; ++k) q.pcm.push_back ((float) ((k * 7 % 32000 - 0.0004) / 32767.0) * (k % 2 ? 1.0f : -1.0f));
+    const auto Q = build (q);
+    std::vector<wf::Levels::Column> qe;
+    Q.envelope (0, q.frames(), q.frames(), 0, qe);   // one column per sample
+    int cut = 0;
+    for (std::int64_t f = 0; f < q.frames(); ++f) cut += qe[(size_t) f].min > q.at (f, 0) || qe[(size_t) f].max < q.at (f, 0);
+    CHECK (cut == 0);
+}
+
+TEST_CASE ("NaN and infinite samples are counted and drawn at full scale, never as numbers (SV-R39)", "[waveform][precision]")
+{
+    Signal s { "non-finite", 48000, 1, std::vector<float> (4800, 0.25f) };
+    s.pcm[1000] = std::numeric_limits<float>::quiet_NaN();
+    s.pcm[3000] = std::numeric_limits<float>::infinity();
+    s.pcm[3500] = -std::numeric_limits<float>::infinity();
+    const auto L = build (s);
+    CHECK (L.nonFinite == 3);
+    CHECK (L.fullScale == 1.0f);                       // from the finite samples only
+    std::vector<wf::Levels::Column> e;
+    L.envelope (0, s.frames(), 48, 0, e);              // 100 frames per column
+    for (auto& c : e) { CHECK (std::isfinite (c.min)); CHECK (std::isfinite (c.max)); }
+    CHECK (e[10].min <= -1.0f); CHECK (e[10].max >= 1.0f);      // NaN: the full height
+    CHECK (e[30].max >= 1.0f); CHECK (e[30].min > 0.2f);        // +inf
+    CHECK (e[35].min <= -1.0f); CHECK (e[35].max < 0.3f);       // -inf
+    const auto bytes = L.encode();
+    const auto D = wf::Levels::decode (bytes.data(), bytes.size());
+    REQUIRE (D);
+    CHECK (D->nonFinite == 3);
+}
+
+TEST_CASE ("Damaged, truncated, altered or inconsistent cache entries are rejected, never drawn (SV-R40)", "[waveform][cache]")
+{
+    std::mt19937 rng (23);
+    for (const auto& s : { impulse(), reese(), longRecording() })
+    {
+        INFO (s.name);
+        const auto L = build (s);
+        const auto good = L.encode();
+        const auto D = wf::Levels::decode (good.data(), good.size());
+        REQUIRE (D);
+        // Decoded levels draw exactly as the originals.
+        std::vector<wf::Levels::Column> a, b;
+        L.envelope (0, s.frames(), 777, -1, a); D->envelope (0, s.frames(), 777, -1, b);
+        bool same = a.size() == b.size();
+        for (size_t i = 0; same && i < a.size(); ++i) same = a[i].min == b[i].min && a[i].max == b[i].max;
+        CHECK (same);
+        // Every truncation (sampled for long entries), and extra bytes.
+        int accepted = 0;
+        const std::size_t stepLen = std::max<std::size_t> (1, good.size() / 3000);
+        for (std::size_t n = 0; n < good.size(); n += stepLen) accepted += (bool) wf::Levels::decode (good.data(), n);
+        auto longer = good; longer.push_back (0);
+        accepted += (bool) wf::Levels::decode (longer.data(), longer.size());
+        // Single-byte damage anywhere.
+        for (int i = 0; i < 3000; ++i)
+        {
+            auto bad = good;
+            bad[rng() % bad.size()] ^= (std::uint8_t) (1 + rng() % 255);
+            accepted += (bool) wf::Levels::decode (bad.data(), bad.size());
+        }
+        // Random bytes.
+        for (int i = 0; i < 500; ++i)
+        {
+            std::vector<std::uint8_t> junk (rng() % 4096);
+            for (auto& x : junk) x = (std::uint8_t) rng();
+            accepted += (bool) wf::Levels::decode (junk.data(), junk.size());
+        }
+        CHECK (accepted == 0);
+        CHECK_FALSE (wf::Levels::decode (nullptr, 0));
+    }
+    // Entries with a correct checksum but impossible contents (a faulty or hostile writer).
+    const auto L = build (reese());
+    const auto good = L.encode();
+    auto edit = [&] (std::size_t at, const void* v, std::size_t n) { auto b = good; std::memcpy (b.data() + at, v, n); resign (b); return b; };
+    // Header layout: magic 4, version 1, frames 8 (at 5), rate 4 (13), channels 1 (17), source 1 (18),
+    // full scale 4 (19), non-finite 8 (23), levels 1 (31), then level 0: block 8 (32), blocks 8 (40).
+    const std::int64_t hugeBlocks = (std::int64_t) 1 << 61, zero64 = 0, three = 3;
+    const std::int32_t zeroRate = 0;
+    const std::uint8_t nine = 9, zero8 = 0, one8 = 1;
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity(), half = 0.5f;
+    const std::vector<std::vector<std::uint8_t>> hostile {
+        edit (40, &hugeBlocks, 8),            // a block count whose byte size overflows
+        edit (32, &three, 8),                 // finest block not a power of two
+        edit (5, &zero64, 8),                 // no frames
+        edit (13, &zeroRate, 4),              // no sample rate
+        edit (17, &nine, 1),                  // too many channels
+        edit (17, &zero8, 1),                 // no channels
+        edit (18, &one8, 1),                  // fewer source channels than stored
+        edit (19, &nan, 4), edit (19, &inf, 4), edit (19, &half, 4),   // full scale not a finite value >= 1
+    };
+    for (std::size_t i = 0; i < hostile.size(); ++i) { INFO ("hostile " << i); CHECK_FALSE (wf::Levels::decode (hostile[i].data(), hostile[i].size())); }
+    {
+        // A block whose minimum is above its maximum; a value of -32768; a coarse level that does not
+        // merge the one below it.
+        const std::size_t data0 = 48;
+        const std::int16_t big = 30000, small = -30000, min16 = -32768;
+        auto flip = good; std::memcpy (flip.data() + data0, &big, 2); std::memcpy (flip.data() + data0 + 2, &small, 2); resign (flip);
+        CHECK_FALSE (wf::Levels::decode (flip.data(), flip.size()));
+        auto lowest = good; std::memcpy (lowest.data() + data0, &min16, 2); resign (lowest);
+        CHECK_FALSE (wf::Levels::decode (lowest.data(), lowest.size()));
+        auto coarse = good;
+        const std::size_t level1 = data0 + L.levels[0].data.size() * 2 + 16;   // after level 1's block size and count
+        std::int16_t v = 0; std::memcpy (&v, coarse.data() + level1 + 2, 2); v = (std::int16_t) std::min (32767, v + 1);
+        std::memcpy (coarse.data() + level1 + 2, &v, 2); resign (coarse);
+        CHECK_FALSE (wf::Levels::decode (coarse.data(), coarse.size()));
+    }
+}
+
+TEST_CASE ("The waveform service survives a damaged cache: bad entries are made again, a damaged file is set aside, read errors never stop it (SV-R40)", "[waveform][cache]")
+{
+    TempDir dir;
+    const auto cache = dir.path / "waveforms.sqlite";
+    const auto file = dir.path / "tone.wav";
+    writeWav (file, sine (110, 0.5, 2.0, 44100, 2), 44100, 2);
+    const auto r = req (file);
+    {
+        wf::Options o; o.diskCache = cache;
+        wf::Service s (o, {});
+        s.request (r);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        CHECK (s.counters().diskWrites == 1);
+    }
+    // 1. An entry replaced by damaged bytes: rejected, removed, made again, written again.
+    { auto raw = sv::db::Database::open (cache); raw->exec ("UPDATE waveforms SET data = x'53565746020000' || randomblob(500)"); }
+    {
+        wf::Options o; o.diskCache = cache;
+        wf::Service s (o, {});
+        s.request (r);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        const auto c = s.counters();
+        CHECK (c.diskRejected == 1);
+        CHECK (c.generations == 1);
+        CHECK (c.diskWrites == 1);
+        REQUIRE (s.find (r.key));
+        CHECK (s.find (r.key)->frames == 88200);
+    }
+    {
+        wf::Options o; o.diskCache = cache;
+        wf::Service s (o, {});
+        s.request (r);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        CHECK (s.counters().diskHits == 1);                 // the rewritten entry is good
+    }
+    // 2. A table of another layout (an older or foreign file): replaced.
+    { auto raw = sv::db::Database::open (cache); raw->exec ("DROP TABLE waveforms; CREATE TABLE waveforms (x INTEGER)"); }
+    {
+        wf::Options o; o.diskCache = cache;
+        wf::Service s (o, {});
+        CHECK_FALSE (s.counters().diskDisabled);
+        s.request (r);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        CHECK (s.counters().diskWrites == 1);
+    }
+    // 3. A file that is not a database at all: set aside once, a new cache started.
+    for (const char* sfx : { "", "-wal", "-shm" }) { std::error_code ec; fs::remove (fs::path (cache.string() + sfx), ec); }
+    { std::ofstream (cache, std::ios::binary) << std::string (8192, 'x'); }
+    {
+        wf::Options o; o.diskCache = cache;
+        wf::Service s (o, {});
+        const auto c0 = s.counters();
+        CHECK (c0.diskRebuilt == 1);
+        CHECK_FALSE (c0.diskDisabled);
+        CHECK (fs::exists (cache.string() + ".damaged"));
+        s.request (r);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        CHECK (s.counters().diskWrites == 1);
+    }
+    // 4. The file failing while in use: the session continues from memory, nothing is lost.
+    {
+        std::atomic<int> faults { 1 };
+        wf::Options o; o.diskCache = cache; o.diskFaultForTests = [&] { return faults.fetch_sub (1) > 0; };
+        wf::Service s (o, {});
+        auto r2 = r; r2.key += ":again";
+        s.request (r2);
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        const auto c = s.counters();
+        CHECK (c.diskErrors == 1);
+        CHECK (c.diskDisabled);
+        CHECK (c.generations == 1);
+        CHECK (s.find (r2.key));
+    }
+}
+
+TEST_CASE ("Waveform failures are counted by reason; passing ones are tried again; short reads are drawn but not cached (SV-R39 failure investigation)", "[waveform][failures]")
+{
+    TempDir dir;
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    std::ifstream in (enc / "tone440.mp3", std::ios::binary);
+    const std::string mp3 ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    std::ofstream (dir.path / "cut.mp3", std::ios::binary).write (mp3.data(), (std::streamsize) (mp3.size() / 40));
+    std::ofstream (dir.path / "text.wav") << "not audio at all, just words in a file";
+    std::ofstream (dir.path / "empty.wav", std::ios::binary);
+    // A WAV that loses its second half after it was opened, as when a read fails part-way (a drive
+    // going away): fewer frames than its header declared.
+    writeWav (dir.path / "short.wav", sine (220, 0.5, 2.0, 44100, 1), 44100, 1);
+    wf::Options o; o.diskCache = dir.path / "cache.sqlite"; o.retryTransientAfter = std::chrono::milliseconds (0);
+    o.beforeDecodeForTests = [&] (const wf::Request& r)
+    { if (r.file.filename() == "short.wav") fs::resize_file (r.file, fs::file_size (r.file) / 2); };
+    wf::Service s (o, {});
+    const auto r0 = req (dir.path / "short.wav");
+    for (const char* f : { "cut.mp3", "text.wav", "empty.wav" }) s.request (req (dir.path / f));
+    s.request (r0);
+    wf::Request gone; gone.key = "gone"; gone.file = dir.path / "later.wav";
+    s.request (gone);
+    REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+    auto c = s.counters();
+    CHECK (c.generationFailures == 4);
+    CHECK (c.failuresByReason["not_available"] == 1);
+    CHECK (c.failuresByReason.count ("other") == 0);
+    std::int64_t sum = 0;
+    for (auto& [k, n] : c.failuresByReason) sum += n;
+    CHECK (sum == 4);
+    // The short WAV is drawn, but not kept on disk (a read that fails part-way must not be cached).
+    CHECK (c.generations == 1);
+    CHECK (c.generationsIncomplete == 1);
+    CHECK (c.diskWrites == 0);
+    CHECK (s.find (r0.key));
+    // A file that was not there is tried again once it is; one that does not decode is not.
+    writeWav (dir.path / "later.wav", sine (330, 0.5, 0.5, 44100, 1), 44100, 1);
+    s.request (gone);
+    s.request (req (dir.path / "text.wav"));
+    REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+    c = s.counters();
+    CHECK (c.retriesAfterFailure == 1);
+    CHECK (s.find ("gone"));
+    CHECK (c.generationFailures == 4);
 }
