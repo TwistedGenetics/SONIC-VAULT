@@ -1,0 +1,123 @@
+{
+  "format": "export-profile/1.0",
+  "id": "roland-mc-707-mc-101",
+  "version": "0.1",
+  "kind": "device",
+  "name": "Roland MC-707 / MC-101",
+  "devices": [
+    "Roland MC-707",
+    "Roland MC-101"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "mc-manual",
+      "title": "MC-707 / MC-101 Reference Manual (sample import section, for the owner's firmware)",
+      "publisher": "Roland",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav",
+        "aiff"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "audio.sample_rates": {
+      "value": [
+        44100
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "audio.bit_depths": {
+      "value": [
+        16,
+        24
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "audio.channels": {
+      "value": [
+        1,
+        2
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "transfer": {
+      "value": "Sample import from the SD card (an import folder) through the device's import function; firmware-dependent.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "names.max_length": {
+      "value": 16,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual",
+      "note": "Roland names are often 16 characters; unconfirmed for imported samples."
+    },
+    "names.charset": {
+      "value": "ascii",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual"
+    },
+    "storage.file_systems": {
+      "value": [
+        "fat32"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual",
+      "note": "SD (MC-707) and microSD (MC-101) cards."
+    },
+    "programs.formats": {
+      "value": [],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mc-manual",
+      "note": "Tones and kits are internal; no documented file format."
+    }
+  },
+  "export": {
+    "file_system": "fat32",
+    "charset": "ascii",
+    "max_name_chars": 16,
+    "char_limit_includes_extension": false,
+    "hierarchy": "flat",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "convert",
+      "container": "wav",
+      "accepted_containers": [
+        "wav"
+      ],
+      "sample_rate": 44100,
+      "bit_depth": 16,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "inside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Confirm the import folder name and name length in the manual; import an export on the device.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+  ]
+}

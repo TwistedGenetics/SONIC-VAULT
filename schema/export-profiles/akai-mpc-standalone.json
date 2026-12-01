@@ -1,0 +1,190 @@
+{
+  "format": "export-profile/1.0",
+  "id": "akai-mpc-standalone",
+  "version": "0.1",
+  "kind": "device",
+  "name": "Akai MPC (standalone, MPC 2.x/3.x OS)",
+  "devices": [
+    "MPC Live 3",
+    "MPC Live II",
+    "MPC One",
+    "MPC One+",
+    "MPC X",
+    "MPC X SE",
+    "MPC Key 61",
+    "MPC Key 37"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "mpc-user-guide",
+      "title": "MPC 3 User Guide (or the MPC 2 User Guide for the owner's OS version)",
+      "publisher": "Akai Professional",
+      "url": null,
+      "consulted": null
+    },
+    {
+      "id": "owner-reference-xpm",
+      "title": "Reference programs saved by the owner from MPC software (empty drum program, one-sample drum program, two-zone keygroup program)",
+      "publisher": "owner",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav",
+        "aiff"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "WAV and AIFF expected to load; MP3, FLAC and others may also load depending on OS version."
+    },
+    "audio.sample_rates": {
+      "value": [
+        44100,
+        48000,
+        88200,
+        96000
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Samples at other rates than the project are expected to be played or converted by the MPC; which is not known."
+    },
+    "audio.bit_depths": {
+      "value": [
+        16,
+        24
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "32-bit float support unknown."
+    },
+    "audio.channels": {
+      "value": [
+        1,
+        2
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide"
+    },
+    "audio.max_length_seconds": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Limited by sample RAM, which differs per model."
+    },
+    "names.max_length": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Long names are expected to display truncated; the stored limit is unknown."
+    },
+    "names.charset": {
+      "value": "unknown",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Non-ASCII characters may not display; ASCII is the safe choice."
+    },
+    "storage.file_systems": {
+      "value": [
+        "exfat",
+        "fat32"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "SD cards and USB drives; the internal drive is formatted by the MPC. NTFS reading unknown."
+    },
+    "folders.layout": {
+      "value": "Samples referenced by an .xpm program are found by name in the same folder as the .xpm, or in a project's [ProjectData] folder.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide"
+    },
+    "programs.formats": {
+      "value": [
+        "xpm (drum, keygroup and other program types; XML, not documented by Akai)",
+        "xpj (project)",
+        "xpn (expansion, ZIP)"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide"
+    },
+    "programs.reference_by": {
+      "value": "sample file name without extension",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "owner-reference-xpm",
+      "note": "Recalled from XPM files, not from Akai documentation."
+    },
+    "programs.drum_pads": {
+      "value": 128,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "8 banks of 16 pads."
+    },
+    "programs.layers_per_pad": {
+      "value": 4,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Later OS versions may have raised this."
+    },
+    "programs.keygroups_max": {
+      "value": 128,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide"
+    },
+    "metadata.chunks_read": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "mpc-user-guide",
+      "note": "Whether smpl root notes or loop points are read on import is unknown."
+    }
+  },
+  "export": {
+    "file_system": "exfat",
+    "charset": "ascii",
+    "char_limit_includes_extension": false,
+    "spaces_to_underscores": false,
+    "hierarchy": "sections",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "convert",
+      "container": "wav",
+      "accepted_containers": [
+        "wav"
+      ],
+      "sample_rate": 44100,
+      "bit_depth": 24,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "inside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Owner saves reference .xpm files (empty drum program; one-sample drum program; two-zone keygroup program) from the MPC or MPC software; they become text fixtures for an XPM writer. No XPM field is written from memory.",
+    "Load a plain folder export (WAV, 44.1 kHz, 24-bit) on the MPC browser; check names, folders and playback.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+  ],
+  "notes": "MPC-compatible workflows (design): a folder of WAVs per kit; then an .xpm drum program beside its samples; then keygroup programs from pitched variations; later an .xpn expansion."
+}

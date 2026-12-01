@@ -1,0 +1,109 @@
+{
+  "format": "export-profile/1.0",
+  "id": "roland-p-6",
+  "version": "0.1",
+  "kind": "device",
+  "name": "Roland AIRA Compact P-6",
+  "devices": [
+    "Roland P-6"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "p6-manual",
+      "title": "P-6 Owner's Manual and sample import instructions (for the owner's firmware)",
+      "publisher": "Roland",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual"
+    },
+    "audio.sample_rates": {
+      "value": [
+        44100
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual",
+      "note": "Whether other rates are converted on import is unknown."
+    },
+    "audio.bit_depths": {
+      "value": [
+        16,
+        24
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual"
+    },
+    "audio.channels": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual",
+      "note": "Mono or stereo playback unknown."
+    },
+    "audio.max_length_seconds": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual",
+      "note": "Per-sample and total memory limits unknown."
+    },
+    "transfer": {
+      "value": "WAV import over USB (mass storage or a vendor utility); method unknown.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual"
+    },
+    "programs.formats": {
+      "value": [],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual",
+      "note": "Samples go into internal slots; no file-based kit format known."
+    },
+    "names.max_length": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "p6-manual"
+    }
+  },
+  "export": {
+    "file_system": "fat32",
+    "charset": "ascii",
+    "hierarchy": "flat",
+    "file_template": "{global:02}_{name}",
+    "audio": {
+      "mode": "convert",
+      "container": "wav",
+      "accepted_containers": [
+        "wav"
+      ],
+      "sample_rate": 44100,
+      "bit_depth": 16,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "inside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Find the import method and slot limits in the manual; import a few samples from an export.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+  ]
+}

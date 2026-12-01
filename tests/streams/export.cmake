@@ -19,3 +19,8 @@ else()
 endif()
 catch_discover_tests(sv_tests_export DISCOVERY_MODE PRE_TEST TEST_PREFIX "export: " PROPERTIES TIMEOUT 600)
 
+# Device profiles and the proposed schema: Python standard library only (prototypes/export).
+if(Python3_Interpreter_FOUND)
+  add_test(NAME "export: profiles and proposed schema (python)"
+           COMMAND ${Python3_EXECUTABLE} -I -m unittest discover -s ${PROJECT_SOURCE_DIR}/prototypes/export -p "test_*.py" -v)
+endif()
