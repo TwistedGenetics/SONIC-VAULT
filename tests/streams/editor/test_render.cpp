@@ -211,7 +211,6 @@ TEST_CASE ("each operation matches its analytic expectation, sample-accurate at 
     const auto ints = integerSignal ("lcg", 4000, 2, 5);
     const SourcePcm p = toPcm (ints, 44100, 2);
     auto src = [&] (int c, std::int64_t i) { return (double) p.channels[(std::size_t) c][(std::size_t) i]; };
-    const double pi = 3.14159265358979323846;
 
     SECTION ("trim and crop: output frame i is source frame start + i, exactly")
     {
