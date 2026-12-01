@@ -60,11 +60,14 @@ The owner's acceptance testing of `c7b7b5f7` is complete (1 December 2026):
 - throughput was measured;
 - the checks of manual metadata, music, acknowledgements and the six unread files passed.
 
+The owner completed the final manual acceptance checks of `862e9c3d77d9` (report of 21:06:48 UTC): the owner testing and the final waveform appearance are accepted, D-28 is approved, and SV-R38's volume detection passed on the reference Mac. The closeout reconciles the audition storage evidence (SV-R38 closeout).
+
 Still needed before Phase 1 can be accepted ([acceptance register](phase-1-acceptance.md)):
-- **Owner's short checks** of the final corrective release (testing guide §18). No full scan, benchmark or external-SSD discovery test.
-- **Decision D-28** on the waveform style (ADR-0009), then replacement of the screenshot baselines.
-- **SV-R35** stays under monitoring (the round 10 report showed no foreground pause).
-- **Independent engineering acceptance** of the final corrective release, including the readings of SV-R39 to SV-R41.
+- **The owner's decision on SV-R44** (files found through a Finder alias cannot be opened): correct now (schema 8) or carry into Phase 2.
+- **The owner's confirmation of the replacement screenshot renderings** (D-28 style and D-24's V-1 to V-4), then baseline replacement.
+- **Two tables of the 21:06:48 report** (Volumes, Folder walks) to settle which explanation of the audition storage applied. No new test.
+- **SV-R35** stays under monitoring (closeout: no interval over 83 ms while scanning; one idle interval of 111.3 ms during menu tracking).
+- **Independent engineering acceptance** of the closeout, including the readings of SV-R39 to SV-R41.
 
 **Phase 2 is on hold** until Phase 1 is accepted and the owner authorises it. The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
 

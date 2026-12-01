@@ -117,11 +117,13 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-63 | libebur128 initialisations are serialised (ThreadSanitizer finding); the dependency is not modified. | 2026-12-01 | 1 | KI-43 |
 | E-64 | Upgrade fixtures exist for every released test-build schema (2, 3, 4), made by each build's own code from one base plus `fixture_user_data.sql`. | 2026-12-01 | 1 | SV-R22: migration tests from all released schemas |
 
-## Decisions pending with the final corrective cycle (rounds 7 and 8)
+## Decisions of the Phase 1 engineering closeout (1 December 2026)
 
-| ID | Question for the owner | Proposal | Until decided |
+| ID | Decision | Date | Source |
 |---|---|---|---|
-| D-28 | Waveform style (ADR-0009): the tiles' mirrored 4 px bars become the signed envelope at device resolution in the same colours; stereo files get one lane per channel where there is room; the large display labels L and R | Approve, so the screenshot baselines can be replaced from the new renderings | ADR-0009 is Proposed; the baselines stay as approved; CI's comparison fails by design (KI-34) |
+| D-28 | **Approved.** Waveform style (ADR-0009): the signed envelope at device resolution in the tiles' colours, one lane per channel where there is room, L and R labelled in the large display. The owner also accepted the final waveform appearance and the owner testing. | 2026-12-01 | Owner, Phase 1 engineering closeout (report 21:06:48 UTC, `862e9c3d77d9`) |
+
+The screenshot baselines are replaced from the renderings of the closeout build once the owner confirms those renderings: they also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for the owner's visual review (KI-34, KI-54).
 
 ## Engineering decisions, final corrective cycle (rounds 7 and 8)
 
@@ -161,6 +163,9 @@ Round 5's proposal for D-27 (keep, show the version, flag for re-confirmation) i
 | E-86 | SV-R42 closed for owner acceptance on the owner's confirmation (an oversight); the discovery corrections, diagnostics and tests stay. | 2026-12-01 | 1 | Owner instruction |
 | E-87 | `refreshVolumeStates` makes every file-system and operating-system query before its transaction; a test hook checks it. Restates the round 6 rule (no I/O inside transactions) for the storage refresh. | 2026-12-01 | 1 | Round 10 regression of SV-R26 |
 | E-88 | Tests tagged `[contention]` or `[responsiveness]` (the interface-wait timing checks) run alone in ctest (`RUN_SERIAL`); their limits are unchanged. | 2026-12-01 | 1 | Controlled comparison on the hosted Windows machine: within the limits alone, failing beside other tests |
+| E-89 | An audition is attributed to the storage of the volume that holds its file, checked when the report is made (off the interface thread): the file's device is compared with its library folder's; another volume is asked what it is. The library and volume numbers, and the library volume's storage at the time, are kept with each audition. | 2026-12-01 | 1 | SV-R38 closeout: a file reached through a folder link or Finder alias took its library's drive |
+| E-90 | The report states when the session began; its measurements cover that session only. Every audition request is accounted for: reached an audio block, or not played with the reason (replaced by a newer request, another sample selected first, could not be loaded). An audition whose first block was rendered between two polls is recorded before a newer request replaces it. | 2026-12-01 | 1 | SV-R38 closeout |
+| E-91 | Files found through a Finder alias (SV-R42) are opened by a path through the alias file, which the system cannot open: recorded as SV-R44 and KI-67, with a correction proposed (keep the resolved path) for the owner's decision, because it needs a schema change at closeout. | 2026-12-01 | 1 | Found while reconciling SV-R38 |
 
 ## Confirmations
 

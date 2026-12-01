@@ -310,6 +310,20 @@ About 10 minutes. Only what this release changed. No Terminal, no full rescan, n
 
 Send the report files and one line per step ("as expected" is enough).
 
+## 19. Phase 1 closeout: the audition storage question
+
+**No new test is needed.** The report you already exported at 21:06:48 UTC answers it. Open its .md file:
+1. **Volumes.** Find the row whose file system is exFAT. Note its *Libraries* number.
+2. **Folder walks.** Note the *Storage* of each library (one row per library). A library whose folder is on the external drive shows "external".
+3. In the matching .json file, search for `folder_links_followed` and `finder_aliases_followed`: note any library where either is above 0.
+
+Send those three notes. They show why the 41 auditions were all counted as internal (engineering register, SV-R38 closeout).
+
+**Optional**, only if you want to see the corrected report on your Mac (closeout build):
+1. Audition two or three files from the external drive and two or three from the internal disk, in one session.
+2. Export the report.
+3. Under *Selection-to-sound latency*, the storage rows should show both drives. The library rows and "Auditions requested in this session" should account for every audition. The report's first line says when the session started.
+
 ## What this does not cover
 
 - Running on macOS 13 (owner decision D-22).

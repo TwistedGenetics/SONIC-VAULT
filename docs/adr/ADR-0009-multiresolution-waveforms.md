@@ -1,6 +1,6 @@
 # ADR-0009 — Multiresolution waveform engine
 
-Status: **Proposed** 2026-12-01 (SV-R32, SV-R37). It supersedes the waveform paragraph of ADR-0008 once the owner approves it. Until then, ADR-0008's palette, layout and tokens still apply, and the screenshot baselines are unchanged.
+Status: **Accepted** 2026-12-01: the owner approved the waveform style (D-28) and accepted the final waveform appearance at the Phase 1 engineering closeout (build `862e9c3d77d9`). Proposed 2026-12-01 (SV-R32, SV-R37). It supersedes the waveform paragraph of ADR-0008; ADR-0008's palette, layout and tokens still apply elsewhere. The screenshot baselines are replaced from the closeout build's renderings once the owner confirms them (they also carry D-24's refinements; see the decision register).
 
 ## Context
 The reviewer found that waveforms did not show what the audio contains.
@@ -54,11 +54,11 @@ The reviewer asked for:
 - \+ No library-wide re-analysis: levels are made the first time a sound is shown, then come from the cache.
 - − The first view of many long files decodes each one (about 20 ms for a 4 s WAV; longer for long MP3s). They draw a centre line until ready.
 - − The disk cache holds up to about 170 KB per stereo file (16,384 blocks); it is bounded and can be deleted at any time.
-- **Design change, for owner approval:** tiles no longer show the mockup's mirrored 4 px bars. They show the signed envelope at device resolution, in the same colours. The large display shows two labelled lanes for stereo files. Before-and-after renderings are in `docs/reviews/review-7-8-package.md`. Screenshot baselines change only with approval.
+- **Design change, approved by the owner (D-28):** tiles no longer show the mockup's mirrored 4 px bars. They show the signed envelope at device resolution, in the same colours. The large display shows two labelled lanes for stereo files. Before-and-after renderings are in `docs/reviews/review-7-8-package.md`. Screenshot baselines change only with approval.
 
 ## Revision: `waveform/2` (final corrective release, SV-R39, SV-R40)
 
-The decision stands; three parts are made exact or robust. The style question (D-28) is unchanged.
+The decision stands; three parts are made exact or robust. The style (D-28) was approved with this revision at the Phase 1 engineering closeout.
 - **Quantisation** is done in double precision with no allowance: a stored minimum is never above its samples and a maximum never below, each within one step (`waveform/1` added a 0.001-step allowance that could round a value just under a step the wrong way).
 - **Columns** take whole blocks of the chosen level inside them and finer levels at their edges, down to the finest: a column reaches outside its frames only within the finest block at each edge (a single sample for sounds up to 16,384 frames). With `waveform/1` the edge blocks could be up to a quarter column, so a transient on a boundary also showed in the next column. Results are rounded outwards to float.
 - **Non-finite samples** (NaN, infinity in float files) are counted and drawn at full scale; the full scale comes from finite samples.

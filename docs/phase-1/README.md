@@ -2,16 +2,18 @@
 
 Prepared for the owner and the independent engineering reviewer (P-01, extended to fifteen items by the owner's instructions of 30 November 2026, §23). Branch `phase-1/core-library`, pull request #2, stacked on pull request #1 (Phase 0).
 
-**Status (final corrective release, 1 December 2026).**
+**Status (Phase 1 engineering closeout, 1 December 2026).**
 
-- **Owner acceptance.** The owner's acceptance testing of build `c7b7b5f7` is complete; scanning responsiveness is accepted by the reviewer for that session (A-02). Round 10 (`8a1adc45b0ef`): 0 interface intervals over 83 ms, 52 auditions with 0 underruns, 327 waveforms with 0 failures. SV-R42 is closed for owner acceptance: the external-SSD folder holds only three audio files (an oversight); the discovery corrections found while investigating are kept.
-- **This release** corrects SV-R38 (APFS internal storage), SV-R39 (waveform envelope precision), SV-R40 (waveform cache robustness) and SV-R41 (explicit octave evidence and conflicts), and records waveform failures by reason. Database schema 7 (unchanged).
-- **For independent engineering acceptance.** Phase 1 is **not** accepted; Phase 2 is on hold until the remaining findings are reviewed.
-- **Where the rounds are described:** the [final corrective release](../reviews/final-corrective-release-package.md), [round 10](../reviews/review-10-package.md), [rounds 7 and 8](../reviews/review-7-8-package.md) and [round 6](../reviews/review-6-package.md) review packages. The build's commit, schema, CI run and DMG are in the pull request description.
+- **Owner acceptance.** The owner completed the final manual acceptance checks of build `862e9c3d77d9` (report of 21:06:48 UTC, schema 7): 10,264 samples in seven libraries, all folder walks complete, search p95 9.1 ms, 41 auditions with p95 18.9 ms and 0 underruns, 180 waveforms with 0 failures, 0 intervals over 83 ms while scanning. The owner accepted the owner testing and the final waveform appearance, approved D-28, and recorded SV-R38's volume detection as passed. Earlier: acceptance testing of `c7b7b5f7` (A-02 accepted by the reviewer), round 10 (`8a1adc45b0ef`), SV-R42 closed for owner acceptance.
+- **The closeout** reconciles the audition storage evidence: all 41 auditions were attributed to internal storage although both drives were auditioned. Each audition is now attributed to its file's own volume, every request is counted, and the report states its session period (SV-R38 closeout). Database schema 7 (unchanged).
+- **New finding SV-R44**: files found through a Finder alias are found and analysed but cannot be opened (audition, waveform, drag, Reveal). The correction needs a schema change: the owner's decision.
+- **For independent engineering acceptance.** Phase 1 is **not** accepted; Phase 2 is on hold.
+- **Where the rounds are described:** the [Phase 1 engineering closeout](../registers/engineering-issues.md#phase-1-engineering-closeout-1-december-2026), the [final corrective release](../reviews/final-corrective-release-package.md), [round 10](../reviews/review-10-package.md), [rounds 7 and 8](../reviews/review-7-8-package.md) and [round 6](../reviews/review-6-package.md) review packages. The build's commit, schema, CI run and DMG are in the pull request description.
 
 Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
-- the owner's short checks of this release ([testing guide §18](TESTING-ON-YOUR-MAC.md#18-final-corrective-release-short-checks)), about 10 minutes, with no full rescan, benchmark or external-SSD test;
-- decision D-28 on the waveform style (ADR-0009), then replacement of the screenshot baselines;
+- the owner's decision on SV-R44;
+- the owner's confirmation of the replacement screenshot renderings (D-28, D-24), then baseline replacement;
+- two tables of the 21:06:48 report (Volumes; Folder walks), to settle which explanation of the audition storage applied; no new test;
 - the reviewer's confirmation of how SV-R39 to SV-R41 were read;
 - independent engineering acceptance.
 

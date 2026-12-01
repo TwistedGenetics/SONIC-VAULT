@@ -1,4 +1,4 @@
-# Engineering issue register: findings SV-R01 to SV-R43
+# Engineering issue register: findings SV-R01 to SV-R44
 
 SV-R01 to SV-R12 are findings from the independent engineering review (ChatGPT), restated in the owner's instructions of 30 November 2026 (§18). SV-R13 to SV-R19 come from the owner's real-world testing of the Phase 1 build (commit `85407a4`, 30 November 2026; M2 Max, macOS 26.5.2, 10,255 files). Round 4 (1 December 2026) answers the owner's re-test of `d57332e` (same Mac and library): SV-R13 is reopened, SV-R14 and SV-R16 to SV-R18 are updated, and SV-R20 to SV-R22 are new; each has a "Round 4" part with the eight items again. Round 5 (1 December 2026) answers the owner's re-test of `aa4cf52` (schema 4, same Mac, macOS 26.5.2): SV-R13, SV-R14, SV-R16, SV-R18, SV-R21 and SV-R22 get a "Round 5" part, and SV-R24 to SV-R30 are new. The owner's round 5 instructions number the new findings from SV-R24; no SV-R23 was given in them, and none is used here. The round 4 installation blocker is KI-39 in the [known issues](known-issues.md). The independent engineering answers Q1 to Q4 that these corrections follow are recorded in the [decision register](decision-register.md). Each entry gives the technical response, the corrective work done on branch `phase-1/core-library`, the evidence, and what remains. An entry closes only when the owner or the reviewer accepts the evidence.
 
@@ -7,6 +7,8 @@ The final Phase 1 corrective cycle (rounds 7 and 8, 1 December 2026) answers the
 Round 10 (1 December 2026) answers the owner's testing of build `8a1adc45b0ef` (schema 6): SV-R42 (library discovery on an external SSD), SV-R43 (global search) and a follow-up to SV-R38 are in the section [Round 10](#round-10-1-december-2026). The owner has since confirmed that the external-SSD folder holds only three audio files: SV-R42 was an oversight, not a discovery defect, and is closed for owner acceptance (the improved walk, its diagnostics and tests are kept).
 
 The final corrective release (1 December 2026) answers the owner's instructions after that confirmation: SV-R38 (APFS internal storage), SV-R39 (waveform envelope precision), SV-R40 (malformed waveform cache robustness), SV-R41 (explicit octave evidence and conflict detection) and the single waveform generation failure, in the section [Final corrective release](#final-corrective-release-1-december-2026) at the end. SV-R39 to SV-R41 were received as titles; how each was read is stated in its entry, for the reviewer to confirm. In the requirements traceability matrix the metadata menu, previously R-SV39, is now R-MENU, so that R-SV39 to R-SV41 follow SV-R39 to SV-R41.
+
+The Phase 1 engineering closeout (1 December 2026) records the owner's final report (21:06:48 UTC, build `862e9c3d77d9`, schema 7) and decisions, and reconciles the audition storage evidence (all 41 auditions attributed to internal storage although both drives were auditioned): see [Phase 1 engineering closeout](#phase-1-engineering-closeout-1-december-2026). It also records a finding made during that work, SV-R44 (files found through a Finder alias are opened by a path that cannot be opened).
 
 Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
 
@@ -60,16 +62,17 @@ All evidence below was produced by this implementation (its own tests, its own C
 | SV-R32 | Waveform display inaccurate (fixed chunks, folded channels, mirrored bars) | Confirmed defect, corrected | New multiresolution engine (`waveform/1`, ADR-0009 proposed): signed per-channel min/max, device-pixel columns, samples for short sounds; every column checked against the PCM for nine signal types; before-and-after renderings | Owner approval of the new style (ADR-0009); baselines unchanged until then |
 | SV-R33 | "Bass loop" category on a one-shot | Confirmed defect, corrected | The loop sub-categories' slug words matched any instrument word ("Bass" → Bass loop). Category and type now come from the same evidence; length alone gives an uncertain one-shot; overrides kept | Owner check (section 16) |
 | SV-R34 | Pitch class shown with an octave the name never gave ("F# (6)" → F#0) | Confirmed defect, corrected | Pitch class separate from root note (migration 0006); octave only from a written octave, measured pitch, sampler data or you; measured roots say "measured" with the frequency; "Fm" is F minor, not FM | Owner check (section 16) |
-| SV-R35 | Two foreground intervals over 83 ms outside scanning (474.6 ms, ~441 ms not covered) | Not reproduced; instrumentation added | Each long interval now records message-thread CPU, pages read from disk, time since input, system events and states; reported separately from the scanning test. Sandbox self-test: 0 such intervals | The owner's next report (section 16) |
+| SV-R35 | Two foreground intervals over 83 ms outside scanning (474.6 ms, ~441 ms not covered) | Not reproduced; instrumentation added; monitoring | Each long interval now records message-thread CPU, pages read from disk, time since input, system events and states; reported separately from the scanning test. Sandbox self-test: 0 such intervals. Round 10: none. **Closeout** (`862e9c3d77d9`): 0 intervals over 83 ms while scanning; one idle interval of 111.3 ms, coinciding with menu tracking | Monitoring (no change) |
 | SV-R36 | Two different audition summaries for the same 45 auditions | Confirmed defect (reporting), corrected | The two started at different points (selection event vs audition request). One authoritative span (selection to first audio block), the other named for what it is; same events in both | None |
 | SV-R37 | 58,696 waveform "peak loads" | Confirmed defect (instrumentation and design), corrected | Every paint of every row counted as a "load" and a miss read SQLite on the interface thread. Paint now looks in memory only; a service with bounded caches does the rest; counters in the report; self-test: 0 disk reads or decoding on the interface thread | Owner's report (section 16) |
-| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected; **round 10 follow-up corrected; APFS identification corrected (final release)** | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal. Owner, `8a1adc45b0ef`: 8 external, **44 unknown**. Round 10: a volume row recorded under an identity no mount point reports again was never refreshed and stayed unknown; storage is now also taken from each reachable library's own folder, with any identity mismatch stated | The owner's next report (testing guide §17): every audition internal or external, or unknown with its reason |
+| SV-R38 | All 45 auditions labelled internal although some were on the external SSD | Confirmed defect, corrected; round 10 follow-up and APFS identification corrected; **classification passed on the reference Mac (closeout)**; **audition attribution corrected (closeout)** | Storage was "internal" unless the volume was flagged removable or network. Now internal, external, network or unknown from what macOS reports (DiskArbitration and URL keys), with the evidence recorded; unknown is never shown as internal. Owner, `8a1adc45b0ef`: 8 external, **44 unknown**. Round 10: a volume row recorded under an identity no mount point reports again was never refreshed and stayed unknown; storage is now also taken from each reachable library's own folder, with any identity mismatch stated. **Closeout** (`862e9c3d77d9`): both volumes identified correctly, but all 41 auditions were attributed to internal storage although both drives were auditioned. An audition took its library folder's volume, so a file reached through a folder link or Finder alias on another drive took the library's drive; and the report neither stated its session period nor counted requests that never played. Each audition is now attributed to its file's own volume, every request is counted, and the session start is stated | Which explanation applied in the 21:06:48 session, from that report's Volumes and Folder walks tables (no new test); independent review |
 | SV-R39 | Waveform envelope precision | Confirmed defects (minor), corrected | Quantisation allowed a stored minimum up to 0.001 step above its samples; column edges read whole blocks of up to a quarter column, so a boundary transient showed in two columns; NaN and infinite samples were undefined. Now exact containment, edges refined to the finest block, non-finite samples handled (waveform/2) | Independent review |
 | SV-R40 | Malformed waveform cache robustness | Confirmed defects, corrected | A cache entry whose block count overflowed its byte size was accepted and drawing it read past the data (SEGV under ASan); a cache read error had no handler on the worker thread; a damaged cache file disabled the disk cache for good. Now a checksummed, fully validated format; bad entries made again; read and write errors survived; a damaged file set aside and replaced | Independent review |
 | SV-R41 | Explicit octave evidence and conflict detection | Confirmed defects, corrected | A written octave was dropped whenever a pitch was measured, and conflicts compared pitch classes only. Now explicit evidence (sampler metadata, a written octave) is always recorded and comes first; names in the other octave convention are recognised by the measurement; octave conflicts are detected and described with each source's value | Owner check (testing guide §18); independent review |
 | Waveform failure | One waveform generation failure in the owner's session | Cause not established (no reason was recorded); instrumentation and corrections | The report did not record why. Now failures are counted by reason; files whose analysis already failed are not decoded again to draw them; passing failures are retried; reads that end early are not cached | The owner's next report (by reason) |
 | SV-R42 | External SSD library shows 3 of its many files; rescan "0 new, 0 failures, 3 unchanged, about 0 s" | **Closed for owner acceptance**: the owner confirmed the folder holds only three audio files (an oversight, not a discovery defect) | Investigating it found real discovery defects, corrected and kept: the walk ended at the first folder error other than "permission denied" and reported the scan as finished; folders refused with "permission denied" were skipped silently; files with no extension, folder links and Finder aliases were never seen; read errors were never retried. Library Health › Folder walk and the report show every folder not read and every file left out | Independent review of the corrections. No further external-SSD testing unless a regression is introduced |
 | SV-R43 | Global search across libraries | Existed but hidden; made explicit | The "all libraries" view was the launch default but reachable only through the Browse tab or by clicking the selected sidebar item again. Now: **All Samples** at the top of the sidebar with the combined count, a scope selector beside the search field (All libraries / This library / This folder), and Library › Show All Samples | Owner check (testing guide §17) |
+| SV-R44 | Files found through a Finder alias are opened by a path that cannot be opened | Defect, established from the code (found while reconciling SV-R38); **open** | Discovery follows a Finder alias to a folder and records its files under the alias's name (`alias/file.wav`); the scan analyses them through the resolved path, but audition, waveform, drag-and-drop and Reveal in Finder open `library folder/alias/file.wav`, a path through a file, which the system cannot open. Folder links are not affected. Proposed correction: keep the resolved path with the file (schema 8) and open by it | Owner decision: correct before Phase 1 closes, or carry into Phase 2 as KI-67 |
 | Menu | Metadata field menu hard to discover | Usability defect, corrected | A visible ••• control beside each classification field opens the Clear / Reset / Undo / Redo menu; right-click kept | Owner check (section 16) |
 
 ---
@@ -407,7 +410,7 @@ The owner's re-test reports 10,255 indexed, 10,249 analysed, 0 pending, 0 outdat
 2. **Root cause (confirmed).** Phase 1 shipped the report as a text dialog; there was no list of the files behind the counts and no actions.
 3. **Source files and functions.** `app/gui/HealthWindow.h/.cpp` (new: `HealthWindow`, section list, table, details, buttons, export); `app/gui/LibraryHealth.cpp` (new: `AppModel::healthCounts`, `healthEntries`, `healthSummary`, `healthExport`); `app/Main.cpp` (Library menu, self-test checks); `modules/sv_library/src/Health.cpp` (clipping count, SV-R16).
 4. **Correction.** Library › Library Health… opens a resizable window. Sections: Overview, Analysis status, Decode failures, Unsupported, Missing, Offline drives, Duplicates, Audio quality warnings, Performance, each with its count. List sections have a summary by reason and extension, a search box (file, folder, library, reason, detail), a table with resizable columns (File, Folder, Library, Reason, Detail; multiple selection; full text in tooltips), a details box with the full path, **Reveal in Finder** (the nearest existing folder if the file or drive is gone), **Retry Analysis** (marks files for the scanner and starts a scan), **Refresh**, and **Export Report…**. The export has counts and reasons only by default; "Include file names and paths" adds library-relative paths after a confirmation. Lists show the first 5,000 entries; the search narrows them. Audio quality warnings: suspected hard clipping, floating-point samples above full scale, files shorter than their header, and a DC offset of at least 0.02 on sounds of one second or longer (shorter sounds such as decaying 808s are not flagged). Performance shows the session's measurements as in the Health and Engineering Report.
-5. **Regression tests.** The evidence self-test (`--evidence-selftest`, run by CI on Linux and on the DMG on macOS) now writes the default health export and fails if it or the evidence report contains any file name, relative path or library name of six characters or more (26 names checked on the showcase library), or if the duplicate list and its count disagree. Review screenshots of the window (`layouts/health-*.png`, not baselines) are produced by the screenshot job. The section queries have no unit tests of their own.
+5. **Regression tests.** The evidence self-test (`--evidence-selftest`, run by CI on macOS from the build and from the DMG, and on Linux; on Linux it was skipped from round 5 until the closeout, see [CI: the Linux report self-test](#ci-the-linux-report-self-test-had-not-run-since-round-5)) now writes the default health export and fails if it or the evidence report contains any file name, relative path or library name of six characters or more (26 names checked on the showcase library), or if the duplicate list and its count disagree. Review screenshots of the window (`layouts/health-*.png`, not baselines) are produced by the screenshot job. The section queries have no unit tests of their own.
 6. **Validation methodology.** Self-test in CI; rendering checked from screenshots; owner use on the real library.
 7. **Phase allocation.** Phase 1 (done). Acting on duplicates (keep, hide) belongs with collections in Phase 2; nothing is deleted.
 8. **Resolution status.** Implemented; awaiting owner review.
@@ -687,7 +690,7 @@ The owner's library migrated on first start: 0 pending, 0 outdated, 0 missing (S
      - `A category can be set, cleared to none, and reset to automatic, each with its own provenance (SV-R24)`: the DJ Nut Nut case; "none" survives a full rescan and stays out of Review; reset restores the automatic category; a rejected label stays rejected; unrelated fields unchanged.
      - `Root note, tempo and key can be reset to automatic, not only replaced or emptied (SV-R24)`.
      - `Every edit can be undone exactly from its captured state (SV-R24)`: 13 edits across every field, undone and redone.
-   - Interface model: the evidence self-test sets, clears, resets, undoes and redoes a root note and a key through `AppModel`, checking each state's provenance. It runs in CI on Linux and on the DMG's app on macOS.
+   - Interface model: the evidence self-test sets, clears, resets, undoes and redoes a root note and a key through `AppModel`, checking each state's provenance. It runs in CI on the DMG's app on macOS, and on Linux (skipped there from round 5 until the closeout; see [CI: the Linux report self-test](#ci-the-linux-report-self-test-had-not-run-since-round-5)).
    - Interface rendering: `layouts/info-set-by-you-with-reset.png` (for review, not a baseline). There is no automated click test of the Reset links.
 6. **Validation methodology.** Tests above; owner check on his library (testing guide §15: reset DJ Nut Nut's Top).
 7. **Phase allocation.** Phase 1. Persistent undo journal F-06: Phase 2.
@@ -1637,3 +1640,98 @@ Alone, this release is within the limits in every run, and no worse than round 1
 ### SV-R35: monitoring
 
 No change. The owner's round 10 session had 0 foreground intervals over 83 ms; the attribution stays in the report, and SV-R35 stays open under monitoring.
+
+## Phase 1 engineering closeout (1 December 2026)
+
+The owner completed the final manual acceptance checks and supplied the report generated at 21:06:48 UTC on 1 December 2026 by build `862e9c3d77d9` (schema 7). The figures are the owner's, from the app's own instrumentation on the reference Mac: implementation-generated, not independent verification. The report file itself was not available here; the figures below are as the owner gave them.
+
+### Owner results for `862e9c3d77d9` (report of 1 December 2026, 21:06:48 UTC)
+
+| Area | Result |
+|---|---|
+| Library | 10,264 indexed; 10,258 analysed; seven online libraries; 0 missing, pending or offline; 103.63 GB; 681.4 hours |
+| Discovery | All seven folder walks complete; 0 unreadable folders; six newly discovered samples analysed |
+| Storage | The internal APFS volume and the external USB exFAT volume both identified correctly |
+| Search | p95 9.1 ms across six queries |
+| Audition | 41 auditions; selection to first audio block p95 18.9 ms; 0 underruns; all 41 attributed to internal storage |
+| Waveforms | 180 generations, 0 failures; 0 disk reads or decodes on the message thread; 0 rejected cache entries; 0 cache-file errors |
+| Responsiveness | 0 intervals over 83 ms while scanning; one idle interval of 111.3 ms, coinciding with menu tracking |
+
+### Decisions recorded
+
+- The owner testing and the final waveform appearance are accepted.
+- **D-28 approved** (waveform style, ADR-0009 now Accepted). The screenshot baselines are replaced from the closeout build's renderings once the owner confirms those renderings, because they also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for a visual review (KI-34, KI-54).
+- **SV-R38's physical-volume detection passed on the reference Mac.**
+- SV-R35: no change; it stays under monitoring. The 111.3 ms interval was outside scanning and coincided with menu tracking, as the report recorded.
+
+### SV-R38 closeout: all 41 auditions attributed to internal storage
+
+1. **Reproduction status.** **Explained from the code; the defect's mechanism reproduced in tests** (a file on another file system reached through a folder link from a library: Linux with a RAM disk, macOS with an exFAT disk image beside a library on the startup disk). The owner's Mac cannot be examined from here, and the report file was not available, so which explanation applied to the owner's session is **not established** (see step 6).
+2. **Root cause.** The report attributed each audition to the storage recorded for **its library folder's volume**, read when the audition was requested. The 21:06:48 report shows the exFAT volume identified as external, so an audition of a file on that drive could be counted internal only if the file belonged to a library whose folder is on the internal disk, or if no audition of such a file was in the report. Three explanations fit the report:
+   - **(a) A file reached through a folder link or Finder alias.** Discovery follows both since SV-R42. A file on the external drive found from a library on the internal disk was attributed to the internal disk. **Defect, corrected.**
+   - **(b) Auditions from an earlier session.** Auditions are kept in memory and start again when the app starts; the report did not say so. External-drive auditions made before the app was last started are not in the report. **Reporting gap, corrected** (the report states when its session began; KI-68).
+   - **(c) Auditions that never played.** A request that never reached an audio block (another sample selected first, a newer request, a failed load) left no record. The owner heard both drives, which makes this unlikely. **Reporting gap, corrected** (every request is counted, with its reason).
+
+   Also found and corrected: an audition whose first audio block was rendered between two 30 Hz polls was dropped when the next request replaced it (fast browsing). It does not favour either drive.
+
+   Not causes: the classification of the volumes (both correct in the owner's report) and their refresh (at launch and before every report).
+3. **Source files and functions.**
+   - `modules/sv_library/src/Libraries.cpp`: `locateSampleFiles` (new).
+   - `modules/sv_platform/src/PlatformPortable.cpp`: `deviceOf` (new).
+   - `app/gui/AppModel.cpp`: `auditionSelected`, `completeAuditionIfStarted` (the poll's completion step, now also run before a new request), `auditionNotPlayed`, `auditionedSampleIds`.
+   - `app/gui/Evidence.cpp`: `evidenceJson`, `evidenceMarkdown`, `reportAsync`.
+   - `app/Main.cpp`: the interaction self-test's check.
+4. **Correction** (E-89, E-90).
+   - Each audition keeps its sample, library and volume numbers, and the library volume's storage at the time.
+   - When a report is made, each auditioned file's own volume is found off the interface thread: the file's device is compared with its library folder's. On the same volume, the library volume's storage is used; otherwise the other volume is asked what it is (once per volume).
+   - The report groups auditions by the file's storage and by library and volume (numbers only). It counts files on another volume than their library and files not at their path.
+   - Every request is counted: reached an audio block, or not played with the reason, by reason and by storage.
+   - The report states when its session began, in its header and in the audition method.
+   - The Folder walks table shows the folder links and Finder aliases each library's walk followed (they were in the JSON only).
+5. **Regression tests.**
+   - "An audition is attributed to the volume holding its file, not to its library's folder (SV-R38 closeout)": a library with a folder link to a folder on another file system (`/dev/shm` on Linux). The file's library volume says internal, and the old attribution gives internal; the new one gives the other volume's storage, flags it as on another volume, and gives a file no longer at its path no storage. It runs where the system has a second file system; otherwise it says so.
+   - "An audition of a file on an external drive reached from an internal library is attributed to the drive (SV-R38 closeout, macOS)": the same, with an exFAT disk image mounted beside a library on the startup disk. It fails if the image cannot be made or mounted.
+   - The interaction self-test (CI, macOS) fails if any audition is not attributed to its file's own volume, or if the report does not account for audition requests.
+6. **Validation methodology.**
+   - CI on macOS, Windows and Linux (with ASan and UBSan).
+   - **The owner's existing 21:06:48 report decides which explanation applied; no new test is needed.** In its *Volumes* table, the exFAT volume's *Libraries* column; in *Folder walks*, that library's *Storage* row; and in the matching .json, `folder_links_followed` and `finder_aliases_followed` for each library:
+     - The exFAT volume has a library, and that library's storage is external: (b) or (c).
+     - A library on the internal disk followed folder links or Finder aliases: (a) is possible.
+     - The exFAT volume has no library: its files could only have been reached through a link or alias, so (a), or no file on that drive was auditioned in that session.
+   - Optional, only if the owner wants the corrected report confirmed on the reference Mac: in one session of this build, audition two or three files from each drive, then export the report. The storage rows should show both drives, and the library rows and "Auditions requested in this session" should account for every audition.
+7. **Phase allocation.** Phase 1.
+8. **Resolution status.** Classification **passed on the reference Mac**; audition attribution and reporting **corrected**, subject to independent review. The cause in the owner's 21:06:48 session is to be read from that report.
+
+### SV-R44: files found through a Finder alias are opened by a path that cannot be opened
+
+1. **Reproduction status.** **Established from the code** while reconciling SV-R38; not yet reproduced by a test.
+2. **Root cause.** Discovery follows a Finder alias to a folder (SV-R42) and records each file under the alias's name: `Breaks alias/Apache.wav` (the existing alias test checks exactly this). The scan analyses the file through the resolved path, so it shows as analysed. Every later use rebuilds the path as *library folder / recorded path*, through the alias file. A path through a file cannot be opened (the system reports "not a directory").
+   - **Affected:** audition (load fails, no sound), waveform (a generation failure), drag-and-drop to a DAW, Reveal in Finder.
+   - **Not affected:** folder links (symbolic links), which the system follows in paths.
+3. **Source files and functions.** `modules/sv_library/src/Discovery.cpp` (`file`, `walk`); `modules/sv_library/src/Scanner.cpp` (the discovery callback); `app/gui/AppModel.cpp` (`absolutePath`); `app/gui/Panels.cpp` (drag-and-drop, Reveal in Finder).
+4. **Proposed correction (not made).**
+   - Keep the resolved path with each file found through an alias (a nullable column, schema 8), set by every scan.
+   - Open by it wherever the app opens a file.
+   - This is a schema change and touches the scanner at the closeout, so it is the owner's decision: correct it before Phase 1 closes, or carry it into Phase 2 as KI-67.
+5. **Regression tests (with the correction).** On macOS, a library with a Finder alias to a folder on a disk image, scanned. Then:
+   - the audition loader and the waveform service open the file;
+   - Reveal and drag get a real path;
+   - an upgrade from schema 7 keeps every file.
+6. **Validation methodology.** CI on macOS. Until it is corrected, the closeout report counts such auditions as "could not be loaded" and such files as "not at their path when the report was made".
+7. **Phase allocation.** Phase 1 or Phase 2, by the owner's decision.
+8. **Resolution status.** **Open** (KI-67, E-91).
+
+### CI: KI-66 recurred once
+
+On the push run of `561c659` (run 46708578413), the Windows test "Edits stay responsive while scanning, cancelling and backing up concurrently (SV-R03)" ran alone (`RUN_SERIAL`) and measured p99 435 ms against its 250 ms limit. The pull-request run of the same commit passed.
+
+Since the checks were made to run alone, three of the four completed runs passed on Windows. The failure is recorded, not suppressed, and the limit is unchanged. KI-66 is open again for the hosted Windows machine only. Responsiveness is measured on the reference Mac (A-02).
+
+### CI: the Linux report self-test had not run since round 5
+
+Found while checking this closeout's CI run.
+- **What happened.** In the Linux GUI job the evidence self-test came after the screenshot comparison, so it was skipped whenever the comparison failed. The comparison has failed by design since round 5 (KI-34, then KI-54). The Linux self-test last ran on `d57332e` (30 November 2026, success) and was skipped on the 33 push runs from `c17fb7d` to `d922c5b`.
+- **What still ran.** The macOS evidence self-test, from the build and from the DMG, ran on every run, before the comparison: privacy check, interface-model checks and the report itself.
+- **What was inaccurate.** Two entries above said the self-test runs on Linux, and the CI summaries did not say it was skipped. Those entries are corrected.
+- **Correction** (`af03754`). The Linux self-test runs before the comparison, which is unchanged. Linux renderings that differ from the baselines are now printed to the log for review, as on macOS.
+- **Evidence.** The self-test passed locally on Linux under Xvfb with the closeout build, and in CI on `af03754` (runs 46753462771 and 46753474988; its privacy check found none of the 26 names in the reports).
