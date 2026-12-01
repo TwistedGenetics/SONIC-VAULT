@@ -21,7 +21,13 @@ endif()
 catch_discover_tests(sv_tests_export DISCOVERY_MODE PRE_TEST TEST_PREFIX "export: " PROPERTIES TIMEOUT 600)
 
 # Device profiles and the proposed schema: Python standard library only (prototypes/export).
+# The JSON-schema validation needs the optional jsonschema package of the interpreter found here (the
+# system one in CI). It runs as its own test so that, without jsonschema, ctest reports it as Skipped
+# (exit 77, reason printed) instead of hiding the skip inside a passing suite.
 if(Python3_Interpreter_FOUND)
   add_test(NAME "export: profiles and proposed schema (python)"
            COMMAND ${Python3_EXECUTABLE} -I -m unittest discover -s ${PROJECT_SOURCE_DIR}/prototypes/export -p "test_*.py" -v)
+  add_test(NAME "export: profiles against the JSON schema (python jsonschema)"
+           COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/prototypes/export/profile_schema_check.py)
+  set_tests_properties("export: profiles against the JSON schema (python jsonschema)" PROPERTIES SKIP_RETURN_CODE 77)
 endif()

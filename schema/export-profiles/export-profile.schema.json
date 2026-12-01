@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "sonic-vault/export-profile/1.0",
+  "$id": "https://sonic-vault.invalid/schema/export-profile/1.0.json",
+  "$comment": "The $id is an absolute identifier under the reserved .invalid domain (RFC 2606): it is never fetched. Every $ref in this schema is a local fragment, so validators resolve them inside this document (a relative $id was joined with itself by older jsonschema RefResolvers).",
   "title": "Sonic Vault export profile",
   "description": "A device, format or generic export target (Stream F, F-20). Every device fact carries its own verification status: 'to-verify' until checked against the cited vendor document, then 'verified' with that document and the date. 'compatibility' stays 'untested' until the owner loads an export on the device or in the vendor's software (Phase 6 exit). The 'export' block is the proposed default export settings derived from the facts; it is a proposal, not a fact.",
   "type": "object",

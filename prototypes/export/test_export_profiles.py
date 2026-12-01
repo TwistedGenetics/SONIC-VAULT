@@ -1,12 +1,20 @@
-"""Checks the device and format export profiles (schema/export-profiles). Standard library only, so the
-checks below are written out; when the optional `jsonschema` package is importable the profiles are also
-validated against export-profile.schema.json (otherwise that test is reported as skipped, not passed).
+"""Checks the device and format export profiles (schema/export-profiles). The structural checks use the
+standard library only. When the optional `jsonschema` package is importable the profiles are also
+validated against export-profile.schema.json through profile_schema_check.py (every resolution mechanism
+the installed version has); otherwise those tests are reported as skipped with the reason, never passed.
 Run: python3 -I -m unittest discover -s prototypes/export -p "test_*.py" -v
 """
+import copy
 import json
 import re
+import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
+from urllib.parse import urlsplit
+
+import profile_schema_check as check
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ROOT / 'schema' / 'export-profiles'
@@ -113,33 +121,77 @@ class ExportProfiles(unittest.TestCase):
                 if isinstance(fss, list):
                     self.assertIn(e['file_system'], fss)
 
-    def test_against_json_schema(self):
-        try:
-            import jsonschema  # optional; not a dependency of the repository
-        except ImportError:
-            self.skipTest('jsonschema is not installed; the structural checks above still ran')
+    def test_schema_id_is_absolute_and_references_are_local(self):
+        # A relative $id is joined with itself by older RefResolvers (jsonschema 4.10:
+        # "unknown url type: 'sonic-vault/export-profile/sonic-vault/export-profile/1.0'").
         schema = json.loads(SCHEMA.read_text(encoding='utf-8'))
-        jsonschema.Draft202012Validator.check_schema(schema)
-        validator = jsonschema.Draft202012Validator(schema)
-        for stem, p in self.profiles.items():
-            with self.subTest(profile=stem):
-                errors = sorted(validator.iter_errors(p), key=lambda e: list(e.path))
-                self.assertEqual([f'{list(e.path)}: {e.message}' for e in errors], [])
+        parts = urlsplit(schema['$id'])
+        self.assertEqual(parts.scheme, 'https')
+        self.assertTrue(parts.netloc.endswith('.invalid'), 'an identifier that can never be fetched (RFC 2606)')
+        refs = re.findall(r'"\$ref"\s*:\s*"([^"]*)"', SCHEMA.read_text(encoding='utf-8'))
+        self.assertTrue(refs)
+        for ref in refs:
+            self.assertTrue(ref.startswith('#/'), ref + ' must be a local fragment')
 
-    def test_schema_rejects_a_verified_fact_without_evidence(self):
-        try:
-            import jsonschema
-        except ImportError:
-            self.skipTest('jsonschema is not installed')
-        schema = json.loads(SCHEMA.read_text(encoding='utf-8'))
-        p = json.loads(json.dumps(self.profiles['sfz']))
-        key = next(iter(p['facts']))
-        p['facts'][key]['status'] = 'verified'
-        self.assertTrue(list(jsonschema.Draft202012Validator(schema).iter_errors(p)))
-        p = json.loads(json.dumps(self.profiles['sfz']))
-        p['compatibility'] = {'status': 'tested-loads'}
-        self.assertTrue(list(jsonschema.Draft202012Validator(schema).iter_errors(p)))
 
+class ProfilesAgainstJsonSchema(unittest.TestCase):
+    """Runs with the installed jsonschema through every resolution mechanism it has (legacy RefResolver,
+    referencing registry); skipped with the reason when jsonschema is absent or too old."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = check.load_schema()
+        cls.profiles = check.load_profiles()
+        cls.found, cls.reason = check.validators(cls.schema)
+
+    def setUp(self):
+        if not self.found:
+            self.skipTest(self.reason)
+
+    def test_profiles_are_valid(self):
+        for label, v in self.found:
+            for stem, p in self.profiles.items():
+                with self.subTest(validator=label, profile=stem):
+                    self.assertEqual(check.errors(v, p), [])
+
+    def test_schema_rules_are_enforced(self):
+        # Each of these is only an error if the $ref into $defs/fact (or the top level) is really applied.
+        def broken(change):
+            p = copy.deepcopy(self.profiles['sfz'])
+            change(p)
+            return p
+        first = next(iter(self.profiles['sfz']['facts']))
+        cases = {
+            'verified fact without evidence': broken(lambda p: p['facts'][first].update(status='verified')),
+            'unknown key inside a fact': broken(lambda p: p['facts'][first].update(colour='red')),
+            'tested without tester, date, firmware': broken(lambda p: p.update(compatibility={'status': 'tested-loads'})),
+            'unknown top-level key': broken(lambda p: p.update(compatible=True)),
+        }
+        for label, v in self.found:
+            for name, instance in cases.items():
+                with self.subTest(validator=label, case=name):
+                    self.assertTrue(check.errors(v, instance))
+
+
+class SkipReasons(unittest.TestCase):
+    """The skip path is taken, with its reason, when jsonschema cannot validate (simulated in-process)."""
+
+    def test_absent(self):
+        with mock.patch.dict(sys.modules, {'jsonschema': None, 'referencing': None}):
+            found, reason = check.validators(check.load_schema())
+        self.assertEqual(found, [])
+        self.assertEqual(reason, 'jsonschema is not installed')
+
+    def test_without_draft_2020_12(self):
+        with mock.patch.dict(sys.modules, {'jsonschema': types.ModuleType('jsonschema')}):
+            found, reason = check.validators(check.load_schema())
+        self.assertEqual(found, [])
+        self.assertIn('no Draft 2020-12 validator', reason)
+
+    def test_script_exit_code_when_absent(self):
+        with mock.patch.dict(sys.modules, {'jsonschema': None, 'referencing': None}), \
+             mock.patch('builtins.print'):
+            self.assertEqual(check.main(), check.SKIP)
 
 if __name__ == '__main__':
     unittest.main()

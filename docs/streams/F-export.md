@@ -38,8 +38,13 @@ isolated prototypes only; nothing is integrated with B, C or the database, and n
 **Tests** (commit `8774d95`, Linux x86-64, GCC, sandbox): `sv_tests_export`, 41 Catch2 test cases, all
 passed in a RelWithDebInfo build and in an ASan + UBSan build; as root one case (real read-only
 destination) is skipped, and run as an unprivileged user all 41 pass. The ZIP tests are checked by Python's
-`zipfile` and `hashlib`. Python (standard library): 13 tests for the profiles and the proposed schema; two
-of them need the optional `jsonschema` package and report skipped without it (CI does not install it).
+`zipfile` and `hashlib`. Python (standard library): 17 tests for the profiles and the proposed schema; two
+validate against the JSON schema with the optional `jsonschema` package (through the legacy RefResolver
+and, from jsonschema 4.18, a `referencing` registry) and report skipped with the reason without it. A
+separate ctest, `export: profiles against the JSON schema (python jsonschema)`, shows that skip as Skipped.
+Fix after the first push (stream checks run 46768088068): the schema's relative `$id` was joined with
+itself by the RefResolver of the runner's older system jsonschema; it is now absolute
+(`https://sonic-vault.invalid/...`, never fetched) and a stdlib test keeps it absolute.
 Not run here: macOS and Windows builds (the macOS `renamex_np` path and the Windows code paths are
 compiled only by CI), and no device or DAW test of any kind.
 
