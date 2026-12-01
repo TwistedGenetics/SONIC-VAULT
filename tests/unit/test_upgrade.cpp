@@ -6,9 +6,13 @@
 #include "TestSupport.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
+#include "sv/library/Edits.h"
+#include "sv/core/Hash.h"
 #include "sv/library/Stages.h"
 #include "sv/search/Search.h"
 #include <map>
+#include <iterator>
+#include <fstream>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -42,7 +46,7 @@ struct Legacy
 
     /** Copies the fixture, regenerates its audio, upgrades the database, points the library at the
         new folder and records the files as unchanged (as on the owner's Mac). */
-    explicit Legacy (const char* fixture = "library-85407a4.sqlite")
+    explicit Legacy (const char* fixture = "library-85407a4.sqlite", bool addUserData = false)
     {
         root = dir.path / "Library";
         for (const auto& f : kLegacyFiles) writeWav (root / f.rel, sine (f.freq, 0.3, f.seconds, 4000), 4000, 1);
@@ -57,6 +61,12 @@ struct Legacy
         }
         dbFile = dir.path / "library.sqlite";
         fs::copy_file (sourceDir() / "tests" / "fixtures" / "legacy" / fixture, dbFile);
+        if (addUserData)   // the same user data the schema 3 and 4 fixtures were given (schema 2 SQL)
+        {
+            auto raw = sv::db::Database::open (dbFile);
+            std::ifstream in (sourceDir() / "tools" / "repro" / "fixture_user_data.sql");
+            raw->exec (std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()));
+        }
         db = sv::db::openLibraryDatabase (dbFile);                      // the migrations the fixture lacks
         libraryId = db->scalarInt ("SELECT id FROM libraries");
         lib::relocateLibrary (*db, libraryId, root, true);
@@ -281,4 +291,116 @@ TEST_CASE ("A schema 4 library from the round 4 build opens at the current schem
     // The user values survive the scan as well.
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
     CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
+}
+
+// Round 6 (SV-R22): every released test-build schema upgrades to this build's schema keeping all user
+// data, failed upgrades leave the library as it was, the backup taken before upgrading can be restored,
+// and a newer library is refused without being changed.
+TEST_CASE ("Libraries from every released test build upgrade with all user data kept (SV-R22, round 6)", "[upgrade][library][migration]")
+{
+    struct Fixture { const char* file; int schema; bool addUserData; };
+    for (const auto& f : { Fixture { "library-85407a4.sqlite", 2, true }, Fixture { "library-d57332e-schema3.sqlite", 3, false },
+                           Fixture { "library-aa4cf52-schema4.sqlite", 4, false } })
+    {
+        DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
+        {
+            Legacy L (f.file, f.addUserData);
+            CHECK (L.db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+            bool backedUp = false;
+            for (auto& e : fs::directory_iterator (L.dir.path / "backups"))
+                backedUp = backedUp || e.path().filename().string().find ("-v" + std::to_string (f.schema) + "-") != std::string::npos;
+            CHECK (backedUp);
+            // Manual metadata, ratings, notes, favourites, tags, labels you rejected or confirmed.
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1 AND value_num = 30") == 1);
+            CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_user WHERE favourite = 1") == 2);
+            CHECK (L.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 1") == 4);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_tags WHERE sample_id = 1 AND source = 'user'") == 2);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected' AND source = 'user_override'") == 1);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'active' AND source = 'user_override'") == 1);
+            // Virtual collections: a song project with two originals and a virtual sample, its recipe.
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);
+            CHECK (L.db->scalarText ("SELECT key_text FROM collection_nodes WHERE uuid = '22222222-2222-4222-8222-222222222222'") == "F minor");
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'original'") == 2);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual'") == 1);
+            CHECK (L.db->scalarText ("SELECT r.json FROM virtual_samples v JOIN recipes r ON r.id = v.recipe_id WHERE v.name = 'Reese_E'") == R"({"source":1,"pitch_semitones":-2})");
+            // Analysis versioning: after one scan nothing is outdated, and the user data still holds.
+            {
+                lib::ScanOptions o; o.threads = 2; o.peaksDatabase = L.dir.path / "peaks.sqlite";   // as the app scans
+                lib::Scanner s (L.dbFile, o);
+                s.start(); s.wait();
+                REQUIRE (s.lastError().empty());
+                if (f.schema == 4) CHECK (s.progress().remeasured.load() == 0);   // no measurement changed since round 4
+            }
+            CHECK (lib::outdatedMetadataCount (*L.db) == 0);
+            CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1") == 1);
+            // New kinds of data after the upgrade (cleared category, acknowledgement) survive a restart.
+            lib::clearUserCategory (*L.db, 3);
+            lib::acknowledgeWarning (*L.db, 1, "clipping", "intentional", "clipping/2.0");
+            L.db.reset();
+            L.db = sv::db::openLibraryDatabase (L.dbFile);
+            CHECK (lib::categoryClearedByUser (*L.db, 3));
+            CHECK (lib::acknowledgementHistory (*L.db, 1).size() == 1);
+        }
+    }
+}
+
+TEST_CASE ("A failed upgrade leaves the library as it was; the backup restores; newer libraries are refused unchanged (SV-R22, round 6)", "[upgrade][migration]")
+{
+    TempDir dir;
+    const auto src = sourceDir() / "tests" / "fixtures" / "legacy" / "library-aa4cf52-schema4.sqlite";
+    const auto file = dir.path / "data" / "library.sqlite";
+    fs::create_directories (file.parent_path());
+    auto count = [] (const fs::path& f, const std::string& sql) { auto d = sv::db::Database::open (f, sv::db::Database::Mode::readOnly); return d->scalarInt (sql); };
+
+    SECTION ("an upgrade that fails part-way is rolled back, and succeeds once the cause is gone")
+    {
+        fs::copy_file (src, file);
+        // Something in the way of migration 0005 (an object it creates), as a damaged or hand-edited
+        // file might have: the upgrade must fail as a whole.
+        { auto raw = sv::db::Database::open (file); raw->exec ("CREATE TABLE warning_acknowledgements (x)"); }
+        const auto samples = count (file, "SELECT count(*) FROM sample_files");
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        CHECK (count (file, "SELECT max(version) FROM schema_migrations") == 4);
+        CHECK (count (file, "SELECT count(*) FROM sample_files") == samples);
+        CHECK (count (file, "SELECT count(*) FROM collection_items") == 3);
+        CHECK (count (file, "SELECT count(*) FROM pragma_table_info('scan_jobs') WHERE name = 'ended_by'") == 0);   // nothing half-applied
+        CHECK_FALSE (fs::is_empty (file.parent_path() / "backups"));
+        { auto raw = sv::db::Database::open (file); raw->exec ("DROP TABLE warning_acknowledgements"); }
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+    }
+
+    SECTION ("the backup taken before upgrading restores the library as it was, and upgrades again")
+    {
+        fs::copy_file (src, file);
+        { auto db = sv::db::openLibraryDatabase (file); db->exec ("DELETE FROM collection_items"); }   // a change after upgrading
+        fs::path backup;
+        for (auto& e : fs::directory_iterator (file.parent_path() / "backups")) backup = e.path();
+        REQUIRE_FALSE (backup.empty());
+        CHECK (count (backup, "SELECT max(version) FROM schema_migrations") == 4);
+        fs::remove (file);
+        fs::remove (fs::path (file.string() + "-wal"));
+        fs::remove (fs::path (file.string() + "-shm"));
+        fs::copy_file (backup, file);                                                // restore
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == 5);
+        CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+    }
+
+    SECTION ("a library from a newer build is refused and not changed")
+    {
+        fs::copy_file (src, file);
+        { auto db = sv::db::openLibraryDatabase (file); }
+        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (6, 'future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        const auto before = sv::sha256Hex ([&] { std::ifstream in (file, std::ios::binary); return std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }());
+        const auto backups = std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator());
+        try { sv::db::openLibraryDatabase (file); FAIL ("a newer library was opened"); }
+        catch (const std::exception& e) { CHECK (std::string (e.what()).find ("newer than this build") != std::string::npos); }
+        const auto after = sv::sha256Hex ([&] { std::ifstream in (file, std::ios::binary); return std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }());
+        CHECK (before == after);
+        CHECK (std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator()) == backups);
+    }
 }

@@ -3,8 +3,8 @@
 # installation blocker). It must:
 #   - be the commit being built and carry the latest schema version in schema/migrations;
 #   - back up and upgrade an older library (the first test build's, schema 2), keeping user data;
-#   - back up and upgrade a schema 4 library written by the round 4 build (`aa4cf52`), the owner's
-#     library at round 5, keeping user data;
+#   - back up and upgrade schema 3 (d57332e) and schema 4 (aa4cf52, the owner's library at round 5)
+#     libraries written by those builds, keeping user data and collections;
 #   - open a library already at the current schema (the owner's case after an upgrade);
 #   - refuse a library newer than itself and leave that file byte-for-byte unchanged.
 # usage: check_packaged_app.sh DMG
@@ -44,6 +44,16 @@ ls "$WORK/data/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken befor
 [ "$(count "$DB" "SELECT count(*) FROM sample_files")" = "$SAMPLES" ] || fail "sample count changed by the upgrade"
 [ "$(count "$DB" "SELECT count(*) FROM sample_user WHERE notes = 'play out at 174' AND rating = 5")" = "1" ] || fail "user notes or rating lost"
 
+# 2a. Schema 3, written and scanned by the round 3/4 test build (d57332e), with collections and favourites.
+DB3="$WORK/data3/library.sqlite"; mkdir -p "$WORK/data3"
+cp "$ROOT/tests/fixtures/legacy/library-d57332e-schema3.sqlite" "$DB3"
+OUT=$("$APP" --check-database "$DB3") || fail "the packaged app refused a schema-3 library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema 3 -> $EXPECT_SCHEMA " || fail "schema-3 library not upgraded to $EXPECT_SCHEMA"
+ls "$WORK/data3/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken before upgrading the schema-3 library"
+[ "$(count "$DB3" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-3 upgrade"
+[ "$(count "$DB3" "SELECT count(*) FROM sample_user WHERE favourite = 1")" = "2" ] || fail "favourites lost in the schema-3 upgrade"
+
 # 2b. The owner's library at round 5: schema 4, written and scanned by the round 4 build.
 DB4="$WORK/data4/library.sqlite"; mkdir -p "$WORK/data4"
 cp "$ROOT/tests/fixtures/legacy/library-aa4cf52-schema4.sqlite" "$DB4"
@@ -55,6 +65,7 @@ ls "$WORK/data4/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken befo
 [ "$(count "$DB4" "SELECT count(*) FROM sample_files")" = "$SAMPLES4" ] || fail "sample count changed by the schema-4 upgrade"
 [ "$(count "$DB4" "SELECT count(*) FROM sample_attributes WHERE source = 'user_override' AND locked = 1")" = "1" ] || fail "locked user value lost in the schema-4 upgrade"
 [ "$(count "$DB4" "SELECT count(*) FROM sample_user WHERE notes = 'play out at 174' AND rating = 5")" = "1" ] || fail "user notes or rating lost in the schema-4 upgrade"
+[ "$(count "$DB4" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-4 upgrade"
 
 # 3. The owner's case: a library already at the current schema opens.
 OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-$EXPECT_SCHEMA library"
@@ -74,5 +85,5 @@ H2=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
 [ "$H1" = "$H2" ] || fail "the refused library file was modified"
 [ ! -d "$WORK/newer/backups" ] || [ -z "$(ls "$WORK/newer/backups")" ] || fail "a backup was written for a refused library"
 
-echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schema 2 and schema 4 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
+echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3 and 4 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
 rm -rf "$WORK"

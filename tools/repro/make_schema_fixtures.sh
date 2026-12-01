@@ -1,0 +1,27 @@
+#!/bin/sh
+# Rebuilds the upgrade fixtures for every released test-build schema (round 6, SV-R22):
+#   library-d57332e-schema3.sqlite  (round 3/4 test build d57332e, schema 3)
+#   library-aa4cf52-schema4.sqlite  (round 4 test build aa4cf52, schema 4)
+# Each starts from the first build's fixture (library-85407a4.sqlite, schema 2, made by
+# make_legacy_fixture.sh), receives fixture_user_data.sql, and is then opened, migrated and fully
+# scanned by that build's own svault, as the owner's library was.
+# usage: make_schema_fixtures.sh SVAULT_d57332e SVAULT_aa4cf52 OUTPUT_DIR
+#   git worktree add /tmp/sv-d573 d57332e && cmake -S /tmp/sv-d573 -B /tmp/sv-d573/build -DSV_BUILD_APP=OFF ... --target svault
+#   (the same for aa4cf52)
+# The library folder is the one make_legacy_fixture.sh generates at /tmp/sv-legacy-fixture-library.
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -d /tmp/sv-legacy-fixture-library ] || { echo "run make_legacy_fixture.sh first"; exit 1; }
+make_one() {
+    SVAULT="$1"; OUT="$2"
+    WORK="$(mktemp -d)"
+    cp "$HERE/../../tests/fixtures/legacy/library-85407a4.sqlite" "$WORK/library.sqlite"
+    python3 -I -c "import sqlite3, sys; d = sqlite3.connect(sys.argv[1]); d.executescript(open(sys.argv[2]).read()); d.commit(); d.close()" "$WORK/library.sqlite" "$HERE/fixture_user_data.sql"
+    "$SVAULT" --db "$WORK/library.sqlite" libraries
+    "$SVAULT" --db "$WORK/library.sqlite" scan --threads 2
+    python3 -I -c "import sqlite3, sys; d = sqlite3.connect(sys.argv[1]); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); d.execute('VACUUM'); d.close()" "$WORK/library.sqlite"
+    cp "$WORK/library.sqlite" "$OUT"
+    rm -rf "$WORK"
+}
+make_one "$1" "$3/library-d57332e-schema3.sqlite"
+make_one "$2" "$3/library-aa4cf52-schema4.sqlite"
