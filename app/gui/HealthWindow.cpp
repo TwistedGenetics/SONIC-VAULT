@@ -141,6 +141,19 @@ public:
 
     void select (HealthSection s) { sections.selectRow ((int) s); showSection (s); }
 
+    void selectForRendering (HealthSection s)
+    {
+        select (s);
+        ++requests;                                  // the asynchronous result is no longer wanted
+        HealthResult r;
+        r.section = s;
+        r.counts = model.healthCounts();
+        r.hasCounts = true;
+        r.summary = model.healthSummary (s);
+        if (isList()) r.entries = model.healthEntries (s, {}, limit);
+        show (std::move (r));
+    }
+
     // SV-R26: the queries run on a worker thread (AppModel::healthAsync); the window shows the
     // result when it arrives and ignores results it no longer needs.
     void refresh()
@@ -192,7 +205,15 @@ public:
             b->setBounds (buttons.removeFromLeft (b == &refreshButton ? 110 : b == &retryAll ? 170 : b == &withdraw ? 200 : 150));
             buttons.removeFromLeft (8);
         }
-        includeNames.setBounds (buttons.removeFromRight (std::min (buttons.getWidth(), 260)));
+        // The option keeps a readable size: when the buttons leave too little room beside them, it
+        // goes on its own row above Export (it was squeezed to tiny text in the quality section).
+        constexpr int optionWidth = 260;
+        if (buttons.getWidth() >= optionWidth) includeNames.setBounds (buttons.removeFromRight (optionWidth));
+        else
+        {
+            r.removeFromBottom (4);
+            includeNames.setBounds (r.removeFromBottom (28).removeFromRight (optionWidth));
+        }
         r.removeFromBottom (8);
         if (! isList())
         {
@@ -510,5 +531,6 @@ HealthWindow::~HealthWindow() { clearContentComponent(); }
 
 void HealthWindow::refresh() { content->refresh(); }
 void HealthWindow::selectSection (HealthSection s) { content->select (s); }
+void HealthWindow::selectSectionForRendering (HealthSection s) { content->selectForRendering (s); }
 
 } // namespace sv::gui

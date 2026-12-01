@@ -16,6 +16,9 @@ public:
     void refresh();
     /** Shows one section (menu, and screenshots for review). */
     void selectSection (HealthSection s);
+    /** Screenshots for review only: shows one section with its results read on this thread, so the
+        rendering is not taken while the asynchronous query is still loading. */
+    void selectSectionForRendering (HealthSection s);
 
 private:
     class Content;

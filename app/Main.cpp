@@ -128,10 +128,27 @@ int runScreenshots (const juce::StringArray& args)
         main.refreshAll();
         ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "option-waveforms-extra-tall-rack-waveform") && ok;
         model.prefs = {};
+        // SV-R24 and SV-R30, for review: a root note and key set by you, the category cleared to
+        // "none", with their provenance and Reset links. Undone afterwards: the library is unchanged.
+        main.topBar().searchField().setText ({}, false);
+        model.setQueryText ("");
+        model.setView (View::grid);
+        if (! select.empty()) model.selectBySubstring (select);
+        main.refreshAll();
+        if (const auto id = model.selectedId())
+        {
+            model.setUserNumber (*id, "root_note", 48.0);
+            model.setUserText (*id, "key", std::string ("F minor"));
+            model.clearField (*id, "category");
+            main.refreshAll();
+            ok = save (main.createComponentSnapshot (main.getLocalBounds(), true, scale), "info-set-by-you-with-reset") && ok;
+            while (model.canUndo()) model.undo();
+            main.refreshAll();
+        }
         HealthWindow health (model);
         for (auto s : { HealthSection::overview, HealthSection::quality, HealthSection::performance })
         {
-            health.selectSection (s);
+            health.selectSectionForRendering (s);
             auto* c = health.getContentComponent();
             juce::String n = juce::String ("health-") + juce::String (AppModel::healthSectionName (s)).toLowerCase().replace (" ", "-");
             ok = save (c->createComponentSnapshot (c->getLocalBounds(), true, scale), n.toStdString()) && ok;
@@ -270,6 +287,41 @@ private:
                 // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
                 // again every 1.5 s after it ended).
                 if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
+                // SV-R24, SV-R30, through the interface model the inspector uses: a root note set by
+                // you, cleared to none, reset to automatic, then undone and redone, each with its own
+                // provenance; the warning never reports your values as missing. Edits are undone at
+                // the end, so the library is left as the scan made it.
+                {
+                    using M = sv::library::UserFieldState::Mode;
+                    auto pick = model->database().prepare ("SELECT s.id FROM sample_files s JOIN sample_attributes a ON a.sample_id = s.id"
+                                                          " AND a.attr_key = 'root_note' AND a.value_state = 'known' WHERE s.status = 'analysed' ORDER BY s.id LIMIT 1");
+                    if (! pick.step()) { std::fprintf (stderr, "edits: no sample with a root note to edit\n"); rc = 1; }
+                    else
+                    {
+                        const auto id = pick.int64 (0);
+                        const auto automaticRoot = model->detail (id).row.rootMidi;
+                        auto mode = [&] (const char* f) { auto m = model->detail (id).fieldMode; return m.count (f) ? m[f] : M::automatic; };
+                        auto expect = [&] (bool ok, const char* what) { if (! ok) { std::fprintf (stderr, "edits: %s\n", what); rc = 1; } };
+                        expect (mode ("root_note") == M::automatic, "root note not automatic after the scan");
+                        model->setUserNumber (id, "root_note", (double) automaticRoot.value_or (60) + 2);
+                        expect (mode ("root_note") == M::manual && model->detail (id).row.rootMidi == automaticRoot.value_or (60) + 2, "set root note");
+                        model->clearField (id, "root_note");
+                        expect (mode ("root_note") == M::cleared && ! model->detail (id).row.rootMidi, "clear root note");
+                        expect (! model->detail (id).warning || model->detail (id).warning->find ("No root note") == std::string::npos, "warning reports a cleared root note as missing");
+                        model->resetField (id, "root_note");
+                        expect (mode ("root_note") == M::automatic && model->detail (id).row.rootMidi == automaticRoot, "reset root note");
+                        model->undo();
+                        expect (mode ("root_note") == M::cleared, "undo reset");
+                        model->redo();
+                        expect (mode ("root_note") == M::automatic && model->detail (id).row.rootMidi == automaticRoot, "redo reset");
+                        model->setUserText (id, "key", std::string ("F minor"));
+                        const auto w = model->detail (id).warning;
+                        expect (mode ("key") == M::manual && (! w || w->find ("not assigned") == std::string::npos), "key set by you");
+                        while (model->canUndo()) model->undo();
+                        expect (mode ("root_note") == M::automatic && mode ("key") == M::automatic, "undo everything");
+                        std::fprintf (stderr, "edits: set, clear, reset, undo and redo checked through the interface model\n");
+                    }
+                }
                 // Privacy (SV-R15): the evidence report and the default Library Health export contain no
                 // file names, folder paths or library names; the opt-in export does contain file names.
                 const auto health = model->healthExport (false);

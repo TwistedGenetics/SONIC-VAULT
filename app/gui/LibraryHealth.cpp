@@ -17,17 +17,19 @@ namespace fs = std::filesystem;
 
 namespace {
 
-/** Plain-language reason for a decode or probe failure code (codes come from sv_audio_io and the scanner). */
+/** Plain-language reason for a decode or probe failure code (codes come from sv_audio_io and the scanner).
+    Round 5 (SV-R14): each reason says what this build observed, not a verdict on the file. A file
+    this build cannot read is not thereby corrupt; that needs checking with other software. */
 std::string reasonFor (const std::string& code)
 {
     static const std::map<std::string, std::string> m {
         { "cloud_placeholder", "In the cloud, not downloaded to this Mac" },
         { "read_error",        "Could not be read from the disk" },
-        { "empty",             "Empty file (no audio)" },
+        { "empty",             "No audio frames found (0 bytes, or a header with no audio)" },
         { "bad_header",        "Damaged or unreadable header" },
         { "codec_unsupported", "Compression format not supported" },
-        { "decode_error",      "Audio data could not be decoded" },
-        { "not_audio",         "Not an audio file" },
+        { "decode_error",      "Audio data not decodable by this build" },
+        { "not_audio",         "Not recognised as audio by this build" },
         { "truncated",         "File is cut short" },
         { "bad_format",        "Header describes an impossible format" },
         { "too_long",          "Longer than the 24-hour analysis limit" },
