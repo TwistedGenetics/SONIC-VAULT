@@ -470,8 +470,12 @@ void Scanner::run (std::int64_t onlyLibrary)
                     const bool unchanged = k->second.size == f.size && k->second.mtime == f.mtime;
                     const bool current = k->second.status == "analysed" && k->second.current;
                     if (unchanged && current && ! opts.full) { ++prog.skipped; return; }
+                    // A file that could not be read from the disk (no permission, too many open files,
+                    // an I/O error, the drive going away) says nothing about the file itself: it is
+                    // tried again by every scan, like a file not downloaded from the cloud (SV-R42).
                     const bool knownFailure = (k->second.status == "corrupt" || k->second.status == "unsupported")
-                                              && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder";
+                                              && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder"
+                                              && k->second.errorCode != "read_error";
                     if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; return; }
                     if (unchanged && k->second.status == "analysed") ++prog.remeasured;
                     if (k->second.status == "missing") { pendingRevived.push_back (k->second.id); maybeFlush(); }

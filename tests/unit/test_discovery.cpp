@@ -11,6 +11,8 @@
 #include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 #include <cstdlib>
+#include <cstring>
+#include <cerrno>
 #include <set>
 #if ! defined(_WIN32)
   #include <sys/stat.h>
@@ -279,6 +281,41 @@ TEST_CASE ("Scanning a nested library finds every file; unreadable folders are r
     // Sources never written (CLAUDE.md rule 1).
     for (auto& [p, h] : before) CHECK (sha (p) == h);
 }
+
+#if ! defined(_WIN32)
+// A file that cannot be read from the disk (here: no permission; equally too many open files, an I/O
+// error or a drive going away) was recorded as a failure "cannot open for reading" without the reason,
+// and, being unchanged, was never tried again by a rescan. It now carries the system's reason and is
+// tried again by every scan, like a file not downloaded from the cloud.
+TEST_CASE ("A file that could not be read from the disk keeps the system's reason and is tried again by the next scan (SV-R42)", "[library][discovery][scan]")
+{
+    if (::geteuid() == 0) { WARN ("running as root: permissions are not enforced, test skipped"); return; }
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    writeWav (root / "Kick.wav", sine (60, 0.5, 0.2, 44100), 44100, 1);
+    writeWav (root / "Locked/Snare.wav", sine (200, 0.5, 0.2, 44100), 44100, 1);
+    ::chmod ((root / "Locked/Snare.wav").c_str(), 0);
+    const auto dbFile = dir.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Lib"); }
+    auto scan = [&]
+    {
+        lib::ScanOptions o; o.threads = 2;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        return s.progress().analysed.load() + s.progress().failed.load();
+    };
+    scan();
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    CHECK (db->scalarText ("SELECT error_code FROM sample_files WHERE rel_path = 'Locked/Snare.wav'") == "read_error");
+    CHECK (db->scalarText ("SELECT error_detail FROM sample_files WHERE rel_path = 'Locked/Snare.wav'").find (std::strerror (EACCES)) != std::string::npos);
+    CHECK (scan() == 1);                                     // tried again, still unreadable
+    ::chmod ((root / "Locked/Snare.wav").c_str(), 0644);
+    CHECK (scan() == 1);                                     // tried again, and now analysed
+    CHECK (db->scalarText ("SELECT status FROM sample_files WHERE rel_path = 'Locked/Snare.wav'") == "analysed");
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 2);
+}
+#endif
 
 #if defined(__APPLE__)
 TEST_CASE ("A library on a separately mounted volume (disk image) is found at every depth (SV-R42, macOS)", "[library][discovery][scan][macos]")

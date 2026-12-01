@@ -473,8 +473,9 @@ OpenFailure diagnoseHeader (const std::filesystem::path& file)
 {
     std::error_code ec;
     const auto fileSize = std::filesystem::file_size (file, ec);
+    errno = 0;
     std::ifstream in (file, std::ios::binary);                 // read-only (I-1)
-    if (ec || ! in) return { "read_error", "cannot open the file for reading" };
+    if (ec || ! in) return { "read_error", std::string ("cannot open the file for reading") + (ec ? ": " + ec.message() : errno != 0 ? std::string (": ") + std::strerror (errno) : std::string()) };
     if (fileSize == 0) return { "empty", "the file is 0 bytes long" };
     std::uint8_t head[16] {};
     in.read (reinterpret_cast<char*> (head), sizeof head);
@@ -593,6 +594,7 @@ std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, cons
     if (bytes && *bytes) { got = std::min<std::size_t> (16, (*bytes)->size()); std::memcpy (head, (*bytes)->data(), got); }
     else
     {
+        errno = 0;
         std::ifstream in (file, std::ios::binary);
         if (! in) return fail ("read_error", std::string ("cannot open the file for reading: ") + std::strerror (errno));
         in.read (reinterpret_cast<char*> (head), sizeof head);
@@ -647,8 +649,9 @@ std::optional<Bytes> readFileBytes (const std::filesystem::path& file, std::uint
     const auto size = std::filesystem::file_size (file, ec);
     if (ec) { if (error) *error = "cannot stat: " + ec.message(); return std::nullopt; }
     if (size > maxBytes) { if (error) *error = "file larger than in-memory limit"; return std::nullopt; }
+    errno = 0;
     std::ifstream in (file, std::ios::binary);          // read-only (I-1)
-    if (! in) { if (error) *error = "cannot open for reading"; return std::nullopt; }
+    if (! in) { if (error) *error = std::string ("cannot open for reading") + (errno != 0 ? std::string (": ") + std::strerror (errno) : std::string()); return std::nullopt; }
     auto v = std::make_shared<std::vector<std::uint8_t>> ((std::size_t) size);
     in.read (reinterpret_cast<char*> (v->data()), (std::streamsize) size);
     if ((std::uint64_t) in.gcount() != size) { if (error) *error = "short read"; return std::nullopt; }
