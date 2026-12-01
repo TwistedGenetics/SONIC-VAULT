@@ -1,0 +1,109 @@
+"""Applies schema/proposed/E-near-duplicates.sql on top of the current schema (schema 1 + every file in
+schema/migrations/, in order) in a fresh in-memory SQLite database, with existing data, and checks the
+result. Uses Python's sqlite3; the C++ check through sv_db's migration runner is the lead's at
+integration (the proposal has no migration number)."""
+import glob
+import os
+import sqlite3
+import unittest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+PROPOSAL = os.path.join(ROOT, "schema", "proposed", "E-near-duplicates.sql")
+
+
+def current_schema() -> sqlite3.Connection:
+    con = sqlite3.connect(":memory:")
+    con.execute("PRAGMA foreign_keys = ON")
+    with open(os.path.join(ROOT, "schema", "sonic_vault.sql"), encoding="utf-8") as f:
+        con.executescript(f.read())
+    for path in sorted(glob.glob(os.path.join(ROOT, "schema", "migrations", "*.sql"))):
+        with open(path, encoding="utf-8") as f:
+            con.executescript(f.read())
+    return con
+
+
+def h(n: int) -> bytes:
+    return bytes([n]) * 16
+
+
+def add_samples(con, n):
+    con.execute("INSERT INTO volumes (id, name) VALUES (1, 'Synthetic')")
+    con.execute("INSERT INTO libraries (id, uuid, name, volume_id, root_rel_path, added_at) VALUES (1, 'lib-1', 'Generated', 1, '', '2026-12-01T00:00:00Z')")
+    con.execute("INSERT INTO folders (id, library_id, name, rel_path, depth) VALUES (1, 1, '', '', 0)")
+    for i in range(1, n + 1):
+        con.execute("INSERT INTO sample_files (id, uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns,"
+                    " content_hash, audio_hash, first_seen_at, last_seen_at) VALUES (?, ?, 1, 1, ?, ?, 'wav', 100, 1, ?, ?, 't', 't')",
+                    (i, f"s-{i}", f"tone-{i}.wav", f"tone-{i}.wav", h(100 + i), h(i)))
+
+
+class ProposalTests(unittest.TestCase):
+    def setUp(self):
+        self.con = current_schema()
+        add_samples(self.con, 4)
+        # existing hash groups made before the proposal
+        self.con.execute("INSERT INTO duplicate_groups (id, kind, created_at) VALUES (1, 'exact', 't')")
+        self.con.executemany("INSERT INTO duplicate_members (group_id, sample_id, relation) VALUES (1, ?, 'identical')", [(1,), (2,)])
+        self.con.commit()
+        with open(PROPOSAL, encoding="utf-8") as f:
+            self.con.executescript(f.read())
+
+    def test_existing_data_is_kept_and_integrity_holds(self):
+        self.assertEqual(self.con.execute("SELECT kind, method_version, threshold, representative_id FROM duplicate_groups").fetchall(),
+                         [("exact", None, None, None)])
+        self.assertEqual(self.con.execute("SELECT count(*) FROM duplicate_members").fetchone()[0], 2)
+        self.assertEqual(self.con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_near_group_with_provenance(self):
+        self.con.execute("INSERT INTO duplicate_groups (id, kind, created_at, method_version, threshold, representative_id)"
+                         " VALUES (2, 'near', 't', 'near-duplicate/0.1-proto', 0.875, 3)")
+        self.con.execute("INSERT INTO duplicate_members (group_id, sample_id, score, relation) VALUES (2, 3, 1.0, NULL), (2, 4, 0.93, 'encoding')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("INSERT INTO duplicate_groups (kind, created_at, representative_id) VALUES ('near', 't', 999)")
+
+    def _decide(self, lo, hi, decision="not_duplicate", at="2026-12-01T10:00:00Z"):
+        self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at)"
+                         " VALUES (?, ?, ?, 'near-duplicate/0.1-proto', 0.99, ?)", (lo, hi, decision, at))
+
+    def test_decision_applies_to_the_samples_with_that_audio(self):
+        self._decide(h(3), h(4))
+        self.assertEqual(self.con.execute("SELECT sample_a, sample_b, decision FROM near_duplicate_decision_state").fetchall(),
+                         [(3, 4, "not_duplicate")])
+        # the file is moved and renamed: same audio, the decision still applies
+        self.con.execute("UPDATE sample_files SET rel_path = 'moved/x.wav', filename = 'x.wav' WHERE id = 4")
+        self.assertEqual(len(self.con.execute("SELECT * FROM near_duplicate_decision_state").fetchall()), 1)
+        # the audio changes: the decision no longer applies to it (it is kept as history)
+        self.con.execute("UPDATE sample_files SET audio_hash = ? WHERE id = 4", (h(40),))
+        self.assertEqual(self.con.execute("SELECT * FROM near_duplicate_decision_state").fetchall(), [])
+        self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 1)
+
+    def test_history_rules(self):
+        self._decide(h(1), h(3))
+        with self.assertRaises(sqlite3.IntegrityError):                  # one active decision per pair
+            self._decide(h(1), h(3), "confirmed_duplicate", "2026-12-02T00:00:00Z")
+        with self.assertRaises(sqlite3.IntegrityError):                  # pairs are stored in order
+            self._decide(h(3), h(1))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("DELETE FROM near_duplicate_decisions")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE near_duplicate_decisions SET decision = 'confirmed_duplicate'")
+        with self.assertRaises(sqlite3.IntegrityError):                  # ended_at and end_reason go together
+            self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2'")
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2', end_reason = 'replaced'")
+        self._decide(h(1), h(3), "confirmed_duplicate", "2026-12-02T00:00:00Z")
+        self.assertEqual(self.con.execute("SELECT decision FROM near_duplicate_decision_state").fetchall(), [("confirmed_duplicate",)])
+        with self.assertRaises(sqlite3.IntegrityError):                  # a decision ends once
+            self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't3', end_reason = 'withdrawn' WHERE end_reason = 'replaced'")
+        self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 2)
+
+    def test_samples_can_still_be_removed_with_their_library(self):
+        # Phase 1 removes sample rows only when a library is removed; decisions are keyed by audio, so
+        # they do not block that and stay as history.
+        self._decide(h(1), h(2))
+        self.con.execute("DELETE FROM duplicate_members")
+        self.con.execute("DELETE FROM sample_files WHERE id = 2")
+        self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
