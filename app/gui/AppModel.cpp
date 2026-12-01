@@ -1,4 +1,5 @@
 #include "AppModel.h"
+#include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/analysis/Features.h"
@@ -34,18 +35,16 @@ std::optional<std::string> pitchWarning (db::Database& db, const Detail& d, std:
 {
     using M = library::UserFieldState::Mode;
     const auto rootMode = library::captureUserField (db, id, "root_note").mode, keyMode = library::captureUserField (db, id, "key").mode;
-    const bool root = d.row.rootMidi.has_value() || rootMode == M::cleared;
-    const bool key = d.row.key.has_value() || keyMode == M::cleared;
-    if (music)
-    {
-        if (key) return std::nullopt;               // complete music has no single root note; the key stands
-        return std::string ("No key: complete music, so single-sound pitch detection does not apply, and automatic key detection for music "
-                            "arrives in Phase 4. You can type the key in Key.");
-    }
-    if (root) return std::nullopt;
-    std::string s = "No root note: " + why + " (automatic single-sound pitch detection).";
-    if (d.row.key) s += " Key " + *d.row.key + (keyMode == M::manual ? ", set by you." : ".");
-    return s;
+    gui::PitchFacts f;
+    f.music = music;
+    f.hasRoot = d.row.rootMidi.has_value();
+    f.rootCleared = rootMode == M::cleared;
+    f.hasKey = d.row.key.has_value();
+    f.keyCleared = keyMode == M::cleared;
+    f.keyManual = keyMode == M::manual;
+    f.key = d.row.key.value_or ("");
+    f.why = why;
+    return gui::pitchWarningText (f);
 }
 
 class EngineCallback final : public juce::AudioIODeviceCallback

@@ -16,6 +16,8 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace sv::engine {
@@ -32,12 +34,33 @@ struct LoadTiming
     bool lengthFromBound = false;   // the length was an upper bound (MP3), not the header's (SV-R18)
 };
 
+/** An allocator whose resize() leaves new elements uninitialised (default-initialised). A clip's
+    buffer is sized once for the whole sound and then written by the loader; zero-filling it first
+    cost about 0.1 s for a 10-minute stereo clip before the first block could play (SV-R18, round 5).
+    Nothing reads a frame before the loader has written it: the audio thread reads only below
+    readyFrames/endFrames, which are published after the frames are written. */
+template <typename T>
+struct DefaultInitAllocator : std::allocator<T>
+{
+    template <typename U> struct rebind { using other = DefaultInitAllocator<U>; };
+    DefaultInitAllocator() noexcept = default;
+    template <typename U> DefaultInitAllocator (const DefaultInitAllocator<U>&) noexcept {}
+    template <typename U> void construct (U* p) noexcept (std::is_nothrow_default_constructible_v<U>) { ::new (static_cast<void*> (p)) U; }
+    template <typename U, typename... A> void construct (U* p, A&&... a) { ::new (static_cast<void*> (p)) U (std::forward<A> (a)...); }
+};
+template <typename T, typename U>
+bool operator== (const DefaultInitAllocator<T>&, const DefaultInitAllocator<U>&) noexcept { return true; }
+template <typename T, typename U>
+bool operator!= (const DefaultInitAllocator<T>&, const DefaultInitAllocator<U>&) noexcept { return false; }
+
+using ClipSamples = std::vector<float, DefaultInitAllocator<float>>;
+
 struct AudioClip
 {
     std::int64_t sampleId = 0;
     double sampleRate = 0;            // equals the device rate once prepared
     int channels = 0;
-    std::vector<float> samples;       // interleaved; sized before publication and filled progressively
+    ClipSamples samples;              // interleaved; sized before publication and filled progressively
     /** Frames decoded so far (-1 = all). The audio thread reads only below this mark (SV-R18). */
     std::atomic<std::int64_t> readyFrames { -1 };
     /** Where playback ends when a load was abandoned or the file was shorter than its header (-1 = the whole buffer). */

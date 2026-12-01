@@ -19,7 +19,7 @@ using sv::engine::ClipPtr;
 static ClipPtr makeClip (std::int64_t id, const std::vector<float>& mono, double rate)
 {
     auto c = std::make_shared<AudioClip>();
-    c->sampleId = id; c->sampleRate = rate; c->channels = 1; c->samples = mono;
+    c->sampleId = id; c->sampleRate = rate; c->channels = 1; c->samples.assign (mono.begin(), mono.end());
     return c;
 }
 
@@ -585,7 +585,9 @@ TEST_CASE ("A long MP3 starts playing before it finishes decoding, and ends wher
     const double firstMs = (double) (got->timing.firstReadyNs - got->timing.startedNs) / 1e6;
     const double allMs = (double) (got->timing.completedNs.load() - got->timing.startedNs) / 1e6;
     INFO ("playable after " << firstMs << " ms, fully loaded after " << allMs << " ms");
-    CHECK (firstMs < allMs / 10);
+    // Round 5: zero-filling the whole buffer before the first block took 5 to 11 % of the full load
+    // (104-126 ms in the sandbox, 214 ms on a hosted Mac); without it, about 0.1 %.
+    CHECK (firstMs < allMs / 25);
     // Audition plays the first 10 minutes; with the 1.088 ratio that is 10 minutes at 48 kHz.
     const auto decoded = std::min<std::int64_t> (decodedFrames (t.path / "track.mp3"), (std::int64_t) (sv::engine::ClipLoader::maxAuditionSeconds * 44100));
     const auto expected = (std::int64_t) std::ceil ((double) decoded * 48000.0 / 44100.0);

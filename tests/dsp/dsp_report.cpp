@@ -97,7 +97,7 @@ int main (int argc, char** argv)
     {   // declick: largest step when switching between opposite-phase loud tones
         sv::engine::AuditionEngine e;
         e.prepare (fs, 256);
-        auto mk = [] (std::vector<float> v) { auto c = std::make_shared<sv::engine::AudioClip>(); c->sampleRate = 48000; c->channels = 1; c->samples = std::move (v); return sv::engine::ClipPtr (c); };
+        auto mk = [] (std::vector<float> v) { auto c = std::make_shared<sv::engine::AudioClip>(); c->sampleRate = 48000; c->channels = 1; c->samples.assign (v.begin(), v.end()); return sv::engine::ClipPtr (c); };
         std::vector<float> b (48000);
         for (std::size_t i = 0; i < b.size(); ++i) b[i] = (float) (-0.8 * std::sin (2 * pi * 1000 * (double) i / 48000));
         std::vector<float> l (256), r (256), all;

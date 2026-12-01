@@ -128,7 +128,8 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
             if (superseded()) return nullptr;
         }
         c->limitedForAudition = total >= limitIn;
-        c->samples = resampleInterleaved (all, ch, info.sampleRate, job.rate);
+        const auto converted = resampleInterleaved (all, ch, info.sampleRate, job.rate);
+        c->samples.assign (converted.begin(), converted.end());
         c->fullyLoaded = true;
         c->timing.firstReadyNs = nowNs();
         c->timing.completedNs = c->timing.firstReadyNs;

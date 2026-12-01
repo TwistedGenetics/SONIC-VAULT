@@ -6,6 +6,7 @@
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/search/Search.h"
+#include "PitchWarning.h"
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -214,4 +215,92 @@ TEST_CASE ("Acknowledging a warning keeps every measurement (SV-R29)", "[edits]"
     CHECK (lib::acknowledgement (*F.db, reese, "clipping") == std::optional<std::string> ("intentional"));
     lib::removeAcknowledgement (*F.db, reese, "clipping");
     CHECK_FALSE (lib::acknowledgement (*F.db, reese, "clipping"));
+}
+
+TEST_CASE ("Complete music is shown as music, never given instrument categories, and kept out of Review (SV-R28)", "[edits][search]")
+{
+    Fixture F;
+    const auto track = F.id ("DJ Nut Nut - Special Dedication.wav"), reese = F.id ("Dark_Reese_Bass_F#_174.wav");
+    const auto libraryId = F.db->scalarInt ("SELECT id FROM libraries");
+    // A 60 s file named "Artist - Title" in a mixed library: you say it is a track.
+    lib::setUserContentType (*F.db, track, std::string ("track"));
+    CHECK (F.activeCategories (track) == 0);
+    F.scan (true);
+    CHECK (F.activeCategories (track) == 0);                                     // never an instrument category, even after a full rescan
+
+    const auto vocab = lib::Vocabulary::load (*F.db);
+    sv::search::Engine e (*F.db, vocab);
+    const auto find = [&] (const sv::search::Query& q, std::int64_t id) -> std::optional<sv::search::Row>
+    {
+        for (auto& r : e.run (q)) if (r.id == id) return r;
+        return std::nullopt;
+    };
+    sv::search::Query browse; browse.libraryId = libraryId;
+    const auto shown = find (browse, track);
+    REQUIRE (shown);
+    CHECK (shown->isMusic);                                                      // the browser shows "Track", not "Unclassified"
+    CHECK (shown->contentType == "track");
+    CHECK (shown->categoryName.empty());
+    CHECK_FALSE (shown->categoryCleared);
+    const auto sample = find (browse, reese);
+    REQUIRE (sample);
+    CHECK_FALSE (sample->isMusic);
+
+    // Review lists samples whose category is uncertain; music is not reviewed for instrument categories,
+    // and the badge count is the list's own count.
+    sv::search::Query review; review.needsReview = true;
+    CHECK_FALSE (find (review, track));
+    CHECK (e.count (review) == (std::int64_t) e.run (review).size());
+
+    // A reference library: everything you have not typed as a sample is music, whatever its automatic type.
+    lib::setUserContentType (*F.db, track, std::nullopt);
+    lib::setLibraryPurpose (*F.db, libraryId, "reference");
+    const auto reference = find (browse, track);
+    REQUIRE (reference);
+    CHECK (reference->isMusic);
+    CHECK (F.activeCategories (track) == 0);
+    CHECK_FALSE (find (review, track));
+
+    // A category you set on a track yourself is yours and is kept (the reported "Top" was one).
+    lib::setUserPrimaryCategory (*F.db, track, F.taxon ("loop.top"));
+    F.scan (true);
+    CHECK (F.primary (track) == "loop.top");
+}
+
+TEST_CASE ("The pitch warning respects your root note and key, and keeps detection and your values apart (SV-R30)", "[edits][ui]")
+{
+    using sv::gui::PitchFacts;
+    using sv::gui::pitchWarningText;
+    const std::string why = "the sound has no single stable pitch";
+
+    // A sample with no root note found.
+    PitchFacts s; s.why = why;
+    const auto plain = pitchWarningText (s);
+    REQUIRE (plain);
+    CHECK (plain->find ("No root note") == 0);
+    CHECK (plain->find ("automatic single-sound pitch detection") != std::string::npos);
+    CHECK (plain->find ("key") == std::string::npos);                            // no claim about the key
+    // The owner's case: a key you typed is shown as yours, never as missing.
+    s.hasKey = true; s.keyManual = true; s.key = "F minor";
+    const auto withKey = pitchWarningText (s);
+    REQUIRE (withKey);
+    CHECK (withKey->find ("Key F minor, set by you.") != std::string::npos);
+    CHECK (withKey->find ("not assigned") == std::string::npos);
+    // A root note you typed, or cleared, leaves nothing to warn about.
+    PitchFacts root = s; root.hasRoot = true;
+    CHECK_FALSE (pitchWarningText (root));
+    PitchFacts cleared = s; cleared.rootCleared = true;
+    CHECK_FALSE (pitchWarningText (cleared));
+
+    // Complete music: a key (yours, or cleared by you) removes the warning; without one it names
+    // key detection (Phase 4), not single-sound pitch detection, as what is missing.
+    PitchFacts m; m.music = true; m.why = why;
+    const auto music = pitchWarningText (m);
+    REQUIRE (music);
+    CHECK (music->find ("No key") == 0);
+    CHECK (music->find ("Phase 4") != std::string::npos);
+    m.hasKey = true; m.keyManual = true; m.key = "A minor";
+    CHECK_FALSE (pitchWarningText (m));
+    PitchFacts mc; mc.music = true; mc.keyCleared = true;
+    CHECK_FALSE (pitchWarningText (mc));
 }
