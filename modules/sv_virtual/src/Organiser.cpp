@@ -445,6 +445,26 @@ Result<void> Organiser::redo()
     catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
 }
 
+std::optional<std::int64_t> Organiser::undoTopId() const
+{
+    try { if (auto t = journalTop (db, false)) return t->id; } catch (const db::Error&) {}
+    return std::nullopt;
+}
+std::optional<std::int64_t> Organiser::redoTopId() const
+{
+    try { if (auto t = journalTop (db, true)) return t->id; } catch (const db::Error&) {}
+    return std::nullopt;
+}
+Result<void> Organiser::clearRedo()
+{
+    try
+    {
+        db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND undone = 1").bind (1, journalCommand).exec();
+        return {};
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
 Result<void> Organiser::discardLastUndo()
 {
     try
@@ -703,6 +723,35 @@ Result<void> Organiser::setCollapsedRecursive (NodeId id, bool collapsed)
     return writeCollapsed ("collection_nodes", ids, collapsed, (collapsed ? "Collapse everything in " : "Expand everything in ") + quote (n->name));
 }
 
+Result<bool> Organiser::toggleCollapsed (CollapseTarget target)
+{
+    switch (target.kind)
+    {
+        case CollapseTarget::Kind::node:
+        {
+            auto n = node ({ target.id });
+            if (! n) return n.error();
+            if (auto r = setCollapsed ({ target.id }, ! n->collapsed); ! r) return r.error();
+            return ! n->collapsed;
+        }
+        case CollapseTarget::Kind::folder:
+        {
+            auto c = folderCollapsed (target.id);
+            if (! c) return c.error();
+            if (auto r = setFolderCollapsed (target.id, ! *c); ! r) return r.error();
+            return ! *c;
+        }
+        case CollapseTarget::Kind::library:
+        {
+            auto c = libraryCollapsed (target.id);
+            if (! c) return c.error();
+            if (auto r = setLibraryCollapsed (target.id, ! *c); ! r) return r.error();
+            return ! *c;
+        }
+    }
+    return fail (ErrorCode::invalidArgument, "Unknown sidebar row.");
+}
+
 Result<bool> Organiser::folderCollapsed (std::int64_t folderId) const
 {
     try
@@ -861,10 +910,10 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
             while (items.step()) itemIds.push_back (items.int64 (0));
             for (auto iid : itemIds)
             {
-                auto src = db.prepare ("SELECT virtual_id FROM collection_items WHERE id = ?1");
-                src.bind (1, iid);
+                auto itemRow = db.prepare ("SELECT virtual_id FROM collection_items WHERE id = ?1");
+                itemRow.bind (1, iid);
                 std::optional<std::int64_t> virtualId;
-                if (src.step()) virtualId = src.optInt (0);
+                if (itemRow.step()) virtualId = itemRow.optInt (0);
                 std::optional<std::int64_t> newVirtual = virtualId;
                 if (virtualId && virtualSamples == VirtualCopy::independent)
                 {
@@ -877,11 +926,11 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
                     }
                     newVirtual = it->second;
                 }
-                auto ins = db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at)"
-                                       " SELECT ?1, item_kind, sample_id, ?4, sort_key, display_name, ?2 FROM collection_items WHERE id = ?3");
-                ins.bind (1, nid).bind (2, now).bind (3, iid);
-                if (newVirtual) ins.bind (4, *newVirtual); else ins.bindNull (4);
-                ins.exec();
+                auto insItem = db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at)"
+                                           " SELECT ?1, item_kind, sample_id, ?4, sort_key, display_name, ?2 FROM collection_items WHERE id = ?3");
+                insItem.bind (1, nid).bind (2, now).bind (3, iid);
+                if (newVirtual) insItem.bind (4, *newVirtual); else insItem.bindNull (4);
+                insItem.exec();
                 rec.inserted ("collection_items", db.lastInsertId());
             }
             auto sq = db.prepare ("SELECT id FROM saved_queries WHERE node_id = ?1");

@@ -1,0 +1,198 @@
+#include <catch2/catch_test_macros.hpp>
+#include "OrgSupport.h"
+#include "sv/virtual/UndoSession.h"
+#include "sv/library/Library.h"
+
+using namespace sv::virt;
+using orgtest::OrgDb;
+
+// The tests behind design/organisation/proposals/toggle-collapsed.md: the sidebar's collapse goes
+// through the Organiser (one writer, journalled, undoable), and one Edit > Undo takes the newest step of
+// either kind (Phase 1 metadata edits or organisation steps) without ever reaching earlier sessions.
+namespace {
+// Stands in for AppModel's Phase 1 metadata stack: each step is a label; undo moves it to redo.
+struct MetadataStack
+{
+    std::vector<std::string> undo, redo;
+    std::vector<std::string> applied;          // what is currently in effect, in order
+    bool failNext = false;
+    void edit (const std::string& label) { undo.push_back (label); redo.clear(); applied.push_back (label); }
+    UndoSession::OtherStack hooks()
+    {
+        UndoSession::OtherStack h;
+        h.canUndo = [this] { return ! undo.empty(); };
+        h.canRedo = [this] { return ! redo.empty(); };
+        h.undo = [this] { if (failNext) { failNext = false; return false; } redo.push_back (undo.back()); undo.pop_back(); applied.pop_back(); return true; };
+        h.redo = [this] { undo.push_back (redo.back()); applied.push_back (redo.back()); redo.pop_back(); return true; };
+        h.undoLabel = [this] { return undo.empty() ? std::string() : undo.back(); };
+        h.redoLabel = [this] { return redo.empty() ? std::string() : redo.back(); };
+        h.clearRedo = [this] { redo.clear(); };
+        return h;
+    }
+};
+
+NewNode folderNamed (const std::string& name) { NewNode n; n.name = name; return n; }
+
+NodeId make (Organiser& o, NodeKind k, const std::string& name, std::optional<NodeId> parent = {})
+{
+    NewNode n; n.kind = k; n.name = name; n.parent = parent;
+    auto r = o.create (n);
+    if (! r) FAIL ("create " << name << ": " << r.error().message);
+    return *r;
+}
+} // namespace
+
+TEST_CASE ("Collapse proposal: toggling any sidebar row goes through the Organiser and the journal, and undo restores it", "[organisation][collapse][proposal]")
+{
+    svtest::TempDir dir;
+    const auto root = dir.path / "Samples";
+    svtest::writeWav (root / "Bass" / "Reese.wav", svtest::saw (46.25, 0.5, 0.3, 44100), 44100, 1);
+    const auto file = dir.path / "data" / "library.sqlite";
+    std::int64_t lib = 0;
+    { auto db = sv::db::openLibraryDatabase (file); lib = sv::library::registerLibrary (*db, root); }
+    { sv::library::Scanner s (file); s.start(); s.wait(); }
+    auto db = sv::db::openLibraryDatabase (file);
+    Organiser o (*db);
+    const auto g = make (o, NodeKind::group, "My projects");
+    const auto folder = db->scalarInt ("SELECT id FROM folders WHERE rel_path = 'Bass'");
+    using T = Organiser::CollapseTarget;
+    const std::string start = orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(id || ':' || collapsed) FROM folders");
+    const auto steps = o.undoCount();
+    for (auto target : { T { T::Kind::node, g.value }, T { T::Kind::folder, folder }, T { T::Kind::library, lib } })
+    {
+        auto r = o.toggleCollapsed (target);
+        REQUIRE (r.ok());
+        CHECK (o.undoLabel().rfind (*r ? "Collapse" : "Expand", 0) == 0);
+    }
+    CHECK (o.undoCount() == steps + 3);       // each toggle is one journalled step
+    CHECK (o.node (g)->collapsed);
+    for (int i = 0; i < 3; ++i) REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(id || ':' || collapsed) FROM folders") == start);
+    CHECK (o.toggleCollapsed ({ T::Kind::folder, 999999 }).error().code == ErrorCode::notFound);
+}
+
+TEST_CASE ("Collapse proposal: one Edit > Undo takes the newest step of either kind, and redo replays them in order", "[organisation][undo][proposal]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    using T = Organiser::CollapseTarget;
+    NodeId folder;
+    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) folder = *r; return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    meta.edit ("Rating");
+    session.otherStepRecorded();
+    REQUIRE (session.organisation ([&] { auto r = o.toggleCollapsed ({ T::Kind::node, folder.value }); return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    meta.edit ("Key");
+    session.otherStepRecorded();
+    // An organisation call that changes nothing records no step.
+    REQUIRE (session.organisation ([&] { return o.rename (folder, "Bass"); }).ok());
+
+    CHECK (session.undoLabel() == "Key");
+    REQUIRE (session.undo().ok());
+    CHECK (meta.applied == std::vector<std::string> { "Rating" });
+    CHECK (session.nextUndoIsOrganisation());
+    CHECK (session.undoLabel() == "Collapse “" "Bass" "”");
+    REQUIRE (session.undo().ok());
+    CHECK_FALSE (o.node (folder)->collapsed);
+    REQUIRE (session.undo().ok());
+    CHECK (meta.applied.empty());
+    REQUIRE (session.undo().ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
+    CHECK_FALSE (session.canUndo());
+
+    REQUIRE (session.redo().ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 1);
+    REQUIRE (session.redo().ok());
+    CHECK (meta.applied == std::vector<std::string> { "Rating" });
+    REQUIRE (session.redo().ok());
+    CHECK (o.node (folder)->collapsed);
+    // A new metadata edit ends the redo history of both kinds.
+    meta.edit ("Notes");
+    session.otherStepRecorded();
+    CHECK_FALSE (session.canRedo());
+    CHECK_FALSE (o.canRedo());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE undone = 1") == 0);
+    // And a new organisation step ends the metadata redo history.
+    REQUIRE (session.undo().ok());               // Notes
+    CHECK (meta.redo.size() == 1);
+    REQUIRE (session.organisation ([&] { return o.setColour (folder, "#33B9A9"); }).ok());
+    CHECK (meta.redo.empty());
+    CHECK_FALSE (session.canRedo());
+}
+
+TEST_CASE ("Collapse proposal: undoing everything in a session never reaches earlier sessions, which stay reachable on purpose", "[organisation][undo][proposal]")
+{
+    svtest::TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        Organiser earlier (*db);
+        make (earlier, NodeKind::folder, "From yesterday");
+        make (earlier, NodeKind::folder, "Also from yesterday");
+    }
+    auto db = sv::db::openLibraryDatabase (file);
+    Organiser o (*db);
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Today")); return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    meta.edit ("Rating");
+    session.otherStepRecorded();
+    CHECK_FALSE (session.canUndoEarlier());       // this session's organisation step comes first
+    // What the Phase 1 self-test scripts do: undo everything that can be undone.
+    int guard = 0;
+    while (session.canUndo() && guard++ < 100) REQUIRE (session.undo().ok());
+    CHECK (guard == 2);
+    CHECK (db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM collection_nodes ORDER BY id)") == "From yesterday,Also from yesterday");
+    // Earlier steps are offered separately, and work with redo.
+    REQUIRE (session.canUndoEarlier());
+    CHECK (session.undoEarlierLabel() == "New folder “" "Also from yesterday" "”");
+    REQUIRE (session.undoEarlier().ok());
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 1);
+    CHECK (session.redoLabel() == "New folder “" "Also from yesterday" "”");
+    REQUIRE (session.redo().ok());
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);
+}
+
+TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries are skipped, and non-undoable collapse records nothing", "[organisation][undo][proposal]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    NodeId f;
+    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) f = *r; return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    REQUIRE (session.organisation ([&] { return o.rename (f, "Basses"); }).ok());
+    t.db->exec ("UPDATE collection_nodes SET name = 'Changed elsewhere'");
+    auto r = session.undo();
+    REQUIRE_FALSE (r.ok());
+    CHECK (r.error().code == ErrorCode::conflict);
+    // The refused step left the session's list, so `while (canUndo()) undo();` ends; the journal keeps it.
+    CHECK (o.undoCount() == 2);
+    // The next session step (the create) is not the journal's top any more: refused, list ends.
+    CHECK (session.undo().error().code == ErrorCode::conflict);
+    CHECK_FALSE (session.canUndo());
+    CHECK (session.canUndoEarlier());
+
+    // Phase 1's stack keeps 200 steps: an entry it dropped is skipped, not undone twice.
+    meta.edit ("A");
+    session.otherStepRecorded();
+    meta.edit ("B");
+    session.otherStepRecorded();
+    meta.undo.erase (meta.undo.begin());         // the app dropped its oldest entry
+    REQUIRE (session.undo().ok());               // B
+    CHECK_FALSE (session.canUndo());
+    // A metadata undo that fails stays where it was (as in Phase 1).
+    REQUIRE (session.redo().ok());
+    meta.failNext = true;
+    CHECK (session.undo().error().code == ErrorCode::conflict);
+    CHECK (session.undo().ok());
+
+    // If the owner decides collapse is not an undo step, toggling records nothing in either history.
+    o.setCollapseUndoable (false);
+    const auto journal = t.db->scalarInt ("SELECT count(*) FROM command_journal");
+    REQUIRE (session.organisation ([&] { auto x = o.toggleCollapsed ({ Organiser::CollapseTarget::Kind::node, f.value }); return x ? Result<void>() : Result<void> (x.error()); }).ok());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal") == journal);
+    CHECK_FALSE (session.canUndo());
+    CHECK (o.node (f)->collapsed);
+}

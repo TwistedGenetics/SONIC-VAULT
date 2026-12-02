@@ -148,6 +148,10 @@ public:
     Result<void> setFolderCollapsed (std::int64_t folderId, bool collapsed);
     /** A library's own row in the sidebar (the root folder's collapsed state, as Phase 1 stores it). */
     Result<void> setLibraryCollapsed (std::int64_t libraryId, bool collapsed);
+    /** A sidebar row, as the interface sees it, for toggling its collapsed state. */
+    struct CollapseTarget { enum class Kind { node, folder, library } kind = Kind::node; std::int64_t id = 0; };
+    /** Flips the row's collapsed state through the entry points above; returns the new state. */
+    Result<bool> toggleCollapsed (CollapseTarget target);
     Result<bool> folderCollapsed (std::int64_t folderId) const;
     Result<bool> libraryCollapsed (std::int64_t libraryId) const;
     void setCollapseUndoable (bool undoable) { collapseUndoable = undoable; }
@@ -208,6 +212,11 @@ public:
     /** Removes the step undo() would revert from the history without applying it, for a step that can
         no longer be undone (its rows were changed elsewhere). Nothing else changes. */
     Result<void> discardLastUndo();
+    /** command_journal ids of the step undo() would revert and the step redo() would reapply. */
+    std::optional<std::int64_t> undoTopId() const;
+    std::optional<std::int64_t> redoTopId() const;
+    /** Drops every redoable organisation step (a newer change of another kind ends the redo history). */
+    Result<void> clearRedo();
     /** This instance's session id, written with every step it records. */
     const std::string& session() const { return sessionUuid; }
 

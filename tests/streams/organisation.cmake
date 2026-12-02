@@ -7,6 +7,7 @@ if(TARGET sv_virtual)
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_backup.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_collection.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_virtual.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_undo_session.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_schema.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_audio_safety.cpp)
   target_link_libraries(sv_tests_organisation PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_synthetic Catch2::Catch2 sv_build_flags)

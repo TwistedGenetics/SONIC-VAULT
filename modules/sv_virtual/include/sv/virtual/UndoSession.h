@@ -1,0 +1,72 @@
+#pragma once
+// One Edit > Undo for the interface (Stream B; for AppModel, see
+// design/organisation/proposals/toggle-collapsed.md). Phase 1 keeps its metadata edits on its own
+// session stack; organisation steps are in the persistent journal (Organiser). This class keeps the
+// order of both kinds within the session, so Undo and Redo always take the newest step of either kind.
+//
+// Session rule: undo() and canUndo() reach only steps made in this session. Organisation steps from
+// earlier sessions stay in the journal and are reached only through undoEarlier(), so code that
+// undoes "everything" (the self-test scripts' `while (canUndo()) undo();`) can never undo a person's
+// earlier organisation history. An organisation undo or redo that is refused (rows changed elsewhere)
+// returns the error and leaves the session's list without that step, so such loops always end; the
+// step itself stays in the journal.
+#include "sv/virtual/Organiser.h"
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace sv::virt {
+
+class UndoSession
+{
+public:
+    /** The application's own (metadata) undo stack. undo/redo return false when they could not apply
+        the step (it then stays where it was, as in Phase 1). */
+    struct OtherStack
+    {
+        std::function<bool()> canUndo, canRedo;
+        std::function<bool()> undo, redo;
+        std::function<std::string()> undoLabel, redoLabel;
+        std::function<void()> clearRedo;        // a newer organisation step ends this stack's redo history
+    };
+
+    UndoSession (Organiser& organiser, OtherStack other);
+
+    /** Call after the application pushed a step on its own stack: it becomes the newest step, and
+        every redo (both kinds) is dropped. */
+    void otherStepRecorded();
+    /** Runs an organisation operation; when it recorded a step, that step becomes the newest. */
+    Result<void> organisation (const std::function<Result<void>()>& operation);
+    /** A step recorded in this session through another Organiser on the same database (a restore
+        on a background connection): adopt it by its journal id. */
+    void adoptOrganisationStep (std::int64_t journalId);
+
+    bool canUndo() const;
+    bool canRedo() const;
+    std::string undoLabel() const;
+    std::string redoLabel() const;
+    Result<void> undo();
+    Result<void> redo();
+    /** The newest step undo()/redo() would take is an organisation step (the interface refreshes the tree). */
+    bool nextUndoIsOrganisation() const;
+    bool nextRedoIsOrganisation() const;
+
+    /** Organisation steps from earlier sessions, when nothing from this session is left to undo there. */
+    bool canUndoEarlier() const;
+    std::string undoEarlierLabel() const;
+    Result<void> undoEarlier();
+
+    /** Steps kept in the session's order (older entries are dropped; the Phase 1 stack keeps 200). */
+    static constexpr std::size_t orderLimit = 400;
+
+private:
+    struct Step { bool organisation = false; std::int64_t journalId = 0; };
+    void trim();
+    void push (Step s);
+    Organiser& org;
+    OtherStack stack;
+    std::vector<Step> undoOrder, redoOrder;
+};
+
+} // namespace sv::virt
