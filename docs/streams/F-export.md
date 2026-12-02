@@ -216,3 +216,12 @@ After merging `develop` at `3ef2a95` (Review 02, D-35, E-115). Evidence for Revi
 - **Previews (F-22)** and the **kit builder (F-20)**: the engine and data model only, behind C4/C6, with
   no GUI.
 - The Review 03 file is updated for head `800d366`.
+
+### Eighth increment (2 December 2026)
+
+- **Verification kits** for the Roland P-6 and MC-101/707, which completes the Review 02 order: six
+  devices now have kits.
+- **Export GUI mockups for the owner's approval.** Six screens are in `design/export/` and the package
+  is `docs/streams/F-mockup-approval-package.md`. There is no GUI code.
+- From now on the stream pushes its own branch after each tested, committed increment (the lead's rule,
+  12:35).

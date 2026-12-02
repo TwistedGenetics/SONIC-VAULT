@@ -3,10 +3,13 @@
 ## Identity
 
 - **Branch:** `phase-6/export`.
-- **Reviewed commit:** `800d366`, the last code commit. This document is updated in the commit after it,
-  which changes documentation only.
-- **Merged into it:** `develop` at `e394474` (Review 02, D-35, E-115, and the method versions for profiles
-  0.2 and pack-qa/0.2).
+- **Reviewed code commit:** `800d366`, the last commit that changes product or test code. The commits
+  after it add only kits, mockups and documents:
+  - `72471bd` P-6 and MC kits (test tool and procedures);
+  - `15ebac4` export GUI mockups;
+  - this file's update.
+- **Merged into it:** `develop` at `5d22f6b` (Review 02, D-35, E-115; method versions for profiles 0.2,
+  pack-qa/0.2 and kit/0.1).
 - **Earlier version of this file:** written at `6155631` (pushed as `045f53d`). The work done since then
   is listed under "Since the first version of this file" below.
 - **Pull request:** #8 (draft) into `develop`. No merge into `develop` or `main` by the stream. The stable
@@ -34,21 +37,18 @@
 
 ## Current CI
 
-Every CI result in this section is the lead's summary. I have not read the CI logs myself.
+The CI results in this section are the lead's summaries; I have not read the CI logs myself.
 - **Run 46836604776, at `e9515ab`.** Attempt 1 failed only SV-R26 on hosted macOS arm64, a KI-66 timing
   flake in Phase 1 code. Attempt 2 passed every job.
-- **Run 46828751578, at `e1aefa8`.** Every job passed.
-- **`045f53d`** (the first version of this file, at code commit `6155631`) was pushed by the lead, and
-  PR #8's full matrix was running on it at 11:35. Its run id and result were not yet known to me when
-  this was written.
-- **Not yet pushed or run in CI:** the commits after `045f53d`.
-  - `4e63ded` merge of develop
-  - `895df81` program paths
-  - `0aed8e7` M8 kit
-  - `e5484ac` real-volume disk full
-  - `3b1f8fd` previews
-  - `d1d90d6` kit builder
-  - `800d366` Push 3 kit
+- **`045f53d`** (the first version of this file): green on every job (Phase 0, Build and test, Stream
+  checks).
+- **`54d2900`** (head `800d366` plus this file) and **`72471bd`** (P-6 and MC kits): pushed by the lead.
+  PR #8's full matrix was running on them, including the first macOS run of the hdiutil disk-image path
+  of the real disk-full test. Their results were not known to me when this was written.
+- **`15ebac4`** (the mockups): pushed by me under the lead's new rule (each stream pushes its
+  own branch). No CI result is known to me yet.
+- **Linux CI.** It runs the real-volume test once the lead's PR #11 (a 4 MB tmpfs on the Linux sanitizer
+  job) is merged and develop is merged here.
 
 ## Tests at `800d366` (development sandbox: Linux x86-64, GCC, 2 cores, run as root unless stated)
 
@@ -64,7 +64,8 @@ permitted in the sandbox.
 | TSan, with the volume | `SV_TEST_SMALL_VOLUME=... TSAN_OPTIONS=halt_on_error=1 build/tsan/tests/sv_tests_export "[export]"` | 101 cases: 100 passed, 1 skipped (root); no report |
 | Python 3.13.18 | `python3.13 -I -m unittest discover -s prototypes/export -p "test_*.py"` | 29 tests OK |
 | Python 3.12.3 | same, with `python3.12` | 29 tests OK, 3 skipped (no jsonschema, reason printed) |
-| Verification kits | `sv_export_testpack <dir>` with `akai-mpc-standalone`, `polyend-tracker`, `dirtywave-m8` and `ableton-push-3` | 46 files each, folder and ZIP; `validate_export.py` passed every one |
+| Verification kits | `sv_export_testpack <dir>` with `akai-mpc-standalone`, `polyend-tracker`, `dirtywave-m8`, `ableton-push-3`, `roland-p-6` and `roland-mc-707-mc-101` (the last two at `72471bd`) | 46 files each, folder and ZIP; `validate_export.py` passed every one |
+| Mockups | `design/export/tools/render.sh` (headless Chrome 1600 × 1000 at 2x) | 6 pages rendered, each reporting 14 px as its smallest text. A planted 12 px text made the check fail. |
 
 **Mutation checks** made since Review 02 (each failed the tests, then the code was restored):
 - the program path-length checks removed, in the pre-flight and at write time;
@@ -135,7 +136,7 @@ permitted in the sandbox.
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Engine, cache, hardware-profile validation; MPC Live 3 first; no MPC claim | continuing; no claim | Every profile `compatibility.status` is `untested`, guarded by `test_review_02_defaults` (Python). The XPM writer still waits for reference files. |
-| 2 | Verification order: Polyend, M8, Push 3, P-6, MC-101/707 | Polyend kit ready (`93731ba`) | `verification/POLYEND-TRACKER-VERIFICATION.md`; `sv_export_testpack <dir> polyend-tracker`. M8 and later kits follow in this order. |
+| 2 | Verification order: Polyend, M8, Push 3, P-6, MC-101/707 | all six kits ready (`93731ba`, `0aed8e7`, `800d366`, `72471bd`) | `verification/*-VERIFICATION.md`; `sv_export_testpack <dir> <profile>`. Every profile stays untested until the owner returns results. |
 | 3 | Channels preserved by default; stereo to mono only when explicit or verified | holds; guarded | Every profile has `export.audio.channels` 0. The Python guard refuses any other value unless `audio.channels` is verified. Copies are byte-identical (validator). |
 | 4 | Manifests optional; outside device-sensitive folders | done (`cdf2e25`) | The six device profiles write the manifest beside the pack (0.2). The placement can be inside, beside or none. Each device's verification plan checks that the device ignores it. |
 | 5 | Mixed rates a warning unless a verified format needs one rate | done (`4fd501d`) | Fact `audio.uniform_sample_rate`: an error only where it is verified. Tested with verified, to-verify and no fact. |
@@ -237,9 +238,15 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
 
 ## Since the first version of this file (`6155631` → `800d366`)
 
-- **Device verification kits.** The Dirtywave M8 kit (`0aed8e7`) and the Ableton Push 3 kit (`800d366`)
-  are ready, in the Review 02 order. Kits now exist for four devices: the MPC Live 3, Polyend Tracker, M8
-  and Push 3. P-6 and MC-101/707 come next.
+- **Device verification kits.** Every device in the Review 02 order now has a kit:
+  - Dirtywave M8 (`0aed8e7`);
+  - Ableton Push 3 (`800d366`);
+  - Roland P-6 and MC-101/707 (`72471bd`). For a profile with a name limit, the MC kit keeps names
+    longer than that limit, so the device shows how it handles them.
+- **Export GUI mockups for approval** (`15ebac4`; no GUI code):
+  - six screens in `design/export/`;
+  - the package `docs/streams/F-mockup-approval-package.md`, with six proposals beyond the approved
+    design and eight open questions with defaults.
 - **Program files in the path-length check.** `programPaths` predicts their paths for the pre-flight
   (`plannedExtraFiles`), and every extra file is checked again before it is written (`895df81`).
 - **Disk full on a real volume.** The test fills a real small volume and gets a real ENOSPC (`e5484ac`).
@@ -264,9 +271,10 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
 
 **Owner (product decisions; appearance and workflow kept apart):**
 1. **Device procedures.** Run them in the Review 02 order: MPC Live 3 (and send the XPM reference
-   files), then the Polyend Tracker, Dirtywave M8 and Ableton Push 3 kits. The XPM writer stays blocked
-   until the reference files arrive.
-2. **Workflow: deleting kept renders.** How is deletion confirmed in the GUI? The engine deletes kept
+   files), Polyend Tracker, Dirtywave M8, Ableton Push 3, Roland P-6, Roland MC-101/707. The XPM writer
+   stays blocked until the reference files arrive.
+2. **Workflow: deleting kept renders.** How is deletion confirmed in the GUI? A proposal is drawn in
+   mockup 06: choose, then confirm the exact list. The engine deletes kept
    renders (D-10) only from an explicit cleanup list (`planKeptCleanup`, then `removeKept`). Review 02
    requires owner-authorised deletion. The open questions are:
    - how the list is shown;
@@ -279,4 +287,6 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
    - the leading-silence limit, in ms;
    - the loudness-spread limit across a pack, in LU, over `loudness_max_momentary`.
    Clipping needs no threshold: any clipped run Phase 1 counted is reported.
-4. **Kit builder and previews GUI.** Waits for an approved export GUI design. The engine is ready.
+4. **Export GUI.** Approve, change or reject the six mockups in
+   `docs/streams/F-mockup-approval-package.md`, and answer its eight questions. The kit builder and
+   previews GUI waits for this; the engines are ready.
