@@ -233,6 +233,7 @@ TEST_CASE ("keep: originals are copied unchanged, virtual samples rendered, chec
         auto src = f.source (*fsys, renderer, plan.settings.audio, job);
         const auto rep = runExport (plan, f.request (f.out, kind, job), *fsys, *src);
         INFO (rep.destinationError.message);
+        INFO (itemErrors (rep));
         REQUIRE (rep.state == JobState::completed);
         CHECK (rep.count (ItemState::done) == 7);
         auto m = sv::json::parse (rep.manifestJson);
@@ -271,6 +272,7 @@ TEST_CASE ("convert: an explicit target converts only what does not conform", "[
     const std::string job = "0190c2a1-7e00-7000-8000-0000000000f1";
     auto src = f.source (*fsys, renderer, target, job);
     const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
+    INFO (itemErrors (rep));
     REQUIRE (rep.state == JobState::completed);
     CHECK (renderer.converts == 5);   // five non-conforming originals: conversion-only renders (C4 convert)
     CHECK (renderer.renders == 1);    // the virtual sample: C4 render with its recipe
@@ -306,6 +308,7 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
     {
         auto src = f.source (*fsys, renderer, target, job);
         const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
+        INFO (itemErrors (rep));
         REQUIRE (rep.state == JobState::completedWithErrors);
         for (const auto& p : plan.items)
         {
@@ -326,6 +329,7 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
         const auto plan2 = f.plan (other);
         auto src2 = f.source (*fsys, renderer, other, job2);
         const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, *src2);
+        INFO (itemErrors (rep2));
         REQUIRE (rep2.state == JobState::completedWithErrors);
         for (const auto& p : plan2.items)
             if (p.method == PlannedItem::Method::render && p.info.ref.id != 3 && p.info.ref.id != 10)

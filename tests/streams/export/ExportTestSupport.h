@@ -98,6 +98,23 @@ private:
     std::map<std::pair<int, std::int64_t>, ItemInfo> infos_;
 };
 
+/** "ok", or the error's code and message: printed with every result a test requires (REQUIRE_OK). */
+template <class T>
+std::string resultText (const sv::Result<T>& r) { return r.ok() ? std::string ("ok") : r.error().code + ": " + r.error().message; }
+
+/** Every item an export did not write, with its code and detail (printed before a state check). */
+inline std::string itemErrors (const ExportReport& rep)
+{
+    std::string s = "job: " + std::string (jobStateName (rep.state)) + (rep.destinationError.code.empty() ? "" : " (" + rep.destinationError.code + ": " + rep.destinationError.message + ")");
+    for (const auto& o : rep.items)
+        if (o.state != ItemState::done) s += "\n  item " + std::to_string (o.index) + " " + itemStateName (o.state) + " " + o.code + ": " + o.detail;
+    return s;
+}
+
+// Require or check a Result, printing its error when it fails (Catch2 must be included where used).
+#define REQUIRE_OK(expr) do { const auto& svResult_ = (expr); INFO (svtest::exp::resultText (svResult_)); REQUIRE (svResult_.ok()); } while (false)
+#define CHECK_OK(expr) do { const auto& svResult_ = (expr); INFO (svtest::exp::resultText (svResult_)); CHECK (svResult_.ok()); } while (false)
+
 inline std::string readBytes (const fs::path& p)
 {
     std::ifstream f (p, std::ios::binary);

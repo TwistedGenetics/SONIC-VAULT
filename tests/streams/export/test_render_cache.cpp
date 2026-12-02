@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <functional>
 #include <chrono>
 #include <random>
@@ -86,6 +87,14 @@ struct Dirs
     }
 };
 
+/** The first failure seen by any thread, for INFO after the threads join. */
+struct FirstFailure
+{
+    std::mutex m;
+    std::string text;
+    void note (const std::string& t) { std::lock_guard lk (m); if (text.empty()) text = t; }
+};
+
 const PinOwner job1 { PinOwner::Kind::exportJob, "job-1" };
 const PinOwner job2 { PinOwner::Kind::exportJob, "job-2" };
 const PinOwner pack { PinOwner::Kind::packProject, "42" };
@@ -99,6 +108,7 @@ TEST_CASE ("render cache: renders once, then reuses; pins per owner", "[export][
     std::atomic<int> calls { 0 };
     const auto k = keyN (1);
     auto a = rc->acquire (k, CacheArea::cache, job1, writer (k, 1000, &calls));
+    INFO (resultText (a));
     REQUIRE (a.ok());
     CHECK (calls == 1);
     CHECK (a->id == sv::contracts::renderKeyDigest (k));
@@ -112,7 +122,7 @@ TEST_CASE ("render cache: renders once, then reuses; pins per owner", "[export][
     CHECK (calls == 1);
     CHECK (b->pins.size() == 2);
     CHECK (rc->stats().pinnedEntries == 1);
-    CHECK (rc->release (k, job1).ok());
+    CHECK_OK (rc->release (k, job1));
     const auto again = rc->release (k, job1);                                      // C6: no such pin
     REQUIRE_FALSE (again.ok());
     CHECK (again.error().code == errc::notFound);
@@ -169,23 +179,23 @@ TEST_CASE ("render cache: least recently used eviction within the budget; pins p
     auto rc = d.open (d.config (3000));   // room for three 1,000-byte renders
     for (int i = 1; i <= 3; ++i)
     {
-        REQUIRE (rc->acquire (keyN (i), CacheArea::cache, job1, writer (keyN (i), 1000)).ok());
-        REQUIRE (rc->release (keyN (i), job1).ok());
+        REQUIRE_OK (rc->acquire (keyN (i), CacheArea::cache, job1, writer (keyN (i), 1000)));
+        REQUIRE_OK (rc->release (keyN (i), job1));
     }
     CHECK (rc->stats().cacheBytes == 3000);
     REQUIRE (rc->find (keyN (1)).has_value());   // 1 is now more recent than 2 and 3
-    REQUIRE (rc->acquire (keyN (4), CacheArea::cache, job1, writer (keyN (4), 1000)).ok());
-    REQUIRE (rc->release (keyN (4), job1).ok());
+    REQUIRE_OK (rc->acquire (keyN (4), CacheArea::cache, job1, writer (keyN (4), 1000)));
+    REQUIRE_OK (rc->release (keyN (4), job1));
     CHECK_FALSE (rc->find (keyN (2)).has_value());   // the least recently used went first
     CHECK (rc->find (keyN (1)).has_value());
     CHECK (rc->stats().cacheBytes == 3000);
 
     // Pinned entries are never evicted, even when they are the oldest; the report says why it is over.
-    REQUIRE (rc->acquire (keyN (3), CacheArea::cache, pack, writer (keyN (3), 1000)).ok());
-    REQUIRE (rc->acquire (keyN (1), CacheArea::cache, pack, writer (keyN (1), 1000)).ok());
-    REQUIRE (rc->acquire (keyN (5), CacheArea::cache, job2, writer (keyN (5), 1000)).ok());   // 4 (unpinned) goes
+    REQUIRE_OK (rc->acquire (keyN (3), CacheArea::cache, pack, writer (keyN (3), 1000)));
+    REQUIRE_OK (rc->acquire (keyN (1), CacheArea::cache, pack, writer (keyN (1), 1000)));
+    REQUIRE_OK (rc->acquire (keyN (5), CacheArea::cache, job2, writer (keyN (5), 1000)));   // 4 (unpinned) goes
     CHECK_FALSE (rc->find (keyN (4)).has_value());
-    REQUIRE (rc->acquire (keyN (6), CacheArea::cache, job2, writer (keyN (6), 1000)).ok());
+    REQUIRE_OK (rc->acquire (keyN (6), CacheArea::cache, job2, writer (keyN (6), 1000)));
     const auto r = rc->enforceBudget();
     CHECK (r.overBudget);
     CHECK (r.pinnedBytes == 4000);
@@ -204,9 +214,10 @@ TEST_CASE ("render cache: the kept area (D-10) is never evicted and is cleaned o
     auto rc = d.open (d.config (1500));
     std::atomic<int> calls { 0 };
     const auto k = keyN (1);
-    REQUIRE (rc->acquire (k, CacheArea::cache, job1, writer (k, 1000, &calls)).ok());
+    REQUIRE_OK (rc->acquire (k, CacheArea::cache, job1, writer (k, 1000, &calls)));
     // Drag-out of the same render: copied from the cache, not rendered again.
     auto kept = rc->acquire (k, CacheArea::kept, job1, writer (k, 1000, &calls));
+    INFO (resultText (kept));
     REQUIRE (kept.ok());
     CHECK (calls == 1);
     CHECK (kept->area == CacheArea::kept);
@@ -216,7 +227,7 @@ TEST_CASE ("render cache: the kept area (D-10) is never evicted and is cleaned o
     rc->releaseOwner (job1);
 
     for (int i = 2; i <= 6; ++i)
-        REQUIRE (rc->acquire (keyN (i), CacheArea::kept, pack, writer (keyN (i), 1000)).ok());
+        REQUIRE_OK (rc->acquire (keyN (i), CacheArea::kept, pack, writer (keyN (i), 1000)));
     CHECK (rc->stats().keptEntries == 6);
     rc->releaseOwner (pack);
     rc->clearCacheArea();
@@ -231,6 +242,7 @@ TEST_CASE ("render cache: the kept area (D-10) is never evicted and is cleaned o
     // A file that changed after the user saw the list is not removed.
     std::ofstream (rc->find (keyN (2))->file, std::ios::app) << "edited";
     auto removed = rc->removeKept (plan);
+    INFO (resultText (removed));
     REQUIRE (removed.ok());
     CHECK (*removed == 1);
     CHECK_FALSE (fs::exists (kept->file));
@@ -243,7 +255,7 @@ TEST_CASE ("render cache: clearing never touches sources, exports or link target
     Dirs d;
     {
         auto rc = d.open (d.config());
-        for (int i = 1; i <= 3; ++i) REQUIRE (rc->acquire (keyN (i), CacheArea::cache, job1, writer (keyN (i), 500)).ok());
+        for (int i = 1; i <= 3; ++i) REQUIRE_OK (rc->acquire (keyN (i), CacheArea::cache, job1, writer (keyN (i), 500)));
         rc->releaseOwner (job1);
     }
     const auto renders = d.cache / "Renders";
@@ -280,6 +292,7 @@ TEST_CASE ("render cache: the index survives restarts and crashes", "[export][ca
         auto a = rc->acquire (keyN (1), CacheArea::cache, pack, writer (keyN (1), 700));
         auto b = rc->acquire (keyN (2), CacheArea::cache, job1, writer (keyN (2), 800));
         auto k = rc->acquire (keyN (3), CacheArea::kept, job1, writer (keyN (3), 900));
+        INFO ("a: " << resultText (a) << "; b: " << resultText (b) << "; k: " << resultText (k));
         REQUIRE ((a.ok() && b.ok() && k.ok()));
         idA = a->id;
         idB = b->id;
@@ -374,14 +387,17 @@ TEST_CASE ("render cache: concurrent requests for one key render once", "[export
     std::vector<std::thread> threads;
     std::vector<std::string> files (8);
     std::atomic<int> failures { 0 };
+    FirstFailure first;
     for (int t = 0; t < 8; ++t)
         threads.emplace_back ([&, t]
         {
             auto e = rc->acquire (k, CacheArea::cache, { PinOwner::Kind::exportJob, "job-" + std::to_string (t) }, writer (k, 4096, &calls, 30));
-            if (! e.ok() || readBytes (e->file) != contentFor (k, 4096)) ++failures;
+            if (! e.ok()) { first.note ("acquire: " + resultText (e)); ++failures; }
+            else if (readBytes (e->file) != contentFor (k, 4096)) { first.note ("content differs: " + sv::pathToUtf8 (e->file)); ++failures; }
             else files[(std::size_t) t] = sv::pathToUtf8 (e->file);
         });
     for (auto& th : threads) th.join();
+    INFO (first.text);
     CHECK (failures == 0);
     CHECK (calls == 1);
     CHECK (std::all_of (files.begin(), files.end(), [&] (const std::string& f) { return f == files[0]; }));
@@ -394,6 +410,7 @@ TEST_CASE ("render cache: concurrent use never evicts a pinned render", "[export
     auto rc = d.open (d.config (4 * 2048));   // far fewer slots than keys: constant eviction
     std::atomic<bool> stop { false };
     std::atomic<int> failures { 0 }, acquired { 0 };
+    FirstFailure first;
     std::thread janitor ([&]
     {
         int n = 0;
@@ -413,16 +430,17 @@ TEST_CASE ("render cache: concurrent use never evicts a pinned render", "[export
                 const auto k = keyN ((int) (rng() % 12));
                 const PinOwner owner { PinOwner::Kind::exportJob, "job-" + std::to_string (t) + "-" + std::to_string (i) };
                 auto e = rc->acquire (k, CacheArea::cache, owner, writer (k, 2048));
-                if (! e.ok()) { ++failures; continue; }
+                if (! e.ok()) { first.note ("acquire: " + resultText (e)); ++failures; continue; }
                 ++acquired;
                 // While pinned the file must stay and stay intact, whatever the janitor does.
-                if (readBytes (e->file) != contentFor (k, 2048)) ++failures;
-                if (! rc->release (k, owner).ok()) ++failures;
+                if (readBytes (e->file) != contentFor (k, 2048)) { first.note ("content differs: " + sv::pathToUtf8 (e->file)); ++failures; }
+                if (auto r = rc->release (k, owner); ! r.ok()) { first.note ("release: " + resultText (r)); ++failures; }
             }
         });
     for (auto& w : workers) w.join();
     stop = true;
     janitor.join();
+    INFO (first.text);
     CHECK (failures == 0);
     CHECK (acquired == 240);
     CHECK (rc->stats().pinnedEntries == 0);
