@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first to sixth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to seventh increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -466,6 +466,64 @@ Recall by family runs from 0.656 (clap, reese) to 1.0 (pluck).
 
 **Cost** (NumPy, one core, under load): verification took 32 to 38 ms per positive pair and 14 to 16 ms per negative pair. Only 3.5 % of negatives keep a candidate past the timbre gate, so most stop before any fingerprint is computed.
 
+### 4.1 A pitch-invariant candidate source (A-11), seventh increment
+
+**What is measured.** `pitch-invariant-summary/0.1-proto` (`prototypes/similarity/pitch_invariant.py`; ARCHITECTURE.md §4.7) is a 160-value vector:
+- the magnitudes of Fourier coefficients 1 to 128 of the whole-file log spectrum (1/96 octave, 30 Hz to 11 kHz). A transposition translates that curve, and the magnitudes ignore the translation.
+- a 32-point level envelope on a normalised time axis, weighted 0.5. This cancels a varispeed duration change.
+
+It was compared with the current 66-d `fp-summary/0.1-proto`, and with a hybrid made of the top 5 of each.
+
+**Protocol.** `eval_pitch_candidates.py`, committed at `6468b77` before the run.
+- **Seeds.** 501 and 502, never used for development; both are reported and nothing was chosen on them. The vector's range, coefficient count and envelope weight were chosen on the design seeds 498 and 499.
+- **Pool per split (1,648 items):**
+  - 96 originals;
+  - their 1,152 pitch variants (as in §4);
+  - 288 unshifted copies;
+  - 112 **other notes**: the same patch rendered separately 2 to 7 semitones away. These stand in for the notes of a multisampled instrument (L6).
+- **Search.** Exact cosine over the whole pool. Each pitch variant is a query, and its original is the target.
+- **Verification.** End to end, every top-10 candidate is checked by `pitch-variant/0.1-proto` at 0.9043 (its DEV 1 % point).
+- **Run.** `OPENBLAS_NUM_THREADS=1 python3 prototypes/similarity/eval_pitch_candidates.py` on the sandbox (2 cores, shared, load average 2.4 to 3.3), one run. It took 832 s with a peak RSS of 575 MiB, and verified about 19,000 pairs per split at 19 to 20 ms each. Result file: `results/pitch_candidates.json`.
+
+**Strict recall@10 of the original** (split 501 / split 502):
+
+| Shift | fp-summary (current) | pitch-invariant (new) | hybrid (5 + 5) |
+|---|---|---|---|
+| ±1 varispeed | 0.839 / 0.917 | 1.000 / 1.000 | 1.000 / 1.000 |
+| ±1 duration kept | 0.755 / 0.828 | 0.927 / 0.953 | 0.948 / 0.938 |
+| ±2 varispeed | 0.448 / 0.490 | 0.995 / 0.984 | 0.948 / 0.948 |
+| ±2 duration kept | 0.380 / 0.412 | 0.818 / 0.776 | 0.682 / 0.615 |
+| ±12 varispeed | 0.016 / 0.037 | **0.833 / 0.833** | 0.662 / 0.667 |
+| ±12 duration kept | 0.021 / 0.052 | **0.510 / 0.406** | 0.203 / 0.172 |
+| **all** | 0.410 / 0.456 | **0.847 / 0.826** | 0.741 / 0.723 |
+
+At k = 50, the new vector reaches 0.944 / 0.939. Recall@1 is low for every source (0.004 to 0.08), because the original's other pitch variants rank above it. They are related, so the measure counts them as not found.
+
+**False candidates in each top 10.** Candidates other than the original, its other pitch variants and its copies, per query:
+
+| Category | fp-summary | pitch-invariant | hybrid |
+|---|---|---|---|
+| another original of the same family, or its variants | 4.41 / 4.05 | 1.27 / 1.33 | 2.93 / 2.68 |
+| another family | 1.57 / 1.60 | 0.29 / 0.33 | 0.69 / 0.78 |
+| an other note of the query's own patch (L6) | 0.17 / 0.18 | 0.16 / 0.16 | 0.19 / 0.18 |
+| **total** | 6.2 / 5.8 | **1.7 / 1.8** | 3.8 / 3.6 |
+
+The new vector brings fewer false candidates, not more. Its top 10 holds more of the original's own variants: 7.4 per query, against 3.4 to 3.7 for fp-summary.
+
+**End to end** (the original is a candidate and passes the pitch-variant check):
+- **Recall:** 0.376 / 0.405 with fp-summary, **0.760 / 0.741** with the new vector, and 0.684 / 0.664 with the hybrid. The check's own misses (§4) set the ceiling.
+- **Accepted false pairs per 1,000 queries:**
+  - same family: 542 / 469 with fp-summary, against 167 / 204 with the new vector;
+  - other family: 7.8 / 58 against 0 / 7.8;
+  - same patch, other note: about 105 to 121 with every source.
+
+**The hybrid is not better.** Half of its slots go to a source that cannot find ±12 variants.
+
+**L6: other notes of the same patch.** Each of the 112 other-note renders per split was used as a query, with its patch's original as the target.
+- **Found as candidates.** The new vector finds the original at recall@10 0.688 / 0.714, against 0.152 / 0.179 for fp-summary.
+- **Accepted by the pitch-variant check:** 87 of 112 and 79 of 112. Every accepted pair has the likely mode "duration kept"; none looks like a varispeed repitch.
+- **Why.** The generated patches are synthetic and mostly noise-free, so another note of the same patch is practically a pitch shift that keeps the duration. Audio alone cannot tell them apart. The durations can: a sampler repitch changes the duration with the pitch, and another note does not. ARCHITECTURE.md §4.8 proposes how to show the two.
+
 ## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
@@ -482,4 +540,5 @@ Recall by family runs from 0.656 (clap, reese) to 1.0 (pluck).
   - real repitched material, and other pitch shifters (formant-preserving, commercial time-stretch algorithms);
   - shifts under 50 cents (fine tuning), other intervals than ±1, ±2 and ±12, and time-stretch without a pitch change;
   - pitch variants that are also trimmed, re-encoded or processed;
-  - candidate generation for pitch variants at any scale; the C++ port.
+  - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), and through an index; the C++ port;
+  - other notes of real multisampled instruments, whose body resonances and formants do not move with the note (§4.1 used noise-free synthetic patches).

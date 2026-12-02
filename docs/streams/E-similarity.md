@@ -95,11 +95,19 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Register rows** listed for the lead (method, format and tool versions).
 - **Nothing at 1M, nothing on owner data.**
 
+**Seventh increment** (2 December 2026):
+- **A pitch-invariant candidate source (A-11)**, `pitch-invariant-summary/0.1-proto` ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.7). It has 160 values: the Fourier magnitudes of the whole-file log spectrum, and a time-normalised envelope. The protocol was committed first, with fresh seeds 501 and 502.
+- **Recall.** Strict recall@10 of the original from its pitch variant rises from 0.41 / 0.46 (the current summary) to 0.85 / 0.83. At ±12 it rises from 0.02 to 0.05 up to 0.83 (varispeed) and 0.41 to 0.51 (duration kept).
+- **False candidates** per top 10 fall from about 6 to 1.7.
+- **End to end,** with the pitch-variant check: 0.38 / 0.41 rises to 0.76 / 0.74. Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §4.1.
+- **L6.** Separately rendered other notes of a patch pass the pitch-variant check in 166 of 224 cases, all with equal durations and never as a varispeed repitch. Proposal ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.8): "Repitched copy" when the durations scale with the shift, and otherwise a "Same sound, other note" hint in the inspector. Neither is ever grouped. Proposal only.
+- **Nothing at 1M, nothing on owner data.**
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
 - any reference-Mac figure;
-- B-13 pitch variants beyond the Python prototype: candidate generation, a C++ port, real material;
+- B-13 pitch variants beyond the Python prototypes: a C++ port, candidate search through an index, real material;
 - a map prototype;
 - owner-judged sets;
 - the carry-over itself (design only);

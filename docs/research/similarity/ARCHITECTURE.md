@@ -8,6 +8,7 @@
   - **Fourth,** 2 December 2026: IVF-Flat in C++; migration 11 after D's review (E-106); the Windows file rule.
   - **Fifth,** 2 December 2026: one shared id and delta-list component for both indexes; the read-only embedding exporter for the reference-Mac benchmark.
   - **Sixth,** 2 December 2026: the pitch-variant prototype (B-13), reported as its own kind.
+  - **Seventh,** 2 December 2026: a pitch-invariant candidate source (A-11), and a proposal for showing other notes of the same instrument (L6, §4.8).
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -161,7 +162,7 @@ Thresholds were chosen on a DEV split (seed 201). The figures below are on a sep
 - **L3: varispeed is not matched** (stress recall 0.15). This is by design: it belongs to B-13, now prototyped as its own kind (§4.7).
 - **L4: precision in a real library is unknown.** Verification runs on nearest-neighbour candidates, which are enriched in exactly the hard negatives of L1. So the FPR per candidate pair will be higher than the FPR per random pair measured here. Operating points for the product need an owner-judged set.
 - **L5: tuned on synthetic material.** Real recordings (room noise, analogue chains) were not tested.
-- **L6: pitch variants of the same patch.** Notes of the same synthetic patch, or of a multisampled instrument, match as pitch variants of each other after the shift. On generated audio this gives the pitch-variant check no operating point below about 1 % FPR (§4.7; [RESULTS.md](RESULTS.md) §4).
+- **L6: pitch variants of the same patch.** Notes of the same synthetic patch, or of a multisampled instrument, match as pitch variants of each other after the shift. On generated audio this gives the pitch-variant check no operating point below about 1 % FPR (§4.7; [RESULTS.md](RESULTS.md) §4). The durations separate a sampler repitch from another note; a proposal for showing other notes without grouping is in §4.8.
 
 ### 4.5 Storage and where fingerprints live
 
@@ -240,10 +241,47 @@ FROM sample_files WHERE status NOT IN ('missing', 'trashed') AND duration_ms IS 
 - **No 0.1 % point.** Same-patch tonal sounds at different notes score 1.0, the L1 limitation in another form. In a real library this means multisampled instruments: notes of the same patch would be suggested as pitch variants of each other.
 
 **Open for the product:**
-- **Candidate generation.** The summary vector finds ±1 semitone variants (recall@10 about 0.8), ±2 about half the time, and ±12 almost never. ±12 needs a pitch-invariant candidate source (A-11).
+- **Candidate generation (A-11), prototyped in the seventh increment.** The 66-d summary vector finds ±1 semitone variants (recall@10 about 0.8), ±2 about half the time, and ±12 almost never.
+  - **The new source.** `pitch-invariant-summary/0.1-proto` (`pitch_invariant.py`) has 160 values:
+    - the magnitudes of the Fourier coefficients of the whole-file log spectrum, which a transposition only translates;
+    - a level envelope on a normalised time axis, so a varispeed duration change cancels.
+  - **Result.** On fresh generated splits ([RESULTS.md](RESULTS.md) §4.1), strict recall@10 rises from 0.41 to 0.46 up to 0.83 to 0.85 overall. At ±12 it rises from 0.02 to 0.05 up to 0.83 (varispeed) and 0.41 to 0.51 (duration kept). The top 10 holds 1.7 false candidates instead of 6.
+  - **Storage.** If adopted, it is stored as `feature_vectors` mode `pitch_invariant` (migration 11 section 5, per distinct audio), 160 float16 values, and searched like the embeddings.
+  - **Still open.**
+    - A real embedding may also serve. It is not expected to be pitch-invariant, so this vector is the proposal for B-13 candidates.
+    - Pools larger than 1,648 items are not measured.
 - **Kinds.** The near-duplicate fingerprint alone accepts 16 % of pitch variants as near duplicates. That falls to 2.5 % if the pitch check runs on near-duplicate candidates and a pair the shift explains better goes to the pitch-variant kind. This is proposed, not yet in `classifyPair()`.
 - **Cost.** 32 to 38 ms per verified pair in NumPy. Only about 3.5 % of unrelated pairs get past the timbre gate.
 - **Not yet done:** a C++ port, fine-tune shifts under 50 cents, and real material.
+
+### 4.8 Other notes of the same instrument (L6): a proposal for showing them without grouping
+
+**The problem.** Notes of one multisampled instrument, or of one synthetic patch, look like pitch variants of each other. Measured on generated patches (RESULTS.md §4.1):
+- the pitch-variant check accepted 87 of 112 and 79 of 112 separately rendered other notes;
+- the new candidate source brings them in: it finds a note's sibling at recall@10 about 0.7.
+
+For a noise-free patch, another note is practically a pitch shift that keeps the duration, so the audio cannot tell them apart. In real instruments the body resonances and formants stay put while the note moves, which may separate them; that is not measured.
+
+**Evidence that does separate them: the durations.**
+- **A sampler-style repitch** changes the duration with the pitch: the "varispeed" mode, where the duration ratio implies the shift within 0.3 semitone.
+- **Another note** keeps its own duration. All 166 accepted other notes had the likely mode "duration kept", and none "varispeed".
+- **The overlap.** A true pitch shift that keeps the duration is the one case that overlaps with another note.
+
+**Proposal.** One verified result, two presentations, never a group:
+1. **"Repitched copy"** (the pitch-variant kind):
+   - **When:** the pair passes the pitch-variant check and the mode is "varispeed", so the durations scale with the shift. That is evidence of one recording played at another speed.
+   - **Shown:** a pair suggestion with a score, the shift and the mode, beside the duplicates in the inspector.
+   - **Never grouped**, pending decision 7.
+2. **"Same sound, other note"** (a hint, not a duplicate kind):
+   - **When:** the pair passes the check but the durations do not scale: the mode is "duration kept" or "unknown". It may be a duration-kept pitch shift of the same recording, or another note of the same instrument. The label claims only what the evidence shows.
+   - **Shown:** a collapsed row in the selected sample's inspector, "Other notes of this sound (n)", kept apart from both duplicates and "Similar sounds". Each entry gives the interval (for example "+2 st"), the detected note when Stream D's pitch analysis is confident, and a preview button, ordered by interval.
+   - **Not in search results:** there is no badge in result lists, so that a multisampled folder does not light up.
+3. **Never a group, never chained.** Both are computed for the selected sample only, as a star from it: its own candidates, verified against it. They are never stored in `duplicate_groups` and never chained into note ranges.
+4. **Your decisions persist.** "Not the same sound" on either kind of pair is kept, like near-duplicate pair decisions (migration 11 section 2), with its own kind value if adopted. Recomputation honours it.
+5. **Making a set is your action.** To treat an instrument's notes as a set, a command such as "Make a folder from these notes" creates an ordinary virtual folder (Stream B). It is never created automatically.
+6. **What it costs.** The same candidates and the same check serve both presentations; only the durations decide which one applies. No extra index is needed.
+
+**Not decided here.** Whether this hint is wanted at all, and its wording, are the owner's call (with decision 7). This is a proposal only: no code, schema or interface change has been made for it.
 
 ## 5. Embedding similarity
 
@@ -385,6 +423,7 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 | Summary vector | `fp-summary/0.1-proto` | 66-d candidate vectors |
 | Near-duplicate decision rule | `near-duplicate/0.1-proto` | Near groups, scores, relations (threshold in `duplicate_groups.threshold`) |
 | Pitch-variant verification | `pitch-variant/0.1-proto` | Pair suggestions with a score, shift and likely mode; never groups |
+| Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | 160-d candidate vectors for pitch variants (`feature_vectors` mode `pitch_invariant`, if adopted) |
 | ANN index | `ann-index/ivfpq-0.1-proto` (or `ann-index/usearch-…`) | Index files (cache) |
 | Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
 | Map projection (future) | `map-projection/pca-0.1`, later `map-projection/landmark-…` | Map coordinates (cache) |

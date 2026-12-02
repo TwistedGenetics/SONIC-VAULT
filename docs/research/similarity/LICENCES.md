@@ -17,7 +17,7 @@
 | FFmpeg command-line tool | 6.1.1 (Ubuntu build, `--enable-gpl`, with libmp3lame) | GPL build of LGPL/GPL code | Version from `ffmpeg -version` | **Run as a tool** to make MP3 and AAC re-encoded test variants. Not linked, not shipped, no code copied. This matches the existing register row "FFmpeg (tool, not linked)" |
 | LAME (libmp3lame0) | 3.100 | LGPL-2+ | Verified offline: `/usr/share/doc/libmp3lame0/copyright` | Through the FFmpeg tool only |
 
-The prototypes contain no third-party source code. The published algorithms they implement (Haitsma–Kalker band-difference fingerprint, k-means, product quantisation, IVF, SplitMix64, FNV-1a, and for the pitch-variant prototype the phase vocoder and 4-point Hermite interpolation used to make test variants) are reimplemented from their descriptions. The pitch-variant prototype adds no dependency. Patents are covered in §4.
+The prototypes contain no third-party source code. The published algorithms they implement (Haitsma–Kalker band-difference fingerprint, k-means, product quantisation, IVF, SplitMix64, FNV-1a, and for the pitch-variant prototype the phase vocoder and 4-point Hermite interpolation used to make test variants) are reimplemented from their descriptions. The pitch-variant prototype and the pitch-invariant vector (a Fourier magnitude of a log spectrum, a textbook construction) add no dependency. Patents are covered in §4.
 
 ## 2. Fingerprinting libraries considered (none proposed for use now)
 
