@@ -43,6 +43,9 @@ bool Theme::loadFonts (const juce::File& folder)
 
 const Colours& Theme::colours() { return colourSet; }
 
+void drawText (juce::Graphics& g, const std::string& s, juce::Rectangle<float> r, float px, Weight w, juce::Colour c, juce::Justification j) { text (g, s, r, px, w, c, j); }
+float measureText (const std::string& s, float px, Weight w) { return textWidth (s, px, w); }
+
 juce::Font Theme::font (float px, Weight w)
 {
     auto tf = faces[(int) w];
@@ -65,6 +68,7 @@ void WaveformView::setView (double f, double t)
     if (t <= f) return;
     from = f;
     to = t;
+    if (onViewChanged) onViewChanged();
     repaint();
 }
 
@@ -262,9 +266,11 @@ void WaveformView::paintTags (juce::Graphics& g)
     if (pcm)
     {
         const float lh = h / (float) pcm->channels.size();
-        for (std::size_t li = 0; li < pcm->channels.size() && pcm->channels.size() == 2; ++li)
+        std::vector<std::string> names = marks.laneNames;
+        if (names.empty() && pcm->channels.size() == 2) names = { "L", "R" };
+        for (std::size_t li = 0; li < pcm->channels.size() && li < names.size(); ++li)
         {
-            const std::string name = li == 0 ? "L" : "R";
+            const std::string& name = names[li];
             const float tw = textWidth (name, 14, Weight::bold) + 12;
             juce::Rectangle<float> r (8, li * lh + 6, tw, 14 * 1.3f + 4);
             g.setColour (C.labelBackplate);
@@ -304,7 +310,8 @@ void WaveformView::mouseDown (const juce::MouseEvent& e)
 void WaveformView::mouseDrag (const juce::MouseEvent& e)
 {
     if (drag == Drag::none || ! marks.region) return;
-    const auto f = (std::int64_t) std::llround (frameAtX (e.position.x));
+    auto f = (std::int64_t) std::llround (frameAtX (e.position.x));
+    if (snapFrame) f = snapFrame (f);
     auto& r = *marks.region;
     if (drag == Drag::start) r.first = juce::jlimit<std::int64_t> (0, r.second - 1, f);
     else r.second = juce::jlimit<std::int64_t> (r.first + 1, pcm ? pcm->frames() : r.first + 1, f);
@@ -386,10 +393,18 @@ ModuleHeader::ModuleHeader (std::string n, std::string t, juce::Colour c) : numb
 
 juce::Rectangle<float> ModuleHeader::powerDotBounds() const { return { getWidth() - 10.f - 17.f, (getHeight() - 17.f) / 2, 17.f, 17.f }; }
 
+void ModuleHeader::setUnavailable (std::string reason)
+{
+    unavailable = std::move (reason);
+    setTooltip (juce::String::fromUTF8 (unavailable.c_str()));
+    repaint();
+}
+
 void ModuleHeader::paint (juce::Graphics& g)
 {
     const auto& C = Theme::colours();
-    if (state == StageState::bypassed) g.beginTransparencyLayer (0.62f);   // .mod.byp { opacity: .62 }
+    const bool dim = state == StageState::bypassed || ! unavailable.empty();
+    if (dim) g.beginTransparencyLayer (0.62f);   // .mod.byp { opacity: .62 }
     g.setColour (colour);
     g.fillRect (getLocalBounds());
     float x = 10;
@@ -401,21 +416,41 @@ void ModuleHeader::paint (juce::Graphics& g)
     g.fillRoundedRectangle (badge, 5.f);
     text (g, number, badge, 14, Weight::bold, C.moduleInk, juce::Justification::centred);
     x += bw + 8;
+    if (collapsed)   // not drawn in the mockups (nothing is collapsed there): a chevron marks a collapsed module
+    {
+        juce::Path chev;
+        chev.startNewSubPath (x + 1, h / 2 - 5); chev.lineTo (x + 6, h / 2); chev.lineTo (x + 1, h / 2 + 5);
+        g.setColour (C.moduleInk);
+        g.strokePath (chev, juce::PathStrokeType (2.f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+        x += 14;
+    }
     text (g, title, { x, 0.f, getWidth() - x, h }, 16, Weight::bold, C.moduleInk);
+    if (! hint.empty())   // .hs without a power dot: 14 px bold, right
+    {
+        const float ww = textWidth (hint, 14, Weight::bold);
+        text (g, hint, { getWidth() - 10 - ww - 1, 0.f, ww + 1, h }, 14, Weight::bold, C.moduleInk, juce::Justification::centredRight);
+        if (dim) g.endTransparencyLayer();
+        return;
+    }
     const auto dot = powerDotBounds();
-    const std::string word = statusWord (state);
+    const std::string word = unavailable.empty() ? statusWord (state) : "Unavailable";
     const float ww = textWidth (word, 14, Weight::bold);
     text (g, word, { dot.getX() - 8 - ww, 0.f, ww + 1, h }, 14, Weight::bold, C.moduleInk, juce::Justification::centredRight);
     // .pw: 17 px circle, 2 px border; filled when on, hollow when bypassed
     g.setColour (C.moduleInk);
-    if (state == StageState::on) g.fillEllipse (dot);
+    if (state == StageState::on && unavailable.empty()) g.fillEllipse (dot);
     else g.drawEllipse (dot.reduced (1.f), 2.f);
-    if (state == StageState::bypassed) g.endTransparencyLayer();
+    if (dim) g.endTransparencyLayer();
 }
 
 void ModuleHeader::mouseUp (const juce::MouseEvent& e)
 {
-    if (! powerDotBounds().expanded (4).contains (e.position)) return;
+    if (! hint.empty() || ! powerDotBounds().expanded (4).contains (e.position))
+    {
+        if (onHeaderClicked) onHeaderClicked (e.position);
+        return;
+    }
+    if (! unavailable.empty()) return;
     state = state == StageState::on ? StageState::bypassed : StageState::on;
     if (onStateChange) onStateChange (state);
     repaint();
@@ -423,6 +458,29 @@ void ModuleHeader::mouseUp (const juce::MouseEvent& e)
 
 // ================================================================================================ segmented control, chip
 SegmentedControl::SegmentedControl (std::vector<std::string> o, int s, juce::Colour a, Size z) : options (std::move (o)), selected (s), accent (a), size (z) {}
+
+void SegmentedControl::setUnavailable (int i, std::string reason)
+{
+    if (i < 0 || i >= (int) options.size()) return;
+    reasons.resize (options.size());
+    reasons[(std::size_t) i] = std::move (reason);
+    repaint();
+}
+
+bool SegmentedControl::isAvailable (int i) const { return reasonFor (i).empty(); }
+
+std::string SegmentedControl::reasonFor (int i) const
+{
+    return i >= 0 && (std::size_t) i < reasons.size() ? reasons[(std::size_t) i] : std::string();
+}
+
+juce::String SegmentedControl::getTooltip()
+{
+    const auto p = getMouseXYRelative().toFloat();
+    for (int i = 0; i < (int) options.size(); ++i)
+        if (segmentBounds (i).contains (p)) return juce::String::fromUTF8 (reasonFor (i).c_str());
+    return {};
+}
 
 void SegmentedControl::setSelected (int i, bool notify)
 {
@@ -444,6 +502,11 @@ int SegmentedControl::preferredWidth() const
 juce::Rectangle<float> SegmentedControl::segmentBounds (int i) const
 {
     const float px = size == Size::small ? 14.5f : 15.f, pad = size == Size::small ? 9.f : 11.f, h = size == Size::small ? 28.f : 32.f;
+    if (stretch)
+    {
+        const float n = (float) options.size(), each = (getWidth() - 6 - 2 * (n - 1)) / n;
+        return { 3 + i * (each + 2), (getHeight() - h) / 2, each, h };
+    }
     float x = 3;
     for (int k = 0; k < i; ++k) x += textWidth (options[(std::size_t) k], px, k == selected ? Weight::bold : Weight::semibold) + 2 * pad + 2;
     return { x, (getHeight() - h) / 2, textWidth (options[(std::size_t) i], px, i == selected ? Weight::bold : Weight::semibold) + 2 * pad, h };
@@ -461,9 +524,17 @@ void SegmentedControl::paint (juce::Graphics& g)
     for (int i = 0; i < (int) options.size(); ++i)
     {
         const auto b = segmentBounds (i);
-        const bool on = i == selected;
-        if (on) { g.setColour (accent); g.fillRoundedRectangle (b, 6.f); }
-        const juce::Colour ink = on ? (accent == C.sel ? C.selInk : C.moduleInk) : C.ink2;
+        const bool on = i == selected, available = isAvailable (i);
+        if (on && available) { g.setColour (accent); g.fillRoundedRectangle (b, 6.f); }
+        if (on && ! available)   // requested by the recipe but refused: warning colours
+        {
+            g.setColour (C.warnBg);
+            g.fillRoundedRectangle (b, 6.f);
+            g.setColour (C.warnBorder);
+            g.drawRoundedRectangle (b.reduced (0.5f), 6.f, 1.f);
+        }
+        juce::Colour ink = on ? (accent == C.sel ? C.selInk : C.moduleInk) : C.ink2;
+        if (! available) ink = on ? C.warnInk : C.ink3.withAlpha (0.55f);
         text (g, options[(std::size_t) i], b, px, on ? Weight::bold : Weight::semibold, ink, juce::Justification::centred);
     }
 }
@@ -471,7 +542,7 @@ void SegmentedControl::paint (juce::Graphics& g)
 void SegmentedControl::mouseDown (const juce::MouseEvent& e)
 {
     for (int i = 0; i < (int) options.size(); ++i)
-        if (segmentBounds (i).contains (e.position)) { setSelected (i, true); return; }
+        if (segmentBounds (i).contains (e.position)) { if (isAvailable (i)) setSelected (i, true); return; }
 }
 
 Chip::Chip (std::string t, Kind k) : text (std::move (t)), kind (k) {}
@@ -576,7 +647,7 @@ void HistoryList::paint (juce::Graphics& g)
     const auto& C = Theme::colours();
     for (int i = 0; i < (int) steps.size(); ++i)
     {
-        juce::Rectangle<float> r (0.f, i * 33.f, (float) getWidth(), 31.f);   // min-height 31, gap 2
+        juce::Rectangle<float> r (0.f, i * (rowHeight + 2.f), (float) getWidth(), (float) rowHeight);   // min-height, gap 2
         const bool current = i == cur, redo = i > cur;
         if (current) { g.setColour (C.sel); g.fillRoundedRectangle (r, 6.f); }
         const juce::Colour ink = current ? C.selInk : redo ? C.ink3 : C.ink;
@@ -587,8 +658,9 @@ void HistoryList::paint (juce::Graphics& g)
         float dw = 0;
         if (! s.detail.empty())
         {
-            dw = textWidth (s.detail, 14, Weight::regular) + 1;
-            text (g, s.detail, row.removeFromRight (dw), 14, Weight::regular, current ? C.selInk : C.ink2, juce::Justification::centredRight);
+            const Weight dwt = current ? Weight::bold : Weight::regular;   // li.cur { font-weight: 700 } reaches .d
+            dw = textWidth (s.detail, 14, dwt) + 1;
+            text (g, s.detail, row.removeFromRight (dw), 14, dwt, current ? C.selInk : C.ink2, juce::Justification::centredRight);
         }
         const float tw = textWidth (s.title, 15.5f, current ? Weight::bold : Weight::regular);
         text (g, s.title, row, 15.5f, current ? Weight::bold : Weight::regular, ink);
@@ -602,7 +674,7 @@ void HistoryList::paint (juce::Graphics& g)
 
 void HistoryList::mouseUp (const juce::MouseEvent& e)
 {
-    const int i = (int) (e.position.y / 33.f);
+    const int i = (int) (e.position.y / (rowHeight + 2.f));
     if (i >= 0 && i < (int) steps.size() && onStepClicked) onStepClicked (i);
 }
 
@@ -611,7 +683,7 @@ void VersionList::paint (juce::Graphics& g)
     const auto& C = Theme::colours();
     for (int i = 0; i < (int) versions.size(); ++i)
     {
-        juce::Rectangle<float> r (0.f, i * 30.f, (float) getWidth(), 28.f);   // min-height 28, gap 2
+        juce::Rectangle<float> r (0.f, i * (rowHeight + 2.f), (float) getWidth(), (float) rowHeight);   // min-height, gap 2
         const bool open = i == openIndex;
         if (open) { g.setColour (C.sel); g.drawRoundedRectangle (r.reduced (0.5f), 6.f, 1.f); }
         auto row = r.reduced (8, 0);
@@ -627,17 +699,25 @@ void VersionList::paint (juce::Graphics& g)
 
 void VersionList::mouseUp (const juce::MouseEvent& e)
 {
-    const int i = (int) (e.position.y / 30.f);
+    const int i = (int) (e.position.y / (rowHeight + 2.f));
     if (i >= 0 && i < (int) versions.size() && onVersionClicked) onVersionClicked (i);
 }
 
 // ================================================================================================ WAV tile
 WavTile::WavTile (std::string f, std::string h, std::string b) : fileName (std::move (f)), hint (std::move (h)), badge (std::move (b)) {}
 
+void WavTile::setUnavailable (std::string reason)
+{
+    unavailable = std::move (reason);
+    setTooltip (juce::String::fromUTF8 (unavailable.c_str()));
+    repaint();
+}
+
 void WavTile::paint (juce::Graphics& g)
 {
     const auto& C = Theme::colours();
     const auto r = getLocalBounds().toFloat().reduced (1.f);
+    if (! unavailable.empty()) g.beginTransparencyLayer (0.4f);
     juce::Path border;
     border.addRoundedRectangle (r, 9.f);
     juce::Path dashed;
@@ -661,11 +741,12 @@ void WavTile::paint (juce::Graphics& g)
     const float cy = getHeight() / 2.f;
     text (g, fileName, { x, cy - 16 * 1.3f, getWidth() - x - 10, 16 * 1.3f }, 16, Weight::bold, C.ink);
     text (g, hint, { x, cy, getWidth() - x - 10, 14 * 1.3f }, 14, Weight::regular, C.ink2);
+    if (! unavailable.empty()) g.endTransparencyLayer();
 }
 
 void WavTile::mouseDrag (const juce::MouseEvent& e)
 {
-    if (started || e.getDistanceFromDragStart() < 4) return;
+    if (started || e.getDistanceFromDragStart() < 4 || ! unavailable.empty()) return;
     started = true;
     if (! fileToDrag) return;
     if (auto f = fileToDrag())
@@ -687,7 +768,7 @@ juce::Rectangle<float> KeyboardView::keyBounds (int m) const
 {
     std::vector<int> whites;
     for (int k = layout.from; k <= layout.to; ++k) if (! isBlack (k)) whites.push_back (k);
-    const float top = (float) zoneSpace, h = getHeight() - top, ww = getWidth() / (float) whites.size();
+    const float top = keysTop, h = getHeight() - top, ww = getWidth() / (float) whites.size();
     if (! isBlack (m))
     {
         const auto it = std::find (whites.begin(), whites.end(), m);
@@ -709,6 +790,7 @@ void KeyboardView::paint (juce::Graphics& g)
     const auto& C = Theme::colours();
     auto isOn = [&] (int m) { return std::find (on.begin(), on.end(), m) != on.end() || m == pressed; };
     auto outside = [&] (int m) { return layout.zone && (m < layout.zone->first || m > layout.zone->second); };
+    auto isSlice = [&] (int m) { return layout.slices && m >= layout.slices->first && m < layout.slices->first + layout.slices->second; };
     bool first = true;
     for (int m = layout.from; m <= layout.to; ++m)
     {
@@ -716,7 +798,7 @@ void KeyboardView::paint (juce::Graphics& g)
         auto r = keyBounds (m);
         juce::Path key;
         key.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 3.f, 3.f, false, false, true, true);
-        g.setColour (isOn (m) ? C.sel : outside (m) ? C.keyOutOfZone : C.keyWhite);
+        g.setColour (isOn (m) ? C.sel : isSlice (m) ? C.sliceKeyWhite : outside (m) ? C.keyOutOfZone : C.keyWhite);
         g.fillPath (key);
         g.setColour (C.keyWhiteBorder);   // 1 px border, no left border except on the first key
         g.fillRect (r.getRight() - 1, r.getY(), 1.f, r.getHeight());
@@ -733,9 +815,20 @@ void KeyboardView::paint (juce::Graphics& g)
         auto r = keyBounds (m);
         juce::Path key;
         key.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 3.f, 3.f, false, false, true, true);
-        g.setColour (isOn (m) ? C.sel : C.keyBlack);
+        g.setColour (isOn (m) ? C.sel : isSlice (m) ? C.sliceKeyBlack : C.keyBlack);
         g.fillPath (key);
     }
+    // slice numbers above the keys (.knum: 14 px bold, 27 px above the key tops; the one playing in the accent)
+    if (layout.slices)
+        for (int m = layout.slices->first; m < layout.slices->first + layout.slices->second && m <= layout.to; ++m)
+        {
+            if (m < layout.from) continue;
+            const auto r = keyBounds (m);
+            const std::string n = std::to_string (m - layout.slices->first + 1);
+            juce::Rectangle<float> box (r.getCentreX() - 10, keysTop - 27, 20, 18);
+            if (isOn (m)) { g.setColour (C.sel); g.fillRoundedRectangle (box, 4.f); }
+            text (g, n, box, 14, Weight::bold, isOn (m) ? C.selInk : C.chipCategoryInk, juce::Justification::centred);
+        }
     // root: a 12 px amber dot 5 px below the key top, with a 2 px dark ring
     if (layout.root >= layout.from && layout.root <= layout.to)
     {
@@ -756,7 +849,7 @@ void KeyboardView::paint (juce::Graphics& g)
         {
             const auto a = keyBounds (lo), b = keyBounds (hi);
             g.setColour (C.sel);
-            g.fillRoundedRectangle ({ a.getX(), (float) zoneSpace - 9, b.getRight() - a.getX(), 5.f }, 3.f);
+            g.fillRoundedRectangle ({ a.getX(), keysTop - 9, b.getRight() - a.getX(), 5.f }, 3.f);
         }
     }
 }
@@ -780,6 +873,121 @@ void KeyboardView::mouseUp (const juce::MouseEvent&)
     repaint();
 }
 
+// ================================================================================================ button, toggle, slider
+UiButton::UiButton (std::string t, Style s, std::string k) : text (std::move (t)), shortcut (std::move (k)), style (s) {}
+
+void UiButton::setUnavailable (std::string r)
+{
+    reason = std::move (r);
+    setTooltip (juce::String::fromUTF8 (reason.c_str()));
+    repaint();
+}
+
+float UiButton::preferredWidthExact() const
+{
+    const bool sm = style == Style::small || style == Style::smallAccent;
+    const float px = sm ? 15.f : 16.f, pad = sm ? 10.f : 14.f;
+    const Weight w = style == Style::primary ? Weight::bold : Weight::semibold;
+    float wd = textWidth (text, px, w) + 2 * pad + 2;
+    if (! shortcut.empty()) wd += 8 + textWidth (shortcut, 13.5f, Weight::semibold);
+    return wd;
+}
+
+void UiButton::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    const bool sm = style == Style::small || style == Style::smallAccent;
+    const auto r = getLocalBounds().toFloat();
+    const float radius = sm ? 7.f : 8.f, px = sm ? 15.f : 16.f;
+    if (! reason.empty()) g.beginTransparencyLayer (0.4f);
+    juce::Colour bg = C.raised, border = C.line, ink = C.ink, kInk = C.ink3;
+    if (style == Style::primary) { bg = C.sel; border = C.sel; ink = C.selInk; kInk = C.primaryShortcut; }
+    if (style == Style::smallAccent) { border = C.sel; ink = C.chipCategoryInk; }
+    if (style != Style::ghost) { g.setColour (bg); g.fillRoundedRectangle (r, radius); }
+    g.setColour (border);
+    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.f);
+    const Weight w = style == Style::primary ? Weight::bold : Weight::semibold;
+    const float tw = textWidth (text, px, w), kw = shortcut.empty() ? 0.f : 8 + textWidth (shortcut, 13.5f, Weight::semibold);
+    const float x = r.getCentreX() - (tw + kw) / 2;
+    sv::editor::gui::text (g, text, { x, 0.f, tw + 1, r.getHeight() }, px, w, ink);
+    if (! shortcut.empty()) sv::editor::gui::text (g, shortcut, { x + tw + 8, 0.f, kw, r.getHeight() }, 13.5f, Weight::semibold, kInk);
+    if (! reason.empty()) g.endTransparencyLayer();
+}
+
+void UiButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (reason.empty() && getLocalBounds().toFloat().contains (e.position) && onClick) onClick();
+}
+
+Toggle::Toggle (std::string l, bool o) : label (std::move (l)), on (o) {}
+
+void Toggle::setOn (bool b, bool notify)
+{
+    on = b;
+    if (notify && onChange) onChange (on);
+    repaint();
+}
+
+void Toggle::setUnavailable (std::string r)
+{
+    reason = std::move (r);
+    setTooltip (juce::String::fromUTF8 (reason.c_str()));
+    repaint();
+}
+
+int Toggle::preferredWidth() const { return (int) std::ceil (36 + 8 + textWidth (label, 15, Weight::regular)); }
+
+void Toggle::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    if (! reason.empty()) g.beginTransparencyLayer (0.4f);
+    const float h = (float) getHeight();
+    juce::Rectangle<float> sw (0, (h - 20) / 2, 36, 20);   // .tog i: 36 x 20, radius 10; knob 14 px, 3 px in
+    g.setColour (on ? C.sel : C.knobTrack);
+    g.fillRoundedRectangle (sw, 10.f);
+    g.setColour (on ? C.selInk : C.ink2);
+    g.fillEllipse (sw.getX() + (on ? 19.f : 3.f), sw.getY() + 3, 14, 14);
+    sv::editor::gui::text (g, label, { 44.f, 0.f, getWidth() - 44.f, h }, 15, Weight::regular, C.ink2);
+    if (! reason.empty()) g.endTransparencyLayer();
+}
+
+void Toggle::mouseUp (const juce::MouseEvent& e)
+{
+    if (reason.empty() && getLocalBounds().toFloat().contains (e.position)) setOn (! on, true);
+}
+
+void SliderBar::setValue (double v, bool notify)
+{
+    value = juce::jlimit (0.0, 1.0, v);
+    if (notify && onChange) onChange (value);
+    repaint();
+}
+
+void SliderBar::paint (juce::Graphics& g)
+{
+    // the track is inset 12 px on each side so the thumb (18 px, a 3 px accent ring) is never clipped
+    const auto& C = Theme::colours();
+    const float w = getWidth() - 24.f, cy = getHeight() / 2.f;
+    g.setColour (C.knobTrack);
+    g.fillRoundedRectangle (12, cy - 3, w, 6, 3.f);
+    g.setColour (C.sel);
+    g.fillRoundedRectangle (12, cy - 3, (float) (w * value), 6, 3.f);
+    const float x = 12 + (float) (w * value);
+    g.setColour (C.sel);
+    g.fillEllipse (x - 12, cy - 12, 24, 24);
+    g.setColour (C.ink);
+    g.fillEllipse (x - 9, cy - 9, 18, 18);
+}
+
+void SliderBar::mouseDown (const juce::MouseEvent& e) { setValue ((e.position.x - 12) / juce::jmax (1.f, getWidth() - 24.f), true); }
+void SliderBar::mouseDrag (const juce::MouseEvent& e) { setValue ((e.position.x - 12) / juce::jmax (1.f, getWidth() - 24.f), true); }
+
+float MidiInputLine::preferredWidth() const
+{
+    return 17 + textWidth ("MIDI in", 15, Weight::regular) + 7 + textWidth (dev, 15, Weight::bold) + 7
+           + textWidth ("\xc2\xb7 ch " + std::to_string (ch), 15, Weight::regular) + 7 + 10.f * (float) act.size() - 3;
+}
+
 void MidiInputLine::paint (juce::Graphics& g)
 {
     const auto& C = Theme::colours();
@@ -794,9 +1002,12 @@ void MidiInputLine::paint (juce::Graphics& g)
         text (g, s, { x, 0.f, tw + 1, h }, 15, w, c);
         x += tw;
     };
-    put ("MIDI in ", Weight::regular, C.ink2);
+    // .midi is inline-flex with gap 7: its text runs are flex items, so the spaces at their edges collapse
+    put ("MIDI in", Weight::regular, C.ink2);
+    x += 7;
     put (dev, Weight::bold, C.ink);
-    put (" \xc2\xb7 ch " + std::to_string (ch), Weight::regular, C.ink2);
+    x += 7;
+    put ("\xc2\xb7 ch " + std::to_string (ch), Weight::regular, C.ink2);
     x += 7;
     for (bool a : act)   // activity: 7 x 15 bars, radius 2, gap 3
     {

@@ -1,9 +1,10 @@
 #pragma once
 // Shared GUI components of the sample editor (D-34), in JUCE, drawn as the approved mockups draw them
 // (design/editor/ at 7bb705f: editor.css, editor.js, base.css): Modular Dark tokens, the P-2 extra
-// colours, P-1 text sizes, P-3 stage colours, P-4 status words. Used by all three variants; no window
-// layout is fixed here (no variant is selected). Every control is functional: it changes its own state
-// and reports the change through a callback; none is a picture.
+// colours, P-1 text sizes, P-3 stage colours, P-4 status words. The window of variant A (D-36, D-42) is
+// built from these in EditorWindowA.h. Every control is functional: it changes its own state and reports
+// the change through a callback; none is a picture. A control whose engine feature is not built or is
+// refused is shown unavailable (dimmed, the reason in its tooltip) and does nothing.
 //
 // The waveform reads PCM at sample level (sv::render::SourcePcm, i.e. C1 frames), never an overview
 // cache: each physical pixel column takes the exact min and max of the frames under it, and below one
@@ -11,6 +12,8 @@
 // context's physical pixel scale, so it is sharp at Retina 2x.
 #include "sv/render/Render.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <array>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -51,6 +54,12 @@ public:
     static juce::Font font (float px, Weight w = Weight::regular);
 };
 
+/** Text in a box, vertically centred as CSS centres a line box. */
+void drawText (juce::Graphics&, const std::string& s, juce::Rectangle<float> box, float px, Weight, juce::Colour,
+               juce::Justification = juce::Justification::centredLeft);
+/** The advance width of a line of text. */
+float measureText (const std::string& s, float px, Weight);
+
 // ---------------------------------------------------------------------------------------------- waveform
 class WaveformView : public juce::Component
 {
@@ -65,6 +74,7 @@ public:
         std::optional<std::int64_t> playhead;
         double bpm = 0;                       // beat and bar grid when > 0
         std::string fadeOutLabel = "Fade out";
+        std::vector<std::string> laneNames;   // empty: "L", "R" for two channels, none for one
     };
     void setSource (std::shared_ptr<const render::SourcePcm> pcm);
     void setMarks (Marks m) { marks = std::move (m); repaint(); }
@@ -84,6 +94,10 @@ public:
 
     std::function<void (std::int64_t)> onPlayheadSet;                          // click
     std::function<void (std::int64_t start, std::int64_t end)> onRegionChanged; // drag Start or End
+    std::function<void()> onViewChanged;                                       // zoom or scroll
+    const Marks& getMarks() const { return marks; }
+    /** Snap applied to a dragged Start or End (e.g. to a zero crossing); identity when unset. */
+    std::function<std::int64_t (std::int64_t)> snapFrame;
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -128,7 +142,7 @@ private:
 enum class StageState { on, off, bypassed };
 const char* statusWord (StageState s);   // P-4: "On", "Off", "Bypassed"
 
-class ModuleHeader : public juce::Component
+class ModuleHeader : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     ModuleHeader (std::string number, std::string title, juce::Colour stageColour);
@@ -136,23 +150,42 @@ public:
     StageState getState() const { return state; }
     /** Clicking the power dot toggles between On and Bypassed. */
     std::function<void (StageState)> onStateChange;
+    /** A click on the header outside the power dot, at that point (the window collapses the module). */
+    std::function<void (juce::Point<float>)> onHeaderClicked;
+    /** The stage cannot run (not built or refused): the status word is "Unavailable", the dot is hollow,
+        the header is dimmed, the dot does nothing, and the reason is the tooltip. Empty: available. */
+    void setUnavailable (std::string reason);
+    const std::string& unavailableReason() const { return unavailable; }
+    /** A header without a power dot shows this hint on the right instead (Effects: "drag to reorder · + Add"). */
+    void setHint (std::string h) { hint = std::move (h); repaint(); }
+    void setCollapsed (bool c) { collapsed = c; repaint(); }
     /** The power dot's bounds (for tests and hit testing). */
     juce::Rectangle<float> powerDotBounds() const;
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
 private:
-    std::string number, title;
+    std::string number, title, unavailable, hint;
     juce::Colour colour;
     StageState state = StageState::on;
+    bool collapsed = false;
 };
 
 // ---------------------------------------------------------------------------------------------- segmented control, chip
-class SegmentedControl : public juce::Component
+class SegmentedControl : public juce::Component, public juce::TooltipClient
 {
 public:
     enum class Size { normal, small };
     SegmentedControl (std::vector<std::string> options, int selected = 0, juce::Colour accent = Theme::colours().sel, Size size = Size::normal);
     void setSelected (int i, bool notify = false);
+    /** Segment i cannot be chosen (its engine feature is not built or is refused): dimmed, not selectable,
+        the reason as its tooltip. If it is the selected one (a recipe that asks for it), it is drawn in the
+        warning colours: requested, refused. An empty reason makes it available again. */
+    void setUnavailable (int i, std::string reason);
+    bool isAvailable (int i) const;
+    std::string reasonFor (int i) const;
+    /** Segments share the width equally (.dtp .seg span { flex: 1 }). */
+    void setStretch (bool s) { stretch = s; repaint(); }
+    juce::String getTooltip() override;
     int getSelected() const { return selected; }
     std::function<void (int)> onChange;
     /** The width the mockup's CSS gives (content widths), for layout. */
@@ -162,10 +195,11 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
 private:
     juce::Rectangle<float> segmentBounds (int i) const;
-    std::vector<std::string> options;
+    std::vector<std::string> options, reasons;
     int selected;
     juce::Colour accent;
     Size size;
+    bool stretch = false;
 };
 
 class Chip : public juce::Component
@@ -209,12 +243,15 @@ public:
     int current() const { return cur; }
     /** Clicking a step asks to go to it (undo or redo up to it). */
     std::function<void (int)> onStepClicked;
-    int preferredHeight() const { return (int) steps.size() * 33 - 2; }
+    int preferredHeight() const { return (int) steps.size() * (rowHeight + 2) - 2; }
+    /** Row height (.hist li min-height: 31 in the base CSS, 29 in variant A); rows are 2 px apart. */
+    void setRowHeight (int h) { rowHeight = h; repaint(); }
+    const std::vector<Step>& getSteps() const { return steps; }
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
 private:
     std::vector<Step> steps;
-    int cur = -1;
+    int cur = -1, rowHeight = 31;
 };
 
 class VersionList : public juce::Component
@@ -223,19 +260,26 @@ public:
     struct Version { std::string label, when, action; };
     void setVersions (std::vector<Version> v, int open) { versions = std::move (v); openIndex = open; repaint(); }
     std::function<void (int)> onVersionClicked;
-    int preferredHeight() const { return (int) versions.size() * 30 - 2; }
+    int preferredHeight() const { return (int) versions.size() * (rowHeight + 2) - 2; }
+    /** Row height (.vers li min-height: 28 in the base CSS, 27 in variant A); rows are 2 px apart. */
+    void setRowHeight (int h) { rowHeight = h; repaint(); }
+    int openVersion() const { return openIndex; }
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
 private:
     std::vector<Version> versions;
-    int openIndex = 0;
+    int openIndex = 0, rowHeight = 28;
 };
 
 // ---------------------------------------------------------------------------------------------- WAV drag tile
-class WavTile : public juce::Component
+class WavTile : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     WavTile (std::string fileName, std::string hint, std::string badge = "WAV");
+    void setFileName (std::string f) { fileName = std::move (f); repaint(); }
+    /** No rendered file can exist (e.g. the recipe does not render): dimmed, no drag, the reason as tooltip. */
+    void setUnavailable (std::string reason);
+    bool isAvailable() const { return unavailable.empty(); }
     /** Called when a drag starts: returns the rendered file to drag out (C6 render store), or nothing. */
     std::function<std::optional<juce::File>()> fileToDrag;
     bool dragStarted() const { return started; }
@@ -243,15 +287,77 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override { started = false; }
 private:
-    std::string fileName, hint, badge;
+    std::string fileName, hint, badge, unavailable;
     bool started = false;
+};
+
+// ---------------------------------------------------------------------------------------------- button, toggle, slider
+/** A .btn of the mockups: normal, primary (.pri), ghost, small (.sm), small with the accent outline
+    (the slicer's last button); an optional shortcut hint (.k). */
+class UiButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    enum class Style { normal, primary, ghost, small, smallAccent };
+    UiButton (std::string text, Style style = Style::normal, std::string shortcut = {});
+    void setText (std::string t) { text = std::move (t); repaint(); }
+    const std::string& getText() const { return text; }
+    /** Unavailable: dimmed, a click does nothing, the reason is the tooltip. Empty reason: available. */
+    void setUnavailable (std::string reason);
+    bool isAvailable() const { return reason.empty(); }
+    const std::string& unavailableReason() const { return reason; }
+    std::function<void()> onClick;
+    int preferredWidth() const { return (int) std::ceil (preferredWidthExact()); }
+    /** The CSS width (text, padding 14 or 10, 1 px borders, the shortcut 8 px after the text). */
+    float preferredWidthExact() const;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    std::string text, shortcut, reason;
+    Style style;
+};
+
+/** .tog: a 36 x 20 switch and its label. */
+class Toggle : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit Toggle (std::string label, bool on = false);
+    bool isOn() const { return on; }
+    void setOn (bool b, bool notify = false);
+    void setUnavailable (std::string reason);
+    bool isAvailable() const { return reason.empty(); }
+    std::function<void (bool)> onChange;
+    int preferredWidth() const;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    std::string label, reason;
+    bool on;
+};
+
+/** .slider: a 6 px track, the filled part in the accent, an 18 px thumb; value 0..1. The track is inset
+    12 px on each side of the component (room for the thumb); give it 24 px of height. */
+class SliderBar : public juce::Component
+{
+public:
+    void setValue (double v, bool notify = false);
+    double getValue() const { return value; }
+    std::function<void (double)> onChange;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+private:
+    double value = 0.5;
 };
 
 // ---------------------------------------------------------------------------------------------- keyboard, MIDI input line
 class KeyboardView : public juce::Component
 {
 public:
-    struct Layout { int from = 41, to = 79, root = 60; std::optional<std::pair<int, int>> zone; bool c3is60 = true; };
+    /** slices: first note and count of slice keys (Keys play: Slices), numbered above the keys. */
+    struct Layout { int from = 41, to = 79, root = 60; std::optional<std::pair<int, int>> zone; bool c3is60 = true; std::optional<std::pair<int, int>> slices; };
+    const Layout& getLayout() const { return layout; }
+    /** Where the key tops are (the zone bar is drawn 9 px above, slice numbers 27 px above). */
+    void setKeysTop (float y) { keysTop = y; repaint(); }
     void setLayout (Layout l) { layout = l; repaint(); }
     void setNotesOn (std::vector<int> notes) { on = std::move (notes); repaint(); }
     std::function<void (int note, float velocity)> onNoteOn;
@@ -269,12 +375,14 @@ private:
     Layout layout;
     std::vector<int> on;
     int pressed = -1;
+    float keysTop = (float) zoneSpace;
 };
 
 class MidiInputLine : public juce::Component
 {
 public:
     void setState (std::string device, int channel, std::vector<bool> activity) { dev = std::move (device); ch = channel; act = std::move (activity); repaint(); }
+    float preferredWidth() const;
     void paint (juce::Graphics&) override;
 private:
     std::string dev = "Keystation 49";
