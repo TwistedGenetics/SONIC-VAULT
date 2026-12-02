@@ -400,3 +400,103 @@ def make_variant(orig: Sound, relation: str, rng: np.random.Generator) -> Sound:
 
 def with_name(s: Sound, name: str) -> Sound:
     return replace(s, name=name)
+
+
+# ----------------------------------------------------------------------------------------------
+# Pitch variants (B-13 prototype). Made with other algorithms than the verifier uses: the verifier
+# (pitch_variants.py) restores pitch with SciPy's polyphase resampler; these use a sampler-style
+# 4-point Hermite interpolator without an anti-alias filter, and an own phase vocoder.
+# ----------------------------------------------------------------------------------------------
+
+PITCH_SHIFTS = (-12, -2, -1, 1, 2, 12)                 # semitones
+PITCH_MODES = ("varispeed", "keep_duration")            # with and without time change
+
+
+def varispeed_hermite(x: np.ndarray, ratio: float) -> np.ndarray:
+    """Sampler-style repitch: reads the input `ratio` samples per output sample with 4-point Hermite
+    (Catmull-Rom) interpolation and no anti-alias filter. Pitch is multiplied by `ratio` and duration
+    divided by it; the sample rate is unchanged."""
+    x = np.asarray(x, dtype=np.float64)
+    n = x.shape[0]
+    m = int(np.floor((n - 1) / ratio)) + 1
+    t = np.arange(m) * ratio
+    i = np.floor(t).astype(np.int64)
+    f = t - i
+    pad = [(1, 3)] + [(0, 0)] * (x.ndim - 1)
+    xp = np.pad(x, pad)
+    x0, x1, x2, x3 = xp[i], xp[i + 1], xp[i + 2], xp[i + 3]
+    if x.ndim == 2:
+        f = f[:, None]
+    c1 = 0.5 * (x2 - x0)
+    c2 = x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3
+    c3 = 0.5 * (x3 - x0) + 1.5 * (x1 - x2)
+    return ((c3 * f + c2) * f + c1) * f + x1
+
+
+def _pv_stretch_1d(x: np.ndarray, alpha: float, n_fft: int = 2048, hs: int = 256) -> np.ndarray:
+    """Phase-vocoder time-stretch of one channel by `alpha` (duration times alpha, pitch kept):
+    analysis hop hs/alpha, synthesis hop hs, Hann window, per-bin phase propagation (no phase locking)."""
+    n = x.shape[0]
+    half = n_fft // 2
+    xp = np.pad(x, (half, half + n_fft))
+    win = np.hanning(n_fft + 1)[:-1]
+    ha = hs / alpha
+    n_frames = int(np.floor((n + half) / ha)) + 1
+    pos = np.rint(np.arange(n_frames) * ha).astype(np.int64)
+    omega = 2.0 * np.pi * np.arange(half + 1) / n_fft
+    out = np.zeros((n_frames - 1) * hs + n_fft)
+    norm = np.zeros_like(out)
+    prev_phase = None
+    phase = None
+    for k, p in enumerate(pos):
+        X = np.fft.rfft(win * xp[p:p + n_fft])
+        mag, ph = np.abs(X), np.angle(X)
+        if prev_phase is None:
+            phase = ph.copy()
+        else:
+            dt = p - pos[k - 1]
+            dphi = ph - prev_phase - omega * dt
+            dphi = (dphi + np.pi) % (2.0 * np.pi) - np.pi
+            phase = phase + (omega + dphi / max(dt, 1)) * hs
+        prev_phase = ph
+        y = np.fft.irfft(mag * np.exp(1j * phase), n_fft) * win
+        out[k * hs:k * hs + n_fft] += y
+        norm[k * hs:k * hs + n_fft] += win * win
+    out = out / np.maximum(norm, 1e-3 * norm.max())
+    start = int(round(half))
+    return out[start:start + int(round(alpha * n))]
+
+
+def pitch_shift_keep_duration(x: np.ndarray, semitones: float, sr: int = SR) -> np.ndarray:
+    """Pitch shift without time change: phase-vocoder stretch by r, then a repitch by r with Hermite
+    interpolation, after an 8th-order Butterworth low-pass at 0.45 sr / r when r > 1 (a pitch shifter,
+    unlike a sampler, band-limits before raising the pitch)."""
+    r = 2.0 ** (semitones / 12.0)
+    x = np.asarray(x, dtype=np.float64)
+    chans = [x] if x.ndim == 1 else [x[:, c] for c in range(x.shape[1])]
+    out = []
+    for c in chans:
+        y = _pv_stretch_1d(c, r)
+        if r > 1.0:
+            y = sosfilt(butter(8, 0.45 * sr / r, "low", fs=sr, output="sos"), y)
+        y = varispeed_hermite(y, r)
+        y = np.pad(y, (0, max(0, c.shape[0] - y.shape[0])))[: c.shape[0]]
+        out.append(y)
+    return out[0] if x.ndim == 1 else np.stack(out, axis=1)
+
+
+def make_pitch_variant(orig: Sound, semitones: int, mode: str, rng: np.random.Generator) -> Sound:
+    """A repitched copy of `orig` with a random gain of +/-6 dB. `mode` is "varispeed" (pitch and
+    duration change together) or "keep_duration" (pitch only)."""
+    r = 2.0 ** (semitones / 12.0)
+    if mode == "varispeed":
+        y = varispeed_hermite(orig.x, r)
+    elif mode == "keep_duration":
+        y = pitch_shift_keep_duration(orig.x, semitones, orig.sr)
+    else:
+        raise ValueError(mode)
+    g = float(rng.uniform(-6.0, 6.0))
+    y = _fade_out(y * 10 ** (g / 20.0), orig.sr, 3.0)
+    rel = f"pitch_{mode}_{semitones:+d}"
+    return Sound(f"{orig.name}@{rel}", orig.family, orig.sr, np.asarray(y, dtype=np.float32),
+                 {"semitones": semitones, "mode": mode, "gain_db": g}, relation=rel, source=orig.name)
