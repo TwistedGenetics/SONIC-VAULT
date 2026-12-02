@@ -2,6 +2,7 @@
 #include "sv/library/Stages.h"
 #include "sv/library/Changes.h"
 #include "sv/library/Discovery.h"
+#include "sv/library/SamplePaths.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -503,6 +504,10 @@ void Scanner::run (std::int64_t onlyLibrary)
                                     + " in \"" + lib.name + "\" could not be read (" + report.accessErrors.front().message + ")");
             }
             db->prepare ("UPDATE scan_jobs SET discovery_json = ?2 WHERE id = ?1").bind (1, jobId.load()).bind (2, report.toJson()).exec();
+            // SV-R44: the Finder aliases and folder links this walk followed are kept with the library,
+            // so every later use opens their files by the real path (SamplePaths). The system is asked
+            // first; one short transaction writes.
+            updateLibraryLinks (*db, lib.id, lib.root, report);
             // Files no longer present keep their rows, labels and collections (§23); only the status
             // changes, and only where the walk read everything: nothing under a folder that could not
             // be read is called missing. No filesystem calls here, in transactions of at most 500 updates.

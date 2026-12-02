@@ -8,6 +8,7 @@
 #include "sv/library/Changes.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
+#include "sv/library/SamplePaths.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
@@ -236,7 +237,11 @@ public:
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
+    /** SV-R44: the path to open a sample by (through the target of a Finder alias it was found
+        through), from the database only (library::SamplePaths). */
     std::filesystem::path absolutePath (std::int64_t id);
+    /** SV-R44: where the sample is, whether it can be opened now and why not. Database only. */
+    library::SamplePath samplePath (std::int64_t id);
     /** SV-R32, SV-R37: the waveform levels of a row, from memory only; when not there yet, queues
         their generation (off this thread) and returns null. Never reads the disk or decodes, so it
         is safe in paint. Priority: the large display above the browser rows. */
@@ -418,6 +423,13 @@ private:
     std::vector<platform::FileEvent> watchEvents;
     std::atomic<std::int64_t> watchNotifications { 0 }, watchIgnored { 0 };
     std::future<library::ChangeSummary> changeCheck;
+    // SV-R44: when the mounted volumes change (a drive connected, ejected or remounted), the volume
+    // states and every recorded alias and link target are refreshed on a worker, then the results.
+    struct VolumeCheck { std::string signature; int changes = 0; std::string error; };
+    std::future<VolumeCheck> volumeCheck;
+    std::string mountSignature;
+    double lastVolumeCheckMs = -1.0e9;
+    void handleVolumeChanges (double nowMs);
     WatchStats watch;
     double lastAutoScanMs = 0, workerReducedAtMs = 0;
     void handleFileChanges (double nowMs);
