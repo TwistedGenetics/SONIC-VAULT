@@ -22,6 +22,9 @@ from dataclasses import dataclass
 import numpy as np
 
 CHUNK = 10_000
+# The directory format sv_similarity_bench reads (vectors.f16, query_ids.i64, query_vectors.f32,
+# truth_top10.i64, meta.json), written by export_vectors.py and export_embeddings.py.
+BENCH_FORMAT = "sv-e-bench-vectors/1"
 
 
 @dataclass(frozen=True)

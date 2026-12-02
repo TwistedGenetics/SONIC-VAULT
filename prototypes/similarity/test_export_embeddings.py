@@ -93,6 +93,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((meta["n"], meta["dim"], meta["queries"], meta["preprocessing_version"]), (N, DIM, 50, "mock-preproc-1"))
         # No path or file name of the source in the output (the digests are keyed by role).
         self.assertEqual(set(meta["source_sha256"]), {"db"})
+        self.assertEqual((meta["format"], meta["tool"]), ("sv-e-bench-vectors/1", "export-embeddings/0.1-proto"))
         with open(os.path.join(self.out, "meta.json"), encoding="utf-8") as f:
             text = f.read()
         for part in (self.tmp.name, "library-data", "library.svdb", os.sep + "tmp"):

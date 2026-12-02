@@ -41,7 +41,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from vectors import TopK   # noqa: E402
+from vectors import BENCH_FORMAT, TopK   # noqa: E402
 
 TOOL_VERSION = "export-embeddings/0.1-proto"
 SCHEMA_VERSION = 11
@@ -176,7 +176,7 @@ def export(db: str, model: str, model_version: str, out: str, preprocessing: str
     qrows.tofile(os.path.join(out, "query_ids.i64"))
     Q.astype("<f4").tofile(os.path.join(out, "query_vectors.f32"))
     truth.tofile(os.path.join(out, "truth_top10.i64"))
-    meta = {"tool": TOOL_VERSION, "schema_version": version, "model": {"name": model, "version": model_version, "weights_sha256": weights},
+    meta = {"format": BENCH_FORMAT, "tool": TOOL_VERSION, "schema_version": version, "model": {"name": model, "version": model_version, "weights_sha256": weights},
             "preprocessing_version": preprocessing, "n": int(n), "dim": int(dim), "queries": int(q), "seed": seed,
             "source_sha256": before, "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "note": "ids.i64 maps row numbers to embeddings.id; the bench's item ids are row numbers"}

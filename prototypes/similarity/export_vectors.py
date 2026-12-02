@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from machine import environment, peak_rss_mib            # noqa: E402
-from vectors import CHUNK, SpaceParams, SyntheticSpace, TopK   # noqa: E402
+from vectors import BENCH_FORMAT, CHUNK, SpaceParams, SyntheticSpace, TopK   # noqa: E402
 
 
 def main(argv=None):
@@ -55,7 +55,7 @@ def main(argv=None):
     qids.astype("<i8").tofile(os.path.join(a.out, "query_ids.i64"))
     Q.astype("<f4").tofile(os.path.join(a.out, "query_vectors.f32"))
     truth.tofile(os.path.join(a.out, "truth_top10.i64"))
-    meta = {"environment": environment({"script": "export_vectors.py", "args": vars(a)}), "space": space.p.__dict__,
+    meta = {"format": BENCH_FORMAT, "environment": environment({"script": "export_vectors.py", "args": vars(a)}), "space": space.p.__dict__,
             "n": a.n, "dim": a.dim, "queries": a.queries, "seconds": round(time.perf_counter() - t0, 1), "peak_rss_mib": round(peak_rss_mib(), 1)}
     with open(os.path.join(a.out, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1, default=str)
