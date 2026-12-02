@@ -2,14 +2,13 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 03:50. Since the Review 01 increments:
-- every stream adopted the shared contracts and merged `develop`, except C, which is still in its increment;
-- the first cross-platform PR runs found real platform bugs, now fixed and waiting for re-runs;
-- two lead PRs are open: #9 (Phase 1 fixes and CI sanitizer checks) and #10 (C4 `render/1.2`).
+**Last update:** 2 December 2026, 11:40.
+- **Owner answered D1 to D6 (D-36 to D-41) and authorised both GUIs (D-42):** editor variant **A** is the authoritative reference; restore adds a new group by default; All and Any smart-folder rules; folder expand and collapse outside the undo history; slices become independent virtual samples; "SP-1200 style" names kept, with no exact-emulation claim without measurements.
+- **New instruction:** investigate the macOS SV-R26 write wait (1,092.92 ms against 250 ms, run 46836604776 attempt 1 at `e9515ab`; attempt 2 passed). Cause to be established (application contention, filesystem, scheduling or hosted infrastructure); limit unchanged. Assigned to Stream A.
+- Owner GUI approval (D-34) and Review 02 (D-35, E-115) recorded; text in [review-02/REVIEWER.md](review-02/REVIEWER.md). Review 03 packages are written per stream as `docs/parallel/review-03/stream-X.md`.
+- Screenshot baselines unchanged; nothing merged into `main`; the stable beta (`beta/0.1.0-phase1`, `5676219`) unchanged.
 
-**Running now (07:40):** no agent. All six streams have finished the work that needs no decision, and wait for the decisions below. The only thing running is PR #8's CI run for F's pre-flight.
-
-**Earlier:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
+**Running now (11:40):** all six stream agents (A to F). F finished its Review 02 increment at `045f53d` (pushed; PR #8 full matrix running) and is on its next increment.
 
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
@@ -18,7 +17,7 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 | C Editor | `phase-3/sample-editor` | `7f5de4c` | #5 | run 46828740808: **17 of 17 golden renders, render keys and before-render keys identical on Linux, macOS and Windows**; the only failures are the S-5 known failure (intended) and KI-66 on Windows | export conversion, loudness (proposed), eq and stereo width; remaining stages wait for decisions (`REFUSED-STAGES.md`) |
 | D AI/DSP | `phase-4/ai-dsp` | `29bf7e3` | #6 | **every job green** (46833841651), sanitizer step clean after the lead merged develop | tempo 0.4.0 (sparse loops), fresh6 72/8 → 78/2, C++ parity 514/514 |
 | E Similarity | `phase-5/similarity` | `82cfd0d` | #7 | **every job green** (46828747243) | B-13 in C++: pitch-invariant candidates and the pitch-variant check (r8brain); related recall |
-| F Export | `phase-6/export` | `e9515ab` | #8 | `e1aefa8` every job green (46828751578); `e9515ab` (pre-flight) run pending | E-114: destination case pre-flight (`name_collision` per item, `case_probe_failed` never a pass) and absolute path limits for Windows |
+| F Export | `phase-6/export` | `e9515ab` | #8 | `e9515ab` run 46836604776: every job green except hosted macOS arm64, where SV-R26 measured a 1,092.92 ms write wait (limit 250; KI-66 pattern, first seen on macOS; F changed no scanning or database code). Failed job re-run requested; limit unchanged | E-114: destination case pre-flight (`name_collision` per item, `case_probe_failed` never a pass) and absolute path limits for Windows |
 | Lead | `lead/ubsan-halt` | `e543de3` | #9, **merged** (`724b30c`) | every job green (46817371456) | A's fixes; sanitizer step (no reports in our code; KI-71 listed); Catch2 tags as labels; STAT4 executed plans equal on all platforms; KI-72 lister ran as root with 0 holders |
 | Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
 
@@ -140,25 +139,24 @@ Open:
   - a search-performance threshold in CI (the 100k benchmark is checked on the reference Mac);
   - macOS and Windows golden renders for C (arriving with PR #5's run).
 
-## Decisions waiting (2 December 2026, 07:00)
+## Decisions waiting (2 December 2026, 10:55, after Review 02)
 
-Almost everything still open in the streams waits on one of the decisions below. Each stream's own documents give the detail and its current default.
+Review 02 settled most engineering questions (E-115). What remains is in two short lists; engineering is kept apart from appearance and workflow.
 
-### For the owner
+### For the owner: appearance and workflow
 
-| # | Decision | Stream | Where the detail is |
-|---|---|---|---|
-| 1 | **Test SV-R44 on your Mac:** the build in your Downloads folder, testing guide §20 | A | `docs/phase-1/TESTING-ON-YOUR-MAC.md` §20 |
-| 2 | SV-R38: the 21:06:48 report's Volumes and Folder walks tables | A | testing guide §19 |
-| 3 | **Editor design:** variant A, B or C, and proposals P-1 to P-12 | C | "Choose the editor design" page |
-| 4 | **Organisation mockups:** nine screens, five proposals and twelve questions; also: is collapsing undoable, the undo-journal size cap, the PNG decoder recommendation | B | `docs/streams/B-mockup-approval-package.md` and `B-png-decoder-evaluation.md` |
-| 5 | **KI-71:** SQLite's UBSan report. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason | lead | known issues |
-| 6 | Editor defaults: normalise target (−0.3 dBFS proposed); TPDF dither for 16-bit export; ping-pong loops with a crossfade (refuse, or define a ping-pong crossfade) | C | `DSP-SPECIFICATIONS.md`, `REFUSED-STAGES.md` |
-| 7 | Editor licences and character: AKAIZER terms; stretch candidates (Signalsmith, Bungee, Rubber Band or élastique); the saturation curves; the vintage-sampler characteristics | C | `REFUSED-STAGES.md`, S-5 plan |
-| 8 | Analysis policy: the tempo range (F-D17); whether pads get a tempo (F-D8); whether three even hits get a tempo (F-D21); whether a loop starting on vi is minor (F-D19); whether the key rule may also move minor to major (F-D18); the root octave of weak fundamentals (F-D4); audio genre for one-shots; KI-64 | D | `docs/research/ai-dsp/VALIDATION.md` |
-| 9 | Similarity labels (decision 7): "Identical file", "Same audio", "Near duplicate", "Similar sound", plus "Repitched copy" and the "Same sound, other note" hint. Recall against memory at 1M (decision 8). Part A of the reference-Mac benchmark (generated vectors only). Later: running the embedding exporter on your library | E | `docs/research/similarity/ARCHITECTURE.md` §13 |
-| 10 | Export: run the MPC Live 3 procedure and send its results and reference files; the order of the next device kits; stereo-to-mono default; the manifest inside the pack; content-check thresholds; mixed sample rates as a warning; ownership of kept renders; ADRs 0024–0027 | F | `docs/research/export/` |
-| 11 | Lead decisions for your review: E-96 (contract versions), E-97 (embedding identity by PCM hash) | lead | decision register |
+All six answered on 2 December 2026, 11:28 (D-36 to D-41). New from Stream F, for the next package: how deletion of kept renders is confirmed in the GUI; the pack-QA content thresholds.
+
+### For the owner: tests and wording
+
+| # | Item | Stream |
+|---|---|---|
+| 1 | SV-R44 runtime test on your Mac (testing guide §20) | A |
+| 2 | SV-R38: the Volumes and Folder walks tables from the 21:06:48 report (guide §19) | A |
+| 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that. Polyend Tracker kit also ready (`POLYEND-TRACKER-VERIFICATION.md`, F `93731ba`) | F |
+| 4 | Similarity wording: "Identical file", "Same audio", "Near duplicate", "Similar sound"; "Repitched copy" and "Same sound, other note" separate (technically appropriate per Review 02) | E |
+
+Settled by Review 02 and no longer waiting on the owner: KI-71 handling (investigate upstream, no blanket exception), editor DSP defaults, analysis policies, device verification order, stereo-to-mono, manifests, mixed sample rates, kept renders, E-96 and E-97. Licence decisions with a cost will come to the owner only after the licence reviews.
 
 ### For the independent reviewer
 
