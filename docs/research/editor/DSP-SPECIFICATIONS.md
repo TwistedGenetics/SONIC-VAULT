@@ -155,6 +155,38 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
     Nyquist after pitching up is at least 100 dB below the input tone.
   The same methods as above (four-parameter fit; RMS residual), at 44.1, 48 and 96 kHz, and the same
   independent SciPy re-measurement of the dumped outputs.
+
+- **Measured against (f)–(i)** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor
+  "[resampling]"`, four test cases, 38 s). All targets are met, and none was changed after measuring.
+
+  | Target | Rates | Result |
+  |---|---|---|
+  | (a) passband ±0.01 dB to 0.9 × | 44.1, 48, 96 kHz; 11 transpositions; 792 tones | worst **1.0 × 10⁻⁷ dB** |
+  | (b) above Nyquist (1.05–1.9 ×) | all three | worst **−155.5 dB** |
+  | (c) frequency | all three | worst **6.6 × 10⁻⁹ cents** |
+  | (d) latency | all three | C++ parabolic estimate within 0.10 sample; SciPy within **0.0019 sample** |
+  | (e) THD+N, −1 dBFS 1 kHz | all three | **−152.4 to −177.9 dB**: the analysis floor (below) |
+  | (g) flat to 0.965 × | 44.1, 48, 96 kHz; 7 transpositions | worst **5.1 × 10⁻⁷ dB** |
+  | (h) −3 dB point 0.975–0.985 × | all three | **0.97997 ×** for every rate and transposition |
+  | (i) ≥ 100 dB down at 1.0–1.02 × the new Nyquist | all three, pitching up | worst **−154.0 dB** (−235 dB at an exact octave) |
+
+  **The transition band** is the same at every rate and transposition relative to the lower Nyquist
+  (r8brain designs the filter in normalised frequency): −0.31 dB at 0.975 ×, −3.02 dB at 0.98 ×,
+  −12.2 dB at 0.985 ×, −32.3 dB at 0.99 ×, −70.0 dB at 0.995 ×; flat within 5 × 10⁻⁷ dB below 0.965 ×,
+  as r8brain documents.
+
+  **THD+N is still the float32 floor.** The analysis floor (the fit on the unprocessed float32 tone) is
+  −152.97 dB at 44.1 kHz and −152.42 dB at 96 kHz; the processed tones read at or below it. At 48 kHz
+  the 1 kHz tone repeats exactly every 48 samples, so its float32 quantisation error is periodic and
+  lies in the tone's harmonics; pitching up removes the harmonics above the new Nyquist, so those
+  cases read lower still (−177.9 dB at +24 st). None of these numbers is r8brain's own distortion,
+  which stays below them.
+
+  **Independent check** (`check_resampling.py`, NumPy 2.5.3, SciPy 1.18.1, 233 dumped outputs, 106 MB):
+  levels (the transition band) within 9 × 10⁻⁹ dB of the C++ values; residuals within 6 × 10⁻¹⁴ dB;
+  THD+N within 8 × 10⁻⁶ dB; impulse offsets −0.0019 to +0.0019 sample.
+
+  Still not measured: group delay across frequency.
 - **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
   renders are byte-identical per build and platform, and expected to differ in the last bits between
   C libraries (measured differences are printed by the golden-hash test).
