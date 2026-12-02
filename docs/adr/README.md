@@ -16,24 +16,25 @@ Format: one file per decision, `ADR-NNNN-title.md`, with Status (Proposed / Acce
 
 ## Reserved for stream proposals (2 December 2026)
 
-Numbers reserved by the lead for the ADR drafts in the streams' first-increment reports (D-29). The content is the stream's. When a stream moves its draft into `docs/adr/` it uses the number below. Each one stays **Proposed** until the owner approves it. A reserved number that is withdrawn is marked "withdrawn", never reused.
+Numbers reserved by the lead for the ADR drafts in the streams' first-increment reports (D-29). The content is the stream's. When a stream moves its draft into `docs/adr/` it uses the number below. The first reservations (0010–0026) were moved up by one on 2 December 2026 before any stream used them, because Stream A had already written ADR-0010 for SV-R44. Each one stays **Proposed** until the owner approves it. A reserved number that is withdrawn is marked "withdrawn", never reused.
 
 | ADR | Title (from the stream's draft) | Stream, draft | Status |
 |---|---|---|---|
-| 0010 | Organisation undo by row images | B, proposed decision 1 (`docs/streams/B-library-organisation.md`) | Proposed — reserved |
-| 0011 | Organisation backup format and matching policy (C7) | B, proposed decision 2 | Proposed — reserved |
-| 0012 | PNG decoder written in-house for icon checks | B, proposed decision 3 | Proposed — reserved |
-| 0013 | `collection` as its own node kind | B, proposed decision 4 | Proposed — reserved |
-| 0014 | Sort keys: base-62 fractional keys with rebalancing | B, proposed decision 5 | Proposed — reserved |
-| 0015 | Canonical recipe form `recipe-canonical/1` | C, P-1 (`docs/research/editor/ADR-PROPOSALS.md`) | Proposed — reserved |
-| 0016 | Render key and deterministic arithmetic | C, P-2 | Proposed — reserved |
-| 0017 | Fade curves `tg.fade/1` and their placement | C, P-3 | Proposed — reserved |
-| 0018 | Word-length conversion convention | C, P-4 | Proposed — reserved |
-| 0019 | Unimplemented stages are refused | C, P-5 | Proposed — reserved |
-| 0020 | Model registry, ML provenance and confidence | D, D1 (`docs/research/ai-dsp/adr/`) | Proposed — reserved |
-| 0021 | Near duplicates by own fine-structure fingerprint, kept apart from exact duplicates | E, E1 (`docs/research/similarity/adr-drafts/`) | Proposed — reserved |
-| 0022 | Vector search behind one interface: exact brute force, then an approximate index with exact re-ranking | E, E2 | Proposed — reserved |
-| 0023 | (title from Stream F; ADR to write) | F, 1 of 4 | Proposed — reserved |
-| 0024 | (title from Stream F; ADR to write) | F, 2 of 4 | Proposed — reserved |
-| 0025 | (title from Stream F; ADR to write) | F, 3 of 4 | Proposed — reserved |
-| 0026 | (title from Stream F; ADR to write) | F, 4 of 4 | Proposed — reserved |
+| 0010 | Central sample-path resolution and the aliases and folder links recorded per library (migration 0008) | A, SV-R44; written as `ADR-0010-sample-path-resolution.md` on `phase-1/final-closeout`, listed above once merged | Proposed — written |
+| 0011 | Organisation undo by row images | B, proposed decision 1 (`docs/streams/B-library-organisation.md`) | Proposed — reserved |
+| 0012 | Organisation backup format and matching policy (C7) | B, proposed decision 2 | Proposed — reserved |
+| 0013 | PNG decoder written in-house for icon checks | B, proposed decision 3 | Proposed — reserved |
+| 0014 | `collection` as its own node kind | B, proposed decision 4 | Proposed — reserved |
+| 0015 | Sort keys: base-62 fractional keys with rebalancing | B, proposed decision 5 | Proposed — reserved |
+| 0016 | Canonical recipe form `recipe-canonical/1` | C, P-1 (`docs/research/editor/ADR-PROPOSALS.md`) | Proposed — reserved |
+| 0017 | Render key and deterministic arithmetic | C, P-2 | Proposed — reserved |
+| 0018 | Fade curves `tg.fade/1` and their placement | C, P-3 | Proposed — reserved |
+| 0019 | Word-length conversion convention | C, P-4 | Proposed — reserved |
+| 0020 | Unimplemented stages are refused | C, P-5 | Proposed — reserved |
+| 0021 | Model registry, ML provenance and confidence | D, D1 (`docs/research/ai-dsp/adr/`) | Proposed — reserved |
+| 0022 | Near duplicates by own fine-structure fingerprint, kept apart from exact duplicates | E, E1 (`docs/research/similarity/adr-drafts/`) | Proposed — reserved |
+| 0023 | Vector search behind one interface: exact brute force, then an approximate index with exact re-ranking | E, E2 | Proposed — reserved |
+| 0024 | (title from Stream F; ADR to write) | F, 1 of 4 | Proposed — reserved |
+| 0025 | (title from Stream F; ADR to write) | F, 2 of 4 | Proposed — reserved |
+| 0026 | (title from Stream F; ADR to write) | F, 3 of 4 | Proposed — reserved |
+| 0027 | (title from Stream F; ADR to write) | F, 4 of 4 | Proposed — reserved |
