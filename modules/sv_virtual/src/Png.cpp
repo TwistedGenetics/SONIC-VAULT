@@ -155,6 +155,117 @@ Result<void> inflateBlock (Bits& in, const Code& lit, const Code& dist, std::vec
         for (std::size_t k = 0; k < length; ++k) out.push_back (out[from + k]);   // may overlap: byte by byte
     }
 }
+
+// The fixed Huffman codes of RFC 1951 §3.2.6.
+const Code& fixedLiteralCode()
+{
+    static const Code c = []
+    {
+        std::array<std::uint8_t, 288> l {};
+        for (int i = 0; i < 288; ++i) l[(std::size_t) i] = (std::uint8_t) (i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8);
+        Code code; buildCode (code, l.data(), 288); return code;
+    }();
+    return c;
+}
+
+const Code& fixedDistanceCode()
+{
+    static const Code c = []
+    {
+        std::array<std::uint8_t, 30> l {};
+        l.fill (5);
+        Code code; buildCode (code, l.data(), 30); return code;
+    }();
+    return c;
+}
+
+// A stored block (BTYPE 0): byte-aligned LEN, its complement NLEN, then LEN bytes.
+Result<void> inflateStored (Bits& in, std::vector<std::uint8_t>& out, std::size_t limit)
+{
+    in.alignToByte();
+    std::uint8_t b[4];
+    for (auto& x : b)
+        if (! in.byte (x)) return damaged ("the image data ends early");
+    const unsigned len = (unsigned) b[0] | ((unsigned) b[1] << 8);
+    const unsigned nlen = (unsigned) b[2] | ((unsigned) b[3] << 8);
+    if (len != (~nlen & 0xFFFFu)) return damaged ("a stored block's length is damaged");
+    if (out.size() + len > limit) return damaged ("the image data is longer than the image");
+    for (unsigned k = 0; k < len; ++k)
+    {
+        std::uint8_t x;
+        if (! in.byte (x)) return damaged ("the image data ends early");
+        out.push_back (x);
+    }
+    return {};
+}
+
+// A dynamic Huffman block (BTYPE 2): HLIT, HDIST, HCLEN, the code-length code, the literal/length and
+// distance code lengths (with repeat codes 16, 17 and 18), then the data. One read per statement.
+Result<void> inflateDynamic (Bits& in, std::vector<std::uint8_t>& out, std::size_t limit)
+{
+    std::uint32_t hlit = 0, hdist = 0, hclen = 0;
+    if (! in.get (5, hlit)) return damaged ("the image data ends early");
+    if (! in.get (5, hdist)) return damaged ("the image data ends early");
+    if (! in.get (4, hclen)) return damaged ("the image data ends early");
+    hlit += 257;
+    hdist += 1;
+    hclen += 4;
+    if (hlit > 286 || hdist > 30) return damaged ("a compressed block's header is damaged");
+    static constexpr std::uint8_t order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+    std::array<std::uint8_t, 19> clLengths {};
+    for (std::uint32_t k = 0; k < hclen; ++k)
+    {
+        std::uint32_t v = 0;
+        if (! in.get (3, v)) return damaged ("the image data ends early");
+        clLengths[order[k]] = (std::uint8_t) v;
+    }
+    Code cl;
+    if (! buildCode (cl, clLengths.data(), 19)) return damaged ("a compressed block's code table is damaged");
+    std::array<std::uint8_t, 316> lengths {};
+    std::uint32_t k = 0;
+    while (k < hlit + hdist)
+    {
+        const int sym = decodeSymbol (in, cl);
+        if (sym == -1) return damaged ("the image data ends early");
+        if (sym < 0) return damaged ("a compressed block's code table is damaged");
+        if (sym < 16)
+        {
+            lengths[k] = (std::uint8_t) sym;
+            ++k;
+            continue;
+        }
+        std::uint8_t value = 0;
+        std::uint32_t repeat = 0, extra = 0;
+        if (sym == 16)
+        {
+            if (k == 0) return damaged ("a compressed block's code table repeats nothing");
+            value = lengths[k - 1];
+            if (! in.get (2, extra)) return damaged ("the image data ends early");
+            repeat = 3 + extra;
+        }
+        else if (sym == 17)
+        {
+            if (! in.get (3, extra)) return damaged ("the image data ends early");
+            repeat = 3 + extra;
+        }
+        else
+        {
+            if (! in.get (7, extra)) return damaged ("the image data ends early");
+            repeat = 11 + extra;
+        }
+        if (k + repeat > hlit + hdist) return damaged ("a compressed block's code table is too long");
+        for (std::uint32_t r = 0; r < repeat; ++r)
+        {
+            lengths[k] = value;
+            ++k;
+        }
+    }
+    if (lengths[256] == 0) return damaged ("a compressed block has no end code");
+    Code lit, dist;
+    if (! buildCode (lit, lengths.data(), (int) hlit)) return damaged ("a compressed block's literal code is damaged");
+    if (! buildCode (dist, lengths.data() + hlit, (int) hdist)) return damaged ("a compressed block's distance code is damaged");
+    return inflateBlock (in, lit, dist, out, limit);
+}
 } // namespace
 
 Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expected)
@@ -169,79 +280,26 @@ Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_
     std::vector<std::uint8_t> out;
     out.reserve (expected);
     Bits in (p + 2, zlib.size() - 2);
-    static const Code fixedLit = []
-    {
-        std::array<std::uint8_t, 288> l {};
-        for (int i = 0; i < 288; ++i) l[(std::size_t) i] = (std::uint8_t) (i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8);
-        Code c; buildCode (c, l.data(), 288); return c;
-    }();
-    static const Code fixedDist = []
-    {
-        std::array<std::uint8_t, 30> l {};
-        l.fill (5);
-        Code c; buildCode (c, l.data(), 30); return c;
-    }();
     bool last = false;
     while (! last)
     {
-        std::uint32_t header;
-        if (! in.get (3, header)) return damaged ("the image data ends early");
-        last = header & 1;
-        const unsigned type = header >> 1;
-        if (type == 0)
+        // The block header, one field per read: BFINAL (1 bit), then BTYPE (2 bits). With the earlier form
+        // (one 3-bit read, then header & 1 and header >> 1), the MSVC build of run 46814131472 sent dynamic
+        // blocks to the stored-block branch. Why was not found: that code had no unsequenced reads and no
+        // out-of-range shifts. This form leaves nothing to combine; the Windows run decides whether it helps.
+        std::uint32_t finalBit = 0, blockType = 0;
+        if (! in.get (1, finalBit)) return damaged ("the image data ends early");
+        if (! in.get (2, blockType)) return damaged ("the image data ends early");
+        last = finalBit == 1;
+        Result<void> block;
+        switch (blockType)
         {
-            in.alignToByte();
-            std::uint8_t b[4];
-            for (auto& x : b) if (! in.byte (x)) return damaged ("the image data ends early");
-            const unsigned len = b[0] | (b[1] << 8), nlen = b[2] | (b[3] << 8);
-            if (len != (~nlen & 0xFFFFu)) return damaged ("a stored block's length is damaged");
-            if (out.size() + len > expected) return damaged ("the image data is longer than the image");
-            for (unsigned k = 0; k < len; ++k) { std::uint8_t x; if (! in.byte (x)) return damaged ("the image data ends early"); out.push_back (x); }
+            case 0: block = inflateStored (in, out, expected); break;
+            case 1: block = inflateBlock (in, fixedLiteralCode(), fixedDistanceCode(), out, expected); break;
+            case 2: block = inflateDynamic (in, out, expected); break;
+            default: return damaged ("the image data uses an invalid block type");
         }
-        else if (type == 1)
-        {
-            if (auto r = inflateBlock (in, fixedLit, fixedDist, out, expected); ! r) return r.error();
-        }
-        else if (type == 2)
-        {
-            std::uint32_t hlit, hdist, hclen;
-            if (! in.get (5, hlit) || ! in.get (5, hdist) || ! in.get (4, hclen)) return damaged ("the image data ends early");
-            hlit += 257; hdist += 1; hclen += 4;
-            if (hlit > 286 || hdist > 30) return damaged ("a compressed block's header is damaged");
-            static const std::uint8_t order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
-            std::array<std::uint8_t, 19> clLengths {};
-            for (std::uint32_t k = 0; k < hclen; ++k) { std::uint32_t v; if (! in.get (3, v)) return damaged ("the image data ends early"); clLengths[order[k]] = (std::uint8_t) v; }
-            Code cl;
-            if (! buildCode (cl, clLengths.data(), 19)) return damaged ("a compressed block's code table is damaged");
-            std::array<std::uint8_t, 316> lengths {};
-            std::uint32_t k = 0;
-            while (k < hlit + hdist)
-            {
-                const int sym = decodeSymbol (in, cl);
-                if (sym == -1) return damaged ("the image data ends early");
-                if (sym < 0) return damaged ("a compressed block's code table is damaged");
-                if (sym < 16) { lengths[k++] = (std::uint8_t) sym; continue; }
-                std::uint8_t value = 0;
-                std::uint32_t repeat = 0, extra = 0;
-                if (sym == 16)
-                {
-                    if (k == 0) return damaged ("a compressed block's code table repeats nothing");
-                    value = lengths[k - 1];
-                    if (! in.get (2, extra)) return damaged ("the image data ends early");
-                    repeat = 3 + extra;
-                }
-                else if (sym == 17) { if (! in.get (3, extra)) return damaged ("the image data ends early"); repeat = 3 + extra; }
-                else { if (! in.get (7, extra)) return damaged ("the image data ends early"); repeat = 11 + extra; }
-                if (k + repeat > hlit + hdist) return damaged ("a compressed block's code table is too long");
-                while (repeat--) lengths[k++] = value;
-            }
-            if (lengths[256] == 0) return damaged ("a compressed block has no end code");
-            Code lit, dist;
-            if (! buildCode (lit, lengths.data(), (int) hlit)) return damaged ("a compressed block's literal code is damaged");
-            if (! buildCode (dist, lengths.data() + hlit, (int) hdist)) return damaged ("a compressed block's distance code is damaged");
-            if (auto r = inflateBlock (in, lit, dist, out, expected); ! r) return r.error();
-        }
-        else return damaged ("the image data uses an invalid block type");
+        if (! block) return block.error();
     }
     if (out.size() != expected) return damaged ("the image data ends before the image is complete");
     in.alignToByte();
