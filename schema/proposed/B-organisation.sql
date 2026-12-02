@@ -1,9 +1,18 @@
 -- =====================================================================================
--- PROPOSED migration (Stream B, library organisation). Not a numbered migration: the lead assigns the
--- number at integration (allocated: 9) and copies it to schema/migrations/. Written on top of schema 7.
--- Tested by tests/streams/organisation/test_schema.cpp, which applies it to fresh and populated
--- databases at schema 7 the way the migration runner does (foreign keys OFF, one transaction,
--- PRAGMA foreign_key_check before commit).
+-- PROPOSED migration 9 (Stream B, library organisation), written on top of schema 8 (0008_library_links,
+-- SV-R44). Number 9 is allocated in docs/registers/migration-register.md; the lead copies this file to
+-- schema/migrations/0009_organisation.sql and registers it in modules/sv_db at integration. It is
+-- independent of 0008: it touches no object 0008 created (library_links) and 0008 touches none of
+-- these (collection_nodes, saved_queries, collection_items; 0008 adds no trigger or view, so the
+-- collection_nodes rebuild below is unaffected).
+-- Tested by tests/streams/organisation/test_schema.cpp, which applies it the way the migration runner
+-- applies a numbered migration (foreign keys OFF, one transaction, PRAGMA foreign_key_check before
+-- commit, the schema_migrations row with the script's SHA-256): 7 -> 9 (a populated schema-7 database
+-- taken to 8 by the real runner, then 9), 8 -> 9 (a populated schema-8 database), and the released
+-- schema-7 library tests/fixtures/legacy/library-532f7f9-schema7.sqlite upgraded 7 -> 8 by
+-- openLibraryDatabase, then to 9; each followed by PRAGMA integrity_check and foreign_key_check and a
+-- row-for-row comparison of the organisation tables and library_links. The script also applies
+-- directly to fresh and populated schema 7 (no 0008), which the older cases in that file still check.
 --
 -- 1. The 'collection' node kind (contract C3: NodeKind::collection): an ordered list of samples with no
 --    child nodes. SQLite cannot change a CHECK constraint, so collection_nodes is rebuilt exactly as

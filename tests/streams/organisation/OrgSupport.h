@@ -58,6 +58,28 @@ inline void applyProposed (sv::db::Database& db)
     db.exec ("PRAGMA foreign_keys = ON");
 }
 
+/** Applies the proposal exactly as sv::db::migrate applies a numbered migration, recorded as version 9
+    ("0009_organisation", with the script's SHA-256), so schemaVersion() is 9 afterwards. A build
+    without migration 9 then refuses to open the database (newer than the build), as it should; tests
+    that reopen a database through openLibraryDatabase use applyProposed instead. */
+inline void applyAsMigration9 (sv::db::Database& db)
+{
+    const auto sql = proposedSql();
+    if (sql.empty()) throw std::runtime_error ("schema/proposed/B-organisation.sql not found");
+    db.exec ("PRAGMA foreign_keys = OFF");
+    try
+    {
+        sv::db::Transaction t (db);
+        db.exec (sql);
+        db.prepare ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (9, '0009_organisation', ?1, ?2)")
+            .bind (1, sv::sha256Hex (sql)).bind (2, sv::nowIso()).exec();
+        if (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") != 0) throw sv::db::Error ("foreign key check failed after migration 9");
+        t.commit();
+    }
+    catch (...) { db.exec ("PRAGMA foreign_keys = ON"); throw; }
+    db.exec ("PRAGMA foreign_keys = ON");
+}
+
 /** A database at the current schema (7), with the taxonomy, optionally the proposed migration, and
     `rows` synthetic analysed samples (names, labels, tempo, notes, content hashes; no audio files). */
 struct OrgDb

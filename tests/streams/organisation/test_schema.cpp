@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 #include "OrgSupport.h"
@@ -76,4 +77,144 @@ TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row
     CHECK (o2.node (song)->collapsed);
     CHECK (o2.items (kicks)->size() == 2);
     CHECK (orgtest::dumpTree (*t.db).substr (0, tree.find ("saved ")) == tree.substr (0, tree.find ("saved ")));
+}
+
+namespace {
+std::string section (const std::string& dump, const std::string& table)
+{
+    const auto a = dump.find ("== " + table + "\n");
+    if (a == std::string::npos) return {};
+    const auto b = dump.find ("== ", a + 3);
+    return dump.substr (a, b == std::string::npos ? std::string::npos : b - a);
+}
+
+std::string rows (sv::db::Database& db, const std::string& table)
+{
+    std::vector<std::string> cols;
+    { auto st = db.prepare ("SELECT name FROM pragma_table_info('" + table + "') ORDER BY cid"); while (st.step()) cols.push_back (st.text (0)); }
+    std::string sql = "SELECT ";
+    for (std::size_t i = 0; i < cols.size(); ++i) sql += (i ? " || '|' || " : "") + std::string ("quote(\"") + cols[i] + "\")";
+    auto st = db.prepare (sql + " FROM \"" + table + "\" ORDER BY rowid");
+    std::string out;
+    while (st.step()) out += st.text (0) + "\n";
+    return out;
+}
+
+// What a migration must leave as it was: every organisation table except saved_queries (which gains
+// sort_key), and the tables 0008 and Phase 1 own.
+void checkUnchanged (sv::db::Database& db, const std::string& before, const std::string& linksBefore)
+{
+    const auto after = orgtest::dumpTables (db);
+    for (auto table : { "collection_nodes", "collection_items", "icons", "pack_projects", "virtual_samples" })
+    {
+        INFO (table);
+        CHECK (section (after, table) == section (before, table));
+    }
+    CHECK (rows (db, "library_links") == linksBefore);
+}
+
+void checkMigrated (sv::db::Database& db)
+{
+    CHECK (sv::db::schemaVersion (db) == 9);
+    auto integrity = db.checkIntegrity (false);
+    std::string problems;
+    for (auto& p : integrity.problems) problems += p + "\n";
+    INFO (problems);
+    CHECK (integrity.ok);
+    CHECK (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    CHECK (db.scalarText ("SELECT group_concat(version, ',') FROM (SELECT version FROM schema_migrations ORDER BY version)") == "1,2,3,4,5,6,7,8,9");
+    CHECK (db.scalarText ("SELECT checksum FROM schema_migrations WHERE version = 9") == sv::sha256Hex (orgtest::proposedSql()));
+    const auto caps = probeCapabilities (db);
+    CHECK (caps.collectionKind);
+    CHECK (caps.savedSearchOrder);
+    CHECK (caps.pendingItems);
+}
+} // namespace
+
+TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a numbered migration, with integrity and foreign-key checks", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    REQUIRE (sv::db::builtinMigrations().back().version == 8);     // this branch's build: 0008 is the newest built-in migration
+    svtest::TempDir dir;
+    OrgDb t (false, 60, 7, base);
+    REQUIRE (sv::db::schemaVersion (*t.db) == base);
+    // An organisation made at the base schema, with rows of other streams' tables that reference it.
+    {
+        Organiser o (*t.db);
+        NewNode g; g.kind = NodeKind::group; g.name = "My projects";
+        const auto group = *o.create (g);
+        NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = group; s.tempoBpm = 174; s.colour = "#33B9A9"; s.keyText = "F minor";
+        const auto song = *o.create (s);
+        REQUIRE (o.setIcon (song, *o.builtinIcon ("genre.jungle")).ok());
+        NewNode f; f.name = "Kicks"; f.parent = song;
+        const auto kicks = *o.create (f);
+        std::vector<ItemRef> refs;
+        for (auto id : t.samples (5)) refs.push_back ({ ItemRef::Kind::sample, id });
+        REQUIRE (o.addItems (kicks, refs).ok());
+        REQUIRE (o.setCollapsed (song, true).ok());
+        REQUIRE (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")).ok());
+        for (auto n : { "Zebra", "alpha", "Mid" }) REQUIRE (o.saveSearch (n, orgtest::textQuery (n)).ok());
+        t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'P', '{n}', '{}', 'now')").bind (1, song.value).exec();
+    }
+    if (base == 7)
+    {
+        // The real runner takes the database from 7 to 8 first, with its backup.
+        const auto report = sv::db::migrate (*t.db, dir.path);
+        REQUIRE (report.fromVersion == 7);
+        REQUIRE (report.toVersion == 8);
+    }
+    // A row in 0008's table, which migration 9 must leave alone.
+    t.db->exec ("INSERT INTO library_links (library_id, item_rel, kind, target_kind, target_path, state, first_seen_at, last_seen_at, last_resolved_at)"
+                " SELECT id, 'Breaks link', 'folder_link', 'folder', '/elsewhere/Breaks', 'available', 'now', 'now', 'now' FROM libraries LIMIT 1");
+    REQUIRE (t.db->scalarInt ("SELECT count(*) FROM library_links") == 1);
+    const std::string before = orgtest::dumpTables (*t.db);
+    const std::string linksBefore = rows (*t.db, "library_links");
+
+    orgtest::applyAsMigration9 (*t.db);
+    checkMigrated (*t.db);
+    checkUnchanged (*t.db, before, linksBefore);
+    CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key)") == "alpha,Mid,Zebra");
+    // The organisation works on the migrated database, collections included.
+    Organiser o (*t.db);
+    NewNode c; c.kind = NodeKind::collection; c.name = "Crate";
+    REQUIRE (o.create (c).ok());
+    CHECK (o.children (std::nullopt)->size() == 2);
+    // A build without migration 9 refuses the migrated database instead of opening it.
+    CHECK_THROWS_WITH (sv::db::migrate (*t.db, dir.path), Catch::Matchers::ContainsSubstring ("newer than this build"));
+}
+
+TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8 by the real runner, then 9, keeping every organisation row", "[organisation][schema][migration9]")
+{
+    const auto fixture = svtest::sourceDir() / "tests" / "fixtures" / "legacy" / "library-532f7f9-schema7.sqlite";
+    REQUIRE (std::filesystem::exists (fixture));
+    const auto fixtureHash = sv::sha256Hex (orgtest::readText (fixture));
+    svtest::TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    std::filesystem::copy_file (fixture, file);
+    sv::db::MigrationReport report;
+    auto db = sv::db::openLibraryDatabase (file, &report);
+    REQUIRE (report.fromVersion == 7);
+    REQUIRE (report.toVersion == 8);
+    REQUIRE (report.backup);
+    // What the released library holds: a song project with two originals and a virtual sample.
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual'") == 1);
+    const std::string before = orgtest::dumpTables (*db);
+    const std::string linksBefore = rows (*db, "library_links");
+
+    orgtest::applyAsMigration9 (*db);
+    checkMigrated (*db);
+    checkUnchanged (*db, before, linksBefore);
+    CHECK (db->scalarText ("SELECT key_text FROM collection_nodes WHERE uuid = '22222222-2222-4222-8222-222222222222'") == "F minor");
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'original'") == 2);
+    // The Organiser reads the upgraded tree; the virtual sample keeps its single reference (D-09).
+    Organiser o (*db);
+    const auto top = o.children (std::nullopt);
+    REQUIRE (top.ok());
+    REQUIRE_FALSE (top->empty());
+    std::int64_t virtualId = db->scalarInt ("SELECT virtual_id FROM collection_items WHERE item_kind = 'virtual'");
+    CHECK (*o.virtualReferences (virtualId) == 1);
+    // The source fixture itself is never changed.
+    CHECK (sv::sha256Hex (orgtest::readText (fixture)) == fixtureHash);
 }
