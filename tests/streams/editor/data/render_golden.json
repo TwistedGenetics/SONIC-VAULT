@@ -1,0 +1,91 @@
+{
+ "cases": {
+  "TPDF dither, 16-bit, -30 dB": {
+   "key_digest": "509d5620d6774cb8ad1cf1a725d60a25a5b03b7b62555d52674357a973c44516",
+   "libm_dependent": false,
+   "sha256": "72993bdab5212b85e02bbfe03bb96d7c586724de710254ff5e14cc12496385df"
+  },
+  "convert 44.1 -> 48 kHz, 24-bit": {
+   "key_digest": "fad91331234b925c9561ada828a97f4db17fb939aab53eacf70e50472bf8a699",
+   "libm_dependent": true,
+   "sha256": "124446334d09b2836d97964ed957649bdf8544d07868a28516a3666b525ac254"
+  },
+  "convert 44.1 -> 96 kHz, 16-bit TPDF": {
+   "key_digest": "ecb3e8935b7f61bc6a92314964c5c079863c04cac4cb38f30d18f456c8b1cc93",
+   "libm_dependent": true,
+   "sha256": "fb5e96d4f42ac18046dbb86b244f7296d1eb3bbc6710cb49498f9ef221269c5f"
+  },
+  "convert 48 -> 44.1 kHz, float": {
+   "key_digest": "916a5d485fb823c9902b9b0b8a12ab00a144511874e4af923eb60a326726300c",
+   "libm_dependent": true,
+   "sha256": "72db514d663fdc7cabe612ca4e5672f16b317da25622202767617c49b426190d"
+  },
+  "convert 96 -> 48 kHz, 24-bit": {
+   "key_digest": "324c0cbded593fed3d2b175825b9c2eece30b0bff274b8a62622dbdba7fa2a91",
+   "libm_dependent": true,
+   "sha256": "ddc13802b99db7b4dc0e3c87950dadaffb709d54977af2a6bd217dfe8a76665a"
+  },
+  "eq: low shelf 80 Hz +4 dB, peak 1 kHz -6 dB Q 2, high pass 30 Hz, 24-bit": {
+   "key_digest": "eab169f5b6c6ad91e0e7857ca06e93e31828d1b7ec3f744725a5f33e9c99b4bd",
+   "libm_dependent": false,
+   "sha256": "31ee889a69ebfd97f8117fcfeef395bb41f5d96600d78342251c27f6b33d01c3"
+  },
+  "loop crossfade, equal power, float": {
+   "key_digest": "30da9e5b4e1c91ecd59f7e42e3a53e3a7c0f50d6b8fa6f1bcb29fb178d5a8b70",
+   "libm_dependent": false,
+   "sha256": "fd83f206b315df56aa35180d39ab00efbc42a93c4071f8df894da8d1e58203c0"
+  },
+  "neutral, 24-bit": {
+   "key_digest": "ed6f4922a790d9c25afe9d45c7620601b0755b9cdef12f3046ca7591855b9d65",
+   "libm_dependent": false,
+   "sha256": "2f707962831487768d1895f38a5f8d2f9263bace49ee2709323ede2c928d2bde"
+  },
+  "proposed: DC removal and mid, 24-bit": {
+   "key_digest": "4d57b4847665f611acab807f7c1fb2ecdaa3482ee2f92b7cb818aade9d86187f",
+   "libm_dependent": false,
+   "sha256": "88a08f4afce62a7f3e00a284a42555085ca02af6f2ec86fad63903bcbc18540c"
+  },
+  "proposed: convert mono -> stereo, 24-bit": {
+   "key_digest": "b9dadccf70411affe0085a78159169adb424f34b4bac196ccd96c7c86aa06c08",
+   "libm_dependent": false,
+   "sha256": "4018423fb748a749dfe03d7651282ffdccb6b9413ed7a2a63945f2de57caaba9"
+  },
+  "proposed: convert stereo -> mono, 44.1 -> 48 kHz, 24-bit": {
+   "key_digest": "27da7d9cb75ca1b781eca6b21ce0e446bae602bbd575ad123a7c6325187602e5",
+   "libm_dependent": true,
+   "sha256": "cceb6bd3b494c6a5f0b1b264278f0011a50aa152e6b04a28c4d6e51fb423137e"
+  },
+  "proposed: loudness -20 LUFS, ceiling -1 dBTP, 24-bit": {
+   "key_digest": "dde93c3fab0ab1b6ef65da93e59e352dca5afecfdd3dcadd8437c9c47868f4e4",
+   "libm_dependent": false,
+   "sha256": "db638567dbebf58e1b583608a095cb7d1e19db2c81d98a84548bc886b891f93d"
+  },
+  "region, reverse, fades, gain, peak normalise, 24-bit": {
+   "key_digest": "dab85728a27855681f48b9f4afb0479e2b2565e1dd8a2acda5824e15044a753b",
+   "libm_dependent": false,
+   "sha256": "739721f1090cc0861406f7d4877000e818ab6e50ca459ed38ee541ef874b1135"
+  },
+  "repitch +7 st, 24-bit": {
+   "key_digest": "8410166129f47f25bcbb77fa94043fa223a260b977b0d6115489b2402ece94d7",
+   "libm_dependent": true,
+   "sha256": "d5d3275966b6278286408f530ce271e603a5966aaa2dda77bd983e40f149ae05"
+  },
+  "repitch -5 st 37 ct, reverse, loop crossfade, float": {
+   "key_digest": "3f9c6bdb98ead7a5ed016762cbe4ed058cc7f05f531dce92e738110721e78e9a",
+   "libm_dependent": true,
+   "sha256": "555176e0c754e633f127efbc21fa134fc2a327c71dc3510af484f1f4e16cbf22"
+  },
+  "stereo width 1.6, then eq high shelf 8 kHz -3 dB, float": {
+   "key_digest": "efc7b60648ab98f196bb2f010612ffc75c59880ff3de37de5e75d84ca55e5e38",
+   "libm_dependent": false,
+   "sha256": "4d7b25cd2df5b17de2bfb75999b1809560fd4284fb01ceaed7234b268dd10c68"
+  },
+  "true-peak normalise -1 dBTP, 24-bit": {
+   "key_digest": "61224ea88876c57bc9b5338ccbd3338625c23c1368fdc1cc813216b408711f8c",
+   "libm_dependent": false,
+   "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
+  }
+ },
+ "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated. Conversion cases (convert(), DSP-SPECIFICATIONS §9) recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C seventh increment, 2 December 2026. The loudness case (proposed tg.loudness/1) was recorded the same way later that day. The eq and stereo-width cases (eighth increment) were recorded the same way.",
+ "recorded_on": "linux-x86_64"
+}
