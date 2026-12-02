@@ -24,17 +24,21 @@ ruler above it, and a strip under it with the sample-level view (one dot per fra
 and the slicer (method, sensitivity, 16 slice cells with their lengths, add/remove, “Slices → 16 virtual
 samples”). The recipe stages run down a 404 px column on the right in their fixed order: one line each
 for neutral or simple stages, open modules for Pitch, Time stretch and the reorderable Effects block.
-History (13 steps) and the new-variation card sit in a slim left column; transport and keyboard dock
-under the waveform. Content: the break, pitched +3 st by repitch and stretched back to 174 BPM
-(percussive mode), the jungle “pitch up, stretch back” move.
+History (10 steps), the saved recipe versions (v1–v3) and the save-as-new-variation card with the WAV
+tile sit in a slim left column; transport and keyboard (with the MIDI input line) dock under the
+waveform; Save, Render to store and Export… are in the toolbar. Content: version 3 of the virtual sample
+Amen_174_Pitched, the break pitched +3 st by repitch and stretched back to 174 BPM (percussive mode),
+the jungle “pitch up, stretch back” move.
 
 **B — Modular rack.** The Concept 2 module rack taken further: every recipe stage is a hardware-style
 module left to right (Source & region 1–4, Pitch 5a, Stretch 5b, an Effects frame 6 holding Filter,
 Saturation and a bypassed Width module that reorder, Loop · Fades 7–8, Level 9–10), each with a coloured
 header, a power dot and its status word, and large knobs or radio lists. The slicer is a dashed “tool”
 module at the end, marked as not a render stage. The waveform sits above with a full-width
-sample-level strip; history is a drawer on the right (with the saved versions of the virtual sample);
-transport, keyboard (with “Capture played F0”) and the save-as-new-variation panel run along the bottom.
+sample-level strip; history is a drawer on the right, with Undo and Redo in its header and the saved
+recipe versions (with their recipe ids) under the steps; transport, keyboard (MIDI input line,
+“Capture played F0”) and the save-as-new-variation panel with its WAV tile run along the bottom; Save,
+Render to store and Export… are in the toolbar.
 Content: a Reese bassline, transposed −1 st with length kept and stretched 174 → 170 BPM (tonal mode),
 so it shows the tonal side: detected root note, target note, capture.
 
@@ -44,30 +48,49 @@ columns or instrument slots). The waveform carries a prominent numbered slice gr
 shading, and under it the onset-strength curve with the detection threshold, so the sensitivity setting
 can be read against the transients. 16 pads (slice number, key, length, the slice's own waveform)
 audition the slices; the selected slice's pitch, stretch, gain and reverse sit beside the whole break's
-pitch and Classic Akai stretch. The recipe is a compact 12-row stage list; “Slices → virtual samples”
-(name pattern, collection, key-mapped kit, independent or linked, name preview) is the main action at the
-top right. History is a strip of nine steps under the toolbar.
+pitch and Classic Akai stretch. The recipe is a compact 12-row stage list under the saved recipe
+versions; “Slices → virtual samples” (name pattern, collection, key-mapped kit, independent or linked,
+name preview, a WAV tile for the selected slice and a KIT tile) is the main action at the top right.
+History is a strip of eight steps under the toolbar; Save, Render to store, Export… and “Create 16
+virtual slices” are in the toolbar.
 
 ## Comparison
 
 | | A — Studio | B — Modular rack | C — Break workstation |
 |---|---|---|---|
-| Layout | Left: history + new variation (298 px). Centre: overview, ruler, waveform (950 × 424 px), sample view + slicer, zoom bar, transport + keyboard. Right: recipe column (404 px). | Top: waveform (1326 × 214 px) + sample strip, history drawer (330 px). Middle: rack of modules (full width, 326 px). Bottom: transport, keyboard, new-variation panel. | Top strip: history steps. Left: overview, waveform with slice grid (1178 × 262 px), onset curve, slicer bar, 16 pads + slice and whole-break cards, transport + keyboard. Right (476 px): slice export, compact stage list. |
+| Layout | Left: history, recipe versions, save as new variation (298 px). Centre: overview, ruler, waveform (950 × 424 px), sample view + slicer, zoom bar, transport + keyboard. Right: recipe column (404 px). | Top: waveform (1326 × 208 px) + sample strip, history drawer (330 px). Middle: rack of modules (full width, 344 px). Bottom: transport, keyboard, new-variation panel. | Top strip: history steps. Left: overview, waveform with slice grid (1178 × 262 px), onset curve, slicer bar, 16 pads + slice and whole-break cards, transport + keyboard. Right (476 px): slice export, compact stage list. |
 | Emphasis | Precise waveform editing; reading the whole recipe at once. | Sound design: hands-on controls per stage, signal flow left to right. | Chopping breaks into playable, exportable slices. |
 | Strengths | Largest waveform; every stage visible and in order; history always visible; least new UI. | Closest to the approved Concept 2 main window; big knobs are easy to see and use; the stage order reads as a signal chain; the drawer gives the waveform room when closed. | Fastest break workflow (detect → audition on pads/keys → export); the threshold is visible against the onsets; per-slice settings in one place; export can't be missed. |
 | Trade-offs | Recipe column needs scrolling once more effects are added; slice cells are small; history and variation share a narrow column. | Smallest waveform; a horizontal rack scrolls once more effects are added; module bodies leave unused space; history is hidden when the drawer is closed. | Densest screen; the full recipe is only a summary list (stages open on click); less suited to tonal material; per-slice settings need a recipe decision (P-8). |
 | New vs the approved language | Vertical module column (Concept 2's modules were horizontal); one-line stage rows with a colour edge. | Effects group frame; radio lists inside modules; tool module with dashed border; drawer. | Pads, onset lane, history step strip, slice-number strip above the keys, prominent export card with a coloured top edge. |
 
-Every variant shows: overview strip and zoomed stereo view; start/end, loop region, fade, slice markers
-and playhead; a sample-level view and zoom controls; the recipe stages 1–10 in their fixed order with
-on, off and bypassed states; transport with A · Processed / B · Original, loop, stop, follow and
-position; pitch in semitones and cents with root note, octave and its source, and repitch versus
-keep-length; time stretch with the five modes (transparent, percussive, tonal, Classic Akai, repitch),
-source → target BPM, ratio and length; slicing by transients with sensitivity, slice list or pads,
-per-slice audition and “slices → virtual samples”; a keyboard with root and zone and the C3 = 60 /
-C4 = 60 name setting (C3 = 60 by default, D-12); history with one step per action, the current step
-highlighted and a redo step struck through; virtual-sample creation with name, collection, independent
-or linked, the read-only source and the recipe/render identity in small type.
+## Checklist: Parallel Development Independent Review 01
+
+Each item the reviewer listed, and where it appears in each variant.
+
+| Review 01 item | A — Studio | B — Modular rack | C — Break workstation |
+|---|---|---|---|
+| Large high-resolution stereo waveform | Centre, 950 × 424 px, L and R lanes; PNG also at 2x | Top, 1326 × 208 px, L and R lanes | Main column, 1178 × 262 px, L and R lanes under the slice grid |
+| Sample-accurate zoom and selection | Zoom bar: − Fit + Selection, “1 : 1 samples”, frames per pixel; selection in frames (108,979 – 120,714); sample view at slice 7, one dot per frame | Waveform header: − Fit + Selection 1 : 1; selection in frames (45,621 – 53,224); full-width sample view at slice 5 | Overview: − Fit + Slice 1 : 1; selection in frames in the slice 9 card; sample view at slice 9 |
+| Start and end markers | Start / End handles at mid-height | Start / End handles | Start / End tags at the region edges |
+| Loop points | Loop and Loop end tabs and the loop band (bar 3); stage 7 row | Loop band and tabs, 10 ms crossfade; Loop · Fades module | “Loop bar 3” band and tag; stage 7 row |
+| Waveform navigation | Overview with the view frame (“drag the frame to move”), ‹ › scroll buttons, bar/beat ruler | Same; ‹ › in the waveform header | Same; ‹ › on the overview |
+| Transport controls | Dock: A · Processed / B · Original, play, stop, loop, Follow, position and bar | Dock, same | Dock, same (position by slice) |
+| Audio processing rack | Right column: stages 1–10 in order, effects block reorderable, on/off/bypassed | Rack row of modules 1–4, 5a, 5b, 6 (three effect modules), 7–8, 9–10 | Compact 12-row stage list, opens on click |
+| Pitch shifting | Pitch module: +3 st, 0 ct, Repitch / Keep length / Keep formants, root C3 (set by you) | Pitch module: −1 st and cents knobs, Keep length, root F#0 → F0; root “detected” in the keyboard row | Slice 9: +5 st, 0 ct, Repitch / Keep length; whole break 0 st, root C3 |
+| Time stretching | Time stretch module: five modes and Off, 170 → 174 BPM, ratio, lengths in seconds | Stretch module: five modes, 174 → 170 BPM, ratio, lengths in seconds and frames | Whole-break card: five modes, Classic Akai 170 → 174, cycle 1000, ratio, lengths; slices follow the break |
+| Breakbeat slicing | Slicer strip: Transients / Beat grid / Equal, sensitivity 62, 16 slice cells, play, add, remove, “Slices → 16 virtual samples” | Slicer tool module: same methods, sensitivity, 12 slices, play, “Slices → 12 virtual samples” (shown on a bass loop; the same tool slices breaks) | Numbered slice grid, onset curve with threshold, slicer bar, 16 pads, slice card, export card |
+| Gain, normalisation and fades | Fade wedge on the waveform; stage rows 8 (fade out 60 ms), 9 (gain), 10 (peak −0.3 dBFS) | Fade wedge; Loop · Fades module (3 ms in, 120 ms out, curve choice); Level module (−1.0 dB, true peak −1.0 dBTP) | Fade tag on the waveform; stage rows 8, 9, 10; per-slice gain |
+| Virtual piano keyboard | Dock: F1–G4, root dot on C3, zone bar C2–C4, keys outside the zone greyed | Dock: C0–G3, root F#0, zone C0–C3, “Capture played F0” | Dock: C2–C5, slice keys C3–D#4 with slice numbers above |
+| MIDI auditioning | “MIDI in Keystation 49 · ch 1” with activity bars; “Playing E3 · vel 96”, E3 lit | Same line; “playing F0 · vel 88”, F0 lit | Same line; “playing G#3 · vel 101 = slice 9”, G#3 lit |
+| Undo and redo history | Left column, 10 steps, current highlighted, redo struck through; Undo and Redo in the toolbar name the step | Drawer, 9 steps; Undo and Redo in its header | Strip of 8 steps; ↶ ↷ buttons |
+| Processing recipe history (saved versions) | “Recipe versions”: v3 (open), v2, v1 with dates | Drawer: “Recipe versions” v2 (open), v1 with dates and recipe ids | “Recipe versions” v2 (open), v1 with dates, contents and recipe ids |
+| Virtual WAV icon for dragging into virtual folders | WAV tile “Amen_174_Pitched.wav · Drop on a sidebar collection” | WAV tile “Reese_Roller_F.wav · Drop on a sidebar collection” in the save panel | WAV tile for slice 9 and a KIT tile for all 16, both “drop on a sidebar collection” |
+| Save, render and export controls | Toolbar: Save ⌘S, Render to store ⌘R, Export…; “Save as new variation” card | Toolbar: Save ⌘S, Render to store ⌘R, Export…; “Save as new” panel | Toolbar: Save ⌘S, Render to store ⌘R, Export…, “Create 16 virtual slices” |
+
+The brief's other items are in all three as well: virtual-sample creation (name, collection,
+independent or linked, read-only source, recipe and render identity in small type), the C3 = 60 /
+C4 = 60 name setting (C3 = 60 by default, D-12), and the root note with its octave and source.
 
 ## Proposals needing the owner's approval
 
@@ -105,10 +128,16 @@ should accept or reject with the chosen variant.
 8. **P-8 Per-slice settings** (C, and the slicer in A and B): pitch, gain and reverse per slice become
    overrides in that slice's own recipe when it is created. A “kit” here is a collection with a key map
    (slice 1 on C3, as in Paula's Revenge); device kit export stays in Phase 6 (F-20).
-9. **P-9 History naming**: steps named with their values (“Fade out 60 ms”, “Slice 9 +5 st”); Undo and
-   Redo buttons name the step; B lists the saved versions from `virtual_recipe_history`.
+9. **P-9 History naming and recipe versions**: steps named with their values (“Fade out 60 ms”, “Slice 9
+   +5 st”); Undo and Redo buttons name the step; every variant lists the saved recipe versions from
+   `virtual_recipe_history` (open, compare), with recipe ids in B and C.
 10. **P-10 Vintage sampler naming**: shown as “SP-1200 style”, i.e. hardware-inspired (F-10); the owner
     may prefer neutral machine names.
+11. **P-11 Save, Render to store, Export…** as three separate toolbar buttons: Save writes a new recipe
+    version, Render to store renders into the render store (D-10) without exporting, Export… opens the
+    export dialogue. Proposed shortcuts ⌘S, ⌘R.
+12. **P-12 MIDI input line** beside the keyboard: device, channel, activity bars and the note being
+    played with its velocity (the approved Concept 2 shows device and activity in the bottom bar).
 
 ## What is illustrative or not shown
 
@@ -128,17 +157,26 @@ should accept or reject with the chosen variant.
 - **Not drawn**: the spectrogram, spectrum and pitch views (only their tabs), menus, dialogs, hover and
   focus states, scrolling, other window sizes, the high-contrast theme, the render view, drag in
   progress, error and warning states, MIDI learn.
-- Playhead positions, the last played note and the dates of saved versions are examples. “Keystation 49”
-  is the device name used by the approved Concept 2 mockup.
+- Playhead positions, played notes and velocities, the dates of saved versions and the recipe ids of
+  earlier versions (v1 in B and C) are examples. “Keystation 49” is the device name used by the
+  approved Concept 2 mockup.
 
 ## How the images were checked
 
 - `tools/render.mjs` waits for the fonts and every canvas, saves both scales, and lists any element whose
-  text is cut off, sticks out of the window or is under 13.5 px; all three variants report none.
+  text is cut off (by its own box or by a clipping container), sticks out of the window or is under
+  13.5 px; all three variants report none. The container check was added for Review 01: it found
+  hidden lines at the foot of B's effect modules and A's version list, both fixed.
 - Every PNG was looked at in full and in 2x crops (sample views, slice tabs, pads, rack modules,
   keyboard) and fixed until no overlaps, clipped text or empty areas remained.
 - The generator is deterministic: two runs give the same `src/editor-data.js` (SHA-256 `c17a99da…`),
   and two render runs gave pixel-identical PNGs.
+- Review 01 changes, checked by pixel difference against the previous PNGs: in A the rack and the
+  waveform are unchanged (only the overview caption changed); in C the ruler, waveform, onset curve,
+  slicer bar, pads and whole-break card are unchanged (only the “Selection” label in the slice card
+  changed); in B the top section is 6 px shorter (waveform 1326 × 208 px) and the rack 18 px taller, so
+  the effect modules show their last line. Toolbars, history areas, keyboard rows and save panels
+  changed in all three.
 
 ## How to rebuild
 
