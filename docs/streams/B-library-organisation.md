@@ -55,3 +55,52 @@ Phase 1 catalogue and search (available). Provides C3 (to F and the GUI) and C7 
 3. **PNG decoder written in-house.** The headless libraries have no registered PNG or zlib decoder (stb is registered for stb_vorbis only; JUCE, which bundles PNG decoding, is limited to `app/`), and a new dependency needs the registers first. The decoder is small, bounded and fully checked. Revisit if the headless code needs more than icon validation.
 4. **`collection` is its own node kind**: an ordered list of samples with no child nodes (a crate), as in C3. Folders nest; collections do not.
 5. **Sort keys**: base-62 fractional keys, rebalanced when a key passes 24 digits or when neighbours leave no gap (Phase 1 data with equal keys).
+
+### Second increment (2 December 2026, headless only)
+- **Undo across sessions (F-06).** Every organisation step is written to schema 1's `command_journal` in the same transaction as the change: `command = 'organisation.change'`, `payload_json` = the change set (before and after images, label), `inverse_json` = a note that the inverse is the payload with its images exchanged, `session_uuid` = the Organiser's session. Undo marks `undone = 1`, redo clears it, a new step deletes the redo rows, and only the newest 200 organisation steps are kept. Other commands in the journal are never read or changed. Conflict rules are unchanged; a step that can no longer be undone can be dropped (`discardLastUndo`). No schema change was needed.
+- **Collapse state** has one entry point: `Organiser::setCollapsed`, `setCollapsedRecursive`, `setFolderCollapsed` (library folders) and `setLibraryCollapsed` (a library's row). Undoable by default; `setCollapseUndoable (false)` makes them plain writes while the owner decides. Change sets may change a library folder's `collapsed` column and nothing else.
+- **Portable collections (`.svcollection`, doc 10 §5).** `Collection.h`: export one node and everything in it; a strict stored-only ZIP (`Zip.h`, written from PKWARE's APPNOTE) holding `manifest.json` (version, SHA-256 and size of each entry, its own checksum), `collection.json` and icon PNGs. Reading refuses non-archives, compressed/encrypted/ZIP64 entries, unsafe or duplicate names, newer versions (before the checksum), edited or missing entries and malformed content, each with a reason. Import adds a copy with new identities under a chosen parent as one undo step; sources match by content hash, audio hash, library and path, then a unique name and size (never guessed when ambiguous); the rest is pending or refused unless accepted, as for C7. Virtual samples travel with their recipes but match by UUID only (creating them is Stream C's); ratings, favourites and notes travel but are reported, not applied. Metadata only: no audio, and never written inside a library.
+- **Proposal tests** run on every built-in base schema from 7, so they cover 8 automatically once 0008 is on `develop`. The proposal does not reference anything 0008 adds.
+
+#### Measurements (sandbox, not the reference Mac)
+`sv_bench_organisation --rows 10000,100000 --runs 30 --commit 57b00eb`, RelWithDebInfo, GCC 13.3.0, SQLite 3.45.1, database file in `/tmp` with WAL; Intel Xeon @ 2.30 GHz, 2 hardware threads, 8 GB, shared with seven other agents (load average 1.7–2.2 during the run). One run per line for the large operations. Milliseconds.
+
+| Operation | 10k rows p50 / p95 | 100k rows p50 / p95 / max |
+|---|---|---|
+| create, rename, colour, collapse, reorder, move a folder of 50 items, add 1 item | 0.20–0.33 / 0.24–0.46 | 0.21–0.34 / 0.28–2.47 / up to 21.3 |
+| add 100 items | 2.35 / 2.43 | 2.46 / 8.70 / 16.4 |
+| move 10 items; delete a folder of 50 items | 0.61, 0.71 / 0.67, 0.76 | 0.67, 0.80 / 4.70, 4.48 |
+| undo of deleting a folder of 50 items | 2.13 / 2.63 | 6.11 / 12.0 / 12.4 |
+| children() of a 10-child node; C3 items() of a 50-item folder | 0.04; 0.08 | 0.05; 0.09 |
+| smart folder via C3, 3 to 7,172 results (six standard queries) | 1.6–5.4 | 12–87 (p95 up to 169) |
+| smart folder via C3, all rows ("browse all") | 44 (10,000 results) | 556 / 785 / 917 (100,000 results) |
+| organisation with rows/2 items: makeBackup; text; readBackup | 35; 10 (2.5 MB); 42 | 361; 113 (25.4 MB); 527 |
+| planRestore; restore (replace); undo; redo | 83; 153; 307; 316 | 931; 1,647; 3,737; 4,362 |
+| journal entry written for that restore | 2.3 MB | 23.3 MB |
+| portable collection of one project (10 folders, 500 items): export; read; plan; import | 17; 6; 9; 10 | 20; 6; 10; 11 |
+
+What these say, and do not say: single organisation edits stay under a millisecond at the median at both sizes; the p95 and max at 100k (2–21 ms) are outliers on a shared machine and are not explained further here. Whole-organisation operations at 100k take seconds and must run off the message thread (SV-R26). Nothing was measured on macOS or on the reference Mac, and no threshold is proposed from these numbers.
+
+#### Findings
+1. **C3 returns all of a smart folder's results.** Evaluating "browse all" through `CollectionStore::items` at 100k rows took 556 ms (p50) and returns 100,000 ids. Proposed for C3 1.1 (the lead owns the contract now): `count (NodeId)` and a paged `items (NodeId, offset, limit)`; the GUI should page smart folders through the search engine as it already does for searches.
+2. **Large journal entries.** One restore of 50,000 items writes a 23 MB journal row; the 200-step limit counts steps, not bytes. Proposed: also cap the journal's organisation bytes (for example 64 MB, oldest steps first), or record whole-organisation restores without an undo step and rely on the safety backup. Owner/lead decision.
+3. **Phase 1 `Search.cpp` builds SQL text from strings** (`q.statuses`, line 154; `q.contentTypes`, line 196): each value is put between quotes without escaping. Every value comes from internal code today (the search parser's fixed list, the interface's fixed list, and `SmartQuery`, which whitelists content types), so the severity is low, but a future caller passing user or file data would inject SQL. **Proposal for Stream A** (not changed here):
+   - Bind every string value. Build the lists as placeholders numbered from `?10` upwards (`?1` is the FTS text, `?2` the folder, `?9` the sample in `indexOf`) and return them with the SQL:
+     ```cpp
+     struct Sql { std::string text; std::vector<std::string> params; };   // params bound to ?10, ?11, ...
+     Sql Engine::sqlWithParams (const Query& q, bool countOnly) const;   // sql() returns sqlWithParams().text for tests and EXPLAIN
+     // in sqlWithParams: auto bindText = [&] (const std::string& v) { s.params.push_back (v); return "?" + std::to_string (9 + s.params.size()); };
+     //   w = "s.status IN (" + join (q.statuses, bindText) + ")";   and the same for content types
+     // bindCommon (st, q, params): for (std::size_t i = 0; i < params.size(); ++i) st.bind ((int) (10 + i), params[i]);
+     ```
+     `estimate()` keys its cache by SQL text and only estimates integer filters, so it is unaffected.
+   - Defence in depth: `Query::validate()` refusing statuses and content types outside the schema's CHECK lists, called by `run`, `count` and `indexOf`.
+   - Regression test: a content type `x') OR 1=1 --` returns zero rows, raises no SQL error and leaves `sample_files` unchanged; the existing `[search]` tests pass unchanged.
+4. Collapse writes are now available through the Organiser; `AppModel::toggleCollapsed` should call `setCollapsed` / `setFolderCollapsed` / `setLibraryCollapsed` when the GUI work starts (plan below), so collapse has one writer.
+
+#### ADR drafts added in this increment (for the lead to file and number)
+6. **The undo journal for organisation steps** is schema 1's `command_journal` as is: one row per step holding the complete change set, written in the step's own transaction; undo/redo flip `undone`; 200 steps kept. Chosen over a new table so F-06 has one app-wide journal; other command kinds are untouched.
+7. **A stored-only ZIP written in-house for `.svcollection`.** No ZIP library is registered (minizip-ng is only proposed, for Stream F's ZIP64 export). Stored entries keep the reader small and bounded (no decompression, sizes bounded by the file), and any ZIP tool can open the archive. If Stream F adopts a registered ZIP library, the reader can move to it; the format does not change.
+
+#### GUI implementation plan
+Drafted in [design/organisation/GUI-IMPLEMENTATION-PLAN.md](../../design/organisation/GUI-IMPLEMENTATION-PLAN.md), ready for when the owner approves the mockups.

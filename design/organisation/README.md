@@ -5,7 +5,8 @@ Concept 2 "Modular Dark" design (D-03): colours, fonts and sizes come from `desi
 and match the Phase 1 screenshots in `tests/gui/baselines/macos/`. Text is at least 14 px and uses the
 high-contrast ink colours (`ink` and `ink2` for anything you need to read, `ink3` only for counts and hints).
 
-Rendered images (1600 × 1000) are in [`png/`](png/). Example names are generic; none is a commercial pack.
+Rendered images (1600 × 1000) are in [`png/`](png/). The plan for building them in `app/` once they are
+approved is in [GUI-IMPLEMENTATION-PLAN.md](GUI-IMPLEMENTATION-PLAN.md). Example names are generic; none is a commercial pack.
 
 | # | Screen | What it shows |
 |---|---|---|
