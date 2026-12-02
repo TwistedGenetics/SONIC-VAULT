@@ -14,10 +14,13 @@
 #include "sv/virtual/Png.h"
 #include "sv/virtual/Zip.h"
 #include "sv/core/Json.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <map>
 #include <random>
+#include <string>
+#include <vector>
 
 using namespace sv::virt;
 namespace fs = std::filesystem;

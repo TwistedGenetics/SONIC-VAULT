@@ -69,6 +69,20 @@ void must (sv::virt::Result<void> r, const char* what)
     if (! r) { std::fprintf (stderr, "%s failed: %s\n", what, r.error().message.c_str()); std::exit (2); }
 }
 
+// The compiler that built this, portably (MSVC has no __VERSION__).
+std::string compilerName()
+{
+#if defined (_MSC_VER)
+    return "MSVC " + std::to_string (_MSC_FULL_VER);
+#elif defined (__clang__)
+    return std::string ("clang ") + __clang_version__;
+#elif defined (__GNUC__)
+    return std::string ("GCC ") + __VERSION__;
+#else
+    return "unknown compiler";
+#endif
+}
+
 std::string firstLine (const char* file, const char* key)
 {
     std::ifstream in (file);
@@ -223,7 +237,7 @@ int main (int argc, char** argv)
         else if (a == "--json") jsonOut = v;
     }
     std::printf ("Stream B organisation benchmark\n");
-    std::printf ("- commit: %s\n- build: %s, compiler %s\n", commit.c_str(), SV_BUILD_TYPE, __VERSION__);
+    std::printf ("- commit: %s\n- build: %s, compiler %s\n", commit.c_str(), SV_BUILD_TYPE, compilerName().c_str());
     std::printf ("- machine: %s; %u hardware threads; %s\n", firstLine ("/proc/cpuinfo", "model name").c_str(), std::thread::hardware_concurrency(),
                  firstLine ("/proc/meminfo", "MemTotal").c_str());
     std::printf ("- load average at start: %s\n", [] { std::ifstream in ("/proc/loadavg"); std::string s; std::getline (in, s); return s; }().c_str());
