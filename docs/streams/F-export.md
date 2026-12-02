@@ -191,3 +191,17 @@ After merging `develop` at `c0c96bb` (PR #9). PR #8 run 46828751578 at `e1aefa8`
 - The Windows limits come from Microsoft's documentation. The at-limit tests check them on the next
   Windows run.
 - Program files are not counted in the path-length check.
+
+### Sixth increment (2 December 2026): Review 02
+
+After merging `develop` at `3ef2a95` (Review 02, D-35, E-115). Evidence for Review 03:
+[`docs/parallel/review-03/stream-F.md`](../parallel/review-03/stream-F.md).
+
+- **Device profiles 0.2.** The manifest is written beside the pack. Channels stay as recorded unless the
+  channel fact is verified, and no compatibility is claimed. A Python test guards these defaults.
+- **Verification kits.** One generator for every device. The Polyend Tracker kit is ready, after the
+  MPC Live 3 kit.
+- **Pack QA.** Mixed sample rates are an error only for a verified uniform-rate format.
+- **C4 1.2 conformance.** `checkRenderKeys` compares precomputed keys with the keys of the renders over
+  export's golden set (36 renders, C4 mock).
+- **Interrupted exports.** A test cancels part-way through a folder export and a ZIP export.
