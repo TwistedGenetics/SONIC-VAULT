@@ -85,6 +85,11 @@ Result<QaTarget> qaTargetFromProfile (std::string_view text)
     for (const auto& v : facts["audio.channels"]["value"].items())
         if (v.isNumber()) t.formats.channels.allowed.push_back ((int) v.asNumber());
     t.formats.channels.verified = verified ("audio.channels");
+    if (facts["audio.uniform_sample_rate"]["value"].isBool())
+    {
+        t.formats.uniformSampleRate = facts["audio.uniform_sample_rate"]["value"].asBool();
+        t.formats.uniformSampleRateVerified = verified ("audio.uniform_sample_rate");
+    }
     if (facts["audio.max_length_seconds"]["value"].isNumber())
     {
         t.formats.maxSeconds = facts["audio.max_length_seconds"]["value"].asNumber();
@@ -221,18 +226,30 @@ struct WrittenItem
     double outputRate;
 };
 
-void checkMetadataAndContent (const std::string& root, const std::vector<WrittenItem>& written, const QaOptions& o, QaReport& rep)
+void checkMetadataAndContent (const std::string& root, const std::vector<WrittenItem>& written, const std::vector<QaTarget>& targets,
+                              const QaOptions& o, QaReport& rep)
 {
-    // Mixed sample rates, as written (F-21 "mixed rates").
+    // Mixed sample rates, as written (F-21 "mixed rates"). Review 02: a warning, unless a target's format
+    // needs one rate per pack and that fact is verified; then an error for that target.
     std::map<double, std::size_t> rates;
     for (const auto& w : written) ++rates[w.outputRate];
     if (rates.size() > 1)
     {
         std::string list;
         for (const auto& [rate, n] : rates) list += (list.empty() ? "" : ", ") + trimNumber (rate) + " Hz (" + std::to_string (n) + ")";
-        rep.findings.push_back ({ QaCheck::mixedSampleRates, Sev::warning, {}, root, {},
-                                  "the pack's files are written at " + std::to_string (rates.size()) + " sample rates: " + list
-                                  + "; a conversion target writes them at one" });
+        const std::string what = "the pack's files are written at " + std::to_string (rates.size()) + " sample rates: " + list;
+        bool byTarget = false;
+        for (const auto& t : targets)
+        {
+            if (! t.formats.uniformSampleRate) continue;
+            byTarget = true;
+            rep.findings.push_back ({ QaCheck::mixedSampleRates, t.formats.uniformSampleRateVerified ? Sev::error : Sev::warning, t.name, root, {},
+                                      what + "; " + t.name + " needs one sample rate per pack"
+                                      + (t.formats.uniformSampleRateVerified ? std::string() : " (a fact still to verify)")
+                                      + "; a conversion target writes them at one" });
+        }
+        if (! byTarget)
+            rep.findings.push_back ({ QaCheck::mixedSampleRates, Sev::warning, {}, root, {}, what + "; a conversion target writes them at one" });
     }
     for (const auto& w : written)
     {
@@ -496,7 +513,7 @@ QaReport checkPlan (const ExportPlan& plan, const std::vector<QaTarget>& targets
     }
     for (const auto& t : targets) checkNames (paths, t, rep.findings);
     reportDuplicates (byContent, "source audio (and the same processing)", rep.findings);
-    checkMetadataAndContent (plan.rootName, written, options, rep);
+    checkMetadataAndContent (plan.rootName, written, targets, options, rep);
     return rep;
 }
 

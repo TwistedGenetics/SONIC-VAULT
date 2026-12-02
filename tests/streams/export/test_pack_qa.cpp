@@ -441,6 +441,36 @@ TEST_CASE ("pack QA: mixed sample rates, loops without a tempo, missing root not
     one.audio.mode = AudioTarget::Mode::convert;
     one.audio.sampleRate = 44100;
     CHECK (findings (checkPlan (f.plan (one), none, *fsys), QaCheck::mixedSampleRates).empty());   // a conversion target writes one rate
+
+    // Review 02: mixed rates are an error only where a verified format fact requires one rate per pack.
+    // No shipped profile has that fact; these two are the generic profile with it added.
+    auto uniform = [] (const char* status)
+    {
+        auto text = readBytes (svtest::sourceDir() / "schema/export-profiles/generic-folder.json");
+        const std::string facts = "\"facts\": {}";
+        const auto at = text.find (facts);
+        REQUIRE (at != std::string::npos);
+        text.replace (at, facts.size(), std::string ("\"facts\": { \"audio.uniform_sample_rate\": { \"value\": true, \"status\": \"") + status + "\" } }");
+        auto t = qaTargetFromProfile (text);
+        REQUIRE (t.ok());
+        return *t;
+    };
+    const auto verifiedUniform = uniform ("verified");
+    const auto toVerifyUniform = uniform ("to-verify");
+    CHECK (verifiedUniform.formats.uniformSampleRate);
+    CHECK (verifiedUniform.formats.uniformSampleRateVerified);
+    CHECK_FALSE (toVerifyUniform.formats.uniformSampleRateVerified);
+    const auto byTarget = checkPlan (f.plan(), { verifiedUniform, qaTargetForFs (TargetFs::fat32) }, *fsys);
+    const auto strictMixed = findings (byTarget, QaCheck::mixedSampleRates);
+    REQUIRE (strictMixed.size() == 1);   // for the target that needs one rate; no generic warning besides
+    CHECK (strictMixed[0]->severity == QaFinding::Severity::error);
+    CHECK (strictMixed[0]->target == verifiedUniform.name);
+    const auto unverifiedReport = checkPlan (f.plan(), { toVerifyUniform }, *fsys);   // kept: findings() points into it
+    const auto unverified = findings (unverifiedReport, QaCheck::mixedSampleRates);
+    REQUIRE (unverified.size() == 1);
+    CHECK (unverified[0]->severity == QaFinding::Severity::warning);
+    CHECK (unverified[0]->reason.find ("a fact still to verify") != std::string::npos);
+    CHECK (findings (checkPlan (f.plan (one), { verifiedUniform }, *fsys), QaCheck::mixedSampleRates).empty());
     CHECK (snapshot (f.lib) == before);
 }
 

@@ -51,6 +51,10 @@ struct FormatLimits
     Limit<int> channels;
     std::optional<double> maxSeconds;
     bool maxSecondsVerified = false;
+    /** Fact audio.uniform_sample_rate: the format needs every file of a pack at one sample rate. Mixed
+     *  rates are an error only for a target where this is verified (Review 02), a warning otherwise. */
+    bool uniformSampleRate = false;
+    bool uniformSampleRateVerified = false;
 };
 
 struct QaTarget
@@ -82,7 +86,8 @@ enum class QaCheck
     unlistedFile,        // a file in the pack the manifest does not list
     unreadableFile,      // an audio file whose header cannot be read
     // second part: metadata
-    mixedSampleRates,    // the pack's files are written at more than one sample rate
+    mixedSampleRates,    // the pack's files are written at more than one sample rate (an error only for a
+                         // target whose uniform-rate fact is verified)
     missingTempo,        // a loop without a tempo
     missingRootNote,     // an item without a root note, when the caller requires them
     // second part: content, from Phase 1 measurements
