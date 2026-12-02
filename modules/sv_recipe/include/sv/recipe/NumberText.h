@@ -18,8 +18,10 @@ std::string canonicalNumber (double x);
 /** Text of a member whose schema type is "integer". */
 std::string canonicalInteger (std::int64_t x);
 
-/** Reads a JSON number lexeme as a double: locale-independent, correctly rounded by the C library.
-    nullopt when the lexeme is malformed or overflows. */
+/** Reads a JSON number lexeme as a double, correctly rounded (ties to even) by exact integer arithmetic,
+    so every platform reads the same bits, subnormal values included (no C library conversion; libc++'s
+    stream extraction fails on subnormals). A value below half the smallest subnormal reads as +-0.
+    nullopt when the lexeme is not a JSON number or overflows. */
 std::optional<double> parseDouble (std::string_view lexeme);
 
 /** Reads a JSON number lexeme as an integer: exact for plain integers ("88200"); a lexeme with a

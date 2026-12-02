@@ -46,6 +46,18 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
   - targets committed before measuring; all met;
   - −3 dB point at 0.97997 × the lower Nyquist, at every rate and transposition;
   - cross-checked with SciPy ([DSP-SPECIFICATIONS §6](../research/editor/DSP-SPECIFICATIONS.md)).
+- **Fixes from the first full-matrix run** (PR #5, run 46794862902 at `3de7216`; the golden renders
+  were already identical on macOS and Windows):
+  - **canonical number text is platform-independent.** macOS wrote 17 digits for subnormal values
+    (`5e-324` came out as `4.9406564584124654e-324`), because libc++'s stream extraction fails on
+    them. `parseDouble` and `canonicalNumber` now use exact integer arithmetic only, with no C or C++
+    library conversion. On Linux nothing changed: the 7,100 reference doubles, the corpus and example
+    recipe hashes and the golden renders and keys are byte identical before and after. A new test
+    names the subnormal cases explicitly;
+  - **ASCII-only test names.** The four resampling tests had "§" in their names, which ctest's filter
+    mangled on Windows, so they never ran there. All 49 names are now ASCII;
+  - **the golden test prints a per-case table** with the platform and compiler, and is tagged
+    `[print-on-pass]` (a ctest label through `ADD_TAGS_AS_LABELS`), so CI prints it on every platform.
 
 **Fourth increment.**
 - **Contracts adopted:**
@@ -89,9 +101,9 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 48 test cases. With GCC 13.3, 47 pass. One fails: the S-5 harness test,
-a known failure kept failing by the lead's decision. The clang 18.1.3 and GCC ASan/UBSan results are
-in the stream report.
+**Tests.** `sv_tests_editor`, 49 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 48 pass
+in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
+Sanitizers report nothing.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
@@ -101,7 +113,8 @@ in the stream report.
 - Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
 - Export sample-rate conversion and other formats.
 - GUI code.
-- macOS and Windows runs.
+- A green macOS and Windows run of the current branch (the first matrix run found the two failures
+  fixed above).
 
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
