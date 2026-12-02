@@ -52,6 +52,24 @@ The prototypes contain no third-party source code. The published algorithms they
 | ScaNN | Apache-2.0 | To verify | Heavy build; Linux-first |
 | Own IVF / IVF-PQ in C++ | Owned | — | About 500 lines on the evidence of the prototype. No dependency. Brute force needs nothing either |
 
+### 3.1 HNSW candidates: dependency-register proposals (tenth increment; Review 02, item 3)
+
+**Licences come first.** No candidate below is approved by being named. No candidate is fetched or used by any code. The sandbox has no network, and none of them is installed: `hnswlib`, `faiss` and `usearch` are absent from its Python and its system packages, so no licence below could be checked offline in this increment.
+
+**Rows proposed for `docs/registers/dependency-register.md`** (the lead adds them; the format is that register's):
+
+| Dependency | Purpose | Pin | Licence | Where | macOS 13 | Status |
+|---|---|---|---|---|---|---|
+| USearch | HNSW index (f16/i8 storage, memory-mapped files) | to choose: a tagged release, full commit hash | Apache-2.0 (dependency register, November 2026) | `sv_similarity`, if adopted | to verify | Candidate. Not fetched; needs the lead's approval and a reference-Mac measurement before any code uses it |
+| hnswlib | HNSW index (header-only, float32) | to choose | Apache-2.0, as doc 06 lists it; **to verify** from the release's own LICENSE file | `sv_similarity`, if adopted | to verify | Candidate. Not fetched |
+| FAISS | IVF, PQ, HNSW | to choose | MIT, as doc 06 lists it; **to verify** | not proposed for the app (BLAS and OpenMP dependencies) | — | Comparison only, if ever fetched; not for the app |
+
+**What was measured instead: an own HNSW implementation.**
+- **What it is.** `HnswIndex` (`modules/sv_similarity`, `ann-index/hnsw-f16-0.1-proto`) is own code written from the published algorithm: Malkov and Yashunin, "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs", IEEE TPAMI 2020; arXiv 1603.09320.
+- **No dependency.** No third-party source was read or copied.
+- **Patents.** The algorithm's patent status is to verify, with the others in §4.
+- **Purpose.** The trade-off study (Review 02), measured on generated vectors only. It is not proposed for production by this measurement.
+
 ## 4. Patents (to verify; not legal advice)
 
 - **The Philips/Haitsma–Kalker fingerprint scheme** (the baseline here) was patented by Philips around 2001–2002. Shazam's landmark scheme was also patented. Their current status is to verify, and age suggests many have expired, but that has not been checked.
