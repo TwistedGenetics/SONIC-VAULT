@@ -1,6 +1,6 @@
 # Mock C2 embedding provider (Stream E, for integration tests)
 
-**Contract.** [C2 `embedding/1.0`](../../architecture/INTEGRATION-CONTRACTS.md#c2-features-and-embeddings).
+**Contract.** [C2 `embedding/1.1`](../../architecture/INTEGRATION-CONTRACTS.md#c2-features-and-embeddings) (adopted in the third increment; the first was written against 1.0).
 - **Provider:** Stream D. **Consumer:** Stream E.
 - **Header.** Stream D writes `sv::ml::EmbeddingProvider`. This mock implements that interface when it exists, and does not fork it.
 - **Until then.** The mock is specified here and implemented in Python as a reference: `prototypes/similarity/mock_embedding.py`, with tests in `test_mock_embedding.py`.
@@ -8,7 +8,7 @@
 ## 1. Purpose
 
 Stream E's integration tests need embeddings before any model exists. The mock gives them:
-- **No model files.** Vectors come from nothing but the content hash, so tests need no model, weights or audio decoding.
+- **No model files.** Vectors come from nothing but the PCM hash (C1 `pcmHash`), so tests need no model, weights or audio decoding.
 - **Determinism.** The same vector every time, on every platform, so expected neighbours can be written into tests.
 - **Planted structure.** Near neighbours and families are declared by the fixture, so recall can be tested against a known truth.
 - **Versions.** Model versions give different vectors and are never comparable (C2's versioning rule).
@@ -23,11 +23,11 @@ Stream E's integration tests need embeddings before any model exists. The mock g
 | `ModelId.weightsSha256` | 64 zeros (there are no weights) |
 | `dimension()` | set by the test, default 512 |
 | `Embedding.values` | L2-normalised float32 vector, defined below |
-| `Embedding.inputHash` | `<content hash>/mock-preproc-1` (C2 form `<content hash>/<preprocessing version>`; `preprocessingVersion()` returns `mock-preproc-1`, with no `/`, because C2 takes the preprocessing after the last `/`) |
+| `Embedding.inputHash` | `xxh3-128:<32 hex>/mock-preproc-1`: C2 1.1's form `<pcmHash>/<preprocessing version>`, split at the **first** `/`. `preprocessingVersion()` returns `mock-preproc-1` |
 
-`embed(PcmInfo, channels, frames)` uses only `PcmInfo::contentHash`, the 32-hex-digit xxh3-128 string. It ignores the PCM. It returns an error only for hashes in the fixture's failure set.
+`embed(PcmInfo, channels, frames)` uses only `PcmInfo::pcmHash`, the C1 hash text `xxh3-128:<32 hex>` of the canonical PCM. It ignores the PCM itself and the file's `contentHash`. It returns `invalid_input` for an empty or non-hexadecimal PCM hash, and `model_error` only for hashes in the fixture's failure set. `vector(h)`, `plant(h, …)` and `failFor(h)` accept hash text or bare hex for the same item: both are keyed by the hex digits.
 
-Two embeddings are comparable only if their `ModelId` is equal and their preprocessing (after the last `/` of `inputHash`) is equal. Stream E's index refuses to mix them (tested).
+Two embeddings are comparable only if their `ModelId` is equal and their preprocessing (after the first `/` of `inputHash`) is equal and not empty. Stream E's index refuses to mix them (tested).
 
 ## 3. The vector, exactly
 
@@ -44,7 +44,7 @@ These primitives are used throughout. All integer arithmetic is modulo 2^64.
   1. Compute the sum of four consecutive uniforms, accumulated left to right in double, minus 2.0. This is the Irwin–Hall distribution, close to Gaussian.
   2. Normalise: divide each component by `sqrt(sum of squares)`, with the sum accumulated in index order in double. `sqrt` and division are correctly rounded in IEEE-754, so no platform libm function is involved.
 - **FNV-1a 64** of a UTF-8 string. Offset basis `0xCBF29CE484222325`, prime `0x100000001B3`. Reference: `fnv1a64("a") = 0xAF63DC4C8601EC8C` (tested).
-- **hash_seed(h):** the first 16 hex digits of the content hash, read as an unsigned 64-bit integer.
+- **hash_seed(h):** skip a leading `xxh3-128:` if there is one, then read the first 16 hex digits as an unsigned 64-bit integer. Everything after the prefix must be hexadecimal, at least 16 digits.
 - **vk** = `fnv1a64("sv-mock-embedding/" + version)`.
 - **Domain constants:**
 
@@ -54,9 +54,9 @@ These primitives are used throughout. All integer arithmetic is modulo 2^64.
   | NOISE | `0x53564D4F434B0002` |
   | FAMILY | `0x53564D4F434B0003` |
 
-**Plant map.** The fixture maps a content hash to `Plant{base, t, family, spread}`. The defaults are no base, t = 0, no family, spread = 1.
+**Plant map.** The fixture maps a PCM hash (by its hex digits) to `Plant{base, t, family, spread}`. The defaults are no base, t = 0, no family, spread = 1.
 
-The vector for a content hash `H` is built in four steps, all in double:
+The vector for a PCM hash `H` is built in four steps, all in double:
 1. `own(H) = raw_direction(hash_seed(H) ^ BASE ^ vk, dim)`.
 2. `base_unit(H)` depends on whether H has a family:
    - With no family, it is `own(H)`.
@@ -68,7 +68,9 @@ The vector for a content hash `H` is built in four steps, all in double:
 
 Two items in the same family with spread `s` have a cosine of about `1/(1+s^2)`: 0.5 for s = 1 (tested).
 
-## 4. Golden values (dim 512, version `1.0`)
+## 4. Golden values (dim 512, mock model version `1.0`)
+
+Unchanged by the adoption of C2 1.1: the seed is still the first 16 hex digits, so `0123…` and `xxh3-128:0123…` give the same bits (tested in both languages, also through `embed()`).
 
 A C++ port must reproduce these float32 bit patterns exactly. They are asserted in `test_mock_embedding.py`:
 

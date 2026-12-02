@@ -34,17 +34,19 @@ class PrimitiveTests(unittest.TestCase):
 
     def test_hash_seed(self):
         self.assertEqual(me.hash_seed(A), 0x0123456789ABCDEF)
+        self.assertEqual(me.hash_seed("xxh3-128:" + A), 0x0123456789ABCDEF)      # C1 hash text
         with self.assertRaises(ValueError):
             me.hash_seed("not-hex-at-all-xx")
 
 
 class ProviderTests(unittest.TestCase):
     def test_golden_values(self):
+        # Unchanged by C2 1.1: the same bits from bare hex, from hash text and through embed().
         p = provider()
         for h, bits in GOLDEN.items():
-            v = p.vector(h)
-            self.assertEqual(v.dtype, np.float32)
-            self.assertEqual(tuple(int(x) for x in v[[0, 1, 2, 511]].view(np.uint32)), bits, h)
+            for v in (p.vector(h), p.vector("xxh3-128:" + h), p.embed("xxh3-128:" + h)["values"]):
+                self.assertEqual(v.dtype, np.float32)
+                self.assertEqual(tuple(int(x) for x in v[[0, 1, 2, 511]].view(np.uint32)), bits, h)
 
     def test_unit_norm_and_determinism(self):
         p = provider()
@@ -71,6 +73,11 @@ class ProviderTests(unittest.TestCase):
         e1, e2 = v1.embed(A), v2.embed(A)
         self.assertFalse(me.comparable(e1, e2))
         self.assertTrue(me.comparable(e1, v1.embed(B)))
+        # C2 1.1: inputHash = "<pcmHash as hash text>/<preprocessing>", split at the first '/'.
+        self.assertEqual(e1["inputHash"], "xxh3-128:" + A + "/mock-preproc-1")
+        slashy = {"model": e1["model"], "values": e1["values"], "inputHash": "xxh3-128:" + B + "/clap/1+fp16"}
+        self.assertFalse(me.comparable(e1, slashy))
+        self.assertTrue(me.comparable(slashy, dict(slashy, inputHash="xxh3-128:" + A + "/clap/1+fp16")))
         self.assertLess(abs(float(e1["values"] @ e2["values"])), 0.25)       # a new model gives new vectors
 
     def test_requested_failure(self):

@@ -8,7 +8,7 @@ sv_module(sv_similarity
           sv_similarity/src/Fingerprint.cpp
           sv_similarity/src/NearDuplicates.cpp
           sv_similarity/src/Kinds.cpp
-  DEPS sv_core)
+  DEPS sv_core sv_contracts)
 # The kernels rely on auto-vectorisation without fast-math (fixed lanes and summation order, so results
 # do not depend on it). GCC 13 vectorises them at -O3, not under -O2's "very cheap" cost model (checked
 # with -fopt-info-vec); MSVC's /O2 vectoriser needs nothing extra. -O3 never enables fast-math.

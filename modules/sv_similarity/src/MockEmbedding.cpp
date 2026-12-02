@@ -33,8 +33,10 @@ std::uint64_t fnv1a64 (std::string_view text) noexcept
     return h;
 }
 
-std::optional<std::uint64_t> hashSeed (std::string_view hex) noexcept
+std::optional<std::uint64_t> hashSeed (std::string_view hash) noexcept
 {
+    const std::string_view hex = hash.substr (0, sv::contracts::hashTextPrefix.size()) == sv::contracts::hashTextPrefix
+                               ? hash.substr (sv::contracts::hashTextPrefix.size()) : hash;
     if (hex.size() < 16)
         return std::nullopt;
     std::uint64_t v = 0;
@@ -77,11 +79,18 @@ c2::ModelId MockEmbeddingProvider::model() const
     return { modelName, ver, std::string (64, '0') };
 }
 
-std::vector<double> MockEmbeddingProvider::baseUnit (std::string_view contentHash) const
+std::string MockEmbeddingProvider::key (std::string_view hash)
 {
-    const auto it = plants.find (std::string (contentHash));
+    if (hash.substr (0, sv::contracts::hashTextPrefix.size()) == sv::contracts::hashTextPrefix)
+        hash.remove_prefix (sv::contracts::hashTextPrefix.size());
+    return std::string (hash);
+}
+
+std::vector<double> MockEmbeddingProvider::baseUnit (std::string_view hexKey) const
+{
+    const auto it = plants.find (std::string (hexKey));
     const Plant p = it == plants.end() ? Plant {} : it->second;
-    auto own = rawDirection (*hashSeed (contentHash) ^ domainBase ^ versionKey, dim);
+    auto own = rawDirection (*hashSeed (hexKey) ^ domainBase ^ versionKey, dim);
     if (! p.family)
         return own;
     const auto centre = rawDirection (((std::uint64_t) *p.family * golden) ^ domainFamily ^ versionKey, dim);
@@ -91,22 +100,24 @@ std::vector<double> MockEmbeddingProvider::baseUnit (std::string_view contentHas
     return unit (std::move (v));
 }
 
-c2::Result<std::vector<float>> MockEmbeddingProvider::vector (std::string_view contentHash) const
+c2::Result<std::vector<float>> MockEmbeddingProvider::vector (std::string_view pcmHash) const
 {
-    if (failing.find (contentHash) != failing.end())
+    const std::string k = key (pcmHash);
+    if (failing.find (k) != failing.end())
         return c2::Result<std::vector<float>>::failure ("model_error", "mock embedding failure (requested by the fixture)");
-    if (! hashSeed (contentHash))
-        return c2::Result<std::vector<float>>::failure ("invalid_input", "content hash must be hexadecimal, at least 16 digits");
-    const auto it = plants.find (std::string (contentHash));
+    if (! hashSeed (k))
+        return c2::Result<std::vector<float>>::failure ("invalid_input", "PCM hash must be hash text or at least 16 hexadecimal digits");
+    const auto it = plants.find (k);
     std::vector<double> v;
     if (it == plants.end() || ! it->second.base)
-        v = baseUnit (contentHash);
+        v = baseUnit (k);
     else
     {
-        if (! hashSeed (*it->second.base))
+        const std::string baseKey = key (*it->second.base);
+        if (! hashSeed (baseKey))
             return c2::Result<std::vector<float>>::failure ("invalid_input", "planted base hash is not hexadecimal");
-        const auto b = baseUnit (*it->second.base);
-        const auto noise = rawDirection (*hashSeed (contentHash) ^ domainNoise ^ versionKey, dim);
+        const auto b = baseUnit (baseKey);
+        const auto noise = rawDirection (*hashSeed (k) ^ domainNoise ^ versionKey, dim);
         v.resize ((std::size_t) dim);
         for (std::size_t i = 0; i < v.size(); ++i)
             v[i] = b[i] + it->second.t * noise[i];
@@ -120,10 +131,12 @@ c2::Result<std::vector<float>> MockEmbeddingProvider::vector (std::string_view c
 
 c2::Result<c2::Embedding> MockEmbeddingProvider::embed (const c2::PcmInfo& info, const float* const*, std::int64_t)
 {
-    auto v = vector (info.contentHash);
+    if (info.pcmHash.empty())
+        return c2::Result<c2::Embedding>::failure ("invalid_input", "C1 PcmInfo without a PCM hash");
+    auto v = vector (info.pcmHash);
     if (! v)
         return v.error();
-    return c2::Embedding { model(), std::move (v.value()), c2::makeInputHash (info.contentHash, preprocessing) };
+    return c2::Embedding { model(), std::move (v).value(), c2::makeInputHash (info.pcmHash, preprocessing) };
 }
 
 } // namespace sv::similarity::mock
