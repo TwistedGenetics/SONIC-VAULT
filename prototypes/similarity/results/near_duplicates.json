@@ -1,0 +1,3339 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": null
+  },
+  "load_average_at_start": [
+   0.83740234375,
+   0.89404296875,
+   0.7490234375
+  ],
+  "started_utc": "2026-12-01T22:44:57Z",
+  "git_commit": "0087450567e16a78cbb50b0f5169712002ecafb2",
+  "script": "eval_near_duplicates.py",
+  "per_family": 12,
+  "cross_negatives": 10000,
+  "dev_seed": 201,
+  "test_seed": 202,
+  "load_average_at_end": [
+   1.85009765625,
+   1.2412109375,
+   0.91943359375
+  ]
+ },
+ "methods": {
+  "fine": {
+   "method_version": "fingerprint/0.1-proto",
+   "params": {
+    "kind": "fine",
+    "sr": 11025,
+    "n_fft": 512,
+    "hop": 64,
+    "fmin": 43.0,
+    "fmax": 5000.0,
+    "max_seconds": 10.0,
+    "clamp_db": 50.0,
+    "mask_db": 35.0,
+    "smooth_bins": 3,
+    "n_bands": 33,
+    "lag": 2,
+    "floor_db": 50.0
+   },
+   "dev_cost": {
+    "items": 1908,
+    "pairs_compared": 22060,
+    "compare_seconds": 50.39,
+    "compare_ms_per_pair": 2.284,
+    "extract_ms_per_audio_second": 1.74,
+    "fingerprinted_audio_seconds": 2151.5,
+    "packed_bytes_per_audio_second": 9976.8,
+    "sparse_bytes_per_audio_second_computed": 5777.1,
+    "mask_density": 0.158,
+    "not_comparable_positive_pairs": 0
+   },
+   "dev_score_quantiles": {
+    "positives_by_relation": {
+     "gain": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "trim": [
+      0.7574,
+      0.8769,
+      0.9858
+     ],
+     "resample": [
+      0.9796,
+      0.9974,
+      1.0
+     ],
+     "encoding_mp3": [
+      0.8345,
+      0.8763,
+      0.9914
+     ],
+     "encoding_aac": [
+      0.7454,
+      0.8302,
+      0.9768
+     ],
+     "noise": [
+      0.7664,
+      0.9151,
+      0.996
+     ],
+     "eq": [
+      0.9683,
+      0.9926,
+      0.9993
+     ],
+     "combo": [
+      0.7451,
+      0.8293,
+      0.9817
+     ]
+    },
+    "negatives_by_category": {
+     "cross_variant": [
+      0.0,
+      0.875,
+      1.0
+     ],
+     "noise_twin": [
+      0.5721,
+      0.9261,
+      0.9697
+     ],
+     "other_family": [
+      0.0,
+      0.6879,
+      0.9753
+     ],
+     "same_family": [
+      0.5635,
+      0.9769,
+      1.0
+     ]
+    }
+   },
+   "test_cost": {
+    "items": 1908,
+    "pairs_compared": 22060,
+    "compare_seconds": 57.17,
+    "compare_ms_per_pair": 2.592,
+    "extract_ms_per_audio_second": 1.764,
+    "fingerprinted_audio_seconds": 2135.6,
+    "packed_bytes_per_audio_second": 9977.1,
+    "sparse_bytes_per_audio_second_computed": 5774.8,
+    "mask_density": 0.1575,
+    "not_comparable_positive_pairs": 0
+   },
+   "test_score_quantiles": {
+    "positives_by_relation": {
+     "gain": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "trim": [
+      0.7309,
+      0.863,
+      0.988
+     ],
+     "resample": [
+      0.9727,
+      0.9978,
+      1.0
+     ],
+     "encoding_mp3": [
+      0.823,
+      0.8654,
+      0.993
+     ],
+     "encoding_aac": [
+      0.7109,
+      0.8306,
+      0.9755
+     ],
+     "noise": [
+      0.793,
+      0.8953,
+      0.996
+     ],
+     "eq": [
+      0.9766,
+      0.9926,
+      0.9991
+     ],
+     "combo": [
+      0.7267,
+      0.8373,
+      0.9823
+     ]
+    },
+    "negatives_by_category": {
+     "cross_variant": [
+      0.0,
+      0.886,
+      1.0
+     ],
+     "noise_twin": [
+      0.5685,
+      0.9721,
+      0.985
+     ],
+     "other_family": [
+      0.0,
+      0.7045,
+      1.0
+     ],
+     "same_family": [
+      0.5467,
+      0.9886,
+      1.0
+     ]
+    }
+   },
+   "operating_points": {
+    "dev_fpr_1pct": {
+     "dev": {
+      "threshold": 0.8747609942638624,
+      "tp": 1110,
+      "fn": 42,
+      "fp": 203,
+      "tn": 20129,
+      "precision": 0.8453922315308454,
+      "recall": 0.9635416666666666,
+      "fpr": 0.009984261263033641,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9513888888888888,
+       "resample": 1.0,
+       "encoding_mp3": 0.9444444444444444,
+       "encoding_aac": 0.9236111111111112,
+       "noise": 0.9791666666666666,
+       "eq": 1.0,
+       "combo": 0.9097222222222222
+      },
+      "recall_by_family": {
+       "bass": 1.0,
+       "clap": 0.9791666666666666,
+       "fm": 1.0,
+       "hat": 0.59375,
+       "kick": 0.9895833333333334,
+       "loop": 1.0,
+       "pad": 1.0,
+       "pluck": 1.0,
+       "reese": 1.0,
+       "snare": 1.0,
+       "stab": 1.0,
+       "tone": 1.0
+      },
+      "fp_by_negative_category": {
+       "same_family": "77/792",
+       "other_family": "24/9504",
+       "noise_twin": "1/36",
+       "cross_variant": "101/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.18055555555555555,
+       "pitch_down_1st": 0.2013888888888889,
+       "noise_10db": 0.8611111111111112,
+       "lowpass_1k": 0.9305555555555556
+      },
+      "false_positives": [
+       [
+        1.0,
+        "s201-tone-001",
+        "s201-tone-005@combo",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s201-tone-001",
+        "s201-tone-005",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s201-fm-001",
+        "s201-fm-004",
+        "same_family"
+       ],
+       [
+        0.999,
+        "s201-pluck-005",
+        "s201-pluck-003@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.999,
+        "s201-bass-002",
+        "s201-bass-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.9986,
+        "s201-pluck-003",
+        "s201-pluck-005@gain",
+        "cross_variant"
+       ],
+       [
+        0.9986,
+        "s201-pluck-003",
+        "s201-pluck-005",
+        "same_family"
+       ],
+       [
+        0.9971,
+        "s201-stab-004",
+        "s201-stab-010",
+        "same_family"
+       ],
+       [
+        0.9965,
+        "s201-bass-002",
+        "s201-bass-004@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.9956,
+        "s201-bass-002",
+        "s201-bass-004",
+        "same_family"
+       ],
+       [
+        0.9922,
+        "s201-fm-002",
+        "s201-fm-010@trim",
+        "cross_variant"
+       ],
+       [
+        0.991,
+        "s201-fm-002",
+        "s201-fm-010",
+        "same_family"
+       ],
+       [
+        0.9849,
+        "s201-pluck-001",
+        "s201-pluck-003",
+        "same_family"
+       ],
+       [
+        0.9809,
+        "s201-kick-000",
+        "s201-kick-001",
+        "same_family"
+       ],
+       [
+        0.9765,
+        "s201-pluck-001",
+        "s201-pluck-005",
+        "same_family"
+       ],
+       [
+        0.9764,
+        "s201-pluck-005",
+        "s201-pluck-001@combo",
+        "cross_variant"
+       ],
+       [
+        0.9763,
+        "s201-pluck-005",
+        "s201-pluck-001@resample",
+        "cross_variant"
+       ],
+       [
+        0.9753,
+        "s201-bass-008",
+        "s201-reese-007",
+        "other_family"
+       ],
+       [
+        0.9751,
+        "s201-bass-001",
+        "s201-bass-009",
+        "same_family"
+       ],
+       [
+        0.9748,
+        "s201-bass-008",
+        "s201-reese-007@noise",
+        "cross_variant"
+       ],
+       [
+        0.9726,
+        "s201-pad-001",
+        "s201-pad-007",
+        "same_family"
+       ],
+       [
+        0.9711,
+        "s201-pad-007",
+        "s201-pad-001@combo",
+        "cross_variant"
+       ],
+       [
+        0.9708,
+        "s201-pad-001",
+        "s201-pad-007@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.9697,
+        "s201-snare-010",
+        "s201-snare-010~twin",
+        "noise_twin"
+       ],
+       [
+        0.9695,
+        "s201-bass-007",
+        "s201-reese-001@gain",
+        "cross_variant"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.7451,
+        "s201-hat-010@combo",
+        "combo"
+       ],
+       [
+        0.7454,
+        "s201-hat-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7574,
+        "s201-hat-010@trim",
+        "trim"
+       ],
+       [
+        0.7664,
+        "s201-hat-009@noise",
+        "noise"
+       ],
+       [
+        0.7744,
+        "s201-hat-011@trim",
+        "trim"
+       ],
+       [
+        0.7772,
+        "s201-hat-004@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7773,
+        "s201-hat-001@combo",
+        "combo"
+       ],
+       [
+        0.7822,
+        "s201-hat-008@combo",
+        "combo"
+       ],
+       [
+        0.783,
+        "s201-hat-009@combo",
+        "combo"
+       ],
+       [
+        0.7891,
+        "s201-hat-006@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.797,
+        "s201-hat-009@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7985,
+        "s201-hat-011@noise",
+        "noise"
+       ],
+       [
+        0.8017,
+        "s201-hat-004@combo",
+        "combo"
+       ],
+       [
+        0.811,
+        "s201-hat-007@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.818,
+        "s201-hat-011@combo",
+        "combo"
+       ],
+       [
+        0.8197,
+        "s201-hat-011@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8239,
+        "s201-hat-002@combo",
+        "combo"
+       ],
+       [
+        0.8275,
+        "s201-hat-003@combo",
+        "combo"
+       ],
+       [
+        0.8279,
+        "s201-hat-010@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8285,
+        "s201-hat-001@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8334,
+        "s201-hat-009@trim",
+        "trim"
+       ],
+       [
+        0.8345,
+        "s201-hat-002@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8345,
+        "s201-hat-003@noise",
+        "noise"
+       ],
+       [
+        0.8379,
+        "s201-hat-007@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8394,
+        "s201-hat-006@combo",
+        "combo"
+       ]
+      ]
+     },
+     "test": {
+      "threshold": 0.8747609942638624,
+      "tp": 1104,
+      "fn": 48,
+      "fp": 224,
+      "tn": 20108,
+      "precision": 0.8313253012048193,
+      "recall": 0.9583333333333334,
+      "fpr": 0.011017115876450915,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9375,
+       "resample": 1.0,
+       "encoding_mp3": 0.9305555555555556,
+       "encoding_aac": 0.9166666666666666,
+       "noise": 0.9652777777777778,
+       "eq": 1.0,
+       "combo": 0.9166666666666666
+      },
+      "recall_by_family": {
+       "bass": 1.0,
+       "clap": 0.9895833333333334,
+       "fm": 1.0,
+       "hat": 0.5208333333333334,
+       "kick": 0.9895833333333334,
+       "loop": 1.0,
+       "pad": 1.0,
+       "pluck": 1.0,
+       "reese": 1.0,
+       "snare": 1.0,
+       "stab": 1.0,
+       "tone": 1.0
+      },
+      "fp_by_negative_category": {
+       "same_family": "79/792",
+       "other_family": "30/9504",
+       "noise_twin": "2/36",
+       "cross_variant": "113/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.1527777777777778,
+       "pitch_down_1st": 0.1527777777777778,
+       "noise_10db": 0.8541666666666666,
+       "lowpass_1k": 0.9305555555555556
+      },
+      "false_positives": [
+       [
+        1.0,
+        "s202-tone-001",
+        "s202-tone-000@trim",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-tone-001",
+        "s202-tone-000@gain",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-tone-000",
+        "s202-tone-001",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s202-fm-008",
+        "s202-fm-003@noise",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-fm-003",
+        "s202-fm-008@resample",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-fm-003",
+        "s202-fm-008",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s202-fm-001",
+        "s202-tone-004",
+        "other_family"
+       ],
+       [
+        0.9983,
+        "s202-pluck-000",
+        "s202-pluck-008@resample",
+        "cross_variant"
+       ],
+       [
+        0.9983,
+        "s202-pluck-000",
+        "s202-pluck-008",
+        "same_family"
+       ],
+       [
+        0.998,
+        "s202-pluck-009",
+        "s202-pluck-003@noise",
+        "cross_variant"
+       ],
+       [
+        0.998,
+        "s202-pluck-003",
+        "s202-pluck-009",
+        "same_family"
+       ],
+       [
+        0.998,
+        "s202-bass-007",
+        "s202-tone-006@resample",
+        "cross_variant"
+       ],
+       [
+        0.998,
+        "s202-bass-007",
+        "s202-tone-006",
+        "other_family"
+       ],
+       [
+        0.993,
+        "s202-tone-007",
+        "s202-tone-008",
+        "same_family"
+       ],
+       [
+        0.9921,
+        "s202-tone-005",
+        "s202-tone-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.9921,
+        "s202-tone-004",
+        "s202-tone-005",
+        "same_family"
+       ],
+       [
+        0.992,
+        "s202-tone-010",
+        "s202-bass-007@eq",
+        "cross_variant"
+       ],
+       [
+        0.992,
+        "s202-bass-007",
+        "s202-tone-010",
+        "other_family"
+       ],
+       [
+        0.991,
+        "s202-kick-005",
+        "s202-kick-009",
+        "same_family"
+       ],
+       [
+        0.9897,
+        "s202-bass-002",
+        "s202-bass-005@resample",
+        "cross_variant"
+       ],
+       [
+        0.9897,
+        "s202-bass-002",
+        "s202-bass-005",
+        "same_family"
+       ],
+       [
+        0.9885,
+        "s202-reese-001",
+        "s202-reese-008",
+        "same_family"
+       ],
+       [
+        0.9884,
+        "s202-reese-003",
+        "s202-reese-000@gain",
+        "cross_variant"
+       ],
+       [
+        0.9884,
+        "s202-reese-000",
+        "s202-reese-003",
+        "same_family"
+       ],
+       [
+        0.985,
+        "s202-snare-009",
+        "s202-snare-009~twin",
+        "noise_twin"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.7109,
+        "s202-hat-004@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7267,
+        "s202-hat-004@combo",
+        "combo"
+       ],
+       [
+        0.7279,
+        "s202-hat-011@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7309,
+        "s202-hat-008@trim",
+        "trim"
+       ],
+       [
+        0.7528,
+        "s202-hat-004@trim",
+        "trim"
+       ],
+       [
+        0.7616,
+        "s202-hat-008@combo",
+        "combo"
+       ],
+       [
+        0.7635,
+        "s202-hat-003@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7665,
+        "s202-hat-007@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7669,
+        "s202-hat-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7719,
+        "s202-hat-003@combo",
+        "combo"
+       ],
+       [
+        0.7781,
+        "s202-hat-000@combo",
+        "combo"
+       ],
+       [
+        0.7928,
+        "s202-hat-010@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.793,
+        "s202-hat-011@noise",
+        "noise"
+       ],
+       [
+        0.7979,
+        "s202-hat-011@combo",
+        "combo"
+       ],
+       [
+        0.8025,
+        "s202-hat-006@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8056,
+        "s202-hat-004@noise",
+        "noise"
+       ],
+       [
+        0.8133,
+        "s202-hat-002@trim",
+        "trim"
+       ],
+       [
+        0.8154,
+        "s202-hat-010@combo",
+        "combo"
+       ],
+       [
+        0.823,
+        "s202-hat-003@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8243,
+        "s202-hat-011@trim",
+        "trim"
+       ],
+       [
+        0.8247,
+        "s202-hat-009@noise",
+        "noise"
+       ],
+       [
+        0.8284,
+        "s202-hat-009@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8293,
+        "s202-hat-002@combo",
+        "combo"
+       ],
+       [
+        0.8342,
+        "s202-hat-009@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8363,
+        "s202-hat-000@trim",
+        "trim"
+       ]
+      ]
+     }
+    },
+    "dev_fpr_0.1pct": {
+     "dev": {
+      "threshold": 0.9726329876212781,
+      "tp": 937,
+      "fn": 215,
+      "fp": 20,
+      "tn": 20312,
+      "precision": 0.9791013584117032,
+      "recall": 0.8133680555555556,
+      "fpr": 0.0009836710603974032,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.6736111111111112,
+       "resample": 1.0,
+       "encoding_mp3": 0.7361111111111112,
+       "encoding_aac": 0.5555555555555556,
+       "noise": 0.9097222222222222,
+       "eq": 0.9930555555555556,
+       "combo": 0.6388888888888888
+      },
+      "recall_by_family": {
+       "bass": 0.96875,
+       "clap": 0.5625,
+       "fm": 1.0,
+       "hat": 0.375,
+       "kick": 0.75,
+       "loop": 0.7708333333333334,
+       "pad": 0.9166666666666666,
+       "pluck": 1.0,
+       "reese": 0.8229166666666666,
+       "snare": 0.6145833333333334,
+       "stab": 0.9791666666666666,
+       "tone": 1.0
+      },
+      "fp_by_negative_category": {
+       "same_family": "10/792",
+       "other_family": "1/9504",
+       "noise_twin": "0/36",
+       "cross_variant": "9/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.04861111111111111,
+       "pitch_down_1st": 0.09722222222222222,
+       "noise_10db": 0.2708333333333333,
+       "lowpass_1k": 0.9097222222222222
+      },
+      "false_positives": [
+       [
+        1.0,
+        "s201-tone-001",
+        "s201-tone-005@combo",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s201-tone-001",
+        "s201-tone-005",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s201-fm-001",
+        "s201-fm-004",
+        "same_family"
+       ],
+       [
+        0.999,
+        "s201-pluck-005",
+        "s201-pluck-003@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.999,
+        "s201-bass-002",
+        "s201-bass-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.9986,
+        "s201-pluck-003",
+        "s201-pluck-005@gain",
+        "cross_variant"
+       ],
+       [
+        0.9986,
+        "s201-pluck-003",
+        "s201-pluck-005",
+        "same_family"
+       ],
+       [
+        0.9971,
+        "s201-stab-004",
+        "s201-stab-010",
+        "same_family"
+       ],
+       [
+        0.9965,
+        "s201-bass-002",
+        "s201-bass-004@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.9956,
+        "s201-bass-002",
+        "s201-bass-004",
+        "same_family"
+       ],
+       [
+        0.9922,
+        "s201-fm-002",
+        "s201-fm-010@trim",
+        "cross_variant"
+       ],
+       [
+        0.991,
+        "s201-fm-002",
+        "s201-fm-010",
+        "same_family"
+       ],
+       [
+        0.9849,
+        "s201-pluck-001",
+        "s201-pluck-003",
+        "same_family"
+       ],
+       [
+        0.9809,
+        "s201-kick-000",
+        "s201-kick-001",
+        "same_family"
+       ],
+       [
+        0.9765,
+        "s201-pluck-001",
+        "s201-pluck-005",
+        "same_family"
+       ],
+       [
+        0.9764,
+        "s201-pluck-005",
+        "s201-pluck-001@combo",
+        "cross_variant"
+       ],
+       [
+        0.9763,
+        "s201-pluck-005",
+        "s201-pluck-001@resample",
+        "cross_variant"
+       ],
+       [
+        0.9753,
+        "s201-bass-008",
+        "s201-reese-007",
+        "other_family"
+       ],
+       [
+        0.9751,
+        "s201-bass-001",
+        "s201-bass-009",
+        "same_family"
+       ],
+       [
+        0.9748,
+        "s201-bass-008",
+        "s201-reese-007@noise",
+        "cross_variant"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.7451,
+        "s201-hat-010@combo",
+        "combo"
+       ],
+       [
+        0.7454,
+        "s201-hat-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7574,
+        "s201-hat-010@trim",
+        "trim"
+       ],
+       [
+        0.7664,
+        "s201-hat-009@noise",
+        "noise"
+       ],
+       [
+        0.7744,
+        "s201-hat-011@trim",
+        "trim"
+       ],
+       [
+        0.7772,
+        "s201-hat-004@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7773,
+        "s201-hat-001@combo",
+        "combo"
+       ],
+       [
+        0.7822,
+        "s201-hat-008@combo",
+        "combo"
+       ],
+       [
+        0.783,
+        "s201-hat-009@combo",
+        "combo"
+       ],
+       [
+        0.7891,
+        "s201-hat-006@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.797,
+        "s201-hat-009@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7985,
+        "s201-hat-011@noise",
+        "noise"
+       ],
+       [
+        0.8017,
+        "s201-hat-004@combo",
+        "combo"
+       ],
+       [
+        0.811,
+        "s201-hat-007@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.818,
+        "s201-hat-011@combo",
+        "combo"
+       ],
+       [
+        0.8197,
+        "s201-hat-011@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8239,
+        "s201-hat-002@combo",
+        "combo"
+       ],
+       [
+        0.8275,
+        "s201-hat-003@combo",
+        "combo"
+       ],
+       [
+        0.8279,
+        "s201-hat-010@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8285,
+        "s201-hat-001@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8334,
+        "s201-hat-009@trim",
+        "trim"
+       ],
+       [
+        0.8345,
+        "s201-hat-002@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8345,
+        "s201-hat-003@noise",
+        "noise"
+       ],
+       [
+        0.8379,
+        "s201-hat-007@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8394,
+        "s201-hat-006@combo",
+        "combo"
+       ]
+      ]
+     },
+     "test": {
+      "threshold": 0.9726329876212781,
+      "tp": 936,
+      "fn": 216,
+      "fp": 40,
+      "tn": 20292,
+      "precision": 0.9590163934426229,
+      "recall": 0.8125,
+      "fpr": 0.0019673421207948064,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.6875,
+       "resample": 1.0,
+       "encoding_mp3": 0.7222222222222222,
+       "encoding_aac": 0.5486111111111112,
+       "noise": 0.9027777777777778,
+       "eq": 1.0,
+       "combo": 0.6388888888888888
+      },
+      "recall_by_family": {
+       "bass": 0.9583333333333334,
+       "clap": 0.5104166666666666,
+       "fm": 1.0,
+       "hat": 0.375,
+       "kick": 0.8229166666666666,
+       "loop": 0.6979166666666666,
+       "pad": 0.8854166666666666,
+       "pluck": 1.0,
+       "reese": 0.9270833333333334,
+       "snare": 0.625,
+       "stab": 0.9479166666666666,
+       "tone": 1.0
+      },
+      "fp_by_negative_category": {
+       "same_family": "16/792",
+       "other_family": "3/9504",
+       "noise_twin": "1/36",
+       "cross_variant": "20/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.08333333333333333,
+       "pitch_down_1st": 0.06944444444444445,
+       "noise_10db": 0.24305555555555555,
+       "lowpass_1k": 0.9097222222222222
+      },
+      "false_positives": [
+       [
+        1.0,
+        "s202-tone-001",
+        "s202-tone-000@trim",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-tone-001",
+        "s202-tone-000@gain",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-tone-000",
+        "s202-tone-001",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s202-fm-008",
+        "s202-fm-003@noise",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-fm-003",
+        "s202-fm-008@resample",
+        "cross_variant"
+       ],
+       [
+        1.0,
+        "s202-fm-003",
+        "s202-fm-008",
+        "same_family"
+       ],
+       [
+        1.0,
+        "s202-fm-001",
+        "s202-tone-004",
+        "other_family"
+       ],
+       [
+        0.9983,
+        "s202-pluck-000",
+        "s202-pluck-008@resample",
+        "cross_variant"
+       ],
+       [
+        0.9983,
+        "s202-pluck-000",
+        "s202-pluck-008",
+        "same_family"
+       ],
+       [
+        0.998,
+        "s202-pluck-009",
+        "s202-pluck-003@noise",
+        "cross_variant"
+       ],
+       [
+        0.998,
+        "s202-pluck-003",
+        "s202-pluck-009",
+        "same_family"
+       ],
+       [
+        0.998,
+        "s202-bass-007",
+        "s202-tone-006@resample",
+        "cross_variant"
+       ],
+       [
+        0.998,
+        "s202-bass-007",
+        "s202-tone-006",
+        "other_family"
+       ],
+       [
+        0.993,
+        "s202-tone-007",
+        "s202-tone-008",
+        "same_family"
+       ],
+       [
+        0.9921,
+        "s202-tone-005",
+        "s202-tone-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.9921,
+        "s202-tone-004",
+        "s202-tone-005",
+        "same_family"
+       ],
+       [
+        0.992,
+        "s202-tone-010",
+        "s202-bass-007@eq",
+        "cross_variant"
+       ],
+       [
+        0.992,
+        "s202-bass-007",
+        "s202-tone-010",
+        "other_family"
+       ],
+       [
+        0.991,
+        "s202-kick-005",
+        "s202-kick-009",
+        "same_family"
+       ],
+       [
+        0.9897,
+        "s202-bass-002",
+        "s202-bass-005@resample",
+        "cross_variant"
+       ],
+       [
+        0.9897,
+        "s202-bass-002",
+        "s202-bass-005",
+        "same_family"
+       ],
+       [
+        0.9885,
+        "s202-reese-001",
+        "s202-reese-008",
+        "same_family"
+       ],
+       [
+        0.9884,
+        "s202-reese-003",
+        "s202-reese-000@gain",
+        "cross_variant"
+       ],
+       [
+        0.9884,
+        "s202-reese-000",
+        "s202-reese-003",
+        "same_family"
+       ],
+       [
+        0.985,
+        "s202-snare-009",
+        "s202-snare-009~twin",
+        "noise_twin"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.7109,
+        "s202-hat-004@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7267,
+        "s202-hat-004@combo",
+        "combo"
+       ],
+       [
+        0.7279,
+        "s202-hat-011@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7309,
+        "s202-hat-008@trim",
+        "trim"
+       ],
+       [
+        0.7528,
+        "s202-hat-004@trim",
+        "trim"
+       ],
+       [
+        0.7616,
+        "s202-hat-008@combo",
+        "combo"
+       ],
+       [
+        0.7635,
+        "s202-hat-003@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7665,
+        "s202-hat-007@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7669,
+        "s202-hat-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.7719,
+        "s202-hat-003@combo",
+        "combo"
+       ],
+       [
+        0.7781,
+        "s202-hat-000@combo",
+        "combo"
+       ],
+       [
+        0.7928,
+        "s202-hat-010@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.793,
+        "s202-hat-011@noise",
+        "noise"
+       ],
+       [
+        0.7979,
+        "s202-hat-011@combo",
+        "combo"
+       ],
+       [
+        0.8025,
+        "s202-hat-006@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8056,
+        "s202-hat-004@noise",
+        "noise"
+       ],
+       [
+        0.8133,
+        "s202-hat-002@trim",
+        "trim"
+       ],
+       [
+        0.8154,
+        "s202-hat-010@combo",
+        "combo"
+       ],
+       [
+        0.823,
+        "s202-hat-003@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8243,
+        "s202-hat-011@trim",
+        "trim"
+       ],
+       [
+        0.8247,
+        "s202-hat-009@noise",
+        "noise"
+       ],
+       [
+        0.8284,
+        "s202-hat-009@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.8293,
+        "s202-hat-002@combo",
+        "combo"
+       ],
+       [
+        0.8342,
+        "s202-hat-009@encoding_mp3",
+        "encoding_mp3"
+       ],
+       [
+        0.8363,
+        "s202-hat-000@trim",
+        "trim"
+       ]
+      ]
+     }
+    }
+   },
+   "test_sweep": [
+    {
+     "threshold": 0.6,
+     "recall": 1.0,
+     "fp": 1414,
+     "fpr": 0.06955
+    },
+    {
+     "threshold": 0.62,
+     "recall": 1.0,
+     "fp": 1129,
+     "fpr": 0.05553
+    },
+    {
+     "threshold": 0.64,
+     "recall": 1.0,
+     "fp": 913,
+     "fpr": 0.0449
+    },
+    {
+     "threshold": 0.66,
+     "recall": 1.0,
+     "fp": 797,
+     "fpr": 0.0392
+    },
+    {
+     "threshold": 0.68,
+     "recall": 1.0,
+     "fp": 705,
+     "fpr": 0.03467
+    },
+    {
+     "threshold": 0.7,
+     "recall": 1.0,
+     "fp": 632,
+     "fpr": 0.03108
+    },
+    {
+     "threshold": 0.72,
+     "recall": 0.9991,
+     "fp": 556,
+     "fpr": 0.02735
+    },
+    {
+     "threshold": 0.74,
+     "recall": 0.9965,
+     "fp": 477,
+     "fpr": 0.02346
+    },
+    {
+     "threshold": 0.76,
+     "recall": 0.9957,
+     "fp": 443,
+     "fpr": 0.02179
+    },
+    {
+     "threshold": 0.78,
+     "recall": 0.9905,
+     "fp": 413,
+     "fpr": 0.02031
+    },
+    {
+     "threshold": 0.8,
+     "recall": 0.9878,
+     "fp": 380,
+     "fpr": 0.01869
+    },
+    {
+     "threshold": 0.82,
+     "recall": 0.9844,
+     "fp": 328,
+     "fpr": 0.01613
+    },
+    {
+     "threshold": 0.84,
+     "recall": 0.9774,
+     "fp": 294,
+     "fpr": 0.01446
+    },
+    {
+     "threshold": 0.86,
+     "recall": 0.9653,
+     "fp": 247,
+     "fpr": 0.01215
+    },
+    {
+     "threshold": 0.88,
+     "recall": 0.9566,
+     "fp": 214,
+     "fpr": 0.01053
+    },
+    {
+     "threshold": 0.9,
+     "recall": 0.9444,
+     "fp": 174,
+     "fpr": 0.00856
+    },
+    {
+     "threshold": 0.92,
+     "recall": 0.9314,
+     "fp": 144,
+     "fpr": 0.00708
+    },
+    {
+     "threshold": 0.94,
+     "recall": 0.9036,
+     "fp": 103,
+     "fpr": 0.00507
+    },
+    {
+     "threshold": 0.96,
+     "recall": 0.8672,
+     "fp": 74,
+     "fpr": 0.00364
+    },
+    {
+     "threshold": 0.98,
+     "recall": 0.7595,
+     "fp": 28,
+     "fpr": 0.00138
+    }
+   ]
+  },
+  "philips": {
+   "method_version": "fingerprint-philips/0.1-proto",
+   "params": {
+    "kind": "philips",
+    "sr": 11025,
+    "n_fft": 1024,
+    "hop": 64,
+    "fmin": 40.0,
+    "fmax": 5000.0,
+    "max_seconds": 10.0,
+    "clamp_db": 50.0,
+    "mask_db": 35.0,
+    "smooth_bins": 3,
+    "n_bands": 33,
+    "lag": 2,
+    "floor_db": 50.0
+   },
+   "dev_cost": {
+    "items": 1908,
+    "pairs_compared": 22060,
+    "compare_seconds": 9.34,
+    "compare_ms_per_pair": 0.423,
+    "extract_ms_per_audio_second": 2.001,
+    "fingerprinted_audio_seconds": 2151.5,
+    "packed_bytes_per_audio_second": 705.7,
+    "sparse_bytes_per_audio_second_computed": 697.1,
+    "mask_density": 0.9875,
+    "not_comparable_positive_pairs": 0
+   },
+   "dev_score_quantiles": {
+    "positives_by_relation": {
+     "gain": [
+      0.9899,
+      0.997,
+      1.0
+     ],
+     "trim": [
+      0.5417,
+      0.7471,
+      0.9186
+     ],
+     "resample": [
+      0.7347,
+      0.8461,
+      0.997
+     ],
+     "encoding_mp3": [
+      0.5717,
+      0.6163,
+      0.8595
+     ],
+     "encoding_aac": [
+      0.5242,
+      0.5511,
+      0.8393
+     ],
+     "noise": [
+      0.5081,
+      0.5166,
+      0.7404
+     ],
+     "eq": [
+      0.9055,
+      0.9423,
+      0.9896
+     ],
+     "combo": [
+      0.5064,
+      0.5198,
+      0.7436
+     ]
+    },
+    "negatives_by_category": {
+     "cross_variant": [
+      0.5192,
+      0.7275,
+      0.884
+     ],
+     "noise_twin": [
+      0.5514,
+      0.6433,
+      0.6625
+     ],
+     "other_family": [
+      0.5152,
+      0.7082,
+      0.7915
+     ],
+     "same_family": [
+      0.5525,
+      0.8475,
+      0.9267
+     ]
+    }
+   },
+   "test_cost": {
+    "items": 1908,
+    "pairs_compared": 22060,
+    "compare_seconds": 8.95,
+    "compare_ms_per_pair": 0.406,
+    "extract_ms_per_audio_second": 2.035,
+    "fingerprinted_audio_seconds": 2135.6,
+    "packed_bytes_per_audio_second": 705.6,
+    "sparse_bytes_per_audio_second_computed": 697.3,
+    "mask_density": 0.9878,
+    "not_comparable_positive_pairs": 0
+   },
+   "test_score_quantiles": {
+    "positives_by_relation": {
+     "gain": [
+      0.9876,
+      0.9965,
+      1.0
+     ],
+     "trim": [
+      0.6146,
+      0.7577,
+      0.9216
+     ],
+     "resample": [
+      0.7568,
+      0.8344,
+      0.9958
+     ],
+     "encoding_mp3": [
+      0.546,
+      0.6142,
+      0.8505
+     ],
+     "encoding_aac": [
+      0.5176,
+      0.5427,
+      0.8465
+     ],
+     "noise": [
+      0.5046,
+      0.5172,
+      0.7404
+     ],
+     "eq": [
+      0.8862,
+      0.9335,
+      0.9876
+     ],
+     "combo": [
+      0.511,
+      0.52,
+      0.7591
+     ]
+    },
+    "negatives_by_category": {
+     "cross_variant": [
+      0.5204,
+      0.7276,
+      0.9137
+     ],
+     "noise_twin": [
+      0.5538,
+      0.6172,
+      0.625
+     ],
+     "other_family": [
+      0.5153,
+      0.7224,
+      0.8692
+     ],
+     "same_family": [
+      0.5521,
+      0.8412,
+      0.9289
+     ]
+    }
+   },
+   "operating_points": {
+    "dev_fpr_1pct": {
+     "dev": {
+      "threshold": 0.7430346385542169,
+      "tp": 950,
+      "fn": 202,
+      "fp": 203,
+      "tn": 20129,
+      "precision": 0.823937554206418,
+      "recall": 0.8246527777777778,
+      "fpr": 0.009984261263033641,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9652777777777778,
+       "resample": 0.9930555555555556,
+       "encoding_mp3": 0.8125,
+       "encoding_aac": 0.8263888888888888,
+       "noise": 0.5,
+       "eq": 1.0,
+       "combo": 0.5
+      },
+      "recall_by_family": {
+       "bass": 0.5104166666666666,
+       "clap": 1.0,
+       "fm": 0.625,
+       "hat": 0.7291666666666666,
+       "kick": 0.71875,
+       "loop": 0.9791666666666666,
+       "pad": 1.0,
+       "pluck": 0.7083333333333334,
+       "reese": 0.9895833333333334,
+       "snare": 1.0,
+       "stab": 1.0,
+       "tone": 0.6354166666666666
+      },
+      "fp_by_negative_category": {
+       "same_family": "84/792",
+       "other_family": "51/9504",
+       "noise_twin": "0/36",
+       "cross_variant": "68/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.08333333333333333,
+       "pitch_down_1st": 0.04861111111111111,
+       "noise_10db": 0.1388888888888889,
+       "lowpass_1k": 0.9791666666666666
+      },
+      "false_positives": [
+       [
+        0.9267,
+        "s201-stab-004",
+        "s201-stab-010",
+        "same_family"
+       ],
+       [
+        0.8971,
+        "s201-bass-001",
+        "s201-bass-009",
+        "same_family"
+       ],
+       [
+        0.8931,
+        "s201-pluck-000",
+        "s201-pluck-002",
+        "same_family"
+       ],
+       [
+        0.8911,
+        "s201-fm-002",
+        "s201-fm-010",
+        "same_family"
+       ],
+       [
+        0.8868,
+        "s201-pluck-002",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.8856,
+        "s201-bass-002",
+        "s201-bass-004",
+        "same_family"
+       ],
+       [
+        0.884,
+        "s201-pluck-002",
+        "s201-pluck-000@trim",
+        "cross_variant"
+       ],
+       [
+        0.8754,
+        "s201-pluck-000",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.857,
+        "s201-tone-006",
+        "s201-tone-007",
+        "same_family"
+       ],
+       [
+        0.8568,
+        "s201-tone-006",
+        "s201-tone-007@resample",
+        "cross_variant"
+       ],
+       [
+        0.8466,
+        "s201-kick-000",
+        "s201-kick-001",
+        "same_family"
+       ],
+       [
+        0.8462,
+        "s201-bass-002",
+        "s201-bass-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.8447,
+        "s201-kick-000",
+        "s201-kick-001@trim",
+        "cross_variant"
+       ],
+       [
+        0.8294,
+        "s201-pluck-001",
+        "s201-pluck-000@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.8288,
+        "s201-tone-002",
+        "s201-tone-006",
+        "same_family"
+       ],
+       [
+        0.8288,
+        "s201-pluck-001",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.8285,
+        "s201-pluck-000",
+        "s201-pluck-001",
+        "same_family"
+       ],
+       [
+        0.8273,
+        "s201-pluck-001",
+        "s201-pluck-002",
+        "same_family"
+       ],
+       [
+        0.8197,
+        "s201-tone-002",
+        "s201-tone-003",
+        "same_family"
+       ],
+       [
+        0.8175,
+        "s201-kick-001",
+        "s201-kick-002",
+        "same_family"
+       ],
+       [
+        0.8158,
+        "s201-kick-001",
+        "s201-kick-007@gain",
+        "cross_variant"
+       ],
+       [
+        0.8158,
+        "s201-kick-001",
+        "s201-kick-007",
+        "same_family"
+       ],
+       [
+        0.8155,
+        "s201-kick-001",
+        "s201-kick-008",
+        "same_family"
+       ],
+       [
+        0.8065,
+        "s201-kick-001",
+        "s201-kick-002@encoding_aac",
+        "cross_variant"
+       ],
+       [
+        0.8055,
+        "s201-pluck-002",
+        "s201-pluck-007",
+        "same_family"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.5064,
+        "s201-tone-007@combo",
+        "combo"
+       ],
+       [
+        0.5081,
+        "s201-tone-002@noise",
+        "noise"
+       ],
+       [
+        0.511,
+        "s201-tone-002@combo",
+        "combo"
+       ],
+       [
+        0.5116,
+        "s201-tone-001@combo",
+        "combo"
+       ],
+       [
+        0.5118,
+        "s201-tone-007@noise",
+        "noise"
+       ],
+       [
+        0.5121,
+        "s201-tone-001@noise",
+        "noise"
+       ],
+       [
+        0.5123,
+        "s201-kick-000@combo",
+        "combo"
+       ],
+       [
+        0.5139,
+        "s201-tone-011@noise",
+        "noise"
+       ],
+       [
+        0.5143,
+        "s201-tone-009@noise",
+        "noise"
+       ],
+       [
+        0.5146,
+        "s201-kick-000@noise",
+        "noise"
+       ],
+       [
+        0.5152,
+        "s201-tone-005@combo",
+        "combo"
+       ],
+       [
+        0.5159,
+        "s201-tone-004@combo",
+        "combo"
+       ],
+       [
+        0.516,
+        "s201-tone-010@noise",
+        "noise"
+       ],
+       [
+        0.5164,
+        "s201-tone-003@noise",
+        "noise"
+       ],
+       [
+        0.5173,
+        "s201-tone-008@noise",
+        "noise"
+       ],
+       [
+        0.519,
+        "s201-tone-003@combo",
+        "combo"
+       ],
+       [
+        0.5195,
+        "s201-tone-008@combo",
+        "combo"
+       ],
+       [
+        0.5208,
+        "s201-kick-001@noise",
+        "noise"
+       ],
+       [
+        0.5213,
+        "s201-tone-004@noise",
+        "noise"
+       ],
+       [
+        0.5215,
+        "s201-kick-002@combo",
+        "combo"
+       ],
+       [
+        0.5231,
+        "s201-tone-009@combo",
+        "combo"
+       ],
+       [
+        0.5233,
+        "s201-tone-000@combo",
+        "combo"
+       ],
+       [
+        0.5242,
+        "s201-bass-003@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5244,
+        "s201-fm-009@noise",
+        "noise"
+       ],
+       [
+        0.5257,
+        "s201-kick-007@combo",
+        "combo"
+       ]
+      ]
+     },
+     "test": {
+      "threshold": 0.7430346385542169,
+      "tp": 942,
+      "fn": 210,
+      "fp": 192,
+      "tn": 20140,
+      "precision": 0.8306878306878307,
+      "recall": 0.8177083333333334,
+      "fpr": 0.00944324217981507,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9513888888888888,
+       "resample": 1.0,
+       "encoding_mp3": 0.8055555555555556,
+       "encoding_aac": 0.7708333333333334,
+       "noise": 0.4930555555555556,
+       "eq": 1.0,
+       "combo": 0.5208333333333334
+      },
+      "recall_by_family": {
+       "bass": 0.5520833333333334,
+       "clap": 1.0,
+       "fm": 0.6145833333333334,
+       "hat": 0.6458333333333334,
+       "kick": 0.7083333333333334,
+       "loop": 0.96875,
+       "pad": 1.0,
+       "pluck": 0.6666666666666666,
+       "reese": 1.0,
+       "snare": 1.0,
+       "stab": 1.0,
+       "tone": 0.65625
+      },
+      "fp_by_negative_category": {
+       "same_family": "66/792",
+       "other_family": "55/9504",
+       "noise_twin": "0/36",
+       "cross_variant": "71/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.05555555555555555,
+       "pitch_down_1st": 0.04861111111111111,
+       "noise_10db": 0.1736111111111111,
+       "lowpass_1k": 1.0
+      },
+      "false_positives": [
+       [
+        0.9289,
+        "s202-tone-007",
+        "s202-tone-008",
+        "same_family"
+       ],
+       [
+        0.9251,
+        "s202-bass-002",
+        "s202-bass-005",
+        "same_family"
+       ],
+       [
+        0.921,
+        "s202-bass-000",
+        "s202-bass-006",
+        "same_family"
+       ],
+       [
+        0.9137,
+        "s202-bass-000",
+        "s202-bass-006@eq",
+        "cross_variant"
+       ],
+       [
+        0.9012,
+        "s202-tone-004",
+        "s202-tone-005",
+        "same_family"
+       ],
+       [
+        0.891,
+        "s202-bass-000",
+        "s202-bass-001@gain",
+        "cross_variant"
+       ],
+       [
+        0.891,
+        "s202-bass-000",
+        "s202-bass-001",
+        "same_family"
+       ],
+       [
+        0.8803,
+        "s202-reese-003",
+        "s202-reese-000@gain",
+        "cross_variant"
+       ],
+       [
+        0.8803,
+        "s202-reese-000",
+        "s202-reese-003",
+        "same_family"
+       ],
+       [
+        0.874,
+        "s202-bass-001",
+        "s202-bass-006",
+        "same_family"
+       ],
+       [
+        0.8717,
+        "s202-pluck-006",
+        "s202-pluck-010",
+        "same_family"
+       ],
+       [
+        0.8692,
+        "s202-fm-001",
+        "s202-tone-004",
+        "other_family"
+       ],
+       [
+        0.8569,
+        "s202-tone-005",
+        "s202-tone-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.8382,
+        "s202-kick-000",
+        "s202-kick-010",
+        "same_family"
+       ],
+       [
+        0.8381,
+        "s202-kick-000",
+        "s202-kick-011",
+        "same_family"
+       ],
+       [
+        0.8373,
+        "s202-kick-000",
+        "s202-kick-011@eq",
+        "cross_variant"
+       ],
+       [
+        0.8333,
+        "s202-kick-010",
+        "s202-kick-011",
+        "same_family"
+       ],
+       [
+        0.8296,
+        "s202-fm-000",
+        "s202-fm-011",
+        "same_family"
+       ],
+       [
+        0.8258,
+        "s202-kick-007",
+        "s202-kick-006@gain",
+        "cross_variant"
+       ],
+       [
+        0.8258,
+        "s202-kick-006",
+        "s202-kick-007@gain",
+        "cross_variant"
+       ],
+       [
+        0.8258,
+        "s202-kick-006",
+        "s202-kick-007",
+        "same_family"
+       ],
+       [
+        0.8131,
+        "s202-kick-002",
+        "s202-kick-011@eq",
+        "cross_variant"
+       ],
+       [
+        0.8131,
+        "s202-bass-002",
+        "s202-bass-005@resample",
+        "cross_variant"
+       ],
+       [
+        0.8115,
+        "s202-kick-010",
+        "s202-tone-010@gain",
+        "cross_variant"
+       ],
+       [
+        0.8115,
+        "s202-kick-010",
+        "s202-tone-010",
+        "other_family"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.5046,
+        "s202-tone-003@noise",
+        "noise"
+       ],
+       [
+        0.5071,
+        "s202-tone-004@noise",
+        "noise"
+       ],
+       [
+        0.511,
+        "s202-tone-010@combo",
+        "combo"
+       ],
+       [
+        0.5117,
+        "s202-tone-007@combo",
+        "combo"
+       ],
+       [
+        0.5126,
+        "s202-tone-009@combo",
+        "combo"
+       ],
+       [
+        0.5134,
+        "s202-fm-003@combo",
+        "combo"
+       ],
+       [
+        0.5141,
+        "s202-fm-006@noise",
+        "noise"
+       ],
+       [
+        0.5142,
+        "s202-tone-011@noise",
+        "noise"
+       ],
+       [
+        0.5144,
+        "s202-tone-004@combo",
+        "combo"
+       ],
+       [
+        0.5146,
+        "s202-fm-003@noise",
+        "noise"
+       ],
+       [
+        0.5147,
+        "s202-tone-010@noise",
+        "noise"
+       ],
+       [
+        0.5148,
+        "s202-tone-008@combo",
+        "combo"
+       ],
+       [
+        0.515,
+        "s202-tone-008@noise",
+        "noise"
+       ],
+       [
+        0.516,
+        "s202-tone-011@combo",
+        "combo"
+       ],
+       [
+        0.517,
+        "s202-tone-001@noise",
+        "noise"
+       ],
+       [
+        0.5176,
+        "s202-bass-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5181,
+        "s202-tone-000@noise",
+        "noise"
+       ],
+       [
+        0.5185,
+        "s202-kick-000@noise",
+        "noise"
+       ],
+       [
+        0.5198,
+        "s202-tone-002@noise",
+        "noise"
+       ],
+       [
+        0.5199,
+        "s202-fm-006@combo",
+        "combo"
+       ],
+       [
+        0.5201,
+        "s202-tone-006@noise",
+        "noise"
+       ],
+       [
+        0.5204,
+        "s202-kick-010@combo",
+        "combo"
+       ],
+       [
+        0.5206,
+        "s202-bass-000@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5208,
+        "s202-kick-011@combo",
+        "combo"
+       ],
+       [
+        0.5209,
+        "s202-kick-011@noise",
+        "noise"
+       ]
+      ]
+     }
+    },
+    "dev_fpr_0.1pct": {
+     "dev": {
+      "threshold": 0.8158373786407768,
+      "tp": 857,
+      "fn": 295,
+      "fp": 20,
+      "tn": 20312,
+      "precision": 0.9771949828962372,
+      "recall": 0.7439236111111112,
+      "fpr": 0.0009836710603974032,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9027777777777778,
+       "resample": 0.9722222222222222,
+       "encoding_mp3": 0.6736111111111112,
+       "encoding_aac": 0.6180555555555556,
+       "noise": 0.3819444444444444,
+       "eq": 1.0,
+       "combo": 0.4027777777777778
+      },
+      "recall_by_family": {
+       "bass": 0.4791666666666667,
+       "clap": 1.0,
+       "fm": 0.5416666666666666,
+       "hat": 0.625,
+       "kick": 0.5729166666666666,
+       "loop": 0.6770833333333334,
+       "pad": 1.0,
+       "pluck": 0.6145833333333334,
+       "reese": 0.90625,
+       "snare": 1.0,
+       "stab": 0.9479166666666666,
+       "tone": 0.5625
+      },
+      "fp_by_negative_category": {
+       "same_family": "15/792",
+       "other_family": "0/9504",
+       "noise_twin": "0/36",
+       "cross_variant": "5/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.020833333333333332,
+       "pitch_down_1st": 0.020833333333333332,
+       "noise_10db": 0.04861111111111111,
+       "lowpass_1k": 0.9027777777777778
+      },
+      "false_positives": [
+       [
+        0.9267,
+        "s201-stab-004",
+        "s201-stab-010",
+        "same_family"
+       ],
+       [
+        0.8971,
+        "s201-bass-001",
+        "s201-bass-009",
+        "same_family"
+       ],
+       [
+        0.8931,
+        "s201-pluck-000",
+        "s201-pluck-002",
+        "same_family"
+       ],
+       [
+        0.8911,
+        "s201-fm-002",
+        "s201-fm-010",
+        "same_family"
+       ],
+       [
+        0.8868,
+        "s201-pluck-002",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.8856,
+        "s201-bass-002",
+        "s201-bass-004",
+        "same_family"
+       ],
+       [
+        0.884,
+        "s201-pluck-002",
+        "s201-pluck-000@trim",
+        "cross_variant"
+       ],
+       [
+        0.8754,
+        "s201-pluck-000",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.857,
+        "s201-tone-006",
+        "s201-tone-007",
+        "same_family"
+       ],
+       [
+        0.8568,
+        "s201-tone-006",
+        "s201-tone-007@resample",
+        "cross_variant"
+       ],
+       [
+        0.8466,
+        "s201-kick-000",
+        "s201-kick-001",
+        "same_family"
+       ],
+       [
+        0.8462,
+        "s201-bass-002",
+        "s201-bass-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.8447,
+        "s201-kick-000",
+        "s201-kick-001@trim",
+        "cross_variant"
+       ],
+       [
+        0.8294,
+        "s201-pluck-001",
+        "s201-pluck-000@encoding_mp3",
+        "cross_variant"
+       ],
+       [
+        0.8288,
+        "s201-tone-002",
+        "s201-tone-006",
+        "same_family"
+       ],
+       [
+        0.8288,
+        "s201-pluck-001",
+        "s201-pluck-009",
+        "same_family"
+       ],
+       [
+        0.8285,
+        "s201-pluck-000",
+        "s201-pluck-001",
+        "same_family"
+       ],
+       [
+        0.8273,
+        "s201-pluck-001",
+        "s201-pluck-002",
+        "same_family"
+       ],
+       [
+        0.8197,
+        "s201-tone-002",
+        "s201-tone-003",
+        "same_family"
+       ],
+       [
+        0.8175,
+        "s201-kick-001",
+        "s201-kick-002",
+        "same_family"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.5064,
+        "s201-tone-007@combo",
+        "combo"
+       ],
+       [
+        0.5081,
+        "s201-tone-002@noise",
+        "noise"
+       ],
+       [
+        0.511,
+        "s201-tone-002@combo",
+        "combo"
+       ],
+       [
+        0.5116,
+        "s201-tone-001@combo",
+        "combo"
+       ],
+       [
+        0.5118,
+        "s201-tone-007@noise",
+        "noise"
+       ],
+       [
+        0.5121,
+        "s201-tone-001@noise",
+        "noise"
+       ],
+       [
+        0.5123,
+        "s201-kick-000@combo",
+        "combo"
+       ],
+       [
+        0.5139,
+        "s201-tone-011@noise",
+        "noise"
+       ],
+       [
+        0.5143,
+        "s201-tone-009@noise",
+        "noise"
+       ],
+       [
+        0.5146,
+        "s201-kick-000@noise",
+        "noise"
+       ],
+       [
+        0.5152,
+        "s201-tone-005@combo",
+        "combo"
+       ],
+       [
+        0.5159,
+        "s201-tone-004@combo",
+        "combo"
+       ],
+       [
+        0.516,
+        "s201-tone-010@noise",
+        "noise"
+       ],
+       [
+        0.5164,
+        "s201-tone-003@noise",
+        "noise"
+       ],
+       [
+        0.5173,
+        "s201-tone-008@noise",
+        "noise"
+       ],
+       [
+        0.519,
+        "s201-tone-003@combo",
+        "combo"
+       ],
+       [
+        0.5195,
+        "s201-tone-008@combo",
+        "combo"
+       ],
+       [
+        0.5208,
+        "s201-kick-001@noise",
+        "noise"
+       ],
+       [
+        0.5213,
+        "s201-tone-004@noise",
+        "noise"
+       ],
+       [
+        0.5215,
+        "s201-kick-002@combo",
+        "combo"
+       ],
+       [
+        0.5231,
+        "s201-tone-009@combo",
+        "combo"
+       ],
+       [
+        0.5233,
+        "s201-tone-000@combo",
+        "combo"
+       ],
+       [
+        0.5242,
+        "s201-bass-003@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5244,
+        "s201-fm-009@noise",
+        "noise"
+       ],
+       [
+        0.5257,
+        "s201-kick-007@combo",
+        "combo"
+       ]
+      ]
+     },
+     "test": {
+      "threshold": 0.8158373786407768,
+      "tp": 848,
+      "fn": 304,
+      "fp": 21,
+      "tn": 20311,
+      "precision": 0.9758342922899885,
+      "recall": 0.7361111111111112,
+      "fpr": 0.0010328546134172733,
+      "recall_by_relation": {
+       "gain": 1.0,
+       "trim": 0.9027777777777778,
+       "resample": 0.9583333333333334,
+       "encoding_mp3": 0.6180555555555556,
+       "encoding_aac": 0.5833333333333334,
+       "noise": 0.4027777777777778,
+       "eq": 1.0,
+       "combo": 0.4236111111111111
+      },
+      "recall_by_family": {
+       "bass": 0.4895833333333333,
+       "clap": 1.0,
+       "fm": 0.53125,
+       "hat": 0.53125,
+       "kick": 0.5729166666666666,
+       "loop": 0.7291666666666666,
+       "pad": 1.0,
+       "pluck": 0.5625,
+       "reese": 0.8645833333333334,
+       "snare": 1.0,
+       "stab": 0.9791666666666666,
+       "tone": 0.5729166666666666
+      },
+      "fp_by_negative_category": {
+       "same_family": "13/792",
+       "other_family": "1/9504",
+       "noise_twin": "0/36",
+       "cross_variant": "7/10000"
+      },
+      "stress_recall": {
+       "pitch_up_1st": 0.020833333333333332,
+       "pitch_down_1st": 0.013888888888888888,
+       "noise_10db": 0.0625,
+       "lowpass_1k": 0.9444444444444444
+      },
+      "false_positives": [
+       [
+        0.9289,
+        "s202-tone-007",
+        "s202-tone-008",
+        "same_family"
+       ],
+       [
+        0.9251,
+        "s202-bass-002",
+        "s202-bass-005",
+        "same_family"
+       ],
+       [
+        0.921,
+        "s202-bass-000",
+        "s202-bass-006",
+        "same_family"
+       ],
+       [
+        0.9137,
+        "s202-bass-000",
+        "s202-bass-006@eq",
+        "cross_variant"
+       ],
+       [
+        0.9012,
+        "s202-tone-004",
+        "s202-tone-005",
+        "same_family"
+       ],
+       [
+        0.891,
+        "s202-bass-000",
+        "s202-bass-001@gain",
+        "cross_variant"
+       ],
+       [
+        0.891,
+        "s202-bass-000",
+        "s202-bass-001",
+        "same_family"
+       ],
+       [
+        0.8803,
+        "s202-reese-003",
+        "s202-reese-000@gain",
+        "cross_variant"
+       ],
+       [
+        0.8803,
+        "s202-reese-000",
+        "s202-reese-003",
+        "same_family"
+       ],
+       [
+        0.874,
+        "s202-bass-001",
+        "s202-bass-006",
+        "same_family"
+       ],
+       [
+        0.8717,
+        "s202-pluck-006",
+        "s202-pluck-010",
+        "same_family"
+       ],
+       [
+        0.8692,
+        "s202-fm-001",
+        "s202-tone-004",
+        "other_family"
+       ],
+       [
+        0.8569,
+        "s202-tone-005",
+        "s202-tone-004@trim",
+        "cross_variant"
+       ],
+       [
+        0.8382,
+        "s202-kick-000",
+        "s202-kick-010",
+        "same_family"
+       ],
+       [
+        0.8381,
+        "s202-kick-000",
+        "s202-kick-011",
+        "same_family"
+       ],
+       [
+        0.8373,
+        "s202-kick-000",
+        "s202-kick-011@eq",
+        "cross_variant"
+       ],
+       [
+        0.8333,
+        "s202-kick-010",
+        "s202-kick-011",
+        "same_family"
+       ],
+       [
+        0.8296,
+        "s202-fm-000",
+        "s202-fm-011",
+        "same_family"
+       ],
+       [
+        0.8258,
+        "s202-kick-007",
+        "s202-kick-006@gain",
+        "cross_variant"
+       ],
+       [
+        0.8258,
+        "s202-kick-006",
+        "s202-kick-007@gain",
+        "cross_variant"
+       ],
+       [
+        0.8258,
+        "s202-kick-006",
+        "s202-kick-007",
+        "same_family"
+       ]
+      ],
+      "false_negatives": [
+       [
+        0.5046,
+        "s202-tone-003@noise",
+        "noise"
+       ],
+       [
+        0.5071,
+        "s202-tone-004@noise",
+        "noise"
+       ],
+       [
+        0.511,
+        "s202-tone-010@combo",
+        "combo"
+       ],
+       [
+        0.5117,
+        "s202-tone-007@combo",
+        "combo"
+       ],
+       [
+        0.5126,
+        "s202-tone-009@combo",
+        "combo"
+       ],
+       [
+        0.5134,
+        "s202-fm-003@combo",
+        "combo"
+       ],
+       [
+        0.5141,
+        "s202-fm-006@noise",
+        "noise"
+       ],
+       [
+        0.5142,
+        "s202-tone-011@noise",
+        "noise"
+       ],
+       [
+        0.5144,
+        "s202-tone-004@combo",
+        "combo"
+       ],
+       [
+        0.5146,
+        "s202-fm-003@noise",
+        "noise"
+       ],
+       [
+        0.5147,
+        "s202-tone-010@noise",
+        "noise"
+       ],
+       [
+        0.5148,
+        "s202-tone-008@combo",
+        "combo"
+       ],
+       [
+        0.515,
+        "s202-tone-008@noise",
+        "noise"
+       ],
+       [
+        0.516,
+        "s202-tone-011@combo",
+        "combo"
+       ],
+       [
+        0.517,
+        "s202-tone-001@noise",
+        "noise"
+       ],
+       [
+        0.5176,
+        "s202-bass-008@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5181,
+        "s202-tone-000@noise",
+        "noise"
+       ],
+       [
+        0.5185,
+        "s202-kick-000@noise",
+        "noise"
+       ],
+       [
+        0.5198,
+        "s202-tone-002@noise",
+        "noise"
+       ],
+       [
+        0.5199,
+        "s202-fm-006@combo",
+        "combo"
+       ],
+       [
+        0.5201,
+        "s202-tone-006@noise",
+        "noise"
+       ],
+       [
+        0.5204,
+        "s202-kick-010@combo",
+        "combo"
+       ],
+       [
+        0.5206,
+        "s202-bass-000@encoding_aac",
+        "encoding_aac"
+       ],
+       [
+        0.5208,
+        "s202-kick-011@combo",
+        "combo"
+       ],
+       [
+        0.5209,
+        "s202-kick-011@noise",
+        "noise"
+       ]
+      ]
+     }
+    }
+   },
+   "test_sweep": [
+    {
+     "threshold": 0.6,
+     "recall": 0.8924,
+     "fp": 932,
+     "fpr": 0.04584
+    },
+    {
+     "threshold": 0.62,
+     "recall": 0.8837,
+     "fp": 791,
+     "fpr": 0.0389
+    },
+    {
+     "threshold": 0.64,
+     "recall": 0.8776,
+     "fp": 648,
+     "fpr": 0.03187
+    },
+    {
+     "threshold": 0.66,
+     "recall": 0.8646,
+     "fp": 506,
+     "fpr": 0.02489
+    },
+    {
+     "threshold": 0.68,
+     "recall": 0.8576,
+     "fp": 452,
+     "fpr": 0.02223
+    },
+    {
+     "threshold": 0.7,
+     "recall": 0.8472,
+     "fp": 397,
+     "fpr": 0.01953
+    },
+    {
+     "threshold": 0.72,
+     "recall": 0.8359,
+     "fp": 311,
+     "fpr": 0.0153
+    },
+    {
+     "threshold": 0.74,
+     "recall": 0.8194,
+     "fp": 206,
+     "fpr": 0.01013
+    },
+    {
+     "threshold": 0.76,
+     "recall": 0.8021,
+     "fp": 138,
+     "fpr": 0.00679
+    },
+    {
+     "threshold": 0.78,
+     "recall": 0.7778,
+     "fp": 61,
+     "fpr": 0.003
+    },
+    {
+     "threshold": 0.8,
+     "recall": 0.7474,
+     "fp": 33,
+     "fpr": 0.00162
+    },
+    {
+     "threshold": 0.82,
+     "recall": 0.7309,
+     "fp": 21,
+     "fpr": 0.00103
+    },
+    {
+     "threshold": 0.84,
+     "recall": 0.7049,
+     "fp": 13,
+     "fpr": 0.00064
+    },
+    {
+     "threshold": 0.86,
+     "recall": 0.6675,
+     "fp": 12,
+     "fpr": 0.00059
+    },
+    {
+     "threshold": 0.88,
+     "recall": 0.6285,
+     "fp": 9,
+     "fpr": 0.00044
+    },
+    {
+     "threshold": 0.9,
+     "recall": 0.5651,
+     "fp": 5,
+     "fpr": 0.00025
+    },
+    {
+     "threshold": 0.92,
+     "recall": 0.5035,
+     "fp": 3,
+     "fpr": 0.00015
+    },
+    {
+     "threshold": 0.94,
+     "recall": 0.4479,
+     "fp": 0,
+     "fpr": 0.0
+    },
+    {
+     "threshold": 0.96,
+     "recall": 0.3776,
+     "fp": 0,
+     "fpr": 0.0
+    },
+    {
+     "threshold": 0.98,
+     "recall": 0.3012,
+     "fp": 0,
+     "fpr": 0.0
+    }
+   ]
+  }
+ },
+ "splits": {
+  "dev": {
+   "originals": 144,
+   "main_positives": 1152,
+   "stress_positives": 576,
+   "negatives": 20332,
+   "negative_categories": {
+    "same_family": 792,
+    "other_family": 9504,
+    "noise_twin": 36,
+    "cross_variant": 10000
+   },
+   "generation_and_fingerprinting_seconds": 60.28
+  },
+  "test": {
+   "originals": 144,
+   "main_positives": 1152,
+   "stress_positives": 576,
+   "negatives": 20332,
+   "negative_categories": {
+    "same_family": 792,
+    "other_family": 9504,
+    "noise_twin": 36,
+    "cross_variant": 10000
+   },
+   "generation_and_fingerprinting_seconds": 61.18
+  }
+ },
+ "candidate_generation_summary_vector": {
+  "dev": {
+   "pool_size": 1908,
+   "k": [
+    1,
+    5,
+    10,
+    20,
+    50
+   ],
+   "recall_at_k": {
+    "1": 0.2795,
+    "5": 0.8646,
+    "10": 0.928,
+    "20": 0.9479,
+    "50": 0.9722
+   },
+   "by_relation": {
+    "gain": {
+     "1": 1.0,
+     "5": 1.0,
+     "10": 1.0,
+     "20": 1.0,
+     "50": 1.0
+    },
+    "trim": {
+     "1": 0.0625,
+     "5": 0.7153,
+     "10": 0.8611,
+     "20": 0.8958,
+     "50": 0.9444
+    },
+    "resample": {
+     "1": 0.4792,
+     "5": 0.9861,
+     "10": 0.9861,
+     "20": 0.9861,
+     "50": 0.9931
+    },
+    "encoding_mp3": {
+     "1": 0.25,
+     "5": 0.9792,
+     "10": 0.9861,
+     "20": 0.9861,
+     "50": 1.0
+    },
+    "encoding_aac": {
+     "1": 0.0556,
+     "5": 0.8889,
+     "10": 0.9375,
+     "20": 0.9653,
+     "50": 0.9792
+    },
+    "noise": {
+     "1": 0.1667,
+     "5": 0.7431,
+     "10": 0.8264,
+     "20": 0.8681,
+     "50": 0.9236
+    },
+    "eq": {
+     "1": 0.1736,
+     "5": 0.9167,
+     "10": 0.9861,
+     "20": 0.9931,
+     "50": 1.0
+    },
+    "combo": {
+     "1": 0.0486,
+     "5": 0.6875,
+     "10": 0.8403,
+     "20": 0.8889,
+     "50": 0.9375
+    }
+   }
+  },
+  "test": {
+   "pool_size": 1908,
+   "k": [
+    1,
+    5,
+    10,
+    20,
+    50
+   ],
+   "recall_at_k": {
+    "1": 0.2665,
+    "5": 0.8828,
+    "10": 0.9323,
+    "20": 0.9601,
+    "50": 0.9792
+   },
+   "by_relation": {
+    "gain": {
+     "1": 1.0,
+     "5": 1.0,
+     "10": 1.0,
+     "20": 1.0,
+     "50": 1.0
+    },
+    "trim": {
+     "1": 0.0972,
+     "5": 0.7569,
+     "10": 0.8611,
+     "20": 0.9236,
+     "50": 0.9583
+    },
+    "resample": {
+     "1": 0.4097,
+     "5": 0.9861,
+     "10": 0.9931,
+     "20": 1.0,
+     "50": 1.0
+    },
+    "encoding_mp3": {
+     "1": 0.2778,
+     "5": 0.9792,
+     "10": 0.9861,
+     "20": 0.9931,
+     "50": 0.9931
+    },
+    "encoding_aac": {
+     "1": 0.0486,
+     "5": 0.9097,
+     "10": 0.9306,
+     "20": 0.9583,
+     "50": 0.9722
+    },
+    "noise": {
+     "1": 0.1458,
+     "5": 0.7431,
+     "10": 0.8333,
+     "20": 0.8958,
+     "50": 0.9375
+    },
+    "eq": {
+     "1": 0.1042,
+     "5": 0.9514,
+     "10": 1.0,
+     "20": 1.0,
+     "50": 1.0
+    },
+    "combo": {
+     "1": 0.0486,
+     "5": 0.7361,
+     "10": 0.8542,
+     "20": 0.9097,
+     "50": 0.9722
+    }
+   }
+  }
+ },
+ "total_seconds": 247.7,
+ "peak_rss_mib": 594.3
+}
