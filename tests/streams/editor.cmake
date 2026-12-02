@@ -14,8 +14,13 @@ foreach(sv_editor_lib sv_dsp sv_render sv_editor)
     list(APPEND SV_EDITOR_TEST_LIBS ${sv_editor_lib})
   endif()
 endforeach()
-target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
+# sv_platform: tests/unit/TestSupport.h includes sv/platform/Platform.h since SV-R44 (develop 6253a90).
+target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_platform sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor")
 target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
-catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+# The golden render test is discovered separately so it can carry the label print-on-pass: CI prints its
+# per-platform hash table even when it passes (tests/streams/README.md). Test names are discovered when
+# ctest runs (PRE_TEST), so the label is set here rather than with set_tests_properties.
+catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST TEST_SPEC "~[golden]" TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST TEST_SPEC "[golden]" TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600 LABELS print-on-pass)

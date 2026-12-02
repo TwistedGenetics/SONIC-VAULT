@@ -1,7 +1,8 @@
 // Cross-platform render identity (reviewer's request, 2 December 2026). Renders fixed cases from
 // integer sources (identical on every platform) and compares their SHA-256 with the hashes recorded
-// on Linux x86-64 (data/render_golden.json). Every hash is printed with the platform, so the CI matrix
-// logs show identity or the measured difference:
+// on Linux x86-64 (data/render_golden.json). Every hash is printed in a per-case table with the platform
+// and compiler (to standard output; ctest label print-on-pass, so CI prints it when the test passes too),
+// so the CI matrix logs show identity or the measured difference:
 //  - cases made with deterministic arithmetic only must be identical everywhere: a difference FAILS;
 //  - cases that repitch use r8brain, whose filter design calls the C library's sin/cos/exp: a
 //    difference from the Linux recording is reported, as documented, not failed.
@@ -13,6 +14,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 #include <functional>
+#include <iostream>
+#include <sstream>
 
 using namespace sv::render;
 namespace rc = sv::recipe;
@@ -43,6 +46,26 @@ std::string platform()
         "other";
 #endif
     return os + "-" + cpu;
+}
+
+std::string compiler()
+{
+    std::ostringstream o;
+#if defined(__clang__)
+#if defined(__apple_build_version__)
+    o << "apple-clang ";
+#else
+    o << "clang ";
+#endif
+    o << __clang_major__ << "." << __clang_minor__ << "." << __clang_patchlevel__;
+#elif defined(__GNUC__)
+    o << "gcc " << __GNUC__ << "." << __GNUC_MINOR__ << "." << __GNUC_PATCHLEVEL__;
+#elif defined(_MSC_VER)
+    o << "msvc " << _MSC_FULL_VER;
+#else
+    o << "unknown compiler";
+#endif
+    return o.str();
 }
 
 struct Case
@@ -90,8 +113,13 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
     sv::json::Value recorded = sv::json::Value::object();
 
     svtest::TempDir tmp;
-    std::string log = "golden render hashes on " + platform() + ":\n";
-    int compared = 0;
+    // Per-case table (Markdown), printed to standard output whether the test passes or fails.
+    std::ostringstream table;
+    table << "\ngolden render hashes on " << platform() << " (" << compiler() << "); recording from "
+          << (golden["recorded_on"].isString() ? golden["recorded_on"].asString() : std::string ("NONE")) << "\n"
+          << "| case | arithmetic | render SHA-256 | render | render-key digest | key |\n"
+          << "|---|---|---|---|---|---|\n";
+    int compared = 0, identical = 0, keysIdentical = 0;
     for (const auto& c : cases)
     {
         rc::Recipe r = base;
@@ -118,7 +146,10 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         else verdict = c.libmDependent ? "DIFFERS (expected: r8brain uses the C library)" : "DIFFERS";
         const auto& wantKey = golden["cases"][c.name]["key_digest"];
         const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
-        log += "  " + c.name + ": " + hash + " " + verdict + "; key " + keyDigest + " " + keyVerdict + "\n";
+        table << "| " << c.name << " | " << (c.libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
+              << " | " << verdict << " | " << keyDigest << " | " << keyVerdict << " |\n";
+        if (verdict == "identical") ++identical;
+        if (keyVerdict == "identical") ++keysIdentical;
         if (! writeTo)
         {
             CHECK (want.isString());   // missing data is an error, never a pass
@@ -130,7 +161,9 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
             ++compared;
         }
     }
-    WARN (log);
+    table << "platform " << platform() << ": " << identical << " of " << cases.size() << " renders and " << keysIdentical << " of "
+          << cases.size() << " render keys identical to the recording\n";
+    std::cout << table.str() << std::flush;
     if (writeTo)
     {
         record.set ("cases", recorded);
