@@ -1,0 +1,326 @@
+{
+ "environment": {
+  "commit": "d8c56bcc63d4c78ba3d98fad2eaf75208e5dce05",
+  "dirty": false,
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "sklearn": "1.9.1",
+  "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39"
+ },
+ "rows": [
+  {
+   "name": "original-0.1.0",
+   "record": "validation.json",
+   "version_set": "0.1.0",
+   "matrix": "original",
+   "quick": false,
+   "recorded_commit": "18bc85317a4054c354273ac836c91d849ab37a4a",
+   "records": 1785,
+   "seconds": 96.9,
+   "gating": {
+    "PASS": 1744,
+    "FAIL": 5,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "quick-0.1.0",
+   "record": "quick/validation.json",
+   "version_set": "0.1.0",
+   "matrix": "original",
+   "quick": true,
+   "recorded_commit": "18bc85317a4054c354273ac836c91d849ab37a4a",
+   "records": 464,
+   "seconds": 37.2,
+   "gating": {
+    "PASS": 426,
+    "FAIL": 2,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh-0.2.0",
+   "record": "increment-2/fresh-0.2.0/validation.json",
+   "version_set": "0.2.0",
+   "matrix": "fresh",
+   "quick": false,
+   "recorded_commit": "8ff2648cb5e23b6215aeae1a28ce162987bf62d9",
+   "records": 1789,
+   "seconds": 91.5,
+   "gating": {
+    "PASS": 1779,
+    "FAIL": 10,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 8,
+   "first_differences": [
+    "TEMPOF-GATE-pad-A#-minor-saw.role: committed 'characterisation', now 'self-check'",
+    "TEMPOF-GATE-pad-A#-minor-saw.reason: committed 'expected answer undefined (F-D8)', now 'expectation under review (F-D8)'",
+    "TEMPOF-GATE-pad-C-major-saw.role: committed 'characterisation', now 'self-check'",
+    "TEMPOF-GATE-pad-C-major-saw.reason: committed 'expected answer undefined (F-D8)', now 'expectation under review (F-D8)'",
+    "TEMPOF-GATE-pad-D#-minor-square.role: committed 'characterisation', now 'self-check'",
+    "TEMPOF-GATE-pad-D#-minor-square.reason: committed 'expected answer undefined (F-D8)', now 'expectation under review (F-D8)'",
+    "TEMPOF-GATE-pad-G#-major-triangle.role: committed 'characterisation', now 'self-check'",
+    "TEMPOF-GATE-pad-G#-major-triangle.reason: committed 'expected answer undefined (F-D8)', now 'expectation under review (F-D8)'"
+   ],
+   "result": "DIFFERENT"
+  },
+  {
+   "name": "dnb-0.2.0",
+   "record": "increment-2/review-01/dnb-0.2.0/validation.json",
+   "version_set": "0.2.0",
+   "matrix": "dnb",
+   "quick": false,
+   "recorded_commit": "12ad256e23a87bf73009519b7a9910341106226e",
+   "records": 732,
+   "seconds": 58.5,
+   "gating": {
+    "PASS": 687,
+    "FAIL": 23,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "dnb-0.3.0",
+   "record": "increment-3/dnb-0.3.0/validation.json",
+   "version_set": "0.3.0",
+   "matrix": "dnb",
+   "quick": false,
+   "recorded_commit": "41103a0071b9a142a777215c7f2607c56ab56cfe",
+   "records": 732,
+   "seconds": 67.4,
+   "gating": {
+    "PASS": 702,
+    "FAIL": 8,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh3-0.2.0",
+   "record": "increment-3/fresh3-0.2.0/validation.json",
+   "version_set": "0.2.0",
+   "matrix": "fresh3",
+   "quick": false,
+   "recorded_commit": "41103a0071b9a142a777215c7f2607c56ab56cfe",
+   "records": 537,
+   "seconds": 293.7,
+   "gating": {
+    "PASS": 391,
+    "FAIL": 108,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh3-0.3.0",
+   "record": "increment-3/fresh3-0.3.0/validation.json",
+   "version_set": "0.3.0",
+   "matrix": "fresh3",
+   "quick": false,
+   "recorded_commit": "41103a0071b9a142a777215c7f2607c56ab56cfe",
+   "records": 537,
+   "seconds": 394.0,
+   "gating": {
+    "PASS": 440,
+    "FAIL": 59,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "dnb-tempo0.3.0",
+   "record": "increment-4/dnb-tempo0.3.0/validation.json",
+   "version_set": "0.3.0+tempo0.3.0",
+   "matrix": "dnb",
+   "quick": false,
+   "recorded_commit": "baea296ccffa1d3e2b369ec95f61b00c44e26364",
+   "records": 732,
+   "seconds": 105.7,
+   "gating": {
+    "PASS": 705,
+    "FAIL": 5,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh4-0.3.0",
+   "record": "increment-4/fresh4-0.3.0/validation.json",
+   "version_set": "0.3.0",
+   "matrix": "fresh4",
+   "quick": false,
+   "recorded_commit": "baea296ccffa1d3e2b369ec95f61b00c44e26364",
+   "records": 119,
+   "seconds": 12.3,
+   "gating": {
+    "PASS": 97,
+    "FAIL": 22,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh4-tempo0.3.0",
+   "record": "increment-4/fresh4-tempo0.3.0/validation.json",
+   "version_set": "0.3.0+tempo0.3.0",
+   "matrix": "fresh4",
+   "quick": false,
+   "recorded_commit": "baea296ccffa1d3e2b369ec95f61b00c44e26364",
+   "records": 119,
+   "seconds": 15.2,
+   "gating": {
+    "PASS": 101,
+    "FAIL": 18,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh4-tempo0.3.1",
+   "record": "increment-5/fresh4-tempo0.3.1/validation.json",
+   "version_set": "0.3.0+tempo0.3.1",
+   "matrix": "fresh4",
+   "quick": false,
+   "recorded_commit": "10d3fb9f92032e2c7c51b1acadfacb2f0e666fe9",
+   "records": 119,
+   "seconds": 15.8,
+   "gating": {
+    "PASS": 103,
+    "FAIL": 16,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh5-tempo0.3.0",
+   "record": "increment-5/fresh5-tempo0.3.0/validation.json",
+   "version_set": "0.3.0+tempo0.3.0",
+   "matrix": "fresh5",
+   "quick": false,
+   "recorded_commit": "10d3fb9f92032e2c7c51b1acadfacb2f0e666fe9",
+   "records": 92,
+   "seconds": 11.2,
+   "gating": {
+    "PASS": 67,
+    "FAIL": 25,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh5-tempo0.3.1",
+   "record": "increment-5/fresh5-tempo0.3.1/validation.json",
+   "version_set": "0.3.0+tempo0.3.1",
+   "matrix": "fresh5",
+   "quick": false,
+   "recorded_commit": "10d3fb9f92032e2c7c51b1acadfacb2f0e666fe9",
+   "records": 92,
+   "seconds": 11.6,
+   "gating": {
+    "PASS": 66,
+    "FAIL": 26,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh5-tempo0.4.0",
+   "record": "increment-6/fresh5-tempo0.4.0/validation.json",
+   "version_set": "0.3.0+tempo0.4.0",
+   "matrix": "fresh5",
+   "quick": false,
+   "recorded_commit": "fd3a94ba7a2217b590ea982f120fa0153a66c699",
+   "records": 92,
+   "seconds": 12.7,
+   "gating": {
+    "PASS": 73,
+    "FAIL": 19,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh6-tempo0.3.1",
+   "record": "increment-6/fresh6-tempo0.3.1/validation.json",
+   "version_set": "0.3.0+tempo0.3.1",
+   "matrix": "fresh6",
+   "quick": false,
+   "recorded_commit": "fd3a94ba7a2217b590ea982f120fa0153a66c699",
+   "records": 83,
+   "seconds": 13.2,
+   "gating": {
+    "PASS": 72,
+    "FAIL": 8,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  },
+  {
+   "name": "fresh6-tempo0.4.0",
+   "record": "increment-6/fresh6-tempo0.4.0/validation.json",
+   "version_set": "0.3.0+tempo0.4.0",
+   "matrix": "fresh6",
+   "quick": false,
+   "recorded_commit": "fd3a94ba7a2217b590ea982f120fa0153a66c699",
+   "records": 83,
+   "seconds": 13.3,
+   "gating": {
+    "PASS": 78,
+    "FAIL": 2,
+    "SKIP": 0,
+    "ERROR": 0
+   },
+   "differences": 0,
+   "first_differences": [],
+   "result": "IDENTICAL"
+  }
+ ]
+}
