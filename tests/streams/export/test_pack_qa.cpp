@@ -160,13 +160,49 @@ TEST_CASE ("pack QA: names that collide on another target", "[export][qa][names]
     CHECK (onApfs[0]->related == std::vector<std::string> { "QA Pack/bass" });
     CHECK (onApfs[1]->severity == QaFinding::Severity::error);
 
-    // The written pack (on this case-sensitive test file system both names exist) shows the same.
-    const auto pack = f.write (plan);
-    const auto before = snapshot (pack);
-    const auto pr = checkPack (pack, { qaTargetForFs (TargetFs::apfs) }, *fsys);
-    INFO (describe (pr));
-    CHECK (findings (pr, QaCheck::nameCollision).size() == 2);
-    CHECK (snapshot (pack) == before);
+    // Writing that plan. Where the local file system tells names apart by case (Linux, as a rule), both
+    // names are written, and the written pack shows the same two collisions. Where it does not (Windows;
+    // macOS by default), the export is refused: "bass" already exists as "Bass", so nothing is written.
+    // The real file system takes whichever branch it is; the refusal is also checked on every platform
+    // through FaultFs's case-insensitive emulation.
+    auto exportTo = [&] (ExportFs& efs, const fs::path& dest)
+    {
+        fs::create_directories (dest);
+        CopyItemSource src (efs);
+        ExportRequest req;
+        req.destinationParent = dest;
+        req.guard.libraryRoots = { f.lib };
+        req.jobId = sv::newUuid();
+        req.createdAt = "2026-12-02T15:00:00.000Z";
+        return runExport (plan, req, efs, src);
+    };
+    auto expectRefused = [&] (const ExportReport& rep, const fs::path& dest)
+    {
+        INFO (rep.destinationError.code + ": " + rep.destinationError.message);
+        INFO (itemErrors (rep));
+        CHECK (rep.state == JobState::failed);
+        CHECK (rep.destinationError.code == errc::destinationExists);
+        CHECK (rep.destinationError.message.find ("bass") != std::string::npos);   // the second folder, which is "Bass" here
+        CHECK (listNames (dest).empty());   // nothing at the target, and no staging folder left
+    };
+    const auto local = f.out / "local";
+    const auto rep = exportTo (*fsys, local);
+    if (caseSensitiveAt (f.out))
+    {
+        INFO (rep.destinationError.code + ": " + rep.destinationError.message);
+        INFO (itemErrors (rep));
+        REQUIRE (rep.state == JobState::completed);
+        const auto before = snapshot (rep.target);
+        const auto pr = checkPack (rep.target, { qaTargetForFs (TargetFs::apfs) }, *fsys);
+        INFO (describe (pr));
+        CHECK (findings (pr, QaCheck::nameCollision).size() == 2);
+        CHECK (snapshot (rep.target) == before);
+    }
+    else expectRefused (rep, local);
+    Faults folding;
+    folding.caseInsensitive = true;
+    FaultFs folded (folding);
+    expectRefused (exportTo (folded, f.out / "folded"), f.out / "folded");
 }
 
 TEST_CASE ("pack QA: names a target does not allow, or that are too long", "[export][qa][names]")

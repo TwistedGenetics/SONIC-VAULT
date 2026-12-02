@@ -219,7 +219,26 @@ struct Faults
     std::optional<std::uint64_t> freeSpace;
     std::function<void (const fs::path&)> onCreateFile;
     bool refuseWhileOpen = true;                        // Windows sharing rule, emulated on Linux (openFileWithin)
+    /** A case-insensitive file system (NTFS, APFS by default), emulated over a case-sensitive one: a name
+     *  that differs from an entry of its folder only in ASCII case is that entry. Only creating and testing
+     *  names is emulated (exists, isDirectory, createDirectory, createFile, renameNoReplace), not opening
+     *  an existing entry under another case, and only ASCII case (not Unicode case or normalisation). */
+    bool caseInsensitive = false;
 };
+
+/** Whether `dir`'s file system tells names apart by case: a probe file is created and looked up under
+ *  another case, then removed. */
+inline bool caseSensitiveAt (const fs::path& dir)
+{
+    const auto probe = dir / ("sv-case-probe-" + sv::newUuid() + "-a");
+    std::ofstream (probe) << "probe";
+    auto upper = sv::pathToUtf8 (probe.filename());
+    for (auto& c : upper) if (c >= 'a' && c <= 'z') c = (char) (c - 'a' + 'A');
+    std::error_code ec;
+    const bool sensitive = ! fs::exists (dir / sv::utf8ToPath (upper), ec);
+    fs::remove (probe, ec);
+    return sensitive;
+}
 
 class FaultFs final : public ExportFs
 {
@@ -228,17 +247,24 @@ public:
     Faults& faults() { return f_; }
     std::uint64_t written() const { return written_; }
 
-    bool exists (const fs::path& p) override { return real_->exists (p); }
-    bool isDirectory (const fs::path& p) override { return real_->isDirectory (p); }
+    bool exists (const fs::path& p) override { return real_->exists (p) || caseTwin (p).has_value(); }
+    bool isDirectory (const fs::path& p) override
+    {
+        if (real_->isDirectory (p)) return true;
+        auto twin = caseTwin (p);
+        return twin && real_->isDirectory (*twin);
+    }
     Result<void> createDirectory (const fs::path& p) override
     {
         if (denied (p)) return fail (errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p));
+        if (caseTwin (p)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (p));   // as the real one reports it
         return real_->createDirectory (p);
     }
     Result<std::unique_ptr<OutputFile>> createFile (const fs::path& p) override
     {
         if (f_.onCreateFile) f_.onCreateFile (p);
         if (denied (p)) return Error { errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p) };
+        if (caseTwin (p)) return Error { errc::destinationExists, "exists: " + sv::pathToUtf8 (p) };
         auto r = real_->createFile (p);
         if (! r) return r;
         return std::unique_ptr<OutputFile> (new Out (std::move (*r), *this));
@@ -252,6 +278,7 @@ public:
             return fail (errc::ioError, "injected: rename failed");
         if (f_.failRestore && parentName == "replaced")
             return fail (errc::ioError, "injected: restore failed");
+        if (caseTwin (b)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (b));
         return real_->renameNoReplace (a, b);
     }
     Result<void> removeFile (const fs::path& p) override
@@ -280,6 +307,22 @@ private:
                 return fail (errc::ioError, std::string ("emulated Windows sharing violation: ") + what + " " + sv::pathToUtf8 (p)
                                             + " while " + sv::pathToUtf8 (*open) + " is open");
         return {};
+    }
+
+    /** With caseInsensitive: another entry of p's folder whose name differs from p's only in ASCII case. */
+    std::optional<fs::path> caseTwin (const fs::path& p) const
+    {
+        if (! f_.caseInsensitive) return std::nullopt;
+        auto fold = [] (std::string t) { for (auto& c : t) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a'); return t; };
+        const auto name = sv::pathToUtf8 (p.filename());
+        const auto key = fold (name);
+        std::error_code ec;
+        for (auto& e : fs::directory_iterator (p.parent_path(), ec))
+        {
+            const auto other = sv::pathToUtf8 (e.path().filename());
+            if (other != name && fold (other) == key) return e.path();
+        }
+        return std::nullopt;
     }
 
     bool denied (const fs::path& p) const
