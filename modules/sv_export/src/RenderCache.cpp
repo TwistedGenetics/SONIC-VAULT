@@ -611,7 +611,12 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         st = fail (errc::renderUnavailable, "no render function for a render that is not stored");
     else
     {
-        auto r = render (stagingDir);
+        // A render function that throws must not leave this key marked in flight (later requests for it
+        // would wait for ever) or its staging directory behind: the exception becomes this request's error.
+        Result<RenderResult> r = fail (errc::renderFailed, "the render function returned nothing");
+        try { r = render (stagingDir); }
+        catch (const std::exception& x) { r = fail (errc::renderFailed, std::string ("the render function threw: ") + x.what()); }
+        catch (...) { r = fail (errc::renderFailed, "the render function threw a non-standard exception"); }
         if (! r) st = r.error();   // the render function's own error, unchanged
         else if (r->key != key)
             st = fail (errc::renderMismatch, "the render's key differs from the requested key");

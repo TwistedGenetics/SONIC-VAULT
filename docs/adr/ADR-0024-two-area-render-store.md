@@ -42,9 +42,10 @@ One component, one content-addressed index, two **areas**.
 - **Deleting.** Every delete is entry by entry, of a regular file (or a link, never its target) inside
   the area's own folder, after checking the path. There is no recursive delete of a configurable folder.
   Unindexed files in the kept area are reported, never deleted.
-- **Rendering.** It happens outside the lock, in a fresh staging directory per request. A result whose
-  key, location or SHA-256 differs is refused (`render_mismatch`). Concurrent requests for one key
-  render once.
+- **Rendering.** It happens outside the lock, in a fresh staging directory per request, with a short
+  name (`<first 8 of the digest>-<last 12 of a UUID>`) to keep paths within Windows' MAX_PATH. A result
+  whose key, location or SHA-256 differs is refused (`render_mismatch`); a render function that throws
+  is `render_failed`. Concurrent requests for one key render once.
 - **Index.** A snapshot replaced atomically, plus a CRC-checked journal of sequence-numbered operations
   (`render-cache-index/2`). At start-up it is reconciled with the disk:
   - missing files are dropped;

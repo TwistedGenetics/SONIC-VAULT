@@ -10,7 +10,11 @@
 #include <mutex>
 #include <functional>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <future>
 #include <random>
+#include <stdexcept>
 #include <thread>
 
 using namespace svtest::exp;
@@ -201,6 +205,36 @@ TEST_CASE ("render cache: failed renders leave nothing behind", "[export][cache]
     CHECK (none.error().code == errc::renderUnavailable);
     CHECK (rc->stats().cacheEntries == 0);
     CHECK (listNames (d.cache / "Renders" / ".staging").empty());
+}
+
+TEST_CASE ("render cache: a render function that throws is an error and does not leave the key in flight", "[export][cache]")
+{
+    Dirs d;
+    auto rc = d.open (d.config());
+    const auto k = keyN (1);
+    auto throwing = [&] (const fs::path& dir) -> Result<RenderResult>
+    {
+        std::ofstream (dir / "half.part", std::ios::binary) << "half a render";
+        throw std::runtime_error ("synthetic render exception");
+    };
+    auto first = rc->acquire (k, CacheArea::cache, job1, throwing);
+    REQUIRE_FALSE (first.ok());
+    CHECK (first.error().code == errc::renderFailed);
+    CHECK (first.error().message.find ("synthetic render exception") != std::string::npos);
+    CHECK (listNames (d.cache / "Renders" / ".staging").empty());   // its staging directory is gone
+    // Before the fix the key stayed in flight and this call waited for ever. It runs on another thread;
+    // if it has not returned in 20 seconds the executable stops with this message instead of hanging
+    // (the waiting thread cannot be cancelled, so the test cannot end normally).
+    auto second = std::async (std::launch::async, [&] { return rc->acquire (k, CacheArea::cache, job1, writer (k, 100)); });
+    if (second.wait_for (std::chrono::seconds (20)) != std::future_status::ready)
+    {
+        std::fputs ("render cache: the key stayed in flight after a render function threw (acquire waits for ever)\n", stderr);
+        std::abort();
+    }
+    const auto again = second.get();
+    REQUIRE_OK (again);
+    CHECK (rc->stats().cacheEntries == 1);
+    d.checkUntouched();
 }
 
 TEST_CASE ("render cache: least recently used eviction within the budget; pins protect", "[export][cache]")

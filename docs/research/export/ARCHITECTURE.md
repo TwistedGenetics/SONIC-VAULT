@@ -169,7 +169,12 @@ never remove a render a DAW project depends on.
 - **Ids.** Ids and file stems are `renderKeyDigest(key)` in both areas: `Renders/<2 hex>/<digest>.<ext>`
   and `<kept folder>/<digest>.<ext>`.
 - **Render function.** It receives a fresh staging directory. A result whose key, location or SHA-256
-  differs is refused (`render_mismatch`).
+  differs is refused (`render_mismatch`). A render function that throws is `render_failed`; the key is
+  not left in flight and its staging directory is removed.
+- **Path lengths.** The staging directory is `Renders/.staging/<first 8 of the digest>-<last 12 of a
+  UUID>/`, so the deepest path the store asks a renderer to write is 107 characters below the cache
+  folder (measured by a test; it was 187 with the full digest and UUID). Windows programs without a
+  long-path manifest cannot open paths of 260 characters or more; Windows CI is the only Windows use.
 - **Pins.** Releasing a pin that does not exist returns `not_found`.
 - **Index format.** `render-cache-index/2` (C4 key fields). An index of format 1 counts as damaged, and
   the disk is reconciled.
