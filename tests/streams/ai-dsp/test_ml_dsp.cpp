@@ -3,6 +3,7 @@
 #include "Synth.h"
 #include "sv/analysis/ml_Key.h"
 #include "sv/analysis/ml_OctaveCheck.h"
+#include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Spectral.h"
 #include "sv/analysis/ml_Tempo.h"
 #include <catch2/catch_test_macros.hpp>
@@ -180,4 +181,64 @@ TEST_CASE ("octave-check/0.2.0: injected octave errors, weak fundamentals and oc
     std::vector<float> silence (4410, 0.0f);
     CHECK (checkOctave (silence.data(), (std::int64_t) silence.size(), rate, 110.0).verdict == "no_partials");
     CHECK (checkOctave (nullptr, 0, rate, 110.0).verdict == "no_partials");
+}
+
+TEST_CASE ("root-note/0.3.0: pitched tones, Reese, 808 drops and settling attacks give the held note", "[ai-dsp][dsp-port]")
+{
+    for (double rate : { 44100.0, 48000.0 })
+        for (int midi : { 28, 45, 62, 79 })
+        {
+            const auto x = syn::additive (syn::midiHz (midi + 0.23), 0.6, rate, syn::sawAmps (40));
+            const auto r = estimateRootNote (x.data(), (std::int64_t) x.size(), rate);
+            INFO ("rate " << rate << " midi " << midi);
+            REQUIRE (r.gate == "ok");
+            CHECK (r.rootMidi == midi);
+            CHECK (std::abs (*r.cents - 23.0) <= 5.0);
+            CHECK (r.method == std::string ("root-note/0.3.0"));
+        }
+    for (int midi : { 26, 33 })
+    {
+        const auto reese = syn::detunedSaws (syn::midiHz (midi), 1.0, 44100, 15, 5);
+        CHECK (estimateRootNote (reese.data(), (std::int64_t) reese.size(), 44100).rootMidi == midi);
+        const auto drop = syn::glide808 (syn::midiHz (midi + 24), syn::midiHz (midi), 1.4, 44100, 0.05);
+        const auto d = estimateRootNote (drop.data(), (std::int64_t) drop.size(), 44100);
+        CHECK (d.rootMidi == midi);
+        CHECK (*d.glideCents > 300.0);
+        const auto settle = syn::settlingSaw (syn::midiHz (midi + 12), 1.0, 44100, 7.0, 0.04);
+        CHECK (estimateRootNote (settle.data(), (std::int64_t) settle.size(), 44100).rootMidi == midi + 12);
+    }
+}
+
+TEST_CASE ("root-note/0.3.0: refusals and the pitch track", "[ai-dsp][dsp-port]")
+{
+    const double rate = 44100;
+    const auto weak = syn::additive (41.2, 0.8, rate, { 0.1, 1.0 });          // fundamental 20 dB under the 2nd harmonic
+    const auto w = estimateRootNote (weak.data(), (std::int64_t) weak.size(), rate);
+    CHECK (w.gate == "octave_ambiguous");
+    CHECK (w.pitchClass == 4);
+    CHECK_FALSE (w.rootMidi.has_value());
+    const auto power = syn::mix ({ syn::additive (syn::midiHz (48), 1.0, rate, syn::sawAmps (20)), syn::additive (syn::midiHz (55), 1.0, rate, syn::sawAmps (20)) });
+    CHECK (estimateRootNote (power.data(), (std::int64_t) power.size(), rate).gate == "not_single_pitch");
+    const auto nz = syn::noise (1.0, rate, 9);
+    CHECK (estimateRootNote (nz.data(), (std::int64_t) nz.size(), rate).gate == "atonal");
+    std::vector<float> silence (44100, 0.0f);
+    CHECK (estimateRootNote (silence.data(), (std::int64_t) silence.size(), rate).gate == "silent");
+    const auto shortTone = syn::additive (220.0, 0.06, rate, syn::sawAmps (10));
+    CHECK (estimateRootNote (shortTone.data(), (std::int64_t) shortTone.size(), rate).gate == "too_short");
+    CHECK (estimateRootNote (nullptr, 0, rate).gate == "silent");
+
+    // The pitch track of a steady tone: voiced frames at its frequency, frames every 256 samples at 22.05 kHz.
+    const auto tone = syn::additive (155.0, 0.8, rate, syn::sawAmps (30));
+    const auto t = trackPitch (tone.data(), (std::int64_t) tone.size(), rate);
+    REQUIRE (t.f0.size() == t.times.size());
+    REQUIRE (t.f0.size() > 40);
+    CHECK (std::abs ((t.times[1] - t.times[0]) - 256.0 / 22050.0) < 1e-12);
+    int near = 0;
+    for (double f : t.f0) near += ! std::isnan (f) && std::abs (1200.0 * std::log2 (f / 155.0)) < 10.0;
+    CHECK (near >= (int) t.f0.size() - 6);
+    CHECK (t.method == std::string ("pitch-track/0.2.0"));
+
+    const auto c = checkPolyphony (power.data(), (std::int64_t) power.size(), rate, syn::midiHz (36));
+    CHECK (c.verdict == "chord_suspected");
+    CHECK (checkPolyphony (tone.data(), (std::int64_t) tone.size(), rate, 155.0).verdict == "single_pitch");
 }

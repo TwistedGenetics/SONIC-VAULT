@@ -1,6 +1,7 @@
 // Octave check: port of octave-check/0.2.0-proto. Stream D, phase-4/ai-dsp. Mirrors pitch.partials, _near,
 // explained and octave_check in prototypes/ai-dsp/svproto/pitch.py.
 #include "sv/analysis/ml_OctaveCheck.h"
+#include "sv/analysis/ml_Partials.h"
 #include "sv/analysis/ml_Spectral.h"
 #include <algorithm>
 #include <cmath>
@@ -11,54 +12,6 @@ namespace sv::analysis::ml {
 namespace {
 constexpr double subRatioMin = 0.1, oddRatioMax = 0.05, weakFundamentalDb = -30.0, fminGuard = 30.0;
 
-struct Partials { std::vector<double> f, a; double resolutionHz = 0; };
-
-Partials partialsOf (const std::vector<double>& seg, double sr)
-{
-    Partials P;
-    const std::size_t n = seg.size();
-    P.resolutionHz = sr / (double) n;
-    std::size_t nfft = std::max<std::size_t> (std::size_t (1) << 15, std::size_t (1) << (std::size_t) std::ceil (std::log2 ((double) n * 4)));
-    const auto w = hann (n);
-    std::vector<double> xw (n);
-    for (std::size_t i = 0; i < n; ++i) xw[i] = seg[i] * w[i];
-    const auto mag = rfftMagnitude (xw, nfft);
-    const auto pk = peaks (mag.data(), mag.size(), rfftBinHz (nfft, sr), -40.0, 20.0, std::min (5000.0, 0.45 * sr));
-    if (pk.empty()) return P;
-    double top = 0;
-    for (const auto& p : pk) top = std::max (top, p.mag);
-    for (const auto& p : pk) { P.f.push_back (p.hz); P.a.push_back (p.mag / top); }
-    P.resolutionHz = 2.0 * sr / (double) n;
-    return P;
-}
-
-const double centsFactor = std::pow (2.0, 30.0 / 1200.0) - 1.0;
-
-double nearMag (const Partials& P, double target)
-{
-    if (target <= 0 || P.f.empty()) return 0.0;
-    const double tol = std::max (target * centsFactor, 0.75 * P.resolutionHz);
-    double m = 0;
-    bool any = false;
-    for (std::size_t i = 0; i < P.f.size(); ++i)
-        if (std::abs (P.f[i] - target) <= tol) { m = any ? std::max (m, P.a[i]) : P.a[i]; any = true; }
-    return any ? m : 0.0;
-}
-
-double explainedBy (const Partials& P, double f0)
-{
-    if (P.f.empty() || f0 <= 0) return 0.0;
-    double ok = 0, all = 0;
-    for (std::size_t i = 0; i < P.f.size(); ++i)
-    {
-        const double h = std::max (std::nearbyint (P.f[i] / f0), 1.0);
-        const double tol = std::max (h * f0 * centsFactor, 0.75 * P.resolutionHz);
-        const double e = P.a[i] * P.a[i];
-        all += e;
-        if (std::abs (P.f[i] - h * f0) <= tol) ok += e;
-    }
-    return ok / all;
-}
 } // namespace
 
 OctaveCheckResult checkOctave (const float* segment, std::int64_t frames, double sampleRate, double f0)
@@ -76,17 +29,20 @@ OctaveCheckResult checkOctave (const float* segment, std::int64_t frames, double
     std::vector<double> on ((std::size_t) K), half ((std::size_t) K);
     for (int k = 1; k <= K; ++k)
     {
-        on[(std::size_t) k - 1] = nearMag (P, k * f0);
-        half[(std::size_t) k - 1] = nearMag (P, (k - 0.5) * f0);
+        on[(std::size_t) k - 1] = nearMagnitude (P, k * f0);
+        half[(std::size_t) k - 1] = nearMagnitude (P, (k - 0.5) * f0);
     }
-    double eOn = 0, eHalf = 0, eOdd = 0, onMax = 0;
+    // Sums as NumPy forms them (pairwise), so the port agrees with the reference to the last bits.
+    std::vector<double> on2, half2, odd2;
+    double onMax = 0;
     for (int k = 0; k < K; ++k)
     {
-        eOn += on[(std::size_t) k] * on[(std::size_t) k];
-        eHalf += half[(std::size_t) k] * half[(std::size_t) k];
-        if (k % 2 == 0) eOdd += on[(std::size_t) k] * on[(std::size_t) k];
+        on2.push_back (on[(std::size_t) k] * on[(std::size_t) k]);
+        half2.push_back (half[(std::size_t) k] * half[(std::size_t) k]);
+        if (k % 2 == 0) odd2.push_back (on2.back());
         onMax = std::max (onMax, on[(std::size_t) k]);
     }
+    const double eOn = npSum (on2.data(), on2.size()), eHalf = npSum (half2.data(), half2.size()), eOdd = npSum (odd2.data(), odd2.size());
     r.subRatio = eOn > 0 ? eHalf / eOn : INFINITY;
     r.oddRatio = eOn > 0 ? eOdd / eOn : 0.0;
     r.explained = explainedBy (P, f0);

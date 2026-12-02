@@ -3,8 +3,12 @@
 //   sv_ai_dsp_cli tempo  <file.f32> <sample rate>
 //   sv_ai_dsp_cli key    <file.f32> <sample rate>
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
+//   sv_ai_dsp_cli track  <file.f32> <sample rate>
+//   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
+//   sv_ai_dsp_cli root   <file.f32> <sample rate>
 #include "sv/analysis/ml_Key.h"
 #include "sv/analysis/ml_OctaveCheck.h"
+#include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Tempo.h"
 #include <cmath>
 #include <cstdio>
@@ -28,10 +32,30 @@ static std::string num (double v)
 }
 static std::string opt (const std::optional<double>& v) { return v ? num (*v) : "null"; }
 static std::string str (const std::string& s) { return "\"" + s + "\""; }
+static std::string optInt (const std::optional<int>& v) { return v ? std::to_string (*v) : "null"; }
+static std::string list (const std::vector<double>& v)
+{
+    std::string s = "[";
+    for (std::size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + num (v[i]);
+    return s + "]";
+}
+static std::string octaveJson (const OctaveCheckResult& r)
+{
+    return "{\"method\": " + str (r.method) + ", \"verdict\": " + str (r.verdict) + ", \"shift\": " + optInt (r.shiftSemitones)
+           + ", \"sub_ratio\": " + num (r.subRatio) + ", \"odd_ratio\": " + num (r.oddRatio) + ", \"explained\": " + num (r.explained)
+           + ", \"explained_half\": " + num (r.explainedHalf) + ", \"explained_double\": " + num (r.explainedDouble)
+           + ", \"sub_octave_db\": " + num (r.subOctaveDb) + ", \"octave_stack\": " + (r.octaveStack ? "true" : "false")
+           + ", \"partials\": " + std::to_string (r.partials) + "}";
+}
+static std::string polyJson (const PolyphonyResult& r)
+{
+    return "{\"method\": " + str (r.method) + ", \"verdict\": " + str (r.verdict) + ", \"explained\": " + num (r.explained)
+           + ", \"lowest_strong_harmonic\": " + optInt (r.lowestStrongHarmonic) + "}";
+}
 
 int main (int argc, char** argv)
 {
-    if (argc < 4) { std::fprintf (stderr, "usage: %s tempo|key|octave file.f32 rate [f0]\n", argv[0]); return 2; }
+    if (argc < 4) { std::fprintf (stderr, "usage: %s tempo|key|octave|track|poly|root file.f32 rate [f0]\n", argv[0]); return 2; }
     const std::string mode = argv[1];
     std::ifstream in (argv[2], std::ios::binary);
     if (! in) { std::fprintf (stderr, "cannot read %s\n", argv[2]); return 2; }
@@ -73,13 +97,29 @@ int main (int argc, char** argv)
                      opt (r.tuningCents).c_str(), opt (r.harmonicRatio).c_str(), opt (r.harmonicChange).c_str(), c.c_str());
     }
     else if (mode == "octave" && argc >= 5)
+        std::printf ("%s\n", octaveJson (checkOctave (x.data(), n, rate, std::strtod (argv[4], nullptr))).c_str());
+    else if (mode == "poly" && argc >= 5)
+        std::printf ("%s\n", polyJson (checkPolyphony (x.data(), n, rate, std::strtod (argv[4], nullptr))).c_str());
+    else if (mode == "track")
     {
-        const auto r = checkOctave (x.data(), n, rate, std::atof (argv[4]));
-        std::printf ("{\"method\": %s, \"verdict\": %s, \"shift\": %s, \"sub_ratio\": %s, \"odd_ratio\": %s, \"explained\": %s, "
-                     "\"explained_half\": %s, \"explained_double\": %s, \"sub_octave_db\": %s, \"octave_stack\": %s, \"partials\": %d}\n",
-                     str (r.method).c_str(), str (r.verdict).c_str(), r.shiftSemitones ? std::to_string (*r.shiftSemitones).c_str() : "null",
-                     num (r.subRatio).c_str(), num (r.oddRatio).c_str(), num (r.explained).c_str(), num (r.explainedHalf).c_str(),
-                     num (r.explainedDouble).c_str(), num (r.subOctaveDb).c_str(), r.octaveStack ? "true" : "false", r.partials);
+        const auto t = trackPitch (x.data(), n, rate);
+        std::printf ("{\"method\": %s, \"times\": %s, \"f0\": %s, \"voiced_prob\": %s, \"rms_db\": %s}\n", str (t.method).c_str(),
+                     list (t.times).c_str(), list (t.f0).c_str(), list (t.voicedProb).c_str(), list (t.rmsDb).c_str());
+    }
+    else if (mode == "root")
+    {
+        const auto r = estimateRootNote (x.data(), n, rate);
+        std::string runs = "[", locks = "[";
+        for (std::size_t i = 0; i < r.runs.size(); ++i)
+            runs += (i ? ", [" : "[") + num (r.runs[i].startSeconds) + ", " + num (r.runs[i].endSeconds) + ", " + num (r.runs[i].medianHz) + "]";
+        for (std::size_t i = 0; i < r.harmonicLocks.size(); ++i) locks += (i ? ", " : "") + std::to_string (r.harmonicLocks[i]);
+        std::printf ("{\"method\": %s, \"gate\": %s, \"root_midi\": %s, \"cents\": %s, \"settled_hz\": %s, \"main_hz\": %s, "
+                     "\"attack_hz\": %s, \"glide_cents\": %s, \"pitch_class\": %s, \"score\": %s, \"octave_corrected\": %d, "
+                     "\"octave\": %s, \"poly\": %s, \"runs\": %s], \"harmonic_locks\": %s]}\n",
+                     str (r.method).c_str(), str (r.gate).c_str(), optInt (r.rootMidi).c_str(), opt (r.cents).c_str(), opt (r.settledHz).c_str(),
+                     opt (r.mainHz).c_str(), opt (r.attackHz).c_str(), opt (r.glideCents).c_str(), optInt (r.pitchClass).c_str(), opt (r.score).c_str(),
+                     r.octaveCorrected, r.octave ? octaveJson (*r.octave).c_str() : "null", r.poly ? polyJson (*r.poly).c_str() : "null",
+                     runs.c_str(), locks.c_str());
     }
     else { std::fprintf (stderr, "unknown mode %s\n", mode.c_str()); return 2; }
     return 0;

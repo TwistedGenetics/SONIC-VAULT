@@ -50,6 +50,9 @@ struct Peak { double hz = 0, mag = 0; };
     binHz = frequency step between bins (bin k is at k * binHz). */
 std::vector<Peak> peaks (const double* mag, std::size_t bins, double binHz, double floorDb, double fmin, double fmax);
 
+/** np.sum of a contiguous 1-D float64 array, bit for bit: NumPy's pairwise summation (blocks of up to 128
+    values summed with 8 accumulators, larger arrays split in two). */
+double npSum (const double* a, std::size_t n);
 /** RMS level in dBFS; -infinity for silence or an empty signal. */
 double rmsDb (const std::vector<double>& x);
 

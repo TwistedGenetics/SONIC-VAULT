@@ -121,6 +121,30 @@ std::vector<Peak> peaks (const double* m, std::size_t bins, double binHz, double
     return out;
 }
 
+double npSum (const double* a, std::size_t n)
+{
+    if (n < 8)
+    {
+        double res = 0.;
+        for (std::size_t i = 0; i < n; ++i) res += a[i];
+        return res;
+    }
+    if (n <= 128)
+    {
+        double r[8];
+        for (int j = 0; j < 8; ++j) r[j] = a[j];
+        std::size_t i = 8;
+        for (; i < n - (n % 8); i += 8)
+            for (int j = 0; j < 8; ++j) r[j] += a[i + (std::size_t) j];
+        double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; ++i) res += a[i];
+        return res;
+    }
+    std::size_t n2 = n / 2;
+    n2 -= n2 % 8;
+    return npSum (a, n2) + npSum (a + n2, n - n2);
+}
+
 double rmsDb (const std::vector<double>& x)
 {
     if (x.empty()) return -INFINITY;

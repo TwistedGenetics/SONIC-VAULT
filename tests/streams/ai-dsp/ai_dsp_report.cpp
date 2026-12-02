@@ -1,4 +1,4 @@
-// Validation report of the C++ DSP ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0) against analytic
+// Validation report of the C++ DSP ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, root-note/0.3.0) against analytic
 // references: every expected value is a parameter of a fixture generated here (Synth.h, written independently
 // of the Python generators). Printed as a Markdown table; each row is PASS, FAIL or ERROR (a missing value is
 // ERROR, never PASS). Exit status 1 when any row is not PASS. Stream D. Not an accuracy claim about real
@@ -6,6 +6,7 @@
 #include "Synth.h"
 #include "sv/analysis/ml_Key.h"
 #include "sv/analysis/ml_OctaveCheck.h"
+#include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Tempo.h"
 #include <chrono>
 #include <cmath>
@@ -125,9 +126,67 @@ int main()
         add (std::string ("CPP-OCT-SHEPARD-") + pcNames[pc], "verdict for an octave stack", "ambiguous", std::optional<std::string> (r.verdict), "exact", r.verdict == "ambiguous");
     }
 
+    // Root note (root-note/0.3.0 with pitch-track/0.2.0 and polyphony/0.2.0).
+    auto rootRow = [&] (const std::string& id, const std::string& what, const std::vector<float>& x, double rate, int midi, std::optional<double> cents)
+    {
+        const auto r = estimateRootNote (x.data(), (std::int64_t) x.size(), rate);
+        const bool rootOk = r.gate == "ok" && r.rootMidi == midi;
+        const bool centsOk = ! cents || (r.cents && std::abs (*r.cents - *cents) <= 5.0);
+        std::string got = r.gate == "ok" && r.rootMidi ? std::to_string (*r.rootMidi) + (r.cents ? " (" + fmt (*r.cents, 2) + " c)" : "") : "gate " + r.gate;
+        add (id, what, std::to_string (midi) + (cents ? " (" + fmt (*cents, 2) + " c)" : ""), std::optional<std::string> (got),
+             cents ? "exact MIDI, cents +/- 5" : "exact MIDI", rootOk && centsOk);
+    };
+    for (int timbre = 0; timbre < 3; ++timbre)
+        for (int midi = 24; midi <= 84; midi += 6)
+        {
+            const char* tname = timbre == 0 ? "saw" : timbre == 1 ? "square" : "sine";
+            const auto amps = timbre == 0 ? syn::sawAmps (40) : timbre == 1 ? syn::squareAmps (40) : std::vector<double> { 1.0 };
+            for (double rate : { 44100.0, 48000.0 })
+            {
+                if (rate == 48000.0 && timbre != 0) continue;
+                const auto x = syn::additive (syn::midiHz (midi + 0.23), 0.7, rate, amps);
+                rootRow (std::string ("CPP-ROOT-") + tname + "-" + std::to_string (midi) + "-" + fmt (rate, 0), "root and cents of a steady tone",
+                         x, rate, midi, 23.0);
+            }
+        }
+    for (int midi : { 26, 31, 38 })
+        for (int saws : { 3, 5, 7 })
+        {
+            const auto x = syn::detunedSaws (syn::midiHz (midi), 1.0, 44100, 15, saws);
+            rootRow ("CPP-ROOT-REESE-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws", "root of a Reese (+/- 15 cents)", x, 44100, midi, std::nullopt);
+            rootRow ("CPP-ROOT-REESE-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-lp400", "root of a Reese low-passed at 400 Hz",
+                     syn::lowpass2 (x, 44100, 400.0), 44100, midi, std::nullopt);
+        }
+    for (int midi : { 28, 31, 36 })
+        for (int up : { 12, 24 })
+            rootRow ("CPP-ROOT-808-" + std::to_string (midi) + "-up" + std::to_string (up), "held note after an 808 drop (tau 50 ms)",
+                     syn::glide808 (syn::midiHz (midi + up), syn::midiHz (midi), 1.4, 44100, 0.05), 44100, midi, std::nullopt);
+    for (int midi : { 40, 52 })
+        rootRow ("CPP-ROOT-SETTLE-" + std::to_string (midi), "held note after a +7 semitone attack (tau 40 ms)",
+                 syn::settlingSaw (syn::midiHz (midi), 1.0, 44100, 7.0, 0.04), 44100, midi, std::nullopt);
+    rootRow ("CPP-ROOT-LONG-40", "root of a 6 s note (first 4 s analysed)", syn::additive (syn::midiHz (40), 6.0, 44100, syn::sawAmps (30)), 44100, 40, std::nullopt);
+    {
+        auto gateRow = [&] (const std::string& id, const std::string& what, const std::vector<float>& x, const std::string& expect)
+        {
+            const auto r = estimateRootNote (x.data(), (std::int64_t) x.size(), 44100);
+            add (id, what, expect, std::optional<std::string> (r.gate + (r.pitchClass ? " pc " + std::to_string (*r.pitchClass) : "")), "exact gate",
+                 r.gate == expect);
+        };
+        gateRow ("CPP-ROOT-GATE-weak-fundamental", "41.2 Hz 20 dB under its 2nd harmonic: pitch class, no octave", syn::additive (41.2, 0.8, 44100, { 0.1, 1.0 }), "octave_ambiguous");
+        gateRow ("CPP-ROOT-GATE-power-chord", "C3 + G3 (saw)", syn::mix ({ syn::additive (syn::midiHz (48), 1.0, 44100, syn::sawAmps (20)),
+                                                                            syn::additive (syn::midiHz (55), 1.0, 44100, syn::sawAmps (20)) }), "not_single_pitch");
+        gateRow ("CPP-ROOT-GATE-noise", "white noise", syn::noise (1.0, 44100, 31), "atonal");
+        gateRow ("CPP-ROOT-GATE-silence", "silence", std::vector<float> (44100, 0.0f), "silent");
+        gateRow ("CPP-ROOT-GATE-60ms", "a 60 ms tone", syn::additive (220.0, 0.06, 44100, syn::sawAmps (10)), "too_short");
+        const auto chord = syn::mix ({ syn::additive (syn::midiHz (57), 1.0, 44100, syn::sawAmps (20)), syn::additive (syn::midiHz (60), 1.0, 44100, syn::sawAmps (20)),
+                                       syn::additive (syn::midiHz (64), 1.0, 44100, syn::sawAmps (20)) });
+        const auto r = estimateRootNote (chord.data(), (std::int64_t) chord.size(), 44100);
+        add ("CPP-ROOT-GATE-minor-triad", "A minor triad: no single root", "any gate except ok", std::optional<std::string> (r.gate), "gate not ok", r.gate != "ok");
+    }
+
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     int pass = 0, fail = 0, error = 0;
-    std::printf ("# C++ DSP port validation (tempo/0.2.0, key/0.2.0, octave-check/0.2.0)\n\n");
+    std::printf ("# C++ DSP port validation (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
     std::printf ("Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.\n\n");
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
     for (const auto& r : rows)

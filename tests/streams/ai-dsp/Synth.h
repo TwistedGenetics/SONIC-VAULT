@@ -162,4 +162,84 @@ inline std::vector<float> shepard (int pitchClass, double seconds, double rate)
     return x;
 }
 
+/** n saws spread evenly over +/- cents around f0 (the pitch is f0), 5 ms attack, 50 ms release. */
+inline std::vector<float> detunedSaws (double f0, double seconds, double rate, double cents, int nSaws, int harmonics = 40)
+{
+    const auto n = (std::size_t) std::llround (seconds * rate);
+    std::vector<float> x (n, 0.0f);
+    for (int v = 0; v < nSaws; ++v)
+    {
+        const double c = nSaws > 1 ? -cents + 2.0 * cents * v / (nSaws - 1) : 0.0;
+        const double f = f0 * std::pow (2.0, c / 1200.0);
+        for (int k = 1; k <= harmonics && k * f < 0.45 * rate; ++k)
+        {
+            const double w = 2.0 * pi * k * f / rate, ph = 0.7 * v * k;
+            for (std::size_t i = 0; i < n; ++i) x[i] += (float) (std::sin (w * (double) i + ph) / k);
+        }
+    }
+    const double a = 0.005 * rate, r = 0.05 * rate;
+    for (std::size_t i = 0; i < n; ++i) x[i] = (float) (x[i] * std::min ({ 1.0, (double) i / a, (double) (n - i) / r }));
+    normalise (x);
+    return x;
+}
+
+/** Two cascaded one-pole low-passes at fc. */
+inline std::vector<float> lowpass2 (std::vector<float> x, double rate, double fc)
+{
+    const double a = std::exp (-2.0 * pi * fc / rate);
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        double y = 0;
+        for (auto& v : x) { y = (1.0 - a) * v + a * y; v = (float) y; }
+    }
+    normalise (x);
+    return x;
+}
+
+/** 808-style sine (plus 8 % 2nd harmonic) whose pitch falls exponentially from fStart to fEnd (time constant
+    tau); amplitude decays over the note. The held pitch is fEnd. */
+inline std::vector<float> glide808 (double fStart, double fEnd, double seconds, double rate, double tau)
+{
+    const auto n = (std::size_t) std::llround (seconds * rate);
+    std::vector<float> x (n);
+    double phase = 0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        const double f = fEnd + (fStart - fEnd) * std::exp (-t / tau);
+        phase += 2.0 * pi * f / rate;
+        x[i] = (float) ((std::sin (phase) + 0.08 * std::sin (2.0 * phase)) * std::exp (-t / (0.6 * seconds)) * std::min (1.0, t / 0.002));
+    }
+    normalise (x);
+    return x;
+}
+
+/** A saw whose pitch starts `semitones` above f0 and settles to f0 with time constant tau. */
+inline std::vector<float> settlingSaw (double f0, double seconds, double rate, double semitones, double tau)
+{
+    const auto n = (std::size_t) std::llround (seconds * rate);
+    std::vector<float> x (n);
+    double phase = 0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        phase += 2.0 * pi * f0 * std::pow (2.0, semitones * std::exp (-t / tau) / 12.0) / rate;
+        double v = 0;
+        for (int k = 1; k <= 20; ++k) v += std::sin (k * phase) / k;
+        x[i] = (float) (v * std::min ({ 1.0, t / 0.005, (seconds - t) / 0.05 }));
+    }
+    normalise (x);
+    return x;
+}
+
+/** Sum of several fixtures of equal length, normalised. */
+inline std::vector<float> mix (const std::vector<std::vector<float>>& parts)
+{
+    std::vector<float> x (parts.front().size(), 0.0f);
+    for (const auto& p : parts)
+        for (std::size_t i = 0; i < x.size() && i < p.size(); ++i) x[i] += p[i];
+    normalise (x);
+    return x;
+}
+
 } // namespace sv::test::aidsp

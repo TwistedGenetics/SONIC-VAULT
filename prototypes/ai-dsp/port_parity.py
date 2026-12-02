@@ -1,5 +1,5 @@
-"""Parity of the C++ ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0 in modules/sv_analysis/src/ml_*) with
-the Python references (tempo/0.2.0-proto, key/0.2.0-proto, octave-check/0.2.0-proto).
+"""Parity of the C++ ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0 and
+root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
     python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
 
@@ -14,6 +14,11 @@ Tolerances (stated before the run):
     BPM                                                                         |difference| <= 1e-6 BPM
     scores, correlations, ratios, salience                                     |difference| <= 1e-9
     tuning (cents), sub-octave level (dB)                                       |difference| <= 1e-6
+    root note: gate, MIDI, pitch class, octave and polyphony verdicts, octave
+      correction, number of runs, harmonic locks, lowest strong harmonic        exact
+    frequencies (Hz), cents, glide (cents), frame RMS (dB)                      |difference| <= 1e-6
+    voiced probability, score, explained fractions, run and frame times         |difference| <= 1e-9
+    pitch track: frame count and unvoiced (NaN) frames                          exact
 A missing value on one side only is FAIL; a crash of the runner is ERROR.
 """
 from __future__ import annotations
@@ -126,6 +131,64 @@ def octave_fixtures(quick):
     return out
 
 
+def root_fixtures(quick):
+    """(name, signal, sample rate, run the pitch track comparison too)."""
+    out = []
+    sr_cycle = (44100, 48000)
+    k = 0
+    for timbre in (("saw", "sine") if quick else ("saw", "square", "sine", "triangle")):
+        for midi in ((33, 57) if quick else (23, 33, 45, 57, 69, 81)):
+            k += 1
+            sr = sr_cycle[k % 2]
+            out.append((f"tone-{timbre}-{midi}-{sr}", S.tone(S.midi_to_hz(midi + 0.23), 0.7, sr, timbre), sr, k % 4 == 0))
+    for midi in ((24,) if quick else (24, 26, 31)):
+        for n_saws in ((7,) if quick else (2, 5, 7)):
+            x = S.reese(S.midi_to_hz(midi), 1.0, 44100, detune_cents=15, n_saws=n_saws)
+            out.append((f"reese-{midi}-{n_saws}saws", x, 44100, False))
+            out.append((f"reese-{midi}-{n_saws}saws-lp400", S.lowpass(x, 44100, 400.0), 44100, n_saws == 7))
+    for midi in ((31,) if quick else (28, 31, 36)):
+        for up in ((24,) if quick else (12, 24)):
+            out.append((f"808-{midi}-up{up}", S.glide(S.midi_to_hz(midi + up), S.midi_to_hz(midi), 1.4, 44100, 0.05), 44100, up == 24))
+    if not quick:
+        out += [("unstable-40", S.unstable_tone(S.midi_to_hz(40), 1.0, 44100, 7.0, 0.04, -30.0), 44100, True),
+                ("unstable-52-48k", S.unstable_tone(S.midi_to_hz(52), 1.0, 48000, 12.0, 0.05, 0.0), 48000, False),
+                ("fm-r1-i3", S.fm_bass(S.midi_to_hz(33), 0.8, 44100, 1.0, 3.0), 44100, False),
+                ("fm-r2-i3", S.fm_bass(S.midi_to_hz(33), 0.8, 44100, 2.0, 3.0), 44100, False),
+                ("dist-tanh8", S.saturate(S.tone(S.midi_to_hz(36), 0.8, 44100), "tanh", 8), 44100, False),
+                ("vibrato", S.vibrato(S.midi_to_hz(57), 1.0, 44100), 44100, True),
+                ("sine-30Hz", S.tone(30.0, 1.0, 44100, "sine"), 44100, True),
+                ("long-6s", S.tone(S.midi_to_hz(40), 6.0, 44100), 44100, False),
+                ("weak-fundamental", S.weak_fundamental_tone(41.2, 0.8, 44100, -20.0), 44100, False),
+                ("power-chord", S.dyad(48, 7, 1.0, 44100), 44100, False),
+                ("sine-dyad", S.dyad(48, 7, 1.0, 44100, "sine"), 44100, False),
+                ("minor-triad", S.chord([57, 60, 64], 1.0, 44100), 44100, False),
+                ("shepard", S.shepard(0, 0.8, 44100), 44100, False),
+                ("kick", S.kick(44100), 44100, True), ("snare", S.snare(44100), 44100, False), ("hat", S.hat(44100), 44100, False)]
+    out += [("noise", S.white_noise(1.0, 44100, 9601), 44100, True), ("silence", np.zeros(44100), 44100, False),
+            ("short-60ms", S.tone(220.0, 0.06, 44100), 44100, False)]
+    return out
+
+
+def poly_fixtures(quick):
+    out = [("saw-110", S.tone(110.0, 0.6, 44100), 44100, 110.0), ("power-chord", S.dyad(48, 7, 0.6, 44100), 44100, S.midi_to_hz(36)),
+           ("minor-triad", S.chord([57, 60, 64], 0.6, 44100), 44100, S.midi_to_hz(57))]
+    if not quick:
+        out += [("sine-dyad", S.dyad(48, 7, 0.6, 44100, "sine"), 44100, S.midi_to_hz(36)),
+                ("missing-fundamental", S.weak_fundamental_tone(98.0, 0.6, 44100, -60.0, n_harm=8), 44100, 98.0),
+                ("fm-inharmonic", S.fm_tone(220.0, 0.6, 44100, 1.41, 3.0), 44100, 220.0),
+                ("square-48k", S.tone(S.midi_to_hz(50), 0.6, 48000, "square"), 48000, S.midi_to_hz(50))]
+    return out
+
+
+def _cmp_octave(cmp, prefix, c, p):
+    cmp.exact(prefix + "verdict", c["verdict"], p.verdict)
+    cmp.exact(prefix + "shift", c["shift"], p.shift_semitones)
+    for fld, pv in (("sub_ratio", p.sub_ratio), ("odd_ratio", p.odd_ratio), ("explained", p.explained),
+                    ("explained_half", (p.evidence or {}).get("explained_half")), ("explained_double", (p.evidence or {}).get("explained_double"))):
+        cmp.close(fld, c[fld], pv, TOL_SCORE)
+    cmp.close("sub_octave_db", c["sub_octave_db"], (p.evidence or {}).get("sub_octave_db"), TOL_FINE)
+
+
 def run(cli, quick=False, out=None, command=""):
     repo = os.path.abspath(os.path.join(HERE, "..", ".."))
     rep = V.Report("Parity of the C++ ports with the Python references (synthetic fixtures)" + (" - quick" if quick else ""),
@@ -206,6 +269,70 @@ def run(cli, quick=False, out=None, command=""):
             except Exception as exc:
                 record(f"PARITY-OCT-{name}", "octave-check/0.2.0 vs octave-check/0.2.0-proto", name, sr, exc, None, None)
 
+        for name, x, sr, with_track in root_fixtures(quick):
+            x32 = np.asarray(x, dtype=np.float32)
+            xd = x32.astype(np.float64)
+            try:
+                c = _run_cli(cli, "root", x32, sr, tmp)
+                p = P.root_note(xd, sr, version=P.ROOT_V030)
+                cmp = Comparison()
+                cmp.exact("gate", c["gate"], p.gate)
+                cmp.exact("root_midi", c["root_midi"], p.root_midi)
+                cmp.exact("pitch_class", c["pitch_class"], p.pitch_class)
+                cmp.exact("octave_corrected", c["octave_corrected"], p.octave_corrected)
+                cmp.exact("harmonic_locks", c["harmonic_locks"], p.harmonic_locks)
+                cmp.exact("runs", len(c["runs"]), len(p.runs))
+                for fld, pv in (("cents", p.cents), ("settled_hz", p.settled_hz), ("main_hz", p.main_hz), ("attack_hz", p.attack_hz),
+                                ("glide_cents", p.glide_cents)):
+                    cmp.close(fld, c[fld], pv, TOL_FINE)
+                cmp.close("score", c["score"], p.score, TOL_SCORE)
+                if len(c["runs"]) == len(p.runs):
+                    for (cs, ce, cm), (ps, pe, pm) in zip(c["runs"], p.runs):
+                        cmp.close("run_time", cs, ps, TOL_SCORE)
+                        cmp.close("run_time", ce, pe, TOL_SCORE)
+                        cmp.close("run_median_hz", cm, pm, TOL_FINE)
+                cmp.exact("poly", c["poly"] is None, p.poly is None)
+                if c["poly"] is not None and p.poly is not None:
+                    cmp.exact("poly_verdict", c["poly"]["verdict"], p.poly.verdict)
+                    cmp.exact("lowest_strong_harmonic", c["poly"]["lowest_strong_harmonic"], p.poly.lowest_strong_harmonic)
+                    cmp.close("poly_explained", c["poly"]["explained"], p.poly.explained, TOL_SCORE)
+                cmp.exact("octave", c["octave"] is None, p.octave is None)
+                if c["octave"] is not None and p.octave is not None:
+                    _cmp_octave(cmp, "octave_", c["octave"], p.octave)
+                if with_track:
+                    t = _run_cli(cli, "track", x32, sr, tmp)
+                    pt = P.track(xd, sr, P.TRACK_V020)
+                    cmp.exact("track_frames", len(t["f0"]), len(pt.f0))
+                    if len(t["f0"]) == len(pt.f0):
+                        cf0 = [_num(v) for v in t["f0"]]
+                        cmp.exact("unvoiced_frames", [math.isnan(v) for v in cf0], [bool(math.isnan(v)) for v in pt.f0])
+                        for a_, b_ in zip(cf0, pt.f0):
+                            if not (math.isnan(a_) or math.isnan(b_)):
+                                cmp.close("track_f0_hz", a_, float(b_), TOL_FINE)
+                        for a_, b_ in zip(t["voiced_prob"], pt.voiced_prob):
+                            cmp.close("voiced_prob", a_, float(b_), TOL_SCORE)
+                        for a_, b_ in zip(t["rms_db"], pt.rms_db):
+                            cmp.close("frame_rms_db", a_, float(b_), TOL_FINE)
+                        for a_, b_ in zip(t["times"], pt.times):
+                            cmp.close("frame_time", a_, float(b_), TOL_SCORE)
+                record(f"PARITY-ROOT-{name}", "root-note/0.3.0 vs root-note/0.3.0-proto" + (" (+ pitch track)" if with_track else ""), name, sr,
+                       cmp, f"{p.gate} {p.root_midi}", f"{c['gate']} {c['root_midi']}")
+            except Exception as exc:
+                record(f"PARITY-ROOT-{name}", "root-note/0.3.0 vs root-note/0.3.0-proto", name, sr, exc, None, None)
+
+        for name, x, sr, f0 in poly_fixtures(quick):
+            x32 = np.asarray(x, dtype=np.float32)
+            try:
+                c = _run_cli(cli, "poly", x32, sr, tmp, repr(float(f0)))
+                p = P.polyphony(x32.astype(np.float64), sr, float(f0), version=P.POLY_V020)
+                cmp = Comparison()
+                cmp.exact("verdict", c["verdict"], p.verdict)
+                cmp.exact("lowest_strong_harmonic", c["lowest_strong_harmonic"], p.lowest_strong_harmonic)
+                cmp.close("explained", c["explained"], p.explained, TOL_SCORE)
+                record(f"PARITY-POLY-{name}", "polyphony/0.2.0 vs polyphony/0.2.0-proto", name, sr, cmp, p.verdict, c["verdict"])
+            except Exception as exc:
+                record(f"PARITY-POLY-{name}", "polyphony/0.2.0 vs polyphony/0.2.0-proto", name, sr, exc, None, None)
+
     rep.summaries["parity"] = {"max_abs_deviation": {k: float(f"{v:.3g}") for k, v in sorted(maxdev.items())},
                                "seconds": round(time.time() - t0, 1)}
     if out:
@@ -224,7 +351,8 @@ def markdown(rep):
              f"- Command: `{rep.command}`", f"- Commit: `{e.get('commit')}` (working tree clean: {e.get('working_tree_clean')})",
              f"- Runner: `{e.get('cli')}`; Python {e.get('python')}, NumPy {e.get('numpy')}, SciPy {e.get('scipy')}; {e.get('platform')}", "",
              f"**{c['PASS']} PASS, {c['FAIL']} FAIL, {c['ERROR']} ERROR** of {len(rep.records)} fixtures.", "",
-             "Tolerances: categorical fields exact; BPM 1e-6; scores, correlations and ratios 1e-9; tuning cents and dB 1e-6.", "",
+             "Tolerances: categorical fields exact; BPM 1e-6; scores, correlations, ratios, probabilities and times 1e-9; "
+             "tuning cents, cents, Hz and dB 1e-6 (module docstring).", "",
              "## Largest deviation observed per quantity", "", "| Quantity | max abs(C++ - Python) |", "|---|---|"]
     for k, v in rep.summaries["parity"]["max_abs_deviation"].items():
         lines.append(f"| {k} | {v:.3g} |")
