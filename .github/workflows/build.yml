@@ -216,6 +216,15 @@ jobs:
         run: cmake --preset linux-libs -DSV_SANITIZE=ON
       - name: Build
         run: cmake --build --preset linux-libs --parallel
+      - name: Small real volume for the disk-full test (4 MB tmpfs)
+        # Stream F's real-volume disk-full test fills a real filesystem given as SV_TEST_SMALL_VOLUME and is
+        # skipped, with the reason, when none is given. macOS makes its own disk image; on Linux the hosted
+        # runner can mount a tmpfs. Unused until a branch with that test runs.
+        run: |
+          sudo mkdir -p /mnt/sv-small
+          sudo mount -t tmpfs -o size=4m tmpfs /mnt/sv-small
+          sudo chmod 1777 /mnt/sv-small
+          echo "SV_TEST_SMALL_VOLUME=/mnt/sv-small" >> "$GITHUB_ENV"
       - name: Test
         # Every test's full output, passing or not, is in Testing/Temporary/LastTest.log, copied before any
         # later ctest run overwrites it; the sanitizer
