@@ -28,6 +28,7 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0005_user_resets_and_acknowledgements.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0006_pitch_class_and_storage_kind.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0007_discovery_record.sql"
+  "${PROJECT_SOURCE_DIR}/schema/migrations/0008_library_links.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
 set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
