@@ -430,6 +430,14 @@ private:
     std::string mountSignature;
     double lastVolumeCheckMs = -1.0e9;
     void handleVolumeChanges (double nowMs);
+    // Review 02 (SV-R44): alias targets moved or renamed while their drive stays mounted change no
+    // volume, so the aliases are also looked for again when the app comes to the front, when the
+    // waveform service newly finds a file not available, and when a file found through an alias fails
+    // to load (that file is checked on a worker and its audition tried once more).
+    bool wasInFront = true, linkCheckWanted = false;
+    std::int64_t waveformNotAvailableSeen = 0;
+    std::int64_t revalidatedAuditionId = 0;          // the sample whose failed load was checked once
+    void revalidateAfterFailedLoad (std::int64_t sampleId);
     WatchStats watch;
     double lastAutoScanMs = 0, workerReducedAtMs = 0;
     void handleFileChanges (double nowMs);

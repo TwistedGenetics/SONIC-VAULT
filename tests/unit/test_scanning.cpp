@@ -1,14 +1,21 @@
 // Round 5: repeated scans (SV-R25) and scan statistics (SV-R27).
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "LockTiming.h"
 #include "sv/db/Database.h"
 #include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include <atomic>
 #include <chrono>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <thread>
+#include <vector>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -319,7 +326,133 @@ TEST_CASE ("Long intervals record message-thread CPU, page faults, input and sys
     m.reset();
 }
 
-TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness]")
+namespace {
+// KI-66 / D-42: one interface write in the SV-R26 test, and what it spent its time on.
+struct WriteSample
+{
+    double atMs = 0, ms = 0, beginMs = 0, updateMs = 0, commitMs = 0;   // atMs: from the test's start
+    double cpuMs = 0;                                   // CPU time of the whole process meanwhile
+    double threadCpuMs = 0, runWaitMs = -1;             // this thread's CPU, and (Linux) its wait for a processor
+    double readMs = 0, writeMs = 0, syncMs = 0, sleepMs = 0;   // this thread, inside SQLite's file calls
+    int busy = 0;                                       // failed attempts at the write lock (busy-handler calls)
+    double firstBusyMs = -1, lastBusyMs = -1, longestBusyGapMs = 0;   // from the write's start
+    std::int64_t discovered = 0, analysed = 0;
+    int scanState = 0;
+};
+struct Oversleep { double atMs = 0, ms = 0; };          // a 5 ms sleep of the control thread, and how late it woke
+
+double nearestRank (std::vector<double> v, double p)
+{
+    if (v.empty()) return 0;
+    std::sort (v.begin(), v.end());
+    const auto n = (double) v.size();
+    const auto i = (std::size_t) std::max (0.0, std::ceil (p * n) - 1.0);
+    return v[std::min (i, v.size() - 1)];
+}
+
+double overlap (double a0, double a1, double b0, double b1) { return std::max (0.0, std::min (a1, b1) - std::max (a0, b0)); }
+
+/** What a thread holding the write lock did meanwhile (see LockTimingVfs::Event). */
+std::string holdText (const LockTimingVfs::Event& e)
+{
+    std::ostringstream t;
+    t.setf (std::ios::fixed); t.precision (1);
+    t << "its CPU " << e.cpuMs << " ms, SQLite file calls " << e.fileMs << " ms (fsync " << e.syncMs << "), SQLite sleeps " << e.sleepMs << " ms";
+    if (e.runWaitMs >= 0) t << ", waiting for a processor " << e.runWaitMs << " ms";
+    return t.str();
+}
+
+std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::vector<Oversleep>& control,
+                             const std::vector<LockTimingVfs::Event>& events, int editorThread, double wallMs, double cpuMs)
+{
+    using Kind = LockTimingVfs::Kind;
+    std::ostringstream r;
+    r.setf (std::ios::fixed); r.precision (1);
+    const char* tag = "[SV-R26 timing] ";
+    std::vector<double> waits, holds, late;
+    for (const auto& w : writes) waits.push_back (w.ms);
+    for (const auto& c : control) late.push_back (c.ms);
+    int database = 0;                                   // the library database: the one the editor writes
+    for (const auto& e : events) if (e.kind == Kind::writeLock && e.thread == editorThread) { database = e.database; break; }
+    const LockTimingVfs::Event* longestHold = nullptr;
+    int longHolds = 0, checkpoints = 0, syncs = 0, otherDatabaseHolds = 0;
+    double longestCheckpoint = 0, longestSync = 0;
+    for (const auto& e : events)
+    {
+        if (e.kind == Kind::writeLock && e.database != database) ++otherDatabaseHolds;
+        if (e.kind == Kind::writeLock && e.thread != editorThread && e.database == database)
+        {
+            holds.push_back (e.ms);
+            if (e.ms >= 100.0) ++longHolds;
+            if (! longestHold || e.ms > longestHold->ms) longestHold = &e;
+        }
+        if (e.kind == Kind::checkpoint) { ++checkpoints; longestCheckpoint = std::max (longestCheckpoint, e.ms); }
+        if (e.kind == Kind::sync) { ++syncs; longestSync = std::max (longestSync, e.ms); }
+    }
+    r << tag << "writes: " << writes.size() << "; wait p50 / p95 / p99 / max: " << nearestRank (waits, 0.5) << " / " << nearestRank (waits, 0.95)
+      << " / " << nearestRank (waits, 0.99) << " / " << nearestRank (waits, 1.0) << " ms (limit 250 ms, unchanged)\n";
+    r << tag << "whole test: wall " << wallMs << " ms, process CPU " << cpuMs << " ms (" << std::setprecision (2) << (wallMs > 0 ? cpuMs / wallMs : 0.0)
+      << std::setprecision (1) << " threads busy on average); hardware threads: " << std::thread::hardware_concurrency() << "\n";
+    r << tag << "write lock held by background connections: " << holds.size() << " times, p50 / p99 / max " << nearestRank (holds, 0.5) << " / "
+      << nearestRank (holds, 0.99) << " / " << nearestRank (holds, 1.0) << " ms";
+    if (longestHold) r << " (longest from " << longestHold->atMs << " ms, thread #" << longestHold->thread << ": " << holdText (*longestHold) << ")";
+    r << "; holds of 100 ms or more: " << longHolds << " (write-lock holds on other database files, not counted: " << otherDatabaseHolds << ")\n";
+    r << tag << "checkpoints: " << checkpoints << ", longest " << longestCheckpoint << " ms; fsyncs: " << syncs << ", longest " << longestSync << " ms\n";
+    r << tag << "control thread (5 ms sleeps): " << control.size() << " sleeps, woke late by p50 / p99 / max " << nearestRank (late, 0.5) << " / "
+      << nearestRank (late, 0.99) << " / " << nearestRank (late, 1.0) << " ms\n";
+    if (writes.empty()) return r.str();
+
+    const auto& w = *std::max_element (writes.begin(), writes.end(), [] (const auto& a, const auto& b) { return a.ms < b.ms; });
+    const double w0 = w.atMs, w1 = w.atMs + w.ms;
+    double lockAt = -1;                                 // when this write got the write lock, from its start
+    for (const auto& e : events)
+        if (e.kind == Kind::writeLock && e.thread == editorThread && e.atMs >= w0 && e.atMs <= w1) { lockAt = e.atMs - w0; break; }
+    r << tag << "slowest write: " << w.ms << " ms, from " << w0 << " ms; scanner state " << w.scanState << ", " << w.discovered << " discovered, "
+      << w.analysed << " analysed\n";
+    r << tag << "  BEGIN IMMEDIATE " << w.beginMs << " ms (write lock taken " << lockAt << " ms after the start), UPDATE " << w.updateMs
+      << " ms, COMMIT " << w.commitMs << " ms\n";
+    r << tag << "  waiting for the lock: " << w.busy << " failed attempts (one busy-handler call each, 1 ms sleep)";
+    if (w.busy > 0) r << " from " << w.firstBusyMs << " to " << w.lastBusyMs << " ms, longest gap between attempts " << w.longestBusyGapMs << " ms";
+    r << "\n";
+    // Who held the write lock while this write waited for it.
+    const double waitEnd = lockAt >= 0 ? w0 + lockAt : w1;
+    std::vector<LockTimingVfs::Event> holders;
+    std::vector<std::pair<double, double>> covered;
+    for (const auto& e : events)
+        if (e.kind == Kind::writeLock && e.thread != editorThread && e.database == database && overlap (e.atMs, e.atMs + e.ms, w0, waitEnd) > 0)
+        { holders.push_back (e); covered.push_back ({ std::max (e.atMs, w0), std::min (e.atMs + e.ms, waitEnd) }); }
+    std::sort (covered.begin(), covered.end());
+    double coveredMs = 0, reach = w0;
+    for (const auto& [a, b] : covered) { if (b > reach) { coveredMs += b - std::max (a, reach); reach = b; } }
+    std::sort (holders.begin(), holders.end(), [] (const auto& a, const auto& b) { return a.ms > b.ms; });
+    r << tag << "  write lock held meanwhile by background connections for " << coveredMs << " of the " << (waitEnd - w0) << " ms before this write had it:";
+    if (holders.empty()) r << " none";
+    for (std::size_t i = 0; i < holders.size() && i < 5; ++i)
+        r << " thread #" << holders[i].thread << " " << holders[i].ms << " ms (from " << (holders[i].atMs - w0) << "; " << holdText (holders[i]) << ");";
+    r << "\n";
+    r << tag << "  this thread in SQLite's file calls: read " << w.readMs << ", write " << w.writeMs << ", fsync " << w.syncMs << ", SQLite's own sleeps "
+      << w.sleepMs << " ms\n";
+    int ckOver = 0, syncOver = 0;
+    double ckMax = 0, syncTotal = 0, syncMax = 0;
+    for (const auto& e : events)
+    {
+        if (overlap (e.atMs, e.atMs + e.ms, w0, w1) <= 0) continue;
+        if (e.kind == Kind::checkpoint) { ++ckOver; ckMax = std::max (ckMax, e.ms); }
+        if (e.kind == Kind::sync) { ++syncOver; syncTotal += e.ms; syncMax = std::max (syncMax, e.ms); }
+    }
+    r << tag << "  meanwhile, any thread: checkpoints " << ckOver << " (longest " << ckMax << " ms), fsyncs " << syncOver << " (total " << syncTotal
+      << ", longest " << syncMax << " ms)\n";
+    double lateMax = 0, lateTotal = 0;
+    for (const auto& c : control)
+        if (overlap (c.atMs, c.atMs + 5.0 + c.ms, w0, w1) > 0) { lateMax = std::max (lateMax, c.ms); lateTotal += c.ms; }
+    r << tag << "  process CPU meanwhile " << w.cpuMs << " ms over " << w.ms << " ms (this thread " << w.threadCpuMs << " ms";
+    if (w.runWaitMs >= 0) r << ", waiting for a processor " << w.runWaitMs << " ms";
+    r << "); control thread woke late by up to " << lateMax << " ms (total " << lateTotal << " ms) meanwhile\n";
+    return r.str();
+}
+} // namespace
+
+TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness][print-on-pass]")
 {
     TempDir dir;
     const auto root = dir.path / "Lib";
@@ -335,37 +468,93 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     // straight after each commit, so SQLite's busy handler kept missing the lock (starvation, up to
     // the 5 s timeout on a large library). Now: no filesystem calls inside transactions, and
     // background transactions yield to a waiting interface connection.
+    //
+    // KI-66 / D-42 (hosted CI: one macOS arm64 failure at 1,092.92 ms, Windows and Linux before): every
+    // write is timed in parts, every connection's hold of the write lock, checkpoints and fsyncs are
+    // recorded (LockTimingVfs, a pass-through VFS), and a control thread sleeping 5 ms at a time records
+    // how late it wakes, so a wait can be put down to another connection's transaction, file-system
+    // calls, or the process not being run. Printed on every run (print-on-pass) as a baseline and with a
+    // failure. The 250 ms limit is unchanged.
+    using Clock = std::chrono::steady_clock;
+    const auto testStart = Clock::now();
+    auto msFromStart = [&] (Clock::time_point t) { return std::chrono::duration<double, std::milli> (t - testStart).count(); };
+    const double cpuAtStart = processCpuMs();
+    LockTimingVfs vfs (testStart);                      // before the scanner and the editor open a connection
     sv::library::ScanOptions o;
     o.threads = 1;
     o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (5)); };   // a 1.5 s walk
     sv::library::Scanner s (dbFile, o);
     std::atomic<bool> stop { false };
-    double longestWaitMs = 0;
-    int writes = 0;
+    std::vector<WriteSample> samples;
+    std::vector<Oversleep> control;
+    int editorThread = 0;
+    std::thread controlThread ([&]
+    {
+        while (! stop)
+        {
+            const auto a = Clock::now();
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+            control.push_back ({ msFromStart (a), msFromStart (Clock::now()) - msFromStart (a) - 5.0 });
+        }
+    });
     std::thread editor ([&]
     {
+        editorThread = vfs.threadNumber();
+        auto& io = threadIoTimes;
+        io.collectBusyTimes = true;
         auto ui = sv::db::Database::open (dbFile);
         ui->setInteractive();                  // as the interface's connection is
         while (! stop)
         {
-            const auto t0 = std::chrono::steady_clock::now();
+            const double r0 = io.readMs, wr0 = io.writeMs, s0 = io.syncMs, sl0 = io.sleepMs;
+            const int b0 = io.writeLockBusy;
+            io.busyAt.clear();
+            const double cpu0 = processCpuMs(), tcpu0 = threadCpuMs(), rw0 = threadRunWaitMs();
+            const auto t0 = Clock::now();
+            Clock::time_point t1, t2;
             {
                 sv::db::Transaction t (*ui);   // BEGIN IMMEDIATE, as an edit does
+                t1 = Clock::now();
                 ui->exec ("UPDATE libraries SET name = name");
+                t2 = Clock::now();
                 t.commit();
             }
-            const double w = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
-            longestWaitMs = std::max (longestWaitMs, w);
-            ++writes;
+            const auto t3 = Clock::now();
+            WriteSample w;
+            w.cpuMs = processCpuMs() - cpu0;
+            w.threadCpuMs = threadCpuMs() - tcpu0;
+            if (rw0 >= 0) w.runWaitMs = threadRunWaitMs() - rw0;
+            w.atMs = msFromStart (t0);
+            w.ms = msFromStart (t3) - w.atMs;
+            w.beginMs = msFromStart (t1) - w.atMs; w.updateMs = msFromStart (t2) - msFromStart (t1); w.commitMs = msFromStart (t3) - msFromStart (t2);
+            w.readMs = io.readMs - r0; w.writeMs = io.writeMs - wr0; w.syncMs = io.syncMs - s0; w.sleepMs = io.sleepMs - sl0;
+            w.busy = io.writeLockBusy - b0;
+            if (! io.busyAt.empty())
+            {
+                w.firstBusyMs = io.busyAt.front() - w.atMs;
+                w.lastBusyMs = io.busyAt.back() - w.atMs;
+                for (std::size_t i = 1; i < io.busyAt.size(); ++i) w.longestBusyGapMs = std::max (w.longestBusyGapMs, io.busyAt[i] - io.busyAt[i - 1]);
+            }
+            w.discovered = s.progress().discovered.load(); w.analysed = s.progress().analysed.load(); w.scanState = s.progress().state.load();
+            samples.push_back (w);
             std::this_thread::sleep_for (std::chrono::milliseconds (5));
         }
     });
     s.start(); s.wait();
     stop = true;
     editor.join();
+    controlThread.join();
+    const double wallMs = msFromStart (Clock::now()), cpuMs = processCpuMs() - cpuAtStart;
+    double longestWaitMs = 0;
+    for (const auto& w : samples) longestWaitMs = std::max (longestWaitMs, w.ms);
+    const auto writes = samples.size();
+    const std::string report = writeWaitReport (samples, control, vfs.events(), editorThread, wallMs, cpuMs);
+    std::printf ("%s", report.c_str());
+    std::fflush (stdout);
     REQUIRE (s.lastError().empty());
     CHECK (s.progress().discovered.load() == 300);
     INFO ("longest wait for a write: " << longestWaitMs << " ms over " << writes << " writes");
+    INFO (report);
     CHECK (writes > 20);
     // The old walk held the lock for the whole 1.5 s walk. Sandbox 13-23 ms; hosted Windows up to
     // 111 ms (slower storage); the limit leaves room for slow runners and still catches the old walk.
