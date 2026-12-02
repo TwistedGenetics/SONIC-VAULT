@@ -555,3 +555,77 @@ Run at `a46ff0e` on a clean tree. Before means `key/0.3.0`, `tempo/0.4.0` and `r
 | KI-64 refinement | `written-compare/0.2.0-proto` | Unit tests: a written octave physically present (partial ≥ −30 dB) is `written_octave_supported`; the other convention is never chosen this way | The lead decides adoption in `Resolve` |
 
 Synthetic material only. These counts describe generated stimuli, not real libraries.
+
+---
+
+# Eighth increment (2 December 2026): C++ ports of the Review 02 versions, fresh8, tempo/0.4.2-proto
+
+Every number below comes from generated material with the truth taken from the generator, or from the agreement of two implementations. None of it is evidence of musical accuracy on real material.
+
+## Order of work
+
+1. **C++ ports** of `key/0.4.0`, `tempo/0.4.1`, `root-note/0.4.0` and `written-compare/0.1.0` and `0.2.0` (`51361ac`). The C++ defaults are unchanged (E-116). See [PORT-VALIDATION.md](PORT-VALIDATION.md).
+2. **The fresh8 generator, seeds and roles** were committed (`e9973d5`) before any method change of this increment. Their stimuli were checked with stub methods. fresh7 became development material.
+3. **`tempo/0.4.2-proto`** (`90297e9`) was developed on original, fresh, dnb and fresh4 to fresh7, with a new null set.
+4. **fresh8 was run once,** before and after, at `51361ac` ([records](validation/increment-8/)).
+
+## tempo/0.4.2-proto (F-D22 candidate fix)
+
+- **Cause, on development material.** The refused sparse loops have onsets that are not attacks: the ends of decaying samples, about 0.6 of a 16th off the grid. Example: fresh6 `ks_b` at 174 BPM has 11 onsets and 5 hits; its alignment is 0.55 over the onsets and 1.0 over the hits.
+- **Change.** The sparse-loop test's grid alignment is computed over the hits only (0.4.1's attack test). The threshold stays 0.75.
+- **The null set is new:** 500 files.
+  - random drum hits: seeds 30000–30099;
+  - white noise: seeds 30100–30119;
+  - 437 of them are eligible.
+  - The 99th percentile of the alignment is 0.75 over the onsets and over the hits alike; bar repetition's is 0.229. Neither rule accepts any file.
+- **Development, against 0.4.1:**
+  - fresh5 HT2: 20 → 30 of 32;
+  - fresh6 SPARSE2: 35 → 36 of 36;
+  - fresh7 LOOP: 40 → 42 of 42, ALT 40 → 42 of 42;
+  - fresh4, dnb, fresh and original: no change.
+  - No verdict moves from PASS to FAIL, and every counter-case keeps its verdict.
+
+## fresh8, run once
+
+| fresh8 group | Before (key/0.4.0, tempo/0.4.1) | After (key/0.4.0, tempo/0.4.2) |
+|---|---|---|
+| Self-checks PASS / FAIL | 343 / 146 | 343 / 146 |
+| Tempo, sparse 2-bar loops (16) | 14 | 14 |
+| Tempo, sparse 4-bar (8), straight (6) | 8, 6 | 8, 6 |
+| Tempo, random hits and noise refused (11) | 11 | 11 |
+| Tempo, three equal hits refused (12) | 12 | 12 |
+| Tempo, pads refused (4; E-116: no tempo) | 2 | 2 |
+| Tempo, four equal hits that get a tempo (12, reported only) | 8 | 8 |
+| Tempo, five and six equal hits that get a tempo (12 each, reported only) | 12, 12 | 12, 12 |
+| Key, minor loops with VII held longer (108): right / pair / refused / wrong | 5 / 0 / 9 / 94 | same |
+| Key, major loops with IV or V held longer (108) | 50 / 0 / 11 / 47 | same |
+| Key, I–iii loops (72) | 35 / 31 / 5 / 1 | same |
+| Key, tonic held twice (72) | 72 / 0 / 0 / 0 | same |
+| Key, controls (72) | 72 / 0 / 0 / 0 | same |
+
+**What fresh8 shows.**
+- **F-D22: tempo/0.4.2 rescues none of fresh8's refused loops.** No fresh8 verdict or measurement moves.
+  - `ksg8_a` at 168.5 BPM (48 kHz): its alignment over the hits is 1.0, but its two bars differ, so bar repetition is 0.15 (< 0.17). That is a cause 0.4.2 does not address.
+  - `ksg8_a` at 175.5 BPM gets 88.0, unsnapped: the estimate sits at the range's lower edge. This is the F-D17 kind of error (the range is the owner's).
+  - Sparse loops in fresh8 otherwise pass.
+  - **The 0.4.2 change is supported by development material only;** its fresh validation shows no effect.
+- **F-D24 is confirmed on fresh material, and large.** key/0.4.0 reads 94 of 108 minor loops with VII held longer as another key, and 47 of 108 major loops with IV or V held longer.
+- **F-D25:** 1 wrong of 72 I–iii loops.
+- **F-D26 is not seen:** 72 of 72 right with the tonic held twice, at 0.5 to 0.9 s chords.
+- **Four equal hits:** 8 of 12 get a tempo; the 4 refused are at 0.33 s spacing. **Five and six hits** always get one. This is for the reviewer (E-116).
+- **Pads:** 2 of 4 get a tempo in both versions (F-D8, engineering since E-116).
+
+## Findings after the eighth increment
+
+| ID | Status | Evidence | Next step |
+|---|---|---|---|
+| F-D22 sparse loops refused | **Partly fixed on development material; no effect on fresh8** | 0.4.2: development +13 loops, no regression, null 0/437. fresh8: ksg8_a 168.5 refused on bar repetition (two different bars) | A two-bar (phrase) repetition next to the one-bar test, with its own null check; new fresh material |
+| F-D24 profile errors outside the pair | **Open, confirmed** | fresh8: 94/108 VII-heavy minor, 47/108 IV/V-heavy major wrong | Tonic evidence beyond the profile, such as weighting chord roots by duration together with harmonic function; new fresh material |
+| F-D25 a wrong relative pair | Open, small | fresh8 1/72 | As before |
+| F-D26 bass straddling | Not seen on fresh8 | 72/72 | Keep the ratio of 3; recheck with shorter chords |
+| F-D8 pads get a tempo | Open, engineering (E-116) | fresh8 2/4; fresh7 2/4 | A rhythm test for pads that keeps the gating loops |
+| Four and five equal hits | For the reviewer (E-116) | fresh8: 4 hits 8/12, 5 hits 12/12, 6 hits 12/12 get a tempo | Reviewer decision |
+| F-D17 range edge | Owner | fresh8 ksg8_a 175.5 → 88.0 | Owner's range |
+| F-D12 single notes | Open, known failures (gating) | C++ report: the KEY3 and the new KEY4 row for MIDI 29 | As before |
+
+Synthetic material only. These counts describe generated stimuli, not real libraries.

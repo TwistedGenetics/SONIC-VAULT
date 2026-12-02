@@ -212,3 +212,30 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - **Owner:** F-D17 (range), and how a relative pair is shown.
 
 **Not done:** C++ ports of `key/0.4.0`, `tempo/0.4.1` and `root-note/0.4.0`; the C++ ports stay at `key/0.3.0`, `tempo/0.4.0` and `root-note/0.3.0`.
+
+**Ninth increment, 2 December 2026 (after E-116).** Commits from the merge of `develop` (`8d6cbe7`) to the docs commit. Pushed by the stream.
+
+**Delivered**
+- **C++ ports, all selectable; the defaults are unchanged (E-116):**
+  - `key/0.4.0`;
+  - `tempo/0.4.1`;
+  - `root-note/0.4.0`;
+  - `written-compare/0.1.0` and `0.2.0`.
+  - Results:
+    - analytic report: 463 / 2 of 465 gating rows; the 2 are F-D12 known failures, one restored and one in key/0.4.0;
+    - parity: 780/780;
+    - Catch2: 29/30 test cases, the known failure only.
+- **fresh8**, committed before any method change.
+- **`tempo/0.4.2-proto`** (F-D22: grid alignment over the hits):
+  - development: +13 loops, no regression, null 0/437;
+  - fresh8, run once: no change.
+
+**Open**
+- **F-D22:** two different bars, not yet handled.
+- **F-D24:** confirmed on fresh8. 94/108 and 47/108 wrong.
+- **F-D8:** pads, engineering since E-116.
+- **For the reviewer:** whether four or five equal hits keep a tempo (E-116).
+- **F-D12:** known failures.
+- **Owner:** F-D17, and how relative pairs are shown and searched.
+
+**Pending on the lead's PR #13:** the provider copies `PcmInfo::decoder` and sets the region (`embedding/1.2`) once that PR merges.

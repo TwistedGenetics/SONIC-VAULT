@@ -1,4 +1,4 @@
-# Validation of the C++ ports: tempo, key, octave check and root note (tempo/0.4.0, key/0.3.0, root-note/0.3.0)
+# Validation of the C++ ports: tempo, key, octave check, root note and written-note comparison (defaults tempo/0.4.0, key/0.3.0, root-note/0.3.0; selectable tempo/0.4.1, key/0.4.0, root-note/0.4.0, written-compare/0.2.0)
 
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
@@ -199,6 +199,35 @@ No C++ method changed in this increment. The C++ ports stay at `tempo/0.4.0`, `k
 One earlier comment claim was wrong and is corrected: the design's passband ripple is not "about ±0.017 dB in theory". It reaches +0.0212 dB near 9 kHz, so the ±0.02 dB bound holds at 1,050 Hz, the tested frequency, and not across the whole passband.
 
 **Parity:** 514 of 514 fixtures agree (run at `9983338`, with only the regenerated report record uncommitted in the tree; the C++ is unchanged since `8de1502` apart from the CLI's resample mode). The committed parity record stays the `8de1502` run.
+
+## Eighth increment: key/0.4.0, tempo/0.4.1, root-note/0.4.0 and written-compare
+
+**What was ported** (`51361ac`). Each is selectable; **the defaults are unchanged** (`key/0.3.0`, `tempo/0.4.0`, `root-note/0.3.0`) until the reviewer has seen this evidence (E-116).
+- **`key/0.4.0`** (`KeyMethod::v040`):
+  - no opening-bass rule;
+  - the relative pair is decided by the leading tone (≥ 0.15) or the bass (ratio 3, frames within 20 dB of the loudest), otherwise `relative_ambiguous` with `relativePair`;
+  - `bassChroma`.
+- **`tempo/0.4.1`** (`TempoMethod::v041`):
+  - `countHits`, with sums and medians in NumPy's order;
+  - fewer than 4 hits is not rhythmic;
+  - the candidates are those of the snapped tempo.
+- **`root-note/0.4.0`** (`RootNoteMethod::v040`): `octaveCandidates`, rounded as Python's `round` (`pyRoundDigits`, through glibc's exact `printf`).
+- **`written-compare/0.1.0` and `0.2.0`** (`ml_WrittenNote`): `compareWithWritten`. Not adopted in `Resolve` (E-116).
+
+**Results** (records at `ed37133` for the report, at `8964152` for parity; clean tree):
+
+| Check | Result |
+|---|---|
+| Analytic report, gating rows | **463 PASS, 2 FAIL, 0 ERROR of 465** ([record](validation/port/cpp-analytic-report.md)). 145 new rows (key: rotation 12, natural minor 12, tonic bass 12, single notes 12; tempo: three hits 12, loops 18, alternatives 18; root: candidates 18, same decisions 18; written-compare 13). The FAILs are `CPP-KEY3-SINGLE-reese-29-5saws-20c` (restored) and the new `CPP-KEY4-SINGLE-reese-29-5saws-20c`: key/0.4.0 keeps the single-series rule, so it shows F-D12 too |
+| Analytic report, characterisation rows | **32 PASS, 4 FAIL of 36**. New: whether the bass decides i–VI–i–VII (12/12 decided, right), and four and five equal kicks (149.80 and 149.73 BPM, reported only, E-116) |
+| Catch2 | 29 of 30 test cases pass; 2 assertions fail (the restored MIDI 29 key/0.3.0 checks). The 4 new test cases pass |
+| Parity | **780 of 780 fixtures agree**: key/0.4.0 on every key fixture plus new ones (96), tempo/0.4.1 on every tempo fixture plus new ones (82), root-note/0.4.0 on every root fixture (67), and 21 written-compare cases. Fields the reference rounds agree within half their last digit: bass shares, pair correlations and saliences within 5.0e-5, candidate BPM within 5.0e-4 |
+
+**Tolerances.** The tolerances for the new fields are in `port_parity.py`'s docstring, written before the first run.
+
+**Roles.** The new report rows' roles were set before the first run; none changed afterwards.
+
+**Not ported:** `tempo/0.4.2-proto`. Its fresh validation showed no effect (VALIDATION.md, eighth increment).
 
 ## Reproduce
 
