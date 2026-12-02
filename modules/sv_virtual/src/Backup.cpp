@@ -32,7 +32,7 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
         db::Transaction t (db, false);       // one consistent read
         auto doc = Value::object();
         doc.set ("format", backupFormat);
-        doc.set ("version", std::to_string (backupMajor) + "." + std::to_string (backupMinor));
+        doc.set ("version", backupVersionText);
         doc.set ("createdAt", nowIso());
         doc.set ("createdBy", options.createdBy);
         doc.set ("schemaVersion", (std::int64_t) db.scalarInt ("SELECT COALESCE(max(version), 0) FROM schema_migrations"));
@@ -200,9 +200,9 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
         doc.set ("nodes", std::move (nodes));
         doc.set ("savedSearches", std::move (saved));
         auto integrity = Value::object();
-        integrity.set ("algorithm", "sha256");
+        integrity.set ("algorithm", backupIntegrityAlgorithm);
         integrity.set ("value", digest (doc));
-        doc.set ("integrity", std::move (integrity));
+        doc.set (backupIntegrityMember, std::move (integrity));
         return doc;
     }
     catch (const db::Error& e) { return fail (errc::database, std::string ("Cannot back up the organisation: ") + e.what()); }
@@ -248,12 +248,15 @@ Result<VerifiedBackup> readBackup (std::string_view text)
     int major = -1, minor = -1;
     if (std::sscanf (ver.c_str(), "%d.%d", &major, &minor) != 2 || major < 0 || minor < 0 || ver != std::to_string (major) + "." + std::to_string (minor))
         return fail (errc::damaged, "The backup's version is unreadable, so it may be damaged.");
-    if (major > backupMajor || (major == backupMajor && minor > backupMinor))
-        return fail (errc::newerVersion, "This backup uses organisation-backup " + ver + "; this version of Sonic Vault reads " + std::to_string (backupMajor)
-                                              + "." + std::to_string (backupMinor) + ". Update Sonic Vault, then restore it.");
-    if (major < backupMajor) return fail (errc::damaged, "This backup's version (" + ver + ") is not one Sonic Vault has written.");
-    const auto& integrity = doc["integrity"];
-    if (! integrity.isObject() || integrity["algorithm"].asString() != "sha256" || ! isHex (integrity["value"].asString(), 64))
+    if (! canReadBackupVersion (major, minor))
+    {
+        if (major > backupMajor || (major == backupMajor && minor > backupMinor))
+            return fail (errc::newerVersion, "This backup uses organisation-backup " + ver + "; this version of Sonic Vault reads " + std::string (backupVersionText)
+                                             + ". Update Sonic Vault, then restore it.");
+        return fail (errc::damaged, "This backup's version (" + ver + ") is not one Sonic Vault has written.");
+    }
+    const auto& integrity = doc[backupIntegrityMember];
+    if (! integrity.isObject() || integrity["algorithm"].asString() != backupIntegrityAlgorithm || ! isHex (integrity["value"].asString(), 64))
         return fail (errc::damaged, "The backup has no valid checksum, so it cannot be checked.");
     std::string dup;
     if (hasDuplicateKeys (doc, dup)) return fail (errc::damaged, "The backup is damaged: it names \"" + dup + "\" twice in one place.");

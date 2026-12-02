@@ -12,6 +12,8 @@ class DatabaseStore final : public CollectionStore
 {
 public:
     DatabaseStore (db::Database& d, const library::Vocabulary& v) : db (d), vocab (v), organiser (d) {}
+    // Both items() overloads are overridden; the using-declaration keeps that true if one ever is not.
+    using CollectionStore::items;
 
     Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const override { return organiser.children (parent); }
     Result<NodeInfo> info (NodeId id) const override { return organiser.node (id); }

@@ -119,7 +119,7 @@ void pretty (std::string& o, const Value& v, int indent)
 Value withoutIntegrity (const Value& doc)
 {
     auto out = Value::object();
-    for (auto& [k, x] : doc.members()) if (k != "integrity") out.set (k, x);
+    for (auto& [k, x] : doc.members()) if (k != contracts::backupIntegrityMember) out.set (k, x);
     return out;
 }
 

@@ -16,6 +16,7 @@
 // unmatched items are never dropped: they are kept as pending items (with the proposed migration) or,
 // without it, the restore is refused unless the caller accepts them after seeing the report.
 #include "sv/virtual/Organiser.h"
+#include "sv/contracts/OrganisationBackup.h"
 #include "sv/virtual/Png.h"
 #include "sv/core/Json.h"
 #include <filesystem>
@@ -26,11 +27,16 @@
 
 namespace sv::virt {
 
-inline constexpr const char* backupFormat = "sonic-vault/organisation-backup";
-inline constexpr const char* backupContractVersion = "organisation-backup/1.0";
-inline constexpr int backupMajor = 1, backupMinor = 0;
-/** Backups larger than this are refused before they are read. */
-inline constexpr std::uintmax_t maxBackupBytes = 1024ull * 1024ull * 1024ull;
+// The document's constants are the lead's C7 header (sv_contracts: sv/contracts/OrganisationBackup.h).
+using contracts::organisationBackupContractVersion;
+using contracts::backupFormat;
+using contracts::backupMajor;
+using contracts::backupMinor;
+using contracts::backupVersionText;
+using contracts::backupIntegrityMember;
+using contracts::backupIntegrityAlgorithm;
+using contracts::maxBackupBytes;          // backups larger than this are refused before they are read
+using contracts::canReadBackupVersion;
 
 struct BackupOptions
 {
