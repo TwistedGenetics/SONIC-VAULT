@@ -1,26 +1,48 @@
-"""Applies schema/proposed/E-near-duplicates.sql on top of the current schema (schema 1 + every file in
-schema/migrations/, in order) in a fresh in-memory SQLite database, with existing data, and checks the
-result. Uses Python's sqlite3; the C++ check through sv_db's migration runner is the lead's at
-integration (the proposal has no migration number)."""
+"""Applies schema/proposed/E-near-duplicates.sql (migration 11) on top of the current schema (schema 1 +
+every file in schema/migrations/, in order) in a fresh in-memory SQLite database, with existing data, and
+checks the result. Uses Python's sqlite3; the C++ check through sv_db's migration runner is the lead's at
+integration.
+
+Stream D's migration 10 adds ml_models.state, which migration 11's verified-model trigger reads. The unit
+tests below add only that column (a stub, marked as such). MigrationOrderTests applies D's real proposal
+and 11 in both orders when D's file is available: schema/proposed/D-*.sql in this tree, or the path in
+SV_D_PROPOSAL; extra schema roots (for example develop's, with migration 0008) in SV_SCHEMA_ROOTS
+(os.pathsep-separated directories that contain sonic_vault.sql and migrations/). Without D's file those
+tests are reported as skipped, never passed."""
 import glob
 import os
 import re
 import sqlite3
+import sys
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PROPOSAL = os.path.join(ROOT, "schema", "proposed", "E-near-duplicates.sql")
 
 
-def current_schema() -> sqlite3.Connection:
+def current_schema(schema_dir: str = os.path.join(ROOT, "schema")) -> sqlite3.Connection:
     con = sqlite3.connect(":memory:")
     con.execute("PRAGMA foreign_keys = ON")
-    with open(os.path.join(ROOT, "schema", "sonic_vault.sql"), encoding="utf-8") as f:
+    with open(os.path.join(schema_dir, "sonic_vault.sql"), encoding="utf-8") as f:
         con.executescript(f.read())
-    for path in sorted(glob.glob(os.path.join(ROOT, "schema", "migrations", "*.sql"))):
+    for path in sorted(glob.glob(os.path.join(schema_dir, "migrations", "*.sql"))):
         with open(path, encoding="utf-8") as f:
             con.executescript(f.read())
     return con
+
+
+# Stub of the one column of Stream D's migration 10 that migration 11 reads (ml_models.state). Used only
+# where D's file is not applied; MigrationOrderTests applies the real one.
+D10_STATE_STUB = ("ALTER TABLE ml_models ADD COLUMN state TEXT NOT NULL DEFAULT 'installed'"
+                  " CHECK (state IN ('installed', 'verified', 'failed_checksum', 'refused_licence', 'removed'))")
+
+
+def d_proposal_path():
+    path = os.environ.get("SV_D_PROPOSAL")
+    if path:
+        return path
+    found = sorted(glob.glob(os.path.join(ROOT, "schema", "proposed", "D-*.sql")))
+    return found[0] if found else None
 
 
 def h(n: int) -> bytes:
@@ -40,6 +62,7 @@ def add_samples(con, n):
 class ProposalTests(unittest.TestCase):
     def setUp(self):
         self.con = current_schema()
+        self.con.execute(D10_STATE_STUB)
         add_samples(self.con, 4)
         # existing hash groups made before the proposal
         self.con.execute("INSERT INTO duplicate_groups (id, kind, created_at) VALUES (1, 'exact', 't')")
@@ -152,11 +175,74 @@ class ProposalTests(unittest.TestCase):
         for statement in ("DELETE FROM SAMPLE_FILES", "UPDATE SAMPLE_FILES"):
             self.assertNotIn(statement, sql)
         # The only tables dropped: the temporary guard and the never-written per-sample embeddings table.
-        self.assertEqual(set(re.findall(r"DROP TABLE (\w+)", sql)), {"E_EMBEDDINGS_GUARD", "EMBEDDINGS"})
+        self.assertEqual(set(re.findall(r"DROP TABLE (\w+)", sql)),
+                         {"E_EMBEDDINGS_GUARD", "EMBEDDINGS", "E_FEATURE_VECTORS_GUARD", "FEATURE_VECTORS"})
 
-    def _model(self, mid=1, version="1"):
-        self.con.execute("INSERT INTO ml_models (id, name, version, role, sha256, licence, installed_at)"
-                         " VALUES (?, 'mock', ?, 'embedding', ?, 'LicenseRef-test', 't')", (mid, version, "0" * 64))
+    def _model(self, mid=1, version="1", state="verified"):
+        self.con.execute("INSERT INTO ml_models (id, name, version, role, sha256, licence, installed_at, state)"
+                         " VALUES (?, 'mock', ?, 'embedding', ?, 'LicenseRef-test', 't', ?)", (mid, version, "0" * 64, state))
+
+    def _embed(self, audio, model=1, prep="mock-preproc-1"):
+        self.con.execute("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, dtype, vector, created_at)"
+                         " VALUES (?, ?, ?, 'f16', x'0000', 't')", (audio, model, prep))
+        return self.con.execute("SELECT max(id) FROM embeddings").fetchone()[0]
+
+    def test_input_hash_is_c1_hash_text(self):
+        # E-106 b: "xxh3-128:" + lower-case hex (SQLite's hex() is upper case) + "/" + preprocessing.
+        self.con.execute("UPDATE sample_files SET audio_hash = ? WHERE id = 3", (bytes([0xAB]) * 16,))
+        self._model()
+        eid = self._embed(bytes([0xAB]) * 16, prep="clap-48k/1+fp16")
+        self.assertEqual(self.con.execute("SELECT input_hash FROM embedding_samples WHERE embedding_id = ?", (eid,)).fetchall(),
+                         [("xxh3-128:" + "ab" * 16 + "/clap-48k/1+fp16",)])
+
+    def test_embedding_ids_are_never_reused(self):
+        # E-106 c: an index file on disk never sees an id reused for other audio.
+        self._model()
+        ids = [self._embed(h(i)) for i in (1, 2, 3)]
+        self.con.execute("DELETE FROM embeddings WHERE id = ?", (ids[-1],))   # the highest row (derived data)
+        new = self._embed(h(9))
+        self.assertGreater(new, ids[-1])
+        self.assertNotIn(new, ids)
+
+    def test_embeddings_only_for_verified_models(self):
+        # E-106 d: the trigger refuses a model that is not verified, on insert and on a change of model.
+        self._model(1, "1", "verified")
+        self._model(2, "2", "installed")
+        self._model(3, "3", "failed_checksum")
+        eid = self._embed(h(1), model=1)
+        for model in (2, 3, 99):
+            with self.assertRaises(sqlite3.IntegrityError):
+                self._embed(h(2), model=model)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE embeddings SET model_id = 2 WHERE id = ?", (eid,))
+
+    def _feature(self, audio, mode="spectral", sample=None, algo="spectral/0.1", segment=-1):
+        self.con.execute("INSERT INTO feature_vectors (audio_hash, sample_id, mode, algo_version, segment, vector, created_at)"
+                         " VALUES (?, ?, ?, ?, ?, x'0000', 't')", (audio, sample, mode, algo, segment))
+        return self.con.execute("SELECT max(id) FROM feature_vectors").fetchone()[0]
+
+    def test_feature_vectors_per_audio_and_per_sample(self):
+        self.con.execute("UPDATE sample_files SET audio_hash = ? WHERE id = 2", (h(1),))   # 1 and 2: same audio
+        fid = self._feature(h(1))
+        self.assertEqual(self.con.execute("SELECT sample_id FROM feature_vector_samples WHERE feature_vector_id = ? ORDER BY sample_id",
+                                          (fid,)).fetchall(), [(1,), (2,)])
+        with self.assertRaises(sqlite3.IntegrityError):                  # one per (audio, mode, algo, segment)
+            self._feature(h(1))
+        self._feature(h(1), segment=0)                                   # another segment: its own row
+        # rhythmic depends on the sample's confirmed tempo: it stays per sample, and only per sample.
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._feature(h(1), mode="rhythmic", algo="rhythmic/0.1")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._feature(h(3), mode="spectral", sample=3, algo="spectral/0.2")
+        rid = self._feature(h(1), mode="rhythmic", sample=1, algo="rhythmic/0.1")
+        self._feature(h(1), mode="rhythmic", sample=2, algo="rhythmic/0.1")   # same audio, other sample: allowed
+        self.assertEqual(self.con.execute("SELECT sample_id FROM feature_vector_samples WHERE feature_vector_id = ?", (rid,)).fetchall(), [(1,)])
+        self.con.execute("UPDATE sample_files SET audio_hash = ? WHERE id = 1", (h(40),))  # new audio: stale, left out
+        self.assertEqual(self.con.execute("SELECT * FROM feature_vector_samples WHERE feature_vector_id = ?", (rid,)).fetchall(), [])
+        top = self._feature(h(7))                                        # ids never reused
+        self.con.execute("DELETE FROM feature_vectors WHERE id = ?", (top,))
+        self.assertGreater(self._feature(h(8)), top)
+        self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_embeddings_are_stored_per_distinct_audio(self):
         # Lead decision: one embedding per distinct audio (C1 pcmHash = audio_hash) and model and
@@ -176,6 +262,19 @@ class ProposalTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 self.con.execute(ins, bad)
         self.assertIn("preprocessing_version", [r[1] for r in self.con.execute("PRAGMA table_info(ann_indexes)")])
+
+    def test_migration_refuses_to_drop_a_feature_vector(self):
+        con = current_schema()
+        add_samples(con, 1)
+        con.execute("INSERT INTO feature_vectors (sample_id, mode, algo_version, vector) VALUES (1, 'spectral', 'x', x'00')")
+        con.commit()
+        with open(PROPOSAL, encoding="utf-8") as f:
+            sql = f.read()
+        with self.assertRaises(sqlite3.IntegrityError):
+            con.executescript("BEGIN;\n" + sql + "\nCOMMIT;")
+        con.execute("ROLLBACK")
+        self.assertEqual(con.execute("SELECT count(*) FROM feature_vectors").fetchone()[0], 1)
+        self.assertIn("sample_id", [r[1] for r in con.execute("PRAGMA table_info(embeddings)")])   # all of 11 rolled back
 
     def test_migration_refuses_to_drop_an_embedding(self):
         # If the old per-sample table ever holds a row, the migration fails and nothing changes.
@@ -202,6 +301,42 @@ class ProposalTests(unittest.TestCase):
         self.con.execute("DELETE FROM duplicate_members")
         self.con.execute("DELETE FROM sample_files WHERE id = 2")
         self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 1)
+
+
+
+class MigrationOrderTests(unittest.TestCase):
+    """Stream D's migration 10 and this migration 11, applied in both orders, on each schema root."""
+
+    def test_both_orders(self):
+        d_path = d_proposal_path()
+        if not d_path:
+            self.skipTest("Stream D's proposal 10 is not in this tree and SV_D_PROPOSAL is not set: not run (not a pass)")
+        with open(d_path, encoding="utf-8") as f:
+            d_sql = f.read()
+        with open(PROPOSAL, encoding="utf-8") as f:
+            e_sql = f.read()
+        roots = [os.path.join(ROOT, "schema")] + [r for r in os.environ.get("SV_SCHEMA_ROOTS", "").split(os.pathsep) if r]
+        for root in roots:
+            last = sorted(glob.glob(os.path.join(root, "migrations", "*.sql")))[-1]
+            for order in ("10 then 11", "11 then 10"):
+                with self.subTest(schema=os.path.basename(last), order=order):
+                    con = current_schema(root)
+                    add_samples(con, 2)
+                    con.commit()
+                    body = d_sql + "\n" + e_sql if order == "10 then 11" else e_sql + "\n" + d_sql
+                    con.executescript("BEGIN;\n" + body + "\nCOMMIT;")
+                    self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                    self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+                    con.execute("INSERT INTO ml_models (id, name, version, role, sha256, licence, installed_at, state)"
+                                " VALUES (1, 'm', '1', 'embedding', ?, 'x', 't', 'verified'), (2, 'm', '2', 'embedding', ?, 'x', 't', 'installed')",
+                                ("0" * 64, "0" * 64))
+                    ins = ("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, dtype, vector, created_at)"
+                           " VALUES (?, ?, 'p', 'f16', x'00', 't')")
+                    con.execute(ins, (h(1), 1))
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        con.execute(ins, (h(2), 2))
+                    self.assertEqual(con.execute("SELECT sample_id FROM embedding_samples").fetchall(), [(1,)])
+                    print(f"migration order: {os.path.basename(last)} + {order}: ok", file=sys.stderr)
 
 
 if __name__ == "__main__":

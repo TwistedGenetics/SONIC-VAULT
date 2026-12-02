@@ -13,8 +13,8 @@
 --                                                              CHECK rejects any other value
 -- Invariant: nothing here deletes, moves or merges a sample, a file or a group automatically. Groups are
 -- suggestions; the triggers below only protect your decisions; no statement deletes or updates
--- sample_files. The only tables dropped are the old per-sample embeddings table, and only while it is
--- empty (section 3), and a temporary guard. Tested by prototypes/similarity/test_schema_proposal.py.
+-- sample_files. The only tables dropped are the old per-sample embeddings and feature_vectors tables, each
+-- only while it is empty (sections 3 and 5), and their temporary guards. Tested by prototypes/similarity/test_schema_proposal.py.
 
 -- 1. Provenance of automatic groups (CLAUDE.md rule 5, contract C5). For kind 'near': the method
 --    version and score threshold that produced the group, and the member the others were verified
@@ -92,7 +92,9 @@ INSERT INTO e_embeddings_guard (n) SELECT count(*) FROM embeddings;
 DROP TABLE e_embeddings_guard;
 DROP TABLE embeddings;
 CREATE TABLE embeddings (
-    id                    INTEGER PRIMARY KEY,         -- the vector index's item id
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,   -- the vector index's item id; never reused for
+                                                       -- other audio (E-106 c), so an index file on disk cannot
+                                                       -- name the wrong vector after a row is removed
     audio_hash            BLOB    NOT NULL CHECK (length(audio_hash) = 16),   -- C1 pcmHash = sample_files.audio_hash
     model_id              INTEGER NOT NULL REFERENCES ml_models(id),
     preprocessing_version TEXT    NOT NULL CHECK (length(preprocessing_version) > 0),   -- C2 preprocessingVersion()
@@ -104,13 +106,70 @@ CREATE TABLE embeddings (
 );
 CREATE INDEX idx_embeddings_model ON embeddings(model_id, preprocessing_version, segment);
 
+-- Embeddings are written only for a model in state 'verified' (E-106 d; ml_models.state comes from Stream
+-- D's migration 10). The trigger reads that column only when a row is written, so it works whichever of
+-- migrations 10 and 11 is applied first (tested both ways); no embedding can be written before 10 exists.
+CREATE TRIGGER trg_embeddings_verified_model BEFORE INSERT ON embeddings
+WHEN (SELECT state FROM ml_models WHERE id = NEW.model_id) IS NOT 'verified'
+BEGIN
+    SELECT RAISE(ABORT, 'embeddings are written only for a verified model (ml_models.state)');
+END;
+CREATE TRIGGER trg_embeddings_verified_model_update BEFORE UPDATE OF model_id ON embeddings
+WHEN (SELECT state FROM ml_models WHERE id = NEW.model_id) IS NOT 'verified'
+BEGIN
+    SELECT RAISE(ABORT, 'embeddings are written only for a verified model (ml_models.state)');
+END;
+
 -- The samples an embedding stands for (results are expanded through this view; it uses
--- idx_samples_audio_hash).
+-- idx_samples_audio_hash), and the embedding's C2 inputHash: "<pcmHash>/<preprocessing version>", where
+-- pcmHash is C1 hash text, "xxh3-128:" + lower-case hex (SQLite's hex() is upper case; E-106 b).
 CREATE VIEW embedding_samples AS
-SELECT e.id AS embedding_id, s.id AS sample_id
+SELECT e.id AS embedding_id, s.id AS sample_id,
+       'xxh3-128:' || lower(hex(e.audio_hash)) || '/' || e.preprocessing_version AS input_hash
 FROM embeddings e
 JOIN sample_files s ON s.audio_hash = e.audio_hash;
 
 -- 4. An index file serves one model and one preprocessing version (C2: vectors are compared only when
 --    both are equal), so its state record names the preprocessing as well as the model.
 ALTER TABLE ann_indexes ADD COLUMN preprocessing_version TEXT;
+
+-- 5. Feature vectors (the specialised similarity modes, doc 08 section 10) per distinct decoded audio too
+--    (E-106), keyed (audio_hash, mode, algo_version, segment), with the same guard, id rule and view as
+--    embeddings. A mode that depends on a per-sample value stays per sample instead (sample_id set):
+--      per audio (computed from the decoded audio alone): spectral, transient, tonal, envelope, timbre,
+--        pitch_invariant. They never read a confirmed root note, key or tempo; a later version that does
+--        would move to the per-sample rule under a new algo_version.
+--      per sample: rhythmic, which depends on a loop's confirmed tempo and beat grid (user data, per sample).
+--    Every row records the audio it was computed from, so a per-sample row whose sample has new audio is
+--    stale (the view leaves it out). Schema 1's per-sample table has never been written; the guard makes
+--    the migration fail and roll back if it ever holds a row.
+CREATE TEMP TABLE e_feature_vectors_guard (n INTEGER NOT NULL CHECK (n = 0));
+INSERT INTO e_feature_vectors_guard (n) SELECT count(*) FROM feature_vectors;
+DROP TABLE e_feature_vectors_guard;
+DROP TABLE feature_vectors;
+CREATE TABLE feature_vectors (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,   -- the vector index's item id; never reused
+    audio_hash    BLOB    NOT NULL CHECK (length(audio_hash) = 16),   -- the decoded audio it was computed from
+    sample_id     INTEGER REFERENCES sample_files(id) ON DELETE CASCADE,   -- set only for a per-sample mode
+    mode          TEXT    NOT NULL CHECK (mode IN ('spectral','transient','tonal','rhythmic','envelope','timbre','pitch_invariant')),
+    algo_version  TEXT    NOT NULL CHECK (length(algo_version) > 0),
+    segment       INTEGER NOT NULL DEFAULT -1,         -- -1 = whole file; >= 0 window/bar index
+    vector        BLOB    NOT NULL,                    -- float16 array
+    created_at    TEXT    NOT NULL,
+    CHECK ((mode = 'rhythmic') = (sample_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX idx_feature_vectors_per_audio ON feature_vectors(audio_hash, mode, algo_version, segment) WHERE sample_id IS NULL;
+CREATE UNIQUE INDEX idx_feature_vectors_per_sample ON feature_vectors(sample_id, mode, algo_version, segment) WHERE sample_id IS NOT NULL;
+
+-- The samples a feature vector stands for: every sample with that audio for a per-audio mode; the sample
+-- itself for a per-sample mode, while it still has the audio the vector was computed from.
+CREATE VIEW feature_vector_samples AS
+SELECT f.id AS feature_vector_id, s.id AS sample_id
+FROM feature_vectors f
+JOIN sample_files s ON s.audio_hash = f.audio_hash
+WHERE f.sample_id IS NULL
+UNION ALL
+SELECT f.id, s.id
+FROM feature_vectors f
+JOIN sample_files s ON s.id = f.sample_id AND s.audio_hash = f.audio_hash
+WHERE f.sample_id IS NOT NULL;
