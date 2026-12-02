@@ -171,3 +171,38 @@ Drafted in [design/organisation/GUI-IMPLEMENTATION-PLAN.md](../../design/organis
   - The whole local suite (`ctest --test-dir build/local -j2`, 214 tests, Phase 1 included): 213 passed; `dsp_validation_report` was *Not Run* because its executable had not been built here. After building `sv_dsp_report` it passed alone, so all 214 have passed, in two runs.
   - Harnesses rebuilt at `764bd38`: `sv_fuzz_organisation mutate … 20000 11` (non-sanitized build) reported 0 invariant failures, with refusal codes in the new spelling. `sv_bench_organisation --rows 1000 --runs 3` printed `compiler GCC 13.3.0`. No new measurements are recorded from that smoke run.
   - Not run: macOS, Windows (the MSVC fix is compiled first by CI), ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and the 2,000,000-iteration fuzz campaign (the decoder changed only in how it spells error codes; not repeated).
+
+#### Windows CI follow-up (run 46804164705 at `e107de0`)
+Every job passed except Windows. There, seven organisation tests failed: the PNG fixture test (`grey8-huffman-avg.png`), the refusals test (`rgba8-dynamic-allfilters.png`), the icon import test (`damaged` where `not_allowed` was expected) and four C7 backup tests that import an icon.
+- **What was ruled out.**
+  - **Text-mode reads.** Every file read and write in the decoder, icon import, backup, collection and test support uses `std::ios::binary`. The only text-mode read is the benchmark's `/proc` line reader, which is Linux-only.
+  - **Line-ending conversion on checkout.** `git ls-files --eol` shows every PNG fixture as `-text`: each holds NUL bytes, so git treats it as binary and `core.autocrlf` leaves it alone. No tracked file of a binary type (png, sqlite, ttf, otf, m4a, ogg, mp3, flac, caf, aiff) is detected as text. On Windows the fixture sizes matched (the size REQUIRE passed). Any line-ending conversion changes the 8-byte PNG signature, so such a file is refused as `not_png` at the signature. Windows reported `damaged`.
+- **What the log shows.** The tests that passed on Windows use fixtures whose image data is a fixed-Huffman deflate block (`grey1-dynamic`, `palette4-dynamic`, `rgba8-fixed-paeth`; the first is fixed despite its name). Both fixtures that failed use dynamic-Huffman blocks. Read from the job log.
+- **What was not reproduced here.** These decode correctly here with ASan and UBSan, with libstdc++ debug containers (`_GLIBCXX_DEBUG`) and UBSan without recovery, and under valgrind memcheck at `-O2` (no errors). No MSVC is available here.
+  - The cause of the dynamic-block refusals on MSVC is therefore **not yet known**. The decoder was not changed on speculation.
+- **Done.**
+  - Failing REQUIREs on a Result now print its code and message (`ORG_REQUIRE_OK`, `orgtest::why`), and each PNG fixture failure names its first deflate block type. The next Windows run will give the exact refusal message, which identifies the check that fails.
+  - A real ordering fault was fixed. Icon import decoded the file before checking the destination, so a library destination was reported as `not_allowed` only for files that decode. The destination is now checked first. The regression test fails 6 checks with the old code on Linux and passes with the fix.
+  - Two checks were added for the next run: a SHA-256 check of every PNG fixture against a table in the test source, and a test that LF→CRLF and CRLF→LF conversions are refused at the signature as `not_png`.
+- **Proposed for the lead (shared `.gitattributes`, not edited).** These lines make explicit what git already infers for today's files. They protect a future binary fixture that happens to contain no NUL byte:
+  ```
+  # Binary files: never convert line endings on checkout (git infers this today from NUL bytes).
+  *.png    binary
+  *.sqlite binary
+  *.wav    binary
+  *.aif    binary
+  *.aiff   binary
+  *.caf    binary
+  *.flac   binary
+  *.m4a    binary
+  *.mp3    binary
+  *.ogg    binary
+  *.ttf    binary
+  *.otf    binary
+  *.svcollection binary
+  ```
+- **Tests after these changes (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **53/53** (52 organisation cases, 3 of them new, and the contracts test).
+  - ASan and UBSan, `build/asan/tests/sv_tests_organisation`: 35,472 assertions in 52 test cases, no sanitizer report.
+  - The two intermediate versions of `test_png.cpp` (commits `975318a`, `7b3b45e`) were syntax-checked with the real compile command, not built or run.
+  - Not run: Windows (the next CI run is the test), macOS.
