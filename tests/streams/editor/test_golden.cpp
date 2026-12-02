@@ -9,6 +9,8 @@
 //    with the table (PR #5, run 46805947452) gave all 8 identical on linux-x86_64, macos-arm64 and
 //    windows-x86_64, so a difference after a C library or compiler change is to be investigated, not
 //    only reported (lead decision, sixth increment). The table still marks those two cases.
+// render/1.2: for every case the key FileRenderer::keyFor() gives before rendering must equal the key of
+// the render (column "keyFor").
 // A case missing from the recording is an error (missing data is never a pass). To record on a new
 // build, set SV_WRITE_GOLDEN=<path> and review the written file before committing it.
 #include "EditorTestSupport.h"
@@ -23,7 +25,7 @@
 using namespace sv::render;
 namespace rc = sv::recipe;
 
-// The render-key digest (contract render/1.1, sv-render-key/1).
+// The render-key digest (contract render/1.2, sv-render-key/1).
 #define KEY_DIGEST(key) sv::contracts::renderKeyDigest (key)
 
 namespace {
@@ -120,9 +122,9 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
     std::ostringstream table;
     table << "\ngolden render hashes on " << platform() << " (" << compiler() << "); recording from "
           << (golden["recorded_on"].isString() ? golden["recorded_on"].asString() : std::string ("NONE")) << "\n"
-          << "| case | arithmetic | render SHA-256 | render | render-key digest | key |\n"
-          << "|---|---|---|---|---|---|\n";
-    int compared = 0, identical = 0, keysIdentical = 0;
+          << "| case | arithmetic | render SHA-256 | render | render-key digest | key | keyFor |\n"
+          << "|---|---|---|---|---|---|---|\n";
+    int compared = 0, identical = 0, keysIdentical = 0, keysBefore = 0;
     for (const auto& c : cases)
     {
         rc::Recipe r = base;
@@ -131,10 +133,15 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         RenderOptions o;
         o.enableProposedMethods = c.proposed;
         FileRenderer f ({}, o);
+        const auto before = f.keyFor (src.info(), r, s);   // render/1.2: no audio read, nothing written
         CancelToken cancel;
         const auto res = f.render (src, r, s, tmp.path, cancel);
         INFO (c.name << (res.ok() ? std::string() : ": " + res.error().message));
         REQUIRE (res.ok());
+        REQUIRE (before.ok());
+        CHECK (*before == res.value().key);
+        const std::string keyForVerdict = *before == res.value().key ? "equal" : "DIFFERS";
+        if (keyForVerdict == "equal") ++keysBefore;
         const std::string& hash = res.value().outputSha256;
         const std::string keyDigest = KEY_DIGEST (res.value().key);
         sv::json::Value entry = sv::json::Value::object();
@@ -150,7 +157,7 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         const auto& wantKey = golden["cases"][c.name]["key_digest"];
         const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
         table << "| " << c.name << " | " << (c.libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
-              << " | " << verdict << " | " << keyDigest << " | " << keyVerdict << " |\n";
+              << " | " << verdict << " | " << keyDigest << " | " << keyVerdict << " | " << keyForVerdict << " |\n";
         if (verdict == "identical") ++identical;
         if (keyVerdict == "identical") ++keysIdentical;
         if (! writeTo)
@@ -164,7 +171,8 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         }
     }
     table << "platform " << platform() << ": " << identical << " of " << cases.size() << " renders and " << keysIdentical << " of "
-          << cases.size() << " render keys identical to the recording\n";
+          << cases.size() << " render keys identical to the recording; " << keysBefore << " of " << cases.size()
+          << " keys given before rendering (keyFor) equal to the render's\n";
     std::cout << table.str() << std::flush;
     if (writeTo)
     {

@@ -1,4 +1,4 @@
-// Contract render/1.1: the file-output adapter and the in-memory C1 source. The only file-system code
+// Contract render/1.2: the file-output adapter and the in-memory C1 source. The only file-system code
 // in sv_render; the core (Render.cpp, Encode.cpp) has none.
 #include "sv/render/Renderer.h"
 #include "sv/core/Hash.h"
@@ -137,18 +137,38 @@ CancelCheck checkOf (const CancelToken& token)
 }
 } // namespace
 
+Result<RenderKey> FileRenderer::keyFor (const PcmInfo& info, const recipe::Recipe& r, const RenderSettings& settings) const
+{
+    if (auto ok = checkSource (info, r, options); ! ok) return ok.error();
+    auto resolved = resolveSettings (settings, r.source.sampleRate, (int) channelsOut (r));
+    if (! resolved) return resolved.error();
+    return RenderKey { info.pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (rendererVersion) };
+}
+
+Result<RenderKey> FileRenderer::conversionKeyFor (const PcmInfo& info, const RenderSettings& settings) const
+{
+    if (info.channels <= 0 || info.sampleRate <= 0 || info.sampleRate != (double) (int) info.sampleRate)
+        return Error { "source_unreadable", "implausible format: " + std::to_string (info.channels) + " channels at " + std::to_string (info.sampleRate) + " Hz" };
+    auto resolved = resolveSettings (settings, (int) info.sampleRate, info.channels);   // identity in rate and channels only
+    if (! resolved) return resolved.error();
+    return RenderKey { info.pcmHash, contracts::conversionOnlyRecipeHash, settingsHash (*resolved), std::string (rendererVersion) };
+}
+
 Result<RenderReport> FileRenderer::renderWithReport (const PcmSource& source, const recipe::Recipe& r, const RenderSettings& settings,
                                                      const fs::path& outputDirectory, const CancelToken& cancel)
 {
     if (auto ok = checkOutput (source, outputDirectory); ! ok) return ok.error();
-    if (auto errors = checkRenderable (r, options); ! errors.empty()) return errors.front();
-    auto rendered = renderSource (source, r, options, checkOf (cancel));   // verifies the source, reads only the region
+    auto key = keyFor (source.info(), r, settings);   // recipe, source and settings errors, before any frame is read
+    if (! key) return key.error();
+    auto rendered = renderSource (source, r, options, checkOf (cancel));   // reads only the region
     if (! rendered) return rendered.error();
     const auto& audio = *rendered;
     auto resolved = resolveSettings (settings, audio.sampleRate, (int) audio.channels.size());
     if (! resolved) return resolved.error();
-    RenderKey key { source.info().pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (rendererVersion) };
-    auto written = encodeAndWrite (audio, *resolved, std::move (key), outputDirectory, cancel);
+    if (settingsHash (*resolved) != key->settingsHash)   // the rendered format must be the one keyFor() assumed
+        return Error { "internal_error", "the render's format (" + std::to_string (audio.sampleRate) + " Hz, " + std::to_string (audio.channels.size())
+                                         + " channels) is not the one its key was computed for" };
+    auto written = encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
     if (! written) return written.error();
     return RenderReport { *std::move (written), audio.truePeak, audio.methods };
 }
@@ -166,9 +186,9 @@ Result<RenderResult> FileRenderer::convert (const PcmSource& source, const Rende
 {
     if (auto ok = checkOutput (source, outputDirectory); ! ok) return ok.error();
     const auto& info = source.info();
-    if (info.sampleRate != (double) (int) info.sampleRate || info.channels <= 0)
-        return Error { "source_unreadable", "implausible format: " + std::to_string (info.channels) + " channels at " + std::to_string (info.sampleRate) + " Hz" };
-    auto resolved = resolveSettings (settings, (int) info.sampleRate, info.channels);   // identity in rate and channels only
+    auto key = conversionKeyFor (info, settings);   // source format and settings errors, before any frame is read
+    if (! key) return key.error();
+    auto resolved = resolveSettings (settings, (int) info.sampleRate, info.channels);   // as conversionKeyFor (succeeded there)
     if (! resolved) return resolved.error();
     auto pcm = readAll (source, std::numeric_limits<std::int64_t>::max());
     if (! pcm) return pcm.error();
@@ -177,8 +197,7 @@ Result<RenderResult> FileRenderer::convert (const PcmSource& source, const Rende
     audio.sampleRate = pcm->sampleRate;
     audio.channels.reserve (pcm->channels.size());
     for (const auto& c : pcm->channels) audio.channels.emplace_back (c.begin(), c.end());
-    RenderKey key { info.pcmHash, contracts::conversionOnlyRecipeHash, settingsHash (*resolved), std::string (rendererVersion) };
-    return encodeAndWrite (audio, *resolved, std::move (key), outputDirectory, cancel);
+    return encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
 }
 
 } // namespace sv::render

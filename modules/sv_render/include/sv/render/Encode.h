@@ -20,7 +20,7 @@ struct ResolvedSettings
     bool floatOutput = false;
     int channels = 0;
     std::string ditherMode = "none";
-    std::string format = "wav";      // lower case; contract render/1.1 RenderSettings.format
+    std::string format = "wav";      // lower case; contract render/1.2 RenderSettings.format
 };
 
 /** SHA-256 (hex) of the canonical settings text, keys sorted:

@@ -40,7 +40,7 @@ database. The interface (in `app/`, not part of this increment) only calls them.
 |---|---|---|---|
 | `sv_recipe` | the recipe model (doc 09), strict reading, validation (schema + semantic rules), canonical JSON, SHA-256 identity, schema versions | `sv_core` | audio, files, database, GUI |
 | `sv_dsp` | processing: deterministic maths for hashed paths, fade curves, zero-crossing search; later filters, resampler, stretch adapters, onset detection | `sv_core` | recipe, files, database, ML, GUI |
-| `sv_render` | the offline renderer: a pure core (`renderAudio`, `renderSource`, `encodeWav`) and the contract `render/1.1` file-output adapter (`FileRenderer`: `render`, `convert`) | `sv_recipe`, `sv_dsp`, `sv_contracts`, `sv_core` | database, ML, GUI, decoders (sources come in through C1) |
+| `sv_render` | the offline renderer: a pure core (`renderAudio`, `renderSource`, `checkSource`, `encodeWav`) and the contract `render/1.2` file-output adapter (`FileRenderer`: `render`, `convert`, `keyFor`, `conversionKeyFor`) | `sv_recipe`, `sv_dsp`, `sv_contracts`, `sv_core` | database, ML, GUI, decoders (sources come in through C1) |
 | `sv_editor` | the edit session (selection, markers, loops, snapping, edit history, edits mapped to recipe stages) and the audition adapter | `sv_recipe`, `sv_dsp`, `sv_render`, `sv_engine` | database, files, GUI |
 
 ```mermaid
@@ -110,7 +110,7 @@ report.
 
 ## 4. Determinism
 
-**Render key** (contract `render/1.1`, `contracts::RenderKey`): `sourcePcmHash` (the verified C1
+**Render key** (contract `render/1.2`, `contracts::RenderKey`): `sourcePcmHash` (the verified C1
 `pcmHash`, equal to the recipe's `source.audio_hash`), `recipeHash` (SHA-256 of the canonical recipe,
 or `sv-conversion-only/1` for `convert()`), `settingsHash` (SHA-256 of `sv-render-settings/1:` +
 canonical settings JSON with every value explicit, including `format`, resolved to lower case) and
@@ -118,6 +118,28 @@ canonical settings JSON with every value explicit, including `format`, resolved 
 is `contracts::renderKeyDigest(key)` (SHA-256 of `sv-render-key/1\n` and the four fields, each
 followed by a newline) + "." + format. Adopting the contracts changed no rendered byte and no key
 digest (golden test before and after, fourth increment).
+
+**The key before rendering** (render/1.2, sixth increment, for Stream F's render store).
+`FileRenderer::keyFor (PcmInfo, Recipe, RenderSettings)` and `conversionKeyFor (PcmInfo,
+RenderSettings)` read no audio and write nothing.
+- `keyFor` runs `checkSource` (the recipe checks and stage 1 by `PcmInfo`, the code `renderSource`
+  itself uses), then resolves the settings for the format the render will have: the source's sample
+  rate (repitch keeps it) and `channelsOut(recipe)`.
+- `render()` takes its key from `keyFor()`, after the output-folder check, so the two are equal by
+  construction and its recipe, source and settings errors are the same, in the same order (recipe,
+  then source, then settings). After rendering, `render()` checks that the rendered format gives the
+  same settings hash (`internal_error` otherwise; never seen).
+- `convert()` takes its key from `conversionKeyFor()` in the same way.
+- Changes this made to `render()` and `convert()`, disclosed:
+  - settings errors now come before any frame is read (before, after rendering), so a source that
+    cannot be read and bad settings now report the settings error;
+  - with several recipe problems `render()` now returns them combined in one message, as
+    `renderSource` always did (before: only the first message; the code is unchanged);
+  - `conversionKeyFor`, and so `convert()`, refuses a source whose `PcmInfo` claims 0 Hz as
+    `source_unreadable` before reading (before, the same code came from `readAll`).
+- Tested: for each of the 8 golden cases the key before rendering equals the render's key (printed in
+  the golden table, column `keyFor`); 17 render cases and 8 conversion cases give the same key, or the
+  same error code and message, from the key function and from the render.
 
 **How the output stays byte-identical:**
 - The core is a pure function: no globals, clock, randomness or thread-order dependence; one render

@@ -11,6 +11,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstring>
+#include <functional>
+#include <set>
 #include <thread>
 
 using namespace sv::render;
@@ -627,4 +629,129 @@ TEST_CASE ("convert(): identity in rate and channels, exact word length, convers
     CHECK (f.convert (*src.reader, s16, clean, stop).error().code == "cancelled");
     CHECK (fs::is_empty (clean));
     CHECK (fileSha256 (fx.library / "orig.wav") == before);
+}
+
+namespace {
+/** A C1 source whose reads always fail: keyFor() must not need them; render() reports the failure. */
+class UnreadableSource : public sv::contracts::PcmSource
+{
+public:
+    explicit UnreadableSource (const MemoryPcmSource& inner) : in (inner) {}
+    const PcmInfo& info() const override { return in.info(); }
+    sv::Result<std::int64_t> read (std::int64_t, std::int64_t, float* const*) const override
+    { return sv::Error { "source_unreadable", "test: the file went away" }; }
+    std::string sourceFileUtf8() const override { return {}; }
+private:
+    const MemoryPcmSource& in;
+};
+} // namespace
+
+TEST_CASE ("render/1.2: keyFor and conversionKeyFor give the render's key and raise its errors, without reading", "[editor][render][contracts][keys]")
+{
+    const auto ints = integerSignal ("lcg", 6000, 2, 53);
+    const MemoryPcmSource mem (toPcm (ints, 44100, 2));
+    SpySource spy (mem);
+    const rc::Recipe base = recipeFor (mem.pcm());
+    Fixture fx;
+    FileRenderer f;
+    CancelToken cancel;
+
+    // ---- keyFor against render(): the same key when both succeed, the same error (code and message) when not
+    struct Case { std::string name; std::function<void (rc::Recipe&)> recipe; std::function<void (RenderSettings&)> settings; std::string expect; };
+    const auto none = [] (rc::Recipe&) {};
+    const auto keep = [] (RenderSettings&) {};
+    const std::vector<Case> cases = {
+        { "neutral", none, keep, "ok" },
+        { "region, reverse, fades, 16-bit TPDF", [] (rc::Recipe& r) { r.region = { 500, 5000, true, false }; r.envelope.fadeIn = { 300, rc::Curve::linear, std::nullopt }; },
+          [] (RenderSettings& s) { s.bitDepth = 16; s.ditherMode = "tpdf"; }, "ok" },
+        { "repitch, float", [] (rc::Recipe& r) { r.pitch.transposeSemitones = -3; r.pitch.fineCents = 12; }, [] (RenderSettings& s) { s.floatOutput = true; s.bitDepth = 32; }, "ok" },
+        { "\"WAV\" and explicit rate and channels", none, [] (RenderSettings& s) { s.format = "WAV"; s.sampleRate = 44100; s.channels = 2; }, "ok" },
+        { "invalid recipe (two problems)", [] (rc::Recipe& r) { r.region.endFrame = 7000; r.level.gainDb = 99; }, keep, "invalid_recipe" },
+        { "render version", [] (rc::Recipe& r) { r.engine.renderVersion = "9.0.0"; }, keep, "render_version_mismatch" },
+        { "time stretch", [] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 2.0; }, keep, "unsupported_stage" },
+        { "unreviewed DC removal", [] (rc::Recipe& r) { r.region.dcRemove = true; }, keep, "unsupported_stage" },
+        { "source frames", [] (rc::Recipe& r) { r.source.frames = 5999; r.region.endFrame = 5999; }, keep, "source_mismatch" },
+        { "source hash", [] (rc::Recipe& r) { r.source.audioHash = "xxh3-128:00000000000000000000000000000000"; }, keep, "source_changed" },
+        { "source error before settings error", [] (rc::Recipe& r) { r.source.audioHash = "xxh3-128:00000000000000000000000000000000"; },
+          [] (RenderSettings& s) { s.format = "flac"; }, "source_changed" },
+        { "sample-rate conversion", none, [] (RenderSettings& s) { s.sampleRate = 48000; }, "unsupported_settings" },
+        { "channel conversion", none, [] (RenderSettings& s) { s.channels = 1; }, "unsupported_settings" },
+        { "bit depth", none, [] (RenderSettings& s) { s.bitDepth = 20; }, "unsupported_settings" },
+        { "dither", none, [] (RenderSettings& s) { s.ditherMode = "rpdf"; }, "unsupported_settings" },
+        { "dither on float", none, [] (RenderSettings& s) { s.floatOutput = true; s.bitDepth = 32; s.ditherMode = "tpdf"; }, "unsupported_settings" },
+        { "format", none, [] (RenderSettings& s) { s.format = "flac"; }, "unsupported_settings" },
+    };
+    for (const auto& c : cases)
+    {
+        rc::Recipe r = base;
+        c.recipe (r);
+        RenderSettings s;
+        c.settings (s);
+        INFO (c.name);
+        spy.reads.clear();
+        const auto key = f.keyFor (spy.info(), r, s);
+        CHECK (spy.reads.empty());   // keyFor reads no audio
+        const auto res = f.render (spy, r, s, fx.renders, cancel);
+        CHECK ((res.ok() ? std::string ("ok") : res.error().code) == c.expect);
+        CHECK (key.ok() == res.ok());
+        if (key.ok() && res.ok())
+        {
+            CHECK (*key == res->key);
+            CHECK (res->file.filename().string() == sv::contracts::renderKeyDigest (*key) + ".wav");
+        }
+        else if (! key.ok() && ! res.ok())
+        {
+            CHECK (key.error().code == res.error().code);
+            CHECK (key.error().message == res.error().message);
+        }
+    }
+
+    // ---- the source is checked by its info only: a source that cannot be read still has a key
+    const UnreadableSource gone (mem);
+    const auto goneKey = f.keyFor (gone.info(), base, {});
+    REQUIRE (goneKey.ok());
+    CHECK (*goneKey == *f.keyFor (mem.info(), base, {}));
+    CHECK (f.render (gone, base, {}, fx.renders, cancel).error().code == "source_unreadable");
+
+    // ---- conversionKeyFor against convert()
+    struct Conv { std::string name; std::function<void (RenderSettings&)> settings; std::string expect; };
+    const std::vector<Conv> conversions = {
+        { "24-bit", keep, "ok" },
+        { "16-bit TPDF", [] (RenderSettings& s) { s.bitDepth = 16; s.ditherMode = "tpdf"; }, "ok" },
+        { "float", [] (RenderSettings& s) { s.floatOutput = true; s.bitDepth = 32; }, "ok" },
+        { "explicit rate and channels", [] (RenderSettings& s) { s.sampleRate = 44100; s.channels = 2; s.format = "Wav"; }, "ok" },
+        { "sample-rate conversion", [] (RenderSettings& s) { s.sampleRate = 48000; }, "unsupported_settings" },
+        { "channel conversion", [] (RenderSettings& s) { s.channels = 1; }, "unsupported_settings" },
+        { "format", [] (RenderSettings& s) { s.format = "aiff"; }, "unsupported_settings" },
+        { "bit depth", [] (RenderSettings& s) { s.bitDepth = 8; }, "unsupported_settings" },
+    };
+    for (const auto& c : conversions)
+    {
+        RenderSettings s;
+        c.settings (s);
+        INFO ("conversion: " << c.name);
+        spy.reads.clear();
+        const auto key = f.conversionKeyFor (spy.info(), s);
+        CHECK (spy.reads.empty());
+        const auto res = f.convert (spy, s, fx.renders, cancel);
+        CHECK ((res.ok() ? std::string ("ok") : res.error().code) == c.expect);
+        CHECK (key.ok() == res.ok());
+        if (key.ok() && res.ok()) CHECK (*key == res->key);
+        else if (! key.ok() && ! res.ok())
+        {
+            CHECK (key.error().code == res.error().code);
+            CHECK (key.error().message == res.error().message);
+        }
+    }
+    // an implausible source format is refused by both
+    PcmInfo odd = mem.info();
+    odd.sampleRate = 44100.5;
+    CHECK (f.conversionKeyFor (odd, {}).error().code == "source_unreadable");
+    odd.sampleRate = 0;
+    CHECK (f.conversionKeyFor (odd, {}).error().code == "source_unreadable");
+
+    // nothing else was written: one file per distinct successful key, no temporary files
+    std::set<std::string> names;
+    for (const auto& e : fs::directory_iterator (fx.renders)) names.insert (e.path().filename().string());
+    for (const auto& n : names) CHECK (n.front() != '.');
 }

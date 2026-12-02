@@ -374,14 +374,20 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     return renderRegion (std::move (out), r, cancelled);
 }
 
-Result<RenderedAudio> renderSource (const contracts::PcmSource& src, const Recipe& r, const RenderOptions& options, CancelCheck cancelled)
+Result<void> checkSource (const contracts::PcmInfo& info, const Recipe& r, const RenderOptions& options)
 {
     if (auto errors = checkRenderable (r, options); ! errors.empty()) return combined (errors);
     // ---- stage 1, by the C1 source's info: its pcmHash describes exactly the frames read() returns
-    const auto& info = src.info();
     if (info.sampleRate != (double) r.source.sampleRate || info.channels != r.source.channels || info.frames != r.source.frames)
         return Error { "source_mismatch", mismatch (info.channels, info.sampleRate, info.frames, r) };
     if (info.pcmHash != r.source.audioHash) return changed (info.pcmHash, r);
+    return {};
+}
+
+Result<RenderedAudio> renderSource (const contracts::PcmSource& src, const Recipe& r, const RenderOptions& options, CancelCheck cancelled)
+{
+    const auto& info = src.info();
+    if (auto ok = checkSource (info, r, options); ! ok) return ok.error();
     if (cancelled()) return Error { "cancelled", "the render was cancelled" };
 
     // ---- stage 2: read only the region (C1 random access), to float64

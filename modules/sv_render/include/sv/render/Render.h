@@ -1,5 +1,5 @@
 #pragma once
-// Deterministic offline renderer (doc 11 §2, contract render/1.1). The core is a pure function of
+// Deterministic offline renderer (doc 11 §2, contract render/1.2). The core is a pure function of
 // (source PCM, recipe, settings): no globals, clock, randomness or thread-order dependence, float64
 // throughout, deterministic arithmetic (sv::dsp::det) and -ffp-contract=off. It reads PCM (contract
 // C1), never the waveform overview cache. No GUI, database or ML code.
@@ -99,6 +99,12 @@ Result<RenderedAudio> renderSource (const contracts::PcmSource& source, const re
 
 /** Problems that stop this renderer from rendering the recipe (empty = renderable), without audio. */
 std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOptions& = {});
+
+/** Everything renderSource() checks before it reads a frame: checkRenderable (its errors combined into
+    one, as the render returns them), then stage 1 by the source's info (source_mismatch for rate,
+    channels or frames, source_changed for the PCM hash). renderSource() and FileRenderer::keyFor() both
+    use it, so a key computed before rendering raises exactly the render's errors. Reads no audio. */
+Result<void> checkSource (const contracts::PcmInfo& source, const recipe::Recipe& recipe, const RenderOptions& = {});
 
 // ---- frame mapping (doc 09 §1.5; marker remapping, generalised from Paula's Revenge pitchBy) ------
 /** Output channel count after stage 3b. */

@@ -1,5 +1,5 @@
 #pragma once
-// The file-output adapter: contract render/1.1 (sv/contracts/Render.h, INTEGRATION-CONTRACTS C4). The
+// The file-output adapter: contract render/1.2 (sv/contracts/Render.h, INTEGRATION-CONTRACTS C4). The
 // only part of sv_render that touches the file system (SHARED-ARCHITECTURE §3 rule 1); the core
 // (Render.h, Encode.h) has none.
 //
@@ -17,7 +17,7 @@
 
 namespace sv::render {
 
-// The contract's types, used under their contract names (render/1.1, pcm-access/1.1).
+// The contract's types, used under their contract names (render/1.2, pcm-access/1.1).
 using contracts::CancelToken;
 using contracts::PcmInfo;
 using contracts::PcmSource;
@@ -72,6 +72,15 @@ public:
         float output and TPDF dither are applied exactly as in render(). */
     Result<RenderResult> convert (const PcmSource& source, const RenderSettings&, const std::filesystem::path& outputDirectory,
                                   const CancelToken&) override;
+    /** render/1.2: the key render() gives for this source, recipe and settings, without reading audio or
+        writing anything. It raises the render's own recipe, source (by PcmInfo) and settings errors, in
+        the render's order, and render() takes its key from here, so the two are equal by construction
+        (and checked after rendering). The rendered format is known in advance: the source's sample
+        rate (repitch keeps it) and channelsOut(recipe). */
+    Result<RenderKey> keyFor (const PcmInfo& source, const recipe::Recipe&, const RenderSettings&) const override;
+    /** render/1.2: the key convert() gives for this source and these settings; same errors as convert()
+        apart from the output folder's. */
+    Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings&) const override;
     /** render() with the measurements of RenderReport. */
     Result<RenderReport> renderWithReport (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                            const std::filesystem::path& outputDirectory, const CancelToken&);
