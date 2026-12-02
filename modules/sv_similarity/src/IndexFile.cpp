@@ -1,6 +1,7 @@
 // IVF-PQ index files (Stream E, ADR draft E2): save and load with a version, a checksum and the digest
 // of the external vectors the index was built from.
 #include "sv/similarity/VectorIndex.h"
+#include "BinaryIo.h"
 
 #include <algorithm>
 #include <bit>
@@ -20,51 +21,6 @@ constexpr char magic[4] = { 'S', 'V', 'I', 'P' };
 constexpr std::size_t digestBytes = 16;
 
 sv::Error err (const char* code, std::string message) { return sv::Error { code, std::move (message) }; }
-
-class Writer
-{
-public:
-    template <typename T>
-    void put (const T& v) { buf.append (reinterpret_cast<const char*> (&v), sizeof (T)); }
-    template <typename T>
-    void putArray (const std::vector<T>& v) { buf.append (reinterpret_cast<const char*> (v.data()), v.size() * sizeof (T)); }
-    void putBytes (const void* p, std::size_t n) { buf.append (static_cast<const char*> (p), n); }
-    std::string buf;
-};
-
-class Reader
-{
-public:
-    Reader (const std::string& b, std::size_t end) : buf (b), limit (end) {}
-    template <typename T>
-    bool get (T& v)
-    {
-        if (limit - at < sizeof (T)) return false;
-        std::memcpy (&v, buf.data() + at, sizeof (T));
-        at += sizeof (T);
-        return true;
-    }
-    template <typename T>
-    bool getArray (std::vector<T>& v, std::uint64_t n)
-    {
-        if (n > (limit - at) / sizeof (T)) return false;
-        v.resize ((std::size_t) n);
-        std::memcpy (v.data(), buf.data() + at, (std::size_t) n * sizeof (T));
-        at += (std::size_t) n * sizeof (T);
-        return true;
-    }
-    bool getBytes (void* p, std::size_t n)
-    {
-        if (limit - at < n) return false;
-        std::memcpy (p, buf.data() + at, n);
-        at += n;
-        return true;
-    }
-    bool atEnd() const { return at == limit; }
-private:
-    const std::string& buf;
-    std::size_t limit, at = 0;
-};
 
 } // namespace
 
@@ -105,7 +61,7 @@ sv::Result<std::uint64_t> IvfPqIndex::save (const std::filesystem::path& file) c
     sv::Hash128 extDigest;
     if (externalRows)
         extDigest = rowsDigest (*externalRows);
-    Writer w;
+    io::Writer w;
     w.putBytes (magic, 4);
     w.put (fileVersion);
     w.put ((std::uint32_t) dim);
@@ -149,7 +105,7 @@ sv::Result<std::unique_ptr<IvfPqIndex>> IvfPqIndex::load (const std::filesystem:
     if (buf.size() < 4 + digestBytes || std::memcmp (buf.data(), magic, 4) != 0)
         return err ("bad_format", "not an IVF-PQ index file");
     const std::size_t payload = buf.size() - digestBytes;
-    Reader rd (buf, payload);
+    io::Reader rd (buf, payload);
     char m4[4];
     std::uint32_t version = 0, dim32 = 0, nlist = 0, m = 0, coarseIt = 0, pqIt = 0;
     std::uint64_t seed = 0, positions = 0, rows = 0, extRows = 0, own = 0;

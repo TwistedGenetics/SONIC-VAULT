@@ -2,6 +2,7 @@
 // the Python prototype against fixtures/index_parity.json (made by make_cpp_fixtures.py).
 #include <catch2/catch_test_macros.hpp>
 #include "Support.h"
+#include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/MockEmbedding.h"
 #include "sv/similarity/VectorIndex.h"
 
@@ -380,5 +381,159 @@ TEST_CASE ("Parity with the Python prototype: exact neighbours and IVF-PQ recall
         CHECK (std::fabs (cpp - py) <= 0.05);
         if (py == 1.0)
             CHECK (cpp == 1.0);
+    }
+}
+
+// ---- IVF-Flat ------------------------------------------------------------------------------------------
+
+namespace {
+std::unique_ptr<IvfFlatIndex> buildFlat (const std::vector<float>& X, int dim, int count, int nlist, ItemId firstId = 0)
+{
+    auto ix = std::make_unique<IvfFlatIndex> (dim, IvfFlatParams { nlist, 8, 3 });
+    ix->train (X.data(), (std::size_t) count);
+    std::vector<ItemId> ids ((std::size_t) count);
+    for (int i = 0; i < count; ++i)
+        ids[(std::size_t) i] = firstId + i;
+    ix->encodeBatch (X.data(), ids.data(), (std::size_t) count);
+    ix->finishBuild();
+    return ix;
+}
+} // namespace
+
+TEST_CASE ("IVF-Flat probing every list is exact search, with exact scores", "[similarity][index][ivfflat]")
+{
+    Fixture f;
+    auto ivf = buildFlat (f.X, f.dim, f.n, 8);
+    REQUIRE (ivf->size() == (std::size_t) f.n);
+    CHECK (ivf->stats().indexed == (std::size_t) f.n);
+    BruteForceIndex bf (f.dim);
+    for (int i = 0; i < f.n; ++i)
+        bf.add (i, f.X.data() + (std::size_t) i * f.dim);
+    for (int q : { 3, 777, 1500, 1999 })
+    {
+        SearchParams sp;
+        sp.exclude = q;
+        sp.nprobe = 8;
+        const auto r = ivf->search (f.X.data() + (std::size_t) q * f.dim, sp);
+        const auto e = bf.search (f.X.data() + (std::size_t) q * f.dim, sp);
+        CHECK (idsOf (r) == naiveTop (f.X, f.dim, f.X.data() + (std::size_t) q * f.dim, 10, q));
+        REQUIRE (r.size() == e.size());
+        for (std::size_t j = 0; j < r.size(); ++j)
+            CHECK (r[j].score == e[j].score);                   // the same exact float16 score as brute force
+    }
+    // Fewer lists: approximate choice of lists, still exact scores for what it returns.
+    SearchParams one;
+    one.exclude = 5;
+    one.nprobe = 1;
+    for (const auto& nb : ivf->search (f.X.data() + 5 * f.dim, one))
+    {
+        std::vector<std::uint16_t> h ((std::size_t) f.dim);
+        floatToHalf (f.X.data() + (std::size_t) nb.id * f.dim, h.data(), h.size());
+        CHECK (nb.score == dotHalf (f.X.data() + 5 * f.dim, h.data(), f.dim));
+    }
+}
+
+TEST_CASE ("IVF-Flat delta list, tombstones and merge agree with brute force", "[similarity][index][ivfflat]")
+{
+    Fixture f;
+    const int built = 1500;
+    auto ivf = buildFlat (f.X, f.dim, built, 8);
+    for (int i = built; i < f.n; ++i)
+        ivf->add (i, f.X.data() + (std::size_t) i * f.dim);
+    std::set<std::int64_t> removed { 10, 11, 1600, 1601 };
+    for (auto r : removed)
+        REQUIRE (ivf->remove (r));
+    CHECK_FALSE (ivf->remove (10));
+    CHECK (ivf->size() == (std::size_t) f.n - removed.size());
+    SearchParams sp;
+    sp.nprobe = 8;
+    auto check = [&]
+    {
+        for (int q : { 12, 1599, 1700 })
+        {
+            sp.exclude = q;
+            CHECK (idsOf (ivf->search (f.X.data() + (std::size_t) q * f.dim, sp)) == naiveTop (f.X, f.dim, f.X.data() + (std::size_t) q * f.dim, 10, q, removed));
+        }
+    };
+    check();
+    ivf->mergeDelta();
+    CHECK (ivf->stats().delta == 0);
+    CHECK (ivf->stats().indexed == (std::size_t) f.n - removed.size());
+    check();
+    REQUIRE (ivf->remove (1700));
+    removed.insert (1700);
+    sp.exclude = 1699;
+    CHECK (idsOf (ivf->search (f.X.data() + 1699 * f.dim, sp)) == naiveTop (f.X, f.dim, f.X.data() + 1699 * f.dim, 10, 1699, removed));
+    // Re-adding a removed id with another vector: found once, with the new vector, before and after a merge.
+    const float* moved = f.X.data() + 42 * f.dim;
+    ivf->add (1700, moved);
+    SearchParams one;
+    one.k = 2;
+    one.nprobe = 8;
+    one.exclude = 42;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const auto r = ivf->search (moved, one);
+        REQUIRE_FALSE (r.empty());
+        CHECK (r[0].id == 1700);
+        ivf->mergeDelta();
+    }
+}
+
+TEST_CASE ("IVF-Flat refuses duplicate ids and misuse", "[similarity][index][ivfflat]")
+{
+    Fixture f;
+    IvfFlatIndex dup (f.dim, { 8, 4, 3 });
+    dup.train (f.X.data(), 500);
+    std::vector<ItemId> ids (500);
+    for (int i = 0; i < 500; ++i)
+        ids[(std::size_t) i] = i;
+    ids[7] = ids[8];
+    dup.encodeBatch (f.X.data(), ids.data(), 500);
+    CHECK_THROWS_AS (dup.finishBuild(), std::invalid_argument);
+    IvfFlatIndex untrained (f.dim, { 8, 4, 3 });
+    CHECK_THROWS_AS (untrained.encodeBatch (f.X.data(), ids.data(), 1), std::logic_error);
+    CHECK_THROWS_AS (IvfFlatIndex (0, { 8, 4, 3 }), std::invalid_argument);
+}
+
+TEST_CASE ("Parity with the Python prototype: IVF-Flat recall@10", "[similarity][index][ivfflat][parity]")
+{
+    const auto fx = svtest::loadFixture ("index_parity.json");
+    const int n = (int) fx["n"].asNumber(), dim = (int) fx["dim"].asNumber();
+    const auto X = parityVectors (n, dim, (int) fx["families"].asNumber());
+    BruteForceIndex bf (dim);
+    for (int i = 0; i < n; ++i)
+        bf.add (i, X.data() + (std::size_t) i * dim);
+    const int first = (int) fx["recall_queries"]["first"].asNumber(), step = (int) fx["recall_queries"]["step"].asNumber(),
+              count = (int) fx["recall_queries"]["count"].asNumber();
+    // Same parameters as the Python IVF (nlist 16, 15 iterations); the k-means starts differ, so recall is
+    // compared within 0.05, and probing every list must be exact in both.
+    IvfFlatIndex ivf (dim, { 16, 15, 3 });
+    ivf.train (X.data(), (std::size_t) n);
+    std::vector<ItemId> ids ((std::size_t) n);
+    for (int i = 0; i < n; ++i)
+        ids[(std::size_t) i] = i;
+    ivf.encodeBatch (X.data(), ids.data(), (std::size_t) n);
+    ivf.finishBuild();
+    for (const auto& cfg : fx["ivfflat"].items())
+    {
+        double total = 0;
+        for (int k = 0; k < count; ++k)
+        {
+            const int qi = first + k * step;
+            SearchParams sp;
+            sp.exclude = qi;
+            sp.nprobe = (int) cfg["nprobe"].asNumber();
+            total += recall (idsOf (ivf.search (X.data() + (std::size_t) qi * dim, sp)), idsOf (bf.search (X.data() + (std::size_t) qi * dim, sp)));
+        }
+        const double cpp = total / count, py = cfg["python_recall_at_10"].asNumber();
+        std::printf ("similarity parity: IVF-Flat nlist %d nprobe %d: C++ recall@10 %.4f, Python %.4f\n",
+                     (int) cfg["nlist"].asNumber(), (int) cfg["nprobe"].asNumber(), cpp, py);
+        CHECK (std::fabs (cpp - py) <= 0.05);
+        if ((int) cfg["nprobe"].asNumber() == (int) cfg["nlist"].asNumber())
+        {
+            CHECK (cpp == 1.0);
+            CHECK (py == 1.0);
+        }
     }
 }

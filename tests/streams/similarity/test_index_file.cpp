@@ -1,6 +1,7 @@
 // IVF-PQ persistence (Stream E): a saved and reloaded index answers exactly as the original; a damaged
 // file, another version, or a vector file other than the one the index was built from is refused.
 #include <catch2/catch_test_macros.hpp>
+#include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/MockEmbedding.h"
 #include "sv/similarity/VectorIndex.h"
 
@@ -58,7 +59,8 @@ void flipByte (const std::filesystem::path& file, std::uint64_t at)
 }
 
 /** The same answers: ids and exact scores for a set of queries. */
-void requireSameAnswers (const IvfPqIndex& a, const IvfPqIndex& b, const std::vector<float>& X)
+template <typename Index>
+void requireSameAnswers (const Index& a, const Index& b, const std::vector<float>& X)
 {
     REQUIRE (a.size() == b.size());
     for (int q : { 0, 7, 333, 1001, 1499 })
@@ -80,6 +82,20 @@ void requireSameAnswers (const IvfPqIndex& a, const IvfPqIndex& b, const std::ve
 std::unique_ptr<IvfPqIndex> build (const std::vector<float>& X, int count, std::shared_ptr<const RowSource> rows = nullptr)
 {
     auto ix = std::make_unique<IvfPqIndex> (dim, IvfPqParams { 12, 8, 6, 6, 3 });
+    ix->train (X.data(), (std::size_t) count);
+    if (rows)
+        ix->setExternalRows (std::move (rows));
+    std::vector<ItemId> ids ((std::size_t) count);
+    for (int i = 0; i < count; ++i)
+        ids[(std::size_t) i] = i;
+    ix->encodeBatch (X.data(), ids.data(), (std::size_t) count);
+    ix->finishBuild();
+    return ix;
+}
+
+std::unique_ptr<IvfFlatIndex> buildFlat (const std::vector<float>& X, int count, std::shared_ptr<const RowSource> rows = nullptr)
+{
+    auto ix = std::make_unique<IvfFlatIndex> (dim, IvfFlatParams { 12, 6, 3 });
     ix->train (X.data(), (std::size_t) count);
     if (rows)
         ix->setExternalRows (std::move (rows));
@@ -203,6 +219,110 @@ TEST_CASE ("index file: damaged files and other versions are refused; nothing is
     IvfPqIndex untrained (dim, { 12, 8, 6, 6, 3 });
     CHECK (untrained.save (file).error().code == "not_built");
     IvfPqIndex unfinished (dim, { 12, 8, 6, 6, 3 });
+    unfinished.train (X.data(), 400);
+    std::vector<ItemId> ids (400);
+    for (int i = 0; i < 400; ++i)
+        ids[(std::size_t) i] = i;
+    unfinished.encodeBatch (X.data(), ids.data(), 400);
+    CHECK (unfinished.save (file).error().code == "not_built");
+    CHECK_FALSE (std::filesystem::exists (file));
+}
+
+// ---- IVF-Flat index files: the same rules ------------------------------------------------------------
+
+TEST_CASE ("IVF-Flat file: own vectors round-trip exactly, tombstones and merges included", "[similarity][indexfile][ivfflat]")
+{
+    const auto X = vectors();
+    auto ix = buildFlat (X, 1200);
+    for (int i = 1200; i < n; ++i)
+        ix->add (i, X.data() + (std::size_t) i * dim);
+    REQUIRE (ix->remove (5));
+    ix->mergeDelta();
+    REQUIRE (ix->remove (1300));
+    const auto file = temp ("flat-own.svif");
+    const auto written = ix->save (file);
+    REQUIRE (written.ok());
+    CHECK (*written == std::filesystem::file_size (file));
+    auto loaded = IvfFlatIndex::load (file);
+    REQUIRE (loaded.ok());
+    requireSameAnswers (*ix, **loaded, X);
+    CHECK ((*loaded)->stats().removed == ix->stats().removed);
+    CHECK_FALSE ((*loaded)->remove (1300));
+    REQUIRE ((*loaded)->remove (6));
+    REQUIRE (ix->remove (6));
+    (*loaded)->add (6, X.data() + 6 * dim);
+    ix->add (6, X.data() + 6 * dim);
+    (*loaded)->mergeDelta();
+    ix->mergeDelta();
+    requireSameAnswers (*ix, **loaded, X);
+    // Each loader refuses the other's files.
+    const auto pqFile = temp ("flat-vs-pq.svip");
+    REQUIRE (build (X, 300)->save (pqFile).ok());
+    CHECK (IvfFlatIndex::load (pqFile).error().code == "bad_format");
+    CHECK (IvfPqIndex::load (file).error().code == "bad_format");
+    std::filesystem::remove (file);
+    std::filesystem::remove (pqFile);
+}
+
+TEST_CASE ("IVF-Flat file: vectors from a vector file are read back, and other vectors refused", "[similarity][indexfile][ivfflat]")
+{
+    const auto X = vectors();
+    const auto rowsFile = temp ("flat-rows.f16");
+    writeRows (rowsFile, X);
+    auto ix = buildFlat (X, 1400, std::make_shared<VectorFile> (rowsFile, dim));
+    ix->add (99999, X.data() + 3 * dim);
+    ix->mergeDelta();
+    REQUIRE (ix->remove (700));
+    const auto file = temp ("flat-ext.svif");
+    REQUIRE (ix->save (file).ok());
+    CHECK (std::filesystem::file_size (file) < X.size() * 2 / 4);   // the vector file's rows are not copied
+    auto same = IvfFlatIndex::load (file, std::make_shared<VectorFile> (rowsFile, dim));
+    REQUIRE (same.ok());
+    requireSameAnswers (*ix, **same, X);
+    CHECK (IvfFlatIndex::load (file).error().code == "missing_row_source");
+    const auto changed = temp ("flat-rows-changed.f16");
+    std::filesystem::copy_file (rowsFile, changed, std::filesystem::copy_options::overwrite_existing);
+    flipByte (changed, 2 * dim * 900 + 2);
+    CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (changed, dim)).error().code == "different_vectors");
+    std::filesystem::copy_file (rowsFile, changed, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::resize_file (changed, (std::uintmax_t) (n - 1) * dim * 2);
+    CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (changed, dim)).error().code == "different_vectors");
+    CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (rowsFile, dim / 2)).error().code == "different_vectors");
+    const auto ownFile = temp ("flat-own2.svif");
+    REQUIRE (buildFlat (X, 300)->save (ownFile).ok());
+    CHECK (IvfFlatIndex::load (ownFile, std::make_shared<VectorFile> (rowsFile, dim)).error().code == "unexpected_row_source");
+    for (const auto& f : { rowsFile, changed, file, ownFile })
+        std::filesystem::remove (f);
+}
+
+TEST_CASE ("IVF-Flat file: damaged files and other versions are refused; nothing is saved half-built", "[similarity][indexfile][ivfflat]")
+{
+    const auto X = vectors();
+    auto ix = buildFlat (X, 800);
+    const auto file = temp ("flat-damaged.svif");
+    REQUIRE (ix->save (file).ok());
+    const auto size = std::filesystem::file_size (file);
+    auto code = [&] { auto r = IvfFlatIndex::load (file); return r.ok() ? std::string ("ok") : r.error().code; };
+    CHECK (code() == "ok");
+    flipByte (file, size / 2);
+    CHECK (code() == "checksum_mismatch");
+    flipByte (file, size / 2);
+    flipByte (file, 4);
+    CHECK (code() == "bad_format");
+    flipByte (file, 4);
+    flipByte (file, 8);
+    CHECK (code() == "bad_format");
+    flipByte (file, 8);
+    CHECK (code() == "ok");
+    std::filesystem::resize_file (file, size - 1);
+    CHECK (code() == "bad_format");
+    std::filesystem::remove (file);
+    CHECK (code() == "io_error");
+    ix->add (5000, X.data());
+    CHECK (ix->save (file).error().code == "delta_not_merged");
+    IvfFlatIndex untrained (dim, { 12, 6, 3 });
+    CHECK (untrained.save (file).error().code == "not_built");
+    IvfFlatIndex unfinished (dim, { 12, 6, 3 });
     unfinished.train (X.data(), 400);
     std::vector<ItemId> ids (400);
     for (int i = 0; i < 400; ++i)

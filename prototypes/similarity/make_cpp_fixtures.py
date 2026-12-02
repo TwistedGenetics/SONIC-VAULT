@@ -10,8 +10,8 @@ Both sides generate identical inputs without sharing data files:
 
 Fixtures:
 * index_parity.json: exact float16 brute-force neighbours (top 11, scores) for fixed queries, and the
-  Python IVF-PQ prototype's recall@10 at fixed parameters (the C++ port is compared with a stated
-  tolerance, as its k-means starts from a different random draw).
+  Python IVF-PQ and IVF-Flat prototypes' recall@10 at fixed parameters (the C++ ports are compared with a
+  stated tolerance, as their k-means starts from a different random draw).
 * fingerprint_parity.json: fingerprints (sign and mask bits) of the test signals and their variants,
   pair scores, and resampler samples.
 """
@@ -80,6 +80,17 @@ def index_fixture() -> dict:
             got = ivf.search_pq(X[q], 10, nprobe, 16, rerank, q)[0]
             rec.append(len(exact & set(got.tolist())) / 10)
         configs.append({"nlist": 16, "m": 16, "nprobe": nprobe, "rerank": rerank, "python_recall_at_10": round(float(np.mean(rec)), 4)})
+    # Python IVF-Flat (ann_index.IVF.search_flat: exact float16 scores in the probed lists) on the same lists.
+    flat = []
+    for nprobe in (1, 2, 4, 16):
+        rec = []
+        for q in recall_queries:
+            s = S16 @ X[q]
+            s[q] = -np.inf
+            exact = set(np.argsort(-s, kind="stable")[:10].tolist())
+            got = ivf.search_flat(X[q], 10, nprobe, q)[0]
+            rec.append(len(exact & set(got.tolist())) / 10)
+        flat.append({"nlist": 16, "nprobe": nprobe, "python_recall_at_10": round(float(np.mean(rec)), 4)})
     return {
         "generator": "prototypes/similarity/make_cpp_fixtures.py (mock C2 provider, dim 64, version 1.0)",
         "n": N, "dim": DIM, "families": FAMILIES,
@@ -90,6 +101,7 @@ def index_fixture() -> dict:
         "queries": expected,
         "recall_queries": {"first": 0, "step": 10, "count": len(recall_queries)},
         "ivfpq": configs,
+        "ivfflat": flat,
     }
 
 
