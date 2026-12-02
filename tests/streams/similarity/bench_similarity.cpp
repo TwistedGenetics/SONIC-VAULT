@@ -94,6 +94,16 @@ std::string latJson (const Lat& l)
     return b;
 }
 
+std::string loadAverage()
+{
+    std::ifstream in ("/proc/loadavg");
+    double a = 0, b = 0, c = 0;
+    in >> a >> b >> c;
+    char buf[64];
+    std::snprintf (buf, sizeof buf, "[%.2f,%.2f,%.2f]", a, b, c);
+    return buf;
+}
+
 std::string environment (const std::string& commit)
 {
     std::string compiler =
@@ -115,7 +125,7 @@ std::string environment (const std::string& commit)
     const char* asan = "no";
 #endif
     return "{\"machine\":\"sandbox VM (shared with other agents), NOT the reference Mac\",\"cpu\":\"" + cpuModel() + "\",\"compiler\":\"" + compiler
-         + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"threads\":1,\"git_commit\":\"" + commit + "\"}";
+         + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"threads\":1,\"load_average_at_start\":" + loadAverage() + ",\"git_commit\":\"" + commit + "\"}";
 }
 
 int runIndex (std::map<std::string, std::vector<std::string>>& a)

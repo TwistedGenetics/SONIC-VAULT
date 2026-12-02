@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <complex>
 #include <numbers>
 #include <numeric>
 #include <stdexcept>
@@ -56,30 +55,44 @@ std::vector<double> firwinKaiser (std::int64_t numtaps, double cutoff, double be
     return h;
 }
 
-/** In-place iterative radix-2 FFT (size a power of two). */
-void fft (std::vector<std::complex<double>>& a, const std::vector<std::complex<double>>& twiddle)
+std::vector<std::uint32_t> bitReversal (std::size_t n)
 {
-    const std::size_t n = a.size();
+    std::vector<std::uint32_t> rev (n, 0);
     for (std::size_t i = 1, j = 0; i < n; ++i)
     {
         std::size_t bit = n >> 1;
         for (; j & bit; bit >>= 1)
             j ^= bit;
         j ^= bit;
-        if (i < j)
-            std::swap (a[i], a[j]);
+        rev[i] = (std::uint32_t) j;
     }
+    return rev;
+}
+
+/** In-place iterative radix-2 FFT (size a power of two) on separate real and imaginary arrays, with
+    explicit complex arithmetic (std::complex's NaN-checked multiply blocks vectorisation). */
+void fft (double* re, double* im, std::size_t n, const double* wr, const double* wi, const std::vector<std::uint32_t>& rev)
+{
+    for (std::size_t i = 1; i < n; ++i)
+        if (i < rev[i])
+        {
+            std::swap (re[i], re[rev[i]]);
+            std::swap (im[i], im[rev[i]]);
+        }
     for (std::size_t len = 2; len <= n; len <<= 1)
     {
-        const std::size_t step = n / len;
+        const std::size_t half = len / 2, step = n / len;
         for (std::size_t i = 0; i < n; i += len)
-            for (std::size_t k = 0; k < len / 2; ++k)
+            for (std::size_t k = 0; k < half; ++k)
             {
-                const auto w = twiddle[k * step];
-                const auto u = a[i + k];
-                const auto v = a[i + k + len / 2] * w;
-                a[i + k] = u + v;
-                a[i + k + len / 2] = u - v;
+                const double cr = wr[k * step], ci = wi[k * step];
+                const double xr = re[i + k + half], xi = im[i + k + half];
+                const double vr = xr * cr - xi * ci, vi = xr * ci + xi * cr;
+                const double ur = re[i + k], ui = im[i + k];
+                re[i + k] = ur + vr;
+                im[i + k] = ui + vi;
+                re[i + k + half] = ur - vr;
+                im[i + k + half] = ui - vi;
             }
     }
 }
@@ -119,22 +132,30 @@ Fingerprint compute (const std::vector<double>& mono, double sampleRate, const F
     std::vector<double> window ((std::size_t) p.nFft);
     for (int k = 0; k < p.nFft; ++k)
         window[(std::size_t) k] = 0.5 + 0.5 * std::cos (std::numbers::pi * (double) (1 - p.nFft + 2 * k) / (double) (p.nFft - 1));
-    std::vector<std::complex<double>> twiddle ((std::size_t) p.nFft / 2);
-    for (std::size_t k = 0; k < twiddle.size(); ++k)
-        twiddle[k] = std::polar (1.0, -2.0 * std::numbers::pi * (double) k / (double) p.nFft);
+    std::vector<double> wr ((std::size_t) p.nFft / 2), wi ((std::size_t) p.nFft / 2);
+    for (std::size_t k = 0; k < wr.size(); ++k)
+    {
+        const double a = -2.0 * std::numbers::pi * (double) k / (double) p.nFft;
+        wr[k] = std::cos (a);
+        wi[k] = std::sin (a);
+    }
 
+    const auto rev = bitReversal ((std::size_t) p.nFft);
     std::vector<double> P ((std::size_t) nFrames * (std::size_t) rows);
-    std::vector<std::complex<double>> buf ((std::size_t) p.nFft);
+    std::vector<double> bre ((std::size_t) p.nFft), bim ((std::size_t) p.nFft);
     for (int f = 0; f < nFrames; ++f)
     {
         const double* src = padded.data() + (std::size_t) f * (std::size_t) p.hop;
         for (int k = 0; k < p.nFft; ++k)
-            buf[(std::size_t) k] = { src[k] * window[(std::size_t) k], 0.0 };
-        fft (buf, twiddle);
+        {
+            bre[(std::size_t) k] = src[k] * window[(std::size_t) k];
+            bim[(std::size_t) k] = 0.0;
+        }
+        fft (bre.data(), bim.data(), (std::size_t) p.nFft, wr.data(), wi.data(), rev);
         for (int r = 0; r < rows; ++r)
         {
-            const double a = std::abs (buf[(std::size_t) (lo + r)]);
-            P[(std::size_t) f * rows + (std::size_t) r] = a * a;
+            const double xr = bre[(std::size_t) (lo + r)], xi = bim[(std::size_t) (lo + r)];
+            P[(std::size_t) f * rows + (std::size_t) r] = xr * xr + xi * xi;   // |X|^2
         }
     }
     const double peak = P.empty() ? 0.0 : *std::max_element (P.begin(), P.end());
@@ -241,8 +262,9 @@ std::vector<double> resamplePoly (const std::vector<double>& x, std::int64_t up,
         if (kMax >= kFirst)
         {
             const std::int64_t kLast = kMax - (kMax - kFirst) % up;               // the oldest, same phase
-            for (std::int64_t k = kLast; k >= kFirst; k -= up)                  // input index ascending
-                acc += hp[(std::size_t) k] * x[(std::size_t) ((t0 - k) / up)];
+            std::size_t xi = (std::size_t) ((t0 - kLast) / up);                // input index ascending
+            for (std::int64_t k = kLast; k >= kFirst; k -= up, ++xi)
+                acc += hp[(std::size_t) k] * x[xi];
         }
         y[(std::size_t) i] = acc;
     }
