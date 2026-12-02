@@ -263,8 +263,9 @@ TEST_CASE ("IVF-PQ sorted id index: unique ids, removal, re-adding and merging",
 
 TEST_CASE ("IVF-PQ re-ranks from a vector file exactly as from memory", "[similarity][index]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     Fixture f;
-    const auto file = std::filesystem::temp_directory_path() / "sv-similarity-test-ivf-rows.f16";
+    const auto file = tmp.path ("ivf-rows.f16");
     {
         std::vector<std::uint16_t> h (f.X.size());
         floatToHalf (f.X.data(), h.data(), h.size());
@@ -310,7 +311,6 @@ TEST_CASE ("IVF-PQ re-ranks from a vector file exactly as from memory", "[simila
     const auto r = ext.search (f.X.data(), sp);
     REQUIRE (r.size() >= 2);
     CHECK (std::set<std::int64_t> { r[0].id, r[1].id } == std::set<std::int64_t> { 1000, 99999 });
-    std::filesystem::remove (file);
 }
 
 TEST_CASE ("Parity with the Python prototype: exact neighbours and IVF-PQ recall@10", "[similarity][index][parity]")

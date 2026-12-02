@@ -4,9 +4,13 @@
 #include "sv/core/Json.h"
 #include "sv/similarity/VectorIndex.h"   // SplitMix64
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <random>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +18,46 @@
 #include <vector>
 
 namespace svtest {
+
+/** A temporary directory of its own for one test: unique name (random, so tests running in parallel under
+    ctest -j never share a file), removed with everything in it when the object goes. Declare it first in
+    a test, so it is destroyed last, after every reader that holds one of its files has been closed
+    (Windows cannot delete a file another handle holds without share-delete). */
+class TempDir
+{
+public:
+    TempDir()
+    {
+        std::random_device rd;
+        std::mt19937_64 g (((std::uint64_t) rd() << 32) ^ (std::uint64_t) rd()
+                           ^ (std::uint64_t) std::chrono::steady_clock::now().time_since_epoch().count());
+        for (int attempt = 0; attempt < 100; ++attempt)
+        {
+            char name[48];
+            std::snprintf (name, sizeof name, "sv-similarity-%016llx", (unsigned long long) g());
+            const auto candidate = std::filesystem::temp_directory_path() / name;
+            std::error_code ec;
+            if (std::filesystem::create_directory (candidate, ec) && ! ec)
+            {
+                dir = candidate;
+                return;
+            }
+        }
+        throw std::runtime_error ("cannot create a unique temporary directory");
+    }
+    ~TempDir()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all (dir, ec);
+        if (ec)
+            std::fprintf (stderr, "warning: could not remove %s: %s\n", dir.string().c_str(), ec.message().c_str());
+    }
+    TempDir (const TempDir&) = delete;
+    TempDir& operator= (const TempDir&) = delete;
+    std::filesystem::path path (const std::string& name) const { return dir / name; }
+private:
+    std::filesystem::path dir;
+};
 
 inline sv::json::Value loadFixture (const std::string& name)
 {

@@ -17,11 +17,6 @@ using namespace sv::similarity;
 
 namespace {
 float bitsToFloat (std::uint32_t u) { float f; std::memcpy (&f, &u, 4); return f; }
-
-std::filesystem::path tempFile (const std::string& name)
-{
-    return std::filesystem::temp_directory_path() / ("sv-similarity-test-" + name);
-}
 } // namespace
 
 TEST_CASE ("float16: every half converts to float and back unchanged", "[similarity][float16]")
@@ -154,12 +149,13 @@ TEST_CASE ("kernels: dot products match double precision", "[similarity][kernel]
 
 TEST_CASE ("vector store: save and load round trip; damaged files are rejected", "[similarity][store]")
 {
+    svtest::TempDir tmp;
     VectorStore s (8);
     const float v1[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
     const float v2[8] = { 0.5f, 0.5f, 0.5f, 0.5f, 0, 0, 0, 0 };
     s.append (11, v1);
     s.append (-3, v2);
-    const auto file = tempFile ("store.svvs");
+    const auto file = tmp.path ("store.svvs");
     std::string err;
     REQUIRE (s.save (file, &err));
     VectorStore t (1);
@@ -188,12 +184,13 @@ TEST_CASE ("vector store: save and load round trip; damaged files are rejected",
 
 TEST_CASE ("vector file: rows read back from a raw float16 file", "[similarity][store]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after the reader is closed
     const int dim = 4;
     std::vector<std::uint16_t> raw;
     for (int r = 0; r < 5; ++r)
         for (int d = 0; d < dim; ++d)
             raw.push_back (floatToHalf ((float) (r * 10 + d)));
-    const auto file = tempFile ("rows.f16");
+    const auto file = tmp.path ("rows.f16");
     {
         std::ofstream out (file, std::ios::binary | std::ios::trunc);
         out.write (reinterpret_cast<const char*> (raw.data()), (std::streamsize) (raw.size() * 2));
@@ -207,5 +204,44 @@ TEST_CASE ("vector file: rows read back from a raw float16 file", "[similarity][
     vf.readRows (1, 2, two.data());
     CHECK (halfToFloat (two[0]) == 10.0f);
     CHECK (halfToFloat (two[7]) == 23.0f);
-    std::filesystem::remove (file);
+}
+
+TEST_CASE ("vector file: a file a reader holds can be deleted, and the reader keeps its rows", "[similarity][store]")
+{
+    // The replacement rule (VectorStore.h): files are immutable; a new version gets a new name, the record
+    // is switched, then the old file is deleted, even while a reader still holds it (POSIX: unlinked;
+    // Windows: opened with FILE_SHARE_DELETE). The reader keeps reading the old rows until it is closed.
+    svtest::TempDir tmp;
+    const int dim = 8;
+    auto write = [&] (const std::filesystem::path& file, float base)
+    {
+        std::vector<std::uint16_t> raw;
+        for (int r = 0; r < 4; ++r)
+            for (int d = 0; d < dim; ++d)
+                raw.push_back (floatToHalf (base + (float) (r * 10 + d)));
+        std::ofstream out (file, std::ios::binary | std::ios::trunc);
+        out.write (reinterpret_cast<const char*> (raw.data()), (std::streamsize) (raw.size() * 2));
+    };
+    const auto v1 = tmp.path ("vectors-v1.f16"), v2 = tmp.path ("vectors-v2.f16");
+    write (v1, 0.0f);
+    std::vector<std::uint16_t> row ((std::size_t) dim);
+    {
+        VectorFile old (v1, dim);
+        REQUIRE (old.ok());
+        old.readRow (2, row.data());
+        CHECK (halfToFloat (row[3]) == 23.0f);
+        write (v2, 100.0f);                                     // the new version, under a new name
+        bool removed = false;
+        CHECK_NOTHROW (removed = std::filesystem::remove (v1)); // the old file goes while `old` holds it
+        CHECK (removed);
+        std::fill (row.begin(), row.end(), 0);
+        old.readRow (2, row.data());                            // and `old` still reads its own rows
+        CHECK (halfToFloat (row[3]) == 23.0f);
+        VectorFile fresh (v2, dim);
+        REQUIRE (fresh.ok());
+        fresh.readRow (2, row.data());
+        CHECK (halfToFloat (row[3]) == 123.0f);
+    }
+    CHECK_FALSE (std::filesystem::exists (v1));                 // gone once the reader is closed, on every platform
+    CHECK (std::filesystem::exists (v2));
 }

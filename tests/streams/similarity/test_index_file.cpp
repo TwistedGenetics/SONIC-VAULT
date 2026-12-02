@@ -1,6 +1,7 @@
 // IVF-PQ persistence (Stream E): a saved and reloaded index answers exactly as the original; a damaged
 // file, another version, or a vector file other than the one the index was built from is refused.
 #include <catch2/catch_test_macros.hpp>
+#include "Support.h"
 #include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/MockEmbedding.h"
 #include "sv/similarity/VectorIndex.h"
@@ -32,11 +33,6 @@ std::vector<float> vectors()
         X.insert (X.end(), v.value().begin(), v.value().end());
     }
     return X;
-}
-
-std::filesystem::path temp (const std::string& name)
-{
-    return std::filesystem::temp_directory_path() / ("sv-similarity-test-" + name);
 }
 
 void writeRows (const std::filesystem::path& file, const std::vector<float>& X)
@@ -111,6 +107,7 @@ std::unique_ptr<IvfFlatIndex> buildFlat (const std::vector<float>& X, int count,
 
 TEST_CASE ("index file: an index holding its own vectors round-trips exactly, tombstones and merges included", "[similarity][indexfile]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
     auto ix = build (X, 1200);
     for (int i = 1200; i < n; ++i)                                  // later samples, merged
@@ -118,7 +115,7 @@ TEST_CASE ("index file: an index holding its own vectors round-trips exactly, to
     REQUIRE (ix->remove (5));
     ix->mergeDelta();
     REQUIRE (ix->remove (1300));                                    // a tombstone after the merge
-    const auto file = temp ("own.svip");
+    const auto file = tmp.path ("own.svip");
     const auto written = ix->save (file);
     REQUIRE (written.ok());
     CHECK (*written == std::filesystem::file_size (file));
@@ -140,14 +137,15 @@ TEST_CASE ("index file: an index holding its own vectors round-trips exactly, to
 
 TEST_CASE ("index file: an index re-ranking from a vector file refuses any other vectors", "[similarity][indexfile]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
-    const auto rowsFile = temp ("rows.f16");
+    const auto rowsFile = tmp.path ("rows.f16");
     writeRows (rowsFile, X);
     auto rows = std::make_shared<VectorFile> (rowsFile, dim);
     auto ix = build (X, 1400, rows);                                // built on part of the file
     ix->add (99999, X.data() + 3 * dim);                           // and one own row, merged
     ix->mergeDelta();
-    const auto file = temp ("ext.svip");
+    const auto file = tmp.path ("ext.svip");
     REQUIRE (ix->save (file).ok());
     CHECK (std::filesystem::file_size (file) < X.size() * 2);      // the external vectors are not copied
 
@@ -160,7 +158,7 @@ TEST_CASE ("index file: an index re-ranking from a vector file refuses any other
     CHECK (none.error().code == "missing_row_source");
 
     // One half changed in a copy of the vector file: refused.
-    const auto changed = temp ("rows-changed.f16");
+    const auto changed = tmp.path ("rows-changed.f16");
     std::filesystem::copy_file (rowsFile, changed, std::filesystem::copy_options::overwrite_existing);
     flipByte (changed, 2 * dim * 700 + 6);
     auto r1 = IvfPqIndex::load (file, std::make_shared<VectorFile> (changed, dim));
@@ -176,20 +174,19 @@ TEST_CASE ("index file: an index re-ranking from a vector file refuses any other
     REQUIRE_FALSE (r3.ok());
     CHECK (r3.error().code == "different_vectors");
     // An index holding its own vectors is not given someone else's.
-    const auto ownFile = temp ("own2.svip");
+    const auto ownFile = tmp.path ("own2.svip");
     REQUIRE (build (X, 300)->save (ownFile).ok());
     auto r4 = IvfPqIndex::load (ownFile, std::make_shared<VectorFile> (rowsFile, dim));
     REQUIRE_FALSE (r4.ok());
     CHECK (r4.error().code == "unexpected_row_source");
-    for (const auto& f : { rowsFile, changed, file, ownFile })
-        std::filesystem::remove (f);
 }
 
 TEST_CASE ("index file: damaged files and other versions are refused; nothing is saved half-built", "[similarity][indexfile]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
     auto ix = build (X, 800);
-    const auto file = temp ("damaged.svip");
+    const auto file = tmp.path ("damaged.svip");
     REQUIRE (ix->save (file).ok());
     const auto size = std::filesystem::file_size (file);
     auto code = [&] { auto r = IvfPqIndex::load (file); return r.ok() ? std::string ("ok") : r.error().code; };
@@ -232,6 +229,7 @@ TEST_CASE ("index file: damaged files and other versions are refused; nothing is
 
 TEST_CASE ("IVF-Flat file: own vectors round-trip exactly, tombstones and merges included", "[similarity][indexfile][ivfflat]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
     auto ix = buildFlat (X, 1200);
     for (int i = 1200; i < n; ++i)
@@ -239,7 +237,7 @@ TEST_CASE ("IVF-Flat file: own vectors round-trip exactly, tombstones and merges
     REQUIRE (ix->remove (5));
     ix->mergeDelta();
     REQUIRE (ix->remove (1300));
-    const auto file = temp ("flat-own.svif");
+    const auto file = tmp.path ("flat-own.svif");
     const auto written = ix->save (file);
     REQUIRE (written.ok());
     CHECK (*written == std::filesystem::file_size (file));
@@ -256,31 +254,30 @@ TEST_CASE ("IVF-Flat file: own vectors round-trip exactly, tombstones and merges
     ix->mergeDelta();
     requireSameAnswers (*ix, **loaded, X);
     // Each loader refuses the other's files.
-    const auto pqFile = temp ("flat-vs-pq.svip");
+    const auto pqFile = tmp.path ("flat-vs-pq.svip");
     REQUIRE (build (X, 300)->save (pqFile).ok());
     CHECK (IvfFlatIndex::load (pqFile).error().code == "bad_format");
     CHECK (IvfPqIndex::load (file).error().code == "bad_format");
-    std::filesystem::remove (file);
-    std::filesystem::remove (pqFile);
 }
 
 TEST_CASE ("IVF-Flat file: vectors from a vector file are read back, and other vectors refused", "[similarity][indexfile][ivfflat]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
-    const auto rowsFile = temp ("flat-rows.f16");
+    const auto rowsFile = tmp.path ("flat-rows.f16");
     writeRows (rowsFile, X);
     auto ix = buildFlat (X, 1400, std::make_shared<VectorFile> (rowsFile, dim));
     ix->add (99999, X.data() + 3 * dim);
     ix->mergeDelta();
     REQUIRE (ix->remove (700));
-    const auto file = temp ("flat-ext.svif");
+    const auto file = tmp.path ("flat-ext.svif");
     REQUIRE (ix->save (file).ok());
     CHECK (std::filesystem::file_size (file) < X.size() * 2 / 4);   // the vector file's rows are not copied
     auto same = IvfFlatIndex::load (file, std::make_shared<VectorFile> (rowsFile, dim));
     REQUIRE (same.ok());
     requireSameAnswers (*ix, **same, X);
     CHECK (IvfFlatIndex::load (file).error().code == "missing_row_source");
-    const auto changed = temp ("flat-rows-changed.f16");
+    const auto changed = tmp.path ("flat-rows-changed.f16");
     std::filesystem::copy_file (rowsFile, changed, std::filesystem::copy_options::overwrite_existing);
     flipByte (changed, 2 * dim * 900 + 2);
     CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (changed, dim)).error().code == "different_vectors");
@@ -288,18 +285,17 @@ TEST_CASE ("IVF-Flat file: vectors from a vector file are read back, and other v
     std::filesystem::resize_file (changed, (std::uintmax_t) (n - 1) * dim * 2);
     CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (changed, dim)).error().code == "different_vectors");
     CHECK (IvfFlatIndex::load (file, std::make_shared<VectorFile> (rowsFile, dim / 2)).error().code == "different_vectors");
-    const auto ownFile = temp ("flat-own2.svif");
+    const auto ownFile = tmp.path ("flat-own2.svif");
     REQUIRE (buildFlat (X, 300)->save (ownFile).ok());
     CHECK (IvfFlatIndex::load (ownFile, std::make_shared<VectorFile> (rowsFile, dim)).error().code == "unexpected_row_source");
-    for (const auto& f : { rowsFile, changed, file, ownFile })
-        std::filesystem::remove (f);
 }
 
 TEST_CASE ("IVF-Flat file: damaged files and other versions are refused; nothing is saved half-built", "[similarity][indexfile][ivfflat]")
 {
+    svtest::TempDir tmp;                                        // destroyed last: after every reader is closed
     const auto X = vectors();
     auto ix = buildFlat (X, 800);
-    const auto file = temp ("flat-damaged.svif");
+    const auto file = tmp.path ("flat-damaged.svif");
     REQUIRE (ix->save (file).ok());
     const auto size = std::filesystem::file_size (file);
     auto code = [&] { auto r = IvfFlatIndex::load (file); return r.ok() ? std::string ("ok") : r.error().code; };

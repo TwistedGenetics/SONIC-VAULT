@@ -1,12 +1,13 @@
 #include "sv/similarity/VectorStore.h"
 #include "sv/core/Hash.h"
 
-#include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <fstream>
-#include <mutex>
 
-#if ! defined(_WIN32)
+#if defined(_WIN32)
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -251,8 +252,6 @@ bool VectorStore::load (const std::filesystem::path& file, VectorStore& outStore
 
 // ---- VectorFile ----------------------------------------------------------------------------------
 
-struct VectorFile::Lock { std::mutex m; };
-
 VectorFile::VectorFile (const std::filesystem::path& file, int dimension) : dim (dimension)
 {
     std::error_code ec;
@@ -263,8 +262,12 @@ VectorFile::VectorFile (const std::filesystem::path& file, int dimension) : dim 
 #if ! defined(_WIN32)
     fd = ::open (file.c_str(), O_RDONLY);
 #else
-    fp = std::fopen (file.string().c_str(), "rb");
-    lock = new Lock();
+    // Share delete (and read), not write: the cache manager may delete the file while a reader holds it
+    // (the reader keeps the old rows), and nobody may write to it meanwhile. See VectorStore.h.
+    const HANDLE h = ::CreateFileW (file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h != INVALID_HANDLE_VALUE)
+        handle = h;
 #endif
 }
 
@@ -273,36 +276,44 @@ VectorFile::~VectorFile()
 #if ! defined(_WIN32)
     if (fd >= 0)
         ::close (fd);
+#else
+    if (handle != nullptr)
+        ::CloseHandle (static_cast<HANDLE> (handle));
 #endif
-    if (fp)
-        std::fclose (static_cast<std::FILE*> (fp));
-    delete lock;
 }
 
 void VectorFile::readRows (std::size_t first, std::size_t count, std::uint16_t* out) const
 {
     const std::size_t bytes = count * (std::size_t) dim * 2u;
     const std::uint64_t offset = (std::uint64_t) first * (std::uint64_t) dim * 2u;
-#if ! defined(_WIN32)
+    char* dst = reinterpret_cast<char*> (out);
     std::size_t done = 0;
-    while (done < bytes)
+#if ! defined(_WIN32)
+    while (fd >= 0 && done < bytes)
     {
-        const auto got = ::pread (fd, reinterpret_cast<char*> (out) + done, bytes - done, (off_t) (offset + done));
+        const auto got = ::pread (fd, dst + done, bytes - done, (off_t) (offset + done));
         if (got <= 0)
             break;
         done += (std::size_t) got;
     }
-    if (done < bytes)
-        std::memset (reinterpret_cast<char*> (out) + done, 0, bytes - done);
 #else
-    std::lock_guard<std::mutex> g (lock->m);
-    auto* f = static_cast<std::FILE*> (fp);
-    std::size_t got = 0;
-    if (_fseeki64 (f, (long long) offset, SEEK_SET) == 0)
-        got = std::fread (out, 1, bytes, f);
-    if (got < bytes)
-        std::memset (reinterpret_cast<char*> (out) + got, 0, bytes - got);
+    // A positional read: the offset travels in the OVERLAPPED structure, so concurrent readers of one
+    // handle do not share a file pointer.
+    while (handle != nullptr && done < bytes)
+    {
+        OVERLAPPED ov {};
+        const std::uint64_t at = offset + done;
+        ov.Offset = (DWORD) (at & 0xffffffffu);
+        ov.OffsetHigh = (DWORD) (at >> 32);
+        const DWORD want = (DWORD) (std::min<std::size_t>) (bytes - done, (std::size_t) 1 << 30);
+        DWORD got = 0;
+        if (! ::ReadFile (static_cast<HANDLE> (handle), dst + done, want, &got, &ov) || got == 0)
+            break;
+        done += (std::size_t) got;
+    }
 #endif
+    if (done < bytes)
+        std::memset (dst + done, 0, bytes - done);
 }
 
 void VectorFile::readRow (std::size_t r, std::uint16_t* out) const

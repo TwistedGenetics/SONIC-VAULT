@@ -78,8 +78,18 @@ private:
     std::vector<ItemId> ids_;
 };
 
-/** Read-only float16 rows in a raw file (row-major, little-endian halves, no header), read on demand.
-    Used to re-rank from a vector file without holding it in memory. */
+/** Read-only float16 rows in a raw file (row-major, little-endian halves, no header), read on demand with
+    positional reads (POSIX pread; Windows ReadFile with an offset), safe from several threads at once.
+    Used to re-rank from a vector file without holding it in memory.
+
+    Replacing a file a reader holds (the rule for the cache manager, and why it works on every platform):
+    vector and index files are immutable once written. A new version is written under a new name, then
+    the record (ann_indexes.rel_path) is switched, and only then is the old file deleted. A reader that
+    still holds the old file keeps reading the old rows until it is closed; the deletion is not refused:
+    on POSIX the name goes and the open file lives on; on Windows the file is opened with
+    FILE_SHARE_READ | FILE_SHARE_DELETE, so a delete is allowed while it is open. FILE_SHARE_WRITE is not
+    given: nobody may write to a file while a reader holds it. A path is never reused for other contents
+    while a reader may hold it. Tested in test_vector_store.cpp. */
 class VectorFile final : public RowSource
 {
 public:
@@ -87,7 +97,7 @@ public:
     ~VectorFile() override;
     VectorFile (const VectorFile&) = delete;
     VectorFile& operator= (const VectorFile&) = delete;
-    bool ok() const { return fd >= 0 || fp != nullptr; }
+    bool ok() const { return fd >= 0 || handle != nullptr; }
     int dimension() const override { return dim; }
     std::size_t rows() const override { return nrows; }
     void readRow (std::size_t r, std::uint16_t* out) const override;
@@ -97,10 +107,8 @@ public:
 private:
     int dim;
     std::size_t nrows = 0;
-    int fd = -1;            // POSIX
-    void* fp = nullptr;     // std::FILE* fallback (guarded by a mutex)
-    struct Lock;
-    Lock* lock = nullptr;
+    int fd = -1;              // POSIX
+    void* handle = nullptr;   // Windows HANDLE (opened with FILE_SHARE_READ | FILE_SHARE_DELETE)
 };
 
 } // namespace sv::similarity
