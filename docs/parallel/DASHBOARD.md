@@ -156,7 +156,7 @@ All six answered on 2 December 2026, 11:28 (D-36 to D-41).
 | 1 | SV-R44 runtime test on your Mac (testing guide §20) | A |
 | 2 | SV-R38: the Volumes and Folder walks tables from the 21:06:48 report (guide §19) | A |
 | 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that. Polyend Tracker kit also ready (`POLYEND-TRACKER-VERIFICATION.md`, F `93731ba`) | F |
-| 4 | Similarity wording: "Identical file", "Same audio", "Near duplicate", "Similar sound"; "Repitched copy" and "Same sound, other note" separate (technically appropriate per Review 02) | E |
+| 4 | ~~Similarity wording~~ **answered 13:41 (D-43 to D-47: wording approved; repitched copies separate; "Same sound, other note" shown; confirmed bulk keep; budgets provisional, both sets reported):** "Identical file", "Same audio", "Near duplicate", "Similar sound"; "Repitched copy" and "Same sound, other note" separate (technically appropriate per Review 02) | E |
 
 Settled by Review 02 and no longer waiting on the owner: KI-71 handling (investigate upstream, no blanket exception), editor DSP defaults, analysis policies, device verification order, stereo-to-mono, manifests, mixed sample rates, kept renders, E-96 and E-97. Licence decisions with a cost will come to the owner only after the licence reviews.
 
