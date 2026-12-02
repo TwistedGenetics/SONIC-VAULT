@@ -6,6 +6,7 @@
 #include "RenderKeyConformance.h"
 #include "sv/export/RenderCache.h"
 #include "sv/export/Rendering.h"
+#include "sv/export/Preview.h"
 
 #include "sv/core/Json.h"
 
@@ -556,4 +557,110 @@ TEST_CASE ("C4 1.2: precomputed keys match the render's own key across the expor
     const auto disagreeing = checkRenderKeys (faulty, cases, f.tmp.path / "conformance-faulty");
     CHECK (disagreeing.size() >= cases.size());
     CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("previews: copies are their source, renders go to the cache area for the project, and export reuses them", "[export][rendering][preview]")
+{
+    // F-22: a preview is what the export will write, before exporting. It never writes into a pack or a
+    // library: the exported pack and the library are hashed before and after previews.
+    Fixture f;
+    MockRenderer renderer;
+    auto fsys = makeRealExportFs();
+    AudioTarget target;
+    target.mode = AudioTarget::Mode::convert;
+    target.sampleRate = 44100;
+    target.bitDepth = 16;
+    const auto plan = f.plan (target);
+    PcmOpener open = [] (const ItemInfo& i) -> sv::Result<std::unique_ptr<sv::contracts::PcmSource>>
+    {
+        auto reader = sv::audio::PcmReader::open (i.sourcePath);
+        if (! reader) return reader.error();
+        return std::unique_ptr<sv::contracts::PcmSource> (std::move (*reader));
+    };
+    RecipeLookup lookup = [&f] (const ItemInfo& i) -> const sv::recipe::Recipe*
+    {
+        auto it = f.recipes.find (i.ref.id);
+        return it == f.recipes.end() ? nullptr : &it->second;
+    };
+    const std::string project = "0190c2a1-7e00-7000-8000-00000000a001";
+    PreviewService previews (*fsys, *f.cache, renderer, open, lookup, target, project);
+    std::size_t renders = 0;
+    for (const auto& p : plan.items)
+    {
+        auto pv = previews.preview (p);
+        REQUIRE_OK (pv);
+        CHECK (pv->method == p.method);
+        CHECK (pv->format.sampleRate == 44100);
+        if (p.method == PlannedItem::Method::copy)
+        {
+            CHECK (pv->file == p.info.sourcePath);   // the source itself, read-only
+            CHECK_FALSE (pv->cacheEntry.has_value());
+        }
+        else
+        {
+            ++renders;
+            REQUIRE (pv->cacheEntry.has_value());
+            const sv::contracts::PinOwner owner { sv::contracts::PinOwner::Kind::packProject, project };
+            CHECK (std::count (pv->cacheEntry->pins.begin(), pv->cacheEntry->pins.end(), owner) == 1);
+            CHECK (sv::pathToUtf8 (pv->file).find (sv::pathToUtf8 (f.tmp.path / "Caches")) == 0);   // in the cache area, nowhere else
+        }
+    }
+    REQUIRE (renders == 6);
+    CHECK (renderer.renders + renderer.converts == 6);
+    CHECK (f.cache->stats().pinnedEntries == 6);
+
+    // The export reuses every preview render, and previews afterwards change nothing in the pack.
+    const std::string job = "0190c2a1-7e00-7000-8000-0000000000f8";
+    std::map<std::string, std::string> packBefore;
+    {
+        auto src = f.source (*fsys, renderer, target, job);
+        const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
+        INFO (itemErrors (rep));
+        REQUIRE (rep.state == JobState::completed);
+        packBefore = snapshot (rep.target);
+        for (const auto& p : plan.items) REQUIRE_OK (previews.preview (p));
+        CHECK (snapshot (rep.target) == packBefore);
+    }
+    CHECK (renderer.renders + renderer.converts == 6);   // nothing rendered twice
+    CHECK (previews.rendersRequested() == 6);
+    previews.release();
+    CHECK (f.cache->stats().pinnedEntries == 0);
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("previews: errors are the export's errors, and nothing is rendered without a key", "[export][rendering][preview]")
+{
+    Fixture f;
+    Renderer11 old;
+    auto fsys = makeRealExportFs();
+    AudioTarget target;
+    target.mode = AudioTarget::Mode::convert;
+    target.sampleRate = 48000;
+    auto plan = f.plan (target);
+    PreviewService previews (*fsys, *f.cache, old, [] (const ItemInfo& i) -> sv::Result<std::unique_ptr<sv::contracts::PcmSource>>
+    {
+        auto reader = sv::audio::PcmReader::open (i.sourcePath);
+        if (! reader) return reader.error();
+        return std::unique_ptr<sv::contracts::PcmSource> (std::move (*reader));
+    }, nullptr, target, "0190c2a1-7e00-7000-8000-00000000a002");
+    for (const auto& p : plan.items)
+    {
+        auto pv = previews.preview (p);
+        if (p.method == PlannedItem::Method::render)
+        {
+            REQUIRE_FALSE (pv.ok());
+            const auto& code = pv.error().code;
+            CHECK ((code == "unsupported_operation" || code == errc::recipeUnavailable));   // the virtual sample has no recipe lookup here
+        }
+    }
+    CHECK (old.inner.renders + old.inner.converts == 0);
+    CHECK (f.cache->stats().cacheEntries == 0);
+    auto offline = plan.items.front();
+    offline.method = PlannedItem::Method::copy;
+    offline.info.online = false;
+    CHECK (previews.preview (offline).error().code == errc::sourceMissing);
+    auto skipped = plan.items.front();
+    skipped.skipped = true;
+    skipped.skipReason = "collision";
+    CHECK (previews.preview (skipped).error().code == errc::notFound);
 }

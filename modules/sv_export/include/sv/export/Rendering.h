@@ -33,6 +33,14 @@ using PcmOpener = std::function<Result<std::unique_ptr<contracts::PcmSource>> (c
  *  The pointer must stay valid until the export ends. */
 using RecipeLookup = std::function<const recipe::Recipe* (const ItemInfo&)>;
 
+/** A `render` item through C4 into the C6 cache area, pinned for `owner`: the source opened through C1 and
+ *  checked against the catalogue, the key from the renderer first, then the lookup (and the render on a
+ *  miss). Shared by export (RenderingItemSource) and previews (PreviewService). `renders` counts the
+ *  renders actually made, if given. Errors as RenderingItemSource::open. */
+Result<contracts::CacheEntry> renderToCache (const PlannedItem&, const AudioTarget&, contracts::RenderCache&, contracts::Renderer&,
+                                             const PcmOpener&, const RecipeLookup&, const contracts::PinOwner&,
+                                             const contracts::CancelToken&, std::atomic<int>* renders = nullptr);
+
 /** ItemSource for real exports: copies from the source, renders through C6 and C4. */
 class RenderingItemSource final : public ItemSource
 {
