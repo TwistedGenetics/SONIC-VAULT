@@ -1,6 +1,8 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/library/NameParser.h"
 #include "sv/db/Database.h"
+#include <functional>
+#include <unordered_set>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -31,7 +33,7 @@ json::Value strings (const std::vector<std::string>& v)
 json::Value toJson (const SmartQuery& q)
 {
     auto o = json::Value::object();
-    o.set ("version", smartQueryVersion);
+    o.set ("version", q.match == SmartQuery::Match::any ? 2 : 1);   // all: unchanged version 1 output
     if (! q.text.empty()) o.set ("text", q.text);
     if (! q.categories.empty()) o.set ("categories", strings (q.categories));
     if (! q.genres.empty()) o.set ("genres", strings (q.genres));
@@ -50,6 +52,7 @@ json::Value toJson (const SmartQuery& q)
     if (! q.contentTypes.empty()) o.set ("contentTypes", strings (q.contentTypes));
     if (q.sort != Query::Sort::name) o.set ("sort", sortName (q.sort));
     if (q.descending) o.set ("descending", true);
+    if (q.match == SmartQuery::Match::any) o.set ("match", "any");
     return o;
 }
 
@@ -138,6 +141,13 @@ SmartParse smartQueryFromJson (const json::Value& v)
                 { r.error = "\"contentTypes\" has an unknown content type: \"" + t + "\""; ok = false; }
         }
         else if (k == "descending") ok = flag (x, k, q.descending);
+        else if (k == "match")
+        {
+            std::string s; ok = text (x, k, s);
+            if (ok && s == "all") q.match = SmartQuery::Match::all;
+            else if (ok && s == "any") q.match = SmartQuery::Match::any;
+            else if (ok) { r.error = "\"match\" must be all or any"; ok = false; }
+        }
         else if (k == "music")
         {
             std::string s; ok = text (x, k, s);
@@ -178,8 +188,13 @@ SmartParse parseSmartQuery (std::string_view jsonText)
     return smartQueryFromJson (*v);
 }
 
+namespace {
+CompiledSmartQuery compileAny (const SmartQuery& sq, db::Database& db, const library::Vocabulary& vocab);
+}
+
 CompiledSmartQuery compile (const SmartQuery& sq, db::Database& db, const library::Vocabulary& vocab)
 {
+    if (sq.match == SmartQuery::Match::any) return compileAny (sq, db, vocab);
     CompiledSmartQuery c;
     c.query = parseQueryText (vocab, sq.text).query;
     Query& q = c.query;
@@ -216,6 +231,66 @@ CompiledSmartQuery compile (const SmartQuery& sq, db::Database& db, const librar
     if (sq.sort != Query::Sort::name) q.sort = sq.sort;
     if (sq.descending) q.descending = true;
     return c;
+}
+
+namespace {
+CompiledSmartQuery compileAny (const SmartQuery& sq, db::Database& db, const library::Vocabulary& vocab)
+{
+    CompiledSmartQuery c;
+    c.match = SmartQuery::Match::any;
+    // The scope: every result is inside it, and its order is the order of the results.
+    SmartQuery scopeOnly;
+    scopeOnly.libraryUuid = sq.libraryUuid;
+    scopeOnly.folderRelPath = sq.folderRelPath;
+    scopeOnly.music = sq.music;
+    scopeOnly.sort = sq.sort;
+    scopeOnly.descending = sq.descending;
+    auto scope = compile (scopeOnly, db, vocab);
+    c.query = scope.query;
+    c.problems = scope.problems;
+    // Each alternative is the scope with one rule, compiled exactly as an all-query with that rule.
+    auto alternative = [&] (const std::function<void (SmartQuery&)>& rule)
+    {
+        SmartQuery one = scopeOnly;
+        rule (one);
+        auto compiled = compile (one, db, vocab);
+        for (auto& p : compiled.problems)
+            if (std::find (c.problems.begin(), c.problems.end(), p) == c.problems.end()) c.problems.push_back (p);
+        c.anyOf.push_back (compiled.query);
+    };
+    if (! sq.text.empty()) alternative ([&] (SmartQuery& o) { o.text = sq.text; });
+    if (! sq.categories.empty()) alternative ([&] (SmartQuery& o) { o.categories = sq.categories; });
+    if (! sq.genres.empty()) alternative ([&] (SmartQuery& o) { o.genres = sq.genres; });
+    if (sq.bpmMin || sq.bpmMax) alternative ([&] (SmartQuery& o) { o.bpmMin = sq.bpmMin; o.bpmMax = sq.bpmMax; });
+    if (sq.pitchClass) alternative ([&] (SmartQuery& o) { o.pitchClass = sq.pitchClass; });
+    if (sq.durationMinMs || sq.durationMaxMs) alternative ([&] (SmartQuery& o) { o.durationMinMs = sq.durationMinMs; o.durationMaxMs = sq.durationMaxMs; });
+    if (sq.minRating) alternative ([&] (SmartQuery& o) { o.minRating = sq.minRating; });
+    if (sq.favouritesOnly) alternative ([&] (SmartQuery& o) { o.favouritesOnly = true; });
+    if (! sq.contentTypes.empty()) alternative ([&] (SmartQuery& o) { o.contentTypes = sq.contentTypes; });
+    if (sq.duplicatesOnly) alternative ([&] (SmartQuery& o) { o.duplicatesOnly = true; });
+    if (sq.needsReview) alternative ([&] (SmartQuery& o) { o.needsReview = true; });
+    return c;
+}
+} // namespace
+
+std::vector<std::int64_t> resultIds (Engine& engine, const CompiledSmartQuery& c)
+{
+    if (c.match == SmartQuery::Match::all || c.anyOf.empty()) return allResultIds (engine, c.query);
+    std::unordered_set<std::int64_t> matched;
+    for (auto& alt : c.anyOf)
+        for (auto id : allResultIds (engine, alt)) matched.insert (id);
+    std::vector<std::int64_t> out;
+    if (matched.empty()) return out;
+    out.reserve (matched.size());
+    for (auto id : allResultIds (engine, c.query))
+        if (matched.count (id) != 0) out.push_back (id);
+    return out;
+}
+
+std::int64_t resultCount (Engine& engine, const CompiledSmartQuery& c)
+{
+    if (c.match == SmartQuery::Match::all || c.anyOf.empty()) return engine.count (c.query);
+    return (std::int64_t) resultIds (engine, c).size();
 }
 
 std::vector<std::int64_t> allResultIds (Engine& engine, Query q)

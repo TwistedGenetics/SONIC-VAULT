@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
+#include <set>
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/CollectionStore.h"
 #include "sv/library/Library.h"
@@ -430,7 +431,7 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     CHECK (o.smartQuery (*smart)->bpmMax == 180);
 
     // A stored definition from a newer version, or one with an unknown rule, is refused with a reason.
-    t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":2,\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
+    t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":3,\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
     CHECK (o.smartQuery (*smart).error().code == errc::newerVersion);
     t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"x\",\"mood\":\"dark\"}' WHERE node_id = " + std::to_string (smart->value));
     CHECK (o.smartQuery (*smart).error().code == errc::damaged);
@@ -757,6 +758,85 @@ TEST_CASE ("D4 default: collapsing and expanding stay out of the undo history an
     ORG_REQUIRE_OK (o.redo());
     CHECK (o.node (a)->name == "Kicks");
     CHECK_FALSE (o.node (a)->collapsed);
+}
+
+TEST_CASE ("D-38: smart folders match All or Any of their rules; Any is the union of each rule's search, in the search's order", "[organisation][smart][any]")
+{
+    OrgDb t (true, 3000, 11);
+    const auto vocab = sv::library::Vocabulary::load (*t.db);
+    Organiser o (*t.db);
+    auto store = makeDatabaseStore (*t.db, vocab);
+    sv::search::Engine engine (*t.db, vocab);
+
+    sv::search::SmartQuery sq;
+    sq.categories = { "bass.reese" };
+    sq.bpmMin = 170; sq.bpmMax = 176;
+    sq.favouritesOnly = true;
+    sq.sort = sv::search::Query::Sort::bpm;
+    // JSON: all is written exactly as before (version 1); any is version 2 with "match".
+    CHECK (sv::json::write (sv::search::toJson (sq)) == "{\"version\":1,\"categories\":[\"bass.reese\"],\"bpmMin\":170,\"bpmMax\":176,\"favouritesOnly\":true,\"sort\":\"bpm\"}");
+    auto any = sq;
+    any.match = sv::search::SmartQuery::Match::any;
+    const auto anyJson = sv::json::write (sv::search::toJson (any));
+    CHECK (anyJson == "{\"version\":2,\"categories\":[\"bass.reese\"],\"bpmMin\":170,\"bpmMax\":176,\"favouritesOnly\":true,\"sort\":\"bpm\",\"match\":\"any\"}");
+    CHECK (*sv::search::parseSmartQuery (anyJson).query == any);
+    CHECK_FALSE (sv::search::parseSmartQuery ("{\"version\":2,\"match\":\"some\"}").query);
+    CHECK (sv::search::parseSmartQuery ("{\"version\":3,\"match\":\"any\"}").newerVersion);
+
+    // Each rule alone, as the search bar would run it, built by hand from the taxonomy (not through compile()).
+    sv::search::Query scope;
+    scope.sort = sv::search::Query::Sort::bpm;
+    auto reese = scope; reese.categories = { vocab.bySlug ("category", "bass.reese")->taxonId };
+    auto tempo = scope; tempo.bpmMin = 170; tempo.bpmMax = 176;
+    auto favourites = scope; favourites.favouritesOnly = true;
+    std::set<std::int64_t> a, b, c;
+    for (auto id : sv::search::allResultIds (engine, reese)) a.insert (id);
+    for (auto id : sv::search::allResultIds (engine, tempo)) b.insert (id);
+    for (auto id : sv::search::allResultIds (engine, favourites)) c.insert (id);
+    REQUIRE_FALSE (a.empty());
+    REQUIRE_FALSE (b.empty());
+    REQUIRE_FALSE (c.empty());
+    std::set<std::int64_t> unionSet (a.begin(), a.end());
+    unionSet.insert (b.begin(), b.end());
+    unionSet.insert (c.begin(), c.end());
+    std::vector<std::int64_t> expected;
+    for (auto id : sv::search::allResultIds (engine, scope)) if (unionSet.count (id) != 0) expected.push_back (id);
+
+    auto allNode = o.createSmartFolder ("All", std::nullopt, sq);
+    auto anyNode = o.createSmartFolder ("Any", std::nullopt, any);
+    ORG_REQUIRE_OK (allNode);
+    ORG_REQUIRE_OK (anyNode);
+    CHECK (*o.smartQuery (*anyNode) == any);
+    auto ids = [&] (NodeId n) { std::vector<std::int64_t> v; for (auto& r : *store->items (n)) v.push_back (r.id); return v; };
+    const auto anyIds = ids (*anyNode), allIds = ids (*allNode);
+    CHECK (anyIds == expected);
+    CHECK (anyIds.size() == unionSet.size());
+    // All is the intersection, which is inside Any; Any holds samples that match only one rule.
+    for (auto id : allIds) CHECK (unionSet.count (id) != 0);
+    CHECK (allIds.size() < anyIds.size());
+    std::size_t onlyOne = 0;
+    for (auto id : anyIds) if ((a.count (id) + b.count (id) + c.count (id)) == 1) ++onlyOne;
+    CHECK (onlyOne > 0);
+    // C3 count and paging agree with the full list.
+    CHECK (*store->count (*anyNode) == (std::int64_t) anyIds.size());
+    std::vector<std::int64_t> paged;
+    for (std::int64_t off = 0; off < (std::int64_t) anyIds.size(); off += 7)
+        for (auto& r : *store->items (*anyNode, off, 7)) paged.push_back (r.id);
+    CHECK (paged == anyIds);
+    // The scope applies to every alternative: Any inside one library folder holds only that folder's samples.
+    any.libraryUuid = t.db->scalarText ("SELECT uuid FROM libraries LIMIT 1");
+    any.folderRelPath = t.db->scalarText ("SELECT f.rel_path FROM folders f WHERE f.rel_path <> '' ORDER BY f.id LIMIT 1");
+    auto scoped = o.createSmartFolder ("Any in one folder", std::nullopt, any);
+    ORG_REQUIRE_OK (scoped);
+    const auto scopedIds = ids (*scoped);
+    CHECK_FALSE (scopedIds.empty());
+    CHECK (scopedIds.size() < anyIds.size());
+    for (auto id : scopedIds)
+    {
+        INFO (id);
+        CHECK (unionSet.count (id) != 0);
+        CHECK (t.db->scalarText ("SELECT f.rel_path FROM sample_files s JOIN folders f ON f.id = s.folder_id WHERE s.id = " + std::to_string (id)).rfind (*any.folderRelPath, 0) == 0);
+    }
 }
 
 TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and smart folders", "[organisation][c3][paging]")

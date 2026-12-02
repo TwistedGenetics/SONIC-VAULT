@@ -31,7 +31,7 @@ public:
                 auto compiled = compiledRules (*n);
                 if (! compiled) return compiled.error();
                 search::Engine engine (db, vocab);
-                return engine.count (compiled->query);
+                return search::resultCount (engine, *compiled);
             }
             auto st = db.prepare ("SELECT count(*) FROM collection_items WHERE node_id = ?1");
             st.bind (1, id.value);
@@ -74,6 +74,15 @@ private:
                 auto compiled = compiledRules (*n);
                 if (! compiled) return compiled.error();
                 search::Engine engine (db, vocab);
+                if (compiled->match == search::SmartQuery::Match::any && ! compiled->anyOf.empty())
+                {
+                    // Any of the rules: the union is built, then paged.
+                    const auto ids = search::resultIds (engine, *compiled);
+                    const auto total = (std::int64_t) ids.size();
+                    const auto end = limit < 0 ? total : std::min (total, offset + limit);
+                    for (auto i = offset; i < end; ++i) out.push_back ({ ItemRef::Kind::sample, ids[(std::size_t) i] });
+                    return out;
+                }
                 auto q = compiled->query;
                 const auto total = engine.count (q);
                 if (offset >= total || limit == 0) return out;

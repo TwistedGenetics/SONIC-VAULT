@@ -14,6 +14,15 @@
 // Every member except "version" is optional; defaults are omitted when written. Phase 1 stored
 // {"text":"..."} without a version, which reads as version 1. Unknown members are refused rather than
 // ignored, so a rule is never silently dropped.
+//
+// Version 2 adds "match":"any" (owner decision D-38: All or Any of the rules). A definition with
+// match = all is still written as version 1, byte for byte as before; one with match = any is written as
+// version 2, so a build that reads only version 1 reports it as written by a newer version.
+// Any: the scope (library and folder, "music", "sort", "descending") applies to every result; each other
+// rule is one alternative: the words (with what the text itself implies), the categories (any of them),
+// the genres (any of them), the tempo range, the note, the length range, the minimum rating, favourites,
+// content types, duplicates, needs review. A sample matches when it matches any alternative. With no
+// alternative the result is the whole scope, as with all.
 #include "sv/search/Search.h"
 #include "sv/core/Json.h"
 #include <optional>
@@ -26,7 +35,7 @@ namespace sv::library { class Vocabulary; }
 
 namespace sv::search {
 
-inline constexpr int smartQueryVersion = 1;
+inline constexpr int smartQueryVersion = 2;
 
 struct SmartQuery
 {
@@ -46,6 +55,7 @@ struct SmartQuery
     std::vector<std::string> contentTypes;
     Query::Sort sort = Query::Sort::name;
     bool descending = false;
+    enum class Match { all, any } match = Match::all;   // D-38
     bool operator== (const SmartQuery&) const = default;
 };
 
@@ -62,7 +72,11 @@ SmartParse parseSmartQuery (std::string_view jsonText);
 
 struct CompiledSmartQuery
 {
+    /** match = all: the query itself. match = any: the scope alone, which orders the results. */
     Query query;
+    SmartQuery::Match match = SmartQuery::Match::all;
+    /** match = any: one query per alternative (scope included); the union of their results. */
+    std::vector<Query> anyOf;
     /** Rules that cannot be applied in this database (a category, genre or library that does not
         exist). When not empty the query must not be run: its results would be wider than the rules. */
     std::vector<std::string> problems;
@@ -74,5 +88,12 @@ CompiledSmartQuery compile (const SmartQuery& q, db::Database& db, const library
 
 /** All results of a compiled query in its order (no paging). */
 std::vector<std::int64_t> allResultIds (Engine& engine, Query q);
+
+/** Every result of a compiled smart query, in order. all: the query's results. any: the samples that
+    match at least one alternative, in the order the scope query gives them (the search engine's own
+    order), each once. */
+std::vector<std::int64_t> resultIds (Engine& engine, const CompiledSmartQuery& c);
+/** How many results resultIds gives (all: the engine's count, without fetching the rows). */
+std::int64_t resultCount (Engine& engine, const CompiledSmartQuery& c);
 
 } // namespace sv::search
