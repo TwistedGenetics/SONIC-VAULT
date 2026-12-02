@@ -74,6 +74,8 @@ struct ItemMatch
         otherLibraryPath,     // the same path in one other library (the library was registered again)
         virtualSample,        // a virtual sample with the same UUID
         unresolved,           // nothing matched; kept as pending (or reported)
+        audio,                // portable collections: the same audio (PCM hash) in a file whose bytes differ
+        nameAndSize,          // portable collections: the only file with this name and size
     };
     std::string nodeUuid;
     std::size_t index = 0;                    // position in the node's list in the backup

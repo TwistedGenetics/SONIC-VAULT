@@ -2,6 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Backup.h"
+#include "sv/virtual/Collection.h"
 #include "sv/virtual/CollectionStore.h"
 #include "sv/virtual/Icons.h"
 #include "sv/library/Library.h"
@@ -84,6 +85,17 @@ TEST_CASE ("INV-01: no organisation operation changes, moves, adds or deletes a 
     RestoreOptions ro; ro.iconFolder = dir.path / "data" / "icons";
     REQUIRE (restore (o, *plan, ro).ok());
     REQUIRE (resolvePending (o).ok());
+    // Portable collection: export (refused inside the library), read, import a copy.
+    CollectionExportOptions ce; ce.iconFolder = dir.path / "data" / "icons";
+    const auto top = *o.findByUuid (backup->document["nodes"].items()[0]["uuid"].asString());
+    CHECK (writeCollectionFile (o, top, root / "x.svcollection", ce).error().code == ErrorCode::notAllowed);
+    REQUIRE (writeCollectionFile (o, top, dir.path / "x.svcollection", ce).ok());
+    auto vc = readCollectionFile (dir.path / "x.svcollection");
+    REQUIRE (vc.ok());
+    auto cplan = planCollectionImport (o, *vc);
+    REQUIRE (cplan.ok());
+    CollectionImportOptions ci; ci.iconFolder = dir.path / "data" / "icons";
+    REQUIRE (importCollection (o, *cplan, ci).ok());
     while (o.canUndo()) REQUIRE (o.undo().ok());
     while (o.canRedo()) REQUIRE (o.redo().ok());
 

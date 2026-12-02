@@ -3,7 +3,8 @@
 sv_module(sv_virtual
   SOURCES sv_virtual/src/Common.cpp sv_virtual/src/SortKey.cpp sv_virtual/src/ChangeSet.cpp
           sv_virtual/src/Organiser.cpp sv_virtual/src/Store.cpp sv_virtual/src/Png.cpp sv_virtual/src/Icons.cpp
-          sv_virtual/src/Backup.cpp
+          sv_virtual/src/Backup.cpp sv_virtual/src/Internal.cpp sv_virtual/src/Zip.cpp
+          sv_virtual/src/Collection.cpp
   DEPS sv_core sv_db sv_search sv_library)
 
 # Stream B's new files in sv_search (module ownership register: modules/sv_search/src/Smart*): stored
