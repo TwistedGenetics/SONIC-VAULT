@@ -17,6 +17,10 @@ Fixtures:
 * pitch_invariant_parity.json: the pitch-invariant summary (pitch-invariant-summary/0.1-proto) of the same
   signals plus a 13 s tone, with its intermediate steps (analysis signal samples, log-spectrum samples,
   the 128 spectral values, the envelope and its onset and end frames).
+* pitch_variant_parity.json: the pitch-variant check (pitch-variant/0.1-proto) on pairs of those signals and
+  of repitched copies made with resample_poly (so both languages can make them): per item the duration,
+  analysis length, log-spectrum samples and fingerprint size; per pair every shift candidate (shift,
+  source, timbre-gate correlation, the resampling fraction and both hypotheses' scores) and the result.
 """
 from __future__ import annotations
 
@@ -34,6 +38,8 @@ sys.path.insert(0, HERE)
 
 import fingerprint as fpm            # noqa: E402
 import pitch_invariant as pi         # noqa: E402
+import pitch_variants as pv          # noqa: E402
+from fractions import Fraction       # noqa: E402
 import mock_embedding as me          # noqa: E402
 from ann_index import IVF            # noqa: E402
 
@@ -238,10 +244,61 @@ def pitch_invariant_fixture() -> dict:
             "signals": SIGNALS + PI_EXTRA, "derived": [{"name": n, "source": s, **op} for n, s, op in DERIVED], "items": out}
 
 
+# ---- pitch-variant check ----------------------------------------------------------------------------
+
+def _varispeed_fraction(semitones: int) -> tuple[int, int]:
+    """(up, down) for resample_poly so that the output plays `semitones` higher at the same rate."""
+    f = Fraction(2.0 ** (-semitones / 12.0)).limit_denominator(200)
+    return f.numerator, f.denominator
+
+
+# Repitched copies both languages can make: resample_poly(x, up, down) played at the source rate.
+PV_VARIANTS = [("kick_up2", "kick", 2), ("chord_down12", "chord", -12), ("tone_up1", "tone", 1), ("hat_up12", "hat", 12)]
+PV_PAIRS = [("kick", "kick_up2"), ("kick_up2", "kick"), ("chord", "chord_down12"), ("tone", "tone_up1"), ("hat", "hat_up12"),
+            ("kick", "kick_gain"), ("chord", "chord_48k"), ("kick", "tone"), ("tone", "tone_22k"), ("hat", "hat_twin")]
+
+
+def pitch_variant_fixture() -> dict:
+    audio, rates = parity_audio()
+    variants = []
+    for name, src, st in PV_VARIANTS:
+        up, down = _varispeed_fraction(st)
+        audio[name] = resample_poly(audio[src].astype(np.float64), up, down, axis=0).astype(np.float32)
+        rates[name] = rates[src]
+        variants.append({"name": name, "source": src, "semitones": st, "up": up, "down": down})
+    items = {k: pv.prepare(x, rates[k]) for k, x in audio.items()}
+    out_items = {}
+    for k, it in items.items():
+        lidx = np.linspace(0, len(it.logspec) - 1, 41).astype(int)
+        out_items[k] = {"duration": it.duration_s, "analysis_length": int(len(it.y)), "log_spectrum_length": int(len(it.logspec)),
+                        "log_spectrum_indices": lidx.tolist(), "log_spectrum_values": [float(it.logspec[i]) for i in lidx],
+                        "fp_rows": int(it.fp.sign.shape[0]), "fp_frames": int(it.fp.sign.shape[1])}
+    pairs = []
+    for a, b in PV_PAIRS:
+        A, B = items[a], items[b]
+        cands = []
+        for st, src in pv.shift_candidates(A, B):
+            rho = pv.spectral_correlation(A, B, st)
+            c = {"semitones": st, "source": src, "rho": rho, "kept": bool(rho >= pv.RHO_MIN)}
+            if c["kept"]:
+                r = 2.0 ** (st / 12.0)
+                frac = Fraction(pv.FP.sr * r / pv.STORE_SR).limit_denominator(1000)
+                fb = pv._fingerprint_restored(B.y.astype(np.float64), r)
+                c.update(up=frac.numerator, down=frac.denominator, restored_frames=int(fb.sign.shape[1]),
+                         varispeed_score=fpm.compare(A.fp, fb).score, keep_duration_score=fpm.compare(A.fp, pv._warp_frames(fb, r)).score)
+            cands.append(c)
+        m = pv.verify(A, B)
+        pairs.append({"a": a, "b": b, "candidates": cands, "kept": m.kept, "score": m.score, "semitones": m.semitones, "mode": m.mode,
+                      "matched_as": m.matched_as, "source": m.source, "rho": m.rho, "unshifted": m.unshifted, "effective": m.effective})
+    return {"generator": "prototypes/similarity/make_cpp_fixtures.py", "method": pv.METHOD, "kind": pv.KIND,
+            "signals": SIGNALS, "derived": [{"name": n, "source": s, **op} for n, s, op in DERIVED], "variants": variants,
+            "items": out_items, "pairs": pairs}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, fn in (("index_parity.json", index_fixture), ("fingerprint_parity.json", fingerprint_fixture),
-                     ("pitch_invariant_parity.json", pitch_invariant_fixture)):
+                     ("pitch_invariant_parity.json", pitch_invariant_fixture), ("pitch_variant_parity.json", pitch_variant_fixture)):
         data = fn()
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             json.dump(data, f, indent=None, separators=(",", ":"))

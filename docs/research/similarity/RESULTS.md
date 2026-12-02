@@ -572,6 +572,49 @@ The new vector brings fewer false candidates, not more. Its top 10 holds more of
 
 **A finding about the strict measure.** The same Python vectors give recall@10 of 0.8472 with float32 products, 0.8368 with float64 products, and 0.8455 with float16 rows. Rounding alone moves the strict figure by about 1 %. The reason: the original competes for the tenth place with near-identical related items, its own gain and sample-rate copies, and the last bits decide which of them gets it. The strict figure therefore has a noise floor of about ±1 %. This is not a property of the port, which is bit-identical. A "related" measure (any of the original's own copies counts) would not have this noise; that was not computed.
 
+### 4.3 The C++ port of the pitch-variant check (ninth increment): protocol and tolerances
+
+**Stated before any parity run.**
+
+**The port.** `sv::similarity::verifyPitchVariant` (`PitchVariant.h`) works on items prepared from C1 PCM. It has two restorers, used when the candidate is resampled by the implied ratio:
+- **`polyphase`:** the module's SciPy-equivalent `resamplePoly`, at `Fraction(11025 r / 22050).limit_denominator(1000)`. This is the Python reference's arithmetic.
+- **`r8brain`:** r8brain-free-src 7.7 (`CDSPResampler24`), which is in the tree under MIT for `sv_engine`. It is the product default, as ARCHITECTURE.md §4.7 says.
+
+The reference is `pitch_variants.py`.
+
+**P1. Fixture parity.** `tests/streams/similarity/fixtures/pitch_variant_parity.json` holds 10 pairs: the analytic signals, and repitched copies made with `resample_poly`, which both languages can make. With **`polyphase`**:
+- **Per item:**
+  - analysis length and fingerprint frame count identical;
+  - log-spectrum samples within 1e-6 dB;
+  - duration within 1e-12 s.
+- **Per pair:**
+  - the same candidates (count, sources, order);
+  - shifts within 1e-6 semitone;
+  - timbre-gate correlations within 1e-9, with the same kept or rejected verdicts;
+  - identical resampling fractions;
+  - each hypothesis's fingerprint score within 0.005;
+  - final and unshifted scores within 0.005, semitones within 1e-6;
+  - the same mode and matched hypothesis;
+  - an effective score above 0 exactly when Python's is.
+
+With **`r8brain`**:
+- the same candidates and gate verdicts;
+- final scores within 0.02;
+- an effective score above 0 exactly when Python's is.
+
+**P2. Split 501.** The pool is generated as `eval_pitch_candidates.Pool(501, 8)`, and its PCM exported, so the inputs are bit-identical.
+- **Positives:** each of the 1,152 pitch variants with its original, in a seeded random order.
+- **Negatives:**
+  - every pair of the 96 originals (4,560);
+  - 3,000 random pairs of an original with a pitch variant of another original;
+  - each original with its 3 unshifted copies (288).
+- **Separately:** the 112 other notes with their originals (L6).
+- **Threshold:** 0.9043, the DEV 1 % point (§4).
+- **With `polyphase`:** recall within 0.005 and FPR within 0.001 of Python's on the same pairs. Every pair's score is within 0.005 of Python's, except at most 0.1 % of pairs (near-ties between hypotheses or candidates).
+- **With `r8brain`:** recall within 0.01 and FPR within 0.002 of Python's.
+
+**R. "Related" recall.** This is added beside the strict figure in the index-path check (§4.2): a query counts as found if its original, or one of the original's unshifted copies (gain, trim, sample rate), is among its 10 candidates. It is reported for Python (float32, float64, float16 replica) and C++, and has no tolerance of its own.
+
 ## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
