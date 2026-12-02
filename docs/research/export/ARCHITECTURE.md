@@ -124,13 +124,26 @@ flowchart LR
 - The render settings for an export are the target's conversion settings (rate, bit depth, float or
   integer, channels, dither mode), so conversion is part of the render and part of the key (C4
   `RenderSettings`). A changed target never reuses a render made for another target.
-- **Prototype (second increment).** `Renderer` is a mirror of C4 until `sv_contracts` is on `develop`.
-  `RenderingItemSource` renders `render` items through the C6 cache, under a pin named after the export
-  job, and the exporter copies the pinned file. The pins are released when the job ends.
-  - **Key.** The render key is: the source content hash; the recipe hash, or `identity` for a
-    conversion-only render of an original; the SHA-256 of the canonical output format; the renderer
-    version.
-  - **Tests.** The tests use a C4 mock that checks the source's content hash before rendering.
+- **Prototype (third increment: contracts adopted).** `RenderingItemSource` takes C4's `Renderer` and
+  C6's `RenderCache` interfaces (`sv_contracts`). It renders `render` items through C6 under a pin named
+  after the export job; the exporter copies the pinned file, and the pins are released when the job ends.
+  - **Entry points.** Virtual samples go through `Renderer::render` with their recipe (a lookup supplied
+    at integration). Originals an explicit target requires converted go through `Renderer::convert`
+    (recipe hash `sv-conversion-only/1`).
+  - **Source.** It is opened through C1 (an opener supplied at integration: `sv::audio::PcmReader`).
+    Its PCM hash is checked against the catalogue's before rendering.
+  - **Key** (C4 `render/1.1`):
+    - the source's PCM hash (C1 hash text);
+    - the recipe hash, or `sv-conversion-only/1`;
+    - the settings hash;
+    - the renderer version.
+  - **Open (contract gap).** The settings hash (`sv-render-settings/1`) and the renderer version come
+    from Stream C, and the contract offers neither before rendering. The prototype takes them as
+    `RenderKeyInputs`, with a clearly named stand-in for the settings hash
+    (`sv-export-settings-standin/0`). If the stand-in differs from C's method, C6 refuses the render
+    (`render_mismatch`) rather than storing it under a wrong key; this is tested.
+  - **Tests.** A C4 `render/1.1` mock (render and convert) reads its sources through the real C1
+    provider.
 - **Determinism** is C4's guarantee: the same `RenderKey` gives a byte-identical file on the same build
   and platform. Export relies on it (INV-03: export equals `svault render` for the same recipe).
 - **Dither** is TPDF seeded by the recipe hash (doc 11 §2.3), so dithered renders are deterministic.
@@ -151,7 +164,15 @@ never remove a render a DAW project depends on.
 | `cache_entries.kind` | `preview_render` today; `export_render` proposed (section 11) | `dragout_render` |
 | Deleting it | always safe: removes only files under the cache's `Renders/` folder | explicit command listing every file and where it was dragged (B-04) |
 
-**Prototype** (`sv/export/RenderCache.h`, second increment). It follows this design.
+**Prototype** (`sv/export/RenderCache.h`). Since the third increment it implements contract C6
+(`contracts::RenderCache`); see ADR-0024.
+- **Ids.** Ids and file stems are `renderKeyDigest(key)` in both areas: `Renders/<2 hex>/<digest>.<ext>`
+  and `<kept folder>/<digest>.<ext>`.
+- **Render function.** It receives a fresh staging directory. A result whose key, location or SHA-256
+  differs is refused (`render_mismatch`).
+- **Pins.** Releasing a pin that does not exist returns `not_found`.
+- **Index format.** `render-cache-index/2` (C4 key fields). An index of format 1 counts as damaged, and
+  the disk is reconciled.
 - **Index.** A snapshot replaced atomically, plus an append-only journal. Each journal line is
   CRC-checked and carries a sequence number, so an operation already in the snapshot is never applied
   twice. A torn or corrupt line stops the replay at that point, and the index is reconciled with the disk.
@@ -162,8 +183,7 @@ never remove a render a DAW project depends on.
 - **Integration.** The index maps onto `cache_entries` and `cache_pins` (migration 12) through the lead's
   adapter.
 
-**Interface** (as first designed; the prototype's `RenderCache` is this shape, with a mirror of C4's
-`RenderKey` until `sv_contracts` is on `develop`):
+**Interface** (as first designed, before C6 was published; superseded by `sv/contracts/RenderCache.h`):
 
 ```cpp
 namespace sv::rcache {
@@ -577,14 +597,16 @@ Proposed (`schema/proposed/F-render-cache.sql`, for the lead; allocated migratio
 
 1. **Render-store ownership**: the lead proposed it as Stream F's (two areas, one component), pending the
    owner. The prototype proceeds on that basis.
-2. **Conversion-only renders** of originals: the lead is adding a conversion-only render path to C4 in
-   `sv_contracts` (branch `lead/contracts-1`). It will be adopted when it is on `develop`.
+2. **Conversion-only renders**: settled. C4 `render/1.1` has `convert()`, and it is adopted.
+2a. **The C4 key before rendering** (lead, C): C6 needs the key to find a render, but the settings hash
+   (`sv-render-settings/1`) and the renderer version are only known to the provider. Proposal: C4
+   publishes a function for the settings text or hash (or `Renderer::keyFor`), and a renderer version
+   accessor (render/1.2).
 3. **Stereo to mono** default for hardware profiles: sum or left (owner).
 4. **Manifest inside the pack by default** (owner): yes for folders and ZIPs; profiles for devices may put
    it beside the pack.
 5. **`export_render` cache kind** (lead): rebuild `cache_entries` or reuse `preview_render`.
-6. **A shared `Result` type**: the lead is adding `sv::Result<T>` and `sv::Error` to `sv_core`. The
-   prototype keeps `sv::exp::Result` until that is on `develop`.
+6. **A shared `Result` type**: settled. `sv::Result` is adopted; `sv::exp::Result` is gone.
 7. **Hardware priorities** (owner): which profiles to verify first (proposal: MPC folder and XPM drum
    program, then Polyend Tracker, then SFZ).
 8. **Reference files** from the owner's devices for XPM (and later ADG): needed before any program writer.

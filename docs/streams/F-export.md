@@ -99,3 +99,24 @@ Branch `phase-6/export`, on top of `e317b98` (pushed by the lead; stream checks 
 **Not done:** Polyend, M8, Push 3, P-6 and MC verification kits (next, in that order); the XPM writer
 (needs reference files); the kit builder and pack QA (F-21); previews (F-22); the GUI; adoption of
 `sv_contracts` and the shared `sv::Result` (waiting for `develop`); macOS and Windows builds (CI only).
+
+### Third increment (2 December 2026)
+
+On top of `307beef` (pushed by the lead), after merging `develop` at `35f3c33` (PR #3: `sv_contracts`,
+`sv::Result`, C1 `PcmReader`).
+
+**Delivered**
+- **Contracts adopted.** `sv::Result` replaces the module's own type; the error codes are unchanged
+  strings. C3's types are used directly (`CollectionStore`, full `NodeInfo`). Hashes are C1 hash text
+  inside the module, with bare hex only in the manifest (which now also has `source_pcm_hash`).
+- **C6.** The render store implements contract C6: digest ids and names in both areas, a staging
+  directory per render, `render_mismatch`, and `not_found` on release.
+- **C4.** Rendering goes through `render/1.1`: `render()` for virtual samples, `convert()` for
+  conversion-only renders. Sources are read through C1.
+- **ADRs 0024–0027** (proposed): the two-area store, the own ZIP writer, copy unless a target converts,
+  and export names (Unicode tables, conservative collision keys).
+- **Test pack.** Stream F's own `smpl` writer (test tree), so the pack has root-note files without a loop.
+
+**Open:** the C4 key cannot be formed before rendering without Stream C's settings hash and renderer
+version (architecture §13, 2a); a stand-in is used and a mismatch is refused. `sv_recipe` is not on
+`develop`: virtual-sample rendering is tested with a test-only recipe stand-in.
