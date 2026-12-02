@@ -147,11 +147,28 @@ static std::string idList (const std::vector<std::int64_t>& ids)
 // Filters are written as IN-subqueries against the narrow indexes (labels by taxon, attributes by
 // key and value, FTS rowids), so the outer query touches sample_files only; row details are fetched
 // for the one page of ids afterwards.
-std::string Engine::sql (const Query& q, bool countOnly) const
+Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
 {
+    Sql out;
+    // String values are bound, never written into the text (Stream B's finding): a status or type
+    // holding a quote or SQL is matched as data. Placeholders from ?10 (?1 FTS, ?2 folder, ?9 indexOf).
+    // One value is written "= ?N", several "IN (?N, ...)" (E-109): SQLite rewrites a one-element
+    // "x IN (?)" as "x = +?", and with STAT4 it then never plans with the bound value (CI run
+    // 46808193327: a common status used the status index where a full scan is cheaper). With "= ?" and
+    // with lists, SQLite plans the statement again with the bound values, as it does for literals.
+    auto oneOf = [&] (const std::string& lhs, const std::vector<std::string>& values)
+    {
+        std::string list;
+        for (const auto& v : values)
+        {
+            out.params.push_back (v);
+            list += (list.empty() ? "?" : ",?") + std::to_string (9 + out.params.size());
+        }
+        return values.size() == 1 ? lhs + " = " + list : lhs + " IN (" + list + ")";
+    };
     std::string w;
     if (q.statuses.empty()) w = "s.status <> 'trashed'";
-    else { w = "s.status IN ("; for (std::size_t i = 0; i < q.statuses.size(); ++i) w += (i ? ",'" : "'") + q.statuses[i] + "'"; w += ")"; }
+    else w = oneOf ("s.status", q.statuses);
     if (! ftsExpression (q.text).empty()) w += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?1)";
     // Index filters, most selective first: SQLite drives the query from the first IN-list, so the
     // order decides how many rows are visited (SV-R21: 44 ms to 28 ms for the jungle query's count).
@@ -192,9 +209,7 @@ std::string Engine::sql (const Query& q, bool countOnly) const
     const char* effectiveType = "COALESCE(s.content_type_user, s.content_type, '')";
     if (! q.contentTypes.empty())
     {
-        w += std::string (" AND ") + effectiveType + " IN (";
-        for (std::size_t i = 0; i < q.contentTypes.size(); ++i) w += (i ? ",'" : "'") + q.contentTypes[i] + "'";
-        w += ")";
+        w += " AND " + oneOf (effectiveType, q.contentTypes);
     }
     else
     {
@@ -230,7 +245,7 @@ std::string Engine::sql (const Query& q, bool countOnly) const
              " OR (NOT EXISTS (SELECT 1 FROM sample_labels lr WHERE lr.sample_id = s.id AND lr.is_primary = 1 AND lr.state = 'active' AND lr.confidence >= 0.5)"
              // SV-R24: "no category, set by you" is a decision, not something left to review.
              " AND NOT EXISTS (SELECT 1 FROM sample_attributes cc WHERE cc.sample_id = s.id AND cc.attr_key = 'category')))";
-    if (countOnly) return "SELECT count(*) FROM sample_files s WHERE " + w;
+    if (countOnly) { out.text = "SELECT count(*) FROM sample_files s WHERE " + w; return out; }
 
     const char* dir = q.descending ? " DESC" : "";
     std::string from = "FROM sample_files s", order;
@@ -247,15 +262,17 @@ std::string Engine::sql (const Query& q, bool countOnly) const
             from += " LEFT JOIN sample_user u ON u.sample_id = s.id";
             order = std::string ("u.rating") + (q.descending ? "" : " DESC") + ", s.filename COLLATE NOCASE"; break;
     }
-    return "SELECT s.id " + from + " WHERE " + w + " ORDER BY " + order + " LIMIT " + std::to_string (std::max (0, q.limit))
-           + " OFFSET " + std::to_string (std::max (0, q.offset));
+    out.text = "SELECT s.id " + from + " WHERE " + w + " ORDER BY " + order + " LIMIT " + std::to_string (std::max (0, q.limit))
+               + " OFFSET " + std::to_string (std::max (0, q.offset));
+    return out;
 }
 
-static void bindCommon (db::Statement& st, const Query& q)
+static void bindCommon (db::Statement& st, const Query& q, const std::vector<std::string>& params)
 {
     const auto fts = ftsExpression (q.text);
     if (! fts.empty()) st.bind (1, fts);
     if (q.libraryId && q.folderRelPath && ! q.folderRelPath->empty()) st.bind (2, *q.folderRelPath);
+    for (std::size_t i = 0; i < params.size(); ++i) st.bind ((int) (10 + i), params[i]);
 }
 
 std::vector<Row> Engine::run (const Query& q)
@@ -263,8 +280,9 @@ std::vector<Row> Engine::run (const Query& q)
     if (q.expectedMatches == 0) return {};
     std::vector<std::int64_t> ids;
     {
-        auto st = db.prepare (sql (q, false));
-        bindCommon (st, q);
+        const auto s = sqlWithParams (q, false);
+        auto st = db.prepare (s.text);
+        bindCommon (st, q, s.params);
         while (st.step()) ids.push_back (st.int64 (0));
     }
     if (ids.empty()) return {};
@@ -332,7 +350,8 @@ std::optional<std::int64_t> Engine::indexOf (const Query& q, std::int64_t sample
     if (q.expectedMatches == 0) return std::nullopt;
     Query all = q;
     all.offset = 0;
-    std::string base = sql (all, false);
+    const auto s = sqlWithParams (all, false);
+    std::string base = s.text;
     base = base.substr (0, base.rfind (" LIMIT "));
     const auto orderAt = base.rfind (" ORDER BY ");
     const auto fromAt = base.find (" FROM ");
@@ -340,7 +359,7 @@ std::optional<std::int64_t> Engine::indexOf (const Query& q, std::int64_t sample
     const std::string order = base.substr (orderAt + 10);
     const std::string body = base.substr (fromAt, orderAt - fromAt);
     auto st = db.prepare ("SELECT rn FROM (SELECT s.id AS sid, row_number() OVER (ORDER BY " + order + ") - 1 AS rn" + body + ") WHERE sid = ?9");
-    bindCommon (st, q);
+    bindCommon (st, q, s.params);
     st.bind (9, sampleId);
     if (! st.step()) return std::nullopt;
     return st.int64 (0);
@@ -348,8 +367,9 @@ std::optional<std::int64_t> Engine::indexOf (const Query& q, std::int64_t sample
 
 std::int64_t Engine::count (const Query& q)
 {
-    auto st = db.prepare (sql (q, true));
-    bindCommon (st, q);
+    const auto s = sqlWithParams (q, true);
+    auto st = db.prepare (s.text);
+    bindCommon (st, q, s.params);
     return st.step() ? st.int64 (0) : 0;
 }
 
