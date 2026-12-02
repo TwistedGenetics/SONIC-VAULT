@@ -11,11 +11,11 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
-| A Core | `phase-1/final-closeout` | `45b4d69` | via #9 | `990487a` push: every job green (46800210927); `45b4d69` running | `Search.cpp` binds values (Stream B's finding); `Readers.cpp:594` UBSan fixed; STAT4 query-plan test. `phase-1/core-library` (PR #2) is at `990487a` |
-| B Organisation | `phase-2/library-organisation` | `e107de0` | #4 | every job green except Windows: 7 PNG, icon and backup tests (bytes changed; text-mode reading or line-ending conversion suspected) | contracts adopted; migration 9 tested 7→9, 8→9 and on the released library; Windows build fix |
+| A Core | `phase-1/final-closeout` | `c1707bd` | via #9 | **every job green** (46815359731) | E-109 search form (`= ?` for one value): the strict STAT4 test now passes on all three platforms; KI-72 holder-listing detach for every macOS disk-image test. `phase-1/core-library` (PR #2) is at `c1707bd` |
+| B Organisation | `phase-2/library-organisation` | `d6e2168` | #4 | Windows: dynamic-Huffman PNGs refused. Fault models match exactly one cause (the block type read from one header bit); the header is rewritten one field per statement. Run pending | contracts adopted; migration 9 tested; icon destination checked before reading (fixed, with a regression test) |
 | C Editor | `phase-3/sample-editor` | `0fc99e0` | #5 | run 46805947452: **all 8 golden renders and render keys identical on Linux, macOS and Windows, including the two r8brain repitch renders**; the only C failure is the S-5 known failure (intended) | subnormal canonical text and ASCII names fixed; next: an independent S-5 onset instrument, `keyFor` (render/1.2) |
-| D AI/DSP | `phase-4/ai-dsp` | `51dd9c7` | #6 | **every job green** (46798749636) | C2 1.1 adopted; 0.3.0 methods; fresh3 matrix 108→59 FAIL; reviewed E's migration 11 |
-| E Similarity | `phase-5/similarity` | `7f43594` | #7 | **every job green** (46802703534), Windows fix confirmed | Windows file fix; IVF-Flat in C++; migration 11 with carry-over columns and E-106 |
+| D AI/DSP | `phase-4/ai-dsp` | `297621b` | #6 | earlier heads green | tempo 0.3.1 (E-108) in Python and C++ (parity 439/439); fresh5 66/26; next F-D22, sparse half-time loops called not rhythmic |
+| E Similarity | `phase-5/similarity` | `267fa13` | #7 | earlier heads green | pitch variants (B-13): 82 % at 1.16 % FPR on generated audio; pitch-invariant candidates double recall@10 (0.41–0.46 → 0.83–0.85); next: C++ port |
 | F Export | `phase-6/export` | `1fdc9d6` | #8 | every job green except Windows: the render-cache tests (cause not yet visible; error output being added) | contracts adopted; ADRs 0024–0027; own `smpl` writer; three platform fixes |
 | Lead | `lead/ubsan-halt` | `2b38cd3` | #9 | third run queued | A's fixes plus sanitizer checks (KI-70, KI-71); Catch2 tags as ctest labels |
 | Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
