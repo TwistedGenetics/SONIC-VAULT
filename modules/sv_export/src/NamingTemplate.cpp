@@ -23,7 +23,7 @@ const std::map<std::string, TemplateValue::Kind, std::less<>>& NamingTemplate::t
 namespace {
 Error templateError (std::size_t pos, const std::string& what)
 {
-    return { Errc::invalidTemplate, "position " + std::to_string (pos) + ": " + what };
+    return { errc::invalidTemplate, "position " + std::to_string (pos) + ": " + what };
 }
 
 bool isSeparator (char c) { return c == '_' || c == '-' || c == ' ' || c == '.'; }

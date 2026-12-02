@@ -114,8 +114,11 @@ TEST_CASE ("ZIP writer refuses more than 65,535 entries (no ZIP64)", "[export][z
     for (std::size_t i = 0; i < ZipWriter::maxEntries; ++i)
         REQUIRE (z.addDirectory ("d" + std::to_string (i) + "/").ok());
     const auto s = z.addDirectory ("one-too-many/");
-    CHECK (s.code == Errc::zipLimit);
-    CHECK (z.beginFile ("x").code == Errc::zipLimit);
+    REQUIRE_FALSE (s.ok());
+    CHECK (s.error().code == errc::zipLimit);
+    const auto b = z.beginFile ("x");
+    REQUIRE_FALSE (b.ok());
+    CHECK (b.error().code == errc::zipLimit);
 }
 
 TEST_CASE ("ZIP export: archive read back by Python zipfile", "[export][zip]")
@@ -125,7 +128,7 @@ TEST_CASE ("ZIP export: archive read back by Python zipfile", "[export][zip]")
     CopyItemSource src (*fsys);
     const auto plan = f.plan();
     const auto rep = runExport (plan, f.request(), *fsys, src);
-    INFO (rep.destinationError.detail);
+    INFO (rep.destinationError.message);
     REQUIRE (rep.state == JobState::completed);
     CHECK (listNames (f.out) == std::vector<std::string> { "Zip Pack.zip" });
     Spec spec;
@@ -152,7 +155,7 @@ TEST_CASE ("ZIP export: a failed last item is rolled back and the archive stays 
     const auto plan = f.plan();
     const auto rep = runExport (plan, f.request(), *fsys, src);
     REQUIRE (rep.state == JobState::completedWithErrors);
-    CHECK (rep.items[2].code == Errc::sourceChanged);
+    CHECK (rep.items[2].code == errc::sourceChanged);
     Spec spec;
     spec.entries = {
         { "Zip Pack/", "" }, { "Zip Pack/Drums/", "" }, { "Zip Pack/B\xC3\xA4sse/", "" },
@@ -177,7 +180,7 @@ TEST_CASE ("ZIP export: destination failures leave no archive and no staging fil
     {
         fsys.faults().diskFullAfterBytes = 20000;
         const auto rep = runExport (plan, f.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::diskFull);
+        CHECK (rep.destinationError.code == errc::diskFull);
     }
     SECTION ("final rename fails")
     {
@@ -189,7 +192,7 @@ TEST_CASE ("ZIP export: destination failures leave no archive and no staging fil
     {
         std::ofstream (f.out / "Zip Pack.zip") << "not ours";
         const auto rep = runExport (plan, f.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::destinationExists);
+        CHECK (rep.destinationError.code == errc::destinationExists);
         CHECK (readBytes (f.out / "Zip Pack.zip") == "not ours");
         fs::remove (f.out / "Zip Pack.zip");
     }

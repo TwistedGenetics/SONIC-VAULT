@@ -21,14 +21,14 @@ class MockRenderer final : public Renderer
 {
 public:
     std::atomic<int> calls { 0 };
-    bool fail = false;
+    bool shouldFail = false;
     std::string version() const override { return "mock-renderer/0"; }
-    Status render (const PlannedItem& p, const OutputFormat& f, const fs::path& out) override
+    Result<void> render (const PlannedItem& p, const OutputFormat& f, const fs::path& out) override
     {
         ++calls;
-        if (fail) return Status::failure (Errc::renderFailed, "mock renderer told to fail");
-        if (! fs::exists (p.info.sourcePath)) return Status::failure (Errc::sourceMissing, "source missing");
-        if (contentHashHex (p.info.sourcePath) != p.info.sourceContentHash) return Status::failure (Errc::sourceChanged, "source changed");
+        if (shouldFail) return fail (errc::renderFailed, "mock renderer told to fail");
+        if (! fs::exists (p.info.sourcePath)) return fail (errc::sourceMissing, "source missing");
+        if (contentHashHex (p.info.sourcePath) != p.info.sourceContentHash) return fail (errc::sourceChanged, "source changed");
         const double seconds = (double) p.info.frames / p.info.sampleRate;
         auto tone = svtest::sine (220.0 + (double) (std::hash<std::string> {} (p.info.recipeHash) % 400), 0.5, seconds, (int) f.sampleRate, f.channels);
         svtest::WavOptions o;
@@ -154,7 +154,7 @@ TEST_CASE ("keep: originals are copied unchanged, virtual samples rendered, chec
         const std::string job = std::string ("0190c2a1-7e00-7000-8000-0000000000e") + std::to_string (++n);
         RenderingItemSource src (*fsys, *f.cache, renderer, plan.settings.audio, job);
         const auto rep = runExport (plan, f.request (f.out, kind, job), *fsys, src);
-        INFO (rep.destinationError.detail);
+        INFO (rep.destinationError.message);
         REQUIRE (rep.state == JobState::completed);
         CHECK (rep.count (ItemState::done) == 7);
         auto m = sv::json::parse (rep.manifestJson);
@@ -225,11 +225,11 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
         const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, src);
         REQUIRE (rep.state == JobState::completedWithErrors);
         for (const auto& p : plan.items)
-            if (p.info.ref.id == 3) CHECK (rep.items[p.index].code == Errc::sourceChanged);
+            if (p.info.ref.id == 3) CHECK (rep.items[p.index].code == errc::sourceChanged);
         CHECK (rep.count (ItemState::failed) == 1);
     }
     CHECK (f.cache->stats().pinnedEntries == 0);   // pins released when the source went away
-    renderer.fail = true;
+    renderer.shouldFail = true;
     fs::create_directories (f.out / "again");
     const std::string job2 = "0190c2a1-7e00-7000-8000-0000000000f3";
     AudioTarget other = target;
@@ -239,6 +239,6 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
     const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, src2);
     REQUIRE (rep2.state == JobState::completedWithErrors);
     for (const auto& p : plan2.items)
-        if (p.method == PlannedItem::Method::render) CHECK (rep2.items[p.index].code == Errc::renderFailed);
+        if (p.method == PlannedItem::Method::render) CHECK (rep2.items[p.index].code == errc::renderFailed);
     CHECK (snapshot (f.lib) == f.before);
 }

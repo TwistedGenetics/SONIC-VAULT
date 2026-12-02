@@ -181,7 +181,7 @@ TEST_CASE ("manifest beside the pack", "[export][staging][manifest]")
         std::ofstream (f.out / "Stage Pack.sonic-vault-manifest.json") << "old";
         const auto plan = f.plan (ManifestPlacement::beside);
         const auto refused = runExport (plan, f.request(), *fsys, src);
-        CHECK (refused.destinationError.code == Errc::destinationExists);
+        CHECK (refused.destinationError.code == errc::destinationExists);
         CHECK (readBytes (f.out / "Stage Pack.sonic-vault-manifest.json") == "old");
         const auto pf = preflight (plan, f.out, TargetKind::folder, { { f.lib } }, *fsys);
         auto req = f.request (jobB);

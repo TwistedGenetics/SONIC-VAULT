@@ -16,37 +16,6 @@ namespace sv::exp {
 
 namespace fs = std::filesystem;
 
-const char* errcName (Errc e)
-{
-    switch (e)
-    {
-        case Errc::ok: return "ok";
-        case Errc::invalidTemplate: return "invalid_template";
-        case Errc::missingValue: return "missing_value";
-        case Errc::nameCollision: return "name_collision";
-        case Errc::pathTooLong: return "path_too_long";
-        case Errc::invalidPlan: return "invalid_plan";
-        case Errc::destinationInsideLibrary: return "destination_inside_library";
-        case Errc::libraryInsideDestination: return "library_inside_destination";
-        case Errc::destinationExists: return "destination_exists";
-        case Errc::confirmationStale: return "confirmation_stale";
-        case Errc::destinationMissing: return "destination_missing";
-        case Errc::notEnoughSpace: return "not_enough_space";
-        case Errc::permissionDenied: return "permission_denied";
-        case Errc::diskFull: return "disk_full";
-        case Errc::ioError: return "io_error";
-        case Errc::sourceMissing: return "source_missing";
-        case Errc::sourceChanged: return "source_changed";
-        case Errc::renderFailed: return "render_failed";
-        case Errc::renderUnavailable: return "render_unavailable";
-        case Errc::cancelled: return "cancelled";
-        case Errc::zipLimit: return "zip_limit";
-        case Errc::invalidProfile: return "invalid_profile";
-        case Errc::notFound: return "not_found";
-    }
-    return "?";
-}
-
 const char* jobStateName (JobState s)
 {
     switch (s)
@@ -80,8 +49,8 @@ std::size_t ExportReport::count (ItemState s) const
 Result<std::unique_ptr<InputFile>> CopyItemSource::open (const PlannedItem& p)
 {
     if (p.method == PlannedItem::Method::render)
-        return Error { Errc::renderUnavailable, "rendering is not integrated yet (contract C4)" };
-    if (! p.info.online) return Error { Errc::sourceMissing, "source is offline" };
+        return Error { errc::renderUnavailable, "rendering is not integrated yet (contract C4)" };
+    if (! p.info.online) return Error { errc::sourceMissing, "source is offline" };
     return fs_.openRead (p.info.sourcePath);
 }
 
@@ -106,7 +75,7 @@ std::string listingDigest (ExportFs& fs, const fs::path& p)
 {
     auto entries = fs.list (p);
     std::string text;
-    if (! entries) text = "unlistable:" + entries.error().detail;
+    if (! entries) text = "unlistable:" + entries.error().message;
     else
         for (const auto& e : *entries)
             text += e.relativePath + '\t' + (e.isDirectory ? "D" : "F") + '\t' + std::to_string (e.size) + '\n';
@@ -124,12 +93,12 @@ class Sink
 {
 public:
     virtual ~Sink() = default;
-    virtual Status open() = 0;
-    virtual Status beginItem (const std::string& relativePath) = 0;
-    virtual Status write (const void*, std::size_t) = 0;
-    virtual Status endItem() = 0;
+    virtual Result<void> open() = 0;
+    virtual Result<void> beginItem (const std::string& relativePath) = 0;
+    virtual Result<void> write (const void*, std::size_t) = 0;
+    virtual Result<void> endItem() = 0;
     virtual void abandonItem() = 0;
-    virtual Status finish() = 0;
+    virtual Result<void> finish() = 0;
     /** Removes everything written; returns false if something could not be removed. */
     virtual bool discard() = 0;
 };
@@ -138,7 +107,7 @@ class FolderSink final : public Sink
 {
 public:
     FolderSink (ExportFs& fs, fs::path staging, const ExportPlan& plan) : fs_ (fs), staging_ (std::move (staging)), plan_ (plan) {}
-    Status open() override
+    Result<void> open() override
     {
         if (auto s = fs_.createDirectory (staging_); ! s.ok()) return s;
         created_ = true;
@@ -146,16 +115,16 @@ public:
             if (auto s = fs_.createDirectory (staging_ / utf8ToPath (f)); ! s.ok()) return s;
         return {};
     }
-    Status beginItem (const std::string& rel) override
+    Result<void> beginItem (const std::string& rel) override
     {
         current_ = staging_ / utf8ToPath (rel);
         auto f = fs_.createFile (current_);
-        if (! f) return f.status();
+        if (! f) return f.error();
         out_ = std::move (*f);
         return {};
     }
-    Status write (const void* d, std::size_t n) override { return out_->write (d, n); }
-    Status endItem() override
+    Result<void> write (const void* d, std::size_t n) override { return out_->write (d, n); }
+    Result<void> endItem() override
     {
         if (auto s = out_->sync(); ! s.ok()) return s;
         auto s = out_->close();
@@ -167,7 +136,7 @@ public:
         if (out_) { (void) out_->close(); out_.reset(); }
         (void) fs_.removeFile (current_);
     }
-    Status finish() override
+    Result<void> finish() override
     {
         for (auto it = plan_.folders.rbegin(); it != plan_.folders.rend(); ++it)
             if (auto s = fs_.syncDirectory (staging_ / utf8ToPath (*it)); ! s.ok()) return s;
@@ -192,10 +161,10 @@ class ZipSink final : public Sink
 {
 public:
     ZipSink (ExportFs& fs, fs::path staging, const ExportPlan& plan, DosTimestamp ts) : fs_ (fs), staging_ (std::move (staging)), plan_ (plan), ts_ (ts) {}
-    Status open() override
+    Result<void> open() override
     {
         auto f = fs_.createFile (staging_);
-        if (! f) return f.status();
+        if (! f) return f.error();
         out_ = std::move (*f);
         created_ = true;
         zip_ = std::make_unique<ZipWriter> (*out_, ts_);
@@ -204,14 +173,14 @@ public:
             if (auto s = zip_->addDirectory (plan_.rootName + "/" + folder + "/"); ! s.ok()) return s;
         return {};
     }
-    Status beginItem (const std::string& rel) override { return zip_->beginFile (plan_.rootName + "/" + rel); }
-    Status write (const void* d, std::size_t n) override { return zip_->write (d, n); }
-    Status endItem() override { return zip_->endFile(); }
+    Result<void> beginItem (const std::string& rel) override { return zip_->beginFile (plan_.rootName + "/" + rel); }
+    Result<void> write (const void* d, std::size_t n) override { return zip_->write (d, n); }
+    Result<void> endItem() override { return zip_->endFile(); }
     void abandonItem() override { (void) zip_->abandonFile(); }
-    Status finish() override
+    Result<void> finish() override
     {
         auto len = zip_->finish();
-        if (! len) return len.status();
+        if (! len) return len.error();
         if (auto s = out_->sync(); ! s.ok()) return s;
         auto s = out_->close();
         out_.reset();
@@ -239,17 +208,17 @@ private:
 Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, TargetKind kind, const LibraryGuard& guard, ExportFs& fs)
 {
     Preflight pf;
-    auto setFirst = [&] (Errc c, std::string d) { if (pf.status.ok()) pf.status = Status::failure (c, std::move (d)); };
+    auto setFirst = [&] (std::string c, std::string d) { if (isNone (pf.status)) pf.status = fail (std::move (c), std::move (d)); };
 
     if (plan.hasErrors())
     {
         const auto it = std::find_if (plan.issues.begin(), plan.issues.end(), [] (const PlanIssue& i) { return i.severity == PlanIssue::Severity::error; });
-        setFirst (Errc::invalidPlan, "the plan has errors: " + it->code + ": " + it->detail);
+        setFirst (errc::invalidPlan, "the plan has errors: " + it->code + ": " + it->detail);
     }
     auto parent = fs.resolve (destinationParent);
     if (! parent || ! fs.isDirectory (*parent))
     {
-        setFirst (Errc::destinationMissing, "destination folder does not exist: " + pathToUtf8 (destinationParent));
+        setFirst (errc::destinationMissing, "destination folder does not exist: " + pathToUtf8 (destinationParent));
         return pf;
     }
     pf.target = *parent / utf8ToPath (plan.rootName + (kind == TargetKind::zip ? ".zip" : ""));
@@ -262,17 +231,17 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
         auto root = fs.resolve (lib);
         const fs::path r = root ? *root : lib;
         if (pathWithin (pf.target, r, guardRules))
-            setFirst (Errc::destinationInsideLibrary, "the export would be written inside the library " + pathToUtf8 (r));
+            setFirst (errc::destinationInsideLibrary, "the export would be written inside the library " + pathToUtf8 (r));
         else if (pathWithin (r, pf.target, guardRules))
-            setFirst (Errc::libraryInsideDestination, "the library " + pathToUtf8 (r) + " is inside the export target");
+            setFirst (errc::libraryInsideDestination, "the library " + pathToUtf8 (r) + " is inside the export target");
     }
 
     if (kind == TargetKind::zip)
     {
         std::size_t entries = 2 + plan.folders.size();
         for (const auto& p : plan.items) if (! p.skipped) ++entries;
-        if (entries > ZipWriter::maxEntries) setFirst (Errc::zipLimit, std::to_string (entries) + " entries; ZIP64 is not implemented");
-        if (plan.estimatedBytes > ZipWriter::limit32 - (64u << 20)) setFirst (Errc::zipLimit, "estimated size over 4 GiB; ZIP64 is not implemented");
+        if (entries > ZipWriter::maxEntries) setFirst (errc::zipLimit, std::to_string (entries) + " entries; ZIP64 is not implemented");
+        if (plan.estimatedBytes > ZipWriter::limit32 - (64u << 20)) setFirst (errc::zipLimit, "estimated size over 4 GiB; ZIP64 is not implemented");
     }
 
     pf.requiredBytes = plan.estimatedBytes + plan.estimatedBytes / 10 + (64u << 10);
@@ -280,10 +249,10 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     {
         pf.availableBytes = *free;
         if (*free < pf.requiredBytes)
-            setFirst (Errc::notEnoughSpace, "needs " + std::to_string (pf.requiredBytes) + " bytes, " + std::to_string (*free) + " free");
+            setFirst (errc::notEnoughSpace, "needs " + std::to_string (pf.requiredBytes) + " bytes, " + std::to_string (*free) + " free");
     }
     else
-        setFirst (free.error().code, free.error().detail);
+        setFirst (free.error().code, free.error().message);
 
     if (plan.settings.manifest == ManifestPlacement::beside)
         pf.besideManifest = *parent / utf8ToPath (besideManifestName (plan.rootName));
@@ -294,7 +263,7 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
         pf.targetExists = true;
         pf.existingDigest = sha256Hex ((targetThere ? listingDigest (fs, pf.target) : std::string ("-")) + "|"
                                        + (manifestThere ? listingDigest (fs, pf.besideManifest) : std::string ("-")));
-        setFirst (Errc::destinationExists, pathToUtf8 (targetThere ? pf.target : pf.besideManifest) + " exists; replacing it needs the user's confirmation");
+        setFirst (errc::destinationExists, pathToUtf8 (targetThere ? pf.target : pf.besideManifest) + " exists; replacing it needs the user's confirmation");
     }
     return pf;
 }
@@ -362,7 +331,7 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         it.set ("original_file", p.info.originalFileName);
         it.set ("method", p.method == PlannedItem::Method::render ? "render" : "copy");
         it.set ("state", o ? itemStateName (o->state) : "pending");
-        if (o && o->code != Errc::ok) { it.set ("error", errcName (o->code)); it.set ("detail", o->detail); }
+        if (o && ! o->code.empty()) { it.set ("error", o->code); it.set ("detail", o->detail); }
         if (p.skipped) it.set ("skip_reason", p.skipReason);
         auto formatJson = [] (const std::string& container, double rate, int bits, bool isFloat, int channels)
         {
@@ -444,10 +413,10 @@ bool isUuid (std::string_view s)
     return true;
 }
 
-Status writeWholeFile (ExportFs& fs, const fs::path& p, const std::string& text)
+Result<void> writeWholeFile (ExportFs& fs, const fs::path& p, const std::string& text)
 {
     auto f = fs.createFile (p);
-    if (! f) return f.status();
+    if (! f) return f.error();
     if (auto s = (*f)->write (text.data(), text.size()); ! s.ok()) return s;
     if (auto s = (*f)->sync(); ! s.ok()) return s;
     return (*f)->close();
@@ -457,9 +426,9 @@ Status writeWholeFile (ExportFs& fs, const fs::path& p, const std::string& text)
 ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, ExportFs& fs, ItemSource& source)
 {
     ExportReport rep;
-    for (const auto& p : plan.items) rep.items.push_back ({ p.index, ItemState::pending, Errc::ok, {}, {}, 0 });
+    for (const auto& p : plan.items) rep.items.push_back ({ p.index, ItemState::pending, {}, {}, {}, 0 });
 
-    auto failJob = [&] (Status why, JobState state = JobState::failed)
+    auto failJob = [&] (Error why, JobState state = JobState::failed)
     {
         rep.state = state;
         rep.destinationError = std::move (why);
@@ -476,27 +445,27 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
 
     const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs);
     rep.target = pf.target;
-    if (! pf.status.ok() && pf.status.code != Errc::destinationExists) return failJob (pf.status);
+    if (! isNone (pf.status) && pf.status.code != errc::destinationExists) return failJob (pf.status);
     bool replacing = false;
     if (pf.targetExists)
     {
         if (! req.replace || req.replace->target != pf.target) return failJob (pf.status);
         if (req.replace->digest != pf.existingDigest)
-            return failJob (Status::failure (Errc::confirmationStale, pathToUtf8 (pf.target) + " changed after the replace was confirmed"));
+            return failJob (fail (errc::confirmationStale, pathToUtf8 (pf.target) + " changed after the replace was confirmed"));
         replacing = true;
     }
-    if (! isUuid (req.jobId)) return failJob (Status::failure (Errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
+    if (! isUuid (req.jobId)) return failJob (fail (errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
 
     const fs::path parent = pf.target.parent_path();
     const fs::path staging = parent / utf8ToPath (stagingPrefix + req.jobId);
-    if (fs.exists (staging)) return failJob (Status::failure (Errc::ioError, "staging path already exists: " + pathToUtf8 (staging)));
+    if (fs.exists (staging)) return failJob (fail (errc::ioError, "staging path already exists: " + pathToUtf8 (staging)));
     const fs::path payload = staging / pf.target.filename();
     const bool beside = plan.settings.manifest == ManifestPlacement::beside;
     const fs::path besidePayload = beside ? staging / pf.besideManifest.filename() : fs::path();
 
     // The staging folder and its marker come first: from here on, whatever happens, start-up cleanup can
     // recognise the folder as ours.
-    if (auto s = fs.createDirectory (staging); ! s.ok()) return failJob (s);
+    if (auto s = fs.createDirectory (staging); ! s.ok()) return failJob (s.error());
     {
         json::Value marker = json::Value::object();
         marker.set ("format", stagingMarkerFormat);
@@ -508,7 +477,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         if (auto s = writeWholeFile (fs, staging / stagingMarkerName, json::write (marker) + "\n"); ! s.ok())
         {
             if (! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
-            return failJob (s);
+            return failJob (s.error());
         }
     }
 
@@ -517,7 +486,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     else sink = std::make_unique<FolderSink> (fs, payload, plan);
 
     bool keepStaging = false;   // set when the staging folder holds the user's previous export
-    auto abort = [&] (Status why, JobState state = JobState::failed)
+    auto abort = [&] (Error why, JobState state = JobState::failed)
     {
         (void) sink->discard();
         if (keepStaging || ! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
@@ -525,33 +494,33 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     };
     auto cancelled = [&] { return req.cancel && req.cancel->cancelled(); };
 
-    if (auto s = sink->open(); ! s.ok()) return abort (s);
+    if (auto s = sink->open(); ! s.ok()) return abort (s.error());
 
     std::vector<char> buffer (std::max<std::size_t> (req.chunkBytes, 4096));
     for (const auto& p : plan.items)
     {
-        if (cancelled()) return abort (Status::failure (Errc::cancelled, "cancelled"), JobState::cancelled);
+        if (cancelled()) return abort (fail (errc::cancelled, "cancelled"), JobState::cancelled);
         ItemOutcome& o = rep.items[p.index];
         if (p.skipped)
         {
             const bool unavailable = p.skipReason.rfind ("item unavailable", 0) == 0;
             o.state = unavailable ? ItemState::failed : ItemState::skipped;
-            o.code = unavailable ? Errc::notFound : Errc::ok;
+            o.code = unavailable ? errc::notFound : "";
             o.detail = p.skipReason;
             continue;
         }
         if (p.method == PlannedItem::Method::copy && req.requireSourceHash && p.info.sourceContentHash.empty())
         {
-            o.state = ItemState::failed; o.code = Errc::sourceChanged; o.detail = "no pinned content hash to verify the source against";
+            o.state = ItemState::failed; o.code = errc::sourceChanged; o.detail = "no pinned content hash to verify the source against";
             continue;
         }
         auto in = source.open (p);
         if (! in)
         {
-            o.state = ItemState::failed; o.code = in.error().code; o.detail = in.error().detail;
+            o.state = ItemState::failed; o.code = in.error().code; o.detail = in.error().message;
             continue;
         }
-        if (auto s = sink->beginItem (p.relativePath); ! s.ok()) return abort (s);
+        if (auto s = sink->beginItem (p.relativePath); ! s.ok()) return abort (s.error());
         Xxh3Stream xh;
         Sha256 sha;
         std::uint64_t bytes = 0;
@@ -562,27 +531,27 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             if (! n)
             {
                 sink->abandonItem();
-                o.state = ItemState::failed; o.code = Errc::sourceMissing; o.detail = "read failed: " + n.error().detail;
+                o.state = ItemState::failed; o.code = errc::sourceMissing; o.detail = "read failed: " + n.error().message;
                 itemFailed = true;
                 break;
             }
             if (*n == 0) break;
-            if (cancelled()) { sink->abandonItem(); return abort (Status::failure (Errc::cancelled, "cancelled"), JobState::cancelled); }
+            if (cancelled()) { sink->abandonItem(); return abort (fail (errc::cancelled, "cancelled"), JobState::cancelled); }
             xh.update (buffer.data(), *n);
             sha.update (buffer.data(), *n);
             bytes += *n;
-            if (auto s = sink->write (buffer.data(), *n); ! s.ok()) { sink->abandonItem(); return abort (s); }
+            if (auto s = sink->write (buffer.data(), *n); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
         }
         if (itemFailed) continue;
         if (p.method == PlannedItem::Method::copy && ! p.info.sourceContentHash.empty()
             && xh.digest().hex() != lowerHex (p.info.sourceContentHash))
         {
             sink->abandonItem();
-            o.state = ItemState::failed; o.code = Errc::sourceChanged;
+            o.state = ItemState::failed; o.code = errc::sourceChanged;
             o.detail = "content hash " + xh.digest().hex() + " differs from the planned " + lowerHex (p.info.sourceContentHash);
             continue;
         }
-        if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+        if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
         const auto digest = sha.digest();
         o.state = ItemState::done;
         o.outputSha256 = toHex (digest.data(), digest.size());
@@ -593,9 +562,9 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     if (req.extraFiles)
         for (auto& x : req.extraFiles (plan, rep.items))
         {
-            if (auto s = sink->beginItem (x.relativePath); ! s.ok()) return abort (s);
-            if (auto s = sink->write (x.content.data(), x.content.size()); ! s.ok()) { sink->abandonItem(); return abort (s); }
-            if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+            if (auto s = sink->beginItem (x.relativePath); ! s.ok()) return abort (s.error());
+            if (auto s = sink->write (x.content.data(), x.content.size()); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
+            if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
             ExtraFileOutcome out;
             out.relativePath = x.relativePath;
             out.kind = x.kind;
@@ -609,15 +578,15 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     rep.manifestJson = buildManifest (plan, rep.items, req, rep.extraFiles);
     if (plan.settings.manifest == ManifestPlacement::inside)
     {
-        if (auto s = sink->beginItem (manifestFileName); ! s.ok()) return abort (s);
-        if (auto s = sink->write (rep.manifestJson.data(), rep.manifestJson.size()); ! s.ok()) { sink->abandonItem(); return abort (s); }
-        if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+        if (auto s = sink->beginItem (manifestFileName); ! s.ok()) return abort (s.error());
+        if (auto s = sink->write (rep.manifestJson.data(), rep.manifestJson.size()); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
+        if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
     }
-    if (auto s = sink->finish(); ! s.ok()) return abort (s);
+    if (auto s = sink->finish(); ! s.ok()) return abort (s.error());
     if (beside)
-        if (auto s = writeWholeFile (fs, besidePayload, rep.manifestJson); ! s.ok()) return abort (s);
-    if (auto s = fs.syncDirectory (staging); ! s.ok()) return abort (s);
-    if (cancelled()) return abort (Status::failure (Errc::cancelled, "cancelled"), JobState::cancelled);
+        if (auto s = writeWholeFile (fs, besidePayload, rep.manifestJson); ! s.ok()) return abort (s.error());
+    if (auto s = fs.syncDirectory (staging); ! s.ok()) return abort (s.error());
+    if (cancelled()) return abort (fail (errc::cancelled, "cancelled"), JobState::cancelled);
 
     // Commit. The previous export (if confirmed for replacing) is moved aside into the staging folder,
     // the new payload is renamed into place, the manifest beside it last; any failure puts things back.
@@ -633,22 +602,22 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     };
     if (replacing)
     {
-        if (auto s = fs.createDirectory (aside); ! s.ok()) return abort (s);
+        if (auto s = fs.createDirectory (aside); ! s.ok()) return abort (s.error());
         for (const auto& old : { pf.target, pf.besideManifest })
         {
             if (old.empty() || ! fs.exists (old)) continue;
             const auto to = aside / old.filename();
-            if (auto s = fs.renameNoReplace (old, to); ! s.ok()) { restoreAside(); return abort (s); }
+            if (auto s = fs.renameNoReplace (old, to); ! s.ok()) { restoreAside(); return abort (s.error()); }
             movedAside.push_back ({ old, to });
         }
     }
-    if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok()) { restoreAside(); return abort (s); }
+    if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok()) { restoreAside(); return abort (s.error()); }
     if (beside)
         if (auto s = fs.renameNoReplace (besidePayload, pf.besideManifest); ! s.ok())
         {
             (void) fs.renameNoReplace (pf.target, payload);
             restoreAside();
-            return abort (s);
+            return abort (s.error());
         }
     // Committed: what was moved aside may now go (the user confirmed replacing it).
     if (auto s = writeWholeFile (fs, staging / "committed", req.jobId + "\n"); ! s.ok()) keepStaging = true;
@@ -705,7 +674,7 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
                 continue;
             }
             if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
-                rep.left.push_back ({ child.path(), "could not be removed: " + s.detail });
+                rep.left.push_back ({ child.path(), "could not be removed: " + errorOf (s).message });
             else
                 rep.removed.push_back (child.path());
         }

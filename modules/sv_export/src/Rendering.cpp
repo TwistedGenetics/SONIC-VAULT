@@ -32,9 +32,9 @@ void RenderingItemSource::releasePins() { (void) cache_.releaseOwner (owner_); }
 
 Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem& p)
 {
-    if (! p.info.online) return Error { Errc::sourceMissing, "source is offline" };
+    if (! p.info.online) return Error { errc::sourceMissing, "source is offline" };
     if (p.method == PlannedItem::Method::copy) return fs_.openRead (p.info.sourcePath);
-    if (p.info.sourceContentHash.empty()) return Error { Errc::sourceChanged, "no content hash to key the render on" };
+    if (p.info.sourceContentHash.empty()) return Error { errc::sourceChanged, "no content hash to key the render on" };
     const auto format = outputFormatFor (p, target_);
     const auto key = renderKeyFor (p, format, renderer_.version());
     auto entry = cache_.acquire (key, CacheArea::cache, owner_, [&] (const std::filesystem::path& staging)
@@ -44,8 +44,8 @@ Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem&
     }, format.container);
     if (! entry)
     {
-        const auto code = entry.error().code == Errc::sourceChanged || entry.error().code == Errc::sourceMissing ? entry.error().code : Errc::renderFailed;
-        return Error { code, entry.error().detail };
+        const auto code = entry.error().code == errc::sourceChanged || entry.error().code == errc::sourceMissing ? entry.error().code : errc::renderFailed;
+        return Error { code, entry.error().message };
     }
     return fs_.openRead (entry->file);   // pinned for this job, so it cannot be evicted while it is copied
 }

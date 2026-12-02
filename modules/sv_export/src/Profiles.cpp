@@ -5,7 +5,7 @@
 namespace sv::exp {
 
 namespace {
-Error bad (const std::string& what) { return { Errc::invalidProfile, what }; }
+Error bad (const std::string& what) { return { errc::invalidProfile, what }; }
 } // namespace
 
 Result<ExportSettings> settingsFromProfile (std::string_view text, const ExportSettings& base, ProfileInfo* info)
@@ -42,7 +42,7 @@ Result<ExportSettings> settingsFromProfile (std::string_view text, const ExportS
     else return bad ("unknown hierarchy '" + h + "'");
 
     s.fileTemplate = e["file_template"].asString();
-    if (auto t = NamingTemplate::parse (s.fileTemplate); ! t) return bad ("file_template: " + t.error().detail);
+    if (auto t = NamingTemplate::parse (s.fileTemplate); ! t) return bad ("file_template: " + t.error().message);
 
     const auto& manifest = e["manifest"].asString();
     if (manifest == "inside") s.manifest = ManifestPlacement::inside;

@@ -18,7 +18,7 @@ std::string render (std::string_view tmpl, const TemplateValues& v, TemplateOpti
 bool parseFails (std::string_view tmpl)
 {
     auto t = NamingTemplate::parse (tmpl);
-    return ! t.ok() && t.error().code == Errc::invalidTemplate;
+    return ! t.ok() && t.error().code == errc::invalidTemplate;
 }
 } // namespace
 
@@ -37,7 +37,7 @@ TEST_CASE ("template grammar: errors are rejected with a position", "[export][na
     CHECK (parseFails ("{n:{x}}"));
     auto t = NamingTemplate::parse ("ab{bogus}");
     REQUIRE_FALSE (t.ok());
-    CHECK (t.error().detail.find ("position 2") != std::string::npos);
+    CHECK (t.error().message.find ("position 2") != std::string::npos);
     CHECK (NamingTemplate::parse ("{{literal}}_{name}").ok());
 }
 

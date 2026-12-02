@@ -24,7 +24,7 @@ using namespace sv::exp;
 namespace fs = std::filesystem;
 
 // ---- C3 mock: in-memory tree ----
-class MockTree final : public CollectionView
+class MockTree final : public CollectionStore
 {
 public:
     struct Node { std::string name; NodeKind kind = NodeKind::folder; std::optional<std::int64_t> parent; std::vector<std::int64_t> children; std::vector<ItemRef> items; };
@@ -49,16 +49,24 @@ public:
     }
     Result<std::vector<ItemRef>> items (NodeId n) const override
     {
-        if (n.value == failing_) return Error { Errc::ioError, "mock failure" };
+        if (n.value == failing_) return Error { errc::ioError, "mock failure" };
         auto it = nodes_.find (n.value);
-        if (it == nodes_.end()) return Error { Errc::notFound, "no node " + std::to_string (n.value) };
+        if (it == nodes_.end()) return Error { errc::notFound, "no node " + std::to_string (n.value) };
         return it->second.items;
     }
     Result<NodeInfo> info (NodeId n) const override
     {
         auto it = nodes_.find (n.value);
-        if (it == nodes_.end()) return Error { Errc::notFound, "no node " + std::to_string (n.value) };
-        return NodeInfo { it->second.name, it->second.kind };
+        if (it == nodes_.end()) return Error { errc::notFound, "no node " + std::to_string (n.value) };
+        NodeInfo info;   // C3's full shape; the fields the mock does not model stay at their defaults
+        info.id = n;
+        info.uuid = "00000000-0000-7000-8000-" + std::string (12 - std::min<std::size_t> (12, std::to_string (n.value).size()), '0') + std::to_string (n.value);
+        info.parent = it->second.parent ? std::optional<NodeId> (NodeId { *it->second.parent }) : std::nullopt;
+        info.kind = it->second.kind;
+        info.name = it->second.name;
+        const auto& siblings = it->second.parent ? nodes_.at (*it->second.parent).children : roots_;
+        info.position = (int) (std::find (siblings.begin(), siblings.end(), n.value) - siblings.begin());
+        return info;
     }
 
 private:
@@ -81,7 +89,7 @@ public:
     Result<ItemInfo> describe (const ItemRef& r) const override
     {
         auto it = infos_.find ({ (int) r.kind, r.id });
-        if (it == infos_.end()) return Error { Errc::notFound, "no catalogue row for item " + std::to_string (r.id) };
+        if (it == infos_.end()) return Error { errc::notFound, "no catalogue row for item " + std::to_string (r.id) };
         return it->second;
     }
 private:
@@ -170,33 +178,33 @@ public:
 
     bool exists (const fs::path& p) override { return real_->exists (p); }
     bool isDirectory (const fs::path& p) override { return real_->isDirectory (p); }
-    Status createDirectory (const fs::path& p) override
+    Result<void> createDirectory (const fs::path& p) override
     {
-        if (denied (p)) return Status::failure (Errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p));
+        if (denied (p)) return fail (errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p));
         return real_->createDirectory (p);
     }
     Result<std::unique_ptr<OutputFile>> createFile (const fs::path& p) override
     {
         if (f_.onCreateFile) f_.onCreateFile (p);
-        if (denied (p)) return Error { Errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p) };
+        if (denied (p)) return Error { errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p) };
         auto r = real_->createFile (p);
         if (! r) return r;
         return std::unique_ptr<OutputFile> (new Out (std::move (*r), *this));
     }
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
-    Status renameNoReplace (const fs::path& a, const fs::path& b) override
+    Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
     {
         const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
         if (f_.failFinalRename && parentName.rfind (stagingPrefix, 0) == 0)
-            return Status::failure (Errc::ioError, "injected: rename failed");
+            return fail (errc::ioError, "injected: rename failed");
         if (f_.failRestore && parentName == "replaced")
-            return Status::failure (Errc::ioError, "injected: restore failed");
+            return fail (errc::ioError, "injected: restore failed");
         return real_->renameNoReplace (a, b);
     }
-    Status removeFile (const fs::path& p) override { if (f_.failRemove) return Status::failure (Errc::ioError, "injected: remove failed"); return real_->removeFile (p); }
-    Status removeTree (const fs::path& p) override { if (f_.failRemove) return Status::failure (Errc::ioError, "injected: remove failed"); return real_->removeTree (p); }
-    Status resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
-    Status syncDirectory (const fs::path& p) override { if (f_.failSync) return Status::failure (Errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
+    Result<void> removeFile (const fs::path& p) override { if (f_.failRemove) return fail (errc::ioError, "injected: remove failed"); return real_->removeFile (p); }
+    Result<void> removeTree (const fs::path& p) override { if (f_.failRemove) return fail (errc::ioError, "injected: remove failed"); return real_->removeTree (p); }
+    Result<void> resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
+    Result<void> syncDirectory (const fs::path& p) override { if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
     Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
     Result<std::vector<DirEntry>> list (const fs::path& p) override { return real_->list (p); }
     Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
@@ -211,7 +219,7 @@ private:
     {
     public:
         Out (std::unique_ptr<OutputFile> o, FaultFs& owner) : o_ (std::move (o)), fs_ (owner) {}
-        Status write (const void* d, std::size_t n) override
+        Result<void> write (const void* d, std::size_t n) override
         {
             if (fs_.f_.diskFullAfterBytes)
             {
@@ -220,16 +228,16 @@ private:
                 {
                     const auto allowed = budget > fs_.written_ ? budget - fs_.written_ : 0;
                     if (allowed) { (void) o_->write (d, (std::size_t) allowed); fs_.written_ += allowed; }
-                    return Status::failure (Errc::diskFull, "injected: no space left on device");
+                    return fail (errc::diskFull, "injected: no space left on device");
                 }
             }
             fs_.written_ += n;
             return o_->write (d, n);
         }
         Result<std::uint64_t> position() override { return o_->position(); }
-        Status seek (std::uint64_t off) override { return o_->seek (off); }
-        Status sync() override { if (fs_.f_.failSync) return Status::failure (Errc::ioError, "injected: sync failed"); return o_->sync(); }
-        Status close() override { return o_->close(); }
+        Result<void> seek (std::uint64_t off) override { return o_->seek (off); }
+        Result<void> sync() override { if (fs_.f_.failSync) return fail (errc::ioError, "injected: sync failed"); return o_->sync(); }
+        Result<void> close() override { return o_->close(); }
     private:
         std::unique_ptr<OutputFile> o_;
         FaultFs& fs_;
@@ -245,7 +253,7 @@ class MemoryOutput final : public OutputFile
 {
 public:
     std::string bytes;
-    Status write (const void* d, std::size_t n) override
+    Result<void> write (const void* d, std::size_t n) override
     {
         if (pos_ + n > bytes.size()) bytes.resize (pos_ + n);
         std::memcpy (bytes.data() + pos_, d, n);
@@ -253,9 +261,9 @@ public:
         return {};
     }
     Result<std::uint64_t> position() override { return (std::uint64_t) pos_; }
-    Status seek (std::uint64_t o) override { pos_ = (std::size_t) o; return {}; }
-    Status sync() override { return {}; }
-    Status close() override { return {}; }
+    Result<void> seek (std::uint64_t o) override { pos_ = (std::size_t) o; return {}; }
+    Result<void> sync() override { return {}; }
+    Result<void> close() override { return {}; }
 private:
     std::size_t pos_ = 0;
 };

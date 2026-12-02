@@ -11,7 +11,7 @@
 // The index is persisted through a journal (prototype): a snapshot written atomically plus an append-only
 // journal of checksummed, sequence-numbered operations; at integration it maps onto cache_entries and
 // cache_pins (migration 12). On open the index is reconciled with the disk.
-#include "sv/export/Result.h"
+#include "sv/export/Errors.h"
 
 #include <condition_variable>
 #include <cstdint>
@@ -117,7 +117,7 @@ class RenderCache
 {
 public:
     /** Writes the render into `stagingFile` (a new file in the cache's staging folder). */
-    using RenderFn = std::function<Status (const std::filesystem::path& stagingFile)>;
+    using RenderFn = std::function<Result<void> (const std::filesystem::path& stagingFile)>;
 
     static Result<std::unique_ptr<RenderCache>> open (RenderCacheConfig, OpenReport* report = nullptr);
     ~RenderCache();
@@ -131,7 +131,7 @@ public:
                                 const std::string& container = "wav", const std::string& displayName = {});
     /** Lookup without pinning; refreshes the LRU position. */
     std::optional<CacheEntry> find (const RenderKey&);
-    Status release (const RenderKey&, const PinOwner&);
+    Result<void> release (const RenderKey&, const PinOwner&);
     /** Releases every pin of `owner` (an export job that finished); returns how many. */
     std::size_t releaseOwner (const PinOwner&);
 
@@ -145,7 +145,7 @@ public:
 
     CacheStats stats() const;
     /** Writes the snapshot (with LRU positions) and truncates the journal. */
-    Status compact();
+    Result<void> compact();
 
     const RenderCacheConfig& config() const { return cfg_; }
 

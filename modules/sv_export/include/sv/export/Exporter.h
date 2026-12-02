@@ -8,6 +8,7 @@
 // or the .zip, and a manifest written beside the pack). Committing renames the payload into place; the
 // staging folder is then removed. Start-up cleanup removes only folders with that name and a matching
 // marker (cleanUpStaging).
+#include "sv/contracts/Render.h"
 #include "sv/export/ExportFs.h"
 #include "sv/export/Planner.h"
 
@@ -28,12 +29,8 @@ enum class ItemState { pending, done, skipped, failed, cancelled };
 const char* jobStateName (JobState);    // export_jobs.state values
 const char* itemStateName (ItemState);  // export_items.state values
 
-struct CancelToken
-{
-    std::atomic<bool> flag { false };
-    void cancel() { flag.store (true); }
-    bool cancelled() const { return flag.load(); }
-};
+/** Cooperative cancellation: C4's token, so one token cancels the export and the renders it starts. */
+using CancelToken = contracts::CancelToken;
 
 /** Where the bytes of a planned item come from. Copies: the source file, opened read-only. Renders: the
  *  rendered file (C6 lookup, else C4 render), at integration. */
@@ -44,7 +41,7 @@ public:
     virtual Result<std::unique_ptr<InputFile>> open (const PlannedItem&) = 0;
 };
 
-/** Copies only; render items fail with Errc::renderUnavailable until C4 is integrated. */
+/** Copies only; render items fail with errc::renderUnavailable until C4 is integrated. */
 class CopyItemSource final : public ItemSource
 {
 public:
@@ -70,7 +67,7 @@ struct Preflight
 {
     std::filesystem::path target;          // destination/<root> or destination/<root>.zip
     std::filesystem::path besideManifest;  // destination/<root>.sonic-vault-manifest.json, when written beside
-    Status status;                         // the first blocking problem, or ok
+    Error status;                          // the first blocking problem; empty code when there is none
     bool targetExists = false;             // the target or the beside manifest exists
     std::string existingDigest;            // listing digest of what exists, for a replace confirmation
     std::uint64_t requiredBytes = 0;
@@ -120,7 +117,7 @@ struct ItemOutcome
 {
     std::size_t index = 0;
     ItemState state = ItemState::pending;
-    Errc code = Errc::ok;
+    std::string code;                       // empty: no error (errc codes otherwise)
     std::string detail;
     std::string outputSha256;               // hex
     std::uint64_t outputBytes = 0;
@@ -137,7 +134,7 @@ struct ExtraFileOutcome
 struct ExportReport
 {
     JobState state = JobState::failed;
-    Status destinationError;                // why a failed job failed
+    Error destinationError;                 // why a failed job failed; empty code otherwise
     std::filesystem::path target;
     std::vector<ItemOutcome> items;
     std::vector<ExtraFileOutcome> extraFiles;

@@ -118,7 +118,7 @@ TEST_CASE ("planner: templates use tree, catalogue and pack tokens", "[export][p
     s.fileTemplate = "{nope}";
     auto bad = planExport (f.tree, f.cat, f.root, s);
     REQUIRE_FALSE (bad.ok());
-    CHECK (bad.error().code == Errc::invalidTemplate);
+    CHECK (bad.error().code == errc::invalidTemplate);
 }
 
 TEST_CASE ("planner: collision policies and the two-pass rule", "[export][planner]")

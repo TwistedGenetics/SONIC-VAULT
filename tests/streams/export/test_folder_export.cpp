@@ -77,7 +77,7 @@ TEST_CASE ("folder export: writes the plan atomically with a manifest", "[export
     CopyItemSource src (*fsys);
     const auto plan = L.plan();
     const auto rep = runExport (plan, L.request(), *fsys, src);
-    INFO (rep.destinationError.detail);
+    INFO (rep.destinationError.message);
     REQUIRE (rep.state == JobState::completed);
     CHECK (listNames (L.out) == std::vector<std::string> { "Test Pack" });
     const auto target = L.out / "Test Pack";
@@ -137,7 +137,7 @@ TEST_CASE ("folder export: an existing target is never overwritten without a fre
     {
         const auto rep = runExport (plan, L.request(), *fsys, src);
         CHECK (rep.state == JobState::failed);
-        CHECK (rep.destinationError.code == Errc::destinationExists);
+        CHECK (rep.destinationError.code == errc::destinationExists);
         CHECK (readBytes (target / "mine.wav") == mine);
         CHECK (listNames (L.out) == std::vector<std::string> { "Test Pack" });
         CHECK (rep.count (ItemState::done) == 0);
@@ -145,7 +145,7 @@ TEST_CASE ("folder export: an existing target is never overwritten without a fre
     SECTION ("confirmation for the listing the user saw: replaced")
     {
         const auto pf = preflight (plan, L.out, TargetKind::folder, L.request().guard, *fsys);
-        CHECK (pf.status.code == Errc::destinationExists);
+        CHECK (pf.status.code == errc::destinationExists);
         CHECK (pf.targetExists);
         auto req = L.request();
         req.replace = confirmReplace (pf);
@@ -164,7 +164,7 @@ TEST_CASE ("folder export: an existing target is never overwritten without a fre
         svtest::writeWav (target / "new since.wav", svtest::sine (220, 0.1, 0.01, 44100), 44100, 1);
         const auto rep = runExport (plan, req, *fsys, src);
         CHECK (rep.state == JobState::failed);
-        CHECK (rep.destinationError.code == Errc::confirmationStale);
+        CHECK (rep.destinationError.code == errc::confirmationStale);
         CHECK (readBytes (target / "mine.wav") == mine);
         CHECK (fs::exists (target / "new since.wav"));
         CHECK (listNames (L.out) == std::vector<std::string> { "Test Pack" });
@@ -185,7 +185,7 @@ TEST_CASE ("folder export: never inside a registered library, and no library ins
         req.destinationParent = L.lib / "drums";
         const auto rep = runExport (plan, req, *fsys, src);
         CHECK (rep.state == JobState::failed);
-        CHECK (rep.destinationError.code == Errc::destinationInsideLibrary);
+        CHECK (rep.destinationError.code == errc::destinationInsideLibrary);
     }
     SECTION ("destination inside the library, spelled with other case")
     {
@@ -197,7 +197,7 @@ TEST_CASE ("folder export: never inside a registered library, and no library ins
         fs::create_directories (L.out / "lib");
         req.destinationParent = L.out / "lib";
         const auto rep = runExport (plan, req, *fsys, src);
-        CHECK (rep.destinationError.code == Errc::destinationInsideLibrary);
+        CHECK (rep.destinationError.code == errc::destinationInsideLibrary);
         CHECK (listNames (L.out / "lib").empty());
     }
     SECTION ("a library inside the target")
@@ -205,7 +205,7 @@ TEST_CASE ("folder export: never inside a registered library, and no library ins
         auto req = L.request();
         req.guard.libraryRoots.push_back (L.out / "Test Pack" / "nested library");
         const auto rep = runExport (plan, req, *fsys, src);
-        CHECK (rep.destinationError.code == Errc::libraryInsideDestination);
+        CHECK (rep.destinationError.code == errc::libraryInsideDestination);
         checkNothingWritten (L.out);
     }
 #ifndef _WIN32
@@ -215,7 +215,7 @@ TEST_CASE ("folder export: never inside a registered library, and no library ins
         auto req = L.request();
         req.destinationParent = L.out / "link";
         const auto rep = runExport (plan, req, *fsys, src);
-        CHECK (rep.destinationError.code == Errc::destinationInsideLibrary);
+        CHECK (rep.destinationError.code == errc::destinationInsideLibrary);
         fs::remove (L.out / "link");
     }
 #endif
@@ -236,12 +236,12 @@ TEST_CASE ("folder export: per-item failures are recorded and the job continues"
     const auto rep = runExport (plan, L.request(), *fsys, src);
     REQUIRE (rep.state == JobState::completedWithErrors);
     CHECK (rep.items[0].state == ItemState::failed);
-    CHECK (rep.items[0].code == Errc::sourceMissing);
+    CHECK (rep.items[0].code == errc::sourceMissing);
     CHECK (rep.items[1].state == ItemState::failed);
-    CHECK (rep.items[1].code == Errc::sourceChanged);
+    CHECK (rep.items[1].code == errc::sourceChanged);
     CHECK (rep.items[2].state == ItemState::done);
     CHECK (rep.items[3].state == ItemState::failed);
-    CHECK (rep.items[3].code == Errc::renderUnavailable);
+    CHECK (rep.items[3].code == errc::renderUnavailable);
     const auto target = L.out / "Test Pack";
     CHECK_FALSE (fs::exists (target / "Drums" / "kick.wav"));
     CHECK_FALSE (fs::exists (target / "Drums" / "snare.wav"));   // partial copy removed
@@ -265,7 +265,7 @@ TEST_CASE ("folder export: destination failures leave nothing behind", "[export]
         fsys.faults().diskFullAfterBytes = 30000;
         const auto rep = runExport (plan, L.request(), fsys, src);
         CHECK (rep.state == JobState::failed);
-        CHECK (rep.destinationError.code == Errc::diskFull);
+        CHECK (rep.destinationError.code == errc::diskFull);
         CHECK (fsys.written() == 30000);
         for (const auto& o : rep.items) CHECK (o.state == ItemState::cancelled);
     }
@@ -275,25 +275,25 @@ TEST_CASE ("folder export: destination failures leave nothing behind", "[export]
         for (const auto& p : plan.items) total += p.info.bytes;
         fsys.faults().diskFullAfterBytes = total + 10;
         const auto rep = runExport (plan, L.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::diskFull);
+        CHECK (rep.destinationError.code == errc::diskFull);
     }
     SECTION ("permission denied creating a file")
     {
         fsys.faults().denyCreateContaining = "snare";
         const auto rep = runExport (plan, L.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::permissionDenied);
+        CHECK (rep.destinationError.code == errc::permissionDenied);
     }
     SECTION ("permission denied creating the staging folder")
     {
         fsys.faults().denyCreateContaining = ".sv-export-";
         const auto rep = runExport (plan, L.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::permissionDenied);
+        CHECK (rep.destinationError.code == errc::permissionDenied);
     }
     SECTION ("the final rename fails")
     {
         fsys.faults().failFinalRename = true;
         const auto rep = runExport (plan, L.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::ioError);
+        CHECK (rep.destinationError.code == errc::ioError);
     }
     SECTION ("fsync fails")
     {
@@ -305,7 +305,7 @@ TEST_CASE ("folder export: destination failures leave nothing behind", "[export]
     {
         fsys.faults().freeSpace = 1000;
         const auto rep = runExport (plan, L.request(), fsys, src);
-        CHECK (rep.destinationError.code == Errc::notEnoughSpace);
+        CHECK (rep.destinationError.code == errc::notEnoughSpace);
         CHECK (fsys.written() == 0);
     }
     SECTION ("cancelled after the first file")
@@ -331,7 +331,7 @@ TEST_CASE ("folder export: a staging folder that cannot be removed is reported",
     fsys.faults().diskFullAfterBytes = 1000;
     fsys.faults().failRemove = true;
     const auto rep = runExport (plan, L.request(), fsys, src);
-    CHECK (rep.destinationError.code == Errc::diskFull);
+    CHECK (rep.destinationError.code == errc::diskFull);
     REQUIRE_FALSE (rep.leftover.empty());
     CHECK (fs::exists (rep.leftover));
     CHECK (sv::pathToUtf8 (rep.leftover.filename()).find (".sv-export-") != std::string::npos);
@@ -353,7 +353,7 @@ TEST_CASE ("folder export: a plan with errors is refused before anything is writ
     auto fsys = makeRealExportFs();
     CopyItemSource src (*fsys);
     const auto rep = runExport (*plan, L.request(), *fsys, src);
-    CHECK (rep.destinationError.code == Errc::invalidPlan);
+    CHECK (rep.destinationError.code == errc::invalidPlan);
     checkNothingWritten (L.out);
     L.checkSourcesUnchanged();
 }
@@ -371,7 +371,7 @@ TEST_CASE ("folder export: a real read-only destination is refused", "[export][f
     fs::permissions (L.out, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace);
     const auto rep = runExport (plan, L.request(), *fsys, src);
     fs::permissions (L.out, fs::perms::owner_all, fs::perm_options::replace);
-    CHECK (rep.destinationError.code == Errc::permissionDenied);
+    CHECK (rep.destinationError.code == errc::permissionDenied);
     checkNothingWritten (L.out);
     L.checkSourcesUnchanged();
 #endif

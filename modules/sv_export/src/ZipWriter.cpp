@@ -57,7 +57,7 @@ DosTimestamp dosTimestampFromIso (std::string_view s)
     return ts;
 }
 
-Status ZipWriter::writeLocalHeader (const Entry& e)
+Result<void> ZipWriter::writeLocalHeader (const Entry& e)
 {
     std::string h;
     put32 (h, 0x04034b50);
@@ -75,12 +75,12 @@ Status ZipWriter::writeLocalHeader (const Entry& e)
     return out_.write (h.data(), h.size());
 }
 
-Status ZipWriter::addDirectory (std::string_view name)
+Result<void> ZipWriter::addDirectory (std::string_view name)
 {
-    if (open_) return Status::failure (Errc::ioError, "zip: an entry is open");
-    if (name.empty() || name.back() != '/') return Status::failure (Errc::ioError, "zip: folder names end with '/'");
-    if (entries_.size() + 1 > maxEntries) return Status::failure (Errc::zipLimit, "more than 65,535 entries (ZIP64 not implemented)");
-    if (name.size() > 0xFFFF) return Status::failure (Errc::zipLimit, "entry name too long");
+    if (open_) return fail (errc::ioError, "zip: an entry is open");
+    if (name.empty() || name.back() != '/') return fail (errc::ioError, "zip: folder names end with '/'");
+    if (entries_.size() + 1 > maxEntries) return fail (errc::zipLimit, "more than 65,535 entries (ZIP64 not implemented)");
+    if (name.size() > 0xFFFF) return fail (errc::zipLimit, "entry name too long");
     Entry e;
     e.name = std::string (name);
     e.directory = true;
@@ -92,12 +92,12 @@ Status ZipWriter::addDirectory (std::string_view name)
     return {};
 }
 
-Status ZipWriter::beginFile (std::string_view name)
+Result<void> ZipWriter::beginFile (std::string_view name)
 {
-    if (open_) return Status::failure (Errc::ioError, "zip: an entry is open");
-    if (entries_.size() + 1 > maxEntries) return Status::failure (Errc::zipLimit, "more than 65,535 entries (ZIP64 not implemented)");
-    if (name.empty() || name.size() > 0xFFFF) return Status::failure (Errc::zipLimit, "entry name empty or too long");
-    if (end_ > limit32) return Status::failure (Errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)");
+    if (open_) return fail (errc::ioError, "zip: an entry is open");
+    if (entries_.size() + 1 > maxEntries) return fail (errc::zipLimit, "more than 65,535 entries (ZIP64 not implemented)");
+    if (name.empty() || name.size() > 0xFFFF) return fail (errc::zipLimit, "entry name empty or too long");
+    if (end_ > limit32) return fail (errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)");
     current_ = {};
     current_.name = std::string (name);
     current_.offset = end_;
@@ -107,21 +107,21 @@ Status ZipWriter::beginFile (std::string_view name)
     return {};
 }
 
-Status ZipWriter::write (const void* data, std::size_t size)
+Result<void> ZipWriter::write (const void* data, std::size_t size)
 {
-    if (! open_) return Status::failure (Errc::ioError, "zip: no open entry");
-    if (current_.size + size > limit32) return Status::failure (Errc::zipLimit, "entry over 4 GiB (ZIP64 not implemented)");
+    if (! open_) return fail (errc::ioError, "zip: no open entry");
+    if (current_.size + size > limit32) return fail (errc::zipLimit, "entry over 4 GiB (ZIP64 not implemented)");
     if (auto s = out_.write (data, size); ! s.ok()) return s;
     current_.crc = crc32 (data, size, current_.crc);
     current_.size += size;
     return {};
 }
 
-Status ZipWriter::endFile()
+Result<void> ZipWriter::endFile()
 {
-    if (! open_) return Status::failure (Errc::ioError, "zip: no open entry");
+    if (! open_) return fail (errc::ioError, "zip: no open entry");
     const std::uint64_t next = current_.offset + 30 + current_.name.size() + current_.size;
-    if (next > limit32) return Status::failure (Errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)");
+    if (next > limit32) return fail (errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)");
     // Patch CRC and sizes in the local header (offset 14: crc, 18: compressed, 22: uncompressed).
     std::string patch;
     put32 (patch, current_.crc);
@@ -136,7 +136,7 @@ Status ZipWriter::endFile()
     return {};
 }
 
-Status ZipWriter::abandonFile()
+Result<void> ZipWriter::abandonFile()
 {
     if (! open_) return {};
     open_ = false;
@@ -145,8 +145,8 @@ Status ZipWriter::abandonFile()
 
 Result<std::uint64_t> ZipWriter::finish()
 {
-    if (open_) return Error { Errc::ioError, "zip: an entry is open" };
-    if (auto s = out_.seek (end_); ! s.ok()) return s;
+    if (open_) return Error { errc::ioError, "zip: an entry is open" };
+    if (auto s = out_.seek (end_); ! s.ok()) return s.error();
     std::string cd;
     for (const auto& e : entries_)
     {
@@ -171,7 +171,7 @@ Result<std::uint64_t> ZipWriter::finish()
         cd += e.name;
     }
     const std::uint64_t cdOffset = end_;
-    if (cdOffset + cd.size() + 22 > limit32) return Error { Errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)" };
+    if (cdOffset + cd.size() + 22 > limit32) return Error { errc::zipLimit, "archive over 4 GiB (ZIP64 not implemented)" };
     std::string eocd;
     put32 (eocd, 0x06054b50);
     put16 (eocd, 0);
@@ -181,8 +181,8 @@ Result<std::uint64_t> ZipWriter::finish()
     put32 (eocd, (std::uint32_t) cd.size());
     put32 (eocd, (std::uint32_t) cdOffset);
     put16 (eocd, 0);
-    if (auto s = out_.write (cd.data(), cd.size()); ! s.ok()) return s;
-    if (auto s = out_.write (eocd.data(), eocd.size()); ! s.ok()) return s;
+    if (auto s = out_.write (cd.data(), cd.size()); ! s.ok()) return s.error();
+    if (auto s = out_.write (eocd.data(), eocd.size()); ! s.ok()) return s.error();
     return cdOffset + cd.size() + eocd.size();
 }
 

@@ -125,7 +125,7 @@ int main (int argc, char** argv)
     ExportSettings base;
     base.pack.name = "MPC Live 3 Test Pack";
     auto settings = settingsFromProfile (profileText, base, &info);
-    if (! settings) { std::cerr << "profile: " << settings.error().detail << "\n"; return 1; }
+    if (! settings) { std::cerr << "profile: " << settings.error().message << "\n"; return 1; }
     settings->audio = AudioTarget {};           // override 1: keep every generated format unchanged
     settings->hierarchy = Hierarchy::tree;     // override 2: keep the folder depth
     settings->fileTemplate = "{name}";
@@ -215,7 +215,7 @@ int main (int argc, char** argv)
             return std::vector<ExtraFile> { { "00 READ ME.txt", readme, "readme", 0, {} } };
         };
         const auto rep = runExport (*plan, req, *fsys, src);
-        if (rep.state != JobState::completed) { std::cerr << "export failed: " << rep.destinationError.detail << "\n"; return 1; }
+        if (rep.state != JobState::completed) { std::cerr << "export failed: " << rep.destinationError.message << "\n"; return 1; }
         if (kind == TargetKind::folder) folderTarget = rep.target;
         std::cout << "written: " << sv::pathToUtf8 (rep.target) << " (" << rep.count (ItemState::done) << " files)\n";
         const std::string python = SV_PYTHON3;

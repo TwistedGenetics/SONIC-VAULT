@@ -1,5 +1,5 @@
 #pragma once
-// Export planner (architecture §3): turns a collection tree (C3, through the CollectionView port) into a
+// Export planner (architecture §3): turns a collection tree (C3, through the CollectionStore port) into a
 // target folder hierarchy, file names and per-item methods. Pure and deterministic: no I/O, no clock.
 #include "sv/export/NameRules.h"
 #include "sv/export/NamingTemplate.h"
@@ -104,7 +104,7 @@ struct ExportPlan
     bool hasErrors() const;
 };
 
-Result<ExportPlan> planExport (const CollectionView&, const ItemCatalogue&, NodeId root, const ExportSettings&);
+Result<ExportPlan> planExport (const CollectionStore&, const ItemCatalogue&, NodeId root, const ExportSettings&);
 
 /** The format an item is written in. Copies keep the source's container, rate, depth, channels and
  *  metadata unchanged; only a render (a virtual sample, or an original the target explicitly requires

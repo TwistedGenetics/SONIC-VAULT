@@ -24,8 +24,8 @@ public:
     virtual ~Renderer() = default;
     virtual std::string version() const = 0;
     /** Writes the item, rendered (or converted) at `format`, to `outFile`. Verifies the source's content
-     *  hash first (Errc::sourceChanged / sourceMissing). */
-    virtual Status render (const PlannedItem&, const OutputFormat&, const std::filesystem::path& outFile) = 0;
+     *  hash first (errc::sourceChanged / sourceMissing). */
+    virtual Result<void> render (const PlannedItem&, const OutputFormat&, const std::filesystem::path& outFile) = 0;
 };
 
 /** ItemSource for real exports: copies from the source, renders through the cache. */

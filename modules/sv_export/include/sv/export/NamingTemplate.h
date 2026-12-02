@@ -5,7 +5,7 @@
 // Formats: integers "03" or "3" (zero-padded to that width), decimals ".2" (fixed decimals).
 // Filters (ASCII letters only in this version): upper, lower, nospace. Pure and deterministic.
 #include "sv/core/Util.h"
-#include "sv/export/Result.h"
+#include "sv/export/Errors.h"
 
 #include <cstdint>
 #include <functional>

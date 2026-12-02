@@ -33,7 +33,7 @@ RenderCache::RenderFn writer (const RenderKey& k, std::size_t bytes, std::atomic
         if (calls) ++*calls;
         if (sleepMs) std::this_thread::sleep_for (std::chrono::milliseconds (sleepMs));
         std::ofstream (staging, std::ios::binary) << contentFor (k, bytes);
-        return Status {};
+        return Result<void> {};
     };
 }
 
@@ -67,7 +67,7 @@ struct Dirs
     std::unique_ptr<RenderCache> open (RenderCacheConfig c, OpenReport* rep = nullptr) const
     {
         auto r = RenderCache::open (std::move (c), rep);
-        INFO ((r.ok() ? std::string() : r.error().detail));
+        INFO ((r.ok() ? std::string() : r.error().message));
         REQUIRE (r.ok());
         return std::move (*r);
     }
@@ -120,12 +120,12 @@ TEST_CASE ("render cache: failed renders leave nothing behind", "[export][cache]
     Dirs d;
     auto rc = d.open (d.config());
     const auto k = keyN (1);
-    auto failing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return Status::failure (Errc::renderFailed, "synthetic failure"); });
-    CHECK (failing.error().code == Errc::renderFailed);
-    auto nothing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return Status {}; });
-    CHECK (nothing.error().code == Errc::renderFailed);
+    auto failing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return fail (errc::renderFailed, "synthetic failure"); });
+    CHECK (failing.error().code == errc::renderFailed);
+    auto nothing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return Result<void> {}; });
+    CHECK (nothing.error().code == errc::renderFailed);
     auto none = rc->acquire (k, CacheArea::cache, job1, nullptr);
-    CHECK (none.error().code == Errc::renderUnavailable);
+    CHECK (none.error().code == errc::renderUnavailable);
     CHECK (rc->stats().cacheEntries == 0);
     CHECK (listNames (d.cache / "Renders" / ".staging").empty());
 }
@@ -405,12 +405,12 @@ TEST_CASE ("render cache: folders must be separate and outside libraries", "[exp
     Dirs d;
     auto c = d.config();
     c.keptRoot = d.cache / "Renders" / "kept";
-    CHECK (RenderCache::open (c).error().code == Errc::invalidPlan);
+    CHECK (RenderCache::open (c).error().code == errc::invalidPlan);
     c = d.config();
     c.cacheRoot = d.sources / "cache";
-    CHECK (RenderCache::open (c).error().code == Errc::destinationInsideLibrary);
+    CHECK (RenderCache::open (c).error().code == errc::destinationInsideLibrary);
     c = d.config();
     c.keptRoot = d.sources;
-    CHECK (RenderCache::open (c).error().code == Errc::destinationInsideLibrary);
+    CHECK (RenderCache::open (c).error().code == errc::destinationInsideLibrary);
     d.checkUntouched();
 }

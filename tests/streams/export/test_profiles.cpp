@@ -112,7 +112,7 @@ TEST_CASE ("profiles with unknown formats or unimplemented options are refused; 
     auto refused = [] (const std::string& text)
     {
         auto r = settingsFromProfile (text, {});
-        return ! r.ok() && r.error().code == Errc::invalidProfile;
+        return ! r.ok() && r.error().code == errc::invalidProfile;
     };
     CHECK (refused ("not json"));
     CHECK (refused (replaced ("\"export-profile/1.0\"", "\"export-profile/9.0\"")));

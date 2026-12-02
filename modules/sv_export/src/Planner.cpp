@@ -132,7 +132,7 @@ struct Entry
 
 struct Walker
 {
-    const CollectionView& view;
+    const CollectionStore& view;
     const ExportSettings& s;
     std::string rootNodeName;
     std::vector<Entry> entries;
@@ -156,7 +156,7 @@ struct Walker
         visiting.insert (node.value);
         auto items = view.items (node);
         if (! items)
-            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "items of '" + nodeName + "': " + items.error().detail, {} });
+            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "items of '" + nodeName + "': " + items.error().message, {} });
         else
         {
             const auto count = (std::int64_t) items->size();
@@ -167,7 +167,7 @@ struct Walker
         auto children = view.children (node);
         if (! children)
         {
-            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "children of '" + nodeName + "': " + children.error().detail, {} });
+            issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", "children of '" + nodeName + "': " + children.error().message, {} });
             visiting.erase (node.value);
             return;
         }
@@ -175,7 +175,7 @@ struct Walker
         for (auto c : *children)
         {
             auto info = view.info (c);
-            if (! info) { issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", info.error().detail, {} }); infos.push_back ({ "?", NodeKind::folder }); }
+            if (! info) { issues.push_back ({ PlanIssue::Severity::error, "node-unreadable", info.error().message, {} }); NodeInfo unknown; unknown.id = c; unknown.name = "?"; infos.push_back (unknown); }
             else infos.push_back (*info);
         }
         std::vector<Candidate> cands (children->size());
@@ -230,12 +230,12 @@ std::string stemOf (const std::string& fileName)
 
 } // namespace
 
-Result<ExportPlan> planExport (const CollectionView& view, const ItemCatalogue& catalogue, NodeId root, const ExportSettings& s)
+Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue& catalogue, NodeId root, const ExportSettings& s)
 {
     auto tmpl = NamingTemplate::parse (s.fileTemplate);
     if (! tmpl) return tmpl.error();
     auto rootInfo = view.info (root);
-    if (! rootInfo) return Error { Errc::notFound, "root node: " + rootInfo.error().detail };
+    if (! rootInfo) return Error { errc::notFound, "root node: " + rootInfo.error().message };
 
     ExportPlan plan;
     plan.settings = s;
@@ -267,7 +267,7 @@ Result<ExportPlan> planExport (const CollectionView& view, const ItemCatalogue& 
         {
             p.info.ref = e.ref;
             p.skipped = true;
-            p.skipReason = "item unavailable: " + info.error().detail;
+            p.skipReason = "item unavailable: " + info.error().message;
             plan.issues.push_back ({ PlanIssue::Severity::warning, "item-unavailable", p.skipReason, idx });
             plan.items.push_back (std::move (p));
             continue;

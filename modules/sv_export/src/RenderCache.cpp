@@ -56,18 +56,18 @@ bool parseOwnerKind (const std::string& s, PinOwner::Kind& k)
     return false;
 }
 
-Status syncPath (const fs::path& p)
+Result<void> syncPath (const fs::path& p)
 {
 #if defined(_WIN32)
     (void) p;
     return {};
 #else
     const int fd = ::open (p.c_str(), O_RDONLY);
-    if (fd < 0) return Status::failure (errcFromErrno (errno), "open " + pathToUtf8 (p));
+    if (fd < 0) return fail (errcFromErrno (errno), "open " + pathToUtf8 (p));
     const int r = ::fsync (fd);
     const int e = errno;
     ::close (fd);
-    if (r != 0 && e != EINVAL) return Status::failure (errcFromErrno (e), "sync " + pathToUtf8 (p));
+    if (r != 0 && e != EINVAL) return fail (errcFromErrno (e), "sync " + pathToUtf8 (p));
     return {};
 #endif
 }
@@ -75,7 +75,7 @@ Status syncPath (const fs::path& p)
 Result<std::pair<std::uint64_t, std::string>> hashFile (const fs::path& p)
 {
     std::ifstream in (p, std::ios::binary);
-    if (! in) return Error { Errc::renderFailed, "render produced no file: " + pathToUtf8 (p) };
+    if (! in) return Error { errc::renderFailed, "render produced no file: " + pathToUtf8 (p) };
     Sha256 sha;
     std::vector<char> buf (1 << 16);
     std::uint64_t n = 0;
@@ -87,7 +87,7 @@ Result<std::pair<std::uint64_t, std::string>> hashFile (const fs::path& p)
         sha.update (buf.data(), got);
         n += got;
     }
-    if (in.bad()) return Error { Errc::ioError, "read " + pathToUtf8 (p) };
+    if (in.bad()) return Error { errc::ioError, "read " + pathToUtf8 (p) };
     const auto d = sha.digest();
     return std::pair<std::uint64_t, std::string> { n, toHex (d.data(), d.size()) };
 }
@@ -194,7 +194,7 @@ struct RenderCache::Impl
         }
     }
 
-    Status append (json::Value op, bool sync)
+    Result<void> append (json::Value op, bool sync)
     {
         op.set ("seq", (std::int64_t) ++opSeq);
         apply (op);
@@ -202,11 +202,11 @@ struct RenderCache::Impl
         char crc[16];
         std::snprintf (crc, sizeof crc, "%08x", crc32 (text.data(), text.size()));
         const std::string line = std::string (crc) + ' ' + text + '\n';
-        if (! journal) return Status::failure (Errc::ioError, "render cache journal is not open");
+        if (! journal) return fail (errc::ioError, "render cache journal is not open");
         if (std::fwrite (line.data(), 1, line.size(), journal) != line.size() || std::fflush (journal) != 0)
-            return Status::failure (errcFromErrno (errno), "write render cache journal");
+            return fail (errcFromErrno (errno), "write render cache journal");
 #if !defined(_WIN32)
-        if (sync && ::fsync (fileno (journal)) != 0) return Status::failure (errcFromErrno (errno), "sync render cache journal");
+        if (sync && ::fsync (fileno (journal)) != 0) return fail (errcFromErrno (errno), "sync render cache journal");
 #endif
         if (++opsSinceCompact >= cfg.compactAfterOps) return compact();
         return {};
@@ -221,7 +221,7 @@ struct RenderCache::Impl
         return v;
     }
 
-    Status putEntry (const CacheEntry& e)
+    Result<void> putEntry (const CacheEntry& e)
     {
         auto v = op ("put", e.area, e.id);
         v.set ("key", keyJson (e.key));
@@ -233,7 +233,7 @@ struct RenderCache::Impl
         return append (std::move (v), true);
     }
 
-    Status pinOp (const char* kind, const CacheEntry& e, const PinOwner& o)
+    Result<void> pinOp (const char* kind, const CacheEntry& e, const PinOwner& o)
     {
         auto v = op (kind, e.area, e.id);
         v.set ("owner_kind", ownerKindName (o.kind));
@@ -241,7 +241,7 @@ struct RenderCache::Impl
         return append (std::move (v), false);   // pins are rebuilt by their owners; no fsync per pin
     }
 
-    Status dropEntry (const CacheEntry& e) { return append (op ("drop", e.area, e.id), false); }
+    Result<void> dropEntry (const CacheEntry& e) { return append (op ("drop", e.area, e.id), false); }
 
     /** Removes a file only if it is a regular file (or a link, never its target) inside `root`. */
     bool removeInside (const fs::path& file, const fs::path& root)
@@ -257,7 +257,7 @@ struct RenderCache::Impl
         return fs::remove (file, ec) && ! ec;
     }
 
-    Status compact()
+    Result<void> compact()
     {
         json::Value snap = json::Value::object();
         snap.set ("format", "render-cache-index/1");
@@ -294,12 +294,12 @@ struct RenderCache::Impl
         {
             std::ofstream out (tmp, std::ios::binary | std::ios::trunc);
             out.write (text.data(), (std::streamsize) text.size());
-            if (! out) return Status::failure (Errc::ioError, "write render cache snapshot");
+            if (! out) return fail (errc::ioError, "write render cache snapshot");
         }
         if (auto s = syncPath (tmp); ! s.ok()) return s;
         std::error_code ec;
         fs::rename (tmp, snapshotPath, ec);   // replaces atomically
-        if (ec) return Status::failure (Errc::ioError, "replace render cache snapshot: " + ec.message());
+        if (ec) return fail (errc::ioError, "replace render cache snapshot: " + ec.message());
         (void) syncPath (snapshotPath.parent_path());
         // The snapshot now holds every operation up to opSeq; a journal replayed later skips them by seq.
         if (journal) std::fclose (journal);
@@ -307,7 +307,7 @@ struct RenderCache::Impl
         if (journal) { std::fclose (journal); (void) syncPath (journalPath); }
         journal = openC (journalPath, "ab");
         opsSinceCompact = 0;
-        return journal ? Status {} : Status::failure (Errc::ioError, "reopen render cache journal");
+        return journal ? Result<void> {} : fail (errc::ioError, "reopen render cache journal");
     }
 
     void touch (CacheEntry& e) { e.lastUse = ++clock; }
@@ -342,7 +342,7 @@ struct RenderCache::Impl
         return r;
     }
 
-    Status load (OpenReport& rep)
+    Result<void> load (OpenReport& rep)
     {
         if (fs::exists (snapshotPath))
         {
@@ -467,7 +467,7 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     OpenReport local;
     OpenReport& rep = report ? *report : local;
     rep = {};
-    if (cfg.cacheRoot.empty() || cfg.keptRoot.empty()) return Error { Errc::invalidPlan, "render cache: cache and kept folders are required" };
+    if (cfg.cacheRoot.empty() || cfg.keptRoot.empty()) return Error { errc::invalidPlan, "render cache: cache and kept folders are required" };
     if (cfg.indexDir.empty()) cfg.indexDir = cfg.cacheRoot / "index";
     std::error_code ec;
     // Checked before anything is created, so a refused configuration writes nothing.
@@ -475,13 +475,13 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     auto kept = fs::weakly_canonical (cfg.keptRoot, ec);
     const auto rules = guardRules();
     if (pathWithin (kept, renders, rules) || pathWithin (renders, kept, rules))
-        return Error { Errc::invalidPlan, "render cache: the kept folder and the cache's Renders folder must be separate" };
+        return Error { errc::invalidPlan, "render cache: the kept folder and the cache's Renders folder must be separate" };
     for (const auto& lib : cfg.libraryRoots)
     {
         const auto l = fs::weakly_canonical (lib, ec);
         for (const auto& p : { renders, kept, fs::weakly_canonical (cfg.indexDir, ec) })
             if (pathWithin (p, l, rules) || pathWithin (l, p, rules))
-                return Error { Errc::destinationInsideLibrary, "render cache folder " + pathToUtf8 (p) + " overlaps the library " + pathToUtf8 (l) };
+                return Error { errc::destinationInsideLibrary, "render cache folder " + pathToUtf8 (p) + " overlaps the library " + pathToUtf8 (l) };
     }
     for (const auto& dir : { cfg.cacheRoot / "Renders" / ".staging", cfg.keptRoot, cfg.indexDir })
     {
@@ -500,7 +500,7 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     d.stagingDir = renders / ".staging";
     d.snapshotPath = cfg.indexDir / "render-cache.snapshot.json";
     d.journalPath = cfg.indexDir / "render-cache.journal";
-    if (auto s = d.load (rep); ! s.ok()) return s;
+    if (auto s = d.load (rep); ! s.ok()) return s.error();
     d.reconcile (rep);
     if (cfg.dropExportJobPinsOnOpen)
         for (auto& [key, e] : d.entries)
@@ -512,7 +512,7 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     // A clean base: the reconciled state as the snapshot, an empty journal.
     {
         std::lock_guard lk (d.m);
-        if (auto s = d.compact(); ! s.ok()) return s;
+        if (auto s = d.compact(); ! s.ok()) return s.error();
         (void) d.enforce (false);
     }
     return rc;
@@ -533,7 +533,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         if (hit != d.entries.end())
         {
             if (! hit->second.pins.count (owner))
-                if (auto s = d.pinOp ("pin", hit->second, owner); ! s.ok()) return s;
+                if (auto s = d.pinOp ("pin", hit->second, owner); ! s.ok()) return s.error();
             d.touch (hit->second);
             return hit->second;
         }
@@ -550,20 +550,20 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     lk.unlock();
 
     const fs::path staging = d.stagingDir / (id + "-" + newUuid() + ".part");
-    Status st;
+    Result<void> st;
     if (copyFrom)
     {
         std::error_code ec;
         fs::copy_file (copyFrom->file, staging, ec);
-        if (ec) st = Status::failure (Errc::ioError, "copy into the kept area: " + ec.message());
+        if (ec) st = fail (errc::ioError, "copy into the kept area: " + ec.message());
     }
     else if (! render)
-        st = Status::failure (Errc::renderUnavailable, "no renderer for a missing render");
+        st = fail (errc::renderUnavailable, "no renderer for a missing render");
     else
         st = render (staging);
-    Result<std::pair<std::uint64_t, std::string>> h = st.ok() ? hashFile (staging) : Result<std::pair<std::uint64_t, std::string>> (st);
+    Result<std::pair<std::uint64_t, std::string>> h = st.ok() ? hashFile (staging) : Result<std::pair<std::uint64_t, std::string>> (st.error());
     if (h && copyFrom && h->second != copyFrom->outputSha256)
-        h = Error { Errc::renderFailed, "cached render changed on disk (hash differs)" };
+        h = Error { errc::renderFailed, "cached render changed on disk (hash differs)" };
     if (h) st = syncPath (staging);
 
     CacheEntry e;
@@ -593,16 +593,16 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         e.file = d.areaRoot (area) / utf8ToPath (e.relPath);
         std::error_code ec;
         fs::create_directories (e.file.parent_path(), ec);
-        if (fs::exists (e.file)) st = Status::failure (Errc::destinationExists, "exists: " + pathToUtf8 (e.file));
+        if (fs::exists (e.file)) st = fail (errc::destinationExists, "exists: " + pathToUtf8 (e.file));
         else
         {
             fs::rename (staging, e.file, ec);
-            if (ec) st = Status::failure (Errc::ioError, "move render into place: " + ec.message());
+            if (ec) st = fail (errc::ioError, "move render into place: " + ec.message());
             else (void) syncPath (e.file.parent_path());
         }
     }
     else if (! h)
-        st = h.status();
+        st = h.error();
 
     lk.lock();
     d.inflight.erase (slot);
@@ -612,11 +612,11 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     {
         std::error_code ec;
         fs::remove (staging, ec);
-        return st;
+        return st.error();
     }
-    if (auto s = d.putEntry (e); ! s.ok()) return s;
+    if (auto s = d.putEntry (e); ! s.ok()) return s.error();
     auto& stored = d.entries[slot];
-    if (auto s = d.pinOp ("pin", stored, owner); ! s.ok()) return s;
+    if (auto s = d.pinOp ("pin", stored, owner); ! s.ok()) return s.error();
     d.touch (stored);
     const CacheEntry result = stored;
     if (area == CacheArea::cache) (void) d.enforce (false);
@@ -636,7 +636,7 @@ std::optional<CacheEntry> RenderCache::find (const RenderKey& key)
     return std::nullopt;
 }
 
-Status RenderCache::release (const RenderKey& key, const PinOwner& owner)
+Result<void> RenderCache::release (const RenderKey& key, const PinOwner& owner)
 {
     std::lock_guard lk (d_->m);
     const auto id = renderKeyId (key);
@@ -691,7 +691,7 @@ Result<std::size_t> RenderCache::removeKept (const KeptCleanupPlan& plan)
         std::error_code ec;
         if (fs::file_size (item.file, ec) != item.bytes || ec) continue;   // changed since it was listed
         const CacheEntry copy = it->second;
-        if (auto s = d_->dropEntry (copy); ! s.ok()) return s;
+        if (auto s = d_->dropEntry (copy); ! s.ok()) return s.error();
         if (d_->removeInside (copy.file, d_->cfg.keptRoot)) ++removed;
     }
     return removed;
@@ -710,7 +710,7 @@ CacheStats RenderCache::stats() const
     return s;
 }
 
-Status RenderCache::compact()
+Result<void> RenderCache::compact()
 {
     std::lock_guard lk (d_->m);
     return d_->compact();

@@ -83,11 +83,11 @@ std::string exportReportJson (const ExportPlan& plan, const ExportReport& r)
     v.set ("format", "export-report/1");
     v.set ("state", jobStateName (r.state));
     v.set ("target", pathToUtf8 (r.target));
-    if (! r.destinationError.ok())
+    if (! isNone (r.destinationError))
     {
         Value e = Value::object();
-        e.set ("code", errcName (r.destinationError.code));
-        e.set ("detail", r.destinationError.detail);
+        e.set ("code", r.destinationError.code);
+        e.set ("detail", r.destinationError.message);
         v.set ("destination_error", std::move (e));
     }
     if (! r.leftover.empty()) v.set ("leftover", pathToUtf8 (r.leftover));
@@ -171,7 +171,7 @@ std::vector<ExportItemRow> itemRowsAtEnd (const ExportPlan& plan, const ExportRe
         {
             const auto& o = r.items[p.index];
             row.state = itemStateName (o.state);
-            if (o.code != Errc::ok) row.errorCode = errcName (o.code);
+            if (! o.code.empty()) row.errorCode = o.code;
             if (! o.detail.empty()) row.errorDetail = o.detail;
             if (o.state == ItemState::done)
             {

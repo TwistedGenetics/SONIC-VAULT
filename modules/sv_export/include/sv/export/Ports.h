@@ -1,9 +1,9 @@
 #pragma once
-// Ports: what sv_export needs from other streams, owned here so the module builds and is tested before B
-// and C deliver (architecture §2). Each mirrors an agreed contract; at integration a thin adapter maps the
-// real interface onto the port. These are not forks of the contracts: the contract headers stay with
-// their providers.
-#include "sv/export/Result.h"
+// What sv_export needs from other modules. The collection tree is contract C3 (collections/1.0, Stream B),
+// used directly through sv_contracts; the item catalogue is a port owned here, filled at integration by
+// the lead's adapter over sample_files and Stream C's virtual_samples.
+#include "sv/contracts/Collections.h"
+#include "sv/export/Errors.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -13,37 +13,12 @@
 
 namespace sv::exp {
 
-// ---- Mirror of C3 collections/1.0 (provider: Stream B) ----
-enum class NodeKind { group, folder, collection, smartFolder, songProject, packProject };
-
-struct NodeId
-{
-    std::int64_t value = 0;
-    bool operator== (const NodeId&) const = default;
-};
-
-struct ItemRef
-{
-    enum class Kind { sample, virtualSample };
-    Kind kind = Kind::sample;
-    std::int64_t id = 0;
-    bool operator== (const ItemRef&) const = default;
-};
-
-struct NodeInfo
-{
-    std::string name;
-    NodeKind kind = NodeKind::folder;
-};
-
-class CollectionView
-{
-public:
-    virtual ~CollectionView() = default;
-    virtual Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const = 0;   // in user order
-    virtual Result<std::vector<ItemRef>> items (NodeId) const = 0;                              // smart folders evaluated
-    virtual Result<NodeInfo> info (NodeId) const = 0;
-};
+// ---- C3 collections/1.0 (provider: Stream B) ----
+using NodeKind = contracts::NodeKind;
+using NodeId = contracts::NodeId;
+using ItemRef = contracts::ItemRef;
+using NodeInfo = contracts::NodeInfo;
+using CollectionStore = contracts::CollectionStore;
 
 // ---- Item descriptions (catalogue rows from the lead, virtual samples from Stream C) ----
 struct ItemInfo

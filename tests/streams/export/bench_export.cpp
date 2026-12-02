@@ -114,7 +114,7 @@ int main (int argc, char** argv)
         t0 = std::chrono::steady_clock::now();
         auto p = planExport (tree, cat, root, settings);
         planTimes.push_back (secondsSince (t0));
-        if (! p.ok()) { std::cerr << "plan failed: " << p.error().detail << "\n"; return 1; }
+        if (! p.ok()) { std::cerr << "plan failed: " << p.error().message << "\n"; return 1; }
         plan = *p;
     }
     std::size_t renamed = 0;
@@ -152,7 +152,7 @@ int main (int argc, char** argv)
             check (rep.state == JobState::completedWithErrors, "job state completed_with_errors");
             check (rep.count (ItemState::done) == 998, "998 items done (got " + std::to_string (rep.count (ItemState::done)) + ")");
             check (rep.count (ItemState::failed) == 2, "2 items failed");
-            check (rep.items[6].code == Errc::sourceMissing && rep.items[506].code == Errc::sourceMissing, "the two missing sources reported");
+            check (rep.items[6].code == errc::sourceMissing && rep.items[506].code == errc::sourceMissing, "the two missing sources reported");
             auto m = sv::json::parse (rep.manifestJson);
             check (m && (*m)["items"].items().size() == 1000 && (*m)["summary"]["done"].asNumber() == 998, "manifest lists 1,000 items, 998 done");
             if (kind == TargetKind::folder)
@@ -194,7 +194,7 @@ int main (int argc, char** argv)
         t0 = std::chrono::steady_clock::now();
         const auto rep = runExport (plan, request (dest, TargetKind::folder), faulty, fsrc);
         diskFullSeconds = secondsSince (t0);
-        check (rep.state == JobState::failed && rep.destinationError.code == Errc::diskFull, "disk full: job failed with disk_full");
+        check (rep.state == JobState::failed && rep.destinationError.code == errc::diskFull, "disk full: job failed with disk_full");
         check (listNames (dest).empty(), "disk full: nothing left in the destination");
         fs::remove_all (dest);
     }

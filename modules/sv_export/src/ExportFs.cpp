@@ -21,7 +21,7 @@ namespace sv::exp {
 
 namespace fs = std::filesystem;
 
-Errc errcFromErrno (int e)
+std::string errcFromErrno (int e)
 {
     switch (e)
     {
@@ -29,28 +29,28 @@ Errc errcFromErrno (int e)
 #ifdef EDQUOT
         case EDQUOT:
 #endif
-            return Errc::diskFull;
+            return errc::diskFull;
         case EACCES:
         case EPERM:
         case EROFS:
-            return Errc::permissionDenied;
+            return errc::permissionDenied;
         default:
-            return Errc::ioError;
+            return errc::ioError;
     }
 }
 
 namespace {
 
-Status fromErrno (int e, const std::string& what)
+Error fromErrno (int e, const std::string& what)
 {
-    return Status::failure (errcFromErrno (e), what + ": " + std::strerror (e));
+    return fail (errcFromErrno (e), what + ": " + std::strerror (e));
 }
 
-Status fromEc (const std::error_code& ec, const std::string& what)
+Error fromEc (const std::error_code& ec, const std::string& what)
 {
     if (ec.category() == std::generic_category() || ec.category() == std::system_category())
-        return Status::failure (errcFromErrno (ec.value()), what + ": " + ec.message());
-    return Status::failure (Errc::ioError, what + ": " + ec.message());
+        return fail (errcFromErrno (ec.value()), what + ": " + ec.message());
+    return fail (errc::ioError, what + ": " + ec.message());
 }
 
 std::FILE* openFile (const fs::path& p, const char* mode)
@@ -68,9 +68,9 @@ class RealOutput final : public OutputFile
 public:
     RealOutput (std::FILE* f, fs::path p) : f_ (f), path_ (std::move (p)) {}
     ~RealOutput() override { if (f_) std::fclose (f_); }
-    Status write (const void* data, std::size_t size) override
+    Result<void> write (const void* data, std::size_t size) override
     {
-        if (! f_) return Status::failure (Errc::ioError, "write after close");
+        if (! f_) return fail (errc::ioError, "write after close");
         errno = 0;
         if (size && std::fwrite (data, 1, size, f_) != size) return fromErrno (errno ? errno : EIO, "write " + pathToUtf8 (path_));
         return {};
@@ -82,10 +82,10 @@ public:
 #else
         const auto p = ftello (f_);
 #endif
-        if (p < 0) return Error { Errc::ioError, "tell " + pathToUtf8 (path_) };
+        if (p < 0) return Error { errc::ioError, "tell " + pathToUtf8 (path_) };
         return (std::uint64_t) p;
     }
-    Status seek (std::uint64_t offset) override
+    Result<void> seek (std::uint64_t offset) override
     {
 #if defined(_WIN32)
         const int r = _fseeki64 (f_, (long long) offset, SEEK_SET);
@@ -95,7 +95,7 @@ public:
         if (r != 0) return fromErrno (errno ? errno : EIO, "seek " + pathToUtf8 (path_));
         return {};
     }
-    Status sync() override
+    Result<void> sync() override
     {
         if (std::fflush (f_) != 0) return fromErrno (errno ? errno : EIO, "flush " + pathToUtf8 (path_));
 #if defined(_WIN32)
@@ -105,7 +105,7 @@ public:
 #endif
         return {};
     }
-    Status close() override
+    Result<void> close() override
     {
         if (! f_) return {};
         const int r = std::fclose (f_);
@@ -126,7 +126,7 @@ public:
     Result<std::size_t> read (void* data, std::size_t size) override
     {
         const auto n = std::fread (data, 1, size, f_);
-        if (n < size && std::ferror (f_)) return Error { Errc::ioError, "read " + pathToUtf8 (path_) };
+        if (n < size && std::ferror (f_)) return Error { errc::ioError, "read " + pathToUtf8 (path_) };
         return n;
     }
 private:
@@ -140,12 +140,12 @@ public:
     bool exists (const fs::path& p) override { std::error_code ec; return fs::exists (fs::symlink_status (p, ec)); }
     bool isDirectory (const fs::path& p) override { std::error_code ec; return fs::is_directory (p, ec); }
 
-    Status createDirectory (const fs::path& p) override
+    Result<void> createDirectory (const fs::path& p) override
     {
         std::error_code ec;
-        if (exists (p)) return Status::failure (Errc::destinationExists, "exists: " + pathToUtf8 (p));
+        if (exists (p)) return fail (errc::destinationExists, "exists: " + pathToUtf8 (p));
         if (! fs::create_directory (p, ec))
-            return ec ? fromEc (ec, "create folder " + pathToUtf8 (p)) : Status::failure (Errc::ioError, "create folder " + pathToUtf8 (p));
+            return ec ? fromEc (ec, "create folder " + pathToUtf8 (p)) : fail (errc::ioError, "create folder " + pathToUtf8 (p));
         return {};
     }
 
@@ -155,7 +155,7 @@ public:
         std::FILE* f = openFile (p, "wbx");
         if (! f)
         {
-            if (errno == EEXIST) return Error { Errc::destinationExists, "exists: " + pathToUtf8 (p) };
+            if (errno == EEXIST) return Error { errc::destinationExists, "exists: " + pathToUtf8 (p) };
             return fromErrno (errno ? errno : EIO, "create " + pathToUtf8 (p));
         }
         return std::unique_ptr<OutputFile> (new RealOutput (f, p));
@@ -167,33 +167,33 @@ public:
         std::FILE* f = openFile (p, "rb");
         if (! f)
         {
-            if (errno == ENOENT) return Error { Errc::sourceMissing, "missing: " + pathToUtf8 (p) };
-            return Error { Errc::sourceMissing, "cannot open " + pathToUtf8 (p) + ": " + std::strerror (errno ? errno : EIO) };
+            if (errno == ENOENT) return Error { errc::sourceMissing, "missing: " + pathToUtf8 (p) };
+            return Error { errc::sourceMissing, "cannot open " + pathToUtf8 (p) + ": " + std::strerror (errno ? errno : EIO) };
         }
         return std::unique_ptr<InputFile> (new RealInput (f, p));
     }
 
-    Status renameNoReplace (const fs::path& from, const fs::path& to) override
+    Result<void> renameNoReplace (const fs::path& from, const fs::path& to) override
     {
 #if defined(__APPLE__)
         if (::renamex_np (from.c_str(), to.c_str(), RENAME_EXCL) == 0) return {};
-        if (errno == EEXIST) return Status::failure (Errc::destinationExists, "exists: " + pathToUtf8 (to));
+        if (errno == EEXIST) return fail (errc::destinationExists, "exists: " + pathToUtf8 (to));
         if (errno != ENOTSUP && errno != EINVAL) return fromErrno (errno, "rename to " + pathToUtf8 (to));
 #elif defined(__linux__) && defined(SYS_renameat2)
         if (::syscall (SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), 1u /* RENAME_NOREPLACE */) == 0) return {};
-        if (errno == EEXIST) return Status::failure (Errc::destinationExists, "exists: " + pathToUtf8 (to));
+        if (errno == EEXIST) return fail (errc::destinationExists, "exists: " + pathToUtf8 (to));
         if (errno != EINVAL && errno != ENOSYS) return fromErrno (errno, "rename to " + pathToUtf8 (to));
 #endif
         // Fallback where the file system or platform has no exclusive rename: check, then rename (not
         // atomic against other writers; documented in the architecture, §7.2).
-        if (exists (to)) return Status::failure (Errc::destinationExists, "exists: " + pathToUtf8 (to));
+        if (exists (to)) return fail (errc::destinationExists, "exists: " + pathToUtf8 (to));
         std::error_code ec;
         fs::rename (from, to, ec);
         if (ec) return fromEc (ec, "rename to " + pathToUtf8 (to));
         return {};
     }
 
-    Status removeFile (const fs::path& p) override
+    Result<void> removeFile (const fs::path& p) override
     {
         std::error_code ec;
         fs::remove (p, ec);
@@ -201,7 +201,7 @@ public:
         return {};
     }
 
-    Status removeTree (const fs::path& p) override
+    Result<void> removeTree (const fs::path& p) override
     {
         std::error_code ec;
         fs::remove_all (p, ec);
@@ -209,7 +209,7 @@ public:
         return {};
     }
 
-    Status resizeFile (const fs::path& p, std::uint64_t size) override
+    Result<void> resizeFile (const fs::path& p, std::uint64_t size) override
     {
         std::error_code ec;
         fs::resize_file (p, size, ec);
@@ -217,7 +217,7 @@ public:
         return {};
     }
 
-    Status syncDirectory (const fs::path& p) override
+    Result<void> syncDirectory (const fs::path& p) override
     {
 #if defined(_WIN32)
         (void) p;

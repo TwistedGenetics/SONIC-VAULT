@@ -2,7 +2,7 @@
 // Minimal ZIP writer, STORE only (architecture §7.4): local headers patched with CRC-32 and sizes after
 // each entry (no data descriptors), central directory, end record. UTF-8 names flagged (bit 11); Unix
 // "made by" with 0644 files and 0755 folders; one fixed DOS timestamp. No ZIP64: entries, offsets and the
-// archive must stay below 4 GiB and 65,535 entries, otherwise Errc::zipLimit.
+// archive must stay below 4 GiB and 65,535 entries, otherwise errc::zipLimit.
 #include "sv/export/ExportFs.h"
 
 #include <cstdint>
@@ -27,12 +27,12 @@ public:
 
     ZipWriter (OutputFile& out, DosTimestamp ts) : out_ (out), ts_ (ts) {}
 
-    Status addDirectory (std::string_view name);   // name ends with '/'
-    Status beginFile (std::string_view name);
-    Status write (const void* data, std::size_t size);
-    Status endFile();
+    Result<void> addDirectory (std::string_view name);   // name ends with '/'
+    Result<void> beginFile (std::string_view name);
+    Result<void> write (const void* data, std::size_t size);
+    Result<void> endFile();
     /** Rolls back the open entry: later entries overwrite it; finish() reports the true end. */
-    Status abandonFile();
+    Result<void> abandonFile();
     /** Writes the central directory and the end record; returns the archive's length. */
     Result<std::uint64_t> finish();
     std::size_t entryCount() const { return entries_.size(); }
@@ -46,7 +46,7 @@ private:
         std::uint32_t crc = 0;
         std::uint64_t size = 0;
     };
-    Status writeLocalHeader (const Entry&);
+    Result<void> writeLocalHeader (const Entry&);
     OutputFile& out_;
     DosTimestamp ts_;
     std::vector<Entry> entries_;
