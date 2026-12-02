@@ -13,19 +13,29 @@ MPC. Nothing in this document claims the MPC supports anything.
 - the MPC Live 3;
 - an SD card or USB drive;
 - a computer;
-- the test pack: the `MPC Live 3 Test Pack` folder, its `.zip`, and `MPC Live 3 Test Pack - results.csv`.
+- the test pack:
+  - the `MPC Live 3 Test Pack` folder;
+  - `MPC Live 3 Test Pack.sonic-vault-manifest.json`, beside the folder (profile 0.2 writes the manifest
+    there, outside the MPC's sample folder);
+  - the `.zip`;
+  - `MPC Live 3 Test Pack - results.csv`.
 
 ## How the test pack is made
 
-`sv_export_testpack <output folder>`. The lead can build it with
+`sv_export_testpack <output folder> akai-mpc-standalone` (the profile argument is optional for the MPC).
+The lead can build it with
 `tools/dev/locked-build.sh cmake --build build/local --target sv_export_testpack`, or provide it as a
 build artifact.
 - **Contents.** 46 synthetic files (no samples of yours or anyone else's) in 8 folders, exported through
   Sonic Vault with the MPC profile's naming rules (exFAT, ASCII names).
-- **Two deliberate differences from a normal export.** Audio is kept exactly as generated, so the MPC
-  sees every format unconverted. Folders keep their full depth.
+- **Three deliberate differences from a normal export.**
+  - Audio is kept exactly as generated, so the MPC sees every format unconverted.
+  - Folders keep their full depth.
+  - The ZIP, which is for transport only, carries its manifest inside. The folder keeps the profile's
+    manifest beside it.
 - **Checked before handing over.** On 2 December 2026, in the development sandbox, the folder and the
-  ZIP passed `prototypes/export/validate_export.py`:
+  ZIP passed `prototypes/export/validate_export.py`. This was rechecked with profile 0.2, the folder's
+  manifest read from beside it:
   - every file read back with Python's `wave` (45 files; the float file is read by the other readers),
     a RIFF reader and ffprobe 6.1.1;
   - every file compared byte for byte, and by metadata chunk, with its generated source;
@@ -51,8 +61,10 @@ build artifact.
 
 ## Part B — load the test pack
 
-1. **Copy the folder.** Copy the `MPC Live 3 Test Pack` folder (not the ZIP) to the top level of the
-   card or drive, eject it safely, and insert it into the MPC.
+1. **Copy the folder and its manifest.** Copy the `MPC Live 3 Test Pack` folder (not the ZIP) and
+   `MPC Live 3 Test Pack.sonic-vault-manifest.json` to the top level of the card or drive. Eject it safely
+   and insert it into the MPC.
+   - Note whether the MPC's browser lists the manifest file, and whether it shows any message about it.
 2. **Browse.** In the MPC's browser, open each folder in turn. For every file, fill its row in
    `MPC Live 3 Test Pack - results.csv`:
    - **loads**: yes or no, and any message the MPC shows (for example a conversion or an error);
@@ -112,8 +124,9 @@ card or drive, in a folder called `MPC reference files`, using samples from the 
    `verified_against` ("owner test <date>, MPC OS <version>, results SHA-256 <hash>") and
    `verified_on`. A fact the results contradict becomes `contradicted`, with a note, and is corrected.
    A fact the results do not cover stays `to-verify`.
-2. **Profile version.** The profile's version goes up (0.2). Its proposed export settings follow the
-   facts, for example the name limit and whether to convert rates the MPC does not play.
+2. **Profile version.** The profile's version goes up (0.3; 0.2 moved the manifest beside the pack). Its
+   proposed export settings follow the facts, for example the name limit and whether to convert rates
+   the MPC does not play. If the MPC is disturbed by the manifest beside the pack, the profile writes none.
 3. **Reference files.** The `.xpm` and `.xpj` files become checked-in text fixtures. Their sample
    references point only at the synthetic test files. They are not committed if they contain anything
    else.
@@ -136,12 +149,13 @@ The template's columns:
 | `root/tempo/loop as shown` | you |
 | `notes` | you |
 
-The `id` matches `item_id` in the pack's `sonic-vault-manifest.json`. That manifest also records each
-file's SHA-256, format and the profile used.
+The `id` matches `item_id` in the manifest beside the pack (`MPC Live 3 Test Pack.sonic-vault-manifest.json`).
+That manifest also records each file's SHA-256, format and the profile used.
 
 ## The other hardware targets (next)
 
-The same kit (generator, procedure, results template) will follow for the other approved targets, in
-this order unless the owner decides otherwise: Polyend Tracker, Dirtywave M8, Ableton Push 3 (with Live),
-Roland P-6, Roland MC-707 / MC-101. SFZ and Decent Sampler need a player, not a device: their writers
+The same kit (generator, procedure, results template) follows for the other targets, in the order
+Review 02 recommends and D-35 / E-115 adopted: Polyend Tracker (kit ready:
+[POLYEND-TRACKER-VERIFICATION.md](POLYEND-TRACKER-VERIFICATION.md)), Dirtywave M8, Ableton Push 3 (with
+Live), Roland P-6, Roland MC-707 / MC-101. SFZ and Decent Sampler need a player, not a device: their writers
 exist and are verified by loading a generated program in the player.

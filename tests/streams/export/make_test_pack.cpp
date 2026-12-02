@@ -1,10 +1,11 @@
-// Builds the MPC Live 3 verification test pack (docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md):
-// synthetic files covering the profile's edge cases (sample rates, bit depths, channels, name lengths,
-// folder depth, metadata chunks, lengths, characters), exported through sv_export with the
-// akai-mpc-standalone profile's naming rules, as a folder and as a ZIP, plus a results template.
-//   sv_export_testpack <output folder>
-// Two deliberate overrides of the profile, stated in the pack's READ ME: audio is kept as generated (the
-// device must see every format unconverted), and the hierarchy is a tree (to test folder depth).
+// Builds a device verification test pack (docs/research/export/verification/<DEVICE>-VERIFICATION.md):
+// synthetic files covering a profile's edge cases (sample rates, bit depths, channels, name lengths,
+// folder depth, metadata chunks, lengths, characters), exported through sv_export with the device
+// profile's naming rules, as a folder and as a ZIP, plus a results template.
+//   sv_export_testpack <output folder> [profile id]     (default akai-mpc-standalone; or polyend-tracker)
+// Deliberate overrides of the profile, stated in the pack's READ ME: audio is kept as generated (the device
+// must see every format unconverted), the hierarchy is a tree (to test folder depth), and the ZIP (for
+// transport only) carries its manifest inside. The folder keeps the profile's manifest placement.
 // Then the export is checked with prototypes/export/validate_export.py (independent readers).
 #include "ExportTestSupport.h"
 #include "sv/export/Profiles.h"
@@ -106,6 +107,19 @@ std::vector<Case> cases()
     return v;
 }
 
+/** One verification kit per device, in the order of Review 02 (D-35, E-115). */
+struct Kit
+{
+    const char* profile;
+    const char* device;
+    const char* pack;
+    const char* procedure;
+};
+const Kit kits[] = {
+    { "akai-mpc-standalone", "MPC Live 3", "MPC Live 3 Test Pack", "MPC-LIVE-3-VERIFICATION.md" },
+    { "polyend-tracker", "Polyend Tracker", "Polyend Tracker Test Pack", "POLYEND-TRACKER-VERIFICATION.md" },
+};
+
 std::string csvField (const std::string& s)
 {
     std::string out = "\"";
@@ -117,16 +131,20 @@ std::string csvField (const std::string& s)
 
 int main (int argc, char** argv)
 {
-    if (argc < 2) { std::cerr << "usage: sv_export_testpack <output folder>\n"; return 2; }
+    if (argc < 2 || argc > 3) { std::cerr << "usage: sv_export_testpack <output folder> [akai-mpc-standalone|polyend-tracker]\n"; return 2; }
     const fs::path out = argv[1];
+    const std::string wanted = argc == 3 ? argv[2] : "akai-mpc-standalone";
+    const Kit* kit = nullptr;
+    for (const auto& k : kits) if (wanted == k.profile) kit = &k;
+    if (kit == nullptr) { std::cerr << "no verification kit for profile '" << wanted << "'\n"; return 2; }
     fs::create_directories (out);
     svtest::TempDir tmp;
     const fs::path lib = tmp.path / "generated";
 
-    const auto profileText = readBytes (svtest::sourceDir() / "schema/export-profiles/akai-mpc-standalone.json");
+    const auto profileText = readBytes (svtest::sourceDir() / "schema/export-profiles" / (std::string (kit->profile) + ".json"));
     ProfileInfo info;
     ExportSettings base;
-    base.pack.name = "MPC Live 3 Test Pack";
+    base.pack.name = kit->pack;
     auto settings = settingsFromProfile (profileText, base, &info);
     if (! settings) { std::cerr << "profile: " << settings.error().message << "\n"; return 1; }
     settings->audio = AudioTarget {};           // override 1: keep every generated format unchanged
@@ -187,20 +205,28 @@ int main (int argc, char** argv)
     auto plan = planExport (tree, cat, root, *settings);
     if (! plan || plan->hasErrors()) { std::cerr << "plan failed\n"; return 1; }
 
+    const std::string device = kit->device;
+    const bool beside = settings->manifest == ManifestPlacement::beside;
     const std::string readme =
-        "MPC Live 3 test pack (Sonic Vault, Stream F)\r\n\r\n"
-        "Synthetic test files for checking the akai-mpc-standalone export profile on an MPC Live 3.\r\n"
-        "Exported with that profile's naming rules (exFAT, ASCII names), with two deliberate changes:\r\n"
-        "  1. audio is kept exactly as generated, so the MPC sees every rate, depth and channel layout;\r\n"
-        "  2. folders keep their full depth (the profile itself would fold them into sections).\r\n\r\n"
+        device + " test pack (Sonic Vault, Stream F)\r\n\r\n"
+        "Synthetic test files for checking the " + kit->profile + " export profile (version " + info.version + ") on a "
+        + device + ".\r\n"
+        "Exported with that profile's naming rules (" + targetFsName (settings->rules.fs) + ", "
+        + (settings->rules.charset == Charset::ascii ? "ASCII" : "Unicode") + " names), with deliberate changes:\r\n"
+        "  1. audio is kept exactly as generated, so the device sees every rate, depth and channel layout;\r\n"
+        "  2. folders keep their full depth (the profile itself may fold them into sections);\r\n"
+        "  3. the ZIP is for transport only and carries its manifest inside; copy the folder, not the ZIP.\r\n"
+        + (beside ? "The folder's manifest is beside it, as the profile writes it: \"" + std::string (kit->pack)
+                    + ".sonic-vault-manifest.json\". Copy it to the card too: whether the device ignores it is one of the checks.\r\n\r\n"
+                  : std::string ("\r\n")) +
         "Folders: 01 Sample Rates, 02 Bit Depths, 03 Channels, 04 Name Lengths (L016_... = 16 characters),\r\n"
         "05 Folder Depth, 06 Metadata (root notes, loop, tempo), 07 Lengths, 08 Characters.\r\n"
         "Stereo files play 440 Hz on the left and 660 Hz on the right.\r\n"
         "In 06 Metadata, Root MIDI 36 and Root MIDI 60 carry a root note and no loop; Loop 100 to 999\r\n"
         "carries root MIDI 48 and one forward loop, frames 100 to 999 (smpl chunks written by Stream F's\r\n"
-        "own test writer; an earlier pack gave every root-note file that loop).\r\n\r\n"
-        "Follow docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md and fill in the results\r\n"
-        "template that came with this pack. Nothing here is a statement that the MPC supports these files.\r\n";
+        "own test writer).\r\n\r\n"
+        "Follow docs/research/export/verification/" + kit->procedure + " and fill in the results\r\n"
+        "template that came with this pack. Nothing here is a statement that the " + device + " supports these files.\r\n";
 
     auto fsys = makeRealExportFs();
     CopyItemSource src (*fsys);
@@ -215,36 +241,44 @@ int main (int argc, char** argv)
         req.jobId = sv::newUuid();
         req.createdAt = sv::nowIso();
         req.appVersion = "sv_export_testpack";
+        auto exportPlan = *plan;
+        if (kind == TargetKind::zip) exportPlan.settings.manifest = ManifestPlacement::inside;   // override 3
         req.extraFiles = [&] (const ExportPlan&, const std::vector<ItemOutcome>&)
         {
             return std::vector<ExtraFile> { { "00 READ ME.txt", readme, "readme", 0, {} } };
         };
-        const auto rep = runExport (*plan, req, *fsys, src);
+        const auto rep = runExport (exportPlan, req, *fsys, src);
         if (rep.state != JobState::completed) { std::cerr << "export failed: " << rep.destinationError.message << "\n"; return 1; }
         if (kind == TargetKind::folder) folderTarget = rep.target;
         std::cout << "written: " << sv::pathToUtf8 (rep.target) << " (" << rep.count (ItemState::done) << " files)\n";
         const std::string python = SV_PYTHON3;
         if (! python.empty())
         {
-            if (runProgram ({ python, "-I", sv::pathToUtf8 (svtest::sourceDir() / "prototypes/export/validate_export.py"), sv::pathToUtf8 (rep.target),
-                              "--source-map", sv::pathToUtf8 (tmp.path / "source-map.json") }) != 0)
-                rc = 1;
+            std::vector<std::string> args { python, "-I", sv::pathToUtf8 (svtest::sourceDir() / "prototypes/export/validate_export.py"),
+                                            sv::pathToUtf8 (rep.target), "--source-map", sv::pathToUtf8 (tmp.path / "source-map.json") };
+            if (exportPlan.settings.manifest == ManifestPlacement::beside)
+            {
+                args.push_back ("--manifest");
+                args.push_back (sv::pathToUtf8 (out / (std::string (kit->pack) + ".sonic-vault-manifest.json")));
+            }
+            if (runProgram (args) != 0) rc = 1;
         }
         else
             std::cout << "python3 not found: the independent validation did not run\n";
     }
 
-    // Results template, beside the pack (not inside, so the MPC's browser shows only the test files).
-    std::ofstream csv (out / "MPC Live 3 Test Pack - results.csv", std::ios::binary);
+    // Results template, beside the pack (not inside, so the device's browser shows only the test files).
+    const auto csvPath = out / (std::string (kit->pack) + " - results.csv");
+    std::ofstream csv (csvPath, std::ios::binary);
     csv << "id,path in pack,tests,value,file rate,file bits,file channels,loads (yes/no),plays correctly (yes/no/how),"
-           "name as shown on the MPC,root/tempo/loop as shown,notes\r\n";
+           "name as shown on the device,root/tempo/loop as shown,notes\r\n";
     for (const auto& p : plan->items)
     {
         const auto& c = byId[p.info.ref.id];
         csv << p.info.ref.id << ',' << csvField (p.relativePath) << ',' << csvField (c.tests) << ',' << csvField (c.value) << ','
             << c.rate << ',' << (c.isFloat ? "32 float" : std::to_string (c.bits)) << ',' << c.channels << ",,,,,\r\n";
     }
-    std::cout << "results template: " << sv::pathToUtf8 (out / "MPC Live 3 Test Pack - results.csv") << " (" << plan->items.size() << " rows)\n";
+    std::cout << "results template: " << sv::pathToUtf8 (csvPath) << " (" << plan->items.size() << " rows)\n";
     std::cout << "profile: " << info.id << " " << info.version << " (" << info.status << ", compatibility " << info.compatibility << ")\n";
     return rc;
 }
