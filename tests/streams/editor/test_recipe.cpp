@@ -78,6 +78,121 @@ TEST_CASE ("integer and number lexemes are read exactly or rejected", "[editor][
     CHECK (canonicalNumber (std::nan ("")).empty());
     CHECK (canonicalNumber (-0.0) == "0.0");
     CHECK (canonicalInteger (-48) == "-48");
+    // Only the JSON number grammar is read (the strict JSON reader rejects the rest before this).
+    for (const char* bad : { "", "-", "+1", ".5", "1.", "01", "-01", "1e", "1e+", " 1", "1 ", "0x10", "inf", "nan", "1,5" })
+    {
+        INFO ("lexeme '" << bad << "'");
+        CHECK_FALSE (parseDouble (bad).has_value());
+    }
+}
+
+namespace {
+std::uint64_t bitsOf (double d)
+{
+    std::uint64_t u;
+    std::memcpy (&u, &d, sizeof u);
+    return u;
+}
+} // namespace
+
+// The first macOS run (PR #5, run 46794862902) wrote 17 digits for every subnormal ("5e-324" came out
+// as "4.9406564584124654e-324") because libc++'s stream extraction failed on subnormal values. The
+// writer and reader are now exact integer arithmetic; these cases name the subnormal range explicitly.
+// Expected values are CPython 3.13's repr() and float(), not this implementation:
+//   python3 -c "import struct; print(repr(struct.unpack('>d', bytes.fromhex('0000000000000001'))[0]))"
+//   python3 -c "import struct; print(struct.pack('>d', float('2.4703282292062328e-324')).hex())"
+TEST_CASE ("subnormal numbers: canonical text and reading are exact (smallest, largest, ties, signs)", "[editor][recipe][numbers][subnormal]")
+{
+    struct Text { std::uint64_t bits; const char* repr; const char* what; };
+    const Text texts[] = {
+        { 0x0000000000000001ull, "5e-324", "smallest subnormal, 2^-1074" },
+        { 0x0000000000000002ull, "1e-323", "2 x 2^-1074" },
+        { 0x0000000000000003ull, "1.5e-323", "3 x 2^-1074" },
+        { 0x0000000000000009ull, "4.4e-323", "9 x 2^-1074" },
+        { 0x00000000000003e8ull, "4.94e-321", "1000 x 2^-1074" },
+        { 0x0000000000123456ull, "5.89443e-318", "a mid-range subnormal" },
+        { 0x0008000000000000ull, "1.1125369292536007e-308", "2^-1023" },
+        { 0x000fffffffffffffull, "2.225073858507201e-308", "largest subnormal" },
+        { 0x0010000000000000ull, "2.2250738585072014e-308", "smallest normal, 2^-1022" },
+        { 0x8000000000000001ull, "-5e-324", "negative smallest subnormal" },
+        { 0x800fffffffffffffull, "-2.225073858507201e-308", "negative largest subnormal" },
+    };
+    for (const auto& t : texts)
+    {
+        double d;
+        std::memcpy (&d, &t.bits, sizeof d);
+        INFO (t.what << ": " << t.repr);
+        CHECK (canonicalNumber (d) == t.repr);
+        const auto back = parseDouble (t.repr);
+        REQUIRE (back.has_value());
+        CHECK (bitsOf (*back) == t.bits);
+    }
+
+    struct Read { const char* lexeme; std::uint64_t bits; const char* what; };
+    const Read reads[] = {
+        { "4.9406564584124654e-324", 0x0000000000000001ull, "17-digit form of the smallest subnormal" },
+        { "2.4703282292062327e-324", 0x0000000000000000ull, "just below half the smallest subnormal: 0" },
+        { "2.4703282292062328e-324", 0x0000000000000001ull, "just above half: the smallest subnormal" },
+        { "-2.4703282292062328e-324", 0x8000000000000001ull, "the same, negative" },
+        { "7.4109846876186982e-324", 0x0000000000000002ull, "just above 3 x 2^-1075" },
+        { "2.2250738585072011e-308", 0x000fffffffffffffull, "below the subnormal/normal midpoint" },
+        { "2.2250738585072012e-308", 0x0010000000000000ull, "above it: the smallest normal" },
+        { "1e-400", 0x0000000000000000ull, "far below: 0" },
+        { "-1e-400", 0x8000000000000000ull, "far below, negative: -0" },
+    };
+    for (const auto& r : reads)
+    {
+        INFO (r.what << ": " << r.lexeme);
+        const auto d = parseDouble (r.lexeme);
+        REQUIRE (d.has_value());
+        CHECK (bitsOf (*d) == r.bits);
+    }
+
+    // Exact ties, ties to even: 2^-1075 (between 0 and 1 x 2^-1074) reads as 0; 3 x 2^-1075 (between
+    // 1 and 2 x 2^-1074) reads as 2 x 2^-1074. Decimal expansions from Python's decimal module.
+    const std::string half = "2.4703282292062327208828439643411068618252990130716238221279284125033775363510437593264991818081"
+        "799618989828234772285886546332835517796989819938739800539093906315035659515570226392290858392449"
+        "105184435931802849936536152500319370457678249219365623669863658480757001585769269903706311928279"
+        "558551332927834338409351978015531246597263579574622766465272827220056374006485499977096599470454"
+        "020828166226237857393450736339007967761930577506740176324673600968951340535537458516661134223766"
+        "678604162159680461914467291840300530057530849048765391711386591646239524912623653881879636239373"
+        "280423891018672348497668235089863388587925628302755995657524455507255189313690836254779186948667"
+        "994968324049705821028513185451396213837722826145437693412532098591327667236328125e-324";
+    const std::string threeHalves = "7.4109846876186981626485318930233205854758970392148714663837852375101326090531312779794975454245"
+        "398856969484704316857659638998506553390969459816219401617281718945106978546710679176872575177347"
+        "315553307795408549809608457500958111373034747658096871009590975442271004757307809711118935784838"
+        "675653998783503015228055934046593739791790738723868299395818481660169122019456499931289798411362"
+        "062484498678713572180352209017023903285791732520220528974020802906854021606612375549983402671300"
+        "035812486479041385743401875520901590172592547146296175134159774938718574737870961645638908718119"
+        "841271673056017045493004705269590165763776884908267986972573366521765567941072508764337560846003"
+        "984904972149117463085539556354188641513168478436313080237596295773983001708984375e-324";
+    REQUIRE (parseDouble (half).has_value());
+    CHECK (bitsOf (*parseDouble (half)) == 0x0000000000000000ull);
+    REQUIRE (parseDouble (threeHalves).has_value());
+    CHECK (bitsOf (*parseDouble (threeHalves)) == 0x0000000000000002ull);
+
+    // A recipe with subnormal number members: canonical bytes and hash equal the Python reference
+    // (make_recipe_vectors.coerce_numbers + Phase 0 canonical_json on reese_f.json with gain_db
+    // 4.9406564584124654e-324 and fine_cents -2.2250738585072009e-308).
+    std::string text = exampleText ("reese_f.json");
+    const auto replace = [&] (const std::string& from, const std::string& to) {
+        const auto at = text.find (from);
+        REQUIRE (at != std::string::npos);
+        text.replace (at, from.size(), to);
+    };
+    replace ("\"gain_db\": 0.0", "\"gain_db\": 4.9406564584124654e-324");
+    replace ("\"fine_cents\": 0", "\"fine_cents\": -2.2250738585072009e-308");
+    const auto r = parse (text);
+    INFO (errorsOf (r));
+    REQUIRE (r.ok());
+    CHECK (bitsOf (r.recipe->level.gainDb) == 0x0000000000000001ull);
+    const std::string canonical = canonicalJson (*r.recipe);
+    CHECK (canonical.find ("\"gain_db\":5e-324,") != std::string::npos);
+    CHECK (canonical.find ("\"fine_cents\":-2.225073858507201e-308,") != std::string::npos);
+    CHECK (recipeHash (*r.recipe) == "a9eef13a7ff4dea880be6420bda0dca76b56f45fdf8b7b364fe0abad2412aa22");
+    const auto again = parse (canonical);
+    REQUIRE (again.ok());
+    CHECK (canonicalJson (*again.recipe) == canonical);
 }
 
 TEST_CASE ("example recipes: canonical bytes and hashes equal the Python reference", "[editor][recipe][canonical]")
