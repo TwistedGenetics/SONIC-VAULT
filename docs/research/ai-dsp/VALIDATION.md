@@ -165,8 +165,102 @@ Totals: 1,744 PASS / 5 FAIL → 1,748 PASS / 1 FAIL.
 | F-D5 fifth dyad read as its implied fundamental | **Partly fixed** in `polyphony/0.2.0-proto` | Saw and square 12/12; **sine dyads 0/6**: two pure partials at 2f and 3f cannot be told apart from a tone with only harmonics 2 and 3, and the rule needs harmonics 5 and 7 to be observable | A fix (for example, a lone {2f, 3f} pair treated as ambiguous) belongs in a 0.3.0 version, validated on fresh material |
 | F-D6 30 Hz refused | **Fixed** in `pitch-track/0.2.0-proto` (floor 25 Hz) | MIDI 21–22 found in the fresh sweep | — |
 | **F-D7** (new) | Open, both versions | `TEMPOF-EXCERPT-05`: a 2.98 s excerpt of a break at 96 BPM reads 128 (4:3). Only 3 beat multiples fit, and Accuracy 2 does not allow 4:3 | Require more multiples, or lower the score for short non-loop excerpts |
-| **F-D8** (new) | Policy question, both versions | 1 of 4 seeded pads (triangle, 0.9 s chords) gets a tempo of twice its chord rate. Regular chord changes are a pulse | Owner: should pad loops get a tempo? A pad gate needs a defined expectation first. Reclassified as characterisation before the recorded runs |
+| **F-D8** (new) | Policy question, both versions | 1 of 4 seeded pads (triangle, 0.9 s chords) gets a tempo of twice its chord rate. Regular chord changes are a pulse | Owner: should pad loops get a tempo? A pad gate needs a defined expectation first. Reclassified as characterisation before the `8ff2648` runs, and gating again from `56ac4ef` (see the correction below) |
 | **F-D9** (new) | Consequence of F-D6 | The analysis frame grows from 79.8 to 86.4 ms, so sounds shorter than that are `too_short`: the 80 ms closed hat is refused for that reason instead of `atonal`. It is refused either way | Accept, or choose the floor from the file's length |
 | **F-D10** (new) | Open, 0.2.0 | A 0.6 s Reese at 28.9 Hz (MIDI 22, ±15 cents) is refused (`atonal`): the only miss of 560 in the fresh sweep | Characterise sub-30 Hz detuned layers further |
 
 All of this is synthetic and says nothing about real libraries.
+
+**Correction (Independent Review 01).** The pad tempo expectation (F-D8) was gating again from `56ac4ef`, because the review forbids weakening checks. The fresh-matrix totals with it gating are 1,690 PASS / 99 FAIL for 0.1.0 and 1,779 / 10 for 0.2.0 ([validation/increment-2/review-01/](validation/increment-2/review-01/)).
+
+---
+
+# Independent Review 01 and the third increment (2 December 2026): methods 0.3.0-proto
+
+## The drum-and-bass matrix (review 01)
+
+The dnb matrix covers:
+- jungle and drum-and-bass breaks: 4 patterns, 160–175 BPM, chopped, pitched up, swung, as excerpts and in half time;
+- natural-minor progressions;
+- sub-bass and 808s;
+- Reese basses and asymmetric detune;
+- FM bass and distortion;
+- unstable attacks and decays;
+- short drum hits;
+- chords;
+- octave errors on those timbres.
+
+Totals (self-checks; characterisation 22/22 in every version):
+- 0.1.0: 655 PASS / 55 FAIL;
+- 0.2.0: 687 / 23;
+- 0.3.0: 702 / 8.
+
+The 0.3.0 changes were chosen on this matrix, so it is **development material for 0.3.0**.
+
+## Methods 0.3.0-proto
+
+`0.1.0-proto` and `0.2.0-proto` are unchanged and selectable. At `41103a0`, a strict reproduction is **identical** for both:
+- the original matrix with 0.1.0 against the first increment's record ([reproduction-original-0.1.0.md](validation/increment-3/reproduction-original-0.1.0.md));
+- the dnb matrix with 0.2.0 against its review-01 record ([reproduction-dnb-0.2.0.md](validation/increment-3/reproduction-dnb-0.2.0.md)).
+
+Tempo and octave-check stay at 0.2.0.
+
+- **`root-note/0.3.0-proto` (F-D15).** The settled run is no longer always the last stable run. Take the dominant run: the run with the most energy. A later run is skipped as a harmonic lock of the tracker when both hold:
+  - its pitch is within 30 cents of k × the dominant run's pitch, with k ≥ 2;
+  - it carries less energy than the dominant run.
+
+  Skipped runs are reported in `harmonic_locks`. On the three existing matrices this changes exactly the two F-D15 records (checked on 1,146 records).
+- **`key/0.3.0-proto` (F-D11).** Applies when the best key is major and the lowest strong note of the opening is the tonic of that key's relative minor. That opening is the first frame within 10 dB of the loudest. If the relative minor's correlation is at least 0.5, the relative minor is reported (`tonic_evidence` = `opening_bass`).
+  - Relative keys share one scale, so the profiles cannot separate them when the chords are diatonic and equally long.
+  - The rule works only from major to minor, so a minor key established by its leading tone is never moved.
+  - A major loop that starts on its vi chord is reported as the relative minor. That is a policy question, so those rows are characterisation.
+- **`key/0.3.0-proto` (F-D12).** The harmony is also static when every loud 0.5 s segment is one harmonic series, on the same lowest partial in every segment (within 50 cents). A segment is one series when at least 90 % of its partial energy lies within 30 cents of multiples of its lowest strong partial. The gate is `static_harmony`, with `single_series` true.
+
+## Before and after on fresh material (fresh3)
+
+The fresh3 matrix shares none of the dnb matrix's seeds, chord orders, pitches, saw counts, detunes, cutoffs or timbre–duration pairs. It adds cases the new rules must leave alone:
+- major loops, including loops starting on IV;
+- harmonic-minor loops, including one starting on III;
+- minor loops starting on VI;
+- 808 drops;
+- unstable attacks;
+- long release tails.
+
+Records: [validation/increment-3/](validation/increment-3/), all at `41103a0` on a clean tree.
+
+| Group (fresh3) | Records | 0.1.0 | 0.2.0 | 0.3.0 |
+|---|---|---|---|---|
+| Natural minor starting on i: right / wrong key | 108 | 21 / 78 | 18 / 83 | **57 / 45** |
+| — i–VI–III–VII (the F-D11 pattern) | 36 | 1 / 33 | 0 / 35 | **36 / 0** |
+| — i–VII–VI–VII (read as the VII major) | 36 | 0 / 33 | 0 / 33 | 3 / 30 |
+| — i–iv–VI–VII (mostly read as the iv minor) | 36 | 20 / 12 | 18 / 15 | 18 / 15 |
+| Natural minor starting on VI (VI–VII–i–i): right / wrong | 36 | 36 / 0 | 36 / 0 | 36 / 0 |
+| Harmonic minor (i–iv–V–i, III–iv–V–i): right / wrong | 72 | 70 / 1 | 71 / 0 | 71 / 0 |
+| Major (I–V–vi–IV, I–vi–IV–V, IV–V–I–I): right / wrong | 108 | 82 / 12 | 84 / 11 | 84 / 11 |
+| Major starting on vi (characterisation; the relative minor is also accepted): major / relative minor | 36 | 33 / 0 (3 refused) | 36 / 0 | **0 / 36** (by design) |
+
+Refusals make up the rest of each row. In a "no wrong key" check, a refusal passes.
+| Single notes and detuned chords, no key (F-D12) | 27 | 13 | 17 | **25** |
+| Low-passed Reese basses, exact root (F-D15) | 108 | 106 | 104 | **107** |
+| Reese, 808, release tails, unstable attacks (controls) | 40 | 40 | 40 | 40 |
+| **All self-checks** | 499 | 392 PASS / 107 FAIL | 391 / 108 | **440 / 59** |
+
+- **Changes from 0.2.0 to 0.3.0:** 49 records change verdict, all from FAIL to PASS. No record goes from PASS to FAIL ([before-after-fresh3-0.2.0-to-0.3.0.md](validation/increment-3/before-after-fresh3-0.2.0-to-0.3.0.md)).
+- **Other matrices:** the fresh and original matrices show no verdict change from 0.2.0 to 0.3.0.
+- **Fixed records on the dnb matrix:** all 12 Aeolian records, the Reese F1 key gate, and both F-D15 Reese roots.
+
+## Findings after the third increment
+
+| ID | Status after 0.3.0 | Evidence | Next step |
+|---|---|---|---|
+| F-D11 natural-minor loops read as another key | **Partly fixed.** i–VI–III–VII (relative major) is fixed on fresh material, 36/36. Natural-minor loops whose chord weight sits on VII or iv still read as the VII major or the iv minor. That is not a relative-pair error, so the rule does not apply | fresh3 natural minor from i: 18 → 57 right, 83 → 45 wrong of 108 | Evaluate a general tonic model on new fresh material: loop-start and cadence evidence over chord roots, or EDM-derived profiles once their published values are checked |
+| F-D12 a single note gets a key | **Fixed for single notes**: dnb Reese F1; fresh3 single notes 25/27. **Open:** a 6-saw Reese at ±35 cents (wider than the 30-cent series tolerance) and a detuned major triad of Reeses (one chord, but not one series) | fresh3 SINGLE 17 → 25 of 27 | Static harmony on pitch-class sets, or a series tolerance tied to the measured detune |
+| F-D13 FM ratio 2, index 3, refused | Open (out of scope this increment) | dnb 3/54 | As proposed in FINDINGS-REPORT.md |
+| F-D14 2-bar half-time break at 174 reads 99.4 | Open | dnb, both rates | Bar-level evidence for short loops |
+| F-D15 wrong root from a harmonic lock in the release | **Fixed** in `root-note/0.3.0-proto`: no wrong root remains on fresh3. **Open:** one refusal, `ROOT3-REESE-27-6saws-20c-lp300-48000` (`octave_ambiguous`, in both 0.2.0 and 0.3.0) | dnb 2 → 0 wrong; fresh3 low-passed Reese 104 → 107 of 108 (2 wrong values and 1 refusal fixed) | Characterise the remaining octave-ambiguous low-passed Reese |
+| F-D16 chopped breaks not snapped | Open | dnb, 2 records | Snap on a duration fit, with a false-snap check |
+| F-D17 175.9996 BPM reported as 88 | Open, owner question on the range | dnb, 1 record | Hysteresis at the range edge, or the owner's range |
+| **F-D18** (new) | Open, all versions | fresh3: 11 of the 72 major loops that contain a vi chord (I–V–vi–IV, I–vi–IV–V) read as the relative minor in 0.2.0 and 0.3.0 (12 wrong in 0.1.0). This is the mirror image of F-D11. The 0.3.0 rule moves only from major to minor, on purpose | A symmetric rule guarded by leading-tone evidence, validated on new fresh material |
+| **F-D19** (policy, new) | By design in 0.3.0 | A major loop that starts on its vi chord (vi–IV–I–V) is reported as the relative minor: 36/36 on fresh3 (characterisation) | Owner: is a loop that starts on vi in the minor key? |
+
+Synthetic material only. These counts describe generated stimuli, not real libraries, and the counts on development material are not evidence of the method's accuracy.
