@@ -1,4 +1,4 @@
-// Tempo estimation: port of tempo/0.2.0-proto and tempo/0.3.1-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
+// Tempo estimation: port of tempo/0.2.0-proto, tempo/0.3.1-proto and tempo/0.4.0-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
 // reproduces (prototypes/ai-dsp/svproto/tempo.py).
 #include "sv/analysis/ml_Tempo.h"
 #include "sv/analysis/ml_Spectral.h"
@@ -17,6 +17,68 @@ constexpr int loopBeats[] = { 8, 16, 32, 64 };
 constexpr double fps = (double) analysisRate / (double) hop;   // 172.265625, exact
 
 double timeFrame (double t) { return (t * analysisRate + (double) nFft / 2) / (double) hop; }
+double frameTime (double j) { return (j * (double) hop - (double) nFft / 2) / analysisRate; }
+
+// tempo/0.4.0 sparse-loop test.
+constexpr double sparseMinAlignment = 0.75, sparseGridTolerance = 0.015, sparseMinBarRepeat = 0.17;
+
+// _grid_alignment: the largest share of onset times within the tolerance of a grid of the period, over 48 phases.
+double gridAlignment (const std::vector<double>& times, double period)
+{
+    double best = 0;
+    for (int k = 0; k < 48; ++k)
+    {
+        const double ph = (double) k * (period / 48.0);
+        std::size_t on = 0;
+        for (double t : times)
+            if (std::abs (pyMod (t - ph + period / 2.0, period) - period / 2.0) <= sparseGridTolerance) ++on;
+        best = std::max (best, (double) on / (double) times.size());
+    }
+    return best;
+}
+
+struct LoopCandidate { double bpm; int n; double alignment, barRepeat; };
+
+// _loop_candidates: every whole-beat loop length inside the preferred octave, with its two pieces of evidence. The
+// circular autocorrelation is needed at one (fractional) lag only, so its two neighbouring integer lags are summed
+// directly: r[k] = sum_i e[i] e[(i + k) mod N] / sum_i e[i]^2, with r[N] = 1 appended as the reference does.
+std::vector<LoopCandidate> loopCandidates (const std::vector<double>& env, const std::vector<std::size_t>& pk, double duration, double lo)
+{
+    std::vector<LoopCandidate> out;
+    std::vector<double> times;
+    for (auto p : pk) times.push_back (frameTime ((double) p));
+    const auto j0 = (std::ptrdiff_t) std::nearbyint (timeFrame (0.0)), j1 = (std::ptrdiff_t) std::nearbyint (timeFrame (duration));
+    const auto begin = std::clamp<std::ptrdiff_t> (j0, 0, (std::ptrdiff_t) env.size()), end = std::clamp<std::ptrdiff_t> (j1, begin, (std::ptrdiff_t) env.size());
+    std::vector<double> e (env.begin() + begin, env.begin() + end);
+    const std::size_t N = e.size();
+    if (N < 16 || times.empty()) return out;
+    const double mean = npSum (e.data(), N) / (double) N;
+    for (auto& v : e) v -= mean;
+    double r0 = 0;
+    for (double v : e) r0 += v * v;
+    auto circular = [&] (std::size_t k)
+    {
+        if (k >= N) return 1.0;
+        double acc = 0;
+        for (std::size_t i = 0; i < N; ++i) acc += e[i] * e[(i + k) % N];
+        return r0 > 0 ? acc / r0 : acc;
+    };
+    for (int n : loopBeats)
+    {
+        const double b = 60.0 * n / duration;
+        if (! (lo <= b && b < 2.0 * lo)) continue;
+        const double lag = 4.0 * (double) N / (double) n;
+        double rep = 0.0;
+        if (lag >= 0 && lag < (double) N)                       // _interp over N + 1 values: 0 outside [0, N)
+        {
+            const auto i = (std::size_t) lag;
+            const double f = lag - (double) i;
+            rep = circular (i) * (1 - f) + circular (i + 1) * f;
+        }
+        out.push_back ({ b, n, gridAlignment (times, 15.0 / b), rep });
+    }
+    return out;
+}
 
 // _acf: mean-removed, biased (no division by the overlap count), normalised to lag 0.
 std::vector<double> autocorrelation (const std::vector<double>& env)
@@ -158,8 +220,9 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
-    const bool v031 = st.method == TempoMethod::v031;
-    res.method = v031 ? tempoVersion : tempoVersion020;
+    const bool v040 = st.method == TempoMethod::v040;
+    const bool v031 = st.method == TempoMethod::v031 || v040;       // 0.4.0 includes every 0.3.1 rule
+    res.method = v040 ? tempoVersion : v031 ? tempoVersion031 : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
@@ -225,7 +288,38 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     res.gate = "ok";
     res.bpm = bpm;
     const bool useFamily = res.onsets >= familyMinOnsets;
-    if ((useFamily ? family : score) < minPeriodicity) { res.gate = "not_rhythmic"; res.bpm.reset(); return res; }
+    const double lowOnsetScore = v040 ? salience (r, gateBpm) : score;     // F-D23 (0.4.0)
+    if ((useFamily ? family : lowOnsetScore) < minPeriodicity)
+    {
+        res.gate = "not_rhythmic";
+        res.bpm.reset();
+        if (v040 && st.snap && res.onsets >= familyMinOnsets)
+        {
+            const auto cands = loopCandidates (env, pk, duration, lo);
+            for (const auto& c : cands)
+                if (c.alignment >= sparseMinAlignment && c.barRepeat >= sparseMinBarRepeat)
+                {
+                    res.gate = "ok";
+                    res.bpm = c.bpm;
+                    res.snapped = true;
+                    res.loopBeats = c.n;
+                    res.sparseLoop = true;
+                    res.unsnappedBpm = bpm;
+                    res.gridAlignment = c.alignment;
+                    res.barRepeat = c.barRepeat;
+                    res.score = salience (r, c.bpm);
+                    res.candidates.clear();
+                    for (double b : { c.bpm / 2.0, c.bpm, c.bpm * 2.0 })
+                    {
+                        const double sv = salience (r, b);
+                        res.candidates.push_back ({ b, std::isfinite (sv) ? std::optional<double> (sv) : std::nullopt });
+                    }
+                    break;
+                }
+            if (! res.sparseLoop && ! cands.empty()) { res.gridAlignment = cands.front().alignment; res.barRepeat = cands.front().barRepeat; }
+        }
+        return res;
+    }
 
     if (st.snap)
     {

@@ -1,4 +1,4 @@
-// Validation report of the C++ DSP ports (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0) against analytic
+// Validation report of the C++ DSP ports (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0) against analytic
 // references: every expected value is a parameter of a fixture generated here (Synth.h, written independently
 // of the Python generators). Printed as a Markdown table; each row is PASS, FAIL or ERROR (a missing value is
 // ERROR, never PASS). Exit status 1 when any row is not PASS. Stream D. Not an accuracy claim about real
@@ -100,6 +100,29 @@ int main()
                           "F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto)");
             ++i;
         }
+    }
+    // tempo/0.4.0. Roles decided before the first run: sparse half-time loops (kick and snare only) are
+    // characterisation (F-D22 is partly fixed: fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto); random
+    // drum hits are gating for the claim that the sparse-loop test does not accept them (the gate outcome is shown).
+    for (int p : { 6, 7 })
+        for (double bpm : { 160.0, 166.0, 171.0, 174.0 })
+            for (int bars : { 2, 4 })
+            {
+                const auto x = syn::drumLoop (bpm, bars, 44100, p, ++seed);
+                const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100);
+                characterise ("CPP-TEMPO40-SPARSE-p" + std::to_string (p) + "-" + fmt (bpm, 0) + "-" + std::to_string (bars) + "bar",
+                              "BPM of a sparse half-time loop (kick and snare only)", fmt (bpm, 2),
+                              std::optional<std::string> (r.bpm ? fmt (*r.bpm) + (r.sparseLoop ? " (sparse loop)" : "") : "gate " + r.gate),
+                              "+/- 0.01, snapped", r.gate == "ok" && r.bpm && r.snapped && std::abs (*r.bpm - bpm) <= 0.01,
+                              "F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto)");
+            }
+    for (int k = 0; k < 10; ++k)
+    {
+        const auto x = syn::randomHits (2.4 + 0.4 * k, 44100, 8 + 3 * k, 700u + (std::uint32_t) k);
+        const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100);
+        add ("CPP-TEMPO40-RANDOMHITS-" + std::to_string (k), "the sparse-loop test does not accept random hits", "not a sparse loop",
+             std::optional<std::string> ((r.sparseLoop ? "sparse loop " : "gate ") + r.gate + (r.bpm ? " " + fmt (*r.bpm) : "")), "sparseLoop false",
+             ! r.sparseLoop);
     }
     {
         const auto nz = syn::noise (4.0, 44100, 77);
@@ -245,7 +268,7 @@ int main()
 
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     int pass = 0, fail = 0, error = 0;
-    std::printf ("# C++ DSP port validation (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
+    std::printf ("# C++ DSP port validation (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
     std::printf ("Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.\n\n");
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
     std::size_t gating = 0;

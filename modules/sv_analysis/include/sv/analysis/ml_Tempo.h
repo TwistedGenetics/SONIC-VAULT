@@ -1,6 +1,6 @@
 #pragma once
-// Tempo (BPM) estimation: C++ port of the Python references tempo/0.3.1-proto (the default) and tempo/0.2.0-proto
-// (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
+// Tempo (BPM) estimation: C++ port of the Python references tempo/0.4.0-proto (the default), tempo/0.3.1-proto and
+// tempo/0.2.0-proto (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
 // not called by the scanner; its version names the reference it ports. Validation and parity:
 // docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -22,6 +22,13 @@
 //                    is 0.2.0's estimate), so the rules change which tempo is reported, never whether the material
 //                    is called rhythmic. With fewer than 8 onsets the gate uses the salience at the reported tempo,
 //                    as the reference does.
+// tempo/0.4.0 adds (findings F-D22, F-D23):
+//   sparse loops     when the salience gate refuses, material with at least 8 onsets whose duration is a whole
+//                    number n of beats (8, 16, 32, 64) at a tempo b inside the preferred octave is called rhythmic
+//                    and reported as b (snapped, sparseLoop) when at least 0.75 of its onsets lie within 15 ms of the
+//                    16th-note grid of b (best of 48 phases) and the circular autocorrelation of its onset envelope
+//                    at one bar is at least 0.17;
+//   low-onset gate   with fewer than 8 onsets the gate uses the salience at gateBpm.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -30,10 +37,11 @@
 
 namespace sv::analysis::ml {
 
-inline constexpr const char* tempoVersion = "tempo/0.3.1";      // port of tempo/0.3.1-proto (the default)
+inline constexpr const char* tempoVersion = "tempo/0.4.0";      // port of tempo/0.4.0-proto (the default)
+inline constexpr const char* tempoVersion031 = "tempo/0.3.1";   // port of tempo/0.3.1-proto, kept selectable
 inline constexpr const char* tempoVersion020 = "tempo/0.2.0";   // port of tempo/0.2.0-proto, kept selectable
 
-enum class TempoMethod { v020, v031 };
+enum class TempoMethod { v020, v031, v040 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -53,13 +61,16 @@ struct TempoResult
     bool halfBeat = false;                 // 0.3.1: short material, half-beat salience used for the choice
     bool loopEvidence = false;             // 0.3.1: the BPM comes from a seamless loop length
     std::optional<double> gateBpm;         // 0.3.1: the estimate the rhythm gate is evaluated at
+    bool sparseLoop = false;               // 0.4.0: called rhythmic by the sparse-loop test
+    std::optional<double> gridAlignment;   // 0.4.0: evidence of the sparse-loop test
+    std::optional<double> barRepeat;       // 0.4.0: evidence of the sparse-loop test
 };
 
 struct TempoSettings
 {
     double preferredLo = 88.0;
     bool snap = true;
-    TempoMethod method = TempoMethod::v031;
+    TempoMethod method = TempoMethod::v040;
 };
 
 /** mono: frames samples at sampleRate (integer rates). */

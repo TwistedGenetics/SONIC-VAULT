@@ -112,11 +112,12 @@ inline std::vector<float> noise (double seconds, double rate, std::uint32_t seed
     differentiated noise), closed hat (three times differentiated noise). Patterns as the Python generator's. */
 inline std::vector<float> drumLoop (double bpm, int bars, double rate, int pattern, std::uint32_t seed, double swing = 0.0)
 {
-    // Patterns 0-3 as the Python generator's; 4 and 5 are half-time patterns with off-beat kicks (C++ only).
-    static const std::vector<int> kick[6] = { { 0, 4, 8, 12 }, { 0, 10 }, { 0, 2, 10, 11 }, { 0, 7 }, { 0, 6, 11 }, { 0, 3, 10 } };
-    static const std::vector<int> snare[6] = { { 4, 12 }, { 4, 12 }, { 4, 7, 9, 12, 15 }, { 8 }, { 8 }, { 8 } };
-    static const std::vector<int> hat[6] = { { 2, 6, 10, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 },
-                                             { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 } };
+    // Patterns 0-3 as the Python generator's; 4 and 5 are half-time patterns with off-beat kicks (C++ only); 6 and 7 are
+    // sparse half-time patterns with kick and snare only (C++ only).
+    static const std::vector<int> kick[8] = { { 0, 4, 8, 12 }, { 0, 10 }, { 0, 2, 10, 11 }, { 0, 7 }, { 0, 6, 11 }, { 0, 3, 10 }, { 0, 7 }, { 0, 3, 11 } };
+    static const std::vector<int> snare[8] = { { 4, 12 }, { 4, 12 }, { 4, 7, 9, 12, 15 }, { 8 }, { 8 }, { 8 }, { 8 }, { 8 } };
+    static const std::vector<int> hat[8] = { { 2, 6, 10, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 },
+                                             { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, {}, {} };
     Lcg g (seed);
     auto voice = [&] (int which)
     {
@@ -254,6 +255,36 @@ inline std::vector<float> settlingSaw (double f0, double seconds, double rate, d
         x[i] = (float) (v * std::min ({ 1.0, t / 0.005, (seconds - t) / 0.05 }));
     }
     normalise (x);
+    return x;
+}
+
+/** Drum hits (a kick, snare or hat like drumLoop's voices) at random times and levels: no rhythm. */
+inline std::vector<float> randomHits (double seconds, double rate, int hits, std::uint32_t seed)
+{
+    Lcg g (seed);
+    const auto n = (std::size_t) std::llround (seconds * rate);
+    std::vector<float> x (n, 0.0f);
+    for (int h = 0; h < hits; ++h)
+    {
+        const double t0 = (0.5 * (g.next() + 1.0)) * (seconds - 0.05);
+        const int which = (int) (1.5 * (g.next() + 1.0)) % 3;
+        const double gain = 0.3 + 0.35 * (g.next() + 1.0);
+        const double dur = which == 0 ? 0.4 : which == 1 ? 0.25 : 0.08;
+        Lcg v (seed * 7u + (std::uint32_t) h);
+        double phase = 0, d1 = 0;
+        for (std::size_t i = 0; i < (std::size_t) (dur * rate); ++i)
+        {
+            const auto at = (std::size_t) (t0 * rate) + i;
+            if (at >= n) break;
+            const double t = (double) i / rate, nz = v.next();
+            double s = 0;
+            if (which == 0) { phase += 2 * pi * (50.0 + 100.0 * std::exp (-t / 0.03)) / rate; s = std::sin (phase) * std::exp (-t / 0.25); }
+            else if (which == 1) { const double dd = nz - d1; d1 = nz; s = 0.5 * std::sin (2 * pi * 190.0 * t) * std::exp (-t / 0.05) + 0.6 * dd * std::exp (-t / 0.06); }
+            else { const double dd = nz - d1; d1 = nz; s = 0.3 * dd * std::exp (-t / 0.015); }
+            x[at] += (float) (gain * s);
+        }
+    }
+    normalise (x, 0.9);
     return x;
 }
 

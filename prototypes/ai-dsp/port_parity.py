@@ -1,4 +1,4 @@
-"""Parity of the C++ ports (tempo/0.2.0 and tempo/0.3.1, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
+"""Parity of the C++ ports (tempo/0.2.0, tempo/0.3.1 and tempo/0.4.0, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
 and root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
     python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
@@ -16,6 +16,7 @@ Tolerances (stated before the run):
     tuning (cents), sub-octave level (dB)                                       |difference| <= 1e-6
     key/0.3.0: opening bass, tonic evidence, single series                     exact
     tempo/0.3.1: half beat, loop evidence exact; gate estimate (BPM)          |difference| <= 1e-6
+    tempo/0.4.0: sparse loop exact; grid alignment, bar repeat                 |difference| <= 1e-9
     root note: gate, MIDI, pitch class, octave and polyphony verdicts, octave
       correction, number of runs, harmonic locks, lowest strong harmonic        exact
     frequencies (Hz), cents, glide (cents), frame RMS (dB)                      |difference| <= 1e-6
@@ -128,6 +129,27 @@ def tempo031_fixtures(quick):
             out.append((f"excerpt-{pat}-{bpm}", x[int((0.2 + 0.1 * k) * 44100):int((0.2 + 0.1 * k + 2.6 + 0.2 * k) * 44100)], 44100))
         out.append(("three-hits", np.concatenate([S.kick(44100, seed=12903)] * 3 + [np.zeros(2 * 44100)]), 44100))
         out.append(("sparse-ht_off_c-4bar", S.jungle_break(171, 4, 44100, "ht_off_c", seed=60200, kit=S.FRESH4_KIT), 44100))
+    return out
+
+
+def tempo040_fixtures(quick):
+    """Material for the tempo/0.4.0 sparse-loop test, from development matrices only (fresh5 sparse half-time loops,
+    rescued and still refused) and random drum hits (the kind of null the thresholds were set on)."""
+    out = [("fresh5-ht5_d-171-4bar", S.jungle_break(171, 4, 44100, "ht5_d", seed=14040, kit=S.FRESH5_KITS[1]), 44100),
+           ("fresh5-ht5_c-157-2bar-48k", S.jungle_break(157, 2, 48000, "ht5_c", seed=14017, kit=S.FRESH5_KITS[2]), 48000)]
+    if not quick:
+        for k, (pat, bpm, sr) in enumerate((("ht5_c", 165, 44100), ("ht5_d", 172.5, 48000), ("ht5_d", 174.5, 44100), ("ht5_a", 162, 48000))):
+            out.append((f"sparse-{pat}-{bpm:g}", S.jungle_break(bpm, 2, sr, pat, seed=61000 + k, kit=S.FRESH5_KITS[k % 3]), sr))
+        rng = np.random.default_rng(61100)
+        voices = (S.kick(44100, seed=11), S.snare(44100, seed=12), S.hat(44100, seed=13))
+        for k in range(4):
+            d = rng.uniform(2.4, 6.0)
+            x = np.zeros(int(d * 44100))
+            for _ in range(int(rng.integers(8, 30))):
+                v = voices[int(rng.integers(0, 3))]
+                t = int(rng.uniform(0, d - 0.05) * 44100)
+                x[t:t + len(v)] += v[: len(x) - t] * rng.uniform(0.3, 1.0)
+            out.append((f"random-hits-{k}", x, 44100))
     return out
 
 
@@ -257,21 +279,26 @@ def run(cli, quick=False, out=None, command=""):
                              "-", "see module docstring", "PASS" if not cmp_or_exc.diffs else "FAIL",
                              reason="; ".join(cmp_or_exc.diffs[:4])))
 
-        tempo_sets = [(name, x, sr, v) for name, x, sr in tempo_fixtures(quick) for v in ("0.2.0", "0.3.1")]
-        tempo_sets += [(name, x, sr, "0.3.1") for name, x, sr in tempo031_fixtures(quick)]
+        tempo_sets = [(name, x, sr, v) for name, x, sr in tempo_fixtures(quick) for v in ("0.2.0", "0.3.1", "0.4.0")]
+        tempo_sets += [(name, x, sr, v) for name, x, sr in tempo031_fixtures(quick) for v in ("0.3.1", "0.4.0")]
+        tempo_sets += [(name, x, sr, "0.4.0") for name, x, sr in tempo040_fixtures(quick)]
         for name, x, sr, v in tempo_sets:
             x32 = np.asarray(x, dtype=np.float32)
-            tid = f"PARITY-TEMPO{'' if v == '0.2.0' else '31'}-{name}"
+            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40'}[v] }-{name}"
             method = f"tempo/{v} vs tempo/{v}-proto"
             try:
                 c = _run_cli(cli, "tempo", x32, sr, tmp, v)
-                p = T.estimate_tempo(x32.astype(np.float64), sr, version=T.V020 if v == "0.2.0" else T.V031)
+                p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
-                if v == "0.3.1":
+                if v != "0.2.0":
                     cmp.exact("half_beat", c["half_beat"], bool(p.half_beat))
                     cmp.exact("loop_evidence", c["loop_evidence"], bool(p.loop_evidence))
                     cmp.close("gate_bpm", c["gate_bpm"], p.gate_bpm, TOL_BPM)
+                if v == "0.4.0":
+                    cmp.exact("sparse_loop", c["sparse_loop"], bool(p.sparse_loop))
+                    cmp.close("grid_alignment", c["grid_alignment"], p.grid_alignment, TOL_SCORE)
+                    cmp.close("bar_repeat", c["bar_repeat"], p.bar_repeat, TOL_SCORE)
                 cmp.exact("gate", c["gate"], p.gate)
                 cmp.exact("snapped", c["snapped"], bool(p.snapped))
                 cmp.exact("loop_beats", c["loop_beats"], p.loop_beats or 0)

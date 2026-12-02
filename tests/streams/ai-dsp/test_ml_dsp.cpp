@@ -93,7 +93,7 @@ TEST_CASE ("Peak picking, percentiles and Python modulo behave like NumPy and Sc
     CHECK (rfftBinHz (8, 8000) == 1000.0);
 }
 
-TEST_CASE ("tempo/0.3.1 and 0.2.0: trimmed loops snap to the exact tempo; excerpts do not; gates", "[ai-dsp][dsp-port]")
+TEST_CASE ("tempo/0.4.0 and 0.2.0: trimmed loops snap to the exact tempo; excerpts do not; gates", "[ai-dsp][dsp-port]")
 {
     for (double rate : { 44100.0, 48000.0 })
         for (int pattern = 0; pattern < 4; ++pattern)
@@ -105,7 +105,7 @@ TEST_CASE ("tempo/0.3.1 and 0.2.0: trimmed loops snap to the exact tempo; excerp
             CHECK (r.snapped);
             CHECK (r.loopBeats == 16);
             CHECK (std::abs (*r.bpm - 174.0) < 0.01);
-            CHECK (r.method == std::string ("tempo/0.3.1"));
+            CHECK (r.method == std::string ("tempo/0.4.0"));
             TempoSettings old;
             old.method = TempoMethod::v020;
             const auto o = estimateTempo (x.data(), (std::int64_t) x.size(), rate, old);
@@ -279,7 +279,9 @@ TEST_CASE ("key/0.3.0: the opening bass gives natural-minor loops their key; one
 TEST_CASE ("tempo/0.3.1: short half-time loops snap; the rhythm gate decides as tempo/0.2.0 does", "[ai-dsp][dsp-port]")
 {
     const auto loop = syn::drumLoop (172, 2, 44100, 4, 901);
-    const auto r = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100);
+    TempoSettings v031;
+    v031.method = TempoMethod::v031;
+    const auto r = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100, v031);
     REQUIRE (r.gate == "ok");
     CHECK (r.method == std::string ("tempo/0.3.1"));
     CHECK (r.snapped);
@@ -291,9 +293,24 @@ TEST_CASE ("tempo/0.3.1: short half-time loops snap; the rhythm gate decides as 
     for (const auto* x : { &loop, &nz })
     {
         const auto a = estimateTempo (x->data(), (std::int64_t) x->size(), 44100, old);
-        const auto b = estimateTempo (x->data(), (std::int64_t) x->size(), 44100);
+        const auto b = estimateTempo (x->data(), (std::int64_t) x->size(), 44100, v031);
         CHECK (a.method == std::string ("tempo/0.2.0"));
         CHECK ((a.gate == "not_rhythmic") == (b.gate == "not_rhythmic"));
         if (a.familyScore && b.familyScore) CHECK (*a.familyScore == *b.familyScore);
+    }
+}
+
+TEST_CASE ("tempo/0.4.0: the sparse-loop test accepts a sparse loop and refuses random hits", "[ai-dsp][dsp-port]")
+{
+    const auto loop = syn::drumLoop (171, 4, 44100, 6, 903);
+    const auto r = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100);
+    CHECK (r.method == std::string ("tempo/0.4.0"));
+    REQUIRE (r.gate == "ok");
+    CHECK (r.snapped);
+    CHECK (std::abs (*r.bpm - 171.0) <= 0.01);
+    for (int k = 0; k < 4; ++k)
+    {
+        const auto x = syn::randomHits (3.0 + 0.5 * k, 44100, 10 + 4 * k, 950u + (std::uint32_t) k);
+        CHECK_FALSE (estimateTempo (x.data(), (std::int64_t) x.size(), 44100).sparseLoop);
     }
 }
