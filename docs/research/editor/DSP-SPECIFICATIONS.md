@@ -187,6 +187,29 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   THD+N within 8 × 10⁻⁶ dB; impulse offsets −0.0019 to +0.0019 sample.
 
   Still not measured: group delay across frequency.
+- **Group delay, targets written before measuring** (sixth increment, committed before the test that
+  measures them). Basis: `CDSPResampler24` designs every stage with `fprLinearPhase` (r8brain's
+  `CDSPResampler24` constructor), so the delay is the same at every frequency, and r8brain removes it
+  (whole and fractional parts, `getLatencyFrac`), so the remaining delay should be zero at every
+  frequency; the impulse measurement (d) already put it within 0.002 sample. "Lower Nyquist" as in (a).
+  - (j) **Phase delay:** every tone from 20 Hz to 0.9 × the lower Nyquist comes out within
+    ±0.01 output sample of its ideal time.
+  - (k) **Group delay:** between adjacent tones of that set, the group delay is within ±0.01 output
+    sample of zero (so the delay is flat across the passband: linear phase with the latency removed).
+  - (l) **Into the transition band:** tones at 0.92, 0.94, 0.96 and 0.975 × the lower Nyquist also come
+    out within ±0.01 output sample of their ideal time (a linear-phase filter delays its transition
+    band like its passband).
+  **Method.** The same 1 s float32 tones as (a), `0.5 sin(2π f n / fs)` (phase 0 at n = 0): the 24
+  log-spaced frequencies of (a) plus the four of (l), at 44.1, 48 and 96 kHz, for the 11 transpositions
+  of (a). The output of the repitch stage is fitted with the four-parameter fit over its middle 80 %;
+  the fitted tone's phase at the window centre `m_c` is compared with the ideal phase
+  `2π f ρ m_c / fs` (output sample m is input time `m ρ`, ρ the renderer's pitch ratio). Phase delay
+  `τ_p = (ideal − fitted phase, wrapped to ±π) / (2π f ρ / fs)` output samples, positive when late.
+  Group delay between adjacent tones i, i+1: `τ_g = (ω₂ τ₂ − ω₁ τ₁) / (ω₂ − ω₁)` with ω the output
+  angular frequencies (the slope of phase against frequency). The wrap is unambiguous while |τ_p| stays
+  below half a period of the highest tone (more than 1 sample), which (d) already establishes.
+  Independent re-measurement with SciPy (`check_resampling.py`, kind `delay`): the phase from
+  `curve_fit` of the dumped outputs, and the group delay from those phases.
 - **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
   renders are byte-identical per build and platform, and expected to differ in the last bits between
   C libraries (measured differences are printed by the golden-hash test).
