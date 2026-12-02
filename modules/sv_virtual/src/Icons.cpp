@@ -43,12 +43,12 @@ bool fileHasHash (const fs::path& f, const std::string& sha)
 
 Result<fs::path> storeIconFile (db::Database& db, std::string_view bytes, const std::string& sha, const fs::path& iconFolder)
 {
-    if (iconFolder.empty()) return fail (ErrorCode::invalidArgument, "No folder was given for icons.");
+    if (iconFolder.empty()) return fail (errc::invalidArgument, "No folder was given for icons.");
     if (insideLibrary (db, iconFolder))
-        return fail (ErrorCode::notAllowed, "Icons are kept in Sonic Vault's own data folder, never inside a sample library: " + pathToUtf8 (iconFolder));
+        return fail (errc::notAllowed, "Icons are kept in Sonic Vault's own data folder, never inside a sample library: " + pathToUtf8 (iconFolder));
     std::error_code ec;
     fs::create_directories (iconFolder, ec);
-    if (ec) return fail (ErrorCode::io, "Cannot create the icon folder " + pathToUtf8 (iconFolder) + ": " + ec.message());
+    if (ec) return fail (errc::io, "Cannot create the icon folder " + pathToUtf8 (iconFolder) + ": " + ec.message());
     const fs::path target = iconFolder / (sha + ".png");
     if (fs::exists (target, ec) && fileHasHash (target, sha)) return target;
     const fs::path temp = iconFolder / (sha + ".png.tmp-" + newUuid());
@@ -56,10 +56,10 @@ Result<fs::path> storeIconFile (db::Database& db, std::string_view bytes, const 
         std::ofstream out (temp, std::ios::binary | std::ios::trunc);
         out.write (bytes.data(), (std::streamsize) bytes.size());
         out.flush();
-        if (! out) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot write the icon to " + pathToUtf8 (iconFolder)); }
+        if (! out) { fs::remove (temp, ec); return fail (errc::io, "Cannot write the icon to " + pathToUtf8 (iconFolder)); }
     }
     fs::rename (temp, target, ec);
-    if (ec) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot store the icon: " + ec.message()); }
+    if (ec) { fs::remove (temp, ec); return fail (errc::io, "Cannot store the icon: " + ec.message()); }
     return target;
 }
 
@@ -81,7 +81,7 @@ Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const 
         st.bind (1, r.sha256);
         if (st.step()) { r.iconId = st.int64 (0); r.alreadyImported = true; return r; }
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     auto rec = o.record ("Import icon “" + originalName + "”", [&] (ChangeRecorder& cr) -> Result<void>
     {
         db.prepare ("INSERT INTO icons (kind, sha256, width, height, original_name, created_at) VALUES ('custom', ?1, ?2, ?3, ?4, ?5)")
@@ -98,20 +98,20 @@ Result<IconImport> importIcon (Organiser& o, const fs::path& file, const fs::pat
 {
     std::error_code ec;
     const auto size = fs::file_size (file, ec);
-    if (ec) return fail (ErrorCode::io, "Cannot read " + pathToUtf8 (file.filename()) + ": " + ec.message());
+    if (ec) return fail (errc::io, "Cannot read " + pathToUtf8 (file.filename()) + ": " + ec.message());
     if (size > limits.maxFileBytes)
     {
         char buf[64];
         std::snprintf (buf, sizeof buf, "%.1f MB; icons can be up to %.1f MB.", (double) size / 1048576.0, (double) limits.maxFileBytes / 1048576.0);
-        return fail (ErrorCode::tooLarge, pathToUtf8 (file.filename()) + " is " + buf);
+        return fail (errc::tooLarge, pathToUtf8 (file.filename()) + " is " + buf);
     }
     std::ifstream in (file, std::ios::binary);
-    if (! in) return fail (ErrorCode::io, "Cannot open " + pathToUtf8 (file.filename()));
+    if (! in) return fail (errc::io, "Cannot open " + pathToUtf8 (file.filename()));
     std::string bytes ((std::size_t) size, '\0');
     in.read (bytes.data(), (std::streamsize) size);
-    if ((std::uintmax_t) in.gcount() != size) return fail (ErrorCode::io, "Cannot read all of " + pathToUtf8 (file.filename()));
+    if ((std::uintmax_t) in.gcount() != size) return fail (errc::io, "Cannot read all of " + pathToUtf8 (file.filename()));
     auto r = importIconBytes (o, bytes, pathToUtf8 (file.filename()), iconFolder, limits);
-    if (! r && r.error().code != ErrorCode::io && r.error().code != ErrorCode::database && r.error().code != ErrorCode::notAllowed)
+    if (! r && r.error().code != errc::io && r.error().code != errc::database && r.error().code != errc::notAllowed)
         return fail (r.error().code, pathToUtf8 (file.filename()) + ": " + r.error().message);
     return r;
 }

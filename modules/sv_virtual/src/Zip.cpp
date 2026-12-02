@@ -22,7 +22,7 @@ std::uint32_t get32 (std::string_view s, std::size_t at)
 }
 std::uint32_t crc (std::string_view d) { return png::crc32 (reinterpret_cast<const std::uint8_t*> (d.data()), d.size()); }
 
-Error damaged (std::string why) { return fail (ErrorCode::damaged, "The archive is damaged: " + why + "."); }
+Error damaged (std::string why) { return fail (errc::damaged, "The archive is damaged: " + why + "."); }
 
 bool safeName (std::string_view n)
 {
@@ -77,16 +77,16 @@ std::string write (const std::vector<Entry>& entries)
 
 Result<std::vector<Entry>> read (std::string_view a, const Limits& limits)
 {
-    if (a.size() > limits.maxArchiveBytes) return fail (ErrorCode::tooLarge, "The archive is larger than any collection Sonic Vault writes; it was not read.");
+    if (a.size() > limits.maxArchiveBytes) return fail (errc::tooLarge, "The archive is larger than any collection Sonic Vault writes; it was not read.");
     if (a.size() < 22 || get32 (a, a.size() - 22) != endSig)
-        return fail (ErrorCode::damaged, "This is not a Sonic Vault collection archive (no ZIP end record at the end of the file).");
+        return fail (errc::damaged, "This is not a Sonic Vault collection archive (no ZIP end record at the end of the file).");
     const std::size_t end = a.size() - 22;
-    if (get16 (a, end + 4) != 0 || get16 (a, end + 6) != 0) return fail (ErrorCode::unsupported, "Archives split over several files are not supported.");
+    if (get16 (a, end + 4) != 0 || get16 (a, end + 6) != 0) return fail (errc::unsupported, "Archives split over several files are not supported.");
     const std::size_t count = get16 (a, end + 10);
     if (get16 (a, end + 8) != count) return damaged ("its entry counts disagree");
     if (count > limits.maxEntries) return damaged ("it has too many entries");
     const std::uint32_t cdSize = get32 (a, end + 12), cdOffset = get32 (a, end + 16);
-    if (cdOffset == 0xFFFFFFFFu || count == 0xFFFF) return fail (ErrorCode::unsupported, "ZIP64 archives are not supported.");
+    if (cdOffset == 0xFFFFFFFFu || count == 0xFFFF) return fail (errc::unsupported, "ZIP64 archives are not supported.");
     if ((std::uint64_t) cdOffset + cdSize != end) return damaged ("its directory is not where its end record says");
     std::vector<Entry> out;
     struct Range { std::size_t from, to; };
@@ -103,9 +103,9 @@ Result<std::vector<Entry>> read (std::string_view a, const Limits& limits)
         if (pos + 46 + nameLen + extraLen + commentLen > end) return damaged ("a directory entry runs past the directory");
         const std::string name (a.substr (pos + 46, nameLen));
         pos += 46 + nameLen + extraLen + commentLen;
-        if (flags & 0x0001) return fail (ErrorCode::unsupported, "Encrypted archives are not supported.");
-        if (flags & 0x0008) return fail (ErrorCode::unsupported, "Archives written with data descriptors are not supported.");
-        if (method != 0) return fail (ErrorCode::unsupported, "The entry “" + name + "” is compressed; collection archives store their entries uncompressed.");
+        if (flags & 0x0001) return fail (errc::unsupported, "Encrypted archives are not supported.");
+        if (flags & 0x0008) return fail (errc::unsupported, "Archives written with data descriptors are not supported.");
+        if (method != 0) return fail (errc::unsupported, "The entry “" + name + "” is compressed; collection archives store their entries uncompressed.");
         if (csize != usize || csize == 0xFFFFFFFFu || local == 0xFFFFFFFFu) return damaged ("the sizes of “" + name + "” disagree");
         if (! safeName (name)) return damaged ("it has an unsafe entry name");
         if (! names.insert (name).second) return damaged ("it names “" + name + "” twice");

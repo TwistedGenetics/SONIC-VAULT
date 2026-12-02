@@ -289,7 +289,7 @@ Result<void> validateNodes (const json::Value& nodesValue, const std::set<std::s
                             const std::function<bool (const json::Value& reference, const std::string& what, Checker& c)>& checkItemReference,
                             int extraDepth)
 {
-    auto bad = [] (const std::string& why) { return fail (ErrorCode::damaged, "The file's structure is invalid: " + why + "."); };
+    auto bad = [] (const std::string& why) { return fail (errc::damaged, "The file's structure is invalid: " + why + "."); };
     Checker c;
     const auto& doc = nodesValue;
     std::map<std::string, std::pair<NodeKind, int>> seen;     // uuid -> kind, depth
@@ -330,7 +330,7 @@ Result<void> validateNodes (const json::Value& nodesValue, const std::set<std::s
         {
             auto q = search::smartQueryFromJson (n["query"]);
             if (! q.query)
-                return fail (q.newerVersion ? ErrorCode::newerVersion : ErrorCode::damaged, "The smart folder “" + name.asString() + "” in the backup cannot be read: " + q.error + ".");
+                return fail (q.newerVersion ? errc::newerVersion : errc::damaged, "The smart folder “" + name.asString() + "” in the backup cannot be read: " + q.error + ".");
         }
         else if (! n["query"].isNull()) return bad (what + " has rules but is not a smart folder");
         if (! n["items"].isArray()) return bad (what + ": items must be a list");

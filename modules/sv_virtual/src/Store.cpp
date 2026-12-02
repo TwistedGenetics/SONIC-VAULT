@@ -35,12 +35,12 @@ public:
             st.bind (1, id.value);
             return st.step() ? st.int64 (0) : 0;
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
     }
 
     Result<std::vector<ItemRef>> items (NodeId id, std::int64_t offset, std::int64_t limit) const override
     {
-        if (offset < 0 || limit < 0) return fail (ErrorCode::invalidArgument, "Paging needs a non-negative offset and limit.");
+        if (offset < 0 || limit < 0) return fail (errc::invalidArgument, "Paging needs a non-negative offset and limit.");
         return page (id, offset, limit);
     }
 
@@ -54,7 +54,7 @@ private:
         {
             std::string why;
             for (auto& p : compiled.problems) why += (why.empty() ? "" : "; ") + p;
-            return fail (ErrorCode::notFound, "The smart folder \u201c" + n.name + "\u201d cannot be evaluated: " + why + ".");
+            return fail (errc::notFound, "The smart folder \u201c" + n.name + "\u201d cannot be evaluated: " + why + ".");
         }
         return compiled;
     }
@@ -87,7 +87,7 @@ private:
                 out.push_back (st.text (0) == "virtual" ? ItemRef { ItemRef::Kind::virtualSample, st.int64 (2) } : ItemRef { ItemRef::Kind::sample, st.int64 (1) });
             return out;
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
     }
 
 private:

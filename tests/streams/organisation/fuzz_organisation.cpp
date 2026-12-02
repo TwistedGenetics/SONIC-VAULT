@@ -128,11 +128,11 @@ int campaign (const fs::path& dir, long iterations, unsigned seed)
     std::mt19937 g (seed);
     struct Tally { long runs = 0, accepted = 0; std::map<std::string, long> refused; };
     std::map<std::string, Tally> tally;
-    auto note = [&] (const std::string& target, bool accepted, ErrorCode code)
+    auto note = [&] (const std::string& target, bool accepted, const std::string& code)
     {
         auto& t2 = tally[target];
         ++t2.runs;
-        if (accepted) ++t2.accepted; else ++t2.refused[std::string (errorCodeName (code))];
+        if (accepted) ++t2.accepted; else ++t2.refused[code];
     };
     int failures = 0;
     const auto t0 = std::chrono::steady_clock::now();
@@ -143,7 +143,7 @@ int campaign (const fs::path& dir, long iterations, unsigned seed)
         {
             const auto input = mutate (pngs[(std::size_t) (g() % pngs.size())], pngs, g);
             auto r = png::decode (input);
-            note ("png", r.ok(), r.ok() ? ErrorCode::damaged : r.error().code);
+            note ("png", r.ok(), r.ok() ? std::string() : r.error().code);
             if (r.ok())
             {
                 const std::size_t row = ((std::size_t) r->width * (std::size_t) r->channels * (std::size_t) r->bitDepth + 7) / 8;
@@ -156,20 +156,20 @@ int campaign (const fs::path& dir, long iterations, unsigned seed)
         {
             const auto input = mutate (zipSample, { zipSample }, g);
             auto r = zip::read (input);
-            note ("zip", r.ok(), r.ok() ? ErrorCode::damaged : r.error().code);
+            note ("zip", r.ok(), r.ok() ? std::string() : r.error().code);
             if (r.ok() && zip::write (*r).size() > input.size() + 64) { ++failures; std::fprintf (stderr, "ZIP invariant broken at iteration %ld\n", i); }
         }
         else if (target == 8)
         {
             auto r = readCollection (mutate (collection, { collection }, g));
-            note ("svcollection", r.ok(), r.ok() ? ErrorCode::damaged : r.error().code);
+            note ("svcollection", r.ok(), r.ok() ? std::string() : r.error().code);
         }
         else
         {
             std::string s = backup;
             for (int k = 0; k < 1 + (int) (g() % 3); ++k) if (! s.empty()) s[(std::size_t) (g() % s.size())] = (char) (32 + g() % 95);
             auto r = readBackup (s);
-            note ("backup", r.ok(), r.ok() ? ErrorCode::damaged : r.error().code);
+            note ("backup", r.ok(), r.ok() ? std::string() : r.error().code);
         }
     }
     const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();

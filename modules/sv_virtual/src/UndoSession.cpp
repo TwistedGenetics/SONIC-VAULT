@@ -76,19 +76,19 @@ Result<void> UndoSession::undo()
         {
             // The application's stack keeps at most 200 steps: an entry it no longer has is skipped.
             if (! stack.canUndo || ! stack.canUndo()) { undoOrder.pop_back(); continue; }
-            if (! stack.undo()) return fail (ErrorCode::conflict, "The change could not be undone.");
+            if (! stack.undo()) return fail (errc::conflict, "The change could not be undone.");
             undoOrder.pop_back();
             redoOrder.push_back (s);
             return {};
         }
         undoOrder.pop_back();
         if (org.undoTopId() != s.journalId)
-            return fail (ErrorCode::conflict, "Another change to the organisation is newer; this step is kept in the history and can be undone from there.");
+            return fail (errc::conflict, "Another change to the organisation is newer; this step is kept in the history and can be undone from there.");
         if (auto r = org.undo(); ! r) return r;
         redoOrder.push_back (s);
         return {};
     }
-    return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+    return fail (errc::nothingToUndo, "There is nothing to undo.");
 }
 
 Result<void> UndoSession::redo()
@@ -100,17 +100,17 @@ Result<void> UndoSession::redo()
         if (! s.organisation)
         {
             if (! stack.canRedo || ! stack.canRedo()) continue;
-            if (! stack.redo()) { redoOrder.push_back (s); return fail (ErrorCode::conflict, "The change could not be redone."); }
+            if (! stack.redo()) { redoOrder.push_back (s); return fail (errc::conflict, "The change could not be redone."); }
             undoOrder.push_back (s);
             return {};
         }
         if (org.redoTopId() != s.journalId)
-            return fail (ErrorCode::conflict, "The organisation history changed; this step cannot be redone from here.");
+            return fail (errc::conflict, "The organisation history changed; this step cannot be redone from here.");
         if (auto r = org.redo(); ! r) return r;
         undoOrder.push_back (s);
         return {};
     }
-    return fail (ErrorCode::nothingToUndo, "There is nothing to redo.");
+    return fail (errc::nothingToUndo, "There is nothing to redo.");
 }
 
 bool UndoSession::canUndoEarlier() const
@@ -123,7 +123,7 @@ std::string UndoSession::undoEarlierLabel() const { return canUndoEarlier() ? or
 
 Result<void> UndoSession::undoEarlier()
 {
-    if (! canUndoEarlier()) return fail (ErrorCode::nothingToUndo, "There is no earlier organisation change to undo.");
+    if (! canUndoEarlier()) return fail (errc::nothingToUndo, "There is no earlier organisation change to undo.");
     const auto id = org.undoTopId();
     if (auto r = org.undo(); ! r) return r;
     redoOrder.push_back ({ true, *id });

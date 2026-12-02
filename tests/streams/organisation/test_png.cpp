@@ -66,7 +66,7 @@ TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrot
         if (e["refuse"].isString())
         {
             REQUIRE_FALSE (r.ok());
-            CHECK (errorCodeName (r.error().code) == e["refuse"].asString());
+            CHECK (r.error().code == e["refuse"].asString());
             ++refused;
             continue;
         }
@@ -89,11 +89,11 @@ TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
     REQUIRE (png::decode (good).ok());
 
     auto jpeg = png::decode (std::string ("\xFF\xD8\xFF\xE0", 4) + std::string (100, 'x'));
-    CHECK (jpeg.error().code == ErrorCode::notPng);
+    CHECK (jpeg.error().code == errc::notPng);
     CHECK (jpeg.error().message.find ("JPEG") != std::string::npos);
     CHECK (png::decode ("GIF89a........").error().message.find ("GIF") != std::string::npos);
-    CHECK (png::decode ("<svg xmlns=...").error().code == ErrorCode::notPng);
-    CHECK (png::decode ("").error().code == ErrorCode::notPng);
+    CHECK (png::decode ("<svg xmlns=...").error().code == errc::notPng);
+    CHECK (png::decode ("").error().code == errc::notPng);
     CHECK (png::decode ("hello, not an image").error().message.find ("not an image Sonic Vault recognises") != std::string::npos);
     CHECK (png::decode (std::string ("\x00\x00\x01\x00\x01\x00", 6)).error().message.find ("ICO") != std::string::npos);
 
@@ -102,20 +102,20 @@ TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
     put32 (huge, 16, 3000); put32 (huge, 20, 3000);
     fixCrcs (huge);
     auto big = png::decode (huge);
-    CHECK (big.error().code == ErrorCode::tooLarge);
+    CHECK (big.error().code == errc::tooLarge);
     CHECK (big.error().message.find ("3000 × 3000 px") != std::string::npos);
     std::string tiny = good;
     put32 (tiny, 16, 8); put32 (tiny, 20, 8);
     fixCrcs (tiny);
-    CHECK (png::decode (tiny).error().code == ErrorCode::tooSmall);
+    CHECK (png::decode (tiny).error().code == errc::tooSmall);
     std::string absurd = good;
     put32 (absurd, 16, 0x7FFFFFFF); put32 (absurd, 20, 0x7FFFFFFF);
     fixCrcs (absurd);
-    CHECK (png::decode (absurd).error().code == ErrorCode::tooLarge);
+    CHECK (png::decode (absurd).error().code == errc::tooLarge);
 
     // The file size limit applies before anything is parsed.
     std::string heavy = good + std::string (2 * 1024 * 1024, '\0');
-    CHECK (png::decode (heavy).error().code == ErrorCode::tooLarge);
+    CHECK (png::decode (heavy).error().code == errc::tooLarge);
 
     // Damage: a changed byte fails the chunk CRC; with the CRC repaired it fails inside the image data.
     const auto idat = findChunk (good, "IDAT");
@@ -123,14 +123,14 @@ TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
     std::string flipped = good;
     flipped[idat + 8 + 20] ^= 0x5A;
     auto crc = png::decode (flipped);
-    CHECK (crc.error().code == ErrorCode::damaged);
+    CHECK (crc.error().code == errc::damaged);
     CHECK (crc.error().message.find ("checksum") != std::string::npos);
     fixCrcs (flipped);
-    CHECK (png::decode (flipped).error().code == ErrorCode::damaged);
+    CHECK (png::decode (flipped).error().code == errc::damaged);
 
     std::string trailing = good + "extra";
-    CHECK (png::decode (trailing).error().code == ErrorCode::damaged);
-    CHECK (png::decode (good.substr (0, good.size() - 12)).error().code == ErrorCode::damaged);   // no IEND
+    CHECK (png::decode (trailing).error().code == errc::damaged);
+    CHECK (png::decode (good.substr (0, good.size() - 12)).error().code == errc::damaged);   // no IEND
 }
 
 TEST_CASE ("PNG: truncated and mutated files never crash the decoder; anything it accepts is internally consistent", "[organisation][png][fuzz]")
@@ -180,7 +180,7 @@ TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a li
     const auto appIcons = dir.path / "AppData" / "icons";
 
     auto inside = importIcon (o, chosen, libRoot / "icons");
-    CHECK (inside.error().code == ErrorCode::notAllowed);
+    CHECK (inside.error().code == errc::notAllowed);
     CHECK_FALSE (fs::exists (libRoot / "icons"));
 
     auto r = importIcon (o, chosen, appIcons);
@@ -204,7 +204,7 @@ TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a li
     const auto bad = dir.path / "Downloads" / "vinyl.png";
     { std::ofstream (bad, std::ios::binary) << "\xFF\xD8\xFF\xE0 not really a png"; }
     auto refused = importIcon (o, bad, appIcons);
-    CHECK (refused.error().code == ErrorCode::notPng);
+    CHECK (refused.error().code == errc::notPng);
     CHECK (refused.error().message.find ("vinyl.png") != std::string::npos);
 
     CHECK (sv::sha256Hex (orgtest::readText (chosen)) == originalHash);

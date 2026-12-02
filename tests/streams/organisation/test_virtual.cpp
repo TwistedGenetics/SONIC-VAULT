@@ -98,7 +98,7 @@ TEST_CASE ("D-09: moving a virtual sample keeps its identity; copying makes an i
     items = *o.items (a);
     auto refused = o.moveItems ({ items[0].itemId }, b, std::nullopt, true);
     REQUIRE_FALSE (refused.ok());
-    CHECK (refused.error().code == ErrorCode::unsupported);
+    CHECK (refused.error().code == errc::unsupported);
     CHECK (refused.error().message.find ("linked reference") != std::string::npos);
     CHECK (orgtest::dumpTables (*t.db) == tables);
 
@@ -152,7 +152,7 @@ TEST_CASE ("D-09: duplicating a folder copies its virtual samples independently 
     const std::string protectedBefore = originalsAndRecipes (*t.db);
     const std::string tables = orgtest::dumpTables (*t.db);
 
-    CHECK (o.duplicate (song).error().code == ErrorCode::unsupported);      // no recipe store: refused
+    CHECK (o.duplicate (song).error().code == errc::unsupported);      // no recipe store: refused
     CHECK (orgtest::dumpTables (*t.db) == tables);
 
     FixtureCopier copier;
@@ -194,7 +194,7 @@ TEST_CASE ("D-09: a recipe store that misbehaves, or later changes to a copy, ne
     copier.tamper = true;                                                   // changes the original while copying
     auto r = o.moveItems ({ (*o.items (a))[0].itemId }, b, std::nullopt, true);
     REQUIRE_FALSE (r.ok());
-    CHECK (r.error().code == ErrorCode::conflict);
+    CHECK (r.error().code == errc::conflict);
     CHECK (orgtest::dumpTables (*t.db) == tables);                          // rolled back, original unchanged
     copier.tamper = false;
 
@@ -205,13 +205,13 @@ TEST_CASE ("D-09: a recipe store that misbehaves, or later changes to a copy, ne
     const std::string withHistory = orgtest::dumpTables (*t.db);
     auto u = o.undo();
     REQUIRE_FALSE (u.ok());
-    CHECK (u.error().code == ErrorCode::conflict);
+    CHECK (u.error().code == errc::conflict);
     CHECK (orgtest::dumpTables (*t.db) == withHistory);
 
     // Change sets can never reach into an existing virtual sample.
     auto bad = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"virtual_samples\",\"rowid\":"
                                 + std::to_string (v[0]) + ",\"before\":{\"id\":1},\"after\":null}]}");
-    CHECK (ChangeSet::fromJson (*bad).error().code == ErrorCode::damaged);
+    CHECK (ChangeSet::fromJson (*bad).error().code == errc::damaged);
 }
 
 TEST_CASE ("D-09: restore and import plans say when they would make virtual samples linked", "[organisation][virtual][d09]")

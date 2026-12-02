@@ -68,7 +68,7 @@ TEST_CASE ("Collapse proposal: toggling any sidebar row goes through the Organis
     CHECK (o.node (g)->collapsed);
     for (int i = 0; i < 3; ++i) REQUIRE (o.undo().ok());
     CHECK (orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(id || ':' || collapsed) FROM folders") == start);
-    CHECK (o.toggleCollapsed ({ T::Kind::folder, 999999 }).error().code == ErrorCode::notFound);
+    CHECK (o.toggleCollapsed ({ T::Kind::folder, 999999 }).error().code == errc::notFound);
 }
 
 TEST_CASE ("Collapse proposal: one Edit > Undo takes the newest step of either kind, and redo replays them in order", "[organisation][undo][proposal]")
@@ -166,11 +166,11 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     t.db->exec ("UPDATE collection_nodes SET name = 'Changed elsewhere'");
     auto r = session.undo();
     REQUIRE_FALSE (r.ok());
-    CHECK (r.error().code == ErrorCode::conflict);
+    CHECK (r.error().code == errc::conflict);
     // The refused step left the session's list, so `while (canUndo()) undo();` ends; the journal keeps it.
     CHECK (o.undoCount() == 2);
     // The next session step (the create) is not the journal's top any more: refused, list ends.
-    CHECK (session.undo().error().code == ErrorCode::conflict);
+    CHECK (session.undo().error().code == errc::conflict);
     CHECK_FALSE (session.canUndo());
     CHECK (session.canUndoEarlier());
 
@@ -185,7 +185,7 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     // A metadata undo that fails stays where it was (as in Phase 1).
     REQUIRE (session.redo().ok());
     meta.failNext = true;
-    CHECK (session.undo().error().code == ErrorCode::conflict);
+    CHECK (session.undo().error().code == errc::conflict);
     CHECK (session.undo().ok());
 
     // If the owner decides collapse is not an undo step, toggling records nothing in either history.

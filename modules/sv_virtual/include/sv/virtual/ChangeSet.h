@@ -7,7 +7,7 @@
 // Applying a change set first checks that every row it will touch is exactly as the change set
 // expects, and that no row outside it depends on a row it would delete. If anything differs (another
 // operation or another part of the app changed the rows), nothing is applied and the result is
-// ErrorCode::conflict.
+// errc::conflict.
 #include "sv/virtual/Result.h"
 #include "sv/core/Json.h"
 #include <cstdint>
@@ -106,7 +106,7 @@ private:
 enum class Direction { revert, reapply };
 
 /** Undo (revert: write the before images) or redo (reapply: write the after images) inside one
-    transaction. Refuses with ErrorCode::conflict, changing nothing, when the current rows are not
+    transaction. Refuses with errc::conflict, changing nothing, when the current rows are not
     what the change set expects. */
 Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction);
 

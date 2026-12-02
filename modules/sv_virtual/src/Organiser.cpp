@@ -121,13 +121,13 @@ Result<NodeInfo> Organiser::nodeUnchecked (NodeId id) const
                           "   AND (s.sort_key < n.sort_key OR (s.sort_key = n.sort_key AND s.id < n.id)))"
                           " FROM collection_nodes n LEFT JOIN icons i ON i.id = n.icon_id WHERE n.id = ?1 AND n.trashed_at IS NULL");
     st.bind (1, id.value);
-    if (! st.step()) return fail (ErrorCode::notFound, "No folder or group with id " + std::to_string (id.value) + ".");
+    if (! st.step()) return fail (errc::notFound, "No folder or group with id " + std::to_string (id.value) + ".");
     NodeInfo n;
     n.id = id;
     n.uuid = st.text (0);
     if (auto p = st.optInt (1)) n.parent = NodeId { *p };
     const auto kind = nodeKindFromString (st.text (2));
-    if (! kind) return fail (ErrorCode::damaged, "Node " + std::to_string (id.value) + " has a kind this version does not know: " + st.text (2));
+    if (! kind) return fail (errc::damaged, "Node " + std::to_string (id.value) + " has a kind this version does not know: " + st.text (2));
     n.kind = *kind;
     n.name = st.text (3);
     n.description = st.optText (4);
@@ -151,7 +151,7 @@ Result<NodeInfo> Organiser::nodeUnchecked (NodeId id) const
 Result<NodeInfo> Organiser::node (NodeId id) const
 {
     try { return nodeUnchecked (id); }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<std::vector<NodeId>> Organiser::children (std::optional<NodeId> parent) const
@@ -165,7 +165,7 @@ Result<std::vector<NodeId>> Organiser::children (std::optional<NodeId> parent) c
         while (st.step()) out.push_back ({ st.int64 (0) });
         return out;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<int> Organiser::depth (NodeId id) const
@@ -177,16 +177,16 @@ Result<int> Organiser::depth (NodeId id) const
         std::set<std::int64_t> seen;
         while (cur)
         {
-            if (! seen.insert (*cur).second) return fail (ErrorCode::damaged, "The folder tree contains a loop at node " + std::to_string (*cur) + ".");
+            if (! seen.insert (*cur).second) return fail (errc::damaged, "The folder tree contains a loop at node " + std::to_string (*cur) + ".");
             auto st = db.prepare ("SELECT parent_id FROM collection_nodes WHERE id = ?1");
             st.bind (1, *cur);
-            if (! st.step()) return fail (ErrorCode::notFound, "No folder or group with id " + std::to_string (*cur) + ".");
+            if (! st.step()) return fail (errc::notFound, "No folder or group with id " + std::to_string (*cur) + ".");
             cur = st.optInt (0);
             ++d;
         }
         return d;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<int> Organiser::subtreeHeight (NodeId id) const
@@ -223,7 +223,7 @@ Result<std::vector<ItemInfo>> Organiser::items (NodeId id) const
         }
         return out;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<int> Organiser::virtualReferences (std::int64_t virtualId) const
@@ -234,24 +234,24 @@ Result<int> Organiser::virtualReferences (std::int64_t virtualId) const
         st.bind (1, virtualId);
         return st.step() ? st.int32 (0) : 0;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<std::int64_t> Organiser::copyVirtual (ChangeRecorder& rec, std::int64_t virtualId)
 {
     if (! virtualCopier)
-        return fail (ErrorCode::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
+        return fail (errc::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
     RowReader reader (db);
     const auto original = reader.read ("virtual_samples", virtualId);
-    if (! original) return fail (ErrorCode::notFound, "No virtual sample with id " + std::to_string (virtualId) + ".");
+    if (! original) return fail (errc::notFound, "No virtual sample with id " + std::to_string (virtualId) + ".");
     const auto highest = db.scalarInt ("SELECT COALESCE(max(id), 0) FROM virtual_samples");
     auto made = virtualCopier->independentCopy (db, virtualId);
     if (! made) return made.error();
     // The copy must be a new row, and the original must be exactly as it was.
     if (*made <= highest || ! reader.read ("virtual_samples", *made))
-        return fail (ErrorCode::conflict, "The recipe store did not create a new virtual sample; nothing was changed.");
+        return fail (errc::conflict, "The recipe store did not create a new virtual sample; nothing was changed.");
     if (reader.read ("virtual_samples", virtualId) != original)
-        return fail (ErrorCode::conflict, "The recipe store changed the original virtual sample while copying it; nothing was changed.");
+        return fail (errc::conflict, "The recipe store changed the original virtual sample while copying it; nothing was changed.");
     rec.inserted ("virtual_samples", *made);
     return *made;
 }
@@ -267,7 +267,7 @@ Result<std::vector<PendingItem>> Organiser::pendingItems (NodeId id) const
         while (st.step()) out.push_back ({ st.int64 (0), id, st.text (1), st.text (2), st.text (3) });
         return out;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<search::SmartQuery> Organiser::smartQuery (NodeId id) const
@@ -276,15 +276,15 @@ Result<search::SmartQuery> Organiser::smartQuery (NodeId id) const
     {
         auto n = nodeUnchecked (id);
         if (! n) return n.error();
-        if (n->kind != NodeKind::smartFolder) return fail (ErrorCode::notAllowed, quote (n->name) + " is not a smart folder.");
+        if (n->kind != NodeKind::smartFolder) return fail (errc::notAllowed, quote (n->name) + " is not a smart folder.");
         auto st = db.prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
         st.bind (1, id.value);
-        if (! st.step()) return fail (ErrorCode::damaged, "The smart folder " + quote (n->name) + " has no stored rules.");
+        if (! st.step()) return fail (errc::damaged, "The smart folder " + quote (n->name) + " has no stored rules.");
         auto p = search::parseSmartQuery (st.text (0));
-        if (! p.query) return fail (p.newerVersion ? ErrorCode::newerVersion : ErrorCode::damaged, "The rules of " + quote (n->name) + " cannot be read: " + p.error + ".");
+        if (! p.query) return fail (p.newerVersion ? errc::newerVersion : errc::damaged, "The rules of " + quote (n->name) + " cannot be read: " + p.error + ".");
         return *p.query;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<std::vector<SavedSearch>> Organiser::savedSearches() const
@@ -298,13 +298,13 @@ Result<std::vector<SavedSearch>> Organiser::savedSearches() const
         while (st.step())
         {
             auto p = search::parseSmartQuery (st.text (2));
-            if (! p.query) return fail (p.newerVersion ? ErrorCode::newerVersion : ErrorCode::damaged,
+            if (! p.query) return fail (p.newerVersion ? errc::newerVersion : errc::damaged,
                                         "The saved search " + quote (st.text (1)) + " cannot be read: " + p.error + ".");
             out.push_back ({ st.int64 (0), st.text (1), *p.query, st.text (3) });
         }
         return out;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 std::optional<NodeId> Organiser::findByUuid (std::string_view uuid) const
@@ -340,7 +340,7 @@ Result<void> Organiser::record (std::string label, const std::function<Result<vo
         t.commit();
         return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 namespace {
@@ -358,7 +358,7 @@ std::optional<JournalRow> journalTop (db::Database& db, bool undone)
 Result<ChangeSet> parseStep (const JournalRow& row)
 {
     auto v = json::parse (row.payload);
-    if (! v) return fail (ErrorCode::damaged, "The undo history entry " + std::to_string (row.id) + " cannot be read (not JSON).");
+    if (! v) return fail (errc::damaged, "The undo history entry " + std::to_string (row.id) + " cannot be read (not JSON).");
     auto cs = ChangeSet::fromJson (*v);
     if (! cs) return fail (cs.error().code, "The undo history entry " + std::to_string (row.id) + " cannot be read: " + cs.error().message);
     return cs;
@@ -405,10 +405,10 @@ Result<ChangeSet> Organiser::lastChange() const
     try
     {
         auto top = journalTop (db, false);
-        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        if (! top) return fail (errc::nothingToUndo, "There is nothing to undo.");
         return parseStep (*top);
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::undo()
@@ -417,7 +417,7 @@ Result<void> Organiser::undo()
     {
         db::Transaction t (db);
         auto top = journalTop (db, false);
-        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        if (! top) return fail (errc::nothingToUndo, "There is nothing to undo.");
         auto cs = parseStep (*top);
         if (! cs) return cs.error();
         if (auto r = apply (db, *cs, Direction::revert); ! r) return r;
@@ -425,7 +425,7 @@ Result<void> Organiser::undo()
         t.commit();
         return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::redo()
@@ -434,7 +434,7 @@ Result<void> Organiser::redo()
     {
         db::Transaction t (db);
         auto top = journalTop (db, true);
-        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to redo.");
+        if (! top) return fail (errc::nothingToUndo, "There is nothing to redo.");
         auto cs = parseStep (*top);
         if (! cs) return cs.error();
         if (auto r = apply (db, *cs, Direction::reapply); ! r) return r;
@@ -442,7 +442,7 @@ Result<void> Organiser::redo()
         t.commit();
         return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 std::optional<std::int64_t> Organiser::undoTopId() const
@@ -462,7 +462,7 @@ Result<void> Organiser::clearRedo()
         db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND undone = 1").bind (1, journalCommand).exec();
         return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::discardLastUndo()
@@ -470,21 +470,21 @@ Result<void> Organiser::discardLastUndo()
     try
     {
         auto top = journalTop (db, false);
-        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        if (! top) return fail (errc::nothingToUndo, "There is nothing to undo.");
         db.prepare ("DELETE FROM command_journal WHERE id = ?1").bind (1, top->id).exec();
         return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 // ---- helpers ---------------------------------------------------------------------------------------
 Result<void> Organiser::checkName (std::string_view name) const
 {
     const auto len = utf8Length (name);
-    if (len < 0) return fail (ErrorCode::invalidArgument, "The name is not valid text (UTF-8).");
-    if (trim (name).empty()) return fail (ErrorCode::invalidArgument, "A name cannot be empty.");
-    if ((std::size_t) len > maxNameLength) return fail (ErrorCode::invalidArgument, "A name can be up to " + std::to_string (maxNameLength) + " characters.");
-    for (unsigned char c : name) if (c < 0x20 || c == 0x7F) return fail (ErrorCode::invalidArgument, "A name cannot contain control characters.");
+    if (len < 0) return fail (errc::invalidArgument, "The name is not valid text (UTF-8).");
+    if (trim (name).empty()) return fail (errc::invalidArgument, "A name cannot be empty.");
+    if ((std::size_t) len > maxNameLength) return fail (errc::invalidArgument, "A name can be up to " + std::to_string (maxNameLength) + " characters.");
+    for (unsigned char c : name) if (c < 0x20 || c == 0x7F) return fail (errc::invalidArgument, "A name cannot contain control characters.");
     return {};
 }
 
@@ -563,14 +563,14 @@ Result<void> Organiser::updateNode (NodeId id, std::string label, const std::fun
 // ---- nodes -----------------------------------------------------------------------------------------
 Result<NodeId> Organiser::create (const NewNode& n)
 {
-    if (n.kind == NodeKind::smartFolder) return fail (ErrorCode::notAllowed, "A smart folder needs its rules: use createSmartFolder.");
+    if (n.kind == NodeKind::smartFolder) return fail (errc::notAllowed, "A smart folder needs its rules: use createSmartFolder.");
     if (n.kind == NodeKind::collection && ! caps.collectionKind)
-        return fail (ErrorCode::schemaUnsupported, "Collections need the organisation update to the library database (proposed schema change B-organisation).");
+        return fail (errc::schemaUnsupported, "Collections need the organisation update to the library database (proposed schema change B-organisation).");
     if (auto r = checkName (n.name); ! r) return r.error();
     std::optional<std::string> colour;
-    if (n.colour) { colour = normaliseColour (*n.colour); if (! colour) return fail (ErrorCode::invalidArgument, "A colour is written #RRGGBB."); }
-    if (n.description && n.description->size() > maxDescriptionLength) return fail (ErrorCode::invalidArgument, "The description is too long.");
-    if (n.tempoBpm && (! std::isfinite (*n.tempoBpm) || *n.tempoBpm <= 0 || *n.tempoBpm > 999)) return fail (ErrorCode::invalidArgument, "The tempo must be between 0 and 999 BPM.");
+    if (n.colour) { colour = normaliseColour (*n.colour); if (! colour) return fail (errc::invalidArgument, "A colour is written #RRGGBB."); }
+    if (n.description && n.description->size() > maxDescriptionLength) return fail (errc::invalidArgument, "The description is too long.");
+    if (n.tempoBpm && (! std::isfinite (*n.tempoBpm) || *n.tempoBpm <= 0 || *n.tempoBpm > 999)) return fail (errc::invalidArgument, "The tempo must be between 0 and 999 BPM.");
     try
     {
         std::optional<NodeKind> parentKind;
@@ -581,12 +581,12 @@ Result<NodeId> Organiser::create (const NewNode& n)
             parentKind = p->kind;
             auto d = depth (*n.parent);
             if (! d) return d.error();
-            if (*d + 1 > maxDepth) return fail (ErrorCode::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
+            if (*d + 1 > maxDepth) return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
         }
         if (! childAllowed (parentKind, n.kind))
-            return fail (ErrorCode::notAllowed, std::string ("A ") + kindLabel (n.kind) + " cannot go inside a " + kindLabel (*parentKind) + ".");
+            return fail (errc::notAllowed, std::string ("A ") + kindLabel (n.kind) + " cannot go inside a " + kindLabel (*parentKind) + ".");
         if (n.iconId && db.prepare ("SELECT 1 FROM icons WHERE id = ?1").bind (1, *n.iconId).step() == false)
-            return fail (ErrorCode::notFound, "No icon with id " + std::to_string (*n.iconId) + ".");
+            return fail (errc::notFound, "No icon with id " + std::to_string (*n.iconId) + ".");
         NodeId created;
         auto r = record (std::string ("New ") + kindLabel (n.kind) + " " + quote (n.name), [&] (ChangeRecorder& rec) -> Result<void>
         {
@@ -607,7 +607,7 @@ Result<NodeId> Organiser::create (const NewNode& n)
         if (! r) return r.error();
         return created;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::rename (NodeId id, std::string_view name)
@@ -638,8 +638,8 @@ Result<void> Organiser::rename (NodeId id, std::string_view name)
 
 Result<void> Organiser::setDescription (NodeId id, std::optional<std::string> description)
 {
-    if (description && description->size() > maxDescriptionLength) return fail (ErrorCode::invalidArgument, "The description is too long.");
-    if (description && utf8Length (*description) < 0) return fail (ErrorCode::invalidArgument, "The description is not valid text (UTF-8).");
+    if (description && description->size() > maxDescriptionLength) return fail (errc::invalidArgument, "The description is too long.");
+    if (description && utf8Length (*description) < 0) return fail (errc::invalidArgument, "The description is not valid text (UTF-8).");
     auto n = node (id);
     if (! n) return n.error();
     if (n->description == description) return {};
@@ -650,7 +650,7 @@ Result<void> Organiser::setDescription (NodeId id, std::optional<std::string> de
 Result<void> Organiser::setColour (NodeId id, std::optional<std::string> colour)
 {
     std::optional<std::string> c;
-    if (colour) { c = normaliseColour (*colour); if (! c) return fail (ErrorCode::invalidArgument, "A colour is written #RRGGBB."); }
+    if (colour) { c = normaliseColour (*colour); if (! c) return fail (errc::invalidArgument, "A colour is written #RRGGBB."); }
     auto n = node (id);
     if (! n) return n.error();
     if (n->colour == c) return {};
@@ -665,9 +665,9 @@ Result<void> Organiser::setIcon (NodeId id, std::optional<std::int64_t> iconId)
     try
     {
         if (iconId && ! db.prepare ("SELECT 1 FROM icons WHERE id = ?1").bind (1, *iconId).step())
-            return fail (ErrorCode::notFound, "No icon with id " + std::to_string (*iconId) + ".");
+            return fail (errc::notFound, "No icon with id " + std::to_string (*iconId) + ".");
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if ((n->icon ? std::optional<std::int64_t> (n->icon->id) : std::nullopt) == iconId) return {};
     return updateNode (id, (iconId ? "Change the icon of " : "Remove the icon of ") + quote (n->name),
                        [&] (db::Statement& st) { st.bindOpt (2, iconId).bind (3, nowIso()); }, "icon_id = ?2, updated_at = ?3");
@@ -686,7 +686,7 @@ Result<void> Organiser::writeCollapsed (const char* table, const std::vector<std
             t.commit();
             return {};
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
     }
     return record (std::move (label), [&] (ChangeRecorder& rec) -> Result<void>
     {
@@ -719,7 +719,7 @@ Result<void> Organiser::setCollapsedRecursive (NodeId id, bool collapsed)
         st.bind (1, id.value).bind (2, collapsed ? 1 : 0);
         while (st.step()) ids.push_back (st.int64 (0));
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return writeCollapsed ("collection_nodes", ids, collapsed, (collapsed ? "Collapse everything in " : "Expand everything in ") + quote (n->name));
 }
 
@@ -749,7 +749,7 @@ Result<bool> Organiser::toggleCollapsed (CollapseTarget target)
             return ! *c;
         }
     }
-    return fail (ErrorCode::invalidArgument, "Unknown sidebar row.");
+    return fail (errc::invalidArgument, "Unknown sidebar row.");
 }
 
 Result<bool> Organiser::folderCollapsed (std::int64_t folderId) const
@@ -758,10 +758,10 @@ Result<bool> Organiser::folderCollapsed (std::int64_t folderId) const
     {
         auto st = db.prepare ("SELECT collapsed FROM folders WHERE id = ?1");
         st.bind (1, folderId);
-        if (! st.step()) return fail (ErrorCode::notFound, "No library folder with id " + std::to_string (folderId) + ".");
+        if (! st.step()) return fail (errc::notFound, "No library folder with id " + std::to_string (folderId) + ".");
         return st.int32 (0) != 0;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::setFolderCollapsed (std::int64_t folderId, bool collapsed)
@@ -771,7 +771,7 @@ Result<void> Organiser::setFolderCollapsed (std::int64_t folderId, bool collapse
     if (*cur == collapsed) return {};
     std::string name;
     try { auto st = db.prepare ("SELECT name FROM folders WHERE id = ?1"); st.bind (1, folderId); if (st.step()) name = st.text (0); }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return writeCollapsed ("folders", { folderId }, collapsed, (collapsed ? "Collapse " : "Expand ") + quote (name));
 }
 
@@ -780,7 +780,7 @@ Result<std::pair<std::int64_t, std::string>> libraryRoot (db::Database& db, std:
 {
     auto st = db.prepare ("SELECT f.id, l.name FROM folders f JOIN libraries l ON l.id = f.library_id WHERE f.library_id = ?1 AND f.rel_path = ''");
     st.bind (1, libraryId);
-    if (! st.step()) return fail (ErrorCode::notFound, "No library with id " + std::to_string (libraryId) + " (or it has not been scanned yet).");
+    if (! st.step()) return fail (errc::notFound, "No library with id " + std::to_string (libraryId) + " (or it has not been scanned yet).");
     return std::make_pair (st.int64 (0), st.text (1));
 }
 } // namespace
@@ -793,13 +793,13 @@ Result<bool> Organiser::libraryCollapsed (std::int64_t libraryId) const
         if (! root) return root.error();
         return folderCollapsed (root->first);
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::setLibraryCollapsed (std::int64_t libraryId, bool collapsed)
 {
-    Result<std::pair<std::int64_t, std::string>> root = fail (ErrorCode::database, "");
-    try { root = libraryRoot (db, libraryId); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    Result<std::pair<std::int64_t, std::string>> root = fail (errc::database, "");
+    try { root = libraryRoot (db, libraryId); } catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (! root) return root.error();
     auto cur = folderCollapsed (root->first);
     if (! cur) return cur.error();
@@ -817,7 +817,7 @@ Result<void> Organiser::move (NodeId id, std::optional<NodeId> parent, std::opti
         int parentDepth = 0;
         if (parent)
         {
-            if (*parent == id) return fail (ErrorCode::cycle, "A folder cannot go inside itself.");
+            if (*parent == id) return fail (errc::cycle, "A folder cannot go inside itself.");
             auto p = nodeUnchecked (*parent);
             if (! p) return p.error();
             // Walk up from the new parent: meeting the node means it would go inside its own descendant.
@@ -825,8 +825,8 @@ Result<void> Organiser::move (NodeId id, std::optional<NodeId> parent, std::opti
             std::set<std::int64_t> seen;
             while (cur)
             {
-                if (*cur == id.value) return fail (ErrorCode::cycle, "A folder cannot go inside its own sub-folder.");
-                if (! seen.insert (*cur).second) return fail (ErrorCode::damaged, "The folder tree contains a loop.");
+                if (*cur == id.value) return fail (errc::cycle, "A folder cannot go inside its own sub-folder.");
+                if (! seen.insert (*cur).second) return fail (errc::damaged, "The folder tree contains a loop.");
                 auto st = db.prepare ("SELECT parent_id FROM collection_nodes WHERE id = ?1");
                 st.bind (1, *cur);
                 cur = st.step() ? st.optInt (0) : std::nullopt;
@@ -835,11 +835,11 @@ Result<void> Organiser::move (NodeId id, std::optional<NodeId> parent, std::opti
             parentKind = p->kind;
         }
         if (! childAllowed (parentKind, n->kind))
-            return fail (ErrorCode::notAllowed, std::string ("A ") + kindLabel (n->kind) + " cannot go inside a " + kindLabel (*parentKind) + ".");
+            return fail (errc::notAllowed, std::string ("A ") + kindLabel (n->kind) + " cannot go inside a " + kindLabel (*parentKind) + ".");
         auto height = subtreeHeight (id);
         if (! height) return height.error();
         if (parentDepth + *height > maxDepth)
-            return fail (ErrorCode::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep; this move would make " + std::to_string (parentDepth + *height) + ".");
+            return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep; this move would make " + std::to_string (parentDepth + *height) + ".");
         // Position is the node's index among its new siblings after the move. The same place changes nothing.
         if (n->parent == parent)
         {
@@ -858,7 +858,7 @@ Result<void> Organiser::move (NodeId id, std::optional<NodeId> parent, std::opti
             return {};
         });
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::remove (NodeId id)
@@ -885,9 +885,9 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
                                   " SELECT count(*) FROM collection_items WHERE virtual_id IS NOT NULL AND node_id IN (SELECT id FROM sub)");
             st.bind (1, id.value);
             if (st.step() && st.int64 (0) > 0)
-                return fail (ErrorCode::unsupported, "This folder holds virtual samples; copying them independently needs the recipe store (Stream C). Duplicate with linked references instead.");
+                return fail (errc::unsupported, "This folder holds virtual samples; copying them independently needs the recipe store (Stream C). Duplicate with linked references instead.");
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
     }
     std::map<std::int64_t, std::int64_t> virtualCopies;      // inside one duplicate, shared references stay shared
     NodeId copy;
@@ -987,7 +987,7 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
 
 Result<std::int64_t> Organiser::builtinIcon (std::string_view key)
 {
-    if (! validBuiltinIconKey (key)) return fail (ErrorCode::invalidArgument, "Not a built-in icon name: " + std::string (key));
+    if (! validBuiltinIconKey (key)) return fail (errc::invalidArgument, "Not a built-in icon name: " + std::string (key));
     try
     {
         auto st = db.prepare ("SELECT id FROM icons WHERE builtin_key = ?1");
@@ -997,7 +997,7 @@ Result<std::int64_t> Organiser::builtinIcon (std::string_view key)
         db.prepare ("INSERT INTO icons (kind, builtin_key, created_at) VALUES ('builtin', ?1, ?2)").bind (1, key).bind (2, nowIso()).exec();
         return db.lastInsertId();
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 // ---- items -----------------------------------------------------------------------------------------
@@ -1005,7 +1005,7 @@ Result<AddItemsReport> Organiser::addItems (NodeId nodeId, const std::vector<Ite
 {
     auto n = node (nodeId);
     if (! n) return n.error();
-    if (! holdsItems (n->kind)) return fail (ErrorCode::notAllowed, n->kind == NodeKind::smartFolder
+    if (! holdsItems (n->kind)) return fail (errc::notAllowed, n->kind == NodeKind::smartFolder
         ? "A smart folder fills itself from its rules; samples cannot be added to it."
         : std::string ("A ") + kindLabel (n->kind) + " holds folders, not samples.");
     AddItemsReport report;
@@ -1020,7 +1020,7 @@ Result<AddItemsReport> Organiser::addItems (NodeId nodeId, const std::vector<Ite
         for (auto& r : refs)
         {
             if (! sampleExists (db, r))
-                return fail (ErrorCode::notFound, std::string (r.kind == ItemRef::Kind::sample ? "No sample" : "No virtual sample") + " with id " + std::to_string (r.id) + ".");
+                return fail (errc::notFound, std::string (r.kind == ItemRef::Kind::sample ? "No sample" : "No virtual sample") + " with id " + std::to_string (r.id) + ".");
             if (present.count (r)) { report.alreadyPresent.push_back (r); continue; }
             if (queued.insert (r).second) toAdd.push_back (r);
         }
@@ -1044,7 +1044,7 @@ Result<AddItemsReport> Organiser::addItems (NodeId nodeId, const std::vector<Ite
         if (! res) return res.error();
         return report;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::removeItems (const std::vector<std::int64_t>& itemIds)
@@ -1054,9 +1054,9 @@ Result<void> Organiser::removeItems (const std::vector<std::int64_t>& itemIds)
     {
         for (auto id : itemIds)
             if (! db.prepare ("SELECT 1 FROM collection_items WHERE id = ?1").bind (1, id).step())
-                return fail (ErrorCode::notFound, "No item with id " + std::to_string (id) + ".");
+                return fail (errc::notFound, "No item with id " + std::to_string (id) + ".");
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return record ("Remove " + std::to_string (itemIds.size()) + (itemIds.size() == 1 ? " sample" : " samples"), [&] (ChangeRecorder& rec) -> Result<void>
     {
         for (auto id : itemIds)
@@ -1073,7 +1073,7 @@ Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, Nod
 {
     auto t = node (target);
     if (! t) return t.error();
-    if (! holdsItems (t->kind)) return fail (ErrorCode::notAllowed, t->kind == NodeKind::smartFolder
+    if (! holdsItems (t->kind)) return fail (errc::notAllowed, t->kind == NodeKind::smartFolder
         ? "A smart folder fills itself from its rules; samples cannot be added to it."
         : std::string ("A ") + kindLabel (t->kind) + " holds folders, not samples.");
     struct Moving { std::int64_t id; std::int64_t node; ItemRef ref; std::optional<std::string> name; };
@@ -1086,18 +1086,18 @@ Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, Nod
             if (! seen.insert (id).second) continue;
             auto st = db.prepare ("SELECT node_id, item_kind, sample_id, virtual_id, display_name FROM collection_items WHERE id = ?1");
             st.bind (1, id);
-            if (! st.step()) return fail (ErrorCode::notFound, "No item with id " + std::to_string (id) + ".");
+            if (! st.step()) return fail (errc::notFound, "No item with id " + std::to_string (id) + ".");
             const bool virt = st.text (1) == "virtual";
             moving.push_back ({ id, st.int64 (0), { virt ? ItemRef::Kind::virtualSample : ItemRef::Kind::sample, virt ? st.int64 (3) : st.int64 (2) }, st.optText (4) });
         }
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (moving.empty()) return {};
     // D-09: copying a virtual sample makes an independent one unless a linked reference is asked for.
     const bool independent = copy && virtualSamples == VirtualCopy::independent;
     if (independent && ! virtualCopier
         && std::any_of (moving.begin(), moving.end(), [] (const Moving& m) { return m.ref.kind == ItemRef::Kind::virtualSample; }))
-        return fail (ErrorCode::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
+        return fail (errc::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
     const bool reorderOnly = ! copy && std::all_of (moving.begin(), moving.end(), [&] (const Moving& m) { return m.node == target.value; });
     const std::string label = copy ? "Copy " + std::to_string (moving.size()) + (moving.size() == 1 ? " sample to " : " samples to ") + quote (t->name)
                             : reorderOnly ? std::string ("Reorder samples in ") + quote (t->name)
@@ -1170,10 +1170,10 @@ Result<void> Organiser::setItemDisplayName (std::int64_t itemId, std::optional<s
     {
         auto st = db.prepare ("SELECT display_name FROM collection_items WHERE id = ?1");
         st.bind (1, itemId);
-        if (! st.step()) return fail (ErrorCode::notFound, "No item with id " + std::to_string (itemId) + ".");
+        if (! st.step()) return fail (errc::notFound, "No item with id " + std::to_string (itemId) + ".");
         if (st.optText (0) == name) return {};
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return record (name ? "Rename sample " + quote (*name) : std::string ("Remove a sample's name"), [&] (ChangeRecorder& rec) -> Result<void>
     {
         rec.touch ("collection_items", itemId);
@@ -1189,7 +1189,7 @@ Result<NodeId> Organiser::createSmartFolder (std::string_view name, std::optiona
     // The stored form must read back as the same rules.
     const std::string json = json::write (search::toJson (q));
     auto back = search::parseSmartQuery (json);
-    if (! back.query || ! (*back.query == q)) return fail (ErrorCode::invalidArgument, "These rules cannot be stored: " + (back.query ? std::string ("they do not read back unchanged") : back.error) + ".");
+    if (! back.query || ! (*back.query == q)) return fail (errc::invalidArgument, "These rules cannot be stored: " + (back.query ? std::string ("they do not read back unchanged") : back.error) + ".");
     try
     {
         std::optional<NodeKind> parentKind;
@@ -1200,10 +1200,10 @@ Result<NodeId> Organiser::createSmartFolder (std::string_view name, std::optiona
             parentKind = p->kind;
             auto d = depth (*parent);
             if (! d) return d.error();
-            if (*d + 1 > maxDepth) return fail (ErrorCode::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
+            if (*d + 1 > maxDepth) return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
         }
         if (! childAllowed (parentKind, NodeKind::smartFolder))
-            return fail (ErrorCode::notAllowed, std::string ("A smart folder cannot go inside a ") + kindLabel (*parentKind) + ".");
+            return fail (errc::notAllowed, std::string ("A smart folder cannot go inside a ") + kindLabel (*parentKind) + ".");
         NodeId created;
         auto r = record ("New smart folder " + quote (name), [&] (ChangeRecorder& rec) -> Result<void>
         {
@@ -1224,17 +1224,17 @@ Result<NodeId> Organiser::createSmartFolder (std::string_view name, std::optiona
         if (! r) return r.error();
         return created;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<void> Organiser::setSmartQuery (NodeId id, const search::SmartQuery& q)
 {
     auto n = node (id);
     if (! n) return n.error();
-    if (n->kind != NodeKind::smartFolder) return fail (ErrorCode::notAllowed, quote (n->name) + " is not a smart folder.");
+    if (n->kind != NodeKind::smartFolder) return fail (errc::notAllowed, quote (n->name) + " is not a smart folder.");
     const std::string json = json::write (search::toJson (q));
     auto back = search::parseSmartQuery (json);
-    if (! back.query || ! (*back.query == q)) return fail (ErrorCode::invalidArgument, "These rules cannot be stored.");
+    if (! back.query || ! (*back.query == q)) return fail (errc::invalidArgument, "These rules cannot be stored.");
     return record ("Change the rules of " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
         const auto now = nowIso();
@@ -1267,10 +1267,10 @@ static std::vector<Sibling> savedSearchSiblings (db::Database& db, std::optional
 Result<std::int64_t> Organiser::saveSearch (std::string_view name, const search::SmartQuery& q, std::optional<std::size_t> position)
 {
     if (auto r = checkName (name); ! r) return r.error();
-    if (position && ! caps.savedSearchOrder) return fail (ErrorCode::schemaUnsupported, "Ordering saved searches needs the organisation update to the library database.");
+    if (position && ! caps.savedSearchOrder) return fail (errc::schemaUnsupported, "Ordering saved searches needs the organisation update to the library database.");
     const std::string json = json::write (search::toJson (q));
     auto back = search::parseSmartQuery (json);
-    if (! back.query || ! (*back.query == q)) return fail (ErrorCode::invalidArgument, "This search cannot be stored.");
+    if (! back.query || ! (*back.query == q)) return fail (errc::invalidArgument, "This search cannot be stored.");
     std::int64_t created = 0;
     auto r = record ("Save search " + quote (name), [&] (ChangeRecorder& rec) -> Result<void>
     {
@@ -1302,7 +1302,7 @@ Result<std::string> savedSearchName (db::Database& db, std::int64_t id)
 {
     auto st = db.prepare ("SELECT name FROM saved_queries WHERE id = ?1 AND node_id IS NULL");
     st.bind (1, id);
-    if (! st.step()) return fail (ErrorCode::notFound, "No saved search with id " + std::to_string (id) + ".");
+    if (! st.step()) return fail (errc::notFound, "No saved search with id " + std::to_string (id) + ".");
     return st.text (0);
 }
 } // namespace
@@ -1310,8 +1310,8 @@ Result<std::string> savedSearchName (db::Database& db, std::int64_t id)
 Result<void> Organiser::renameSavedSearch (std::int64_t id, std::string_view name)
 {
     if (auto r = checkName (name); ! r) return r;
-    Result<std::string> old = fail (ErrorCode::database, "");
-    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    Result<std::string> old = fail (errc::database, "");
+    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (! old) return old.error();
     if (*old == name) return {};
     return record ("Rename saved search " + quote (*old), [&] (ChangeRecorder& rec) -> Result<void>
@@ -1324,12 +1324,12 @@ Result<void> Organiser::renameSavedSearch (std::int64_t id, std::string_view nam
 
 Result<void> Organiser::setSavedSearchQuery (std::int64_t id, const search::SmartQuery& q)
 {
-    Result<std::string> old = fail (ErrorCode::database, "");
-    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    Result<std::string> old = fail (errc::database, "");
+    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (! old) return old.error();
     const std::string json = json::write (search::toJson (q));
     auto back = search::parseSmartQuery (json);
-    if (! back.query || ! (*back.query == q)) return fail (ErrorCode::invalidArgument, "This search cannot be stored.");
+    if (! back.query || ! (*back.query == q)) return fail (errc::invalidArgument, "This search cannot be stored.");
     return record ("Change saved search " + quote (*old), [&] (ChangeRecorder& rec) -> Result<void>
     {
         rec.touch ("saved_queries", id);
@@ -1340,9 +1340,9 @@ Result<void> Organiser::setSavedSearchQuery (std::int64_t id, const search::Smar
 
 Result<void> Organiser::moveSavedSearch (std::int64_t id, std::size_t position)
 {
-    if (! caps.savedSearchOrder) return fail (ErrorCode::schemaUnsupported, "Ordering saved searches needs the organisation update to the library database.");
-    Result<std::string> old = fail (ErrorCode::database, "");
-    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    if (! caps.savedSearchOrder) return fail (errc::schemaUnsupported, "Ordering saved searches needs the organisation update to the library database.");
+    Result<std::string> old = fail (errc::database, "");
+    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (! old) return old.error();
     return record ("Reorder saved search " + quote (*old), [&] (ChangeRecorder& rec) -> Result<void>
     {
@@ -1365,8 +1365,8 @@ Result<void> Organiser::moveSavedSearch (std::int64_t id, std::size_t position)
 
 Result<void> Organiser::deleteSavedSearch (std::int64_t id)
 {
-    Result<std::string> old = fail (ErrorCode::database, "");
-    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    Result<std::string> old = fail (errc::database, "");
+    try { old = savedSearchName (db, id); } catch (const db::Error& e) { return fail (errc::database, e.what()); }
     if (! old) return old.error();
     return record ("Delete saved search " + quote (*old), [&] (ChangeRecorder& rec) -> Result<void>
     {

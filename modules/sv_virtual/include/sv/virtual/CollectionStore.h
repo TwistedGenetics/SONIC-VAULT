@@ -90,7 +90,7 @@ public:
         is refused; an offset past the end gives an empty list. */
     virtual Result<std::vector<ItemRef>> items (NodeId node, std::int64_t offset, std::int64_t limit) const
     {
-        if (offset < 0 || limit < 0) return fail (ErrorCode::invalidArgument, "Paging needs a non-negative offset and limit.");
+        if (offset < 0 || limit < 0) return fail (errc::invalidArgument, "Paging needs a non-negative offset and limit.");
         auto all = items (node);
         if (! all) return all.error();
         std::vector<ItemRef> page;

@@ -205,7 +205,7 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
         doc.set ("integrity", std::move (integrity));
         return doc;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, std::string ("Cannot back up the organisation: ") + e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, std::string ("Cannot back up the organisation: ") + e.what()); }
 }
 
 std::string backupText (const json::Value& document)
@@ -218,7 +218,7 @@ std::string backupText (const json::Value& document)
 Result<void> writeBackupFile (Organiser& o, const fs::path& file, const BackupOptions& options)
 {
     if (insideLibrary (o.database(), file.parent_path().empty() ? fs::path (".") : file.parent_path()))
-        return fail (ErrorCode::notAllowed, "A backup cannot be saved inside a sample library; choose another folder.");
+        return fail (errc::notAllowed, "A backup cannot be saved inside a sample library; choose another folder.");
     auto doc = makeBackup (o, options);
     if (! doc) return doc.error();
     const std::string text = backupText (*doc);
@@ -228,10 +228,10 @@ Result<void> writeBackupFile (Organiser& o, const fs::path& file, const BackupOp
         std::ofstream out (temp, std::ios::binary | std::ios::trunc);
         out.write (text.data(), (std::streamsize) text.size());
         out.flush();
-        if (! out) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot write " + pathToUtf8 (file)); }
+        if (! out) { fs::remove (temp, ec); return fail (errc::io, "Cannot write " + pathToUtf8 (file)); }
     }
     fs::rename (temp, file, ec);
-    if (ec) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot save " + pathToUtf8 (file) + ": " + ec.message()); }
+    if (ec) { fs::remove (temp, ec); return fail (errc::io, "Cannot save " + pathToUtf8 (file) + ": " + ec.message()); }
     return {};
 }
 
@@ -240,27 +240,27 @@ Result<VerifiedBackup> readBackup (std::string_view text)
 {
     json::ParseError pe;
     auto parsed = json::parse (text, &pe);
-    if (! parsed) return fail (ErrorCode::damaged, "This file is not an organisation backup (it is not valid JSON: " + pe.message + " at character " + std::to_string (pe.offset) + ").");
+    if (! parsed) return fail (errc::damaged, "This file is not an organisation backup (it is not valid JSON: " + pe.message + " at character " + std::to_string (pe.offset) + ").");
     const Value& doc = *parsed;
-    if (! doc.isObject() || doc["format"].asString() != backupFormat) return fail (ErrorCode::damaged, "This file is not a Sonic Vault organisation backup.");
+    if (! doc.isObject() || doc["format"].asString() != backupFormat) return fail (errc::damaged, "This file is not a Sonic Vault organisation backup.");
     // Version first: a newer format may check its integrity differently.
     const auto& ver = doc["version"].asString();
     int major = -1, minor = -1;
     if (std::sscanf (ver.c_str(), "%d.%d", &major, &minor) != 2 || major < 0 || minor < 0 || ver != std::to_string (major) + "." + std::to_string (minor))
-        return fail (ErrorCode::damaged, "The backup's version is unreadable, so it may be damaged.");
+        return fail (errc::damaged, "The backup's version is unreadable, so it may be damaged.");
     if (major > backupMajor || (major == backupMajor && minor > backupMinor))
-        return fail (ErrorCode::newerVersion, "This backup uses organisation-backup " + ver + "; this version of Sonic Vault reads " + std::to_string (backupMajor)
+        return fail (errc::newerVersion, "This backup uses organisation-backup " + ver + "; this version of Sonic Vault reads " + std::to_string (backupMajor)
                                               + "." + std::to_string (backupMinor) + ". Update Sonic Vault, then restore it.");
-    if (major < backupMajor) return fail (ErrorCode::damaged, "This backup's version (" + ver + ") is not one Sonic Vault has written.");
+    if (major < backupMajor) return fail (errc::damaged, "This backup's version (" + ver + ") is not one Sonic Vault has written.");
     const auto& integrity = doc["integrity"];
     if (! integrity.isObject() || integrity["algorithm"].asString() != "sha256" || ! isHex (integrity["value"].asString(), 64))
-        return fail (ErrorCode::damaged, "The backup has no valid checksum, so it cannot be checked.");
+        return fail (errc::damaged, "The backup has no valid checksum, so it cannot be checked.");
     std::string dup;
-    if (hasDuplicateKeys (doc, dup)) return fail (ErrorCode::damaged, "The backup is damaged: it names \"" + dup + "\" twice in one place.");
+    if (hasDuplicateKeys (doc, dup)) return fail (errc::damaged, "The backup is damaged: it names \"" + dup + "\" twice in one place.");
     if (digest (doc) != integrity["value"].asString())
-        return fail (ErrorCode::damaged, "The file is damaged: its contents don't match the checksum written when it was made, so it may be incomplete or edited.");
+        return fail (errc::damaged, "The file is damaged: its contents don't match the checksum written when it was made, so it may be incomplete or edited.");
 
-    auto bad = [] (const std::string& why) { return fail (ErrorCode::damaged, "The backup's structure is invalid: " + why + "."); };
+    auto bad = [] (const std::string& why) { return fail (errc::damaged, "The backup's structure is invalid: " + why + "."); };
     Checker c;
     if (! c.members (doc, "the document", { "format", "version", "createdAt", "createdBy", "schemaVersion", "libraries", "icons", "nodes", "savedSearches", "integrity" }))
         return bad (c.error);
@@ -307,7 +307,7 @@ Result<VerifiedBackup> readBackup (std::string_view text)
             return bad (c.error);
         auto q = search::smartQueryFromJson (sq["query"]);
         if (! q.query)
-            return fail (q.newerVersion ? ErrorCode::newerVersion : ErrorCode::damaged, "The saved search “" + sq["name"].asString() + "” in the backup cannot be read: " + q.error + ".");
+            return fail (q.newerVersion ? errc::newerVersion : errc::damaged, "The saved search “" + sq["name"].asString() + "” in the backup cannot be read: " + q.error + ".");
         ++s.savedSearches;
     }
     vb.document = doc;
@@ -318,13 +318,13 @@ Result<VerifiedBackup> readBackupFile (const fs::path& file)
 {
     std::error_code ec;
     const auto size = fs::file_size (file, ec);
-    if (ec) return fail (ErrorCode::io, "Cannot read " + pathToUtf8 (file) + ": " + ec.message());
-    if (size > maxBackupBytes) return fail (ErrorCode::tooLarge, "The file is larger than any organisation backup Sonic Vault writes; it was not read.");
+    if (ec) return fail (errc::io, "Cannot read " + pathToUtf8 (file) + ": " + ec.message());
+    if (size > maxBackupBytes) return fail (errc::tooLarge, "The file is larger than any organisation backup Sonic Vault writes; it was not read.");
     std::ifstream in (file, std::ios::binary);
-    if (! in) return fail (ErrorCode::io, "Cannot open " + pathToUtf8 (file));
+    if (! in) return fail (errc::io, "Cannot open " + pathToUtf8 (file));
     std::string text ((std::size_t) size, '\0');
     in.read (text.data(), (std::streamsize) size);
-    if ((std::uintmax_t) in.gcount() != size) return fail (ErrorCode::io, "Cannot read all of " + pathToUtf8 (file));
+    if ((std::uintmax_t) in.gcount() != size) return fail (errc::io, "Cannot read all of " + pathToUtf8 (file));
     return readBackup (text);
 }
 
@@ -391,7 +391,7 @@ Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup)
         }
         return plan;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const RestoreOptions& options)
@@ -402,12 +402,12 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
     RestoreReport report;
     // Everything that can refuse is checked before anything changes.
     if (plan.backup.summary.collections > 0 && ! caps.collectionKind)
-        return fail (ErrorCode::schemaUnsupported, "This backup has collections; this library database needs the organisation update (proposed schema change B-organisation) before it can hold them.");
+        return fail (errc::schemaUnsupported, "This backup has collections; this library database needs the organisation update (proposed schema change B-organisation) before it can hold them.");
     if (plan.unresolved > 0 && ! caps.pendingItems && ! options.acceptUnresolved)
-        return fail (ErrorCode::unresolved, std::to_string (plan.unresolved) + (plan.unresolved == 1 ? " sample in the backup was" : " samples in the backup were")
+        return fail (errc::unresolved, std::to_string (plan.unresolved) + (plan.unresolved == 1 ? " sample in the backup was" : " samples in the backup were")
                                             + " not found, and this library database cannot keep them for later. Nothing was changed.");
     if (options.mode == RestoreMode::addAsGroup && plan.backup.summary.deepest + 1 > maxDepth)
-        return fail (ErrorCode::depthLimit, "Added inside a new group, the backup's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
+        return fail (errc::depthLimit, "Added inside a new group, the backup's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
     if (options.safetyBackup)
     {
@@ -432,7 +432,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
             auto stored = storeIconFile (db, *bytes, ic["sha256"].asString(), options.iconFolder);
             if (! stored) { report.warnings.push_back ("An icon in the backup was not stored: " + stored.error().message); continue; }
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
         iconStored[ic["sha256"].asString()] = true;
         ++report.iconsStored;
     }
@@ -530,7 +530,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
             {
                 const auto& item = items[k];
                 const ItemMatch* m = k < matches.size() ? matches[k] : nullptr;
-                if (! m || m->index != k) return fail (ErrorCode::invalidArgument, "The restore plan does not belong to this backup.");
+                if (! m || m->index != k) return fail (errc::invalidArgument, "The restore plan does not belong to this backup.");
                 if (m->ref)
                 {
                     const bool virt = m->ref->kind == ItemRef::Kind::virtualSample;

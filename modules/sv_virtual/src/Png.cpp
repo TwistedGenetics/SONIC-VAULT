@@ -37,7 +37,7 @@ std::uint32_t adler32 (const std::uint8_t* data, std::size_t size)
 
 // ---- inflate ---------------------------------------------------------------------------------------
 namespace {
-Error damaged (std::string why) { return fail (ErrorCode::damaged, std::move (why)); }
+Error damaged (std::string why) { return fail (errc::damaged, std::move (why)); }
 
 class Bits
 {
@@ -291,10 +291,10 @@ int paeth (int a, int b, int c)
 Result<Image> decode (std::string_view bytes, const Limits& limits)
 {
     if (bytes.size() > limits.maxFileBytes)
-        return fail (ErrorCode::tooLarge, "The file is " + mb (bytes.size()) + "; icons can be up to " + mb (limits.maxFileBytes) + ".");
+        return fail (errc::tooLarge, "The file is " + mb (bytes.size()) + "; icons can be up to " + mb (limits.maxFileBytes) + ".");
     static constexpr std::string_view signature ("\x89PNG\r\n\x1A\n", 8);
     if (bytes.substr (0, 8) != signature)
-        return fail (ErrorCode::notPng, "This is " + whatIsIt (bytes) + ", not a PNG file. Icons must be PNG files.");
+        return fail (errc::notPng, "This is " + whatIsIt (bytes) + ", not a PNG file. Icons must be PNG files.");
 
     const auto* p = reinterpret_cast<const std::uint8_t*> (bytes.data());
     const std::size_t n = bytes.size();
@@ -343,12 +343,12 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
             if (! combo) return damaged ("The PNG is damaged: colour type " + std::to_string (img.colourType) + " with bit depth " + std::to_string (d) + " is not valid.");
             if (data[10] != 0 || data[11] != 0) return damaged ("The PNG is damaged: it names an unknown compression or filter method.");
             if (data[12] > 1) return damaged ("The PNG is damaged: it names an unknown interlace method.");
-            if (data[12] == 1) return fail (ErrorCode::unsupported, "This PNG is interlaced, which icons do not support yet. Save it again without interlacing.");
+            if (data[12] == 1) return fail (errc::unsupported, "This PNG is interlaced, which icons do not support yet. Save it again without interlacing.");
             const std::string size = std::to_string (w) + " × " + std::to_string (h) + " px";
             if ((int) std::min<std::uint32_t> (w, 1u << 30) > limits.maxSide || (int) std::min<std::uint32_t> (h, 1u << 30) > limits.maxSide)
-                return fail (ErrorCode::tooLarge, "The image is " + size + "; icons can be up to " + std::to_string (limits.maxSide) + " × " + std::to_string (limits.maxSide) + " px.");
+                return fail (errc::tooLarge, "The image is " + size + "; icons can be up to " + std::to_string (limits.maxSide) + " × " + std::to_string (limits.maxSide) + " px.");
             if ((int) w < limits.minSide || (int) h < limits.minSide)
-                return fail (ErrorCode::tooSmall, "The image is " + size + "; icons need at least " + std::to_string (limits.minSide) + " × " + std::to_string (limits.minSide) + " px.");
+                return fail (errc::tooSmall, "The image is " + size + "; icons need at least " + std::to_string (limits.minSide) + " × " + std::to_string (limits.minSide) + " px.");
             img.width = (int) w;
             img.height = (int) h;
             img.rowBytes = ((std::size_t) img.width * (std::size_t) img.channels * (std::size_t) img.bitDepth + 7) / 8;
@@ -376,7 +376,7 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
             haveEnd = true;
         }
         else if (! (type[0] & 0x20))
-            return fail (ErrorCode::unsupported, "This PNG needs a feature (the " + name + " chunk) that icons do not support.");
+            return fail (errc::unsupported, "This PNG needs a feature (the " + name + " chunk) that icons do not support.");
         // Other ancillary chunks (text, colour profiles, transparency...) are checked by CRC and ignored.
     }
     if (! haveEnd) return damaged ("The PNG is damaged: it has no end marker, so it may be incomplete.");

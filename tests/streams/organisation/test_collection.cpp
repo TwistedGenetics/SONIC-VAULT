@@ -112,7 +112,7 @@ TEST_CASE ("ZIP: stored archives are deterministic and read back exactly", "[org
 TEST_CASE ("ZIP: anything but a clean stored archive is refused with a reason, and damage never crashes the reader", "[organisation][zip]")
 {
     const auto good = zip::write ({ { "manifest.json", "{\"a\":1}" }, { "collection.json", "{\"b\":2}" } });
-    auto code = [] (const std::string& s) { auto r = zip::read (s); return r.ok() ? std::string ("ok") : std::string (errorCodeName (r.error().code)); };
+    auto code = [] (const std::string& s) { auto r = zip::read (s); return r.ok() ? std::string ("ok") : r.error().code; };
     CHECK (code ("") == "damaged");
     CHECK (code ("PK\x03\x04 not really") == "damaged");
     CHECK (code (good + "x") == "damaged");                      // trailing data
@@ -232,7 +232,7 @@ TEST_CASE ("Portable collection: sources are matched by content, then audio, the
     CollectionImportOptions io;
     if (! proposed)
     {
-        CHECK (importCollection (to, *plan, io).error().code == ErrorCode::unresolved);
+        CHECK (importCollection (to, *plan, io).error().code == errc::unresolved);
         CHECK (orgtest::dumpTables (*target.db) == tables);
         io.acceptUnresolved = true;
     }
@@ -291,7 +291,7 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     auto archive = exportCollection (o, project, eo);
     REQUIRE (archive.ok());
     REQUIRE (readCollection (*archive).ok());
-    auto refusal = [] (const std::string& a) { auto r = readCollection (a); return r.ok() ? std::string ("ok") : std::string (errorCodeName (r.error().code)); };
+    auto refusal = [] (const std::string& a) { auto r = readCollection (a); return r.ok() ? std::string ("ok") : r.error().code; };
 
     CHECK (refusal ("not a zip") == "damaged");
     CHECK (refusal (archive->substr (0, archive->size() / 2)) == "damaged");
@@ -304,7 +304,7 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     {
         auto newer = repack (*archive, [&] (auto& e) {
             for (auto& x : e) if (x.name == "manifest.json") { auto m = *sv::json::parse (x.data); auto out = sv::json::Value::object(); for (auto& [k, val] : m.members()) out.set (k, k == "version" ? sv::json::Value (v) : val); x.data = sv::json::write (out); } });
-        CHECK (refusal (newer) == "newer-version");
+        CHECK (refusal (newer) == "newer_version");
     }
     // An entry the manifest does not list, and a missing one.
     CHECK (refusal (repack (*archive, [] (auto& e) { e.push_back ({ "notes.txt", "hello" }); })) == "damaged");
@@ -356,15 +356,15 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     for (int d = 0; d < 14; ++d) deep = make (o, NodeKind::folder, "L" + std::to_string (d), deep);
     const auto tables = orgtest::dumpTables (*t.db);
     CollectionImportOptions io; io.parent = crate;
-    CHECK (importCollection (o, *plan, io).error().code == ErrorCode::notAllowed);
+    CHECK (importCollection (o, *plan, io).error().code == errc::notAllowed);
     io.parent = deep;
-    CHECK (importCollection (o, *plan, io).error().code == ErrorCode::depthLimit);
+    CHECK (importCollection (o, *plan, io).error().code == errc::depthLimit);
     CHECK (orgtest::dumpTables (*t.db) == tables);
 
     // Never written into a library.
     const auto libRoot = dir.path / "Samples";
     svtest::writeWav (libRoot / "Kick.wav", svtest::sine (55, 0.5, 0.2, 44100), 44100, 1);
     sv::library::registerLibrary (*t.db, libRoot);
-    CHECK (writeCollectionFile (o, project, libRoot / "x.svcollection", eo).error().code == ErrorCode::notAllowed);
+    CHECK (writeCollectionFile (o, project, libRoot / "x.svcollection", eo).error().code == errc::notAllowed);
     CHECK_FALSE (fs::exists (libRoot / "x.svcollection"));
 }

@@ -71,18 +71,18 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     REQUIRE (o.setColour (drums, "#6bbbf3").ok());
     CHECK (o.node (drums)->colour == std::optional<std::string> ("#6BBBF3"));
     checkUndoRedo (o, *t.db, before);
-    CHECK (o.setColour (drums, "blue").error().code == ErrorCode::invalidArgument);
-    CHECK (o.setColour (drums, "#12345G").error().code == ErrorCode::invalidArgument);
+    CHECK (o.setColour (drums, "blue").error().code == errc::invalidArgument);
+    CHECK (o.setColour (drums, "#12345G").error().code == errc::invalidArgument);
 
     const auto icon = o.builtinIcon ("category.drums");
     REQUIRE (icon.ok());
     CHECK (*o.builtinIcon ("category.drums") == *icon);              // one row per key
-    CHECK (o.builtinIcon ("../etc").error().code == ErrorCode::invalidArgument);
+    CHECK (o.builtinIcon ("../etc").error().code == errc::invalidArgument);
     before = orgtest::dumpTables (*t.db);
     REQUIRE (o.setIcon (drums, *icon).ok());
     CHECK (o.node (drums)->icon->key == "category.drums");
     checkUndoRedo (o, *t.db, before);
-    CHECK (o.setIcon (drums, 99999).error().code == ErrorCode::notFound);
+    CHECK (o.setIcon (drums, 99999).error().code == errc::notFound);
 
     before = orgtest::dumpTables (*t.db);
     REQUIRE (o.setDescription (drums, std::string ("Kicks, snares, breaks")).ok());
@@ -99,17 +99,17 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     CHECK (o.undoCount() == steps);
 
     // Names: not empty, not too long, no control characters, valid UTF-8.
-    CHECK (o.rename (drums, "  ").error().code == ErrorCode::invalidArgument);
-    CHECK (o.rename (drums, std::string (201, 'x')).error().code == ErrorCode::invalidArgument);
-    CHECK (o.rename (drums, "a\tb").error().code == ErrorCode::invalidArgument);
-    CHECK (o.rename (drums, std::string ("bad \xC3\x28")).error().code == ErrorCode::invalidArgument);
+    CHECK (o.rename (drums, "  ").error().code == errc::invalidArgument);
+    CHECK (o.rename (drums, std::string (201, 'x')).error().code == errc::invalidArgument);
+    CHECK (o.rename (drums, "a\tb").error().code == errc::invalidArgument);
+    CHECK (o.rename (drums, std::string ("bad \xC3\x28")).error().code == errc::invalidArgument);
     CHECK (o.rename (drums, "Br\xC3\xBC" "cke \xF0\x9F\x8E\xB5").ok());
 
     // Collections need the proposed migration.
     NewNode c; c.kind = NodeKind::collection; c.name = "Rollers set"; c.parent = projects;
     auto coll = o.create (c);
     if (proposed) { REQUIRE (coll.ok()); CHECK (o.node (*coll)->kind == NodeKind::collection); }
-    else CHECK (coll.error().code == ErrorCode::schemaUnsupported);
+    else CHECK (coll.error().code == errc::schemaUnsupported);
 
     // Undo everything: back to empty organisation tables; redo everything: the same tables again.
     const std::string full = orgtest::dumpTables (*t.db);
@@ -119,7 +119,7 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     CHECK (orgtest::dumpTables (*t.db) == full);
     CHECK (o.undo().ok());
     CHECK (o.redo().ok());
-    CHECK (o.redo().error().code == ErrorCode::nothingToUndo);
+    CHECK (o.redo().error().code == errc::nothingToUndo);
 }
 
 TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and smart folders", "[organisation]")
@@ -138,7 +138,7 @@ TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and
     {
         NewNode n; n.kind = k; n.name = "x"; n.parent = parent;
         auto r = o.create (n);
-        return ! r.ok() && r.error().code == ErrorCode::notAllowed;
+        return ! r.ok() && r.error().code == errc::notAllowed;
     };
     CHECK (refused (NodeKind::group, folder));            // a group inside a folder
     CHECK (refused (NodeKind::folder, coll));             // collections have no child nodes
@@ -146,15 +146,15 @@ TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and
     CHECK (refused (NodeKind::songProject, pack));
     CHECK (refused (NodeKind::smartFolder, std::nullopt)); // smart folders need their rules
     const auto loose = make (o, NodeKind::folder, "Loose");
-    CHECK (o.move (sub, loose, {}).error().code == ErrorCode::notAllowed);       // a group into a folder
-    CHECK (o.move (loose, coll, {}).error().code == ErrorCode::notAllowed);      // a folder into a collection
-    CHECK (o.move (sub, folder, {}).error().code == ErrorCode::cycle);           // folder is inside sub
+    CHECK (o.move (sub, loose, {}).error().code == errc::notAllowed);       // a group into a folder
+    CHECK (o.move (loose, coll, {}).error().code == errc::notAllowed);      // a folder into a collection
+    CHECK (o.move (sub, folder, {}).error().code == errc::cycle);           // folder is inside sub
 
     const auto ids = t.samples (3);
-    CHECK (o.addItems (group, { { ItemRef::Kind::sample, ids[0] } }).error().code == ErrorCode::notAllowed);
-    CHECK (o.addItems (*smart, { { ItemRef::Kind::sample, ids[0] } }).error().code == ErrorCode::notAllowed);
-    CHECK (o.addItems (coll, { { ItemRef::Kind::sample, 999999 } }).error().code == ErrorCode::notFound);
-    CHECK (o.addItems (coll, { { ItemRef::Kind::virtualSample, 1 } }).error().code == ErrorCode::notFound);
+    CHECK (o.addItems (group, { { ItemRef::Kind::sample, ids[0] } }).error().code == errc::notAllowed);
+    CHECK (o.addItems (*smart, { { ItemRef::Kind::sample, ids[0] } }).error().code == errc::notAllowed);
+    CHECK (o.addItems (coll, { { ItemRef::Kind::sample, 999999 } }).error().code == errc::notFound);
+    CHECK (o.addItems (coll, { { ItemRef::Kind::virtualSample, 1 } }).error().code == errc::notFound);
     REQUIRE (o.addItems (coll, { { ItemRef::Kind::sample, ids[0] } }).ok());
     REQUIRE (o.addItems (pack, { { ItemRef::Kind::sample, ids[1] } }).ok());
 
@@ -176,18 +176,18 @@ TEST_CASE ("Organiser: nesting refuses cycles and the depth limit, and changes n
     for (int d = 1; d <= maxDepth; ++d) { chain.push_back (make (o, NodeKind::folder, "Level " + std::to_string (d), parent)); parent = chain.back(); }
     CHECK (*o.depth (chain.back()) == maxDepth);
     NewNode deeper; deeper.name = "Too deep"; deeper.parent = chain.back();
-    CHECK (o.create (deeper).error().code == ErrorCode::depthLimit);
+    CHECK (o.create (deeper).error().code == errc::depthLimit);
 
     const auto tables = orgtest::dumpTables (*t.db);
-    CHECK (o.move (chain[3], chain[3], {}).error().code == ErrorCode::cycle);
-    CHECK (o.move (chain[3], chain[7], {}).error().code == ErrorCode::cycle);
-    CHECK (o.move (chain[0], chain.back(), {}).error().code == ErrorCode::cycle);
+    CHECK (o.move (chain[3], chain[3], {}).error().code == errc::cycle);
+    CHECK (o.move (chain[3], chain[7], {}).error().code == errc::cycle);
+    CHECK (o.move (chain[0], chain.back(), {}).error().code == errc::cycle);
     // A two-level subtree moved under level 15 would reach depth 17.
     const auto side = make (o, NodeKind::folder, "Side");
     const auto sideChild = make (o, NodeKind::folder, "Side child", side);
     (void) sideChild;
     const auto tables2 = orgtest::dumpTables (*t.db);
-    CHECK (o.move (side, chain[14], {}).error().code == ErrorCode::depthLimit);
+    CHECK (o.move (side, chain[14], {}).error().code == errc::depthLimit);
     CHECK (orgtest::dumpTables (*t.db) == tables2);
     REQUIRE (o.move (side, chain[13], {}).ok());              // depth 15 + 1 = 16: allowed
     CHECK (*o.depth (sideChild) == maxDepth);
@@ -337,8 +337,8 @@ TEST_CASE ("Organiser: items are added, reordered, moved, copied, renamed and re
     REQUIRE (o.removeItems ({ first }).ok());
     CHECK (order (b) == std::vector<std::int64_t> { s[2], s[3] });
     checkUndoRedo (o, *t.db, before);
-    CHECK (o.removeItems ({ 424242 }).error().code == ErrorCode::notFound);
-    CHECK (o.moveItems ({ 424242 }, a, {}).error().code == ErrorCode::notFound);
+    CHECK (o.removeItems ({ 424242 }).error().code == errc::notFound);
+    CHECK (o.moveItems ({ 424242 }, a, {}).error().code == errc::notFound);
 
     // Removing references never removes samples.
     CHECK (t.db->scalarInt ("SELECT count(*) FROM sample_files") == 120);
@@ -429,9 +429,9 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
 
     // A stored definition from a newer version, or one with an unknown rule, is refused with a reason.
     t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":2,\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
-    CHECK (o.smartQuery (*smart).error().code == ErrorCode::newerVersion);
+    CHECK (o.smartQuery (*smart).error().code == errc::newerVersion);
     t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"x\",\"mood\":\"dark\"}' WHERE node_id = " + std::to_string (smart->value));
-    CHECK (o.smartQuery (*smart).error().code == ErrorCode::damaged);
+    CHECK (o.smartQuery (*smart).error().code == errc::damaged);
     t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"breaks 165-180\"}' WHERE node_id = " + std::to_string (smart->value));  // Phase 1 form
     CHECK (o.smartQuery (*smart)->text == "breaks 165-180");
 
@@ -455,7 +455,7 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     else
     {
         CHECK (list() == std::vector<std::string> { "Breaks for the 174 version", "Dark subs", "Vocal shouts" });   // by name
-        CHECK (o.moveSavedSearch (saved[2], 0).error().code == ErrorCode::schemaUnsupported);
+        CHECK (o.moveSavedSearch (saved[2], 0).error().code == errc::schemaUnsupported);
     }
     before = orgtest::dumpTables (*t.db);
     REQUIRE (o.renameSavedSearch (saved[0], "Dark sub bass").ok());
@@ -463,7 +463,7 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     before = orgtest::dumpTables (*t.db);
     REQUIRE (o.deleteSavedSearch (saved[1]).ok());
     checkUndoRedo (o, *t.db, before);
-    CHECK (o.deleteSavedSearch (saved[1]).error().code == ErrorCode::notFound);
+    CHECK (o.deleteSavedSearch (saved[1]).error().code == errc::notFound);
 }
 
 TEST_CASE ("Organiser: undo and redo refuse, changing nothing, when the rows were changed by something else", "[organisation][undo]")
@@ -476,7 +476,7 @@ TEST_CASE ("Organiser: undo and redo refuse, changing nothing, when the rows wer
     std::string tables = orgtest::dumpTables (*t.db);
     auto u = o.undo();
     REQUIRE_FALSE (u.ok());
-    CHECK (u.error().code == ErrorCode::conflict);
+    CHECK (u.error().code == errc::conflict);
     CHECK (orgtest::dumpTables (*t.db) == tables);
     CHECK (o.canUndo());                                        // still there, nothing lost
 
@@ -486,7 +486,7 @@ TEST_CASE ("Organiser: undo and redo refuse, changing nothing, when the rows wer
     t.db->prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (?1, 'original', ?2, 'V', 'now')")
         .bind (1, g.value).bind (2, t.samples (1)[0]).exec();
     tables = orgtest::dumpTables (*t.db);
-    CHECK (o2.undo().error().code == ErrorCode::conflict);
+    CHECK (o2.undo().error().code == errc::conflict);
     CHECK (orgtest::dumpTables (*t.db) == tables);
 
     // Collapsing in the interface between a change and its undo does not block the undo.
@@ -521,7 +521,7 @@ TEST_CASE ("Organiser: a change set survives JSON and applies the same after the
     // Change sets only ever touch organisation tables.
     auto evil = *sv::json::parse (text);
     auto bad = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"sample_files\",\"rowid\":1,\"before\":null,\"after\":{}}]}");
-    CHECK (ChangeSet::fromJson (*bad).error().code == ErrorCode::damaged);
+    CHECK (ChangeSet::fromJson (*bad).error().code == errc::damaged);
     (void) evil;
 }
 
@@ -542,7 +542,7 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     CHECK (store->info (g)->kind == NodeKind::group);
     CHECK (*store->items (f) == std::vector<ItemRef> { { ItemRef::Kind::sample, 5 }, { ItemRef::Kind::sample, 2 } });
     CHECK (store->items (g)->empty());
-    CHECK (store->info ({ 777 }).error().code == ErrorCode::notFound);
+    CHECK (store->info ({ 777 }).error().code == errc::notFound);
 
     sv::search::Engine engine (*t.db, vocab);
     auto check = [&] (const std::string& name, const sv::search::SmartQuery& sq, const sv::search::Query& equivalent)
@@ -597,7 +597,7 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     missing.categories = { "bass.does-not-exist" };
     auto node = o.createSmartFolder ("Missing", g, missing);
     REQUIRE (node.ok());
-    CHECK (store->items (*node).error().code == ErrorCode::notFound);
+    CHECK (store->items (*node).error().code == errc::notFound);
 }
 
 TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a later session with the same conflict rules", "[organisation][undo][journal]")
@@ -645,7 +645,7 @@ TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a
         Organiser o (*db);
         auto u = o.undo();
         REQUIRE_FALSE (u.ok());
-        CHECK (u.error().code == ErrorCode::conflict);
+        CHECK (u.error().code == errc::conflict);
         CHECK (orgtest::dumpTables (*db) == tables);
         CHECK (o.undoCount() == 2);
         // The person can drop the step that can no longer be undone; the one below it still works.
@@ -667,7 +667,7 @@ TEST_CASE ("Undo journal: a damaged entry is refused with a reason, the history 
     const auto tables = orgtest::dumpTables (*t.db);
     auto u = o.undo();
     REQUIRE_FALSE (u.ok());
-    CHECK (u.error().code == ErrorCode::damaged);
+    CHECK (u.error().code == errc::damaged);
     CHECK (orgtest::dumpTables (*t.db) == tables);
     REQUIRE (o.discardLastUndo().ok());
     CHECK_FALSE (o.canUndo());
@@ -698,13 +698,13 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     REQUIRE (o.undo().ok());
     REQUIRE (o.undo().ok());
     CHECK (orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(collapsed) FROM folders") == before);
-    CHECK (o.setFolderCollapsed (999999, true).error().code == ErrorCode::notFound);
-    CHECK (o.setLibraryCollapsed (999999, true).error().code == ErrorCode::notFound);
+    CHECK (o.setFolderCollapsed (999999, true).error().code == errc::notFound);
+    CHECK (o.setLibraryCollapsed (999999, true).error().code == errc::notFound);
 
     // A change set can only ever change a library folder's collapsed state.
     auto evil = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"folders\",\"rowid\":"
                                  + std::to_string (bassFolder) + ",\"before\":null,\"after\":{\"id\":1}}]}");
-    CHECK (ChangeSet::fromJson (*evil).error().code == ErrorCode::damaged);
+    CHECK (ChangeSet::fromJson (*evil).error().code == errc::damaged);
 
     // Recursive collapse, as one step.
     const auto g = make (o, NodeKind::group, "G");
@@ -762,6 +762,6 @@ TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and 
         CHECK (store->items (n, (std::int64_t) all.size() + 5, 10)->empty());
         CHECK (store->items (n, 0, 0)->empty());
     }
-    CHECK (store->items (f, -1, 5).error().code == ErrorCode::invalidArgument);
-    CHECK (store->count ({ 999999 }).error().code == ErrorCode::notFound);
+    CHECK (store->items (f, -1, 5).error().code == errc::invalidArgument);
+    CHECK (store->count ({ 999999 }).error().code == errc::notFound);
 }

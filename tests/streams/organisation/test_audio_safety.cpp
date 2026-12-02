@@ -70,11 +70,11 @@ TEST_CASE ("INV-01: no organisation operation changes, moves, adds or deletes a 
     REQUIRE (o.redo().ok());
     auto icon = importIcon (o, svtest::sourceDir() / "tests" / "streams" / "organisation" / "fixtures" / "png" / "rgba8-fixed-paeth.png", dir.path / "data" / "icons");
     REQUIRE (icon.ok());
-    CHECK (importIcon (o, svtest::sourceDir() / "tests" / "streams" / "organisation" / "fixtures" / "png" / "rgba8-fixed-paeth.png", root / "icons").error().code == ErrorCode::notAllowed);
+    CHECK (importIcon (o, svtest::sourceDir() / "tests" / "streams" / "organisation" / "fixtures" / "png" / "rgba8-fixed-paeth.png", root / "icons").error().code == errc::notAllowed);
     REQUIRE (o.setIcon (breaks, icon->iconId).ok());
 
     BackupOptions bo; bo.iconFolder = dir.path / "data" / "icons";
-    CHECK (writeBackupFile (o, root / "organisation.json", bo).error().code == ErrorCode::notAllowed);
+    CHECK (writeBackupFile (o, root / "organisation.json", bo).error().code == errc::notAllowed);
     REQUIRE (writeBackupFile (o, dir.path / "organisation.json", bo).ok());
     auto backup = readBackupFile (dir.path / "organisation.json");
     REQUIRE (backup.ok());
@@ -88,7 +88,7 @@ TEST_CASE ("INV-01: no organisation operation changes, moves, adds or deletes a 
     // Portable collection: export (refused inside the library), read, import a copy.
     CollectionExportOptions ce; ce.iconFolder = dir.path / "data" / "icons";
     const auto top = *o.findByUuid (backup->document["nodes"].items()[0]["uuid"].asString());
-    CHECK (writeCollectionFile (o, top, root / "x.svcollection", ce).error().code == ErrorCode::notAllowed);
+    CHECK (writeCollectionFile (o, top, root / "x.svcollection", ce).error().code == errc::notAllowed);
     REQUIRE (writeCollectionFile (o, top, dir.path / "x.svcollection", ce).ok());
     auto vc = readCollectionFile (dir.path / "x.svcollection");
     REQUIRE (vc.ok());

@@ -355,13 +355,13 @@ Result<std::string> exportCollection (Organiser& o, NodeId rootId, const Collect
         entries.insert (entries.begin(), zip::Entry { "manifest.json", manifestText + "\n" });
         return zip::write (entries);
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, std::string ("Cannot export the collection: ") + e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, std::string ("Cannot export the collection: ") + e.what()); }
 }
 
 Result<void> writeCollectionFile (Organiser& o, NodeId root, const fs::path& file, const CollectionExportOptions& options)
 {
     if (insideLibrary (o.database(), file.parent_path().empty() ? fs::path (".") : file.parent_path()))
-        return fail (ErrorCode::notAllowed, "A collection cannot be saved inside a sample library; choose another folder.");
+        return fail (errc::notAllowed, "A collection cannot be saved inside a sample library; choose another folder.");
     auto bytes = exportCollection (o, root, options);
     if (! bytes) return bytes.error();
     std::error_code ec;
@@ -370,10 +370,10 @@ Result<void> writeCollectionFile (Organiser& o, NodeId root, const fs::path& fil
         std::ofstream out (temp, std::ios::binary | std::ios::trunc);
         out.write (bytes->data(), (std::streamsize) bytes->size());
         out.flush();
-        if (! out) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot write " + pathToUtf8 (file)); }
+        if (! out) { fs::remove (temp, ec); return fail (errc::io, "Cannot write " + pathToUtf8 (file)); }
     }
     fs::rename (temp, file, ec);
-    if (ec) { fs::remove (temp, ec); return fail (ErrorCode::io, "Cannot save " + pathToUtf8 (file) + ": " + ec.message()); }
+    if (ec) { fs::remove (temp, ec); return fail (errc::io, "Cannot save " + pathToUtf8 (file) + ": " + ec.message()); }
     return {};
 }
 
@@ -382,21 +382,21 @@ Result<VerifiedCollection> readCollection (std::string_view archive)
 {
     auto entries = zip::read (archive);
     if (! entries) return fail (entries.error().code, "This collection cannot be read: " + entries.error().message);
-    auto bad = [] (const std::string& why) { return fail (ErrorCode::damaged, "The collection is damaged: " + why + "."); };
+    auto bad = [] (const std::string& why) { return fail (errc::damaged, "The collection is damaged: " + why + "."); };
     std::map<std::string, const zip::Entry*> byName;
     for (auto& e : *entries) byName[e.name] = &e;
     auto mIt = byName.find ("manifest.json");
-    if (mIt == byName.end()) return fail (ErrorCode::damaged, "This is not a Sonic Vault collection (it has no manifest).");
+    if (mIt == byName.end()) return fail (errc::damaged, "This is not a Sonic Vault collection (it has no manifest).");
     json::ParseError pe;
     auto manifest = json::parse (mIt->second->data, &pe);
     if (! manifest || ! manifest->isObject() || (*manifest)["format"].asString() != collectionFormat)
-        return fail (ErrorCode::damaged, "This is not a Sonic Vault collection.");
+        return fail (errc::damaged, "This is not a Sonic Vault collection.");
     const auto& ver = (*manifest)["version"].asString();
     int major = -1, minor = -1;
     if (std::sscanf (ver.c_str(), "%d.%d", &major, &minor) != 2 || ver != std::to_string (major) + "." + std::to_string (minor))
         return bad ("its version is unreadable");
     if (major > collectionMajor || (major == collectionMajor && minor > collectionMinor))
-        return fail (ErrorCode::newerVersion, "This collection uses format " + ver + "; this version of Sonic Vault reads " + versionText() + ". Update Sonic Vault, then import it.");
+        return fail (errc::newerVersion, "This collection uses format " + ver + "; this version of Sonic Vault reads " + versionText() + ". Update Sonic Vault, then import it.");
     if (major < collectionMajor) return bad ("its version (" + ver + ") is not one Sonic Vault has written");
     std::string dup;
     if (hasDuplicateKeys (*manifest, dup)) return bad ("its manifest names \"" + dup + "\" twice");
@@ -540,13 +540,13 @@ Result<VerifiedCollection> readCollectionFile (const fs::path& file)
 {
     std::error_code ec;
     const auto size = fs::file_size (file, ec);
-    if (ec) return fail (ErrorCode::io, "Cannot read " + pathToUtf8 (file) + ": " + ec.message());
-    if (size > zip::Limits {}.maxArchiveBytes) return fail (ErrorCode::tooLarge, "The file is larger than any collection Sonic Vault writes; it was not read.");
+    if (ec) return fail (errc::io, "Cannot read " + pathToUtf8 (file) + ": " + ec.message());
+    if (size > zip::Limits {}.maxArchiveBytes) return fail (errc::tooLarge, "The file is larger than any collection Sonic Vault writes; it was not read.");
     std::ifstream in (file, std::ios::binary);
-    if (! in) return fail (ErrorCode::io, "Cannot open " + pathToUtf8 (file));
+    if (! in) return fail (errc::io, "Cannot open " + pathToUtf8 (file));
     std::string bytes ((std::size_t) size, '\0');
     in.read (bytes.data(), (std::streamsize) size);
-    if ((std::uintmax_t) in.gcount() != size) return fail (ErrorCode::io, "Cannot read all of " + pathToUtf8 (file));
+    if ((std::uintmax_t) in.gcount() != size) return fail (errc::io, "Cannot read all of " + pathToUtf8 (file));
     return readCollection (bytes);
 }
 
@@ -636,7 +636,7 @@ Result<CollectionImportPlan> planCollectionImport (Organiser& o, const VerifiedC
             plan.warnings.push_back (std::to_string (vc.summary.withUserMetadata) + " samples carry ratings, favourites or notes from the exporting library; they are shown, not applied.");
         return plan;
     }
-    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 Result<CollectionImportReport> importCollection (Organiser& o, const CollectionImportPlan& plan, const CollectionImportOptions& options)
@@ -648,9 +648,9 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
     CollectionImportReport report;
     // Everything that can refuse is checked before anything changes.
     if (vc.summary.nodes.collections > 0 && ! caps.collectionKind)
-        return fail (ErrorCode::schemaUnsupported, "This collection contains collections; this library database needs the organisation update (proposed schema change B-organisation) first.");
+        return fail (errc::schemaUnsupported, "This collection contains collections; this library database needs the organisation update (proposed schema change B-organisation) first.");
     if (plan.unresolved > 0 && ! caps.pendingItems && ! options.acceptUnresolved)
-        return fail (ErrorCode::unresolved, std::to_string (plan.unresolved) + (plan.unresolved == 1 ? " sample in the collection was" : " samples in the collection were")
+        return fail (errc::unresolved, std::to_string (plan.unresolved) + (plan.unresolved == 1 ? " sample in the collection was" : " samples in the collection were")
                                             + " not found, and this library database cannot keep them for later. Nothing was changed.");
     int parentDepth = 0;
     std::optional<NodeKind> parentKind;
@@ -664,9 +664,9 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
         parentDepth = *d;
     }
     if (! childAllowed (parentKind, vc.summary.rootKind))
-        return fail (ErrorCode::notAllowed, "A " + std::string (toString (vc.summary.rootKind)) + " cannot go inside a " + std::string (toString (*parentKind)) + ".");
+        return fail (errc::notAllowed, "A " + std::string (toString (vc.summary.rootKind)) + " cannot go inside a " + std::string (toString (*parentKind)) + ".");
     if (parentDepth + vc.summary.nodes.deepest > maxDepth)
-        return fail (ErrorCode::depthLimit, "Here, the collection's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
+        return fail (errc::depthLimit, "Here, the collection's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
     for (auto& [sha, bytes] : vc.iconFiles)
     {
@@ -678,7 +678,7 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
             auto stored = storeIconFile (db, bytes, sha, options.iconFolder);
             if (! stored) { report.warnings.push_back ("An icon in the collection was not stored: " + stored.error().message); continue; }
         }
-        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
         ++report.iconsStored;
     }
     std::map<std::string, std::vector<const ItemMatch*>> matchesByNode;
@@ -748,7 +748,7 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
             {
                 const auto& item = items[k];
                 const ItemMatch* m = k < matches.size() ? matches[k] : nullptr;
-                if (! m || m->index != k) return fail (ErrorCode::invalidArgument, "The import plan does not belong to this collection.");
+                if (! m || m->index != k) return fail (errc::invalidArgument, "The import plan does not belong to this collection.");
                 if (m->ref)
                 {
                     const bool virt = m->ref->kind == ItemRef::Kind::virtualSample;

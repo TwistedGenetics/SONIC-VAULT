@@ -320,9 +320,9 @@ json::Value ChangeSet::toJson() const
 
 Result<ChangeSet> ChangeSet::fromJson (const json::Value& v)
 {
-    auto bad = [] (std::string m) { return fail (ErrorCode::damaged, "change record: " + m); };
+    auto bad = [] (std::string m) { return fail (errc::damaged, "change record: " + m); };
     if (! v.isObject() || v["format"].asString() != "sonic-vault/organisation-change") return bad ("not an organisation change");
-    if (v["version"].asNumber (0) != 1) return fail (ErrorCode::newerVersion, "change record: unknown version");
+    if (v["version"].asNumber (0) != 1) return fail (errc::newerVersion, "change record: unknown version");
     if (! v["label"].isString() || ! v["rows"].isArray()) return bad ("missing label or rows");
     ChangeSet cs;
     cs.label = v["label"].asString();
@@ -406,11 +406,11 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
 {
     for (auto& rc : cs.rows)
     {
-        if (! isOrganisationTable (rc.table)) return fail (ErrorCode::damaged, "change touches a table that is not organisation data: " + rc.table);
+        if (! isOrganisationTable (rc.table)) return fail (errc::damaged, "change touches a table that is not organisation data: " + rc.table);
         if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after))
-            return fail (ErrorCode::damaged, "change does more to a library folder than set its collapsed state");
+            return fail (errc::damaged, "change does more to a library folder than set its collapsed state");
         if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
-            return fail (ErrorCode::damaged, "change touches a virtual sample it did not create");
+            return fail (errc::damaged, "change touches a virtual sample it did not create");
     }
     std::map<std::pair<std::string, std::int64_t>, Step> byKey;
     std::vector<Step> steps;
@@ -418,11 +418,11 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
     {
         Step s { &rc, direction == Direction::revert ? &rc.before : &rc.after, direction == Direction::revert ? &rc.after : &rc.before };
         if (! byKey.emplace (std::make_pair (rc.table, rc.rowid), s).second)
-            return fail (ErrorCode::damaged, "change lists " + describe (rc) + " twice");
+            return fail (errc::damaged, "change lists " + describe (rc) + " twice");
         steps.push_back (s);
     }
     const std::string what = direction == Direction::revert ? "undo" : "redo";
-    auto conflict = [&] (const std::string& why) { return fail (ErrorCode::conflict, "Cannot " + what + " “" + cs.label + "”: " + why + ". Nothing was changed."); };
+    auto conflict = [&] (const std::string& why) { return fail (errc::conflict, "Cannot " + what + " “" + cs.label + "”: " + why + ". Nothing was changed."); };
 
     try
     {
@@ -586,7 +586,7 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
     }
     catch (const db::Error& e)
     {
-        return fail (ErrorCode::database, "Cannot " + what + " “" + cs.label + "”: " + e.what());
+        return fail (errc::database, "Cannot " + what + " “" + cs.label + "”: " + e.what());
     }
     return {};
 }

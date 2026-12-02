@@ -135,7 +135,7 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     // The safety backup of the current organisation must be written first, or nothing happens.
     RestoreOptions ro;
     ro.safetyBackup = dir.path / "no such folder" / "before-restore.json";
-    CHECK (restore (o, *plan, ro).error().code == ErrorCode::io);
+    CHECK (restore (o, *plan, ro).error().code == errc::io);
     CHECK (orgtest::dumpTables (*t.db) == changedTables);
     ro.safetyBackup = dir.path / "before-restore.json";
     auto report = restore (o, *plan, ro);
@@ -201,7 +201,7 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
         // Without the migration unmatched items cannot be kept: refused, nothing changed ...
         auto refused = restore (to, *plan, ro);
         REQUIRE_FALSE (refused.ok());
-        CHECK (refused.error().code == ErrorCode::unresolved);
+        CHECK (refused.error().code == errc::unresolved);
         CHECK (orgtest::dumpTables (*target.db) == before);
         // ... unless the person accepts them after seeing the list; they are then in the report.
         ro.acceptUnresolved = true;
@@ -272,7 +272,7 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
     const std::string text = backupText (*doc);
     REQUIRE (readBackup (text).ok());
 
-    auto refused = [] (const std::string& s, ErrorCode code)
+    auto refused = [] (const std::string& s, const char* code)
     {
         auto r = readBackup (s);
         if (r.ok()) return false;
@@ -284,22 +284,22 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
     const auto at = edited.find ("\"Kicks\"");
     REQUIRE (at != std::string::npos);
     edited.replace (at, 7, "\"Kickz\"");
-    CHECK (refused (edited, ErrorCode::damaged));
+    CHECK (refused (edited, errc::damaged));
     CHECK (readBackup (edited).error().message.find ("checksum") != std::string::npos);
     // Truncated, empty, not JSON, not a backup.
-    CHECK (refused (text.substr (0, text.size() / 2), ErrorCode::damaged));
-    CHECK (refused ("", ErrorCode::damaged));
-    CHECK (refused ("{\"format\":\"something-else\"}", ErrorCode::damaged));
+    CHECK (refused (text.substr (0, text.size() / 2), errc::damaged));
+    CHECK (refused ("", errc::damaged));
+    CHECK (refused ("{\"format\":\"something-else\"}", errc::damaged));
     // Newer versions are refused before the checksum is looked at.
     for (const char* v : { "2.0", "1.1" })
     {
         auto newer = replaceMember (*doc, "version", sv::json::Value (v));
         auto r = readBackup (sv::json::write (newer));
         REQUIRE_FALSE (r.ok());
-        CHECK (r.error().code == ErrorCode::newerVersion);
+        CHECK (r.error().code == errc::newerVersion);
         CHECK (r.error().message.find (std::string ("organisation-backup ") + v) != std::string::npos);
     }
-    CHECK (refused (sv::json::write (replaceMember (*doc, "version", sv::json::Value ("one"))), ErrorCode::damaged));
+    CHECK (refused (sv::json::write (replaceMember (*doc, "version", sv::json::Value ("one"))), errc::damaged));
     // Whitespace and key order do not matter (the checksum is over canonical JSON).
     CHECK (readBackup (sv::json::write (*doc)).ok());
     CHECK (readBackup (sv::json::write (*doc, true)).ok());
@@ -314,19 +314,19 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
         for (std::size_t i = 1; i < ns.size(); ++i) if (ns[i]["parent"].asString() == ns[0]["uuid"].asString()) { child = i; break; }
         REQUIRE (child > 0);
         std::swap (ns[0], ns[child]);
-        CHECK (refused (withNodes (ns), ErrorCode::damaged));
+        CHECK (refused (withNodes (ns), errc::damaged));
     }
-    { auto ns = nodes; ns.push_back (ns[0]); CHECK (refused (withNodes (ns), ErrorCode::damaged)); }               // a uuid twice
-    { auto ns = nodes; ns[0] = replaceMember (ns[0], "kind", sv::json::Value ("playlist")); CHECK (refused (withNodes (ns), ErrorCode::damaged)); }
-    { auto ns = nodes; ns[0] = replaceMember (ns[0], "colour", sv::json::Value ("red")); CHECK (refused (withNodes (ns), ErrorCode::damaged)); }
-    { auto ns = nodes; ns[0] = replaceMember (ns[0], "name", sv::json::Value ("  ")); CHECK (refused (withNodes (ns), ErrorCode::damaged)); }
+    { auto ns = nodes; ns.push_back (ns[0]); CHECK (refused (withNodes (ns), errc::damaged)); }               // a uuid twice
+    { auto ns = nodes; ns[0] = replaceMember (ns[0], "kind", sv::json::Value ("playlist")); CHECK (refused (withNodes (ns), errc::damaged)); }
+    { auto ns = nodes; ns[0] = replaceMember (ns[0], "colour", sv::json::Value ("red")); CHECK (refused (withNodes (ns), errc::damaged)); }
+    { auto ns = nodes; ns[0] = replaceMember (ns[0], "name", sv::json::Value ("  ")); CHECK (refused (withNodes (ns), errc::damaged)); }
     {
         // Samples inside a group.
         auto ns = nodes;
         std::size_t g = 0, f = 0;
         for (std::size_t i = 0; i < ns.size(); ++i) { if (ns[i]["kind"].asString() == "group") g = i; if (! ns[i]["items"].items().empty()) f = i; }
         ns[g] = replaceMember (ns[g], "items", ns[f]["items"]);
-        CHECK (refused (withNodes (ns), ErrorCode::damaged));
+        CHECK (refused (withNodes (ns), errc::damaged));
     }
     {
         // A smart folder whose rules come from a newer version.
@@ -335,7 +335,7 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
             if (n["kind"].asString() == "smart_folder") { auto q = sv::json::Value::object(); q.set ("version", 9); q.set ("text", "x"); n = replaceMember (n, "query", q); break; }
         auto r = readBackup (withNodes (ns));
         REQUIRE_FALSE (r.ok());
-        CHECK (r.error().code == ErrorCode::newerVersion);
+        CHECK (r.error().code == errc::newerVersion);
     }
     {
         // Nesting deeper than the limit.
@@ -358,20 +358,20 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
         // An unknown member is refused, not ignored.
         auto extra = *doc;
         extra.set ("comment", "hello");
-        CHECK (refused (sealed (extra), ErrorCode::damaged));
+        CHECK (refused (sealed (extra), errc::damaged));
     }
     {
         // An embedded icon that does not match its hash.
         auto icons = (*doc)["icons"].items();
         for (auto& ic : icons) if (ic["png"].isString()) ic = replaceMember (ic, "png", sv::json::Value ("AAAA"));
         auto a = sv::json::Value::array(); for (auto& ic : icons) a.push (ic);
-        CHECK (refused (sealed (replaceMember (*doc, "icons", a)), ErrorCode::damaged));
+        CHECK (refused (sealed (replaceMember (*doc, "icons", a)), errc::damaged));
     }
     // Duplicate keys are refused.
     CHECK (refused ("{\"format\":\"sonic-vault/organisation-backup\",\"version\":\"1.0\",\"version\":\"1.0\",\"integrity\":{\"algorithm\":\"sha256\",\"value\":\""
-                    + std::string (64, 'a') + "\"}}", ErrorCode::damaged));
+                    + std::string (64, 'a') + "\"}}", errc::damaged));
     // Files larger than any backup are not read.
-    CHECK (readBackupFile (dir.path / "does-not-exist.json").error().code == ErrorCode::io);
+    CHECK (readBackupFile (dir.path / "does-not-exist.json").error().code == errc::io);
 }
 
 TEST_CASE ("Backup C7: restoring as a new group keeps the current organisation and gives the copy new identities", "[organisation][backup]")
@@ -410,7 +410,7 @@ TEST_CASE ("Backup C7: a backup file is never written inside a sample library", 
     Organiser o (*db);
     make (o, NodeKind::folder, "Folder");
     auto r = writeBackupFile (o, libRoot / "Organisation.json", BackupOptions {});
-    CHECK (r.error().code == ErrorCode::notAllowed);
+    CHECK (r.error().code == errc::notAllowed);
     CHECK_FALSE (fs::exists (libRoot / "Organisation.json"));
     CHECK (writeBackupFile (o, dir.path / "Organisation.json", BackupOptions {}).ok());
 }
