@@ -398,6 +398,24 @@ FRESH5_KITS = (
     {"kick": {"f_start": 190.0, "f_end": 58.0, "decay": 0.14}, "snare": {"tone_hz": 220.0, "noise_decay": 0.05}, "hat": {"decay": 0.03}},
     {"kick": {"f_start": 150.0, "f_end": 40.0, "decay": 0.4}, "snare": {"tone_hz": 175.0, "noise_decay": 0.12}, "hat": {"decay": 0.015}},
 )
+# fresh6 matrix (sixth increment): sparse 2-bar patterns designed for validation only. Half-time (snare on beat 3)
+# with kick and snare only, with ghost notes, or with one hat per bar; and straight counterparts (snare on 2 and 4).
+FRESH6_PATTERNS = {
+    "ks_a": ((0, 7, 10, 16, 23, 26), (8, 24), (), (), ()),
+    "ks_b": ((0, 3, 11, 16, 19, 27), (8, 24), (), (), ()),
+    "ksg_a": ((0, 6, 16, 22), (8, 24), (5, 13, 21, 29), (), ()),
+    "ksg_b": ((0, 10, 16, 26, 29), (8, 24), (3, 14, 19, 30), (), ()),
+    "ks1h_a": ((0, 7, 16, 23), (8, 24), (), (4, 20), ()),
+    "ks1h_b": ((0, 5, 13, 16, 21), (8, 24), (), (12, 28), ()),
+    "st_ks": ((0, 10, 16, 26), (4, 12, 20, 28), (), (), ()),
+    "st_ksg": ((0, 6, 16, 22), (4, 12, 20, 28), (7, 15, 23, 31), (), ()),
+    "st_ks1h": ((0, 10, 16, 26), (4, 12, 20, 28), (), (2, 18), ()),
+}
+FRESH6_KITS = (
+    {"kick": {"f_start": 160.0, "f_end": 50.0, "decay": 0.22}, "snare": {"tone_hz": 195.0, "noise_decay": 0.07}, "hat": {"decay": 0.012}},
+    {"kick": {"f_start": 130.0, "f_end": 42.0, "decay": 0.35}, "snare": {"tone_hz": 210.0, "noise_decay": 0.09}, "hat": {"decay": 0.025}},
+    {"kick": {"f_start": 175.0, "f_end": 55.0, "decay": 0.16}, "snare": {"tone_hz": 170.0, "noise_decay": 0.06}, "hat": {"decay": 0.018}},
+)
 FRESH4_KIT = {"kick": {"f_start": 140.0, "f_end": 45.0, "decay": 0.25}, "snare": {"tone_hz": 182.0, "noise_decay": 0.08},
               "hat": {"decay": 0.02}}
 
@@ -409,7 +427,8 @@ def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed
     the first slice of every beat stays), as chopped breaks are, keeping the grid and the tempo."""
     if bars % 2:
         raise ValueError("bars must be even (2-bar patterns)")
-    kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS[pattern])
+    kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS.get(pattern)
+                                          or FRESH6_PATTERNS[pattern])
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))
