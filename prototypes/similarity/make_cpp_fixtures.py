@@ -1,0 +1,200 @@
+"""Writes the Python reference results that the C++ parity tests check (tests/streams/similarity/fixtures/).
+
+    python3 prototypes/similarity/make_cpp_fixtures.py
+
+Both sides generate identical inputs without sharing data files:
+* Vectors come from the mock C2 provider (bit-exact in both languages; checked by SHA-256 of the float32
+  and float16 bytes).
+* Test signals are defined analytically, with SplitMix64 noise, in both languages (signal_spec below,
+  mirrored by tests/streams/similarity/ParitySignals.h). They are generated, never recorded audio.
+
+Fixtures:
+* index_parity.json: exact float16 brute-force neighbours (top 11, scores) for fixed queries, and the
+  Python IVF-PQ prototype's recall@10 at fixed parameters (the C++ port is compared with a stated
+  tolerance, as its k-means starts from a different random draw).
+* fingerprint_parity.json: fingerprints (sign and mask bits) of the test signals and their variants,
+  pair scores, and resampler samples.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.signal import resample_poly
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import fingerprint as fpm            # noqa: E402
+import mock_embedding as me          # noqa: E402
+from ann_index import IVF            # noqa: E402
+
+OUT = os.path.join(HERE, "..", "..", "tests", "streams", "similarity", "fixtures")
+
+# ---- vector index ------------------------------------------------------------------------------
+
+N, DIM, FAMILIES = 4000, 64, 16
+
+
+def item_hash(i: int) -> str:
+    return f"{((i + 1) * me.GOLDEN) & me.MASK64:016x}{i:016x}"
+
+
+def plant_for(i: int) -> me.Plant:
+    if i % 8 == 7:
+        return me.Plant(base=item_hash(i - 1), t=0.15 + 0.05 * (i % 3))
+    return me.Plant(family=(i * 7) % FAMILIES, spread=0.8 + 0.1 * (i % 7))
+
+
+def index_fixture() -> dict:
+    p = me.MockEmbeddingProvider(dim=DIM, plants={item_hash(i): plant_for(i) for i in range(N)})
+    X = np.stack([p.vector(item_hash(i)) for i in range(N)]).astype(np.float32)
+    X16 = X.astype(np.float16)
+    S16 = X16.astype(np.float32)
+    queries = [int((k * 97 + 7) % N) for k in range(40)]
+    expected = []
+    for q in queries:
+        s = S16 @ X[q]
+        s[q] = -np.inf
+        order = np.argsort(-s, kind="stable")[:11]
+        expected.append({"query": q, "ids": order.tolist(), "scores": [float(s[i]) for i in order]})
+    # Python IVF-PQ prototype (ann_index.IVF) on the same vectors.
+    ivf = IVF(DIM, 16, pq_m=(16,), seed=3)
+    ivf.train(X, coarse_iters=15, pq_iters=15)
+    ivf.begin(N)
+    ivf.encode_chunk(0, X)
+    ivf.finish_layout()
+    ivf.fill_chunk(0, X)
+    recall_queries = list(range(0, N, 10))
+    configs = []
+    for nprobe, rerank in ((2, 20), (4, 40), (16, N)):
+        rec = []
+        for q in recall_queries:
+            s = S16 @ X[q]
+            s[q] = -np.inf
+            exact = set(np.argsort(-s, kind="stable")[:10].tolist())
+            got = ivf.search_pq(X[q], 10, nprobe, 16, rerank, q)[0]
+            rec.append(len(exact & set(got.tolist())) / 10)
+        configs.append({"nlist": 16, "m": 16, "nprobe": nprobe, "rerank": rerank, "python_recall_at_10": round(float(np.mean(rec)), 4)})
+    return {
+        "generator": "prototypes/similarity/make_cpp_fixtures.py (mock C2 provider, dim 64, version 1.0)",
+        "n": N, "dim": DIM, "families": FAMILIES,
+        "rule": "hash(i) = ((i+1)*0x9E3779B97F4A7C15 mod 2^64 as 16 hex) + (i as 16 hex); i%8==7: base=hash(i-1), t=0.15+0.05*(i%3); "
+                "else family=(i*7)%16, spread=0.8+0.1*(i%7)",
+        "sha256_float32": hashlib.sha256(X.tobytes()).hexdigest(),
+        "sha256_float16": hashlib.sha256(X16.tobytes()).hexdigest(),
+        "queries": expected,
+        "recall_queries": {"first": 0, "step": 10, "count": len(recall_queries)},
+        "ivfpq": configs,
+    }
+
+
+# ---- fingerprints --------------------------------------------------------------------------------
+
+def noise(seed: int, n: int) -> np.ndarray:
+    g = me.splitmix64(seed)
+    return np.array([2.0 * ((next(g) >> 11) * (1.0 / 9007199254740992.0)) - 1.0 for _ in range(n)])
+
+
+def synth(spec: dict) -> np.ndarray:
+    sr, n = spec["sr"], spec["n"]
+    t = np.arange(n) / sr
+    k = spec["kind"]
+    if k == "kick":
+        f = spec["f_end"] + (spec["f_start"] - spec["f_end"]) * np.exp(-t / spec["tau_p"])
+        x = np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t / spec["tau_a"])
+        x = x + spec["click"] * noise(spec["seed"], n) * np.exp(-t / 0.004)
+    elif k == "chord":
+        x = np.zeros(n)
+        for i, semi in enumerate(spec["notes"]):
+            fr = 440.0 * 2.0 ** ((spec["root"] + semi - 69) / 12.0)
+            x = x + (2.0 * np.mod(0.1 * i + np.arange(n) * fr / sr, 1.0) - 1.0)
+        x = x * np.exp(-t / spec["tau"]) / len(spec["notes"])
+        if spec.get("stereo"):
+            r = np.zeros(n)
+            for i, semi in enumerate(spec["notes"]):
+                fr = 440.0 * 2.0 ** ((spec["root"] + semi - 69) / 12.0) * 1.003
+                r = r + (2.0 * np.mod(0.2 * i + np.arange(n) * fr / sr, 1.0) - 1.0)
+            r = r * np.exp(-t / spec["tau"]) / len(spec["notes"])
+            x = np.stack([x, r], axis=1)
+    elif k == "burst":
+        x = noise(spec["seed"], n) * np.exp(-t / spec["tau"])
+    elif k == "tone":
+        x = np.sin(2 * np.pi * spec["freq"] * t) * np.exp(-t / spec["tau"])
+    else:
+        raise ValueError(k)
+    return (x * spec.get("gain", 1.0)).astype(np.float32)
+
+
+SIGNALS = [
+    {"name": "kick", "kind": "kick", "sr": 44100, "n": 26460, "f_start": 220.0, "f_end": 50.0, "tau_p": 0.04, "tau_a": 0.25, "click": 0.2, "seed": 11},
+    {"name": "chord", "kind": "chord", "sr": 44100, "n": 35280, "root": 57, "notes": [0, 4, 7], "tau": 0.6, "stereo": True},
+    {"name": "hat", "kind": "burst", "sr": 44100, "n": 5292, "tau": 0.03, "seed": 21},
+    {"name": "hat_twin", "kind": "burst", "sr": 44100, "n": 5292, "tau": 0.03, "seed": 22},
+    {"name": "tone", "kind": "tone", "sr": 44100, "n": 30870, "freq": 440.0, "tau": 0.5},
+    {"name": "tone_22k", "kind": "tone", "sr": 22050, "n": 15435, "freq": 440.0, "tau": 0.5},
+    {"name": "kick_gain", "kind": "kick", "sr": 44100, "n": 26460, "f_start": 220.0, "f_end": 50.0, "tau_p": 0.04, "tau_a": 0.25, "click": 0.2, "seed": 11, "gain": 0.25},
+]
+# Derived variants: (name, source, operation)
+DERIVED = [
+    ("kick_trim10", "kick", {"trim": 2560}),          # 2560 samples at 44.1 kHz = 10 frames at hop 64 / 11025 Hz
+    ("chord_48k", "chord", {"resample": [160, 147]}),  # 44.1 kHz -> 48 kHz with scipy.signal.resample_poly
+]
+PAIRS = [("kick", "kick_gain"), ("kick", "kick_trim10"), ("chord", "chord_48k"), ("hat", "hat_twin"), ("kick", "tone"),
+         ("tone", "tone_22k"), ("chord", "tone"), ("hat", "chord")]
+
+
+def pack(bits: np.ndarray) -> str:
+    """bits [rows, frames] -> hex of frame-major, row-minor bits, least significant bit first."""
+    return np.packbits(bits.T.astype(np.uint8).ravel(), bitorder="little").tobytes().hex()
+
+
+def fingerprint_fixture() -> dict:
+    audio, rates = {}, {}
+    for s in SIGNALS:
+        audio[s["name"]] = synth(s)
+        rates[s["name"]] = s["sr"]
+    for name, src, op in DERIVED:
+        x = audio[src]
+        if "trim" in op:
+            audio[name], rates[name] = x[op["trim"]:], rates[src]
+        else:
+            up, down = op["resample"]
+            audio[name] = resample_poly(x.astype(np.float64), up, down, axis=0).astype(np.float32)
+            rates[name] = rates[src] * up // down
+    fps = {k: fpm.fingerprint(v, rates[k], fpm.DEFAULT) for k, v in audio.items()}
+    out_fps = {k: {"rows": int(f.sign.shape[0]), "frames": int(f.sign.shape[1]), "duration": f.duration_s,
+                   "sign": pack(f.sign), "mask": pack(f.mask)} for k, f in fps.items()}
+    pairs = []
+    for a, b in PAIRS:
+        m = fpm.compare(fps[a], fps[b])
+        pairs.append({"a": a, "b": b, "score": m.score, "offset": m.offset_frames, "comparable": m.comparable})
+    # The resampler on its own: tone (mono, float64) to 11025 Hz from 44.1 and 48 kHz.
+    tone = audio["tone"].astype(np.float64)
+    res = []
+    for up, down in ((1, 4), (147, 640), (160, 147)):
+        y = resample_poly(tone, up, down)
+        idx = np.linspace(0, len(y) - 1, 33).astype(int)
+        res.append({"up": up, "down": down, "length": int(len(y)), "indices": idx.tolist(), "values": [float(y[i]) for i in idx],
+                    "sum": float(np.sum(y))})
+    return {"generator": "prototypes/similarity/make_cpp_fixtures.py", "method": fpm.METHOD_FINE,
+            "signals": SIGNALS, "derived": [{"name": n, "source": s, **op} for n, s, op in DERIVED],
+            "fingerprints": out_fps, "pairs": pairs, "resample": res}
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for name, fn in (("index_parity.json", index_fixture), ("fingerprint_parity.json", fingerprint_fixture)):
+        data = fn()
+        with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=None, separators=(",", ":"))
+            f.write("\n")
+        print(name, os.path.getsize(os.path.join(OUT, name)), "bytes")
+
+
+if __name__ == "__main__":
+    main()

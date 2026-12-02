@@ -1,0 +1,352 @@
+// sv_similarity_bench: measures the C++ indexes and fingerprints (Stream E). Not run by ctest.
+//
+//   sv_similarity_bench index --dir DIR --n N --dim 512 --nlist 256 --m 64 --train 100000
+//                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] --out FILE
+//   sv_similarity_bench fingerprint --out FILE
+//
+// DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
+// query_ids.i64, query_vectors.f32 and truth_top10.i64 (exact float32 top 10, as in bench_index.py), so
+// C++ and Python are measured on the same vectors, queries and ground truth.
+// One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
+// and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
+#include "sv/similarity/Fingerprint.h"
+#include "sv/similarity/VectorIndex.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace sv::similarity;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+double since (Clock::time_point t0) { return std::chrono::duration<double> (Clock::now() - t0).count(); }
+
+std::string procStatus (const char* key)
+{
+    std::ifstream in ("/proc/self/status");
+    std::string line;
+    while (std::getline (in, line))
+        if (line.rfind (key, 0) == 0)
+        {
+            std::istringstream ss (line.substr (std::strlen (key)));
+            double kb = 0;
+            ss >> kb;
+            char buf[32];
+            std::snprintf (buf, sizeof buf, "%.1f", kb / 1024.0);
+            return buf;
+        }
+    return "null";
+}
+
+std::string rssJson() { return "{\"current_mib\":" + procStatus ("VmRSS:") + ",\"peak_mib\":" + procStatus ("VmHWM:") + "}"; }
+
+std::string cpuModel()
+{
+    std::ifstream in ("/proc/cpuinfo");
+    std::string line;
+    while (std::getline (in, line))
+        if (line.rfind ("model name", 0) == 0)
+            return line.substr (line.find (':') + 2);
+    return "unknown";
+}
+
+template <typename T>
+std::vector<T> readAll (const std::string& path)
+{
+    std::ifstream in (path, std::ios::binary);
+    std::vector<char> raw ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    std::vector<T> out (raw.size() / sizeof (T));
+    std::memcpy (out.data(), raw.data(), out.size() * sizeof (T));
+    return out;
+}
+
+struct Lat { double p50 = 0, p95 = 0, mean = 0; std::size_t n = 0; };
+Lat stats (std::vector<double> ms)
+{
+    Lat l;
+    l.n = ms.size();
+    if (ms.empty()) return l;
+    std::sort (ms.begin(), ms.end());
+    auto pct = [&] (double q) { const double pos = q * (double) (ms.size() - 1); const auto i = (std::size_t) pos; const double f = pos - (double) i;
+                                return i + 1 < ms.size() ? ms[i] * (1 - f) + ms[i + 1] * f : ms[i]; };   // linear, as NumPy
+    l.p50 = pct (0.5);
+    l.p95 = pct (0.95);
+    for (double v : ms) l.mean += v;
+    l.mean /= (double) ms.size();
+    return l;
+}
+
+std::string latJson (const Lat& l)
+{
+    char b[160];
+    std::snprintf (b, sizeof b, "{\"n\":%zu,\"p50_ms\":%.4f,\"p95_ms\":%.4f,\"mean_ms\":%.4f}", l.n, l.p50, l.p95, l.mean);
+    return b;
+}
+
+std::string environment (const std::string& commit)
+{
+    std::string compiler =
+#if defined(__clang__)
+        "clang " __clang_version__;
+#elif defined(__GNUC__)
+        "gcc " __VERSION__;
+#else
+        "unknown";
+#endif
+#if defined(NDEBUG)
+    const char* asserts = "off (NDEBUG)";
+#else
+    const char* asserts = "on";
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+    const char* asan = "yes";
+#else
+    const char* asan = "no";
+#endif
+    return "{\"machine\":\"sandbox VM (shared with other agents), NOT the reference Mac\",\"cpu\":\"" + cpuModel() + "\",\"compiler\":\"" + compiler
+         + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"threads\":1,\"git_commit\":\"" + commit + "\"}";
+}
+
+int runIndex (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["dir"].at (0);
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    const int dim = std::stoi (a["dim"].at (0));
+    const int nlist = std::stoi (a["nlist"].at (0)), m = std::stoi (a["m"].at (0));
+    const auto ntrain = std::min (n, (std::size_t) std::stoull (a["train"].at (0)));
+    const bool external = a.count ("external") > 0;
+    const int bfQueries = a.count ("bf-queries") ? std::stoi (a["bf-queries"].at (0)) : 0;
+    std::vector<int> nprobes, reranks;
+    for (const auto& s : a["nprobe"]) nprobes.push_back (std::stoi (s));
+    for (const auto& s : a["rerank"]) reranks.push_back (std::stoi (s));
+    const auto qids = readAll<std::int64_t> (dir + "/query_ids.i64");
+    const auto qv = readAll<float> (dir + "/query_vectors.f32");
+    const auto truth = readAll<std::int64_t> (dir + "/truth_top10.i64");
+    const std::size_t nq = qids.size();
+    auto file = std::make_shared<VectorFile> (dir + "/vectors.f16", dim);
+    if (! file->ok() || file->rows() < n || qv.size() != nq * (std::size_t) dim || truth.size() != nq * 10)
+    {
+        std::fprintf (stderr, "ERROR: inputs missing or inconsistent in %s\n", dir.c_str());
+        return 2;
+    }
+    std::ostringstream js;
+    js << "{\"environment\":" << environment (a.count ("commit") ? a["commit"].at (0) : "unknown") << ",\"n\":" << n << ",\"dim\":" << dim
+       << ",\"queries\":" << nq << ",\"external_rerank_rows\":" << (external ? "true" : "false") << ",\"rss\":{\"start\":" << rssJson();
+
+    // Training sample: every (n / ntrain)-th row, converted to float32.
+    std::vector<float> sample (ntrain * (std::size_t) dim);
+    {
+        std::vector<std::uint16_t> row ((std::size_t) dim);
+        for (std::size_t i = 0; i < ntrain; ++i)
+        {
+            file->readRow (i * (n / ntrain), row.data());
+            halfToFloat (row.data(), sample.data() + i * (std::size_t) dim, (std::size_t) dim);
+        }
+    }
+    IvfPqIndex ivf (dim, { nlist, m, 15, 15, 7 });
+    auto t0 = Clock::now();
+    ivf.train (sample.data(), ntrain);
+    const double trainS = since (t0);
+    js << ",\"after_training\":" << rssJson();
+    std::vector<float>().swap (sample);
+    if (external)
+        ivf.setExternalRows (file);
+    double encodeS = 0;
+    {
+        const std::size_t chunk = 10000;
+        std::vector<std::uint16_t> h (chunk * (std::size_t) dim);
+        std::vector<float> f (chunk * (std::size_t) dim);
+        std::vector<ItemId> ids (chunk);
+        for (std::size_t first = 0; first < n; first += chunk)
+        {
+            const std::size_t c = std::min (chunk, n - first);
+            file->readRows (first, c, h.data());
+            halfToFloat (h.data(), f.data(), c * (std::size_t) dim);
+            for (std::size_t i = 0; i < c; ++i) ids[i] = (ItemId) (first + i);
+            t0 = Clock::now();
+            ivf.encodeBatch (f.data(), ids.data(), c);
+            encodeS += since (t0);
+        }
+    }
+    t0 = Clock::now();
+    ivf.finishBuild();
+    const double layoutS = since (t0);
+    const auto st = ivf.stats();
+    js << ",\"after_build\":" << rssJson() << "}";
+    char b[512];
+    std::snprintf (b, sizeof b, ",\"build_seconds\":{\"train\":%.2f,\"assign_and_encode\":%.2f,\"layout\":%.3f},\"list_sizes\":{\"nlist\":%d,\"min\":%zu,\"median\":%zu,\"max\":%zu,\"empty\":%zu}"
+                   ",\"index_bytes\":%zu,\"rerank_row_bytes_in_memory\":%zu",
+                   trainS, encodeS, layoutS, nlist, st.minList, st.medianList, st.maxList, st.emptyLists, ivf.memoryBytes(), ivf.rerankRowBytes());
+    js << b << ",\"methods\":[";
+    bool firstRow = true;
+    auto emit = [&] (const std::string& name, const std::string& params, const Lat& l, double rec, std::size_t bytes)
+    {
+        char buf[256];
+        std::snprintf (buf, sizeof buf, ",\"recall_at_10\":%.4f,\"memory_bytes\":%zu}", rec, bytes);
+        js << (firstRow ? "" : ",") << "{\"method\":\"" << name << "\",\"params\":" << params << ",\"latency\":" << latJson (l) << buf;
+        firstRow = false;
+        std::printf ("%-24s %-36s p50 %8.3f ms  p95 %8.3f ms  recall@10 %.4f  memory %.1f MiB\n", name.c_str(), params.c_str(), l.p50, l.p95, rec,
+                     (double) bytes / 1048576.0);
+        std::fflush (stdout);
+    };
+    auto recallOf = [&] (std::size_t qi, const std::vector<Neighbour>& r)
+    {
+        std::set<std::int64_t> t (truth.begin() + (std::ptrdiff_t) (qi * 10), truth.begin() + (std::ptrdiff_t) (qi * 10 + 10));
+        int hit = 0;
+        for (const auto& x : r) hit += t.count (x.id) ? 1 : 0;
+        return hit / 10.0;
+    };
+    for (int np : nprobes)
+        for (int rr : reranks)
+        {
+            std::vector<double> ms;
+            double rec = 0;
+            for (std::size_t qi = 0; qi < nq; ++qi)
+            {
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.nprobe = np;
+                sp.rerank = rr;
+                t0 = Clock::now();
+                const auto r = ivf.search (qv.data() + qi * (std::size_t) dim, sp);
+                ms.push_back (since (t0) * 1000.0);
+                rec += recallOf (qi, r);
+            }
+            emit ("ivf_pq" + std::to_string (m) + "_rerank" + std::to_string (rr), "{\"nlist\":" + std::to_string (nlist) + ",\"nprobe\":" + std::to_string (np) + ",\"m\":" + std::to_string (m) + ",\"rerank\":" + std::to_string (rr) + "}",
+                  stats (ms), rec / (double) nq, ivf.memoryBytes());
+        }
+    js << "]";
+    if (bfQueries > 0)
+    {
+        BruteForceIndex bf (dim);
+        bf.reserve (n);
+        {
+            const std::size_t chunk = 10000;
+            std::vector<std::uint16_t> h (chunk * (std::size_t) dim);
+            std::vector<float> f (chunk * (std::size_t) dim);
+            for (std::size_t first = 0; first < n; first += chunk)
+            {
+                const std::size_t c = std::min (chunk, n - first);
+                file->readRows (first, c, h.data());
+                halfToFloat (h.data(), f.data(), c * (std::size_t) dim);
+                for (std::size_t i = 0; i < c; ++i)
+                    bf.add ((ItemId) (first + i), f.data() + i * (std::size_t) dim);
+            }
+        }
+        std::vector<double> ms;
+        double rec = 0;
+        const auto count = std::min<std::size_t> ((std::size_t) bfQueries, nq);
+        for (std::size_t qi = 0; qi < count; ++qi)
+        {
+            SearchParams sp;
+            sp.exclude = qids[qi];
+            t0 = Clock::now();
+            const auto r = bf.search (qv.data() + qi * (std::size_t) dim, sp);
+            ms.push_back (since (t0) * 1000.0);
+            rec += recallOf (qi, r);
+        }
+        js << ",\"bruteforce\":";
+        const auto l = stats (ms);
+        char buf[256];
+        std::snprintf (buf, sizeof buf, "{\"latency\":%s,\"recall_at_10_on_timed_queries\":%.4f,\"memory_bytes\":%zu}", latJson (l).c_str(), rec / (double) count, bf.memoryBytes());
+        js << buf;
+        std::printf ("%-24s %-36s p50 %8.3f ms  p95 %8.3f ms  recall@10 %.4f  memory %.1f MiB\n", "bruteforce_f16", "{}", l.p50, l.p95, rec / (double) count,
+                     (double) bf.memoryBytes() / 1048576.0);
+    }
+    js << ",\"rss_end\":" << rssJson() << "}";
+    std::ofstream out (a["out"].at (0));
+    out << js.str() << "\n";
+    std::printf ("peak RSS %s MiB; wrote %s\n", procStatus ("VmHWM:").c_str(), a["out"].at (0).c_str());
+    return 0;
+}
+
+int runFingerprint (std::map<std::string, std::vector<std::string>>& a)
+{
+    // Generated material only: SplitMix64 noise bursts, decaying tones and chords of 0.05 to 4 s at 44.1 kHz.
+    SplitMix64 rng (2026);
+    std::vector<Fingerprint> fps;
+    double audioSeconds = 0, extractSeconds = 0;
+    for (int i = 0; i < 120; ++i)
+    {
+        const double dur = 0.05 + (double) (rng.next() >> 11) * 0x1p-53 * 3.95;
+        const auto n = (std::size_t) (dur * 44100);
+        std::vector<float> x (n);
+        const double f0 = 60.0 + (double) (rng.next() % 2000);
+        const double tau = 0.02 + (double) (rng.next() >> 11) * 0x1p-53;
+        SplitMix64 nz (rng.next());
+        for (std::size_t k = 0; k < n; ++k)
+        {
+            const double t = (double) k / 44100.0;
+            const double noise = 2.0 * ((double) (nz.next() >> 11) * 0x1p-53) - 1.0;
+            x[k] = (float) ((0.5 * std::sin (2 * 3.141592653589793 * f0 * t) + (i % 3 == 0 ? 0.5 * noise : 0.05 * noise)) * std::exp (-t / tau));
+        }
+        const auto t0 = Clock::now();
+        fps.push_back (fingerprint (x.data(), (std::int64_t) n, 1, 44100));
+        extractSeconds += since (t0);
+        audioSeconds += std::min (dur, 10.0);
+    }
+    std::size_t pairs = 0;
+    const auto t0 = Clock::now();
+    for (std::size_t i = 0; i < fps.size(); ++i)
+        for (std::size_t j = i + 1; j < fps.size(); ++j, ++pairs)
+            (void) compare (fps[i], fps[j]);
+    const double compareSeconds = since (t0);
+    std::size_t bytes = 0;
+    for (const auto& f : fps) bytes += f.packedBytes();
+    char b[640];
+    std::snprintf (b, sizeof b, "{\"environment\":%s,\"items\":%zu,\"audio_seconds\":%.2f,\"extract_ms_per_audio_second\":%.4f,"
+                   "\"pairs\":%zu,\"compare_ms_per_pair\":%.4f,\"packed_bytes_per_audio_second\":%.1f}",
+                   environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), fps.size(), audioSeconds,
+                   1000.0 * extractSeconds / audioSeconds, pairs, 1000.0 * compareSeconds / (double) pairs, (double) bytes / audioSeconds);
+    std::ofstream (a["out"].at (0)) << b << "\n";
+    std::printf ("%s\n", b);
+    return 0;
+}
+
+} // namespace
+
+int main (int argc, char** argv)
+{
+    if (argc < 2)
+    {
+        std::fprintf (stderr, "usage: sv_similarity_bench index|fingerprint [--key value ...]\n");
+        return 2;
+    }
+    std::map<std::string, std::vector<std::string>> a;
+    std::string key;
+    for (int i = 2; i < argc; ++i)
+    {
+        const std::string s = argv[i];
+        if (s.rfind ("--", 0) == 0) { key = s.substr (2); a[key]; }
+        else a[key].push_back (s);
+    }
+    if (! a.count ("out"))
+    {
+        std::fprintf (stderr, "ERROR: --out is required\n");
+        return 2;
+    }
+    const std::string mode = argv[1];
+    try
+    {
+        if (mode == "index") return runIndex (a);
+        if (mode == "fingerprint") return runFingerprint (a);
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf (stderr, "ERROR: %s\n", e.what());
+        return 2;
+    }
+    std::fprintf (stderr, "unknown mode %s\n", mode.c_str());
+    return 2;
+}
