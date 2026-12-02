@@ -8,7 +8,15 @@ them; the disagreements are listed in §11.
 
 Companion documents: [Paula's Revenge review](PAULAS-REVENGE-REVIEW.md),
 [decisions proposed for ADRs](ADR-PROPOSALS.md), [stretch and pitch plan (S-5)](S5-EVALUATION-PLAN.md),
-[slicing evaluation](SLICING-EVALUATION.md).
+[slicing evaluation](SLICING-EVALUATION.md), [DSP specifications](DSP-SPECIFICATIONS.md),
+[what the D-31 mockups need](MOCKUP-ENGINE-GAPS.md).
+
+**Third increment (2 December 2026):** renderer 0.3.0 with true peak (`tg.truepeak/1`) and true-peak
+normalisation, a true-peak reading on every render, spectrogram and spectrum data (`tg.spectrum/1`),
+written definitions of DC removal, channel modes, clipping, normalisation, quantisation, resampling
+and dither, with DC removal and channel modes implemented behind `enableProposedMethods` (refused by
+default until ChatGPT reviews them), the S-5 harness with an in-house WSOLA evaluation baseline, and
+golden render hashes printed per platform for the CI matrix.
 
 **Second increment (2 December 2026):** renderer 0.2.0 (repitch with r8brain, baked loop crossfade
 ported from Paula's Revenge, TPDF dither), breakbeat slicing (`tg.onset.flux/1`, virtual slices),
@@ -125,9 +133,20 @@ newline.
   sanitizer report (1 December 2026, branch commit `056c271`). A clang sanitizer build was not
   possible here: the clang ASan runtime is not installed in the sandbox.
 
-**Not measured:** macOS arm64 (Apple clang, libc++) and Windows. The golden hashes in
-`render_reference.json` are the check; CI on those platforms runs the same test. Until it has run,
-cross-platform identity is expected, not claimed.
+**Cross-platform check (third increment).** `test_golden.cpp` renders eight fixed cases (neutral;
+region, reverse, fades, gain and peak normalisation; true-peak normalisation; TPDF dither; equal-power
+loop crossfade; the proposed DC removal and mid; two repitch cases) and prints each SHA-256 with the
+platform. The recording is `data/render_golden.json` (Linux x86-64, GCC 13.3, 2 December 2026).
+- Six cases use only the deterministic arithmetic of this section: a different hash on any platform
+  **fails** the test.
+- The two repitch cases use r8brain, whose filter design calls the C library's `sin`, `cos` and `exp`.
+  A different hash on macOS or Windows is **reported, not failed** ("DIFFERS (expected …)"). The
+  printed hashes in the CI logs are the measurement of how far each platform departs.
+- A case with no recording is an error, never a pass.
+
+**Not measured:** macOS arm64 (Apple clang, libc++) and Windows. The CI matrix runs `test_golden`
+when the lead opens the pull request into `develop`. Until then cross-platform identity is expected
+for the six deterministic cases, not claimed.
 
 **Recipe identity** is SHA-256 of the canonical JSON `recipe-canonical/1` (ADR proposal P-1): sorted
 keys, no whitespace, `json.dumps` string escaping, integers as integers, numbers in CPython `repr`
@@ -207,6 +226,12 @@ samples; for heavy future stages (stretch, oversampled effects) the plan is: ren
 first, or play a cached preview render (C6), and keep the real-time graph only for parameters being
 dragged, with the difference measured and documented (doc 11 §4).
 
+**Keyboard and MIDI audition** (plan, [P-11](ADR-PROPOSALS.md)): the processed render is made once,
+and each note plays it at rate `2^((note − root)/12)` through `sv_engine`'s real-time voices
+(pre-allocated; no render and no allocation per key press). Modes that keep the length are rendered
+per note on a worker and cached by render key. A played note reaches the recipe only through "capture
+pitch".
+
 ## 9. Schema
 
 The schema 1 tables (`recipes`, `virtual_samples`, `virtual_recipe_history`) already hold what this
@@ -220,12 +245,12 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 
 ## 10. What the renderer does now, and what comes next
 
-| Stage | 0.2.0 | Next |
+| Stage | 0.3.0 | Next |
 |---|---|---|
 | 1 source verification | yes (rate, channels, frames, PCM hash) | C1 random-access reader for long files |
 | 2 region | yes | |
-| 3 DC removal | refused | waits for ChatGPT's definition (lead decision) |
-| 3b channels, polarity | refused unless `preserve` and no inversion | waits for the mid/side/mono-sum definition (lead decision) |
+| 3 DC removal | **proposed** `tg.dc-remove/1` (region mean; [spec §1](DSP-SPECIFICATIONS.md)); refused unless `enableProposedMethods` | review by ChatGPT; `tg.dc-highpass/1` specified for long material |
+| 3b channels, polarity | `preserve`; other modes and polarity **proposed** `tg.channels/1` (scaling 1/2; [spec §2](DSP-SPECIFICATIONS.md)), refused by default | review by ChatGPT |
 | 4 reverse | yes | |
 | 5a pitch | **repitch** with r8brain-free-src 7.7, 24-bit profile (`r8brain.24/7.7`); length round-half-even(n / ratio); markers mapped. Shift modes refused | shift / shift_formant through the stretch adapter after S-5 |
 | 5b time | refused unless `none` | adapter interface and S-5 ([plan](S5-EVALUATION-PLAN.md)) |
@@ -233,7 +258,7 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 | 7 loop | points mapped; **baked crossfade** `tg.loop-xfade/1` (ported, linear / equal power / other curves) | |
 | 8 fades | yes, five curves (`tg.fade/1`) | amplitude envelope |
 | 9 gain | yes | |
-| 10 normalise | peak | true peak (libebur128 is already a dependency), loudness |
+| 10 normalise | peak; **true peak** (`tg.truepeak/1`, own 4× interpolator); every render reports its true peak | loudness ([spec §4](DSP-SPECIFICATIONS.md)) |
 | export conversion | WAV; 16/24/32-bit integer, no dither or **TPDF** (`tg.tpdf/1`, seeded from the render key); 32-bit float; no SRC | sample-rate conversion (r8brain), AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
 
 **Repitch and determinism.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`,
