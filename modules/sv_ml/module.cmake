@@ -6,3 +6,13 @@
 sv_module(sv_ml
   SOURCES sv_ml/src/Embedding.cpp sv_ml/src/BandEnergyProvider.cpp
   DEPS sv_core)
+
+# Stream D's DSP method ports in sv_analysis (module ownership register: modules/sv_analysis/src/ml_* and
+# include/sv/analysis/ml_*): tempo/0.2.0, key/0.2.0, octave-check/0.2.0 and their spectral helpers. Added to the
+# existing sv_analysis target here so the lead-owned modules/CMakeLists.txt does not change; the lead may move
+# these lines there at integration. Not called by the scanner yet.
+target_sources(sv_analysis PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_Spectral.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_Tempo.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_Key.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_OctaveCheck.cpp")

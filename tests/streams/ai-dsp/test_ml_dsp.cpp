@@ -1,0 +1,183 @@
+// C++ DSP ports (Stream D): helpers against analytic results, and the methods on generated fixtures whose
+// truth is their parameters. Parity with the Python references is checked separately (port_parity.py).
+#include "Synth.h"
+#include "sv/analysis/ml_Key.h"
+#include "sv/analysis/ml_OctaveCheck.h"
+#include "sv/analysis/ml_Spectral.h"
+#include "sv/analysis/ml_Tempo.h"
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <complex>
+
+using namespace sv::analysis::ml;
+namespace syn = sv::test::aidsp;
+
+TEST_CASE ("FFT matches a direct DFT and inverts", "[ai-dsp][dsp-port]")
+{
+    syn::Lcg g (5);
+    const std::size_t n = 64;
+    std::vector<std::complex<double>> x (n);
+    for (auto& v : x) v = { g.next(), g.next() };
+    auto X = x;
+    fft (X);
+    double worst = 0;
+    for (std::size_t k = 0; k < n; ++k)
+    {
+        std::complex<double> s = 0;
+        for (std::size_t t = 0; t < n; ++t) s += x[t] * std::polar (1.0, -2.0 * syn::pi * (double) (k * t) / (double) n);
+        worst = std::max (worst, std::abs (s - X[k]));
+    }
+    CHECK (worst < 1e-12);
+    fft (X, true);
+    for (std::size_t t = 0; t < n; ++t) CHECK (std::abs (X[t] / (double) n - x[t]) < 1e-14);
+    std::vector<std::complex<double>> bad (6);
+    CHECK_THROWS (fft (bad));
+}
+
+TEST_CASE ("Polyphase resampling keeps length, DC, in-band tones and rejects aliases", "[ai-dsp][dsp-port]")
+{
+    for (int in : { 44100, 48000 })
+    {
+        const std::size_t n = (std::size_t) in;   // one second
+        std::vector<double> dc (n, 0.25);
+        const auto y = resampleTo (dc, in, 22050);
+        CHECK (y.size() == 22050);                 // ceil(n * up / down)
+        // DC passes within the polyphase ripple of the Kaiser (beta 5) design: each output phase uses a
+        // subset of taps whose sum is only close to 1. SciPy's resample_poly measures -90 dB on 48 -> 22.05 kHz
+        // (exact on 44.1 -> 22.05); the bound here is -80 dB.
+        for (std::size_t i = 200; i + 200 < y.size(); ++i) REQUIRE (std::abs (y[i] - 0.25) <= 0.25 * 1e-4);
+
+        // A 1 kHz tone keeps its amplitude (passband) and a 16 kHz tone (above the new Nyquist) is removed.
+        auto toneRms = [&] (double f)
+        {
+            std::vector<double> x (n);
+            for (std::size_t i = 0; i < n; ++i) x[i] = std::sin (2 * syn::pi * f * (double) i / in);
+            const auto r = resampleTo (x, in, 22050);
+            // RMS over a whole number of periods: 900 x 21 samples (1050 Hz has exactly 21 at 22.05 kHz).
+            double s = 0; std::size_t c = 0;
+            for (std::size_t i = 1050; i < 1050 + 900 * 21; ++i) { s += r[i] * r[i]; ++c; }
+            return std::sqrt (s / (double) c);
+        };
+        // Passband ripple of the Kaiser (beta 5) design: about +/- 0.017 dB in theory; SciPy measures +0.009 dB
+        // (44.1 kHz) and +0.012 dB (48 kHz) for this tone, and so does this port.
+        CHECK (std::abs (20 * std::log10 (toneRms (1050.0) / std::sqrt (0.5))) < 0.02);
+        CHECK (20 * std::log10 (toneRms (16000.0) / std::sqrt (0.5)) < -40.0);
+    }
+    std::vector<double> x { 1, 2, 3 };
+    CHECK (resamplePoly (x, 2, 2) == x);
+    CHECK_THROWS (resamplePoly (x, 0, 2));
+}
+
+TEST_CASE ("Peak picking, percentiles and Python modulo behave like NumPy and SciPy", "[ai-dsp][dsp-port]")
+{
+    //                         0  1  2  3  4  5  6  7  8  9
+    std::vector<double> v { 0, 3, 1, 2, 2, 2, 0, 5, 4, 6, 1 };
+    const auto all = findPeaks (v, 0.0, 1);
+    REQUIRE (all.size() == 4);
+    CHECK (all[0] == 1);
+    CHECK (all[1] == 4);                       // the middle of the plateau 3..5
+    CHECK (all[2] == 7);
+    CHECK (all[3] == 9);
+    CHECK (findPeaks (v, 2.5, 1).size() == 3); // height
+    const auto far = findPeaks (v, 0.0, 3);    // distance keeps the highest: 9, then 4 and 1 (7 is within 3 of 9)
+    REQUIRE (far.size() == 3);
+    CHECK (far[0] == 1);
+    CHECK (far[1] == 4);
+    CHECK (far[2] == 9);
+
+    CHECK (percentileLinear ({ 1, 2, 3, 4, 5 }, 50) == 3.0);
+    CHECK (std::abs (percentileLinear ({ 1, 2, 3, 4 }, 99) - 3.97) < 1e-12);
+    CHECK (pyMod (-0.25, 1.0) == 0.75);
+    CHECK (pyMod (13.0, 12.0) == 1.0);
+    CHECK (rfftBinHz (8, 8000) == 1000.0);
+}
+
+TEST_CASE ("tempo/0.2.0: trimmed loops snap to the exact tempo; excerpts do not; gates", "[ai-dsp][dsp-port]")
+{
+    for (double rate : { 44100.0, 48000.0 })
+        for (int pattern = 0; pattern < 4; ++pattern)
+        {
+            const auto x = syn::drumLoop (174, 4, rate, pattern, 11u + (std::uint32_t) pattern);
+            const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), rate);
+            INFO ("rate " << rate << " pattern " << pattern);
+            REQUIRE (r.gate == "ok");
+            CHECK (r.snapped);
+            CHECK (r.loopBeats == 16);
+            CHECK (std::abs (*r.bpm - 174.0) < 0.01);
+            CHECK (r.method == std::string ("tempo/0.2.0"));
+        }
+    const auto loop = syn::drumLoop (140, 8, 44100, 2, 21);
+    const std::vector<float> excerpt (loop.begin() + 13000, loop.begin() + 13000 + 5 * 44100);
+    const auto e = estimateTempo (excerpt.data(), (std::int64_t) excerpt.size(), 44100);
+    REQUIRE (e.gate == "ok");
+    CHECK_FALSE (e.snapped);
+    CHECK (std::abs (*e.bpm - 140.0) < 0.04 * 140.0);
+
+    const auto nz = syn::noise (4.0, 44100, 3);
+    CHECK (estimateTempo (nz.data(), (std::int64_t) nz.size(), 44100).gate == "not_rhythmic");
+    std::vector<float> silence (3 * 44100, 0.0f);
+    CHECK (estimateTempo (silence.data(), (std::int64_t) silence.size(), 44100).gate == "silent");
+    CHECK (estimateTempo (loop.data(), 44100, 44100).gate == "too_short");
+    CHECK (estimateTempo (nullptr, 0, 44100).gate == "too_short");
+}
+
+TEST_CASE ("key/0.2.0: progressions give their key; drums, noise and single chords give none", "[ai-dsp][dsp-port]")
+{
+    for (auto [tonic, minor, rate, square] : { std::tuple { 0, false, 44100.0, true }, std::tuple { 9, true, 48000.0, false },
+                                               std::tuple { 6, false, 48000.0, true }, std::tuple { 3, true, 44100.0, false } })
+    {
+        const auto x = syn::progression (tonic, minor, rate, square);
+        const auto r = detectKey (x.data(), (std::int64_t) x.size(), rate);
+        INFO ("tonic " << tonic << " minor " << minor << " rate " << rate);
+        REQUIRE (r.gate == "ok");
+        CHECK (*r.tonic == tonic);
+        CHECK (*r.minor == minor);
+        CHECK (r.method == std::string ("key/0.2.0"));
+    }
+    const auto drums = syn::drumLoop (170, 2, 44100, 2, 7);
+    CHECK (detectKey (drums.data(), (std::int64_t) drums.size(), 44100).gate != "ok");
+    const auto nz = syn::noise (3.0, 44100, 9);
+    CHECK (detectKey (nz.data(), (std::int64_t) nz.size(), 44100).gate != "ok");
+    std::vector<float> triad (3 * 44100, 0.0f);
+    for (int m : { 60, 64, 67 })
+    {
+        const auto t = syn::additive (syn::midiHz (m), 3.0, 44100, syn::sawAmps (14));
+        for (std::size_t i = 0; i < triad.size(); ++i) triad[i] += t[i];
+    }
+    const auto tr = detectKey (triad.data(), (std::int64_t) triad.size(), 44100);
+    CHECK (tr.gate == "static_harmony");
+    CHECK_FALSE (tr.tonic.has_value());
+    std::vector<float> silence (3 * 44100, 0.0f);
+    CHECK (detectKey (silence.data(), (std::int64_t) silence.size(), 44100).gate == "silent");
+    CHECK (detectKey (silence.data(), 1000, 44100).gate == "too_short");
+}
+
+TEST_CASE ("octave-check/0.2.0: injected octave errors, weak fundamentals and octave stacks", "[ai-dsp][dsp-port]")
+{
+    const double rate = 44100;
+    for (bool square : { false, true })
+        for (int midi : { 28, 45, 69 })
+        {
+            const double f = syn::midiHz (midi);
+            const auto x = syn::additive (f, 0.5, rate, square ? syn::squareAmps (40) : syn::sawAmps (40));
+            const auto n = (std::int64_t) x.size();
+            INFO ("square " << square << " midi " << midi);
+            CHECK (checkOctave (x.data(), n, rate, f).verdict == "consistent");
+            const auto hi = checkOctave (x.data(), n, rate, 2 * f);
+            CHECK (hi.verdict == "suspect_high");
+            CHECK (hi.shiftSemitones == -12);
+            const auto lo = checkOctave (x.data(), n, rate, f / 2);
+            CHECK (lo.verdict == "suspect_low");
+            CHECK (lo.shiftSemitones == 12);
+        }
+    const auto weak = syn::additive (41.2, 0.8, rate, { 0.1, 1.0 });          // fundamental 20 dB under
+    const auto w = checkOctave (weak.data(), (std::int64_t) weak.size(), rate, 82.4);
+    CHECK (w.verdict == "weak_fundamental");
+    CHECK_FALSE (w.shiftSemitones.has_value());
+    CHECK (std::abs (w.subOctaveDb + 20.0) < 0.5);
+    const auto sh = syn::shepard (0, 0.6, rate);
+    CHECK (checkOctave (sh.data(), (std::int64_t) sh.size(), rate, syn::midiHz (60)).verdict == "ambiguous");
+    std::vector<float> silence (4410, 0.0f);
+    CHECK (checkOctave (silence.data(), (std::int64_t) silence.size(), rate, 110.0).verdict == "no_partials");
+    CHECK (checkOctave (nullptr, 0, rate, 110.0).verdict == "no_partials");
+}
