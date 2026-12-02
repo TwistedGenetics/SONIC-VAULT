@@ -9,8 +9,12 @@ namespace sv::virt {
 
 namespace {
 // Insert order (parents before the rows that reference them); deletes run in reverse.
-const char* const tableOrder[] = { "icons", "collection_nodes", "saved_queries", "collection_items", "collection_pending_items", "pack_projects", "export_jobs",
-                                   "folders" };
+const char* const tableOrder[] = { "icons", "virtual_samples", "collection_nodes", "saved_queries", "collection_items", "collection_pending_items", "pack_projects",
+                                   "export_jobs", "folders" };
+
+// Stream C's virtual samples take part only as rows a step itself created (D-09 independent copies):
+// a change set may hold a virtual_samples row with no before image, and nothing else.
+bool virtualChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after) { return ! before && after; }
 
 // Phase 1's library folders take part only through their collapsed state: a change set may update
 // that one column of an existing folder row and nothing else.
@@ -338,6 +342,7 @@ Result<ChangeSet> ChangeSet::fromJson (const json::Value& v)
         rc.after = std::move (*a);
         if (! rc.before && ! rc.after) return bad ("a row with neither a before nor an after image");
         if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after)) return bad ("a library folder may only change its collapsed state");
+        if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after)) return bad ("a virtual sample may only appear as one this step created");
         cs.rows.push_back (std::move (rc));
     }
     return cs;
@@ -387,6 +392,13 @@ const Reference references[] = {
     { "export_jobs", "source_node_id", "collection_nodes" },
     { "collection_nodes", "icon_id", "icons" },
     { "folders", "icon_id", "icons" },
+    { "collection_items", "virtual_id", "virtual_samples" },
+    { "virtual_samples", "variation_of_id", "virtual_samples" },
+    { "virtual_recipe_history", "virtual_id", "virtual_samples" },
+    { "virtual_labels", "virtual_id", "virtual_samples" },
+    { "virtual_tags", "virtual_id", "virtual_samples" },
+    { "export_items", "virtual_id", "virtual_samples" },
+    { "play_history", "virtual_id", "virtual_samples" },
 };
 } // namespace
 
@@ -397,6 +409,8 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
         if (! isOrganisationTable (rc.table)) return fail (ErrorCode::damaged, "change touches a table that is not organisation data: " + rc.table);
         if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after))
             return fail (ErrorCode::damaged, "change does more to a library folder than set its collapsed state");
+        if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
+            return fail (ErrorCode::damaged, "change touches a virtual sample it did not create");
     }
     std::map<std::pair<std::string, std::int64_t>, Step> byKey;
     std::vector<Step> steps;
@@ -442,6 +456,15 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             for (auto& ref : references)
             {
                 if (s.rc->table != ref.target || ! tableExists (db, ref.table)) continue;
+                if (! isOrganisationTable (ref.table) || std::string_view (ref.table) == "virtual_samples")
+                {
+                    // Rows of tables the change set never records (some are WITHOUT ROWID): any of them is a conflict.
+                    auto st = db.prepare (std::string ("SELECT count(*) FROM ") + ident (ref.table) + " WHERE " + ident (ref.column) + " = ?1");
+                    st.bind (1, s.rc->rowid);
+                    if (st.step() && st.int64 (0) > 0)
+                        return conflict (std::string (ref.table) + " now refers to " + describe (*s.rc));
+                    continue;
+                }
                 auto st = db.prepare (std::string ("SELECT rowid FROM ") + ident (ref.table) + " WHERE " + ident (ref.column) + " = ?1");
                 st.bind (1, s.rc->rowid);
                 while (st.step())

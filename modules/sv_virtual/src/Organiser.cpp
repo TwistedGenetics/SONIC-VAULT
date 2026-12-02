@@ -53,6 +53,7 @@ bool sampleExists (db::Database& db, const ItemRef& r)
 }
 
 struct Sibling { std::int64_t id; std::string key; };
+struct VirtualCopyFailed { Error error; };
 } // namespace
 
 // ---- rules -----------------------------------------------------------------------------------------
@@ -202,7 +203,9 @@ Result<std::vector<ItemInfo>> Organiser::items (NodeId id) const
     {
         auto n = nodeUnchecked (id);
         if (! n) return n.error();
-        auto st = db.prepare ("SELECT id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at FROM collection_items WHERE node_id = ?1 ORDER BY sort_key, id");
+        auto st = db.prepare ("SELECT c.id, c.item_kind, c.sample_id, c.virtual_id, c.sort_key, c.display_name, c.added_at,"
+                              " CASE WHEN c.virtual_id IS NULL THEN 1 ELSE (SELECT count(*) FROM collection_items x WHERE x.virtual_id = c.virtual_id) END"
+                              " FROM collection_items c WHERE c.node_id = ?1 ORDER BY c.sort_key, c.id");
         st.bind (1, id.value);
         std::vector<ItemInfo> out;
         while (st.step())
@@ -215,11 +218,42 @@ Result<std::vector<ItemInfo>> Organiser::items (NodeId id) const
             i.sortKey = st.text (4);
             i.displayName = st.optText (5);
             i.addedAt = st.text (6);
+            i.links = st.int32 (7);
             out.push_back (std::move (i));
         }
         return out;
     }
     catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+Result<int> Organiser::virtualReferences (std::int64_t virtualId) const
+{
+    try
+    {
+        auto st = db.prepare ("SELECT count(*) FROM collection_items WHERE virtual_id = ?1");
+        st.bind (1, virtualId);
+        return st.step() ? st.int32 (0) : 0;
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+Result<std::int64_t> Organiser::copyVirtual (ChangeRecorder& rec, std::int64_t virtualId)
+{
+    if (! virtualCopier)
+        return fail (ErrorCode::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
+    RowReader reader (db);
+    const auto original = reader.read ("virtual_samples", virtualId);
+    if (! original) return fail (ErrorCode::notFound, "No virtual sample with id " + std::to_string (virtualId) + ".");
+    const auto highest = db.scalarInt ("SELECT COALESCE(max(id), 0) FROM virtual_samples");
+    auto made = virtualCopier->independentCopy (db, virtualId);
+    if (! made) return made.error();
+    // The copy must be a new row, and the original must be exactly as it was.
+    if (*made <= highest || ! reader.read ("virtual_samples", *made))
+        return fail (ErrorCode::conflict, "The recipe store did not create a new virtual sample; nothing was changed.");
+    if (reader.read ("virtual_samples", virtualId) != original)
+        return fail (ErrorCode::conflict, "The recipe store changed the original virtual sample while copying it; nothing was changed.");
+    rec.inserted ("virtual_samples", *made);
+    return *made;
 }
 
 Result<std::vector<PendingItem>> Organiser::pendingItems (NodeId id) const
@@ -790,10 +824,23 @@ Result<void> Organiser::remove (NodeId id)
     });
 }
 
-Result<NodeId> Organiser::duplicate (NodeId id)
+Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
 {
     auto n = node (id);
     if (! n) return n.error();
+    if (virtualSamples == VirtualCopy::independent && ! virtualCopier)
+    {
+        try
+        {
+            auto st = db.prepare ("WITH RECURSIVE sub(id) AS (SELECT ?1 UNION SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id)"
+                                  " SELECT count(*) FROM collection_items WHERE virtual_id IS NOT NULL AND node_id IN (SELECT id FROM sub)");
+            st.bind (1, id.value);
+            if (st.step() && st.int64 (0) > 0)
+                return fail (ErrorCode::unsupported, "This folder holds virtual samples; copying them independently needs the recipe store (Stream C). Duplicate with linked references instead.");
+        }
+        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    }
+    std::map<std::int64_t, std::int64_t> virtualCopies;      // inside one duplicate, shared references stay shared
     NodeId copy;
     auto r = record (std::string ("Duplicate ") + kindLabel (n->kind) + " " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
@@ -814,9 +861,27 @@ Result<NodeId> Organiser::duplicate (NodeId id)
             while (items.step()) itemIds.push_back (items.int64 (0));
             for (auto iid : itemIds)
             {
-                db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at)"
-                            " SELECT ?1, item_kind, sample_id, virtual_id, sort_key, display_name, ?2 FROM collection_items WHERE id = ?3")
-                    .bind (1, nid).bind (2, now).bind (3, iid).exec();
+                auto src = db.prepare ("SELECT virtual_id FROM collection_items WHERE id = ?1");
+                src.bind (1, iid);
+                std::optional<std::int64_t> virtualId;
+                if (src.step()) virtualId = src.optInt (0);
+                std::optional<std::int64_t> newVirtual = virtualId;
+                if (virtualId && virtualSamples == VirtualCopy::independent)
+                {
+                    auto it = virtualCopies.find (*virtualId);
+                    if (it == virtualCopies.end())
+                    {
+                        auto made = copyVirtual (rec, *virtualId);
+                        if (! made) throw VirtualCopyFailed { made.error() };
+                        it = virtualCopies.emplace (*virtualId, *made).first;
+                    }
+                    newVirtual = it->second;
+                }
+                auto ins = db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at)"
+                                       " SELECT ?1, item_kind, sample_id, ?4, sort_key, display_name, ?2 FROM collection_items WHERE id = ?3");
+                ins.bind (1, nid).bind (2, now).bind (3, iid);
+                if (newVirtual) ins.bind (4, *newVirtual); else ins.bindNull (4);
+                ins.exec();
                 rec.inserted ("collection_items", db.lastInsertId());
             }
             auto sq = db.prepare ("SELECT id FROM saved_queries WHERE node_id = ?1");
@@ -863,7 +928,8 @@ Result<NodeId> Organiser::duplicate (NodeId id)
         if (! key) return key.error();
         std::string name = n->name + " copy";
         if (utf8Length (name) > (long) maxNameLength) name = n->name;
-        copy = { copyNode (id.value, n->parent ? std::optional<std::int64_t> (n->parent->value) : std::nullopt, *key, name) };
+        try { copy = { copyNode (id.value, n->parent ? std::optional<std::int64_t> (n->parent->value) : std::nullopt, *key, name) }; }
+        catch (const VirtualCopyFailed& f) { return f.error; }
         return {};
     });
     if (! r) return r.error();
@@ -953,7 +1019,8 @@ Result<void> Organiser::removeItems (const std::vector<std::int64_t>& itemIds)
     });
 }
 
-Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy)
+Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy,
+                                   VirtualCopy virtualSamples)
 {
     auto t = node (target);
     if (! t) return t.error();
@@ -977,6 +1044,11 @@ Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, Nod
     }
     catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
     if (moving.empty()) return {};
+    // D-09: copying a virtual sample makes an independent one unless a linked reference is asked for.
+    const bool independent = copy && virtualSamples == VirtualCopy::independent;
+    if (independent && ! virtualCopier
+        && std::any_of (moving.begin(), moving.end(), [] (const Moving& m) { return m.ref.kind == ItemRef::Kind::virtualSample; }))
+        return fail (ErrorCode::unsupported, "An independent copy of a virtual sample needs the recipe store (Stream C). Create a linked reference instead, or copy it again when the recipe store is available.");
     const bool reorderOnly = ! copy && std::all_of (moving.begin(), moving.end(), [&] (const Moving& m) { return m.node == target.value; });
     const std::string label = copy ? "Copy " + std::to_string (moving.size()) + (moving.size() == 1 ? " sample to " : " samples to ") + quote (t->name)
                             : reorderOnly ? std::string ("Reorder samples in ") + quote (t->name)
@@ -995,6 +1067,8 @@ Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, Nod
         std::vector<Moving> placed;
         for (auto& m : moving)
         {
+            // An independent copy is a new virtual sample, so it is never "already there".
+            if (independent && m.ref.kind == ItemRef::Kind::virtualSample) { placed.push_back (m); continue; }
             if (present.count (m.ref))
             {
                 if (! copy)    // the target has it already: moving just takes it out of the source
@@ -1017,9 +1091,16 @@ Result<void> Organiser::moveItems (const std::vector<std::int64_t>& itemIds, Nod
             if (copy)
             {
                 const bool virt = m.ref.kind == ItemRef::Kind::virtualSample;
+                std::int64_t refId = m.ref.id;
+                if (virt && independent)
+                {
+                    auto made = copyVirtual (rec, m.ref.id);
+                    if (! made) return made.error();
+                    refId = *made;
+                }
                 auto ins = db.prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, virtual_id, sort_key, display_name, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
                 ins.bind (1, target.value).bind (2, virt ? "virtual" : "original");
-                if (virt) ins.bindNull (3).bind (4, m.ref.id); else ins.bind (3, m.ref.id).bindNull (4);
+                if (virt) ins.bindNull (3).bind (4, refId); else ins.bind (3, m.ref.id).bindNull (4);
                 ins.bind (5, keys[i]).bindOpt (6, m.name).bind (7, now).exec();
                 rec.inserted ("collection_items", db.lastInsertId());
             }

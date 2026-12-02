@@ -86,7 +86,7 @@ struct OrgDb
 inline std::string dumpTables (sv::db::Database& db)
 {
     std::string out;
-    for (const char* table : { "collection_nodes", "collection_items", "saved_queries", "icons", "collection_pending_items", "pack_projects" })
+    for (const char* table : { "collection_nodes", "collection_items", "saved_queries", "icons", "collection_pending_items", "pack_projects", "virtual_samples" })
     {
         if (db.scalarInt (std::string ("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='") + table + "'") == 0) continue;
         std::vector<std::string> cols;

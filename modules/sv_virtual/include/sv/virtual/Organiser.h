@@ -22,6 +22,7 @@
 #include "sv/virtual/ChangeSet.h"
 #include "sv/virtual/CollectionStore.h"
 #include "sv/virtual/Result.h"
+#include "sv/virtual/VirtualSamples.h"
 #include "sv/search/SmartQuery.h"
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,9 @@ struct ItemInfo
     std::string sortKey;
     std::optional<std::string> displayName;
     std::string addedAt;
+    /** Virtual samples: how many items, in all folders, reference the same virtual sample (D-09: more
+        than 1 = a linked reference, shown with the link badge). Always 1 for original samples. */
+    int links = 1;
 };
 
 struct PendingItem
@@ -153,9 +157,11 @@ public:
     Result<void> move (NodeId id, std::optional<NodeId> parent, std::optional<std::size_t> position);
     /** Deletes the node, its descendants and their references. Never touches audio. */
     Result<void> remove (NodeId id);
-    /** Deep copy next to the original: nodes, items, smart queries; new UUIDs; virtual samples are
-        referenced, not cloned (doc 10). */
-    Result<NodeId> duplicate (NodeId id);
+    /** Deep copy next to the original: nodes, items, smart queries; new UUIDs. Virtual samples are
+        copied independently by default (D-09; references between items inside the copy stay shared),
+        or referenced (linked) when asked. Doc 10 says "referenced, not cloned"; D-09 is followed here
+        and the difference is reported for the lead. */
+    Result<NodeId> duplicate (NodeId id, VirtualCopy virtualSamples = VirtualCopy::independent);
 
     /** The icons row for a built-in icon key, created when first used. */
     Result<std::int64_t> builtinIcon (std::string_view key);
@@ -168,7 +174,13 @@ public:
     /** Moves (or with copy, copies) items into target, in the order given, so that the first one becomes
         the target's item at index position (nothing = at the end). Items the target already holds are
         not duplicated (a move then just takes them out of their source). */
-    Result<void> moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy = false);
+    Result<void> moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy = false,
+                            VirtualCopy virtualSamples = VirtualCopy::independent);
+    /** How many items reference the virtual sample (0 = none). */
+    Result<int> virtualReferences (std::int64_t virtualId) const;
+    /** Stream C's recipe store, for independent copies (D-09). Without it, copying a virtual sample
+        independently is refused with a reason and nothing changes; linked references still work. */
+    void setVirtualSampleCopier (VirtualSampleCopier* copier) { virtualCopier = copier; }
     Result<void> setItemDisplayName (std::int64_t itemId, std::optional<std::string> name);
 
     // ---- smart folders and saved searches ------------------------------------------------------------
@@ -218,8 +230,11 @@ private:
     db::Database& db;
     Result<void> writeCollapsed (const char* table, const std::vector<std::int64_t>& ids, bool collapsed, std::string label);
 
+    Result<std::int64_t> copyVirtual (ChangeRecorder& rec, std::int64_t virtualId);
+
     Capabilities caps;
     std::string sessionUuid;
+    VirtualSampleCopier* virtualCopier = nullptr;
     bool collapseUndoable = true;
 };
 

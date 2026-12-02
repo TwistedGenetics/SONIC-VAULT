@@ -57,7 +57,8 @@ struct ChangeSet
 
 /** The tables organisation changes may touch: icons, collection_nodes, saved_queries, collection_items,
     collection_pending_items, the pack_projects and export_jobs rows SQLite changes when a node is
-    deleted, and library folders' collapsed state only (folders). Anything else is refused. */
+    deleted, library folders' collapsed state only (folders), and virtual_samples rows the step itself
+    created (D-09 independent copies). Anything else is refused. */
 bool isOrganisationTable (std::string_view table);
 
 /** Reads organisation rows, keeping one prepared statement per table. */

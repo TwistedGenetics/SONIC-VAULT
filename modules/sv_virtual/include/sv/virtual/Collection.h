@@ -66,6 +66,7 @@ struct CollectionImportPlan
     VerifiedCollection collection;
     std::vector<ItemMatch> items;             // every item and pending item, in document order
     int byContent = 0, byAudio = 0, byPath = 0, changed = 0, byNameAndSize = 0, virtualSamples = 0, unresolved = 0;
+    int linkedVirtual = 0;                    // matched virtual samples already used here: the import links to them (D-09)
     std::vector<std::string> warnings;
 };
 /** Matches every item against this database. Changes nothing. */

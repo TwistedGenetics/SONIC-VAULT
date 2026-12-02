@@ -92,6 +92,9 @@ struct RestorePlan
     VerifiedBackup backup;
     std::vector<ItemMatch> items;             // every item and pending item in the backup, in document order
     int byContent = 0, byPath = 0, changed = 0, otherLibrary = 0, virtualSamples = 0, unresolved = 0;
+    /** Matched virtual samples that folders here already reference: adding the backup as a new group
+        makes them linked references (D-09); replacing does not. */
+    int linkedVirtual = 0;
     std::vector<std::string> warnings;        // icons that are missing, smart folder rules that refer to missing taxonomy
 };
 

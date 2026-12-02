@@ -371,6 +371,13 @@ Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup)
                 for (auto& p : compiled.problems) plan.warnings.push_back ("Smart folder “" + n["name"].asString() + "”: " + p + ".");
             }
         }
+        std::set<std::int64_t> linked;
+        for (auto& m : plan.items)
+            if (m.ref && m.ref->kind == ItemRef::Kind::virtualSample && *o.virtualReferences (m.ref->id) > 0) linked.insert (m.ref->id);
+        plan.linkedVirtual = (int) linked.size();
+        if (plan.linkedVirtual > 0)
+            plan.warnings.push_back (std::to_string (plan.linkedVirtual) + " virtual samples in the backup are already used by folders here; adding the backup as a new group"
+                                     " makes them linked references (D-09). Replacing the organisation does not.");
         if (! o.capabilities().collectionKind && backup.summary.collections > 0)
             plan.warnings.push_back ("The backup has collections, which this library database cannot hold until it is updated (proposed schema change B-organisation).");
         for (auto& ic : backup.document["icons"].items())

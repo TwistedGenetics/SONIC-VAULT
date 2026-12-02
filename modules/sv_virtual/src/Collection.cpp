@@ -626,6 +626,12 @@ Result<CollectionImportPlan> planCollectionImport (Organiser& o, const VerifiedC
                 for (auto& p : compiled.problems) plan.warnings.push_back ("Smart folder “" + n["name"].asString() + "”: " + p + ".");
             }
         }
+        std::set<std::int64_t> linked;
+        for (auto& m : plan.items)
+            if (m.ref && m.ref->kind == ItemRef::Kind::virtualSample && *o.virtualReferences (m.ref->id) > 0) linked.insert (m.ref->id);
+        plan.linkedVirtual = (int) linked.size();
+        if (plan.linkedVirtual > 0)
+            plan.warnings.push_back (std::to_string (plan.linkedVirtual) + " virtual samples in the collection are already used here; importing makes them linked references (D-09).");
         if (vc.summary.withUserMetadata > 0)
             plan.warnings.push_back (std::to_string (vc.summary.withUserMetadata) + " samples carry ratings, favourites or notes from the exporting library; they are shown, not applied.");
         return plan;
