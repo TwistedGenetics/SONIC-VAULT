@@ -1,7 +1,8 @@
 // sv_similarity_bench: measures the C++ indexes and fingerprints (Stream E). Not run by ctest.
 //
 //   sv_similarity_bench index --dir DIR --n N --dim 512 --nlist 256 --m 64 --train 100000
-//                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] [--delta D] --out FILE
+//                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] [--delta D]
+//                       [--save INDEXFILE] --out FILE
 //   sv_similarity_bench fingerprint --out FILE
 //
 // DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
@@ -240,6 +241,47 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
                   stats (ms), rec / (double) nq, ivf.memoryBytes());
         }
     js << "]";
+    if (a.count ("save"))
+    {
+        // Persistence: save, load (verifying the vector file's digest when re-ranking from it), and check
+        // that the loaded index gives the same ids and scores for every query.
+        const std::string path = a["save"].at (0);
+        t0 = Clock::now();
+        const auto written = ivf.save (path);
+        const double saveS = since (t0);
+        if (! written.ok())
+        {
+            std::fprintf (stderr, "ERROR: save: %s\n", written.error().message.c_str());
+            return 2;
+        }
+        t0 = Clock::now();
+        auto loaded = IvfPqIndex::load (path, external ? std::shared_ptr<const RowSource> (file) : nullptr);
+        const double loadS = since (t0);
+        if (! loaded.ok())
+        {
+            std::fprintf (stderr, "ERROR: load: %s\n", loaded.error().message.c_str());
+            return 2;
+        }
+        std::size_t differing = 0;
+        for (std::size_t qi = 0; qi < nq; ++qi)
+        {
+            SearchParams sp;
+            sp.exclude = qids[qi];
+            sp.nprobe = nprobes.front();
+            sp.rerank = reranks.front();
+            const auto x = ivf.search (qv.data() + qi * (std::size_t) dim, sp), y = (*loaded)->search (qv.data() + qi * (std::size_t) dim, sp);
+            bool same = x.size() == y.size();
+            for (std::size_t j = 0; same && j < x.size(); ++j)
+                same = x[j].id == y[j].id && x[j].score == y[j].score;
+            differing += same ? 0 : 1;
+        }
+        char buf[256];
+        std::snprintf (buf, sizeof buf, ",\"persistence\":{\"file_bytes\":%llu,\"save_seconds\":%.3f,\"load_seconds\":%.3f,\"queries_with_different_answers\":%zu}",
+                       (unsigned long long) *written, saveS, loadS, differing);
+        js << buf;
+        std::printf ("persistence: %llu bytes, save %.3f s, load (with digest check) %.3f s, %zu of %zu queries answered differently\n",
+                     (unsigned long long) *written, saveS, loadS, differing, nq);
+    }
     if (deltaN > 0)
     {
         // Incremental updates: the last deltaN rows arrive after the build (exact delta list), then are
