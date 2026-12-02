@@ -1,91 +1,85 @@
 #pragma once
-// Contract render/1.0 (INTEGRATION-CONTRACTS C4): renders a recipe to a file in a given directory.
-//
-// Deviation from the agreed starting point, for the lead and Stream F to review: render() takes a
-// PcmSource (the C1 reader shape: info + exact frame reads) instead of audio::PcmInfo, because the
-// info alone cannot produce audio. Until the lead's C1 PcmReader exists, openPcmFile() decodes through
-// sv_audio_io (AudioReader) into memory.
+// The file-output adapter: contract render/1.1 (sv/contracts/Render.h, INTEGRATION-CONTRACTS C4). The
+// only part of sv_render that touches the file system (SHARED-ARCHITECTURE §3 rule 1); the core
+// (Render.h, Encode.h) has none.
 //
 // Writes: only `outputDirectory`, which must exist and must not lie inside a protected root (the
-// registered libraries) or be the source file's own folder. A temporary file in that directory is
-// renamed into place, so a cancelled or failed render leaves nothing behind. Sources are opened
-// read-only and never written.
+// registered libraries) or be the source file's own folder (C1 sourceFileUtf8()). A temporary file in
+// that directory is renamed into place, so a cancelled or failed render leaves nothing behind. Sources
+// are read through C1 (for files: sv::audio::PcmReader) and never written.
+#include "sv/contracts/Render.h"
 #include "sv/render/Encode.h"
 #include "sv/render/Render.h"
+#include <cstdint>
 #include <filesystem>
-#include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
 namespace sv::render {
 
-struct PcmInfo
-{
-    int channels = 0;
-    double sampleRate = 0;
-    std::int64_t frames = 0;
-    std::string audioHash;   // canonical PCM hash (pcmAudioHash), "xxh3-128:<hex>"
-};
+// The contract's types, used under their contract names (render/1.1, pcm-access/1.1).
+using contracts::CancelToken;
+using contracts::PcmInfo;
+using contracts::PcmSource;
+using contracts::RenderKey;
+using contracts::RenderResult;
+using contracts::RenderSettings;
 
-/** Read-only PCM access (contract C1 shape). Not for the audio thread. */
-class PcmSource
+/** Fills "as rendered" values (0 sample rate or channels), lower-cases the format, and refuses what
+    renderer 0.3.0 cannot do exactly (unsupported_settings): sample-rate or channel conversion, formats
+    other than wav, bit depths other than 16/24/32 integer or 32 float, dither other than none/tpdf, dither
+    on float output. */
+Result<ResolvedSettings> resolveSettings (const RenderSettings&, int renderedRate, int renderedChannels);
+
+/** ditherSeedOf (key.sourcePcmHash, key.recipeHash, key.settingsHash): the renderer version is not part
+    of the seed, so a dithered render keeps its noise across compatible renderer versions. */
+std::uint64_t ditherSeed (const RenderKey& key);
+
+/** A C1 source held in memory (tests, the editor's decoded buffer). contentHash is empty (no file);
+    pcmHash is computed from the frames. */
+class MemoryPcmSource : public contracts::PcmSource
 {
 public:
-    virtual ~PcmSource() = default;
-    virtual const PcmInfo& info() const = 0;
-    /** Exact frames [start, start + count) as float32 per channel; returns frames read. */
-    virtual Result<std::int64_t> read (std::int64_t start, std::int64_t count, float* const* channels) const = 0;
-    /** The file this source reads, when it has one (guards against rendering next to it). */
-    virtual std::optional<std::filesystem::path> file() const { return std::nullopt; }
-};
-
-/** A source held in memory (tests, the editor's decoded buffer). */
-class MemoryPcmSource : public PcmSource
-{
-public:
-    explicit MemoryPcmSource (SourcePcm pcm, std::optional<std::filesystem::path> file = std::nullopt);
+    explicit MemoryPcmSource (SourcePcm pcm, std::string sourceFileUtf8 = {});
     const PcmInfo& info() const override { return info_; }
     Result<std::int64_t> read (std::int64_t start, std::int64_t count, float* const* channels) const override;
-    std::optional<std::filesystem::path> file() const override { return file_; }
+    std::string sourceFileUtf8() const override { return file_; }
     const SourcePcm& pcm() const { return pcm_; }
 private:
     SourcePcm pcm_;
     PcmInfo info_;
-    std::optional<std::filesystem::path> file_;
+    std::string file_;
 };
 
-/** Decodes a whole file read-only (sv_audio_io, content sniffing, platform fallback) into memory.
-    maxFrames guards memory. */
-Result<std::unique_ptr<MemoryPcmSource>> openPcmFile (const std::filesystem::path& file, std::int64_t maxFrames = 48000LL * 60 * 30);
-
-struct RenderResult
+/** What a render measured beyond the contract's RenderResult. */
+struct RenderReport
 {
-    RenderKey key;
-    std::filesystem::path file;
-    std::string outputSha256;
-    std::int64_t frames = 0;
-    std::optional<std::pair<std::int64_t, std::int64_t>> loop;   // output frames
-    EncodeStats stats;
-    double truePeak = 0;   // of the float64 render, before word-length conversion (linear)
+    RenderResult result;
+    double truePeak = 0;                  // tg.truepeak/1 of the float64 render, before word-length conversion (linear)
+    std::vector<std::string> methods;     // method versions used (method-version register)
 };
 
-class Renderer
-{
-public:
-    virtual ~Renderer() = default;
-    virtual Result<RenderResult> render (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
-                                         const std::filesystem::path& outputDirectory, const CancelToken&) = 0;
-};
-
-class FileRenderer : public Renderer
+class FileRenderer : public contracts::Renderer
 {
 public:
     /** protectedRoots: folders the renderer must never write into (registered library roots). */
     explicit FileRenderer (std::vector<std::filesystem::path> protectedRoots = {}, RenderOptions options = {});
+
     Result<RenderResult> render (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                  const std::filesystem::path& outputDirectory, const CancelToken&) override;
+    /** Conversion-only render. Renderer 0.3.0 converts identically in rate and channels only (no
+        sample-rate or channel conversion until export SRC exists: unsupported_settings); word length,
+        float output and TPDF dither are applied exactly as in render(). */
+    Result<RenderResult> convert (const PcmSource& source, const RenderSettings&, const std::filesystem::path& outputDirectory,
+                                  const CancelToken&) override;
+    /** render() with the measurements of RenderReport. */
+    Result<RenderReport> renderWithReport (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
+                                           const std::filesystem::path& outputDirectory, const CancelToken&);
+
 private:
+    Result<void> checkOutput (const PcmSource& source, const std::filesystem::path& outputDirectory) const;
+    Result<RenderResult> encodeAndWrite (const RenderedAudio& audio, const ResolvedSettings& settings, RenderKey key,
+                                         const std::filesystem::path& outputDirectory, const CancelToken&) const;
     std::vector<std::filesystem::path> protectedRoots;
     RenderOptions options;
 };

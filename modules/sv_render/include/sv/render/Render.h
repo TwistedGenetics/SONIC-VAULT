@@ -1,5 +1,5 @@
 #pragma once
-// Deterministic offline renderer (doc 11 §2, contract render/1.0). The core is a pure function of
+// Deterministic offline renderer (doc 11 §2, contract render/1.1). The core is a pure function of
 // (source PCM, recipe, settings): no globals, clock, randomness or thread-order dependence, float64
 // throughout, deterministic arithmetic (sv::dsp::det) and -ffp-contract=off. It reads PCM (contract
 // C1), never the waveform overview cache. No GUI, database or ML code.
@@ -10,14 +10,18 @@
 // channel modes other than preserve, polarity, pitch shift keeping the length, time stretching,
 // active effects, amplitude envelope, loudness normalisation. 0.3.0 renders every recipe 0.1.0 and
 // 0.2.0 rendered to the same bytes.
+//
+// This is the pure core: it includes no file-system header (SHARED-ARCHITECTURE §3 rule 1). Results are
+// sv::Result / sv::Error (sv_core); sources are C1 PcmSources (sv/contracts/PcmAccess.h, which has no
+// file-system header either). The file-output adapter is Renderer.h.
+#include "sv/contracts/PcmAccess.h"
+#include "sv/core/Result.h"
 #include "sv/recipe/Recipe.h"
-#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace sv::render {
@@ -29,35 +33,14 @@ inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0", "0.2.0
 /** Resampler ids this renderer reproduces (engine.algorithms.resampler, used by repitch). */
 inline constexpr std::string_view repitchResampler = "r8brain.24/7.7";
 
-struct Error
+/** How the core polls for cancellation (between stages, and per channel in the longer stages). The
+    file-output adapter passes its C4 CancelToken through `context`; an empty check never cancels.
+    No allocation and no file-system header. */
+struct CancelCheck
 {
-    std::string code;      // stable: invalid_recipe, source_mismatch, source_changed, unsupported_stage, ...
-    std::string message;   // precise and human-readable
-};
-
-template <typename T>
-class Result
-{
-public:
-    Result (T v) : v_ (std::move (v)) {}
-    Result (Error e) : v_ (std::move (e)) {}
-    bool ok() const { return v_.index() == 0; }
-    explicit operator bool() const { return ok(); }
-    const T& value() const { return std::get<0> (v_); }
-    T& value() { return std::get<0> (v_); }
-    const Error& error() const { return std::get<1> (v_); }
-private:
-    std::variant<T, Error> v_;
-};
-
-/** Cooperative cancellation: checked between stages and every 64k frames. */
-class CancelToken
-{
-public:
-    void cancel() noexcept { flag.store (true, std::memory_order_relaxed); }
-    bool cancelled() const noexcept { return flag.load (std::memory_order_relaxed); }
-private:
-    std::atomic<bool> flag { false };
+    const void* context = nullptr;
+    bool (*poll) (const void* context) = nullptr;
+    bool operator()() const { return poll != nullptr && poll (context); }
 };
 
 /** A whole source as decoded: planar float32, exactly the decoder's output (contract C1). */
@@ -68,10 +51,13 @@ struct SourcePcm
     std::int64_t frames() const { return channels.empty() ? 0 : (std::int64_t) channels[0].size(); }
 };
 
-/** The canonical PCM identity the scanner stores in sample_files.audio_hash and recipes carry in
-    source.audio_hash: xxh3-128 of "sv-pcm-f32le/1:<rate>:<channels>" followed by the interleaved
-    float32 samples (little-endian), as "xxh3-128:<32 hex>". */
-std::string pcmAudioHash (const SourcePcm& pcm);
+/** The canonical PCM hash (C1 pcmHash, method sv-pcm-f32le/1) of PCM held in memory: the scanner's
+    sample_files.audio_hash and the recipe's source.audio_hash, as "xxh3-128:<32 hex>". */
+std::string pcmHash (const SourcePcm& pcm);
+
+/** Every frame of a C1 source, in memory (the editor's buffer; whole-source tools such as slicing).
+    Errors: the source's own (read_error, source_changed), source_unreadable, source_too_long. */
+Result<SourcePcm> readAll (const contracts::PcmSource& source, std::int64_t maxFrames = 48000LL * 60 * 30);
 
 /** Rendered audio before export conversion: float64, planar. */
 struct RenderedAudio
@@ -100,9 +86,16 @@ struct RenderOptions
     bool enableProposedMethods = false;
 };
 
-/** Checks the recipe, verifies the source (rate, channels, frames, audio hash) and renders it. */
+/** Checks the recipe, verifies the source held in memory (rate, channels, frames, and its PCM hash,
+    computed here) and renders it. */
 Result<RenderedAudio> renderAudio (const SourcePcm& source, const recipe::Recipe& recipe, const RenderOptions& = {},
-                                   const CancelToken* cancel = nullptr);
+                                   CancelCheck cancelled = {});
+
+/** The same render from a C1 source: verified by its info() (rate, channels, frames, pcmHash, which C1
+    guarantees describes exactly what read() returns), then only the region is read (random access).
+    Gives the same bytes as renderAudio on the same frames. */
+Result<RenderedAudio> renderSource (const contracts::PcmSource& source, const recipe::Recipe& recipe, const RenderOptions& = {},
+                                    CancelCheck cancelled = {});
 
 /** Problems that stop this renderer from rendering the recipe (empty = renderable), without audio. */
 std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOptions& = {});

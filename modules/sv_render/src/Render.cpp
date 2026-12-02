@@ -15,7 +15,7 @@ namespace sv::render {
 
 using namespace sv::recipe;
 
-std::string pcmAudioHash (const SourcePcm& pcm)
+std::string pcmHash (const SourcePcm& pcm)
 {
     const int ch = (int) pcm.channels.size();
     Xxh3Stream h;
@@ -188,37 +188,14 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     return out;
 }
 
-Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const RenderOptions& options, const CancelToken* cancel)
+namespace {
+
+// Stage 2 onwards, on the region already read (float64, planar). Both entry points verify the source
+// first (stage 1) and pass exactly the region's frames, so they give the same bytes.
+Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCheck cancelled)
 {
-    if (auto errors = checkRenderable (r, options); ! errors.empty()) return combined (errors);
-    auto cancelled = [&] { return cancel && cancel->cancelled(); };
     const Error cancelError { "cancelled", "the render was cancelled" };
-
-    // ---- stage 1: the source must be the one the recipe was made for
-    const int ch = (int) src.channels.size();
-    for (const auto& c : src.channels)
-        if ((std::int64_t) c.size() != src.frames()) return Error { "source_mismatch", "source channels have different lengths" };
-    if (src.sampleRate != r.source.sampleRate || ch != r.source.channels || src.frames() != r.source.frames)
-        return Error { "source_mismatch", "the source is " + std::to_string (ch) + " ch, " + std::to_string (src.sampleRate) + " Hz, "
-                                          + std::to_string (src.frames()) + " frames; the recipe expects " + std::to_string (r.source.channels)
-                                          + " ch, " + std::to_string (r.source.sampleRate) + " Hz, " + std::to_string (r.source.frames) + " frames" };
-    const std::string hash = pcmAudioHash (src);
-    if (hash != r.source.audioHash)
-        return Error { "source_changed", "the source audio is " + hash + ", not the recipe's " + r.source.audioHash
-                                         + " (relink or accept the changed source first)" };
-    if (cancelled()) return cancelError;
-
-    // ---- stage 2: region (trim/crop), to float64
-    RenderedAudio out;
-    out.sampleRate = src.sampleRate;
-    const std::int64_t start = r.region.startFrame, n = r.region.endFrame - r.region.startFrame;
-    out.channels.assign ((std::size_t) ch, std::vector<double> ((std::size_t) n));
-    for (int c = 0; c < ch; ++c)
-    {
-        const float* in = src.channels[(std::size_t) c].data() + start;
-        double* o = out.channels[(std::size_t) c].data();
-        for (std::int64_t i = 0; i < n; ++i) o[i] = (double) in[i];
-    }
+    const std::int64_t n = r.region.endFrame - r.region.startFrame;
     if (cancelled()) return cancelError;
 
     // ---- stage 3: DC removal (proposed tg.dc-remove/1): subtract each channel's mean over the region
@@ -285,7 +262,7 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
         for (auto& c : out.channels)
         {
             std::vector<double> y ((std::size_t) outN);
-            r8b::CDSPResampler24 rs ((double) src.sampleRate, (double) src.sampleRate / rho, (int) std::min<std::int64_t> (n, 1 << 16));
+            r8b::CDSPResampler24 rs ((double) out.sampleRate, (double) out.sampleRate / rho, (int) std::min<std::int64_t> (n, 1 << 16));
             rs.oneshot (c.data(), (int) n, y.data(), (int) outN);
             c.swap (y);
             if (cancelled()) return cancelError;
@@ -354,6 +331,90 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     out.truePeak = truePeakOf();   // the true-peak check before word-length conversion (doc 11 §2.3)
     if (cancelled()) return cancelError;
     return out;
+}
+
+
+std::string mismatch (std::int64_t ch, double rate, std::int64_t frames, const Recipe& r)
+{
+    return "the source is " + std::to_string (ch) + " ch, " + std::to_string ((long long) rate) + " Hz, " + std::to_string (frames)
+           + " frames; the recipe expects " + std::to_string (r.source.channels) + " ch, " + std::to_string (r.source.sampleRate) + " Hz, "
+           + std::to_string (r.source.frames) + " frames";
+}
+
+Error changed (const std::string& hash, const Recipe& r)
+{
+    return { "source_changed", "the source audio is " + hash + ", not the recipe's " + r.source.audioHash + " (relink or accept the changed source first)" };
+}
+
+} // namespace
+
+Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const RenderOptions& options, CancelCheck cancelled)
+{
+    if (auto errors = checkRenderable (r, options); ! errors.empty()) return combined (errors);
+    // ---- stage 1: the source must be the one the recipe was made for
+    const int ch = (int) src.channels.size();
+    for (const auto& c : src.channels)
+        if ((std::int64_t) c.size() != src.frames()) return Error { "source_mismatch", "source channels have different lengths" };
+    if (src.sampleRate != r.source.sampleRate || ch != r.source.channels || src.frames() != r.source.frames)
+        return Error { "source_mismatch", mismatch (ch, src.sampleRate, src.frames(), r) };
+    if (const std::string hash = pcmHash (src); hash != r.source.audioHash) return changed (hash, r);
+    if (cancelled()) return Error { "cancelled", "the render was cancelled" };
+
+    // ---- stage 2: region (trim/crop), to float64
+    RenderedAudio out;
+    out.sampleRate = src.sampleRate;
+    const std::int64_t start = r.region.startFrame, n = r.region.endFrame - r.region.startFrame;
+    out.channels.assign ((std::size_t) ch, std::vector<double> ((std::size_t) n));
+    for (int c = 0; c < ch; ++c)
+    {
+        const float* in = src.channels[(std::size_t) c].data() + start;
+        double* o = out.channels[(std::size_t) c].data();
+        for (std::int64_t i = 0; i < n; ++i) o[i] = (double) in[i];
+    }
+    return renderRegion (std::move (out), r, cancelled);
+}
+
+Result<RenderedAudio> renderSource (const contracts::PcmSource& src, const Recipe& r, const RenderOptions& options, CancelCheck cancelled)
+{
+    if (auto errors = checkRenderable (r, options); ! errors.empty()) return combined (errors);
+    // ---- stage 1, by the C1 source's info: its pcmHash describes exactly the frames read() returns
+    const auto& info = src.info();
+    if (info.sampleRate != (double) r.source.sampleRate || info.channels != r.source.channels || info.frames != r.source.frames)
+        return Error { "source_mismatch", mismatch (info.channels, info.sampleRate, info.frames, r) };
+    if (info.pcmHash != r.source.audioHash) return changed (info.pcmHash, r);
+    if (cancelled()) return Error { "cancelled", "the render was cancelled" };
+
+    // ---- stage 2: read only the region (C1 random access), to float64
+    const std::int64_t start = r.region.startFrame, n = r.region.endFrame - r.region.startFrame;
+    std::vector<std::vector<float>> region ((std::size_t) info.channels, std::vector<float> ((std::size_t) n));
+    std::vector<float*> ptrs;
+    for (auto& c : region) ptrs.push_back (c.data());
+    const auto got = src.read (start, n, ptrs.data());
+    if (! got) return got.error();
+    if (*got != n) return Error { "source_unreadable", "the source returned " + std::to_string (*got) + " of " + std::to_string (n) + " region frames" };
+    RenderedAudio out;
+    out.sampleRate = (int) r.source.sampleRate;
+    out.channels.assign ((std::size_t) info.channels, std::vector<double> ((std::size_t) n));
+    for (std::size_t c = 0; c < region.size(); ++c)
+        for (std::int64_t i = 0; i < n; ++i) out.channels[c][(std::size_t) i] = (double) region[c][(std::size_t) i];
+    return renderRegion (std::move (out), r, cancelled);
+}
+
+Result<SourcePcm> readAll (const contracts::PcmSource& src, std::int64_t maxFrames)
+{
+    const auto& info = src.info();
+    if (info.channels <= 0 || info.sampleRate <= 0 || info.sampleRate != (double) (int) info.sampleRate)
+        return Error { "source_unreadable", "implausible format: " + std::to_string (info.channels) + " channels at " + std::to_string (info.sampleRate) + " Hz" };
+    if (info.frames > maxFrames) return Error { "source_too_long", "longer than " + std::to_string (maxFrames) + " frames" };
+    SourcePcm pcm;
+    pcm.sampleRate = (int) info.sampleRate;
+    pcm.channels.assign ((std::size_t) info.channels, std::vector<float> ((std::size_t) info.frames));
+    std::vector<float*> ptrs;
+    for (auto& c : pcm.channels) ptrs.push_back (c.data());
+    const auto got = src.read (0, info.frames, ptrs.data());
+    if (! got) return got.error();
+    if (*got != info.frames) return Error { "source_unreadable", "the source returned fewer frames than it declares" };
+    return pcm;
 }
 
 } // namespace sv::render

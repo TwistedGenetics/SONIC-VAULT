@@ -3,6 +3,7 @@
 // sources are never written and renders go only where they are asked to.
 #include "EditorTestSupport.h"
 #include "sv/audio_io/AudioReader.h"
+#include "sv/audio_io/PcmReader.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Encode.h"
 #include "sv/render/Render.h"
@@ -32,7 +33,7 @@ SourcePcm toPcm (const std::vector<std::int16_t>& s, int rate, int channels)
 
 rc::Recipe recipeFor (const SourcePcm& p)
 {
-    return rc::makeNeutral ({ uuid, pcmAudioHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
+    return rc::makeNeutral ({ uuid, pcmHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
 }
 
 rc::Curve curveNamed (const std::string& s)
@@ -99,7 +100,26 @@ struct Fixture
     Fixture() { fs::create_directories (library); fs::create_directories (renders); }
 };
 
-Result<RenderedAudio> renderMem (const SourcePcm& p, const rc::Recipe& r) { return renderAudio (p, r); }
+sv::Result<RenderedAudio> renderMem (const SourcePcm& p, const rc::Recipe& r) { return renderAudio (p, r); }
+
+/** A file opened through C1 (sv::audio::PcmReader) and its frames read into memory (readAll). */
+struct OpenedSource
+{
+    std::unique_ptr<sv::audio::PcmReader> reader;
+    SourcePcm pcm;
+};
+
+OpenedSource openSource (const fs::path& file)
+{
+    auto reader = sv::audio::PcmReader::open (file);
+    INFO ((reader.ok() ? std::string() : reader.error().code + ": " + reader.error().message));
+    REQUIRE (reader.ok());
+    OpenedSource o { std::move (reader).value(), {} };
+    auto pcm = readAll (*o.reader);
+    REQUIRE (pcm.ok());
+    o.pcm = std::move (pcm).value();
+    return o;
+}
 
 } // namespace
 
@@ -122,9 +142,8 @@ TEST_CASE ("render output is byte-identical to the independent NumPy reference",
         const auto libraryBefore = snapshot (fx.library);
 
         // decode through sv_audio_io: exactly v / 32768
-        auto src = openPcmFile (file);
-        REQUIRE (src.ok());
-        const auto& pcm = src.value()->pcm();
+        auto src = openSource (file);
+                const auto& pcm = src.pcm;
         REQUIRE (pcm.frames() == (std::int64_t) sig[2].asNumber());
         bool exact = true;
         for (std::size_t i = 0; i < ints.size(); ++i)
@@ -140,14 +159,14 @@ TEST_CASE ("render output is byte-identical to the independent NumPy reference",
         settings.bitDepth = bits;
         settings.floatOutput = isFloat;
         CancelToken cancel;
-        const auto res = renderer.render (*src.value(), r, settings, fx.renders, cancel);
+        const auto res = renderer.render (*src.reader, r, settings, fx.renders, cancel);
         INFO ((res.ok() ? std::string() : res.error().code + ": " + res.error().message));
         REQUIRE (res.ok());
         const auto& e = c["expected"];
         CHECK (res.value().outputSha256 == e["sha256"].asString());
         CHECK (res.value().frames == (std::int64_t) e["frames"].asNumber());
-        CHECK (res.value().stats.clippedSamples == (std::int64_t) e["clipped"].asNumber());
-        CHECK (res.value().stats.overSamples == (std::int64_t) e["overs"].asNumber());
+        CHECK (res.value().clippedSamples == (std::int64_t) e["clipped"].asNumber());
+        CHECK (res.value().overSamples == (std::int64_t) e["overs"].asNumber());
         if (e["loop"].isArray())
         {
             REQUIRE (res.value().loop.has_value());
@@ -161,7 +180,7 @@ TEST_CASE ("render output is byte-identical to the independent NumPy reference",
         CHECK ((std::int64_t) bytes.size() == (std::int64_t) e["bytes"].asNumber());
         CHECK (sv::sha256Hex (bytes) == res.value().outputSha256);
         CHECK (res.value().file.parent_path() == fx.renders);
-        CHECK (res.value().file.filename().string() == res.value().key.digest() + ".wav");
+        CHECK (res.value().file.filename().string() == sv::contracts::renderKeyDigest (res.value().key) + ".wav");
         const auto samples = dataSamples (bytes, bits, isFloat);
         REQUIRE ((std::int64_t) samples.size() == res.value().frames * channels);
         const auto& idx = e["sample_index"].items();
@@ -181,7 +200,7 @@ TEST_CASE ("render output is byte-identical to the independent NumPy reference",
     for (auto& f : fs::directory_iterator (fx.renders)) CHECK (f.path().extension() == ".wav");
 }
 
-TEST_CASE ("pcmAudioHash reproduces the scanner's canonical PCM hash (sv-pcm-f32le/1)", "[editor][render][hash]")
+TEST_CASE ("pcmHash reproduces the scanner's and the C1 reader's canonical PCM hash (sv-pcm-f32le/1)", "[editor][render][hash]")
 {
     TempDir tmp;
     const auto ints = integerSignal ("lcg", 5000, 2, 99);
@@ -200,10 +219,11 @@ TEST_CASE ("pcmAudioHash reproduces the scanner's canonical PCM hash (sv-pcm-f32
         if (got <= 0) break;
         h.update (block.data(), (std::size_t) got * 2 * sizeof (float));
     }
-    auto src = openPcmFile (tmp.path / "a.wav");
-    REQUIRE (src.ok());
-    CHECK (pcmAudioHash (src.value()->pcm()) == "xxh3-128:" + h.digest().hex());
-    CHECK (src.value()->info().audioHash == "xxh3-128:" + h.digest().hex());
+    auto src = openSource (tmp.path / "a.wav");
+    // three independent routes to one hash: the scanner's method above, this module's pcmHash of the
+    // frames read through C1, and the C1 provider's own pcmHash
+    CHECK (pcmHash (src.pcm) == "xxh3-128:" + h.digest().hex());
+    CHECK (src.reader->info().pcmHash == "xxh3-128:" + h.digest().hex());
 }
 
 TEST_CASE ("each operation matches its analytic expectation, sample-accurate at the boundaries", "[editor][render][analytic]")
@@ -337,9 +357,8 @@ TEST_CASE ("renders are deterministic: same key, same bytes, across runs and thr
     Fixture fx;
     const auto ints = integerSignal ("lcg", 30000, 2, 43);
     writeWav16 (fx.library / "src.wav", ints, 48000, 2);
-    auto src = openPcmFile (fx.library / "src.wav");
-    REQUIRE (src.ok());
-    rc::Recipe r = recipeFor (src.value()->pcm());
+    auto src = openSource (fx.library / "src.wav");
+        rc::Recipe r = recipeFor (src.pcm);
     r.region = { 3000, 27000, true, false };
     r.envelope.fadeIn = { 2400, rc::Curve::exponential, 0.4 };
     r.envelope.fadeOut = { 4800, rc::Curve::logarithmic, 0.25 };
@@ -353,14 +372,14 @@ TEST_CASE ("renders are deterministic: same key, same bytes, across runs and thr
     {
         FileRenderer renderer ({ fx.library });
         CancelToken cancel;
-        const auto res = renderer.render (*src.value(), r, s, fx.renders, cancel);
+        const auto res = renderer.render (*src.reader, r, s, fx.renders, cancel);
         REQUIRE (res.ok());
         hashes.push_back (res.value().outputSha256);
-        keys.push_back (res.value().key.digest());
+        keys.push_back (sv::contracts::renderKeyDigest (res.value().key));
     }
     std::string threaded[2];
-    std::thread t0 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.value(), r, s, fx.renders, c); if (x) threaded[0] = x.value().outputSha256; });
-    std::thread t1 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.value(), r, s, fx.renders, c); if (x) threaded[1] = x.value().outputSha256; });
+    std::thread t0 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[0] = x.value().outputSha256; });
+    std::thread t1 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[1] = x.value().outputSha256; });
     t0.join(); t1.join();
     CHECK (hashes[0] == hashes[1]);
     CHECK (hashes[1] == hashes[2]);
@@ -373,10 +392,10 @@ TEST_CASE ("renders are deterministic: same key, same bytes, across runs and thr
 
     // every key component changes the key
     const RenderKey k { "a", "b", "c", "d" };
-    CHECK (RenderKey { "x", "b", "c", "d" }.digest() != k.digest());
-    CHECK (RenderKey { "a", "x", "c", "d" }.digest() != k.digest());
-    CHECK (RenderKey { "a", "b", "x", "d" }.digest() != k.digest());
-    CHECK (RenderKey { "a", "b", "c", "x" }.digest() != k.digest());
+    CHECK (sv::contracts::renderKeyDigest (RenderKey { "x", "b", "c", "d" }) != sv::contracts::renderKeyDigest (k));
+    CHECK (sv::contracts::renderKeyDigest (RenderKey { "a", "x", "c", "d" }) != sv::contracts::renderKeyDigest (k));
+    CHECK (sv::contracts::renderKeyDigest (RenderKey { "a", "b", "x", "d" }) != sv::contracts::renderKeyDigest (k));
+    CHECK (sv::contracts::renderKeyDigest (RenderKey { "a", "b", "c", "x" }) != sv::contracts::renderKeyDigest (k));
     ResolvedSettings a { 48000, 24, false, 2, "none" }, b = a;
     b.bitDepth = 16;
     CHECK (settingsHash (a) != settingsHash (b));
@@ -388,14 +407,13 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     Fixture fx;
     const auto ints = integerSignal ("ramp", 3000, 2, 101);
     writeWav16 (fx.library / "src.wav", ints, 44100, 2);
-    auto src = openPcmFile (fx.library / "src.wav");
-    REQUIRE (src.ok());
-    const rc::Recipe base = recipeFor (src.value()->pcm());
+    auto src = openSource (fx.library / "src.wav");
+        const rc::Recipe base = recipeFor (src.pcm);
     FileRenderer renderer ({ fx.library });
     auto attempt = [&] (const rc::Recipe& r, const RenderSettings& s = {}, const fs::path& out = {}) -> std::string
     {
         CancelToken cancel;
-        const auto res = renderer.render (*src.value(), r, s, out.empty() ? fx.renders : out, cancel);
+        const auto res = renderer.render (*src.reader, r, s, out.empty() ? fx.renders : out, cancel);
         return res.ok() ? std::string ("ok") : res.error().code;
     };
     auto with = [&] (auto&& change) { rc::Recipe r = base; change (r); return attempt (r); };
@@ -433,11 +451,11 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
         r.engine.renderVersion = "0.9.0";
         FileRenderer lenient ({ fx.library }, RenderOptions { true });
         CancelToken cancel;
-        CHECK (lenient.render (*src.value(), r, {}, fx.renders, cancel).ok());
+        CHECK (lenient.render (*src.reader, r, {}, fx.renders, cancel).ok());
     }
     // one changed sample is a changed source
     {
-        SourcePcm changed = src.value()->pcm();
+        SourcePcm changed = src.pcm;
         changed.channels[1][1234] += 1.0f / 32768.0f;
         CHECK (renderAudio (changed, base).error().code == "source_changed");
     }
@@ -467,7 +485,7 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     FileRenderer unprotected;
     {
         CancelToken cancel;
-        const auto res = unprotected.render (*src.value(), base, {}, fx.library, cancel);
+        const auto res = unprotected.render (*src.reader, base, {}, fx.library, cancel);
         CHECK (res.error().code == "output_next_to_source");
     }
     // a cancelled render leaves nothing behind
@@ -476,7 +494,7 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
         fs::create_directories (clean);
         CancelToken cancel;
         cancel.cancel();
-        const auto res = renderer.render (*src.value(), base, {}, clean, cancel);
+        const auto res = renderer.render (*src.reader, base, {}, clean, cancel);
         CHECK (res.error().code == "cancelled");
         CHECK (fs::is_empty (clean));
     }

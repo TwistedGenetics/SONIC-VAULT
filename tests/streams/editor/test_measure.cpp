@@ -130,7 +130,7 @@ TEST_CASE ("true-peak normalisation sets the true peak to the target; every rend
     p.sampleRate = 48000;
     const auto x = sine (11000.0, 0.3, 0.7, 48000, 24000);
     p.channels = { std::vector<float> (x.begin(), x.end()), std::vector<float> (x.begin(), x.end()) };
-    auto r = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", sv::render::pcmAudioHash (p), 48000, 2, 24000 });
+    auto r = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", sv::render::pcmHash (p), 48000, 2, 24000 });
     r.level.normalise = { sv::recipe::NormaliseMode::truePeak, -1.0, std::nullopt };
     const auto out = sv::render::renderAudio (p, r);
     REQUIRE (out.ok());

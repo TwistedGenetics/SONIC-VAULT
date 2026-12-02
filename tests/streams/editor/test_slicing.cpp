@@ -84,7 +84,7 @@ TEST_CASE ("virtual slices: one recipe per slice; rendering them in turn gives t
     auto pcm = std::make_shared<sv::render::SourcePcm>();
     pcm->sampleRate = b.rate;
     pcm->channels = b.pcm;
-    const auto base = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", sv::render::pcmAudioHash (*pcm), b.rate, 2, pcm->frames() });
+    const auto base = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", sv::render::pcmHash (*pcm), b.rate, 2, pcm->frames() });
     sv::editor::EditSession s (base, pcm);
     const auto snapBack = (std::int64_t) (0.0003 * b.rate);
     const auto r = s.detectSlices ({}, snapBack);

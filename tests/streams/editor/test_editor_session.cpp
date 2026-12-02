@@ -29,7 +29,7 @@ std::shared_ptr<rd::SourcePcm> sinePcm (std::int64_t frames, int rate, double hz
 
 rc::Recipe recipeFor (const rd::SourcePcm& p)
 {
-    return rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", rd::pcmAudioHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
+    return rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", rd::pcmHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
 }
 
 } // namespace

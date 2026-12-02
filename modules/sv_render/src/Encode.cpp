@@ -5,46 +5,18 @@
 
 namespace sv::render {
 
-Result<ResolvedSettings> resolveSettings (const RenderSettings& s, int renderedRate, int renderedChannels)
-{
-    ResolvedSettings r;
-    auto refuse = [] (std::string m) { return Error { "unsupported_settings", std::move (m) }; };
-    if (s.sampleRate == 0) r.sampleRate = renderedRate;
-    else if (s.sampleRate != (double) renderedRate)
-        return refuse ("sample-rate conversion to " + std::to_string (s.sampleRate) + " Hz is not in renderer " + std::string (rendererVersion)
-                       + " (the render is " + std::to_string (renderedRate) + " Hz)");
-    else r.sampleRate = renderedRate;
-    if (s.channels == 0 || s.channels == renderedChannels) r.channels = renderedChannels;
-    else return refuse ("channel conversion to " + std::to_string (s.channels) + " channels is not in renderer " + std::string (rendererVersion));
-    r.floatOutput = s.floatOutput;
-    r.bitDepth = s.bitDepth;
-    if (s.floatOutput ? s.bitDepth != 32 : (s.bitDepth != 16 && s.bitDepth != 24 && s.bitDepth != 32))
-        return refuse ("bit depth " + std::to_string (s.bitDepth) + (s.floatOutput ? " float" : " integer") + " is not supported (16, 24, 32 integer; 32 float)");
-    if (s.ditherMode != "none" && s.ditherMode != "tpdf")
-        return refuse ("dither \"" + s.ditherMode + "\" is not in renderer " + std::string (rendererVersion) + " (\"none\" or \"tpdf\")");
-    if (s.ditherMode == "tpdf" && s.floatOutput)
-        return refuse ("dither applies to integer output only");
-    r.ditherMode = s.ditherMode;
-    return r;
-}
-
 std::string settingsHash (const ResolvedSettings& s)
 {
     const std::string text = "sv-render-settings/1:{\"bit_depth\":" + std::to_string (s.bitDepth) + ",\"channels\":" + std::to_string (s.channels)
                              + ",\"dither\":\"" + s.ditherMode + "\",\"float\":" + (s.floatOutput ? "true" : "false")
-                             + ",\"format\":\"wav\",\"sample_rate\":" + std::to_string (s.sampleRate) + "}";
+                             + ",\"format\":\"" + s.format + "\",\"sample_rate\":" + std::to_string (s.sampleRate) + "}";
     return sha256Hex (text);
 }
 
-std::string RenderKey::digest() const
-{
-    return sha256Hex ("sv-render-key/1\n" + sourceContentHash + "\n" + recipeHash + "\n" + settingsHash + "\n" + rendererVersion + "\n");
-}
-
-std::uint64_t ditherSeed (const RenderKey& k)
+std::uint64_t ditherSeedOf (std::string_view sourcePcmHash, std::string_view recipeHash, std::string_view settingsHashText)
 {
     Sha256 h;
-    const std::string t = "sv-dither/1\n" + k.sourceContentHash + "\n" + k.recipeHash + "\n" + k.settingsHash + "\n";
+    const std::string t = "sv-dither/1\n" + std::string (sourcePcmHash) + "\n" + std::string (recipeHash) + "\n" + std::string (settingsHashText) + "\n";
     h.update (t.data(), t.size());
     const auto d = h.digest();
     std::uint64_t seed = 0;

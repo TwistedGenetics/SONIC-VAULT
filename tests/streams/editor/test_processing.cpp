@@ -31,7 +31,7 @@ SourcePcm sinePcm (double hz, double amplitude, std::int64_t frames, int rate, i
 
 rc::Recipe recipeFor (const SourcePcm& p)
 {
-    return rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmAudioHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
+    return rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
 }
 
 // Frequency from rising zero crossings (linear interpolation between samples), over [from, to).
@@ -253,7 +253,7 @@ TEST_CASE ("TPDF dither: error mean 0, variance 1/4 LSB^2, input-independent; de
     REQUIRE ((d1.ok() && d2.ok() && plain.ok()));
     CHECK (d1.value().outputSha256 == d2.value().outputSha256);
     CHECK (d1.value().outputSha256 != plain.value().outputSha256);
-    CHECK (d1.value().key.digest() != plain.value().key.digest());
+    CHECK (sv::contracts::renderKeyDigest (d1.value().key) != sv::contracts::renderKeyDigest (plain.value().key));
 }
 
 TEST_CASE ("proposed DC removal and channel modes: refused by default, exact to their definitions when enabled", "[editor][render][proposed]")

@@ -17,8 +17,8 @@
 using namespace sv::render;
 namespace rc = sv::recipe;
 
-// The render-key digest: renderKeyDigest (contract render/1.1) once the contracts are adopted.
-#define KEY_DIGEST(key) (key).digest()
+// The render-key digest (contract render/1.1, sv-render-key/1).
+#define KEY_DIGEST(key) sv::contracts::renderKeyDigest (key)
 
 namespace {
 
@@ -63,7 +63,7 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
     pcm.channels.assign (2, {});
     for (std::size_t i = 0; i < ints.size(); ++i) pcm.channels[i % 2].push_back ((float) ints[i] / 32768.0f);
     const MemoryPcmSource src (pcm);
-    const auto base = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmAudioHash (pcm), 44100, 2, 30000 });
+    const auto base = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmHash (pcm), 44100, 2, 30000 });
 
     const std::vector<Case> cases = {
         { "neutral, 24-bit", false, [] (rc::Recipe&, RenderSettings&) {} },
