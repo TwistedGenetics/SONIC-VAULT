@@ -49,8 +49,8 @@ sv::Result<std::uint64_t> IvfPqIndex::save (const std::filesystem::path& file) c
     const std::uint64_t extRows = externalRows ? externalRows->rows() : 0;
     // Rows of the external source that were never encoded (an index built on part of the file) are
     // written as removed rows with id -1, so the row arrays always cover the whole source.
-    std::vector<ItemId> ids = idOfRow;
-    std::vector<std::uint8_t> removed = removedRow;
+    std::vector<ItemId> ids = rowIds.ids();
+    std::vector<std::uint8_t> removed = rowIds.removedFlags();
     if (ids.size() < extRows)
     {
         ids.resize ((std::size_t) extRows, -1);
@@ -143,38 +143,35 @@ sv::Result<std::unique_ptr<IvfPqIndex>> IvfPqIndex::load (const std::filesystem:
     auto ix = std::make_unique<IvfPqIndex> ((int) dim32, IvfPqParams { (int) nlist, (int) m, (int) coarseIt, (int) pqIt, seed });
     std::vector<std::uint64_t> off;
     std::vector<std::uint16_t> ownHalves;
+    std::vector<ItemId> ids;
+    std::vector<std::uint8_t> removed;
     if (! rd.getArray (ix->centroids, (std::uint64_t) nlist * dim32) || ! rd.getArray (ix->codebooks, (std::uint64_t) m * 256 * dsub)
         || ! rd.getArray (off, (std::uint64_t) nlist + 1) || ! rd.getArray (ix->codes, positions * m) || ! rd.getArray (ix->rowOfPos, positions)
-        || ! rd.getArray (ix->idOfRow, rows) || ! rd.getArray (ix->removedRow, rows) || ! rd.getArray (ownHalves, own * dim32) || ! rd.atEnd())
+        || ! rd.getArray (ids, rows) || ! rd.getArray (removed, rows) || ! rd.getArray (ownHalves, own * dim32) || ! rd.atEnd())
         return err ("bad_format", "truncated arrays");
     // Structure: lists cover every position in order; every position names a row; flags are 0 or 1.
     if (off.front() != 0 || off.back() != positions || ! std::is_sorted (off.begin(), off.end()))
         return err ("bad_format", "list offsets are not consistent");
     for (auto r : ix->rowOfPos)
         if (r >= rows) return err ("bad_format", "a position names a row that does not exist");
-    for (auto f : ix->removedRow)
+    for (auto f : removed)
         if (f > 1) return err ("bad_format", "a tombstone flag is not 0 or 1");
     ix->offsets.assign (off.begin(), off.end());
     ix->externalRows = std::move (externalRows);
     for (std::uint64_t r = 0; r < own; ++r)
-        ix->ownRows.appendHalf (ix->idOfRow[(std::size_t) (extRows + r)], ownHalves.data() + r * dim32);
+        ix->ownRows.appendHalf (ids[(std::size_t) (extRows + r)], ownHalves.data() + r * dim32);
     ix->transposeCodebooks();
-    std::vector<std::pair<ItemId, std::uint32_t>> live;
-    for (std::size_t r = 0; r < ix->idOfRow.size(); ++r)
-        if (! ix->removedRow[r])
-            live.emplace_back (ix->idOfRow[r], (std::uint32_t) r);
     try
     {
-        ix->rebuildIdIndex (std::move (live));
+        ix->rowIds.assign (std::move (ids), std::move (removed));   // indexes the live ids
     }
     catch (const std::invalid_argument& e)
     {
         return err ("bad_format", e.what());
     }
-    ix->sortedIdsBuiltRows = ix->idOfRow.size();
     std::size_t removedPositions = 0;
     for (auto r : ix->rowOfPos)
-        removedPositions += ix->removedRow[r];
+        removedPositions += ix->rowIds.removed (r) ? 1 : 0;
     ix->removedIndexed = removedPositions;
     return R (std::move (ix));
 }

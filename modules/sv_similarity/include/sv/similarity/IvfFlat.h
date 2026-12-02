@@ -69,8 +69,6 @@ public:
 private:
     int nearestList (const float* v) const;
     void layout (const std::vector<std::int32_t>& list, const std::vector<std::uint16_t>& halves, const std::vector<std::uint32_t>& rows);
-    void rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh);
-    std::optional<std::uint32_t> liveRowOf (ItemId id) const;
 
     static constexpr std::uint32_t noPosition = 0xffffffffu;
 
@@ -86,17 +84,10 @@ private:
     std::vector<std::uint16_t> store;      // positions x dim, list-ordered
     std::vector<std::uint32_t> rowOfPos;
     std::vector<std::uint32_t> posOfRow;   // noPosition for rows not in the lists (removed and merged, never encoded)
-    std::vector<ItemId> idOfRow;
-    std::vector<std::uint8_t> removedRow;
-    std::vector<ItemId> sortedIds;         // live ids, ascending, with their rows
-    std::vector<std::uint32_t> sortedRows;
+    detail::RowIds rowIds;                 // row -> item id, tombstones, sorted live-id index
     std::size_t removedIndexed = 0;        // removed rows that still have a position
     std::shared_ptr<const RowSource> externalRows;
-    // delta list (exact)
-    VectorStore delta;
-    std::vector<std::uint8_t> removedDelta;
-    std::unordered_map<ItemId, std::size_t> deltaRowOfId;
-    std::size_t removedDeltaCount = 0;
+    detail::DeltaList delta;               // items added since the last merge, exact
 };
 
 } // namespace sv::similarity

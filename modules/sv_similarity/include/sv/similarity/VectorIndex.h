@@ -16,6 +16,7 @@
 //   preprocessing are never compared). The caller keeps that pairing (ann_indexes.model_id, mode).
 #include "sv/core/Hash.h"
 #include "sv/core/Result.h"
+#include "sv/similarity/RowIds.h"
 #include "sv/similarity/VectorStore.h"
 
 #include <cstddef>
@@ -165,9 +166,7 @@ public:
 private:
     void encodeOne (const float* v, std::int32_t& list, std::uint8_t* code) const;
     void layout();
-    void rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh);
     void transposeCodebooks();
-    std::optional<std::uint32_t> liveRowOf (ItemId id) const;
 
     int dim, dsub;
     IvfPqParams p;
@@ -182,19 +181,11 @@ private:
     std::vector<std::size_t> offsets;    // nlist + 1
     std::vector<std::uint8_t> codes;     // position-major, m bytes each
     std::vector<std::uint32_t> rowOfPos; // position -> row in the row source
-    std::vector<ItemId> idOfRow;         // row -> item id
-    std::vector<std::uint8_t> removedRow;
-    std::vector<ItemId> sortedIds;       // live indexed ids, ascending (12 bytes per item with sortedRows)
-    std::vector<std::uint32_t> sortedRows;
-    std::size_t sortedIdsBuiltRows = 0;  // rows already in sortedIds
-    std::size_t removedIndexed = 0;
+    detail::RowIds rowIds;               // row -> item id, tombstones, sorted live-id index
+    std::size_t removedIndexed = 0;      // removed rows that still have a position
     VectorStore ownRows;
     std::shared_ptr<const RowSource> externalRows;
-    // delta list (exact)
-    VectorStore delta;
-    std::vector<std::uint8_t> removedDelta;
-    std::unordered_map<ItemId, std::size_t> deltaRowOfId;
-    std::size_t removedDeltaCount = 0;
+    detail::DeltaList delta;             // items added since the last merge, exact
 };
 
 /** xxh3-128 of a row source's float16 rows, preceded by "sv-ivfpq-rows/1:<dimension>:<rows>". Identifies

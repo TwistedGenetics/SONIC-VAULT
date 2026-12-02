@@ -537,3 +537,58 @@ TEST_CASE ("Parity with the Python prototype: IVF-Flat recall@10", "[similarity]
         }
     }
 }
+
+// ---- the shared row bookkeeping (detail::RowIds, detail::DeltaList) ------------------------------------
+
+TEST_CASE ("RowIds: sorted live ids, tombstones, padding, duplicates", "[similarity][index][rowids]")
+{
+    detail::RowIds r;
+    CHECK (r.appendLive (30) == 0);
+    CHECK (r.appendLive (10) == 1);
+    CHECK_FALSE (r.liveRowOf (10).has_value());                 // not indexed yet
+    r.indexNewRows();
+    CHECK (r.liveRowOf (10) == 1u);
+    CHECK (r.liveRowOf (30) == 0u);
+    r.markRemoved (1);
+    CHECK_FALSE (r.liveRowOf (10).has_value());
+    r.padTo (5);                                                // rows 2..4: removed, id -1
+    CHECK (r.rows() == 5);
+    CHECK (r.removed (3));
+    CHECK (r.id (4) == -1);
+    CHECK (r.appendLive (10) == 5);                             // the removed id comes back on a new row
+    r.indexNewRows();
+    CHECK (r.liveRowOf (10) == 5u);
+    CHECK_FALSE (r.liveRowOf (-1).has_value());
+    r.appendLive (30);                                          // 30 is still live: a duplicate
+    CHECK_THROWS_AS (r.indexNewRows(), std::invalid_argument);
+    detail::RowIds f;
+    f.assign ({ 7, 8, 9 }, { 0, 1, 0 });
+    CHECK (f.liveRowOf (9) == 2u);
+    CHECK_FALSE (f.liveRowOf (8).has_value());
+    CHECK_THROWS_AS (f.assign ({ 7, 7 }, { 0, 0 }), std::invalid_argument);
+}
+
+TEST_CASE ("DeltaList: exact search, removal, clear", "[similarity][index][rowids]")
+{
+    const float a[4] = { 1, 0, 0, 0 }, b[4] = { 0, 1, 0, 0 }, c[4] = { 0.6f, 0.8f, 0, 0 };
+    detail::DeltaList d (4);
+    d.add (1, a);
+    d.add (2, b);
+    d.add (3, c);
+    CHECK (d.live() == 3);
+    CHECK (d.remove (2));
+    CHECK_FALSE (d.remove (2));
+    CHECK (d.live() == 2);
+    CHECK (d.removedCount() == 1);
+    TopK top (5);
+    d.search (c, 3, top);                                       // excludes 3 and the removed 2
+    const auto r = top.sorted();
+    REQUIRE (r.size() == 1);
+    CHECK (r[0].id == 1);
+    std::uint16_t h[4];
+    floatToHalf (c, h, 4);
+    CHECK (r[0].score == dotHalf (c, (floatToHalf (a, h, 4), h), 4));
+    d.clear();
+    CHECK (d.rows() == 0);
+    CHECK (d.live() == 0);
+}

@@ -64,8 +64,7 @@ void IvfFlatIndex::encodeBatch (const float* vectors, const ItemId* ids, std::si
     {
         stagedList[base + i] = nearestList (vectors + i * dim);
         floatToHalf (vectors + i * dim, stagedHalves.data() + (base + i) * (std::size_t) dim, (std::size_t) dim);
-        idOfRow.push_back (ids[i]);
-        removedRow.push_back (0);
+        rowIds.appendLive (ids[i]);
     }
 }
 
@@ -82,7 +81,7 @@ void IvfFlatIndex::layout (const std::vector<std::int32_t>& list, const std::vec
     std::vector<std::size_t> fill (offsets.begin(), offsets.end() - 1);
     std::vector<std::uint16_t> s (n * (std::size_t) dim);
     rowOfPos.assign (n, 0);
-    posOfRow.assign (idOfRow.size(), noPosition);
+    posOfRow.assign (rowIds.rows(), noPosition);
     for (std::size_t i = 0; i < n; ++i)
     {
         const std::size_t pos = fill[(std::size_t) list[i]]++;
@@ -94,52 +93,11 @@ void IvfFlatIndex::layout (const std::vector<std::int32_t>& list, const std::vec
     removedIndexed = 0;
 }
 
-void IvfFlatIndex::rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh)
-{
-    std::sort (fresh.begin(), fresh.end());
-    std::vector<ItemId> ids;
-    std::vector<std::uint32_t> rows;
-    ids.reserve (sortedIds.size() + fresh.size());
-    rows.reserve (sortedIds.size() + fresh.size());
-    std::size_t i = 0, j = 0;
-    while (i < sortedIds.size() || j < fresh.size())
-    {
-        if (i < sortedIds.size() && removedRow[sortedRows[i]])
-        {
-            ++i;
-            continue;
-        }
-        const bool takeOld = j >= fresh.size() || (i < sortedIds.size() && sortedIds[i] < fresh[j].first);
-        const ItemId id = takeOld ? sortedIds[i] : fresh[j].first;
-        const std::uint32_t row = takeOld ? sortedRows[i] : fresh[j].second;
-        if (! ids.empty() && ids.back() == id)
-            throw std::invalid_argument ("IvfFlatIndex: duplicate item id " + std::to_string (id));
-        ids.push_back (id);
-        rows.push_back (row);
-        (takeOld ? i : j) += 1;
-    }
-    sortedIds = std::move (ids);
-    sortedRows = std::move (rows);
-}
-
-std::optional<std::uint32_t> IvfFlatIndex::liveRowOf (ItemId id) const
-{
-    const auto it = std::lower_bound (sortedIds.begin(), sortedIds.end(), id);
-    if (it == sortedIds.end() || *it != id)
-        return std::nullopt;
-    const auto row = sortedRows[(std::size_t) (it - sortedIds.begin())];
-    return removedRow[row] ? std::nullopt : std::optional<std::uint32_t> (row);
-}
-
 void IvfFlatIndex::finishBuild()
 {
     if (built)
         throw std::logic_error ("IvfFlatIndex: finishBuild called twice");
-    std::vector<std::pair<ItemId, std::uint32_t>> fresh;
-    fresh.reserve (idOfRow.size());
-    for (std::size_t r = 0; r < idOfRow.size(); ++r)
-        fresh.emplace_back (idOfRow[r], (std::uint32_t) r);
-    rebuildIdIndex (std::move (fresh));
+    rowIds.indexNewRows();                     // throws on a duplicate id
     std::vector<std::uint32_t> rows (stagedList.size());
     for (std::size_t i = 0; i < rows.size(); ++i)
         rows[i] = (std::uint32_t) i;
@@ -151,29 +109,22 @@ void IvfFlatIndex::finishBuild()
 
 std::size_t IvfFlatIndex::size() const
 {
-    return (rowOfPos.size() - removedIndexed) + (delta.rows() - removedDeltaCount);
+    return (rowOfPos.size() - removedIndexed) + delta.live();
 }
 
 void IvfFlatIndex::add (ItemId id, const float* unitVector)
 {
     remove (id);
-    deltaRowOfId[id] = delta.rows();
-    delta.append (id, unitVector);
-    removedDelta.push_back (0);
+    delta.add (id, unitVector);
 }
 
 bool IvfFlatIndex::remove (ItemId id)
 {
-    if (const auto it = deltaRowOfId.find (id); it != deltaRowOfId.end())
-    {
-        removedDelta[it->second] = 1;
-        ++removedDeltaCount;
-        deltaRowOfId.erase (it);
+    if (delta.remove (id))
         return true;
-    }
-    if (const auto row = liveRowOf (id))
+    if (const auto row = rowIds.liveRowOf (id))
     {
-        removedRow[*row] = 1;
+        rowIds.markRemoved (*row);
         if (posOfRow[*row] != noPosition)
             ++removedIndexed;
         return true;
@@ -195,7 +146,7 @@ void IvfFlatIndex::mergeDelta()
     for (int l = 0; l < p.nlist; ++l)
         for (std::size_t pos = offsets[(std::size_t) l]; pos < offsets[(std::size_t) l + 1]; ++pos)
         {
-            if (removedRow[rowOfPos[pos]])
+            if (rowIds.removed (rowOfPos[pos]))
                 continue;
             list.push_back (l);
             halves.insert (halves.end(), store.begin() + (std::ptrdiff_t) (pos * (std::size_t) dim),
@@ -204,32 +155,21 @@ void IvfFlatIndex::mergeDelta()
         }
     // New rows come after the external source's rows (padded as removed if the build used only part of it).
     const std::size_t extRows = externalRows ? externalRows->rows() : 0;
-    if (idOfRow.size() < extRows)
-    {
-        idOfRow.resize (extRows, -1);
-        removedRow.resize (extRows, 1);
-    }
-    std::vector<std::pair<ItemId, std::uint32_t>> fresh;
+    rowIds.padTo (extRows);
     std::vector<float> v ((std::size_t) dim);
     for (std::size_t r = 0; r < delta.rows(); ++r)
     {
-        if (removedDelta[r])
+        if (delta.removed (r))
             continue;
         halfToFloat (delta.row (r), v.data(), (std::size_t) dim);
-        const auto row = (std::uint32_t) idOfRow.size();
-        idOfRow.push_back (delta.id (r));
-        removedRow.push_back (0);
+        const auto row = rowIds.appendLive (delta.id (r));
         list.push_back (nearestList (v.data()));
         halves.insert (halves.end(), delta.row (r), delta.row (r) + dim);
         rows.push_back (row);
-        fresh.emplace_back (delta.id (r), row);
     }
-    rebuildIdIndex (std::move (fresh));
+    rowIds.indexNewRows();
     layout (list, halves, rows);
     delta.clear();
-    removedDelta.clear();
-    deltaRowOfId = {};
-    removedDeltaCount = 0;
 }
 
 std::vector<Neighbour> IvfFlatIndex::search (const float* query, const SearchParams& params) const
@@ -251,35 +191,30 @@ std::vector<Neighbour> IvfFlatIndex::search (const float* query, const SearchPar
             for (std::size_t pos = offsets[(std::size_t) l]; pos < offsets[(std::size_t) l + 1]; ++pos)
             {
                 const std::uint32_t row = rowOfPos[pos];
-                if (removedRow[row] || idOfRow[row] == params.exclude)
+                if (rowIds.removed (row) || rowIds.id (row) == params.exclude)
                     continue;
-                result.offer (idOfRow[row], dotHalf (query, store.data() + pos * (std::size_t) dim, dim));
+                result.offer (rowIds.id (row), dotHalf (query, store.data() + pos * (std::size_t) dim, dim));
             }
         }
     }
-    for (std::size_t r = 0; r < delta.rows(); ++r)
-        if (! removedDelta[r] && delta.id (r) != params.exclude)
-            result.offer (delta.id (r), dotHalf (query, delta.row (r), dim));
+    delta.search (query, params.exclude, result);
     return result.sorted();
 }
 
 std::size_t IvfFlatIndex::memoryBytes() const
 {
-    const std::size_t deltaMap = deltaRowOfId.bucket_count() * sizeof (void*)
-                               + deltaRowOfId.size() * (sizeof (ItemId) + sizeof (std::size_t) + 2 * sizeof (void*));
     return centroids.capacity() * sizeof (float) + offsets.capacity() * sizeof (std::size_t) + store.capacity() * sizeof (std::uint16_t)
-         + (rowOfPos.capacity() + posOfRow.capacity() + sortedRows.capacity()) * sizeof (std::uint32_t)
-         + (idOfRow.capacity() + sortedIds.capacity()) * sizeof (ItemId) + removedRow.capacity()
+         + (rowOfPos.capacity() + posOfRow.capacity()) * sizeof (std::uint32_t)
          + stagedList.capacity() * sizeof (std::int32_t) + stagedHalves.capacity() * sizeof (std::uint16_t)
-         + delta.memoryBytes() + removedDelta.capacity() + deltaMap;
+         + rowIds.memoryBytes() + delta.memoryBytes();
 }
 
 IvfPqIndex::Stats IvfFlatIndex::stats() const
 {
     IvfPqIndex::Stats s;
     s.indexed = rowOfPos.size() - removedIndexed;
-    s.delta = delta.rows() - removedDeltaCount;
-    s.removed = removedIndexed + removedDeltaCount;
+    s.delta = delta.live();
+    s.removed = removedIndexed + delta.removedCount();
     if (offsets.size() > 1)
     {
         std::vector<std::size_t> sizes;
@@ -303,8 +238,8 @@ sv::Result<std::uint64_t> IvfFlatIndex::save (const std::filesystem::path& file)
     if (delta.rows() > 0)
         return err ("delta_not_merged", "the index has items in its delta list: call mergeDelta before saving");
     const std::uint64_t extRows = externalRows ? externalRows->rows() : 0;
-    std::vector<ItemId> ids = idOfRow;
-    std::vector<std::uint8_t> removed = removedRow;
+    std::vector<ItemId> ids = rowIds.ids();
+    std::vector<std::uint8_t> removed = rowIds.removedFlags();
     std::vector<std::uint32_t> pos = posOfRow;
     if (ids.size() < extRows)
     {
@@ -394,13 +329,15 @@ sv::Result<std::unique_ptr<IvfFlatIndex>> IvfFlatIndex::load (const std::filesys
     auto ix = std::make_unique<IvfFlatIndex> ((int) dim32, IvfFlatParams { (int) nlist, (int) coarseIt, seed });
     std::vector<std::uint64_t> off;
     std::vector<std::uint16_t> ownHalves;
+    std::vector<ItemId> ids;
+    std::vector<std::uint8_t> removed;
     if (! rd.getArray (ix->centroids, (std::uint64_t) nlist * dim32) || ! rd.getArray (off, (std::uint64_t) nlist + 1)
-        || ! rd.getArray (ix->rowOfPos, positions) || ! rd.getArray (ix->idOfRow, rows) || ! rd.getArray (ix->removedRow, rows)
+        || ! rd.getArray (ix->rowOfPos, positions) || ! rd.getArray (ids, rows) || ! rd.getArray (removed, rows)
         || ! rd.getArray (ownHalves, own * dim32) || ! rd.atEnd())
         return err ("bad_format", "truncated arrays");
     if (off.front() != 0 || off.back() != positions || ! std::is_sorted (off.begin(), off.end()))
         return err ("bad_format", "list offsets are not consistent");
-    for (auto f : ix->removedRow)
+    for (auto f : removed)
         if (f > 1) return err ("bad_format", "a tombstone flag is not 0 or 1");
     ix->posOfRow.assign ((std::size_t) rows, noPosition);
     for (std::size_t pos = 0; pos < ix->rowOfPos.size(); ++pos)
@@ -430,13 +367,9 @@ sv::Result<std::unique_ptr<IvfFlatIndex>> IvfFlatIndex::load (const std::filesys
         }
     }
     ix->externalRows = std::move (externalRows);
-    std::vector<std::pair<ItemId, std::uint32_t>> live;
-    for (std::size_t r = 0; r < ix->idOfRow.size(); ++r)
-        if (! ix->removedRow[r])
-            live.emplace_back (ix->idOfRow[r], (std::uint32_t) r);
     try
     {
-        ix->rebuildIdIndex (std::move (live));
+        ix->rowIds.assign (std::move (ids), std::move (removed));   // indexes the live ids
     }
     catch (const std::invalid_argument& e)
     {
@@ -444,7 +377,7 @@ sv::Result<std::unique_ptr<IvfFlatIndex>> IvfFlatIndex::load (const std::filesys
     }
     std::size_t removedPositions = 0;
     for (auto r : ix->rowOfPos)
-        removedPositions += ix->removedRow[r];
+        removedPositions += ix->rowIds.removed (r) ? 1 : 0;
     ix->removedIndexed = removedPositions;
     ix->built = true;
     return R (std::move (ix));
