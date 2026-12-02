@@ -11,7 +11,7 @@
 | stb_vorbis 1.25 (stb) | Ogg Vorbis decoding | `6b5799bae8a1fe3792691ef4b72ae26434c3e799` | Public domain or MIT | `sv_audio_io` | Yes |
 | Core Audio (ExtAudioFile) | AAC, ALAC, M4A, CAF on macOS | macOS SDK | Apple platform | `sv_audio_io` (macOS) | Yes |
 | libebur128 1.2.6 | BS.1770-4 loudness, true peak, LRA | `67b33abe1558160ed76ada1322329b0e9e058b02` | MIT | `sv_analysis` | Yes |
-| r8brain-free-src 7.7 | Sample-rate conversion for audition clips | `5792291ad66b04e87fd61a3d92606214632c6cfc` | MIT | `sv_engine` | Yes |
+| r8brain-free-src 7.7 | Sample-rate conversion: audition clips; on stream branches also the renderer's repitch and export conversion (Stream C, `sv_render`) and pitch-variant restoration (Stream E, `sv_similarity`, private, header-only) | `5792291ad66b04e87fd61a3d92606214632c6cfc` | MIT | `sv_engine`; `sv_render` and `sv_similarity` on their stream branches | Yes |
 | Catch2 3.8.1 | Unit and integration tests | `2b60af89e23d28eefc081bc930831ee9d45ea58b` | BSL-1.0 | tests only | Yes |
 | DM Sans (static cuts at opsz 14, weights 400–700) | Interface font (Concept 2) | Google Fonts variable font, instanced with fontTools | SIL OFL 1.1 (`resources/fonts/OFL.txt`) | `app/` | n/a |
 | Pillow | Screenshot comparison in CI | CI runner package | HPND | `tools/gui` only | n/a |
