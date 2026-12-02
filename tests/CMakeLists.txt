@@ -33,6 +33,33 @@ catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "[contention],[r
 add_test(NAME gui_theme_has_no_literal_colours
          COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)
 
+# Integration contracts (lead, D-29): the shared sv::Result (sv_core), the header-only sv_contracts
+# module with a trivial mock per contract, and the C1 PCM reader (sv_audio_io). Its own executable, so
+# the contracts can be built and checked (also under sanitizers) without the whole Phase 1 suite.
+# Each contract header (and sv/core/Result.h) is compiled alone in its own translation unit, so a header
+# that misses an include fails the build.
+set(SV_CONTRACT_SELF_CONTAINED)
+file(GLOB SV_CONTRACT_HEADERS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/sv_contracts/include/sv/contracts/*.h")
+foreach(sv_header "${PROJECT_SOURCE_DIR}/modules/sv_core/include/sv/core/Result.h" ${SV_CONTRACT_HEADERS})
+  get_filename_component(sv_header_name "${sv_header}" NAME_WE)
+  get_filename_component(sv_header_dir "${sv_header}" DIRECTORY)
+  get_filename_component(sv_header_group "${sv_header_dir}" NAME)
+  set(sv_tu "${CMAKE_CURRENT_BINARY_DIR}/self_contained/${sv_header_group}_${sv_header_name}.cpp")
+  file(CONFIGURE OUTPUT "${sv_tu}" CONTENT "#include \"sv/${sv_header_group}/${sv_header_name}.h\"\n" @ONLY)
+  list(APPEND SV_CONTRACT_SELF_CONTAINED "${sv_tu}")
+endforeach()
+
+add_executable(sv_tests_contracts
+  unit/test_main.cpp
+  contracts/test_result.cpp
+  contracts/test_contracts.cpp
+  contracts/test_pcm_reader.cpp
+  ${SV_CONTRACT_SELF_CONTAINED})
+target_link_libraries(sv_tests_contracts PRIVATE sv_contracts sv_core sv_audio_io sv_db sv_library Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests_contracts PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(sv_tests_contracts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
+catch_discover_tests(sv_tests_contracts DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+
 add_executable(sv_dsp_report dsp/dsp_report.cpp)
 target_link_libraries(sv_dsp_report PRIVATE sv_analysis sv_engine sv_build_flags)
 add_test(NAME dsp_validation_report COMMAND sv_dsp_report)
