@@ -430,7 +430,7 @@ Synthetic material only. These counts describe generated stimuli, not real libra
 
 | ID | Status | Evidence | Next step |
 |---|---|---|---|
-| F-D22 sparse half-time loops called not rhythmic | **Improved** | fresh5 (development) 7 rescued; fresh6 (validation) SPARSE2 29 → 35 of 36. Still refused: loops with fewer than 8 onsets (2-bar kick-and-snare loops with 3 hits per bar: fresh6 1 loop; the C++ characterisation rows, 4 of 4 2-bar loops of pattern 6) | Owner: should a 2-bar loop with 6 hits get a tempo? A lower onset limit needs its own null check |
+| F-D22 sparse half-time loops called not rhythmic | **Improved** | fresh5 (development) 7 rescued; fresh6 (validation) SPARSE2 29 → 35 of 36. Still refused: fresh6 `ks_b` at 174 BPM (11 onsets; bar repetition 0.48 passes, grid alignment 0.55 is under 0.75). Also all four 2-bar loops of C++ pattern 6 (kick on the bar and at step 7, snare on beat 3); the report does not record why | Investigate the grid alignment on new material: kick and snare onsets may be detected at different latencies, pushing hits outside 15 ms. Any change needs its own null check |
 | F-D23 low-onset gate | **Aligned with E-108** in 0.4.0 | No record moves | — |
 | F-D8 pads with regular chord changes | Open (owner policy) | fresh6: 1 of 6 pads gets a tempo in both versions; fresh: 1 of 4 | Owner decision |
 | F-D21 three even hits | Owner question | fresh6 characterisation: as above | Owner decision |

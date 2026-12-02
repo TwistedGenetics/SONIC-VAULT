@@ -181,6 +181,6 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
   - ASan and UBSan: clean.
 
 **Open**
-- F-D22 for loops with fewer than 8 onsets.
+- F-D22 remaining cases (grid alignment).
 - F-D8 and F-D21 (owner policy).
 - F-D16, and F-D17 (the owner's range).
