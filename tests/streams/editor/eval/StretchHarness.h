@@ -4,17 +4,19 @@
 //  - length: produced frames against round-half-even(input * ratio) (the adapter contract);
 //  - pitch: a 440 Hz sine; frequency from interpolated rising zero crossings over the middle 80 %;
 //    error in cents against 440 * pitch ratio;
-//  - transients: decaying noise bursts every 250 ms; onsets found with tg.onset.flux/1 and matched
-//    within +/-20 ms to the scaled true times (time * ratio); recall and median / 95th timing error;
+//  - transients: decaying noise bursts every 250 ms; onsets found with the harness's own instrument
+//    tg.eval.onset/1 (eval/OnsetInstrument.h) and matched within +/-20 ms to the scaled true times
+//    (time * ratio); recall and median / 95th timing error;
 //    attack (10 % -> 90 % of the burst's envelope peak, 0.5 ms smoothing) and pre-echo (energy
 //    1-10 ms before the scaled onset against 0-10 ms after, dB), as means over bursts;
 //  - spectral error: tones at 100, 330, 1000, 2500 and 6000 Hz over -30 dB noise; log-spectral distance
 //    measured with the harness's own instrument tg.eval.lsd/1 (eval/LsdInstrument.h), which shares no
 //    code with the product (lead decision E-103). Until the fourth increment this used the product's
 //    tg.spectrum, so a change to the product changed the metric.
-// Open finding: onset recall and timing still use the product's onset detector (tg.onset.flux/1).
+// No measure uses product DSP (E-103): until the sixth increment the onsets came from the product's
+// detector tg.onset.flux/1. Only the stretcher interface under test comes from sv_dsp.
 #include "eval/LsdInstrument.h"
-#include "sv/dsp/Onsets.h"
+#include "eval/OnsetInstrument.h"
 #include "sv/dsp/Stretcher.h"
 #include <algorithm>
 #include <cmath>
@@ -28,14 +30,18 @@ struct StretchReport
 {
     std::string algorithm;
     double ratio = 1;
+    int rate = 44100;
     bool processed = false;
     std::int64_t lengthError = 0;
     double pitchErrorCents = 0;
-    double onsetRecall = 0, onsetMedianErrorMs = 0, onsetP95ErrorMs = 0;
+    double onsetRecall = 0, onsetMedianErrorMs = 0, onsetP95ErrorMs = 0;   // tg.eval.onset/1
+    int onsetsDetected = 0;
     double attackInMs = 0, attackOutMs = 0, preEchoDb = 0;
     double spectralDistanceDb = 0;       // tg.eval.lsd/1
     int spectralBandsCompared = 0;
-    std::vector<double> spectralInput, spectralOutput;   // kept for the independent check
+    std::vector<double> spectralInput, spectralOutput;   // kept for the independent checks
+    std::vector<double> transientOutput;
+    std::vector<std::int64_t> onsets;
 };
 
 namespace detail {
@@ -118,6 +124,7 @@ inline StretchReport evaluate (sv::dsp::OfflineStretcher& s, double ratio, int r
     StretchReport rep;
     rep.algorithm = s.info().algorithmId;
     rep.ratio = ratio;
+    rep.rate = rate;
     bool ok1 = false, ok2 = false, ok3 = false;
     std::int64_t le = 0;
 
@@ -146,17 +153,17 @@ inline StretchReport evaluate (sv::dsp::OfflineStretcher& s, double ratio, int r
     }
     const auto b = run (s, bursts, ratio, rate, ok2, le);
     rep.lengthError = std::max (rep.lengthError, std::abs (le));
-    std::vector<const float*> unused;
-    std::vector<float> bf (b[0].begin(), b[0].end());
-    const float* ch[] = { bf.data() };
-    const auto onsets = sv::dsp::detectOnsets ({ ch, 1, (std::int64_t) bf.size() }, rate);
+    const auto onsets = onset::detect (b[0], rate);
+    rep.onsetsDetected = (int) onsets.size();
+    rep.onsets = onsets;
+    rep.transientOutput = b[0];
     std::vector<double> expected, errors;
     for (double tt : truth) expected.push_back (tt * ratio);
     int found = 0;
     for (double e : expected)
     {
         double bestD = 1e9;
-        for (const auto& o : onsets) bestD = std::min (bestD, std::abs ((double) o.frame - e));
+        for (const auto o : onsets) bestD = std::min (bestD, std::abs ((double) o - e));
         if (bestD <= 0.02 * rate) { ++found; errors.push_back (bestD * 1000.0 / rate); }
     }
     rep.onsetRecall = (double) found / (double) expected.size();

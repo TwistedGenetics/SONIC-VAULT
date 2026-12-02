@@ -18,8 +18,8 @@
 using namespace svtest::eval;
 
 namespace {
-// With SV_S5_DUMP=<dir>: the spectral test signals as raw float64 and this test's tg.eval.lsd/1 values,
-// for tools/check_lsd.py (SciPy).
+// With SV_S5_DUMP=<dir>: the spectral and transient test signals as raw float64 and this test's
+// tg.eval.lsd/1 and tg.eval.onset/1 values, for tools/check_lsd.py (SciPy) and tools/check_onsets.py.
 void dumpSignals (const StretchReport& r)
 {
     const char* dir = std::getenv ("SV_S5_DUMP");
@@ -34,16 +34,22 @@ void dumpSignals (const StretchReport& r)
     write ("lsd_out_" + name.str() + ".f64", r.spectralOutput);
     std::ofstream (std::string (dir) + "/lsd_measures.tsv", std::ios::app) << std::setprecision (17) << "lsd_out_" << name.str() << ".f64\t" << r.spectralDistanceDb << "\t"
                                                                          << r.spectralBandsCompared << "\n";
+    write ("onset_out_" + name.str() + ".f64", r.transientOutput);
+    std::ostringstream list;
+    for (std::size_t i = 0; i < r.onsets.size(); ++i) list << (i ? "," : "") << r.onsets[i];
+    std::ofstream (std::string (dir) + "/onset_measures.tsv", std::ios::app) << std::setprecision (17) << "onset_out_" << name.str() << ".f64\t" << r.ratio << "\t"
+                                                                           << r.rate << "\t" << list.str() << "\t" << r.onsetRecall << "\t"
+                                                                           << r.onsetMedianErrorMs << "\t" << r.onsetP95ErrorMs << "\n";
 }
 } // namespace
 
 TEST_CASE ("S-5 harness: length, pitch, transients and spectrum measured for a stretcher", "[editor][stretch][s5]")
 {
     std::ostringstream table;
-    table << std::setprecision (10) << "algorithm ratio | length err | pitch err (ct) | onset recall, median, p95 (ms) | attack in/out (ms) | pre-echo (dB) | LSD tg.eval.lsd/1 (dB)\n";
+    table << std::setprecision (10) << "algorithm ratio | length err | pitch err (ct) | onsets tg.eval.onset/1: detected, recall, median, p95 (ms) | attack in/out (ms) | pre-echo (dB) | LSD tg.eval.lsd/1 (dB)\n";
     auto row = [&] (const StretchReport& r)
     {
-        table << r.algorithm << " x" << r.ratio << " | " << r.lengthError << " | " << r.pitchErrorCents << " | " << r.onsetRecall << ", "
+        table << r.algorithm << " x" << r.ratio << " | " << r.lengthError << " | " << r.pitchErrorCents << " | " << r.onsetsDetected << ", " << r.onsetRecall << ", "
               << r.onsetMedianErrorMs << ", " << r.onsetP95ErrorMs << " | " << r.attackInMs << " / " << r.attackOutMs << " | " << r.preEchoDb
               << " | " << r.spectralDistanceDb << " (" << r.spectralBandsCompared << " bands)\n";
     };

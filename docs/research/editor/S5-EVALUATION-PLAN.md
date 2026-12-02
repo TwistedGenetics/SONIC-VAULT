@@ -75,7 +75,9 @@ Acceptance (Phase 3a exit): an evidence-based choice per mode, character modes a
 - **pitch:** a 440 Hz sine; frequency from interpolated rising zero crossings over the middle 80 %,
   error in cents;
 - **transients:** seven decaying noise-and-tone bursts every 250 ms, scaled true onset times, onsets
-  found with `tg.onset.flux/1` and matched within ±20 ms (recall, median and 95th-percentile error);
+  found with the harness's own instrument **`tg.eval.onset/1`** (defined below; until the sixth
+  increment the product's `tg.onset.flux/1`) and matched within ±20 ms (recall, median and
+  95th-percentile error);
   10–90 % attack time and pre-echo (energy 1–10 ms before against 0–10 ms after the scaled onset);
 - **spectral error:** five tones (100, 330, 1000, 2500, 6000 Hz, each 0.12 peak) over uniform noise
   (−40.8 dBFS RMS); log-spectral distance measured with the harness's own instrument
@@ -87,16 +89,17 @@ Acceptance (Phase 3a exit): an evidence-based choice per mode, character modes a
 tree, is never linked into a module and is not a recipe algorithm. Its purpose is to run the harness
 end to end before any candidate library is added. No third-party stretch library was added.
 
-**Measured** (Linux x86-64, GCC 13.3; `sv_tests_editor "[s5]"`):
+**Measured** (Linux x86-64, GCC 13.3; `sv_tests_editor "[s5]"`; onsets with `tg.eval.onset/1`, LSD
+with `tg.eval.lsd/1`, both the harness's own instruments):
 
-| Algorithm | Ratio | Length error | Pitch error | Onset recall | Onset error median / 95th | Attack in → out | Pre-echo | LSD, `tg.eval.lsd/1` |
+| Algorithm | Ratio | Length error | Pitch error | Onsets detected / recall | Onset error median / 95th | Attack in → out | Pre-echo | LSD, `tg.eval.lsd/1` |
 |---|---|---|---|---|---|---|---|---|
-| `test.nearest/1` (harness check) | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
-| `tg.eval.wsola/1` | 0.5 | 0 | 0.0003 ct | 1.0 | 2.02 / 2.19 ms | 1.28 → 3.06 ms | −211 dB | **8.50 dB** |
-| | 0.8 | 0 | 0.098 ct | 1.0 | 2.03 / 2.03 ms | 1.28 → 1.28 ms | −215 dB | **5.95 dB** |
-| | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
-| | 1.25 | 0 | −0.079 ct | 1.0 | 4.22 / 5.23 ms | 1.28 → 1.28 ms | −1.2 dB | **5.14 dB** |
-| | 2.0 | 0 | −0.196 ct | 1.0 | 15.5 / 15.5 ms | 1.28 → 1.79 ms | +0.9 dB | **7.28 dB** |
+| `test.nearest/1` (harness check) | 1.0 | 0 | 0.000003 ct | 7 / 1.0 | 0.000 / 0.023 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
+| `tg.eval.wsola/1` | 0.5 | 0 | 0.0003 ct | 7 / 1.0 | 2.52 / 5.32 ms | 1.28 → 3.06 ms | −211 dB | **8.50 dB** |
+| | 0.8 | 0 | 0.098 ct | 7 / 1.0 | 2.50 / 2.53 ms | 1.28 → 1.28 ms | −215 dB | **5.95 dB** |
+| | 1.0 | 0 | 0.000003 ct | 7 / 1.0 | 0.000 / 0.023 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
+| | 1.25 | 0 | −0.079 ct | 7 / 1.0 | 3.75 / 4.76 ms | 1.28 → 1.28 ms | −1.2 dB | **5.14 dB** |
+| | 2.0 | 0 | −0.196 ct | **11** / 1.0 | 14.99 / 14.99 ms | 1.28 → 1.79 ms | +0.9 dB | **7.28 dB** |
 
 ### The log-spectral instrument `tg.eval.lsd/1` (fourth increment, lead decision E-103)
 
@@ -183,19 +186,44 @@ sorted errors and the 95th percentile the element at ⌈0.95 (n − 1)⌉. The t
   the same analytic cases and recomputes the onset lists and measures of every dumped WSOLA output
   (`SV_S5_DUMP=<dir>`).
 
-**Measured with it:** see the table below once measured (next commit).
+**Measured with it** (the table above; the WSOLA outputs did not change, only the instrument):
+
+| Ratio | `tg.onset.flux/1` (product, before): recall, median / 95th | `tg.eval.onset/1`: detected, recall, median / 95th | Signed error per burst (NumPy, detected − expected) |
+|---|---|---|---|
+| ×1 (nearest and WSOLA) | 1.0, 0.48 / 0.48 ms | 7, 1.0, 0.000 / 0.023 ms | 0.00 ms (one burst +1 sample) |
+| ×0.5 | 1.0, 2.02 / 2.19 ms | 7, 1.0, 2.52 / 5.32 ms | +2.5 or +5.3 ms, alternating |
+| ×0.8 | 1.0, 2.03 / 2.03 ms | 7, 1.0, 2.50 / 2.53 ms | +2.5 ms |
+| ×1.25 | 1.0, 4.22 / 5.23 ms | 7, 1.0, 3.75 / 4.76 ms | −3.2 to −4.8 ms (early) |
+| ×2 | 1.0, 15.5 / 15.5 ms | **11**, 1.0, 14.99 / 14.99 ms | −15.0 ms (early); 4 extra onsets about 112 ms after a burst |
+
+- **No onset figure fails.** Recall is 1.0 at every ratio, so the unchanged guard (recall ≥ 0.85)
+  holds; the test's only failures are still the four LSD values (known failure above). No guard was
+  changed.
+- At ratio 1 the new instrument is exact to the sample (0.48 ms before was the product detector's own
+  offset). One burst reads one sample late: its first noise sample is below 0.1 × the frame's largest
+  magnitude, as the definition says.
+- At ×2 the detected onset of every burst is **15 ms early**, not late as this section said before (that
+  direction had not been measured: the earlier figures were unsigned). WSOLA repeats the burst's attack
+  one 15 ms step before its true place, and four more attacks about 112 ms after a burst: 11 onsets
+  for 7 bursts. The detected count is now reported, so repeated transients are visible.
+- **Independent check:** `check_onsets.py` (NumPy 2.5.3) finds the same onset lists, sample for sample,
+  for all five WSOLA outputs, and the same recall, median and 95th percentile (difference 0). Its first
+  run differed by half a sample in the timing errors: the checker took the bursts to start at
+  `(0.125 + 0.25k) fs` while the material places them at the whole sample `floor(...)`. The checker was
+  corrected; the instrument was not changed.
 
 **Reading the baseline.** WSOLA keeps pitch (below 0.2 cents) and length exactly, but when it
-stretches it moves and repeats transients: at ×2 the onsets land 15 ms late and the pre-echo measure
-reaches +0.9 dB (energy before the expected onset is as large as after it: a doubled or shifted attack).
+stretches it moves and repeats transients: at ×2 each attack appears 15 ms early and again about
+112 ms later in four of seven bursts, and the pre-echo measure reaches +0.9 dB (energy before the
+expected onset is as large as after it: a doubled or shifted attack).
 Its joins also spread energy from tones into the spectrum around them (LSD 5.1–8.5 dB with
 `tg.eval.lsd/1`, almost all of it from noise-floor bands). These are the artefacts the percussive and
 tonal modes of a real candidate must beat.
 
 **Limits of these measures.** Pre-echo is referenced to the *scaled* onset time, so it also counts
 plain timing error, and it is −200 dB or below whenever the material before the onset is silent.
-Onset recall and timing still use the product's onset detector (`tg.onset.flux/1`): the same kind of
-dependence E-103 removed for the spectrum, proposed to be replaced by an evaluation-only instrument.
+Onset timing has the instrument's resolution: whole samples, at the first sample above 0.1 × the frame's
+largest magnitude, so a burst whose first samples are quiet reads a sample or two late.
 Formant preservation, stereo coherence and speed are not measured yet (plan §4). The test's guards are
 sanity bounds (the LSD guard's history is given above). None of these are acceptance criteria.
 

@@ -4,8 +4,8 @@ NumPy, from the raw float64 transient outputs test_stretch_eval.cpp writes when 
 
 Written from the definition in docs/research/editor/S5-EVALUATION-PLAN.md §7, not from the C++ code:
 frame powers from a strided window view and NumPy's mean (pairwise summation), the local-maximum rule
-by shifted arrays. The expected onset times come from the material's definition (bursts at
-0.125 + 0.25 k seconds, k = 0..6, scaled by the stretch ratio). Compares the onset lists (exactly, in
+by shifted arrays. The expected onset times come from the material's definition (bursts starting at
+sample floor((0.125 + 0.25 k) fs), k = 0..6, scaled by the stretch ratio). Compares the onset lists (exactly, in
 samples) and recall, median and 95th-percentile timing error with the C++ values (onset_measures.tsv).
 
 Usage: SV_S5_DUMP=/tmp/d build/local/tests/sv_tests_editor "[s5]"
@@ -53,7 +53,8 @@ def detect(x: np.ndarray, fs: float) -> list[int]:
 
 
 def measures(onsets: list[int], ratio: float, fs: float) -> tuple[float, float, float]:
-    expected = [(0.125 + 0.25 * k) * fs * ratio for k in range(7)]
+    # the bursts start at whole samples: floor((0.125 + 0.25 k) fs), scaled by the ratio
+    expected = [math.floor((0.125 + 0.25 * k) * fs) * ratio for k in range(7)]
     errors = []
     for e in expected:
         best = min((abs(o - e) for o in onsets), default=1e9)
