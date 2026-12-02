@@ -111,6 +111,31 @@ TEST_CASE ("Corrupt and truncated files fail cleanly", "[audio_io]")
     CHECK_FALSE (sv::audio::decodeFile (t.path / "missing.wav", &err));
 }
 
+// An empty file read into memory (the scanner reads small files whole) is opened without undefined
+// behaviour. Opening copied the first bytes with memcpy from the buffer's data(), which an empty vector
+// may leave null; memcpy from null is undefined even for 0 bytes. UBSan reported it at Readers.cpp:594
+// during the [discovery] tests (SV-R44 closeout). Under -DSV_SANITIZE=ON with
+// UBSAN_OPTIONS=halt_on_error=1 this test stopped the process before the correction; in other builds it
+// checks the outcome.
+TEST_CASE ("An empty file read into memory is reported as empty, with no undefined behaviour (UBSan)", "[audio_io][discovery]")
+{
+    TempDir t;
+    { std::ofstream (t.path / "Empty.wav", std::ios::binary); }
+    std::string err;
+    const auto bytes = sv::audio::readFileBytes (t.path / "Empty.wav", 1u << 20, &err);
+    REQUIRE (bytes);
+    REQUIRE (*bytes);
+    CHECK ((*bytes)->empty());
+    sv::audio::OpenFailure failure;
+    CHECK (sv::audio::openRobust (t.path / "Empty.wav", &*bytes, "wav", &failure) == nullptr);
+    CHECK (failure.code == "empty");
+    // An empty buffer of the caller's own, as any caller may pass.
+    const sv::audio::Bytes none = std::make_shared<const std::vector<std::uint8_t>>();
+    sv::audio::OpenFailure f2;
+    CHECK (sv::audio::openRobust (t.path / "Empty.wav", &none, "wav", &f2) == nullptr);
+    CHECK (f2.code == "empty");
+}
+
 TEST_CASE ("Overview peaks follow the envelope and round-trip through encoding", "[audio_io][peaks]")
 {
     // First half silent, second half a full-scale sine: columns 0..511 ~0, 512..1023 ~±127.

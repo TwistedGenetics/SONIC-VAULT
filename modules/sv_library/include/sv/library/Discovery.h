@@ -12,7 +12,10 @@
 
 namespace sv::library {
 
-inline constexpr const char* discoveryVersion = "discovery/2";
+// discovery/3 (SV-R44): records the Finder aliases and folder links it follows (DiscoveryReport::links);
+// a Finder alias to a file is taken only when its target is not in this library, not in a folder the
+// walk read, and not reached through another alias (no file is catalogued twice through aliases).
+inline constexpr const char* discoveryVersion = "discovery/3";
 
 struct DiscoveredFile
 {
@@ -48,6 +51,21 @@ struct DiscoveryReport
         (a drive not mounted), Finder aliases that could not be resolved, entries the system would not
         describe, online-only files of unknown type, folders too deep to walk. */
     std::vector<std::string> uncheckedPaths;
+    /** SV-R44: each Finder alias and folder link the walk followed, and each it found but could not
+        follow (target not found, drive not connected), so the scan can keep them with the library and
+        every later use can open the files by their real path. Links left out on purpose (loops, links
+        into the library, a second way to the same target) are not listed. Not written to the JSON. */
+    struct Link
+    {
+        std::string rel;                         // the alias file or link, library-relative
+        std::string kind;                        // "finder_alias" | "folder_link"
+        std::string targetKind;                  // "folder" | "file"
+        std::filesystem::path target;            // where it led (canonical) when followed
+        std::vector<std::uint8_t> bookmark;      // a Finder alias's bookmark data, when it could be read
+        bool followed = false;
+        std::string detail;                      // why not, when not followed
+    };
+    std::vector<Link> links;
     std::string toJson() const;
 };
 
@@ -65,7 +83,9 @@ struct DiscoveryOptions
     no or an unknown extension). Reasons used in `excluded`:
     hidden, not_audio_extension, not_audio_content, empty_file, cloud_placeholder_unknown_type,
     broken_link, link_loop, link_inside_library, alias_unresolved, special_file, unreadable_entry,
-    too_deep. */
+    too_deep. Directories are walked once each (by their canonical path), so a link or alias can never
+    make the walk loop or read a folder twice; Finder aliases to files are taken after every folder has
+    been read, so the same rule holds for them whatever the listing order. */
 void discover (const std::filesystem::path& root, const DiscoveryOptions& options,
                const std::function<void (DiscoveredFile&&)>& onFile, DiscoveryReport& report);
 

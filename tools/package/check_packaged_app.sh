@@ -4,7 +4,8 @@
 #   - be the commit being built and carry the latest schema version in schema/migrations;
 #   - back up and upgrade an older library (the first test build's, schema 2), keeping user data;
 #   - back up and upgrade schema 3 (d57332e) and schema 4 (aa4cf52, the owner's library at round 5)
-#     libraries written by those builds, keeping user data and collections;
+#     libraries written by those builds, keeping user data and collections; likewise schemas 5, 6 and 7
+#     (7: the owner's library at the Phase 1 closeout, with a file found through a Finder alias, SV-R44);
 #   - open a library already at the current schema (the owner's case after an upgrade);
 #   - refuse a library newer than itself and leave that file byte-for-byte unchanged.
 # usage: check_packaged_app.sh DMG
@@ -98,6 +99,23 @@ ls "$WORK/data6/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken befo
 [ "$(count "$DB6" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-6 upgrade"
 [ "$(count "$DB6" "SELECT count(*) FROM pragma_table_info('scan_jobs') WHERE name = 'discovery_json'")" = "1" ] || fail "folder-walk record column missing after the schema-6 upgrade"
 
+# 2e. The owner's library at the Phase 1 closeout: schema 7 (its scripts are byte-identical to those of
+#     862e9c3d77d9), written and scanned by 532f7f9 from the schema 6 fixture, with a file found through a
+#     Finder alias that carries your data (SV-R44). Migration 0008 adds library_links and keeps everything.
+DB7="$WORK/data7/library.sqlite"; mkdir -p "$WORK/data7"
+cp "$ROOT/tests/fixtures/legacy/library-532f7f9-schema7.sqlite" "$DB7"
+SAMPLES7=$(count "$DB7" "SELECT count(*) FROM sample_files")
+OUT=$("$APP" --check-database "$DB7") || fail "the packaged app refused a schema-7 library"
+echo "$OUT"
+echo "$OUT" | grep -q "^schema 7 -> $EXPECT_SCHEMA " || fail "schema-7 library not upgraded to $EXPECT_SCHEMA"
+ls "$WORK/data7/backups/"*.sqlite > /dev/null 2>&1 || fail "no backup taken before upgrading the schema-7 library"
+[ "$(count "$DB7" "SELECT count(*) FROM sample_files")" = "$SAMPLES7" ] || fail "sample count changed by the schema-7 upgrade"
+[ "$(count "$DB7" "SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5 AND notes = 'found through an alias'")" = "1" ] || fail "your data on the file found through an alias lost in the schema-7 upgrade"
+[ "$(count "$DB7" "SELECT count(*) FROM sample_attributes WHERE sample_id = 13 AND attr_key = 'bpm' AND source = 'user_override' AND locked = 1")" = "1" ] || fail "locked tempo lost in the schema-7 upgrade"
+[ "$(count "$DB7" "SELECT count(*) FROM warning_acknowledgements WHERE sample_id = 1")" = "2" ] || fail "acknowledgement history lost in the schema-7 upgrade"
+[ "$(count "$DB7" "SELECT count(*) FROM collection_items")" = "3" ] || fail "collection items lost in the schema-7 upgrade"
+[ "$(count "$DB7" "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'library_links'")" = "1" ] || fail "the alias table (migration 0008) is missing after the schema-7 upgrade"
+
 # 3. The owner's case: a library already at the current schema opens.
 OUT=$("$APP" --check-database "$DB") || fail "the packaged app refused a schema-$EXPECT_SCHEMA library"
 echo "$OUT"
@@ -116,5 +134,5 @@ H2=$(shasum -a 256 "$NEWER" | cut -d' ' -f1)
 [ "$H1" = "$H2" ] || fail "the refused library file was modified"
 [ ! -d "$WORK/newer/backups" ] || [ -z "$(ls "$WORK/newer/backups")" ] || fail "a backup was written for a refused library"
 
-echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3, 4, 5 and 6 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
+echo "PASS: packaged app is commit $EXPECT_COMMIT, schema $EXPECT_SCHEMA; upgrades schemas 2, 3, 4, 5, 6 and 7 with a backup, opens schema $EXPECT_SCHEMA, refuses a newer library without changing it"
 rm -rf "$WORK"

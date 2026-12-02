@@ -2,7 +2,12 @@
 // Test helpers: an independent WAV writer (not dr_wav, so decoder tests do not test a library
 // against itself), signal generators and a temporary directory.
 #include "sv/core/Util.h"
+#include "sv/platform/Platform.h"
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -112,5 +117,101 @@ inline void writeWav (const fs::path& file, const std::vector<float>& interleave
 }
 
 inline fs::path sourceDir() { return fs::path (SV_SOURCE_DIR); }
+
+/** SV-R44: Finder aliases in tests. On macOS they are real aliases (written by the system, resolved by
+    it: a target moved or renamed on its volume is followed by its bookmark). Elsewhere, where aliases
+    cannot be made, they are simulated through the platform's test hooks: an alias file holds bookmark
+    data ("book....mark" and a number), the number's target is kept here, and moveTarget() follows a
+    moved target as the system's bookmark would. Install one per test, before scanning. */
+class TestAliases
+{
+public:
+    static bool real()
+    {
+#if defined(__APPLE__)
+        return true;
+#else
+        return false;
+#endif
+    }
+    TestAliases() : state (std::make_shared<State>())
+    {
+        if (real()) return;
+        auto st = state;
+        auto h = std::make_shared<sv::platform::FinderAliasHooks>();
+        h->isAlias = [] (const fs::path& f) { return read (f).has_value(); };
+        h->bookmark = [] (const fs::path& f, std::string* error) -> std::optional<std::vector<std::uint8_t>>
+        {
+            auto b = read (f);
+            if (! b && error) *error = "no bookmark data in the alias";
+            return b;
+        };
+        h->resolve = [st] (const std::vector<std::uint8_t>& b, std::string* error) -> std::optional<fs::path>
+        {
+            const std::string s (b.begin(), b.end());
+            const auto at = s.find (marker());
+            std::lock_guard<std::mutex> l (st->m);
+            if (at != std::string::npos)
+                if (auto it = st->targets.find (s.substr (at + marker().size())); it != st->targets.end())
+                {
+                    std::error_code ec;
+                    if (fs::exists (it->second, ec)) return it->second;
+                }
+            if (error) *error = "the alias's target was not found (it may be on a drive that is not connected)";
+            return std::nullopt;
+        };
+        sv::platform::setFinderAliasHooksForTests (h);
+    }
+    ~TestAliases() { if (! real()) sv::platform::setFinderAliasHooksForTests (nullptr); }
+    TestAliases (const TestAliases&) = delete;
+    TestAliases& operator= (const TestAliases&) = delete;
+
+    /** Writes an alias at `alias` to `target` (a folder or a file). */
+    bool make (const fs::path& target, const fs::path& alias)
+    {
+        fs::create_directories (alias.parent_path());
+        std::error_code ec;
+        fs::remove (alias, ec);                       // re-pointing an alias: a new one in its place
+        if (real()) return sv::platform::makeFinderAliasForTests (target, alias);
+        std::string id;
+        {
+            std::lock_guard<std::mutex> l (state->m);
+            id = std::to_string (state->next++);
+            state->targets[id] = target;
+        }
+        std::string data ("book\0\0\0\0mark", 12);
+        data += marker() + id;
+        std::ofstream (alias, std::ios::binary | std::ios::trunc).write (data.data(), (std::streamsize) data.size());
+        return true;
+    }
+    /** Moves or renames a target on its volume, as in Finder; the aliases to it (and into it) follow. */
+    void moveTarget (const fs::path& from, const fs::path& to)
+    {
+        fs::create_directories (to.parent_path());
+        fs::rename (from, to);
+        if (real()) return;
+        std::lock_guard<std::mutex> l (state->m);
+        const std::string f = sv::pathToUtf8 (from);
+        for (auto& [id, t] : state->targets)
+        {
+            const std::string s = sv::pathToUtf8 (t);
+            if (s == f) t = to;
+            else if (s.size() > f.size() && s.compare (0, f.size(), f) == 0 && s[f.size()] == '/') t = sv::utf8ToPath (sv::pathToUtf8 (to) + s.substr (f.size()));
+        }
+    }
+private:
+    struct State { std::mutex m; std::map<std::string, fs::path> targets; int next = 1; };
+    std::shared_ptr<State> state;
+    static const std::string& marker() { static const std::string m = "SV-TEST-ALIAS:"; return m; }
+    static std::optional<std::vector<std::uint8_t>> read (const fs::path& f)
+    {
+        std::ifstream in (f, std::ios::binary);
+        char buf[64] {};
+        in.read (buf, sizeof buf);
+        const std::string s (buf, (std::size_t) std::max<std::streamsize> (0, in.gcount()));
+        if (s.size() < 12 || s.compare (0, 4, "book") != 0 || s.compare (8, 4, "mark") != 0 || s.find (marker()) == std::string::npos) return std::nullopt;
+        return std::vector<std::uint8_t> (s.begin(), s.end());
+    }
+};
 
 } // namespace svtest

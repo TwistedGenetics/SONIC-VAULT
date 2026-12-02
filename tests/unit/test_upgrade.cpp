@@ -6,11 +6,14 @@
 #include "TestSupport.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
+#include "sv/library/SamplePaths.h"
 #include "sv/library/Edits.h"
 #include "sv/core/Hash.h"
 #include "sv/library/Stages.h"
 #include "sv/search/Search.h"
+#include <algorithm>
 #include <map>
+#include <set>
 #include <iterator>
 #include <fstream>
 
@@ -43,7 +46,8 @@ const char* kTracks[] = { "Nachtbraker - Woke.wav", "Randall - II Worlds.wav", "
 struct Legacy
 {
     TempDir dir;
-    fs::path root, dbFile;
+    TestAliases aliases;                    // SV-R44: the schema 7 fixture has a file found through a Finder alias
+    fs::path root, dbFile, aliasTarget;
     std::unique_ptr<sv::db::Database> db;
     std::int64_t libraryId = 0;
 
@@ -72,13 +76,21 @@ struct Legacy
         }
         db = sv::db::openLibraryDatabase (dbFile);                      // the migrations the fixture lacks
         libraryId = db->scalarInt ("SELECT id FROM libraries");
+        // SV-R44 (schema 7 fixture): "Breaks alias/Apache.wav" was found through a Finder alias to a
+        // folder outside the library. The alias and its target are made again here, as on the owner's Mac.
+        aliasTarget = dir.path / "Elsewhere" / "Breaks";
+        if (db->scalarInt ("SELECT count(*) FROM sample_files WHERE rel_path LIKE 'Breaks alias/%'") > 0)
+        {
+            writeWav (aliasTarget / "Apache.wav", sine (98, 0.3, 0.3, 4000), 4000, 1);
+            REQUIRE (aliases.make (aliasTarget, root / "Breaks alias"));
+        }
         lib::relocateLibrary (*db, libraryId, root, true);
         auto st = db->prepare ("SELECT id, rel_path FROM sample_files");
         std::vector<std::pair<std::int64_t, std::string>> rows;
         while (st.step()) rows.emplace_back (st.int64 (0), st.text (1));
         for (auto& [id, rel] : rows)
         {
-            const auto p = root / sv::utf8ToPath (rel);
+            const auto p = rel.rfind ("Breaks alias/", 0) == 0 ? aliasTarget / sv::utf8ToPath (rel.substr (13)) : root / sv::utf8ToPath (rel);
             db->prepare ("UPDATE sample_files SET size_bytes = ?2, mtime_ns = ?3 WHERE id = ?1")
                 .bind (1, id).bind (2, (std::int64_t) fs::file_size (p)).bind (3, (std::int64_t) fs::last_write_time (p).time_since_epoch().count()).exec();
         }
@@ -419,7 +431,7 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
     struct Fixture { const char* file; int schema; bool addUserData; };
     for (const auto& f : { Fixture { "library-85407a4.sqlite", 2, true }, Fixture { "library-d57332e-schema3.sqlite", 3, false },
                            Fixture { "library-aa4cf52-schema4.sqlite", 4, false }, Fixture { "library-c7b7b5f-schema5.sqlite", 5, false },
-                           Fixture { "library-8a1adc4-schema6.sqlite", 6, false } })
+                           Fixture { "library-8a1adc4-schema6.sqlite", 6, false }, Fixture { "library-532f7f9-schema7.sqlite", 7, false } })
     {
         DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
         {
@@ -454,6 +466,23 @@ TEST_CASE ("Libraries from every released test build upgrade with all user data 
             CHECK (lib::outdatedMetadataCount (*L.db) == 0);
             CHECK (lib::outdatedMeasurementCount (*L.db, true) == 0);
             CHECK (L.db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+            CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+            if (f.schema >= 7)
+            {
+                // SV-R44: the file found through the alias keeps its row, id and your data, and now
+                // opens by the alias's target (recorded by the first scan after the upgrade).
+                CHECK (L.db->scalarInt ("SELECT count(*) FROM library_links WHERE item_rel = 'Breaks alias' AND state = 'available'") == 1);
+                const auto p = lib::resolveSamplePath (*L.db, 13);
+                CHECK (p.rel == "Breaks alias/Apache.wav");
+                CHECK (p.available());
+                CHECK (fs::equivalent (p.path, L.aliasTarget / "Apache.wav"));
+                CHECK (L.db->scalarText ("SELECT status FROM sample_files WHERE id = 13") == "analysed");
+                CHECK (L.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 13") == 5);
+                CHECK (L.db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 13") == "found through an alias");
+                CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_tags x JOIN tags t ON t.id = x.tag_id WHERE x.sample_id = 13 AND t.name = 'aliased' AND x.source = 'user'") == 1);
+                CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE sample_id = 13 AND attr_key = 'bpm' AND source = 'user_override' AND locked = 1 AND value_num = 136") == 1);
+                CHECK (L.db->scalarText ("SELECT content_type_user FROM sample_files WHERE id = 13") == "break");
+            }
             CHECK (L.db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'root_note' AND source = 'user_override' AND locked = 1") == 1);
             // New kinds of data after the upgrade (cleared category, acknowledgement) survive a restart.
             const auto historyBefore = lib::acknowledgementHistory (*L.db, 1).size();
@@ -522,6 +551,212 @@ TEST_CASE ("A failed upgrade leaves the library as it was; the backup restores; 
         catch (const std::exception& e) { CHECK (std::string (e.what()).find ("newer than this build") != std::string::npos); }
         const auto after = sv::sha256Hex ([&] { std::ifstream in (file, std::ios::binary); return std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }());
         CHECK (before == after);
+        CHECK (std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator()) == backups);
+    }
+}
+
+// ================================================================================================
+// Migration 0008 (SV-R44, D-30): the table of Finder aliases and folder links. It must add only that
+// table, from every released schema, with a backup first; a failure inside it must leave the library
+// file exactly as it was; the backup must restore; a newer library must be refused unchanged.
+// ================================================================================================
+namespace {
+
+std::string fileSha (const fs::path& f)
+{
+    std::ifstream in (f, std::ios::binary);
+    return sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()));
+}
+
+/** Every row of every table (and every schema object's SQL), as text, except schema_migrations and the
+    objects named in `skip`: what a migration that adds only its own objects must leave unchanged. */
+std::map<std::string, std::string> snapshot (sv::db::Database& db, const std::set<std::string>& skip = {})
+{
+    std::map<std::string, std::string> out;
+    std::vector<std::string> tables;
+    {
+        auto st = db.prepare ("SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master ORDER BY name");
+        while (st.step())
+        {
+            if (skip.count (st.text (1)) || skip.count (st.text (2)) || st.text (1) == "schema_migrations") continue;
+            out["schema:" + st.text (1)] = st.text (0) + ":" + st.text (3);
+            if (st.text (0) == "table" && st.text (1).rfind ("sqlite_", 0) != 0) tables.push_back (st.text (1));
+        }
+    }
+    for (const auto& t : tables)
+    {
+        std::string cols;
+        auto ci = db.prepare ("SELECT name FROM pragma_table_info(?1)");
+        ci.bind (1, t);
+        while (ci.step()) cols += (cols.empty() ? "" : " || '|' || ") + std::string ("quote(\"") + ci.text (0) + "\")";
+        if (cols.empty()) continue;
+        std::vector<std::string> rows;
+        auto st = db.prepare ("SELECT " + cols + " FROM \"" + t + "\"");
+        while (st.step()) rows.push_back (st.text (0));
+        std::sort (rows.begin(), rows.end());
+        std::string all;
+        for (auto& r : rows) all += r + "\n";
+        out["rows:" + t] = std::to_string (rows.size()) + ":" + sv::sha256Hex (all);
+    }
+    return out;
+}
+
+const std::set<std::string> k0008Objects { "library_links", "idx_library_links_volume" };
+
+struct ReleasedFixture { const char* file; int schema; };
+const ReleasedFixture kReleased[] = { { "library-85407a4.sqlite", 2 }, { "library-d57332e-schema3.sqlite", 3 }, { "library-aa4cf52-schema4.sqlite", 4 },
+                                      { "library-c7b7b5f-schema5.sqlite", 5 }, { "library-8a1adc4-schema6.sqlite", 6 }, { "library-532f7f9-schema7.sqlite", 7 } };
+
+/** A copy of a released fixture, opened once (WAL, as the app leaves it) and closed with nothing pending,
+    so its bytes are what the app would find. The schema 2 fixture gets the same user data as elsewhere. */
+fs::path copyFixture (const fs::path& dir, const ReleasedFixture& f)
+{
+    fs::create_directories (dir);
+    const auto file = dir / "library.sqlite";
+    fs::copy_file (sourceDir() / "tests" / "fixtures" / "legacy" / f.file, file);
+    auto raw = sv::db::Database::open (file);
+    if (f.schema == 2)
+    {
+        std::ifstream in (sourceDir() / "tools" / "repro" / "fixture_user_data.sql");
+        raw->exec (std::string ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()));
+    }
+    raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
+    return file;
+}
+
+int countRows (const fs::path& f, const std::string& sql) { auto d = sv::db::Database::open (f, sv::db::Database::Mode::readOnly); return (int) d->scalarInt (sql); }
+
+} // namespace
+
+TEST_CASE ("Migration 0008 adds only its table, with a backup first, from every released schema, and changes nothing that was there (SV-R44)", "[upgrade][migration]")
+{
+    REQUIRE (currentSchema() == 8);
+    for (const auto& f : kReleased)
+    {
+        DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
+        {
+            TempDir dir;
+            const auto file = copyFixture (dir.path / "data", f);
+            auto db = sv::db::Database::open (file);
+            const auto backups = dir.path / "data" / "backups";
+            // Up to schema 7 with the migrations that were released, then 0008 on its own.
+            const auto to7 = sv::db::migrate (*db, backups, 7);
+            CHECK (to7.toVersion == 7);
+            const auto before = snapshot (*db);
+            const auto samples = db->scalarInt ("SELECT count(*) FROM sample_files");
+            const auto to8 = sv::db::migrate (*db, backups, 8);
+            CHECK (to8.fromVersion == 7);
+            CHECK (to8.toVersion == 8);
+            REQUIRE (to8.backup);                                    // the backup taken before 0008
+            CHECK (fs::exists (*to8.backup));
+            CHECK (sv::pathToUtf8 (to8.backup->filename()).find ("-v7-") != std::string::npos);
+            {
+                auto b = sv::db::Database::open (*to8.backup, sv::db::Database::Mode::readOnly);
+                CHECK (sv::db::schemaVersion (*b) == 7);
+                CHECK (snapshot (*b) == before);                     // the backup is the library as it was
+            }
+            // Every row and every schema object that was there is unchanged; only 0008's objects are new.
+            CHECK (snapshot (*db, k0008Objects) == before);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == samples);
+            CHECK (db->scalarInt ("SELECT count(*) FROM library_links") == 0);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_library_links_volume'") == 1);
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+            CHECK (db->checkIntegrity (false).ok);
+            // Stream B's proposed 0009 rebuilds collection_nodes and changes saved_queries: 0008 refers to
+            // neither, and adds no trigger or view a later table rebuild would have to carry.
+            CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE tbl_name = 'library_links' AND type IN ('trigger', 'view')") == 0);
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_list('library_links') WHERE \"table\" NOT IN ('libraries', 'volumes')") == 0);
+            CHECK (db->scalarText ("SELECT sql FROM sqlite_master WHERE name = 'library_links'").find ("collection") == std::string::npos);
+        }
+    }
+}
+
+TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as it was; the backup restores; a newer library is refused unchanged (SV-R44)", "[upgrade][migration]")
+{
+    TempDir dir;
+    const ReleasedFixture schema7 = kReleased[5];
+    REQUIRE (schema7.schema == 7);
+
+    SECTION ("an object in the way of 0008's second statement: the table it had made is rolled back too")
+    {
+        const auto file = copyFixture (dir.path / "data", schema7);
+        { auto raw = sv::db::Database::open (file); raw->exec ("CREATE INDEX idx_library_links_volume ON scan_jobs(id)"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        const auto bytes = fileSha (file);
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        CHECK (fileSha (file) == bytes);                                         // byte for byte
+        CHECK (countRows (file, "SELECT max(version) FROM schema_migrations") == 7);
+        CHECK (countRows (file, "SELECT count(*) FROM sqlite_master WHERE name = 'library_links'") == 0);
+        CHECK_FALSE (fs::is_empty (dir.path / "data" / "backups"));               // backed up before trying
+        { auto raw = sv::db::Database::open (file); raw->exec ("DROP INDEX idx_library_links_volume"); }
+        auto db = sv::db::openLibraryDatabase (file);                            // the cause gone: it upgrades
+        CHECK (sv::db::schemaVersion (*db) == 8);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5") == 1);
+    }
+
+    SECTION ("a failure after every statement of 0008 ran, in an upgrade from schema 7 and in one from schema 2 through 3 to 8")
+    {
+        for (const auto& f : { kReleased[5], kReleased[0] })
+        {
+            const auto file = copyFixture (dir.path / ("from" + std::to_string (f.schema)), f);
+            const auto bytes = fileSha (file);
+            std::map<std::string, std::string> before;
+            { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); before = snapshot (*ro); }
+            int reached = 0;
+            sv::db::setMigrationHookForTests ([&] (int v) { reached = std::max (reached, v); if (v == 8) throw sv::db::Error ("injected failure inside migration 0008"); });
+            try { sv::db::openLibraryDatabase (file); FAIL ("the upgrade did not fail"); }
+            catch (const std::exception& e) { CHECK (std::string (e.what()).find ("injected failure") != std::string::npos); }
+            sv::db::setMigrationHookForTests ({});
+            CHECK (reached == 8);                                                // 0008's script had run
+            CHECK (fileSha (file) == bytes);                                     // and nothing of any migration remains
+            {
+                auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                CHECK (sv::db::schemaVersion (*ro) == f.schema);
+                CHECK (snapshot (*ro) == before);
+            }
+            // Recovery: the backup taken before the attempt is the library as it was, and upgrades.
+            fs::path backup;
+            for (auto& e : fs::directory_iterator (file.parent_path() / "backups")) backup = e.path();
+            REQUIRE_FALSE (backup.empty());
+            { auto b = sv::db::Database::open (backup, sv::db::Database::Mode::readOnly); CHECK (snapshot (*b) == before); }
+            fs::remove (file);
+            fs::remove (fs::path (file.string() + "-wal"));
+            fs::remove (fs::path (file.string() + "-shm"));
+            fs::copy_file (backup, file);
+            auto db = sv::db::openLibraryDatabase (file);
+            CHECK (sv::db::schemaVersion (*db) == 8);
+            CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+            CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+        }
+    }
+
+    SECTION ("after a successful upgrade, the backup restores the schema 7 library as it was, and upgrades again")
+    {
+        const auto file = copyFixture (dir.path / "data", schema7);
+        std::map<std::string, std::string> before;
+        { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); before = snapshot (*ro); }
+        sv::db::MigrationReport r;
+        { auto db = sv::db::openLibraryDatabase (file, &r); db->exec ("DELETE FROM sample_user WHERE sample_id = 13"); }   // a change after upgrading
+        REQUIRE (r.backup);
+        fs::remove (file);
+        fs::remove (fs::path (file.string() + "-wal"));
+        fs::remove (fs::path (file.string() + "-shm"));
+        fs::copy_file (*r.backup, file);
+        { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); CHECK (sv::db::schemaVersion (*ro) == 7); CHECK (snapshot (*ro) == before); }
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (sv::db::schemaVersion (*db) == 8);
+        CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 13") == "found through an alias");
+    }
+
+    SECTION ("a library from a newer build (schema 9, as the organisation migration will make it) is refused and not changed")
+    {
+        const auto file = copyFixture (dir.path / "data", schema7);
+        { auto db = sv::db::openLibraryDatabase (file); }
+        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (9, '0009_future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        const auto bytes = fileSha (file);
+        const auto backups = std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator());
+        try { sv::db::openLibraryDatabase (file); FAIL ("a newer library was opened"); }
+        catch (const std::exception& e) { CHECK (std::string (e.what()).find ("newer than this build (8)") != std::string::npos); }
+        CHECK (fileSha (file) == bytes);
         CHECK (std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator()) == backups);
     }
 }

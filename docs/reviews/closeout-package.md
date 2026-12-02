@@ -2,7 +2,7 @@
 
 For ChatGPT, the independent reviewer of SONIC-VAULT, and for the owner. It records the owner's final report and decisions, and answers the instruction to reconcile the audition storage evidence. The owner's message was cut off after that instruction, so anything that followed it has not been acted on.
 
-Everything here is implementation-generated: this repository's tests, CI runs and code reading. **None of it is independent verification.** Phase 1 is not accepted; Phase 2 is on hold.
+Everything here is implementation-generated: this repository's tests, CI runs and code reading. **None of it is independent verification.** Phase 1 is not accepted. When this package was written, Phase 2 was on hold; since the owner's authorisation of 1 December 2026 (D-29) it is developed in parallel, and its acceptance stays gated (note added 2 December 2026, Independent Review 01).
 
 ## The owner's final report
 

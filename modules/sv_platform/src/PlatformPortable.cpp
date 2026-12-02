@@ -1,5 +1,7 @@
 #include "sv/platform/Platform.h"
 #include "sv/core/Util.h"
+#include <algorithm>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -66,13 +68,83 @@ StorageClass classifyStorage (const StorageFacts& f)
     return in.gcount() == (std::streamsize) sizeof h && std::memcmp (h, "book", 4) == 0 && std::memcmp (h + 8, "mark", 4) == 0;
 }
 
-#if ! defined(__APPLE__)
-bool isFinderAlias (const fs::path& file) { return hasBookmarkHeader (file); }
-std::optional<fs::path> resolveFinderAlias (const fs::path&, std::string* error)
+// ---- Finder aliases (SV-R42, SV-R44): the system's handling, replaceable by tests -------------------
+namespace detail {
+#if defined(__APPLE__)
+// PlatformMac.cpp
+bool systemIsFinderAlias (const fs::path& file);
+std::optional<std::vector<std::uint8_t>> systemFinderAliasBookmark (const fs::path& file, std::string* error);
+std::optional<fs::path> systemResolveBookmark (const std::vector<std::uint8_t>& bookmark, std::string* error);
+std::string systemMountedVolumesSignature();
+#else
+bool systemIsFinderAlias (const fs::path& file) { return hasBookmarkHeader (file); }
+std::optional<std::vector<std::uint8_t>> systemFinderAliasBookmark (const fs::path&, std::string* error)
 {
     if (error) *error = "Finder aliases can be resolved only on macOS";
     return std::nullopt;
 }
+std::optional<fs::path> systemResolveBookmark (const std::vector<std::uint8_t>&, std::string* error)
+{
+    if (error) *error = "Finder aliases can be resolved only on macOS";
+    return std::nullopt;
+}
+std::string systemMountedVolumesSignature()
+{
+  #if defined(_WIN32)
+    return std::to_string ((unsigned long) GetLogicalDrives());
+  #else
+    std::ifstream in ("/proc/self/mounts");
+    std::vector<std::string> lines;
+    for (std::string line; std::getline (in, line);) lines.push_back (line);
+    std::sort (lines.begin(), lines.end());
+    std::string out;
+    for (auto& l : lines) out += l + "\n";
+    return out;
+  #endif
+}
+#endif
+} // namespace detail
+
+namespace {
+std::mutex aliasHookMutex;
+std::shared_ptr<const FinderAliasHooks> aliasHooks;
+std::shared_ptr<const FinderAliasHooks> currentAliasHooks() { std::lock_guard<std::mutex> l (aliasHookMutex); return aliasHooks; }
+} // namespace
+
+void setFinderAliasHooksForTests (std::shared_ptr<const FinderAliasHooks> hooks)
+{
+    std::lock_guard<std::mutex> l (aliasHookMutex);
+    aliasHooks = std::move (hooks);
+}
+
+bool isFinderAlias (const fs::path& file)
+{
+    if (auto h = currentAliasHooks(); h && h->isAlias) return h->isAlias (file);
+    return detail::systemIsFinderAlias (file);
+}
+
+std::optional<std::vector<std::uint8_t>> finderAliasBookmark (const fs::path& file, std::string* error)
+{
+    if (auto h = currentAliasHooks(); h && h->bookmark) return h->bookmark (file, error);
+    return detail::systemFinderAliasBookmark (file, error);
+}
+
+std::optional<fs::path> resolveBookmark (const std::vector<std::uint8_t>& bookmark, std::string* error)
+{
+    if (auto h = currentAliasHooks(); h && h->resolve) return h->resolve (bookmark, error);
+    return detail::systemResolveBookmark (bookmark, error);
+}
+
+std::optional<fs::path> resolveFinderAlias (const fs::path& file, std::string* error)
+{
+    const auto bookmark = finderAliasBookmark (file, error);
+    if (! bookmark) return std::nullopt;
+    return resolveBookmark (*bookmark, error);
+}
+
+std::string mountedVolumesSignature() { return detail::systemMountedVolumesSignature(); }
+
+#if ! defined(__APPLE__)
 bool makeFinderAliasForTests (const fs::path&, const fs::path&) { return false; }
 
 static fs::path homeFolder()

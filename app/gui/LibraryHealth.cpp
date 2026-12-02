@@ -7,6 +7,7 @@
 #include "sv/core/Util.h"
 #include "sv/library/Stages.h"
 #include "sv/library/Discovery.h"
+#include "sv/library/SamplePaths.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/db/Database.h"
 #include <cmath>
@@ -186,6 +187,10 @@ const char* AppModel::healthSectionName (HealthSection s)
 
 namespace {
 using HealthCounts = std::array<std::int64_t, (std::size_t) HealthSection::count>;
+/** SV-R44: Finder aliases and folder links (of libraries whose own drive is connected) whose target is
+    not available now. Their files are listed with offline drives: kept, not missing. */
+const char* unavailableLinksCount = "SELECT count(*) FROM library_links k JOIN libraries l ON l.id = k.library_id JOIN volumes v ON v.id = l.volume_id"
+                                    " WHERE k.state <> 'available' AND l.state <> 'offline' AND v.state <> 'offline'";
 /** SV-R42: the latest scan of each library that recorded its folder walk. */
 const char* latestDiscoveryJoin = " WHERE j.discovery_json IS NOT NULL AND j.id = (SELECT max(k.id) FROM scan_jobs k WHERE k.library_id = j.library_id AND k.discovery_json IS NOT NULL)";
 struct HealthContext { db::Database& db; analysis::DcThresholds dc; bool scanning; std::string status; int ackFilter = 0;
@@ -221,7 +226,8 @@ HealthCounts countsImpl (HealthContext& c)
         st.bind (1, "").bind (2, "%");
         n[(std::size_t) s] = st.step() ? st.int64 (0) : 0;
     }
-    n[(std::size_t) HealthSection::offline] = c.db.scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'");
+    n[(std::size_t) HealthSection::offline] = c.db.scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'")
+                                              + c.db.scalarInt (unavailableLinksCount);   // SV-R44
     // SV-R42: folders the latest walk of each library could not read.
     n[(std::size_t) HealthSection::discovery] = c.db.scalarInt (std::string ("SELECT COALESCE(SUM(json_extract(j.discovery_json, '$.directories_unreadable')), 0) FROM scan_jobs j")
                                                                 + latestDiscoveryJoin);
@@ -254,6 +260,33 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
                        " If it moved, use Change Location in the library's right-click menu.";
             out.push_back (std::move (e));
         }
+        // SV-R44: Finder aliases and folder links whose target is away (in libraries that are connected).
+        library::SamplePaths paths (c.db);
+        auto ks = c.db.prepare ("SELECT k.library_id, l.name, k.item_rel, k.kind, k.state, COALESCE(k.reason, ''),"
+                                " (SELECT count(*) FROM sample_files s WHERE s.library_id = k.library_id"
+                                "  AND (s.rel_path = k.item_rel OR substr(s.rel_path, 1, length(k.item_rel) + 1) = k.item_rel || '/'))"
+                                " FROM library_links k JOIN libraries l ON l.id = k.library_id JOIN volumes v ON v.id = l.volume_id"
+                                " WHERE k.state <> 'available' AND l.state <> 'offline' AND v.state <> 'offline'"
+                                " AND (?1 = '' OR l.name LIKE ?2 ESCAPE '\\' OR k.item_rel LIKE ?2 ESCAPE '\\') ORDER BY l.name, k.item_rel");
+        ks.bind (1, filter).bind (2, likePattern (filter));
+        while (ks.step())
+        {
+            HealthEntry e;
+            e.libraryId = ks.int64 (0);
+            e.library = ks.text (1);
+            const std::string rel = ks.text (2);
+            const bool alias = ks.text (3) == "finder_alias";
+            e.file = rel.substr (rel.rfind ('/') == std::string::npos ? 0 : rel.rfind ('/') + 1) + (alias ? " (Finder alias)" : " (folder link)");
+            e.folder = folderOf (rel);
+            e.path = paths.file (e.libraryId, rel).revealPath();       // the alias or link itself, in the library's folder
+            std::string reason = ks.text (5);
+            if (! reason.empty()) reason[0] = (char) std::toupper ((unsigned char) reason[0]);
+            e.reason = reason.empty() ? std::string (ks.text (4) == "unavailable" ? "Its target's drive is not connected" : "Its target was not found") : reason;
+            e.detail = std::to_string (ks.int64 (6)) + " files found through it. They keep everything you set and are not marked missing; they come back"
+                       " when the target is found again (connect its drive). If the target was moved to another drive or deleted, point the alias at it"
+                       " again in Finder, then rescan the library.";
+            out.push_back (std::move (e));
+        }
         return out;
     }
 
@@ -268,6 +301,7 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
             auto d = json::parse (st.text (4));
             if (! d) continue;
             const auto when = st.isNull (5) ? std::string() : st.text (5);
+            library::SamplePaths paths (c.db);
             auto add = [&] (const std::string& rel, const std::string& reason, const std::string& detail, bool folder)
             {
                 if (! filter.empty() && toLower (rel).find (toLower (filter)) == std::string::npos && toLower (st.text (1)).find (toLower (filter)) == std::string::npos) return;
@@ -275,7 +309,7 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
                 HealthEntry e;
                 e.libraryId = st.int64 (0);
                 e.library = st.text (1);
-                e.path = joinPath (st.text (2), st.text (3), rel == "." ? std::string() : rel);
+                e.path = paths.file (e.libraryId, rel == "." ? std::string() : rel).revealPath();   // SV-R44: through aliases
                 e.file = folder ? "(folder)" : rel.substr (rel.rfind ('/') == std::string::npos ? 0 : rel.rfind ('/') + 1);
                 e.folder = folder ? rel : folderOf (rel);
                 e.reason = reason;
@@ -312,6 +346,7 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
 
     auto st = c.db.prepare (std::string (fileColumns) + extra + fileJoins + sectionCondition (s) + filterClause + order + " LIMIT ?3");
     st.bind (1, filter).bind (2, likePattern (filter)).bind (3, (std::int64_t) limit);
+    library::SamplePaths paths (c.db);                  // SV-R44: one read of each library's aliases
     std::string lastHash;
     int group = 0;
     while (st.step())
@@ -321,7 +356,7 @@ std::vector<HealthEntry> entriesImpl (HealthContext& c, HealthSection s, const s
         e.libraryId = st.int64 (1);
         e.library = st.text (2);
         const auto rel = st.text (5);
-        e.path = joinPath (st.text (3), st.text (4), rel);
+        e.path = paths.file (e.libraryId, rel).revealPath();   // SV-R44: the file itself, through a Finder alias's target
         e.file = st.text (6);
         e.folder = folderOf (rel);
         e.extension = st.text (7);
@@ -434,7 +469,7 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
               << "Decode failures: " << h.corrupt << "\n"
               << "Unsupported: " << h.unsupported << "\n"
               << "Missing: " << h.missing << "\n"
-              << "Libraries on offline drives: " << n[(std::size_t) HealthSection::offline] << "\n"
+              << "Libraries on offline drives: " << c.db.scalarInt ("SELECT count(*) FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline' OR v.state = 'offline'") << "\n"
               << "Exact duplicates: " << h.duplicateFiles << " files in " << h.duplicateGroups << " groups\n"
               << "Audio quality warnings: " << n[(std::size_t) HealthSection::quality] << "\n"
               << "Files you have edited: " << h.userEdited << "\n\n";
@@ -479,6 +514,11 @@ std::string summaryImpl (HealthContext& c, HealthSection s)
         case HealthSection::offline:
             o << "Libraries whose drive is not connected. Their files stay in the catalogue and in collections; "
                  "they cannot be auditioned until the drive is back.";
+            // SV-R44: counts only (the privacy-safe export shows this text).
+            if (const auto links = c.db.scalarInt (unavailableLinksCount); links > 0)
+                o << "\n\nAlso listed: " << links << (links == 1 ? " Finder alias or folder link" : " Finder aliases or folder links")
+                  << " whose target is not available (its drive is not connected, or it was not found). The files found through them"
+                     " are kept the same way, and come back when the target is found again.";
             break;
         case HealthSection::discovery:
         {

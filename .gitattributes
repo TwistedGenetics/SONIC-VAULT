@@ -1,3 +1,18 @@
 # Files under schema/ are embedded into the build. Migrations are checksummed and must be
 # byte-identical on every platform, so keep LF line endings even on Windows checkouts.
 schema/** text eol=lf
+# Binary files: never convert line endings on checkout. Git infers this today from NUL bytes; these lines
+# make it explicit, so a future binary fixture without a NUL byte is protected too (Stream B, Windows CI).
+*.png    binary
+*.sqlite binary
+*.wav    binary
+*.aif    binary
+*.aiff   binary
+*.caf    binary
+*.flac   binary
+*.m4a    binary
+*.mp3    binary
+*.ogg    binary
+*.ttf    binary
+*.otf    binary
+*.svcollection binary
