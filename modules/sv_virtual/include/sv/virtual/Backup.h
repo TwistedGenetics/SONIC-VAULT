@@ -113,9 +113,16 @@ enum class RestoreMode
     addAsGroup,    // the backup is added inside a new top-level group, with new identities
 };
 
+/** The restore a dialogue offers first (Review 02, E-115: adding beside the current organisation is the
+    non-destructive default; owner decision D2 pending). One setting. */
+inline constexpr RestoreMode defaultRestoreMode = RestoreMode::addAsGroup;
+
 struct RestoreOptions
 {
-    RestoreMode mode = RestoreMode::replace;
+    RestoreMode mode = defaultRestoreMode;
+    /** replace only: the person confirmed, in so many words, that the current organisation is replaced.
+        Without it a replace is refused and nothing changes. */
+    bool confirmReplace = false;
     std::string groupName;                    // addAsGroup; default "Restored <date>"
     /** Without the proposed migration unmatched items cannot be kept; the restore is refused unless
         this is set (after the person has seen the plan's list). With the migration they are kept as
@@ -123,8 +130,9 @@ struct RestoreOptions
     bool acceptUnresolved = false;
     std::filesystem::path iconFolder;         // where embedded custom icons are stored
     png::Limits iconLimits;
-    /** When set, the current organisation is backed up to this file first (icons embedded from
-        iconFolder); if that fails, nothing is restored. */
+    /** The current organisation is backed up to this file first (icons embedded from iconFolder); if that
+        fails, nothing is restored. Required for replace (a replace always takes a safety backup first);
+        optional for addAsGroup, which changes nothing that exists. */
     std::optional<std::filesystem::path> safetyBackup;
 };
 
@@ -134,6 +142,11 @@ struct RestoreReport
     std::vector<ItemMatch> unresolved;        // also stored as pending when the database supports it
     std::vector<std::string> warnings;
     std::optional<NodeId> group;              // addAsGroup: the new group
+    /** Whether Undo undoes this restore. False when its change set was too large for the undo history
+        (Organiser.h, undoStepByteLimit): show "Undo undoes the restore" only when this is true. */
+    bool undoable = false;
+    /** Where the safety backup was written, when one was. */
+    std::optional<std::filesystem::path> safetyBackup;
 };
 
 Result<RestoreReport> restore (Organiser& organiser, const RestorePlan& plan, const RestoreOptions& options);

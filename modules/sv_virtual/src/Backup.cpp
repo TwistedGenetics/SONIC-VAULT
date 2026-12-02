@@ -409,6 +409,10 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
     if (plan.unresolved > 0 && ! caps.pendingItems && ! options.acceptUnresolved)
         return fail (errc::unresolved, std::to_string (plan.unresolved) + (plan.unresolved == 1 ? " sample in the backup was" : " samples in the backup were")
                                             + " not found, and this library database cannot keep them for later. Nothing was changed.");
+    if (options.mode == RestoreMode::replace && ! options.confirmReplace)
+        return fail (errc::notAllowed, "Replacing the whole organisation needs an explicit confirmation. Nothing was changed.");
+    if (options.mode == RestoreMode::replace && ! options.safetyBackup)
+        return fail (errc::invalidArgument, "Replacing the organisation always takes a safety backup first, and no file was given for it. Nothing was changed.");
     if (options.mode == RestoreMode::addAsGroup && plan.backup.summary.deepest + 1 > maxDepth)
         return fail (errc::depthLimit, "Added inside a new group, the backup's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
@@ -419,6 +423,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
         bo.createdBy = "Sonic Vault (before restoring a backup)";
         if (auto w = writeBackupFile (o, *options.safetyBackup, bo); ! w)
             return fail (w.error().code, "The current organisation could not be backed up first, so nothing was restored: " + w.error().message);
+        report.safetyBackup = options.safetyBackup;
     }
     // Embedded custom icons: checked like an imported PNG, stored as app data (content-addressed files;
     // an undo of the restore leaves them, which is harmless).
@@ -591,6 +596,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
         return {};
     });
     if (! r) return r.error();
+    report.undoable = o.lastStepUndoable();
     report.warnings.insert (report.warnings.end(), plan.warnings.begin(), plan.warnings.end());
     return report;
 }

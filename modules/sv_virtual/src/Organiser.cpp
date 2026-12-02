@@ -325,19 +325,36 @@ Result<void> Organiser::record (std::string label, const std::function<Result<vo
         auto r = fn (rec);
         if (! r) return r;
         auto cs = rec.finish (std::move (label));
+        bool undoable = lastUndoable;
         if (! cs.empty())
         {
             // The step goes into the journal in the same transaction as the change. A new step ends
-            // the redo history; the oldest steps beyond the limit are dropped.
+            // the redo history; the oldest steps beyond the step and byte bounds are dropped.
             db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND undone = 1").bind (1, journalCommand).exec();
-            db.prepare ("INSERT INTO command_journal (session_uuid, command, payload_json, inverse_json, at, undone) VALUES (?1, ?2, ?3, ?4, ?5, 0)")
-                .bind (1, sessionUuid).bind (2, journalCommand).bind (3, json::write (cs.toJson()))
-                .bind (4, "{\"inverse\":\"payload_json applied with its before and after images exchanged\"}").bind (5, nowIso()).exec();
-            db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND id NOT IN"
-                        " (SELECT id FROM command_journal WHERE command = ?1 ORDER BY id DESC LIMIT ?2)")
-                .bind (1, journalCommand).bind (2, (std::int64_t) undoLimit).exec();
+            const std::string payload = json::write (cs.toJson());
+            undoable = payload.size() <= stepByteLimit;
+            if (! undoable)
+            {
+                // Too large to keep: applied without an undo step, and the older organisation steps go
+                // too, so Undo cannot skip over this change to an earlier one.
+                db.prepare ("DELETE FROM command_journal WHERE command = ?1").bind (1, journalCommand).exec();
+            }
+            else
+            {
+                db.prepare ("INSERT INTO command_journal (session_uuid, command, payload_json, inverse_json, at, undone) VALUES (?1, ?2, ?3, ?4, ?5, 0)")
+                    .bind (1, sessionUuid).bind (2, journalCommand).bind (3, payload)
+                    .bind (4, "{\"inverse\":\"payload_json applied with its before and after images exchanged\"}").bind (5, nowIso()).exec();
+                db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND id NOT IN"
+                            " (SELECT id FROM command_journal WHERE command = ?1 ORDER BY id DESC LIMIT ?2)")
+                    .bind (1, journalCommand).bind (2, (std::int64_t) undoLimit).exec();
+                // Bytes, newest first: every step after the running total passes the bound is dropped.
+                db.prepare ("DELETE FROM command_journal WHERE id IN (SELECT id FROM (SELECT id, SUM(length(CAST(payload_json AS BLOB)))"
+                            " OVER (ORDER BY id DESC) AS total FROM command_journal WHERE command = ?1) WHERE total > ?2)")
+                    .bind (1, journalCommand).bind (2, (std::int64_t) journalByteLimit).exec();
+            }
         }
         t.commit();
+        lastUndoable = undoable;
         return {};
     }
     catch (const db::Error& e) { return fail (errc::database, e.what()); }

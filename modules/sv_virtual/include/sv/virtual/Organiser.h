@@ -43,6 +43,16 @@ inline constexpr std::size_t maxDescriptionLength = 4000;
 /** Undo steps kept in the journal (the same bound as the Phase 1 metadata undo, E-49); older steps are
     removed from the journal when new ones are recorded. */
 inline constexpr std::size_t undoLimit = 200;
+/** Undo storage is also bounded by bytes (Review 02, E-115). Retention:
+    - the organisation steps in the journal hold at most undoJournalByteLimit bytes of change sets
+      (payload_json) as well as at most undoLimit steps; the oldest steps go first when either is passed;
+    - a single step whose change set is larger than undoStepByteLimit (for example replacing a very large
+      organisation from a backup) is applied without an undo step, and the older organisation steps are
+      dropped with it, so Undo never skips over a change it cannot undo. Such a restore stays recoverable
+      from the safety backup that replacing always writes first (Backup.h); lastStepUndoable() tells the
+      interface whether to say "Undo undoes this". */
+inline constexpr std::size_t undoJournalByteLimit = 64u * 1024u * 1024u;
+inline constexpr std::size_t undoStepByteLimit = 16u * 1024u * 1024u;
 /** command_journal.command for organisation change sets. */
 inline constexpr const char* journalCommand = "organisation.change";
 
@@ -156,6 +166,16 @@ public:
     Result<bool> folderCollapsed (std::int64_t folderId) const;
     Result<bool> libraryCollapsed (std::int64_t libraryId) const;
     void setCollapseUndoable (bool undoable) { collapseUndoable = undoable; }
+    /** The byte bounds of the undo history (see undoJournalByteLimit); a step bound larger than the total
+        bound is lowered to it. For tests and for a future setting. */
+    void setUndoByteLimits (std::size_t journalBytes, std::size_t stepBytes)
+    {
+        journalByteLimit = journalBytes;
+        stepByteLimit = stepBytes < journalBytes ? stepBytes : journalBytes;
+    }
+    /** Whether the most recent operation that changed something can be undone: false when its change set
+        was larger than the step bound and was therefore not kept (see undoJournalByteLimit). */
+    bool lastStepUndoable() const { return lastUndoable; }
     bool collapseIsUndoable() const { return collapseUndoable; }
     /** Nest and reorder: moves the node (with everything inside it) under parent so that it becomes the
         child at index position (nothing, or past the end = last). */
@@ -246,6 +266,8 @@ private:
     std::string sessionUuid;
     VirtualSampleCopier* virtualCopier = nullptr;
     bool collapseUndoable = false;   // D4: see setCollapsed
+    std::size_t journalByteLimit = undoJournalByteLimit, stepByteLimit = undoStepByteLimit;
+    bool lastUndoable = true;
 };
 
 } // namespace sv::virt

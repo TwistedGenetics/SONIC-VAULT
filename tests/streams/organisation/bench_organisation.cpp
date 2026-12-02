@@ -200,11 +200,17 @@ void bench (int rows, int runs, const fs::path& work)
     record ("backup: readBackup (parse, checksum, structure)", rows, { ms ([&] { vb = must (readBackup (text), "read"); }) });
     RestorePlan plan;
     { const double tm = ms ([&] { plan = must (planRestore (o, vb), "plan"); }); record ("restore: planRestore (match every item)", rows, { tm }, std::to_string (plan.items.size()) + " items"); }
-    record ("restore: replace (one undo step)", rows, { ms ([&] { must (restore (o, plan, RestoreOptions {}), "restore"); }) });
-    std::printf ("|   journal entry for the restore: %lld bytes\n",
-                 (long long) db->scalarInt ("SELECT length(payload_json) FROM command_journal ORDER BY id DESC LIMIT 1"));
-    record ("restore: undo", rows, { ms ([&] { must (o.undo(), "undo restore"); }) });
-    record ("restore: redo", rows, { ms ([&] { must (o.redo(), "redo restore"); }) });
+    RestoreOptions ro;
+    ro.mode = RestoreMode::replace; ro.confirmReplace = true; ro.safetyBackup = work / ("bench-safety-" + std::to_string (rows) + ".json");
+    record ("restore: replace (safety backup first, then one undo step)", rows, { ms ([&] { must (restore (o, plan, ro), "restore"); }) });
+    if (o.lastStepUndoable())
+    {
+        std::printf ("|   journal entry for the restore: %lld bytes\n",
+                     (long long) db->scalarInt ("SELECT length(payload_json) FROM command_journal ORDER BY id DESC LIMIT 1"));
+        record ("restore: undo", rows, { ms ([&] { must (o.undo(), "undo restore"); }) });
+        record ("restore: redo", rows, { ms ([&] { must (o.redo(), "redo restore"); }) });
+    }
+    else std::printf ("|   the restore was larger than the undo step bound (%zu bytes): no undo step, recoverable from the safety backup\n", undoStepByteLimit);
 
     // A portable collection of one project.
     const auto proj = (*o.children ((*o.children (std::nullopt))[0]))[0];

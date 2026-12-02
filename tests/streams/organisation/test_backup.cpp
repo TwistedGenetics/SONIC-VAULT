@@ -132,14 +132,25 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     CHECK (plan->byContent == 15);
     CHECK (plan->unresolved == 0);
     CHECK (plan->warnings.empty());
-    // The safety backup of the current organisation must be written first, or nothing happens.
+    // Replace needs an explicit confirmation and always a safety backup (D2); without either nothing happens.
     RestoreOptions ro;
+    ro.mode = RestoreMode::replace;
+    ro.safetyBackup = dir.path / "before-restore.json";
+    CHECK (restore (o, *plan, ro).error().code == errc::notAllowed);
+    ro.confirmReplace = true;
+    ro.safetyBackup.reset();
+    CHECK (restore (o, *plan, ro).error().code == errc::invalidArgument);
+    CHECK (orgtest::dumpTables (*t.db) == changedTables);
+    CHECK_FALSE (fs::exists (dir.path / "before-restore.json"));
+    // The safety backup of the current organisation must be written first, or nothing happens.
     ro.safetyBackup = dir.path / "no such folder" / "before-restore.json";
     CHECK (restore (o, *plan, ro).error().code == errc::io);
     CHECK (orgtest::dumpTables (*t.db) == changedTables);
     ro.safetyBackup = dir.path / "before-restore.json";
     auto report = restore (o, *plan, ro);
     ORG_REQUIRE_OK (report);
+    CHECK (report->undoable);
+    CHECK (report->safetyBackup == dir.path / "before-restore.json");
     auto safety = readBackupFile (dir.path / "before-restore.json");
     ORG_REQUIRE_OK (safety);
     CHECK (safety->summary.groups == 3);                      // the backup's first group was deleted after it was made
@@ -196,6 +207,7 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
     CHECK (plan->unresolved == 2);
     const std::string before = orgtest::dumpTables (*target.db);
     RestoreOptions ro; ro.iconFolder = dir.path / "icons-b";
+    ro.mode = RestoreMode::replace; ro.confirmReplace = true; ro.safetyBackup = dir.path / "target-before.json";
     if (! proposed)
     {
         // Without the migration unmatched items cannot be kept: refused, nothing changed ...
@@ -398,6 +410,89 @@ TEST_CASE ("Backup C7: restoring as a new group keeps the current organisation a
     CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE node_id IS NULL") == 4);
     ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTree (*t.db) == before);
+}
+
+TEST_CASE ("Backup C7 (D2): restore adds a new group by default; replace needs confirmation and a safety backup; a restore too big for the undo bound says so and stays recoverable", "[organisation][backup][d2][undo]")
+{
+    OrgDb t (true);
+    svtest::TempDir dir;
+    Organiser o (*t.db);
+    build (o, t, dir.path / "icons");
+    BackupOptions bo; bo.iconFolder = dir.path / "icons";
+    auto doc = makeBackup (o, bo);
+    ORG_REQUIRE_OK (doc);
+    auto backup = readBackup (backupText (*doc));
+    ORG_REQUIRE_OK (backup);
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+
+    // The default restore adds beside what exists: every current row stays as it is.
+    CHECK (RestoreOptions {}.mode == RestoreMode::addAsGroup);
+    const std::string current = orgtest::dumpTables (*t.db);
+    RestoreOptions add; add.iconFolder = dir.path / "icons";
+    auto added = restore (o, *plan, add);
+    ORG_REQUIRE_OK (added);
+    REQUIRE (added->group);
+    CHECK (added->undoable);
+    CHECK_FALSE (added->safetyBackup);
+    const std::string afterAdd = orgtest::dumpTables (*t.db);
+    for (auto table : { "collection_nodes", "collection_items", "saved_queries" })
+    {
+        // Every row that was there is still there, unchanged (the dump lists rows in rowid order).
+        INFO (table);
+        const auto a = current.find (std::string ("== ") + table + "\n");
+        const auto b = current.find ("== ", a + 3);
+        const auto rowsBefore = current.substr (a, b == std::string::npos ? std::string::npos : b - a);
+        CHECK (afterAdd.find (rowsBefore.substr (0, rowsBefore.size() - 1)) != std::string::npos);
+    }
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (orgtest::dumpTables (*t.db) == current);
+
+    // A replace whose change set is larger than the undo step bound: applied without an undo step, the
+    // older organisation steps are dropped (so Undo cannot skip over it), and the report says so.
+    ORG_REQUIRE_OK (o.rename (*o.findByUuid (backup->document["nodes"].items()[0]["uuid"].asString()), "Renamed before the restore"));
+    REQUIRE (o.canUndo());
+    const std::string beforeReplace = orgtest::dumpTree (*t.db);
+    o.setUndoByteLimits (undoJournalByteLimit, 2048);
+    RestoreOptions rep; rep.iconFolder = dir.path / "icons";
+    rep.mode = RestoreMode::replace; rep.confirmReplace = true; rep.safetyBackup = dir.path / "safety.json";
+    auto replaced = restore (o, *plan, rep);
+    ORG_REQUIRE_OK (replaced);
+    CHECK_FALSE (replaced->undoable);
+    CHECK_FALSE (o.lastStepUndoable());
+    CHECK_FALSE (o.canUndo());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change'") == 0);
+    // ... and it is recoverable from the safety backup it always writes first.
+    auto safety = readBackupFile (dir.path / "safety.json");
+    ORG_REQUIRE_OK (safety);
+    auto back = planRestore (o, *safety);
+    ORG_REQUIRE_OK (back);
+    o.setUndoByteLimits (undoJournalByteLimit, undoStepByteLimit);
+    RestoreOptions undoIt = rep; undoIt.safetyBackup = dir.path / "safety-2.json";
+    auto recovered = restore (o, *back, undoIt);
+    ORG_REQUIRE_OK (recovered);
+    CHECK (recovered->undoable);
+    CHECK (orgtest::dumpTree (*t.db) == beforeReplace);
+}
+
+TEST_CASE ("Undo storage is bounded by bytes as well as steps: the oldest steps go first", "[organisation][undo][journal]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    o.setUndoByteLimits (6000, 6000);
+    const auto f = make (o, NodeKind::folder, "F");
+    for (int i = 0; i < 40; ++i) ORG_REQUIRE_OK (o.rename (f, "Name " + std::to_string (i)));
+    const auto bytes = t.db->scalarInt ("SELECT SUM(length(CAST(payload_json AS BLOB))) FROM command_journal WHERE command = 'organisation.change'");
+    const auto steps = t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change'");
+    CHECK (bytes <= 6000);
+    CHECK (steps < 40);
+    CHECK ((std::size_t) steps == o.undoCount());
+    // The newest step is kept and undoes; the oldest kept steps are the most recent ones.
+    CHECK (o.undoLabel().find ("Name 38") != std::string::npos);
+    for (std::int64_t i = 0; i < steps; ++i) ORG_REQUIRE_OK (o.undo());
+    CHECK_FALSE (o.canUndo());
+    CHECK (o.node (f)->name == "Name " + std::to_string (39 - steps));
+    CHECK (o.lastStepUndoable());
 }
 
 TEST_CASE ("Backup C7: a backup file is never written inside a sample library", "[organisation][backup]")

@@ -83,6 +83,7 @@ TEST_CASE ("INV-01: no organisation operation changes, moves, adds or deletes a 
     ORG_REQUIRE_OK (plan);
     CHECK (plan->unresolved == 0);
     RestoreOptions ro; ro.iconFolder = dir.path / "data" / "icons";
+    ro.mode = RestoreMode::replace; ro.confirmReplace = true; ro.safetyBackup = dir.path / "data" / "before-restore.json";
     ORG_REQUIRE_OK (restore (o, *plan, ro));
     ORG_REQUIRE_OK (resolvePending (o));
     // Portable collection: export (refused inside the library), read, import a copy.
