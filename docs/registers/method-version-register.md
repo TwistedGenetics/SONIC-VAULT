@@ -58,6 +58,7 @@ method is integrated; a clash is resolved by the lead.
 | Fingerprint summary | `fp-summary/0.1-proto` | E | `prototypes/similarity` (`fingerprint.METHOD_SUMMARY`) | summary vector for candidate search; candidate tests only, never stored |
 | Fingerprint baseline | `fingerprint-philips/0.1-proto` | E | `prototypes/similarity` | band-difference baseline, for comparison only; never stored |
 | Pitch variants | `pitch-variant/0.1-proto` | E | `prototypes/similarity` (`pitch_variants.py`) | pair suggestions of their own kind `pitch_variant` (score, shift, likely mode); never grouped; the kind waits for the owner's decision 7 |
+| Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | E | `prototypes/similarity` (`pitch_invariant.py`); `sv_similarity` (`PitchInvariant.h`) | 160-d candidate vectors for pitch variants; C++ and Python bit-identical on the tested items; recall@10 0.85 on generated splits (vs 0.41–0.46 for `fp-summary`); `feature_vectors` mode `pitch_invariant` if adopted |
 | Near duplicates | `near-duplicate/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`NearDuplicates.h`, `Kinds.h`) | near-duplicate verification and grouping; label per F-32 until the owner's decision 7 (Stream E proposes "Near duplicate") |
 | Vector index | `ann-index/ivfpq-0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`VectorIndex.h`) | IVF-PQ index with exact re-ranking (back end decided after a reference-Mac benchmark) |
 | Vector index | `ann-index/ivfflat-f16-0.1-proto` | E | `sv_similarity` (`IvfFlat.h`); `prototypes/similarity` | IVF-Flat (float16 list copy, exact scores) |
@@ -88,6 +89,7 @@ version than it knows.
 | IVF-Flat index file | `SVIF` v1 | E | `sv_similarity` `IvfFlat.cpp` | the same rules; vectors stay in the vector file |
 | Vector store file | `SVVS` v1 | E | `sv_similarity` `VectorStore.h/.cpp` | float16 rows and ids, xxh3-128 checksum; a cache |
 | Benchmark vectors | `sv-e-bench-vectors/1` | E | `prototypes/similarity/vectors.py` | development only |
+| Pitch-candidate pool | `sv-e-pitch-pool/1` | E | `prototypes/similarity/export_pitch_pool.py`; read by `sv_similarity_bench pitchinv` | generated data, development only |
 | Render-cache index | `render-cache-index/2` | F | `sv_export` `RenderCache` | the store's own snapshot and journal |
 | Export staging marker | `sv-export-staging/1` | F | `sv_export` | marks a staging folder as an export's own |
 | Export settings and report | `export-settings/1`, `export-report/1` | F | `export_jobs.settings_json`, `report_json` | stored with each export job |
