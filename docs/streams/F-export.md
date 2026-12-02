@@ -205,3 +205,14 @@ After merging `develop` at `3ef2a95` (Review 02, D-35, E-115). Evidence for Revi
 - **C4 1.2 conformance.** `checkRenderKeys` compares precomputed keys with the keys of the renders over
   export's golden set (36 renders, C4 mock).
 - **Interrupted exports.** A test cancels part-way through a folder export and a ZIP export.
+
+### Seventh increment (2 December 2026)
+
+- **Verification kits** for the Dirtywave M8 and Ableton Push 3, which makes four devices with kits.
+- **Program files** (SFZ, Decent Sampler) are counted in the absolute path-length check, both in the
+  pre-flight and just before they are written.
+- **A disk-full test on a real small volume.** It runs on a tmpfs given as `SV_TEST_SMALL_VOLUME`, or on
+  a disk image on macOS. Elsewhere it is skipped with the reason.
+- **Previews (F-22)** and the **kit builder (F-20)**: the engine and data model only, behind C4/C6, with
+  no GUI.
+- The Review 03 file is updated for head `800d366`.

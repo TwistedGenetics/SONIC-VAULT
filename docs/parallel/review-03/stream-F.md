@@ -3,9 +3,12 @@
 ## Identity
 
 - **Branch:** `phase-6/export`.
-- **Reviewed commit:** `6155631`, the last code commit. This document is added in the commit after it, which
-  changes documentation only.
-- **Merged into it:** `develop` at `3ef2a95` (Review 02, D-35, E-115).
+- **Reviewed commit:** `800d366`, the last code commit. This document is updated in the commit after it,
+  which changes documentation only.
+- **Merged into it:** `develop` at `e394474` (Review 02, D-35, E-115, and the method versions for profiles
+  0.2 and pack-qa/0.2).
+- **Earlier version of this file:** written at `6155631` (pushed as `045f53d`). The work done since then
+  is listed under "Since the first version of this file" below.
 - **Pull request:** #8 (draft) into `develop`. No merge into `develop` or `main` by the stream. The stable
   beta is not touched.
 - **Repositories not modified:** Paula's Revenge and DSP-Lab.
@@ -18,6 +21,8 @@
 | Render store, contract C6 | `modules/sv_export/src/RenderCache.cpp`, `include/sv/export/RenderCache.h` |
 | Rendering through C4 | `modules/sv_export/src/Rendering.cpp`, `include/sv/export/Rendering.h` |
 | Pack QA (F-21) | `modules/sv_export/src/PackQa.cpp`, `include/sv/export/PackQa.h` |
+| Kit builder (F-20) | `modules/sv_export/src/Kit.cpp`, `include/sv/export/Kit.h` |
+| Previews (F-22) | `modules/sv_export/src/Preview.cpp`, `include/sv/export/Preview.h`; the shared C4/C6 path `renderToCache` in `Rendering.cpp` |
 | Manifest schema | `modules/sv_export/schema/export-manifest.schema.json` |
 | Device and format profiles | `schema/export-profiles/*.json` and `export-profile.schema.json` |
 | Proposed schema (migration 12) | `schema/proposed/F-render-cache.sql` |
@@ -29,35 +34,42 @@
 
 ## Current CI
 
-- **The latest run is 46836604776, at `e9515ab`.** The lead reported its result.
-  - Failed, outside Stream F's code: only hosted macOS arm64, on SV-R26 (`test_scanning.cpp:372`,
-    longest write wait 1092.92 ms against a 250 ms limit). This is a KI-66-pattern timing failure in Phase 1
-    code. The lead has requested a re-run, and that test is not changed here.
-  - Passed: Windows, Linux sanitizers, macOS TSan, GUI screenshots, Stream checks and Phase 0.
-- **The run before it was 46828751578, at `e1aefa8`.** Every job passed, the lead reported.
-- **Not yet run in CI:** the six commits after `e9515ab`.
-  - `ac7fb7c` merge of develop
-  - `cdf2e25` device profiles 0.2
-  - `93731ba` verification kits
-  - `4fd501d` uniform-rate rule
-  - `35dac6e` C4 key conformance
-  - `6155631` cancellation test
-- **How CI results were read.** I have not read the CI logs myself; the CI results above are the lead's
-  summaries. The local results below are my own.
+Every CI result in this section is the lead's summary. I have not read the CI logs myself.
+- **Run 46836604776, at `e9515ab`.** Attempt 1 failed only SV-R26 on hosted macOS arm64, a KI-66 timing
+  flake in Phase 1 code. Attempt 2 passed every job.
+- **Run 46828751578, at `e1aefa8`.** Every job passed.
+- **`045f53d`** (the first version of this file, at code commit `6155631`) was pushed by the lead, and
+  PR #8's full matrix was running on it at 11:35. Its run id and result were not yet known to me when
+  this was written.
+- **Not yet pushed or run in CI:** the commits after `045f53d`.
+  - `4e63ded` merge of develop
+  - `895df81` program paths
+  - `0aed8e7` M8 kit
+  - `e5484ac` real-volume disk full
+  - `3b1f8fd` previews
+  - `d1d90d6` kit builder
+  - `800d366` Push 3 kit
 
-## Tests at `6155631` (development sandbox: Linux x86-64, GCC, 2 cores, run as root unless stated)
+## Tests at `800d366` (development sandbox: Linux x86-64, GCC, 2 cores, run as root unless stated)
+
+The 4 MB tmpfs volume was mounted with `mount -t tmpfs -o size=4m tmpfs /tmp/f-export-gen/small`, which is
+permitted in the sandbox.
 
 | Run | Command | Result |
 |---|---|---|
-| Release with debug info | `tools/dev/locked-build.sh ctest --test-dir build/local -R "^export: " -j2` | 96 tests (94 Catch2 + 2 Python): 0 failed, 1 skipped |
-| Unprivileged | `setpriv --reuid=65534 ... build/local/tests/sv_tests_export "[export]"` | 94 test cases, all passed (80,132 assertions; the read-only case runs) |
-| ASan + UBSan | `UBSAN_OPTIONS=halt_on_error=1 build/asan/tests/sv_tests_export "[export]"` | 94 cases: 93 passed, 1 skipped; no sanitizer report |
-| TSan | `TSAN_OPTIONS=halt_on_error=1 build/tsan/tests/sv_tests_export "[export]"` | 94 cases: 93 passed, 1 skipped; no report |
+| Release with debug info | `tools/dev/locked-build.sh ctest --test-dir build/local -R "^export: " -j2` | 103 tests (101 Catch2 + 2 Python): 0 failed, 2 skipped (the read-only case as root; the real-volume case without `SV_TEST_SMALL_VOLUME`) |
+| Real small volume | `SV_TEST_SMALL_VOLUME=/tmp/f-export-gen/small tools/dev/locked-build.sh ctest --test-dir build/local -R "real volume"` | 1 test, passed |
+| Unprivileged, with the volume | `setpriv --reuid=65534 ... SV_TEST_SMALL_VOLUME=... build/local/tests/sv_tests_export "[export]"` | 101 test cases, all passed (80,318 assertions) |
+| ASan + UBSan, with the volume | `SV_TEST_SMALL_VOLUME=... UBSAN_OPTIONS=halt_on_error=1 build/asan/tests/sv_tests_export "[export]"` | 101 cases: 100 passed, 1 skipped (root); no sanitizer report |
+| TSan, with the volume | `SV_TEST_SMALL_VOLUME=... TSAN_OPTIONS=halt_on_error=1 build/tsan/tests/sv_tests_export "[export]"` | 101 cases: 100 passed, 1 skipped (root); no report |
 | Python 3.13.18 | `python3.13 -I -m unittest discover -s prototypes/export -p "test_*.py"` | 29 tests OK |
 | Python 3.12.3 | same, with `python3.12` | 29 tests OK, 3 skipped (no jsonschema, reason printed) |
-| Verification kits | `sv_export_testpack <dir> akai-mpc-standalone` and `... polyend-tracker` | 46 files each, folder and ZIP. `validate_export.py` passed every one: byte comparison with sources, metadata chunks, RIFF walker, ffprobe 6.1.1, Python `wave` and `zipfile` |
+| Verification kits | `sv_export_testpack <dir>` with `akai-mpc-standalone`, `polyend-tracker`, `dirtywave-m8` and `ableton-push-3` | 46 files each, folder and ZIP; `validate_export.py` passed every one |
 
-**Mutation checks** made this increment (each failed the tests, then the code was restored):
+**Mutation checks** made since Review 02 (each failed the tests, then the code was restored):
+- the program path-length checks removed, in the pre-flight and at write time;
+- a kit without the duplicate-note check, and with failed items kept in the program;
+- previews pinned for an export job instead of the pack project;
 - a failed case probe passing silently, with the per-item codes dropped;
 - an off-by-one path limit, with no counting of the replaced export;
 - a predicted render key that ignores dither;
@@ -76,12 +88,15 @@
     JSON-schema ctest as Skipped (exit 77), never Passed.
   - The rendering tests' independent validation reports SKIP if no Python was found at configure time.
     One was found in every run above.
+  - "disk full on a real volume" is skipped without `SV_TEST_SMALL_VOLUME`, on Linux and Windows, and
+    prints the reason. On macOS it makes and attaches its own 20 MB disk image with hdiutil, so macOS CI
+    runs it; if hdiutil fails, the test fails rather than skips. In the sandbox it ran on a 4 MB tmpfs.
 - **Exclusions.** None: no export test is excluded from ctest on any platform. The macOS TSan job's three
   exclusions are Phase 1 timing tests.
 - **Not tested at all.**
   - Real hardware: no device fact is verified.
   - Stream C's real renderer (FileRenderer), which is not on `develop`.
-  - A real full disk: disk-full is injected, not produced on a small volume.
+  - A real full disk on Windows or in Linux CI: there the test needs a volume prepared outside the test.
 
 ## Contract and format versions
 
@@ -99,6 +114,7 @@
 | Profiles | `export-profile/1.0`; device profiles 0.2 (the manifest moved beside the pack), format and generic profiles 0.1 | |
 | Programs | `program-sfz/0.1`, `program-dspreset/0.1` | |
 | Pack QA | `pack-qa/0.2` | |
+| Kit model | `kit/0.1` | proposed for the method-version register |
 
 ## Migration compatibility
 
@@ -134,12 +150,14 @@ unrelated SV-R26 failure. "Sandbox" means only my Linux runs.
 | Case | Test | Ran on |
 |---|---|---|
 | Interrupted by a crash | `staging: an interrupted export leaves a marked folder that start-up cleanup removes` | CI, sandbox |
-| Interrupted by the user (cancel part-way), folder and ZIP | `an export cancelled part-way leaves nothing behind, folder and ZIP` (`6155631`) | sandbox only |
+| Interrupted by the user (cancel part-way), folder and ZIP | `an export cancelled part-way leaves nothing behind, folder and ZIP` (`6155631`) | sandbox; CI at `045f53d` (result pending) |
 | Replacement rollback | `replace: a failed commit puts the previous export back`; `folder export: an existing target is never overwritten without a fresh confirmation` | CI, sandbox |
 | Disk full (injected) and pre-flight space | `folder export: destination failures leave nothing behind`; `ZIP export: destination failures leave no archive and no staging file` | CI, sandbox |
+| Disk full on a real volume | `disk full on a real volume: refused by the pre-flight, or failed cleanly while writing` (`e5484ac`) | sandbox (4 MB tmpfs: a real ENOSPC); macOS CI on its own disk image from the next run |
 | Unicode collisions (NFC/NFD, case folding) | `planner: NFC and NFD spellings of one name collide`; `collision keys follow the target's case and normalisation rules`; `NFD, NFC and case folding match the Python unicodedata reference`; `Écho`/`écho` in `destination case` | CI, sandbox |
 | Case-sensitive and case-insensitive destinations | `destination case: ...` (4 cases: FaultFs emulation everywhere, and the real file system in whichever branch it takes); `pack QA: names that collide on another target` | CI (Windows took the insensitive branch), sandbox (sensitive) |
 | Platform path-length limits | `destination paths: ...` (4 cases, at the limit and one over, Windows limits passed explicitly); `render cache: paths it asks a renderer to write fit Windows' MAX_PATH budget` | CI (on Windows the at-limit exports were really written), sandbox |
+| Path limits for program files | `destination paths: program files are counted, in the pre-flight and before they are written` (`895df81`) | sandbox only |
 
 ## Limitations
 
@@ -150,13 +168,17 @@ unrelated SV-R26 failure. "Sandbox" means only my Linux runs.
   stands in for it.
 - **Pack-QA content checks.** They need the catalogue's Phase 1 measurements (`ItemInfo.measured`); that
   adapter is an integration task. They have no thresholds until the owner sets them.
-- **Programs.** Program files (SFZ, Decent Sampler) are not counted in the absolute path-length check.
 - **Windows limits.** The Windows limits (259 for a file, 247 for a folder) come from Microsoft's
   documentation. CI wrote exports at exactly those limits on Windows, but only for files and folders
   created through `std::filesystem`.
 - **Case emulation.** FaultFs's case-insensitive emulation folds ASCII only. The product's comparison
   folds fully.
 - **Performance.** The figures are sandbox measurements (Review 01), not measured on the reference Mac.
+- **Kit builder and previews.** These are the engine and data model only. There is no GUI, because no
+  export GUI design is approved. Device kit formats (MPC XPM, Polyend PTI, M8 instruments, Live presets)
+  are not written.
+- **Extra files outside programs.** Any other extra file (such as the test kits' READ ME) is counted only
+  when it is written, not in the pre-flight, unless the caller lists it in `plannedExtraFiles`.
 
 ## Independent acceptance criteria
 
@@ -207,10 +229,23 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
   Review 02 defaults. The test-pack generator now takes a profile. Kits exist for the MPC Live 3 and the
   Polyend Tracker.
 - **Tests.**
-  - 66 C++ test cases at Review 01; 94 now.
+  - 66 C++ test cases at Review 01; 101 now.
   - Python tests: 25 at Review 01; 29 now.
-  - New since Review 01: a cancellation test, the key-conformance check, and the destination case and
-    path tests.
+  - New since Review 01: a cancellation test, the key-conformance check, the destination case and path
+    tests, the program path test, the real-volume disk-full test, the kit builder tests and the preview
+    tests.
+
+## Since the first version of this file (`6155631` → `800d366`)
+
+- **Device verification kits.** The Dirtywave M8 kit (`0aed8e7`) and the Ableton Push 3 kit (`800d366`)
+  are ready, in the Review 02 order. Kits now exist for four devices: the MPC Live 3, Polyend Tracker, M8
+  and Push 3. P-6 and MC-101/707 come next.
+- **Program files in the path-length check.** `programPaths` predicts their paths for the pre-flight
+  (`plannedExtraFiles`), and every extra file is checked again before it is written (`895df81`).
+- **Disk full on a real volume.** The test fills a real small volume and gets a real ENOSPC (`e5484ac`).
+- **Previews (F-22).** An engine behind C4/C6, sharing `renderToCache` with export (`3b1f8fd`).
+- **Kit builder (F-20).** An engine and data model, written with SFZ or Decent Sampler, with issues for
+  everything it cannot do exactly (`d1d90d6`).
 
 ## Open questions
 
@@ -221,15 +256,27 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
    ARCHITECTURE §10).
 3. When Stream C's FileRenderer lands: run `checkRenderKeys` over its golden set, and replace the
    test-only recipe type with `sv_recipe`.
-4. Whether program files should be included in the absolute path-length pre-flight. They are named only
-   while writing.
+4. Device kit formats (MPC XPM, Polyend PTI, M8 instruments, Live presets) for the kit builder: each needs
+   reference files and a decision before it is written.
+5. Linux and Windows CI have no real small volume for the real disk-full test. One could be prepared in
+   the workflow, for example a tmpfs on the Linux runner with sudo, and passed as `SV_TEST_SMALL_VOLUME`.
+   That is a CI change for the lead.
 
 **Owner (product decisions; appearance and workflow kept apart):**
-1. Run the MPC Live 3 procedure, and send the XPM reference files. The XPM writer stays blocked until
-   then.
-2. Run the Polyend Tracker procedure. Its channel check decides whether that profile may ever convert
-   stereo to mono.
-3. Pack-QA content thresholds: true peak, DC offset, leading silence and loudness spread. None is set in
-   code.
-4. Owner-authorised deletion of kept renders: the cleanup list exists. How the owner confirms it in the
-   GUI is a workflow decision.
+1. **Device procedures.** Run them in the Review 02 order: MPC Live 3 (and send the XPM reference
+   files), then the Polyend Tracker, Dirtywave M8 and Ableton Push 3 kits. The XPM writer stays blocked
+   until the reference files arrive.
+2. **Workflow: deleting kept renders.** How is deletion confirmed in the GUI? The engine deletes kept
+   renders (D-10) only from an explicit cleanup list (`planKeptCleanup`, then `removeKept`). Review 02
+   requires owner-authorised deletion. The open questions are:
+   - how the list is shown;
+   - what the confirmation step is (for example a list with sizes and a single confirm, or per item);
+   - whether renders still pinned by a pack project can be selected.
+3. **Pack-QA content thresholds** (engineering values, owner's choice). None is set in code. A check
+   whose threshold is unset does not run, and the report says so. The values needed:
+   - the true-peak limit, in dBTP;
+   - the DC-offset limit (absolute, linear);
+   - the leading-silence limit, in ms;
+   - the loudness-spread limit across a pack, in LU, over `loudness_max_momentary`.
+   Clipping needs no threshold: any clipped run Phase 1 counted is reported.
+4. **Kit builder and previews GUI.** Waits for an approved export GUI design. The engine is ready.
