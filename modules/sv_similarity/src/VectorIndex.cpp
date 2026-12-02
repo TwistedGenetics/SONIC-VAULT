@@ -373,10 +373,49 @@ void IvfPqIndex::encodeBatch (const float* vectors, const ItemId* ids, std::size
         const auto row = (std::uint32_t) idOfRow.size();
         if (! externalRows)
             ownRows.append (ids[i], vectors + i * dim);
+        (void) row;
         idOfRow.push_back (ids[i]);
         removedRow.push_back (0);
-        rowOfId[ids[i]] = row;
     }
+}
+
+void IvfPqIndex::rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh)
+{
+    // Live ids, ascending, with their rows: the previous sorted live entries (removed ones dropped) merged
+    // with `fresh` (sorted here). 12 bytes per item, no hash table.
+    std::sort (fresh.begin(), fresh.end());
+    std::vector<ItemId> ids;
+    std::vector<std::uint32_t> rows;
+    ids.reserve (sortedIds.size() + fresh.size());
+    rows.reserve (sortedIds.size() + fresh.size());
+    std::size_t i = 0, j = 0;
+    while (i < sortedIds.size() || j < fresh.size())
+    {
+        if (i < sortedIds.size() && removedRow[sortedRows[i]])
+        {
+            ++i;
+            continue;
+        }
+        const bool takeOld = j >= fresh.size() || (i < sortedIds.size() && sortedIds[i] < fresh[j].first);
+        const ItemId id = takeOld ? sortedIds[i] : fresh[j].first;
+        const std::uint32_t row = takeOld ? sortedRows[i] : fresh[j].second;
+        if (! ids.empty() && ids.back() == id)
+            throw std::invalid_argument ("IvfPqIndex: duplicate item id " + std::to_string (id));
+        ids.push_back (id);
+        rows.push_back (row);
+        (takeOld ? i : j) += 1;
+    }
+    sortedIds = std::move (ids);
+    sortedRows = std::move (rows);
+}
+
+std::optional<std::uint32_t> IvfPqIndex::liveRowOf (ItemId id) const
+{
+    const auto it = std::lower_bound (sortedIds.begin(), sortedIds.end(), id);
+    if (it == sortedIds.end() || *it != id)
+        return std::nullopt;
+    const auto row = sortedRows[(std::size_t) (it - sortedIds.begin())];
+    return removedRow[row] ? std::nullopt : std::optional<std::uint32_t> (row);
 }
 
 void IvfPqIndex::layout()
@@ -407,6 +446,12 @@ void IvfPqIndex::layout()
 
 void IvfPqIndex::finishBuild()
 {
+    std::vector<std::pair<ItemId, std::uint32_t>> fresh;
+    fresh.reserve (idOfRow.size());
+    for (std::size_t r = sortedIdsBuiltRows; r < idOfRow.size(); ++r)
+        fresh.emplace_back (idOfRow[r], (std::uint32_t) r);
+    rebuildIdIndex (std::move (fresh));        // throws on a duplicate id
+    sortedIdsBuiltRows = idOfRow.size();
     layout();
 }
 
@@ -432,11 +477,10 @@ bool IvfPqIndex::remove (ItemId id)
         deltaRowOfId.erase (it);
         return true;
     }
-    if (const auto it = rowOfId.find (id); it != rowOfId.end())
+    if (const auto row = liveRowOf (id))
     {
-        removedRow[it->second] = 1;
+        removedRow[*row] = 1;
         ++removedIndexed;
-        rowOfId.erase (it);
         return true;
     }
     return false;
@@ -464,6 +508,7 @@ void IvfPqIndex::mergeDelta()
         }
     std::vector<float> v ((std::size_t) dim);
     std::vector<std::uint8_t> c ((std::size_t) p.m);
+    std::vector<std::pair<ItemId, std::uint32_t>> fresh;
     const std::size_t extRows = externalRows ? externalRows->rows() : 0;
     for (std::size_t r = 0; r < delta.rows(); ++r)
     {
@@ -481,12 +526,14 @@ void IvfPqIndex::mergeDelta()
             idOfRow.resize (extRows, -1), removedRow.resize (extRows, 1);
         idOfRow.push_back (delta.id (r));
         removedRow.push_back (0);
-        rowOfId[delta.id (r)] = row;
+        fresh.emplace_back (delta.id (r), row);
         rows.push_back (row);
     }
+    rebuildIdIndex (std::move (fresh));
+    sortedIdsBuiltRows = idOfRow.size();
     delta.clear();
     removedDelta.clear();
-    deltaRowOfId.clear();
+    deltaRowOfId = {};
     removedDeltaCount = 0;
     stagedList = std::move (list);
     stagedCodes = std::move (code);
@@ -579,8 +626,10 @@ IvfPqIndex::Stats IvfPqIndex::stats() const
 
 std::size_t IvfPqIndex::memoryBytes() const
 {
-    const std::size_t maps = (rowOfId.bucket_count() + deltaRowOfId.bucket_count()) * sizeof (void*)
-                           + (rowOfId.size() + deltaRowOfId.size()) * (sizeof (ItemId) + sizeof (std::size_t) + 2 * sizeof (void*));
+    // The delta map's size is estimated from its entries and buckets (libstdc++ node layout, approximate).
+    const std::size_t maps = deltaRowOfId.bucket_count() * sizeof (void*)
+                           + deltaRowOfId.size() * (sizeof (ItemId) + sizeof (std::size_t) + 2 * sizeof (void*))
+                           + sortedIds.capacity() * sizeof (ItemId) + sortedRows.capacity() * sizeof (std::uint32_t);
     return centroids.capacity() * sizeof (float) + (codebooks.capacity() + codebooksT.capacity()) * sizeof (float)
          + offsets.capacity() * sizeof (std::size_t) + codes.capacity() + rowOfPos.capacity() * sizeof (std::uint32_t)
          + idOfRow.capacity() * sizeof (ItemId) + removedRow.capacity() + maps

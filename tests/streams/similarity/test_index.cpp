@@ -213,6 +213,53 @@ TEST_CASE ("IVF-PQ delta list, tombstones and merge agree with brute force", "[s
     CHECK (idsOf (ivf.search (f.X.data() + 1699 * f.dim, sp)) == naiveTop (f.X, f.dim, f.X.data() + 1699 * f.dim, 10, 1699, removed));
 }
 
+TEST_CASE ("IVF-PQ sorted id index: unique ids, removal, re-adding and merging", "[similarity][index]")
+{
+    Fixture f;
+    const int built = 1000;
+    std::vector<ItemId> ids ((std::size_t) built);
+    for (int i = 0; i < built; ++i)
+        ids[(std::size_t) i] = 5000 - 3 * i;                     // ids in descending, non-contiguous order
+    {
+        IvfPqIndex dup (f.dim, { 8, 8, 4, 4, 3 });
+        dup.train (f.X.data(), (std::size_t) built);
+        auto twice = ids;
+        twice[10] = twice[20];                                    // a duplicate id is refused at finishBuild
+        dup.encodeBatch (f.X.data(), twice.data(), (std::size_t) built);
+        CHECK_THROWS_AS (dup.finishBuild(), std::invalid_argument);
+    }
+    IvfPqIndex ivf (f.dim, { 8, 8, 4, 4, 3 });
+    ivf.train (f.X.data(), (std::size_t) built);
+    ivf.encodeBatch (f.X.data(), ids.data(), (std::size_t) built);
+    ivf.finishBuild();
+    SearchParams all;
+    all.nprobe = 8;
+    all.rerank = f.n;
+    all.k = 1;
+    // Remove an item, then add it back with another vector (a re-scanned sample): before and after a merge
+    // it is found under its id with the new vector, exactly once.
+    const ItemId id = ids[100];
+    REQUIRE (ivf.remove (id));
+    CHECK_FALSE (ivf.remove (id));
+    const float* moved = f.X.data() + (std::size_t) 1500 * f.dim;  // a vector not in the build
+    ivf.add (id, moved);
+    CHECK (ivf.size() == (std::size_t) built);
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const auto r = ivf.search (moved, all);
+        REQUIRE (r.size() == 1);
+        CHECK (r[0].id == id);
+        CHECK (r[0].score > 0.999f);
+        ivf.mergeDelta();
+    }
+    CHECK (ivf.size() == (std::size_t) built);
+    CHECK (ivf.stats().indexed == (std::size_t) built);
+    REQUIRE (ivf.remove (id));                                    // found through the rebuilt sorted index
+    REQUIRE (ivf.remove (ids[999]));
+    CHECK_FALSE (ivf.remove (4));                                 // never present
+    CHECK (ivf.size() == (std::size_t) built - 2);
+}
+
 TEST_CASE ("IVF-PQ re-ranks from a vector file exactly as from memory", "[similarity][index]")
 {
     Fixture f;

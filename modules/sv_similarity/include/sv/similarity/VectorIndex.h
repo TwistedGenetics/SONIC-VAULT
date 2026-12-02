@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -117,7 +118,9 @@ public:
     /** Bulk build, in batches: assigns and encodes; keeps a float16 copy for re-ranking unless an
         external row source is set (row r of the source must be the r-th vector given here). */
     void encodeBatch (const float* vectors, const ItemId* ids, std::size_t n);
-    /** Lays the codes out by list. Call once after the last encodeBatch. */
+    /** Lays the codes out by list and builds the sorted id index. Call once after the last encodeBatch,
+        before add(), remove() or search(). Item ids given to encodeBatch must be unique (throws
+        std::invalid_argument otherwise). */
     void finishBuild();
     /** Re-rank from this source instead of an in-memory copy (call before encodeBatch). */
     void setExternalRows (std::shared_ptr<const RowSource> rows);
@@ -140,6 +143,8 @@ public:
 private:
     void encodeOne (const float* v, std::int32_t& list, std::uint8_t* code) const;
     void layout();
+    void rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh);
+    std::optional<std::uint32_t> liveRowOf (ItemId id) const;
 
     int dim, dsub;
     IvfPqParams p;
@@ -156,7 +161,9 @@ private:
     std::vector<std::uint32_t> rowOfPos; // position -> row in the row source
     std::vector<ItemId> idOfRow;         // row -> item id
     std::vector<std::uint8_t> removedRow;
-    std::unordered_map<ItemId, std::uint32_t> rowOfId;
+    std::vector<ItemId> sortedIds;       // live indexed ids, ascending (12 bytes per item with sortedRows)
+    std::vector<std::uint32_t> sortedRows;
+    std::size_t sortedIdsBuiltRows = 0;  // rows already in sortedIds
     std::size_t removedIndexed = 0;
     VectorStore ownRows;
     std::shared_ptr<const RowSource> externalRows;
