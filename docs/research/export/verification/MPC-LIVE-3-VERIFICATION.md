@@ -38,7 +38,7 @@ build artifact.
 | 03 Channels | mono; stereo with 440 Hz on the left and 660 Hz on the right |
 | 04 Name Lengths | names of 8 to 100 characters; `L016_...` means 16 characters before `.wav` |
 | 05 Folder Depth | one file at each depth, down to 7 folders below the pack |
-| 06 Metadata | `smpl` root notes MIDI 36, 48 and 60, `acid` tempo 174 BPM with root 41, an `acid` one-shot. Every file with an `smpl` chunk also carries the same forward loop, frames 100–999, because the shared test WAV writer always writes one; so the three root-note files differ only in their root, and no file has a root note without a loop (a limitation of this pack) |
+| 06 Metadata | `smpl` root notes MIDI 36 and 60 with **no loop**; `Loop 100 to 999`: root MIDI 48 with one forward loop (frames 100–999); `acid` tempo 174 BPM with root 41; an `acid` one-shot. The `smpl` chunks are written by Stream F's own test writer (an earlier pack, from the shared test writer, gave every root-note file that loop) |
 | 07 Lengths | 10 ms, 100 ms, 1 s, 10 s, 60 s (48 kHz, 24-bit stereo) |
 | 08 Characters | `#`, `&`, brackets, a double space, dots, mixed case; `Café Crème` (written as `Cafe Creme`, the profile is ASCII) |
 
@@ -71,8 +71,8 @@ build artifact.
    - `05`: can you open every level down to `D6`?
    - `06`: in sample edit, and in a keygroup or drum program:
      - what root note is shown for `Root MIDI 36` and `Root MIDI 60`, written as the MPC writes notes;
-     - whether the loop (frames 100–999) is used; it is in all three files with a root note, so note it
-       for `Loop 100 to 999` and say whether the other two behave the same;
+     - whether the loop of `Loop 100 to 999` (frames 100–999) is used, and that the two root-note files
+       play without looping;
      - whether `Acid 174 BPM root 41` shows a tempo;
      - whether `Acid one-shot` behaves differently.
    - `07`: does the 60 s file load, and roughly how long does it take?

@@ -8,6 +8,7 @@
 // Then the export is checked with prototypes/export/validate_export.py (independent readers).
 #include "ExportTestSupport.h"
 #include "sv/export/Profiles.h"
+#include "SmplChunk.h"
 
 #include "sv/core/Json.h"
 
@@ -28,6 +29,7 @@ struct Case
     bool isFloat = false;
     double seconds = 1.0;
     std::optional<int> smplRoot;
+    std::optional<SmplLoop> smplLoop;   // written with Stream F's own smpl writer (SmplChunk.h)
     std::optional<float> acidTempo;
     std::optional<int> acidRoot;
     bool acidOneShot = false;
@@ -85,6 +87,7 @@ std::vector<Case> cases()
     root60.smplRoot = 60;
     Case loop = make ({ "06 Metadata" }, "Loop 100 to 999", "smpl loop", "forward loop, frames 100 to 999", 44100, 24, 1, false, 2.0);
     loop.smplRoot = 48;
+    loop.smplLoop = SmplLoop { 100, 999 };
     Case tempo = make ({ "06 Metadata" }, "Acid 174 BPM root 41", "acid tempo and root", "174 BPM, root MIDI 41", 44100, 24, 2, false, 2.0);
     tempo.acidTempo = 174.0f;
     tempo.acidRoot = 41;
@@ -159,12 +162,12 @@ int main (int argc, char** argv)
         svtest::WavOptions o;
         o.bits = c.bits;
         o.isFloat = c.isFloat;
-        o.smplRoot = c.smplRoot;
         o.acidTempo = c.acidTempo;
         o.acidRoot = c.acidRoot;
         o.acidOneShot = c.acidOneShot;
         const auto file = lib / ("case-" + std::to_string (id) + ".wav");
-        svtest::writeWav (file, data, c.rate, c.channels, o);
+        if (c.smplRoot) writeWavWithSmpl (file, data, c.rate, c.channels, o, *c.smplRoot, c.smplLoop);   // root, and a loop only if given
+        else svtest::writeWav (file, data, c.rate, c.channels, o);
         ItemInfo i;
         i.ref = { ItemRef::Kind::sample, id };
         i.name = c.name;
@@ -193,8 +196,9 @@ int main (int argc, char** argv)
         "Folders: 01 Sample Rates, 02 Bit Depths, 03 Channels, 04 Name Lengths (L016_... = 16 characters),\r\n"
         "05 Folder Depth, 06 Metadata (root notes, loop, tempo), 07 Lengths, 08 Characters.\r\n"
         "Stereo files play 440 Hz on the left and 660 Hz on the right.\r\n"
-        "In 06 Metadata every file with a root note (smpl chunk) also carries the same forward loop,\r\n"
-        "frames 100 to 999 (the test generator writes them together); only the root note differs.\r\n\r\n"
+        "In 06 Metadata, Root MIDI 36 and Root MIDI 60 carry a root note and no loop; Loop 100 to 999\r\n"
+        "carries root MIDI 48 and one forward loop, frames 100 to 999 (smpl chunks written by Stream F's\r\n"
+        "own test writer; an earlier pack gave every root-note file that loop).\r\n\r\n"
         "Follow docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md and fill in the results\r\n"
         "template that came with this pack. Nothing here is a statement that the MPC supports these files.\r\n";
 
