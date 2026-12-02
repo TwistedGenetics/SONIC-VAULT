@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
+#include "sv/virtual/Showcase.h"
+#include "sv/virtual/Png.h"
 #include <set>
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/CollectionStore.h"
@@ -10,6 +12,7 @@
 #include <random>
 
 using namespace sv::virt;
+namespace fs = std::filesystem;
 using orgtest::OrgDb;
 
 namespace {
@@ -877,6 +880,59 @@ TEST_CASE ("Duplicate sibling names: the UUID is the identity; pickers, menus an
     ORG_REQUIRE_OK (o.rename (kicks2, "Kicks 909"));
     CHECK (o.label (kicks1)->qualifier.empty());
     CHECK (o.label ({ 999999 }).error().code == errc::notFound);
+}
+
+TEST_CASE ("Showcase organisation: the mockups' tree, names, icons, colours, collapsed state and counts", "[organisation][showcase]")
+{
+    OrgDb t (true, 400, 3);
+    svtest::TempDir dir;
+    Organiser o (*t.db);
+    const auto ids = t.samples (400);
+    const std::vector<std::int64_t> breaks (ids.begin(), ids.begin() + 6);
+    const std::vector<std::int64_t> pool (ids.begin() + 6, ids.end());
+    auto s = seedShowcaseOrganisation (o, breaks, pool, svtest::sourceDir() / "design" / "organisation" / "src" / "assets", dir.path / "icons");
+    ORG_REQUIRE_OK (s);
+    auto store = makeDatabaseStore (*t.db, sv::library::Vocabulary::load (*t.db));
+    auto count = [&] (NodeId n) { return *store->count (n); };
+    auto subtree = [&] (NodeId n) { return t.db->scalarInt ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT "
+                                                            + std::to_string (n.value) + " UNION ALL SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)"); };
+    CHECK (count (s->kicks) == 7);
+    CHECK (count (s->snares) == 9);
+    CHECK (count (s->breaks) == 6);
+    CHECK (count (s->reese) == 5);
+    CHECK (count (s->subs) == 3);
+    CHECK (count (s->atmospheres) == 1);
+    CHECK (count (s->rollers) == 18);
+    CHECK (count (s->warmUp) == 12);
+    CHECK (subtree (s->drums) == 22);
+    CHECK (subtree (s->bass) == 8);
+    CHECK (subtree (s->darkJungle) == 31);
+    CHECK (subtree (s->speedGarage) == 14);
+    CHECK (subtree (s->tgJungle) == 148);
+    CHECK (o.node (s->speedGarage)->collapsed);
+    CHECK (o.node (s->tgJungle)->collapsed);
+    CHECK_FALSE (o.node (s->darkJungle)->collapsed);
+    CHECK (o.node (s->rollers)->kind == NodeKind::collection);
+    CHECK (o.node (s->liveSets)->kind == NodeKind::group);
+    CHECK (o.node (s->breaks)->colour == std::optional<std::string> ("#33B9A9"));
+    CHECK (o.node (s->kicks)->icon->key == "category.drums.kick");
+    CHECK (o.node (s->atmospheres)->icon->kind == IconRef::Kind::custom);
+    CHECK (o.node (s->warmUp)->icon->kind == IconRef::Kind::custom);
+    CHECK (o.label (s->breaks)->pathText() == "My projects \u203A Dark Jungle Track 001 \u203A Drums");
+    CHECK (o.node (s->smartBreaks)->name == "Breaks 165\u2013" "180 BPM");
+    // The order of the top level and of Dark Jungle Track 001, as drawn.
+    std::vector<std::string> top, inside;
+    for (auto n : *o.children (std::nullopt)) top.push_back (o.node (n)->name);
+    for (auto n : *o.children (s->darkJungle)) inside.push_back (o.node (n)->name);
+    CHECK (top == std::vector<std::string> { "My projects", "Sample pack projects", "Smart folders" });
+    CHECK (inside == std::vector<std::string> { "Drums", "Bass", "Atmospheres" });
+    // The custom icons were stored as canonical re-encodings.
+    for (auto& e : fs::directory_iterator (dir.path / "icons"))
+    {
+        const auto bytes = orgtest::readText (e.path());
+        CHECK (e.path().stem().string() == sv::sha256Hex (bytes));
+        CHECK (sv::virt::png::canonicalise (bytes)->png == bytes);
+    }
 }
 
 TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and smart folders", "[organisation][c3][paging]")
