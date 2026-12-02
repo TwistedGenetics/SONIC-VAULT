@@ -55,7 +55,8 @@ it does not replace it. This is the most important fact for the recommendation (
 - **Limits of this evidence:**
   - No coverage-guided fuzzing: the sandbox has no libFuzzer runtime (`libclang_rt.fuzzer` is missing).
   - No continuous fuzzing, and no outside review yet.
-  - No macOS or Windows runs.
+  - The fuzz and differential runs are Linux-only. The unit tests also pass in CI on macOS (run 46793416768) and Windows (below).
+- **Windows:** the in-house decoder now passes on Windows (CI run 46817207078 at `d6e2168`). The earlier MSVC failure, dynamic-Huffman blocks taken for stored ones (run 46814131472), was cured by the block-header rewrite in `fc4895f` (BFINAL and BTYPE read separately). The root cause in MSVC's code generation was not identified (see the stream status, "Windows PNG follow-up 2").
   - No measurement against malicious files written for other decoders.
 
 ### 4a. Mutation campaign result (commit `0deedac`, ASan + UBSan build, `halt_on_error=1`)
