@@ -255,3 +255,75 @@ TEST_CASE ("TPDF dither: error mean 0, variance 1/4 LSB^2, input-independent; de
     CHECK (d1.value().outputSha256 != plain.value().outputSha256);
     CHECK (d1.value().key.digest() != plain.value().key.digest());
 }
+
+TEST_CASE ("proposed DC removal and channel modes: refused by default, exact to their definitions when enabled", "[editor][render][proposed]")
+{
+    SourcePcm p;
+    p.sampleRate = 44100;
+    p.channels.assign (2, std::vector<float> (10000));
+    for (int n = 0; n < 10000; ++n)
+    {
+        p.channels[0][(std::size_t) n] = (float) (0.25 + 0.5 * std::sin (2 * pi * 123.4 * n / 44100));
+        p.channels[1][(std::size_t) n] = (float) (-0.1 + 0.3 * std::sin (2 * pi * 777.0 * n / 44100 + 1.0));
+    }
+    const auto base = recipeFor (p);
+    auto withMode = [&] (rc::ChannelMode m) { auto r = base; r.channels.mode = m; return r; };
+    // default: refused
+    auto dc = base;
+    dc.region.dcRemove = true;
+    CHECK (renderAudio (p, dc).error().code == "unsupported_stage");
+    CHECK (renderAudio (p, withMode (rc::ChannelMode::mid)).error().code == "unsupported_stage");
+    RenderOptions on;
+    on.enableProposedMethods = true;
+    // DC removal (spec §1): zero mean, waveform shape unchanged
+    {
+        const auto out = renderAudio (p, dc, on);
+        REQUIRE (out.ok());
+        for (int c = 0; c < 2; ++c)
+        {
+            const auto& y = out.value().channels[(std::size_t) c];
+            double mean = 0;
+            for (double v : y) mean += v;
+            CHECK (std::abs (mean / (double) y.size()) < 1e-15);
+            for (std::size_t n = 0; n < y.size(); n += 97)
+                REQUIRE (std::abs ((y[n] - y[0]) - ((double) p.channels[(std::size_t) c][n] - (double) p.channels[(std::size_t) c][0])) < 1e-15);
+        }
+    }
+    // channel modes (spec §2), bit for bit
+    const auto& L = p.channels[0];
+    const auto& R = p.channels[1];
+    auto render = [&] (const rc::Recipe& r) { auto o = renderAudio (p, r, on); REQUIRE (o.ok()); return o.value().channels; };
+    const auto mid = render (withMode (rc::ChannelMode::mid)), side = render (withMode (rc::ChannelMode::side));
+    const auto mono = render (withMode (rc::ChannelMode::monoSum)), left = render (withMode (rc::ChannelMode::left));
+    const auto right = render (withMode (rc::ChannelMode::right)), swapped = render (withMode (rc::ChannelMode::swap));
+    REQUIRE ((mid.size() == 1 && side.size() == 1 && mono.size() == 1 && left.size() == 1 && swapped.size() == 2));
+    for (std::size_t n = 0; n < L.size(); ++n)
+    {
+        REQUIRE (mid[0][n] == ((double) L[n] + (double) R[n]) / 2.0);
+        REQUIRE (side[0][n] == ((double) L[n] - (double) R[n]) / 2.0);
+        REQUIRE (mid[0][n] + side[0][n] == (double) L[n]);
+        REQUIRE (mid[0][n] - side[0][n] == (double) R[n]);
+        REQUIRE (mono[0][n] == mid[0][n]);
+        REQUIRE ((left[0][n] == (double) L[n] && right[0][n] == (double) R[n]));
+        REQUIRE ((swapped[0][n] == (double) R[n] && swapped[1][n] == (double) L[n]));
+    }
+    auto flipped = base;
+    flipped.channels.invertPolarity = std::vector<bool> { false, true };
+    const auto fl = render (flipped);
+    for (std::size_t n = 0; n < L.size(); n += 13) REQUIRE ((fl[0][n] == (double) L[n] && fl[1][n] == -(double) R[n]));
+    // modes that do not apply are refused
+    CHECK (renderAudio (p, withMode (rc::ChannelMode::monoToStereo), on).error().code == "channel_mode_mismatch");
+    auto tooMany = withMode (rc::ChannelMode::mid);
+    tooMany.channels.invertPolarity = std::vector<bool> { true, true };
+    CHECK (renderAudio (p, tooMany, on).error().code == "polarity_mismatch");
+    SourcePcm m1;
+    m1.sampleRate = 44100;
+    m1.channels = { L };
+    auto toStereo = recipeFor (m1);
+    toStereo.channels.mode = rc::ChannelMode::monoToStereo;
+    const auto st = renderAudio (m1, toStereo, on);
+    REQUIRE (st.ok());
+    CHECK ((st.value().channels.size() == 2 && st.value().channels[0] == st.value().channels[1]));
+    toStereo.channels.mode = rc::ChannelMode::swap;
+    CHECK (renderAudio (m1, toStereo, on).error().code == "channel_mode_mismatch");
+}

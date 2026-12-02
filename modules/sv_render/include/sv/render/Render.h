@@ -94,6 +94,10 @@ struct RenderOptions
     /** Render a recipe whose engine.render_version is not one this renderer reproduces exactly. The
         caller must have warned the user first (doc 09 §1.4). */
     bool acceptVersionMismatch = false;
+    /** Render the stages defined in docs/research/editor/DSP-SPECIFICATIONS.md but not yet reviewed:
+        DC removal (tg.dc-remove/1, §1) and channel modes and polarity (tg.channels/1, §2). Off by
+        default: such recipes are refused until ChatGPT has reviewed the definitions. */
+    bool enableProposedMethods = false;
 };
 
 /** Checks the recipe, verifies the source (rate, channels, frames, audio hash) and renders it. */
@@ -104,6 +108,8 @@ Result<RenderedAudio> renderAudio (const SourcePcm& source, const recipe::Recipe
 std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOptions& = {});
 
 // ---- frame mapping (doc 09 §1.5; marker remapping, generalised from Paula's Revenge pitchBy) ------
+/** Output channel count after stage 3b. */
+std::int64_t channelsOut (const recipe::Recipe& r);
 /** Repitch ratio 2^((transpose + cents / 100) / 12) (deterministic arithmetic); 1 when unchanged. */
 double pitchRatio (const recipe::Recipe& r);
 /** Output frame length: round-half-even(region length / pitch ratio) (doc 09 §3; no time stage yet). */

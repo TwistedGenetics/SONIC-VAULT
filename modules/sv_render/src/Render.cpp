@@ -100,6 +100,16 @@ Error combined (const std::vector<Error>& errors)
 
 } // namespace
 
+std::int64_t channelsOut (const Recipe& r)
+{
+    switch (r.channels.mode)
+    {
+        case ChannelMode::monoSum: case ChannelMode::left: case ChannelMode::right: case ChannelMode::mid: case ChannelMode::side: return 1;
+        case ChannelMode::monoToStereo: return 2;
+        default: return r.source.channels;
+    }
+}
+
 std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& options)
 {
     std::vector<Error> out;
@@ -114,10 +124,26 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     auto unsupported = [&] (const std::string& what)
     { out.push_back ({ "unsupported_stage", what + " is not implemented in renderer " + std::string (rendererVersion) }); };
 
-    if (r.region.dcRemove.value_or (false)) unsupported ("DC removal (stage 3)");
-    if (r.channels.mode != ChannelMode::preserve) unsupported ("channel mode " + std::string (toString (r.channels.mode)) + " (stage 3b)");
-    if (r.channels.invertPolarity)
-        for (bool b : *r.channels.invertPolarity) if (b) { unsupported ("polarity inversion (stage 3b)"); break; }
+    const bool proposed = options.enableProposedMethods;
+    auto unreviewed = [&] (const std::string& what)
+    { out.push_back ({ "unsupported_stage", what + " is defined (DSP-SPECIFICATIONS.md) but not yet reviewed; refused unless proposed methods are enabled" }); };
+    if (r.region.dcRemove.value_or (false) && ! proposed) unreviewed ("DC removal (stage 3, tg.dc-remove/1)");
+    bool anyPolarity = false;
+    if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyPolarity |= b;
+    if ((r.channels.mode != ChannelMode::preserve || anyPolarity) && ! proposed) unreviewed ("channel mode " + std::string (toString (r.channels.mode)) + " or polarity (stage 3b, tg.channels/1)");
+    if (proposed)
+    {
+        const auto in = r.source.channels;
+        const auto mode = r.channels.mode;
+        const bool fits = mode == ChannelMode::preserve || mode == ChannelMode::monoSum
+                          || ((mode == ChannelMode::left || mode == ChannelMode::right) && in >= 2)
+                          || ((mode == ChannelMode::swap || mode == ChannelMode::mid || mode == ChannelMode::side) && in == 2)
+                          || (mode == ChannelMode::monoToStereo && in == 1);
+        if (! fits) out.push_back ({ "channel_mode_mismatch", "channel mode " + std::string (toString (mode)) + " does not apply to " + std::to_string (in) + " channels" });
+        const std::int64_t outCh = channelsOut (r);
+        if (r.channels.invertPolarity && (std::int64_t) r.channels.invertPolarity->size() > outCh)
+            out.push_back ({ "polarity_mismatch", "invert_polarity has more entries than output channels" });
+    }
     if (r.pitch.transposeSemitones != 0 || r.pitch.fineCents != 0)
     {
         if (r.pitch.mode != PitchMode::repitch) unsupported ("pitch shift keeping the length (stage 5a, mode " + std::string (toString (r.pitch.mode)) + ")");
@@ -194,6 +220,58 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
         for (std::int64_t i = 0; i < n; ++i) o[i] = (double) in[i];
     }
     if (cancelled()) return cancelError;
+
+    // ---- stage 3: DC removal (proposed tg.dc-remove/1): subtract each channel's mean over the region
+    if (r.region.dcRemove.value_or (false))
+    {
+        out.methods.emplace_back ("tg.dc-remove/1");
+        for (auto& c : out.channels)
+        {
+            double sum = 0;
+            for (double x : c) sum += x;
+            const double mean = sum / (double) c.size();
+            for (auto& x : c) x -= mean;
+        }
+    }
+
+    // ---- stage 3b: channel mode and polarity (proposed tg.channels/1), scaling 1/2
+    bool anyFlip = false;
+    if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyFlip |= b;
+    if (r.channels.mode != ChannelMode::preserve || anyFlip)
+    {
+        auto& c = out.channels;
+        std::vector<std::vector<double>> next;
+        switch (r.channels.mode)
+        {
+            case ChannelMode::preserve: next = c; break;
+            case ChannelMode::monoSum:
+            {
+                std::vector<double> m (c[0].size(), 0.0);
+                for (const auto& ch : c) for (std::size_t i = 0; i < m.size(); ++i) m[i] += ch[i];
+                for (auto& v : m) v /= (double) c.size();
+                next = { m };
+                break;
+            }
+            case ChannelMode::left: next = { c[0] }; break;
+            case ChannelMode::right: next = { c[1] }; break;
+            case ChannelMode::swap: next = { c[1], c[0] }; break;
+            case ChannelMode::mid:
+            case ChannelMode::side:
+            {
+                std::vector<double> m (c[0].size());
+                const double sign = r.channels.mode == ChannelMode::mid ? 1.0 : -1.0;
+                for (std::size_t i = 0; i < m.size(); ++i) m[i] = (c[0][i] + sign * c[1][i]) / 2.0;
+                next = { m };
+                break;
+            }
+            case ChannelMode::monoToStereo: next = { c[0], c[0] }; break;
+        }
+        if (r.channels.invertPolarity)
+            for (std::size_t k = 0; k < r.channels.invertPolarity->size() && k < next.size(); ++k)
+                if ((*r.channels.invertPolarity)[k]) for (auto& v : next[k]) v = -v;
+        c = std::move (next);
+        out.methods.emplace_back ("tg.channels/1");
+    }
 
     // ---- stage 4: reverse
     if (r.region.reverse)
