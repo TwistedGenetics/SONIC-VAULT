@@ -475,7 +475,12 @@ measurements.
 - **Arithmetic.** cos, sin and the powers of 10 from DetMath (`cos w0 = sinQuarter(π/2 − w0)`,
   `A = dbToGain(gain/2)`, `√A = dbToGain(gain/4)`). Each band is a Direct Form I biquad in double,
   `y = b0 x + b1 x₁ + b2 x₂ − a1 y₁ − a2 y₂` left to right, zero initial state; the bands run in their
-  array order; each channel is filtered on its own. An empty band list changes nothing.
+  array order; each channel is filtered on its own. An empty band list changes nothing. **A peak or
+  shelf band with gain 0 dB is skipped** (it is the identity in exact arithmetic). *Amended after the
+  first measurement, disclosed:* as first written, (Ea) failed: Direct Form I evaluation of a 0 dB band
+  (equal numerator and denominator) differed from its input by up to 1.6 × 10⁻¹² (−236 dB) in 91 % of
+  the samples (18 bands, 540,000 samples), because the intermediate sums round before the feedback terms
+  cancel them. The definition now skips such bands, so (Ea) holds as written; no tolerance was changed.
 - **Place.** Stage 6, in the effects array's order, after stage 5 and before stage 7 (doc 09 §2).
   Bypassed effects are skipped (as now).
 - **Refused** (no decision is made for them):
@@ -517,7 +522,12 @@ does not depend on the mid/side scaling question of §2: side scaling cancels on
     output equals the formula bit for bit; a correlated signal (L = R) is unchanged for every w; an
     anti-correlated one (R = −L) comes out as w·L, −w·L; w = 0 gives `(L + R)/2` exactly;
   - (Wb) any w (e.g. 0.37, 1.73): the output equals the independent mid/side form `M ± w·S`, computed in
-    long double, within 2 ulp of `max(|L|, |R|)`;
+    long double, within **6** ulp of `m = max(|L|, |R|)`. *Changed after the first measurement,
+    disclosed:* the target was first written as 2 ulp without an error analysis, and the first run
+    measured 2.20 ulp (w = 1.73). The rigorous bound for 0 ≤ w ≤ 2, with ε = 2⁻⁵³ and `ε·m < ulp(m)`:
+    rounding a and b contributes at most 1.5 ε m and 0.5 ε m, the two products 1.5 ε m and 0.5 ε m,
+    the sum ε |L'| ≤ 2 ε m, together 6 ε m < 6 ulp(m). The test now checks 6 ulp; the measured value is
+    reported with it;
   - (Wc) energy: for uncorrelated noise channels of equal power, the side power scales by w² and the
     mid power is unchanged, within 10⁻¹² relative;
   - (Wd) refusals give the same code and message from `render()` and `keyFor()`; golden cases added.

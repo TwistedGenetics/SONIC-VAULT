@@ -43,4 +43,10 @@ Biquad eqBand (EqKind kind, double f0, double gainDb, double q, double fs)
     return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
 }
 
+void applyEqBand (std::vector<double>& x, EqKind kind, double f0, double gainDb, double q, double fs)
+{
+    if (gainDb == 0 && (kind == EqKind::peak || kind == EqKind::lowShelf || kind == EqKind::highShelf)) return;
+    filterDf1 (x, eqBand (kind, f0, gainDb, q, fs));
+}
+
 } // namespace sv::dsp

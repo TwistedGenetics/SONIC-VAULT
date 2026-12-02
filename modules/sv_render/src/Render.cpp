@@ -325,8 +325,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
             {
                 const auto kind = b.kind == EqBandKind::peak ? dsp::EqKind::peak : b.kind == EqBandKind::lowShelf ? dsp::EqKind::lowShelf
                                 : b.kind == EqBandKind::highShelf ? dsp::EqKind::highShelf : b.kind == EqBandKind::highpass ? dsp::EqKind::highpass : dsp::EqKind::lowpass;
-                const auto f = dsp::eqBand (kind, b.freqHz, b.gainDb, b.q, (double) out.sampleRate);
-                for (auto& c : out.channels) dsp::filterDf1 (c, f);
+                for (auto& c : out.channels) dsp::applyEqBand (c, kind, b.freqHz, b.gainDb, b.q, (double) out.sampleRate);
             }
             out.methods.emplace_back (dsp::eqMethod);
         }

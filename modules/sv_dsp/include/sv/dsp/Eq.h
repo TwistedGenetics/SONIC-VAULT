@@ -14,4 +14,8 @@ enum class EqKind { peak, lowShelf, highShelf, highpass, lowpass };
     ignored for highpass and lowpass (the caller refuses a nonzero one). */
 Biquad eqBand (EqKind kind, double f0, double gainDb, double q, double sampleRate);
 
+/** One band applied to x: a peak or shelf band with gain 0 dB is the identity and is skipped (Direct
+    Form I would add up to ~1e-12 of rounding, §10); otherwise filterDf1 with eqBand. */
+void applyEqBand (std::vector<double>& x, EqKind kind, double f0, double gainDb, double q, double sampleRate);
+
 } // namespace sv::dsp
