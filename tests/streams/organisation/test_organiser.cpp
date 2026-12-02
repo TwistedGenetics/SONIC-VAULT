@@ -17,9 +17,9 @@ void checkUndoRedo (Organiser& o, sv::db::Database& db, const std::string& befor
 {
     const std::string after = orgtest::dumpTables (db);
     REQUIRE (after != before);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (db) == before);
-    REQUIRE (o.redo().ok());
+    ORG_REQUIRE_OK (o.redo());
     CHECK (orgtest::dumpTables (db) == after);
 }
 
@@ -63,39 +63,39 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     CHECK (*o.depth (bass) == 3);
 
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.rename (bass, "Basses").ok());
+    ORG_REQUIRE_OK (o.rename (bass, "Basses"));
     CHECK (o.undoLabel() == "Rename folder “" "Bass" "”");
     checkUndoRedo (o, *t.db, before);
 
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setColour (drums, "#6bbbf3").ok());
+    ORG_REQUIRE_OK (o.setColour (drums, "#6bbbf3"));
     CHECK (o.node (drums)->colour == std::optional<std::string> ("#6BBBF3"));
     checkUndoRedo (o, *t.db, before);
     CHECK (o.setColour (drums, "blue").error().code == errc::invalidArgument);
     CHECK (o.setColour (drums, "#12345G").error().code == errc::invalidArgument);
 
     const auto icon = o.builtinIcon ("category.drums");
-    REQUIRE (icon.ok());
+    ORG_REQUIRE_OK (icon);
     CHECK (*o.builtinIcon ("category.drums") == *icon);              // one row per key
     CHECK (o.builtinIcon ("../etc").error().code == errc::invalidArgument);
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setIcon (drums, *icon).ok());
+    ORG_REQUIRE_OK (o.setIcon (drums, *icon));
     CHECK (o.node (drums)->icon->key == "category.drums");
     checkUndoRedo (o, *t.db, before);
     CHECK (o.setIcon (drums, 99999).error().code == errc::notFound);
 
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setDescription (drums, std::string ("Kicks, snares, breaks")).ok());
+    ORG_REQUIRE_OK (o.setDescription (drums, std::string ("Kicks, snares, breaks")));
     checkUndoRedo (o, *t.db, before);
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setCollapsed (song, true).ok());
+    ORG_REQUIRE_OK (o.setCollapsed (song, true));
     CHECK (o.node (song)->collapsed);
     checkUndoRedo (o, *t.db, before);
 
     // Unchanged values are not undo steps.
     const auto steps = o.undoCount();
-    REQUIRE (o.rename (drums, "Drums").ok());
-    REQUIRE (o.setCollapsed (song, true).ok());
+    ORG_REQUIRE_OK (o.rename (drums, "Drums"));
+    ORG_REQUIRE_OK (o.setCollapsed (song, true));
     CHECK (o.undoCount() == steps);
 
     // Names: not empty, not too long, no control characters, valid UTF-8.
@@ -132,7 +132,7 @@ TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and
     const auto pack = make (o, NodeKind::packProject, "Pack", group);
     const auto coll = make (o, NodeKind::collection, "Crate", folder);
     auto smart = o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180"));
-    REQUIRE (smart.ok());
+    ORG_REQUIRE_OK (smart);
 
     auto refused = [&] (NodeKind k, std::optional<NodeId> parent)
     {
@@ -155,8 +155,8 @@ TEST_CASE ("Organiser: kind rules for groups, folders, projects, collections and
     CHECK (o.addItems (*smart, { { ItemRef::Kind::sample, ids[0] } }).error().code == errc::notAllowed);
     CHECK (o.addItems (coll, { { ItemRef::Kind::sample, 999999 } }).error().code == errc::notFound);
     CHECK (o.addItems (coll, { { ItemRef::Kind::virtualSample, 1 } }).error().code == errc::notFound);
-    REQUIRE (o.addItems (coll, { { ItemRef::Kind::sample, ids[0] } }).ok());
-    REQUIRE (o.addItems (pack, { { ItemRef::Kind::sample, ids[1] } }).ok());
+    ORG_REQUIRE_OK (o.addItems (coll, { { ItemRef::Kind::sample, ids[0] } }));
+    ORG_REQUIRE_OK (o.addItems (pack, { { ItemRef::Kind::sample, ids[1] } }));
 
     // The proposed migration's triggers refuse the same things if the code were bypassed.
     CHECK_THROWS (t.db->exec ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, sort_key, created_at, updated_at) VALUES ('t1', "
@@ -189,11 +189,11 @@ TEST_CASE ("Organiser: nesting refuses cycles and the depth limit, and changes n
     const auto tables2 = orgtest::dumpTables (*t.db);
     CHECK (o.move (side, chain[14], {}).error().code == errc::depthLimit);
     CHECK (orgtest::dumpTables (*t.db) == tables2);
-    REQUIRE (o.move (side, chain[13], {}).ok());              // depth 15 + 1 = 16: allowed
+    ORG_REQUIRE_OK (o.move (side, chain[13], {}));              // depth 15 + 1 = 16: allowed
     CHECK (*o.depth (sideChild) == maxDepth);
-    REQUIRE (o.undo().ok());
-    REQUIRE (o.undo().ok());
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
+    ORG_REQUIRE_OK (o.undo());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*t.db) == tables);
 }
 
@@ -236,7 +236,7 @@ TEST_CASE ("Organiser: reordering and nesting keep a stable user order (random m
         const std::size_t pos = std::uniform_int_distribution<std::size_t> (0, dst.size() + 2) (g);   // past the end = last
         const auto steps = o.undoCount();
         const auto r = o.move (ids[leaf], ids[to], pos);
-        REQUIRE (r.ok());
+        ORG_REQUIRE_OK (r);
         dst.insert (dst.begin() + (std::ptrdiff_t) std::min (pos, dst.size()), leaf);
         for (auto& p : { "A", "B", "C" }) REQUIRE (names (o, ids[p]) == model[p]);
         if (o.undoCount() != steps || steps == undoLimit) snapshots.push_back (orgtest::dumpTables (*t.db));   // a move to the same place is not a step
@@ -249,7 +249,7 @@ TEST_CASE ("Organiser: reordering and nesting keep a stable user order (random m
     const std::size_t steps = std::min<std::size_t> (o.undoCount(), snapshots.size() - 1);
     for (std::size_t k = 0; k < steps; ++k)
     {
-        REQUIRE (o.undo().ok());
+        ORG_REQUIRE_OK (o.undo());
         REQUIRE (orgtest::dumpTables (*t.db) == snapshots[snapshots.size() - 2 - k]);
     }
 }
@@ -265,7 +265,7 @@ TEST_CASE ("Organiser: older data with equal sort keys is rebalanced, not misord
             .bind (1, f.value).bind (2, id).exec();
     auto before = *o.items (f);
     const auto sixth = t.samples (6).back();
-    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, sixth } }, 2).ok());
+    ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, sixth } }, 2));
     auto after = *o.items (f);
     REQUIRE (after.size() == 6);
     CHECK (after[2].ref.id == sixth);
@@ -275,7 +275,7 @@ TEST_CASE ("Organiser: older data with equal sort keys is rebalanced, not misord
     for (auto& i : before) was.push_back (i.ref.id);
     CHECK (rest == was);                                                // the old order is kept
     CHECK (t.db->scalarInt ("SELECT count(DISTINCT sort_key) FROM collection_items WHERE node_id = " + std::to_string (f.value)) == 6);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items WHERE sort_key = 'a'") == 5);   // undo restores the old keys
 }
 
@@ -292,49 +292,49 @@ TEST_CASE ("Organiser: items are added, reordered, moved, copied, renamed and re
 
     std::string before = orgtest::dumpTables (*t.db);
     auto added = o.addItems (a, { ref (0), ref (1), ref (2), ref (1) });
-    REQUIRE (added.ok());
+    ORG_REQUIRE_OK (added);
     CHECK (added->added.size() == 3);                       // the repeated sample is added once
     checkUndoRedo (o, *t.db, before);
     CHECK (order (a) == std::vector<std::int64_t> { s[0], s[1], s[2] });
 
     auto again = o.addItems (a, { ref (1), ref (3) }, 0);
-    REQUIRE (again.ok());
+    ORG_REQUIRE_OK (again);
     CHECK (again->alreadyPresent == std::vector<ItemRef> { ref (1) });
     CHECK (order (a) == std::vector<std::int64_t> { s[3], s[0], s[1], s[2] });
     const auto only = o.addItems (a, { ref (1) });
-    REQUIRE (only.ok());
+    ORG_REQUIRE_OK (only);
     CHECK (only->added.empty());
 
     auto items = *o.items (a);
     // Reorder within the folder: s[2] to the front.
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.moveItems ({ items[3].itemId }, a, 0).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[3].itemId }, a, 0));
     CHECK (order (a) == std::vector<std::int64_t> { s[2], s[3], s[0], s[1] });
     checkUndoRedo (o, *t.db, before);
 
     // Move two items to B (in the order given), copy one to B, and a move of an item B already has.
     items = *o.items (a);
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.moveItems ({ items[3].itemId, items[1].itemId }, b, {}).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[3].itemId, items[1].itemId }, b, {}));
     CHECK (order (a) == std::vector<std::int64_t> { s[2], s[0] });
     CHECK (order (b) == std::vector<std::int64_t> { s[1], s[3] });
     checkUndoRedo (o, *t.db, before);
     items = *o.items (a);
-    REQUIRE (o.moveItems ({ items[0].itemId }, b, 1, true).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[0].itemId }, b, 1, true));
     CHECK (order (a) == std::vector<std::int64_t> { s[2], s[0] });
     CHECK (order (b) == std::vector<std::int64_t> { s[1], s[2], s[3] });
-    REQUIRE (o.moveItems ({ items[0].itemId }, b, {}).ok());          // B has it: the move only takes it out of A
+    ORG_REQUIRE_OK (o.moveItems ({ items[0].itemId }, b, {}));          // B has it: the move only takes it out of A
     CHECK (order (a) == std::vector<std::int64_t> { s[0] });
     CHECK (order (b) == std::vector<std::int64_t> { s[1], s[2], s[3] });
 
     const auto first = (*o.items (b))[0].itemId;
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setItemDisplayName (first, std::string ("Intro reese")).ok());
+    ORG_REQUIRE_OK (o.setItemDisplayName (first, std::string ("Intro reese")));
     CHECK ((*o.items (b))[0].displayName == std::optional<std::string> ("Intro reese"));
     checkUndoRedo (o, *t.db, before);
 
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.removeItems ({ first }).ok());
+    ORG_REQUIRE_OK (o.removeItems ({ first }));
     CHECK (order (b) == std::vector<std::int64_t> { s[2], s[3] });
     checkUndoRedo (o, *t.db, before);
     CHECK (o.removeItems ({ 424242 }).error().code == errc::notFound);
@@ -354,10 +354,10 @@ TEST_CASE ("Organiser: deleting a node removes its descendants and references on
     const auto drums = make (o, NodeKind::folder, "Drums", song);
     const auto kicks = make (o, NodeKind::folder, "Kicks", drums);
     auto smart = o.createSmartFolder ("Fast breaks", song, orgtest::textQuery ("breaks 170-180"));
-    REQUIRE (smart.ok());
+    ORG_REQUIRE_OK (smart);
     const auto s = t.samples (4);
-    REQUIRE (o.addItems (kicks, { { ItemRef::Kind::sample, s[0] }, { ItemRef::Kind::sample, s[1] } }).ok());
-    REQUIRE (o.addItems (drums, { { ItemRef::Kind::sample, s[2] } }).ok());
+    ORG_REQUIRE_OK (o.addItems (kicks, { { ItemRef::Kind::sample, s[0] }, { ItemRef::Kind::sample, s[1] } }));
+    ORG_REQUIRE_OK (o.addItems (drums, { { ItemRef::Kind::sample, s[2] } }));
     // A pack-project row (Stream F's table) and an export job that came from this node.
     const auto pack = make (o, NodeKind::packProject, "Pack", g);
     t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'Pack', '{n}', '{}', 'now')").bind (1, pack.value).exec();
@@ -365,20 +365,20 @@ TEST_CASE ("Organiser: deleting a node removes its descendants and references on
     const auto samplesBefore = t.db->scalarInt ("SELECT count(*) FROM sample_files");
 
     const std::string before = orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs");
-    REQUIRE (o.remove (song).ok());
+    ORG_REQUIRE_OK (o.remove (song));
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);         // the group and the pack remain
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items") == 0);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries") == 0);
     CHECK (t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == "NULL");
     CHECK (t.db->scalarInt ("SELECT count(*) FROM sample_files") == samplesBefore);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == before);
-    REQUIRE (o.redo().ok());
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.redo());
+    ORG_REQUIRE_OK (o.undo());
 
-    REQUIRE (o.remove (pack).ok());
+    ORG_REQUIRE_OK (o.remove (pack));
     CHECK (t.db->scalarInt ("SELECT count(*) FROM pack_projects") == 0);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM pack_projects") == 1);
     CHECK (orgtest::dumpTables (*t.db) + "|" + t.db->scalarText ("SELECT quote(source_node_id) FROM export_jobs") == before);
 }
@@ -390,18 +390,18 @@ TEST_CASE ("Organiser: duplicating a folder copies its tree, items and rules wit
     const auto song = make (o, NodeKind::songProject, "Track");
     const auto drums = make (o, NodeKind::folder, "Drums", song);
     make (o, NodeKind::folder, "After", std::nullopt);
-    REQUIRE (o.addItems (drums, { { ItemRef::Kind::sample, t.samples (1)[0] } }).ok());
-    REQUIRE (o.createSmartFolder ("Rules", song, orgtest::textQuery ("kick")).ok());
+    ORG_REQUIRE_OK (o.addItems (drums, { { ItemRef::Kind::sample, t.samples (1)[0] } }));
+    ORG_REQUIRE_OK (o.createSmartFolder ("Rules", song, orgtest::textQuery ("kick")));
     const std::string before = orgtest::dumpTables (*t.db);
     auto copy = o.duplicate (song);
-    REQUIRE (copy.ok());
+    ORG_REQUIRE_OK (copy);
     CHECK (names (o, std::nullopt) == std::vector<std::string> { "Track", "Track copy", "After" });
     CHECK (names (o, *copy) == names (o, song));
     CHECK (o.node (*copy)->uuid != o.node (song)->uuid);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items") == 2);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries") == 2);
     CHECK (t.db->scalarInt ("SELECT count(DISTINCT uuid) FROM collection_nodes") == t.db->scalarInt ("SELECT count(*) FROM collection_nodes"));
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*t.db) == before);
 }
 
@@ -415,15 +415,15 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     q.categories = { "bass.reese" };
     q.bpmMin = 170; q.bpmMax = 176; q.pitchClass = 6; q.minRating = 3;
     auto smart = o.createSmartFolder ("Rolling Reese in F#", std::nullopt, q);
-    REQUIRE (smart.ok());
+    ORG_REQUIRE_OK (smart);
     CHECK (*o.smartQuery (*smart) == q);
     CHECK (t.db->scalarText ("SELECT query_json FROM saved_queries") ==
            "{\"version\":1,\"text\":\"reese\",\"categories\":[\"bass.reese\"],\"bpmMin\":170,\"bpmMax\":176,\"pitchClass\":6,\"minRating\":3}");
-    REQUIRE (o.rename (*smart, "Reese F#").ok());
+    ORG_REQUIRE_OK (o.rename (*smart, "Reese F#"));
     CHECK (t.db->scalarText ("SELECT name FROM saved_queries WHERE node_id = " + std::to_string (smart->value)) == "Reese F#");
     auto q2 = q; q2.bpmMax = 180;
     std::string before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.setSmartQuery (*smart, q2).ok());
+    ORG_REQUIRE_OK (o.setSmartQuery (*smart, q2));
     checkUndoRedo (o, *t.db, before);
     CHECK (o.smartQuery (*smart)->bpmMax == 180);
 
@@ -443,13 +443,13 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     {
         CHECK (list() == std::vector<std::string> { "Dark subs", "Breaks for the 174 version", "Vocal shouts" });
         before = orgtest::dumpTables (*t.db);
-        REQUIRE (o.moveSavedSearch (saved[2], 0).ok());
+        ORG_REQUIRE_OK (o.moveSavedSearch (saved[2], 0));
         CHECK (list() == std::vector<std::string> { "Vocal shouts", "Dark subs", "Breaks for the 174 version" });
         checkUndoRedo (o, *t.db, before);
-        REQUIRE (o.moveSavedSearch (saved[2], 2).ok());
+        ORG_REQUIRE_OK (o.moveSavedSearch (saved[2], 2));
         CHECK (list() == std::vector<std::string> { "Dark subs", "Breaks for the 174 version", "Vocal shouts" });
         auto at1 = o.saveSearch ("Unrated one-shots", sv::search::SmartQuery(), 1);
-        REQUIRE (at1.ok());
+        ORG_REQUIRE_OK (at1);
         CHECK (list()[1] == "Unrated one-shots");
     }
     else
@@ -458,10 +458,10 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
         CHECK (o.moveSavedSearch (saved[2], 0).error().code == errc::schemaUnsupported);
     }
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.renameSavedSearch (saved[0], "Dark sub bass").ok());
+    ORG_REQUIRE_OK (o.renameSavedSearch (saved[0], "Dark sub bass"));
     checkUndoRedo (o, *t.db, before);
     before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.deleteSavedSearch (saved[1]).ok());
+    ORG_REQUIRE_OK (o.deleteSavedSearch (saved[1]));
     checkUndoRedo (o, *t.db, before);
     CHECK (o.deleteSavedSearch (saved[1]).error().code == errc::notFound);
 }
@@ -471,7 +471,7 @@ TEST_CASE ("Organiser: undo and redo refuse, changing nothing, when the rows wer
     OrgDb t (true);
     Organiser o (*t.db);
     const auto f = make (o, NodeKind::folder, "Bass");
-    REQUIRE (o.rename (f, "Basses").ok());
+    ORG_REQUIRE_OK (o.rename (f, "Basses"));
     t.db->exec ("UPDATE collection_nodes SET name = 'Changed elsewhere' WHERE id = " + std::to_string (f.value));
     std::string tables = orgtest::dumpTables (*t.db);
     auto u = o.undo();
@@ -502,20 +502,20 @@ TEST_CASE ("Organiser: a change set survives JSON and applies the same after the
     Organiser o (*t.db);
     const auto g = make (o, NodeKind::group, "Group \"quoted\"");
     const auto f = make (o, NodeKind::songProject, "Track", g);
-    REQUIRE (o.setColour (f, "#33B9A9").ok());
+    ORG_REQUIRE_OK (o.setColour (f, "#33B9A9"));
     NewNode withTempo; withTempo.kind = NodeKind::songProject; withTempo.name = "Tempo"; withTempo.tempoBpm = 174.5; withTempo.parent = g;
-    REQUIRE (o.create (withTempo).ok());
-    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, t.samples (1)[0] } }).ok());
+    ORG_REQUIRE_OK (o.create (withTempo));
+    ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, t.samples (1)[0] } }));
     const std::string before = orgtest::dumpTables (*t.db);
-    REQUIRE (o.remove (g).ok());
+    ORG_REQUIRE_OK (o.remove (g));
     const auto last = o.lastChange();
-    REQUIRE (last.ok());
+    ORG_REQUIRE_OK (last);
     const auto& cs = *last;
     const std::string text = sv::json::write (cs.toJson());
     auto parsed = ChangeSet::fromJson (*sv::json::parse (text));
-    REQUIRE (parsed.ok());
+    ORG_REQUIRE_OK (parsed);
     CHECK (sv::json::write (parsed->toJson()) == text);
-    REQUIRE (apply (*t.db, *parsed, Direction::revert).ok());
+    ORG_REQUIRE_OK (apply (*t.db, *parsed, Direction::revert));
     CHECK (orgtest::dumpTables (*t.db) == before);
 
     // Change sets only ever touch organisation tables.
@@ -533,9 +533,9 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     auto store = makeDatabaseStore (*t.db, vocab);
     const auto g = make (o, NodeKind::group, "Smart folders");
     const auto f = make (o, NodeKind::folder, "Picked", std::nullopt, 0);
-    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, 5 }, { ItemRef::Kind::sample, 2 } }).ok());
+    ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, 5 }, { ItemRef::Kind::sample, 2 } }));
     auto top = store->children (std::nullopt);
-    REQUIRE (top.ok());
+    ORG_REQUIRE_OK (top);
     REQUIRE (top->size() == 2);
     CHECK ((*top)[0] == f);
     CHECK (store->info (g)->position == 1);
@@ -548,9 +548,9 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     auto check = [&] (const std::string& name, const sv::search::SmartQuery& sq, const sv::search::Query& equivalent)
     {
         auto node = o.createSmartFolder (name, g, sq);
-        REQUIRE (node.ok());
+        ORG_REQUIRE_OK (node);
         auto got = store->items (*node);
-        REQUIRE (got.ok());
+        ORG_REQUIRE_OK (got);
         const auto want = sv::search::allResultIds (engine, equivalent);
         std::vector<std::int64_t> ids;
         for (auto& r : *got) ids.push_back (r.id);
@@ -596,7 +596,7 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     sv::search::SmartQuery missing;
     missing.categories = { "bass.does-not-exist" };
     auto node = o.createSmartFolder ("Missing", g, missing);
-    REQUIRE (node.ok());
+    ORG_REQUIRE_OK (node);
     CHECK (store->items (*node).error().code == errc::notFound);
 }
 
@@ -611,7 +611,7 @@ TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a
         Organiser o (*db);
         const auto f = make (o, NodeKind::folder, "Bass");
         afterCreate = orgtest::dumpTables (*db);
-        REQUIRE (o.rename (f, "Basses").ok());
+        ORG_REQUIRE_OK (o.rename (f, "Basses"));
         afterRename = orgtest::dumpTables (*db);
         // The journal row: command, session, both JSON columns valid, label readable.
         CHECK (db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0") == 2);
@@ -626,12 +626,12 @@ TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a
         REQUIRE (o.canUndo());
         CHECK (o.undoLabel() == "Rename folder “" "Bass" "”");
         CHECK (o.undoCount() == 2);
-        REQUIRE (o.undo().ok());
+        ORG_REQUIRE_OK (o.undo());
         CHECK (orgtest::dumpTables (*db) == afterCreate);
         CHECK (o.redoLabel() == "Rename folder “" "Bass" "”");
-        REQUIRE (o.redo().ok());
+        ORG_REQUIRE_OK (o.redo());
         CHECK (orgtest::dumpTables (*db) == afterRename);
-        REQUIRE (o.undo().ok());
+        ORG_REQUIRE_OK (o.undo());
         // A new step ends the redo history.
         make (o, NodeKind::folder, "Drums");
         CHECK_FALSE (o.canRedo());
@@ -649,9 +649,9 @@ TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a
         CHECK (orgtest::dumpTables (*db) == tables);
         CHECK (o.undoCount() == 2);
         // The person can drop the step that can no longer be undone; the one below it still works.
-        REQUIRE (o.discardLastUndo().ok());
+        ORG_REQUIRE_OK (o.discardLastUndo());
         CHECK (o.undoCount() == 1);
-        REQUIRE (o.undo().ok());
+        ORG_REQUIRE_OK (o.undo());
         CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE name = 'Bass'") == 0);
     }
 }
@@ -669,7 +669,7 @@ TEST_CASE ("Undo journal: a damaged entry is refused with a reason, the history 
     REQUIRE_FALSE (u.ok());
     CHECK (u.error().code == errc::damaged);
     CHECK (orgtest::dumpTables (*t.db) == tables);
-    REQUIRE (o.discardLastUndo().ok());
+    ORG_REQUIRE_OK (o.discardLastUndo());
     CHECK_FALSE (o.canUndo());
     for (std::size_t i = 0; i < undoLimit + 25; ++i) REQUIRE (o.setCollapsed (f, i % 2 == 0).ok());
     CHECK (o.undoCount() == undoLimit);
@@ -692,11 +692,11 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     REQUIRE (bassFolder > 0);
     const bool initially = *o.folderCollapsed (bassFolder);
     const std::string before = orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(collapsed) FROM folders");
-    REQUIRE (o.setFolderCollapsed (bassFolder, ! initially).ok());
+    ORG_REQUIRE_OK (o.setFolderCollapsed (bassFolder, ! initially));
     CHECK (*o.folderCollapsed (bassFolder) == ! initially);
-    REQUIRE (o.setLibraryCollapsed (lib, ! *o.libraryCollapsed (lib)).ok());
-    REQUIRE (o.undo().ok());
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.setLibraryCollapsed (lib, ! *o.libraryCollapsed (lib)));
+    ORG_REQUIRE_OK (o.undo());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(collapsed) FROM folders") == before);
     CHECK (o.setFolderCollapsed (999999, true).error().code == errc::notFound);
     CHECK (o.setLibraryCollapsed (999999, true).error().code == errc::notFound);
@@ -711,14 +711,14 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     const auto a = make (o, NodeKind::folder, "A", g);
     make (o, NodeKind::folder, "A1", a);
     const auto steps = o.undoCount();
-    REQUIRE (o.setCollapsedRecursive (g, true).ok());
+    ORG_REQUIRE_OK (o.setCollapsedRecursive (g, true));
     CHECK (o.undoCount() == steps + 1);
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 3);
 
     // With collapse kept out of the undo history (an owner decision), the writes are plain.
     o.setCollapseUndoable (false);
-    REQUIRE (o.setCollapsedRecursive (g, false).ok());
-    REQUIRE (o.setFolderCollapsed (bassFolder, true).ok());
+    ORG_REQUIRE_OK (o.setCollapsedRecursive (g, false));
+    ORG_REQUIRE_OK (o.setFolderCollapsed (bassFolder, true));
     CHECK (o.undoCount() == steps + 1);
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 0);
 }
@@ -733,7 +733,7 @@ TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and 
     const auto f = make (o, NodeKind::folder, "Picked");
     std::vector<ItemRef> refs;
     for (auto id : t.samples (37)) refs.push_back ({ ItemRef::Kind::sample, id });
-    REQUIRE (o.addItems (f, refs).ok());
+    ORG_REQUIRE_OK (o.addItems (f, refs));
     std::vector<NodeId> nodes { f };
     for (const char* text : { "", "drum loops 165-180", "kick", "jungle bass & breaks around 170" })
         nodes.push_back (*o.createSmartFolder (std::string ("Smart: ") + text, std::nullopt, orgtest::textQuery (text)));
@@ -751,7 +751,7 @@ TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and 
             for (std::int64_t off = 0; (std::size_t) off < upTo || off == 0; off += pageSize)
             {
                 auto page = store->items (n, off, pageSize);
-                REQUIRE (page.ok());
+                ORG_REQUIRE_OK (page);
                 REQUIRE ((std::int64_t) page->size() <= pageSize);
                 joined.insert (joined.end(), page->begin(), page->end());
                 if ((std::int64_t) page->size() < pageSize) break;

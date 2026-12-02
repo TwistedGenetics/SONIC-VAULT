@@ -17,6 +17,9 @@
 #include <string>
 #include <vector>
 
+/** REQUIRE that a Result succeeded, printing its error code and message when it did not. */
+#define ORG_REQUIRE_OK(...) do { const auto& orgResult_ = (__VA_ARGS__); INFO ("result: " << orgtest::why (orgResult_)); REQUIRE (orgResult_.ok()); } while (false)
+
 namespace orgtest {
 
 inline std::string readText (const std::filesystem::path& p)
@@ -26,6 +29,11 @@ inline std::string readText (const std::filesystem::path& p)
     s << in.rdbuf();
     return s.str();
 }
+
+/** "ok", or the error's code and message: a failed REQUIRE on a Result then says why it failed (the
+    Windows run of 46804164705 showed only "REQUIRE( r.ok() )" with no reason). */
+template <typename R>
+std::string why (const R& r) { return r.ok() ? std::string ("ok") : r.error().code + ": " + r.error().message; }
 
 inline std::string proposedSql() { return readText (svtest::sourceDir() / "schema" / "proposed" / "B-organisation.sql"); }
 

@@ -42,6 +42,15 @@ std::size_t findChunk (const std::string& s, const char* type)
     }
     return std::string::npos;
 }
+// The type of the first deflate block in the image data (0 stored, 1 fixed Huffman, 2 dynamic Huffman),
+// read independently of the decoder; -1 if there is none.
+int firstBlockType (const std::string& s)
+{
+    const auto at = findChunk (s, "IDAT");
+    if (at == std::string::npos || be32 (s, at) < 3) return -1;
+    return ((unsigned char) s[at + 8 + 2] >> 1) & 3;
+}
+
 } // namespace
 
 TEST_CASE ("PNG: checksums match their published check values", "[organisation][png]")
@@ -61,6 +70,7 @@ TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrot
         INFO (name);
         const auto bytes = fixture (name);
         REQUIRE ((double) bytes.size() == e["bytes"].asNumber());
+        INFO ("first deflate block type: " << firstBlockType (bytes));
         png::Limits limits;
         auto r = png::decode (bytes, limits);
         if (e["refuse"].isString())
@@ -70,7 +80,7 @@ TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrot
             ++refused;
             continue;
         }
-        REQUIRE (r.ok());
+        ORG_REQUIRE_OK (r);
         CHECK (r->width == (int) e["width"].asNumber());
         CHECK (r->height == (int) e["height"].asNumber());
         CHECK (r->bitDepth == (int) e["bitDepth"].asNumber());
@@ -86,7 +96,7 @@ TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrot
 TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
 {
     const auto good = fixture ("rgba8-dynamic-allfilters.png");
-    REQUIRE (png::decode (good).ok());
+    ORG_REQUIRE_OK (png::decode (good));
 
     auto jpeg = png::decode (std::string ("\xFF\xD8\xFF\xE0", 4) + std::string (100, 'x'));
     CHECK (jpeg.error().code == errc::notPng);
@@ -142,7 +152,7 @@ TEST_CASE ("PNG: truncated and mutated files never crash the decoder; anything i
         REQUIRE_FALSE (r.ok());
     }
     const auto ref = png::decode (good);
-    REQUIRE (ref.ok());
+    ORG_REQUIRE_OK (ref);
     std::mt19937 g (2026);
     int accepted = 0, refusedCount = 0;
     for (int i = 0; i < 3000; ++i)
@@ -180,25 +190,25 @@ TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a li
     const auto appIcons = dir.path / "AppData" / "icons";
 
     auto inside = importIcon (o, chosen, libRoot / "icons");
-    CHECK (inside.error().code == errc::notAllowed);
+    { INFO ("result: " << orgtest::why (inside)); CHECK (inside.error().code == errc::notAllowed); }
     CHECK_FALSE (fs::exists (libRoot / "icons"));
 
     auto r = importIcon (o, chosen, appIcons);
-    REQUIRE (r.ok());
+    ORG_REQUIRE_OK (r);
     CHECK_FALSE (r->alreadyImported);
     CHECK (r->width == 32);
     CHECK (r->storedAt == appIcons / (r->sha256 + ".png"));
     CHECK (orgtest::readText (r->storedAt) == orgtest::readText (chosen));
     CHECK (db->scalarText ("SELECT sha256 FROM icons WHERE id = " + std::to_string (r->iconId)) == r->sha256);
     auto again = importIcon (o, chosen, appIcons);
-    REQUIRE (again.ok());
+    ORG_REQUIRE_OK (again);
     CHECK (again->alreadyImported);
     CHECK (again->iconId == r->iconId);
     CHECK (db->scalarInt ("SELECT count(*) FROM icons WHERE kind = 'custom'") == 1);
 
     NewNode n; n.name = "Warm-up set"; n.iconId = r->iconId;
     auto node = o.create (n);
-    REQUIRE (node.ok());
+    ORG_REQUIRE_OK (node);
     CHECK (o.node (*node)->icon->kind == IconRef::Kind::custom);
 
     const auto bad = dir.path / "Downloads" / "vinyl.png";

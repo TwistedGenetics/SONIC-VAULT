@@ -33,46 +33,46 @@ void build (Organiser& o, const OrgDb& t, const fs::path& iconFolder)
     song.colour = "#33B9A9";
     const auto track = *o.create (song);
     const auto drums = make (o, NodeKind::folder, "Drums", track);
-    REQUIRE (o.setIcon (drums, *o.builtinIcon ("category.drums")).ok());
-    REQUIRE (o.setColour (drums, "#6BBBF3").ok());
+    ORG_REQUIRE_OK (o.setIcon (drums, *o.builtinIcon ("category.drums")));
+    ORG_REQUIRE_OK (o.setColour (drums, "#6BBBF3"));
     const auto kicks = make (o, NodeKind::folder, "Kicks", drums);
-    REQUIRE (o.addItems (kicks, { ref (0), ref (1), ref (2) }).ok());
+    ORG_REQUIRE_OK (o.addItems (kicks, { ref (0), ref (1), ref (2) }));
     const auto breaks = make (o, NodeKind::folder, "Breaks", drums);
-    REQUIRE (o.addItems (breaks, { ref (3), ref (4) }).ok());
-    REQUIRE (o.setItemDisplayName ((*o.items (breaks))[1].itemId, std::string ("Intro break")).ok());
-    REQUIRE (o.setDescription (breaks, std::string ("Chopped and full breaks")).ok());
+    ORG_REQUIRE_OK (o.addItems (breaks, { ref (3), ref (4) }));
+    ORG_REQUIRE_OK (o.setItemDisplayName ((*o.items (breaks))[1].itemId, std::string ("Intro break")));
+    ORG_REQUIRE_OK (o.setDescription (breaks, std::string ("Chopped and full breaks")));
     const auto bass = make (o, NodeKind::folder, "Bass", track);
-    REQUIRE (o.addItems (bass, { ref (5), ref (6), ref (7), ref (8) }).ok());
-    REQUIRE (o.setCollapsed (bass, true).ok());
+    ORG_REQUIRE_OK (o.addItems (bass, { ref (5), ref (6), ref (7), ref (8) }));
+    ORG_REQUIRE_OK (o.setCollapsed (bass, true));
     const auto atmos = make (o, NodeKind::folder, "Atmospheres", track);
     auto icon = importIcon (o, pngFixture ("rgba8-dynamic-allfilters.png"), iconFolder);
-    REQUIRE (icon.ok());
-    REQUIRE (o.setIcon (atmos, icon->iconId).ok());
-    REQUIRE (o.addItems (atmos, { ref (9) }).ok());
+    ORG_REQUIRE_OK (icon);
+    ORG_REQUIRE_OK (o.setIcon (atmos, icon->iconId));
+    ORG_REQUIRE_OK (o.addItems (atmos, { ref (9) }));
     const auto live = make (o, NodeKind::group, "Live sets", projects);
     if (o.capabilities().collectionKind)
     {
         const auto crate = make (o, NodeKind::collection, "Rollers set", live);
-        REQUIRE (o.addItems (crate, { ref (10), ref (5), ref (11) }).ok());
+        ORG_REQUIRE_OK (o.addItems (crate, { ref (10), ref (5), ref (11) }));
     }
     else
     {
         const auto crate = make (o, NodeKind::folder, "Rollers set", live);
-        REQUIRE (o.addItems (crate, { ref (10), ref (5), ref (11) }).ok());
+        ORG_REQUIRE_OK (o.addItems (crate, { ref (10), ref (5), ref (11) }));
     }
     const auto packs = make (o, NodeKind::group, "Sample pack projects");
     const auto pack = make (o, NodeKind::packProject, "TG Jungle Vol. 1", packs);
-    REQUIRE (o.addItems (make (o, NodeKind::folder, "Reese Bass", pack), { ref (5), ref (12) }).ok());
+    ORG_REQUIRE_OK (o.addItems (make (o, NodeKind::folder, "Reese Bass", pack), { ref (5), ref (12) }));
     const auto smart = make (o, NodeKind::group, "Smart folders");
     sv::search::SmartQuery q; q.text = "breaks"; q.bpmMin = 165; q.bpmMax = 180;
-    REQUIRE (o.createSmartFolder ("Breaks 165–180 BPM", smart, q).ok());
+    ORG_REQUIRE_OK (o.createSmartFolder ("Breaks 165–180 BPM", smart, q));
     sv::search::SmartQuery r; r.categories = { "bass.reese" }; r.pitchClass = 6;
-    REQUIRE (o.createSmartFolder ("Bass in F#", smart, r).ok());
-    REQUIRE (o.saveSearch ("Dark subs", orgtest::textQuery ("sub bass dark")).ok());
-    REQUIRE (o.saveSearch ("Breaks for the 174 version", orgtest::textQuery ("breaks 170-176")).ok());
+    ORG_REQUIRE_OK (o.createSmartFolder ("Bass in F#", smart, r));
+    ORG_REQUIRE_OK (o.saveSearch ("Dark subs", orgtest::textQuery ("sub bass dark")));
+    ORG_REQUIRE_OK (o.saveSearch ("Breaks for the 174 version", orgtest::textQuery ("breaks 170-176")));
     // Reorder a little so the order is not creation order.
-    REQUIRE (o.move (breaks, drums, 0).ok());
-    REQUIRE (o.move (smart, std::nullopt, 0).ok());
+    ORG_REQUIRE_OK (o.move (breaks, drums, 0));
+    ORG_REQUIRE_OK (o.move (smart, std::nullopt, 0));
 }
 
 // Recomputes the integrity value, so a test can build structurally wrong documents that pass the checksum.
@@ -109,9 +109,9 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     options.iconFolder = dir.path / "icons";
     options.createdBy = "Sonic Vault test";
     const auto file = dir.path / "Organisation.svorg.json";
-    REQUIRE (writeBackupFile (o, file, options).ok());
+    ORG_REQUIRE_OK (writeBackupFile (o, file, options));
     auto backup = readBackupFile (file);
-    REQUIRE (backup.ok());
+    ORG_REQUIRE_OK (backup);
     CHECK (backup->summary.version == "1.0");
     CHECK (backup->summary.groups == 4);
     CHECK (backup->summary.smartFolders == 2);
@@ -122,13 +122,13 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     CHECK (backup->summary.collections == (proposed ? 1 : 0));
 
     // Change the organisation, then restore the backup over it.
-    REQUIRE (o.remove (*o.findByUuid (backup->document["nodes"].items()[0]["uuid"].asString())).ok());
+    ORG_REQUIRE_OK (o.remove (*o.findByUuid (backup->document["nodes"].items()[0]["uuid"].asString())));
     make (o, NodeKind::folder, "Made after the backup");
-    REQUIRE (o.saveSearch ("Also after", orgtest::textQuery ("kick")).ok());
+    ORG_REQUIRE_OK (o.saveSearch ("Also after", orgtest::textQuery ("kick")));
     const std::string changedTables = orgtest::dumpTables (*t.db);
 
     auto plan = planRestore (o, *backup);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->byContent == 15);
     CHECK (plan->unresolved == 0);
     CHECK (plan->warnings.empty());
@@ -139,9 +139,9 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     CHECK (orgtest::dumpTables (*t.db) == changedTables);
     ro.safetyBackup = dir.path / "before-restore.json";
     auto report = restore (o, *plan, ro);
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     auto safety = readBackupFile (dir.path / "before-restore.json");
-    REQUIRE (safety.ok());
+    ORG_REQUIRE_OK (safety);
     CHECK (safety->summary.groups == 3);                      // the backup's first group was deleted after it was made
     CHECK (safety->summary.smartFolders == 0);
     CHECK (safety->summary.savedSearches == 3);
@@ -154,15 +154,15 @@ TEST_CASE ("Backup C7: back up, check and restore in place reproduces the tree e
     {
         auto u = o.undo();
         INFO ((u.ok() ? std::string() : u.error().message));
-        REQUIRE (u.ok());
+        ORG_REQUIRE_OK (u);
     }
     CHECK (orgtest::dumpTables (*t.db) == changedTables);
-    REQUIRE (o.redo().ok());
+    ORG_REQUIRE_OK (o.redo());
     CHECK (orgtest::dumpTree (*t.db) == tree);
 
     // A second backup of the restored tree describes the same organisation.
     auto again = makeBackup (o, options);
-    REQUIRE (again.ok());
+    ORG_REQUIRE_OK (again);
     CHECK (sv::json::write ((*again)["nodes"]) == sv::json::write (backup->document["nodes"]));
     CHECK (sv::json::write ((*again)["savedSearches"]) == sv::json::write (backup->document["savedSearches"]));
 }
@@ -178,9 +178,9 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
     const std::string tree = orgtest::dumpTree (*source.db);
     BackupOptions options; options.iconFolder = dir.path / "icons-a";
     auto doc = makeBackup (so, options);
-    REQUIRE (doc.ok());
+    ORG_REQUIRE_OK (doc);
     auto backup = readBackup (backupText (*doc));
-    REQUIRE (backup.ok());
+    ORG_REQUIRE_OK (backup);
 
     // The same generated samples in another library database (another library UUID: paths alone would not match).
     OrgDb target (proposed);
@@ -191,7 +191,7 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
         target.db->exec ("UPDATE sample_files SET content_hash = randomblob(16), rel_path = rel_path || '.moved' WHERE id = " + std::to_string (id));
     Organiser to (*target.db);
     auto plan = planRestore (to, *backup);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->byContent == 13);
     CHECK (plan->unresolved == 2);
     const std::string before = orgtest::dumpTables (*target.db);
@@ -207,7 +207,7 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
         ro.acceptUnresolved = true;
     }
     auto report = restore (to, *plan, ro);
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     CHECK (report->items == 13);
     REQUIRE (report->unresolved.size() == 2);
     CHECK (report->unresolved[0].reason == "no sample with this content or path is in the catalogue");
@@ -229,7 +229,7 @@ TEST_CASE ("Backup C7: restoring into another database matches items by content,
             target.db->exec ("UPDATE sample_files SET content_hash = X'" + st.text (0) + "' WHERE id = " + std::to_string (id));
         }
         auto matched = resolvePending (to);
-        REQUIRE (matched.ok());
+        ORG_REQUIRE_OK (matched);
         CHECK (*matched == 2);
         CHECK (target.db->scalarInt ("SELECT count(*) FROM collection_pending_items") == 0);
         // Now the tree is the source's tree, item for item (by content hash and path).
@@ -244,15 +244,15 @@ TEST_CASE ("Backup C7: items match by path when the backup had no content hash, 
     Organiser o (*t.db);
     const auto f = make (o, NodeKind::folder, "Folder");
     const auto s = t.samples (3);
-    REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, s[0] }, { ItemRef::Kind::sample, s[1] }, { ItemRef::Kind::sample, s[2] } }).ok());
+    ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, s[0] }, { ItemRef::Kind::sample, s[1] }, { ItemRef::Kind::sample, s[2] } }));
     t.db->exec ("UPDATE sample_files SET content_hash = NULL WHERE id = " + std::to_string (s[0]));   // not hashed yet when backed up
     auto doc = makeBackup (o, BackupOptions {});
-    REQUIRE (doc.ok());
+    ORG_REQUIRE_OK (doc);
     auto backup = readBackup (backupText (*doc));
-    REQUIRE (backup.ok());
+    ORG_REQUIRE_OK (backup);
     t.db->exec ("UPDATE sample_files SET content_hash = randomblob(16) WHERE id = " + std::to_string (s[1]));   // edited since
     auto plan = planRestore (o, *backup);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->byPath == 1);
     CHECK (plan->changed == 1);
     CHECK (plan->byContent == 1);
@@ -268,9 +268,9 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
     build (o, t, dir.path / "icons");
     BackupOptions bo; bo.iconFolder = dir.path / "icons";
     auto doc = makeBackup (o, bo);
-    REQUIRE (doc.ok());
+    ORG_REQUIRE_OK (doc);
     const std::string text = backupText (*doc);
-    REQUIRE (readBackup (text).ok());
+    ORG_REQUIRE_OK (readBackup (text));
 
     auto refused = [] (const std::string& s, const char* code)
     {
@@ -382,21 +382,21 @@ TEST_CASE ("Backup C7: restoring as a new group keeps the current organisation a
     build (o, t, dir.path / "icons");
     const std::string before = orgtest::dumpTree (*t.db);
     auto doc = makeBackup (o, BackupOptions {});
-    REQUIRE (doc.ok());
+    ORG_REQUIRE_OK (doc);
     auto backup = readBackup (backupText (*doc));
-    REQUIRE (backup.ok());
+    ORG_REQUIRE_OK (backup);
     auto plan = planRestore (o, *backup);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     RestoreOptions ro; ro.mode = RestoreMode::addAsGroup; ro.groupName = "Restored 1 Dec 2026";
     const auto nodesBefore = t.db->scalarInt ("SELECT count(*) FROM collection_nodes");
     auto report = restore (o, *plan, ro);
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     REQUIRE (report->group);
     CHECK (o.node (*report->group)->name == "Restored 1 Dec 2026");
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2 * nodesBefore + 1);
     CHECK (t.db->scalarInt ("SELECT count(DISTINCT uuid) FROM collection_nodes") == 2 * nodesBefore + 1);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE node_id IS NULL") == 4);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTree (*t.db) == before);
 }
 

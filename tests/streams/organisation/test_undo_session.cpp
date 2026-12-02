@@ -61,7 +61,7 @@ TEST_CASE ("Collapse proposal: toggling any sidebar row goes through the Organis
     for (auto target : { T { T::Kind::node, g.value }, T { T::Kind::folder, folder }, T { T::Kind::library, lib } })
     {
         auto r = o.toggleCollapsed (target);
-        REQUIRE (r.ok());
+        ORG_REQUIRE_OK (r);
         CHECK (o.undoLabel().rfind (*r ? "Collapse" : "Expand", 0) == 0);
     }
     CHECK (o.undoCount() == steps + 3);       // each toggle is one journalled step
@@ -79,33 +79,33 @@ TEST_CASE ("Collapse proposal: one Edit > Undo takes the newest step of either k
     UndoSession session (o, meta.hooks());
     using T = Organiser::CollapseTarget;
     NodeId folder;
-    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) folder = *r; return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) folder = *r; return r ? Result<void>() : Result<void> (r.error()); }));
     meta.edit ("Rating");
     session.otherStepRecorded();
-    REQUIRE (session.organisation ([&] { auto r = o.toggleCollapsed ({ T::Kind::node, folder.value }); return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.toggleCollapsed ({ T::Kind::node, folder.value }); return r ? Result<void>() : Result<void> (r.error()); }));
     meta.edit ("Key");
     session.otherStepRecorded();
     // An organisation call that changes nothing records no step.
-    REQUIRE (session.organisation ([&] { return o.rename (folder, "Bass"); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { return o.rename (folder, "Bass"); }));
 
     CHECK (session.undoLabel() == "Key");
-    REQUIRE (session.undo().ok());
+    ORG_REQUIRE_OK (session.undo());
     CHECK (meta.applied == std::vector<std::string> { "Rating" });
     CHECK (session.nextUndoIsOrganisation());
     CHECK (session.undoLabel() == "Collapse “" "Bass" "”");
-    REQUIRE (session.undo().ok());
+    ORG_REQUIRE_OK (session.undo());
     CHECK_FALSE (o.node (folder)->collapsed);
-    REQUIRE (session.undo().ok());
+    ORG_REQUIRE_OK (session.undo());
     CHECK (meta.applied.empty());
-    REQUIRE (session.undo().ok());
+    ORG_REQUIRE_OK (session.undo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
     CHECK_FALSE (session.canUndo());
 
-    REQUIRE (session.redo().ok());
+    ORG_REQUIRE_OK (session.redo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 1);
-    REQUIRE (session.redo().ok());
+    ORG_REQUIRE_OK (session.redo());
     CHECK (meta.applied == std::vector<std::string> { "Rating" });
-    REQUIRE (session.redo().ok());
+    ORG_REQUIRE_OK (session.redo());
     CHECK (o.node (folder)->collapsed);
     // A new metadata edit ends the redo history of both kinds.
     meta.edit ("Notes");
@@ -114,9 +114,9 @@ TEST_CASE ("Collapse proposal: one Edit > Undo takes the newest step of either k
     CHECK_FALSE (o.canRedo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE undone = 1") == 0);
     // And a new organisation step ends the metadata redo history.
-    REQUIRE (session.undo().ok());               // Notes
+    ORG_REQUIRE_OK (session.undo());               // Notes
     CHECK (meta.redo.size() == 1);
-    REQUIRE (session.organisation ([&] { return o.setColour (folder, "#33B9A9"); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { return o.setColour (folder, "#33B9A9"); }));
     CHECK (meta.redo.empty());
     CHECK_FALSE (session.canRedo());
 }
@@ -135,7 +135,7 @@ TEST_CASE ("Collapse proposal: undoing everything in a session never reaches ear
     Organiser o (*db);
     MetadataStack meta;
     UndoSession session (o, meta.hooks());
-    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Today")); return r ? Result<void>() : Result<void> (r.error()); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.create (folderNamed ("Today")); return r ? Result<void>() : Result<void> (r.error()); }));
     meta.edit ("Rating");
     session.otherStepRecorded();
     CHECK_FALSE (session.canUndoEarlier());       // this session's organisation step comes first
@@ -147,10 +147,10 @@ TEST_CASE ("Collapse proposal: undoing everything in a session never reaches ear
     // Earlier steps are offered separately, and work with redo.
     REQUIRE (session.canUndoEarlier());
     CHECK (session.undoEarlierLabel() == "New folder “" "Also from yesterday" "”");
-    REQUIRE (session.undoEarlier().ok());
+    ORG_REQUIRE_OK (session.undoEarlier());
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 1);
     CHECK (session.redoLabel() == "New folder “" "Also from yesterday" "”");
-    REQUIRE (session.redo().ok());
+    ORG_REQUIRE_OK (session.redo());
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);
 }
 
@@ -161,8 +161,8 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     MetadataStack meta;
     UndoSession session (o, meta.hooks());
     NodeId f;
-    REQUIRE (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) f = *r; return r ? Result<void>() : Result<void> (r.error()); }).ok());
-    REQUIRE (session.organisation ([&] { return o.rename (f, "Basses"); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.create (folderNamed ("Bass")); if (r) f = *r; return r ? Result<void>() : Result<void> (r.error()); }));
+    ORG_REQUIRE_OK (session.organisation ([&] { return o.rename (f, "Basses"); }));
     t.db->exec ("UPDATE collection_nodes SET name = 'Changed elsewhere'");
     auto r = session.undo();
     REQUIRE_FALSE (r.ok());
@@ -180,10 +180,10 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     meta.edit ("B");
     session.otherStepRecorded();
     meta.undo.erase (meta.undo.begin());         // the app dropped its oldest entry
-    REQUIRE (session.undo().ok());               // B
+    ORG_REQUIRE_OK (session.undo());               // B
     CHECK_FALSE (session.canUndo());
     // A metadata undo that fails stays where it was (as in Phase 1).
-    REQUIRE (session.redo().ok());
+    ORG_REQUIRE_OK (session.redo());
     meta.failNext = true;
     CHECK (session.undo().error().code == errc::conflict);
     CHECK (session.undo().ok());
@@ -191,7 +191,7 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     // If the owner decides collapse is not an undo step, toggling records nothing in either history.
     o.setCollapseUndoable (false);
     const auto journal = t.db->scalarInt ("SELECT count(*) FROM command_journal");
-    REQUIRE (session.organisation ([&] { auto x = o.toggleCollapsed ({ Organiser::CollapseTarget::Kind::node, f.value }); return x ? Result<void>() : Result<void> (x.error()); }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { auto x = o.toggleCollapsed ({ Organiser::CollapseTarget::Kind::node, f.value }); return x ? Result<void>() : Result<void> (x.error()); }));
     CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal") == journal);
     CHECK_FALSE (session.canUndo());
     CHECK (o.node (f)->collapsed);

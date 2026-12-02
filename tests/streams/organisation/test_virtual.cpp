@@ -82,13 +82,13 @@ TEST_CASE ("D-09: moving a virtual sample keeps its identity; copying makes an i
     Organiser o (*t.db);
     const auto a = make (o, NodeKind::folder, "A");
     const auto b = make (o, NodeKind::folder, "B");
-    REQUIRE (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[1] }, { ItemRef::Kind::sample, source } }).ok());
+    ORG_REQUIRE_OK (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[1] }, { ItemRef::Kind::sample, source } }));
     const std::string protectedBefore = originalsAndRecipes (*t.db);
     const std::string virtualBefore = snapshot (*t.db, "virtual_samples");
 
     // Move: the same virtual sample, nothing else changes.
     auto items = *o.items (a);
-    REQUIRE (o.moveItems ({ items[0].itemId }, b, std::nullopt).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[0].itemId }, b, std::nullopt));
     CHECK ((*o.items (b))[0].ref == ItemRef { ItemRef::Kind::virtualSample, v[0] });
     CHECK ((*o.items (b))[0].links == 1);
     CHECK (snapshot (*t.db, "virtual_samples") == virtualBefore);
@@ -105,7 +105,7 @@ TEST_CASE ("D-09: moving a virtual sample keeps its identity; copying makes an i
     // Copy with the recipe store: a new identity, the original untouched; one undo step removes both.
     FixtureCopier copier;
     o.setVirtualSampleCopier (&copier);
-    REQUIRE (o.moveItems ({ items[0].itemId }, b, std::nullopt, true).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[0].itemId }, b, std::nullopt, true));
     CHECK (copier.calls == 1);
     const auto copied = (*o.items (b)).back();
     REQUIRE (copied.ref.kind == ItemRef::Kind::virtualSample);
@@ -116,23 +116,23 @@ TEST_CASE ("D-09: moving a virtual sample keeps its identity; copying makes an i
            != t.db->scalarText ("SELECT uuid FROM virtual_samples WHERE id = " + std::to_string (v[1])));
     CHECK (t.db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (copied.ref.id)) == 2);   // the same immutable recipe
     CHECK (snapshot (*t.db, "virtual_samples").find (virtualBefore.substr (virtualBefore.find ('\n') + 1)) != std::string::npos);   // old rows unchanged
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*t.db) == tables);          // includes virtual_samples: the copy is gone
-    REQUIRE (o.redo().ok());
+    ORG_REQUIRE_OK (o.redo());
     CHECK (t.db->scalarInt ("SELECT count(*) FROM virtual_samples") == 4);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
 
     // Linked reference: the same identity in both folders, marked on both.
-    REQUIRE (o.moveItems ({ items[0].itemId }, b, std::nullopt, true, VirtualCopy::linked).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ items[0].itemId }, b, std::nullopt, true, VirtualCopy::linked));
     auto inB = *o.items (b);
     CHECK (inB.back().ref == ItemRef { ItemRef::Kind::virtualSample, v[1] });
     CHECK (inB.back().links == 2);
     CHECK ((*o.items (a))[0].links == 2);
     CHECK (*o.virtualReferences (v[1]) == 2);
     // Removing one reference, or a whole folder, never deletes the virtual sample.
-    REQUIRE (o.removeItems ({ inB.back().itemId }).ok());
+    ORG_REQUIRE_OK (o.removeItems ({ inB.back().itemId }));
     CHECK ((*o.items (a))[0].links == 1);
-    REQUIRE (o.remove (a).ok());
+    ORG_REQUIRE_OK (o.remove (a));
     CHECK (t.db->scalarInt ("SELECT count(*) FROM virtual_samples") == 3);
     CHECK (*o.virtualReferences (v[1]) == 0);
     CHECK (originalsAndRecipes (*t.db) == protectedBefore);
@@ -147,8 +147,8 @@ TEST_CASE ("D-09: duplicating a folder copies its virtual samples independently 
     const auto song = make (o, NodeKind::songProject, "Track");
     const auto bass = make (o, NodeKind::folder, "Bass", song);
     const auto picks = make (o, NodeKind::folder, "Picks", song);
-    REQUIRE (o.addItems (bass, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[2] }, { ItemRef::Kind::sample, source } }).ok());
-    REQUIRE (o.addItems (picks, { { ItemRef::Kind::virtualSample, v[0] } }).ok());       // linked inside the song
+    ORG_REQUIRE_OK (o.addItems (bass, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[2] }, { ItemRef::Kind::sample, source } }));
+    ORG_REQUIRE_OK (o.addItems (picks, { { ItemRef::Kind::virtualSample, v[0] } }));       // linked inside the song
     const std::string protectedBefore = originalsAndRecipes (*t.db);
     const std::string tables = orgtest::dumpTables (*t.db);
 
@@ -158,7 +158,7 @@ TEST_CASE ("D-09: duplicating a folder copies its virtual samples independently 
     FixtureCopier copier;
     o.setVirtualSampleCopier (&copier);
     auto copy = o.duplicate (song);
-    REQUIRE (copy.ok());
+    ORG_REQUIRE_OK (copy);
     CHECK (copier.calls == 2);                                              // v[0] once (shared inside the copy), v[2] once
     const auto kids = *o.children (*copy);
     const auto bassCopy = *o.items (kids[0]);
@@ -169,11 +169,11 @@ TEST_CASE ("D-09: duplicating a folder copies its virtual samples independently 
     CHECK ((*o.items (bass))[0].links == 2);                                // the originals keep their own link count
     CHECK (bassCopy[2].ref == ItemRef { ItemRef::Kind::sample, source });  // originals are references, never copied
     CHECK (originalsAndRecipes (*t.db) == protectedBefore);
-    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.undo());
     CHECK (orgtest::dumpTables (*t.db) == tables);
 
     auto linked = o.duplicate (song, VirtualCopy::linked);
-    REQUIRE (linked.ok());
+    ORG_REQUIRE_OK (linked);
     CHECK ((*o.items ((*o.children (*linked))[0]))[0].ref == ItemRef { ItemRef::Kind::virtualSample, v[0] });
     CHECK ((*o.items (bass))[0].links == 4);
 }
@@ -186,7 +186,7 @@ TEST_CASE ("D-09: a recipe store that misbehaves, or later changes to a copy, ne
     Organiser o (*t.db);
     const auto a = make (o, NodeKind::folder, "A");
     const auto b = make (o, NodeKind::folder, "B");
-    REQUIRE (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] } }).ok());
+    ORG_REQUIRE_OK (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] } }));
     FixtureCopier copier;
     o.setVirtualSampleCopier (&copier);
     const std::string tables = orgtest::dumpTables (*t.db);
@@ -198,7 +198,7 @@ TEST_CASE ("D-09: a recipe store that misbehaves, or later changes to a copy, ne
     CHECK (orgtest::dumpTables (*t.db) == tables);                          // rolled back, original unchanged
     copier.tamper = false;
 
-    REQUIRE (o.moveItems ({ (*o.items (a))[0].itemId }, b, std::nullopt, true).ok());
+    ORG_REQUIRE_OK (o.moveItems ({ (*o.items (a))[0].itemId }, b, std::nullopt, true));
     const auto copyId = (*o.items (b))[0].ref.id;
     // Stream C later records history for the copy: undoing the copy would orphan it, so undo refuses.
     t.db->prepare ("INSERT INTO virtual_recipe_history (virtual_id, seq, recipe_id, saved_at) VALUES (?1, 1, 1, 'now')").bind (1, copyId).exec();
@@ -221,27 +221,27 @@ TEST_CASE ("D-09: restore and import plans say when they would make virtual samp
     const auto v = makeVirtualSamples (*t.db, source);
     Organiser o (*t.db);
     const auto a = make (o, NodeKind::folder, "A");
-    REQUIRE (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[1] } }).ok());
+    ORG_REQUIRE_OK (o.addItems (a, { { ItemRef::Kind::virtualSample, v[0] }, { ItemRef::Kind::virtualSample, v[1] } }));
     auto doc = makeBackup (o, BackupOptions {});
-    REQUIRE (doc.ok());
+    ORG_REQUIRE_OK (doc);
     auto backup = readBackup (backupText (*doc));
-    REQUIRE (backup.ok());
+    ORG_REQUIRE_OK (backup);
     auto plan = planRestore (o, *backup);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->virtualSamples == 2);
     CHECK (plan->linkedVirtual == 2);
     REQUIRE_FALSE (plan->warnings.empty());
     CHECK (plan->warnings[0].find ("linked references (D-09)") != std::string::npos);
     auto archive = exportCollection (o, a, CollectionExportOptions {});
-    REQUIRE (archive.ok());
+    ORG_REQUIRE_OK (archive);
     auto vc = readCollection (*archive);
-    REQUIRE (vc.ok());
+    ORG_REQUIRE_OK (vc);
     auto cplan = planCollectionImport (o, *vc);
-    REQUIRE (cplan.ok());
+    ORG_REQUIRE_OK (cplan);
     CHECK (cplan->linkedVirtual == 2);
     // Neither planning nor the import's linking changes a virtual sample.
     const auto before = snapshot (*t.db, "virtual_samples");
-    REQUIRE (importCollection (o, *cplan, CollectionImportOptions {}).ok());
+    ORG_REQUIRE_OK (importCollection (o, *cplan, CollectionImportOptions {}));
     CHECK (snapshot (*t.db, "virtual_samples") == before);
     CHECK (*o.virtualReferences (v[0]) == 2);
 }

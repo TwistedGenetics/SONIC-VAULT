@@ -60,27 +60,27 @@ NodeId buildProject (Organiser& o, const OrgDb& t, const fs::path& iconFolder)
     NewNode song; song.kind = NodeKind::songProject; song.name = "Dark Jungle Track 001"; song.tempoBpm = 174; song.colour = "#33B9A9";
     const auto track = *o.create (song);
     const auto drums = make (o, NodeKind::folder, "Drums", track);
-    REQUIRE (o.setIcon (drums, *o.builtinIcon ("category.drums")).ok());
+    ORG_REQUIRE_OK (o.setIcon (drums, *o.builtinIcon ("category.drums")));
     const auto kicks = make (o, NodeKind::folder, "Kicks", drums);
-    REQUIRE (o.addItems (kicks, { ref (0), ref (1), ref (2) }).ok());
-    REQUIRE (o.setItemDisplayName ((*o.items (kicks))[0].itemId, std::string ("Main kick")).ok());
+    ORG_REQUIRE_OK (o.addItems (kicks, { ref (0), ref (1), ref (2) }));
+    ORG_REQUIRE_OK (o.setItemDisplayName ((*o.items (kicks))[0].itemId, std::string ("Main kick")));
     const auto bass = make (o, NodeKind::folder, "Bass", track);
     auto icon = importIcon (o, pngFixture ("rgba8-fixed-paeth.png"), iconFolder);
-    REQUIRE (icon.ok());
-    REQUIRE (o.setIcon (bass, icon->iconId).ok());
-    REQUIRE (o.addItems (bass, { ref (3), ref (4), ref (5), ref (6) }).ok());
-    REQUIRE (o.setCollapsed (bass, true).ok());
+    ORG_REQUIRE_OK (icon);
+    ORG_REQUIRE_OK (o.setIcon (bass, icon->iconId));
+    ORG_REQUIRE_OK (o.addItems (bass, { ref (3), ref (4), ref (5), ref (6) }));
+    ORG_REQUIRE_OK (o.setCollapsed (bass, true));
     sv::search::SmartQuery q; q.text = "kick"; q.durationMaxMs = 300;
-    REQUIRE (o.createSmartFolder ("Short kicks", track, q).ok());
+    ORG_REQUIRE_OK (o.createSmartFolder ("Short kicks", track, q));
     if (o.capabilities().collectionKind) REQUIRE (o.addItems (make (o, NodeKind::collection, "Picks", track), { ref (7), ref (0) }).ok());
-    REQUIRE (o.move (bass, track, 0).ok());
+    ORG_REQUIRE_OK (o.move (bass, track, 0));
     return track;
 }
 
 std::string repack (const std::string& archive, const std::function<void (std::vector<zip::Entry>&)>& change)
 {
     auto entries = zip::read (archive);
-    REQUIRE (entries.ok());
+    ORG_REQUIRE_OK (entries);
     auto e = *entries;
     change (e);
     return zip::write (e);
@@ -104,7 +104,7 @@ TEST_CASE ("ZIP: stored archives are deterministic and read back exactly", "[org
     const auto a = zip::write (entries), b = zip::write (entries);
     CHECK (a == b);
     auto back = zip::read (a);
-    REQUIRE (back.ok());
+    ORG_REQUIRE_OK (back);
     REQUIRE (back->size() == 4);
     for (std::size_t i = 0; i < 4; ++i) { CHECK ((*back)[i].name == entries[i].name); CHECK ((*back)[i].data == entries[i].data); }
 }
@@ -153,9 +153,9 @@ TEST_CASE ("Portable collection: export, check and import into another database 
     const std::string want = shape (*source.db, project.value);
     CollectionExportOptions eo; eo.iconFolder = dir.path / "icons-a";
     const auto file = dir.path / ("Dark Jungle Track 001" + std::string (collectionExtension));
-    REQUIRE (writeCollectionFile (so, project, file, eo).ok());
+    ORG_REQUIRE_OK (writeCollectionFile (so, project, file, eo));
     auto vc = readCollectionFile (file);
-    REQUIRE (vc.ok());
+    ORG_REQUIRE_OK (vc);
     CHECK (vc->summary.rootName == "Dark Jungle Track 001");
     CHECK (vc->summary.rootKind == NodeKind::songProject);
     CHECK (vc->summary.nodes.items == (proposed ? 9 : 7));
@@ -164,7 +164,7 @@ TEST_CASE ("Portable collection: export, check and import into another database 
     CHECK (vc->summary.withUserMetadata > 0);            // the synthetic rows carry ratings
     // The archive is deterministic apart from its creation time.
     auto again = exportCollection (so, project, eo);
-    REQUIRE (again.ok());
+    ORG_REQUIRE_OK (again);
     CHECK (again->size() == fs::file_size (file));
 
     OrgDb target (proposed);
@@ -173,13 +173,13 @@ TEST_CASE ("Portable collection: export, check and import into another database 
     const auto home = make (to, NodeKind::group, "Imported");
     make (to, NodeKind::folder, "Already here", home);
     auto plan = planCollectionImport (to, *vc);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->byContent == (proposed ? 9 : 7));
     CHECK (plan->unresolved == 0);
     const auto tables = orgtest::dumpTables (*target.db);
     CollectionImportOptions io; io.parent = home; io.position = 0; io.iconFolder = dir.path / "icons-b";
     auto report = importCollection (to, *plan, io);
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     CHECK (report->iconsStored == 1);
     CHECK (report->userMetadataNotApplied == vc->summary.withUserMetadata);
     CHECK (shape (*target.db, report->root.value) == want);
@@ -187,7 +187,7 @@ TEST_CASE ("Portable collection: export, check and import into another database 
     CHECK (to.node (report->root)->uuid != so.node (project)->uuid);        // a copy with new identities
     CHECK (target.db->scalarText ("SELECT group_concat(rating) FROM sample_user") == ratingsBefore);   // user metadata is not applied
     REQUIRE (to.undoLabel() == "Import collection “" "Dark Jungle Track 001" "”");
-    REQUIRE (to.undo().ok());
+    ORG_REQUIRE_OK (to.undo());
     CHECK (orgtest::dumpTables (*target.db) == tables);
 }
 
@@ -202,11 +202,11 @@ TEST_CASE ("Portable collection: sources are matched by content, then audio, the
     const auto f = make (so, NodeKind::folder, "Folder");
     std::vector<ItemRef> refs;
     for (auto id : s) refs.push_back ({ ItemRef::Kind::sample, id });
-    REQUIRE (so.addItems (f, refs).ok());
+    ORG_REQUIRE_OK (so.addItems (f, refs));
     auto archive = exportCollection (so, f, CollectionExportOptions {});
-    REQUIRE (archive.ok());
+    ORG_REQUIRE_OK (archive);
     auto vc = readCollection (*archive);
-    REQUIRE (vc.ok());
+    ORG_REQUIRE_OK (vc);
 
     OrgDb target (proposed);
     const auto t = target.samples (6);
@@ -220,7 +220,7 @@ TEST_CASE ("Portable collection: sources are matched by content, then audio, the
           + std::to_string (t[4]) + "), content_hash = randomblob(16), audio_hash = randomblob(16) WHERE id = " + std::to_string (t[5]));
     Organiser to (*target.db);
     auto plan = planCollectionImport (to, *vc);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->byContent == 1);
     CHECK (plan->byAudio == 1);
     CHECK (plan->byNameAndSize == 1);
@@ -237,7 +237,7 @@ TEST_CASE ("Portable collection: sources are matched by content, then audio, the
         io.acceptUnresolved = true;
     }
     auto report = importCollection (to, *plan, io);
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     CHECK (report->items == 3);
     CHECK (report->unresolved.size() == 3);
     CHECK (report->pending == (proposed ? 3 : 0));
@@ -254,11 +254,11 @@ TEST_CASE ("Portable collection: virtual samples travel with their recipes and a
         .bind (1, sid).exec();
     Organiser so (*source.db);
     const auto f = make (so, NodeKind::folder, "Variations");
-    REQUIRE (so.addItems (f, { { ItemRef::Kind::virtualSample, 1 }, { ItemRef::Kind::sample, sid } }).ok());
+    ORG_REQUIRE_OK (so.addItems (f, { { ItemRef::Kind::virtualSample, 1 }, { ItemRef::Kind::sample, sid } }));
     auto archive = exportCollection (so, f, CollectionExportOptions {});
-    REQUIRE (archive.ok());
+    ORG_REQUIRE_OK (archive);
     auto vc = readCollection (*archive);
-    REQUIRE (vc.ok());
+    ORG_REQUIRE_OK (vc);
     CHECK (vc->summary.virtualSamples == 1);
     CHECK (vc->summary.recipes == 1);
     CHECK (vc->document["recipes"].items()[0]["json"].asString() == "{\"stages\":[]}");
@@ -267,16 +267,16 @@ TEST_CASE ("Portable collection: virtual samples travel with their recipes and a
     OrgDb target (true);
     Organiser to (*target.db);
     auto plan = planCollectionImport (to, *vc);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     CHECK (plan->unresolved == 1);
     CHECK (plan->byContent == 1);
     auto report = importCollection (to, *plan, CollectionImportOptions {});
-    REQUIRE (report.ok());
+    ORG_REQUIRE_OK (report);
     CHECK (report->pending == 1);
     CHECK (report->unresolved[0].reason.find ("recipe store") != std::string::npos);
     // The same database: matched by UUID.
     auto same = planCollectionImport (so, *vc);
-    REQUIRE (same.ok());
+    ORG_REQUIRE_OK (same);
     CHECK (same->virtualSamples == 1);
     CHECK (same->unresolved == 0);
 }
@@ -289,8 +289,8 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     const auto project = buildProject (o, t, dir.path / "icons");
     CollectionExportOptions eo; eo.iconFolder = dir.path / "icons";
     auto archive = exportCollection (o, project, eo);
-    REQUIRE (archive.ok());
-    REQUIRE (readCollection (*archive).ok());
+    ORG_REQUIRE_OK (archive);
+    ORG_REQUIRE_OK (readCollection (*archive));
     auto refusal = [] (const std::string& a) { auto r = readCollection (a); return r.ok() ? std::string ("ok") : r.error().code; };
 
     CHECK (refusal ("not a zip") == "damaged");
@@ -348,9 +348,9 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
 
     // Placement: a song project cannot go inside a collection; nesting limit; nothing changes when refused.
     auto vc = readCollection (*archive);
-    REQUIRE (vc.ok());
+    ORG_REQUIRE_OK (vc);
     auto plan = planCollectionImport (o, *vc);
-    REQUIRE (plan.ok());
+    ORG_REQUIRE_OK (plan);
     const auto crate = make (o, NodeKind::collection, "Crate");
     std::optional<NodeId> deep;
     for (int d = 0; d < 14; ++d) deep = make (o, NodeKind::folder, "L" + std::to_string (d), deep);

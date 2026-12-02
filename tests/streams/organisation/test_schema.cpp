@@ -42,12 +42,12 @@ TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row
     const auto group = *o.create (g);
     NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = group; s.tempoBpm = 174; s.colour = "#33B9A9"; s.description = "notes";
     const auto song = *o.create (s);
-    REQUIRE (o.setIcon (song, *o.builtinIcon ("genre.jungle")).ok());
-    REQUIRE (o.setCollapsed (song, true).ok());
+    ORG_REQUIRE_OK (o.setIcon (song, *o.builtinIcon ("genre.jungle")));
+    ORG_REQUIRE_OK (o.setCollapsed (song, true));
     NewNode f; f.name = "Kicks"; f.parent = song;
     const auto kicks = *o.create (f);
-    REQUIRE (o.addItems (kicks, { { ItemRef::Kind::sample, t.samples (2)[0] }, { ItemRef::Kind::sample, t.samples (2)[1] } }).ok());
-    REQUIRE (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")).ok());
+    ORG_REQUIRE_OK (o.addItems (kicks, { { ItemRef::Kind::sample, t.samples (2)[0] }, { ItemRef::Kind::sample, t.samples (2)[1] } }));
+    ORG_REQUIRE_OK (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")));
     for (auto n : { "Zebra", "alpha", "Mid" }) REQUIRE (o.saveSearch (n, orgtest::textQuery (n)).ok());
     t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'P', '{n}', '{}', 'now')").bind (1, song.value).exec();
     t.db->prepare ("INSERT INTO export_jobs (uuid, source_node_id, destination_path, settings_json, state) VALUES ('j', ?1, '/x', '{}', 'completed')").bind (1, kicks.value).exec();
@@ -146,14 +146,14 @@ TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a num
         const auto group = *o.create (g);
         NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = group; s.tempoBpm = 174; s.colour = "#33B9A9"; s.keyText = "F minor";
         const auto song = *o.create (s);
-        REQUIRE (o.setIcon (song, *o.builtinIcon ("genre.jungle")).ok());
+        ORG_REQUIRE_OK (o.setIcon (song, *o.builtinIcon ("genre.jungle")));
         NewNode f; f.name = "Kicks"; f.parent = song;
         const auto kicks = *o.create (f);
         std::vector<ItemRef> refs;
         for (auto id : t.samples (5)) refs.push_back ({ ItemRef::Kind::sample, id });
-        REQUIRE (o.addItems (kicks, refs).ok());
-        REQUIRE (o.setCollapsed (song, true).ok());
-        REQUIRE (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")).ok());
+        ORG_REQUIRE_OK (o.addItems (kicks, refs));
+        ORG_REQUIRE_OK (o.setCollapsed (song, true));
+        ORG_REQUIRE_OK (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")));
         for (auto n : { "Zebra", "alpha", "Mid" }) REQUIRE (o.saveSearch (n, orgtest::textQuery (n)).ok());
         t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'P', '{n}', '{}', 'now')").bind (1, song.value).exec();
     }
@@ -178,7 +178,7 @@ TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a num
     // The organisation works on the migrated database, collections included.
     Organiser o (*t.db);
     NewNode c; c.kind = NodeKind::collection; c.name = "Crate";
-    REQUIRE (o.create (c).ok());
+    ORG_REQUIRE_OK (o.create (c));
     CHECK (o.children (std::nullopt)->size() == 2);
     // A build without migration 9 refuses the migrated database instead of opening it.
     CHECK_THROWS_WITH (sv::db::migrate (*t.db, dir.path), Catch::Matchers::ContainsSubstring ("newer than this build"));
@@ -211,7 +211,7 @@ TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8
     // The Organiser reads the upgraded tree; the virtual sample keeps its single reference (D-09).
     Organiser o (*db);
     const auto top = o.children (std::nullopt);
-    REQUIRE (top.ok());
+    ORG_REQUIRE_OK (top);
     REQUIRE_FALSE (top->empty());
     std::int64_t virtualId = db->scalarInt ("SELECT virtual_id FROM collection_items WHERE item_kind = 'virtual'");
     CHECK (*o.virtualReferences (virtualId) == 1);
