@@ -1,4 +1,4 @@
-"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.4.2-proto (Stream D).
+"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.5.0-proto (Stream D).
 
 Method:
   1. Resample to 22.05 kHz; prepend N_FFT zeros; magnitude STFT (1024-point Hann, hop 128: 172.3 frames per
@@ -98,6 +98,20 @@ Versions:
                      onsets and a loop candidate) the 99th percentile of the alignment is 0.75 over the onsets and over
                      the hits alike, the bar repetition's is 0.229, and neither rule accepts any file. Developed on the
                      development matrices only (original, fresh, dnb, fresh4 to fresh7; never fresh8).
+  tempo/0.5.0-proto  0.4.2 plus two corrections (engineering checkpoint of 2 December; fresh9 judges them):
+                     - F-D8 (pads got a tempo; E-116: pads get no confident tempo). With fewer than 8 onsets (the
+                       low-onset path, where every development pad that got a tempo was: 4 or 5 onsets), material whose
+                       percussive share is below MIN_PERCUSSIVE is not rhythmic. The percussive share is the energy of
+                       the percussive part of a median-filtering HPSS (2048-point Hann, hop 512, at 22.05 kHz; kernels 17
+                       frames and 81 bins) over the total. Development (fresh4 to fresh8): pads and sustained chords
+                       0.0003-0.0055; every file that gets a tempo 0.10 or more (220 loops and excerpts, and 33
+                       low-onset rhythmic files, among them four, five and six equal hits, which keep their tempo
+                       under E-116). The threshold 0.02 lies between the two.
+                     - F-D22 (a sparse 2-bar loop whose two bars differ: fresh8 ksg8_a at 168.5 BPM had alignment 1.0
+                       over its 7 hits but bar repetition 0.15). The sparse-loop test also accepts a loop length whose
+                       alignment over the hits is at least SPARSE_STRONG_ALIGNMENT (0.95) with at least 6 hits,
+                       whatever its bar repetition. On the null set (437 eligible files) the largest alignment over
+                       the hits is 0.90; none reaches 0.95.
 Policies kept by every version (Review 02, recorded per version in docs/research/ai-dsp/VALIDATION.md):
   - half-time and double-time alternatives: candidates always holds T/2, T and 2T with their salience (for the
     estimate when the gate refuses). Up to 0.4.0, a tempo snapped to the loop length kept the candidates of the
@@ -122,10 +136,12 @@ V031 = "tempo/0.3.1-proto"
 V040 = "tempo/0.4.0-proto"
 V041 = "tempo/0.4.1-proto"
 V042 = "tempo/0.4.2-proto"
-VERSIONS = (V010, V020, V030, V031, V040, V041, V042)
-METHOD_VERSION = V042          # the latest; 0.1.0 to 0.4.1 stay selectable and unchanged
-V04X = (V040, V041, V042)      # the 0.4 rules (sparse loops, the low-onset gate at gate_bpm)
-V041X = (V041, V042)           # the 0.4.1 rules (hits; alternatives of the snapped tempo)
+V050 = "tempo/0.5.0-proto"
+VERSIONS = (V010, V020, V030, V031, V040, V041, V042, V050)
+METHOD_VERSION = V050          # the latest; 0.1.0 to 0.4.2 stay selectable and unchanged
+V04X = (V040, V041, V042, V050)   # the 0.4 rules (sparse loops, the low-onset gate at gate_bpm)
+V041X = (V041, V042, V050)        # the 0.4.1 rules (hits; alternatives of the snapped tempo)
+V042X = (V042, V050)              # the 0.4.2 rule (alignment over the hits)
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -149,6 +165,9 @@ SHORT_MULTIPLES = 4             # 0.3.0-proto: fewer beat multiples of the slowe
 HIT_PRE_SECONDS = 0.03          # 0.4.1-proto: an onset is a hit when the RMS after it exceeds the RMS before it
 HIT_POST_SECONDS = 0.05
 HIT_HF_RATIO = 2.0
+MIN_PERCUSSIVE = 0.02           # 0.5.0-proto: low-onset material needs at least this percussive energy share (F-D8)
+SPARSE_STRONG_ALIGNMENT = 0.95  # 0.5.0-proto: alignment over the hits that needs no bar repetition (F-D22)
+SPARSE_STRONG_MIN_HITS = 6
 
 
 @dataclass
@@ -171,6 +190,7 @@ class TempoResult:
     bar_repeat: float | None = None          # 0.4.0: evidence of the sparse-loop test
     loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
     hits: int | None = None                  # 0.4.1: onsets that are attacks (energy rises across them)
+    percussive_share: float | None = None    # 0.5.0: computed on the low-onset path (fewer than 8 onsets)
 
 
 def onset_strength(x: np.ndarray, sr: int):
@@ -289,12 +309,28 @@ def _loop_candidates(env: np.ndarray, pk: np.ndarray, duration: float, preferred
     return out
 
 
-def _sparse_loop(env, pk, duration, preferred_lo, aligned=None):
-    """tempo/0.4.0-proto: the first loop candidate passing both thresholds, or None."""
+def _sparse_loop(env, pk, duration, preferred_lo, aligned=None, strong_hits=None):
+    """tempo/0.4.0-proto: the first loop candidate passing both thresholds, or None. strong_hits (0.5.0): the number of
+    hits, when a candidate whose alignment over them reaches SPARSE_STRONG_ALIGNMENT may pass without bar repetition."""
     for b, n, al, rep in _loop_candidates(env, pk, duration, preferred_lo, aligned):
         if al >= SPARSE_MIN_ALIGNMENT and rep >= SPARSE_MIN_BAR_REPEAT:
             return b, n, al, rep
+        if strong_hits is not None and strong_hits >= SPARSE_STRONG_MIN_HITS and al >= SPARSE_STRONG_ALIGNMENT:
+            return b, n, al, rep
     return None
+
+
+def percussive_share(x: np.ndarray, sr: int) -> float:
+    """tempo/0.5.0-proto: energy of the percussive part of a median-filtering HPSS over the total (2048-point Hann, hop
+    512, at 22.05 kHz)."""
+    x = np.asarray(x, dtype=float)
+    if sr != ANALYSIS_SR:
+        g = math.gcd(int(sr), ANALYSIS_SR)
+        x = resample_poly(x, ANALYSIS_SR // g, int(sr) // g)
+    S = spectral.stft_mag(x, 2048, 512)
+    _, pmask = spectral.hpss_masks(S)
+    total = float(np.sum(S * S))
+    return float(np.sum((S * pmask) ** 2) / total) if total > 0 else 0.0
 
 
 def _sparse_evidence(env, pk, duration, preferred_lo, aligned=None):
@@ -360,6 +396,9 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     hits = sum(flags) if flags is not None else None
     if hits is not None and hits < MIN_ONSETS:           # 0.4.1: three hits (or fewer) are not a tempo
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets, hits=hits)
+    perc = percussive_share(x, sr) if version == V050 and onsets < FAMILY_MIN_ONSETS else None
+    if perc is not None and perc < MIN_PERCUSSIVE:       # 0.5.0: a pad's chord changes are not a tempo (F-D8)
+        return TempoResult(METHOD, "not_rhythmic", onsets=onsets, hits=hits, percussive_share=perc)
     r = _acf(env)
     half = version in (V030, V031) + V04X and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
     sal_fn = salience_short if half else salience
@@ -379,7 +418,8 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     for b in (bpm / 2.0, bpm, bpm * 2.0):
         sv = salience(r, fps, b)
         cands.append((round(b, 3), round(sv, 4) if math.isfinite(sv) else None))
-    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets, half_beat=half, hits=hits)
+    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets, half_beat=half, hits=hits,
+                      percussive_share=perc)
 
     def family_of(b):
         """Best selection salience over {b/2, b, 2b} (0.3.0 loop-length evidence)."""
@@ -398,8 +438,8 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     if (family if use_family else low_onset_score) < MIN_PERIODICITY:
         res.gate, res.bpm = "not_rhythmic", None
         if version in V04X and snap and onsets >= FAMILY_MIN_ONSETS:
-            aligned = flags if version == V042 else None     # 0.4.2: the grid alignment over the hits (F-D22)
-            hit = _sparse_loop(env, pk, duration, preferred_lo, aligned)
+            aligned = flags if version in V042X else None     # 0.4.2: the grid alignment over the hits (F-D22)
+            hit = _sparse_loop(env, pk, duration, preferred_lo, aligned, hits if version == V050 else None)
             if hit is not None:
                 b, n, al, rep = hit
                 res.gate, res.bpm, res.snapped, res.loop_beats, res.sparse_loop = "ok", b, True, n, True

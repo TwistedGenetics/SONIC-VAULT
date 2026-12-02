@@ -292,3 +292,57 @@ class TestFindingVersion042(unittest.TestCase):
             a = tempo.estimate_tempo(x, 44100, version=tempo.V041)
             b = tempo.estimate_tempo(x, 44100, version=tempo.V042)
             self.assertEqual((a.gate, a.bpm, a.snapped, a.candidates), (b.gate, b.bpm, b.snapped, b.candidates))
+
+
+class TestFindingsVersion050(unittest.TestCase):
+    """F-D8 (pads get no confident tempo, E-116) and F-D22 (two different bars): tempo/0.5.0-proto; 0.4.2 frozen."""
+
+    def test_f_d8_pads_get_no_tempo(self):
+        sr = 44100
+        for x in (s.progression_varied(5, "minor", sr, 17300, chord_seconds=0.65, timbre="saw"),        # fresh7 TEMPO7-PAD-F-minor
+                  s.progression_varied(6, "major", sr, 18721, chord_seconds=0.55, timbre="saw")):       # fresh8 TEMPO8-PAD-F#-major
+            old = tempo.estimate_tempo(x, sr, version=tempo.V042)
+            new = tempo.estimate_tempo(x, sr, version=tempo.V050)
+            self.assertEqual(old.gate, "ok")                                   # 0.4.2 frozen: a tempo
+            self.assertEqual(new.gate, "not_rhythmic")
+            self.assertLess(new.percussive_share, tempo.MIN_PERCUSSIVE)
+
+    def test_low_onset_drums_keep_their_tempo(self):
+        sr = 44100
+        for cnt in (4, 5):                                                     # E-116: four or five hits keep a tempo for now
+            x = np.concatenate([s.kick(sr, seed=62002)] * cnt + [np.zeros(2 * sr)])
+            a = tempo.estimate_tempo(x, sr, version=tempo.V042)
+            b = tempo.estimate_tempo(x, sr, version=tempo.V050)
+            self.assertEqual((a.gate, a.bpm), (b.gate, b.bpm))
+            self.assertGreaterEqual(b.percussive_share, tempo.MIN_PERCUSSIVE)
+
+    def test_f_d22_two_different_bars(self):
+        # fresh8 TEMPO8-SPARSE2-ksg8_a-168.5-kit2-48000 (development material since the checkpoint).
+        x = s.jungle_break(168.5, 2, 48000, "ksg8_a", seed=18511, kit=s.FRESH8_KITS[2])
+        old = tempo.estimate_tempo(x, 48000, version=tempo.V042)
+        new = tempo.estimate_tempo(x, 48000, version=tempo.V050)
+        self.assertEqual(old.gate, "not_rhythmic")
+        self.assertLess(old.bar_repeat, tempo.SPARSE_MIN_BAR_REPEAT)
+        self.assertEqual((new.gate, new.sparse_loop, new.snapped), ("ok", True, True))
+        self.assertAlmostEqual(new.bpm, 168.5, delta=0.01)
+        self.assertGreaterEqual(new.grid_alignment, tempo.SPARSE_STRONG_ALIGNMENT)
+
+    def test_random_hits_noise_and_dense_loops(self):
+        rng = np.random.default_rng(4321)
+        sr = 44100
+        voices = (s.kick(sr, seed=25), s.snare(sr, seed=26), s.hat(sr, seed=27))
+        for _ in range(10):
+            d = rng.uniform(2.2, 6.5)
+            x = np.zeros(int(d * sr))
+            for _ in range(int(rng.integers(8, 36))):
+                v = voices[int(rng.integers(0, 3))]
+                t = int(rng.uniform(0, d - 0.05) * sr)
+                x[t:t + len(v)] += v[: len(x) - t] * rng.uniform(0.3, 1.0)
+            a = tempo.estimate_tempo(x, sr, version=tempo.V042)
+            b = tempo.estimate_tempo(x, sr, version=tempo.V050)
+            if a.gate != "ok":
+                self.assertEqual(b.gate, a.gate)
+        for x in (s.jungle_break(172, 2, sr, "jungle_a", seed=3), s.drum_loop(128, 4, sr, "four_floor", seed=4)):
+            a = tempo.estimate_tempo(x, sr, version=tempo.V042)
+            b = tempo.estimate_tempo(x, sr, version=tempo.V050)
+            self.assertEqual((a.gate, a.bpm, a.snapped), (b.gate, b.bpm, b.snapped))
