@@ -17,6 +17,8 @@ Protocol, fixed before any evaluation run (this file's first commit):
   - "hybrid": the top 5 of each, merged without duplicates and filled to 10 alternately.
 * Queries 1 (the main measure): every pitch variant. Its original is the target. Strict recall@k is
   whether the original is among the k nearest (k = 1, 5, 10, 20, 50), overall and by mode and shift.
+  Related recall@10 (added in the ninth increment, after the runs in results/pitch_candidates.json):
+  whether the original or one of its unshifted copies is among the 10.
 * False candidates: the top 10 of each query, by what they are:
   - "related": the original's other pitch variants and its copies (not false);
   - "same_patch_other_note": an other-note render of the query's own patch (L6);
@@ -124,6 +126,11 @@ class Pool:
             return t in self.top("hybrid", q, k)
         return int(np.nonzero(self.ranked(source, q) == t)[0][0]) < k
 
+    def related(self, q: str) -> list[str]:
+        """The query's original and the original's unshifted copies (gain, trim, sample rate)."""
+        o = self.meta[q]["origin"]
+        return [o] + [n for n in self.names if self.meta[n]["origin"] == o and self.meta[n]["category"] == "copy"]
+
     def category(self, q: str, c: str) -> str:
         mq, mc = self.meta[q], self.meta[c]
         if mc["origin"] == mq["origin"]:
@@ -154,11 +161,13 @@ def evaluate(pool: Pool) -> dict:
         rec = defaultdict(lambda: np.zeros(len(KS)))
         cnt = Counter()
         seen, accepted = Counter(), Counter()
+        rel_hits = 0
         e2e = 0
         for q in pool.queries:
             m = pool.meta[q]
             key = f"{m['mode']} {abs(m['true_st'])}"
             rec[key] += np.array([pool.found(source, q, m["origin"], k) for k in KS], dtype=float)
+            rel_hits += any(pool.found(source, q, t, 10) for t in pool.related(q))
             cnt[key] += 1
             for c in pool.top(source, q, 10):
                 name = pool.names[c]
@@ -182,6 +191,9 @@ def evaluate(pool: Pool) -> dict:
         nn = len(pool.note_queries)
         out[source] = {
             "recall_at_k": dict(zip(map(str, KS), tot.round(4).tolist())),
+            # Related: the original or one of its unshifted copies among the 10 (RESULTS.md section 4.3, R); unlike the
+            # strict figure it does not depend on which of these near-identical items wins the tenth place.
+            "related_recall_at_10": round(rel_hits / nq, 4),
             "recall_at_k_by_mode_and_shift": {k: dict(zip(map(str, KS), (v / cnt[k]).round(4).tolist())) for k, v in sorted(rec.items())},
             # Candidates other than the original, by category; "related" ones (the original's other pitch
             # variants and copies) are true relations, every other category is a false candidate.
