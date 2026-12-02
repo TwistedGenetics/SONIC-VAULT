@@ -580,14 +580,26 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     }
     lk.unlock();
 
-    // A fresh, empty staging directory for this request (C6), inside the store's own area.
-    const fs::path stagingDir = d.stagingDir / (id + "-" + newUuid());
+    // A fresh, empty staging directory for this request (C6), inside the store's own area. Its name is
+    // short on purpose: the renderer writes "<key digest>.<format>" (68 characters) inside it, and
+    // Windows programs without a long-path manifest cannot open a path over 260 characters (MAX_PATH).
+    // "<first 8 of the digest>-<last 12 of a UUID>" keeps the deepest path the cache asks a renderer to
+    // write at about 107 characters below the cache folder (the full digest and UUID made it 187).
+    // create_directory reports false without an error when the name exists; that name is not reused.
+    fs::path stagingDir;
     fs::path staged;   // the file to move into place
     std::string ext;
     Result<void> st;
     std::error_code ec;
-    fs::create_directory (stagingDir, ec);
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const auto uuid = newUuid();
+        stagingDir = d.stagingDir / (id.substr (0, 8) + "-" + uuid.substr (uuid.size() - 12));
+        if (fs::create_directory (stagingDir, ec) || ec) break;
+        stagingDir.clear();   // it existed: not ours
+    }
     if (ec) st = fail (errc::ioError, "create staging directory: " + ec.message());
+    else if (stagingDir.empty()) st = fail (errc::ioError, "create staging directory: every name tried already exists");
     else if (copyFrom)
     {
         ext = copyFrom->file.extension().string();

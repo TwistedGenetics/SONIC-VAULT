@@ -88,7 +88,10 @@ private:
         const auto temp = dir / (digest + ".part");
         const auto file = dir / (digest + "." + s.format);
         svtest::writeWav (temp, tone, rate, channels, o);
-        fs::rename (temp, file);
+        if (! fs::is_regular_file (temp)) return fail ("io_error", "mock renderer could not write " + sv::pathToUtf8 (temp));
+        std::error_code ec;
+        fs::rename (temp, file, ec);
+        if (ec) return fail ("io_error", "mock renderer could not rename " + sv::pathToUtf8 (temp) + ": " + ec.message());
         const auto bytes = readBytes (file);
         sv::contracts::RenderResult r;
         r.key = key;

@@ -40,7 +40,10 @@ RenderCache::RenderInto writer (const RenderKey& k, std::size_t bytes, std::atom
         RenderResult r;
         r.key = k;
         r.file = dir / (sv::contracts::renderKeyDigest (k) + ".wav");
-        std::ofstream (r.file, std::ios::binary) << content;
+        std::ofstream out (r.file, std::ios::binary);
+        out << content;
+        out.close();
+        if (! out) return sv::Error { "io_error", "test render function could not write " + sv::pathToUtf8 (r.file) };
         r.outputSha256 = sv::sha256Hex (content);
         return r;
     };
@@ -135,6 +138,33 @@ TEST_CASE ("render cache: renders once, then reuses; pins per owner", "[export][
     other.settingsHash = "settings-48k-16";
     CHECK (sv::contracts::renderKeyDigest (other) != sv::contracts::renderKeyDigest (k));
     d.checkUntouched();
+}
+
+TEST_CASE ("render cache: paths it asks a renderer to write fit Windows' MAX_PATH budget", "[export][cache][paths]")
+{
+    // Windows without long-path support (a test executable has no longPathAware manifest) refuses paths of
+    // 260 characters or more. On the hosted runner the cache folder alone is about 91 characters
+    // (C:\Users\runneradmin\AppData\Local\Temp\sv-test-<uuid>\Caches), and C4 names the output
+    // <64-hex digest>.<format>, so everything the store adds below its folder must stay within 120
+    // characters. Linux has no such limit, so the length is checked here directly.
+    Dirs d;
+    auto rc = d.open (d.config());
+    const auto k = keyN (1);
+    std::size_t deepest = 0;
+    const auto root = fs::weakly_canonical (d.cache);
+    auto measuring = [&] (const fs::path& dir) -> Result<RenderResult>
+    {
+        auto r = writer (k, 100) (dir);
+        if (r.ok()) deepest = std::max (deepest, sv::pathToUtf8 (fs::weakly_canonical (r->file).lexically_relative (root)).size());
+        return r;
+    };
+    REQUIRE_OK (rc->acquire (k, CacheArea::cache, job1, measuring));
+    INFO ("deepest path below the cache folder: " << deepest << " characters");
+    CHECK (deepest > 0);
+    CHECK (deepest <= 120);
+    const auto e = rc->find (k);
+    REQUIRE (e.has_value());
+    CHECK (sv::pathToUtf8 (fs::weakly_canonical (e->file).lexically_relative (root)).size() <= 120);
 }
 
 TEST_CASE ("render cache: failed renders leave nothing behind", "[export][cache]")
