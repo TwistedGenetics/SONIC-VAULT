@@ -1,6 +1,6 @@
 """Validation run for the Stream D prototypes (DSP-Lab-compatible records).
 
-    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0|0.3.0] [--matrix original|fresh|dnb|fresh3|fresh4|fresh5|fresh6]
+    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0|0.3.0] [--matrix original|fresh|dnb|fresh3|fresh4|fresh5|fresh6|fresh7]
     python prototypes/ai-dsp/run_validation.py --version 0.1.0 --reproduce docs/research/ai-dsp/validation/validation.json
     python prototypes/ai-dsp/run_validation.py --compare BEFORE.json AFTER.json --out DIR
 
@@ -16,7 +16,9 @@ cases the new rules must leave alone. The fresh4 matrix (fourth increment) is te
 F-D7, F-D14, F-D16 and F-D17, committed before any tempo/0.3.0 work and never used for its development; it is
 development material from the fifth increment on. The fresh5 matrix (fifth increment) is tempo material for F-D20
 and F-D7, committed before tempo/0.3.1, and development material from the sixth increment on. The fresh6 matrix
-(sixth increment) is sparse tempo material for F-D22 with counter-cases, committed before tempo/0.4.0.
+(sixth increment) is sparse tempo material for F-D22 with counter-cases, committed before tempo/0.4.0, and development
+material from the seventh increment on. The fresh7 matrix (seventh increment, Review 02) is key, tempo and root-note
+material for the analysis policies, committed before key/0.4.0, tempo/0.4.1 and root-note/0.4.0.
 
 Every expected value comes from a generator's parameters (analytic ground truth), never from a method under
 test. The development material used to choose thresholds (seeds 10-60, the 22.05 kHz saw and triangle key
@@ -64,6 +66,7 @@ VERSION_SETS = {
     "0.3.0+tempo0.4.0": {"key": K.V030, "tempo": T.V040, "root": P.ROOT_V030, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
+MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7")
 NAMES = K.PITCH_CLASS_NAMES
 
 
@@ -1328,6 +1331,250 @@ def validate_tempo_fresh6(rep: V.Report, quick: bool):
     rep.summaries["tempo"]["seconds"] = round(time.time() - t0, 1)
 
 
+# ---- fresh7 matrix (seventh increment, Review 02): material for the analysis policies ----------------------
+#
+# Committed before key/0.4.0-proto, tempo/0.4.1-proto and root-note/0.4.0-proto, and never used to develop them.
+# Seeds from 17000; chord orders, chord lengths, timbre and rate combinations, pitches, saw counts, detunes,
+# cutoffs, kits and tempi that no earlier matrix used. The roles follow the Review 02 policies (D-35, E-115) and
+# are set here, before any result of the new versions exists:
+#   key    no wrong key. A key loop is not wrong when the right key is reported, when the key is refused, or when
+#          the method reports the relative major/minor pair as ambiguous and the right key is in that pair
+#          (KeyResult.relative_pair, gate 'relative_ambiguous'). Loops that start on a chord other than the tonic
+#          are gating: the first chord must not by itself establish the key. Single notes and chords: no key.
+#   tempo  three equally spaced hits, and two: no tempo (gating). Four and five hits: reported only. Loops: the
+#          written tempo, snapped (gating, a guard for any new gate). For every reported tempo T, the half-time and
+#          double-time alternatives T/2 and 2T are kept among the candidates (gating). Pads: no tempo (F-D8).
+#   root   no wrong root (the written note, or pitch class only, or refused) and the written note among the
+#          octave candidates with at least one alternative octave (RootResult.octave_candidates), for
+#          weak-fundamental tones and Reese basses (gating); clean tones: the written note (gating), their
+#          candidates reported only.
+# The new result fields are read with getattr, so the frozen versions run on this matrix too (their missing
+# fields count as missing evidence, never as a pass).
+
+FRESH7_MINOR_FROM_I = {"i-VI-VII-VII": [(0, "min"), (8, "maj"), (10, "maj"), (10, "maj")],
+                       "i-III-VI-VII": [(0, "min"), (3, "maj"), (8, "maj"), (10, "maj")],
+                       "i-iv-VII-III": [(0, "min"), (5, "min"), (10, "maj"), (3, "maj")]}
+FRESH7_MINOR_FROM_OTHER = {"VI-III-VII-i": [(8, "maj"), (3, "maj"), (10, "maj"), (0, "min")],
+                           "iv-VII-i-i": [(5, "min"), (10, "maj"), (0, "min"), (0, "min")],
+                           "III-VII-i-iv": [(3, "maj"), (10, "maj"), (0, "min"), (5, "min")],
+                           "VII-i-VI-i": [(10, "maj"), (0, "min"), (8, "maj"), (0, "min")]}
+FRESH7_HARMONIC_MINOR = {"i-VI-V-i": [(0, "min"), (8, "maj"), (7, "maj"), (0, "min")],
+                         "iv-V-i-VI": [(5, "min"), (7, "maj"), (0, "min"), (8, "maj")]}
+FRESH7_MAJOR_FROM_I = {"I-IV-vi-V": [(0, "maj"), (5, "maj"), (9, "min"), (7, "maj")],
+                       "I-iii-IV-V": [(0, "maj"), (4, "min"), (5, "maj"), (7, "maj")],
+                       "I-V-IV-IV": [(0, "maj"), (7, "maj"), (5, "maj"), (5, "maj")]}
+FRESH7_MAJOR_FROM_OTHER = {"vi-IV-V-I": [(9, "min"), (5, "maj"), (7, "maj"), (0, "maj")],
+                           "IV-I-V-vi": [(5, "maj"), (0, "maj"), (7, "maj"), (9, "min")],
+                           "ii-V-I-I": [(2, "min"), (7, "maj"), (0, "maj"), (0, "maj")],
+                           "V-vi-IV-I": [(7, "maj"), (9, "min"), (5, "maj"), (0, "maj")]}
+
+
+def validate_key_fresh7(rep: V.Report, quick: bool):
+    t0 = time.time()
+    tonics = (4, 11) if quick else range(12)
+    styles = (("saw", 0.85, 44100, True), ("square", 0.65, 44100, False), ("triangle", 0.55, 48000, True))
+    if quick:
+        styles = styles[:1]
+    tally = {}
+
+    def case(tid, stim, x, sr, truth_t, truth_m, group):
+        r = K.detect_key(x, sr, version=CFG["key"])
+        pair = getattr(r, "relative_pair", None) or []
+        in_pair = r.gate == "relative_ambiguous" and (truth_t, truth_m) in [(t, m) for t, m, *_ in pair]
+        right = r.gate == "ok" and (r.tonic, r.mode) == (truth_t, truth_m)
+        wrong = (r.gate == "ok" and not right) or (r.gate == "relative_ambiguous" and not in_pair)
+        v = "FAIL" if wrong else "PASS"
+        c = tally.setdefault(group, {"right": 0, "pair": 0, "refused": 0, "wrong": 0})
+        c["right" if right else "pair" if in_pair else "wrong" if wrong else "refused"] += 1
+        got = r.name if r.gate == "ok" else (f"relative pair {[keyname(t, m) for t, m, *_ in pair]}" if r.gate == "relative_ambiguous"
+                                            else f"gate {r.gate}")
+        _rec(rep, tid, r.method, stim, {"sr": sr}, keyname(truth_t, truth_m), got, "key",
+             "no wrong key (right; refused; or the relative pair reported as ambiguous with the right key in it)", v,
+             reason=f"tonic evidence {getattr(r, 'tonic_evidence', None)}, top {r.candidates[:2]}")
+
+    seed = 17000
+    for timbre, cs, sr, bass in styles:
+        for t in tonics:
+            for groupname, table, mode in (("MINOR-FROM-I", FRESH7_MINOR_FROM_I, "minor"),
+                                           ("MINOR-FROM-OTHER", FRESH7_MINOR_FROM_OTHER, "minor"),
+                                           ("HARMMINOR", FRESH7_HARMONIC_MINOR, "minor"),
+                                           ("MAJOR-FROM-I", FRESH7_MAJOR_FROM_I, "major"),
+                                           ("MAJOR-FROM-OTHER", FRESH7_MAJOR_FROM_OTHER, "major")):
+                for name, chords in (list(table.items())[:1] if quick else table.items()):
+                    seed += 1
+                    x = S.progression_chords(_deg(t, chords), sr, seed, chord_seconds=cs, timbre=timbre, bass=bass)
+                    case(f"KEY7-{groupname}-{NAMES[t]}-{name}-{timbre}", f"{NAMES[t]} {mode}, {name}, {timbre}, {cs} s chords"
+                         + ("" if bass else ", no bass") + f", seed {seed}", x, sr, t, mode, groupname)
+    # Single notes and single chords: no key (F-D12). Drums and noise: no key.
+    sr = 44100
+    singles = {}
+    for m in ((30,) if quick else (27, 30, 34, 37)):
+        for n_saws, det in (((5, 22),) if quick else ((3, 14), (5, 22), (7, 30), (9, 16))):
+            singles[f"reese-{m}-{n_saws}saws-{det}c"] = S.reese(S.midi_to_hz(m), 3.0, sr, detune_cents=det, n_saws=n_saws)
+    if not quick:
+        singles["reese-41-4saws-19c-lp450"] = S.lowpass(S.reese(S.midi_to_hz(41), 3.0, sr, detune_cents=19, n_saws=4), sr, 450.0)
+        singles["square-47"] = S.tone(S.midi_to_hz(47), 3.0, sr, "square", 30)
+        singles["triangle-53-vibrato"] = S.vibrato(S.midi_to_hz(53), 3.0, sr, depth_cents=25, rate_hz=6.0)
+        for root, kind in ((48, "maj"), (55, "min"), (43, "sus4")):
+            notes = S.chord_voicing(root, kind)
+            singles[f"detuned-chord-{root}-{kind}"] = S.normalise(sum(S.reese(S.midi_to_hz(n), 3.0, sr, detune_cents=21, n_saws=3) for n in notes))
+        singles["drums-jungle_b-167"] = S.jungle_break(167, 4, sr, "jungle_b", seed=17901)
+        singles["noise-17902"] = S.white_noise(4.5, sr, 17902)
+    for name, x in singles.items():
+        r = K.detect_key(x, sr, version=CFG["key"])
+        ok = r.gate not in ("ok", "relative_ambiguous")
+        c = tally.setdefault("SINGLE", {"refused": 0, "wrong": 0})
+        c["refused" if ok else "wrong"] += 1
+        _rec(rep, f"KEY7-SINGLE-{name}", r.method, f"{name}: one note, one chord, drums or noise; no key", {"sr": sr}, "no key",
+             r.name or r.gate, "gate", "any gate except ok or relative_ambiguous", "PASS" if ok else "FAIL",
+             reason=f"single_series {getattr(r, 'single_series', None)}, harmonic change {r.harmonic_change}")
+    rep.summaries["key"] = {g: ", ".join(f"{k} {n}" for k, n in c.items()) for g, c in tally.items()}
+    rep.summaries["key"]["seconds"] = round(time.time() - t0, 1)
+
+
+def _hits(make, spacing: float, count: int, sr: int, faded: bool, tail: float = 2.0) -> np.ndarray:
+    """count copies of one hit, each cut or padded to `spacing` seconds (an unfaded cut leaves an abrupt end),
+    then `tail` seconds of silence."""
+    n = int(round(spacing * sr))
+    h = make(sr)
+    h = h[:n] if len(h) >= n else np.pad(h, (0, n - len(h)))
+    if faded:
+        h = h * np.linspace(1.0, 0.0, len(h)) ** 2
+    return np.concatenate([h] * count + [np.zeros(int(tail * sr))])
+
+
+def validate_tempo_fresh7(rep: V.Report, quick: bool):
+    t0 = time.time()
+    tally = {}
+
+    def count(group, verdict):
+        c = tally.setdefault(group, [0, 0])
+        c[0] += verdict == "PASS"
+        c[1] += 1
+
+    def refused(tid, stim, x, sr, group, role="self-check"):
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
+        v = "PASS" if r.gate != "ok" else "FAIL"
+        if role == "self-check":
+            count(group, v)
+        _rec(rep, tid, r.method, stim, {"sr": sr}, "no tempo", r.bpm if r.gate == "ok" else r.gate, "gate",
+             "any gate except ok", v, role=role, reason=f"onsets {r.onsets}, hits {getattr(r, 'hits', None)}, family {r.family_score}")
+
+    def loop_case(tid, stim, x, sr, truth, group):
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
+        v, why = V.judge_numeric(truth, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        if v == "PASS" and not r.snapped:
+            v, why = "FAIL", "within 0.01 BPM but not snapped"
+        count(group, v)
+        _rec(rep, tid, r.method, stim, {"sr": sr}, truth, r.bpm, "BPM", "+/- 0.01 and snapped", v,
+             reason=why if v != "PASS" else f"family {r.family_score}, hits {getattr(r, 'hits', None)}")
+        # Half-time and double-time alternatives of the reported tempo are kept (Review 02).
+        if r.gate == "ok" and r.bpm is not None:
+            levels = [c for c, _ in r.candidates]
+            have = [any(abs(c - f * r.bpm) <= 0.01 * f for c in levels) for f in (0.5, 2.0)]
+            va = "PASS" if all(have) else "FAIL"
+            got = levels
+        else:
+            va, got = "FAIL", f"no tempo reported (gate {r.gate})"
+        count("ALT", va)
+        _rec(rep, tid.replace("TEMPO7-", "TEMPO7-ALT-", 1), r.method, f"{stim}: alternatives of the reported tempo", {"sr": sr},
+             "T/2 and 2T among the candidates", got, "BPM", "within 0.01 x level", va, reason=f"candidates {r.candidates}")
+
+    kick = lambda sr, s=17100: S.kick(sr, seed=s)
+    snare = lambda sr, s=17101: S.snare(sr, seed=s)
+    clap = lambda sr, s=17102: S.clap(sr, seed=s)
+    k = 0
+    # Three equally spaced hits, cut or faded, then silence: no tempo (Review 02 policy, F-D21). Two hits: no tempo.
+    for hname, make in ((("kick", kick),) if quick else (("kick", kick), ("snare", snare), ("clap", clap))):
+        for spacing in ((0.45,) if quick else (0.3, 0.45, 0.6, 0.75)):
+            for faded in ((False,) if quick else (False, True)):
+                k += 1
+                sr = 48000 if k % 2 else 44100
+                refused(f"TEMPO7-THREEHITS-{hname}-{spacing:g}s-{'faded' if faded else 'cut'}-{sr}",
+                        f"three {hname}s {spacing:g} s apart, {'faded' if faded else 'cut at the spacing'}, then 2 s of silence",
+                        _hits(make, spacing, 3, sr, faded), sr, "THREEHITS")
+    if not quick:
+        refused("TEMPO7-TWOHITS-kick-0.5s-cut", "two kicks 0.5 s apart, cut, then 2 s of silence", _hits(kick, 0.5, 2, 44100, False), 44100, "TWOHITS")
+        refused("TEMPO7-TWOHITS-snare-0.4s-cut", "two snares 0.4 s apart, cut, then 2 s of silence", _hits(snare, 0.4, 2, 44100, False), 44100, "TWOHITS")
+        for name, make, spacing, cnt in (("kick", kick, 0.4, 4), ("kick", kick, 0.4, 5), ("snare", snare, 0.35, 4)):
+            refused(f"TEMPO7-FEWHITS-{cnt}-{name}s-{spacing:g}s-cut", f"{cnt} {name}s {spacing:g} s apart, cut, then 2 s of silence (reported only)",
+                    _hits(make, spacing, cnt, 44100, False), 44100, "FEWHITS", role="characterisation")
+    # Loops: the written tempo, snapped; and the alternatives of every reported tempo.
+    pats = ("ks_a", "jungle_a") if quick else ("ks_a", "ksg_b", "ks1h_b", "st_ksg", "jungle_a", "rolled", "ht5_b")
+    seed = 17200
+    for pat in pats:
+        for bpm in ((167.5,) if quick else (162.5, 167.5, 173.5)):
+            for bars in ((2,) if quick else (2, 4)):
+                k += 1
+                seed += 1
+                sr = 48000 if k % 2 else 44100
+                kit = (S.FRESH6_KITS + S.FRESH5_KITS)[k % (len(S.FRESH6_KITS) + len(S.FRESH5_KITS))]
+                loop_case(f"TEMPO7-LOOP-{pat}-{bpm:g}-{bars}bar-{sr}", f"{bars}-bar {pat} at {bpm:g} BPM, seed {seed}",
+                          S.jungle_break(bpm, bars, sr, pat, seed=seed, kit=kit), sr, bpm, "LOOP")
+    # Pads with regular chord changes: no tempo (F-D8, gating).
+    for j, (t, mode, cs, timbre) in enumerate(((5, "minor", 0.65, "saw"),) if quick else
+                                              ((5, "minor", 0.65, "saw"), (11, "major", 0.7, "triangle"),
+                                               (3, "minor", 0.85, "square"), (8, "major", 1.1, "saw"))):
+        refused(f"TEMPO7-PAD-{NAMES[t]}-{mode}-{cs:g}s-{timbre}", f"pad, {NAMES[t]} {mode}, chords every {cs:g} s, {timbre}",
+                S.progression_varied(t, mode, 44100, 17300 + j, chord_seconds=cs, timbre=timbre), 44100, "PAD")
+    rep.summaries["tempo"] = {g: f"{a}/{b}" for g, (a, b) in tally.items()}
+    rep.summaries["tempo"]["seconds"] = round(time.time() - t0, 1)
+
+
+def validate_root_fresh7(rep: V.Report, quick: bool):
+    t0 = time.time()
+    counts = {}
+
+    def count(group, verdict):
+        c = counts.setdefault(group, [0, 0])
+        c[0] += verdict == "PASS"
+        c[1] += 1
+
+    def case(tid, stim, x, sr, midi, group, candidates_role="self-check"):
+        r = P.root_note(x, sr, version=CFG["root"])
+        if r.gate == "ok":
+            v, why = V.judge_equal(midi, r.root_midi)
+        elif r.gate == "octave_ambiguous":
+            v, why = ("PASS", "pitch class only") if r.pitch_class == midi % 12 else ("FAIL", f"pitch class {r.pitch_class}")
+        else:
+            v, why = ("PASS", f"refused: gate {r.gate}") if group != "CLEAN" else ("FAIL", f"gate {r.gate}")
+        count(group, v)
+        _rec(rep, tid, r.method, stim, {"sr": sr}, midi, r.root_midi if r.gate == "ok" else f"gate {r.gate}, pitch class {r.pitch_class}",
+             "MIDI", "the written note, pitch class only, or refused" if group != "CLEAN" else "exact", v, reason=why)
+        cands = [c[0] for c in (getattr(r, "octave_candidates", None) or [])]
+        has = midi in cands and len({c for c in cands if (c - midi) % 12 == 0}) >= 2
+        vc = "PASS" if has else "FAIL"
+        if candidates_role == "self-check":
+            count(group + "-CANDIDATES", vc)
+        _rec(rep, tid + "-CANDIDATES", r.method, f"{stim}: octave candidates", {"sr": sr}, f"{midi} and another octave",
+             cands or "none reported", "MIDI", "the written note and at least one other octave", vc, role=candidates_role,
+             reason=f"octave check {r.octave.verdict if r.octave else None}")
+
+    k = 0
+    for m in ((33,) if quick else (28, 33, 38, 43, 47)):
+        for db in ((-18,) if quick else (-12, -18, -24)):
+            for n_harm in ((8,) if quick else (2, 8)):
+                k += 1
+                sr = 48000 if k % 2 else 44100
+                case(f"ROOT7-WEAKFUND-{m}-{-db}dB-{n_harm}h-{sr}", f"MIDI {m}, fundamental {db} dB re the 2nd harmonic, {n_harm} harmonics, 0.9 s",
+                     S.weak_fundamental_tone(S.midi_to_hz(m), 0.9, sr, float(db), n_harm), sr, m, "WEAKFUND")
+    for m in ((29,) if quick else (24, 26, 29, 31, 36, 40)):
+        for n_saws, det in (((5, 17),) if quick else ((3, 9), (5, 17), (7, 23), (9, 28))):
+            k += 1
+            sr = 48000 if k % 2 else 44100
+            x = S.reese(S.midi_to_hz(m), 0.9, sr, detune_cents=det, n_saws=n_saws)
+            case(f"ROOT7-REESE-{m}-{n_saws}saws-{det}c-{sr}", f"Reese MIDI {m}, {n_saws} saws +/-{det} cents, 0.9 s", x, sr, m, "REESE")
+            if not quick:
+                case(f"ROOT7-REESE-{m}-{n_saws}saws-{det}c-lp250-{sr}", f"Reese MIDI {m}, {n_saws} saws +/-{det} cents, 0.9 s, low-passed at 250 Hz",
+                     S.lowpass(x, sr, 250.0), sr, m, "REESE-LP")
+    for m in ((40,) if quick else (31, 40, 52)):
+        for timbre in (("saw",) if quick else ("saw", "square", "triangle")):
+            case(f"ROOT7-CLEAN-{m}-{timbre}", f"{timbre} MIDI {m}, 0.9 s", S.tone(S.midi_to_hz(m), 0.9, 44100, timbre), 44100, m, "CLEAN",
+                 candidates_role="characterisation")
+    rep.summaries["pitch"] = {g: f"{a}/{b}" for g, (a, b) in counts.items()}
+    rep.summaries["pitch"]["seconds"] = round(time.time() - t0, 1)
+
+
 COMPARED_FIELDS = ("method", "stimulus", "settings", "reference", "expected", "measured", "unit", "tolerance",
                    "verdict", "role", "reason")
 
@@ -1460,7 +1707,7 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
     'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
     method versions (VERSION_SETS)."""
-    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6"):
+    if version not in VERSION_SETS or matrix not in MATRICES:
         raise ValueError("unknown version or matrix")
     CFG.clear()
     CFG.update(VERSION_SETS[version])
@@ -1476,7 +1723,7 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     except Exception:
         env["dsp_lab_commit"] = "not available"
     title = "Stream D prototype validation (synthetic material)"
-    if matrix in ("fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6"):
+    if matrix != "original":
         title += f" - {matrix} matrix, methods {version}"
     elif version != "0.1.0":
         title += f" - original matrix, methods {version}"
@@ -1487,7 +1734,8 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
                 "fresh3": (("key", validate_key_fresh3), ("pitch", validate_pitch_fresh3)),
                 "fresh4": (("tempo", validate_tempo_fresh4),),
                 "fresh5": (("tempo", validate_tempo_fresh5),),
-                "fresh6": (("tempo", validate_tempo_fresh6),)}[matrix]
+                "fresh6": (("tempo", validate_tempo_fresh6),),
+                "fresh7": (("key", validate_key_fresh7), ("tempo", validate_tempo_fresh7), ("pitch", validate_root_fresh7))}[matrix]
     for section, fn in sections:
         try:
             fn(rep, quick)
@@ -1508,7 +1756,7 @@ def main():
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
     ap.add_argument("--version", default="0.3.0+tempo0.4.0", choices=sorted(VERSION_SETS), help="method versions under test")
-    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6"))
+    ap.add_argument("--matrix", default="original", choices=MATRICES)
     ap.add_argument("--reproduce", metavar="JSON",
                     help="compare every record with a committed validation.json; exit 1 on any difference")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"),
