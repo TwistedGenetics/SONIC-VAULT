@@ -157,6 +157,6 @@ That manifest also records each file's SHA-256, format and the profile used.
 The same kit (generator, procedure, results template) follows for the other targets, in the order
 Review 02 recommends and D-35 / E-115 adopted: Polyend Tracker (kit ready:
 [POLYEND-TRACKER-VERIFICATION.md](POLYEND-TRACKER-VERIFICATION.md)), Dirtywave M8 (kit ready:
-[DIRTYWAVE-M8-VERIFICATION.md](DIRTYWAVE-M8-VERIFICATION.md)), Ableton Push 3 (with Live), Roland P-6,
-Roland MC-707 / MC-101. SFZ and Decent Sampler need a player, not a device: their writers
+[DIRTYWAVE-M8-VERIFICATION.md](DIRTYWAVE-M8-VERIFICATION.md)), Ableton Push 3 (with Live; kit ready:
+[ABLETON-PUSH-3-VERIFICATION.md](ABLETON-PUSH-3-VERIFICATION.md)), Roland P-6, Roland MC-707 / MC-101. SFZ and Decent Sampler need a player, not a device: their writers
 exist and are verified by loading a generated program in the player.
