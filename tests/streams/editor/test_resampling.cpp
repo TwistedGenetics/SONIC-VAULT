@@ -138,7 +138,7 @@ const std::array<Pitch, 7> transitionPitches { { { -12, 0 }, { -1, 0 }, { 0, -37
 
 } // namespace
 
-TEST_CASE ("resampling: passband flatness and frequency accuracy at 44.1, 48 and 96 kHz (DSP-SPECIFICATIONS §6 a, c, f)", "[editor][render][resampling]")
+TEST_CASE ("resampling: passband flatness and frequency accuracy at 44.1, 48 and 96 kHz (DSP-SPECIFICATIONS 6a 6c 6f)", "[editor][render][resampling]")
 {
     std::ostringstream table;
     table << "rate, pitch | passband tested (input Hz) | worst level error (dB) at | worst frequency error (cents)\n";
@@ -166,7 +166,7 @@ TEST_CASE ("resampling: passband flatness and frequency accuracy at 44.1, 48 and
     CHECK (worstCents <= 0.1);       // §6 (c), (f): within 0.1 cents
 }
 
-TEST_CASE ("resampling: content pushed above the new Nyquist is removed (DSP-SPECIFICATIONS §6 b, f, i)", "[editor][render][resampling]")
+TEST_CASE ("resampling: content pushed above the new Nyquist is removed (DSP-SPECIFICATIONS 6b 6f 6i)", "[editor][render][resampling]")
 {
     std::ostringstream table;
     double worst = -400, worstEdge = -400;
@@ -194,7 +194,7 @@ TEST_CASE ("resampling: content pushed above the new Nyquist is removed (DSP-SPE
     CHECK (worstEdge < -100.0);   // §6 (i): at least 100 dB down from 1.0 x the new Nyquist
 }
 
-TEST_CASE ("resampling: THD+N of a -1 dBFS tone and the latency of an impulse at 44.1, 48 and 96 kHz (DSP-SPECIFICATIONS §6 d, e, f)", "[editor][render][resampling]")
+TEST_CASE ("resampling: THD+N of a -1 dBFS tone and the latency of an impulse at 44.1, 48 and 96 kHz (DSP-SPECIFICATIONS 6d 6e 6f)", "[editor][render][resampling]")
 {
     std::ostringstream table;
     const double amp = std::pow (10.0, -1.0 / 20.0);
@@ -249,7 +249,7 @@ TEST_CASE ("resampling: THD+N of a -1 dBFS tone and the latency of an impulse at
     CHECK (worstOffset < 0.5);       // §6 (d), (f): no latency (the peak within half a sample of k / ratio)
 }
 
-TEST_CASE ("resampling: the transition band, 0.9 - 1.0 x the lower Nyquist (DSP-SPECIFICATIONS §6 g, h)", "[editor][render][resampling][transition]")
+TEST_CASE ("resampling: the transition band, 0.9 - 1.0 x the lower Nyquist (DSP-SPECIFICATIONS 6g 6h)", "[editor][render][resampling][transition]")
 {
     std::ostringstream table;
     table << "rate, pitch | worst |level| to 0.965 x (dB) | level at 0.975, 0.98, 0.985, 0.99, 0.995 x (dB) | -3 dB point (x lower Nyquist)\n";
