@@ -16,6 +16,13 @@ sv_module(sv_core
 find_package(Threads REQUIRED)
 target_link_libraries(sv_core PUBLIC Threads::Threads)
 
+# Integration contracts C1-C7 (lead, D-29; docs/architecture/INTEGRATION-CONTRACTS.md): header-only
+# interfaces and constants shared between streams. Depends on sv_core only (Result, sha256Hex); no
+# third-party code, no database, no GUI.
+add_library(sv_contracts INTERFACE)
+target_include_directories(sv_contracts INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/sv_contracts/include")
+target_link_libraries(sv_contracts INTERFACE sv_core)
+
 sv_module(sv_db
   SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp
   DEPS sv_core
