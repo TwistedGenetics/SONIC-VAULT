@@ -1,4 +1,4 @@
-# Validation of the C++ ports: tempo, key, octave check and root note
+# Validation of the C++ ports: tempo, key, octave check and root note (tempo/0.3.1, key/0.3.0, root-note/0.3.0)
 
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
@@ -134,6 +134,26 @@ The FFT is our own radix-2 code; no third-party code was added.
 - The method is unchanged; the lead's rule for this increment is no method changes.
 
 **ASan and UBSan.** The DSP-port tests and the report ran under `-fsanitize=address,undefined` with `UBSAN_OPTIONS=halt_on_error=1`. Results are in the stream report.
+
+## Fifth increment: tempo/0.3.1
+
+**What was ported.**
+- `tempo/0.3.1-proto` as `tempo/0.3.1`, now the default of `estimateTempo`; `TempoMethod::v020` keeps 0.2.0. The port covers:
+  - the short-material salience;
+  - loop-length evidence;
+  - the rhythm gate at 0.2.0's estimate (lead decision E-108).
+- The saliences are averaged in NumPy's pairwise order (`npSum`). This changes the C++ `tempo/0.2.0` results in the last bits only; the 0.2.0 parity rows still pass.
+
+**Results** (records regenerated at `b21d5b9`, clean tree):
+
+| Check | Result |
+|---|---|
+| Analytic report, gating rows | **298 PASS, 0 FAIL, 0 ERROR**. Added: 16 rows of 2-bar half-time loops with off-beat kicks and 8th-note hats, at 160–174 BPM and 44.1 and 48 kHz (16/16). All earlier tempo rows now run under 0.3.1 |
+| Analytic report, characterisation rows | **17 PASS, 1 FAIL**. Added: 6 short-excerpt rows (2.6–3.35 s, 6/6). The failure is the earlier key F-D12 probe |
+| Parity | **439 of 439 fixtures agree**: 50 tempo fixtures as 0.2.0 and as 0.3.1, plus 15 `tempo/0.3.1` development fixtures. Half beat and loop evidence exact; gate estimate within 2.8e-14 BPM; BPM exact |
+| ASan and UBSan (`halt_on_error=1`) | Port tests: 43,808 assertions in 25 test cases, all pass. Report: 298/298 gating rows. No sanitizer reports |
+
+The roles of the new report rows were set before the first run: half-time loops gating, short excerpts characterisation (F-D7 is partly fixed). No row changed role after a result.
 
 ## Reproduce
 

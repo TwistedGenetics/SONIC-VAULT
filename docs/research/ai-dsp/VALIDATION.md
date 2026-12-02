@@ -328,3 +328,58 @@ Synthetic material only. These counts describe generated stimuli, not real libra
 | **F-D21** (new) | Open, both versions | `TEMPO4-GATE-three-hits` (three kicks back to back, then 2 s of silence) gets 149.8 BPM | Count onsets per hit, or require onsets spread over the file |
 
 Synthetic material only. The fresh4 counts describe generated stimuli, not real libraries.
+
+---
+
+# Fifth increment (2 December 2026): tempo/0.3.1-proto and the fresh5 matrix
+
+**Order of work.**
+1. The fresh5 generator and seeds were committed first (`74ce565`).
+2. `tempo/0.3.1-proto`, the gate change only (lead decision E-108), was developed on the original, fresh, dnb and fresh4 matrices (`10d3fb9`). fresh4 is development material from this increment on.
+3. Last, fresh5 was run once with 0.3.0 and 0.3.1, at `10d3fb9`. Records are in [validation/increment-5/](validation/increment-5/).
+
+**tempo/0.3.1-proto.** The rhythm gate is evaluated on the full-beat family salience at the estimate made before the short-material and loop-length rules, which is 0.2.0's estimate.
+- **Development, 0.3.0 versus 0.3.1:** two verdicts move, both on fresh4, both from FAIL to PASS. They are the F-D20 loop (175.0, snapped) and `TEMPO4-EXC-21` (98.83). No other tempo measurement changes on any development matrix.
+- **Totals with 0.3.1:**
+  - dnb: 705 / 5;
+  - fresh: 1,780 / 9;
+  - fresh4: 103 / 16;
+  - original: 1,748 / 1.
+
+**fresh5** (validation, run once). It has new half-time patterns with off-beat kicks and sparse or no hats, three new kits, and seeds from 14000.
+
+| Group | Records | tempo/0.3.0 | tempo/0.3.1 |
+|---|---|---|---|
+| HT2: 2-bar half-time, sparse hats (F-D20) | 32 | 16 | 15 |
+| HT4: the same at 4 bars | 8 | 4 | 4 |
+| LOOP: straight loops (counter-case) | 16 | 16 | 16 |
+| EXC: 2.2–3.4 s excerpts (F-D7) | 24 | 19 | 19 |
+| EXCLONG: 5–8 s excerpts (counter-case) | 8 | 8 | 8 |
+| GATE (counter-case) | 4 | 4 | 4 |
+| **All self-checks** | 92 | **67 / 25** | **66 / 26** |
+
+- **One verdict changes, PASS to FAIL:** `TEMPO5-HT2-ht5_b-174.5-kit1-44100`. The gate at 0.2.0's estimate sees family 0.128 and refuses. 0.3.0 had accepted it at its own estimate (0.344), and its answer, 174.5, was right. 0.2.0 refuses it too, so this is what E-108 specifies: the rules no longer rescue material that 0.2.0 calls not rhythmic.
+- **One record fails in both versions with a changed measurement:** `TEMPO5-HT2-ht5_d-165-kit1-44100`. 0.3.0 refused it; 0.3.1 passes the gate (0.211) and then reports 109.95, a 2:3 wrong value.
+- **Most fresh5 failures are refusals in both versions:**
+  - 15 of the 16 2-bar loops with no hats or very sparse hats (`ht5_c`, `ht5_d`) are called not rhythmic. Their gate families are 0.06–0.18, against the 0.2 threshold;
+  - two 4-bar `ht5_d` loops are at 0.198 and 0.199;
+  - 5 short excerpts are refused.
+
+## Findings after the fifth increment
+
+| ID | Status | Evidence | Next step |
+|---|---|---|---|
+| F-D20 the gate at the newly chosen tempo | **Fixed as specified by E-108** | fresh4 2 records fixed. On fresh5 the gate decides exactly as 0.2.0 does, which refuses one record that 0.3.0 had right | — |
+| **F-D22** (new) sparse half-time loops called not rhythmic | Open, all versions | fresh5: 15 of 16 2-bar `ht5_c`/`ht5_d` loops (no or very sparse hats), family salience 0.06–0.18; 4-bar `ht5_d` at 0.198 and 0.199 | A rhythm test that does not rest on ACF salience alone, such as onset regularity or the loop seam. Its false acceptances must be checked on noise and pads, on new fresh material |
+| **F-D23** (new) a low-onset gate path in 0.3.1 | Latent; no record affected | With fewer than 8 onsets, 0.3.1's gate uses the salience at the reported tempo, not at 0.2.0's estimate, as the code inherits from 0.2.0. Across 782 tempo records (all matrices, fresh5 included) its decision never differs from 0.2.0's | Lead's choice: align it with E-108 in a later version |
+| F-D21 three kicks then silence get 149.8 BPM | **Cause found; not changed** (see below) | — | — |
+
+**F-D21, the cause.**
+- **The detector finds four onsets:** the three kicks at 0.0, 0.4 and 0.8 s, and a fourth at 1.18 s.
+- **The fourth onset is an artefact of the fixture.** The kick sample is 0.4 s long and is cut off while still at about 20 % of its level. The cut is a broadband transient (onset strength 232, against 1,870–2,190 for the kicks, but above the 0.3 × 99th-percentile threshold of 131). A single kick shows the same second onset at 0.389 s.
+- **Four onsets pass the gate.** Four reaches `MIN_ONSETS` = 4. With fewer than 8 onsets, the gate uses the salience at the chosen tempo: 0.217, which passes 0.2.
+- **The three kicks really are a pulse.** They are evenly spaced at 0.4 s (150 BPM), and the ACF at that lag is 0.70.
+- **So the expectation itself is a policy question.** Should three evenly spaced hits have a tempo?
+- **Possible next steps:** fade the fixtures out, discount onsets at a signal's end, or require a minimum number of cycles. Not done in this increment.
+
+Synthetic material only. These counts describe generated stimuli, not real libraries.

@@ -151,3 +151,20 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - F-D21.
 
 **Not done:** the C++ port of `tempo/0.3.0`, which waits for the F-D20 decision.
+
+**Sixth increment, 2 December 2026 (tempo 0.3.1).** Commits `74ce565` to `b21d5b9`, plus the records and docs commit. Not pushed.
+
+**Delivered**
+- The fresh5 matrix, committed first.
+- `tempo/0.3.1-proto`: the gate at 0.2.0's estimate (E-108).
+- fresh5 run once: 67 / 25 → 66 / 26. One record now refused, as E-108 specifies.
+- C++ `tempo/0.3.1`, with `tempo/0.2.0` kept:
+  - analytic report: 298/298 gating rows; characterisation 17/18;
+  - parity: 439/439;
+  - ASan and UBSan: clean.
+- F-D21: cause found (see VALIDATION.md).
+
+**Open**
+- F-D22: sparse half-time loops called not rhythmic.
+- F-D23: the latent low-onset gate path.
+- F-D16 and F-D17 (the owner's range), and F-D8.

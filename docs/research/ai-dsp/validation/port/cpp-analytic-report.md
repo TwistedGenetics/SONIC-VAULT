@@ -1,5 +1,5 @@
-<!-- Output of build/local/tests/sv_ai_dsp_report at feded6c (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
-# C++ DSP port validation (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
+<!-- Output of build/local/tests/sv_ai_dsp_report at b21d5b9 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
+# C++ DSP port validation (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
 
 Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.
 
@@ -91,6 +91,22 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-TEMPO-EXCERPT-140-break | BPM of a swung 4.6 s excerpt | 140.00 | 139.9980 | Accuracy 1 (4 %), not snapped | PASS |
 | CPP-TEMPO-EXCERPT-172-two_step | BPM of a swung 4.6 s excerpt | 172.00 | 171.9158 | Accuracy 1 (4 %), not snapped | PASS |
 | CPP-TEMPO-EXCERPT-172-break | BPM of a swung 4.6 s excerpt | 172.00 | 171.9242 | Accuracy 1 (4 %), not snapped | PASS |
+| CPP-TEMPO31-HT2-p4-160-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 160.00 | 160.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-160-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 160.00 | 160.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-165-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 165.00 | 164.9999 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-165-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 165.00 | 165.0004 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-170-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 170.00 | 169.9995 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-170-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 170.00 | 170.0005 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-174-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p4-174-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 173.9997 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-160-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 160.00 | 160.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-160-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 160.00 | 160.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-165-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 165.00 | 164.9999 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-165-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 165.00 | 165.0004 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-170-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 170.00 | 169.9995 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-170-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 170.00 | 170.0005 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-174-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO31-HT2-p5-174-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 173.9997 snapped | +/- 0.01, snapped | PASS |
 | CPP-TEMPO-GATE-noise | gate | not ok | not_rhythmic | any gate except ok | PASS |
 | CPP-TEMPO-GATE-silence | gate | silent | silent | exact | PASS |
 | CPP-KEY-C-major-saw-44100 | key of an I-IV-V-I progression | C major | C major | exact | PASS |
@@ -288,12 +304,18 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-ROOT-GATE-60ms | a 60 ms tone | too_short | too_short | exact gate | PASS |
 | CPP-ROOT-GATE-minor-triad | A minor triad: no single root | any gate except ok | atonal | gate not ok | PASS |
 
-**282 PASS, 0 FAIL, 0 ERROR** of 282 gating rows (46.7 s on this machine; not a performance figure).
+**298 PASS, 0 FAIL, 0 ERROR** of 298 gating rows (73.6 s on this machine; not a performance figure).
 
 ## Characterisation (reported, not gating)
 
 | ID | Quantity | Reference | Measured | Tolerance | Status | Why not gating |
 |---|---|---|---|---|---|---|
+| CPP-TEMPO31-EXC-break-92 | BPM of a short excerpt (2.60 s) | 92.00 | 91.9162 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO31-EXC-break-96 | BPM of a short excerpt (2.75 s) | 96.00 | 96.0231 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO31-EXC-break-100 | BPM of a short excerpt (2.90 s) | 100.00 | 99.9112 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO31-EXC-break-104 | BPM of a short excerpt (3.05 s) | 104.00 | 104.0589 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO31-EXC-two_step-110 | BPM of a short excerpt (3.20 s) | 110.00 | 109.9710 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO31-EXC-two_step-118 | BPM of a short excerpt (3.35 s) | 118.00 | 118.0903 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
 | CPP-KEY3-SINGLE-reese-26-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-26-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-26-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
@@ -307,4 +329,4 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-KEY3-SINGLE-reese-38-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-38-7saws-25c | a single detuned note has no key | no key | static_harmony | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 
-**Characterisation: 11 PASS, 1 FAIL, 0 ERROR** of 12 rows.
+**Characterisation: 17 PASS, 1 FAIL, 0 ERROR** of 18 rows.
