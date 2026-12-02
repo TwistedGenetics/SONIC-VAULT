@@ -39,6 +39,10 @@ method is integrated; a clash is resolved by the lead.
 | Loop crossfade | `tg.loop-xfade/1` | C | `sv_dsp` | baked loop crossfade, ported from Paula's Revenge (`e9348ec`) with provenance |
 | DC removal, channel modes | `tg.dc-remove/1`, `tg.channels/1` | C | `sv_render` | **proposed**: refused in the default path until the independent review |
 | Dither | `sv-dither/1` | C | `sv_render` | TPDF dither and its seed |
+| Equaliser | `tg.eq.biquad/1` | C | `sv_dsp` (`Eq`, `Biquad`) | recipe stage 6 eq, minimum phase, W3C Audio EQ Cookbook biquads (Q form, Direct Form I); 0 dB bands skipped |
+| Stereo width | `tg.width/1` | C | `sv_dsp` (`StereoWidth`) | recipe stage 6 width without bass mono (E-111 bound for review) |
+| Loudness | `tg.loudness/1` | C | `sv_dsp` (`Loudness`) | **proposed**: BS.1770-4 one or two channels, EBU Tech 3341 within ±0.1 LU; behind `enableProposedMethods` until review |
+| Export conversion | `convert()` with `r8brain.24/7.7` and `tg.channels/1` | C | `sv_render` | rate changes between 44.1, 48 and 96 kHz; channel changes still proposed (E-110) |
 | Fades | `tg.fade/1` | C | `sv_dsp` | five fade curves (P-3) |
 | Zero crossings | `tg.zero-crossing/1` | C | `sv_dsp` | zero-crossing search for snapping |
 | Peak normalisation | `tg.normalise.peak/1` | C | `sv_render` | peak normalisation gain |
@@ -46,8 +50,8 @@ method is integrated; a clash is resolved by the lead.
 | Render key digest | `sv-render-key/1` | C (definition now in `sv_contracts`) | `sv_render`, `sv/contracts/Render.h` | the render's file name stem and C6 id |
 | Key | `key/0.3.0-proto` (default; 0.1.0 and 0.2.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12 |
 | Key (C++) | `key/0.3.0` (default), `key/0.2.0` | D | `sv_analysis` (`ml_Key`) | ports; Python parity 374/374 over all ports; not called by the app |
-| Tempo | `tempo/0.3.0-proto` (default set `0.3.0+tempo0.3.0`; 0.1.0 and 0.2.0 frozen) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 is being made for F-D20 (E-108) |
-| Tempo (C++) | `tempo/0.2.0` | D | `sv_analysis` (`ml_Tempo`) | port; not called by the app |
+| Tempo | `tempo/0.4.0-proto` (default set `0.3.0+tempo0.4.0`; 0.1.0 to 0.3.1 frozen) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 fixed F-D20 (E-108); 0.4.0 adds the sparse-loop test (F-D22) and F-D23 (E-112) |
+| Tempo (C++) | `tempo/0.4.0` (default), `tempo/0.3.1`, `tempo/0.2.0` | D | `sv_analysis` (`ml_Tempo`) | ports; Python parity 514/514 over all ports; not called by the app |
 | Pitch track | `pitch-track/0.2.0-proto`; C++ `pitch-track/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | f0 track (F-D6 fixed: down to 25 Hz) |
 | Polyphony | `polyphony/0.2.0-proto`; C++ `polyphony/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | mono or poly decision, fifth-dyad rule (F-D5 partly fixed) |
 | Octave check | `octave-check/0.2.0-proto`; C++ `octave-check/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | octave-error check, `weak_fundamental` flag (F-D4) |
@@ -57,7 +61,7 @@ method is integrated; a clash is resolved by the lead.
 | Fingerprint | `fingerprint/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`Fingerprint.h`) | fine-structure fingerprint for near duplicates; C++ bit-exact with Python |
 | Fingerprint summary | `fp-summary/0.1-proto` | E | `prototypes/similarity` (`fingerprint.METHOD_SUMMARY`) | summary vector for candidate search; candidate tests only, never stored |
 | Fingerprint baseline | `fingerprint-philips/0.1-proto` | E | `prototypes/similarity` | band-difference baseline, for comparison only; never stored |
-| Pitch variants | `pitch-variant/0.1-proto` | E | `prototypes/similarity` (`pitch_variants.py`) | pair suggestions of their own kind `pitch_variant` (score, shift, likely mode); never grouped; the kind waits for the owner's decision 7 |
+| Pitch variants | `pitch-variant/0.1-proto` | E | `prototypes/similarity` (`pitch_variants.py`); `sv_similarity` (`PitchVariant.h`, r8brain or polyphase restoration) | pair suggestions of their own kind `pitch_variant` (score, shift, likely mode); never grouped; the kind waits for the owner's decision 7 |
 | Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | E | `prototypes/similarity` (`pitch_invariant.py`); `sv_similarity` (`PitchInvariant.h`) | 160-d candidate vectors for pitch variants; C++ and Python bit-identical on the tested items; recall@10 0.85 on generated splits (vs 0.41–0.46 for `fp-summary`); `feature_vectors` mode `pitch_invariant` if adopted |
 | Near duplicates | `near-duplicate/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`NearDuplicates.h`, `Kinds.h`) | near-duplicate verification and grouping; label per F-32 until the owner's decision 7 (Stream E proposes "Near duplicate") |
 | Vector index | `ann-index/ivfpq-0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`VectorIndex.h`) | IVF-PQ index with exact re-ranking (back end decided after a reference-Mac benchmark) |
@@ -70,6 +74,7 @@ method is integrated; a clash is resolved by the lead.
 | Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
 | SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
 | Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
+| Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); thresholds wait for the owner |
 | Device profile | `export-profile/<id>/0.1` | F | `schema/export-profiles/` | one row per profile when integrated; nine drafts, every device fact to verify |
 | Render cache | `render-cache/1.0` | F | contract C6 | cache keys, areas and layout |
 | Embedding | `embedding/<model>/…` | D | `sv_ml` | one row per model, each with its validation report before any accuracy claim (none yet) |
@@ -89,7 +94,7 @@ version than it knows.
 | IVF-Flat index file | `SVIF` v1 | E | `sv_similarity` `IvfFlat.cpp` | the same rules; vectors stay in the vector file |
 | Vector store file | `SVVS` v1 | E | `sv_similarity` `VectorStore.h/.cpp` | float16 rows and ids, xxh3-128 checksum; a cache |
 | Benchmark vectors | `sv-e-bench-vectors/1` | E | `prototypes/similarity/vectors.py` | development only |
-| Pitch-candidate pool | `sv-e-pitch-pool/1` | E | `prototypes/similarity/export_pitch_pool.py`; read by `sv_similarity_bench pitchinv` | generated data, development only |
+| Pitch-candidate pool | `sv-e-pitch-pool/2` (replaces /1; adds related recall); pairs `sv-e-pitch-pairs/1` | E | `prototypes/similarity/export_pitch_pool.py`; read by `sv_similarity_bench pitchinv` | generated data, development only |
 | Render-cache index | `render-cache-index/2` | F | `sv_export` `RenderCache` | the store's own snapshot and journal |
 | Export staging marker | `sv-export-staging/1` | F | `sv_export` | marks a staging folder as an export's own |
 | Export settings and report | `export-settings/1`, `export-report/1` | F | `export_jobs.settings_json`, `report_json` | stored with each export job |
