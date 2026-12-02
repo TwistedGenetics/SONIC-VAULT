@@ -39,6 +39,12 @@ public:
     virtual std::size_t rows() const = 0;
     /** Copies row `r` (dimension() halves) into `out`. */
     virtual void readRow (std::size_t r, std::uint16_t* out) const = 0;
+    /** Copies rows [first, first + count) into `out` (count * dimension() halves). */
+    virtual void readRows (std::size_t first, std::size_t count, std::uint16_t* out) const
+    {
+        for (std::size_t i = 0; i < count; ++i)
+            readRow (first + i, out + i * (std::size_t) dimension());
+    }
 };
 
 /** In-memory float16 rows with their item ids, in insertion order. */
@@ -49,6 +55,7 @@ public:
     int dimension() const override { return dim; }
     std::size_t rows() const override { return ids_.size(); }
     void readRow (std::size_t r, std::uint16_t* out) const override;
+    void readRows (std::size_t first, std::size_t count, std::uint16_t* out) const override;
 
     void reserve (std::size_t n);
     /** Appends one vector (converted to float16). */
@@ -85,7 +92,7 @@ public:
     std::size_t rows() const override { return nrows; }
     void readRow (std::size_t r, std::uint16_t* out) const override;
     /** Reads rows [first, first + count) in one go. */
-    void readRows (std::size_t first, std::size_t count, std::uint16_t* out) const;
+    void readRows (std::size_t first, std::size_t count, std::uint16_t* out) const override;
 
 private:
     int dim;

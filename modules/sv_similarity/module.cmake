@@ -4,6 +4,7 @@
 sv_module(sv_similarity
   SOURCES sv_similarity/src/VectorStore.cpp
           sv_similarity/src/VectorIndex.cpp
+          sv_similarity/src/IndexFile.cpp
           sv_similarity/src/MockEmbedding.cpp
           sv_similarity/src/Fingerprint.cpp
           sv_similarity/src/NearDuplicates.cpp

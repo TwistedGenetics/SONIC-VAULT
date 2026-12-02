@@ -158,6 +158,11 @@ void VectorStore::readRow (std::size_t r, std::uint16_t* out) const
     std::memcpy (out, row (r), (std::size_t) dim * sizeof (std::uint16_t));
 }
 
+void VectorStore::readRows (std::size_t first, std::size_t count, std::uint16_t* out) const
+{
+    std::memcpy (out, row (first), count * (std::size_t) dim * sizeof (std::uint16_t));
+}
+
 void VectorStore::reserve (std::size_t n)
 {
     data.reserve (n * (std::size_t) dim);

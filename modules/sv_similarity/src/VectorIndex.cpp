@@ -322,6 +322,11 @@ void IvfPqIndex::train (const float* sample, std::size_t n)
         const auto cb = euclideanKMeans (sub.data(), n, dsub, 256, p.pqIterations, p.seed + 1 + (std::uint64_t) j);
         std::copy (cb.begin(), cb.end(), codebooks.begin() + (std::ptrdiff_t) ((std::size_t) j * 256 * dsub));
     }
+    transposeCodebooks();
+}
+
+void IvfPqIndex::transposeCodebooks()
+{
     codebooksT.assign (codebooks.size(), 0.0f);
     for (int j = 0; j < p.m; ++j)
     {

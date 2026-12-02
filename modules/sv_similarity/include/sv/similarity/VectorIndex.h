@@ -14,10 +14,13 @@
 //   to update them while searching.
 // - One index holds the vectors of one model and mode (contract C2: vectors of different models or
 //   preprocessing are never compared). The caller keeps that pairing (ann_indexes.model_id, mode).
+#include "sv/core/Hash.h"
+#include "sv/core/Result.h"
 #include "sv/similarity/VectorStore.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -134,6 +137,25 @@ public:
     std::size_t memoryBytes() const override;
     std::string method() const override { return "ann-index/ivfpq-0.1-proto"; }
 
+    // ---- persistence (a rebuildable cache file; ADR draft E2) -----------------------------------------
+    // Format "SVIP", version fileVersion, little-endian: parameters, centroids, codebooks, list offsets,
+    // codes, position -> row, row -> id, tombstones, the float16 rows the index holds itself, and the
+    // digest of the external rows it was built from; then the xxh3-128 of everything before it.
+    // Vectors held by an external row source are not written. load() refuses (error, never a partial
+    // index) a file whose magic, version, sizes or checksum do not match, and an external source whose
+    // dimension, row count or digest differ from the ones the index was built from: "different_vectors".
+    // save() writes exactly the path it is given; writing to a temporary name and moving the finished
+    // file into place is the cache manager's job.
+
+    static constexpr std::uint32_t fileVersion = 1;
+    /** Bytes written. Errors: not_built (never trained or finishBuild not called), delta_not_merged
+        (call mergeDelta first), io_error. */
+    sv::Result<std::uint64_t> save (const std::filesystem::path& file) const;
+    /** Errors: io_error, bad_format (magic, version, sizes, structure), checksum_mismatch,
+        missing_row_source, unexpected_row_source, different_vectors. */
+    static sv::Result<std::unique_ptr<IvfPqIndex>> load (const std::filesystem::path& file,
+                                                         std::shared_ptr<const RowSource> externalRows = nullptr);
+
     struct Stats { std::size_t indexed = 0, delta = 0, removed = 0, minList = 0, medianList = 0, maxList = 0, emptyLists = 0; };
     Stats stats() const;
     const IvfPqParams& parameters() const { return p; }
@@ -144,6 +166,7 @@ private:
     void encodeOne (const float* v, std::int32_t& list, std::uint8_t* code) const;
     void layout();
     void rebuildIdIndex (std::vector<std::pair<ItemId, std::uint32_t>> fresh);
+    void transposeCodebooks();
     std::optional<std::uint32_t> liveRowOf (ItemId id) const;
 
     int dim, dsub;
@@ -173,6 +196,10 @@ private:
     std::unordered_map<ItemId, std::size_t> deltaRowOfId;
     std::size_t removedDeltaCount = 0;
 };
+
+/** xxh3-128 of a row source's float16 rows, preceded by "sv-ivfpq-rows/1:<dimension>:<rows>". Identifies
+    the vectors an index was built from. */
+sv::Hash128 rowsDigest (const RowSource& rows);
 
 // ---- k-means (exposed for tests) ---------------------------------------------------------------------
 
