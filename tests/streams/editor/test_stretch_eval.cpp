@@ -3,13 +3,16 @@
 // values measured (docs/research/editor/S5-EVALUATION-PLAN.md §7; the spectral guard's history is
 // next to it below), not acceptance
 // criteria: S-5 compares candidates, it does not pass or fail them here.
+#include "eval/OnsetInstrument.h"
 #include "eval/StretchHarness.h"
 #include "eval/WsolaBaseline.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
+#include <random>
 #include <sstream>
 
 using namespace svtest::eval;
@@ -71,4 +74,63 @@ TEST_CASE ("S-5 harness: length, pitch, transients and spectrum measured for a s
         dumpSignals (r);
     }
     WARN (table.str());
+}
+
+// The onset instrument against analytic onsets: decaying cosine bursts whose first sample is their
+// largest, so the true onset is that sample and tg.eval.onset/1 must return it exactly.
+TEST_CASE ("S-5 onset instrument tg.eval.onset/1: analytic onsets are found to the sample", "[editor][stretch][s5][onset]")
+{
+    const double pi = 3.14159265358979323846;
+    for (int rate : { 44100, 48000 })
+    {
+        INFO ("rate " << rate);
+        auto burst = [&] (std::vector<double>& x, std::int64_t at, double amplitude)
+        {
+            for (std::int64_t i = 0; i < (std::int64_t) (0.05 * rate) && at + i < (std::int64_t) x.size(); ++i)
+                x[(std::size_t) (at + i)] += amplitude * std::cos (2 * pi * 1000.0 * (double) i / rate) * std::exp (-(double) i / (0.01 * rate));
+        };
+        std::vector<std::int64_t> truth;
+        for (int k = 0; k < 8; ++k) truth.push_back (5000 + 9973LL * k + 17);   // not on the hop grid
+        const auto length = (std::size_t) (truth.back() + rate / 2);
+
+        // on silence
+        std::vector<double> silent (length, 0.0);
+        for (auto a : truth) burst (silent, a, 0.7);
+        CHECK (svtest::eval::onset::detect (silent, rate) == truth);
+
+        // on a noise floor 40 dB below the bursts: the noise's own level changes are far below 10 dB
+        std::vector<double> noisy (length, 0.0);
+        std::mt19937 g (5);
+        std::uniform_real_distribution<double> u (-0.007, 0.007);
+        for (auto& v : noisy) v = u (g);
+        for (auto a : truth) burst (noisy, a, 0.7);
+        CHECK (svtest::eval::onset::detect (noisy, rate) == truth);
+
+        // level independence: the thresholds are relative
+        std::vector<double> quiet = silent;
+        for (auto& v : quiet) v *= 0.01;
+        CHECK (svtest::eval::onset::detect (quiet, rate) == truth);
+
+        // two rises 20 ms apart give one onset (the first); 40 ms apart give two
+        std::vector<double> close (length, 0.0);
+        burst (close, 10000, 0.7);
+        burst (close, 10000 + (std::int64_t) (0.020 * rate), 0.7);
+        CHECK (svtest::eval::onset::detect (close, rate) == std::vector<std::int64_t> { 10000 });
+        std::vector<double> apart (length, 0.0);
+        burst (apart, 10000, 0.7);
+        burst (apart, 10000 + (std::int64_t) (0.040 * rate), 0.7);
+        CHECK (svtest::eval::onset::detect (apart, rate) == std::vector<std::int64_t> { 10000, 10000 + (std::int64_t) (0.040 * rate) });
+
+        // a sustained tone fading in by 30 dB over 500 ms rises 0.4 dB per window: no onset
+        std::vector<double> fade ((std::size_t) rate);
+        for (std::size_t n = 0; n < fade.size(); ++n)
+        {
+            const double t = (double) n / rate, gainDb = -30.0 + 30.0 * std::min (1.0, t / 0.5);
+            fade[n] = std::pow (10.0, gainDb / 20) * 0.5 * std::sin (2 * pi * 440.0 * t);
+        }
+        CHECK (svtest::eval::onset::detect (fade, rate).empty());
+
+        // the hop: round(1.5 ms)
+        CHECK (svtest::eval::onset::hopOf (rate) == (rate == 44100 ? 66 : 72));
+    }
 }

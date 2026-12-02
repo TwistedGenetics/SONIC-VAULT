@@ -146,6 +146,45 @@ instruments are not comparable, and only `tg.eval.lsd/1` is used from now on.
 heavily as tonal bands (the material's noise sits 20 dB below the tones), or whether that is exactly
 the artefact it should expose. Changing the definition would make `tg.eval.lsd/2`; it has not been done.
 
+### The onset instrument `tg.eval.onset/1` (sixth increment, completing E-103)
+
+**Why it exists.** Onset recall and timing were measured with the product's own detector
+(`tg.onset.flux/1`, the slicing detector in `sv_dsp`), the same kind of dependence E-103 removed for
+the spectrum: a change to the product's slicing would have changed the S-5 transient figures. The
+harness now has its own detector in the test tree (`tests/streams/editor/eval/OnsetInstrument.h`),
+sharing no code with `sv_dsp`. It is deliberately a different principle (energy rise in the time
+domain, not spectral flux). Any change to its definition makes `tg.eval.onset/2`.
+
+**Definition** (written and committed, with its analytic tests, before the WSOLA outputs were measured
+with it). For a mono signal `x[0, N)` at sample rate `fs`:
+- hop `H = round(0.0015 fs)` (66 samples at 44.1 kHz), rectangular window `W = 4H` (about 6 ms); frames
+  `j` with `jH + W ≤ N`;
+- frame level `L[j] = 10 log10(P[j] + 10⁻¹²)`, `P[j]` the mean of `x²` over `[jH, jH + W)`;
+- rise `D[j] = L[j] − L[j − 4]`, the frame against the window just before it (no overlap), `j ≥ 4`;
+- frame `j` is a candidate when `D[j] ≥ 10 dB`, `L[j] ≥ max L − 50 dB`, and `D[j]` is a local maximum
+  over `j ± 4` (strictly greater than the earlier frames, at least equal to the later ones);
+- candidates in time order; one starting less than `round(0.030 fs)` samples after the last accepted
+  onset's frame start is dropped;
+- onset time: the first sample in the accepted frame whose magnitude is at least 0.1 × the frame's
+  largest magnitude (whole samples).
+
+The S-5 measures built on it are unchanged: an expected onset (true time × ratio) is found when a
+detected onset lies within ±20 ms; recall = found / 7; the median is the element at index ⌊n/2⌋ of the
+sorted errors and the 95th percentile the element at ⌈0.95 (n − 1)⌉. The test's guard is unchanged
+(recall ≥ 0.85).
+
+**Checks of the instrument itself.**
+- Analytic (`sv_tests_editor "[onset]"`): decaying 1 kHz cosine bursts whose first sample is their
+  largest, at 8 known positions off the hop grid, at 44.1 and 48 kHz: found **to the sample** on
+  silence, on a uniform noise floor 40 dB below, and scaled by 0.01; two rises 20 ms apart give one
+  onset, 40 ms apart two; a sustained tone fading in by 30 dB over 500 ms gives none.
+- Independent implementation (`tests/streams/editor/tools/check_onsets.py`, NumPy): written from this
+  definition with a strided window view, NumPy's pairwise mean and shifted-array local maxima. It passes
+  the same analytic cases and recomputes the onset lists and measures of every dumped WSOLA output
+  (`SV_S5_DUMP=<dir>`).
+
+**Measured with it:** see the table below once measured (next commit).
+
 **Reading the baseline.** WSOLA keeps pitch (below 0.2 cents) and length exactly, but when it
 stretches it moves and repeats transients: at ×2 the onsets land 15 ms late and the pre-echo measure
 reaches +0.9 dB (energy before the expected onset is as large as after it: a doubled or shifted attack).
