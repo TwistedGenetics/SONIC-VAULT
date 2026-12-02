@@ -982,6 +982,190 @@ TEST_CASE ("A deleted alias: its files follow the rules for missing files and ke
     CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (apache)) == 3);
 }
 
+// Review 02 (SV-R44): alias targets moved or renamed while their drive stays mounted. Nothing about the
+// mounted volumes changes, so a check that waits for a volume change would never see it. The app checks a
+// file when it fails to load and looks for the aliases again when it comes to the front; these tests
+// use only that check (revalidateSamplePath), never a volume refresh. Each case: the target is changed,
+// the catalogue's recorded path is shown to be stale, the check finds the file again (or says why not),
+// and a rescan keeps the same rows and your data, with nothing marked missing.
+namespace {
+struct MountedAliasCase
+{
+    TempDir dir;
+    TestAliases aliases;
+    fs::path root, elsewhere, dbFile;
+    std::unique_ptr<sv::db::Database> db;
+    std::int64_t libraryId = 0, apache = 0, think = 0, kick = 0;   // two files through a folder alias, one through a file alias
+    MountedAliasCase()
+    {
+        root = dir.path / "Lib";
+        elsewhere = dir.path / "Elsewhere";
+        writeWav (root / "Here.wav", sine (220, 0.3, 0.2, 8000), 8000, 1);
+        writeWav (elsewhere / "Breaks" / "Apache.wav", sine (330, 0.3, 0.2, 8000), 8000, 1);
+        writeWav (elsewhere / "Breaks" / "Deep" / "Think.wav", sine (440, 0.3, 0.2, 8000), 8000, 1);
+        writeWav (elsewhere / "Kick.wav", sine (55, 0.5, 0.2, 8000), 8000, 1);
+        REQUIRE (aliases.make (elsewhere / "Breaks", root / "Breaks alias"));
+        REQUIRE (aliases.make (elsewhere / "Kick.wav", root / "Kick alias"));
+        dbFile = dir.path / "lib.sqlite";
+        { auto d = sv::db::openLibraryDatabase (dbFile); libraryId = lib::registerLibrary (*d, root, "Lib"); }
+        scanLibrary (dbFile);
+        db = sv::db::openLibraryDatabase (dbFile);
+        const auto ids = sampleIds (*db);
+        apache = ids.at ("Breaks alias/Apache.wav");
+        think = ids.at ("Breaks alias/Deep/Think.wav");
+        kick = ids.at ("Kick alias");
+        lib::setRating (*db, apache, 5);
+        lib::addTag (*db, kick, "punchy");
+    }
+    /** The recorded path is stale: the catalogue (database only) still points where the target was. */
+    void checkStale (std::int64_t id)
+    {
+        const auto p = lib::resolveSamplePath (*db, id);
+        INFO ("recorded path: " << sv::pathToUtf8 (p.path));
+        CHECK_FALSE (fs::exists (p.path));
+    }
+    /** After a rescan: the same rows, your data, nothing missing, nothing analysed again. */
+    void checkRescan()
+    {
+        const auto before = sampleIds (*db);
+        std::int64_t remeasured = -1;
+        scanLibrary (dbFile, nullptr, &remeasured);
+        CHECK (sampleIds (*db) == before);
+        CHECK (remeasured == 0);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+        CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (apache)) == 5);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_tags WHERE sample_id = " + std::to_string (kick)) == 1);
+    }
+};
+
+/** The use-time check, and what it found, printed (the report asked what the resolver does in each case). */
+lib::Revalidation useAfterChange (MountedAliasCase& c, std::int64_t id, const char* what)
+{
+    const auto r = lib::revalidateSamplePath (*c.db, id);
+    std::printf ("[SV-R44 mounted] %s: %s; looked for the aliases again: %s; records changed: %d; changed since scanned: %s; %s\n", what,
+                 r.path.available() ? "available" : lib::fileAccessCode (r.path.access), r.reresolved ? "yes" : "no", r.linksChanged,
+                 r.changedSinceScan ? "yes" : "no", r.path.reason.c_str());
+    return r;
+}
+} // namespace
+
+TEST_CASE ("Alias targets moved on their volume while it stays mounted are found again at use, with no volume change (SV-R44, Review 02)", "[library][discovery][aliases]")
+{
+    MountedAliasCase c;
+    const auto signature = sv::platform::mountedVolumesSignature();
+    c.aliases.moveTarget (c.elsewhere / "Breaks", c.dir.path / "Archive" / "2026" / "Breaks");
+    c.aliases.moveTarget (c.elsewhere / "Kick.wav", c.dir.path / "Archive" / "Kick.wav");
+    INFO ("mounted volumes unchanged: " << (sv::platform::mountedVolumesSignature() == signature ? "yes" : "no (another process mounted something)"));
+    for (auto id : { c.apache, c.kick }) c.checkStale (id);
+    // A refresh limited to another library does not touch this one.
+    CHECK (lib::refreshLibraryLinks (*c.db, c.libraryId + 1000) == 0);
+    c.checkStale (c.apache);
+    const auto a = useAfterChange (c, c.apache, "moved folder");
+    CHECK (a.reresolved);
+    CHECK (a.present);
+    CHECK_FALSE (a.changedSinceScan);
+    CHECK (fs::equivalent (a.path.path, c.dir.path / "Archive" / "2026" / "Breaks" / "Apache.wav"));
+    // The library's aliases were looked for again: the other file under the same alias follows.
+    CHECK (fs::equivalent (lib::resolveSamplePath (*c.db, c.think).path, c.dir.path / "Archive" / "2026" / "Breaks" / "Deep" / "Think.wav"));
+    const auto k = useAfterChange (c, c.kick, "moved file");
+    CHECK (k.present);
+    CHECK (fs::equivalent (k.path.path, c.dir.path / "Archive" / "Kick.wav"));
+    CHECK (sv::audio::decodeFile (k.path.path, nullptr).has_value());
+    // A file that is where it was is only checked, never re-resolved.
+    const auto again = lib::revalidateSamplePath (*c.db, c.apache);
+    CHECK (again.present);
+    CHECK_FALSE (again.reresolved);
+    c.checkRescan();
+}
+
+TEST_CASE ("Alias targets renamed while their drive stays mounted are found again at use (SV-R44, Review 02)", "[library][discovery][aliases]")
+{
+    MountedAliasCase c;
+    c.aliases.moveTarget (c.elsewhere / "Breaks", c.elsewhere / "Breaks (renamed)");
+    c.aliases.moveTarget (c.elsewhere / "Kick.wav", c.elsewhere / "Kick old.wav");
+    for (auto id : { c.apache, c.kick }) c.checkStale (id);
+    // The file alias first here: its own check looks for the library's aliases again.
+    const auto k = useAfterChange (c, c.kick, "renamed file");
+    CHECK (k.reresolved);
+    CHECK (k.present);
+    CHECK (fs::equivalent (k.path.path, c.elsewhere / "Kick old.wav"));
+    CHECK_FALSE (k.changedSinceScan);
+    const auto a = useAfterChange (c, c.apache, "renamed folder");
+    CHECK (a.present);
+    CHECK (fs::equivalent (a.path.path, c.elsewhere / "Breaks (renamed)" / "Apache.wav"));
+    c.checkRescan();
+}
+
+TEST_CASE ("Alias targets moved into a subfolder are found again at use; into their own library, they are not used (SV-R44, Review 02)", "[library][discovery][aliases]")
+{
+    SECTION ("into a subfolder beside where they were")
+    {
+        MountedAliasCase c;
+        c.aliases.moveTarget (c.elsewhere / "Breaks", c.elsewhere / "Sub" / "Breaks");
+        c.aliases.moveTarget (c.elsewhere / "Kick.wav", c.elsewhere / "Sub" / "Deeper" / "Kick.wav");
+        for (auto id : { c.apache, c.kick }) c.checkStale (id);
+        const auto a = useAfterChange (c, c.apache, "folder moved into a subfolder");
+        CHECK (a.present);
+        CHECK (fs::equivalent (a.path.path, c.elsewhere / "Sub" / "Breaks" / "Apache.wav"));
+        const auto k = useAfterChange (c, c.kick, "file moved into a subfolder");
+        CHECK (k.present);
+        CHECK (fs::equivalent (k.path.path, c.elsewhere / "Sub" / "Deeper" / "Kick.wav"));
+        c.checkRescan();
+    }
+    SECTION ("into a subfolder of the library itself: never a second way to the same files")
+    {
+        MountedAliasCase c;
+        c.aliases.moveTarget (c.elsewhere / "Breaks", c.root / "Moved in" / "Breaks");
+        const auto a = useAfterChange (c, c.apache, "folder moved into its own library");
+        CHECK (a.path.access == lib::FileAccess::targetBroken);
+        CHECK (a.path.reason.find ("leads into this library") != std::string::npos);
+        CHECK (statusOf (*c.db, c.apache) == "analysed");           // kept with your data, not missing
+        // The next scan finds those files at their own place (new rows); the rows found through the
+        // alias follow the missing rules with your data kept (relinking them is later work).
+        scanLibrary (c.dbFile);
+        const auto ids = sampleIds (*c.db);
+        CHECK (ids.count ("Moved in/Breaks/Apache.wav") == 1);
+        CHECK (statusOf (*c.db, c.apache) == "missing");
+        CHECK (c.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (c.apache)) == 5);
+    }
+}
+
+TEST_CASE ("An alias target replaced by a different file with the same name: found at the same path and marked changed, or reported broken; never missing (SV-R44, Review 02)", "[library][discovery][aliases]")
+{
+    MountedAliasCase c;
+    const auto kickSize = (std::int64_t) fs::file_size (c.elsewhere / "Kick.wav");
+    fs::remove (c.elsewhere / "Kick.wav");
+    writeWav (c.elsewhere / "Kick.wav", sine (60, 0.5, 0.5, 8000), 8000, 1);          // another sound, another length
+    REQUIRE ((std::int64_t) fs::file_size (c.elsewhere / "Kick.wav") != kickSize);
+    fs::remove_all (c.elsewhere / "Breaks");                                            // the folder replaced by another of the same name
+    writeWav (c.elsewhere / "Breaks" / "Apache.wav", sine (300, 0.4, 0.4, 8000), 8000, 1);
+    writeWav (c.elsewhere / "Breaks" / "Deep" / "Think.wav", sine (440, 0.3, 0.2, 8000), 8000, 1);
+    std::map<std::int64_t, bool> foundAtSamePath;
+    for (auto [id, what] : { std::pair<std::int64_t, const char*> { c.kick, "file replaced at the same path" }, { c.apache, "folder replaced at the same path" } })
+    {
+        const auto r = useAfterChange (c, id, what);
+        INFO (what);
+        // What the system's alias resolution does with an original that is gone decides between the two;
+        // either way nothing is lost and nothing is called missing.
+        const bool newFileAtSamePath = r.present && r.changedSinceScan;
+        const bool reportedBroken = r.path.access == lib::FileAccess::targetBroken;
+        CHECK ((newFileAtSamePath || reportedBroken));
+        if (! TestAliases::real()) CHECK (newFileAtSamePath);          // the simulation resolves by path
+        CHECK (statusOf (*c.db, id) == "analysed");
+        foundAtSamePath[id] = newFileAtSamePath;
+    }
+    // The next scan analyses the new files again under the same rows, keeping your data; a target
+    // reported broken keeps its rows as they were (not checked, so not missing).
+    const auto before = sampleIds (*c.db);
+    scanLibrary (c.dbFile);
+    CHECK (sampleIds (*c.db) == before);
+    if (foundAtSamePath[c.kick])
+        CHECK (c.db->scalarInt ("SELECT size_bytes FROM sample_files WHERE id = " + std::to_string (c.kick)) == (std::int64_t) fs::file_size (c.elsewhere / "Kick.wav"));
+    CHECK (c.db->scalarInt ("SELECT count(*) FROM sample_tags WHERE sample_id = " + std::to_string (c.kick)) == 1);
+    CHECK (c.db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (c.apache)) == 5);
+    CHECK (c.db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+}
+
 // SV-R26 rules for the new upkeep: nothing waits on a drive while the write lock is held, and resolving
 // a path (done on the interface thread) reads only the database.
 TEST_CASE ("Alias records are written with no transaction open, and resolution reads only the database (SV-R26, SV-R44)", "[library][discovery][aliases]")
