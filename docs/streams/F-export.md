@@ -129,3 +129,35 @@ sharing rule). The Windows process start is checked only by the next CI run.
 **Open:** the C4 key cannot be formed before rendering without Stream C's settings hash and renderer
 version (architecture §13, 2a); a stand-in is used and a mismatch is refused. `sv_recipe` is not on
 `develop`: virtual-sample rendering is tested with a test-only recipe stand-in.
+
+### Fourth increment (2 December 2026)
+
+On top of `1fdc9d6` (pushed by the lead), after merging `develop` at `f1a4571` (PR #10: C4 `render/1.2`;
+C3 `collections/1.1`).
+
+**Delivered**
+- **Manifest 1.1** (approved, E-107). It is written from now on, with its JSON schema
+  (`modules/sv_export/schema/export-manifest.schema.json`). The independent validator checks it.
+- **Windows render-cache failures** (PR #8 run 46804165979):
+  - Every acquire, release and render check in the tests now prints the error code and message.
+  - Fixed, and reproduced on Linux by a path-length test (187 characters before the fix): the
+    staging-directory name made Windows paths too long (MAX_PATH).
+  - Fixed: a render function that throws left its key in flight.
+  - The confirmed causes and the guesses are listed in the report.
+- **C4 `render/1.2` adopted.** The key comes from the renderer (`keyFor`, `conversionKeyFor`) before any
+  lookup, and the stand-in is gone.
+  - A 1.1 renderer (`unsupported_operation`) is refused and never served.
+  - A key naming another source or recipe is refused before the lookup.
+- **Pack QA (F-21), `pack-qa/0.2`.**
+  - First part: integrity and target checks of plans and written packs.
+  - Second part: metadata checks (mixed rates, loops without a tempo, root notes), and content checks
+    from Phase 1 measurements, with the caller's thresholds. Missing data is an error.
+  - Architecture §10.
+- **Build.** The export tests link `sv_platform`, which the shared `TestSupport.h` needs since `f1a4571`.
+
+**Open**
+- Content-check thresholds are owner decisions; none is set in code.
+- Stream C's FileRenderer must implement `keyFor` and `conversionKeyFor` before export can render with it.
+- `sv_recipe` is not on `develop`; a test-only recipe type stands in.
+- The Windows fixes are checked only by the next CI run.
+- Device kits wait for the owner's order; the XPM writer waits for reference files.
