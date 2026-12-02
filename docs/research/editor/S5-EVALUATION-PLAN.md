@@ -66,3 +66,48 @@ A report with every measure per candidate and mode (transparent, percussive, ton
 results, licence and maintenance notes, and a recommendation per mode; an ADR-0004 update; dependency
 and licence register rows; method versions for the chosen algorithms (e.g. `signalsmith.stretch/1.1`).
 Acceptance (Phase 3a exit): an evidence-based choice per mode, character modes accepted separately.
+
+## 7. Harness (built) and first measurements of the evaluation baseline
+
+**Built** (third increment, 2 December 2026): `tests/streams/editor/eval/StretchHarness.h` measures any
+`sv::dsp::OfflineStretcher` on generated material with analytic references:
+- **length:** produced frames against `round-half-even(input × ratio)`;
+- **pitch:** a 440 Hz sine; frequency from interpolated rising zero crossings over the middle 80 %,
+  error in cents;
+- **transients:** seven decaying noise-and-tone bursts every 250 ms, scaled true onset times, onsets
+  found with `tg.onset.flux/1` and matched within ±20 ms (recall, median and 95th-percentile error);
+  10–90 % attack time and pre-echo (energy 1–10 ms before against 0–10 ms after the scaled onset);
+- **spectral error:** five tones over −30 dB noise; mean absolute difference of the `tg.spectrum/1`
+  long-term spectrum over 48 bands from 50 Hz to 16 kHz, bands above −60 dB (a log-spectral distance).
+
+**Evaluation baseline, not a product choice:** `eval/WsolaBaseline.h`, `tg.eval.wsola/1`, a plain WSOLA
+(20 ms Hann frames, hop 10 ms, ±5 ms search by normalised cross-correlation). It lives in the test
+tree, is never linked into a module and is not a recipe algorithm. Its purpose is to run the harness
+end to end before any candidate library is added. No third-party stretch library was added.
+
+**Measured** (Linux x86-64, GCC 13.3; `sv_tests_editor "[s5]"`):
+
+| Algorithm | Ratio | Length error | Pitch error | Onset recall | Onset error median / 95th | Attack in → out | Pre-echo | LSD |
+|---|---|---|---|---|---|---|---|---|
+| `test.nearest/1` (harness check) | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
+| `tg.eval.wsola/1` | 0.5 | 0 | 0.0003 ct | 1.0 | 2.02 / 2.19 ms | 1.28 → 3.06 ms | −211 dB | 3.40 dB |
+| | 0.8 | 0 | 0.098 ct | 1.0 | 2.03 / 2.03 ms | 1.28 → 1.28 ms | −215 dB | 1.66 dB |
+| | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.0003 dB |
+| | 1.25 | 0 | −0.079 ct | 1.0 | 4.22 / 5.23 ms | 1.28 → 1.28 ms | −1.2 dB | 1.13 dB |
+| | 2.0 | 0 | −0.196 ct | 1.0 | 15.5 / 15.5 ms | 1.28 → 1.79 ms | +0.9 dB | 2.17 dB |
+
+**Reading the baseline.** WSOLA keeps pitch (below 0.2 cents) and length exactly, but when it
+stretches it moves and repeats transients: at ×2 the onsets land 15 ms late and the pre-echo measure
+reaches +0.9 dB (energy before the expected onset is as large as after it: a doubled or shifted attack).
+When it compresses it drops whole low-frequency cycles (LSD 3.4 dB at ×0.5). These are the artefacts the
+percussive and tonal modes of a real candidate must beat.
+
+**Limits of these measures.** Pre-echo is referenced to the *scaled* onset time, so it also counts
+plain timing error, and it is −200 dB or below whenever the material before the onset is silent.
+Formant preservation, stereo coherence and speed are not measured yet (plan §4). The test's guards are
+sanity bounds just above these values. The LSD guard was first written as 3.0 dB before anything was
+measured, failed at 3.40 dB on ×0.5, and was set to 4.0 dB from the measurement. None of these are
+acceptance criteria.
+
+**Next:** when the owner approves candidates (§1), each goes behind the adapter in its own test-only
+target and through the same harness, then the listening tests (§5).
