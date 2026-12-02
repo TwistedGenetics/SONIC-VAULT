@@ -206,3 +206,36 @@ Every job passed except Windows. There, seven organisation tests failed: the PNG
   - ASan and UBSan, `build/asan/tests/sv_tests_organisation`: 35,472 assertions in 52 test cases, no sanitizer report.
   - The two intermediate versions of `test_png.cpp` (commits `975318a`, `7b3b45e`) were syntax-checked with the real compile command, not built or run.
   - Not run: Windows (the next CI run is the test), macOS.
+
+#### Windows PNG follow-up 2 (run 46814131472 at `daa6065`)
+- **What Windows reported.** With the new diagnostics, both dynamic-Huffman fixtures were refused as "a stored block's length is damaged", with first deflate block type 2.
+  - The fixture SHA-256 test and the destination-first icon test passed there.
+  - Both line-ending conversions were refused at the signature there, as on Linux.
+- **What that means.** Each fixture is one final block, traced with an independent Python inflater. A second block header is read only if BFINAL was misread as 0, and that would break the fixed-Huffman fixtures too; they pass on Windows. So the MSVC build took the stored branch for the first header (BFINAL 1, BTYPE 2).
+- **Audit of the inflater** (header, HLIT/HDIST/HCLEN, code-length repeats 16/17/18, length and distance extra bits, refill).
+  - No statement makes two unsequenced input reads. The only statement with several, `get (5, hlit) || get (5, hdist) || get (4, hclen)`, is sequenced left to right by the built-in `||`.
+  - No shift is out of range: at most 12 in the refill, 13 in the mask, 7 in the alignment.
+  - **No order-of-evaluation expression was found.**
+- **Fault models** (`tests/streams/organisation/png_fault_models.py`, applied to the decoder at `daa6065` on Linux).
+  - Only "block type taken from header bit 1 only" reproduces Windows exactly: dynamic blocks are refused as "a stored block's length is damaged", while fixed and stored blocks decode.
+  - Reversing the HLIT/HDIST/HCLEN reads (the coordinator's order model) gives "a compressed block's code table is damaged".
+  - BFINAL read as 0 breaks the fixed fixtures too.
+  - One extra bit after a dynamic block gives "checksum is missing".
+- **Rewrite** (`fc4895f`).
+  - BFINAL and BTYPE are read separately and dispatched by a `switch`, so no 3-bit value is masked or shifted.
+  - HLIT, HDIST and HCLEN are read in three statements, and the repeat loop writes one length per statement.
+  - Stored and dynamic blocks are their own functions. Messages are unchanged.
+  - Old and new decoders give identical results on 54,115 inputs (code, message, size, pixel hash), and the seed-11 mutation tallies are unchanged.
+  - **Whether this cures MSVC is not known until the Windows run.** The cause was not identified, and this is the change the matching fault model points at.
+- **New test** (`4211fde`). A zlib stream from Python's zlib (`fixtures/make_zlib_multiblock.py`), kept as hex in the test, holds headers (BFINAL, BTYPE) = (0,2) (0,0) (0,1) (0,0) (1,0) and must inflate to the recorded 1,696 bytes. It detects fault models F1, F2 and F3.
+- **Next candidates if Windows still fails** (the multi-block test's message will localise it):
+  1. `Bits::get` itself under MSVC optimisation: the mask `(1u << k) - 1u`, or the refill, at a particular inlined call site.
+  2. An optimiser fault in general. A diagnostic Windows job building `sv_virtual` with `/Od` would separate a compiler fault from a source fault (the lead's CI).
+  3. The function-local statics holding the fixed codes (already moved into functions).
+- **Tests (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **54/54**.
+  - ASan and UBSan, `build/asan/tests/sv_tests_organisation`: 35,478 assertions in 53 test cases, no sanitizer report.
+  - `build/asan/tests/sv_fuzz_organisation mutate tests/streams/organisation/fixtures/png 200000 7`: 0 invariant failures, no sanitizer report.
+  - `png_fault_models.py daa6065`: the table above.
+  - The new multi-block test was compiled and run only against the rewritten decoder. Its stream was checked against the `daa6065` decoder by the fault-model script's driver (decodes, "ok").
+  - Not run: Windows (the next CI run decides), macOS.
