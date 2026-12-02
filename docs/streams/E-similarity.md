@@ -118,11 +118,33 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Tests.** C++ 49/49, also under ASan + UBSan with `halt_on_error=1` (0 reports, the pool check too). Python 66 + 1 skipped.
 - **Nothing at 1M, nothing on owner data.**
 
+**Ninth increment** (2 December 2026):
+- **`develop` merged** (`4e23842`, merge `f534fa4`), including PR #9's sanitizer step. After the merge the suite passes under ASan + UBSan with `halt_on_error=1`, with 0 reports.
+- **The pitch-variant check in C++** (`PitchVariant.h`), from C1 PCM:
+  - shift candidates, the timbre gate, restoration, both hypotheses, "the shift must beat no shift" and the likely mode;
+  - suggestions of kind `pitch_variant` with no automatic action, never grouped;
+  - restoration by **r8brain** (in the tree, MIT; now a private dependency of `sv_similarity`), or by a SciPy-equivalent `polyphase` resampler for parity.
+- **Tolerances** were committed before the first run ([RESULTS.md](../research/similarity/RESULTS.md) §4.3).
+- **Fixture parity.** With `polyphase`, scores are equal to 2e-16; with `r8brain`, within 0.001.
+- **Split 501** (9,112 pairs, threshold 0.9043):
+
+  | | Recall | FPR |
+  |---|---|---|
+  | Python | 0.8116 | 0.01058 |
+  | C++ `polyphase` | 0.8108 (1 exact tie at 1.0 differs) | 0.01058 |
+  | C++ `r8brain` | 0.8082 | 0.01058 |
+
+  Other notes are accepted 89/112 in all three. All within tolerance. C++ verifies a pair in 2.3 ms; Python takes about 20 ms.
+- **Finding: exact ties.** "The shift must beat no shift" is decided by rounding when both scores are 1.0. Proposal: a margin in the next version.
+- **Related recall.** Beside the strict figure on split 501: strict spreads 0.8368 to 0.8472 with the arithmetic, related only 0.8568 to 0.8585. C++ equals the float16 replica in both. `eval_pitch_candidates.py` now reports it too.
+- **Tests.** C++ 54/54, also under ASan + UBSan (0 reports); the r8brain split check under both is identical, with 0 reports. Python 66 + 1 skipped.
+- **Nothing at 1M, nothing on owner data.**
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
 - any reference-Mac figure;
-- B-13 beyond the prototypes: a C++ port of the pitch-variant check, IVF search of the pitch-invariant vector, real material;
+- B-13 beyond the prototypes: IVF search of the pitch-invariant vector, the tie margin (a new method version), real material;
 - a map prototype;
 - owner-judged sets;
 - the carry-over itself (design only);

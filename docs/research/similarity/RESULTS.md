@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first to eighth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to ninth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -615,6 +615,47 @@ With **`r8brain`**:
 
 **R. "Related" recall.** This is added beside the strict figure in the index-path check (§4.2): a query counts as found if its original, or one of the original's unshifted copies (gain, trim, sample rate), is among its 10 candidates. It is reported for Python (float32, float64, float16 replica) and C++, and has no tolerance of its own.
 
+**Results** (sandbox, one thread, one run each). The C++ code is at `3d4cedb`; the split checks ran at `ccf9ae1`.
+
+**P1 on the fixtures** (`ctest`, the two `[parity]` tests, printed on pass): both pass.
+- **`polyphase`:** every check within P1. The worst differences: log spectrum 1.8e-11 dB, shift 1.6e-11 semitone, gate correlation 1.3e-12, any fingerprint score 2.2e-16. All 10 verdicts, modes and hypotheses are identical.
+- **`r8brain`:** the same candidates and verdicts. The worst final-score difference is 0.0010 (the hat at +12). Unshifted scores move by up to 0.0055.
+
+**P2 on split 501** (`sv_similarity_bench pitchvar`; 9,112 pairs; result files `results/cpp_pitch_variant_pool501_polyphase.json` and `…_r8brain.json`):
+
+| At 0.9043 | Python | C++ `polyphase` | C++ `r8brain` |
+|---|---|---|---|
+| Recall (1,152 pitch variants) | 0.8116 (935) | 0.8108 (934) | 0.8082 (931) |
+| FPR (7,848 negatives) | 0.01058 (83) | 0.01058 (83) | 0.01058 (83) |
+| Other notes accepted (L6, 112) | 89 | 89 | 89 |
+| Pairs with a different verdict | — | 1 | 6 |
+| Largest score difference | — | 4.4e-16 | 0.83 (another candidate wins) |
+| Pairs with a score more than 0.005 away | — | 0 | 37 (mean difference 2.6e-4) |
+
+Both pass P2.
+
+**Finding: exact ties at 1.0.** The one `polyphase` difference is a tie: the shifted and unshifted scores are both 1.0, and Python's shifted score is 4e-16 above, so "the shift must beat no shift" is decided by rounding. On split 501, four positives tie at 1.0 like this (pure-tone ±12 and ±1 copies). Three are rejected in Python and one accepted.
+- **Proposal for the next version:** require the shifted score to exceed the unshifted one by a margin, such as 1e-9. A tie is not "better".
+- That changes the method's output, so it needs a new version. It is not made here, so that the port still equals the evaluated Python method.
+
+**Cost** (C++, one thread): preparing an item takes 4.1 to 4.2 ms per second of audio. Verifying a pair takes 2.3 ms, against about 20 ms in Python.
+
+**Sanitizers.** Under ASan and UBSan (`halt_on_error=1`) there were 0 reports:
+- the `ctest` suite passes 54 of 54;
+- the split check with `r8brain`, whose code is new to this module, gives identical figures.
+
+**R. Related recall on split 501** (`sv_similarity_bench pitchinv`, `results/cpp_pitch_invariant_pool501_related.json`):
+
+| Recall@10, 1,152 queries | Strict | Related |
+|---|---|---|
+| Python, float32 products (as evaluated) | 0.8472 | 0.8585 |
+| Python, float64 products | 0.8368 | 0.8585 |
+| Python, float16 rows (replica of the index) | 0.8455 | 0.8568 |
+| C++, `BruteForceIndex` | 0.8455 | 0.8568 |
+| Spread over the four | **0.0104** | **0.0017** |
+
+Related recall removes most of the rounding noise: float32 and float64 agree exactly, and float16 storage moves 2 queries. C++ equals the float16 replica in both measures. T1 and T2 pass again on this run.
+
 ## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
@@ -631,5 +672,5 @@ With **`r8brain`**:
   - real repitched material, and other pitch shifters (formant-preserving, commercial time-stretch algorithms);
   - shifts under 50 cents (fine tuning), other intervals than ±1, ±2 and ±12, and time-stretch without a pitch change;
   - pitch variants that are also trimmed, re-encoded or processed;
-  - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), through IVF rather than brute force, and on split 502 through C++ (§4.2); the C++ port of the pitch-variant check itself;
+  - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), through IVF rather than brute force, and on split 502 through C++ (§4.2, §4.3);
   - other notes of real multisampled instruments, whose body resonances and formants do not move with the note (§4.1 used noise-free synthetic patches).

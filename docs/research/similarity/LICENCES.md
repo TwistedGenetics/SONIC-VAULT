@@ -19,6 +19,8 @@
 
 The prototypes contain no third-party source code. The published algorithms they implement (Haitsma–Kalker band-difference fingerprint, k-means, product quantisation, IVF, SplitMix64, FNV-1a, and for the pitch-variant prototype the phase vocoder and 4-point Hermite interpolation used to make test variants) are reimplemented from their descriptions. The pitch-variant prototype and the pitch-invariant vector (a Fourier magnitude of a log spectrum, a textbook construction) add no dependency. Patents are covered in §4.
 
+**r8brain-free-src 7.7 in `sv_similarity`** (ninth increment). It is already pinned and registered: MIT, commit `5792291`, for `sv_engine`. The pitch-variant check's C++ port now includes its header-only `CDSPResampler24` as a private dependency, to resample by the implied ratio. Nothing is copied or modified. The dependency register's "where" column needs `sv_similarity` added (lead).
+
 ## 2. Fingerprinting libraries considered (none proposed for use now)
 
 | Library | Licence | How checked | Assessment |

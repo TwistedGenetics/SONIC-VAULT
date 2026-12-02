@@ -10,6 +10,7 @@
   - **Sixth,** 2 December 2026: the pitch-variant prototype (B-13), reported as its own kind.
   - **Seventh,** 2 December 2026: a pitch-invariant candidate source (A-11), and a proposal for showing other notes of the same instrument (L6, §4.8).
   - **Eighth,** 2 December 2026: the pitch-invariant vector in C++, from C1 PCM, through the existing index path.
+  - **Ninth,** 2 December 2026: the pitch-variant check in C++, from C1 PCM, with r8brain restoration; "related" recall.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -78,6 +79,7 @@ flowchart LR
 | `IvfFlat.h` | IVF-Flat: list-ordered float16 vectors, exact scores |
 | `RowIds.h` | shared by both indexes: row ids, tombstones, the sorted live-id index and the exact delta list |
 | `PitchInvariant.h` | `pitch-invariant-summary/0.1-proto` from C1 PCM (`pitchInvariantSummary`), using the module's own FFT (`src/Fft.h`, internal) |
+| `PitchVariant.h` | `pitch-variant/0.1-proto` from C1 PCM (`preparePitchVariantItem`, `verifyPitchVariant`, `pitchVariantSuggestion`: kind `pitch_variant`, no automatic action); restoration by r8brain (default) or the SciPy-equivalent polyphase resampler (parity) |
 | `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
 | `NearDuplicates.h` | star grouping |
 | `MockEmbedding.h` | the mock C2 provider |
@@ -242,6 +244,14 @@ FROM sample_files WHERE status NOT IN ('missing', 'trashed') AND duration_ms IS 
 - **Shift estimate:** median error 0.03 cents.
 - **No 0.1 % point.** Same-patch tonal sounds at different notes score 1.0, the L1 limitation in another form. In a real library this means multisampled instruments: notes of the same patch would be suggested as pitch variants of each other.
 
+**C++ port** (ninth increment): `PitchVariant.h` in `sv_similarity`. It prepares each item from C1 PCM (the first 11 s) and verifies pairs.
+- **Restoration.** The restoration by the implied ratio uses **r8brain-free-src** (`CDSPResampler24`, MIT). It is already in the tree for `sv_engine` and is now a private dependency of `sv_similarity`; the register's "where" column needs `sv_similarity` added. A `polyphase` restorer, equivalent to SciPy, gives exact parity with Python.
+- **Results on split 501** ([RESULTS.md](RESULTS.md) §4.3):
+  - with `polyphase`, the verdicts equal Python's but one exact tie, and the scores are equal to 4e-16;
+  - with `r8brain`, recall is 0.808 against Python's 0.812, with FPR, other-note acceptances and modes unchanged.
+- **Cost.** 2.3 ms per verified pair.
+- **Found by the port: exact ties.** "The shift must beat no shift" is decided by rounding when both scores are 1.0 (pure tones). The next version should require a margin.
+
 **Open for the product:**
 - **Candidate generation (A-11), prototyped in the seventh increment.** The 66-d summary vector finds ±1 semitone variants (recall@10 about 0.8), ±2 about half the time, and ±12 almost never.
   - **The new source.** `pitch-invariant-summary/0.1-proto` (`pitch_invariant.py`) has 160 values:
@@ -258,7 +268,7 @@ FROM sample_files WHERE status NOT IN ('missing', 'trashed') AND duration_ms IS 
     - Pools larger than 1,648 items are not measured.
 - **Kinds.** The near-duplicate fingerprint alone accepts 16 % of pitch variants as near duplicates. That falls to 2.5 % if the pitch check runs on near-duplicate candidates and a pair the shift explains better goes to the pitch-variant kind. This is proposed, not yet in `classifyPair()`.
 - **Cost.** 32 to 38 ms per verified pair in NumPy. Only about 3.5 % of unrelated pairs get past the timbre gate.
-- **Not yet done:** a C++ port, fine-tune shifts under 50 cents, and real material.
+- **Not yet done:** fine-tune shifts under 50 cents, and real material. The C++ port was done in the ninth increment.
 
 ### 4.8 Other notes of the same instrument (L6): a proposal for showing them without grouping
 
@@ -428,7 +438,7 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 | Fingerprint, band difference | `fingerprint-philips/0.1-proto` | Baseline only; never stored in the product |
 | Summary vector | `fp-summary/0.1-proto` | 66-d candidate vectors |
 | Near-duplicate decision rule | `near-duplicate/0.1-proto` | Near groups, scores, relations (threshold in `duplicate_groups.threshold`) |
-| Pitch-variant verification | `pitch-variant/0.1-proto` | Pair suggestions with a score, shift and likely mode; never groups |
+| Pitch-variant verification | `pitch-variant/0.1-proto` | Pair suggestions with a score, shift and likely mode; never groups; Python and C++ (`PitchVariant.h`, r8brain or polyphase restoration) |
 | Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | 160-d candidate vectors for pitch variants (`feature_vectors` mode `pitch_invariant`, if adopted); Python and C++ (`PitchInvariant.h`), bit-identical on the tested items |
 | ANN index | `ann-index/ivfpq-0.1-proto` (or `ann-index/usearch-…`) | Index files (cache) |
 | Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
