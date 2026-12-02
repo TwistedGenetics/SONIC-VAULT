@@ -3,6 +3,7 @@
 // conform. Every export here is checked by prototypes/export/validate_export.py (Python wave, zipfile,
 // its own RIFF reader, and ffprobe when installed), not only by sv_export's own code.
 #include "ExportTestSupport.h"
+#include "RenderKeyConformance.h"
 #include "sv/export/RenderCache.h"
 #include "sv/export/Rendering.h"
 
@@ -479,5 +480,80 @@ TEST_CASE ("a renderer key that names another recipe is refused before any looku
     CHECK (rep.count (ItemState::failed) == 1);
     CHECK (renderer.renders == 0);
     CHECK (f.cache->stats().cacheEntries == 0);
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("C4 1.2: precomputed keys match the render's own key across the export golden set", "[export][rendering][keys]")
+{
+    // Review 02 (F-8). The golden set here is export's: the six fixture originals (22.05 to 96 kHz, 16 to
+    // 32-bit, float, mono and stereo, with smpl and acid chunks) and the virtual sample, each at five
+    // settings (as rendered, 44.1/16, 48/24, 96/32 float, mono). It runs over the C4 mock; Stream C's
+    // FileRenderer and its 17 golden renders go through the same checkRenderKeys when it lands.
+    Fixture f;
+    std::vector<std::unique_ptr<sv::contracts::PcmSource>> sources;
+    std::map<std::int64_t, const sv::contracts::PcmSource*> byId;
+    for (std::int64_t id : { 1, 2, 3, 4, 5, 6 })
+    {
+        auto reader = sv::audio::PcmReader::open (f.cat.at ({ ItemRef::Kind::sample, id }).sourcePath);
+        REQUIRE_OK (reader);
+        sources.push_back (std::move (*reader));
+        byId[id] = sources.back().get();
+    }
+    auto settings = [] (double rate, int bits, bool isFloat, int channels, const char* dither)
+    {
+        sv::contracts::RenderSettings s;
+        s.sampleRate = rate; s.bitDepth = bits; s.floatOutput = isFloat; s.channels = channels; s.ditherMode = dither; s.format = "wav";
+        return s;
+    };
+    const std::vector<std::pair<std::string, sv::contracts::RenderSettings>> variants {
+        { "as rendered, 24-bit", settings (0, 24, false, 0, "none") },
+        { "44.1 kHz 16-bit", settings (44100, 16, false, 0, "tpdf") },
+        { "48 kHz 24-bit", settings (48000, 24, false, 0, "tpdf") },
+        { "96 kHz 32-bit float", settings (96000, 32, true, 0, "none") },
+        { "44.1 kHz 16-bit mono", settings (44100, 16, false, 1, "tpdf") },
+    };
+    std::vector<KeyCase> cases;
+    for (const auto& [id, src] : byId)
+    {
+        const auto name = f.cat.at ({ ItemRef::Kind::sample, id }).name;
+        for (const auto& [label, st] : variants)
+        {
+            KeyCase c { name + " / " + label, src, nullptr, st, std::nullopt };
+            // Mono sources: "mono" resolves to the same settings as keeping their one channel.
+            if (label == "44.1 kHz 16-bit mono" && src->info().channels == 1) c.sameKeyAs = name + " / 44.1 kHz 16-bit";
+            cases.push_back (c);
+        }
+    }
+    for (const auto& [label, st] : variants)
+        cases.push_back ({ "Kick variation (recipe) / " + label, byId[1], &f.recipes.at (10), st,
+                           label == "44.1 kHz 16-bit mono" ? std::optional<std::string> ("Kick variation (recipe) / 44.1 kHz 16-bit") : std::nullopt });
+    // "As rendered" and the source's own values, written out, are one resolved setting (C4).
+    cases.push_back ({ "kick 44k1 16 mono smpl / 44.1 kHz 24-bit mono, written out", byId[1], nullptr, settings (44100, 24, false, 1, "none"),
+                       std::string ("kick 44k1 16 mono smpl / as rendered, 24-bit") });
+    REQUIRE (cases.size() == 36);
+
+    MockRenderer renderer;
+    const auto problems = checkRenderKeys (renderer, cases, f.tmp.path / "conformance");
+    std::string text;
+    for (const auto& x : problems) text += x.label + ": " + x.what + "\n";
+    INFO (text);
+    CHECK (problems.empty());
+    CHECK (renderer.renders == 5);     // the virtual sample at five settings
+    CHECK (renderer.converts == 31);   // six originals at five settings, and the written-out case
+
+    // The check never passes a provider that gives no key before rendering: every case fails, and
+    // nothing is rendered.
+    Renderer11 old;
+    const auto refused = checkRenderKeys (old, cases, f.tmp.path / "conformance-1.1");
+    CHECK (refused.size() == cases.size());
+    for (const auto& x : refused) CHECK (x.what.find ("unsupported_operation") != std::string::npos);
+    CHECK (old.inner.renders == 0);
+    CHECK (old.inner.converts == 0);
+
+    // And it notices a provider whose keys disagree with its renders.
+    MockRenderer faulty;
+    faulty.keyVersion = "not-the-renderers-version";
+    const auto disagreeing = checkRenderKeys (faulty, cases, f.tmp.path / "conformance-faulty");
+    CHECK (disagreeing.size() >= cases.size());
     CHECK (snapshot (f.lib) == f.before);
 }
