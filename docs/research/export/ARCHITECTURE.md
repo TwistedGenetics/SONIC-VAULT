@@ -625,6 +625,25 @@ browses and loads; (2) a folder with an `.xpm` drum program beside its samples (
 builder, F-20); (3) keygroup programs from pitched variations (root notes from recipes); (4) an `.xpn`
 expansion later, if the owner wants packs installable from the MPC's browser.
 
+### 9.1 Kit builder (F-20; prototype `sv/export/Kit.h`, `kit/0.1`; engine and data model only)
+
+- **Model.** A kit is pads. A pad plays one MIDI note, which is also its root, so samples play unpitched.
+  A pad holds layers; a layer is one catalogue item over a velocity range, optionally one step of a
+  round robin (equal ranges, positions 1..n).
+- **Planning.** `planKit` plans the kit through the ordinary planner, as one folder. Every distinct item
+  is exported once, however many layers use it, and the caller's rules, template, audio target and
+  manifest apply as for any export.
+- **Issues.** Everything the kit cannot do exactly is an issue:
+  - errors: an empty kit, too many pads or layers for a device limit, a duplicate or out-of-range note,
+    bad, overlapping or round-robin velocity ranges, a missing item, and a sample path the program
+    format cannot hold (`program-refused`, found by a dry run of the writer);
+  - warnings: an empty pad, and velocities that play nothing.
+- **Program.** `kitPrograms` writes the SFZ or Decent Sampler program from the items actually written.
+  A layer whose item failed is left out and named in the program's notes. `kitProgramPath` gives its path
+  to the pre-flight (`plannedExtraFiles`).
+- **Not written.** Device kit formats (MPC XPM, Polyend PTI, M8 instruments) wait for reference files and
+  decisions. There is no GUI.
+
 ## 10. Pack QA and previews (Phase 6; design pointers)
 
 F-21's checks (missing samples, clipping, true peak, DC, silence, root and tempo metadata, lengths,
@@ -632,6 +651,16 @@ duplicates, naming conflicts, mixed formats, loops) read Phase 1 measurements an
 suggest, never change anything. The planner already reports naming conflicts, missing template values,
 offline sources and device-limit violations as plan issues, which is where QA starts. Preview renders
 (F-22) go to the render cache area and never alter pack files (hash check).
+
+**Previews (F-22; prototype `sv/export/Preview.h`; engine only).** `PreviewService::preview` gives what
+the export will write for an item, before exporting.
+- **A copy** is previewed from its own source file, read-only.
+- **A render or conversion** goes through `renderToCache`, the same C4/C6 path export uses: the source is
+  opened through C1 and checked, the key comes from the renderer first, then the cache is looked up or
+  the item rendered. The result is pinned for the pack project (`PinOwner::Kind::packProject`) until
+  `release()`, and the export reuses it.
+- **No writes outside the cache.** A preview never writes into a pack or a library, because only C6
+  writes, and only in its own folders. The tests hash the pack and the library before and after.
 
 **Prototype (`sv/export/PackQa.h`, `pack-qa/0.2`; headless, read-only through `ExportFs`).** Every
 finding names its check, the target it applies to, the path, the other paths involved and a reason.

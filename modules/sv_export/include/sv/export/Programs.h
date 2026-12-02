@@ -61,6 +61,9 @@ std::vector<ProgramFile> buildPrograms (const ExportPlan&, const std::vector<Ite
  *  holds a planned item (a folder whose items all fail gets no program, so this is the most it writes).
  *  For ExportRequest::plannedExtraFiles, so the pre-flight counts them (path lengths, E-114). */
 std::vector<std::string> programPaths (const ExportPlan&, const ProgramOptions&);
+/** The file name a program in `folder` gets: the folder's own name (the root's: the pack's), suffixed only
+ *  if it would collide with an item or the manifest written there. */
+std::string programFileNameIn (const ExportPlan&, const std::string& folder, ProgramFormat);
 
 /** Key ranges for sorted, distinct roots: each zone reaches halfway to its neighbours. */
 std::vector<std::pair<int, int>> splitKeyRanges (const std::vector<int>& sortedDistinctRoots);

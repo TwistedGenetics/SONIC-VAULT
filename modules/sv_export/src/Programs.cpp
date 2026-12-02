@@ -137,6 +137,11 @@ std::string programFileName (const ExportPlan& plan, const std::string& folder, 
 }
 } // namespace
 
+std::string programFileNameIn (const ExportPlan& plan, const std::string& folder, ProgramFormat format)
+{
+    return programFileName (plan, folder, format == ProgramFormat::sfz ? "sfz" : "dspreset");
+}
+
 std::vector<std::string> programPaths (const ExportPlan& plan, const ProgramOptions& opt)
 {
     const std::string ext = opt.format == ProgramFormat::sfz ? "sfz" : "dspreset";
