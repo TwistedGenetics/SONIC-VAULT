@@ -53,6 +53,7 @@ TEST_CASE ("Collapse proposal: toggling any sidebar row goes through the Organis
     { sv::library::Scanner s (file); s.start(); s.wait(); }
     auto db = sv::db::openLibraryDatabase (file);
     Organiser o (*db);
+    o.setCollapseUndoable (true);                     // this case checks collapse as an undo step (D4 policy)
     const auto g = make (o, NodeKind::group, "My projects");
     const auto folder = db->scalarInt ("SELECT id FROM folders WHERE rel_path = 'Bass'");
     using T = Organiser::CollapseTarget;
@@ -75,6 +76,7 @@ TEST_CASE ("Collapse proposal: one Edit > Undo takes the newest step of either k
 {
     OrgDb t (true, 0);
     Organiser o (*t.db);
+    o.setCollapseUndoable (true);                     // collapse as an undo step first; the default (off) at the end
     MetadataStack meta;
     UndoSession session (o, meta.hooks());
     using T = Organiser::CollapseTarget;

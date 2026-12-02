@@ -139,8 +139,9 @@ public:
     Result<void> setIcon (NodeId id, std::optional<std::int64_t> iconId);
     // ---- collapsed state: the single entry point for the sidebar ------------------------------------
     // Groups, folders, projects and library folders all go through these, so collapse state has one
-    // writer and one undo policy. Whether collapsing is an undo step is an open owner decision; it is
-    // by default (setCollapseUndoable (false) makes these plain writes outside the undo history).
+    // writer and one undo policy. By default (Review 02, E-115; owner decision D4 pending) collapsing and
+    // expanding stay OUT of the editing undo history: plain writes that neither add an undo step nor
+    // clear the redo steps. setCollapseUndoable (true) makes each one an undo step instead.
     Result<void> setCollapsed (NodeId id, bool collapsed);
     /** The node and every node inside it. */
     Result<void> setCollapsedRecursive (NodeId id, bool collapsed);
@@ -244,7 +245,7 @@ private:
     Capabilities caps;
     std::string sessionUuid;
     VirtualSampleCopier* virtualCopier = nullptr;
-    bool collapseUndoable = true;
+    bool collapseUndoable = false;   // D4: see setCollapsed
 };
 
 } // namespace sv::virt

@@ -87,6 +87,8 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     before = orgtest::dumpTables (*t.db);
     ORG_REQUIRE_OK (o.setDescription (drums, std::string ("Kicks, snares, breaks")));
     checkUndoRedo (o, *t.db, before);
+    // Collapse as an undo step (the policy kept for owner decision D4; the default is no undo step).
+    o.setCollapseUndoable (true);
     before = orgtest::dumpTables (*t.db);
     ORG_REQUIRE_OK (o.setCollapsed (song, true));
     CHECK (o.node (song)->collapsed);
@@ -671,6 +673,7 @@ TEST_CASE ("Undo journal: a damaged entry is refused with a reason, the history 
     CHECK (orgtest::dumpTables (*t.db) == tables);
     ORG_REQUIRE_OK (o.discardLastUndo());
     CHECK_FALSE (o.canUndo());
+    o.setCollapseUndoable (true);                     // collapse steps are the cheapest steps to count
     for (std::size_t i = 0; i < undoLimit + 25; ++i) REQUIRE (o.setCollapsed (f, i % 2 == 0).ok());
     CHECK (o.undoCount() == undoLimit);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'metadata.edit'") == 1);   // never touched
@@ -688,6 +691,8 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     { sv::library::Scanner s (file); s.start(); s.wait(); }
     auto db = sv::db::openLibraryDatabase (file);
     Organiser o (*db);
+    CHECK_FALSE (o.collapseIsUndoable());             // D4 default (Review 02)
+    o.setCollapseUndoable (true);
     const auto bassFolder = db->scalarInt ("SELECT id FROM folders WHERE rel_path = 'Bass'");
     REQUIRE (bassFolder > 0);
     const bool initially = *o.folderCollapsed (bassFolder);
@@ -721,6 +726,37 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     ORG_REQUIRE_OK (o.setFolderCollapsed (bassFolder, true));
     CHECK (o.undoCount() == steps + 1);
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 0);
+}
+
+TEST_CASE ("D4 default: collapsing and expanding stay out of the undo history and keep the redo steps", "[organisation][collapse][undo]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    REQUIRE_FALSE (o.collapseIsUndoable());
+    const auto a = make (o, NodeKind::folder, "A");
+    const auto b = make (o, NodeKind::folder, "B");
+    ORG_REQUIRE_OK (o.rename (a, "Kicks"));
+    const auto steps = o.undoCount();
+    const auto journal = t.db->scalarInt ("SELECT count(*) FROM command_journal");
+    using T = Organiser::CollapseTarget;
+    ORG_REQUIRE_OK (o.setCollapsed (a, true));
+    ORG_REQUIRE_OK (o.setCollapsedRecursive (b, true));
+    auto toggled = o.toggleCollapsed ({ T::Kind::node, b.value });
+    ORG_REQUIRE_OK (toggled);
+    CHECK_FALSE (*toggled);
+    CHECK (o.undoCount() == steps);
+    CHECK (o.undoLabel().rfind ("Rename", 0) == 0);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal") == journal);
+    // Undo the rename of a collapsed folder: allowed (only the name is compared), and it stays collapsed.
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (o.node (a)->name == "A");
+    CHECK (o.node (a)->collapsed);
+    // A collapse between undo and redo keeps the redo step.
+    ORG_REQUIRE_OK (o.setCollapsed (a, false));
+    REQUIRE (o.canRedo());
+    ORG_REQUIRE_OK (o.redo());
+    CHECK (o.node (a)->name == "Kicks");
+    CHECK_FALSE (o.node (a)->collapsed);
 }
 
 TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and smart folders", "[organisation][c3][paging]")
