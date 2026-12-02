@@ -75,3 +75,52 @@ class TestTempo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFindingsVersion030(unittest.TestCase):
+    """F-D7 and F-D14 (and the F-D17 edge case through loop-length evidence): tempo/0.3.0-proto; 0.2.0 frozen."""
+
+    def test_f_d7_short_excerpt(self):
+        rng = np.random.default_rng(6777)                  # the fresh-matrix stimulus TEMPOF-EXCERPT-05
+        for i in range(6):
+            bpm = float(rng.choice([96, 112, 128, 142, 155, 167, 171, 175]))
+            pat = str(rng.choice(["four_floor", "two_step", "break", "half_time"]))
+            sr = int(rng.choice([44100, 48000]))
+            a, L = rng.uniform(0.05, 2.0), rng.uniform(2.5, 7.5)
+        y = s.drum_loop(bpm, 8, sr, pat, seed=6700 + 5)[int(a * sr):int(a * sr) + int(L * sr)]
+        old = tempo.estimate_tempo(y, sr, version=tempo.V020)
+        new = tempo.estimate_tempo(y, sr, version=tempo.V030)
+        self.assertAlmostEqual(old.bpm, 128.0, delta=0.1)
+        self.assertTrue(new.half_beat)
+        self.assertTrue(tempo.accuracy1(96.0, new.bpm))
+        self.assertFalse(new.snapped)
+
+    def test_f_d14_two_bar_half_time_break(self):
+        x = s.jungle_break(174, 2, 44100, "halftime", seed=8039)     # dnb TEMPOD-BREAK-174-halftime-2bar-44100
+        old = tempo.estimate_tempo(x, 44100, version=tempo.V020)
+        new = tempo.estimate_tempo(x, 44100, version=tempo.V030)
+        self.assertAlmostEqual(old.bpm, 99.39, delta=0.01)
+        self.assertEqual((new.gate, new.snapped, new.loop_beats), ("ok", True, 8))
+        self.assertAlmostEqual(new.bpm, 174.0, delta=0.01)
+
+    def test_loop_length_evidence_at_the_range_edge(self):
+        y = s.rate_change(s.jungle_break(160, 2, 44100, "jungle_b", seed=8000 + 96 + 10 + 5), 1.1)   # dnb TEMPOD-PITCHED-160x1.1
+        truth = 60.0 * 8 * 44100 / len(y)
+        old = tempo.estimate_tempo(y, 44100, version=tempo.V020)
+        new = tempo.estimate_tempo(y, 44100, version=tempo.V030)
+        self.assertEqual(old.bpm, 88.0)
+        self.assertTrue(new.loop_evidence)
+        self.assertAlmostEqual(new.bpm, truth, delta=0.01)
+        self.assertLess(new.bpm, 176.0)                    # the preferred octave is unchanged
+
+    def test_long_material_is_unchanged(self):
+        for pat, bpm in (("break", 140), ("half_time", 96)):
+            with self.subTest(pat=pat):
+                x = s.drum_loop(bpm, 4, 44100, pat, seed=77)
+                old = tempo.estimate_tempo(x, 44100, version=tempo.V020)
+                new = tempo.estimate_tempo(x, 44100, version=tempo.V030)
+                self.assertFalse(new.half_beat)
+                self.assertEqual((new.bpm, new.score, new.gate), (old.bpm, old.score, old.gate))
+
+    def test_default_version_is_030(self):
+        self.assertEqual(tempo.METHOD_VERSION, tempo.V030)

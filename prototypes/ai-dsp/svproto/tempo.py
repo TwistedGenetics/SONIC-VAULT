@@ -1,4 +1,4 @@
-"""Tempo (BPM) prototype, method version tempo/0.1.0-proto (Stream D).
+"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.3.0-proto (Stream D).
 
 Method:
   1. Resample to 22.05 kHz; prepend N_FFT zeros; magnitude STFT (1024-point Hann, hop 128: 172.3 frames per
@@ -29,6 +29,28 @@ Versions:
                      the rhythm exists, only the level is in question). With fewer onsets the 0.1.0 rule applies
                      (a four-chord pad must not pass on its chord changes alone). The chosen tempo and its
                      candidates are unchanged.
+  tempo/0.3.0-proto  two changes on top of 0.2.0, chosen on the original, fresh and dnb matrices (never on fresh4):
+                     - Short material (finding F-D7: a 2.98 s excerpt of a break at 96 BPM read 128, 4:3). When
+                       fewer than 4 beat multiples of the slowest preferred tempo fit in the analysed lags, the tempo
+                       is chosen by the mean of the beat salience and the half-beat salience (mean ACF over k L / 2,
+                       k = 1 .. 16): more multiples, and the half-beat (an 8th-note grid) counts for the true beat and
+                       against a beat that is not a whole number of half-beats (128 BPM over a 96 BPM 8th-note
+                       grid). The half-beat salience alone was tried first and rejected: with strong swing it made a
+                       4:3 error of its own (dnb TEMPOD-EXCERPT-02). On 100 development excerpts (68 short; the fresh
+                       and dnb excerpts plus 60 generated for this, seeds 50000-51029) the mean gave 100 right
+                       (Accuracy 1), the half-beat salience 99, the beat salience (0.2.0) 94.
+                     - Loop-length evidence (finding F-D14: a 2-bar half-time break at 174 BPM read 99.4 from a
+                       7-sixteenth kick periodicity). When the estimate does not snap, every whole-beat loop length
+                       60 n / duration (n in 8, 16, 32, 64) inside the preferred octave is tried: it is reported,
+                       snapped, when the file loops seamlessly at it (seam correlation >= 0.7) and its metrical
+                       family salience (best of T/2, T, 2T) is at least that of the estimate (loop_evidence True).
+                     The score, the candidates and the rhythm gate keep the full-beat salience of 0.2.0: 0.3.0 changes
+                     which tempo is chosen, not whether the material is rhythmic.
+                     On the development matrices (original, fresh, dnb: 571 tempo records) the short-material rule
+                     fixes F-D7 (TEMPOF-EXCERPT-05) and F-D14 (both TEMPOD-BREAK-174-halftime-2bar records); the
+                     loop-length rule fires once, on TEMPOD-PITCHED-160x1.1 (F-D17: true tempo 175.9996, the ACF
+                     estimate at the range edge read 88.0), which it reports as 175.9996 inside the unchanged
+                     88-176 range. No other verdict moves; the pad expectation (F-D8) is unchanged.
 """
 from __future__ import annotations
 
@@ -42,8 +64,9 @@ from . import spectral
 
 V010 = "tempo/0.1.0-proto"
 V020 = "tempo/0.2.0-proto"
-VERSIONS = (V010, V020)
-METHOD_VERSION = V020          # the latest; 0.1.0-proto stays selectable and unchanged
+V030 = "tempo/0.3.0-proto"
+VERSIONS = (V010, V020, V030)
+METHOD_VERSION = V030          # the latest; 0.1.0-proto and 0.2.0-proto stay selectable and unchanged
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -60,6 +83,7 @@ SEAM_MIN_CORRELATION = 0.7
 MIN_ONSETS = 4
 MIN_PERIODICITY = 0.2
 FAMILY_MIN_ONSETS = 8           # 0.2.0-proto: the family gate needs at least this many onsets
+SHORT_MULTIPLES = 4             # 0.3.0-proto: fewer beat multiples of the slowest preferred tempo -> half-beat salience
 
 
 @dataclass
@@ -75,6 +99,8 @@ class TempoResult:
     onsets: int = 0
     seam_correlation: float | None = None    # loop-seam check for the snapping candidate
     family_score: float | None = None        # best salience over {T/2, T, 2T} (gate of 0.2.0-proto)
+    half_beat: bool = False                  # 0.3.0: short material, half-beat salience used
+    loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
 
 
 def onset_strength(x: np.ndarray, sr: int):
@@ -146,6 +172,20 @@ def salience(r: np.ndarray, fps: float, bpm: float) -> float:
     return float(np.mean(vals)) if len(vals) >= 2 else -math.inf
 
 
+def salience_half(r: np.ndarray, fps: float, bpm: float) -> float:
+    """Mean ACF over the first 2 K_MULTIPLES half-beat multiples within MAX_LAG_FRACTION of the envelope; -inf if
+    fewer than 2."""
+    L = 30.0 * fps / bpm
+    vals = [_interp(r, k * L) for k in range(1, 2 * K_MULTIPLES + 1) if k * L <= MAX_LAG_FRACTION * (len(r) - 1)]
+    return float(np.mean(vals)) if len(vals) >= 2 else -math.inf
+
+
+def salience_short(r: np.ndarray, fps: float, bpm: float) -> float:
+    """tempo/0.3.0-proto, short material: the mean of the beat salience and the half-beat salience."""
+    a, b = salience(r, fps, bpm), salience_half(r, fps, bpm)
+    return 0.5 * (a + b) if math.isfinite(a) and math.isfinite(b) else -math.inf
+
+
 def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, snap: bool = True,
                    version: str = METHOD_VERSION) -> TempoResult:
     if version not in VERSIONS:
@@ -163,8 +203,10 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     if onsets < MIN_ONSETS:
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets)
     r = _acf(env)
+    half = version == V030 and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
+    sal_fn = salience_short if half else salience
     grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
-    sal = np.array([salience(r, fps, b) for b in grid])
+    sal = np.array([sal_fn(r, fps, b) for b in grid])
     if not np.any(np.isfinite(sal)):
         return TempoResult(METHOD, "too_short", onsets=onsets)
     i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
@@ -174,12 +216,20 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         den = y0 - 2 * y1 + y2
         if den < 0:
             bpm += GRID_STEP * 0.5 * (y0 - y2) / den
+    # Score, candidates and the rhythm gate use the full-beat salience in every version (0.3.0 changes only which
+    # tempo is chosen, not whether the material is rhythmic).
     score = salience(r, fps, bpm)
     cands = []
     for b in (bpm / 2.0, bpm, bpm * 2.0):
         sv = salience(r, fps, b)
         cands.append((round(b, 3), round(sv, 4) if math.isfinite(sv) else None))
-    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets)
+    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets, half_beat=half)
+
+    def family_of(b):
+        """Best selection salience over {b/2, b, 2b} (0.3.0 loop-length evidence)."""
+        return max((v for v in (sal_fn(r, fps, b), sal_fn(r, fps, b / 2.0), sal_fn(r, fps, b * 2.0)) if math.isfinite(v)),
+                   default=-math.inf)
+
     family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
     res.family_score = family
     use_family = version != V010 and onsets >= FAMILY_MIN_ONSETS
@@ -198,6 +248,21 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
             if res.seam_correlation >= SEAM_MIN_CORRELATION:
                 res.unsnapped_bpm = bpm
                 res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
+        if version == V030 and not res.snapped:
+            # Loop-length evidence (F-D14): a seamless whole-beat loop length whose metrical family is at least as
+            # salient as the estimate's.
+            for n in LOOP_BEATS:
+                b = 60.0 * n / duration
+                if not preferred_lo <= b < 2.0 * preferred_lo:
+                    continue
+                seam = seam_correlation(x, sr, b, n)
+                if seam >= SEAM_MIN_CORRELATION and family_of(b) >= family_of(bpm):
+                    res.unsnapped_bpm, res.seam_correlation = bpm, seam
+                    res.bpm, res.snapped, res.loop_beats, res.loop_evidence = b, True, n, True
+                    res.score = salience(r, fps, b)
+                    res.candidates = [(round(c, 3), round(v, 4) if math.isfinite(v) else None)
+                                      for c, v in ((c, salience(r, fps, c)) for c in (b / 2.0, b, b * 2.0))]
+                    break
     return res
 
 
