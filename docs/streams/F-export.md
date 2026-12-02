@@ -117,6 +117,15 @@ On top of `307beef` (pushed by the lead), after merging `develop` at `35f3c33` (
   and export names (Unicode tables, conservative collision keys).
 - **Test pack.** Stream F's own `smpl` writer (test tree), so the pack has root-note files without a loop.
 
+**CI fixes** (first full-matrix run, draft PR #8, run 46793436348):
+- macOS and Windows target paths: reports now keep the destination as given, and comparisons resolve
+  both sides.
+- Windows start-up cleanup: the marker was still open when the folder was removed.
+- Windows Python tests: `cmd.exe` quoting; Python is now started without a shell.
+
+Each fix was reproduced on Linux where possible (a destination behind a link; an emulated Windows
+sharing rule). The Windows process start is checked only by the next CI run.
+
 **Open:** the C4 key cannot be formed before rendering without Stream C's settings hash and renderer
 version (architecture §13, 2a); a stand-in is used and a mismatch is refused. `sv_recipe` is not on
 `develop`: virtual-sample rendering is tested with a test-only recipe stand-in.
