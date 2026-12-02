@@ -102,6 +102,45 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   normalisation the measured true peak equals the target to 1e-12. The reconstructed waveform can
   still exceed T by the 4× meter's sampling error, at most `−20 log10 cos(π f / 4 fs)` for a component
   at f (0.05 dB at fs/8, 0.38 dB at 0.75 × Nyquist).
+- **true peak against an independent high-accuracy reference (Review 02, E-115).**
+  - **Reference:** `tests/streams/editor/tools/check_truepeak.py`, written separately from
+    `sv_dsp/TruePeak.cpp`. It is the ideal band-limited reconstruction of the signal taken as zero
+    outside its samples: FFT zero-padding by 64, a margin of at least 8,192 zeros on each side, and
+    parabolic refinement.
+  - **Signals:** written by `sv_tests_editor "true peak: EBU*"` with `SV_TP_DUMP=<dir>`; 48 kHz, one
+    channel. Values below are in dB against the reference; negative means the meter under-reads.
+
+  | Signal | Reference (dBTP) | tg.truepeak/1 | libebur128 | sample peak |
+  |---|---|---|---|---|
+  | EBU 3341 test 15: fs/4, 0.5 FS (abrupt ends) | −5.933 | +0.019 | +0.016 | −3.098 |
+  | fs/4, 0.5 FS, other phase | −5.808 | −0.039 | −0.100 | −0.901 |
+  | EBU 3341 test 17: fs/6 | −6.012 | −0.009 | −0.009 | −0.009 |
+  | EBU 3341 test 18: fs/8 | −5.960 | +0.007 | +0.017 | −0.748 |
+  | EBU 3341 test 19: fs/4, 1.41 FS | +3.072 | +0.019 | +0.016 | −3.098 |
+  | tone 0.40 / 0.45 / 0.48 / 0.49 fs | −6.02 | 0.000 / −0.108 / 0.000 / −0.010 | the same | the same |
+  | single impulse | −6.021 | 0.000 | 0.000 | 0.000 |
+  | two equal adjacent samples | −3.922 | −0.056 | −0.149 | −2.098 |
+  | two opposite adjacent samples | −5.255 | −0.163 | −0.276 | −0.766 |
+  | step | −4.873 | −0.066 | −0.115 | −1.147 |
+  | Gaussian noise σ 0.2 (the 0.29 dB case) | −0.919 | **−0.221** | **−0.509** | −0.538 |
+  | Gaussian noise σ 0.2, another seed | −0.892 | −0.256 | −0.263 | −0.263 |
+
+  - **EBU 3341 tests 15–19:** tg.truepeak/1 is within their tolerance (+0.2/−0.4 dB of −6.0 and
+    +3.0 dBTP); the test checks this.
+  - **Over-reads:** at most +0.019 dB, on the fs/4 tones with abrupt ends.
+  - **Under-reads:** both meters under-read impulse pairs, steps and noise. This is the 4× limitation:
+    the peak falls between the 4× points, and both interpolators roll off near Nyquist.
+  - **Cause of the 0.29 dB disagreement with libebur128 (found).** The noise case reproduces it
+    (−1.141 against −1.428 dBTP), and the reference shows **libebur128 is the further from the truth**:
+    it under-reads by 0.51 dB, tg.truepeak/1 by 0.22 dB. libebur128 interpolates with a 49-tap
+    Hann-windowed sinc (12 taps per phase, `interp_create(49, 4)`). Its passband falls to −0.45 dB at
+    0.40 fs and −2.18 dB at 0.45 fs. tg.truepeak/1's 97-tap Kaiser (β 8) is −0.006 dB at 0.40 fs and
+    −0.80 dB at 0.45 fs (both computed from the filter definitions in Python). White noise carries as
+    much energy near Nyquist as anywhere, and its inter-sample overshoots come from that band, which
+    libebur128 attenuates more.
+  - **No threshold was changed.** The earlier test's 0.5 dB agreement bound against libebur128 on noise
+    stays.
+
 - **loudness — proposed, `tg.loudness/1`** (definition written before the implementation, seventh
   increment; until then "specified, not implemented"). Behind `RenderOptions::enableProposedMethods`
   until the reviewer accepts it, like the other proposed methods.

@@ -8,7 +8,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <ebur128.h>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace {
@@ -215,4 +220,67 @@ TEST_CASE ("spectrogram: a sweep rises column by column; work and memory bounded
     const auto zoom = sv::dsp::spectrogram (v, rate, 1000000, 1004410, 50, s);
     CHECK (zoom.columns == 50);
     CHECK (zoom.fftsComputed <= (std::int64_t) 50 * s.maxFramesPerColumn * zoom.fftSizesUsed);
+}
+
+// Review 02 (E-115): tg.truepeak/1 against an independent high-accuracy reference. The reference is
+// tools/check_truepeak.py (NumPy, FFT zero-padding of the zero-extended signal by 64x plus parabolic
+// refinement, i.e. ideal band-limited reconstruction), written separately from the production code. This
+// test writes the signals, tg.truepeak/1 and libebur128 with SV_TP_DUMP=<dir>; here it checks the EBU Tech
+// 3341 true-peak expectations (tests 15-19: -6.0 dBTP, +3.0 dBTP, tolerance +0.2/-0.4 dB) and that no
+// reading is below the sample peak.
+TEST_CASE ("true peak: EBU Tech 3341 true-peak signals; signals for the independent reference (Review 02)", "[editor][dsp][truepeak]")
+{
+    const int rate = 48000;
+    struct Case { std::string name; std::vector<double> x; std::optional<double> ebuExpectedDb; };
+    std::vector<Case> cases;
+    // EBU Tech 3341 tests 15-19 (stereo in the document; one channel here): fs/4, fs/4, fs/6, fs/8 at 0.5 FS
+    // (expected -6.0 dBTP) and fs/4 at 1.41 FS (+3.0 dBTP), phases where the peak falls between samples
+    cases.push_back ({ "ebu15_fs4_0.5", sine (rate / 4.0, 0.5, pi / 4, rate, 4800), -6.0 });
+    cases.push_back ({ "ebu16_fs4_0.5_phase", sine (rate / 4.0, 0.5, pi / 8, rate, 4800), -6.0 });
+    cases.push_back ({ "ebu17_fs6_0.5", sine (rate / 6.0, 0.5, pi / 6, rate, 4800), -6.0 });
+    cases.push_back ({ "ebu18_fs8_0.5", sine (rate / 8.0, 0.5, pi / 8, rate, 4800), -6.0 });
+    cases.push_back ({ "ebu19_fs4_1.41", sine (rate / 4.0, 1.41, pi / 4, rate, 4800), 3.0 });
+    // near Nyquist, at the phase that hides the peak most (between samples)
+    for (double frac : { 0.40, 0.45, 0.48, 0.49 })
+        cases.push_back ({ "tone_" + std::to_string ((int) std::lround (frac * 100)) + "pct_fs", tapered (sine (frac * rate, 0.5, pi / 2 + pi * frac, rate, 9600), rate), std::nullopt });
+    // impulses: a single sample, two equal adjacent samples, alternating pair, a step
+    auto impulse = [] (std::initializer_list<double> v) { std::vector<double> x (4096, 0.0); std::size_t i = 2048; for (double s : v) x[i++] = s; return x; };
+    cases.push_back ({ "impulse_single", impulse ({ 0.5 }), std::nullopt });
+    cases.push_back ({ "impulse_pair_same", impulse ({ 0.5, 0.5 }), std::nullopt });
+    cases.push_back ({ "impulse_pair_opposite", impulse ({ 0.5, -0.5 }), std::nullopt });
+    std::vector<double> step (4096, 0.0);
+    for (std::size_t i = 2048; i < step.size(); ++i) step[i] = 0.5;
+    cases.push_back ({ "step", step, std::nullopt });
+    // noise: the signal of the 0.29 dB disagreement (same generator and order as the test above) and a second seed
+    {
+        std::mt19937 g (11);
+        std::uniform_real_distribution<double> ph (0, 2 * pi);
+        for (int k = 0; k < 6 * 8; ++k) (void) ph (g);   // the tones' phases drawn before the noise above
+        std::normal_distribution<double> nd (0, 0.2);
+        std::vector<double> noise (48000);
+        for (auto& v : noise) v = nd (g);
+        cases.push_back ({ "noise_gauss_0.2_seed11", noise, std::nullopt });
+        std::mt19937 g2 (12345);
+        for (auto& v : noise) v = nd (g2);
+        cases.push_back ({ "noise_gauss_0.2_seed12345", noise, std::nullopt });
+    }
+    const char* dir = std::getenv ("SV_TP_DUMP");
+    for (const auto& c : cases)
+    {
+        const double ours = sv::dsp::truePeak (c.x.data(), (std::int64_t) c.x.size()), theirs = ebur128TruePeak (c.x, rate);
+        double sp = 0;
+        for (double v : c.x) sp = std::max (sp, std::abs (v));
+        INFO (c.name << ": tg.truepeak/1 " << db (ours) << " dBTP, libebur128 " << db (theirs) << ", sample peak " << db (sp));
+        CHECK (ours >= sp);
+        if (c.ebuExpectedDb)
+        {
+            CHECK (db (ours) <= *c.ebuExpectedDb + 0.2);
+            CHECK (db (ours) >= *c.ebuExpectedDb - 0.4);
+        }
+        if (dir)
+        {
+            std::ofstream (std::string (dir) + "/" + c.name + ".f64", std::ios::binary).write ((const char*) c.x.data(), (std::streamsize) (c.x.size() * sizeof (double)));
+            std::ofstream (std::string (dir) + "/truepeak.tsv", std::ios::app) << std::setprecision (17) << c.name << "\t" << rate << "\t" << ours << "\t" << theirs << "\t" << sp << "\n";
+        }
+    }
 }
