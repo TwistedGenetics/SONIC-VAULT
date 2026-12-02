@@ -27,6 +27,13 @@ The Phase 5 exit criterion is separate: similarity recall@10 on **owner-judged**
 
 ## 3. Part A: now, generated vectors only
 
+**Packaged in the tenth increment** (Review 02 item 5), for the lead to hand over when the time comes: `prototypes/similarity/reference-mac/Run Similarity Benchmark.command`, one double-click, with a README listing exactly what it records.
+- **No Python.** The vectors come from `sv_similarity_bench generate` (`sv-e-cpp-space/1`, the model of `vectors.py` ported to C++).
+- **What it runs.** `compare` at 100,000 and, with at least 12 GB of memory, 1,000,000 vectors: exact search, IVF-Flat, IVF-PQ and HNSW, with repeated runs, persistence, rebuilds and incremental updates.
+- **No administrator rights.** It never asks for them, so cold-cache figures are not measured on macOS.
+
+The manual steps below remain the reference for an engineer.
+
 **Build and verify:**
 1. `cmake --preset macos-arm64`
 2. `cmake --build --preset macos-arm64 --target sv_tests_similarity sv_similarity_bench`

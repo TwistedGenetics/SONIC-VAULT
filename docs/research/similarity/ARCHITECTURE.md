@@ -11,6 +11,11 @@
   - **Seventh,** 2 December 2026: a pitch-invariant candidate source (A-11), and a proposal for showing other notes of the same instrument (L6, §4.8).
   - **Eighth,** 2 December 2026: the pitch-invariant vector in C++, from C1 PCM, through the existing index path.
   - **Ninth,** 2 December 2026: the pitch-variant check in C++, from C1 PCM, with r8brain restoration; "related" recall.
+  - **Tenth,** 2 December 2026 (Review 02):
+    - the two pitch relationships in C++;
+    - HNSW (own) and the four-index comparison;
+    - the reference-Mac package, part A;
+    - the conservative decision carry-over.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -79,6 +84,7 @@ flowchart LR
 | `IvfFlat.h` | IVF-Flat: list-ordered float16 vectors, exact scores |
 | `RowIds.h` | shared by both indexes: row ids, tombstones, the sorted live-id index and the exact delta list |
 | `PitchInvariant.h` | `pitch-invariant-summary/0.1-proto` from C1 PCM (`pitchInvariantSummary`), using the module's own FFT (`src/Fft.h`, internal) |
+| `Hnsw.h` | HNSW, own implementation (`ann-index/hnsw-f16-0.1-proto`), for the index trade-off study; files `SVHN` v1 |
 | `PitchVariant.h` | `pitch-variant/0.1-proto` from C1 PCM (`preparePitchVariantItem`, `verifyPitchVariant`, `pitchVariantSuggestion`: kind `pitch_variant`, no automatic action); restoration by r8brain (default) or the SciPy-equivalent polyphase resampler (parity) |
 | `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
 | `NearDuplicates.h` | star grouping |
@@ -346,12 +352,14 @@ For a noise-free patch, another note is practically a pitch shift that keeps the
 | Brute force, int8 scalar-quantised | 488 MiB | not measured | Approximate scores, then exact re-rank |
 | IVF-Flat, float16 (nlist 1,024) | 982 MiB (measured arrays) | 1M: recall@10 0.956 at 33.8 ms p50 (nprobe 32); 0.991 at 67.5 ms (nprobe 64) | Accurate. The memory equals brute force |
 | **IVF-PQ, 64 bytes per vector + exact re-rank of 500** from memory-mapped float16 | **67 MiB resident** (measured arrays) + re-rank reads (500 × 1 KiB per query, computed) | 1M: recall@10 0.821 at 4.2 ms p50 (nprobe 16); 0.887 at 25 ms (nprobe 64); planted near neighbours always found. PQ without re-rank: 0.26 | Meets the memory budget. Recall on this deliberately flat synthetic space is below 0.95, needing deeper re-rank or more lists; real embeddings may differ either way |
-| HNSW (USearch, Apache-2.0 ✔ in the register) | float16 vectors 977 MiB + graph ≈ 130 MiB at M = 16 (computed: 2 × M = 32 neighbour ids of 4 B per item on level 0, plus about 4 MiB for the upper levels); int8 ≈ 620 MiB | not measured (nothing installed; added only after register steps) | Usually the best recall/latency trade-off in published benchmarks (not verified here). Over the resident budget unless int8 or memory-mapped |
+| HNSW (own implementation in the tenth increment; USearch, Apache-2.0, a candidate in the register) | float16 vectors 977 MiB + graph ≈ 130 MiB at M = 16 (computed: 2 × M = 32 neighbour ids of 4 B per item on level 0, plus about 4 MiB for the upper levels); int8 ≈ 620 MiB | 100k (own, M 16, efConstruction 200; loaded sandbox): recall@10 0.969 at 3.8 ms p50 (ef 128), 0.983 at 7.6 ms (ef 256); 119 MiB; build about 10 min; 6.3 ms per insert ([RESULTS.md](RESULTS.md) §3.8). 1M not measured | Over the resident budget unless int8 or memory-mapped; the build and per-insert costs miss the draft budgets in this implementation |
 
 **Second increment.** The C++ port is measured at 100k and 1M ([RESULTS.md](RESULTS.md) §3), and the options are compared on every axis in [TRADEOFFS.md](TRADEOFFS.md): accuracy, latency, index size, memory, build, incremental updates.
 - **C++ at 1M, provisional:** IVF-PQ64 with re-rank 500 from the vector file takes 1.74 ms p50 at recall@10 0.815, and 4.56 ms at 0.873, with 118 MiB resident.
 - **C++ at 100k:** float16 brute force takes 29.0 ms p50.
 - **The gap.** On this flat generated space no option meets every draft budget. Real embeddings, on the reference Mac, decide ([REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md)).
+- **The 95 % target stays, and is not met.** The draft 95 % recall@10 target stays (Review 02). The provisional one-million-vector results do not meet it (IVF-PQ 0.815 to 0.882). The production index is not chosen from synthetic-vector results.
+- **Tenth increment.** Exact, IVF-Flat, IVF-PQ and an own HNSW were compared at 100k with repeated runs, warm and cold loads, persistence, rebuilds and incremental updates ([RESULTS.md](RESULTS.md) §3.8, [TRADEOFFS.md](TRADEOFFS.md)).
 
 ### 6.3 Recommendation (a proposal for ADR-E2; decided after measurement)
 

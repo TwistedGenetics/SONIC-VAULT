@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first to ninth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to tenth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -410,6 +410,58 @@ The first after-run was slower and the second faster than the before-run. Three 
 
 **Embedding export on a generated database** (`export_embeddings.py`, [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md) §4). On a generated 300-item, 64-dimension database built from schema 11, `sv_similarity_bench` read the export. Brute force gave recall@10 1.0 against the exporter's ground truth, and so did IVF-PQ and IVF-Flat with every list probed (nprobe 16 of 16). This checks the file format only; it is not a measurement.
 
+### 3.8 Exact, IVF-Flat, IVF-PQ and HNSW compared at 100k (tenth increment; Review 02 item 4)
+
+**Run.** One run of `sv_similarity_bench compare --dir vec-100k --n 100000 --dim 512 --repeats 5 --incremental 10000`, at `d513037`. Result file: `results/cpp_compare_four_indexes_100000.json`.
+- **Data.** The same 100,000 generated vectors, 1,000 queries and float32 ground truth as every earlier 100k run.
+- **Machine.** The sandbox VM (2 cores, shared), one thread.
+- **Load.** The load average was 4.5 at the start and 2.1 to 5.5 during the 60-minute run. Latencies are therefore inflated and spread by other agents' work: IVF-Flat's p50 is about 2.5 times its quieter fourth-increment figure.
+- **HNSW** is the own implementation (`ann-index/hnsw-f16-0.1-proto`; LICENCES.md §3.1). No library was used.
+- **Recall** was identical in all 5 repeats of every setting (deterministic indexes).
+
+| Index (setting) | Recall@10 | p50 ms, median (range) of 5 | p95 ms, median | Index memory | Build, then rebuild |
+|---|---|---|---|---|---|
+| Exact, float16 | 0.9994 | 85 (71-109) | 120 | 103 MiB | 0.4 s, 0.5 s |
+| IVF-Flat, 256 lists, nprobe 16 | 0.9631 | 6.7 (6.0-8.5) | 13.0 | 101 MiB | 36 s, 54 s |
+| IVF-Flat, nprobe 32 | 0.9792 | 10.8 (9.6-13.3) | 17.0 | | |
+| IVF-Flat, nprobe 64 | 0.9861 | 21.7 (18.2-23.6) | 30.5 | | |
+| IVF-PQ64 re-rank 500, nprobe 16 | 0.9423 | 0.9 (0.9-1.6) | 5.0 | 10.3 MiB (vectors in the file) | 160 s, 142 s |
+| IVF-PQ, nprobe 32 | 0.9557 | 1.6 (1.3-2.8) | 5.8 | | |
+| IVF-PQ, nprobe 64 | 0.9626 | 1.7 (1.5-2.0) | 3.0 | | |
+| HNSW M 16, efConstruction 200, ef 32 | 0.8753 | 1.0 (0.8-1.6) | 5.3 | 119 MiB (22 level-0 links per node) | 671 s, 584 s |
+| HNSW ef 64 | 0.9378 | 2.1 (1.5-3.1) | 7.3 | | |
+| HNSW ef 128 | 0.9688 | 3.8 (2.7-5.0) | 9.5 | | |
+| HNSW ef 256 | 0.9832 | 7.6 (5.9-9.3) | 16.6 | | |
+
+Index memory is the allocator-measured heap; the computed bytes agree within 2 %.
+
+**Persistence.** Every loaded index answered all 1,000 queries identically to the built one, warm and cold.
+- **What "cold" means.** The files were written back and dropped from the guest page cache (`posix_fadvise`), and `mincore` confirmed 0 % resident before each cold load. The hypervisor's own cache is not controlled.
+
+| Index | File | Save | Load warm | Load cold |
+|---|---|---|---|---|
+| Exact | the 102 MB vector file is the index | — | read 0.12 s | read 0.11 s |
+| IVF-Flat | 1.8 MB (vectors in the vector file) | 0.04 s | 0.18 s | 0.29 s |
+| IVF-PQ | 8.8 MB | 0.06 s | 0.05 s | 0.07 s; first query pass p95 12.4 ms against 1.6 ms warm (re-rank reads from the cold vector file) |
+| HNSW | 113 MB (rows in the file) | 0.36 s | 0.55 s | 0.58 s |
+
+**Incremental updates.** Built on 90,000 vectors, then the other 10,000 added one at a time, then merged, then 1,000 removed:
+
+| Index | Add, p50 (p95) | Merge | Recall@10 after adds / after merge / after removals |
+|---|---|---|---|
+| Exact | 1.8 µs (3.3) | — | 0.9994 / 0.9994 / 0.9994 |
+| IVF-Flat, nprobe 32 | 1.7 µs (3.4), delta list | 0.68 s | 0.9784 / 0.9747 / 0.9747 |
+| IVF-PQ, nprobe 32 | 1.3 µs (2.1), delta list | 0.58 s | 0.9598 / 0.9492 / 0.9496 |
+| HNSW, ef 128 | **6.3 ms (13.8)**, graph insert | none needed | 0.9688 / 0.9688 / 0.9688 |
+
+**What this says, provisionally** (generated vectors, one run, a loaded sandbox):
+- **Above 0.95 recall@10, at 100k.**
+  - IVF-PQ is the fastest per query and the smallest by an order of magnitude.
+  - HNSW at ef 128 reaches 0.969 at about twice IVF-PQ's latency, with about 12 times its memory.
+  - IVF-Flat reaches 0.979 to 0.986 at the highest latencies of the three.
+- **HNSW's cost is building.** About 10 minutes for 100k here, and 6 ms per insert, above the draft 1 ms incremental budget. Its graph gives up no recall on incremental inserts, which IVF does at merge time (0.960 to 0.949 for IVF-PQ).
+- **Nothing here chooses the production index.** Review 02: it is not chosen from synthetic vectors. Not measured: 1M (the sandbox's memory guideline), the reference Mac, and real embeddings.
+
 ## 4. Pitch variants (B-13 prototype) on generated audio
 
 **What is measured.** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](ARCHITECTURE.md) §4.7, `prototypes/similarity/pitch_variants.py`). It tests whether two files are the same recording at another pitch. The pairs are reported as their **own kind, "pitch variant"**, until the owner's decision 7 says whether they belong to "near duplicate". They are pair suggestions only, and nothing groups them.
@@ -663,7 +715,8 @@ Related recall removes most of the rounding noise: float32 and float64 agree exa
 - **Repeat runs.** Every figure comes from one run.
 - **Quantiser drift** after the library changes (§3.3).
 - **Real embeddings.** No recall on real embeddings: no model is installed. This waits for Stream D (contract C2).
-- **HNSW.** No measurement of HNSW, USearch, hnswlib or FAISS: none is installed, and none is added before the licence and register steps.
+- **HNSW libraries.** No measurement of USearch, hnswlib or FAISS: none is installed, and none is added before the licence and register steps (LICENCES.md §3.1). An own HNSW was measured at 100k (§3.8); not at 1M.
+- **The four-index comparison at 1M,** and any comparison on a quiet machine or on the reference Mac. The package for part A is ready (`prototypes/similarity/reference-mac/`).
 - **Candidate recall at a million items.** Candidate recall for near duplicates at 1M was not measured.
 - **Fingerprint storage on the owner's catalogue.** It can be computed without touching audio; see ARCHITECTURE.md §4.5.
 - **Precision on real libraries.** No owner-judged near-duplicate set exists yet.

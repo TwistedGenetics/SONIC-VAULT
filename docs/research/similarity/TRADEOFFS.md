@@ -1,4 +1,4 @@
-# Vector index trade-off study (Stream E, second increment)
+# Vector index trade-off study (Stream E, second increment; HNSW added in the tenth)
 
 **Purpose.** Independent Review 01 asked for a trade-off study across the index options:
 - accuracy;
@@ -79,7 +79,7 @@ The draft budgets are goals for the owner's approval, not claims. The ticks comp
 | BF-f16 | only if memory-mapped pages count as reclaimable cache | ✗ on the sandbox (E 290 ms); **—** on Apple Silicon (NEON, native float16) | ✓ | ✓ | ✓ |
 | IVF-Flat | ✗ (982 MiB) | ✗ for Python (72 ms p95 at nprobe 32); C++ — | ✓ (0.956) | ✓ | ✓ |
 | IVF-PQ64 + re-rank 500 | ✓ (118 MiB) | ✓ (2.6–13.9 ms) | **✗ (0.815–0.882 on this flat space)** | ✓ (277 s) | ✓ (0.6 µs to the delta list) |
-| HNSW | ✗ unless int8 or memory-mapped | — | — | — | — |
+| HNSW (own, M 16) | ✗ unless int8 or memory-mapped (C: 977 MiB of float16 plus about 120 MiB of graph at 1M) | — at 1M; 100k p95 9.5 ms at ef 128 (M, loaded sandbox) | — at 1M; 100k 0.969 at ef 128, 0.983 at ef 256 (M) | — at 1M; 100k took 10-11 min (M), so 1M is likely to miss it | **✗** at 100k: 6.3 ms per insert at efConstruction 200 (M) |
 
 **What the trade-off is, on present evidence:**
 1. **No option meets every draft budget** on this generated space and this machine.
@@ -91,8 +91,16 @@ The draft budgets are goals for the owner's approval, not claims. The ticks comp
    - a learned rotation before PQ (OPQ);
    - reducing 512 dimensions to 256 by PCA before indexing.
 3. **Brute force depends most on the platform.** Apple Silicon's NEON with native float16 arithmetic, and memory bandwidth, are not represented by an SSE2 x86 VM. Brute force could meet the latency budget up to some N on the reference Mac. That N is the breakpoint ADR draft E2 needs.
-4. **HNSW is unmeasured.** It needs the dependency and register steps first (USearch is already the Phase 0 proposal).
+4. **HNSW, measured at 100k in the tenth increment** with an own implementation, no dependency ([RESULTS.md](RESULTS.md) §3.8):
+   - **recall:** 0.938, 0.969 and 0.983 at ef 64, 128 and 256;
+   - **latency:** p50 2 to 8 ms;
+   - **memory:** 119 MiB;
+   - **build:** about 10 minutes, with **6 ms per insert**.
+
+   At 100k, IVF-PQ is faster and 12 times smaller at similar recall, and HNSW keeps its recall through inserts. A library HNSW (USearch, hnswlib) may build faster. Its licence and register steps come first (LICENCES.md §3.1).
 5. **Close neighbours are found by every option.** This is near-duplicate candidate generation, and every option achieves it in Python at nprobe ≥ 16. The trade-off therefore matters for "Find Similar Sounds" (musically similar, kind 4), not for near-duplicate candidates (kind 3).
+
+**The draft target is not met.** The draft 95 % recall@10 target stays (Review 02). The provisional one-million-vector results do **not** meet it: IVF-PQ reaches 0.815 to 0.882 at 1M on this generated space, and no other index has been run at 1M. **The production index is not chosen from synthetic-vector results** (Review 02; E-115).
 
 **Provisional recommendation, unchanged from ADR draft E2:**
 - **Interface.** One `VectorIndex` interface. Every displayed score is exact.

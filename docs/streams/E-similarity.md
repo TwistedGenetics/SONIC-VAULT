@@ -140,6 +140,20 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Tests.** C++ 54/54, also under ASan + UBSan (0 reports); the r8brain split check under both is identical, with 0 reports. Python 66 + 1 skipped.
 - **Nothing at 1M, nothing on owner data.**
 
+**Tenth increment** (2 December 2026, Review 02; `develop` `3ef2a95` merged):
+- **Labels.** "Identical file", "Same audio", "Near duplicate" and "Similar sound" are kept; the wording is with the owner. **"Repitched copy" and "Same sound, other note"** are separately identified relationships in C++ (`pitchRelation`). Never grouped, never any automatic action.
+- **The draft 95 % recall@10 target stays, and the provisional 1M results do not meet it** (IVF-PQ 0.815 to 0.882).
+- **HNSW, licences first.** Dependency-register proposals for USearch, hnswlib and FAISS: none fetched or approved (LICENCES.md §3.1). An own HNSW (`Hnsw.h`) was written for the study.
+- **Four indexes at 100k** (exact, IVF-Flat, IVF-PQ, HNSW): repeated runs, warm and cold loads with residency checked, persistence, rebuilds, incremental updates. Sandbox, loaded ([RESULTS.md](../research/similarity/RESULTS.md) §3.8).
+  - IVF-PQ is fastest and smallest (0.956 at 1.6 ms, 10 MiB).
+  - HNSW reaches 0.969 / 0.983 at 3.8 / 7.6 ms with 119 MiB, but needs about 10 min to build and 6 ms per insert.
+  - **No production choice from synthetic vectors.**
+- **Reference-Mac part A package** (`prototypes/similarity/reference-mac/`): one double-click, with a C++ vector generator. For the lead; the owner is not asked yet.
+- **Conservative decision carry-over (v2).** Carried over only on bit-identical-frame evidence; otherwise listed for review, never deleted. A rule prototype with 6 tests.
+- **Open search-performance gates** are listed in `docs/parallel/review-03/stream-E.md` §12.
+- **Tests.** C++ 58/58, also under ASan + UBSan with `halt_on_error=1` (0 reports). Python 72 + 1 skipped. Migration 11 passes with D's proposal in both orders, and with B, D and F applied together.
+- **Pushing.** From 12:35, Stream E pushes its own branch (the lead's process change).
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
