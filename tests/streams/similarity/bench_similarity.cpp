@@ -2,7 +2,7 @@
 //
 //   sv_similarity_bench index --dir DIR --n N --dim 512 --nlist 256 --m 64 --train 100000
 //                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] [--delta D]
-//                       [--save INDEXFILE] --out FILE
+//                       [--save INDEXFILE] [--answers PREFIX] --out FILE
 //   sv_similarity_bench fingerprint --out FILE
 //   sv_similarity_bench idmap --n N --out FILE        (heap bytes of the two id indexes on their own)
 // --flat also builds IVF-Flat on the same data and lists and runs it at the same nprobe values.
@@ -347,6 +347,32 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
             std::fflush (stdout);
         }
         js << "]}";
+    }
+    if (a.count ("answers"))
+    {
+        // Every query's answer (id and score bits, k = 10) at the first nprobe and re-rank values, for
+        // comparing two builds: PREFIX.pq.bin and, with --flat, PREFIX.flat.bin.
+        auto dump = [&] (const std::string& path, auto& index)
+        {
+            std::ofstream out (path, std::ios::binary | std::ios::trunc);
+            for (std::size_t qi = 0; qi < nq; ++qi)
+            {
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.nprobe = nprobes.front();
+                sp.rerank = reranks.front();
+                auto r = index.search (qv.data() + qi * (std::size_t) dim, sp);
+                r.resize (10, Neighbour { -1, 0.0f });
+                for (const auto& x : r)
+                {
+                    out.write (reinterpret_cast<const char*> (&x.id), sizeof x.id);
+                    out.write (reinterpret_cast<const char*> (&x.score), sizeof x.score);
+                }
+            }
+        };
+        dump (a["answers"].at (0) + ".pq.bin", ivf);
+        if (flat)
+            dump (a["answers"].at (0) + ".flat.bin", *flat);
     }
     if (a.count ("save"))
     {
