@@ -117,8 +117,28 @@ int updateLibraryLinks (db::Database& db, std::int64_t libraryId, const std::fil
     own library or to the same place as another recorded alias of that library is not used (broken),
     so nothing is reached twice. Uses the volume states refreshVolumeStates recorded: call that first.
     Asks the file system and the system with no transaction open, then writes in one short
-    transaction. Never on the interface thread. Returns the records whose state or target changed. */
-int refreshLibraryLinks (db::Database& db);
+    transaction. Never on the interface thread. Returns the records whose state or target changed.
+    `libraryId` limits it to one library (0 = every library). */
+int refreshLibraryLinks (db::Database& db, std::int64_t libraryId = 0);
+
+/** Review 02 (SV-R44): a file found through a Finder alias or folder link whose target was moved,
+    renamed or moved into a subfolder while its drive stayed mounted (so no volume change announces
+    it). Checks the file at its recorded path (one file-system query, no transaction); when it is not
+    there, looks for that library's aliases and links again (refreshLibraryLinks for the library) and
+    resolves the file again. Also says whether the file now at the path differs in size or
+    modification time from the catalogue (a target replaced by another file with the same name; the
+    next scan analyses it again, keeping your data). Asks the file system: never on the interface
+    thread. Files not found through an alias or link are only checked, never re-resolved. */
+struct Revalidation
+{
+    SamplePath path;                    // the resolution afterwards
+    bool checked = false;               // the file system was asked (not for unknown or offline-library files)
+    bool reresolved = false;            // the library's aliases and links were looked for again
+    int linksChanged = 0;               // records whose state or target that changed
+    bool present = false;               // a file is at path.path now
+    bool changedSinceScan = false;      // present, but its size or modification time differ from the catalogue
+};
+Revalidation revalidateSamplePath (db::Database& db, std::int64_t sampleId);
 
 /** Test hook: called before each file-system or system query that updateLibraryLinks and
     refreshLibraryLinks make, so a test can check that none is made inside a transaction. */
