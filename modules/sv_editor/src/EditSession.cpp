@@ -333,6 +333,68 @@ EditResult EditSession::setFadeOut (std::int64_t frames, Curve curve, std::optio
     return commit (std::move (next), "Fade Out", std::move (res));
 }
 
+std::vector<std::string> EditSession::undoLabels() const
+{
+    std::vector<std::string> v;
+    for (const auto& e : undoStack) v.push_back (e.label);
+    return v;
+}
+
+std::vector<std::string> EditSession::redoLabels() const
+{
+    std::vector<std::string> v;
+    for (auto it = redoStack.rbegin(); it != redoStack.rend(); ++it) v.push_back (it->label);
+    return v;
+}
+
+EditResult EditSession::setLoopCrossfade (std::int64_t frames, Curve curve)
+{
+    EditResult res;
+    if (! current.loop.enabled) { res.errors.push_back ({ "/loop", "turn the loop on first" }); return res; }
+    Recipe next = current;
+    next.loop.crossfadeFrames = frames;
+    next.loop.crossfadeCurve = curve;
+    for (const auto& e : render::checkRenderable (next))
+        if (e.code == "loop_crossfade_no_room") res.errors.push_back ({ "/loop/crossfade_frames", e.message });
+    return commit (std::move (next), "Loop Crossfade", std::move (res));
+}
+
+EditResult EditSession::setTranspose (std::int64_t semitones, double cents)
+{
+    Recipe next = current;
+    next.pitch.transposeSemitones = semitones;
+    next.pitch.fineCents = cents == 0 ? 0.0 : cents;
+    if (next.pitch.rootNote.hasValue() && next.pitch.targetNote.hasValue())
+        next.pitch.targetNote = Nullable<std::int64_t>::of (next.pitch.rootNote.value->midi + semitones);
+    return commit (std::move (next), "Transpose");
+}
+
+EditResult EditSession::setRootNote (std::optional<std::int64_t> midi, RootSource source)
+{
+    Recipe next = current;
+    if (! midi)
+    {
+        next.pitch.rootNote = Nullable<RootNote>::null();
+        next.pitch.targetNote = Nullable<std::int64_t>::null();
+    }
+    else
+    {
+        next.pitch.rootNote = Nullable<RootNote>::of ({ *midi, source });
+        if (next.pitch.targetNote.hasValue()) next.pitch.targetNote = Nullable<std::int64_t>::of (*midi + next.pitch.transposeSemitones);
+    }
+    return commit (std::move (next), "Root Note");
+}
+
+EditResult EditSession::captureTargetNote (std::int64_t midi)
+{
+    EditResult res;
+    if (! current.pitch.rootNote.hasValue()) { res.errors.push_back ({ "/pitch/root_note", "set the root note before capturing a pitch" }); return res; }
+    Recipe next = current;
+    next.pitch.targetNote = Nullable<std::int64_t>::of (midi);
+    next.pitch.transposeSemitones = midi - current.pitch.rootNote.value->midi;
+    return commit (std::move (next), "Capture Pitch", std::move (res));
+}
+
 EditResult EditSession::setGain (double db)
 {
     Recipe next = current;

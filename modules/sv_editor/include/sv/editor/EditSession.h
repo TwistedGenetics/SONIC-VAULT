@@ -72,6 +72,9 @@ public:
     bool undo();
     bool redo();
     std::size_t undoDepth() const { return undoStack.size(); }
+    /** The history for display: labels of the undo steps (oldest first) and of the redo steps (next first). */
+    std::vector<std::string> undoLabels() const;
+    std::vector<std::string> redoLabels() const;
 
     /** Everything until endGesture() is one undo step (marker drags, fade handles). */
     void beginGesture (std::string label);
@@ -105,6 +108,17 @@ public:
     /** Stage 8: fades in output frames; shape only for exponential and logarithmic. */
     EditResult setFadeIn (std::int64_t frames, recipe::Curve curve, std::optional<double> shape = std::nullopt);
     EditResult setFadeOut (std::int64_t frames, recipe::Curve curve, std::optional<double> shape = std::nullopt);
+    /** Stage 7: baked crossfade at the loop end (source frames; the loop must be on). Refused when it
+        does not fit in the rendered order. */
+    EditResult setLoopCrossfade (std::int64_t frames, recipe::Curve curve);
+    /** Stage 5a (repitch). The renderer uses transpose and cents only; when a target note is shown it
+        is kept equal to root + transpose (doc 09 §4.2). */
+    EditResult setTranspose (std::int64_t semitones, double cents);
+    /** The assigned root note (nullopt = none, which also clears the target note). */
+    EditResult setRootNote (std::optional<std::int64_t> midi, recipe::RootSource source = recipe::RootSource::user);
+    /** "Capture pitch" (doc 11 §1.4): the explicitly captured played note becomes the target note and
+        sets the transposition. Needs a root note. The auditioned note is never stored otherwise. */
+    EditResult captureTargetNote (std::int64_t midi);
     /** Stage 9. */
     EditResult setGain (double db);
     /** Stage 10: peak normalisation to targetDb (dBFS), or none. */

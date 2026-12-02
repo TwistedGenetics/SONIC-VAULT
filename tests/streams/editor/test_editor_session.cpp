@@ -280,3 +280,36 @@ TEST_CASE ("audition plays the offline render on the real-time engine without re
     auto at48 = makeAuditionClip (rendered.value(), 48000, 8);
     CHECK (std::abs ((double) at48->frames() - 21050.0 * 48000 / 44100) <= 2);
 }
+
+TEST_CASE ("pitch commands keep target = root + transpose; capture needs a root; loop crossfade; labelled history", "[editor][session][pitch]")
+{
+    auto pcm = sinePcm (30000, 44100, 220, 0.0);
+    EditSession s (recipeFor (*pcm), pcm);
+    CHECK_FALSE (s.captureTargetNote (29).ok());                // no root note yet
+    REQUIRE (s.setRootNote (30).changed);
+    REQUIRE (s.captureTargetNote (29).changed);                 // the played F1 captured against root F#1
+    CHECK (*s.recipe().pitch.targetNote.value == 29);
+    CHECK (s.recipe().pitch.transposeSemitones == -1);
+    REQUIRE (s.setTranspose (2, 10).changed);
+    CHECK (*s.recipe().pitch.targetNote.value == 32);
+    CHECK (s.recipe().pitch.fineCents == 10.0);
+    REQUIRE (s.setRootNote (28).changed);
+    CHECK (*s.recipe().pitch.targetNote.value == 30);           // follows root + transpose
+    CHECK_FALSE (s.setTranspose (49, 0).ok());
+    REQUIRE (s.setRootNote (std::nullopt).changed);
+    CHECK ((s.recipe().pitch.targetNote.present && ! s.recipe().pitch.targetNote.value));
+    CHECK (rd::renderAudio (*pcm, s.recipe()).ok());            // repitched by +2 st 10 ct
+
+    CHECK_FALSE (s.setLoopCrossfade (100, rc::Curve::linear).ok());   // no loop yet
+    REQUIRE (s.setLoop (5000, 20000).changed);
+    REQUIRE (s.setLoopCrossfade (2000, rc::Curve::equalPower).changed);
+    CHECK (rd::renderAudio (*pcm, s.recipe()).ok());
+    s.setReverse (true);   // reversed, the audio before the loop is what followed it in the source
+    s.setEndMarker (20500);
+    CHECK_FALSE (s.setLoopCrossfade (1000, rc::Curve::linear).ok());   // 500 output frames before the loop once reversed
+
+    const std::vector<std::string> expected { "Root Note", "Capture Pitch", "Transpose", "Root Note", "Root Note", "Set Loop", "Loop Crossfade", "Reverse", "Set End" };
+    CHECK (s.undoLabels() == expected);
+    s.undo(); s.undo();
+    CHECK (s.redoLabels() == std::vector<std::string> { "Reverse", "Set End" });
+}

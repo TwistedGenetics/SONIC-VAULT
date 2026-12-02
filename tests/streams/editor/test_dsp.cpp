@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <tuple>
 #include <vector>
 
 using namespace sv::dsp;
@@ -217,4 +218,31 @@ TEST_CASE ("the stretch adapter contract: caller-decided length, monotonic mappi
     r.pitchRatio = 2;
     CHECK_FALSE (s.process (r, in, 1000, out, outFrames, nullptr));
     CHECK (s.info().deterministic);
+}
+
+#include "sv/dsp/ColumnPeaks.h"
+
+TEST_CASE ("column peaks from PCM: every frame in exactly one column, min and max exact at any zoom", "[editor][dsp][peaks]")
+{
+    std::mt19937 g (5);
+    std::uniform_real_distribution<float> u (-1, 1);
+    std::vector<float> x (10007);
+    for (auto& v : x) v = u (g);
+    for (auto [start, end, columns] : { std::tuple<std::int64_t, std::int64_t, int> { 0, 10007, 640 }, { 123, 4567, 1000 }, { 500, 520, 640 }, { 9000, 10007, 3 } })
+    {
+        const auto p = columnPeaks (x.data(), (std::int64_t) x.size(), start, end, columns);
+        REQUIRE ((int) p.size() == columns);
+        const std::int64_t len = end - start;
+        std::int64_t covered = 0;
+        for (int k = 0; k < columns; ++k)
+        {
+            const std::int64_t a = start + k * len / columns, b = start + (k + 1) * len / columns;
+            covered += b - a;
+            if (b == a) { REQUIRE (p[(std::size_t) k].min == x[(std::size_t) a]); continue; }
+            REQUIRE (p[(std::size_t) k].min == *std::min_element (x.begin() + a, x.begin() + b));
+            REQUIRE (p[(std::size_t) k].max == *std::max_element (x.begin() + a, x.begin() + b));
+        }
+        CHECK (covered == len);
+    }
+    CHECK (columnPeaks (x.data(), (std::int64_t) x.size(), 50, 50, 10).empty());
 }
