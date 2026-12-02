@@ -8,7 +8,7 @@ Round 10 (1 December 2026) answers the owner's testing of build `8a1adc45b0ef` (
 
 The final corrective release (1 December 2026) answers the owner's instructions after that confirmation: SV-R38 (APFS internal storage), SV-R39 (waveform envelope precision), SV-R40 (malformed waveform cache robustness), SV-R41 (explicit octave evidence and conflict detection) and the single waveform generation failure, in the section [Final corrective release](#final-corrective-release-1-december-2026) at the end. SV-R39 to SV-R41 were received as titles; how each was read is stated in its entry, for the reviewer to confirm. In the requirements traceability matrix the metadata menu, previously R-SV39, is now R-MENU, so that R-SV39 to R-SV41 follow SV-R39 to SV-R41.
 
-The Phase 1 engineering closeout (1 December 2026) records the owner's final report (21:06:48 UTC, build `862e9c3d77d9`, schema 7) and decisions, and reconciles the audition storage evidence (all 41 auditions attributed to internal storage although both drives were auditioned): see [Phase 1 engineering closeout](#phase-1-engineering-closeout-1-december-2026). It also records a finding made during that work, SV-R44 (files found through a Finder alias are opened by a path that cannot be opened).
+The Phase 1 engineering closeout (1 December 2026) records the owner's final report (21:06:48 UTC, build `862e9c3d77d9`, schema 7) and decisions, and reconciles the audition storage evidence (all 41 auditions attributed to internal storage although both drives were auditioned): see [Phase 1 engineering closeout](#phase-1-engineering-closeout-1-december-2026). It also records a finding made during that work, SV-R44 (files found through a Finder alias are opened by a path that cannot be opened). By the owner's decision D-30, SV-R44 is corrected in Phase 1 (migration 0008, ADR-0010): see [SV-R44](#sv-r44-files-found-through-a-finder-alias-are-opened-by-a-path-that-cannot-be-opened).
 
 Round 6 (1 December 2026) answers the reviewer's round 6 instructions: every corrected finding gets a "Round 6" part in the section [Round 6 corrections](#round-6-corrections-1-december-2026) at the end of this register, and the summary table below shows the state after round 6. Everything in round 6 is implementation-generated evidence; nothing here is independent verification.
 
@@ -72,7 +72,7 @@ All evidence below was produced by this implementation (its own tests, its own C
 | Waveform failure | One waveform generation failure in the owner's session | Cause not established (no reason was recorded); instrumentation and corrections | The report did not record why. Now failures are counted by reason; files whose analysis already failed are not decoded again to draw them; passing failures are retried; reads that end early are not cached | The owner's next report (by reason) |
 | SV-R42 | External SSD library shows 3 of its many files; rescan "0 new, 0 failures, 3 unchanged, about 0 s" | **Closed for owner acceptance**: the owner confirmed the folder holds only three audio files (an oversight, not a discovery defect) | Investigating it found real discovery defects, corrected and kept: the walk ended at the first folder error other than "permission denied" and reported the scan as finished; folders refused with "permission denied" were skipped silently; files with no extension, folder links and Finder aliases were never seen; read errors were never retried. Library Health › Folder walk and the report show every folder not read and every file left out | Independent review of the corrections. No further external-SSD testing unless a regression is introduced |
 | SV-R43 | Global search across libraries | Existed but hidden; made explicit | The "all libraries" view was the launch default but reachable only through the Browse tab or by clicking the selected sidebar item again. Now: **All Samples** at the top of the sidebar with the combined count, a scope selector beside the search field (All libraries / This library / This folder), and Library › Show All Samples | Owner check (testing guide §17) |
-| SV-R44 | Files found through a Finder alias are opened by a path that cannot be opened | Defect, established from the code (found while reconciling SV-R38); **open** | Discovery follows a Finder alias to a folder and records its files under the alias's name (`alias/file.wav`); the scan analyses them through the resolved path, but audition, waveform, drag-and-drop and Reveal in Finder open `library folder/alias/file.wav`, a path through a file, which the system cannot open. Folder links are not affected. Proposed correction: keep the resolved path with the file (schema 8) and open by it | Owner decision: correct before Phase 1 closes, or carry into Phase 2 as KI-67 |
+| SV-R44 | Files found through a Finder alias are opened by a path that cannot be opened | Defect, reproduced by tests; **corrected** (D-30, migration 0008, ADR-0010) | One resolver (`SamplePaths`, database only) opens every file by its real path; aliases and links are recorded per library and re-resolved in the background when volumes change (eject and reconnect need no rescan); unavailable targets keep their files as unavailable, never missing; no file reached twice | Owner check (testing guide §20); independent review |
 | Menu | Metadata field menu hard to discover | Usability defect, corrected | A visible ••• control beside each classification field opens the Clear / Reset / Undo / Redo menu; right-click kept | Owner check (section 16) |
 
 ---
@@ -1704,22 +1704,148 @@ The owner completed the final manual acceptance checks and supplied the report g
 
 ### SV-R44: files found through a Finder alias are opened by a path that cannot be opened
 
-1. **Reproduction status.** **Established from the code** while reconciling SV-R38; not yet reproduced by a test.
-2. **Root cause.** Discovery follows a Finder alias to a folder (SV-R42) and records each file under the alias's name: `Breaks alias/Apache.wav` (the existing alias test checks exactly this). The scan analyses the file through the resolved path, so it shows as analysed. Every later use rebuilds the path as *library folder / recorded path*, through the alias file. A path through a file cannot be opened (the system reports "not a directory").
-   - **Affected:** audition (load fails, no sound), waveform (a generation failure), drag-and-drop to a DAW, Reveal in Finder.
-   - **Not affected:** folder links (symbolic links), which the system follows in paths.
-3. **Source files and functions.** `modules/sv_library/src/Discovery.cpp` (`file`, `walk`); `modules/sv_library/src/Scanner.cpp` (the discovery callback); `app/gui/AppModel.cpp` (`absolutePath`); `app/gui/Panels.cpp` (drag-and-drop, Reveal in Finder).
-4. **Proposed correction (not made).**
-   - Keep the resolved path with each file found through an alias (a nullable column, schema 8), set by every scan.
-   - Open by it wherever the app opens a file.
-   - This is a schema change and touches the scanner at the closeout, so it is the owner's decision: correct it before Phase 1 closes, or carry it into Phase 2 as KI-67.
-5. **Regression tests (with the correction).** On macOS, a library with a Finder alias to a folder on a disk image, scanned. Then:
-   - the audition loader and the waveform service open the file;
-   - Reveal and drag get a real path;
-   - an upgrade from schema 7 keeps every file.
-6. **Validation methodology.** CI on macOS. Until it is corrected, the closeout report counts such auditions as "could not be loaded" and such files as "not at their path when the report was made".
-7. **Phase allocation.** Phase 1 or Phase 2, by the owner's decision.
-8. **Resolution status.** **Open** (KI-67, E-91).
+**Owner decision D-30 (1 December 2026): corrected now, with migration 0008.** The entry below records the correction on `phase-1/final-closeout` (ADR-0010). All evidence is implementation-generated.
+
+1. **Reproduction status.** **Reproduced by tests** (it had been established from the code while reconciling SV-R38):
+   - "Files found through a Finder alias are opened by the alias's target…" checks, for each file found through an alias, that the old path (*library folder / recorded path*) yields no audio. For an alias to a folder that path runs through the alias file; for an alias to one file it is the alias file itself.
+   - With the path rewriting disabled in the resolver (a temporary mutation, not committed), 5 of the 15 `[aliases]` and `[upgrade]` test cases fail. These are the audition loader, the waveform service, the storage attribution and the schema 7 upgrade's alias file. With it, they pass.
+
+   The owner's library has not been examined (it stays on the owner's Mac): whether it holds Finder aliases is not established. The closeout report's `finder_aliases_followed` per library answers that.
+
+2. **Root cause.**
+   - Discovery records a file found through an alias under the alias's name. The scan analyses it through the resolved path, so it shows as analysed.
+   - Every later use rebuilt the path itself, as *volume mount path / library root / relative path*, in about a dozen places. Nothing recorded where an alias led, so no use could do otherwise.
+   - A second, related defect: a Finder alias to a **file** inside the library, or a second alias to a file already reached, was catalogued again under the alias's name (a duplicate row of the same file). Only aliases to folders had the loop and inside-the-library guards.
+
+3. **Source files and functions.**
+   - `modules/sv_library/include/sv/library/SamplePaths.h`, `src/SamplePaths.cpp` (new):
+     - `SamplePaths` (`sample`, `samples`, `file`), `SamplePath::revealPath`, `resolveSamplePath`;
+     - `updateLibraryLinks`, `refreshLibraryLinks`, `setLinkQueryHookForTests`.
+   - `schema/migrations/0008_library_links.sql` (new). Registered in `modules/sv_db/src/Migrations.cpp` and `modules/CMakeLists.txt`. `sv::db::setMigrationHookForTests` is a test-only fault-injection hook.
+   - `modules/sv_library/src/Discovery.cpp` (`discovery/3`):
+     - `Walker::walk` records each alias and link (`DiscoveryReport::links`) and carries the alias's bookmark;
+     - `Walker::takeFileAliases` is new.
+   - `modules/sv_library/src/Scanner.cpp`: `Scanner::run` calls `updateLibraryLinks` after the walk.
+   - `modules/sv_library/src/Libraries.cpp`: `locateSampleFiles` (the SV-R38 attribution helper) and `relocateLibrary`.
+   - `modules/sv_library/src/Health.cpp`: `behindUnavailableLinks`.
+   - `modules/sv_search/src/Search.cpp`: `Row::linkAvailable`.
+   - `modules/sv_platform`:
+     - `finderAliasBookmark` and `resolveBookmark` (the existing resolution split in two);
+     - `setFinderAliasHooksForTests`;
+     - `mountedVolumesSignature`.
+   - `app/gui/AppModel.cpp`: `samplePath`, `absolutePath`, `detail`, `waveform`, `select` (prefetch), `auditionSelected`, `handleVolumeChanges` (new).
+   - `app/gui/Panels.cpp`: Reveal in Finder, drag-and-drop, the not-available display.
+   - `app/gui/LibraryHealth.cpp`: every path, and the Offline drives section.
+   - `app/gui/Evidence.cpp`: link refresh before the report; `behind_unavailable_links`.
+
+4. **Correction** (ADR-0010).
+   - **One resolver, from the database only.** `library::SamplePaths` gives the path to open, the access state (available, library offline, target unavailable, target broken) and the reason. Every place that built a path uses it:
+     - audition and prefetch;
+     - waveform requests;
+     - the inspector's path;
+     - drag-and-drop;
+     - Reveal in Finder;
+     - Library Health;
+     - the report's storage attribution;
+     - Change Location.
+
+     Its header is the interface for the renderer (Stream C) and the exporter (Stream F). It makes no file-system or system call, so it is safe on the interface thread (SV-R26). Change verification keeps its own join, because an event's path is always a real path inside the library folder.
+   - **Migration 0008** adds `library_links`. For each Finder alias (and folder link) a library's walk followed, it holds:
+     - the alias's or link's library-relative path;
+     - its kind, and the target's kind (folder or file);
+     - the alias's bookmark data;
+     - the target's absolute path and volume;
+     - a state and reason;
+     - timestamps.
+
+     Nothing existing is changed. The migration runner backs the library up first, as for every upgrade.
+   - **Opening.** The part of a path reached through the innermost alias is replaced by that alias's recorded target. Folder links stay in the path, so nothing changes for them. Each record holds an absolute target and a path is rewritten once, so resolution cannot loop.
+   - **Moves, renames, unavailable targets, remounts.** Each scan records what it followed. On a worker, never in a transaction, the app resolves each alias's bookmark again, without interface and without mounting:
+     - at launch;
+     - whenever the list of mounted volumes changes (checked every 2 s, not during a scan);
+     - before each report.
+
+     A target moved or renamed on its volume is followed. A drive that is ejected makes its files **unavailable**, with the drive's name, like an offline library and never missing. When it is reconnected or remounted elsewhere, they are available again **with no rescan**. A target not found while its drive is connected is **broken**, with the reason, and its files are still not missing. A deleted alias's files follow the normal missing rules at the next scan, with their metadata kept.
+   - **No loops, no duplicate traversal.** Folders were already walked once each. Finder aliases to files are now taken after every folder has been read, and only when the target:
+     - is not inside the library;
+     - is not in a folder the walk read;
+     - was not reached through another alias.
+
+     The background refresh does not use a target that now leads into the library or to a place another of the library's aliases already reaches; its state is broken, with the reason.
+   - **In the interface.** A file behind an alias or link whose target is away is shown as not available:
+     - no waveform is requested;
+     - no load is attempted (the report counts it with the reason, no names);
+     - it is not offered for dragging;
+     - Reveal shows the alias.
+
+     Library Health lists such aliases under *Offline drives*, with the number of files and what to do. The report counts them (`behind_unavailable_links`).
+   - **Owner data.** No row is renamed or renumbered: files keep their ids, `rel_path` and all your metadata. A library at schema 7 gets its records at its next ordinary rescan (no full rescan); until then its alias-reached files behave as in schema 7.
+
+5. **Regression tests.**
+   - `tests/unit/test_discovery.cpp`, `[aliases]`. Real aliases on macOS; on Linux and Windows the platform's test hook resolves them as the system would.
+     - "Files found through a Finder alias are opened by the alias's target: audition, waveform, drag and Reveal get a real path (SV-R44)":
+       - aliases to a folder and to a file;
+       - the resolver, the audition loader, the waveform service, Reveal and drag paths, `locateSampleFiles`;
+       - Change Location counting alias-reached files;
+       - every source file hashed before and after.
+     - "An alias target that is moved or renamed is followed; one that is not found keeps its files as broken, never missing (SV-R44)": a rescan keeps the same ids with nothing re-analysed (`remeasured` 0), and your rating and tag are kept.
+     - "Files behind an alias whose drive is not connected are unavailable, not missing, and come back when it is (SV-R44)" (Linux, a second file system): unavailable, then a rescan with nothing missing, then available again with no rescan. The search row, the health count and the sources are checked.
+     - "Finder aliases never make the walk or resolution loop, and no file is reached twice (SV-R44)". The cases:
+       - aliases into the library, to a file in it, to the folder holding the library, and to themselves;
+       - two aliases to one folder and two to one file;
+       - an alias to a file in a walked folder;
+       - re-pointing an alias into the library.
+
+       Each file is catalogued once, and every row opens a different file.
+     - "A deleted alias: its files follow the rules for missing files and keep their metadata (SV-R44)": missing with rating and notes kept; the same row comes back when the alias is put back.
+     - "Alias records are written with no transaction open, and resolution reads only the database (SV-R26, SV-R44)": a hook counts every file-system and system query with the transaction state; resolution gives the same answers with the folders moved away.
+     - macOS, with disk images made by `hdiutil`:
+       - "A Finder alias to a folder on an external drive: unavailable when ejected, available again when attached": exFAT, detached and attached again;
+       - "A Finder alias follows its target's drive when it is remounted elsewhere": APFS, attached at another mount point.
+   - `tests/unit/test_upgrade.cpp`:
+     - **schema 7 fixture** `library-532f7f9-schema7.sqlite`:
+       - written by `532f7f9`, whose schema scripts and `sv_db` are byte-identical to the owner's `862e9c3d77d9`;
+       - made from the schema 6 fixture, so it carries all earlier user data, and with a scanned folder-walk record;
+       - `fixture_user_data_schema7.sql` adds a file found through an alias (`Breaks alias/Apache.wav`, id 13) with a rating, notes, a tag of yours, a locked tempo and a type set by you;
+       - generated by `tools/repro/make_schema_fixtures.sh` (6th argument).
+     - "Libraries from every released test build upgrade with all user data kept" now covers schemas 2 to 7. For schema 7 it checks that the alias-reached file keeps its id and all its data and, after the first scan, opens by the alias's target.
+     - "Migration 0008 adds only its table, with a backup first, from every released schema, and changes nothing that was there". For each fixture 2 to 7:
+       - upgrade to 7, then 0008 alone;
+       - the backup (`-v7-`) is the library as it was;
+       - every row of every table and every schema object is unchanged, with only 0008's two objects new;
+       - foreign-key and integrity checks pass;
+       - no trigger or view, and no reference to the organisation tables (Stream B's 0009).
+     - "A failure inside migration 0008 leaves the library file exactly as it was; the backup restores; a newer library is refused unchanged":
+       - an object in the way of 0008's second statement (its table already made);
+       - a failure injected after all of 0008 ran, from schema 7 and from schema 2 through 3 to 8 in one upgrade;
+       - in each case the library file is **byte-for-byte** unchanged, and the backup restores and upgrades;
+       - after a successful upgrade, the backup restores schema 7 exactly;
+       - a schema 9 library is refused unchanged, with no backup written.
+   - `tools/package/check_packaged_app.sh`: the app taken out of the DMG upgrades the schema 7 fixture with a backup and keeps the alias-reached file's data (CI, macOS).
+
+6. **Validation methodology.**
+   - The tests above, in the sandbox (Linux; simulated aliases; the second file system is `/dev/shm`). Real aliases, disk images and the packaged app are tested in CI on the hosted Mac. Results: [SV-R44 results](#sv-r44-results).
+   - Mutation checks in the sandbox (temporary, not committed):
+     - disabling the alias path rewriting fails 5 test cases;
+     - disabling the new file-alias guards fails the loop test (two rows for one file, and 3 instead of 4 links into the library left out).
+   - Stream B's proposed migration (`schema/proposed/B-organisation.sql` at `b4bcd2a`, read from its worktree, not copied) was applied the runner's way on top of a schema 8 library. All 16 statements ran, with 0 foreign-key problems, integrity ok and `library_links` unchanged.
+   - **What would confirm it on the owner's Mac**: testing guide §20 (one alias to a folder on the external drive: audition, waveform, drag, Reveal; eject and reconnect).
+
+7. **Phase allocation.** Phase 1 (D-30).
+
+8. **Resolution status.** **Corrected**, subject to the owner's check (testing guide §20) and independent review (KI-67 closed when accepted). Limitations: KI-69 (changes inside an alias's target folder, and adding or removing an alias, are noticed by a rescan, not by the file watcher).
+
+#### SV-R44 results
+
+All implementation-generated. Sandbox: Linux 6.18, GCC 13.3, CMake 3.28, system SQLite. Every build and test command went through `tools/dev/locked-build.sh`. That script is on `develop`, not on this branch, so the lead's copy was used.
+
+| Run | Command | Result |
+|---|---|---|
+| Baseline, `532f7f9` | `cmake --preset local`; `cmake --build build/local --target svault sv_tests`; `sv_tests "~[contention]~[responsiveness]~[benchmark]"` | 127 of 128 test cases pass. The one failure (`test_db.cpp:145`, built migrations against `schema/migrations`) was caused by this work's new 0008 file already in the folder; that test passes once 0008 is registered |
+| This branch, full suite | `build/local/tests/sv_tests` (every tag) | **140 of 140 test cases, 46,576 assertions pass**. The two permission tests are skipped when run as root (as before) |
+| This branch, SV-R44 and upgrades | `sv_tests "[aliases],[upgrade],[discovery],[migration],[db]"` | 28 of 28 test cases, 826 assertions pass. The `/dev/shm` "drive not connected" test ran in full (20 assertions) |
+
+CI: see the A-07 row of the acceptance register.
 
 ### CI: KI-66 recurred once
 
