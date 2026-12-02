@@ -26,7 +26,7 @@ is integrated, and is tested from every released schema (A-12).
 
 | # | Stream | Proposed file | Content | Status |
 |---|---|---|---|---|
-| 8 | A | — | reserved: SV-R44 (Stream A, in progress) | reserved; Stream A fills in this row in its own report |
+| 8 | A | `schema/migrations/0008_library_links.sql` (applied, not a proposal) | `library_links`: the Finder aliases and folder links each library's walk follows, with bookmark, target path and volume, state and reason; index `idx_library_links_volume`; no existing row or column changed (SV-R44, D-30, ADR-0010) | **integrated** into `phase-1/final-closeout` (`67f5412`, run 46788238474 green), `phase-1/core-library` and `develop` on 2 December 2026. Tested: upgrades from schemas 2 to 7, failure inside 0008 leaves the file unchanged and the backup restores, a schema 9 library is refused unchanged. Not in a beta yet, so final only once it ships |
 | 9 | B | `schema/proposed/B-organisation.sql` | `collection` node kind (rebuild of `collection_nodes` as in 0002), trigger guards for the kind rules, `saved_queries.sort_key`, `collection_pending_items` | allocated; applies on schema 7 today, to be rebased onto 8 |
 | 10 | D | `schema/proposed/D-ml-registry-and-provenance.sql` | model registry state and licences, calibrators, training runs, new analysis stages | allocated. Its `analysis_stages` rebuild (needed because SQLite cannot widen a CHECK) must be merged with every other stream's stage needs into **one** rebuild before integration. For example, a fingerprint stage if Stream E's scanner hook records one; not yet proposed |
 | 11 | E | `schema/proposed/E-near-duplicates.sql` | near-duplicate provenance on `duplicate_groups`, the user's pair decisions | allocated |

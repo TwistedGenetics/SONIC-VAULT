@@ -69,6 +69,10 @@ struct Row
     bool favourite = false;
     std::vector<std::uint8_t> audioHash;
     bool libraryOnline = true;
+    /** SV-R44: false when the file was found through a Finder alias or folder link whose target is not
+        available now (its drive is not connected, or it was not found): shown as not available, never
+        as missing. The reason comes from library::SamplePaths. */
+    bool linkAvailable = true;
 };
 
 class Engine

@@ -45,6 +45,10 @@ jobs:
         run: cmake --build --preset macos-arm64 --parallel
       - name: Test
         run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset macos-arm64 -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
         run: |
           tools/ci/check_macos_compat.sh \
@@ -98,7 +102,7 @@ jobs:
           "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
           hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
-      - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 6 and current)
+      - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
       - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
         if: contains(github.event.head_commit.message, '[print-dmg]')
@@ -185,6 +189,10 @@ jobs:
         run: cmake --build --preset windows-libs --parallel
       - name: Test
         run: ctest --preset windows-libs --parallel 3 --output-junit "${{ github.workspace }}/test-results-windows.xml"
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset windows-libs -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -210,6 +218,10 @@ jobs:
         run: cmake --build --preset linux-libs --parallel
       - name: Test
         run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset linux-libs -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
