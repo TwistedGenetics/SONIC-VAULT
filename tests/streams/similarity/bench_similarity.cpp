@@ -1,13 +1,14 @@
 // sv_similarity_bench: measures the C++ indexes and fingerprints (Stream E). Not run by ctest.
 //
 //   sv_similarity_bench index --dir DIR --n N --dim 512 --nlist 256 --m 64 --train 100000
-//                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] --out FILE
+//                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] [--delta D] --out FILE
 //   sv_similarity_bench fingerprint --out FILE
 //
 // DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
 // query_ids.i64, query_vectors.f32 and truth_top10.i64 (exact float32 top 10, as in bench_index.py), so
 // C++ and Python are measured on the same vectors, queries and ground truth.
-// One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
+// --delta D builds on the first N - D vectors, then adds the last D one by one (exact delta list), searches,
+// merges, removes 1,000 items and searches again (incremental updates). One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
 #include "sv/similarity/Fingerprint.h"
 #include "sv/similarity/VectorIndex.h"
@@ -172,15 +173,17 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
     std::vector<float>().swap (sample);
     if (external)
         ivf.setExternalRows (file);
+    const std::size_t deltaN = a.count ("delta") ? (std::size_t) std::stoull (a["delta"].at (0)) : 0;
+    const std::size_t built = n - std::min (deltaN, n);
     double encodeS = 0;
     {
         const std::size_t chunk = 10000;
         std::vector<std::uint16_t> h (chunk * (std::size_t) dim);
         std::vector<float> f (chunk * (std::size_t) dim);
         std::vector<ItemId> ids (chunk);
-        for (std::size_t first = 0; first < n; first += chunk)
+        for (std::size_t first = 0; first < built; first += chunk)
         {
-            const std::size_t c = std::min (chunk, n - first);
+            const std::size_t c = std::min (chunk, built - first);
             file->readRows (first, c, h.data());
             halfToFloat (h.data(), f.data(), c * (std::size_t) dim);
             for (std::size_t i = 0; i < c; ++i) ids[i] = (ItemId) (first + i);
@@ -237,6 +240,68 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
                   stats (ms), rec / (double) nq, ivf.memoryBytes());
         }
     js << "]";
+    if (deltaN > 0)
+    {
+        // Incremental updates: the last deltaN rows arrive after the build (exact delta list), then are
+        // merged; then 1,000 items outside every query's true top 10 are removed (tombstones).
+        const int np = nprobes.back(), rr = reranks.back();
+        auto runQueries = [&] (const char* label)
+        {
+            std::vector<double> ms;
+            double rec = 0;
+            for (std::size_t qi = 0; qi < nq; ++qi)
+            {
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.nprobe = np;
+                sp.rerank = rr;
+                const auto t = Clock::now();
+                const auto r = ivf.search (qv.data() + qi * (std::size_t) dim, sp);
+                ms.push_back (since (t) * 1000.0);
+                rec += recallOf (qi, r);
+            }
+            const auto l = stats (ms);
+            char buf[256];
+            std::snprintf (buf, sizeof buf, "\"%s\":{\"latency\":%s,\"recall_at_10\":%.4f,\"index_bytes\":%zu}", label, latJson (l).c_str(), rec / (double) nq, ivf.memoryBytes());
+            std::printf ("incremental %-22s nprobe %d rerank %d p50 %8.3f ms  p95 %8.3f ms  recall@10 %.4f\n", label, np, rr, l.p50, l.p95, rec / (double) nq);
+            std::fflush (stdout);
+            return std::string (buf);
+        };
+        std::vector<std::uint16_t> h ((std::size_t) dim);
+        std::vector<float> f ((std::size_t) dim);
+        std::vector<double> addUs;
+        for (std::size_t r = built; r < n; ++r)
+        {
+            file->readRow (r, h.data());
+            halfToFloat (h.data(), f.data(), (std::size_t) dim);
+            const auto t = Clock::now();
+            ivf.add ((ItemId) r, f.data());
+            addUs.push_back (since (t) * 1e6);
+        }
+        const auto addStats = stats (addUs);
+        const std::string withDelta = runQueries ("with_delta");
+        t0 = Clock::now();
+        ivf.mergeDelta();
+        const double mergeS = since (t0);
+        const std::string merged = runQueries ("after_merge");
+        std::set<std::int64_t> keep (truth.begin(), truth.end());
+        keep.insert (qids.begin(), qids.end());
+        std::vector<double> removeUs;
+        for (std::int64_t id = 0; id < (std::int64_t) n && removeUs.size() < 1000; id += 97)
+            if (! keep.count (id))
+            {
+                const auto t = Clock::now();
+                ivf.remove (id);
+                removeUs.push_back (since (t) * 1e6);
+            }
+        const std::string removed = runQueries ("after_1000_removals");
+        char buf[512];
+        std::snprintf (buf, sizeof buf, ",\"incremental\":{\"built\":%zu,\"added\":%zu,\"nprobe\":%d,\"rerank\":%d,\"add_us\":{\"p50\":%.2f,\"p95\":%.2f,\"mean\":%.2f},"
+                       "\"merge_seconds\":%.3f,\"remove_us\":{\"n\":%zu,\"p50\":%.2f,\"mean\":%.2f},",
+                       built, n - built, np, rr, addStats.p50, addStats.p95, addStats.mean, mergeS, removeUs.size(), stats (removeUs).p50, stats (removeUs).mean);
+        js << buf << withDelta << "," << merged << "," << removed << "}";
+        std::printf ("incremental: add p50 %.2f us, merge of %zu %.3f s, remove p50 %.2f us\n", addStats.p50, n - built, mergeS, stats (removeUs).p50);
+    }
     if (bfQueries > 0)
     {
         BruteForceIndex bf (dim);
