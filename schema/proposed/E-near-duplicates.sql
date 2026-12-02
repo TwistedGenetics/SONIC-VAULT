@@ -29,6 +29,12 @@ ALTER TABLE duplicate_groups ADD COLUMN representative_id INTEGER REFERENCES sam
 --    renaming or relinking a file keeps it; changed audio (a new audio_hash) no longer matches it
 --    (the same idea as D-27's source fingerprint). History is kept: a decision is withdrawn or
 --    replaced, never deleted or edited (as warning_acknowledgements, migration 0005).
+--    Carry-over over a decoder change (docs/research/similarity/DECODER-CHANGE-CARRY-OVER.md): PROPOSAL,
+--    NOT YET REVIEWED. Only its columns are added now, while migration 11 is unshipped, because SQLite
+--    cannot widen a CHECK later without rebuilding the table (the lead's decision, 2 December 2026):
+--    carried_from names the decision a carried one came from; 'carried_over' ends a decision whose audio
+--    was re-decoded to new hashes; 'now_audio_identical' ends one whose two sides now decode to the same
+--    audio. No code writes them until the carry-over logic is reviewed.
 CREATE TABLE near_duplicate_decisions (
     id              INTEGER PRIMARY KEY,
     audio_hash_lo   BLOB    NOT NULL CHECK (length(audio_hash_lo) = 16),
@@ -38,19 +44,21 @@ CREATE TABLE near_duplicate_decisions (
     score           REAL,                 -- the score shown when you decided
     decided_at      TEXT    NOT NULL,
     ended_at        TEXT,
-    end_reason      TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced')),
+    end_reason      TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced', 'carried_over', 'now_audio_identical')),
+    carried_from    INTEGER REFERENCES near_duplicate_decisions(id),   -- carry-over (proposal, not yet reviewed)
     CHECK (audio_hash_lo < audio_hash_hi),
     CHECK ((ended_at IS NULL) = (end_reason IS NULL))
 );
 CREATE UNIQUE INDEX idx_ndd_active ON near_duplicate_decisions(audio_hash_lo, audio_hash_hi) WHERE ended_at IS NULL;
 CREATE INDEX idx_ndd_hi ON near_duplicate_decisions(audio_hash_hi);
+CREATE INDEX idx_ndd_carried_from ON near_duplicate_decisions(carried_from) WHERE carried_from IS NOT NULL;
 
 CREATE TRIGGER trg_ndd_keep_history BEFORE DELETE ON near_duplicate_decisions
 BEGIN
     SELECT RAISE(ABORT, 'near-duplicate decisions are history: withdraw or replace, never delete');
 END;
 
-CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at
+CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at, carried_from
 ON near_duplicate_decisions
 BEGIN
     SELECT RAISE(ABORT, 'a near-duplicate decision is not edited: record a new one');
@@ -64,7 +72,7 @@ END;
 
 -- The decision that applies to each pair of library samples now (derived, never stored).
 CREATE VIEW near_duplicate_decision_state AS
-SELECT a.id AS sample_a, b.id AS sample_b, d.decision, d.suggested_by, d.score, d.decided_at
+SELECT a.id AS sample_a, b.id AS sample_b, d.decision, d.suggested_by, d.score, d.decided_at, d.carried_from
 FROM near_duplicate_decisions d
 JOIN sample_files a ON a.audio_hash = d.audio_hash_lo
 JOIN sample_files b ON b.audio_hash = d.audio_hash_hi

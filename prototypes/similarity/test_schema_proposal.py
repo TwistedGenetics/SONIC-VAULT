@@ -97,6 +97,36 @@ class ProposalTests(unittest.TestCase):
             self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't3', end_reason = 'withdrawn' WHERE end_reason = 'replaced'")
         self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 2)
 
+    def test_carry_over_columns(self):
+        # Carry-over (proposal, not yet reviewed): only its columns exist. carried_from must name a
+        # decision, cannot be edited; the two new end reasons are accepted, nothing else is.
+        self._decide(h(1), h(3))
+        old = self.con.execute("SELECT id FROM near_duplicate_decisions").fetchone()[0]
+        self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by, score,"
+                         " decided_at, carried_from) VALUES (?, ?, 'not_duplicate', 'near-duplicate/0.1-proto', 0.99, ?, ?)",
+                         (h(5), h(6), "2026-12-01T10:00:00Z", old))
+        new = self.con.execute("SELECT id FROM near_duplicate_decisions WHERE carried_from = ?", (old,)).fetchone()[0]
+        with self.assertRaises(sqlite3.IntegrityError):                  # carried from a decision that does not exist
+            self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by,"
+                             " decided_at, carried_from) VALUES (?, ?, 'not_duplicate', 'x', 't', 999)", (h(7), h(8)))
+        with self.assertRaises(sqlite3.IntegrityError):                  # carried_from is not edited
+            self.con.execute("UPDATE near_duplicate_decisions SET carried_from = NULL WHERE id = ?", (new,))
+        with self.assertRaises(sqlite3.IntegrityError):                  # an unknown end reason
+            self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2', end_reason = 'merged' WHERE id = ?", (old,))
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2', end_reason = 'carried_over' WHERE id = ?", (old,))
+        self._decide(h(2), h(4))
+        third = self.con.execute("SELECT max(id) FROM near_duplicate_decisions").fetchone()[0]
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't3', end_reason = 'now_audio_identical' WHERE id = ?", (third,))
+        with self.assertRaises(sqlite3.IntegrityError):                  # history is still never deleted
+            self.con.execute("DELETE FROM near_duplicate_decisions WHERE id = ?", (old,))
+        with self.assertRaises(sqlite3.IntegrityError):                  # and a decision still ends once
+            self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't4', end_reason = 'withdrawn' WHERE id = ?", (old,))
+        self.assertEqual(self.con.execute("SELECT end_reason FROM near_duplicate_decisions ORDER BY id").fetchall(),
+                         [("carried_over",), (None,), ("now_audio_identical",)])
+        self.assertIn("carried_from", [r[1] for r in self.con.execute("PRAGMA table_info(near_duplicate_decision_state)")])
+        self.assertEqual(self.con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_musically_similar_is_never_a_duplicate_kind(self):
         # Four kinds, three of them duplicates: "musically similar" has no duplicate_groups kind.
         for kind in ("similar", "musically_similar", "near_duplicate"):
