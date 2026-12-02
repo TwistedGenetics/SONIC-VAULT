@@ -13,7 +13,7 @@ Each contract lets a dependent stream build and test against an interface and a 
 |---|---|---|---|---|
 | C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.1` | lead (`sv_audio_io`) | C, D, E, F |
 | C2 Embeddings | `Embedding.h` | `embedding/1.1` | D (`sv_ml`) | E, search |
-| C3 Collections | `Collections.h` | `collections/1.0` | B (`sv_virtual`) | F, GUI |
+| C3 Collections | `Collections.h` | `collections/1.1` | B (`sv_virtual`) | F, GUI |
 | C4 Rendering | `Render.h` | `render/1.1` | C (`sv_render`) | F, audition |
 | C5 Provenance | `Provenance.h` | `provenance/1.0` | lead (Phase 1) | D, E, B |
 | C6 Rendered-audio cache | `RenderCache.h` | `render-cache/1.0` | F (`sv_export`) | C, F, drag-out |
@@ -87,7 +87,9 @@ Version **`embedding/1.1`**. Provider: Stream D. Consumers: Stream E, the search
 
 ## C3: Collections and pack projects
 
-Version **`collections/1.0`** (unchanged). Provider: Stream B. Consumers: Stream F, the GUI.
+Version **`collections/1.1`** (1.0 plus paging, from Stream B's third increment, accepted by the lead on 2 December 2026). Provider: Stream B. Consumers: Stream F, the GUI.
+
+- **1.1:** `count(node)` and `items(node, offset, limit)`. Both have default implementations over `items(node)`, so a 1.0 provider still compiles. A negative offset or limit is refused with `invalid_argument`; an offset past the end gives an empty list. A provider that overrides `items(node)` and calls the paging overload on its own type adds `using CollectionStore::items;`.
 
 - **Interface.** Stream B's shape: `CollectionStore` with `children (parent)`, `items (node)` and `info (node)`, plus `NodeKind`, `NodeId`, `ItemRef`, `IconRef` and `NodeInfo`.
   - `children` returns nodes in user order.
