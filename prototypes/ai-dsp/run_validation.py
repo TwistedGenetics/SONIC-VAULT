@@ -60,8 +60,10 @@ VERSION_SETS = {
     "0.3.0+tempo0.3.0": {"key": K.V030, "tempo": T.V030, "root": P.ROOT_V030, "oct": P.OCT_V020},
     # Fifth increment: tempo/0.3.1-proto (the rhythm gate, F-D20, lead decision E-108).
     "0.3.0+tempo0.3.1": {"key": K.V030, "tempo": T.V031, "root": P.ROOT_V030, "oct": P.OCT_V020},
+    # Sixth increment: tempo/0.4.0-proto (sparse loops, F-D22; the low-onset gate, F-D23).
+    "0.3.0+tempo0.4.0": {"key": K.V030, "tempo": T.V040, "root": P.ROOT_V030, "oct": P.OCT_V020},
 }
-CFG = dict(VERSION_SETS["0.3.0+tempo0.3.1"])
+CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 NAMES = K.PITCH_CLASS_NAMES
 
 
@@ -1453,7 +1455,7 @@ def to_markdown(rep: V.Report) -> str:
     return "\n".join(lines)
 
 
-def run(quick: bool = False, out: str | None = None, command: str = "", version: str = "0.3.0+tempo0.3.1",
+def run(quick: bool = False, out: str | None = None, command: str = "", version: str = "0.3.0+tempo0.4.0",
         matrix: str = "original") -> V.Report:
     """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
     'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
@@ -1505,7 +1507,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
-    ap.add_argument("--version", default="0.3.0+tempo0.3.1", choices=sorted(VERSION_SETS), help="method versions under test")
+    ap.add_argument("--version", default="0.3.0+tempo0.4.0", choices=sorted(VERSION_SETS), help="method versions under test")
     ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6"))
     ap.add_argument("--reproduce", metavar="JSON",
                     help="compare every record with a committed validation.json; exit 1 on any difference")

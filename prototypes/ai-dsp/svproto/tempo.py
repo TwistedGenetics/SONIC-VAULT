@@ -60,6 +60,23 @@ Versions:
                      Development (original, fresh, dnb and fresh4), 0.3.0 versus 0.3.1: two verdicts move, both on
                      fresh4 and both FAIL to PASS (TEMPO4-HT2-ht_off_b-175-44100, TEMPO4-EXC-21); no other tempo
                      measurement changes.
+  tempo/0.4.0-proto  0.3.1 plus two changes (lead decisions after findings F-D22 and F-D23):
+                     - Sparse loops (F-D22: half-time loops with kick and snare and few or no hats were called not
+                       rhythmic, family salience 0.06-0.18). When the salience gate refuses, material with at least
+                       8 onsets whose duration is a whole number n of beats (8, 16, 32 or 64) at a tempo b inside
+                       the preferred octave is called rhythmic, and reported as b (snapped, sparse_loop True), when
+                       both hold: the onsets lie on the 16th-note grid of b (best phase, within 15 ms) for at least
+                       SPARSE_MIN_ALIGNMENT of them, and the onset envelope repeats every bar (circular
+                       autocorrelation of the loop's onset envelope at one bar >= SPARSE_MIN_BAR_REPEAT). Both
+                       thresholds are the 99th percentiles of these features on 495 null cases (random drum hits,
+                       8-40 per file, and white noise, 2.2-7.5 s; seeds 4242, 9000-9059), on which the rule accepts
+                       none. Pads, one-shots and three hits have fewer than 8 onsets and are never tested.
+                     - The low-onset gate (F-D23, aligned with lead decision E-108): with fewer than 8 onsets the
+                       gate uses the salience at gate_bpm (0.2.0's estimate), not at the reported tempo.
+                     Development (original, fresh, dnb, fresh4, fresh5), 0.3.1 versus 0.4.0: seven verdicts move, all
+                     on fresh5 sparse loops and all FAIL to PASS (5 of the 16 2-bar ht5_c/ht5_d loops and both
+                     4-bar ht5_d loops); no other verdict or measurement changes; every counter-case stays refused
+                     and the pad expectation (F-D8) is unchanged. The F-D23 change moves no record.
 """
 from __future__ import annotations
 
@@ -75,8 +92,9 @@ V010 = "tempo/0.1.0-proto"
 V020 = "tempo/0.2.0-proto"
 V030 = "tempo/0.3.0-proto"
 V031 = "tempo/0.3.1-proto"
-VERSIONS = (V010, V020, V030, V031)
-METHOD_VERSION = V031          # the latest; 0.1.0, 0.2.0 and 0.3.0 stay selectable and unchanged
+V040 = "tempo/0.4.0-proto"
+VERSIONS = (V010, V020, V030, V031, V040)
+METHOD_VERSION = V040          # the latest; 0.1.0 to 0.3.1 stay selectable and unchanged
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -93,6 +111,9 @@ SEAM_MIN_CORRELATION = 0.7
 MIN_ONSETS = 4
 MIN_PERIODICITY = 0.2
 FAMILY_MIN_ONSETS = 8           # 0.2.0-proto: the family gate needs at least this many onsets
+SPARSE_MIN_ALIGNMENT = 0.75     # 0.4.0-proto: share of onsets on the 16th-note grid of the loop tempo (best phase)
+SPARSE_GRID_TOLERANCE = 0.015   # seconds
+SPARSE_MIN_BAR_REPEAT = 0.17    # circular autocorrelation of the loop's onset envelope at one bar
 SHORT_MULTIPLES = 4             # 0.3.0-proto: fewer beat multiples of the slowest preferred tempo -> half-beat salience
 
 
@@ -111,6 +132,9 @@ class TempoResult:
     family_score: float | None = None        # best salience over {T/2, T, 2T} (gate of 0.2.0-proto)
     half_beat: bool = False                  # 0.3.0: short material, half-beat salience used
     gate_bpm: float | None = None            # 0.3.1: the estimate the rhythm gate is evaluated at (0.2.0's)
+    sparse_loop: bool = False                # 0.4.0: called rhythmic by the sparse-loop test
+    grid_alignment: float | None = None      # 0.4.0: evidence of the sparse-loop test
+    bar_repeat: float | None = None          # 0.4.0: evidence of the sparse-loop test
     loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
 
 
@@ -197,6 +221,51 @@ def salience_short(r: np.ndarray, fps: float, bpm: float) -> float:
     return 0.5 * (a + b) if math.isfinite(a) and math.isfinite(b) else -math.inf
 
 
+def _circular_acf(e: np.ndarray) -> np.ndarray:
+    e = e - e.mean()
+    F = np.fft.rfft(e)
+    r = np.fft.irfft(F * np.conj(F), len(e))
+    return r / r[0] if r[0] > 0 else r
+
+
+def _grid_alignment(times: np.ndarray, period: float) -> float:
+    """Largest share of onset times within SPARSE_GRID_TOLERANCE of a grid of the given period, over 48 phases."""
+    best = 0.0
+    for ph in np.linspace(0.0, period, 48, endpoint=False):
+        dev = np.abs(((times - ph + period / 2.0) % period) - period / 2.0)
+        best = max(best, float(np.mean(dev <= SPARSE_GRID_TOLERANCE)))
+    return best
+
+
+def _loop_candidates(env: np.ndarray, pk: np.ndarray, duration: float, preferred_lo: float):
+    """(b, n, grid alignment, bar repeat) for every whole-beat loop length inside the preferred octave."""
+    times = np.array([frame_time(p) for p in pk])
+    j0, j1 = int(round(time_frame(0.0))), int(round(time_frame(duration)))
+    loop = env[j0:j1]
+    out = []
+    if len(loop) < 16 or not len(times):
+        return out
+    r = np.concatenate([_circular_acf(loop), [1.0]])
+    for n in LOOP_BEATS:
+        b = 60.0 * n / duration
+        if preferred_lo <= b < 2.0 * preferred_lo:
+            out.append((b, n, _grid_alignment(times, 15.0 / b), _interp(r, 4.0 * len(loop) / n)))
+    return out
+
+
+def _sparse_loop(env, pk, duration, preferred_lo):
+    """tempo/0.4.0-proto: the first loop candidate passing both thresholds, or None."""
+    for b, n, al, rep in _loop_candidates(env, pk, duration, preferred_lo):
+        if al >= SPARSE_MIN_ALIGNMENT and rep >= SPARSE_MIN_BAR_REPEAT:
+            return b, n, al, rep
+    return None
+
+
+def _sparse_evidence(env, pk, duration, preferred_lo):
+    c = _loop_candidates(env, pk, duration, preferred_lo)
+    return (c[0][2], c[0][3]) if c else (None, None)
+
+
 def _grid_peak(grid: np.ndarray, sal: np.ndarray) -> float:
     """The grid tempo of the largest finite salience, refined by parabolic interpolation (as in 0.1.0)."""
     i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
@@ -226,7 +295,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     if onsets < MIN_ONSETS:
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets)
     r = _acf(env)
-    half = version in (V030, V031) and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
+    half = version in (V030, V031, V040) and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
     sal_fn = salience_short if half else salience
     grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
     sal = np.array([sal_fn(r, fps, b) for b in grid])
@@ -235,7 +304,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     bpm = _grid_peak(grid, sal)
     # 0.3.1: the gate's estimate is the full-beat one (0.2.0's), whatever rule then chooses the reported tempo.
     gate_bpm = bpm
-    if version == V031 and half:
+    if version in (V031, V040) and half:
         gate_bpm = _grid_peak(grid, np.array([salience(r, fps, b) for b in grid]))
     # Score, candidates and the rhythm gate use the full-beat salience in every version (0.3.0 changes only which
     # tempo is chosen, not whether the material is rhythmic).
@@ -251,7 +320,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         return max((v for v in (sal_fn(r, fps, b), sal_fn(r, fps, b / 2.0), sal_fn(r, fps, b * 2.0)) if math.isfinite(v)),
                    default=-math.inf)
 
-    if version == V031:
+    if version in (V031, V040):
         res.gate_bpm = gate_bpm
         family = max((v for v in (salience(r, fps, gate_bpm), salience(r, fps, gate_bpm / 2.0), salience(r, fps, gate_bpm * 2.0))
                       if math.isfinite(v)), default=-math.inf)
@@ -259,8 +328,20 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
     res.family_score = family
     use_family = version != V010 and onsets >= FAMILY_MIN_ONSETS
-    if (family if use_family else score) < MIN_PERIODICITY:
+    low_onset_score = salience(r, fps, gate_bpm) if version == V040 else score     # F-D23 (0.4.0)
+    if (family if use_family else low_onset_score) < MIN_PERIODICITY:
         res.gate, res.bpm = "not_rhythmic", None
+        if version == V040 and snap and onsets >= FAMILY_MIN_ONSETS:
+            hit = _sparse_loop(env, pk, duration, preferred_lo)
+            if hit is not None:
+                b, n, al, rep = hit
+                res.gate, res.bpm, res.snapped, res.loop_beats, res.sparse_loop = "ok", b, True, n, True
+                res.unsnapped_bpm, res.grid_alignment, res.bar_repeat = bpm, al, rep
+                res.score = salience(r, fps, b)
+                res.candidates = [(round(c, 3), round(v, 4) if math.isfinite(v) else None)
+                                  for c, v in ((c, salience(r, fps, c)) for c in (b / 2.0, b, b * 2.0))]
+            elif version == V040:
+                res.grid_alignment, res.bar_repeat = _sparse_evidence(env, pk, duration, preferred_lo)
         return res
     if snap:
         best = None
@@ -274,7 +355,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
             if res.seam_correlation >= SEAM_MIN_CORRELATION:
                 res.unsnapped_bpm = bpm
                 res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
-        if version in (V030, V031) and not res.snapped:
+        if version in (V030, V031, V040) and not res.snapped:
             # Loop-length evidence (F-D14): a seamless whole-beat loop length whose metrical family is at least as
             # salient as the estimate's.
             for n in LOOP_BEATS:
