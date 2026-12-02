@@ -102,6 +102,15 @@ class TestValidationRun(unittest.TestCase):
                   "TEMPO8-STRAIGHT", "TEMPO8-NULL", "TEMPO8-PAD", "TEMPO8-THREEHITS", "TEMPO8-FOURHITS"):
             self.assertIn(g, groups)
 
+    def test_quick_fresh9_matrix_runs_without_errors(self):
+        # Structure only: fresh9 is validation material, so this test never looks at its verdicts.
+        rep = run_validation.run(quick=True, matrix="fresh9", command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
+        groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
+        for g in ("KEY9-NONTONIC", "KEY9-I", "KEY9-CONTROL", "KEY9-SINGLE", "TEMPO9-SPARSE2", "TEMPO9-SPARSE4", "TEMPO9-STRAIGHT",
+                  "TEMPO9-DENSE", "TEMPO9-NULL", "TEMPO9-PAD", "TEMPO9-THREEHITS", "ROOT9-WIDE", "ROOT9-CLEAN"):
+            self.assertIn(g, groups)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))

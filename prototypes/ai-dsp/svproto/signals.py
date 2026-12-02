@@ -430,6 +430,31 @@ FRESH8_KITS = (
     {"kick": {"f_start": 182.0, "f_end": 53.0, "decay": 0.2}, "snare": {"tone_hz": 205.0, "noise_decay": 0.065}, "hat": {"decay": 0.014}},
     {"kick": {"f_start": 125.0, "f_end": 44.0, "decay": 0.3}, "snare": {"tone_hz": 178.0, "noise_decay": 0.09}, "hat": {"decay": 0.022}},
 )
+# fresh9 matrix (checkpoint of 2 December): sparse 2-bar patterns whose two bars differ (F-D22), kits, for validation only.
+FRESH9_PATTERNS = {
+    "kd9_a": ((0, 7, 16, 19, 26), (8, 24), (), (), ()),
+    "kd9_b": ((0, 10, 16, 22, 29), (8, 24), (), (), ()),
+    "kdg9_a": ((0, 5, 16, 27), (8, 24), (13, 31), (), ()),
+    "kd1h9_a": ((0, 6, 16, 18, 25), (8, 24), (), (4, 28), ()),
+    "st9_kd": ((0, 7, 16, 26), (4, 12, 20, 28), (), (), ()),
+}
+FRESH9_KITS = (
+    {"kick": {"f_start": 168.0, "f_end": 49.0, "decay": 0.38}, "snare": {"tone_hz": 215.0, "noise_decay": 0.075}, "hat": {"decay": 0.017}},
+    {"kick": {"f_start": 138.0, "f_end": 46.0, "decay": 0.26}, "snare": {"tone_hz": 172.0, "noise_decay": 0.105}, "hat": {"decay": 0.028}},
+    {"kick": {"f_start": 158.0, "f_end": 51.0, "decay": 0.19}, "snare": {"tone_hz": 198.0, "noise_decay": 0.06}, "hat": {"decay": 0.011}},
+)
+
+
+def reese_release(f0: float, seconds: float, sr: int, detune_cents: float, n_saws: int, release: float) -> np.ndarray:
+    """reese() with a release of `release` seconds at its end (fresh9, F-D12: a single note's release tail)."""
+    x = np.zeros(int(round(seconds * sr)))
+    offsets = np.linspace(-detune_cents, detune_cents, n_saws) if n_saws > 1 else [0.0]
+    for i, c in enumerate(offsets):
+        x += additive(f0 * 2.0 ** (c / 1200.0), seconds, sr, saw_amps(60), phases=[0.29 * i * k for k in range(1, 61)])
+    x *= adsr(len(x), sr, attack=0.01, decay=0.2, sustain=0.8, release=release)
+    return normalise(x)
+
+
 FRESH4_KIT = {"kick": {"f_start": 140.0, "f_end": 45.0, "decay": 0.25}, "snare": {"tone_hz": 182.0, "noise_decay": 0.08},
               "hat": {"decay": 0.02}}
 
@@ -442,7 +467,7 @@ def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed
     if bars % 2:
         raise ValueError("bars must be even (2-bar patterns)")
     kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS.get(pattern)
-                                          or FRESH6_PATTERNS.get(pattern) or FRESH8_PATTERNS[pattern])
+                                          or FRESH6_PATTERNS.get(pattern) or FRESH8_PATTERNS.get(pattern) or FRESH9_PATTERNS[pattern])
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))
