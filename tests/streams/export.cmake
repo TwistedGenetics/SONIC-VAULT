@@ -12,7 +12,8 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_persistence.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_rendering.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_smpl_chunk.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_run_program.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_run_program.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_pack_qa.cpp)
 # Linked by the tests only; sv_export uses neither: sv_db (persistence rows are checked against the real schema) and
 # sv_audio_io (the real C1 provider, PcmReader, gives the fixtures' PCM hashes and the C4 mock's sources).
 target_link_libraries(sv_tests_export PRIVATE sv_export sv_core sv_db sv_audio_io Catch2::Catch2 sv_build_flags)

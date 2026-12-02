@@ -5,6 +5,7 @@ sv_module(sv_export
           sv_export/src/Planner.cpp sv_export/src/ExportFs.cpp sv_export/src/ZipWriter.cpp
           sv_export/src/Exporter.cpp sv_export/src/Profiles.cpp sv_export/src/RenderCache.cpp
           sv_export/src/Programs.cpp sv_export/src/Persistence.cpp sv_export/src/Rendering.cpp
+          sv_export/src/PackQa.cpp
   DEPS sv_core sv_contracts)
 # The generated Unicode tables (src/UnicodeTables.inc) are included by Unicode.cpp.
 target_include_directories(sv_export PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/sv_export/src")
