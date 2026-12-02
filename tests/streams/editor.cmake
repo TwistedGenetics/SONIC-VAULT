@@ -23,3 +23,16 @@ target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
 # tests only when ctest runs, so a set_tests_properties by name would stop the configure step.
 catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST ADD_TAGS_AS_LABELS TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+
+# The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
+# sv_editor_gui_gallery renders each shared component at the size and with the data of the approved
+# mockups (1x and 2x) for the side-by-side comparisons, and runs the components' functional checks.
+if(TARGET sv_editor_gui)
+  juce_add_console_app(sv_editor_gui_gallery PRODUCT_NAME "sv_editor_gui_gallery")
+  target_sources(sv_editor_gui_gallery PRIVATE ${CMAKE_CURRENT_LIST_DIR}/editor/gui/gallery.cpp)
+  target_compile_definitions(sv_editor_gui_gallery PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  if(SV_LINUX_DEV_GUI)
+    target_compile_definitions(sv_editor_gui_gallery PRIVATE JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+  endif()
+  target_link_libraries(sv_editor_gui_gallery PRIVATE sv_editor_gui sv_audio_io juce::juce_recommended_config_flags)
+endif()
