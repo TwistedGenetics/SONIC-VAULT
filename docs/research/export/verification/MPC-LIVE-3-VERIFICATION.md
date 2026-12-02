@@ -158,5 +158,7 @@ The same kit (generator, procedure, results template) follows for the other targ
 Review 02 recommends and D-35 / E-115 adopted: Polyend Tracker (kit ready:
 [POLYEND-TRACKER-VERIFICATION.md](POLYEND-TRACKER-VERIFICATION.md)), Dirtywave M8 (kit ready:
 [DIRTYWAVE-M8-VERIFICATION.md](DIRTYWAVE-M8-VERIFICATION.md)), Ableton Push 3 (with Live; kit ready:
-[ABLETON-PUSH-3-VERIFICATION.md](ABLETON-PUSH-3-VERIFICATION.md)), Roland P-6, Roland MC-707 / MC-101. SFZ and Decent Sampler need a player, not a device: their writers
+[ABLETON-PUSH-3-VERIFICATION.md](ABLETON-PUSH-3-VERIFICATION.md)), Roland P-6 (kit ready:
+[ROLAND-P-6-VERIFICATION.md](ROLAND-P-6-VERIFICATION.md)), Roland MC-707 / MC-101 (kit ready:
+[ROLAND-MC-101-MC-707-VERIFICATION.md](ROLAND-MC-101-MC-707-VERIFICATION.md)). SFZ and Decent Sampler need a player, not a device: their writers
 exist and are verified by loading a generated program in the player.

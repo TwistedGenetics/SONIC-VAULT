@@ -2,7 +2,8 @@
 // synthetic files covering a profile's edge cases (sample rates, bit depths, channels, name lengths,
 // folder depth, metadata chunks, lengths, characters), exported through sv_export with the device
 // profile's naming rules, as a folder and as a ZIP, plus a results template.
-//   sv_export_testpack <output folder> [profile id]     (default akai-mpc-standalone; polyend-tracker, dirtywave-m8, ableton-push-3)
+//   sv_export_testpack <output folder> [profile id]     (default akai-mpc-standalone; also polyend-tracker, dirtywave-m8, ableton-push-3,
+//                                                        roland-p-6, roland-mc-707-mc-101)
 // Deliberate overrides of the profile, stated in the pack's READ ME: audio is kept as generated (the device
 // must see every format unconverted), the hierarchy is a tree (to test folder depth), and the ZIP (for
 // transport only) carries its manifest inside. The folder keeps the profile's manifest placement.
@@ -120,6 +121,8 @@ const Kit kits[] = {
     { "polyend-tracker", "Polyend Tracker", "Polyend Tracker Test Pack", "POLYEND-TRACKER-VERIFICATION.md" },
     { "dirtywave-m8", "Dirtywave M8", "Dirtywave M8 Test Pack", "DIRTYWAVE-M8-VERIFICATION.md" },
     { "ableton-push-3", "Ableton Push 3", "Ableton Push 3 Test Pack", "ABLETON-PUSH-3-VERIFICATION.md" },
+    { "roland-p-6", "Roland P-6", "Roland P-6 Test Pack", "ROLAND-P-6-VERIFICATION.md" },
+    { "roland-mc-707-mc-101", "Roland MC-101 or MC-707", "Roland MC Test Pack", "ROLAND-MC-101-MC-707-VERIFICATION.md" },
 };
 
 std::string csvField (const std::string& s)
@@ -133,7 +136,7 @@ std::string csvField (const std::string& s)
 
 int main (int argc, char** argv)
 {
-    if (argc < 2 || argc > 3) { std::cerr << "usage: sv_export_testpack <output folder> [akai-mpc-standalone|polyend-tracker|dirtywave-m8|ableton-push-3]\n"; return 2; }
+    if (argc < 2 || argc > 3) { std::cerr << "usage: sv_export_testpack <output folder> [profile id]\n"; return 2; }
     const fs::path out = argv[1];
     const std::string wanted = argc == 3 ? argv[2] : "akai-mpc-standalone";
     const Kit* kit = nullptr;
@@ -152,6 +155,10 @@ int main (int argc, char** argv)
     settings->audio = AudioTarget {};           // override 1: keep every generated format unchanged
     settings->hierarchy = Hierarchy::tree;     // override 2: keep the folder depth
     settings->fileTemplate = "{name}";
+    // Override 4, only for a profile with a name limit (a fact still to verify): names are not cut to it,
+    // so the device itself shows how it handles longer names.
+    const std::size_t profileNameLimit = settings->rules.maxNameChars;
+    settings->rules.maxNameChars = 0;
 
     MockTree tree;
     MockCatalogue cat;
@@ -218,6 +225,9 @@ int main (int argc, char** argv)
         "  1. audio is kept exactly as generated, so the device sees every rate, depth and channel layout;\r\n"
         "  2. folders keep their full depth (the profile itself may fold them into sections);\r\n"
         "  3. the ZIP is for transport only and carries its manifest inside; copy the folder, not the ZIP.\r\n"
+        + (profileNameLimit ? "  4. names are not cut to the profile's " + std::to_string (profileNameLimit)
+                              + "-character limit (a fact to verify), so the device shows how it handles longer names.\r\n"
+                            : std::string())
         + (beside ? "The folder's manifest is beside it, as the profile writes it: \"" + std::string (kit->pack)
                     + ".sonic-vault-manifest.json\". Copy it to the card too: whether the device ignores it is one of the checks.\r\n\r\n"
                   : std::string ("\r\n")) +
