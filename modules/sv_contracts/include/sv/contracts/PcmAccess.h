@@ -11,7 +11,7 @@
 //   (sv_waveform) are for drawing only and are never a source for editing, analysis or rendering.
 // - info() is fixed for the life of the source and describes exactly what read() returns: `frames` is
 //   the decoded length (not a header's claim), and `pcmHash` is the canonical PCM hash of those frames.
-// - Read-only. A source never writes to, renames or touches the metadata of the file it reads.
+// - Read-only. A source opens its file read-only, and never writes to it, renames it or sets its attributes.
 // - Thread safety: read() may be called from several threads on one instance (the provider serialises
 //   it internally). It may lock, allocate and do file I/O, so it is never called on the audio thread.
 // - Errors (sv::Error::code): read_range (start < 0, count < 0 or start > frames; nothing is written to
