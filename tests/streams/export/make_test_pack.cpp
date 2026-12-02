@@ -33,6 +33,22 @@ struct Case
     bool acidOneShot = false;
 };
 
+Case make (std::vector<std::string> folders, std::string name, std::string tests, std::string value,
+           int rate, int bits, int channels, bool isFloat = false, double seconds = 1.0)
+{
+    Case c;
+    c.folders = std::move (folders);
+    c.name = std::move (name);
+    c.tests = std::move (tests);
+    c.value = std::move (value);
+    c.rate = rate;
+    c.bits = bits;
+    c.channels = channels;
+    c.isFloat = isFloat;
+    c.seconds = seconds;
+    return c;
+}
+
 std::string ruler (int length)
 {
     char head[16];
@@ -46,33 +62,33 @@ std::vector<Case> cases()
 {
     std::vector<Case> v;
     for (int rate : { 22050, 32000, 44100, 48000, 88200, 96000, 192000 })
-        v.push_back ({ { "01 Sample Rates" }, "Rate " + std::to_string (rate), "sample rate", std::to_string (rate) + " Hz", rate, 16, 1 });
-    v.push_back ({ { "02 Bit Depths" }, "Bits 16", "bit depth", "16-bit integer", 44100, 16, 1 });
-    v.push_back ({ { "02 Bit Depths" }, "Bits 24", "bit depth", "24-bit integer", 44100, 24, 1 });
-    v.push_back ({ { "02 Bit Depths" }, "Bits 32 int", "bit depth", "32-bit integer", 44100, 32, 1 });
-    Case f32 { { "02 Bit Depths" }, "Bits 32 float", "bit depth", "32-bit float", 44100, 32, 1 };
+        v.push_back (make ({ "01 Sample Rates" }, "Rate " + std::to_string (rate), "sample rate", std::to_string (rate) + " Hz", rate, 16, 1));
+    v.push_back (make ({ "02 Bit Depths" }, "Bits 16", "bit depth", "16-bit integer", 44100, 16, 1));
+    v.push_back (make ({ "02 Bit Depths" }, "Bits 24", "bit depth", "24-bit integer", 44100, 24, 1));
+    v.push_back (make ({ "02 Bit Depths" }, "Bits 32 int", "bit depth", "32-bit integer", 44100, 32, 1));
+    Case f32 = make ({ "02 Bit Depths" }, "Bits 32 float", "bit depth", "32-bit float", 44100, 32, 1);
     f32.isFloat = true;
     v.push_back (f32);
-    v.push_back ({ { "03 Channels" }, "Mono", "channels", "mono", 44100, 24, 1 });
-    v.push_back ({ { "03 Channels" }, "Stereo L440 R660", "channels", "stereo, different tones left and right", 44100, 24, 2 });
+    v.push_back (make ({ "03 Channels" }, "Mono", "channels", "mono", 44100, 24, 1));
+    v.push_back (make ({ "03 Channels" }, "Stereo L440 R660", "channels", "stereo, different tones left and right", 44100, 24, 2));
     for (int len : { 8, 12, 16, 20, 24, 31, 32, 48, 64, 100 })
-        v.push_back ({ { "04 Name Lengths" }, ruler (len), "name length", std::to_string (len) + " characters (without .wav)", 44100, 16, 1, false, 0.5 });
+        v.push_back (make ({ "04 Name Lengths" }, ruler (len), "name length", std::to_string (len) + " characters (without .wav)", 44100, 16, 1, false, 0.5));
     std::vector<std::string> depth { "05 Folder Depth" };
     for (int d = 1; d <= 6; ++d)
     {
         depth.push_back ("D" + std::to_string (d));
-        v.push_back ({ depth, "Depth " + std::to_string (d + 1), "folder depth", std::to_string (d + 1) + " folders below the pack", 44100, 16, 1, false, 0.5 });
+        v.push_back (make (depth, "Depth " + std::to_string (d + 1), "folder depth", std::to_string (d + 1) + " folders below the pack", 44100, 16, 1, false, 0.5));
     }
-    Case root36 { { "06 Metadata" }, "Root MIDI 36", "smpl root note", "MIDI 36", 44100, 24, 1, false, 1.0 };
+    Case root36 = make ({ "06 Metadata" }, "Root MIDI 36", "smpl root note", "MIDI 36", 44100, 24, 1, false, 1.0);
     root36.smplRoot = 36;
-    Case root60 { { "06 Metadata" }, "Root MIDI 60", "smpl root note", "MIDI 60 (C3 or C4, depending on convention)", 44100, 24, 1, false, 1.0 };
+    Case root60 = make ({ "06 Metadata" }, "Root MIDI 60", "smpl root note", "MIDI 60 (C3 or C4, depending on convention)", 44100, 24, 1, false, 1.0);
     root60.smplRoot = 60;
-    Case loop { { "06 Metadata" }, "Loop 100 to 999", "smpl loop", "forward loop, frames 100 to 999", 44100, 24, 1, false, 2.0 };
+    Case loop = make ({ "06 Metadata" }, "Loop 100 to 999", "smpl loop", "forward loop, frames 100 to 999", 44100, 24, 1, false, 2.0);
     loop.smplRoot = 48;
-    Case tempo { { "06 Metadata" }, "Acid 174 BPM root 41", "acid tempo and root", "174 BPM, root MIDI 41", 44100, 24, 2, false, 2.0 };
+    Case tempo = make ({ "06 Metadata" }, "Acid 174 BPM root 41", "acid tempo and root", "174 BPM, root MIDI 41", 44100, 24, 2, false, 2.0);
     tempo.acidTempo = 174.0f;
     tempo.acidRoot = 41;
-    Case oneShot { { "06 Metadata" }, "Acid one-shot", "acid one-shot flag", "one-shot", 44100, 24, 1, false, 0.5 };
+    Case oneShot = make ({ "06 Metadata" }, "Acid one-shot", "acid one-shot flag", "one-shot", 44100, 24, 1, false, 0.5);
     oneShot.acidRoot = 36;
     oneShot.acidOneShot = true;
     for (const auto& c : { root36, root60, loop, tempo, oneShot }) v.push_back (c);
@@ -80,10 +96,10 @@ std::vector<Case> cases()
     {
         char n[32];
         std::snprintf (n, sizeof n, "Length %g s", s);
-        v.push_back ({ { "07 Lengths" }, n, "length", std::string (n).substr (7), 48000, 24, 2, false, s });
+        v.push_back (make ({ "07 Lengths" }, n, "length", std::string (n).substr (7), 48000, 24, 2, false, s));
     }
     for (const char* name : { "Kick (Hard) #1", "Snare & Clap", "Hat_open-01", "Caf\xC3\xA9 Cr\xC3\xA8me", "Two  Spaces", "Tab.Dot.Name", "UPPER lower Mixed" })
-        v.push_back ({ { "08 Characters" }, name, "characters in names", name, 44100, 16, 1, false, 0.5 });
+        v.push_back (make ({ "08 Characters" }, name, "characters in names", name, 44100, 16, 1, false, 0.5));
     return v;
 }
 
@@ -175,7 +191,9 @@ int main (int argc, char** argv)
         "  2. folders keep their full depth (the profile itself would fold them into sections).\r\n\r\n"
         "Folders: 01 Sample Rates, 02 Bit Depths, 03 Channels, 04 Name Lengths (L016_... = 16 characters),\r\n"
         "05 Folder Depth, 06 Metadata (root notes, loop, tempo), 07 Lengths, 08 Characters.\r\n"
-        "Stereo files play 440 Hz on the left and 660 Hz on the right.\r\n\r\n"
+        "Stereo files play 440 Hz on the left and 660 Hz on the right.\r\n"
+        "In 06 Metadata every file with a root note (smpl chunk) also carries the same forward loop,\r\n"
+        "frames 100 to 999 (the test generator writes them together); only the root note differs.\r\n\r\n"
         "Follow docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md and fill in the results\r\n"
         "template that came with this pack. Nothing here is a statement that the MPC supports these files.\r\n";
 
