@@ -37,6 +37,7 @@ ENV_POINTS, ENV_WEIGHT = 32, 0.5
 ENV_FRAME, ENV_HOP = 512, 128
 ENV_ONSET_DB, ENV_END_DB, ENV_FLOOR_DB = -30.0, -40.0, -50.0
 DIMENSION = N_COEFFICIENTS + ENV_POINTS
+MAX_SECONDS = pv.FP.max_seconds + 1.0      # 11 s: only the start of a long file is read, as in pitch_variants.prepare()
 
 
 def _unit(v: np.ndarray) -> np.ndarray:
@@ -85,8 +86,17 @@ def summary(y: np.ndarray) -> np.ndarray:
     return _unit(np.concatenate([shift_invariant(log_spectrum(y)), ENV_WEIGHT * envelope_shape(y)])).astype(np.float32)
 
 
-def summary_from_audio(x: np.ndarray, sr: int) -> np.ndarray:
+def analysis_signal(x: np.ndarray, sr: int) -> np.ndarray:
+    """What summary() reads, exactly as pitch_variants.prepare() makes it (so the evaluated vectors and
+    this function agree bit for bit): the mono mix-down (mean of the channels), its first MAX_SECONDS
+    (rounded to whole frames at the source rate), resampled to SR with SciPy's polyphase resampler at
+    Fraction(SR / sr).limit_denominator(4000), stored as float32."""
     y = pv._mono(x)
+    y = y[: int(round(MAX_SECONDS * sr))]
     if sr != SR:
         y = pv._resample(y, SR / sr, 4000)
-    return summary(y)
+    return y.astype(np.float32)
+
+
+def summary_from_audio(x: np.ndarray, sr: int) -> np.ndarray:
+    return summary(analysis_signal(x, sr))

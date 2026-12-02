@@ -15,6 +15,7 @@ import eval_near_duplicates as nd       # noqa: E402
 import eval_pitch_candidates as ec      # noqa: E402
 import eval_pitch_variants as ep        # noqa: E402
 import pitch_invariant as pi            # noqa: E402
+import pitch_variants as pv             # noqa: E402
 
 
 def peak_hz(x: np.ndarray, sr: int) -> float:
@@ -51,6 +52,20 @@ class VectorTests(unittest.TestCase):
                         v = ag.make_pitch_variant(o, st, mode, rng)
                         c = float(self.vec[fam] @ pi.summary_from_audio(v.x, v.sr))
                         self.assertGreater(c, others)
+
+    def test_the_audio_entry_point_equals_what_was_evaluated(self):
+        # eval_pitch_candidates.py computed summary(pitch_variants.prepare(x, sr).y); summary_from_audio must
+        # give the same bits (it is the reference for the C++ port).
+        rng = np.random.default_rng(4)
+        sounds = [self.originals["reese"], self.originals["hat"], ag.make_variant(self.originals["pad"], "resample", rng),
+                  ag.make_pitch_variant(self.originals["loop"], -12, "varispeed", rng)]
+        for s in sounds:
+            with self.subTest(name=s.name, sr=s.sr):
+                np.testing.assert_array_equal(pi.summary_from_audio(s.x, s.sr), pi.summary(pv.prepare(s.x, s.sr).y))
+
+    def test_long_files_are_read_for_their_first_11_seconds(self):
+        x = np.random.default_rng(5).standard_normal(ag.SR * 13).astype(np.float32)
+        np.testing.assert_array_equal(pi.summary_from_audio(x, ag.SR), pi.summary_from_audio(x[: 11 * ag.SR], ag.SR))
 
     def test_the_spectral_part_is_invariant_to_a_translation(self):
         L = np.concatenate([np.zeros(200), np.hanning(101) * -40.0 + 0.0, np.zeros(200)]) - 60.0
