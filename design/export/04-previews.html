@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 04: previews</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  .db { grid-template-columns: 1fr 420px; }
+  .play { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+  .play.on { background: var(--sel); color: var(--selInk); border-color: var(--sel); }
+  .wave { height: 150px; border-radius: var(--radius); background: var(--well); border: 1px solid var(--line); padding: 10px; }
+  .wave svg { width: 100%; height: 100%; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; font-size: 15px; }
+  .kv span:nth-child(odd) { color: var(--ink2); font-weight: 700; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Previews">
+  <header class="dh"><span id="mk"></span><span class="title">Previews: Night Drive Breaks</span><span class="sub">hear each file as the export will write it, before exporting</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="row" style="gap:10px"><span class="lbl">Target</span><span class="sub">Polyend Tracker family 0.2: convert to 44.1 kHz, 16-bit, channels kept</span><span class="badge untested" style="margin-left:auto">Untested on the device</span></div>
+      <table class="t">
+        <tr><th></th><th>File in the pack</th><th>How it is made</th><th>Writes</th><th>Preview</th></tr>
+        <tr><td><span class="play">▶</span></td><td>Drums/Kick 01.wav</td><td><span class="badge copy">Copied as it is</span></td><td>44.1 kHz · 16-bit · mono</td><td class="hint">the source file itself</td></tr>
+        <tr class="sel"><td><span class="play on">❚❚</span></td><td>Drums/Snare 03.wav</td><td><span class="badge conv">Converted</span></td><td>44.1 kHz · 16-bit · mono</td><td>rendered · 0.4 s</td></tr>
+        <tr><td><span class="play">▶</span></td><td>Bass/Reese F#1.wav</td><td><span class="badge render">From its recipe</span></td><td>44.1 kHz · 16-bit · stereo</td><td>rendered · 1.1 s</td></tr>
+        <tr><td><span class="play">▶</span></td><td>Bass/Sub C1.wav</td><td><span class="badge copy">Copied as it is</span></td><td>44.1 kHz · 16-bit · mono</td><td class="hint">the source file itself</td></tr>
+        <tr><td><span class="play">▶</span></td><td>Textures/Pad Warm C3.wav</td><td><span class="badge conv">Converted</span></td><td>44.1 kHz · 16-bit · stereo</td><td class="hint">not made yet</td></tr>
+        <tr><td><span class="play">▶</span></td><td>Textures/Air Swell.wav</td><td><span class="badge render">From its recipe</span></td><td>44.1 kHz · 16-bit · stereo</td><td class="hint">not made yet</td></tr>
+        <tr class="dim"><td><span class="play">▶</span></td><td>Textures/Vinyl Dust.wav</td><td><span class="badge copy">Copied as it is</span></td><td>—</td><td class="er">source offline (Archive drive)</td></tr>
+      </table>
+      <div class="opt"><span class="lbl">Snare 03: as written for the target</span>
+        <div class="wave"><svg id="wave" viewBox="0 0 900 130" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+      <div class="row" style="gap:10px"><span class="btn small">▶ Source</span><span class="btn small" style="border-color:var(--sel)">▶ As exported</span><span class="hint">switch while playing to compare (level matched)</span></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">Snare 03.wav</h3>
+      <div class="kv">
+        <span>Source</span><span>48 kHz · 24-bit · mono, 0.62 s</span>
+        <span>As exported</span><span>44.1 kHz · 16-bit · mono</span>
+        <span>Steps</span><span>resampled to 44.1 kHz; 24 → 16-bit with TPDF dither</span>
+        <span>Channels</span><span>kept (mono)</span>
+      </div>
+      <div class="note" style="border-color:var(--line);background:var(--well);color:var(--ink2)">
+        <b style="color:var(--ink)">Where previews are kept.</b> A converted or rendered preview is made once, in Sonic Vault's render cache, and kept for this pack project. The export uses the same file. Nothing is written into the pack or into your library.</div>
+      <div class="box sum"><span>Previews made</span><b>2 of 4 to render</b><span>Kept for this project</span><b>1.9 MB</b><span>Copies</span><b>play the source</b></div>
+      <div class="row" style="gap:8px"><span class="btn small">Make all previews</span><span class="btn small">Release previews</span></div>
+      <span class="hint">Released previews stay in the cache until it needs the space.</span>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Previews never change your files or the pack.</span>
+    <div class="r"><span class="btn">Back</span><span class="btn pri">Export 38 files</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>
+document.getElementById("mk").innerHTML = EX.mark;
+// deterministic waveform: a decaying noise burst (seeded), no clock
+let seed = 7, path = "";
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let x = 0; x < 900; x += 3) { const env = Math.exp(-x / 160) * 0.95 + 0.02; const a = env * (0.35 + 0.65 * rnd()) * 60; path += `M${x} ${65 - a}V${65 + a}`; }
+document.getElementById("wave").innerHTML = `<path d="M0 65H900" stroke="#FFFFFF1F" stroke-width="1"/><path d="${path}" stroke="#B9C3D3" stroke-width="2"/><rect x="0" y="0" width="270" height="130" fill="#33B9A938"/><path d="M270 0V130" stroke="#F2AE45" stroke-width="2"/>`;
+</script>
+</body>
+</html>
