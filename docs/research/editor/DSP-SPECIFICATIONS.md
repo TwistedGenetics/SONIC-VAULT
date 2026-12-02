@@ -140,8 +140,21 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   sample** of 20,000 / ratio, at that method's resolution of 1/256 sample. So the latency is zero to
   measurement precision; the 0.10 sample of the C++ test is its parabolic estimate.
 
-  Not measured: rates other than 44.1 kHz, the transition band itself (0.9–1.0 × Nyquist; r8brain's
-  is 2 %), group delay across frequency (linear phase is r8brain's design, not checked here).
+  Not measured at that point: rates other than 44.1 kHz, the transition band itself, group delay across
+  frequency (linear phase is r8brain's design, not checked here).
+
+- **Further targets, written before measuring** (fourth increment, committed before the test that
+  measures them). From r8brain's own documentation of the settings used (README, "Notes": the transition
+  band is the spectral space between the filter's −3 dB point and Nyquist, 2 % here; "transition
+  frequency range spans 175 % of the specified transition band, which means that for 2 % transition
+  band, frequency response below 0.965 × Nyquist is linear"), with "lower Nyquist" as in (a):
+  - (f) **Other rates:** targets (a)–(e) hold at 48 kHz and 96 kHz as at 44.1 kHz.
+  - (g) **Flat to the transition band:** level within ±0.01 dB up to 0.965 × the lower Nyquist.
+  - (h) **The −3 dB point** between 0.975 and 0.985 × the lower Nyquist (documented: 0.98).
+  - (i) **Stop band from the Nyquist frequency:** a tone landing at 1.0, 1.005, 1.01 or 1.02 × the new
+    Nyquist after pitching up is at least 100 dB below the input tone.
+  The same methods as above (four-parameter fit; RMS residual), at 44.1, 48 and 96 kHz, and the same
+  independent SciPy re-measurement of the dumped outputs.
 - **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
   renders are byte-identical per build and platform, and expected to differ in the last bits between
   C libraries (measured differences are printed by the golden-hash test).
