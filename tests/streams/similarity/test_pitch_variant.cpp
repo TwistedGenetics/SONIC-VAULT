@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <numbers>
 
 using namespace sv::similarity;
 
@@ -182,6 +183,42 @@ TEST_CASE ("pitch-variant check: a suggestion is a pair of kind pitch_variant wi
     // Items prepared with different restorers are never compared.
     const auto p = itemOf (sig.at ("kick_up2"), Restorer::polyphase);
     CHECK_THROWS_AS (verifyPitchVariant (a, p), std::invalid_argument);
+}
+
+TEST_CASE ("pitch-variant check: the two relationships, Repitched copy and Same sound, other note, kept apart", "[similarity][pitchvar]")
+{
+    const auto fx = svtest::loadFixture ("pitch_variant_parity.json");
+    const auto sig = pitchSignals (fx);
+    const double T = 0.9043062200956938;
+    // A sampler-style repitch (the durations scale with the shift): "Repitched copy".
+    const auto kick = itemOf (sig.at ("kick"), Restorer::r8brain), up2 = itemOf (sig.at ("kick_up2"), Restorer::r8brain);
+    const auto m = verifyPitchVariant (kick, up2);
+    CHECK (pitchRelation (m, T) == PitchRelation::repitchedCopy);
+    CHECK (std::string (pitchRelationLabel (PitchRelation::repitchedCopy)) == "Repitched copy");
+    CHECK (std::string (pitchRelationId (PitchRelation::repitchedCopy)) == "repitched_copy");
+    REQUIRE (pitchVariantSuggestion (m, T).has_value());
+    CHECK (pitchVariantSuggestion (m, T)->relation == PitchRelation::repitchedCopy);
+    // The same note two semitones higher with the same duration (another note, or a duration-kept shift):
+    // "Same sound, other note", never a repitched copy.
+    svtest::Signal a, b;
+    for (std::size_t k = 0; k < 30870; ++k)
+    {
+        const double t = (double) k / 44100.0, e = std::exp (-t / 0.5);
+        a.interleaved.push_back ((float) (std::sin (2 * std::numbers::pi * 440.0 * t) * e));
+        b.interleaved.push_back ((float) (std::sin (2 * std::numbers::pi * 440.0 * std::pow (2.0, 2.0 / 12.0) * t) * e));
+    }
+    const auto ia = itemOf (a, Restorer::r8brain), ib = itemOf (b, Restorer::r8brain);
+    const auto n = verifyPitchVariant (ia, ib);
+    INFO ("score " << n.score << " unshifted " << n.unshifted << " shift " << n.semitones << " mode " << n.mode);
+    CHECK (n.mode == "keep_duration");
+    CHECK (pitchRelation (n, T) == PitchRelation::sameSoundOtherNote);
+    CHECK (std::string (pitchRelationLabel (PitchRelation::sameSoundOtherNote)) == "Same sound, other note");
+    CHECK (std::string (pitchRelationId (PitchRelation::sameSoundOtherNote)) == "same_sound_other_note");
+    // Below the threshold or not a pitch variant at all: no relationship, no suggestion.
+    CHECK (pitchRelation (n, 1.01) == PitchRelation::none);
+    const auto gain = itemOf (sig.at ("kick_gain"), Restorer::r8brain);
+    CHECK (pitchRelation (verifyPitchVariant (kick, gain), T) == PitchRelation::none);
+    CHECK (std::string (pitchRelationLabel (PitchRelation::none)).empty());
 }
 
 TEST_CASE ("pitch-variant check: limitDenominatorReal equals Python's Fraction(x).limit_denominator", "[similarity][pitchvar]")

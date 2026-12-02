@@ -103,12 +103,30 @@ struct PitchVariantMatch
 /** Both items must have been prepared with the same Restorer (throws std::invalid_argument otherwise). */
 PitchVariantMatch verifyPitchVariant (const PitchVariantItem& a, const PitchVariantItem& b);
 
+/** The two separately identified relationships a verified pitch variant is shown as (Review 02; ARCHITECTURE.md
+    section 4.8). Neither is one of the four duplicate kinds, neither is ever grouped, and neither leads to any
+    automatic removal, move or merge.
+    - repitchedCopy ("Repitched copy"): the durations scale with the shift (mode varispeed), which is evidence
+      of one recording played at another speed;
+    - sameSoundOtherNote ("Same sound, other note"): the durations do not scale (mode keep_duration or
+      unknown): a duration-kept pitch shift of the same recording or another note of the same instrument,
+      which the audio alone cannot tell apart (limitation L6). */
+enum class PitchRelation { none, repitchedCopy, sameSoundOtherNote };
+
+/** none below the threshold (m.effective() < threshold); otherwise by the likely mode, as above. */
+PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold);
+/** "Repitched copy", "Same sound, other note", or "" for none (proposed wording, with the owner). */
+const char* pitchRelationLabel (PitchRelation r) noexcept;
+/** "repitched_copy", "same_sound_other_note" or "none": the stable identifier for storage and tests. */
+const char* pitchRelationId (PitchRelation r) noexcept;
+
 /** A pair for review: kind "pitch_variant", never a group, and no automatic action of any kind. */
 struct PitchVariantSuggestion
 {
     static constexpr const char* kind = PitchVariantParams::kind;
     static constexpr const char* method = PitchVariantParams::method;
     static constexpr bool automaticAction = false;
+    PitchRelation relation = PitchRelation::none;
     double score = 0.0;
     double semitones = 0.0;
     std::string mode;

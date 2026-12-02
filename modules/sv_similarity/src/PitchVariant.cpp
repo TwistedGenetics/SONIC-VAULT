@@ -251,11 +251,41 @@ PitchVariantMatch verifyPitchVariant (const PitchVariantItem& a, const PitchVari
     return best;
 }
 
+PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold)
+{
+    if (m.effective() < threshold || m.effective() <= 0.0)
+        return PitchRelation::none;
+    return m.mode == "varispeed" ? PitchRelation::repitchedCopy : PitchRelation::sameSoundOtherNote;
+}
+
+const char* pitchRelationLabel (PitchRelation r) noexcept
+{
+    switch (r)
+    {
+        case PitchRelation::repitchedCopy: return "Repitched copy";
+        case PitchRelation::sameSoundOtherNote: return "Same sound, other note";
+        case PitchRelation::none: break;
+    }
+    return "";
+}
+
+const char* pitchRelationId (PitchRelation r) noexcept
+{
+    switch (r)
+    {
+        case PitchRelation::repitchedCopy: return "repitched_copy";
+        case PitchRelation::sameSoundOtherNote: return "same_sound_other_note";
+        case PitchRelation::none: break;
+    }
+    return "none";
+}
+
 std::optional<PitchVariantSuggestion> pitchVariantSuggestion (const PitchVariantMatch& m, double threshold)
 {
-    if (m.effective() < threshold)
+    if (m.effective() < threshold || m.effective() <= 0.0)
         return std::nullopt;
     PitchVariantSuggestion s;
+    s.relation = pitchRelation (m, threshold);
     s.score = m.score;
     s.semitones = m.semitones;
     s.mode = m.mode;
