@@ -2,7 +2,7 @@
 // synthetic files covering a profile's edge cases (sample rates, bit depths, channels, name lengths,
 // folder depth, metadata chunks, lengths, characters), exported through sv_export with the device
 // profile's naming rules, as a folder and as a ZIP, plus a results template.
-//   sv_export_testpack <output folder> [profile id]     (default akai-mpc-standalone; or polyend-tracker)
+//   sv_export_testpack <output folder> [profile id]     (default akai-mpc-standalone; polyend-tracker, dirtywave-m8)
 // Deliberate overrides of the profile, stated in the pack's READ ME: audio is kept as generated (the device
 // must see every format unconverted), the hierarchy is a tree (to test folder depth), and the ZIP (for
 // transport only) carries its manifest inside. The folder keeps the profile's manifest placement.
@@ -118,6 +118,7 @@ struct Kit
 const Kit kits[] = {
     { "akai-mpc-standalone", "MPC Live 3", "MPC Live 3 Test Pack", "MPC-LIVE-3-VERIFICATION.md" },
     { "polyend-tracker", "Polyend Tracker", "Polyend Tracker Test Pack", "POLYEND-TRACKER-VERIFICATION.md" },
+    { "dirtywave-m8", "Dirtywave M8", "Dirtywave M8 Test Pack", "DIRTYWAVE-M8-VERIFICATION.md" },
 };
 
 std::string csvField (const std::string& s)
@@ -131,7 +132,7 @@ std::string csvField (const std::string& s)
 
 int main (int argc, char** argv)
 {
-    if (argc < 2 || argc > 3) { std::cerr << "usage: sv_export_testpack <output folder> [akai-mpc-standalone|polyend-tracker]\n"; return 2; }
+    if (argc < 2 || argc > 3) { std::cerr << "usage: sv_export_testpack <output folder> [akai-mpc-standalone|polyend-tracker|dirtywave-m8]\n"; return 2; }
     const fs::path out = argv[1];
     const std::string wanted = argc == 3 ? argv[2] : "akai-mpc-standalone";
     const Kit* kit = nullptr;
