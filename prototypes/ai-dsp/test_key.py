@@ -100,3 +100,47 @@ class TestKey(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPoliciesKeyVersion040(unittest.TestCase):
+    """Review 02 policies (D-35, E-115): the first chord does not establish the key; relative major/minor ambiguity
+    is reported with both keys. key/0.4.0-proto; 0.3.0 frozen (its opening-bass rule is kept there)."""
+
+    def test_the_first_chord_decides_nothing(self):
+        # The same four chords from two starting points: the F-D11 loop (A minor from i) and its rotation from the
+        # relative major's I. 0.3.0 answers from the opening bass; 0.4.0 answers the same for both.
+        loops = ([(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")], [(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")])
+        new = [key.detect_key(s.progression_chords(c, 44100, 8509, timbre="saw"), 44100, version=key.V040) for c in loops]
+        old = [key.detect_key(s.progression_chords(c, 44100, 8509, timbre="saw"), 44100, version=key.V030) for c in loops]
+        self.assertEqual([o.name for o in old], ["A minor", "C major"])
+        self.assertEqual([n.gate for n in new], ["relative_ambiguous"] * 2)
+        for n in new:
+            self.assertIsNone(n.tonic)
+            self.assertEqual([(t, m) for t, m, _ in n.relative_pair], [(0, "major"), (9, "minor")])
+
+    def test_evidence_that_decides_the_pair(self):
+        sr = 44100
+        cases = ((s.progression_chords([(9, "min"), (5, "maj"), (9, "min"), (7, "maj")], sr, 31), (9, "minor"), "bass"),
+                 (s.progression_chords([(5, "maj"), (7, "maj"), (0, "maj"), (0, "maj")], sr, 32), (0, "major"), "bass"),
+                 # D minor III-iv-V-i (F, Gm, A, Dm): C# (the raised 7th) carries 0.27 of the strongest chroma value,
+                 # and the bass does not decide (F and D once each).
+                 (s.progression_chords([(5, "maj"), (7, "min"), (9, "maj"), (2, "min")], sr, 41), (2, "minor"), "leading_tone"))
+        for x, want, why in cases:
+            with self.subTest(want=want):
+                r = key.detect_key(x, sr, version=key.V040)
+                self.assertEqual((r.gate, r.tonic, r.mode), ("ok",) + want)
+                self.assertEqual(r.tonic_evidence, why)
+                self.assertEqual(r.relative_pair, [])
+                self.assertEqual(len(r.bass_chroma), 12)
+
+    def test_single_notes_and_drums_keep_their_gates(self):
+        sr = 44100
+        for x in (s.reese(s.midi_to_hz(29), 3.0, sr, detune_cents=20, n_saws=5), s.drum_loop(168, 2, sr, "break", seed=5),
+                  s.white_noise(3.0, sr, 6)):
+            self.assertNotIn(key.detect_key(x, sr, version=key.V040).gate, ("ok", "relative_ambiguous"))
+
+    def test_default_is_040_and_030_is_frozen(self):
+        self.assertEqual(key.METHOD_VERSION, key.V040)
+        x = s.progression_chords([(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")], 44100, 8509, timbre="saw")
+        r = key.detect_key(x, 44100, version=key.V030)
+        self.assertEqual((r.tonic_evidence, r.relative_pair, r.bass_chroma), ("opening_bass", [], []))

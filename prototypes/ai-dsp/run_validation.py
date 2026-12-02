@@ -66,6 +66,9 @@ VERSION_SETS = {
     "0.3.0+tempo0.4.0": {"key": K.V030, "tempo": T.V040, "root": P.ROOT_V030, "oct": P.OCT_V020},
     # Seventh increment (Review 02 policies): tempo/0.4.1-proto (no tempo from three hits, F-D21).
     "0.3.0+tempo0.4.1": {"key": K.V030, "tempo": T.V041, "root": P.ROOT_V030, "oct": P.OCT_V020},
+    # Seventh increment, all three Review 02 versions: key/0.4.0-proto (no first-chord rule; relative pair),
+    # tempo/0.4.1-proto, root-note/0.4.0-proto (octave candidates).
+    "0.4.0": {"key": K.V040, "tempo": T.V041, "root": P.ROOT_V040, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7")

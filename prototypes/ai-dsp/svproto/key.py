@@ -1,4 +1,4 @@
-"""Key detection prototype, method versions key/0.1.0-proto to key/0.3.0-proto (Stream D).
+"""Key detection prototype, method versions key/0.1.0-proto to key/0.4.0-proto (Stream D).
 
 Method: resampling to 22.05 kHz (scipy resample_poly); magnitude STFT (8192-point Hann, hop 1024); median-filtering harmonic/percussive separation
 (Fitzgerald 2010) and its harmonic part only; tuning estimate (circular mean of peak deviations);
@@ -18,6 +18,8 @@ Gates (a key is reported only when the gate is 'ok'; candidates are always kept 
                      of every other): one chord or one note does not establish a key (a C major triad fits
                      C, F and G major and A and E minor)
     ambiguous        best minus second-best correlation < 0.02
+    relative_ambiguous  (0.4.0) the best key and its relative major/minor lead every other key, and nothing
+                     decides between them: both are reported in relative_pair, no single key
 
 score and margin are raw correlation values, NOT calibrated probabilities (no calibration exists yet). When
 key/0.3.0-proto reports a relative minor from the opening bass, score is that key's correlation and margin is
@@ -47,6 +49,24 @@ Versions:
                      its partials (above -40 dB, from 25 Hz) within 30 cents of a multiple of its lowest
                      partial within 20 dB of the strongest, that lowest partial being the same (within 50
                      cents) in every segment (gate 'static_harmony', single_series True).
+  key/0.4.0-proto  Review 02 policies (D-35, E-115): "do not assume that the first chord establishes the key" and
+                   "distinguish relative major and minor ambiguity". 0.2.0 plus the single-series rule of 0.3.0; the
+                   opening-bass rule of 0.3.0 is removed (the first chord no longer chooses anything). The relative
+                   pair of the best key (its relative major or minor, when that correlates at least MIN_CORRELATION)
+                   is decided by evidence from the whole file, never by the profile correlations alone (the
+                   profiles cannot separate relative keys whose chords are diatonic: on the development
+                   natural-minor loops the relative major led by 0.11-0.24):
+                   - leading tone: the minor key's raised 7th carries at least LEADING_TONE_MIN of the strongest
+                     chroma value -> the minor key (tonic_evidence 'leading_tone');
+                   - bass: bass_chroma counts the lowest strong note (within 20 dB of the strongest partial) of every
+                     frame within 20 dB of the loudest frame; when one tonic of the pair is the lowest note at least
+                     PAIR_BASS_RATIO times as often as the other, that key (tonic_evidence 'bass');
+                   - otherwise gate 'relative_ambiguous': no single key, both keys in relative_pair.
+                   The margin is the pair's lead over the best key outside it, and the gate 'ambiguous' applies to
+                   it as before. Thresholds chosen on development material (never fresh7): on fresh3's loops the
+                   largest raised-7th share in natural-minor and major loops was 0.053 and the median in
+                   harmonic-minor loops 0.29 (smallest 0.042); a bass ratio of 2 left no relative-pair error on
+                   dnb's natural-minor loops (ratios 1.16-1.75 there). Counts in the validation report.
 All thresholds are provisional, chosen on generated development material; see the validation report.
 The profile values below are as reproduced in the MIR literature and must be checked against the original
 publications before any production use (docs/research/ai-dsp/SURVEY.md, key detection).
@@ -64,8 +84,9 @@ from . import spectral
 V010 = "key/0.1.0-proto"
 V020 = "key/0.2.0-proto"
 V030 = "key/0.3.0-proto"
-VERSIONS = (V010, V020, V030)
-METHOD_VERSION = V030          # the latest; 0.1.0-proto and 0.2.0-proto stay selectable and unchanged
+V040 = "key/0.4.0-proto"
+VERSIONS = (V010, V020, V030, V040)
+METHOD_VERSION = V040          # the latest; 0.1.0-proto to 0.3.0-proto stay selectable and unchanged
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -101,6 +122,10 @@ SERIES_STRONG_DB = -20.0
 SERIES_TOL_CENTS = 30.0
 SERIES_EXPLAINED = 0.9
 SERIES_SAME_CENTS = 50.0
+# key/0.4.0-proto
+BASS_FRAME_DB = -20.0          # frames within 20 dB of the loudest frame count for bass_chroma
+LEADING_TONE_MIN = 0.15        # raised 7th of the minor key, share of the strongest chroma value
+PAIR_BASS_RATIO = 2.0          # one tonic of the pair is the lowest note at least twice as often as the other
 
 
 @dataclass
@@ -119,6 +144,8 @@ class KeyResult:
     opening_bass: int | None = None   # 0.3.0: pitch class of the opening's lowest strong note
     tonic_evidence: str | None = None # 0.3.0: 'profile' or 'opening_bass'
     single_series: bool | None = None # 0.3.0: every loud segment is one harmonic series on one lowest partial
+    relative_pair: list = field(default_factory=list)  # 0.4.0: [(tonic, 'major', r), (tonic, 'minor', r)] when ambiguous
+    bass_chroma: list = field(default_factory=list)    # 0.4.0: share of frames whose lowest strong note has each pitch class
 
     @property
     def name(self) -> str | None:
@@ -217,7 +244,8 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
                     chroma=[float(v) for v in c / c.max()],
                     candidates=[(t, m, round(r, 4)) for t, m, r in cands[:5]])
     static = change < STATIC_DISTANCE
-    if version == V030:
+    pair_ambiguous = False
+    if version in (V030, V040):
         res.tonic_evidence = "profile"
         # Single harmonic series in every loud segment, on one lowest partial (F-D12).
         lows, all_series = [], True
@@ -229,6 +257,39 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
         res.single_series = bool(lows) and all_series and \
             1200.0 * math.log2(max(lows) / min(lows)) <= SERIES_SAME_CENTS
         static = static or res.single_series
+    if version == V040:
+        ref = 440.0 * 2 ** (tuning / 1200.0)
+        e = (SH * SH).sum(axis=1)
+        bass = np.zeros(12)
+        for i in np.nonzero(e >= e.max() * 10 ** (BASS_FRAME_DB / 10.0))[0]:
+            f, _ = _lowest_strong(freqs, SH[i])
+            if f is not None:
+                bass[int(round(69.0 + 12.0 * math.log2(f / ref))) % 12] += 1
+        if bass.sum() > 0:
+            bass /= bass.sum()
+        res.bass_chroma = [round(float(v), 4) for v in bass]
+        if best[1] == "major":
+            major, minor = best, next(c for c in cands if c[0] == (best[0] + 9) % 12 and c[1] == "minor")
+        else:
+            minor, major = best, next(c for c in cands if c[0] == (best[0] + 3) % 12 and c[1] == "major")
+        rel = minor if best is major else major
+        if rel[2] >= MIN_CORRELATION:
+            m, M = minor[0], major[0]
+            others = max(c[2] for c in cands if c is not rel and c is not best)
+            res.margin = best[2] - others          # the pair's lead over every other key
+            cn = c / c.max()
+            if cn[(m + 11) % 12] >= LEADING_TONE_MIN:
+                chosen, res.tonic_evidence = minor, "leading_tone"
+            elif bass[m] > 0 and bass[m] >= PAIR_BASS_RATIO * bass[M]:
+                chosen, res.tonic_evidence = minor, "bass"
+            elif bass[M] > 0 and bass[M] >= PAIR_BASS_RATIO * bass[m]:
+                chosen, res.tonic_evidence = major, "bass"
+            else:
+                chosen, pair_ambiguous = None, True
+                res.relative_pair = [(major[0], "major", round(major[2], 4)), (minor[0], "minor", round(minor[2], 4))]
+            if chosen is not None:
+                res.tonic, res.mode, res.score = chosen[0], chosen[1], chosen[2]
+    if version == V030:
         # Opening bass (F-D11): the lowest strong note of the first frame within OPENING_DB of the loudest.
         e = (SH * SH).sum(axis=1)
         first = int(np.argmax(e >= e.max() * 10 ** (OPENING_DB / 10.0)))
@@ -252,6 +313,10 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
         res.gate = "static_harmony"
     elif res.margin < AMBIGUOUS_MARGIN:
         res.gate = "ambiguous"
+    elif pair_ambiguous:
+        res.gate = "relative_ambiguous"
+    if res.gate != "relative_ambiguous":
+        res.relative_pair = []
     if res.gate != "ok":
         res.tonic, res.mode = None, None
     return res
