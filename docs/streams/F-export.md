@@ -154,10 +154,17 @@ C3 `collections/1.1`).
     from Phase 1 measurements, with the caller's thresholds. Missing data is an error.
   - Architecture §10.
 - **Build.** The export tests link `sv_platform`, which the shared `TestSupport.h` needs since `f1a4571`.
+- **Windows run 46819518758** (at `c3fe5ed`): every render-cache and rendering test passed, which
+  confirms the MAX_PATH diagnosis. Two pack-QA tests assumed Linux file names, and both were fixed in
+  the tests, not the product:
+  - Names Windows cannot hold ("Kick?", "CON") are now catalogue names only, not source files.
+  - The collision test probes the local file system. Where it is case-sensitive, the pack is written
+    and checked. Where it is not, the export must be refused (`destination_exists`, nothing written).
+  - The refusal is also checked everywhere, through a case-insensitive emulation in `FaultFs`.
 
 **Open**
 - Content-check thresholds are owner decisions; none is set in code.
 - Stream C's FileRenderer must implement `keyFor` and `conversionKeyFor` before export can render with it.
 - `sv_recipe` is not on `develop`; a test-only recipe type stands in.
-- The Windows fixes are checked only by the next CI run.
+- The pack-QA test fixes for Windows are checked only by the next CI run.
 - Device kits wait for the owner's order; the XPM writer waits for reference files.
