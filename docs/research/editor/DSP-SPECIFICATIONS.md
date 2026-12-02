@@ -176,10 +176,10 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   as r8brain documents.
 
   **THD+N is still the float32 floor.** The analysis floor (the fit on the unprocessed float32 tone) is
-  −152.97 dB at 44.1 kHz and −152.42 dB at 96 kHz; the processed tones read at or below it. At 48 kHz
-  the 1 kHz tone repeats exactly every 48 samples, so its float32 quantisation error is periodic and
-  lies in the tone's harmonics; pitching up removes the harmonics above the new Nyquist, so those
-  cases read lower still (−177.9 dB at +24 st). None of these numbers is r8brain's own distortion,
+  −152.97 dB at 44.1 kHz, −156.66 dB at 48 kHz and −152.42 dB at 96 kHz; the processed tones read at or
+  below it. At 48 kHz the 1 kHz tone repeats exactly every 48 samples, so its float32 quantisation error
+  is periodic and lies in the tone's harmonics; pitching up removes the harmonics above the new
+  Nyquist, so those cases read lower still (−177.9 dB at +24 st). None of these numbers is r8brain's own distortion,
   which stays below them.
 
   **Independent check** (`check_resampling.py`, NumPy 2.5.3, SciPy 1.18.1, 233 dumped outputs, 106 MB):

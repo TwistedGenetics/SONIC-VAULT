@@ -32,22 +32,29 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, fourth increment, branch `phase-3/sample-editor`, with `develop` (35f3c33: shared
-contracts, sv::Result, C1 PcmReader) merged in. Third increment (`7b1aa9f`) pushed. Nothing is
-integrated into `develop` yet.*
+*2 December 2026, fifth increment, branch `phase-3/sample-editor`. Fourth increment (`3de7216`) pushed
+(draft PR #5). Nothing is integrated into `develop` yet.*
 
 **This increment.**
+- **S-5 harness has its own spectral instrument** (lead decision E-103). `tg.eval.lsd/1` lives in the
+  test tree, shares no code with `sv_dsp`, and is checked against SciPy to 6e-15 dB.
+- **KNOWN FAILURE, kept failing:** the guard is back to 4.0 dB. With the new instrument the WSOLA
+  evaluation baseline measures 8.50 / 5.95 / 5.14 / 7.28 dB at ×0.5 / ×0.8 / ×1.25 / ×2, so the S-5
+  test fails at four ratios. It goes to the independent reviewer
+  ([S5-EVALUATION-PLAN §7](../research/editor/S5-EVALUATION-PLAN.md)).
+- **Resampler measured at 44.1, 48 and 96 kHz and across the transition band:**
+  - targets committed before measuring; all met;
+  - −3 dB point at 0.97997 × the lower Nyquist, at every rate and transposition;
+  - cross-checked with SciPy ([DSP-SPECIFICATIONS §6](../research/editor/DSP-SPECIFICATIONS.md)).
+
+**Fourth increment.**
 - **Contracts adopted:**
   - sv::Result and sv::Error;
-  - C1 `PcmSource`, with files opened through `sv::audio::PcmReader` (`sv_render` no longer depends
-    on `sv_audio_io`);
-  - the file renderer verifies a source by its C1 info and reads only the recipe's region;
-  - C4 render/1.1: `sourcePcmHash`, `renderKeyDigest`, the hashed `format`, `clippedSamples` and
-    `overSamples`, and `convert()` (identity in rate and channels only).
-  - No rendered byte and no render-key digest changed: golden test before and after.
-- **Resampler measured** against DSP-SPECIFICATIONS §6 and cross-checked with SciPy: every target met;
-  THD+N is limited by the float32 test tone's floor.
-- **`tg.spectrum/2`:** correct low-frequency bands; the 60 Hz calibration case is restored.
+  - C1 `PcmSource`, with files opened through `sv::audio::PcmReader`; the file renderer reads only the
+    recipe's region;
+  - C4 render/1.1, including `convert()`.
+  - No rendered byte and no render-key digest changed.
+- **`tg.spectrum/2`:** correct low-frequency bands.
 
 **Done and tested.**
 - Architecture, Paula's Revenge review, ADR proposals P-1 to P-11
@@ -82,9 +89,9 @@ integrated into `develop` yet.*
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 47 test cases, 219,798 assertions, all passed with GCC 13.3 on
-2 December 2026. The clang 18.1.3 and GCC ASan/UBSan results for this increment are in the stream
-report.
+**Tests.** `sv_tests_editor`, 48 test cases. With GCC 13.3, 47 pass. One fails: the S-5 harness test,
+a known failure kept failing by the lead's decision. The clang 18.1.3 and GCC ASan/UBSan results are
+in the stream report.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
