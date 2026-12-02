@@ -68,6 +68,7 @@ method is integrated; a clash is resolved by the lead.
 | Vector index | `ann-index/ivfpq-0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`VectorIndex.h`) | IVF-PQ index with exact re-ranking (back end decided after a reference-Mac benchmark) |
 | Vector index | `ann-index/ivfflat-f16-0.1-proto` | E | `sv_similarity` (`IvfFlat.h`); `prototypes/similarity` | IVF-Flat (float16 list copy, exact scores) |
 | Exact search | `ann-index/bruteforce-f16-0.1-proto` | E | `sv_similarity` (`VectorIndex.h`); `prototypes/similarity` | exact float16 search |
+| Vector index | `ann-index/hnsw-f16-0.1-proto` | E | `sv_similarity` (`Hnsw.h`) | own HNSW written from the published algorithm, for the trade-off study only (E `fe55d24`); not a production choice; 100k sandbox comparison in E `500b3fa` (recall@10 0.938/0.969/0.983 at ef 64/128/256; insert 6.3 ms, over the 1 ms draft budget) |
 | Mock embedding (tests only) | model `sv-mock-embedding` `1.0`, preprocessing `mock-preproc-1` | E | `MockEmbedding.h`, `prototypes/similarity/mock_embedding.py` | deterministic C2 vectors for tests; never installed or shipped |
 | Embedding export (tool) | `export-embeddings/0.1-proto` | E | `prototypes/similarity/export_embeddings.py` | reads a copy of a schema-11 database; runs on the owner's library only with his permission |
 | Naming template | `naming-template/1.0` | F | `sv_export` | template grammar and filters for export names |
@@ -94,6 +95,8 @@ version than it knows.
 | Organisation change | `organisation-change` v1 | B | `sv_virtual` `ChangeSet` | `format` `sonic-vault/organisation-change`, `version` 1; undo records, for the F-06 journal |
 | IVF-PQ index file | `SVIP` v1 | E | `sv_similarity` `IndexFile.cpp` | little-endian, xxh3-128 checksum, refuses other vectors; a cache, rebuilt rather than migrated |
 | IVF-Flat index file | `SVIF` v1 | E | `sv_similarity` `IvfFlat.cpp` | the same rules; vectors stay in the vector file |
+| HNSW index file | `SVHN` v1 | E | `sv_similarity` `Hnsw.cpp` | xxh3-128 checksum, rows inside, level-generator state saved; a cache, rebuilt rather than migrated |
+| Generated vectors | `sv-e-cpp-space/1` | E | `sv_similarity_bench generate` | the clustered model of `vectors.py` ported to C++; development and the reference-Mac part A only |
 | Vector store file | `SVVS` v1 | E | `sv_similarity` `VectorStore.h/.cpp` | float16 rows and ids, xxh3-128 checksum; a cache |
 | Benchmark vectors | `sv-e-bench-vectors/1` | E | `prototypes/similarity/vectors.py` | development only |
 | Pitch-candidate pool | `sv-e-pitch-pool/2` (replaces /1; adds related recall); pairs `sv-e-pitch-pairs/1` | E | `prototypes/similarity/export_pitch_pool.py`; read by `sv_similarity_bench pitchinv` | generated data, development only |
