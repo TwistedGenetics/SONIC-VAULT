@@ -9,8 +9,8 @@
 //    with the table (PR #5, run 46805947452) gave all 8 identical on linux-x86_64, macos-arm64 and
 //    windows-x86_64, so a difference after a C library or compiler change is to be investigated, not
 //    only reported (lead decision, sixth increment). The table still marks those two cases.
-// render/1.2: for every case the key FileRenderer::keyFor() gives before rendering must equal the key of
-// the render (column "keyFor").
+// render/1.2: for every case the key FileRenderer::keyFor() (conversionKeyFor() for the conversion
+// cases, seventh increment) gives before rendering must equal the key of the render (column "keyFor").
 // A case missing from the recording is an error (missing data is never a pass). To record on a new
 // build, set SV_WRITE_GOLDEN=<path> and review the written file before committing it.
 #include "EditorTestSupport.h"
@@ -73,6 +73,17 @@ std::string compiler()
     return o.str();
 }
 
+/** A conversion-only render (convert(), DSP-SPECIFICATIONS §9) of one of the test's sources. */
+struct Conversion
+{
+    std::string name;
+    bool libmDependent;   // a sample-rate change: r8brain
+    int sourceRate;
+    int sourceChannels;
+    std::function<void (RenderSettings&)> setup;
+    bool proposed = false;
+};
+
 struct Case
 {
     std::string name;
@@ -125,18 +136,10 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
           << "| case | arithmetic | render SHA-256 | render | render-key digest | key | keyFor |\n"
           << "|---|---|---|---|---|---|---|\n";
     int compared = 0, identical = 0, keysIdentical = 0, keysBefore = 0;
-    for (const auto& c : cases)
+    // One row: recording, verdicts, checks. `before` is the key given before rendering (render/1.2).
+    auto account = [&] (const std::string& name, bool libmDependent, const sv::Result<RenderResult>& res, const sv::Result<RenderKey>& before)
     {
-        rc::Recipe r = base;
-        RenderSettings s;
-        c.setup (r, s);
-        RenderOptions o;
-        o.enableProposedMethods = c.proposed;
-        FileRenderer f ({}, o);
-        const auto before = f.keyFor (src.info(), r, s);   // render/1.2: no audio read, nothing written
-        CancelToken cancel;
-        const auto res = f.render (src, r, s, tmp.path, cancel);
-        INFO (c.name << (res.ok() ? std::string() : ": " + res.error().message));
+        INFO (name << (res.ok() ? std::string() : ": " + res.error().message));
         REQUIRE (res.ok());
         REQUIRE (before.ok());
         CHECK (*before == res.value().key);
@@ -147,16 +150,16 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         sv::json::Value entry = sv::json::Value::object();
         entry.set ("sha256", hash);
         entry.set ("key_digest", keyDigest);
-        entry.set ("libm_dependent", c.libmDependent);
-        recorded.set (c.name, entry);
-        const auto& want = golden["cases"][c.name]["sha256"];
+        entry.set ("libm_dependent", libmDependent);
+        recorded.set (name, entry);
+        const auto& want = golden["cases"][name]["sha256"];
         std::string verdict;
         if (! want.isString()) verdict = "NO RECORDING";
         else if (want.asString() == hash) verdict = "identical";
-        else verdict = c.libmDependent ? "DIFFERS (r8brain uses the C library: investigate)" : "DIFFERS";
-        const auto& wantKey = golden["cases"][c.name]["key_digest"];
+        else verdict = libmDependent ? "DIFFERS (r8brain uses the C library: investigate)" : "DIFFERS";
+        const auto& wantKey = golden["cases"][name]["key_digest"];
         const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
-        table << "| " << c.name << " | " << (c.libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
+        table << "| " << name << " | " << (libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
               << " | " << verdict << " | " << keyDigest << " | " << keyVerdict << " | " << keyForVerdict << " |\n";
         if (verdict == "identical") ++identical;
         if (keyVerdict == "identical") ++keysIdentical;
@@ -169,10 +172,58 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
             if (wantKey.isString()) CHECK (wantKey.asString() == keyDigest);
             ++compared;
         }
+    };
+    for (const auto& c : cases)
+    {
+        rc::Recipe r = base;
+        RenderSettings s;
+        c.setup (r, s);
+        RenderOptions o;
+        o.enableProposedMethods = c.proposed;
+        FileRenderer f ({}, o);
+        const auto before = f.keyFor (src.info(), r, s);   // render/1.2: no audio read, nothing written
+        CancelToken cancel;
+        account (c.name, c.libmDependent, f.render (src, r, s, tmp.path, cancel), before);
     }
-    table << "platform " << platform() << ": " << identical << " of " << cases.size() << " renders and " << keysIdentical << " of "
-          << cases.size() << " render keys identical to the recording; " << keysBefore << " of " << cases.size()
-          << " keys given before rendering (keyFor) equal to the render's\n";
+
+    // Conversion-only renders (convert(), §9, seventh increment), of the same integer material at each
+    // export rate; the key from conversionKeyFor() before converting.
+    std::vector<MemoryPcmSource> sources;
+    auto sourceAt = [&] (int rate, int channels) -> const MemoryPcmSource&
+    {
+        SourcePcm p;
+        p.sampleRate = rate;
+        p.channels.assign ((std::size_t) channels, {});
+        for (std::size_t i = 0; i < ints.size(); i += 2)
+            for (int c = 0; c < channels; ++c) p.channels[(std::size_t) c].push_back ((float) ints[i + (std::size_t) c] / 32768.0f);
+        sources.reserve (8);
+        return sources.emplace_back (std::move (p));
+    };
+    const std::vector<Conversion> conversions = {
+        { "convert 44.1 -> 48 kHz, 24-bit", true, 44100, 2, [] (RenderSettings& s) { s.sampleRate = 48000; } },
+        { "convert 44.1 -> 96 kHz, 16-bit TPDF", true, 44100, 2, [] (RenderSettings& s) { s.sampleRate = 96000; s.bitDepth = 16; s.ditherMode = "tpdf"; } },
+        { "convert 48 -> 44.1 kHz, float", true, 48000, 2, [] (RenderSettings& s) { s.sampleRate = 44100; s.floatOutput = true; s.bitDepth = 32; } },
+        { "convert 96 -> 48 kHz, 24-bit", true, 96000, 2, [] (RenderSettings& s) { s.sampleRate = 48000; } },
+        { "proposed: convert stereo -> mono, 44.1 -> 48 kHz, 24-bit", true, 44100, 2, [] (RenderSettings& s) { s.sampleRate = 48000; s.channels = 1; }, true },
+        { "proposed: convert mono -> stereo, 24-bit", false, 44100, 1, [] (RenderSettings& s) { s.channels = 2; }, true },
+    };
+    for (const auto& c : conversions)
+    {
+        const auto& from = sourceAt (c.sourceRate, c.sourceChannels);
+        RenderSettings s;
+        c.setup (s);
+        RenderOptions o;
+        o.enableProposedMethods = c.proposed;
+        FileRenderer f ({}, o);
+        const auto before = f.conversionKeyFor (from.info(), s);
+        CancelToken cancel;
+        account (c.name, c.libmDependent, f.convert (from, s, tmp.path, cancel), before);
+    }
+
+    const std::size_t total = cases.size() + conversions.size();
+    table << "platform " << platform() << ": " << identical << " of " << total << " renders and " << keysIdentical << " of "
+          << total << " render keys identical to the recording; " << keysBefore << " of " << total
+          << " keys given before rendering (keyFor, conversionKeyFor) equal to the render's\n";
     std::cout << table.str() << std::flush;
     if (writeTo)
     {
@@ -180,5 +231,5 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         std::ofstream (writeTo) << sv::json::write (record) << "\n";
         WARN ("wrote " << writeTo << ": review before committing");
     }
-    else CHECK (compared == (int) cases.size());
+    else CHECK (compared == (int) total);
 }
