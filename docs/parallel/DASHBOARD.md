@@ -15,7 +15,7 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 | B Organisation | `phase-2/library-organisation` | `e107de0` | #4 | queued | contracts adopted; migration 9 tested 7→9, 8→9 and on the released library; Windows build fix |
 | C Editor | `phase-3/sample-editor` | `3de7216` (pushed) | #5 | earlier run: golden renders identical on all three systems; 2 platform bugs | the S-5 instrument (E-103), the subnormal canonical text, ASCII test names: in progress |
 | D AI/DSP | `phase-4/ai-dsp` | `51dd9c7` | #6 | **every job green** (46798749636) | C2 1.1 adopted; 0.3.0 methods; fresh3 matrix 108→59 FAIL; reviewed E's migration 11 |
-| E Similarity | `phase-5/similarity` | `7f43594` | #7 | running | Windows file fix; IVF-Flat in C++; migration 11 with carry-over columns and E-106 |
+| E Similarity | `phase-5/similarity` | `7f43594` | #7 | **every job green** (46802703534), Windows fix confirmed | Windows file fix; IVF-Flat in C++; migration 11 with carry-over columns and E-106 |
 | F Export | `phase-6/export` | `1fdc9d6` | #8 | queued | contracts adopted; ADRs 0024–0027; own `smpl` writer; three platform fixes |
 | Lead | `lead/ubsan-halt` | `2b38cd3` | #9 | third run queued | A's fixes plus sanitizer checks (KI-70, KI-71); Catch2 tags as ctest labels |
 | Lead | `lead/contracts-2` | — | #10 | queued | C4 `render/1.2`: render keys before rendering (E-107) |
@@ -66,6 +66,15 @@ None of these is a product acceptance threshold. Each is recorded in the stream'
   - resampled DC: from exact to within −80 dB (SciPy itself shows −90 dB ripple);
   - passband: from ±0.01 to ±0.02 dB (SciPy and the port both measure +0.012 dB).
 - **D, pad "no tempo" check:** moved to characterisation, then **restored as gating**. The outcome is finding F-D8.
+- **D, C++ single-note key rows (fourth increment):** made characterisation instead of gating after one failed. Their finding (F-D12) is only partly fixed, and the same note fails in Python too, so the failure belongs to the method, not the port. The Catch2 test of that rule now uses a different note. Disclosed in the commit and in `PORT-VALIDATION.md`. **The lead has asked D to clear any future move out of gating with the lead first.**
+- **C, S-5 after E-103:** with the independent instrument `tg.eval.lsd/1`, the WSOLA baseline reads 8.50, 5.95, 5.14 and 7.28 dB at ×0.5, ×0.8, ×1.25 and ×2, against the 4.0 dB guard. The guard was not raised. **The test stays failing as a known failure for the reviewer.**
+
+## Findings from tests that did their job
+
+- **STAT4 query plans (Stream A's test, push run 46804020205).**
+  - On SQLite 3.50.4 with STAT4 (macOS, Windows, Linux), 17 of 18 statements plan identically bound and written as literals.
+  - The exception is a count for a common status (18,031 of 20,000 rows): the bound form plans an index search, the literal form a full scan.
+  - Whether the executed statement gets that plan (SQLite can re-plan after binding) and what it costs are under investigation by A. The test is not loosened, so PR #9, which contains it, stays red until this is settled.
 
 ## Next increments (instructed)
 
