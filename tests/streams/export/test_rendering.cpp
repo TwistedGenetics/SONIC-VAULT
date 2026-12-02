@@ -3,6 +3,7 @@
 // conform. Every export here is checked by prototypes/export/validate_export.py (Python wave, zipfile,
 // its own RIFF reader, and ffprobe when installed), not only by sv_export's own code.
 #include "ExportTestSupport.h"
+#include "sv/export/RenderCache.h"
 #include "sv/export/Rendering.h"
 
 #include "sv/core/Json.h"
@@ -10,32 +11,91 @@
 #include <catch2/catch_test_macros.hpp>
 #include <atomic>
 #include <cstdlib>
+#include <map>
 
 using namespace svtest::exp;
 
 namespace {
 
-/** C4 mock (contracts: "copies a synthetic tone"): checks the source, then writes a tone at the
- *  requested format with the source's duration. */
-class MockRenderer final : public Renderer
+} // namespace
+
+// TEST-ONLY stand-in for Stream C's recipe type, which C4 only forward-declares and which is not on develop
+// (sv_recipe). Defined here, in this test executable only; sv_export never defines or dereferences it.
+// Replaced by sv_recipe's Recipe when Stream C lands.
+namespace sv::recipe { struct Recipe { std::string hash; std::string sourcePcmHash; }; }
+
+namespace {
+
+/** C4 render/1.1 mock (contracts: "copies a synthetic tone"). Follows the contract's rules it can check:
+ *  the output directory must exist and must not be the source's folder; the source is read whole through
+ *  C1; render() refuses a source whose PCM hash is not the recipe's; the output is written under a
+ *  temporary name and renamed to <key digest>.<format>; the key is { source pcmHash, recipe hash or
+ *  sv-conversion-only/1, settings hash, version }. The audio is a deterministic tone of the source's
+ *  duration at the requested format, not a real conversion. */
+class MockRenderer final : public sv::contracts::Renderer
 {
 public:
-    std::atomic<int> calls { 0 };
-    bool shouldFail = false;
-    std::string version() const override { return "mock-renderer/0"; }
-    Result<void> render (const PlannedItem& p, const OutputFormat& f, const fs::path& out) override
+    std::atomic<int> renders { 0 }, converts { 0 };
+    std::string failWith;   // non-empty: every call fails with this code
+    RenderKeyInputs keys { "mock-renderer/1.1" };
+
+    sv::Result<sv::contracts::RenderResult> render (const sv::contracts::PcmSource& source, const sv::recipe::Recipe& recipe,
+                                                    const sv::contracts::RenderSettings& s, const fs::path& dir,
+                                                    const sv::contracts::CancelToken& cancel) override
     {
-        ++calls;
-        if (shouldFail) return fail (errc::renderFailed, "mock renderer told to fail");
-        if (! fs::exists (p.info.sourcePath)) return fail (errc::sourceMissing, "source missing");
-        if (sv::contracts::hashText (contentHashHex (p.info.sourcePath)) != p.info.sourceContentHash) return fail (errc::sourceChanged, "source changed");
-        const double seconds = (double) p.info.frames / p.info.sampleRate;
-        auto tone = svtest::sine (220.0 + (double) (std::hash<std::string> {} (p.info.recipeHash) % 400), 0.5, seconds, (int) f.sampleRate, f.channels);
+        ++renders;
+        if (source.info().pcmHash != recipe.sourcePcmHash) return fail ("source_mismatch", "the source is not the recipe's source");
+        return write (source, recipe.hash, s, dir, cancel);
+    }
+    sv::Result<sv::contracts::RenderResult> convert (const sv::contracts::PcmSource& source, const sv::contracts::RenderSettings& s,
+                                                     const fs::path& dir, const sv::contracts::CancelToken& cancel) override
+    {
+        ++converts;
+        return write (source, sv::contracts::conversionOnlyRecipeHash, s, dir, cancel);
+    }
+
+private:
+    sv::Result<sv::contracts::RenderResult> write (const sv::contracts::PcmSource& source, const std::string& recipeHash,
+                                                   const sv::contracts::RenderSettings& s, const fs::path& dir,
+                                                   const sv::contracts::CancelToken& cancel)
+    {
+        if (! failWith.empty()) return fail (failWith, "mock renderer told to fail");
+        if (cancel.cancelled()) return fail ("cancelled", "cancelled");
+        if (! fs::is_directory (dir)) return fail ("output_directory_missing", sv::pathToUtf8 (dir));
+        const auto src = sv::utf8ToPath (source.sourceFileUtf8());
+        if (! src.empty() && fs::weakly_canonical (src.parent_path()) == fs::weakly_canonical (dir))
+            return fail ("output_next_to_source", sv::pathToUtf8 (dir));
+        const auto& in = source.info();
+        std::vector<std::vector<float>> buf ((std::size_t) in.channels, std::vector<float> (4096));
+        std::vector<float*> ptrs;
+        for (auto& b : buf) ptrs.push_back (b.data());
+        for (std::int64_t at = 0; at < in.frames;)
+        {
+            auto n = source.read (at, 4096, ptrs.data());
+            if (! n) return n.error();
+            if (*n == 0) break;
+            at += *n;
+        }
+        const sv::contracts::RenderKey key { in.pcmHash, recipeHash, keys.settingsHash (s), keys.rendererVersion };
+        const int rate = s.sampleRate > 0 ? (int) s.sampleRate : (int) in.sampleRate;
+        const int channels = s.channels > 0 ? s.channels : in.channels;
+        const double seconds = (double) in.frames / in.sampleRate;
+        auto tone = svtest::sine (220.0 + (double) (std::hash<std::string> {} (recipeHash) % 400), 0.5, seconds, rate, channels);
         svtest::WavOptions o;
-        o.bits = f.bitDepth;
-        o.isFloat = f.isFloat;
-        svtest::writeWav (out, tone, (int) f.sampleRate, f.channels, o);
-        return {};
+        o.bits = s.bitDepth;
+        o.isFloat = s.floatOutput;
+        const auto digest = sv::contracts::renderKeyDigest (key);
+        const auto temp = dir / (digest + ".part");
+        const auto file = dir / (digest + "." + s.format);
+        svtest::writeWav (temp, tone, rate, channels, o);
+        fs::rename (temp, file);
+        const auto bytes = readBytes (file);
+        sv::contracts::RenderResult r;
+        r.key = key;
+        r.file = file;
+        r.outputSha256 = sv::sha256Hex (bytes);
+        r.frames = (std::int64_t) (tone.size() / (std::size_t) channels);
+        return r;
     }
 };
 
@@ -59,6 +119,7 @@ struct Fixture
     std::map<std::string, std::string> before;
     std::unique_ptr<RenderCache> cache;
     fs::path sourceMap;
+    std::map<std::int64_t, sv::recipe::Recipe> recipes;   // virtual sample id -> recipe (test stand-in)
 
     Fixture()
     {
@@ -100,6 +161,7 @@ struct Fixture
         add (tones, 5, "air 44k1 float stereo.wav", svtest::sine (440, 0.5, 0.2, 44100, 2), 44100, 2, f32);
         add (tones, 6, "sub 88k2 32 mono.wav", svtest::sine (40, 0.5, 0.2, 88200), 88200, 1, b32);
         tree.addItem (tones, cat.add (makeVirtual (10, "Kick variation", cat.at ({ ItemRef::Kind::sample, 1 }))));
+        recipes[10] = { cat.at ({ ItemRef::Kind::virtualSample, 10 }).recipeHash, cat.at ({ ItemRef::Kind::virtualSample, 10 }).sourcePcmHash };
         before = snapshot (lib);
 
         sv::json::Value m = sv::json::Value::object();
@@ -115,6 +177,23 @@ struct Fixture
         auto rc = RenderCache::open (c);
         REQUIRE (rc.ok());
         cache = std::move (*rc);
+    }
+
+    std::unique_ptr<RenderingItemSource> source (ExportFs& fs, MockRenderer& r, const AudioTarget& target, const std::string& job,
+                                                 const RenderKeyInputs* keys = nullptr)
+    {
+        PcmOpener open = [] (const ItemInfo& i) -> sv::Result<std::unique_ptr<sv::contracts::PcmSource>>
+        {
+            auto reader = sv::audio::PcmReader::open (i.sourcePath);   // the real C1 provider
+            if (! reader) return reader.error();
+            return std::unique_ptr<sv::contracts::PcmSource> (std::move (*reader));
+        };
+        RecipeLookup lookup = [this] (const ItemInfo& i) -> const sv::recipe::Recipe*
+        {
+            auto it = recipes.find (i.ref.id);
+            return it == recipes.end() ? nullptr : &it->second;
+        };
+        return std::make_unique<RenderingItemSource> (fs, *cache, r, keys ? *keys : r.keys, open, lookup, target, job);
     }
 
     ExportPlan plan (AudioTarget audio = {})
@@ -153,8 +232,8 @@ TEST_CASE ("keep: originals are copied unchanged, virtual samples rendered, chec
     for (auto kind : { TargetKind::folder, TargetKind::zip })
     {
         const std::string job = std::string ("0190c2a1-7e00-7000-8000-0000000000e") + std::to_string (++n);
-        RenderingItemSource src (*fsys, *f.cache, renderer, plan.settings.audio, job);
-        const auto rep = runExport (plan, f.request (f.out, kind, job), *fsys, src);
+        auto src = f.source (*fsys, renderer, plan.settings.audio, job);
+        const auto rep = runExport (plan, f.request (f.out, kind, job), *fsys, *src);
         INFO (rep.destinationError.message);
         REQUIRE (rep.state == JobState::completed);
         CHECK (rep.count (ItemState::done) == 7);
@@ -167,10 +246,11 @@ TEST_CASE ("keep: originals are copied unchanged, virtual samples rendered, chec
         const int rc = validate (rep.target, f.sourceMap);
         if (rc == -1) SKIP ("python3 was not found when configuring; the independent readers did not run");
         CHECK (rc == 0);
-        src.releasePins();
+        src->releasePins();
         CHECK (f.cache->stats().pinnedEntries == 0);
     }
-    CHECK (renderer.calls == 1);   // the second export reused the cached render
+    CHECK (renderer.renders == 1);   // the second export reused the cached render
+    CHECK (renderer.converts == 0);  // keep: no original is converted
     CHECK (snapshot (f.lib) == f.before);
 }
 
@@ -191,10 +271,11 @@ TEST_CASE ("convert: an explicit target converts only what does not conform", "[
     CHECK (methods["air 44k1 float stereo"] == PlannedItem::Method::render);  // float is not 16-bit integer
     CHECK (methods["Kick variation"] == PlannedItem::Method::render);
     const std::string job = "0190c2a1-7e00-7000-8000-0000000000f1";
-    RenderingItemSource src (*fsys, *f.cache, renderer, target, job);
-    const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, src);
+    auto src = f.source (*fsys, renderer, target, job);
+    const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
     REQUIRE (rep.state == JobState::completed);
-    CHECK (renderer.calls == 6);   // five non-conforming originals and the virtual sample
+    CHECK (renderer.converts == 5);   // five non-conforming originals: conversion-only renders (C4 convert)
+    CHECK (renderer.renders == 1);    // the virtual sample: C4 render with its recipe
     auto m = sv::json::parse (rep.manifestJson);
     REQUIRE (m.has_value());
     for (const auto& it : (*m)["items"].items())
@@ -218,28 +299,56 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
     AudioTarget target;
     target.mode = AudioTarget::Mode::convert;
     target.sampleRate = 48000;
-    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourceContentHash = sv::contracts::hashText (std::string (32, 'e'));   // the 96k pad: changed
+    // The 96k pad's PCM is not what the catalogue pinned (C4 keys renders on the PCM hash), and the
+    // virtual sample's recipe is missing.
+    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourcePcmHash = sv::contracts::hashText (std::string (32, 'e'));
+    f.recipes.erase (10);
     const auto plan = f.plan (target);
     const std::string job = "0190c2a1-7e00-7000-8000-0000000000f2";
     {
-        RenderingItemSource src (*fsys, *f.cache, renderer, target, job);
-        const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, src);
+        auto src = f.source (*fsys, renderer, target, job);
+        const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
         REQUIRE (rep.state == JobState::completedWithErrors);
         for (const auto& p : plan.items)
+        {
             if (p.info.ref.id == 3) CHECK (rep.items[p.index].code == errc::sourceChanged);
-        CHECK (rep.count (ItemState::failed) == 1);
+            if (p.info.ref.id == 10) CHECK (rep.items[p.index].code == errc::recipeUnavailable);
+        }
+        CHECK (rep.count (ItemState::failed) == 2);
     }
-    CHECK (f.cache->stats().pinnedEntries == 0);   // pins released when the source went away
-    renderer.shouldFail = true;
-    fs::create_directories (f.out / "again");
-    const std::string job2 = "0190c2a1-7e00-7000-8000-0000000000f3";
-    AudioTarget other = target;
-    other.sampleRate = 32000;   // nothing cached for this target
-    const auto plan2 = f.plan (other);
-    RenderingItemSource src2 (*fsys, *f.cache, renderer, other, job2);
-    const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, src2);
-    REQUIRE (rep2.state == JobState::completedWithErrors);
-    for (const auto& p : plan2.items)
-        if (p.method == PlannedItem::Method::render) CHECK (rep2.items[p.index].code == errc::renderFailed);
+    CHECK (f.cache->stats().pinnedEntries == 0);   // pins released when the job's source went away
+
+    SECTION ("the renderer's own error reaches the item unchanged")
+    {
+        renderer.failWith = "unsupported_settings";
+        fs::create_directories (f.out / "again");
+        const std::string job2 = "0190c2a1-7e00-7000-8000-0000000000f3";
+        AudioTarget other = target;
+        other.sampleRate = 32000;   // nothing cached for this target
+        const auto plan2 = f.plan (other);
+        auto src2 = f.source (*fsys, renderer, other, job2);
+        const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, *src2);
+        REQUIRE (rep2.state == JobState::completedWithErrors);
+        for (const auto& p : plan2.items)
+            if (p.method == PlannedItem::Method::render && p.info.ref.id != 3 && p.info.ref.id != 10)
+                CHECK (rep2.items[p.index].code == "unsupported_settings");
+    }
+    SECTION ("a key formed with other inputs than the renderer's is refused by C6, never stored under it")
+    {
+        fs::create_directories (f.out / "mismatch");
+        const std::string job3 = "0190c2a1-7e00-7000-8000-0000000000f4";
+        AudioTarget other = target;
+        other.sampleRate = 22050;
+        const auto plan3 = f.plan (other);
+        RenderKeyInputs wrong { "not-the-renderers-version" };
+        const auto entriesBefore = f.cache->stats().cacheEntries;   // the 48k export above stored its renders
+        auto src3 = f.source (*fsys, renderer, other, job3, &wrong);
+        const auto rep3 = runExport (plan3, f.request (f.out / "mismatch", TargetKind::folder, job3), *fsys, *src3);
+        std::size_t mismatches = 0;
+        for (const auto& p : plan3.items)
+            if (p.method == PlannedItem::Method::render && rep3.items[p.index].code == errc::renderMismatch) ++mismatches;
+        CHECK (mismatches == 4);   // 22.05k, 44.1k float, 88.2k and the 48k break: converted, refused by C6
+        CHECK (f.cache->stats().cacheEntries == entriesBefore);   // nothing stored under a key it does not match
+    }
     CHECK (snapshot (f.lib) == f.before);
 }
