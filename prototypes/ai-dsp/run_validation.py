@@ -1,6 +1,6 @@
 """Validation run for the Stream D prototypes (DSP-Lab-compatible records).
 
-    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0] [--matrix original|fresh]
+    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0|0.3.0] [--matrix original|fresh|dnb|fresh3]
     python prototypes/ai-dsp/run_validation.py --version 0.1.0 --reproduce docs/research/ai-dsp/validation/validation.json
     python prototypes/ai-dsp/run_validation.py --compare BEFORE.json AFTER.json --out DIR
 
@@ -9,7 +9,10 @@ committed record exactly (--reproduce). The fresh matrix (second increment) uses
 lengths and sample rates, and targeted cases for findings F-D1 to F-D6. The dnb matrix (independent review 01)
 covers jungle and drum-and-bass breaks (chopped, pitched-up, swung, excerpts, half-time), natural-minor keys,
 sub-bass and 808s, Reese basses, asymmetric detune, FM bass, distortion, pitch instability in attack and decay,
-short drum hits, polyphonic material and octave errors on those timbres.
+short drum hits, polyphonic material and octave errors on those timbres. The fresh3 matrix (third increment)
+is fresh material for the 0.3.0 findings F-D11, F-D12 and F-D15, which were developed on the dnb matrix; it
+reuses none of the dnb matrix's seeds, chord orders, pitches, saw counts, detunes or cutoffs, and it adds the
+cases the new rules must leave alone.
 
 Every expected value comes from a generator's parameters (analytic ground truth), never from a method under
 test. The development material used to choose thresholds (seeds 10-60, the 22.05 kHz saw and triangle key
@@ -42,12 +45,14 @@ from svproto import validation as V     # noqa: E402
 
 GEN = "generator parameters (analytic)"
 
-# Method versions under test, set by run() from --version (0.1.0 or 0.2.0).
+# Method versions under test, set by run() from --version. 0.3.0 changes key and root-note only (findings
+# F-D11, F-D12, F-D15); tempo and octave-check stay at 0.2.0.
 VERSION_SETS = {
     "0.1.0": {"key": K.V010, "tempo": T.V010, "root": P.ROOT_V010, "oct": P.OCT_V010},
     "0.2.0": {"key": K.V020, "tempo": T.V020, "root": P.ROOT_V020, "oct": P.OCT_V020},
+    "0.3.0": {"key": K.V030, "tempo": T.V020, "root": P.ROOT_V030, "oct": P.OCT_V020},
 }
-CFG = dict(VERSION_SETS["0.2.0"])
+CFG = dict(VERSION_SETS["0.3.0"])
 NAMES = K.PITCH_CLASS_NAMES
 
 
@@ -832,6 +837,161 @@ def validate_pitch_dnb(rep: V.Report, quick: bool):
 
 # ---- reproduction and before/after comparison -----------------------------------------------------------
 
+# ---- fresh3 matrix (third increment): fresh material for the 0.3.0 findings F-D11, F-D12 and F-D15 ----------
+#
+# 0.3.0 was developed on the dnb matrix. This matrix uses none of its seeds, timbre-duration pairs, chord orders,
+# pitches, saw counts, detunes or filter cutoffs, and it adds the cases the new rules must leave alone: major
+# loops (also starting on IV), harmonic-minor loops, minor loops that start on VI (the opening-bass rule cannot
+# help there), 808 drops and unstable attacks whose later run legitimately differs from the attack.
+
+def _deg(t, chords):
+    return [((t + i) % 12, q) for i, q in chords]
+
+
+FRESH3_MINOR_FROM_I = {                    # natural minor, no leading tone, starting on i
+    "i-VII-VI-VII": [(0, "min"), (10, "maj"), (8, "maj"), (10, "maj")],
+    "i-iv-VI-VII": [(0, "min"), (5, "min"), (8, "maj"), (10, "maj")],
+    "i-VI-III-VII": [(0, "min"), (8, "maj"), (3, "maj"), (10, "maj")],
+}
+FRESH3_MINOR_FROM_VI = {"VI-VII-i-i": [(8, "maj"), (10, "maj"), (0, "min"), (0, "min")]}
+FRESH3_HARMONIC_MINOR = {"i-iv-V-i": [(0, "min"), (5, "min"), (7, "maj"), (0, "min")],
+                         "III-iv-V-i": [(3, "maj"), (5, "min"), (7, "maj"), (0, "min")]}
+FRESH3_MAJOR = {"I-V-vi-IV": [(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")],
+                "I-vi-IV-V": [(0, "maj"), (9, "min"), (5, "maj"), (7, "maj")],
+                "IV-V-I-I": [(5, "maj"), (7, "maj"), (0, "maj"), (0, "maj")]}
+FRESH3_MAJOR_FROM_VI = {"vi-IV-I-V": [(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")]}
+
+
+def validate_key_fresh3(rep: V.Report, quick: bool):
+    t0 = time.time()
+    tonics = (2, 9) if quick else range(12)
+    styles = (("square", 0.6, 48000, True), ("triangle", 1.0, 44100, True), ("saw", 0.7, 48000, False))
+    if quick:
+        styles = styles[:1]
+    tally = {}
+
+    def case(tid, stim, x, sr, truth_t, truth_m, group, role="self-check", accept_relative=False):
+        r = K.detect_key(x, sr, version=CFG["key"])
+        right = r.gate == "ok" and (r.tonic, r.mode) == (truth_t, truth_m)
+        rel = ((truth_t + 9) % 12, "minor") if truth_m == "major" else ((truth_t + 3) % 12, "major")
+        rel_ok = accept_relative and r.gate == "ok" and (r.tonic, r.mode) == rel
+        v = "PASS" if (right or rel_ok or r.gate != "ok") else "FAIL"
+        c = tally.setdefault(group, [0, 0, 0])
+        c[0] += right
+        c[1] += v == "FAIL"
+        c[2] += 1
+        expected = keyname(truth_t, truth_m) + (f" or {keyname(*rel)}" if accept_relative else "")
+        _rec(rep, tid, r.method, stim, {"sr": sr}, expected, r.name or f"gate {r.gate}", "key",
+             "no wrong key (right, or refused)" + ("; the relative key is also accepted" if accept_relative else ""), v, role=role,
+             reason=f"opening bass {r.opening_bass}, tonic evidence {r.tonic_evidence}, top {r.candidates[:2]}")
+
+    seed = 9300
+    for timbre, cs, sr, bass in styles:
+        for t in tonics:
+            for groupname, table, mode, role, acc in (("MINOR-FROM-I", FRESH3_MINOR_FROM_I, "minor", "self-check", False),
+                                                      ("MINOR-FROM-VI", FRESH3_MINOR_FROM_VI, "minor", "self-check", False),
+                                                      ("HARMMINOR", FRESH3_HARMONIC_MINOR, "minor", "self-check", False),
+                                                      ("MAJOR", FRESH3_MAJOR, "major", "self-check", False),
+                                                      ("MAJOR-FROM-VI", FRESH3_MAJOR_FROM_VI, "major", "characterisation", True)):
+                for name, chords in table.items():
+                    seed += 1
+                    x = S.progression_chords(_deg(t, chords), sr, seed, chord_seconds=cs, timbre=timbre, bass=bass)
+                    case(f"KEY3-{groupname}-{NAMES[t]}-{name}-{timbre}", f"{NAMES[t]} {mode}, {name}, {timbre}, {cs} s chords"
+                         + ("" if bass else ", no bass"), x, sr, t, mode, groupname, role, acc)
+
+    # Single sustained notes and single chords: no key (F-D12). Gating: any gate except ok.
+    sr = 44100
+    singles = {}
+    for m in ((31,) if quick else (26, 31, 35, 40)):
+        for n_saws, det in (((4, 25),) if quick else ((3, 10), (4, 25), (6, 35), (8, 12))):
+            singles[f"reese-{m}-{n_saws}saws-{det}c"] = S.reese(S.midi_to_hz(m), 3.0, sr, detune_cents=det, n_saws=n_saws)
+    if not quick:
+        singles["reese-33-6saws-18c-lp600"] = S.lowpass(S.reese(S.midi_to_hz(33), 3.0, sr, detune_cents=18, n_saws=6), sr, 600.0)
+        singles["reese-38-4saws-30c-48k"] = S.reese(S.midi_to_hz(38), 3.0, 48000, detune_cents=30, n_saws=4)
+        singles["detuned-pair-36-25c"] = S.detuned_pair(S.midi_to_hz(36), 25, 3.0, sr)
+        singles["saw-43-vibrato"] = S.vibrato(S.midi_to_hz(43), 3.0, sr, depth_cents=40, rate_hz=4.5)
+        singles["square-50"] = S.tone(S.midi_to_hz(50), 3.0, sr, "square", 30)
+        singles["fm-34-r1-i2"] = S.fm_bass(S.midi_to_hz(34), 3.0, sr, 1.0, 2.0)
+        singles["dist-30-tanh10"] = S.saturate(S.tone(S.midi_to_hz(30), 3.0, sr), "tanh", 10)
+        singles["sub-808-27"] = S.glide(S.midi_to_hz(39), S.midi_to_hz(27), 3.0, sr, 0.04)
+        for k, (root, kind) in enumerate(((52, "min"), (45, "maj"), (50, "min7"))):
+            notes = S.chord_voicing(root, kind)
+            x = sum(S.reese(S.midi_to_hz(n), 3.0, sr, detune_cents=15, n_saws=3) for n in notes)
+            singles[f"detuned-chord-{root}-{kind}"] = S.normalise(x)
+    for name, x in singles.items():
+        rate = 48000 if name.endswith("48k") else sr
+        r = K.detect_key(x, rate, version=CFG["key"])
+        ok = r.gate != "ok"
+        c = tally.setdefault("SINGLE", [0, 0, 0])
+        c[0] += ok
+        c[1] += not ok
+        c[2] += 1
+        _rec(rep, f"KEY3-SINGLE-{name}", r.method, f"{name}: one note or one chord, no key", {"sr": rate}, "no key",
+             r.name or r.gate, "gate", "any gate except ok", "PASS" if ok else "FAIL",
+             reason=f"single_series {r.single_series}, harmonic change {r.harmonic_change}")
+    rep.summaries["key"] = {g: f"{c[0]} right, {c[1]} wrong of {c[2]}" for g, c in tally.items()}
+    rep.summaries["key"]["seconds"] = round(time.time() - t0, 1)
+
+
+def validate_pitch_fresh3(rep: V.Report, quick: bool):
+    t0 = time.time()
+    counts = {}
+
+    def root_case(tid, stim, x, sr, midi, group):
+        r = P.root_note(x, sr, version=CFG["root"])
+        v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        c = counts.setdefault(group, [0, 0])
+        c[0] += v == "PASS"
+        c[1] += 1
+        _rec(rep, tid, r.method, stim, {"sr": sr}, midi, r.root_midi, "MIDI", "exact", v,
+             reason=why if v != "PASS" else (f"harmonic locks skipped: {len(r.harmonic_locks)}" if r.harmonic_locks else ""))
+
+    # Low-passed and plain wide Reese basses (F-D15): new pitches, saw counts, detunes and cutoffs.
+    notes = (25, 30) if quick else (23, 25, 27, 30, 32, 34)
+    k = 0
+    for m in notes:
+        for n_saws in ((6,) if quick else (4, 6, 8)):
+            for det in ((20,) if quick else (12, 20, 25)):
+                k += 1
+                sr = 48000 if k % 2 else 44100
+                sec = 1.2 if k % 3 == 0 else 0.8
+                x = S.reese(S.midi_to_hz(m), sec, sr, detune_cents=det, n_saws=n_saws)
+                for fc in ((300,) if quick else (300, 600)):
+                    root_case(f"ROOT3-REESE-{m}-{n_saws}saws-{det}c-lp{fc}-{sr}", f"Reese MIDI {m}, {n_saws} saws +/-{det} cents, {sec} s, low-passed at {fc} Hz",
+                              S.lowpass(x, sr, float(fc)), sr, m, "REESE-LP")
+                if det == 20:
+                    root_case(f"ROOT3-REESE-{m}-{n_saws}saws-{det}c-{sr}", f"Reese MIDI {m}, {n_saws} saws +/-{det} cents, {sec} s", x, sr, m, "REESE")
+    # Long release tails on low notes (the F-D15 lock happened in a release).
+    for m in ((28,) if quick else (24, 28, 33)):
+        for timbre in (("saw",) if quick else ("saw", "square")):
+            x = S.additive(S.midi_to_hz(m), 1.5, 44100, S.saw_amps(40) if timbre == "saw" else S.square_amps(40))
+            x = S.lowpass(S.normalise(x * S.adsr(len(x), 44100, attack=0.005, decay=0.15, sustain=0.6, release=0.4)), 44100, 500.0)
+            root_case(f"ROOT3-RELEASE-{m}-{timbre}", f"{timbre} MIDI {m}, 0.4 s release, low-passed at 500 Hz", x, 44100, m, "RELEASE")
+    # Controls: later runs that legitimately differ from the attack must still give the held note.
+    for m in ((30,) if quick else (25, 30, 35)):
+        for up in ((12,) if quick else (12, 24)):
+            for tau in ((0.03,) if quick else (0.03, 0.12)):
+                root_case(f"ROOT3-808-{m}-up{up}-tau{tau:g}", f"808 to MIDI {m} from +{up}, tau {tau} s",
+                          S.glide(S.midi_to_hz(m + up), S.midi_to_hz(m), 1.4, 44100, tau), 44100, m, "808")
+    for m in ((45,) if quick else (38, 45)):
+        for up, tau in (((12, 0.05),) if quick else ((5, 0.03), (12, 0.05))):
+            root_case(f"ROOT3-UNSTABLE-{m}-up{up}-tau{tau:g}", f"saw MIDI {m}, attack +{up} st (tau {tau}), drift -30 c",
+                      S.unstable_tone(S.midi_to_hz(m), 1.0, 44100, up, tau, -30.0), 44100, m, "UNSTABLE")
+    # Characterisation: a note followed by its octave at the same level. Which is the root is undefined.
+    if not quick:
+        for m in (33, 40):
+            a = S.tone(S.midi_to_hz(m), 0.6, 44100)
+            b = S.tone(S.midi_to_hz(m + 12), 0.6, 44100)
+            x = np.concatenate([a, b])
+            r = P.root_note(x, 44100, version=CFG["root"])
+            _rec(rep, f"ROOT3-CHAR-two-notes-{m}-then-{m + 12}", r.method, f"saw MIDI {m} for 0.6 s, then MIDI {m + 12} for 0.6 s",
+                 {"sr": 44100}, f"{m} or {m + 12} (undefined)", r.root_midi, "MIDI", "reported only",
+                 "PASS" if r.root_midi in (m, m + 12) or r.gate != "ok" else "FAIL", role="characterisation",
+                 reason=f"gate {r.gate}, harmonic locks {r.harmonic_locks}")
+    rep.summaries["pitch"] = {g: f"{a}/{b}" for g, (a, b) in counts.items()}
+    rep.summaries["pitch"]["seconds"] = round(time.time() - t0, 1)
+
+
 COMPARED_FIELDS = ("method", "stimulus", "settings", "reference", "expected", "measured", "unit", "tolerance",
                    "verdict", "role", "reason")
 
@@ -959,12 +1119,12 @@ def to_markdown(rep: V.Report) -> str:
     return "\n".join(lines)
 
 
-def run(quick: bool = False, out: str | None = None, command: str = "", version: str = "0.2.0",
+def run(quick: bool = False, out: str | None = None, command: str = "", version: str = "0.3.0",
         matrix: str = "original") -> V.Report:
     """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
     'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
     method versions (VERSION_SETS)."""
-    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb"):
+    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb", "fresh3"):
         raise ValueError("unknown version or matrix")
     CFG.clear()
     CFG.update(VERSION_SETS[version])
@@ -980,14 +1140,15 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     except Exception:
         env["dsp_lab_commit"] = "not available"
     title = "Stream D prototype validation (synthetic material)"
-    if matrix in ("fresh", "dnb"):
+    if matrix in ("fresh", "dnb", "fresh3"):
         title += f" - {matrix} matrix, methods {version}"
     elif version != "0.1.0":
         title += f" - original matrix, methods {version}"
     rep = V.Report(title + (" - quick subset" if quick else ""), command, env, limitations=LIMITATIONS)
     sections = {"original": (("key", validate_key), ("tempo", validate_tempo), ("pitch", validate_pitch), ("classifier", validate_classifier)),
                 "fresh": (("key", validate_key_fresh), ("tempo", validate_tempo_fresh), ("pitch", validate_pitch_fresh)),
-                "dnb": (("key", validate_key_dnb), ("tempo", validate_tempo_dnb), ("pitch", validate_pitch_dnb))}[matrix]
+                "dnb": (("key", validate_key_dnb), ("tempo", validate_tempo_dnb), ("pitch", validate_pitch_dnb)),
+                "fresh3": (("key", validate_key_fresh3), ("pitch", validate_pitch_fresh3))}[matrix]
     for section, fn in sections:
         try:
             fn(rep, quick)
@@ -1007,8 +1168,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
-    ap.add_argument("--version", default="0.2.0", choices=sorted(VERSION_SETS), help="method versions under test")
-    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb"))
+    ap.add_argument("--version", default="0.3.0", choices=sorted(VERSION_SETS), help="method versions under test")
+    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb", "fresh3"))
     ap.add_argument("--reproduce", metavar="JSON",
                     help="compare every record with a committed validation.json; exit 1 on any difference")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"),

@@ -115,6 +115,45 @@ class TestFindingsVersion020(unittest.TestCase):
                 call()
 
 
+class TestFindingsVersion030(unittest.TestCase):
+    """F-D15: root-note/0.3.0-proto skips harmonic locks; 0.1.0 and 0.2.0 stay frozen (pinned here)."""
+    sr = 44100
+
+    def test_f_d15_release_tail_harmonic_lock(self):
+        # The dnb-matrix stimulus of finding F-D15: a 70 ms lock on the 7th harmonic in the release tail.
+        x = s.lowpass(s.reese(s.midi_to_hz(24), 1.0, self.sr, detune_cents=15, n_saws=7), self.sr, 400.0)
+        old = pitch.root_note(x, self.sr, version=pitch.ROOT_V020)
+        new = pitch.root_note(x, self.sr, version=pitch.ROOT_V030)
+        self.assertEqual(old.root_midi, 58)
+        self.assertEqual((new.gate, new.root_midi), ("ok", 24))
+        self.assertEqual(len(new.harmonic_locks), 1)
+        self.assertEqual(old.harmonic_locks, [])
+
+    def test_settled_run_rule(self):
+        runs = [[0], [1]]
+        cases = (([50.0, 100.0], [10.0, 1.0], 0),    # later, weaker run on harmonic 2: a lock, skipped
+                 ([50.0, 150.5], [10.0, 1.0], 0),    # harmonic 3, 5.8 cents off: skipped
+                 ([50.0, 100.0], [1.0, 10.0], 1),    # the later run is the stronger one: kept
+                 ([100.0, 50.0], [10.0, 1.0], 1),    # a later, lower pitch (an 808 settling): kept
+                 ([50.0, 75.0], [10.0, 1.0], 1),     # ratio 1.5 is not a harmonic: kept
+                 ([50.0, 104.0], [10.0, 1.0], 1))    # 68 cents from harmonic 2: kept
+        for med, energy, want in cases:
+            with self.subTest(med=med, energy=energy):
+                self.assertEqual(pitch._settled_index(runs, med, energy, pitch.ROOT_V030)[0], want)
+                self.assertEqual(pitch._settled_index(runs, med, energy, pitch.ROOT_V020)[0], 1)
+
+    def test_808_drop_still_gives_the_held_note(self):
+        for up, tau in ((12, 0.03), (24, 0.12)):
+            with self.subTest(up=up, tau=tau):
+                x = s.glide(s.midi_to_hz(31 + up), s.midi_to_hz(31), 1.4, self.sr, tau)
+                r = pitch.root_note(x, self.sr, version=pitch.ROOT_V030)
+                self.assertEqual((r.gate, r.root_midi), ("ok", 31))
+
+    def test_default_version_is_030(self):
+        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V030)
+        self.assertEqual(pitch.ROOT_USES[pitch.ROOT_V030], (pitch.TRACK_V020, pitch.POLY_V020, pitch.OCT_V020))
+
+
 class TestOctaveCheck(unittest.TestCase):
     sr = 44100
 

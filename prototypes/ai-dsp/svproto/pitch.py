@@ -25,6 +25,15 @@ Versions (0.1.0-proto stays selectable and unchanged; 0.2.0-proto is the default
     root-note/0.2.0-proto     uses the three above, and refines the settled f0 from the energy-weighted
                               harmonic partials of the settled segment at the input rate (finding F-D3: a +5
                               cent bias near 1 kHz from YIN lag interpolation at 22.05 kHz).
+
+Version 0.3.0-proto (the default; 0.1.0-proto and 0.2.0-proto stay selectable and unchanged):
+    root-note/0.3.0-proto     uses pitch-track, polyphony and octave-check 0.2.0-proto. The settled run is no
+                              longer simply the last stable run: a later run whose pitch is within 30 cents of
+                              an integer multiple k >= 2 of the dominant run's pitch (the run with the most
+                              energy) and that carries less energy than it is a harmonic lock of the tracker,
+                              not a new pitch, and is skipped (finding F-D15: a low-passed wide Reese at MIDI
+                              24 read as MIDI 58, its 7th harmonic, from a 70 ms lock in the release tail). The
+                              skipped runs are reported in RootResult.harmonic_locks.
 """
 from __future__ import annotations
 
@@ -39,10 +48,11 @@ from . import spectral
 TRACK_V010, TRACK_V020 = "pitch-track/0.1.0-proto", "pitch-track/0.2.0-proto"
 POLY_V010, POLY_V020 = "polyphony/0.1.0-proto", "polyphony/0.2.0-proto"
 OCT_V010, OCT_V020 = "octave-check/0.1.0-proto", "octave-check/0.2.0-proto"
-ROOT_V010, ROOT_V020 = "root-note/0.1.0-proto", "root-note/0.2.0-proto"
-TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V020
+ROOT_V010, ROOT_V020, ROOT_V030 = "root-note/0.1.0-proto", "root-note/0.2.0-proto", "root-note/0.3.0-proto"
+TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V030
 # root-note version -> the versions of the methods it uses
-ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020)}
+ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020),
+             ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020)}
 TRACK_FMIN = {TRACK_V010: 30.0, TRACK_V020: 25.0}
 
 
@@ -371,6 +381,7 @@ STABLE_STEP_CENTS = 20.0     # frame-to-frame change inside a stable run
 MIN_RUN_SECONDS = 0.05
 ACTIVE_DB = -40.0            # frames within 40 dB of the loudest frame
 MAX_SECONDS = 4.0
+HARMONIC_LOCK_CENTS = 30.0   # root-note/0.3.0-proto: a later, weaker run this close to k x the dominant run's pitch
 FRAME_SECONDS = (W + math.ceil(ANALYSIS_SR / FMIN)) / ANALYSIS_SR   # one analysis frame, 79.8 ms
 
 
@@ -390,6 +401,7 @@ class RootResult:
     pitch_class: int | None = None
     score: float | None = None                # mean voiced probability over the settled run (raw)
     runs: list = field(default_factory=list)  # [(start s, end s, median Hz), ...]
+    harmonic_locks: list = field(default_factory=list)  # 0.3.0: indices of runs skipped as harmonic locks
 
 
 def _runs(tr: Track, active: np.ndarray):
@@ -406,6 +418,24 @@ def _runs(tr: Track, active: np.ndarray):
         runs.append(cur)
     hop_s = HOP / ANALYSIS_SR
     return [r for r in runs if len(r) * hop_s >= MIN_RUN_SECONDS]
+
+
+def _settled_index(runs, med, energy, version):
+    """Index of the settled run. 0.1.0 and 0.2.0: the last stable run. 0.3.0: the last stable run that is not
+    a harmonic lock of the dominant run (see the module docstring), with the skipped indices."""
+    last = len(runs) - 1
+    if version in (ROOT_V010, ROOT_V020):
+        return last, []
+    d = int(np.argmax(energy))
+    skipped = []
+    for i in range(last, d, -1):
+        ratio = med[i] / med[d]
+        k = int(round(ratio))
+        if k >= 2 and abs(1200.0 * math.log2(ratio / k)) <= HARMONIC_LOCK_CENTS and energy[i] < energy[d]:
+            skipped.append(i)
+            continue
+        return i, skipped
+    return d, skipped
 
 
 def refine_f0(seg: np.ndarray, sr: int, f0: float, max_harmonic: int = 10, floor_db: float = -30.0) -> float:
@@ -456,7 +486,8 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     if not runs:
         return RootResult(version, "atonal")
     med = [float(np.median(tr.f0[r])) for r in runs]
-    settled_i = len(runs) - 1
+    energy = [float(np.sum(10.0 ** (tr.rms_db[r] / 10.0))) for r in runs]
+    settled_i, locks = _settled_index(runs, med, energy, version)
     longest_i = int(np.argmax([len(r) for r in runs]))
     settled = med[settled_i]
     voiced = [t for t in range(len(tr.f0)) if active[t] and not math.isnan(tr.f0[t])]
@@ -464,7 +495,8 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     res = RootResult(version, "ok", settled_hz=settled, main_hz=med[longest_i], attack_hz=attack,
                      glide_cents=1200.0 * math.log2(attack / settled),
                      score=float(np.mean(tr.voiced_prob[runs[settled_i]])),
-                     runs=[(float(tr.times[r[0]]), float(tr.times[r[-1]]), m) for r, m in zip(runs, med)])
+                     runs=[(float(tr.times[r[0]]), float(tr.times[r[-1]]), m) for r, m in zip(runs, med)],
+                     harmonic_locks=locks)
     # Spectral checks on the settled run's audio (at the input rate).
     a = max(0, int((tr.times[runs[settled_i][0]] - 0.5 * (W + HOP) / ANALYSIS_SR) * sr))
     b = min(len(x), int((tr.times[runs[settled_i][-1]] + 0.5 * (W + HOP) / ANALYSIS_SR) * sr))

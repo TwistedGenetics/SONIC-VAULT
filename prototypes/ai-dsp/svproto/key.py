@@ -1,4 +1,4 @@
-"""Key detection prototype, method version key/0.1.0-proto (Stream D).
+"""Key detection prototype, method versions key/0.1.0-proto to key/0.3.0-proto (Stream D).
 
 Method: resampling to 22.05 kHz (scipy resample_poly); magnitude STFT (8192-point Hann, hop 1024); median-filtering harmonic/percussive separation
 (Fitzgerald 2010) and its harmonic part only; tuning estimate (circular mean of peak deviations);
@@ -19,7 +19,9 @@ Gates (a key is reported only when the gate is 'ok'; candidates are always kept 
                      C, F and G major and A and E minor)
     ambiguous        best minus second-best correlation < 0.02
 
-score and margin are raw correlation values, NOT calibrated probabilities (no calibration exists yet).
+score and margin are raw correlation values, NOT calibrated probabilities (no calibration exists yet). When
+key/0.3.0-proto reports a relative minor from the opening bass, score is that key's correlation and margin is
+the relative pair's lead over every other key.
 
 Versions:
   key/0.1.0-proto  harmonic weighting attenuates every harmonic h = 2..8 of a stronger lower peak by 1/h.
@@ -27,6 +29,24 @@ Versions:
                    doublings of the bass, so a square-wave C major progression read as G major). Chosen on
                    development material (22.05 kHz, saw/triangle/square, 0.75 s chords): 96/96 correct and
                    minimum margin 0.064, against 95/96 and 0.008 for 0.1.0.
+  key/0.3.0-proto  two changes on top of 0.2.0, chosen on the drum-and-bass development matrix:
+                   - Opening bass (finding F-D11: natural-minor i-VI-III-VII progressions read as their
+                     relative major, 12/12). When the best key is major and the lowest strong note of the
+                     opening (the first frame within 10 dB of the loudest) is the tonic of its relative minor,
+                     and that minor key correlates at least MIN_CORRELATION, the relative minor is reported
+                     (tonic_evidence 'opening_bass'). Relative keys share one scale, so the profiles cannot
+                     separate them when the chords are diatonic and equally long; a loop's first downbeat is
+                     the usual place of its tonic. Only major-to-minor: electronic dance music is mostly in
+                     minor keys (Faraldo et al. 2016), and a minor key established by its leading tone is
+                     never moved. A major-key loop that starts on its vi chord is reported in the relative
+                     minor: a policy question, reported as characterisation.
+                   - Single harmonic series (finding F-D12: a sustained 5-saw Reese note got the key F
+                     major, because a note's 3rd and 5th harmonics are its major triad and beating between
+                     detuned voices moves the chroma past the static-harmony distance). The harmony is also
+                     static when every loud segment is one harmonic series: at least 90 % of the energy of
+                     its partials (above -40 dB, from 25 Hz) within 30 cents of a multiple of its lowest
+                     partial within 20 dB of the strongest, that lowest partial being the same (within 50
+                     cents) in every segment (gate 'static_harmony', single_series True).
 All thresholds are provisional, chosen on generated development material; see the validation report.
 The profile values below are as reproduced in the MIR literature and must be checked against the original
 publications before any production use (docs/research/ai-dsp/SURVEY.md, key detection).
@@ -43,8 +63,9 @@ from . import spectral
 
 V010 = "key/0.1.0-proto"
 V020 = "key/0.2.0-proto"
-VERSIONS = (V010, V020)
-METHOD_VERSION = V020          # the latest; 0.1.0-proto stays selectable and unchanged
+V030 = "key/0.3.0-proto"
+VERSIONS = (V010, V020, V030)
+METHOD_VERSION = V030          # the latest; 0.1.0-proto and 0.2.0-proto stay selectable and unchanged
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -72,6 +93,14 @@ AMBIGUOUS_MARGIN = 0.02
 N_FFT = 8192
 HOP = 1024
 ANALYSIS_SR = 22050
+# key/0.3.0-proto
+OPENING_DB = -10.0             # the opening frame: the first within 10 dB of the loudest frame
+SERIES_FMIN = 25.0
+SERIES_FLOOR_DB = -40.0
+SERIES_STRONG_DB = -20.0
+SERIES_TOL_CENTS = 30.0
+SERIES_EXPLAINED = 0.9
+SERIES_SAME_CENTS = 50.0
 
 
 @dataclass
@@ -87,6 +116,9 @@ class KeyResult:
     harmonic_change: float | None = None  # largest cosine distance between segment chromas
     chroma: list = field(default_factory=list)
     candidates: list = field(default_factory=list)   # [(tonic, mode, r), ...] best first
+    opening_bass: int | None = None   # 0.3.0: pitch class of the opening's lowest strong note
+    tonic_evidence: str | None = None # 0.3.0: 'profile' or 'opening_bass'
+    single_series: bool | None = None # 0.3.0: every loud segment is one harmonic series on one lowest partial
 
     @property
     def name(self) -> str | None:
@@ -110,6 +142,32 @@ def correlate_profiles(c: np.ndarray, profile: str = "krumhansl"):
         out.append((tonic, "minor", _pearson(c, np.roll(minor, tonic))))
     out.sort(key=lambda t: -t[2])
     return out
+
+
+def _lowest_strong(freqs: np.ndarray, row: np.ndarray):
+    """(lowest partial within SERIES_STRONG_DB of the strongest, the partials) of a magnitude spectrum."""
+    pk = spectral.peaks(freqs, row, floor_db=SERIES_FLOOR_DB, fmin=SERIES_FMIN)
+    if not pk:
+        return None, []
+    top = max(a for _, a in pk)
+    strong = [f for f, a in pk if a >= top * 10 ** (SERIES_STRONG_DB / 20.0)]
+    return min(strong), pk
+
+
+def _one_series(freqs: np.ndarray, row: np.ndarray):
+    """Lowest strong partial f and whether >= SERIES_EXPLAINED of the partials' energy lies within
+    SERIES_TOL_CENTS of multiples of f."""
+    f, pk = _lowest_strong(freqs, row)
+    if f is None:
+        return None, False
+    tot = on = 0.0
+    for g, a in pk:
+        e = a * a
+        tot += e
+        k = max(1, int(round(g / f)))
+        if g >= 0.5 * f and abs(1200.0 * math.log2(g / (k * f))) <= SERIES_TOL_CENTS:
+            on += e
+    return f, tot > 0 and on / tot >= SERIES_EXPLAINED
 
 
 def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weighting: bool = True,
@@ -145,7 +203,8 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
     per = max(1, int(round(SEGMENT_SECONDS * sr / HOP)))
     segs = [cf[i:i + per].sum(axis=0) for i in range(0, len(cf), per)]
     mags = np.array([np.linalg.norm(v) for v in segs])
-    segs = [v / m for v, m in zip(segs, mags) if m >= 0.1 * mags.max()]
+    loud = [i for i, m in enumerate(mags) if m >= 0.1 * mags.max()]
+    segs = [segs[i] / mags[i] for i in loud]
     change = 0.0
     for i in range(len(segs)):
         for j in range(i + 1, len(segs)):
@@ -157,11 +216,39 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
                     tuning_cents=tuning, harmonic_ratio=harmonic_ratio, harmonic_change=change,
                     chroma=[float(v) for v in c / c.max()],
                     candidates=[(t, m, round(r, 4)) for t, m, r in cands[:5]])
+    static = change < STATIC_DISTANCE
+    if version == V030:
+        res.tonic_evidence = "profile"
+        # Single harmonic series in every loud segment, on one lowest partial (F-D12).
+        lows, all_series = [], True
+        for i in loud:
+            f, one = _one_series(freqs, SH[i * per:(i + 1) * per].mean(axis=0))
+            all_series &= one
+            if f is not None:
+                lows.append(f)
+        res.single_series = bool(lows) and all_series and \
+            1200.0 * math.log2(max(lows) / min(lows)) <= SERIES_SAME_CENTS
+        static = static or res.single_series
+        # Opening bass (F-D11): the lowest strong note of the first frame within OPENING_DB of the loudest.
+        e = (SH * SH).sum(axis=1)
+        first = int(np.argmax(e >= e.max() * 10 ** (OPENING_DB / 10.0)))
+        f, _ = _lowest_strong(freqs, SH[first])
+        if f is not None:
+            ref = 440.0 * 2 ** (tuning / 1200.0)
+            res.opening_bass = int(round(69.0 + 12.0 * math.log2(f / ref))) % 12
+        if best[1] == "major" and res.opening_bass == (best[0] + 9) % 12:
+            rel = next(c for c in cands if c[0] == (best[0] + 9) % 12 and c[1] == "minor")
+            if rel[2] >= MIN_CORRELATION:
+                # The opening bass chooses within the relative pair; the margin is the pair's lead over
+                # every other key (the best key's correlation minus the best outside the pair).
+                others = max(c[2] for c in cands if c is not rel and c is not best)
+                res.tonic, res.mode, res.score, res.margin = rel[0], "minor", rel[2], best[2] - others
+                res.tonic_evidence = "opening_bass"
     if harmonic_ratio < MIN_HARMONIC_RATIO:
         res.gate = "percussive"
     elif entropy >= ENTROPY_ATONAL or best[2] < MIN_CORRELATION:
         res.gate = "atonal"
-    elif change < STATIC_DISTANCE:
+    elif static:
         res.gate = "static_harmony"
     elif res.margin < AMBIGUOUS_MARGIN:
         res.gate = "ambiguous"

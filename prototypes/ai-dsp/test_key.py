@@ -1,4 +1,4 @@
-"""key/0.1.0-proto on generated material with known keys (prototype tests; not an accuracy claim)."""
+"""key/0.1.0-proto to 0.3.0-proto on generated material with known keys (prototype tests; not an accuracy claim)."""
 import unittest
 
 import numpy as np
@@ -57,6 +57,31 @@ class TestKey(unittest.TestCase):
         new = key.detect_key(x, 44100, version=key.V020)
         self.assertEqual((new.gate, new.tonic, new.mode), ("ok", 0, "major"))
         self.assertGreater(new.margin, old.margin)
+
+    def test_f_d11_natural_minor_from_the_opening_bass(self):
+        # The dnb-matrix stimulus of finding F-D11 (A minor, i-VI-III-VII): 0.2.0 reads C major and stays frozen.
+        chords = [(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")]
+        x = s.progression_chords(chords, 44100, 8509, timbre="saw")
+        old = key.detect_key(x, 44100, version=key.V020)
+        new = key.detect_key(x, 44100, version=key.V030)
+        self.assertEqual((old.tonic, old.mode), (0, "major"))
+        self.assertEqual((new.gate, new.tonic, new.mode, new.tonic_evidence, new.opening_bass), ("ok", 9, "minor", "opening_bass", 9))
+
+    def test_major_loops_starting_on_the_tonic_are_not_moved(self):
+        for tonic in (0, 7):
+            with self.subTest(tonic=tonic):
+                r = key.detect_key(s.progression(tonic, "major", 44100), 44100, version=key.V030)
+                self.assertEqual((r.gate, r.tonic, r.mode, r.tonic_evidence), ("ok", tonic, "major", "profile"))
+
+    def test_f_d12_single_reese_note_has_no_key(self):
+        x = s.reese(s.midi_to_hz(29), 3.0, 44100, detune_cents=20, n_saws=5)
+        old = key.detect_key(x, 44100, version=key.V020)
+        new = key.detect_key(x, 44100, version=key.V030)
+        self.assertEqual(old.name, "F major")                  # 0.2.0 frozen
+        self.assertEqual((new.gate, new.single_series), ("static_harmony", True))
+        self.assertIsNone(new.tonic)
+        prog = key.detect_key(s.progression(5, "major", 44100), 44100, version=key.V030)
+        self.assertFalse(prog.single_series)
 
     def test_unknown_version_is_refused(self):
         with self.assertRaises(ValueError):

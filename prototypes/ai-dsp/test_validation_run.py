@@ -50,6 +50,16 @@ class TestValidationRun(unittest.TestCase):
                   "ROOTD-DIST", "ROOTD-UNSTABLE", "ROOTD-KICK", "ROOTD-POLY", "OCTD-reese"):
             self.assertIn(g, groups)
 
+    def test_quick_fresh3_matrix_runs_without_errors(self):
+        rep = run_validation.run(quick=True, version="0.3.0", matrix="fresh3", command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
+        self.assertGreater(rep.counts("self-check")["PASS"], 15)
+        groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
+        for g in ("KEY3-MINOR", "KEY3-MAJOR", "KEY3-HARMMINOR", "KEY3-SINGLE", "ROOT3-REESE", "ROOT3-RELEASE", "ROOT3-808", "ROOT3-UNSTABLE"):
+            self.assertIn(g, groups)
+        for r in rep.records:
+            self.assertTrue(r.method.endswith("0.3.0-proto"), r.method)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))
