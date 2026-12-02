@@ -37,6 +37,12 @@ from . import metrics as MX
 from . import refset as RS
 
 CONDITIONS = ("audio_only", "filename_only", "combined", "randomised_labels")
+# Evidence kinds are kept apart in every report (independent review 01): measured audio evidence (an AI
+# prediction here: embedding + probe), filename assertions, and their fusion are never mixed silently.
+EVIDENCE_KIND = {"audio_only": "ai_prediction (audio embedding + probe; no filename evidence)",
+                 "filename_only": "filename_assertion (name parser evidence only)",
+                 "combined": "fused (ai_prediction + filename_assertion, weight fitted on validation)",
+                 "randomised_labels": "control (probe trained on permuted labels)"}
 
 
 def load_wav(path: str):
@@ -169,6 +175,8 @@ def run(rs: RS.RefSet, audio_root: str, adapter, label_key: str = "category", se
         "combined": _score(_softmax(za_te / t_audio + best_w * zf_te), y_all[te], k),
         "randomised_labels": _score(_softmax(zr_te / t_rand), y_all[te], k),
     }
+    for name in conditions:
+        conditions[name]["evidence_kind"] = EVIDENCE_KIND[name]
     conditions["audio_only"]["temperature"] = t_audio
     conditions["combined"]["filename_weight"] = best_w
     conditions["randomised_labels"]["chance_level"] = 1.0 / k
@@ -200,9 +208,11 @@ def write(report: dict, out_dir: str) -> None:
     lines = [f"# D-13 evaluation: {report['model']['name']} {report['model']['version']}", "",
              f"- Weights SHA-256: `{report['model']['weights_sha256']}`; runtime {report['runtime']}",
              f"- Reference set: `{report['refset']['sha256']}`, {report['refset']['items']} items, splits {report['refset']['split_counts']}",
-             f"- Environment: {report['environment']}", "", "| Condition | top-1 | top-3 | macro F1 | ECE | Brier |", "|---|---|---|---|---|---|"]
+             f"- Environment: {report['environment']}", "",
+             "Evidence kinds are reported separately: an AI prediction is not a filename assertion, and neither is a measurement.", "",
+             "| Condition | Evidence | top-1 | top-3 | macro F1 | ECE | Brier |", "|---|---|---|---|---|---|---|"]
     for name, c in report["conditions"].items():
-        lines.append(f"| {name} | {c['top1']:.3f} | {c['top3']:.3f} | {c['macro_f1']:.3f} | {c['ece']:.3f} | {c['brier']:.3f} |")
+        lines.append(f"| {name} | {c['evidence_kind']} | {c['top1']:.3f} | {c['top3']:.3f} | {c['macro_f1']:.3f} | {c['ece']:.3f} | {c['brier']:.3f} |")
     lines += ["", f"Costs: {report['costs']}", "", "Limitations:"] + [f"- {x}" for x in report["limitations"]] + [""]
     with open(os.path.join(out_dir, "d13-report.md"), "w") as f:
         f.write("\n".join(lines))

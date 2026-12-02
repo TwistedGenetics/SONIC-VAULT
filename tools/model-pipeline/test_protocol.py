@@ -69,6 +69,19 @@ class TestProtocol(unittest.TestCase):
         self.assertGreater(r["costs"]["peak_rss_bytes"], 0)
         self.assertAlmostEqual(r["conditions"]["filename_only"]["coverage"], 2 / 3, delta=0.2)
 
+    def test_evidence_kinds_are_kept_apart(self):
+        kinds = {n: c["evidence_kind"] for n, c in self.report["conditions"].items()}
+        self.assertTrue(kinds["audio_only"].startswith("ai_prediction"))
+        self.assertIn("no filename evidence", kinds["audio_only"])
+        self.assertTrue(kinds["filename_only"].startswith("filename_assertion"))
+        self.assertTrue(kinds["combined"].startswith("fused"))
+        self.assertEqual(len(set(kinds.values())), len(kinds))
+        # The audio-only probe never sees filename evidence: blanking every filename leaves it unchanged.
+        blank = RS.RefSet([RS.Item(i.id, i.content_hash, i.path, i.labels, i.group, None) for i in self.rs.items])
+        other = protocol.run(blank, self.dir, adapters.DummyAdapter())
+        self.assertEqual(other["conditions"]["audio_only"]["top1"], self.report["conditions"]["audio_only"]["top1"])
+        self.assertEqual(other["conditions"]["audio_only"]["confusion"], self.report["conditions"]["audio_only"]["confusion"])
+
     def test_report_names_no_paths(self):
         out = os.path.join(self.dir, "report")
         protocol.write(self.report, out)
