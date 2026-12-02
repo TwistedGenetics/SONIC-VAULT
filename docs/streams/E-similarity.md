@@ -109,7 +109,7 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **L1.** Same-note tonal sounds are suggested as near duplicates.
 - **L2.** Short hats under AAC are missed at the strict point.
 - **L4.** Precision on real libraries is unknown.
-- **L5.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
+- **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
 - **Recall.** IVF-PQ recall@10 at 1M is 0.82 to 0.88 on the flat generated space, below the draft 0.95.
 - **Labels.** F-32's "similar" label collides with musically similar samples (owner decision); and whether pitch variants belong to "near duplicate" (decision 7).
 - **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash until the carry-over is adopted. Proposal: [DECODER-CHANGE-CARRY-OVER.md](../research/similarity/DECODER-CHANGE-CARRY-OVER.md).

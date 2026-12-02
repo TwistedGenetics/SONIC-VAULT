@@ -160,8 +160,8 @@ Thresholds were chosen on a DEV split (seed 201). The figures below are on a sep
 - **L2: short hats under AAC, trims and combinations** score 0.71–0.79: misses at the strict point. The 5 kHz analysis limit discards most of a hat's energy, so a 22,050 Hz analysis rate for short, bright sounds is a candidate change.
 - **L3: varispeed is not matched** (stress recall 0.15). This is by design: it belongs to B-13, now prototyped as its own kind (§4.7).
 - **L4: precision in a real library is unknown.** Verification runs on nearest-neighbour candidates, which are enriched in exactly the hard negatives of L1. So the FPR per candidate pair will be higher than the FPR per random pair measured here. Operating points for the product need an owner-judged set.
-- **L5: pitch variants of the same patch.** Notes of the same synthetic patch, or of a multisampled instrument, match as pitch variants of each other after the shift. On generated audio this gives the pitch-variant check no operating point below about 1 % FPR (§4.7; [RESULTS.md](RESULTS.md) §4).
 - **L5: tuned on synthetic material.** Real recordings (room noise, analogue chains) were not tested.
+- **L6: pitch variants of the same patch.** Notes of the same synthetic patch, or of a multisampled instrument, match as pitch variants of each other after the shift. On generated audio this gives the pitch-variant check no operating point below about 1 % FPR (§4.7; [RESULTS.md](RESULTS.md) §4).
 
 ### 4.5 Storage and where fingerprints live
 
