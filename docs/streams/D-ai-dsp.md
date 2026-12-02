@@ -123,3 +123,15 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - F-D13, F-D14, F-D16 and F-D17.
 
 **Not done:** the C++ port of root-note.
+
+**Fourth increment, 2 December 2026.** Commits `4953f51` to `aff518f` and this update. Not pushed.
+
+**Delivered**
+- **Migration 10:** `ml_models.declared_preprocessing`, with the per-row version as the authority. A committed test applies migrations 9, 10 and 11 in every order.
+- **C++ `root-note/0.3.0`,** with `pitch-track/0.2.0` and `polyphony/0.2.0`.
+- **C++ `key/0.3.0`,** with 0.2.0 still selectable.
+- **Analytic report:** 282/282 gating rows; characterisation 11/12 (one single-note F-D12 probe fails, in the Python reference too).
+- **Parity:** 374/374.
+- **ASan and UBSan with `halt_on_error`:** clean.
+
+**Not done:** no method changes (fresh3 is used up; F-D18 and F-D19 wait for the owner).
