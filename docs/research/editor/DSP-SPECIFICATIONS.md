@@ -264,3 +264,85 @@ Transparent stages and character stages are validated by different rules (D-16):
   "hardware-inspired" unless measured on hardware). A defect in a character mode is anything else:
   clicks at joins outside the cycle rule, wrong lengths, level jumps, non-determinism, crashes,
   denormals. Each character mode's validation document keeps the two lists apart.
+
+## 9. Export conversion in `convert()`: sample rate and channels — specified (seventh increment)
+
+Asked for by the lead for Stream F's convert targets (C4 `convert()`, a conversion-only render of an
+original). Written and committed **before** the implementation and before any measurement; the
+targets below are not changed after seeing a result without saying so.
+
+**Order of operations.** Read the whole source (float32 → float64), then (1) channel conversion, then
+(2) sample-rate conversion, then (3) word length and dither exactly as now (§5, §7). Each step is
+skipped when the target equals the source, so a conversion that changes neither rate nor channels is
+byte-for-byte what `convert()` wrote before.
+
+**(1) Channels**, with the proposed `tg.channels/1` rules of §2:
+- C → 1 (C ≥ 2): `mono_sum`, one channel `(1/C) Σ_c x_c` (for stereo `(L + R)/2`), in double.
+- 1 → 2: `mono_to_stereo`, `(X, X)`.
+- Every other change (for example 2 → 4, 6 → 2, 1 → 3) is **refused**.
+- Gate: `tg.channels/1` is still proposed (§2, the 1/2 scaling awaits the reviewer), so a channel
+  change is **refused in the default path** (`unsupported_settings`) and done only when the renderer
+  is built with `RenderOptions::enableProposedMethods` **and** the target names a channel count
+  (`RenderSettings::channels` ≠ 0 and ≠ the source's). `channels = 0` never converts. (The contract's
+  `RenderSettings` has no per-call opt-in field; one would need a contract change, the lead's call.)
+
+**(2) Sample rate**, r8brain-free-src 7.7 `CDSPResampler24 (source rate, target rate, …)`,
+`oneshot()`, the same filter settings as the repitch stage (§6: linear phase, 2 % transition band of
+the lower Nyquist, 180.15 dB stop band, latency removed).
+- Rates: source and target must both be one of the export rates **44.1, 48 and 96 kHz** (whole Hz).
+  The six directed pairs between them are converted; a rate outside that set, or a non-integer rate,
+  is **refused** when a conversion is needed (until it is measured like these).
+- Length: `N_out = round-half-even(N × target / source)`, computed exactly in integers.
+- Time: output frame m stands for input time `m × source / target` (frames); frame 0 is time 0. The
+  source is taken as silent outside its frames, so the filter's ringing at an abrupt start or end is
+  part of the output.
+- The channels are converted independently with identical filters; after a 1 → 2 change the two
+  channels are identical.
+
+**(3) Word length and dither:** unchanged (§5, §7). The TPDF seed comes from the conversion key, so a
+dithered conversion is still a pure function of its key.
+
+**Key.** `settingsHash` already covers the resolved `sampleRate` and `channels`; `conversionKeyFor()`
+must give exactly the key `convert()` gives, with the same refusals in the same order (source
+format, then settings). Renderer version: stays **0.3.0**. No existing key changes its output (every
+conversion that used to succeed is unchanged; the new ones used to be refused, so their keys never
+had an output). Any later change to the conversion (resampler settings, `tg.channels/1`) needs a new
+renderer version.
+
+**Refused** (`unsupported_settings`, before any frame is read):
+- a rate change involving a rate other than 44.1, 48 or 96 kHz, or a non-integer rate;
+- a channel change other than C → 1 and 1 → 2;
+- any channel change while proposed methods are off;
+- as now: bit depths other than 16/24/32 integer and 32 float, dither other than none/TPDF, dither on
+  float output, formats other than WAV.
+- `render()` (a recipe render) still refuses any rate or channel change: export conversion is
+  `convert()` only in this increment.
+
+**Quality targets** (the §6 targets applied to each of the six directed pairs; "lower Nyquist" is half
+the lower of the two rates):
+- (Xa) passband flat within ±0.01 dB from 20 Hz to 0.9 × the lower Nyquist;
+- (Xb) **downsampling** (48 → 44.1, 96 → 44.1, 96 → 48): a tone at 1.0, 1.02, 1.05, 1.25, 1.5 or 1.9
+  × the output Nyquist (those below 0.95 × the input Nyquist) comes out at least 100 dB below the input
+  tone (output RMS over the middle 80 %);
+- (Xc) **upsampling** (44.1 → 48, 44.1 → 96, 48 → 96): no images: for tones at 0.9 and 0.97 × the
+  input Nyquist, the residual after the four-parameter fit (images, distortion and noise together) is
+  at least 100 dB below the tone;
+- (Xd) frequency within 0.1 cents of the input frequency;
+- (Xe) no latency: an impulse at input frame 20,000 peaks within 0.5 output sample of
+  `20,000 × target / source`;
+- (Xf) THD+N of a −1 dBFS 1 kHz tone below −100 dB;
+- (Xg) phase delay within ±0.01 output sample, 20 Hz to 0.9 × the lower Nyquist;
+- (Xh) flat within ±0.01 dB up to 0.965 × the lower Nyquist, and the −3 dB point between 0.975 and
+  0.985 × (as §6 (g), (h));
+- (Xi) silence in, silence out: every output sample of an all-zero source is 0;
+- (Xj) length exactly `N_out` above, for every pair, for N = 1, 2, 147, 160, 44,100 and 48,000 + 7.
+- Channels: `mono_sum` and `mono_to_stereo` bit for bit against the formulas (16-bit integer sources,
+  where `(L + R)/2` is exact in float32), alone and before a rate change (the converted channel then
+  equals the same rate change of a source that already holds it, byte for byte).
+
+**Method and independent check.** As §6: 1 s float32 tones `0.5 sin(2π f n / fs)` (−1 dBFS for
+THD+N), the IEEE 1057 four-parameter fit over the middle 80 %, and an impulse. With
+`SV_CONVERT_DUMP=<dir>` the outputs are written as float64 with the C++ values; SciPy re-measures them
+by its own methods (`check_resampling.py`: `curve_fit`, FFT upsampling for the impulse). Golden: three
+or more conversion cases are added to the golden test (recorded on Linux x86-64); CI prints the other
+platforms in the table, and any difference fails.
