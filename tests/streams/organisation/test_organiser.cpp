@@ -722,3 +722,46 @@ TEST_CASE ("Collapse state: one entry point for groups, folders, library folders
     CHECK (o.undoCount() == steps + 1);
     CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 0);
 }
+
+TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and smart folders", "[organisation][c3][paging]")
+{
+    OrgDb t (true, 3000, 11);
+    const auto vocab = sv::library::Vocabulary::load (*t.db);
+    Organiser o (*t.db);
+    auto store = makeDatabaseStore (*t.db, vocab);
+    CHECK (std::string (collectionsContractVersion) == "collections/1.1");
+    const auto f = make (o, NodeKind::folder, "Picked");
+    std::vector<ItemRef> refs;
+    for (auto id : t.samples (37)) refs.push_back ({ ItemRef::Kind::sample, id });
+    REQUIRE (o.addItems (f, refs).ok());
+    std::vector<NodeId> nodes { f };
+    for (const char* text : { "", "drum loops 165-180", "kick", "jungle bass & breaks around 170" })
+        nodes.push_back (*o.createSmartFolder (std::string ("Smart: ") + text, std::nullopt, orgtest::textQuery (text)));
+    nodes.push_back (make (o, NodeKind::group, "Empty group"));
+    for (auto n : nodes)
+    {
+        const auto all = *store->items (n);
+        CAPTURE (o.node (n)->name, all.size());
+        CHECK (*store->count (n) == (std::int64_t) all.size());
+        for (std::int64_t pageSize : { 1, 7, 200 })
+        {
+            // One-by-one paging is checked over the first 300 entries (the longest list has 3,000).
+            const std::size_t upTo = pageSize == 1 ? std::min<std::size_t> (all.size(), 300) : all.size();
+            std::vector<ItemRef> joined;
+            for (std::int64_t off = 0; (std::size_t) off < upTo || off == 0; off += pageSize)
+            {
+                auto page = store->items (n, off, pageSize);
+                REQUIRE (page.ok());
+                REQUIRE ((std::int64_t) page->size() <= pageSize);
+                joined.insert (joined.end(), page->begin(), page->end());
+                if ((std::int64_t) page->size() < pageSize) break;
+            }
+            joined.resize (std::min (joined.size(), upTo));
+            CHECK (joined == std::vector<ItemRef> (all.begin(), all.begin() + (std::ptrdiff_t) upTo));
+        }
+        CHECK (store->items (n, (std::int64_t) all.size() + 5, 10)->empty());
+        CHECK (store->items (n, 0, 0)->empty());
+    }
+    CHECK (store->items (f, -1, 5).error().code == ErrorCode::invalidArgument);
+    CHECK (store->count ({ 999999 }).error().code == ErrorCode::notFound);
+}

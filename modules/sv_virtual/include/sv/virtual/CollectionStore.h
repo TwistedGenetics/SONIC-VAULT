@@ -19,7 +19,9 @@ namespace sv::library { class Vocabulary; }
 
 namespace sv::virt {
 
-inline constexpr const char* collectionsContractVersion = "collections/1.0";
+/** 1.1 (accepted by the lead, 2 December 2026): count() and paged items(), with defaults so 1.0
+    implementations (mocks) keep compiling. To be carried into the lead's sv_contracts header. */
+inline constexpr const char* collectionsContractVersion = "collections/1.1";
 
 enum class NodeKind { group, folder, collection, smartFolder, songProject, packProject };
 
@@ -75,6 +77,26 @@ public:
         (in the query's sort order); a group has none. */
     virtual Result<std::vector<ItemRef>> items (NodeId) const = 0;
     virtual Result<NodeInfo> info (NodeId) const = 0;
+
+    // ---- 1.1 ----------------------------------------------------------------------------------------
+    /** How many items items(node) returns (a smart folder's current result count). */
+    virtual Result<std::int64_t> count (NodeId node) const
+    {
+        auto all = items (node);
+        if (! all) return all.error();
+        return (std::int64_t) all->size();
+    }
+    /** items(node) from offset, at most limit entries, in the same order. A negative offset or limit
+        is refused; an offset past the end gives an empty list. */
+    virtual Result<std::vector<ItemRef>> items (NodeId node, std::int64_t offset, std::int64_t limit) const
+    {
+        if (offset < 0 || limit < 0) return fail (ErrorCode::invalidArgument, "Paging needs a non-negative offset and limit.");
+        auto all = items (node);
+        if (! all) return all.error();
+        std::vector<ItemRef> page;
+        for (std::int64_t i = offset; i < (std::int64_t) all->size() && (std::int64_t) page.size() < limit; ++i) page.push_back ((*all)[(std::size_t) i]);
+        return page;
+    }
 };
 
 /** The database-backed store. Smart folders are evaluated with sv_search on the same database. The
