@@ -17,7 +17,7 @@ Safety rules (tested in test_export_embeddings.py on generated databases only):
 * Nothing from the library is read: only the embeddings and model tables; no file names, paths or tags.
   meta.json holds no path or file name (the source's SHA-256 digests are keyed by role: db, wal, shm).
 * It refuses: a database at another schema than SCHEMA_VERSION (migration 11, embeddings per distinct
-  audio), one that fails PRAGMA integrity_check, a model that is not 'verified', i8 vectors, mixed
+  audio), a file SQLite cannot read, one that fails PRAGMA integrity_check, a model that is not 'verified', i8 vectors, mixed
   dimensions or non-unit vectors, and an output directory inside the source database's directory.
 * It is run on the owner's library only later, on his Mac, with his permission (REFERENCE-MAC-BENCHMARK-
   PLAN.md part B). Until then it runs on generated databases only.
@@ -154,6 +154,8 @@ def export(db: str, model: str, model_version: str, out: str, preprocessing: str
                         raise Refused(f"embedding {eid} is not a unit vector (norm {norm:.4f})")
                     ids[i] = eid
                     vf.write(v.tobytes())
+        except sqlite3.DatabaseError as e:                # a damaged or foreign file: the copy cannot be read
+            raise Refused(f"the copy cannot be read as an SQLite database ({e})") from None
         finally:
             con.close()
         if fingerprint(db) != before:

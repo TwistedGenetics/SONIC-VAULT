@@ -154,8 +154,59 @@ class ExportTests(unittest.TestCase):
                     " VALUES (?, 1, 'mock-preproc-1', 'i8', x'00', 't')", (bytes(16),))
         con.commit()
         con.close()
-        with self.assertRaises(ee.Refused):                               # i8 vectors are not exported
+        with self.assertRaisesRegex(ee.Refused, "dtype 'i8'"):            # i8 vectors are not exported
             ee.export(self.db, "mock", "1.0", self.out)
+
+    def add_row(self, preprocessing: str, vector: np.ndarray, i: int):
+        con = sqlite3.connect(self.db)
+        con.execute("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, dtype, vector, created_at)"
+                    " VALUES (?, 1, ?, 'f16', ?, 't')", (bytes([0xEE]) + bytes(14) + bytes([i]), preprocessing, vector.astype("<f2").tobytes()))
+        con.commit()
+        con.close()
+
+    def test_vector_refusals(self):
+        unit = np.zeros(DIM, dtype=np.float32)
+        unit[0] = 1.0
+        make_db(self.db).close()
+        self.add_row("mock-preproc-1", unit[:DIM // 2], 1)                # another dimension
+        with self.assertRaisesRegex(ee.Refused, "has 32 values, others 64"):
+            ee.export(self.db, "mock", "1.0", self.out)
+        os.remove(self.db)
+        make_db(self.db).close()
+        self.add_row("mock-preproc-1", 2 * unit, 2)                       # not a unit vector
+        with self.assertRaisesRegex(ee.Refused, "not a unit vector"):
+            ee.export(self.db, "mock", "1.0", self.out)
+        os.remove(self.db)
+        make_db(self.db).close()
+        self.add_row("mock-preproc-2", unit, 3)                           # two preprocessing versions
+        self.add_row("mock-preproc-2", -unit, 4)
+        with self.assertRaisesRegex(ee.Refused, "choose --preprocessing"):
+            ee.export(self.db, "mock", "1.0", self.out)
+        self.assertEqual(ee.export(self.db, "mock", "1.0", self.out, preprocessing="mock-preproc-1", queries=5)["n"], N)
+        self.assertEqual(ee.export(self.db, "mock", "1.0", self.out, preprocessing="mock-preproc-2", queries=2)["n"], 2)
+        with self.assertRaisesRegex(ee.Refused, "no embeddings with preprocessing"):
+            ee.export(self.db, "mock", "1.0", self.out, preprocessing="mock-preproc-3")
+
+    def test_damaged_or_foreign_files_are_refused_and_left_alone(self):
+        make_db(self.db).close()
+        con = sqlite3.connect(self.db)
+        root = con.execute("SELECT rootpage FROM sqlite_master WHERE name = 'idx_embeddings_model'").fetchone()[0]
+        page = con.execute("PRAGMA page_size").fetchone()[0]
+        con.close()
+        with open(self.db, "r+b") as f:                                   # damage the end of an index page
+            f.seek(root * page - 40)
+            tail = f.read(40)
+            f.seek(root * page - 40)
+            f.write(bytes(b ^ 0x55 for b in tail))
+        noise = os.path.join(self.src_dir, "noise.bin")                   # not an SQLite file at all
+        with open(noise, "wb") as f:
+            f.write(np.random.default_rng(1).bytes(8192))
+        before = files_and_hashes(self.src_dir)
+        for path in (self.db, noise):
+            with self.subTest(path=os.path.basename(path)):
+                self.assertEqual(ee.main(["--db", path, "--model", "mock", "--model-version", "1.0", "--out", self.out]), 2)
+                self.assertFalse(os.path.exists(os.path.join(self.out, "vectors.f16")))
+        self.assertEqual(files_and_hashes(self.src_dir), before)
 
     def test_uses_no_network_module(self):
         with open(os.path.join(HERE, "export_embeddings.py"), encoding="utf-8") as f:
