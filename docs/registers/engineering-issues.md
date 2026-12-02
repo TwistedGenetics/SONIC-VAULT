@@ -1660,7 +1660,7 @@ The owner completed the final manual acceptance checks and supplied the report g
 ### Decisions recorded
 
 - The owner testing and the final waveform appearance are accepted.
-- **D-28 approved** (waveform style, ADR-0009 now Accepted). The screenshot baselines are replaced from the closeout build's renderings once the owner confirms those renderings, because they also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for a visual review (KI-34, KI-54).
+- **D-28 approved** (waveform style, ADR-0009 now Accepted). The closeout build's renderings were shown to the owner side by side with the previous baselines, because they also carry D-24's refinements V-1 to V-4. **The owner approved them as baselines** later the same day, and they were replaced (KI-34, KI-54 closed).
 - **SV-R38's physical-volume detection passed on the reference Mac.**
 - SV-R35: no change; it stays under monitoring. The 111.3 ms interval was outside scanning and coincided with menu tracking, as the report recorded.
 

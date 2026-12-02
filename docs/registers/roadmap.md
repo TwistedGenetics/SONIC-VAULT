@@ -71,7 +71,6 @@ The owner completed the final manual acceptance checks of `862e9c3d77d9` (report
 
 Still needed before Phase 1 can be accepted ([acceptance register](phase-1-acceptance.md)):
 - **The owner's decision on SV-R44** (files found through a Finder alias cannot be opened): correct now (schema 8) or carry into Phase 2.
-- **The owner's confirmation of the replacement screenshot renderings** (D-28 style and D-24's V-1 to V-4), then baseline replacement.
 - **Two tables of the 21:06:48 report** (Volumes, Folder walks) to settle which explanation of the audition storage applied. No new test.
 - **SV-R35** stays under monitoring (closeout: no interval over 83 ms while scanning; one idle interval of 111.3 ms during menu tracking).
 - **Independent engineering acceptance** of the closeout, including the readings of SV-R39 to SV-R41.

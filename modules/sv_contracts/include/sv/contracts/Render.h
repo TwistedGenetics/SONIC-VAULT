@@ -1,0 +1,126 @@
+#pragma once
+// Contract C4, render/1.1: deterministic offline rendering of a recipe (or a conversion-only render of
+// an original) to a file. Provider: Stream C (sv_render's file-output adapter, FileRenderer).
+// Consumers: Stream F (export, packs, through the C6 cache), audition of processed samples.
+// Shape adopted from Stream C's header (a C1 PcmSource instead of PcmInfo), plus the conversion-only
+// entry point Stream F asked for; see INTEGRATION-CONTRACTS.md (C4) for what changed from 1.0.
+//
+// Guarantees:
+// - Determinism. A render is a pure function of its RenderKey: the same key gives a byte-identical file
+//   on the same build and platform (SHARED-ARCHITECTURE §3 rule 4). Differences between platforms are
+//   measured, not assumed away.
+// - Source verification. render() refuses a source whose rate, channels, frames or PCM hash differ from
+//   the recipe's source (source_mismatch, source_changed). The key's sourcePcmHash is that verified
+//   hash, so a metadata-only change to the source file keeps its renders.
+// - Writes. Only `outputDirectory` is written: it must exist, must not lie inside a protected root (a
+//   registered library) and must not be the source's own folder. The file is written under a temporary
+//   name in that directory and renamed into place, so a cancelled or failed render leaves nothing
+//   behind. Sources are read through C1 and never written. In the application the directory is the
+//   render store's staging area (C6); the renderer never chooses a location itself.
+// - Output file name: renderKeyDigest(key) + "." + settings.format (lower case).
+// - Nothing is rendered approximately: a stage or setting the renderer cannot do exactly is refused
+//   (unsupported_stage, unsupported_settings).
+// - Cancellation is cooperative (checked between stages and at least every 64k frames); a cancelled
+//   render returns `cancelled` and leaves no file.
+// - Runs on a worker thread; never on the audio thread or the message thread.
+// - Errors (sv::Error::code) include: invalid_recipe, source_mismatch, source_changed, source_unreadable,
+//   unsupported_stage, unsupported_settings, output_directory_missing, output_in_library,
+//   output_next_to_source, too_large_for_wav, write_failed, cancelled.
+//
+// The file-system types appear here because this is the file-output adapter's interface. The pure
+// render core (renderAudio, encodeWav) has no file-system header; see SHARED-ARCHITECTURE §3 rule 1.
+//
+// Header-only; depends on C1 and sv_core (Result, sha256Hex).
+#include "sv/contracts/PcmAccess.h"
+#include "sv/core/Hash.h"
+#include "sv/core/Result.h"
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace sv::recipe { struct Recipe; }   // Stream C, sv_recipe (recipe/1.0.0, doc 09)
+
+namespace sv::contracts {
+
+inline constexpr const char* renderContractVersion = "render/1.1";
+
+/** Target format of a render. 0 in sampleRate or channels means "as rendered" (no conversion). The
+    provider resolves every value before hashing (method sv-render-settings/1, Stream C), so "as
+    rendered" and the explicit equal value give the same settingsHash. */
+struct RenderSettings
+{
+    double sampleRate = 0;
+    int bitDepth = 24;                 // 16 or 24 (integer), 32 (integer, or float with floatOutput)
+    bool floatOutput = false;
+    int channels = 0;
+    std::string ditherMode = "none";
+    std::string format = "wav";        // container written; part of settingsHash
+};
+
+/** Method of the key digest (method-version register). */
+inline constexpr const char* renderKeyMethod = "sv-render-key/1";
+/** recipeHash of a conversion-only render (convert()): no recipe, the whole source as decoded. Not a
+    SHA-256, so it can never equal a recipe's hash. */
+inline constexpr const char* conversionOnlyRecipeHash = "sv-conversion-only/1";
+
+/** The determinism key. */
+struct RenderKey
+{
+    std::string sourcePcmHash;     // C1 hash text of the verified source PCM ("xxh3-128:<32 hex>")
+    std::string recipeHash;        // SHA-256 hex of the canonical recipe, or conversionOnlyRecipeHash
+    std::string settingsHash;      // SHA-256 hex of the resolved settings (sv-render-settings/1)
+    std::string rendererVersion;   // the provider's renderer version (semver)
+    bool operator== (const RenderKey&) const = default;
+};
+
+/** The exact text the key digest is taken over: "sv-render-key/1\n" followed by the four fields in the
+    order above, each followed by "\n". */
+inline std::string renderKeyText (const RenderKey& k)
+{
+    return std::string (renderKeyMethod) + "\n" + k.sourcePcmHash + "\n" + k.recipeHash + "\n" + k.settingsHash + "\n"
+         + k.rendererVersion + "\n";
+}
+
+/** SHA-256 (64 lower-case hex digits) of renderKeyText(): the render's file name stem and its id in the
+    render store (C6). */
+inline std::string renderKeyDigest (const RenderKey& k) { return sha256Hex (renderKeyText (k)); }
+
+/** Cooperative cancellation, shared between the caller and a render on another thread. */
+class CancelToken
+{
+public:
+    void cancel() noexcept { flag.store (true, std::memory_order_relaxed); }
+    bool cancelled() const noexcept { return flag.load (std::memory_order_relaxed); }
+private:
+    std::atomic<bool> flag { false };
+};
+
+struct RenderResult
+{
+    RenderKey key;
+    std::filesystem::path file;                                  // inside outputDirectory
+    std::string outputSha256;                                    // of the file's bytes
+    std::int64_t frames = 0;                                     // output frames
+    std::optional<std::pair<std::int64_t, std::int64_t>> loop;   // output frames [start, end), when the recipe loops
+    std::int64_t clippedSamples = 0;                             // integer output: clipped and counted, never hidden
+    std::int64_t overSamples = 0;                                // float output: |x| > 1, kept and counted
+};
+
+class Renderer
+{
+public:
+    virtual ~Renderer() = default;
+    /** Renders `recipe` applied to `source` (whose PcmInfo must match the recipe's source). */
+    virtual Result<RenderResult> render (const PcmSource& source, const recipe::Recipe& recipe, const RenderSettings& settings,
+                                         const std::filesystem::path& outputDirectory, const CancelToken& cancel) = 0;
+    /** Conversion-only render (export of an original the target cannot take as it is): the whole source
+        as decoded, converted to `settings`, with no recipe. Key: { source.info().pcmHash,
+        conversionOnlyRecipeHash, settingsHash, rendererVersion }. Same guarantees as render(). */
+    virtual Result<RenderResult> convert (const PcmSource& source, const RenderSettings& settings,
+                                          const std::filesystem::path& outputDirectory, const CancelToken& cancel) = 0;
+};
+
+} // namespace sv::contracts
