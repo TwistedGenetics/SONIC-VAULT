@@ -217,14 +217,30 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-libs --parallel
       - name: Test
-        # A UBSan report fails the job (it was printed but recoverable before; KI-70).
+        # UBSan reports go to files that the step after the tests reads (KI-70, KI-71): a report in
+        # Sonic Vault code fails the job; one in third-party code under _deps is listed.
         env:
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+          UBSAN_OPTIONS: print_stacktrace=1:log_path=${{ runner.temp }}/ubsan/ubsan
+        run: |
+          mkdir -p "$RUNNER_TEMP/ubsan"
+          ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
       - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
         if: always()
         shell: bash
         run: ctest --preset linux-libs -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
+      - name: UBSan reports (Sonic Vault code fails the job; third-party reports are listed, KI-71)
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/ubsan/ubsan.*)
+          if [ ${#files[@]} -eq 0 ]; then echo "No UBSan reports."; exit 0; fi
+          all=$(grep -h "runtime error:" "${files[@]}" || true)
+          third=$(printf '%s\n' "$all" | grep "/_deps/" | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          ours=$(printf '%s\n' "$all" | grep -v "/_deps/" | grep . | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          if [ -n "$third" ]; then echo "::warning::UBSan reports in third-party code (KI-71; listed, not hidden, owner decision pending):"; printf '%s\n' "$third"; fi
+          if [ -n "$ours" ]; then echo "::error::UBSan reports in Sonic Vault code:"; printf '%s\n' "$ours"; exit 1; fi
+          echo "No UBSan reports in Sonic Vault code."
       - uses: actions/upload-artifact@v4
         if: always()
         with:

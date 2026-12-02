@@ -30,10 +30,13 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-libs --parallel
       - name: Test
-        # A UBSan report fails the job (it was printed but recoverable before; KI-70).
+        # UBSan reports go to files that the step after the tests reads (KI-70, KI-71): a report in
+        # Sonic Vault code fails the job; one in third-party code under _deps is listed.
         env:
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+          UBSAN_OPTIONS: print_stacktrace=1:log_path=${{ runner.temp }}/ubsan/ubsan
+        run: |
+          mkdir -p "$RUNNER_TEMP/ubsan"
+          ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
       # Stream D's C++ ports must equal its Python methods. The parity test needs the CLI built above; a
       # branch that has the test but did not build the CLI is an error, never a skip (DSP-Lab rule).
       - uses: actions/setup-python@v5
@@ -50,7 +53,21 @@ jobs:
           python -m venv "$RUNNER_TEMP/venv-parity"
           . "$RUNNER_TEMP/venv-parity/bin/activate"
           pip install --quiet -r prototypes/ai-dsp/requirements.txt
-          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 SV_AI_DSP_CLI="$cli" python -m unittest discover -s prototypes/ai-dsp -p 'test_port_parity.py' -v
+          mkdir -p "$RUNNER_TEMP/ubsan"
+          UBSAN_OPTIONS=print_stacktrace=1:log_path="$RUNNER_TEMP/ubsan/ubsan" SV_AI_DSP_CLI="$cli" python -m unittest discover -s prototypes/ai-dsp -p 'test_port_parity.py' -v
+      - name: UBSan reports (Sonic Vault code fails the job; third-party reports are listed, KI-71)
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/ubsan/ubsan.*)
+          if [ ${#files[@]} -eq 0 ]; then echo "No UBSan reports."; exit 0; fi
+          all=$(grep -h "runtime error:" "${files[@]}" || true)
+          third=$(printf '%s\n' "$all" | grep "/_deps/" | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          ours=$(printf '%s\n' "$all" | grep -v "/_deps/" | grep . | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          if [ -n "$third" ]; then echo "::warning::UBSan reports in third-party code (KI-71; listed, not hidden, owner decision pending):"; printf '%s\n' "$third"; fi
+          if [ -n "$ours" ]; then echo "::error::UBSan reports in Sonic Vault code:"; printf '%s\n' "$ours"; exit 1; fi
+          echo "No UBSan reports in Sonic Vault code."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
