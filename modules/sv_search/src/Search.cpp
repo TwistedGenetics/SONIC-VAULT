@@ -281,7 +281,10 @@ std::vector<Row> Engine::run (const Query& q)
         " (SELECT pc.value_num FROM sample_attributes pc WHERE pc.sample_id = s.id AND pc.attr_key = 'pitch_class' AND pc.value_state = 'known'"
         "  AND NOT EXISTS (SELECT 1 FROM sample_attributes rn WHERE rn.sample_id = s.id AND rn.attr_key = 'root_note')),"
         " CASE WHEN s.content_type_user IS NOT NULL THEN 1.0 ELSE COALESCE(s.content_type_confidence, 0) END,"
-        " COALESCE(s.size_bytes, -1), COALESCE(s.mtime_ns, -1), s.library_id"
+        " COALESCE(s.size_bytes, -1), COALESCE(s.mtime_ns, -1), s.library_id,"
+        // SV-R44: found through an alias or link whose target is away (library_links, few rows per library).
+        " EXISTS (SELECT 1 FROM library_links k WHERE k.library_id = s.library_id AND k.state <> 'available'"
+        "  AND (s.rel_path = k.item_rel OR substr(s.rel_path, 1, length(k.item_rel) + 1) = k.item_rel || '/'))"
         " FROM sample_files s JOIN folders fo ON fo.id = s.folder_id JOIN libraries l ON l.id = s.library_id"
         " LEFT JOIN sample_user u ON u.sample_id = s.id"
         " LEFT JOIN sample_attributes ab ON ab.sample_id = s.id AND ab.attr_key = 'bpm' AND ab.value_state = 'known'"
@@ -306,6 +309,7 @@ std::vector<Row> Engine::run (const Query& q)
         if (auto pc = st.optReal (24)) r.pitchClassOnly = (int) std::lround (*pc);
         r.contentTypeConfidence = st.real (25);
         r.sizeBytes = st.int64 (26); r.mtimeNs = st.int64 (27); r.libraryId = st.int64 (28);
+        r.linkAvailable = st.int32 (29) == 0;
         byId.emplace (r.id, std::move (r));
     }
     std::vector<Row> rows;

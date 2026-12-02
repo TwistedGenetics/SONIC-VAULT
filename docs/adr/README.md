@@ -13,6 +13,7 @@ Format: one file per decision, `ADR-NNNN-title.md`, with Status (Proposed / Acce
 | [0007](ADR-0007-personal-use-posture.md) | Personal-use licensing and distribution posture (D-02, D-04, D-06, D-07) | Accepted 2026-11-30 |
 | [0008](ADR-0008-gui-design-system.md) | GUI direction (Concept 2 Modular) and centralised theme architecture | Accepted 2026-11-30 (D-03) |
 | [0009](ADR-0009-multiresolution-waveforms.md) | Multiresolution waveform engine: signed per-channel min/max levels, device-pixel drawing, on-demand service with bounded caches (supersedes the waveform paragraph of 0008) | Accepted 2026-12-01 (D-28; SV-R32, SV-R37, SV-R39, SV-R40) |
+| [0010](ADR-0010-sample-path-resolution.md) | Central sample-path resolution (SamplePaths, database only) and the Finder aliases and folder links recorded per library (migration 0008); background re-resolution when volumes change; discovery/3 alias guards | Proposed 2026-12-02 (D-30; SV-R44) |
 
 ## Reserved for stream proposals (2 December 2026)
 
@@ -20,7 +21,7 @@ Numbers reserved by the lead for the ADR drafts in the streams' first-increment 
 
 | ADR | Title (from the stream's draft) | Stream, draft | Status |
 |---|---|---|---|
-| 0010 | Central sample-path resolution and the aliases and folder links recorded per library (migration 0008) | A, SV-R44; written as `ADR-0010-sample-path-resolution.md` on `phase-1/final-closeout`, listed above once merged | Proposed — written |
+| 0010 | Central sample-path resolution and the aliases and folder links recorded per library (migration 0008) | A, SV-R44: [ADR-0010](ADR-0010-sample-path-resolution.md), listed above | Proposed — written |
 | 0011 | Organisation undo by row images | B, proposed decision 1 (`docs/streams/B-library-organisation.md`) | Proposed — reserved |
 | 0012 | Organisation backup format and matching policy (C7) | B, proposed decision 2 | Proposed — reserved |
 | 0013 | PNG decoder written in-house for icon checks | B, proposed decision 3 | Proposed — reserved |

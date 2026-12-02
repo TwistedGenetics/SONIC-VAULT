@@ -17,6 +17,7 @@ re-derived or flagged, never silently mixed. Streams add rows here through the l
 | Filename stage | `filename/1.4` | `sv_library` | the classification pass's stage version |
 | Open and decode | `decode/1.2` | `sv_audio_io` (`decodeStageVersion`) | decoder choice, failure diagnosis (SV-R14, SV-R22) |
 | Waveform levels | `waveform/2` | `sv_waveform` | overview levels for drawing only (SV-R32, SV-R39) |
+| Discovery | `discovery/3` | `sv_library` (`discoveryVersion`) | the folder-walk record (`scan_jobs.discovery_json`) and `library_links`; Finder aliases to files are taken only after every folder is read and only when outside the library and not already reached (SV-R42, SV-R44). `discovery/2` was never listed here |
 | Canonical PCM hash | `sv-pcm-f32le/1` | `sv_library` scanner (`audio_hash`); `sv_audio_io` `PcmReader` (C1 `pcmHash`) | xxh3-128 of `sv-pcm-f32le/1:<rate>:<channels>` and the decoded frames as float32 LE (definition in `sv/contracts/PcmAccess.h`). In use since Phase 1; first registered here, from Stream C's report |
 
 ## Reported by streams, not yet integrated

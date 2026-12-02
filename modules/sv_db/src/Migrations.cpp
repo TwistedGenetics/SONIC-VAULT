@@ -21,11 +21,15 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 5, "0005_user_resets_and_acknowledgements", std::string (embedded::schema::text ("0005_user_resets_and_acknowledgements.sql")) });
         m.push_back ({ 6, "0006_pitch_class_and_storage_kind", std::string (embedded::schema::text ("0006_pitch_class_and_storage_kind.sql")) });
         m.push_back ({ 7, "0007_discovery_record", std::string (embedded::schema::text ("0007_discovery_record.sql")) });
+        m.push_back ({ 8, "0008_library_links", std::string (embedded::schema::text ("0008_library_links.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();
     return list;
 }
+
+namespace { std::function<void (int)> migrationHook; }
+void setMigrationHookForTests (std::function<void (int version)> hook) { migrationHook = std::move (hook); }
 
 int schemaVersion (Database& db)
 {
@@ -75,6 +79,7 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
         for (const Migration* m : pending)
         {
             db.exec (m->sql);
+            if (migrationHook) migrationHook (m->version);
             const std::string sum = sha256Hex (m->sql);
             if (m->version == 1)
                 db.prepare ("UPDATE schema_migrations SET checksum = ?1, applied_at = ?2 WHERE version = 1")

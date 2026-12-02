@@ -26,6 +26,10 @@ HealthReport healthReport (db::Database& db)
     h.duplicateGroups = db.scalarInt ("SELECT count(*) FROM (SELECT content_hash FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)");
     h.duplicateFiles = db.scalarInt ("SELECT COALESCE(sum(n), 0) FROM (SELECT count(*) AS n FROM sample_files WHERE content_hash IS NOT NULL GROUP BY content_hash HAVING count(*) > 1)");
     h.userEdited = db.scalarInt ("SELECT count(DISTINCT sample_id) FROM sample_attributes WHERE source IN ('user_confirmed','user_override')");
+    // SV-R44: files behind an alias or link whose target is away are kept and reported, never missing.
+    h.behindUnavailableLinks = db.scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.state <> 'offline'"
+                                             " AND EXISTS (SELECT 1 FROM library_links k WHERE k.library_id = s.library_id AND k.state <> 'available'"
+                                             " AND (s.rel_path = k.item_rel OR substr(s.rel_path, 1, length(k.item_rel) + 1) = k.item_rel || '/'))");
     auto off = db.prepare ("SELECT l.name, v.last_mount_path || '/' || l.root_rel_path FROM libraries l JOIN volumes v ON v.id = l.volume_id WHERE l.state = 'offline'");
     while (off.step()) h.librariesOffline.emplace_back (off.text (0), off.text (1));
     auto err = db.prepare ("SELECT rel_path, error_code || ': ' || COALESCE(detail, '') FROM scan_errors ORDER BY id DESC LIMIT 50");
@@ -40,8 +44,9 @@ std::string HealthReport::text() const
       << "Analysed:           " << analysed << "\n"
       << "Waiting for scan:   " << pending << "\n"
       << "Missing files:      " << missing << "\n"
-      << "On offline drives:  " << offline << "\n"
-      << "Could not decode:   " << corrupt << "\n"
+      << "On offline drives:  " << offline << "\n";
+    if (behindUnavailableLinks > 0) o << "Behind unavailable aliases or links: " << behindUnavailableLinks << "\n";
+    o << "Could not decode:   " << corrupt << "\n"
       << "Suspected clipping: " << clipped << "\n"
       << "Exact duplicates:   " << duplicateFiles << " files in " << duplicateGroups << " groups\n"
       << "Edited by you:      " << userEdited << "\n";

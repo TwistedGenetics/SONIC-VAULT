@@ -9,6 +9,7 @@
 #include <IOKit/IOBSD.h>
 #include <IOKit/storage/IOMedia.h>
 #include <dispatch/dispatch.h>
+#include <algorithm>
 #include <set>
 #include <cctype>
 #include <cstdlib>
@@ -199,7 +200,11 @@ static CFURLRef fileUrl (const fs::path& p, bool directory)
     return CFURLCreateFromFileSystemRepresentation (nullptr, (const UInt8*) s.data(), (CFIndex) s.size(), directory);
 }
 
-bool isFinderAlias (const fs::path& file)
+// The public functions (Platform.h) are in PlatformPortable.cpp, which applies the test hooks and
+// then calls these.
+namespace detail {
+
+bool systemIsFinderAlias (const fs::path& file)
 {
     CFURLRef url = fileUrl (file, false);
     if (! url) return false;
@@ -211,7 +216,7 @@ bool isFinderAlias (const fs::path& file)
     return alias && ! link;   // the key is also true for symbolic links, which are handled as links
 }
 
-std::optional<fs::path> resolveFinderAlias (const fs::path& file, std::string* error)
+std::optional<std::vector<std::uint8_t>> systemFinderAliasBookmark (const fs::path& file, std::string* error)
 {
     CFURLRef url = fileUrl (file, false);
     if (! url) { if (error) *error = "not a file URL"; return std::nullopt; }
@@ -224,6 +229,18 @@ std::optional<fs::path> resolveFinderAlias (const fs::path& file, std::string* e
         if (err) CFRelease (err);
         return std::nullopt;
     }
+    const UInt8* bytes = CFDataGetBytePtr (data);
+    std::vector<std::uint8_t> out (bytes, bytes + CFDataGetLength (data));
+    CFRelease (data);
+    return out;
+}
+
+std::optional<fs::path> systemResolveBookmark (const std::vector<std::uint8_t>& bookmark, std::string* error)
+{
+    if (bookmark.empty()) { if (error) *error = "no bookmark data in the alias"; return std::nullopt; }
+    CFDataRef data = CFDataCreate (nullptr, (const UInt8*) bookmark.data(), (CFIndex) bookmark.size());
+    if (! data) { if (error) *error = "the bookmark data could not be read"; return std::nullopt; }
+    CFErrorRef err = nullptr;
     Boolean stale = false;
     CFURLRef target = CFURLCreateByResolvingBookmarkData (nullptr, data, kCFURLBookmarkResolutionWithoutUIMask | kCFURLBookmarkResolutionWithoutMountingMask,
                                                           nullptr, nullptr, &stale, &err);
@@ -245,6 +262,25 @@ std::optional<fs::path> resolveFinderAlias (const fs::path& file, std::string* e
     if (! out && error) *error = "the alias's target has no file path";
     return out;
 }
+
+std::string systemMountedVolumesSignature()
+{
+    // MNT_NOWAIT: the kernel's list as it stands; no file system is asked (a sleeping drive stays asleep).
+    const int n = getfsstat (nullptr, 0, MNT_NOWAIT);
+    if (n <= 0) return {};
+    std::vector<struct statfs> list ((std::size_t) n + 8);
+    const int got = getfsstat (list.data(), (int) (list.size() * sizeof (struct statfs)), MNT_NOWAIT);
+    std::vector<std::string> lines;
+    for (int i = 0; i < got; ++i)
+        lines.push_back (std::string (list[(std::size_t) i].f_mntonname) + "|" + std::to_string (list[(std::size_t) i].f_fsid.val[0]) + ":"
+                         + std::to_string (list[(std::size_t) i].f_fsid.val[1]));
+    std::sort (lines.begin(), lines.end());
+    std::string out;
+    for (auto& l : lines) out += l + "\n";
+    return out;
+}
+
+} // namespace detail
 
 bool makeFinderAliasForTests (const fs::path& target, const fs::path& alias)
 {

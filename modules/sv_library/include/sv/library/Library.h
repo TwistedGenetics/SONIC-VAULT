@@ -209,6 +209,9 @@ struct HealthReport
 {
     std::int64_t samples = 0, analysed = 0, pending = 0, missing = 0, offline = 0, corrupt = 0, unsupported = 0;
     std::int64_t clipped = 0 /* suspected hard clipping or float over full scale (SV-R16) */, duplicateGroups = 0, duplicateFiles = 0, userEdited = 0;
+    /** SV-R44: files of online libraries found through a Finder alias or folder link whose target is
+        not available now (its drive is not connected, or it was not found); kept, not missing. */
+    std::int64_t behindUnavailableLinks = 0;
     std::vector<std::pair<std::string, std::string>> librariesOffline;      // name, last path
     std::vector<std::pair<std::string, std::string>> recentErrors;          // path, error
     std::string text() const;
