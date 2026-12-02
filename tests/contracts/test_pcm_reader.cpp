@@ -167,6 +167,7 @@ TEST_CASE ("C1 reader: 16-bit stereo WAV, exact frames, both hashes, seek mode",
     CHECK (reader.info().frames == frames);
     CHECK (reader.info().contentHash == before);
     CHECK (reader.info().pcmHash == pcmHashOf (expected, 44100));
+    CHECK (reader.info().decoder.rfind ("dr_wav/", 0) == 0);    // C1 1.2: decoder provenance
     CHECK (reader.sourceFileUtf8() == sv::pathToUtf8 (file));
     checkRandomReads (reader, expected);
 
@@ -238,6 +239,7 @@ TEST_CASE ("C1 reader: the FLAC and AIFF fixtures are the known 16-bit sine, rea
         }
         CHECK (worst <= 1.0 / 32768.0);
         CHECK (reader.info().pcmHash == pcmHashOf (all, 44100));
+        CHECK (reader.info().decoder.rfind (std::string (name).ends_with (".flac") ? "dr_flac/" : "dr_wav/", 0) == 0);   // C1 1.2
         checkRandomReads (reader, decodeSequential (dir / name), 80);
         CHECK (contentHashOf (dir / name) == before);         // the fixture was not written
     }
