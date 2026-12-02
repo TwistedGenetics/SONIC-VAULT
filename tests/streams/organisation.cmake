@@ -18,5 +18,11 @@ if(TARGET sv_virtual)
   target_link_libraries(sv_bench_organisation PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_synthetic sv_build_flags)
   target_compile_definitions(sv_bench_organisation PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
   target_include_directories(sv_bench_organisation PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/organisation")
+  # Robustness harness (differential decoding and mutation campaign; asserts nothing in ctest). Evidence
+  # for docs/streams/B-png-decoder-evaluation.md; run by hand, best in the ASan/UBSan build.
+  add_executable(sv_fuzz_organisation ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz_organisation.cpp)
+  target_link_libraries(sv_fuzz_organisation PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_synthetic sv_build_flags)
+  target_compile_definitions(sv_fuzz_organisation PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+  target_include_directories(sv_fuzz_organisation PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/organisation")
   catch_discover_tests(sv_tests_organisation DISCOVERY_MODE PRE_TEST TEST_PREFIX "organisation: " PROPERTIES TIMEOUT 600)
 endif()
