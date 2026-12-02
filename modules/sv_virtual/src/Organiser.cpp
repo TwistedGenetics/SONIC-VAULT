@@ -168,6 +168,66 @@ Result<std::vector<NodeId>> Organiser::children (std::optional<NodeId> parent) c
     catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
+std::string NodeLabel::pathText() const
+{
+    std::string out;
+    for (std::size_t i = 0; i < path.size(); ++i) out += (i ? " \u203A " : "") + path[i];
+    return out;
+}
+
+namespace {
+std::string foldedName (std::string_view s)
+{
+    std::size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t')) --b;
+    std::string out (s.substr (a, b - a));
+    for (auto& c : out) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
+    return out;
+}
+} // namespace
+
+Result<NodeLabel> Organiser::label (NodeId id) const
+{
+    try
+    {
+        // The node and its ancestors, each with its qualifier among its siblings.
+        auto qualified = [&] (std::int64_t nodeId, std::string& name, std::string& qualifier, std::optional<std::int64_t>& parent, std::string& uuid) -> bool
+        {
+            auto st = db.prepare ("SELECT name, parent_id, uuid FROM collection_nodes WHERE id = ?1 AND trashed_at IS NULL");
+            st.bind (1, nodeId);
+            if (! st.step()) return false;
+            name = st.text (0);
+            parent = st.isNull (1) ? std::nullopt : std::optional<std::int64_t> (st.int64 (1));
+            uuid = st.text (2);
+            auto sib = db.prepare ("SELECT id, name FROM collection_nodes WHERE parent_id IS ?1 AND trashed_at IS NULL ORDER BY sort_key, id");
+            if (parent) sib.bind (1, *parent); else sib.bindNull (1);
+            const auto mine = foldedName (name);
+            int same = 0, place = 0;
+            while (sib.step())
+                if (foldedName (sib.text (1)) == mine) { ++same; if (sib.int64 (0) == nodeId) place = same; }
+            qualifier = same > 1 ? "(" + std::to_string (place) + ")" : std::string();
+            return true;
+        };
+        NodeLabel label;
+        std::optional<std::int64_t> parent;
+        if (! qualified (id.value, label.name, label.qualifier, parent, label.uuid))
+            return fail (errc::notFound, "There is no folder with id " + std::to_string (id.value) + ".");
+        std::set<std::int64_t> seen { id.value };
+        while (parent)
+        {
+            if (! seen.insert (*parent).second || (int) seen.size() > maxDepth + 1) return fail (errc::damaged, "The folders containing this one refer to each other in a loop.");
+            NodeLabel up;
+            std::optional<std::int64_t> next;
+            if (! qualified (*parent, up.name, up.qualifier, next, up.uuid)) break;
+            label.path.insert (label.path.begin(), up.display());
+            parent = next;
+        }
+        return label;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+}
+
 Result<int> Organiser::depth (NodeId id) const
 {
     try

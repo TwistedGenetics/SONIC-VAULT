@@ -839,6 +839,46 @@ TEST_CASE ("D-38: smart folders match All or Any of their rules; Any is the unio
     }
 }
 
+TEST_CASE ("Duplicate sibling names: the UUID is the identity; pickers, menus and search show a qualifier and the path", "[organisation][names]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    const auto projects = make (o, NodeKind::group, "My projects");
+    const auto live = make (o, NodeKind::group, "Live sets");
+    NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = projects;
+    const auto track = *o.create (s);
+    s.parent = live;
+    const auto track2 = *o.create (s);                   // the same name in another group: no qualifier
+    const auto kicks1 = make (o, NodeKind::folder, "Kicks", track);
+    const auto snares = make (o, NodeKind::folder, "Snares", track);
+    const auto kicks2 = make (o, NodeKind::folder, " kicks ", track);   // the same name, other case and spaces
+    const auto deep = make (o, NodeKind::folder, "Deep", kicks2);
+
+    auto l1 = o.label (kicks1), l2 = o.label (kicks2), ls = o.label (snares);
+    ORG_REQUIRE_OK (l1);
+    ORG_REQUIRE_OK (l2);
+    CHECK (l1->qualifier == "(1)");
+    CHECK (l2->qualifier == "(2)");
+    CHECK (l1->display() == "Kicks (1)");
+    CHECK (l2->display() == " kicks  (2)");
+    CHECK (ls->qualifier.empty());
+    CHECK (l1->uuid != l2->uuid);
+    CHECK (l1->uuid == t.db->scalarText ("SELECT uuid FROM collection_nodes WHERE id = " + std::to_string (kicks1.value)));
+    CHECK (l1->pathText() == "My projects \u203A Track");
+    CHECK (o.label (track)->qualifier.empty());
+    CHECK (o.label (track2)->pathText() == "Live sets");
+    // The path names ancestors with their qualifiers, so it is unambiguous too.
+    CHECK (o.label (deep)->pathText() == "My projects \u203A Track \u203A  kicks  (2)");
+    // Qualifiers follow the sidebar order.
+    ORG_REQUIRE_OK (o.move (kicks2, track, 0));
+    CHECK (o.label (kicks2)->qualifier == "(1)");
+    CHECK (o.label (kicks1)->qualifier == "(2)");
+    // A rename that makes the name unique removes the qualifier.
+    ORG_REQUIRE_OK (o.rename (kicks2, "Kicks 909"));
+    CHECK (o.label (kicks1)->qualifier.empty());
+    CHECK (o.label ({ 999999 }).error().code == errc::notFound);
+}
+
 TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and smart folders", "[organisation][c3][paging]")
 {
     OrgDb t (true, 3000, 11);

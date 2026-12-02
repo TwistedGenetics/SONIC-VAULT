@@ -56,6 +56,24 @@ inline constexpr std::size_t undoStepByteLimit = 16u * 1024u * 1024u;
 /** command_journal.command for organisation change sets. */
 inline constexpr const char* journalCommand = "organisation.change";
 
+/** How a node is named to people where its place in the sidebar is not visible: pickers ("Move to",
+    "Put it in"), menus and search results (Review 02, E-115: duplicate sibling names). The identity is
+    the node's UUID; names beside each other may repeat. */
+struct NodeLabel
+{
+    std::string uuid;               // the identity (stable across backup and restore)
+    std::string name;               // as the person typed it
+    /** "(2)" when other nodes beside this one (same parent) have the same name, ignoring case (ASCII
+        letters) and surrounding spaces: its place among them in sidebar order, counted from 1. Empty
+        when the name is unique there. */
+    std::string qualifier;
+    /** The containing nodes, top level first, each as display() shows it. */
+    std::vector<std::string> path;
+    std::string display() const { return qualifier.empty() ? name : name + " " + qualifier; }
+    /** "My projects › Dark Jungle Track 001 › Drums" (empty at the top level). */
+    std::string pathText() const;
+};
+
 /** What the database's schema supports (the proposed organisation migration adds the last three). */
 struct Capabilities
 {
@@ -135,6 +153,8 @@ public:
     Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const;
     /** 1 for a top-level node. */
     Result<int> depth (NodeId id) const;
+    /** The node's label for pickers, menus and search results (see NodeLabel). */
+    Result<NodeLabel> label (NodeId id) const;
     Result<std::vector<ItemInfo>> items (NodeId id) const;
     Result<std::vector<PendingItem>> pendingItems (NodeId id) const;
     Result<search::SmartQuery> smartQuery (NodeId id) const;
