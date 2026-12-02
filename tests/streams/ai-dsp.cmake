@@ -2,7 +2,8 @@
 # The Python prototypes in prototypes/ai-dsp are run by the stream CI job with unittest, not by ctest.
 add_executable(sv_tests_ai_dsp ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_embedding_contract.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_ml_dsp.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_ml_dsp.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_registry.cpp)
 target_link_libraries(sv_tests_ai_dsp PRIVATE sv_ml sv_analysis sv_core Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_ai_dsp PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_ai_dsp PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
