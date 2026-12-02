@@ -8,11 +8,11 @@
 #include "sv/core/Util.h"
 
 #include <algorithm>
+#include <string_view>
 #include <cerrno>
 #include <cstdio>
 #include <fstream>
 #include <cstring>
-#include <regex>
 #include <sstream>
 
 #if defined(_WIN32)
@@ -124,8 +124,18 @@ std::FILE* openC (const fs::path& p, const char* mode)
 #endif
 }
 
-const std::regex cacheFileName ("^[0-9a-f]{64}\\.[a-z0-9]{1,8}$");
-const std::regex shardName ("^[0-9a-f]{2}$");
+bool lowerHex (std::string_view s)
+{
+    return ! s.empty() && std::all_of (s.begin(), s.end(), [] (char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+/** "<64 lower-case hex>.<1-8 lower-case letters or digits>": a file name the cache gives its renders. */
+bool isCacheFileName (std::string_view n)
+{
+    if (n.size() < 66 || n[64] != '.' || ! lowerHex (n.substr (0, 64))) return false;
+    const auto ext = n.substr (65);
+    return ext.size() <= 8 && std::all_of (ext.begin(), ext.end(), [] (char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'); });
+}
+bool isShardName (std::string_view n) { return n.size() == 2 && lowerHex (n); }
 
 } // namespace
 
@@ -427,11 +437,11 @@ struct RenderCache::Impl
         {
             const auto name = pathToUtf8 (shard.path().filename());
             if (name == ".staging") continue;
-            if (! std::regex_match (name, shardName) || ! fs::is_directory (shard.symlink_status (ec))) { rep.ignored.push_back (shard.path()); continue; }
+            if (! isShardName (name) || ! fs::is_directory (shard.symlink_status (ec))) { rep.ignored.push_back (shard.path()); continue; }
             for (auto& f : fs::directory_iterator (shard.path(), ec))
             {
                 const auto fname = pathToUtf8 (f.path().filename());
-                if (! fs::is_regular_file (f.symlink_status (ec)) || ! std::regex_match (fname, cacheFileName)) { rep.ignored.push_back (f.path()); continue; }
+                if (! fs::is_regular_file (f.symlink_status (ec)) || ! isCacheFileName (fname)) { rep.ignored.push_back (f.path()); continue; }
                 if (indexed.count (f.path().lexically_normal())) continue;
                 if (removeInside (f.path(), rendersDir)) ++rep.orphanFilesRemoved;
             }

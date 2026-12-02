@@ -6,9 +6,9 @@
 #include "sv/core/Util.h"
 
 #include <algorithm>
+#include <string_view>
 #include <fstream>
 #include <memory>
-#include <regex>
 #include <sstream>
 #include <vector>
 
@@ -414,7 +414,18 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
 }
 
 namespace {
-const std::regex uuidPattern ("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+/** 8-4-4-4-12 hexadecimal digits (export_jobs.uuid). */
+bool isUuid (std::string_view s)
+{
+    if (s.size() != 36) return false;
+    for (std::size_t i = 0; i < s.size(); ++i)
+    {
+        const char c = s[i];
+        if (i == 8 || i == 13 || i == 18 || i == 23) { if (c != '-') return false; }
+        else if (! ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+    }
+    return true;
+}
 
 Status writeWholeFile (ExportFs& fs, const fs::path& p, const std::string& text)
 {
@@ -457,7 +468,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             return failJob (Status::failure (Errc::confirmationStale, pathToUtf8 (pf.target) + " changed after the replace was confirmed"));
         replacing = true;
     }
-    if (! std::regex_match (req.jobId, uuidPattern)) return failJob (Status::failure (Errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
+    if (! isUuid (req.jobId)) return failJob (Status::failure (Errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
 
     const fs::path parent = pf.target.parent_path();
     const fs::path staging = parent / utf8ToPath (stagingPrefix + req.jobId);
@@ -658,7 +669,7 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             const std::string id = name.substr (std::string (stagingPrefix).size());
             const auto st = child.symlink_status (ec);
             if (fs::is_symlink (st)) { rep.left.push_back ({ child.path(), "a link, not a staging folder" }); continue; }
-            if (! fs::is_directory (st) || ! std::regex_match (id, uuidPattern)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
+            if (! fs::is_directory (st) || ! isUuid (id)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
             const auto markerPath = child.path() / stagingMarkerName;
             if (! fs::is_regular_file (fs::symlink_status (markerPath, ec))) { rep.left.push_back ({ child.path(), "no marker file" }); continue; }
             std::ifstream in (markerPath, std::ios::binary);
