@@ -48,11 +48,13 @@ JUCE-free, in `tests/streams/organisation/` (`sv_tests_organisation`):
 At the app level: the self-test block in the patch, run by the existing interaction self-test once the patch is applied.
 
 ## How the patch was checked (sandbox, x86_64 Linux, GCC 13.3)
-- `git apply --check design/organisation/proposals/toggle-collapsed.patch` passes on this branch. `develop`'s `app/gui/AppModel.{h,cpp}`, `app/Main.cpp` and `app/CMakeLists.txt` are byte-identical to this branch's (checked with `git show develop:<file> | cmp`).
+The patch was regenerated after `develop` (`75ed5a8`: SV-R44 and the shared contracts) was merged into
+this branch, and after Stream B adopted `sv::Result` and the string error codes (`virt::errc::notFound`).
+- `git apply --check design/organisation/proposals/toggle-collapsed.patch` passes on this branch. `develop`'s `app/gui/AppModel.{h,cpp}`, `app/Main.cpp` and `app/CMakeLists.txt` at `75ed5a8` are byte-identical to this branch's.
 - `g++ -std=c++20 -fsyntax-only` with the app's JUCE definitions and the JUCE 8 module headers:
-  - `app/Main.cpp` and `app/gui/AppModel.cpp`, before and after the patch: both compile, with the same warnings (1 and 7, all pre-existing);
+  - `app/Main.cpp` and `app/gui/AppModel.cpp`, before and after the patch: both compile, with the same warnings (2 and 8, all present before the patch);
   - every other `app/gui/*.cpp` against the patched header: all 12 compile.
 - **Not done:** linking or running the app, the GUI build on macOS, or the interaction self-test itself. That needs the app build, which is outside Stream B's paths and was not built on this branch.
 
-## When the lead's shared types land
-`virt::Result`/`virt::ErrorCode` in the patch become `sv::Result`/`sv::ErrorCode` when Stream B switches to the shared `sv_core` types (a mechanical rename).
+## Shared types
+The patch uses `sv::Result<void>` and the code `virt::errc::notFound` ("not_found"), as on `develop` since PR #3.
