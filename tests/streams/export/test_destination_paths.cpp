@@ -6,6 +6,7 @@
 // every platform; at the limit the export is also written, which on Windows CI checks the limits
 // themselves.
 #include "ExportTestSupport.h"
+#include "sv/export/Programs.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -202,6 +203,84 @@ TEST_CASE ("destination paths: a replace counts the replaced export's files unde
     CHECK (rep.state == JobState::failed);
     CHECK (rep.destinationError.code == errc::pathTooLong);
     CHECK (snapshot (first.target) == before);    // the existing export is untouched
+}
+
+TEST_CASE ("destination paths: program files are counted, in the pre-flight and before they are written", "[export][paths][programs]")
+{
+    // A program is "<folder>/<folder's own name>.sfz", so its path grows twice as fast as its folder's name.
+    // "<n letters>" ends at P + 2n + 5 and "xy/<n letters>" at P + 2n + 8 (P: the staged prefix); the form
+    // whose parity fits lands exactly on Windows' file limit.
+    const auto lim = windowsPathLimits();
+    ProgramOptions opts;
+    opts.format = ProgramFormat::sfz;
+    struct Made { std::unique_ptr<Fixture> f; ExportPlan plan; std::string program; };
+    auto make = [&] (std::size_t over)
+    {
+        Made m { std::make_unique<Fixture>(), {}, {} };
+        const auto P = m.f->stagedPrefixUnits();
+        const bool nested = (lim.file - P - 5) % 2 != 0;
+        const std::size_t n = (lim.file - P - (nested ? 8 : 5)) / 2 + over;
+        auto parent = m.f->root;
+        if (nested) parent = m.f->tree.add ("xy", parent);
+        const auto folder = m.f->tree.add (std::string (n, 'k'), parent);
+        m.f->add (folder, "a");
+        m.plan = m.f->plan();
+        const auto paths = programPaths (m.plan, opts);
+        REQUIRE (paths.size() == 1);
+        m.program = paths[0];
+        CHECK (P + pathUtf16Units (m.program) == lim.file + 2 * over);
+        return m;
+    };
+    auto request = [&] (const Made& m, bool planned)
+    {
+        auto req = m.f->request();
+        req.extraFiles = [opts] (const ExportPlan& pl, const std::vector<ItemOutcome>& o) { return buildPrograms (pl, o, opts); };
+        if (planned) req.plannedExtraFiles = programPaths (m.plan, opts);
+        return req;
+    };
+    auto fsys = makeRealExportFs();
+
+    SECTION ("at the limit: counted, and written")
+    {
+        const auto m = make (0);
+        const auto pf = preflight (m.plan, m.f->out, TargetKind::folder, m.f->guard(), *fsys, lim, programPaths (m.plan, opts));
+        INFO (describe (pf));
+        CHECK (pf.longPaths.empty());
+        CopyItemSource src (*fsys);
+        const auto rep = runExport (m.plan, request (m, true), *fsys, src);
+        INFO (rep.destinationError.code + ": " + rep.destinationError.message);
+        REQUIRE (rep.state == JobState::completed);
+        REQUIRE (rep.extraFiles.size() == 1);
+        CHECK (rep.extraFiles[0].relativePath == m.program);   // the prediction is the path written
+        CHECK (fs::is_regular_file (rep.target / sv::utf8ToPath (m.program)));
+    }
+    SECTION ("two units over, planned: the pre-flight refuses it before anything is written")
+    {
+        const auto m = make (1);
+        const auto pf = preflight (m.plan, m.f->out, TargetKind::folder, m.f->guard(), *fsys, lim, programPaths (m.plan, opts));
+        INFO (describe (pf));
+        CHECK (pf.status.code == errc::pathTooLong);
+        REQUIRE (pf.longPaths.size() == 1);
+        CHECK (pf.longPaths[0].reason.find ("the program") != std::string::npos);
+        CHECK (pf.longPaths[0].units == lim.file + 2);
+        CopyItemSource src (*fsys);
+        const auto rep = runExport (m.plan, request (m, true), *fsys, src);
+        CHECK (rep.state == JobState::failed);
+        CHECK (rep.destinationError.code == errc::pathTooLong);
+        CHECK (listNames (m.f->out).empty());
+    }
+    SECTION ("two units over, not planned: refused before the program is written, and nothing reaches the target")
+    {
+        const auto m = make (1);
+        CopyItemSource src (*fsys);
+        const auto rep = runExport (m.plan, request (m, false), *fsys, src);
+        INFO (rep.destinationError.code + ": " + rep.destinationError.message);
+        CHECK (rep.state == JobState::failed);
+        CHECK (rep.destinationError.code == errc::pathTooLong);
+        CHECK (rep.destinationError.message.find ("the program") != std::string::npos);
+        CHECK (rep.leftover.empty());
+        CHECK (listNames (m.f->out).empty());   // no target, no staging folder
+    }
 }
 
 TEST_CASE ("destination paths: limits are checked by default on Windows only", "[export][paths]")

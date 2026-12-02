@@ -120,6 +120,37 @@ Result<std::string> writeDecentSampler (const Program& p)
     return o;
 }
 
+namespace {
+/** The program's file name in `folder`: its stem sanitised for the rules, suffixed only if it would collide
+ *  with an item or the manifest written there. Depends on the plan only, not on outcomes. */
+std::string programFileName (const ExportPlan& plan, const std::string& folder, const std::string& ext)
+{
+    const std::string progName = folder.empty() ? plan.rootName : folder.substr (folder.rfind ('/') == std::string::npos ? 0 : folder.rfind ('/') + 1);
+    std::set<std::string> taken;
+    for (const auto& p : plan.items) if (p.folder == folder) taken.insert (collisionKey (p.fileName, plan.settings.rules));
+    if (folder.empty()) taken.insert (collisionKey (manifestFileName, plan.settings.rules));
+    const auto stem = sanitiseComponent (progName, plan.settings.rules).text;
+    std::string name = fitComponent (stem, "", "." + ext, plan.settings.rules);
+    for (int k = 2; taken.count (collisionKey (name, plan.settings.rules)); ++k)
+        name = fitComponent (stem, "_" + std::to_string (k), "." + ext, plan.settings.rules);
+    return name;
+}
+} // namespace
+
+std::vector<std::string> programPaths (const ExportPlan& plan, const ProgramOptions& opt)
+{
+    const std::string ext = opt.format == ProgramFormat::sfz ? "sfz" : "dspreset";
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const auto& p : plan.items)
+    {
+        if (p.skipped || ! seen.insert (p.folder).second) continue;
+        const auto name = programFileName (plan, p.folder, ext);
+        out.push_back (p.folder.empty() ? name : p.folder + "/" + name);
+    }
+    return out;
+}
+
 std::vector<ProgramFile> buildPrograms (const ExportPlan& plan, const std::vector<ItemOutcome>& outcomes, const ProgramOptions& opt)
 {
     std::vector<ProgramFile> out;
@@ -208,13 +239,7 @@ std::vector<ProgramFile> buildPrograms (const ExportPlan& plan, const std::vecto
         f.zones = prog.zones.size();
 
         // The program's name must not collide with anything written in the same folder.
-        std::set<std::string> taken;
-        for (const auto& p : plan.items) if (p.folder == folder) taken.insert (collisionKey (p.fileName, plan.settings.rules));
-        if (folder.empty()) taken.insert (collisionKey (manifestFileName, plan.settings.rules));
-        const auto stem = sanitiseComponent (prog.name, plan.settings.rules).text;
-        std::string name = fitComponent (stem, "", "." + ext, plan.settings.rules);
-        for (int k = 2; taken.count (collisionKey (name, plan.settings.rules)); ++k)
-            name = fitComponent (stem, "_" + std::to_string (k), "." + ext, plan.settings.rules);
+        const auto name = programFileName (plan, folder, ext);
         f.relativePath = folder.empty() ? name : folder + "/" + name;
         out.push_back (std::move (f));
     }

@@ -120,9 +120,9 @@ struct Preflight
     std::vector<NameClash> clashes;
     // Absolute path lengths (lead decision E-114, item 3). Every path the export writes, renames or removes
     // is counted as given, in its longest form: inside the staging folder `.sv-export-<uuid>/`, and for a
-    // replace also under its `replaced/` folder (the existing target's own files, as listed). Any path
-    // over the limit blocks the export (path_too_long; one LongPath each; items inside a long folder are
-    // refused with it). Programs (extra files) are named only while writing and are not counted here.
+    // replace also under its `replaced/` folder (the existing target's own files, as listed), and the extra
+    // files (programs) the request plans. Any path over the limit blocks the export (path_too_long; one
+    // LongPath each; items inside a long folder are refused with it).
     std::vector<LongPath> longPaths;
 };
 
@@ -134,7 +134,7 @@ struct ReplaceConfirmation
 };
 
 Preflight preflight (const ExportPlan&, const std::filesystem::path& destinationParent, TargetKind, const LibraryGuard&, ExportFs&,
-                     const AbsolutePathLimits& = defaultAbsolutePathLimits());
+                     const AbsolutePathLimits& = defaultAbsolutePathLimits(), const std::vector<std::string>& plannedExtraFiles = {});
 ReplaceConfirmation confirmReplace (const Preflight&);
 
 /** A program or other text file written with the export (e.g. an SFZ beside its samples). */
@@ -165,6 +165,10 @@ struct ExportRequest
     std::size_t chunkBytes = 1 << 20;
     ExtraFilesBuilder extraFiles;           // programs (SFZ, Decent Sampler), optional
     AbsolutePathLimits pathLimits = defaultAbsolutePathLimits();
+    /** Relative paths `extraFiles` will write (programPaths() for programs), counted by the pre-flight. Any
+     *  extra file is also checked before it is written; one over the limit fails the job (path_too_long),
+     *  and nothing reaches the target. */
+    std::vector<std::string> plannedExtraFiles;
 };
 
 struct ItemOutcome

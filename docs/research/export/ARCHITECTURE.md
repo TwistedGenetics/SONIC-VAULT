@@ -423,7 +423,10 @@ not resolved by renaming: they are a destination conflict (section 7).
   - **Refusal.** An over-long path is `path_too_long`, and so is every item inside an over-long folder.
     Each refused item has its own code and reason. The check runs before the case probe and before the
     existing-target check, so a replace confirmation cannot override it.
-  - **Not counted.** Programs (extra files) are named only while writing.
+  - **Programs.** `programPaths()` gives the paths `buildPrograms` can write, before anything is written.
+    The caller passes them as `ExportRequest::plannedExtraFiles`, and the pre-flight counts them. Every
+    extra file is also counted just before it is written, planned or not; one over the limit fails the
+    job with `path_too_long`, and nothing reaches the target.
 
 ### 7.2 Writing (atomic)
 

@@ -57,6 +57,10 @@ using ProgramFile = ExtraFile;
  *  in the folder has a root note and there are at least two distinct roots (equal roots become round
  *  robins), otherwise a drum kit on consecutive keys from `baseNote`. */
 std::vector<ProgramFile> buildPrograms (const ExportPlan&, const std::vector<ItemOutcome>&, const ProgramOptions&);
+/** The paths buildPrograms can write for this plan, before anything is written: one per output folder that
+ *  holds a planned item (a folder whose items all fail gets no program, so this is the most it writes).
+ *  For ExportRequest::plannedExtraFiles, so the pre-flight counts them (path lengths, E-114). */
+std::vector<std::string> programPaths (const ExportPlan&, const ProgramOptions&);
 
 /** Key ranges for sorted, distinct roots: each zone reaches halfway to its neighbours. */
 std::vector<std::pair<int, int>> splitKeyRanges (const std::vector<int>& sortedDistinctRoots);

@@ -280,7 +280,8 @@ std::vector<NameClash> caseClashes (const ExportPlan& plan)
 
 /** Every path the export would write, rename or remove that is over `lim`, counted as given and in its
  *  longest form (inside the staging folder; a replaced target under `replaced/`). */
-std::vector<LongPath> longPaths (const ExportPlan& plan, TargetKind kind, const fs::path& target, ExportFs& fs, const AbsolutePathLimits& lim)
+std::vector<LongPath> longPaths (const ExportPlan& plan, TargetKind kind, const fs::path& target, ExportFs& fs, const AbsolutePathLimits& lim,
+                                 const std::vector<std::string>& extraFiles)
 {
     std::vector<LongPath> out;
     const fs::path staging = target.parent_path() / utf8ToPath (stagingPrefix + std::string (36, '0'));   // a job id is 36 characters
@@ -325,6 +326,9 @@ std::vector<LongPath> longPaths (const ExportPlan& plan, TargetKind kind, const 
             }
             else (void) over (p.index, file, false);
         }
+        for (const auto& x : extraFiles)   // programs: written last, inside the pack
+            (void) over (std::nullopt, root / utf8ToPath (x), false,
+                         "the program '" + pathToUtf8 (root / utf8ToPath (x)) + "' is " + std::to_string (pathUtf16Units (pathToUtf8 (root / utf8ToPath (x)))) + " UTF-16 units");
     }
     // A replace moves the existing target into the staging folder's `replaced/` folder and later removes it.
     if (fs.exists (target))
@@ -355,7 +359,7 @@ AbsolutePathLimits defaultAbsolutePathLimits()
 }
 
 Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, TargetKind kind, const LibraryGuard& guard, ExportFs& fs,
-                     const AbsolutePathLimits& limits)
+                     const AbsolutePathLimits& limits, const std::vector<std::string>& plannedExtraFiles)
 {
     Preflight pf;
     auto setFirst = [&] (std::string c, std::string d) { if (isNone (pf.status)) pf.status = fail (std::move (c), std::move (d)); };
@@ -412,7 +416,7 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     // before the existing-target check (so a replace is refused too).
     if (limits.file || limits.folder)
     {
-        pf.longPaths = longPaths (plan, kind, pf.target, fs, limits);
+        pf.longPaths = longPaths (plan, kind, pf.target, fs, limits, plannedExtraFiles);
         if (! pf.longPaths.empty())
         {
             const auto& first = pf.longPaths.front();
@@ -637,7 +641,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         return rep;
     };
 
-    const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs, req.pathLimits);
+    const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs, req.pathLimits, req.plannedExtraFiles);
     rep.target = pf.target;
     for (const auto& l : pf.longPaths)   // E-114: each refused item says why, before anything is written
         if (l.item && *l.item < rep.items.size() && rep.items[*l.item].state != ItemState::failed)
@@ -773,6 +777,16 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     if (req.extraFiles)
         for (auto& x : req.extraFiles (plan, rep.items))
         {
+            // Every extra file is counted before it is written, planned or not (E-114): nothing over the
+            // limit reaches the target.
+            if (req.kind == TargetKind::folder && req.pathLimits.file)
+            {
+                const auto staged = pathToUtf8 (payload / utf8ToPath (x.relativePath));
+                if (const auto units = pathUtf16Units (staged); units > req.pathLimits.file)
+                    return abort (fail (errc::pathTooLong, "the program '" + staged + "' is " + std::to_string (units)
+                                                           + " UTF-16 units while it is written (inside the staging folder); this system's file functions take at most "
+                                                           + std::to_string (req.pathLimits.file) + " for a file. Choose a shorter destination or shorter names."));
+            }
             if (auto s = sink->beginItem (x.relativePath); ! s.ok()) return abort (s.error());
             if (auto s = sink->write (x.content.data(), x.content.size()); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
             if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
