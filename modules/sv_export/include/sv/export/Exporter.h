@@ -72,6 +72,28 @@ struct NameClash
     std::string reason;
 };
 
+/** Longest absolute path, in UTF-16 units, the platform's file functions accept; 0 checks nothing. On
+ *  Windows without long-path support (no longPathAware manifest): MAX_PATH (260) less the terminating NUL
+ *  for a file, and 12 less for a folder (CreateDirectory leaves room for an 8.3 name), per Microsoft's
+ *  documentation. Elsewhere no limit is checked. */
+struct AbsolutePathLimits
+{
+    std::size_t file = 0;
+    std::size_t folder = 0;
+};
+AbsolutePathLimits windowsPathLimits();          // { 259, 247 }
+AbsolutePathLimits defaultAbsolutePathLimits();  // windowsPathLimits() on Windows, { 0, 0 } elsewhere
+
+/** A path this export would write, rename or remove that is over the platform's limit. */
+struct LongPath
+{
+    std::optional<std::size_t> item;       // the plan item refused; empty for a folder, the manifest or the target
+    std::string path;                      // absolute, as given, in its longest form (inside the staging folder)
+    std::size_t units = 0;
+    std::size_t limit = 0;
+    std::string reason;
+};
+
 struct Preflight
 {
     // Paths (architecture §7.1): `target` and `besideManifest` are the destination AS GIVEN (made absolute,
@@ -96,6 +118,12 @@ struct Preflight
     // file system, so neither is probed.
     std::optional<bool> destinationCaseInsensitive;   // set when probed
     std::vector<NameClash> clashes;
+    // Absolute path lengths (lead decision E-114, item 3). Every path the export writes, renames or removes
+    // is counted as given, in its longest form: inside the staging folder `.sv-export-<uuid>/`, and for a
+    // replace also under its `replaced/` folder (the existing target's own files, as listed). Any path
+    // over the limit blocks the export (path_too_long; one LongPath each; items inside a long folder are
+    // refused with it). Programs (extra files) are named only while writing and are not counted here.
+    std::vector<LongPath> longPaths;
 };
 
 /** The user's confirmation to replace an existing target, made from a pre-flight's report. */
@@ -105,7 +133,8 @@ struct ReplaceConfirmation
     std::string digest;
 };
 
-Preflight preflight (const ExportPlan&, const std::filesystem::path& destinationParent, TargetKind, const LibraryGuard&, ExportFs&);
+Preflight preflight (const ExportPlan&, const std::filesystem::path& destinationParent, TargetKind, const LibraryGuard&, ExportFs&,
+                     const AbsolutePathLimits& = defaultAbsolutePathLimits());
 ReplaceConfirmation confirmReplace (const Preflight&);
 
 /** A program or other text file written with the export (e.g. an SFZ beside its samples). */
@@ -135,6 +164,7 @@ struct ExportRequest
     bool requireSourceHash = true;          // a copy without a pinned content hash fails (missing data is an error)
     std::size_t chunkBytes = 1 << 20;
     ExtraFilesBuilder extraFiles;           // programs (SFZ, Decent Sampler), optional
+    AbsolutePathLimits pathLimits = defaultAbsolutePathLimits();
 };
 
 struct ItemOutcome

@@ -278,9 +278,84 @@ std::vector<NameClash> caseClashes (const ExportPlan& plan)
     return out;
 }
 
+/** Every path the export would write, rename or remove that is over `lim`, counted as given and in its
+ *  longest form (inside the staging folder; a replaced target under `replaced/`). */
+std::vector<LongPath> longPaths (const ExportPlan& plan, TargetKind kind, const fs::path& target, ExportFs& fs, const AbsolutePathLimits& lim)
+{
+    std::vector<LongPath> out;
+    const fs::path staging = target.parent_path() / utf8ToPath (stagingPrefix + std::string (36, '0'));   // a job id is 36 characters
+    auto over = [&] (std::optional<std::size_t> item, const fs::path& path, bool folder, const std::string& why = {})
+    {
+        const auto limit = folder ? lim.folder : lim.file;
+        const auto text = pathToUtf8 (path);
+        const auto units = pathUtf16Units (text);
+        if (limit == 0 || units <= limit) return false;
+        out.push_back ({ item, text, units, limit,
+                         (why.empty() ? (folder ? "the folder '" : "'") + text + "' is " + std::to_string (units) + " UTF-16 units" : why)
+                         + " while it is written (inside the staging folder); this system's file functions take at most "
+                         + std::to_string (limit) + (folder ? " for a folder" : " for a file") + ". Choose a shorter destination or shorter names." });
+        return true;
+    };
+    (void) over (std::nullopt, staging, true);
+    (void) over (std::nullopt, staging / stagingMarkerName, false);
+    if (plan.settings.manifest == ManifestPlacement::beside)
+        (void) over (std::nullopt, staging / utf8ToPath (besideManifestName (plan.rootName)), false);
+    if (kind == TargetKind::zip)
+        (void) over (std::nullopt, staging / target.filename(), false);
+    else
+    {
+        const fs::path root = staging / target.filename();
+        (void) over (std::nullopt, root, true);
+        if (plan.settings.manifest == ManifestPlacement::inside) (void) over (std::nullopt, root / manifestFileName, false);
+        std::vector<std::string> longFolders;
+        for (const auto& f : plan.folders)
+            if (over (std::nullopt, root / utf8ToPath (f), true)) longFolders.push_back (f);
+        for (const auto& p : plan.items)
+        {
+            if (p.skipped || p.relativePath.empty()) continue;
+            const auto file = root / utf8ToPath (p.relativePath);
+            const auto in = std::find_if (longFolders.begin(), longFolders.end(), [&] (const std::string& f) { return p.relativePath.rfind (f + "/", 0) == 0; });
+            if (in != longFolders.end())
+            {
+                const auto folder = pathToUtf8 (root / utf8ToPath (*in));
+                out.push_back ({ p.index, pathToUtf8 (file), pathUtf16Units (pathToUtf8 (file)), lim.folder,
+                                 "its folder '" + folder + "' is " + std::to_string (pathUtf16Units (folder)) + " UTF-16 units while it is written"
+                                 " (inside the staging folder); this system's file functions take at most " + std::to_string (lim.folder)
+                                 + " for a folder. Choose a shorter destination or shorter names." });
+            }
+            else (void) over (p.index, file, false);
+        }
+    }
+    // A replace moves the existing target into the staging folder's `replaced/` folder and later removes it.
+    if (fs.exists (target))
+    {
+        const fs::path aside = staging / "replaced";
+        (void) over (std::nullopt, aside, true);
+        (void) over (std::nullopt, aside / target.filename(), fs.isDirectory (target));
+        if (auto entries = fs.list (target); entries && fs.isDirectory (target))
+            for (const auto& e : *entries)
+                (void) over (std::nullopt, aside / target.filename() / utf8ToPath (e.relativePath), e.isDirectory,
+                             "'" + pathToUtf8 (aside / target.filename() / utf8ToPath (e.relativePath)) + "', a file of the export being replaced, is "
+                             + std::to_string (pathUtf16Units (pathToUtf8 (aside / target.filename() / utf8ToPath (e.relativePath)))) + " UTF-16 units");
+    }
+    return out;
+}
+
 } // namespace
 
-Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, TargetKind kind, const LibraryGuard& guard, ExportFs& fs)
+AbsolutePathLimits windowsPathLimits() { return { 259, 247 }; }
+
+AbsolutePathLimits defaultAbsolutePathLimits()
+{
+#if defined(_WIN32)
+    return windowsPathLimits();
+#else
+    return {};
+#endif
+}
+
+Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, TargetKind kind, const LibraryGuard& guard, ExportFs& fs,
+                     const AbsolutePathLimits& limits)
 {
     Preflight pf;
     auto setFirst = [&] (std::string c, std::string d) { if (isNone (pf.status)) pf.status = fail (std::move (c), std::move (d)); };
@@ -332,6 +407,19 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     }
     else
         setFirst (free.error().code, free.error().message);
+
+    // Absolute path lengths (E-114, item 3): before the case probe (a refused export writes no probe) and
+    // before the existing-target check (so a replace is refused too).
+    if (limits.file || limits.folder)
+    {
+        pf.longPaths = longPaths (plan, kind, pf.target, fs, limits);
+        if (! pf.longPaths.empty())
+        {
+            const auto& first = pf.longPaths.front();
+            const std::string summary = std::to_string (pf.longPaths.size()) + (pf.longPaths.size() == 1 ? " path is" : " paths are") + " too long: " + first.reason;
+            setFirst (errc::pathTooLong, summary);
+        }
+    }
 
     // Destination case (E-114): only a folder export planned with case-sensitive rules can clash by case,
     // and it is checked only when nothing else blocks the export, so a refused export writes no probe.
@@ -549,8 +637,16 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         return rep;
     };
 
-    const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs);
+    const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs, req.pathLimits);
     rep.target = pf.target;
+    for (const auto& l : pf.longPaths)   // E-114: each refused item says why, before anything is written
+        if (l.item && *l.item < rep.items.size() && rep.items[*l.item].state != ItemState::failed)
+        {
+            auto& o = rep.items[*l.item];
+            o.state = ItemState::failed;
+            o.code = errc::pathTooLong;
+            o.detail = l.reason;
+        }
     for (const auto& c : pf.clashes)   // E-114: each refused item says why, before anything is written
         if (c.item && *c.item < rep.items.size())
         {
