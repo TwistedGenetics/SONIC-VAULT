@@ -10,7 +10,7 @@ sv_module(sv_editor
 # target that uses them (the application, or the component gallery in tests/streams/editor.cmake).
 if(TARGET juce::juce_gui_basics)
   add_library(sv_editor_gui INTERFACE)
-  target_sources(sv_editor_gui INTERFACE "${CMAKE_CURRENT_LIST_DIR}/gui/EditorGui.cpp")
+  target_sources(sv_editor_gui INTERFACE "${CMAKE_CURRENT_LIST_DIR}/gui/EditorGui.cpp" "${CMAKE_CURRENT_LIST_DIR}/gui/EditorWindowA.cpp")
   target_include_directories(sv_editor_gui INTERFACE "${CMAKE_CURRENT_LIST_DIR}/gui")
   target_link_libraries(sv_editor_gui INTERFACE sv_editor sv_render juce::juce_gui_basics)
 endif()
