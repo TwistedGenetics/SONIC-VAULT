@@ -37,12 +37,105 @@ EditResult EditSession::commit (Recipe next, const std::string& label, EditResul
     if (canonicalJson (next) == canonicalJson (current)) return result;   // nothing changed: no new state
     if (! gesture)
     {
-        pushUndo ({ label, current });
+        pushUndo ({ label, current, slicePoints });
         redoStack.clear();
     }
     current = std::move (next);
     result.changed = true;
     return result;
+}
+
+EditResult EditSession::commitSlices (std::vector<std::int64_t> next, const std::string& label, EditResult result)
+{
+    if (! result.errors.empty()) return result;
+    std::sort (next.begin(), next.end());
+    next.erase (std::unique (next.begin(), next.end()), next.end());
+    for (auto p : next)
+        if (p <= current.region.startFrame || p >= current.region.endFrame)
+        {
+            result.errors.push_back ({ "", "a slice must lie inside the region (" + std::to_string (p) + ")" });
+            return result;
+        }
+    if (next == slicePoints) return result;
+    if (! gesture)
+    {
+        pushUndo ({ label, current, slicePoints });
+        redoStack.clear();
+    }
+    slicePoints = std::move (next);
+    result.changed = true;
+    return result;
+}
+
+std::int64_t EditSession::snappedBack (std::int64_t frame, std::int64_t snapBack, dsp::Slope slope, EditResult& result) const
+{
+    if (snapBack <= 0 || ! pcm) return frame;
+    const dsp::PlanarView v { channelPtrs.data(), (int) channelPtrs.size(), pcm->frames() };
+    const auto s = dsp::snapBackToZeroCrossing (v, frame, snapBack, slope);
+    if (s != frame) result.snappedTo = s;
+    return s;
+}
+
+EditResult EditSession::detectSlices (const dsp::OnsetParams& params, std::int64_t snapBack, dsp::Slope slope)
+{
+    EditResult res;
+    if (! pcm) { res.errors.push_back ({ "", "the audio is not loaded" }); return res; }
+    const dsp::PlanarView v { channelPtrs.data(), (int) channelPtrs.size(), pcm->frames() };
+    std::vector<std::int64_t> next;
+    for (const auto& o : dsp::detectOnsets (v, pcm->sampleRate, params))
+    {
+        const auto p = snapBack > 0 ? dsp::snapBackToZeroCrossing (v, o.frame, snapBack, slope) : o.frame;
+        if (p > current.region.startFrame && p < current.region.endFrame) next.push_back (p);
+    }
+    res.notes.push_back (std::to_string (next.size() + 1) + " slices (" + std::string (dsp::onsetMethodVersion) + ")");
+    return commitSlices (std::move (next), "Detect Slices", std::move (res));
+}
+
+EditResult EditSession::addSlice (std::int64_t frame, std::int64_t snapBack)
+{
+    EditResult res;
+    auto next = slicePoints;
+    next.push_back (snappedBack (frame, snapBack, dsp::Slope::any, res));
+    return commitSlices (std::move (next), "Add Slice", std::move (res));
+}
+
+EditResult EditSession::moveSlice (std::size_t index, std::int64_t frame, std::int64_t snapBack)
+{
+    EditResult res;
+    if (index >= slicePoints.size()) { res.errors.push_back ({ "", "no such slice" }); return res; }
+    auto next = slicePoints;
+    next[index] = snappedBack (frame, snapBack, dsp::Slope::any, res);
+    return commitSlices (std::move (next), "Move Slice", std::move (res));
+}
+
+EditResult EditSession::removeSlice (std::size_t index)
+{
+    EditResult res;
+    if (index >= slicePoints.size()) { res.errors.push_back ({ "", "no such slice" }); return res; }
+    auto next = slicePoints;
+    next.erase (next.begin() + (std::ptrdiff_t) index);
+    return commitSlices (std::move (next), "Remove Slice", std::move (res));
+}
+
+EditResult EditSession::clearSlices() { return commitSlices ({}, "Clear Slices"); }
+
+std::vector<Recipe> EditSession::sliceRecipes() const
+{
+    std::vector<std::int64_t> starts { current.region.startFrame };
+    for (auto p : slicePoints)
+        if (p > current.region.startFrame && p < current.region.endFrame) starts.push_back (p);
+    std::vector<Recipe> out;
+    for (std::size_t i = 0; i < starts.size(); ++i)
+    {
+        Recipe r = current;
+        r.region.startFrame = starts[i];
+        r.region.endFrame = i + 1 < starts.size() ? starts[i + 1] : current.region.endFrame;
+        r.loop = Loop {};
+        EditResult ignored;
+        fitFades (r, ignored);
+        out.push_back (std::move (r));
+    }
+    return out;
 }
 
 bool EditSession::undo()
@@ -51,8 +144,9 @@ bool EditSession::undo()
     if (undoStack.empty()) return false;
     Entry e = std::move (undoStack.back());
     undoStack.pop_back();
-    redoStack.push_back ({ e.label, current });
+    redoStack.push_back ({ e.label, current, slicePoints });
     current = std::move (e.recipe);
+    slicePoints = std::move (e.slices);
     return true;
 }
 
@@ -62,15 +156,16 @@ bool EditSession::redo()
     if (redoStack.empty()) return false;
     Entry e = std::move (redoStack.back());
     redoStack.pop_back();
-    undoStack.push_back ({ e.label, current });
+    undoStack.push_back ({ e.label, current, slicePoints });
     current = std::move (e.recipe);
+    slicePoints = std::move (e.slices);
     return true;
 }
 
 void EditSession::beginGesture (std::string label)
 {
     if (gesture) endGesture();
-    gesture = Entry { std::move (label), current };
+    gesture = Entry { std::move (label), current, slicePoints };
 }
 
 void EditSession::endGesture()
@@ -78,7 +173,7 @@ void EditSession::endGesture()
     if (! gesture) return;
     Entry before = std::move (*gesture);
     gesture.reset();
-    if (canonicalJson (before.recipe) == canonicalJson (current)) return;   // a drag that ended where it began
+    if (canonicalJson (before.recipe) == canonicalJson (current) && before.slices == slicePoints) return;   // a drag that ended where it began
     pushUndo (std::move (before));
     redoStack.clear();
 }

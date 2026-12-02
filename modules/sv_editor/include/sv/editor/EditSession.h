@@ -12,6 +12,7 @@
 // Threading: a message-thread object, not shared. The PCM it reads (zero crossings, silence) is an
 // immutable buffer decoded off the message thread; rendering for audition runs on a worker from a
 // copy of recipe() (see Audition.h).
+#include "sv/dsp/Onsets.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
@@ -109,12 +110,31 @@ public:
     /** Stage 10: peak normalisation to targetDb (dBFS), or none. */
     EditResult setPeakNormalise (std::optional<double> targetDb);
 
+    // ---- breakbeat slicing (slice points are session state, kept in the undo history; each slice
+    //      becomes its own recipe, i.e. a virtual slice) --------------------------------------------
+    /** Slice starts in source frames, sorted, strictly inside the region (the region start is the
+        first slice and is implicit). */
+    const std::vector<std::int64_t>& slices() const { return slicePoints; }
+    /** Replaces the slices with the onsets found in the region (tg.onset.flux/1), each moved back to
+        a zero crossing within snapBack frames (0 = not moved). One undo step. Requires PCM. */
+    EditResult detectSlices (const dsp::OnsetParams& params = {}, std::int64_t snapBack = 0, dsp::Slope slope = dsp::Slope::any);
+    EditResult addSlice (std::int64_t sourceFrame, std::int64_t snapBack = 0);
+    EditResult moveSlice (std::size_t index, std::int64_t sourceFrame, std::int64_t snapBack = 0);
+    EditResult removeSlice (std::size_t index);
+    EditResult clearSlices();
+    /** One recipe per slice of the current recipe: region [slice start, next slice start) (the last
+        ends at the region end), loop off, fades shortened to fit; every other stage as the current
+        recipe. Slices outside the current region are ignored. */
+    std::vector<recipe::Recipe> sliceRecipes() const;
+
     /** Zero crossing near a source frame (requires PCM). */
     std::optional<std::int64_t> nearestZeroCrossing (std::int64_t sourceFrame, Snap snap) const;
 
 private:
-    struct Entry { std::string label; recipe::Recipe recipe; };
+    struct Entry { std::string label; recipe::Recipe recipe; std::vector<std::int64_t> slices; };
     EditResult commit (recipe::Recipe next, const std::string& label, EditResult result = {});
+    EditResult commitSlices (std::vector<std::int64_t> next, const std::string& label, EditResult result = {});
+    std::int64_t snappedBack (std::int64_t frame, std::int64_t snapBack, dsp::Slope slope, EditResult& result) const;
     std::int64_t snapped (std::int64_t frame, Snap snap, EditResult& result) const;
     void fitFades (recipe::Recipe& r, EditResult& result) const;
     void pushUndo (Entry e);
@@ -126,6 +146,7 @@ private:
     std::vector<Entry> undoStack, redoStack;
     std::optional<Entry> gesture;   // state before the gesture, with its label
     Selection sel;
+    std::vector<std::int64_t> slicePoints;
 };
 
 } // namespace sv::editor
