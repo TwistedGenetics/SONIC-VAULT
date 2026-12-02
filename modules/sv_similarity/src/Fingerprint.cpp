@@ -1,5 +1,7 @@
 #include "sv/similarity/Fingerprint.h"
 
+#include "Fft.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -55,48 +57,6 @@ std::vector<double> firwinKaiser (std::int64_t numtaps, double cutoff, double be
     return h;
 }
 
-std::vector<std::uint32_t> bitReversal (std::size_t n)
-{
-    std::vector<std::uint32_t> rev (n, 0);
-    for (std::size_t i = 1, j = 0; i < n; ++i)
-    {
-        std::size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1)
-            j ^= bit;
-        j ^= bit;
-        rev[i] = (std::uint32_t) j;
-    }
-    return rev;
-}
-
-/** In-place iterative radix-2 FFT (size a power of two) on separate real and imaginary arrays, with
-    explicit complex arithmetic (std::complex's NaN-checked multiply blocks vectorisation). */
-void fft (double* re, double* im, std::size_t n, const double* wr, const double* wi, const std::vector<std::uint32_t>& rev)
-{
-    for (std::size_t i = 1; i < n; ++i)
-        if (i < rev[i])
-        {
-            std::swap (re[i], re[rev[i]]);
-            std::swap (im[i], im[rev[i]]);
-        }
-    for (std::size_t len = 2; len <= n; len <<= 1)
-    {
-        const std::size_t half = len / 2, step = n / len;
-        for (std::size_t i = 0; i < n; i += len)
-            for (std::size_t k = 0; k < half; ++k)
-            {
-                const double cr = wr[k * step], ci = wi[k * step];
-                const double xr = re[i + k + half], xi = im[i + k + half];
-                const double vr = xr * cr - xi * ci, vi = xr * ci + xi * cr;
-                const double ur = re[i + k], ui = im[i + k];
-                re[i + k] = ur + vr;
-                im[i + k] = ui + vi;
-                re[i + k + half] = ur - vr;
-                im[i + k + half] = ui - vi;
-            }
-    }
-}
-
 Fingerprint compute (const std::vector<double>& mono, double sampleRate, const FpParams& p, double durationSeconds)
 {
     if (p.nFft <= 0 || (p.nFft & (p.nFft - 1)) != 0 || p.hop <= 0)
@@ -132,15 +92,10 @@ Fingerprint compute (const std::vector<double>& mono, double sampleRate, const F
     std::vector<double> window ((std::size_t) p.nFft);
     for (int k = 0; k < p.nFft; ++k)
         window[(std::size_t) k] = 0.5 + 0.5 * std::cos (std::numbers::pi * (double) (1 - p.nFft + 2 * k) / (double) (p.nFft - 1));
-    std::vector<double> wr ((std::size_t) p.nFft / 2), wi ((std::size_t) p.nFft / 2);
-    for (std::size_t k = 0; k < wr.size(); ++k)
-    {
-        const double a = -2.0 * std::numbers::pi * (double) k / (double) p.nFft;
-        wr[k] = std::cos (a);
-        wi[k] = std::sin (a);
-    }
+    std::vector<double> wr, wi;
+    detail::twiddles ((std::size_t) p.nFft, wr, wi);
 
-    const auto rev = bitReversal ((std::size_t) p.nFft);
+    const auto rev = detail::bitReversal ((std::size_t) p.nFft);
     std::vector<double> P ((std::size_t) nFrames * (std::size_t) rows);
     std::vector<double> bre ((std::size_t) p.nFft), bim ((std::size_t) p.nFft);
     for (int f = 0; f < nFrames; ++f)
@@ -151,7 +106,7 @@ Fingerprint compute (const std::vector<double>& mono, double sampleRate, const F
             bre[(std::size_t) k] = src[k] * window[(std::size_t) k];
             bim[(std::size_t) k] = 0.0;
         }
-        fft (bre.data(), bim.data(), (std::size_t) p.nFft, wr.data(), wi.data(), rev);
+        detail::fft (bre.data(), bim.data(), (std::size_t) p.nFft, wr.data(), wi.data(), rev);
         for (int r = 0; r < rows; ++r)
         {
             const double xr = bre[(std::size_t) (lo + r)], xi = bim[(std::size_t) (lo + r)];
