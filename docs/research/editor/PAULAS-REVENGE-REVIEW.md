@@ -5,7 +5,7 @@
 | Repository | `TwistedGenetics/Paula-s-Revenge`, local clone at commit `e9348ec2723df1138a1425829bb9d2944d6b3e27` |
 | Method | Reading the source only. Nothing was built, run, copied or modified. Statements about behaviour come from the code; none is a measurement. |
 | Builds on | [Phase 0 doc 04](../../phase-0/04-paulas-revenge-reuse-assessment.md) (the general reuse assessment). This note goes deeper on what the editor needs. Doc 04 itself is updated through the lead. |
-| Copied in this increment | **Nothing.** Every Stream C source file is new. No provenance header is needed yet. |
+| Copied | First increment: nothing. Second increment (2 December 2026): **the loop crossfade** (`prv::crossfadeLoop`, `Source/engine/SampleTools.cpp`) into `modules/sv_dsp/src/LoopCrossfade.cpp`, with a provenance header, after the correctness review below; its int16 behaviour is reproduced exactly in a test. The transient detector was **evaluated and not ported** (§5). |
 
 ## 1. What was reviewed
 
@@ -62,3 +62,13 @@
 Each port follows doc 04 §5: provenance header (repository, path, commit, licence), float conversion,
 no globals, tests written first against an independent reference, DSP-Lab-style measurements, a row in
 the licence register.
+
+## 5. Second increment: what was ported and what was compared
+
+| Item | Outcome |
+|---|---|
+| `prv::crossfadeLoop` | **Ported** as `tg.loop-xfade/1` (`sv_dsp/LoopCrossfade.{h,cpp}`, header naming repository, path and commit). Kept: the alignment (`t = (k + 1)/fade`; the last frame before the loop end becomes the frame before the loop start) and the room rule. Changed: float64 planar, no 16-bit clipping, equal-power and the other curves added, refuses instead of shortening. A test runs a verbatim transcription of the original on int16 data and checks the port rounds to the same values. |
+| choppage `TransientDetector` | **Compared, not ported.** Built unmodified from its source in a scratch folder outside both repositories and run on the same generated breaks with the same scoring: F at most 0.964 on the held-out set against 0.981 for `tg.onset.flux/1`, but a better median timing (0.09 ms against 0.36 ms). Its last placement step is a candidate for a later version ([evaluation](SLICING-EVALUATION.md)). |
+| AKAIZER | Still blocked on the owner's licence answer. |
+
+Paula's Revenge was not modified: `git status` in its clone is clean at `e9348ec`.

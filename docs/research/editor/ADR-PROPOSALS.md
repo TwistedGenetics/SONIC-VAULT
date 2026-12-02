@@ -75,3 +75,30 @@ should default to a lower target (owner decision).
 implement, and refuses a recipe pinned to a renderer version it does not reproduce exactly unless the
 caller has warned the user (`acceptVersionMismatch`). Nothing is rendered approximately. This keeps
 "the same render key gives the same bytes" true across renderer versions.
+
+## P-6 Repitch with r8brain (`r8brain.24/7.7`), amending ADR-0004
+
+**Context.** ADR-0004 (proposed) plans an own polyphase windowed-sinc for the repitch stage. The lead
+asked for repitch on the already registered r8brain-free-src dependency (MIT, used by audition).
+
+**Decision.** Stage 5a repitch resamples each channel from R to R / ratio with
+`r8b::CDSPResampler24::oneshot` (latency removed), ratio `2^((st + ct/100)/12)` from deterministic
+arithmetic, output length `round-half-even(n / ratio)`. The algorithm id `r8brain.24/7.7` is pinned in
+`engine.algorithms.resampler`; recipes pinning another resampler are refused for repitch unless the
+user is warned.
+
+**Consequences.** Measured: frequency within 2e-5 of the analytic ratio, level within 0.01 dB, a
+tone pushed above Nyquist below −100 dBFS. Byte-identical per build and platform; not across C
+libraries (r8brain's filter design uses `sin`/`cos`/`exp`). The real-time voices can use the same
+library for audition, so audition and export of a repitch agree.
+
+## P-7 Slices are session state; virtual slices are recipes
+
+**Decision.** Slice points are not a recipe member (the schema has none): the session holds them,
+with undo. "Create virtual slices" makes one complete recipe per slice (region = the slice, loop off,
+fades fitted, every other stage as the sliced recipe), so each slice is an ordinary virtual sample.
+Onsets come from `tg.onset.flux/1` (an analysis method, recorded with its version) and are snapped back
+to a zero crossing within 0.3 ms.
+
+**Alternative.** A `slices` member in the recipe would change the hash of the sliced sample whenever
+a slice moves, though the audio does not change; the schema would need a minor version.

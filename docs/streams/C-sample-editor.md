@@ -32,31 +32,61 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*1 December 2026, first increment, branch `phase-3/sample-editor` (from `develop` `b4693c3`). Not
-reviewed yet; nothing integrated.*
+*2 December 2026, second increment, branch `phase-3/sample-editor`. The first increment (`7876afb`) is
+pushed; stream checks run 46768059770 passed. Nothing is integrated into `develop` yet.*
 
-**Done and tested** (order of work items 1–4, part of 5 and 6, item 7 draft):
-- Architecture and Paula's Revenge review: [ARCHITECTURE.md](../research/editor/ARCHITECTURE.md),
+**Done and tested.**
+- Architecture, the Paula's Revenge review, ADR proposals P-1 to P-7:
+  [ARCHITECTURE.md](../research/editor/ARCHITECTURE.md),
   [PAULAS-REVENGE-REVIEW.md](../research/editor/PAULAS-REVENGE-REVIEW.md),
-  [ADR-PROPOSALS.md](../research/editor/ADR-PROPOSALS.md). Nothing copied from Paula's Revenge.
-- `sv_recipe` (`recipe/1.0.0`, canonical form `recipe-canonical/1`): model, strict reading,
-  validation (schema + doc 09 §4), canonical JSON, SHA-256, schema versions.
-- `sv_dsp`: deterministic maths, fade curves `tg.fade/1`, zero crossings `tg.zero-crossing/1`, the
-  stretch adapter interface (no library).
-- `sv_render` 0.1.0: stages 1, 2, 4, 7 (points only), 8, 9, 10 (peak); WAV 16/24/32-bit integer and
-  32-bit float; render key; contract `render/1.0` file renderer. Other stages are refused.
-- `sv_editor`: edit session (markers, crop, silence trim, reverse, loops, fades, gain, normalise,
-  zero-crossing snap, undo/redo with gestures) and audition of the processed render.
-- [S-5 evaluation plan](../research/editor/S5-EVALUATION-PLAN.md); [mockup draft 1](../../design/editor/README.md).
+  [ADR-PROPOSALS.md](../research/editor/ADR-PROPOSALS.md).
+- `sv_recipe` (`recipe/1.0.0`, `recipe-canonical/1`): model, strict reading, validation, canonical
+  JSON, SHA-256, schema versions. New recipes pin `render_version` 0.2.0 and resampler `r8brain.24/7.7`.
+- `sv_dsp`:
+  - deterministic maths;
+  - fades `tg.fade/1`;
+  - zero crossings `tg.zero-crossing/1`;
+  - onsets `tg.onset.flux/1`;
+  - loop crossfade `tg.loop-xfade/1`, ported from Paula's Revenge with a provenance header;
+  - PCM column peaks;
+  - the stretch adapter interface.
+- `sv_render` 0.2.0:
+  - stages 1, 2, 4, 5a repitch (r8brain), 7 (points and baked crossfade), 8, 9 and 10 (peak);
+  - WAV 16/24/32-bit integer (no dither or TPDF `tg.tpdf/1`) and 32-bit float;
+  - the render key and the `render/1.0` file renderer;
+  - every 0.1.0 recipe renders to the same bytes as before.
+- `sv_editor`:
+  - markers, crop, silence trim, reverse, loops and loop crossfade, fades, gain, normalise;
+  - transpose, root note and capture pitch;
+  - zero-crossing snap, slices (detect, add, move, remove) and virtual slices;
+  - undo/redo with gestures and a labelled history;
+  - audition of the processed render.
+- Breakbeat slicing evaluation: [SLICING-EVALUATION.md](../research/editor/SLICING-EVALUATION.md).
+  - Held-out F 0.981 at ±10 ms, median timing error 0.36 ms.
+  - Paula's Revenge's detector reached at most F 0.964 on the same breaks, so it was not ported.
+- [S-5 evaluation plan](../research/editor/S5-EVALUATION-PLAN.md).
+- [Mockup draft 1](../../design/editor/README.md). The three D-31 mockups come from the design agent
+  on `phase-3/editor-mockups`.
 
-**Tests:** `sv_tests_editor`, 24 test cases, 92,302 assertions: GCC 13.3 (passed), clang 18.1.3
-(passed), GCC 13.3 with ASan + UBSan (passed, no reports). Independent references: CPython `repr` and
-`json.dumps`, jsonschema 4.26.0 plus the Phase 0 semantic rules, a NumPy renderer (16 cases
-byte-identical), analytic expectations.
+**Tests.** `sv_tests_editor`, 34 test cases, 112,513 assertions, all passed on 2 December 2026 at
+`9ad4cd8` in three builds:
+- GCC 13.3;
+- clang 18.1.3;
+- GCC 13.3 with ASan + UBSan, with no sanitizer reports.
 
-**Not done:** breakbeat slicing prototype; true-peak and loudness normalisation; DC, channel modes,
-pitch, stretch, effects, loop crossfade; dither, SRC and other formats; GUI code; macOS and Windows
-runs; any schema proposal (none needed yet).
+A repitched render has the same SHA-256 (`1d3aa7ea…`) from GCC and clang on Linux.
 
-**Limitations:** sources are decoded whole into memory until the C1 random-access reader exists;
-cross-platform byte identity is expected but measured on Linux x86-64 only.
+**Not done.**
+- Pitch shift keeping the length, time stretching, effects, DC removal, channel modes, amplitude
+  envelope, true-peak and loudness normalisation.
+- Sample-rate conversion on export, AIFF/FLAC, `smpl`/`acid` chunks, RF64.
+- The spectrogram data for the editor view.
+- GUI code.
+- macOS and Windows runs.
+- A schema proposal (none needed).
+
+**Limitations.**
+- Sources are decoded whole until the C1 random-access reader exists.
+- Repitched renders are byte-identical per build and platform but not across C libraries (r8brain's
+  filter design).
+- Slicing is validated on synthetic breaks only.

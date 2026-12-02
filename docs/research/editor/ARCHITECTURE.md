@@ -7,7 +7,16 @@ the editor fits around it. Where it disagrees with Phase 0 (docs 05, 09, 10, 11)
 them; the disagreements are listed in §11.
 
 Companion documents: [Paula's Revenge review](PAULAS-REVENGE-REVIEW.md),
-[decisions proposed for ADRs](ADR-PROPOSALS.md), [stretch and pitch plan (S-5)](S5-EVALUATION-PLAN.md).
+[decisions proposed for ADRs](ADR-PROPOSALS.md), [stretch and pitch plan (S-5)](S5-EVALUATION-PLAN.md),
+[slicing evaluation](SLICING-EVALUATION.md).
+
+**Second increment (2 December 2026):** renderer 0.2.0 (repitch with r8brain, baked loop crossfade
+ported from Paula's Revenge, TPDF dither), breakbeat slicing (`tg.onset.flux/1`, virtual slices),
+pitch and loop-crossfade commands, the labelled history and PCM column peaks for zoomed drawing.
+Lead decisions of 2 December applied: C4 takes a PCM source and C1 will carry both hashes (the
+`sv_contracts` headers are adopted only once they are on `develop`); the pure render core has no
+file-system code and only the file-output adapter writes, into the render store; DC removal and
+mid/side scaling stay refused until defined.
 
 ## 1. Modules and the engine/GUI split
 
@@ -89,7 +98,7 @@ report.
 **Render key** (contract `render/1.0`): `sourceContentHash` (the verified `source.audio_hash`, a
 canonical-PCM hash, see §11), `recipeHash` (SHA-256 of the canonical recipe), `settingsHash` (SHA-256 of
 `sv-render-settings/1:` + canonical settings JSON with every value explicit) and `rendererVersion`
-(`0.1.0`). The file name is the SHA-256 of `sv-render-key/1\n` and the four fields, each followed by a
+(`0.2.0`; it renders every 0.1.0 recipe to the same bytes). The file name is the SHA-256 of `sv-render-key/1\n` and the four fields, each followed by a
 newline.
 
 **How the output stays byte-identical:**
@@ -152,6 +161,9 @@ tool's `canonical_json` for 8 examples and 62 valid mutated recipes.
 | Trim silence (threshold dBFS) | 2 `region` | first and last frame where any channel exceeds the threshold, from PCM |
 | Reverse | 4 `region.reverse` | |
 | Loop points, loop selection, clear loop | 7 `loop` | source frames inside the region; snap with slope (rising for seamless loops) |
+| Loop crossfade | 7 `loop.crossfade_frames/curve` | source frames; refused when it does not fit in the rendered order |
+| Transpose, root note, capture pitch | 5a `pitch` | target note kept equal to root + transpose; the played note is stored only by "capture" |
+| Detect / add / move / remove slices | session state (not in a recipe) | onsets snapped back to a zero crossing; in the undo history; `sliceRecipes()` makes one recipe per slice (virtual slices) |
 | Fade in / out | 8 `envelope.fade_in/out` | output frames; curve and tension |
 | Gain | 9 `level.gain_db` | |
 | Normalise (peak) | 10 `level.normalise` | target required (no hidden default) |
@@ -203,25 +215,40 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 `schema/proposed/C-*.sql` yet. Two notes for the lead:
 - `recipes.json` should store exactly `canonicalJson(recipe)`, so the stored bytes hash to
   `recipes.hash` (a check the lead could add as a trigger or a test).
-- `virtual_samples.out_duration_ms` etc. are derived; for renderer 0.1.0 `out_frames = region length`.
+- `virtual_samples.out_duration_ms` etc. are derived; for renderer 0.2.0 `out_frames = round-half-even(region length / pitch ratio)` (`sv::render::outputFrames`).
+- Virtual slices need no new table: each slice is a virtual sample with its own recipe (region = the slice), with `variation_of_id` pointing at the sliced sample's virtual sample if there is one.
 
 ## 10. What the renderer does now, and what comes next
 
-| Stage | 0.1.0 | Next |
+| Stage | 0.2.0 | Next |
 |---|---|---|
 | 1 source verification | yes (rate, channels, frames, PCM hash) | C1 random-access reader for long files |
 | 2 region | yes | |
-| 3 DC removal | refused | decide: whole-region mean (Paula's Revenge) or the schema's 5 Hz zero-phase high-pass |
-| 3b channels, polarity | refused unless `preserve` and no inversion | define mid/side/mono-sum scaling first (not in doc 09) |
+| 3 DC removal | refused | waits for ChatGPT's definition (lead decision) |
+| 3b channels, polarity | refused unless `preserve` and no inversion | waits for the mid/side/mono-sum definition (lead decision) |
 | 4 reverse | yes | |
-| 5a pitch (repitch) | refused unless 0 semitones and 0 cents | polyphase windowed-sinc `tg.sinc.kaiser/1` (ADR-0004), with marker mapping |
+| 5a pitch | **repitch** with r8brain-free-src 7.7, 24-bit profile (`r8brain.24/7.7`); length round-half-even(n / ratio); markers mapped. Shift modes refused | shift / shift_formant through the stretch adapter after S-5 |
 | 5b time | refused unless `none` | adapter interface and S-5 ([plan](S5-EVALUATION-PLAN.md)) |
 | 6 effects | refused unless bypassed | TPT SVF, oversampler (port candidates, see review) |
-| 7 loop | points mapped; crossfade refused | port of Paula's Revenge `crossfadeLoop` (with an equal-power option) |
+| 7 loop | points mapped; **baked crossfade** `tg.loop-xfade/1` (ported, linear / equal power / other curves) | |
 | 8 fades | yes, five curves (`tg.fade/1`) | amplitude envelope |
 | 9 gain | yes | |
 | 10 normalise | peak | true peak (libebur128 is already a dependency), loudness |
-| export conversion | WAV; 16/24/32-bit integer without dither; 32-bit float; no SRC | TPDF dither seeded by the render key, r8brain SRC, AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
+| export conversion | WAV; 16/24/32-bit integer, no dither or **TPDF** (`tg.tpdf/1`, seeded from the render key); 32-bit float; no SRC | sample-rate conversion (r8brain), AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
+
+**Repitch and determinism.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`,
+so repitched renders are byte-identical on one build and platform (the C4 guarantee; tested with
+repeated and concurrent renders) but are not expected to be identical across C libraries. GCC 13.3
+and clang 18.1.3 on Linux (same glibc) gave the same SHA-256 for the test's repitched render
+(`1d3aa7ea8752877b…`, 2 December 2026). The test
+prints the SHA-256 of one repitched render so CI logs can be compared across platforms. Everything
+else in the render path keeps the deterministic arithmetic of §4.
+
+**Repitch algorithm and ADR-0004.** ADR-0004 (proposed) names an own polyphase windowed-sinc for the
+repitch stage; on the lead's instruction this increment uses the registered r8brain dependency
+instead, pinned as `r8brain.24/7.7`. A recipe that pins another resampler (the Phase 0 examples pin
+`tg.sinc.kaiser/1`) is refused for repitch (`unsupported_algorithm`) unless the user has been warned,
+and new recipes name `r8brain.24/7.7`. ADR-0004 needs updating (proposal P-6).
 
 A stage that is not implemented is refused with `unsupported_stage`; nothing is ever rendered
 approximately.
