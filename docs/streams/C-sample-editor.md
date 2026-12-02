@@ -32,10 +32,27 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, sixth increment, branch `phase-3/sample-editor`. Fifth increment (`0fc99e0`) pushed
+*2 December 2026, seventh increment, branch `phase-3/sample-editor`. Sixth increment (`46678ea`) pushed
 (draft PR #5). Nothing is integrated into `develop` yet.*
 
 **This increment.**
+- **Export conversion in `convert()`** ([DSP-SPECIFICATIONS §9](../research/editor/DSP-SPECIFICATIONS.md),
+  written and committed before implementing):
+  - sample-rate conversion between 44.1, 48 and 96 kHz in all six directions (r8brain, the repitch
+    settings);
+  - channel conversion C → 1 and 1 → 2 (proposed `tg.channels/1`, so only with proposed methods);
+  - word length and dither as before; everything else refused.
+  - All targets met at every rate pair. SciPy agrees on 320 outputs. `conversionKeyFor` stays exact.
+    Six conversion cases were added to the golden test.
+- **Loudness normalisation** `tg.loudness/1` (proposed; §4, defined before implementing): an own
+  BS.1770-4 meter in DetMath.
+  - It reads the EBU Tech 3341 signals 1–5 within ±0.1 LU, at 48 and 44.1 kHz.
+  - It agrees with an independent NumPy meter within 1.3 × 10⁻¹¹ LU. The NumPy meter was first
+    checked against BS.1770's published coefficients and the same EBU signals.
+  - Normalising, the true-peak ceiling and the refusals are tested. One golden case was added.
+  - Corrected a wrong value in the old §4 test plan.
+
+**Sixth increment.**
 - **S-5 harness has its own onset instrument** (completing E-103). `tg.eval.onset/1`, an energy-rise
   detector in the test tree, replaces the product's `tg.onset.flux/1` in the harness. Its definition and
   analytic tests were committed before measuring, and an independent NumPy implementation agrees
@@ -119,14 +136,14 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 52 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 51 pass
+**Tests.** `sv_tests_editor`, 60 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 59 pass
 in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
 Sanitizers report nothing.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
 - Effects.
-- Loudness normalisation (specified only).
+- Loudness normalisation for more than two channels; its review (proposed).
 - The keyboard voice resampler (plan P-11).
 - Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and

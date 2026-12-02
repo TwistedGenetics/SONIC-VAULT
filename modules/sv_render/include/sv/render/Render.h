@@ -5,11 +5,12 @@
 // C1), never the waveform overview cache. No GUI, database or ML code.
 //
 // Renderer 0.3.0 implements stages 1, 2, 4, 5a repitch (r8brain), 7 (loop points and the baked
-// crossfade), 8 (fades), 9 and 10 (peak and true peak); export conversion adds TPDF dither. A recipe that asks for
-// any other stage is refused with "unsupported_stage", never rendered approximately: DC removal,
-// channel modes other than preserve, polarity, pitch shift keeping the length, time stretching,
-// active effects, amplitude envelope, loudness normalisation. 0.3.0 renders every recipe 0.1.0 and
-// 0.2.0 rendered to the same bytes.
+// crossfade), 8 (fades), 9 and 10 (peak and true peak); export conversion adds TPDF dither and, in
+// convert() only, sample-rate and channel conversion (DSP-SPECIFICATIONS §9). DC removal, channel modes
+// and polarity, and loudness normalisation are proposed: rendered only with enableProposedMethods. A
+// recipe that asks for any other stage is refused with "unsupported_stage", never rendered
+// approximately: pitch shift keeping the length, time stretching, active effects, amplitude envelope.
+// 0.3.0 renders every recipe 0.1.0 and 0.2.0 rendered to the same bytes.
 //
 // This is the pure core: it includes no file-system header (SHARED-ARCHITECTURE §3 rule 1). Results are
 // sv::Result / sv::Error (sv_core); sources are C1 PcmSources (sv/contracts/PcmAccess.h, which has no
