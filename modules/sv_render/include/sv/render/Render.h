@@ -71,6 +71,11 @@ struct RenderedAudio
     double peakBeforeNormalise = 0, normaliseGain = 1;
     /** True peak of the result (tg.truepeak/1, linear): reported before word-length conversion. */
     double truePeak = 0;
+    /** Loudness normalisation (tg.loudness/1, proposed): integrated loudness before the gain (nullopt when
+        no block passes the -70 LKFS gate: then nothing is changed), and whether the true-peak ceiling
+        lowered the gain (the result is then quieter than the target). */
+    std::optional<double> loudnessBeforeLufs;
+    bool loudnessCeilingApplied = false;
     /** Methods used, e.g. "tg.fade/1" (method-version register). */
     std::vector<std::string> methods;
 };

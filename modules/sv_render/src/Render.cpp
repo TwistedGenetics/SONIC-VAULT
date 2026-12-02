@@ -4,6 +4,7 @@
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Fades.h"
 #include "sv/dsp/LoopCrossfade.h"
+#include "sv/dsp/Loudness.h"
 #include "sv/dsp/TruePeak.h"
 #include "sv/recipe/RecipeIO.h"
 #include <CDSPResampler.h>
@@ -185,7 +186,14 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
             if (! r.level.normalise.target)
                 out.push_back ({ "normalise_target_missing", "peak and true-peak normalisation need level.normalise.target (dBFS or dBTP); there is no hidden default" });
             break;
-        case NormaliseMode::loudness: unsupported ("loudness normalisation (stage 10)"); break;
+        case NormaliseMode::loudness:   // tg.loudness/1, proposed (DSP-SPECIFICATIONS §4)
+            if (! proposed) { unreviewed ("loudness normalisation (stage 10, tg.loudness/1)"); break; }
+            if (! r.level.normalise.target)
+                out.push_back ({ "normalise_target_missing", "loudness normalisation needs level.normalise.target (LUFS); there is no hidden default" });
+            if (channelsOut (r) > 2) unsupported ("loudness normalisation of more than two channels (channel weights need loudspeaker positions)");
+            else if (outputFrames (r) < dsp::loudnessBlockFrames ((int) r.source.sampleRate))
+                out.push_back ({ "loudness_too_short", "the output is shorter than one 400 ms loudness block, so it has no integrated loudness; use peak or true-peak normalisation" });
+            break;
     }
     const std::int64_t n = outputFrames (r);
     if (r.envelope.fadeIn.frames > n)
@@ -325,6 +333,24 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         if (level > 0)   // digital silence stays silent
         {
             const double g = dsp::det::dbToGain (*r.level.normalise.target) / level;
+            out.normaliseGain = g;
+            for (auto& c : out.channels)
+                for (auto& x : c) x *= g;
+        }
+    }
+    else if (r.level.normalise.mode == NormaliseMode::loudness)   // tg.loudness/1 (proposed, §4)
+    {
+        out.methods.emplace_back (dsp::loudnessMethod);
+        out.loudnessBeforeLufs = dsp::integratedLoudness (out.channels, out.sampleRate);
+        if (cancelled()) return cancelError;
+        if (out.loudnessBeforeLufs)   // no block above -70 LKFS: unchanged
+        {
+            double g = dsp::det::dbToGain (*r.level.normalise.target - *out.loudnessBeforeLufs);
+            if (r.level.normalise.ceilingDbtp)
+            {
+                const double tp = truePeakOf(), ceiling = dsp::det::dbToGain (*r.level.normalise.ceilingDbtp);
+                if (tp > 0 && g * tp > ceiling) { g = ceiling / tp; out.loudnessCeilingApplied = true; }
+            }
             out.normaliseGain = g;
             for (auto& c : out.channels)
                 for (auto& x : c) x *= g;

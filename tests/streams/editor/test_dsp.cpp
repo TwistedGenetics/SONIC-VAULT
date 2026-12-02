@@ -50,6 +50,24 @@ TEST_CASE ("deterministic exp, sin and dB gain agree with the C library to a few
     CHECK (std::abs (det::sinQuarter (2.5) - std::sin (2.5)) < 1e-15);
 }
 
+TEST_CASE ("deterministic tan agrees with the C library over the K-weighting design range", "[editor][dsp][detmath]")
+{
+    // det::tan = sinQuarter(x) / sinQuarter(pi/2 - x) (seventh increment, for tg.loudness/1). Bound set
+    // before measuring: each sine within 4 ulp, the quotient 0.5 ulp, and the rounding of pi/2 - x
+    // amplified by x / (pi/2 - x) <= 3.2 on [0, 1.2]: 16 ulp. The K-weighting uses x = pi f0 / fs <= 0.66.
+    std::mt19937_64 g (20261202);
+    std::uniform_real_distribution<double> tx (0.0, 1.2);
+    double worst = 0;
+    for (int i = 0; i < 200000; ++i)
+    {
+        const double x = tx (g);
+        worst = std::max (worst, ulpsApart (det::tan (x), std::tan (x)));
+    }
+    INFO ("worst ulp: tan " << worst);
+    CHECK (worst <= 16);
+    CHECK (det::tan (0.0) == 0.0);
+}
+
 TEST_CASE ("fade curves follow their written definitions (tg.fade/1)", "[editor][dsp][fades]")
 {
     const double pi = 3.14159265358979323846;

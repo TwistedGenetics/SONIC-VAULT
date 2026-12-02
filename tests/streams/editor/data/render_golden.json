@@ -50,6 +50,11 @@
    "libm_dependent": true,
    "sha256": "cceb6bd3b494c6a5f0b1b264278f0011a50aa152e6b04a28c4d6e51fb423137e"
   },
+  "proposed: loudness -20 LUFS, ceiling -1 dBTP, 24-bit": {
+   "key_digest": "dde93c3fab0ab1b6ef65da93e59e352dca5afecfdd3dcadd8437c9c47868f4e4",
+   "libm_dependent": false,
+   "sha256": "db638567dbebf58e1b583608a095cb7d1e19db2c81d98a84548bc886b891f93d"
+  },
   "region, reverse, fades, gain, peak normalise, 24-bit": {
    "key_digest": "dab85728a27855681f48b9f4afb0479e2b2565e1dd8a2acda5824e15044a753b",
    "libm_dependent": false,
@@ -71,6 +76,6 @@
    "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
   }
  },
- "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated. Conversion cases (convert(), DSP-SPECIFICATIONS §9) recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C seventh increment, 2 December 2026.",
+ "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated. Conversion cases (convert(), DSP-SPECIFICATIONS §9) recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C seventh increment, 2 December 2026. The loudness case (proposed tg.loudness/1) was recorded the same way later that day.",
  "recorded_on": "linux-x86_64"
 }

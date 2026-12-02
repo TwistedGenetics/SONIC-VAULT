@@ -23,5 +23,7 @@ double dbToGain (double db);
 double log (double x);
 /** 20 log10(x) for x > 0 (gain to dB); -inf for 0. */
 double gainToDb (double x);
+/** tan(x) for x in [0, pi/2): sinQuarter(x) / sinQuarter(pi/2 - x) (the K-weighting filter design). */
+double tan (double x);
 
 } // namespace sv::dsp::det

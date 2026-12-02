@@ -132,6 +132,29 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
     - (Lg) too short: `loudness_too_short` from `render()` and `keyFor()` alike; (Lh) silence unchanged;
     - golden: one loudness case (proposed) added; libebur128 (the product's analysis meter) is compared
       for information only, never as the reference.
+  - **Implemented** (seventh increment): `sv::dsp::integratedLoudness` and `kWeighting`
+    (`sv_dsp/Loudness.h`, DetMath only; `det::tan` added, within 3 ulp of the C library on [0, 1.2]),
+    and stage 10's loudness branch, behind proposed methods.
+  - **Measured** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[loudness]"`,
+    `tests/streams/editor/test_loudness.cpp`). All targets met; no tolerance was changed.
+
+    | Target | Result |
+    |---|---|
+    | (La) 48 kHz coefficients | within **8.9 × 10⁻¹⁶** of BS.1770-4's published values |
+    | (Lb) EBU Tech 3341 tests 1–5, 48 kHz | **−22.993, −32.993, −23.014, −23.014, −22.979 LUFS** (all within ±0.1) |
+    | (Lb) the same at 44.1 kHz | **−22.991, −32.991, −23.011, −23.011, −22.976 LUFS** |
+    | (Lc) 997 Hz 0 dBFS in one channel | **−3.0103 LKFS** at 48 kHz, −3.0075 at 44.1 kHz, mono and left of stereo alike |
+    | (Ld) renderer's meter against NumPy | within **1.3 × 10⁻¹¹ LU** on 11 signals (calibration, EBU 1 and 5, noise and tones at 44.1/48/96 kHz, the normalised outputs) |
+    | (Le) normalised to −23 LUFS | NumPy reads **−23.000000000000** (within 10⁻¹³) |
+    | (Lf) target −6 LUFS with ceiling −1 dBTP | true peak equals the ceiling within 10⁻¹²; L = −14.22 LUFS < T; reported; a ceiling that does not bind changes nothing |
+    | (Lg) refusals | `loudness_too_short` at 19,199 frames (48 kHz), accepted at 19,200; `unsupported_stage` in the default path; `normalise_target_missing`; `keyFor()` and `render()` give the same code and message |
+    | (Lh) silence | unchanged (gain 1, no loudness) |
+
+    The independent NumPy meter (`tools/check_loudness.py`, NumPy 2.5.3, SciPy 1.18.1) first passes its own
+    checks against the published material (coefficients within 8.9 × 10⁻¹⁶; the calibration; EBU 3341
+    tests 1–5 at both rates, the same values as above to four decimals). libebur128 (the product's
+    analysis meter, printed for information only) reads the same values to the printed precision. One
+    golden case was added: loudness −20 LUFS with a −1 dBTP ceiling (proposed), recorded on Linux.
   - **Correction.** The earlier test plan here said "a 997 Hz sine at −20 dBFS in both channels reads
     −23.0 LUFS"; by BS.1770's definition such a sine reads −20.0 LUFS (each channel's mean square is half
     the squared peak, and the two channels add 3 dB). EBU Tech 3341 test 1 is the correct form: −23 dBFS

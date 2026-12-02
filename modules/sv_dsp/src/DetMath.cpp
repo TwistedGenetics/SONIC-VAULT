@@ -55,4 +55,6 @@ double log (double x)
 
 double gainToDb (double x) { return x == 0 ? -HUGE_VAL : log (x) / ln10Over20; }
 
+double tan (double x) { return sinQuarter (x) / sinQuarter (halfPi - x); }
+
 } // namespace sv::dsp::det

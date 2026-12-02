@@ -114,6 +114,7 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         { "loop crossfade, equal power, float", false, [] (rc::Recipe& r, RenderSettings& s)
           { r.loop = { true, 5000, 25000, rc::LoopMode::forward, 3000, rc::Curve::equalPower }; s.floatOutput = true; s.bitDepth = 32; } },
         { "proposed: DC removal and mid, 24-bit", false, [] (rc::Recipe& r, RenderSettings&) { r.region.dcRemove = true; r.channels.mode = rc::ChannelMode::mid; }, true },
+        { "proposed: loudness -20 LUFS, ceiling -1 dBTP, 24-bit", false, [] (rc::Recipe& r, RenderSettings&) { r.level.normalise = { rc::NormaliseMode::loudness, -20.0, -1.0 }; }, true },
         { "repitch +7 st, 24-bit", true, [] (rc::Recipe& r, RenderSettings&) { r.pitch.transposeSemitones = 7; } },
         { "repitch -5 st 37 ct, reverse, loop crossfade, float", true, [] (rc::Recipe& r, RenderSettings& s)
           { r.pitch.transposeSemitones = -5; r.pitch.fineCents = 37; r.region.reverse = true;
