@@ -290,7 +290,8 @@ void AppModel::select (int index, bool audition)
     if (audioAvailable())
         for (int n : { selected + 1, selected - 1 })
             if (auto* r = row (n))
-                if (! loader.cached (r->id, engine.deviceRate())) loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
+                if (r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
+                    loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
 }
 
 bool AppModel::selectBySubstring (const std::string& fragment)
@@ -509,16 +510,11 @@ void AppModel::toggleCollapsed (const TreeItem& item)
 }
 
 // ---- details --------------------------------------------------------------------------------------
-fs::path AppModel::absolutePath (std::int64_t id)
-{
-    auto st = db->prepare ("SELECT v.last_mount_path, l.root_rel_path, s.rel_path FROM sample_files s JOIN libraries l ON l.id = s.library_id"
-                           " JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
-    st.bind (1, id);
-    if (! st.step()) return {};
-    fs::path p = utf8ToPath (st.text (0));
-    if (! st.text (1).empty()) p /= utf8ToPath (st.text (1));
-    return p / utf8ToPath (st.text (2));
-}
+// SV-R44: every path to a sample comes from library::SamplePaths (database only: safe here). A file
+// found through a Finder alias is opened by the alias's target, never by a path through the alias file.
+library::SamplePath AppModel::samplePath (std::int64_t id) { return library::resolveSamplePath (*db, id); }
+
+fs::path AppModel::absolutePath (std::int64_t id) { return samplePath (id).path; }
 
 Detail AppModel::detail (std::int64_t id)
 {
@@ -540,10 +536,7 @@ Detail AppModel::detail (std::int64_t id)
     for (auto& part : split (st.text (1), '/'))
         if (! part.empty()) d.breadcrumb += (d.breadcrumb.empty() ? "" : " \xE2\x80\xBA ") + part;
     if (d.breadcrumb.empty()) d.breadcrumb = st.text (2);
-    fs::path abs = utf8ToPath (st.text (3));
-    if (! st.text (4).empty()) abs /= utf8ToPath (st.text (4));
-    abs /= utf8ToPath (st.text (1).empty() ? st.text (0) : st.text (1) + "/" + st.text (0));
-    d.absolutePath = pathToUtf8 (abs);
+    d.absolutePath = pathToUtf8 (samplePath (id).path);   // SV-R44: the file itself, also when found through an alias
     const int rate = st.int32 (7), bits = st.int32 (8), ch = st.int32 (10);
     std::string container = toLower (st.text (5));
     for (auto& c : container) c = (char) std::toupper ((unsigned char) c);
@@ -831,7 +824,7 @@ Detail AppModel::detail (std::int64_t id)
 
 std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& row, int priority)
 {
-    if (! waveforms || row.status == "missing" || ! row.libraryOnline) return nullptr;
+    if (! waveforms || row.status == "missing" || ! row.libraryOnline || ! row.linkAvailable) return nullptr;
     // A file whose analysis could not decode it is not decoded again to draw it (the same decoders
     // would fail the same way); the display says why, and Library Health lists it.
     if (row.status == "corrupt" || row.status == "unsupported") return nullptr;
@@ -1223,6 +1216,7 @@ void AppModel::poll()
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
             recordFinishedScan();
+            waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
         }
@@ -1234,6 +1228,7 @@ void AppModel::poll()
         }
     }
     handleFileChanges (nowMs);
+    handleVolumeChanges (nowMs);
     // With automatic checkpoints off on this connection, an idle app checkpoints the WAL on a worker
     // with its own connection every 30 s (a scan's connections checkpoint on their own).
     if (! scanningNow && nowMs - lastCheckpointMs > 30000.0)
@@ -1298,6 +1293,45 @@ void AppModel::handleFileChanges (double nowMs)
     {
         auto readDb = db::Database::open (file, db::Database::Mode::readOnly);
         return library::verifyChanges (*readDb, events);
+    });
+}
+
+void AppModel::handleVolumeChanges (double nowMs)
+{
+    // SV-R44: when a drive is connected, ejected or remounted, the volume states and every recorded
+    // Finder alias and folder link target are looked for again on a worker (never here: that asks
+    // drives), at most every 2 s and not while a scan runs (a scan does it itself). Files behind an
+    // alias whose drive came back are then available again, with no rescan.
+    if (volumeCheck.valid())
+    {
+        if (volumeCheck.wait_for (std::chrono::seconds (0)) != std::future_status::ready) return;
+        const VolumeCheck r = volumeCheck.get();
+        mountSignature = r.signature;
+        if (! r.error.empty()) log::warning ("volume and alias check failed: " + r.error);
+        if (r.changes > 0)
+        {
+            StallScope scope ("volumes or alias targets changed");
+            waveformPaths.clear();
+            refresh (true);
+            notify (onData);
+        }
+        return;
+    }
+    if ((scanner && scanner->running()) || nowMs - lastVolumeCheckMs < 2000.0) return;
+    lastVolumeCheckMs = nowMs;
+    volumeCheck = std::async (std::launch::async, [file = opts.database, known = mountSignature]
+    {
+        VolumeCheck r;
+        try
+        {
+            r.signature = platform::mountedVolumesSignature();
+            if (! known.empty() && r.signature == known) return r;     // nothing mounted or ejected since the last check
+            auto conn = db::Database::open (file);
+            r.changes = library::refreshVolumeStates (*conn);
+            r.changes += library::refreshLibraryLinks (*conn);
+        }
+        catch (const std::exception& e) { r.error = e.what(); }
+        return r;
     });
 }
 
@@ -1420,8 +1454,16 @@ void AppModel::auditionSelected()
         return;
     }
     pendingAudition = rec;
+    // SV-R44: a file found through a Finder alias or folder link whose target is away is not asked of
+    // the disk; the report counts it with the reason (no names). Offline libraries are as before.
+    const auto where = samplePath (id);
+    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
+    {
+        auditionNotPlayed ("the file is not available: the target of the Finder alias or folder link it was found through is not available");
+        return;
+    }
     const auto flag = alive;
-    loader.request (id, absolutePath (id), engine.deviceRate(), [this, flag, id] (engine::ClipPtr clip, std::string)
+    loader.request (id, where.path, engine.deviceRate(), [this, flag, id] (engine::ClipPtr clip, std::string)
     {
         if (! clip)
         {
