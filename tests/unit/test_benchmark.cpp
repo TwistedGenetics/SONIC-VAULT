@@ -144,7 +144,7 @@ std::string joined (const std::vector<std::string>& lines, const char* sep)
 }
 } // namespace
 
-TEST_CASE ("Bound status and content-type values get the same query plan as the same values written as literals, with STAT4 where it is built in", "[search][benchmark]")
+TEST_CASE ("Bound status and content-type values get the same query plan as the same values written as literals, with STAT4 where it is built in", "[search][benchmark][print-on-pass]")
 {
     auto db = memoryDb();
     svault::generateRows (*db, 20000, 1);
