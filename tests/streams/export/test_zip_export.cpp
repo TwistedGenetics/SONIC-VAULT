@@ -37,10 +37,7 @@ int readBack (const fs::path& zip, const Spec& spec, const fs::path& work)
     const auto specFile = work / "spec.json";
     std::ofstream (specFile, std::ios::binary) << sv::json::write (s);
     const auto script = svtest::sourceDir() / "tests/streams/export/zip_readback.py";
-    const std::string cmd = "\"" + python + "\" -I \"" + sv::pathToUtf8 (script) + "\" \"" + sv::pathToUtf8 (zip) + "\" \""
-                            + sv::pathToUtf8 (specFile) + "\"";
-    const int rc = std::system (cmd.c_str());
-    return rc;
+    return runProgram ({ python, "-I", sv::pathToUtf8 (script), sv::pathToUtf8 (zip), sv::pathToUtf8 (specFile) });
 }
 
 struct Fixture

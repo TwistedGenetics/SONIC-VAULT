@@ -104,9 +104,7 @@ int validate (const fs::path& exportPath, const fs::path& sourceMap)
     const std::string python = SV_PYTHON3;
     if (python.empty()) return -1;
     const auto script = svtest::sourceDir() / "prototypes/export/validate_export.py";
-    const std::string cmd = "\"" + python + "\" -I \"" + sv::pathToUtf8 (script) + "\" \"" + sv::pathToUtf8 (exportPath)
-                            + "\" --source-map \"" + sv::pathToUtf8 (sourceMap) + "\"";
-    return std::system (cmd.c_str());
+    return runProgram ({ python, "-I", sv::pathToUtf8 (script), sv::pathToUtf8 (exportPath), "--source-map", sv::pathToUtf8 (sourceMap) });
 }
 
 struct Fixture

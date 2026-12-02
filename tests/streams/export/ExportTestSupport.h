@@ -5,6 +5,7 @@
 #include "sv/export/Exporter.h"
 #include "sv/export/Ports.h"
 
+#include "RunProgram.h"
 #include "TestSupport.h"
 #include "sv/core/Hash.h"
 

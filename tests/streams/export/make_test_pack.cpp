@@ -226,9 +226,9 @@ int main (int argc, char** argv)
         const std::string python = SV_PYTHON3;
         if (! python.empty())
         {
-            const std::string cmd = "\"" + python + "\" -I \"" + sv::pathToUtf8 (svtest::sourceDir() / "prototypes/export/validate_export.py")
-                                    + "\" \"" + sv::pathToUtf8 (rep.target) + "\" --source-map \"" + sv::pathToUtf8 (tmp.path / "source-map.json") + "\"";
-            if (std::system (cmd.c_str()) != 0) rc = 1;
+            if (runProgram ({ python, "-I", sv::pathToUtf8 (svtest::sourceDir() / "prototypes/export/validate_export.py"), sv::pathToUtf8 (rep.target),
+                              "--source-map", sv::pathToUtf8 (tmp.path / "source-map.json") }) != 0)
+                rc = 1;
         }
         else
             std::cout << "python3 not found: the independent validation did not run\n";

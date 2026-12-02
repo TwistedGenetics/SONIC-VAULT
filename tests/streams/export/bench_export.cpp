@@ -173,10 +173,10 @@ int main (int argc, char** argv)
                 const std::string python = SV_PYTHON3;
                 if (! python.empty() && r == 0)
                 {
-                    const std::string cmd = "\"" + python + "\" -I -c \"import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); "
-                                            "bad = z.testzip(); n = len(z.namelist()); print('zipfile: entries', n, 'testzip', bad); "
-                                            "sys.exit(0 if bad is None and n == 1010 else 1)\" \"" + sv::pathToUtf8 (rep.target) + "\"";
-                    check (std::system (cmd.c_str()) == 0, "Python zipfile reads the archive: 1,010 entries (root, 10 folders, 998 files, manifest), all CRCs good");
+                    const std::string code = "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); "
+                                             "bad = z.testzip(); n = len(z.namelist()); print('zipfile: entries', n, 'testzip', bad); "
+                                             "sys.exit(0 if bad is None and n == 1010 else 1)";
+                    check (runProgram ({ python, "-I", "-c", code, sv::pathToUtf8 (rep.target) }) == 0, "Python zipfile reads the archive: 1,010 entries (root, 10 folders, 998 files, manifest), all CRCs good");
                 }
             }
             fs::remove_all (dest);

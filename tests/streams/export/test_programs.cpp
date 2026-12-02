@@ -70,9 +70,9 @@ int runPython (const fs::path& script, const std::vector<std::string>& args)
 {
     const std::string python = SV_PYTHON3;
     if (python.empty()) return -1;
-    std::string cmd = "\"" + python + "\" -I \"" + sv::pathToUtf8 (script) + "\"";
-    for (const auto& a : args) cmd += " \"" + a + "\"";
-    return std::system (cmd.c_str());
+    std::vector<std::string> argv { python, "-I", sv::pathToUtf8 (script) };
+    argv.insert (argv.end(), args.begin(), args.end());
+    return runProgram (argv);
 }
 
 } // namespace

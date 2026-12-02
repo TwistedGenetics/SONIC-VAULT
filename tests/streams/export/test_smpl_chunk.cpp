@@ -34,8 +34,7 @@ std::string readSmpl (const fs::path& file, const fs::path& out)
         "open(sys.argv[2], 'w').write(' '.join(words))\n";
     const auto scriptFile = out.parent_path() / "read_smpl.py";
     std::ofstream (scriptFile) << script;
-    const std::string cmd = "\"" + python + "\" -I \"" + sv::pathToUtf8 (scriptFile) + "\" \"" + sv::pathToUtf8 (file) + "\" \"" + sv::pathToUtf8 (out) + "\"";
-    if (std::system (cmd.c_str()) != 0) return "python failed";
+    if (runProgram ({ python, "-I", sv::pathToUtf8 (scriptFile), sv::pathToUtf8 (file), sv::pathToUtf8 (out) }) != 0) return "python failed";
     return readBytes (out);
 }
 
