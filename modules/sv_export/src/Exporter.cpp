@@ -6,7 +6,10 @@
 #include "sv/core/Util.h"
 
 #include <algorithm>
+#include <fstream>
 #include <memory>
+#include <regex>
+#include <sstream>
 #include <vector>
 
 namespace sv::exp {
@@ -282,18 +285,26 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     else
         setFirst (free.error().code, free.error().detail);
 
-    if (fs.exists (pf.target))
+    if (plan.settings.manifest == ManifestPlacement::beside)
+        pf.besideManifest = *parent / utf8ToPath (besideManifestName (plan.rootName));
+    const bool targetThere = fs.exists (pf.target);
+    const bool manifestThere = ! pf.besideManifest.empty() && fs.exists (pf.besideManifest);
+    if (targetThere || manifestThere)
     {
         pf.targetExists = true;
-        pf.existingDigest = listingDigest (fs, pf.target);
-        setFirst (Errc::destinationExists, pathToUtf8 (pf.target) + " exists; replacing it needs the user's confirmation");
+        pf.existingDigest = sha256Hex ((targetThere ? listingDigest (fs, pf.target) : std::string ("-")) + "|"
+                                       + (manifestThere ? listingDigest (fs, pf.besideManifest) : std::string ("-")));
+        setFirst (Errc::destinationExists, pathToUtf8 (targetThere ? pf.target : pf.besideManifest) + " exists; replacing it needs the user's confirmation");
     }
     return pf;
 }
 
+std::string besideManifestName (const std::string& rootName) { return rootName + ".sonic-vault-manifest.json"; }
+
 ReplaceConfirmation confirmReplace (const Preflight& pf) { return { pf.target, pf.existingDigest }; }
 
-std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome>& outcomes, const ExportRequest& req)
+std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome>& outcomes, const ExportRequest& req,
+                           const std::vector<ExtraFileOutcome>& extraFiles)
 {
     using json::Value;
     const auto& s = plan.settings;
@@ -323,6 +334,7 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
     st.set ("hierarchy", hierarchyName (s.hierarchy));
     st.set ("collisions", collisionPolicyName (s.collisions));
     st.set ("note_naming", s.templateOptions.noteNaming == sv::NoteNaming::c3IsMiddleC ? "C3" : "C4");
+    st.set ("manifest", manifestPlacementName (s.manifest));
     Value audio = Value::object();
     audio.set ("mode", s.audio.mode == AudioTarget::Mode::convert ? "convert" : "keep");
     audio.set ("container", s.audio.container);
@@ -363,6 +375,22 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
     }
     m.set ("items", std::move (items));
 
+    Value programs = Value::array();
+    for (const auto& x : extraFiles)
+    {
+        Value v = Value::object();
+        v.set ("path", x.relativePath);
+        v.set ("kind", x.kind);
+        v.set ("zones", (std::int64_t) x.zones);
+        v.set ("output_bytes", (std::int64_t) x.outputBytes);
+        v.set ("output_sha256", x.outputSha256);
+        Value notes = Value::array();
+        for (const auto& n : x.notes) notes.push (n);
+        v.set ("notes", std::move (notes));
+        programs.push (std::move (v));
+    }
+    m.set ("programs", std::move (programs));
+
     Value issues = Value::array();
     for (const auto& i : plan.issues)
     {
@@ -385,6 +413,19 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
     return json::write (m) + "\n";
 }
 
+namespace {
+const std::regex uuidPattern ("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
+Status writeWholeFile (ExportFs& fs, const fs::path& p, const std::string& text)
+{
+    auto f = fs.createFile (p);
+    if (! f) return f.status();
+    if (auto s = (*f)->write (text.data(), text.size()); ! s.ok()) return s;
+    if (auto s = (*f)->sync(); ! s.ok()) return s;
+    return (*f)->close();
+}
+} // namespace
+
 ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, ExportFs& fs, ItemSource& source)
 {
     ExportReport rep;
@@ -401,6 +442,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
                 o.outputSha256.clear();
                 o.outputBytes = 0;
             }
+        rep.extraFiles.clear();
         return rep;
     };
 
@@ -415,20 +457,42 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             return failJob (Status::failure (Errc::confirmationStale, pathToUtf8 (pf.target) + " changed after the replace was confirmed"));
         replacing = true;
     }
-    if (req.jobId.empty()) return failJob (Status::failure (Errc::ioError, "a job id is required"));
+    if (! std::regex_match (req.jobId, uuidPattern)) return failJob (Status::failure (Errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
 
     const fs::path parent = pf.target.parent_path();
-    const std::string suffix = req.kind == TargetKind::zip ? ".zip" : "";
-    const fs::path staging = parent / utf8ToPath ("." + plan.rootName + suffix + ".sv-partial-" + req.jobId);
+    const fs::path staging = parent / utf8ToPath (stagingPrefix + req.jobId);
     if (fs.exists (staging)) return failJob (Status::failure (Errc::ioError, "staging path already exists: " + pathToUtf8 (staging)));
+    const fs::path payload = staging / pf.target.filename();
+    const bool beside = plan.settings.manifest == ManifestPlacement::beside;
+    const fs::path besidePayload = beside ? staging / pf.besideManifest.filename() : fs::path();
+
+    // The staging folder and its marker come first: from here on, whatever happens, start-up cleanup can
+    // recognise the folder as ours.
+    if (auto s = fs.createDirectory (staging); ! s.ok()) return failJob (s);
+    {
+        json::Value marker = json::Value::object();
+        marker.set ("format", stagingMarkerFormat);
+        marker.set ("job_id", req.jobId);
+        marker.set ("target", pathToUtf8 (pf.target.filename()));
+        marker.set ("kind", req.kind == TargetKind::zip ? "zip" : "folder");
+        marker.set ("created_at", req.createdAt);
+        marker.set ("app_version", req.appVersion);
+        if (auto s = writeWholeFile (fs, staging / stagingMarkerName, json::write (marker) + "\n"); ! s.ok())
+        {
+            if (! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
+            return failJob (s);
+        }
+    }
 
     std::unique_ptr<Sink> sink;
-    if (req.kind == TargetKind::zip) sink = std::make_unique<ZipSink> (fs, staging, plan, dosTimestampFromIso (req.createdAt));
-    else sink = std::make_unique<FolderSink> (fs, staging, plan);
+    if (req.kind == TargetKind::zip) sink = std::make_unique<ZipSink> (fs, payload, plan, dosTimestampFromIso (req.createdAt));
+    else sink = std::make_unique<FolderSink> (fs, payload, plan);
 
+    bool keepStaging = false;   // set when the staging folder holds the user's previous export
     auto abort = [&] (Status why, JobState state = JobState::failed)
     {
-        if (! sink->discard()) rep.leftover = staging;
+        (void) sink->discard();
+        if (keepStaging || ! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
         return failJob (std::move (why), state);
     };
     auto cancelled = [&] { return req.cancel && req.cancel->cancelled(); };
@@ -497,30 +561,127 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         o.outputBytes = bytes;
     }
 
-    rep.manifestJson = buildManifest (plan, rep.items, req);
-    if (auto s = sink->beginItem (manifestFileName); ! s.ok()) return abort (s);
-    if (auto s = sink->write (rep.manifestJson.data(), rep.manifestJson.size()); ! s.ok()) { sink->abandonItem(); return abort (s); }
-    if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+    // Programs (SFZ, Decent Sampler) from the items actually written.
+    if (req.extraFiles)
+        for (auto& x : req.extraFiles (plan, rep.items))
+        {
+            if (auto s = sink->beginItem (x.relativePath); ! s.ok()) return abort (s);
+            if (auto s = sink->write (x.content.data(), x.content.size()); ! s.ok()) { sink->abandonItem(); return abort (s); }
+            if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+            ExtraFileOutcome out;
+            out.relativePath = x.relativePath;
+            out.kind = x.kind;
+            out.zones = x.zones;
+            out.notes = x.notes;
+            out.outputBytes = x.content.size();
+            out.outputSha256 = sha256Hex (x.content);
+            rep.extraFiles.push_back (std::move (out));
+        }
+
+    rep.manifestJson = buildManifest (plan, rep.items, req, rep.extraFiles);
+    if (plan.settings.manifest == ManifestPlacement::inside)
+    {
+        if (auto s = sink->beginItem (manifestFileName); ! s.ok()) return abort (s);
+        if (auto s = sink->write (rep.manifestJson.data(), rep.manifestJson.size()); ! s.ok()) { sink->abandonItem(); return abort (s); }
+        if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s); }
+    }
     if (auto s = sink->finish(); ! s.ok()) return abort (s);
+    if (beside)
+        if (auto s = writeWholeFile (fs, besidePayload, rep.manifestJson); ! s.ok()) return abort (s);
+    if (auto s = fs.syncDirectory (staging); ! s.ok()) return abort (s);
     if (cancelled()) return abort (Status::failure (Errc::cancelled, "cancelled"), JobState::cancelled);
 
+    // Commit. The previous export (if confirmed for replacing) is moved aside into the staging folder,
+    // the new payload is renamed into place, the manifest beside it last; any failure puts things back.
+    const fs::path aside = staging / "replaced";
+    std::vector<std::pair<fs::path, fs::path>> movedAside;   // original place, place in staging
+    auto restoreAside = [&]
+    {
+        bool allBack = true;
+        for (auto it = movedAside.rbegin(); it != movedAside.rend(); ++it)
+            if (fs.exists (it->first) || ! fs.renameNoReplace (it->second, it->first).ok()) allBack = false;
+        if (! allBack) keepStaging = true;   // the user's previous export is still in the staging folder
+        movedAside.clear();
+    };
     if (replacing)
     {
-        const fs::path aside = parent / utf8ToPath ("." + plan.rootName + suffix + ".sv-replaced-" + req.jobId);
-        if (auto s = fs.renameNoReplace (pf.target, aside); ! s.ok()) return abort (s);
-        if (auto s = fs.renameNoReplace (staging, pf.target); ! s.ok())
+        if (auto s = fs.createDirectory (aside); ! s.ok()) return abort (s);
+        for (const auto& old : { pf.target, pf.besideManifest })
         {
-            (void) fs.renameNoReplace (aside, pf.target);   // put the user's folder back
+            if (old.empty() || ! fs.exists (old)) continue;
+            const auto to = aside / old.filename();
+            if (auto s = fs.renameNoReplace (old, to); ! s.ok()) { restoreAside(); return abort (s); }
+            movedAside.push_back ({ old, to });
+        }
+    }
+    if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok()) { restoreAside(); return abort (s); }
+    if (beside)
+        if (auto s = fs.renameNoReplace (besidePayload, pf.besideManifest); ! s.ok())
+        {
+            (void) fs.renameNoReplace (pf.target, payload);
+            restoreAside();
             return abort (s);
         }
-        const Status removed = req.kind == TargetKind::zip ? fs.removeFile (aside) : fs.removeTree (aside);
-        if (! removed.ok() || fs.exists (aside)) rep.leftover = aside;
-    }
-    else if (auto s = fs.renameNoReplace (staging, pf.target); ! s.ok())
-        return abort (s);
+    // Committed: what was moved aside may now go (the user confirmed replacing it).
+    if (auto s = writeWholeFile (fs, staging / "committed", req.jobId + "\n"); ! s.ok()) keepStaging = true;
+    if (keepStaging || ! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
     (void) fs.syncDirectory (parent);
 
     rep.state = rep.count (ItemState::failed) > 0 ? JobState::completedWithErrors : JobState::completed;
+    return rep;
+}
+
+StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, const std::set<std::string>& running,
+                                     const LibraryGuard& guard, ExportFs& efs)
+{
+    StagingCleanupReport rep;
+    NameRules rules = NameRules::forFs (TargetFs::apfs);
+    rules.caseInsensitive = true;
+    std::set<fs::path> seen;
+    for (const auto& d : destinations)
+    {
+        auto dir = efs.resolve (d);
+        if (! dir || ! efs.isDirectory (*dir)) { rep.left.push_back ({ d, "not a folder" }); continue; }
+        if (! seen.insert (*dir).second) continue;
+        bool inLibrary = false;
+        for (const auto& lib : guard.libraryRoots)
+        {
+            auto l = efs.resolve (lib);
+            if (pathWithin (*dir, l ? *l : lib, rules)) inLibrary = true;
+        }
+        if (inLibrary) { rep.left.push_back ({ *dir, "inside a registered library: never cleaned by export" }); continue; }
+        std::error_code ec;
+        for (auto& child : fs::directory_iterator (*dir, ec))
+        {
+            const auto name = pathToUtf8 (child.path().filename());
+            if (name.rfind (stagingPrefix, 0) != 0) continue;   // not ours: not even listed
+            const std::string id = name.substr (std::string (stagingPrefix).size());
+            const auto st = child.symlink_status (ec);
+            if (fs::is_symlink (st)) { rep.left.push_back ({ child.path(), "a link, not a staging folder" }); continue; }
+            if (! fs::is_directory (st) || ! std::regex_match (id, uuidPattern)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
+            const auto markerPath = child.path() / stagingMarkerName;
+            if (! fs::is_regular_file (fs::symlink_status (markerPath, ec))) { rep.left.push_back ({ child.path(), "no marker file" }); continue; }
+            std::ifstream in (markerPath, std::ios::binary);
+            std::stringstream text;
+            text << in.rdbuf();
+            auto marker = json::parse (text.str());
+            if (! marker || (*marker)["format"].asString() != stagingMarkerFormat || (*marker)["job_id"].asString() != id)
+            {
+                rep.left.push_back ({ child.path(), "the marker does not name this job" });
+                continue;
+            }
+            if (running.count (id)) { rep.left.push_back ({ child.path(), "the job is running" }); continue; }
+            if (fs::exists (child.path() / "replaced") && ! fs::exists (child.path() / "committed"))
+            {
+                rep.left.push_back ({ child.path(), "holds a previous export moved aside by an interrupted replace; restore it by hand" });
+                continue;
+            }
+            if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
+                rep.left.push_back ({ child.path(), "could not be removed: " + s.detail });
+            else
+                rep.removed.push_back (child.path());
+        }
+    }
     return rep;
 }
 

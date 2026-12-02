@@ -79,7 +79,7 @@
             "dither": { "enum": ["tpdf", "none"] }
           }
         },
-        "manifest": { "enum": ["inside", "beside", "none"], "description": "Only 'inside' is implemented in this increment." },
+        "manifest": { "enum": ["inside", "beside", "none"], "description": "inside: in the pack's root; beside: <root>.sonic-vault-manifest.json next to the pack; none: only in the job report." },
         "program_formats": { "type": "array", "items": { "type": "string" } }
       }
     },

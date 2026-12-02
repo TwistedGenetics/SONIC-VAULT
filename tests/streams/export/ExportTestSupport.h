@@ -153,7 +153,8 @@ struct Faults
 {
     std::optional<std::uint64_t> diskFullAfterBytes;   // total bytes written through output files
     std::string denyCreateContaining;                   // createFile/createDirectory on matching paths → permission denied
-    bool failFinalRename = false;                       // renameNoReplace from a staging path
+    bool failFinalRename = false;                       // renaming the payload out of the staging folder
+    bool failRestore = false;                           // putting a previous export back after a failed commit
     bool failSync = false;
     bool failRemove = false;                            // removeTree/removeFile fail (cleanup failure)
     std::optional<std::uint64_t> freeSpace;
@@ -185,8 +186,11 @@ public:
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
     Status renameNoReplace (const fs::path& a, const fs::path& b) override
     {
-        if (f_.failFinalRename && sv::pathToUtf8 (a).find (".sv-partial-") != std::string::npos)
+        const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
+        if (f_.failFinalRename && parentName.rfind (stagingPrefix, 0) == 0)
             return Status::failure (Errc::ioError, "injected: rename failed");
+        if (f_.failRestore && parentName == "replaced")
+            return Status::failure (Errc::ioError, "injected: restore failed");
         return real_->renameNoReplace (a, b);
     }
     Status removeFile (const fs::path& p) override { if (f_.failRemove) return Status::failure (Errc::ioError, "injected: remove failed"); return real_->removeFile (p); }

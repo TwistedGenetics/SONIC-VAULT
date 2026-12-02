@@ -285,7 +285,7 @@ TEST_CASE ("folder export: destination failures leave nothing behind", "[export]
     }
     SECTION ("permission denied creating the staging folder")
     {
-        fsys.faults().denyCreateContaining = ".sv-partial-";
+        fsys.faults().denyCreateContaining = ".sv-export-";
         const auto rep = runExport (plan, L.request(), fsys, src);
         CHECK (rep.destinationError.code == Errc::permissionDenied);
     }
@@ -334,7 +334,7 @@ TEST_CASE ("folder export: a staging folder that cannot be removed is reported",
     CHECK (rep.destinationError.code == Errc::diskFull);
     REQUIRE_FALSE (rep.leftover.empty());
     CHECK (fs::exists (rep.leftover));
-    CHECK (sv::pathToUtf8 (rep.leftover.filename()).find (".sv-partial-") != std::string::npos);
+    CHECK (sv::pathToUtf8 (rep.leftover.filename()).find (".sv-export-") != std::string::npos);
     CHECK_FALSE (fs::exists (L.out / "Test Pack"));
     fs::remove_all (rep.leftover);
     L.checkSourcesUnchanged();

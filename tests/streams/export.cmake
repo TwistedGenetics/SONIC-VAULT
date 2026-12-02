@@ -6,7 +6,8 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_folder_export.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_zip_export.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_profiles.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_render_cache.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_render_cache.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_staging.cpp)
 target_link_libraries(sv_tests_export PRIVATE sv_export sv_core Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_export PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_export PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")

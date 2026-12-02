@@ -44,7 +44,19 @@ Result<ExportSettings> settingsFromProfile (std::string_view text, const ExportS
     s.fileTemplate = e["file_template"].asString();
     if (auto t = NamingTemplate::parse (s.fileTemplate); ! t) return bad ("file_template: " + t.error().detail);
 
-    if (e["manifest"].asString() != "inside") return bad ("manifest '" + e["manifest"].asString() + "' is not implemented (only 'inside')");
+    const auto& manifest = e["manifest"].asString();
+    if (manifest == "inside") s.manifest = ManifestPlacement::inside;
+    else if (manifest == "beside") s.manifest = ManifestPlacement::beside;
+    else if (manifest == "none") s.manifest = ManifestPlacement::none;
+    else return bad ("unknown manifest placement '" + manifest + "'");
+
+    s.programFormats.clear();
+    for (const auto& f : e["program_formats"].items())
+    {
+        if (f.asString() != "sfz" && f.asString() != "dspreset")
+            return bad ("program format '" + f.asString() + "' is not implemented (sfz, dspreset)");
+        s.programFormats.push_back (f.asString());
+    }
 
     const auto& a = e["audio"];
     if (! a.isObject()) return bad ("no audio block");

@@ -2,13 +2,21 @@
 // Folder and ZIP exporters (architecture §7): pre-flight, atomic staging and rename, per-item failures,
 // destination failures that leave nothing behind, replace only with a fresh confirmation, library guard,
 // manifest. Item states and job states use the schema's values (export_items.state, export_jobs.state).
+//
+// Staging (architecture §7.2): every export writes into its own hidden folder beside the target,
+// `.sv-export-<job id>/`, holding a marker file (`sv-export-staging.json`) and the payload (the pack folder
+// or the .zip, and a manifest written beside the pack). Committing renames the payload into place; the
+// staging folder is then removed. Start-up cleanup removes only folders with that name and a matching
+// marker (cleanUpStaging).
 #include "sv/export/ExportFs.h"
 #include "sv/export/Planner.h"
 
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -51,12 +59,20 @@ struct LibraryGuard
     std::vector<std::filesystem::path> libraryRoots;   // registered libraries (sv_library)
 };
 
+inline constexpr const char* stagingPrefix = ".sv-export-";
+inline constexpr const char* stagingMarkerName = "sv-export-staging.json";
+inline constexpr const char* stagingMarkerFormat = "sv-export-staging/1";
+
+/** Name of the manifest written beside a pack (ManifestPlacement::beside). */
+std::string besideManifestName (const std::string& rootName);
+
 struct Preflight
 {
     std::filesystem::path target;          // destination/<root> or destination/<root>.zip
+    std::filesystem::path besideManifest;  // destination/<root>.sonic-vault-manifest.json, when written beside
     Status status;                         // the first blocking problem, or ok
-    bool targetExists = false;
-    std::string existingDigest;            // listing digest of the existing target, for a replace confirmation
+    bool targetExists = false;             // the target or the beside manifest exists
+    std::string existingDigest;            // listing digest of what exists, for a replace confirmation
     std::uint64_t requiredBytes = 0;
     std::uint64_t availableBytes = 0;
 };
@@ -71,6 +87,20 @@ struct ReplaceConfirmation
 Preflight preflight (const ExportPlan&, const std::filesystem::path& destinationParent, TargetKind, const LibraryGuard&, ExportFs&);
 ReplaceConfirmation confirmReplace (const Preflight&);
 
+/** A program or other text file written with the export (e.g. an SFZ beside its samples). */
+struct ExtraFile
+{
+    std::string relativePath;               // inside the export root
+    std::string content;
+    std::string kind;                       // "sfz", "dspreset"
+    std::size_t zones = 0;
+    std::vector<std::string> notes;
+};
+
+struct ItemOutcome;
+/** Called after the items are written, with their outcomes, so programs reference only written files. */
+using ExtraFilesBuilder = std::function<std::vector<ExtraFile> (const ExportPlan&, const std::vector<ItemOutcome>&)>;
+
 struct ExportRequest
 {
     std::filesystem::path destinationParent;
@@ -83,6 +113,7 @@ struct ExportRequest
     const CancelToken* cancel = nullptr;
     bool requireSourceHash = true;          // a copy without a pinned content hash fails (missing data is an error)
     std::size_t chunkBytes = 1 << 20;
+    ExtraFilesBuilder extraFiles;           // programs (SFZ, Decent Sampler), optional
 };
 
 struct ItemOutcome
@@ -95,12 +126,21 @@ struct ItemOutcome
     std::uint64_t outputBytes = 0;
 };
 
+struct ExtraFileOutcome
+{
+    std::string relativePath, kind, outputSha256;
+    std::uint64_t outputBytes = 0;
+    std::size_t zones = 0;
+    std::vector<std::string> notes;
+};
+
 struct ExportReport
 {
     JobState state = JobState::failed;
     Status destinationError;                // why a failed job failed
     std::filesystem::path target;
     std::vector<ItemOutcome> items;
+    std::vector<ExtraFileOutcome> extraFiles;
     std::string manifestJson;
     std::filesystem::path leftover;         // a staging or replaced folder that could not be removed, if any
     std::size_t count (ItemState) const;
@@ -109,7 +149,20 @@ struct ExportReport
 ExportReport runExport (const ExportPlan&, const ExportRequest&, ExportFs&, ItemSource&);
 
 /** The manifest (`export-manifest/1.0`) for a plan and its outcomes. */
-std::string buildManifest (const ExportPlan&, const std::vector<ItemOutcome>&, const ExportRequest&);
+std::string buildManifest (const ExportPlan&, const std::vector<ItemOutcome>&, const ExportRequest&,
+                           const std::vector<ExtraFileOutcome>& extraFiles = {});
+
+/** Start-up cleanup of staging folders left by interrupted exports. Looks only at the direct children of
+ *  the given destination folders (those recorded in export_jobs), and removes a child only if it is a real
+ *  folder named `.sv-export-<uuid>`, holds a regular-file marker of this format naming the same job id,
+ *  and that job is not running. Everything else is left and listed with the reason. */
+struct StagingCleanupReport
+{
+    std::vector<std::filesystem::path> removed;
+    std::vector<std::pair<std::filesystem::path, std::string>> left;
+};
+StagingCleanupReport cleanUpStaging (const std::vector<std::filesystem::path>& destinationFolders,
+                                     const std::set<std::string>& runningJobIds, const LibraryGuard&, ExportFs&);
 
 /** True if `inner` is `outer` or inside it, compared component by component under `rules`' collision keys. */
 bool pathWithin (const std::filesystem::path& inner, const std::filesystem::path& outer, const NameRules& rules);

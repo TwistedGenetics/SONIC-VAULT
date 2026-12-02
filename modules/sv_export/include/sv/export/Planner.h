@@ -30,6 +30,10 @@ struct AudioTarget
 };
 
 enum class Hierarchy { tree, flat, sections };
+/** Where the manifest goes: inside the pack (default), beside it (devices that list every file), or not
+ *  written (the job report still holds it). */
+enum class ManifestPlacement { inside, beside, none };
+const char* manifestPlacementName (ManifestPlacement);
 enum class CollisionPolicy { suffix, skip, fail };
 
 const char* hierarchyName (Hierarchy);
@@ -57,6 +61,8 @@ struct ExportSettings
     std::string collisionSeparator = "_";
     bool strictTemplate = false;   // a missing token value is an error instead of a warning
     AudioTarget audio;
+    ManifestPlacement manifest = ManifestPlacement::inside;
+    std::vector<std::string> programFormats;   // programs written with the export: "sfz", "dspreset"
     std::string profileId;         // device profile used, if any (schema/export-profiles)
     std::string profileVersion;
 };

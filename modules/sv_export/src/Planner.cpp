@@ -18,6 +18,12 @@ const char* collisionPolicyName (CollisionPolicy c)
     return "?";
 }
 
+const char* manifestPlacementName (ManifestPlacement m)
+{
+    switch (m) { case ManifestPlacement::inside: return "inside"; case ManifestPlacement::beside: return "beside"; case ManifestPlacement::none: return "none"; }
+    return "?";
+}
+
 bool ExportPlan::hasErrors() const
 {
     return std::any_of (issues.begin(), issues.end(), [] (const PlanIssue& i) { return i.severity == PlanIssue::Severity::error; });
@@ -323,7 +329,7 @@ Result<ExportPlan> planExport (const CollectionView& view, const ItemCatalogue& 
     for (std::size_t i = 0; i < plan.items.size(); ++i)
         if (! plan.items[i].skipped) byFolder[plan.items[i].folder].push_back (i);
     std::map<std::string, std::set<std::string>> subfolderKeys;
-    subfolderKeys[""].insert (collisionKey (manifestFileName, s.rules));
+    if (s.manifest == ManifestPlacement::inside) subfolderKeys[""].insert (collisionKey (manifestFileName, s.rules));
     for (const auto& d : w.dirs)
     {
         std::vector<std::string> parent (d.begin(), d.end() - 1);

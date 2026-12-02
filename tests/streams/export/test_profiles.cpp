@@ -98,7 +98,7 @@ TEST_CASE ("every shipped profile loads and plans without errors", "[export][pro
     }
 }
 
-TEST_CASE ("profiles with unknown formats or unimplemented options are refused", "[export][profiles]")
+TEST_CASE ("profiles with unknown formats or unimplemented options are refused; manifest placements and program formats load", "[export][profiles]")
 {
     const auto good = readBytes (svtest::sourceDir() / "schema/export-profiles/sfz.json");
     REQUIRE (settingsFromProfile (good, {}).ok());
@@ -116,7 +116,14 @@ TEST_CASE ("profiles with unknown formats or unimplemented options are refused",
     };
     CHECK (refused ("not json"));
     CHECK (refused (replaced ("\"export-profile/1.0\"", "\"export-profile/9.0\"")));
-    CHECK (refused (replaced ("\"manifest\": \"inside\"", "\"manifest\": \"beside\"")));
+    CHECK (refused (replaced ("\"manifest\": \"inside\"", "\"manifest\": \"elsewhere\"")));
+    CHECK (refused (replaced ("\"program_formats\": [\n      \"sfz\"\n    ]", "\"program_formats\": [\"xpm\"]")));
+    auto beside = settingsFromProfile (replaced ("\"manifest\": \"inside\"", "\"manifest\": \"beside\""), {});
+    REQUIRE (beside.ok());
+    CHECK (beside->manifest == ManifestPlacement::beside);
+    auto sfz = settingsFromProfile (good, {});
+    REQUIRE (sfz.ok());
+    CHECK (sfz->programFormats == std::vector<std::string> { "sfz" });
     CHECK (refused (replaced ("\"file_system\": \"apfs\"", "\"file_system\": \"zfs\"")));
     CHECK (refused (replaced ("\"file_template\": \"{name}\"", "\"file_template\": \"{nope}\"")));
     CHECK (refused (replaced ("\"hierarchy\": \"tree\"", "\"hierarchy\": \"deep\"")));
