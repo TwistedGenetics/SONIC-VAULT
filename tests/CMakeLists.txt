@@ -27,8 +27,10 @@ include(Catch)
 # an edit waits for the scanner. Run beside other tests on a small CI machine they also measure the
 # other tests' load (on the hosted Windows machine they passed alone in 8 of 8 runs and failed in most
 # parallel runs), so they run alone. Their limits are unchanged.
-catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "~[contention]~[responsiveness]" PROPERTIES TIMEOUT 600)
-catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "[contention],[responsiveness]" PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+# ADD_TAGS_AS_LABELS: every Catch2 tag is also a ctest label, so a test tagged [print-on-pass] has its
+# output printed by CI even when it passes (tests/streams/README.md).
+catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "~[contention]~[responsiveness]" PROPERTIES TIMEOUT 600 ADD_TAGS_AS_LABELS)
+catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "[contention],[responsiveness]" PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE ADD_TAGS_AS_LABELS)
 
 add_test(NAME gui_theme_has_no_literal_colours
          COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)
@@ -58,7 +60,7 @@ add_executable(sv_tests_contracts
 target_link_libraries(sv_tests_contracts PRIVATE sv_contracts sv_core sv_audio_io sv_db sv_library Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_contracts PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_contracts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
-catch_discover_tests(sv_tests_contracts DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+catch_discover_tests(sv_tests_contracts DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600 ADD_TAGS_AS_LABELS)
 
 add_executable(sv_dsp_report dsp/dsp_report.cpp)
 target_link_libraries(sv_dsp_report PRIVATE sv_analysis sv_engine sv_build_flags)

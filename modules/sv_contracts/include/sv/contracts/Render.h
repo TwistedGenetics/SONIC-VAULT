@@ -1,5 +1,5 @@
 #pragma once
-// Contract C4, render/1.1: deterministic offline rendering of a recipe (or a conversion-only render of
+// Contract C4, render/1.2: deterministic offline rendering of a recipe (or a conversion-only render of
 // an original) to a file. Provider: Stream C (sv_render's file-output adapter, FileRenderer).
 // Consumers: Stream F (export, packs, through the C6 cache), audition of processed samples.
 // Shape adopted from Stream C's header (a C1 PcmSource instead of PcmInfo), plus the conversion-only
@@ -23,6 +23,12 @@
 // - Cancellation is cooperative (checked between stages and at least every 64k frames); a cancelled
 //   render returns `cancelled` and leaves no file.
 // - Runs on a worker thread; never on the audio thread or the message thread.
+// - 1.2 (Stream F's request, 2 December 2026): keyFor() and conversionKeyFor() give the key render() and
+//   convert() would give, before rendering, so the render store (C6) can look a render up first. They
+//   read no audio and write nothing. They check the recipe and settings exactly as render() does (same
+//   errors), and the source only by its PcmInfo. When keyFor() succeeds and render() then succeeds on a
+//   source with that PcmInfo, the two keys are equal. Defaults return unsupported_operation, so a 1.1
+//   provider still compiles; the application's provider must implement both.
 // - Errors (sv::Error::code) include: invalid_recipe, source_mismatch, source_changed, source_unreadable,
 //   unsupported_stage, unsupported_settings, output_directory_missing, output_in_library,
 //   output_next_to_source, too_large_for_wav, write_failed, cancelled.
@@ -45,7 +51,7 @@ namespace sv::recipe { struct Recipe; }   // Stream C, sv_recipe (recipe/1.0.0, 
 
 namespace sv::contracts {
 
-inline constexpr const char* renderContractVersion = "render/1.1";
+inline constexpr const char* renderContractVersion = "render/1.2";
 
 /** Target format of a render. 0 in sampleRate or channels means "as rendered" (no conversion). The
     provider resolves every value before hashing (method sv-render-settings/1, Stream C), so "as
@@ -121,6 +127,21 @@ public:
         conversionOnlyRecipeHash, settingsHash, rendererVersion }. Same guarantees as render(). */
     virtual Result<RenderResult> convert (const PcmSource& source, const RenderSettings& settings,
                                           const std::filesystem::path& outputDirectory, const CancelToken& cancel) = 0;
+
+    // ---- 1.2 -----------------------------------------------------------------------------------------
+    /** The key render() would give for this source, recipe and settings, computed without reading audio
+        or writing anything. Same recipe and settings errors as render(). */
+    virtual Result<RenderKey> keyFor (const PcmInfo& source, const recipe::Recipe& recipe, const RenderSettings& settings) const
+    {
+        (void) source; (void) recipe; (void) settings;
+        return Error { "unsupported_operation", "this renderer gives no key before rendering (render/1.2)" };
+    }
+    /** The key convert() would give for this source and these settings. */
+    virtual Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings& settings) const
+    {
+        (void) source; (void) settings;
+        return Error { "unsupported_operation", "this renderer gives no key before rendering (render/1.2)" };
+    }
 };
 
 } // namespace sv::contracts

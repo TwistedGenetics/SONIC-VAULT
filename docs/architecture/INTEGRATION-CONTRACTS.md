@@ -14,7 +14,7 @@ Each contract lets a dependent stream build and test against an interface and a 
 | C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.1` | lead (`sv_audio_io`) | C, D, E, F |
 | C2 Embeddings | `Embedding.h` | `embedding/1.1` | D (`sv_ml`) | E, search |
 | C3 Collections | `Collections.h` | `collections/1.1` | B (`sv_virtual`) | F, GUI |
-| C4 Rendering | `Render.h` | `render/1.1` | C (`sv_render`) | F, audition |
+| C4 Rendering | `Render.h` | `render/1.2` | C (`sv_render`) | F, audition |
 | C5 Provenance | `Provenance.h` | `provenance/1.0` | lead (Phase 1) | D, E, B |
 | C6 Rendered-audio cache | `RenderCache.h` | `render-cache/1.0` | F (`sv_export`) | C, F, drag-out |
 | C7 Organisation backup | `OrganisationBackup.h` | `organisation-backup/1.0` | B (`sv_virtual`) | lead, F |
@@ -102,7 +102,14 @@ Version **`collections/1.1`** (1.0 plus paging, from Stream B's third increment,
 
 ## C4: Rendering
 
-Version **`render/1.1`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
+Version **`render/1.2`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
+
+- **1.2 (2 December 2026, Stream F's request):** `keyFor (PcmInfo, Recipe, RenderSettings)` and `conversionKeyFor (PcmInfo, RenderSettings)`.
+  - Each returns the key that `render()` or `convert()` would give, without reading audio or writing anything, so the render store (C6) can look a render up before it renders.
+  - They raise the same recipe and settings errors as the render itself. The source is checked only by its `PcmInfo`.
+  - When `keyFor()` succeeds and the render then succeeds on that source, the two keys are equal. A contract test checks this with a mock.
+  - The defaults return `unsupported_operation`, so a 1.1 provider still compiles. The application's provider (Stream C's `FileRenderer`) must implement both.
+  - Until it does, Stream F's store keeps refusing renders whose key it cannot know in advance (`render_mismatch`), rather than storing them under a stand-in key.
 
 - **Interface.**
   - `Renderer::render (PcmSource, recipe::Recipe, RenderSettings, outputDirectory, CancelToken)`.

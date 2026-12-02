@@ -2,26 +2,23 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 02:25. All six streams delivered their "Independent Review 01" increments. Since the last update:
-- The shared contracts (PR #3) and SV-R44 (migration 0008) are merged into `develop`.
-- Every stream has a source-review package and a draft PR into `develop`.
-- A test build for the owner's SV-R44 check is in the owner's Downloads folder.
+**Last update:** 2 December 2026, 03:50. Since the Review 01 increments:
+- every stream adopted the shared contracts and merged `develop`, except C, which is still in its increment;
+- the first cross-platform PR runs found real platform bugs, now fixed and waiting for re-runs;
+- two lead PRs are open: #9 (Phase 1 fixes and CI sanitizer checks) and #10 (C4 `render/1.2`).
 
-**Running now (6 agents):**
-- A: two Phase 1 fixes (`Search.cpp` parameter binding; UBSan at `Readers.cpp:594`).
-- B to F: merging `develop` and adopting the contracts, then each stream's next items (below).
+**Running now:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
 
-C++ builds run one at a time (2 cores, 7 GB). The cloud environment restarted twice tonight (about 01:07 and 01:15); every agent was resumed and no committed work was lost.
-
-| Stream | Branch | Head | PR into `develop` | Stream CI at head | State |
+| Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
-| A Core, Phase 1 closeout, SV-R44 | `phase-1/final-closeout` | `0daa8c4` | merged directly (lead) | full matrix green, run 46790990271 | SV-R44 done; `phase-1/core-library` (PR #2) fast-forwarded to `0daa8c4` |
-| B Library organisation | `phase-2/library-organisation` | `1826686` | #4 (draft) | green, 46790839590 | Review 01 increment delivered |
-| C Sample editor | `phase-3/sample-editor` | `7b1aa9f` | #5 (draft) | green, 46788902975 | Review 01 increment delivered |
-| D AI and DSP | `phase-4/ai-dsp` | `5f1d295` | #6 (draft) | green, 46788899576 | Review 01 increment and findings report delivered |
-| E Similarity | `phase-5/similarity` | `73bcec1` | #7 (draft) | green, 46789655062 | Review 01 increment delivered |
-| F Export | `phase-6/export` | `307beef` | #8 (draft) | green, 46789657947 | Review 01 increment delivered |
-| Lead contracts | `lead/contracts-1` | `ac765e2` | #3, **merged** (`35f3c33`) | full matrix green, 46788752821 | C3 1.1 added on `develop` (`108f94f`) |
+| A Core | `phase-1/final-closeout` | `c1707bd` | via #9 | **every job green** (46815359731) | E-109 search form (`= ?` for one value): the strict STAT4 test now passes on all three platforms; KI-72 holder-listing detach for every macOS disk-image test. `phase-1/core-library` (PR #2) is at `c1707bd` |
+| B Organisation | `phase-2/library-organisation` | `d6e2168` | #4 | Windows: dynamic-Huffman PNGs refused. Fault models match exactly one cause (the block type read from one header bit); the header is rewritten one field per statement. Run pending | contracts adopted; migration 9 tested; icon destination checked before reading (fixed, with a regression test) |
+| C Editor | `phase-3/sample-editor` | `0fc99e0` | #5 | run 46805947452: **all 8 golden renders and render keys identical on Linux, macOS and Windows, including the two r8brain repitch renders**; the only C failure is the S-5 known failure (intended) | subnormal canonical text and ASCII names fixed; next: an independent S-5 onset instrument, `keyFor` (render/1.2) |
+| D AI/DSP | `phase-4/ai-dsp` | `297621b` | #6 | earlier heads green | tempo 0.3.1 (E-108) in Python and C++ (parity 439/439); fresh5 66/26; next F-D22, sparse half-time loops called not rhythmic |
+| E Similarity | `phase-5/similarity` | `267fa13` | #7 | earlier heads green | pitch variants (B-13): 82 % at 1.16 % FPR on generated audio; pitch-invariant candidates double recall@10 (0.41–0.46 → 0.83–0.85); next: C++ port |
+| F Export | `phase-6/export` | `c3fe5ed` | #8 | Windows run pending: likely cause found (staging paths over MAX_PATH, now shortened); a stuck-key bug on a throwing render fixed | C4 render/1.2 adopted (no stand-in key); pack QA `pack-qa/0.2`; manifest 1.1 with its schema |
+| Lead | `lead/ubsan-halt` | `e543de3` | #9, **merged** (`724b30c`) | every job green (46817371456) | A's fixes; sanitizer step (no reports in our code; KI-71 listed); Catch2 tags as labels; STAT4 executed plans equal on all platforms; KI-72 lister ran as root with 0 holders |
+| Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
 
 ### First full-matrix runs of the stream PRs (2 December 2026, about 03:00; lead-checked from the logs)
 
@@ -69,6 +66,17 @@ None of these is a product acceptance threshold. Each is recorded in the stream'
   - resampled DC: from exact to within −80 dB (SciPy itself shows −90 dB ripple);
   - passband: from ±0.01 to ±0.02 dB (SciPy and the port both measure +0.012 dB).
 - **D, pad "no tempo" check:** moved to characterisation, then **restored as gating**. The outcome is finding F-D8.
+- **D, C++ single-note key rows (fourth increment):** made characterisation instead of gating after one failed. Their finding (F-D12) is only partly fixed, and the same note fails in Python too, so the failure belongs to the method, not the port. The Catch2 test of that rule now uses a different note. Disclosed in the commit and in `PORT-VALIDATION.md`. **The lead has asked D to clear any future move out of gating with the lead first.**
+- **C, S-5 after E-103:** with the independent instrument `tg.eval.lsd/1`, the WSOLA baseline reads 8.50, 5.95, 5.14 and 7.28 dB at ×0.5, ×0.8, ×1.25 and ×2, against the 4.0 dB guard. The guard was not raised. **The test stays failing as a known failure for the reviewer.**
+
+## Findings from tests that did their job
+
+- **KI-72:** SV-R44's macOS disk-image remount test failed once on the hosted Mac (PR #5 run): `hdiutil detach -force` exited 16 (resource busy). Stream A is finding out which process held the volume. A retry is allowed only if a system process held it; if Sonic Vault did, it is a defect.
+
+- **STAT4 query plans (Stream A's test, push run 46804020205).**
+  - On SQLite 3.50.4 with STAT4 (macOS, Windows, Linux), 17 of 18 statements plan identically bound and written as literals.
+  - The exception is a count for a common status (18,031 of 20,000 rows): the bound form plans an index search, the literal form a full scan.
+  - **Settled (push run 46808193327, all three platforms):** the executed statement does run the worse plan. SQLite rewrites a one-value `IN (?)` so STAT4 never sees the value, and the statement is not re-planned after binding. Writing it as `= ?` re-plans and runs the literal's plan. Lead decision E-109; Stream A is implementing it, and the strict test stays as it is.
 
 ## Next increments (instructed)
 
@@ -143,6 +151,9 @@ Open:
 | Labels for the four duplicate kinds (changes F-32's wording); recall against memory at 1M; part A of the reference-Mac plan | E | 2 Dec 2026 |
 | Run the MPC Live 3 procedure and return results and reference files; order of the next device kits; stereo to mono; kept-render ownership | F | 2 Dec 2026 |
 | Lead decisions for review: E-96 (contract versioning), E-97 (PCM-hash identity) | lead | 2 Dec 2026 |
+| **KI-71:** a UBSan report inside the bundled SQLite 3.50.4 (`balance_nonroot`). It is listed in every Linux sanitizer run, not suppressed. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason? | lead | 2 Dec 2026 |
+| Stream D: is a loop that starts on its vi chord in the minor key (F-D19)? Should the key rule also move minor to major (F-D18)? | D | 2 Dec 2026 |
+| Stream F: approve ADRs 0024–0027 | F | 2 Dec 2026 |
 
 For the independent engineering authority, not the owner:
 - C's DSP choices: DC removal method, mid/side scaling, loudness under 400 ms, `tg.truepeak/1`;
