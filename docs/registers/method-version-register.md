@@ -48,14 +48,15 @@ method is integrated; a clash is resolved by the lead.
 | Peak normalisation | `tg.normalise.peak/1` | C | `sv_render` | peak normalisation gain |
 | Render settings text | `sv-render-settings/1` | C | `sv_render` | canonical settings text whose SHA-256 is `settingsHash` (C4) |
 | Render key digest | `sv-render-key/1` | C (definition now in `sv_contracts`) | `sv_render`, `sv/contracts/Render.h` | the render's file name stem and C6 id |
-| Key | `key/0.3.0-proto` (default; 0.1.0 and 0.2.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12 |
+| Key | `key/0.3.0-proto` (default), `key/0.4.0-proto` (Review 02 candidate; 0.1.0 to 0.3.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12. 0.4.0 (D `0b10a81`, `a46ff0e`): no opening-bass rule, so the first chord decides nothing; a relative pair is decided by the leading tone or a 3:1 bass ratio, otherwise `relative_ambiguous` with both keys reported. fresh7 run once (`628c3e1`). C++ port pending |
 | Key (C++) | `key/0.3.0` (default), `key/0.2.0` | D | `sv_analysis` (`ml_Key`) | ports; Python parity 374/374 over all ports; not called by the app |
-| Tempo | `tempo/0.4.0-proto` (default set `0.3.0+tempo0.4.0`; 0.1.0 to 0.3.1 frozen) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 fixed F-D20 (E-108); 0.4.0 adds the sparse-loop test (F-D22) and F-D23 (E-112) |
+| Tempo | `tempo/0.4.0-proto` (default set `0.3.0+tempo0.4.0`; 0.1.0 to 0.3.1 frozen), `tempo/0.4.1-proto` (Review 02 candidate) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 fixed F-D20 (E-108); 0.4.0 adds the sparse-loop test (F-D22). 0.4.1 (D `08ab059`): fewer than 4 attacks is not rhythmic (no tempo from three hits); half- and double-time alternatives of the reported tempo. C++ port pending |
 | Tempo (C++) | `tempo/0.4.0` (default), `tempo/0.3.1`, `tempo/0.2.0` | D | `sv_analysis` (`ml_Tempo`) | ports; Python parity 514/514 over all ports; not called by the app |
 | Pitch track | `pitch-track/0.2.0-proto`; C++ `pitch-track/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | f0 track (F-D6 fixed: down to 25 Hz) |
 | Polyphony | `polyphony/0.2.0-proto`; C++ `polyphony/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | mono or poly decision, fifth-dyad rule (F-D5 partly fixed) |
 | Octave check | `octave-check/0.2.0-proto`; C++ `octave-check/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | octave-error check, `weak_fundamental` flag (F-D4) |
-| Root note | `root-note/0.3.0-proto`; C++ `root-note/0.3.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | root note; 0.3.0 skips harmonic locks (F-D15) |
+| Root note | `root-note/0.3.0-proto`; C++ `root-note/0.3.0`; `root-note/0.4.0-proto` (Review 02 candidate) | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | root note; 0.3.0 skips harmonic locks (F-D15). 0.4.0 (D `b4c940d`): adds `octave_candidates` with evidence, no decision changes. C++ port pending |
+| Written-note comparison | `written-compare/0.2.0-proto` | D | `prototypes/ai-dsp` | KI-64: a written octave physically present among the octave candidates (partial at least −30 dB) is `written_octave_supported`; the other naming convention is never chosen this way. Adoption in `Resolve` is a lead decision, pending |
 | Classifier | `classifier/0.1.0-proto` | D | `prototypes/ai-dsp` | baseline classifier (evaluation machinery only) |
 | DSP features | `dsp-features/0.1.0-proto` | D | `prototypes/ai-dsp` | the classifier's feature vector |
 | Fingerprint | `fingerprint/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`Fingerprint.h`) | fine-structure fingerprint for near duplicates; C++ bit-exact with Python |
