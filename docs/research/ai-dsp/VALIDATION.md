@@ -306,13 +306,23 @@ Synthetic material only. These counts describe generated stimuli, not real libra
   - two pitched breaks at 175.93 and 175.96 BPM, which had read 88.0.
 - **1 record went from PASS to FAIL:** `TEMPO4-HT2-ht_off_b-175-44100` is now refused as `not_rhythmic`.
 
+**Records that fail in both versions but whose measurement changed** (found by comparing measured values, not verdicts):
+
+| Record | 0.2.0 | 0.3.0 | Effect |
+|---|---|---|---|
+| `TEMPO4-EXC-21` | 131.78 (a 4:3 wrong value) | refused (`not_rhythmic`, the F-D20 mechanism) | wrong value → refusal |
+| `TEMPO4-CHOP-06` | 116.12 (a 2:3 wrong level) | 173.77 | now 0.23 BPM off, not snapped |
+| `TEMPO4-CHOP-09` | 112.73 (a 2:3 wrong level) | 168.91 | now 0.085 BPM off, not snapped |
+| `TEMPO4-EDGE-176.3` | 0.16 BPM off | 0.050 BPM off | closer |
+| `TEMPO4-EDGE-177.2` | 0.12 BPM off | 0.048 BPM off | closer |
+
 ## Findings after the fourth increment
 
 | ID | Status | Evidence | Next step |
 |---|---|---|---|
-| F-D7 short excerpt 4:3 | **Improved** | fresh 1 record fixed; fresh4 EXC 19 → 20 of 24 (the other 4 are `not_rhythmic` refusals in both versions) | — |
+| F-D7 short excerpt 4:3 | **Improved** | fresh 1 record fixed. fresh4 EXC 19 → 20 of 24: one wrong value fixed and one (EXC-21) turned into a refusal. With 0.3.0 the remaining 4 are all `not_rhythmic` refusals; 3 of them were refused by 0.2.0 too | — |
 | F-D14 2-bar half-time break | **Improved** | dnb 2/2 fixed; fresh4 HT2 2 more right, 1 regression (F-D20) | — |
-| F-D16 chopped loops not snapped | Open (out of scope this increment) | fresh4 CHOP 4/12 in both versions; one is a wrong level (162 → 108) | Snap on a duration fit with a false-snap check |
+| F-D16 chopped loops not snapped | Open (out of scope this increment) | fresh4 CHOP 4/12 in both versions. Wrong levels (2:3): 3 with 0.2.0, 1 with 0.3.0 (162 → 108); the others are within 0.25 BPM but not snapped | Snap on a duration fit with a false-snap check |
 | F-D17 tempo at the 176 BPM edge | **Partly addressed by loop-length evidence**, range unchanged | Below the edge: dnb 1, fresh4 2 fixed. Above the edge: 3 trimmed loops are 0.010–0.050 BPM off the folded truth, because a 2-bar loop folded to half tempo is 1 bar long and one-bar loops are not snapped. Just above 88: one loop (88.04) reads 176.09, the other level | Owner's range decision; then a snapping rule for folded loops |
 | **F-D20** (new, a regression in 0.3.0) | Open | `TEMPO4-HT2-ht_off_b-175-44100`: the rhythm gate uses the full-beat family salience at the newly chosen tempo (175.14). That is 0.1983, under the 0.2 threshold; at 0.2.0's estimate (175.17) it was 0.2002. The material is borderline and a small move of the estimate crosses the gate. This contradicts the docstring's intent that 0.3.0 does not change whether material is rhythmic | Evaluate the gate at the 0.2.0 estimate, or after snapping. **Not changed:** fresh4 has been run, so a fix needs your decision and new fresh material |
 | **F-D21** (new) | Open, both versions | `TEMPO4-GATE-three-hits` (three kicks back to back, then 2 s of silence) gets 149.8 BPM | Count onsets per hit, or require onsets spread over the file |
