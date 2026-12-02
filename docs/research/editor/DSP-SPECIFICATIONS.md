@@ -24,6 +24,18 @@ at full level). A drifting offset in long recordings is not removed by the mean;
 the first frame's value) is **specified** as a separate method, not implemented. If the mean is
 adopted, the schema's description needs the lead's change (lead-owned).
 
+**Review 02 (E-115):** explicit DC removal is region-mean subtraction, as defined above; it stays behind
+the proposed-method gate until the numerical validation is reviewed. The high-pass is a separate method.
+Its frequency and phase response, as specified (not implemented):
+- `tg.dc-highpass/1`: a 2nd-order Butterworth high-pass at fc = 5 Hz (bilinear transform prewarped at
+  fc), run forward and then backward. Its magnitude is the square of the single pass:
+  `|H(f)|² = (f/fc)⁴ / (1 + (f/fc)⁴)`, so −6.02 dB at 5 Hz, −0.26 dB at 10 Hz, −0.017 dB at 20 Hz, and
+  24 dB per octave below 5 Hz.
+- Its phase is zero at every frequency (forward-backward). There is no group delay, but the impulse
+  response is two-sided, so a sample that starts at full level gets a pre-ringing edge unless the edges
+  are handled (initial state from the first frame's value, as above).
+- It removes a drifting offset; the region mean does not. It also changes sub-bass below about 20 Hz.
+
 **Test plan (implemented).** Constant offset plus a sine: the output mean is below 1e-15 and the output
 equals the sine to 1e-15; a channel without offset changes by less than 1e-17; silence stays exactly
 zero; reverse after DC removal equals DC removal after reverse (the mean does not depend on order of
@@ -46,6 +58,15 @@ Input channels L, R (stereo) or X (mono). Scaling 1/2, so that M and S invert ex
 
 `invert_polarity[c] = true` multiplies output channel c by −1 after the mode. More entries than output
 channels are refused.
+
+**Convention (Review 02, E-115).** `tg.channels/1` uses the **amplitude-preserving** convention:
+`M = (L + R)/2`, `S = (L − R)/2`, and the inverse `L = M + S`, `R = M − S`. A signal identical in both
+channels keeps its amplitude in M, and `|M|, |S| ≤ max(|L|, |R|)`, so it never exceeds full scale. It
+is **not energy-normalised**: `M² + S² = (L² + R²)/2`. The transform and its inverse are exact inverses
+in real arithmetic. In double they reproduce L and R exactly whenever `L ± R` is exact, for example for
+any 16-bit or 24-bit material, and otherwise within one rounding. The energy-normalised alternative is
+`M = (L + R)/√2`, `S = (L − R)/√2`, with inverse `L = (M + S)/√2`, `R = (M − S)/√2`; it keeps
+`M² + S² = L² + R²` but can exceed full scale by 3 dB.
 
 **Alternative for review.** The orthonormal scaling `1/√2` keeps energy (`M² + S² = (L² + R²)/2`)
 but lets `M` exceed full scale by 3 dB for correlated material. 1/2 is the common sample-editor and
@@ -76,7 +97,7 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
 
 - **peak — implemented.** `g = 10^(T/20) / max_{c,n} |y_c[n]|`, T in dBFS, T ≤ 0. At T = 0 the
   largest sample is ±1.0: −1.0 is representable in integer formats, +1.0 clips by one step
-  (`2^(b−1) − 1`) and is counted. Proposal: the editor defaults to T = −0.3 dBFS (owner decision).
+  (`2^(b−1) − 1`) and is counted. The editor defaults to T = −0.3 dBFS (Review 02, E-115; `EditSession::normaliseToDefaultPeak`), stored explicitly in the recipe.
 - **true_peak — implemented.** `g = 10^(T/20) / TP`, `TP = max_c tg.truepeak/1(y_c)`, T in dBTP. After
   normalisation the measured true peak equals the target to 1e-12. The reconstructed waveform can
   still exceed T by the 4× meter's sampling error, at most `−20 log10 cos(π f / 4 fs)` for a component
@@ -318,6 +339,12 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
 - **Properties (tested).** Error `q − x·2^(b−1)` has mean 0 and variance 1/4 LSB² (1/6 from the dither
   plus 1/12 from rounding) for any input; |error| ≤ 1.5 LSB; same key, same bytes.
 - **Not offered.** Noise shaping.
+- **Default policy (Review 02, E-115).** TPDF only when reducing to integer PCM, with the user's choice
+  in the export settings. A conversion whose material is already exact at the target word length is a
+  bit-perfect copy and gets no dither by default: callers check `exactAtWordLength()`. The renderer
+  itself applies exactly the dither in its settings, so no existing key's bytes change. Making the
+  renderer skip dither on its own would change existing keys' bytes and need renderer 0.4.0, which is a
+  question for the lead.
 
 ## 8. Character versus defect (validation rule for vintage and Akai modes)
 

@@ -31,7 +31,7 @@ value the references leave undefined is not a choice (nothing is rendered approx
 | export: rate and channel changes in `render()` | `RenderSettings` | refused (only `convert()` converts) | yes for rates, no for channels | lead: whether `render()` should convert at all (Stream F renders then converts?); channels wait for §2 |
 | export: `metadata_out` (`smpl`, `acid` chunks) | `metadata_out` | ignored by the renderer (no audio effect); WAV has no extra chunks | — | Stream F's export work (not a renderer stage) |
 
-**Finding (not a refusal).** `loop.mode = ping_pong` with `crossfade_frames > 0` is rendered with the
+**Finding, now resolved (Review 02, E-115: ping-pong crossfades are refused as `loop_crossfade_undefined`).** `loop.mode = ping_pong` with `crossfade_frames > 0` is rendered with the
 same baked crossfade as a forward loop (`tg.loop-xfade/1` blends the audio before the loop start into
 the loop end). A ping-pong loop reverses at its ends, so that crossfade does not describe what a
 player does there. It is a correctness question in an implemented stage, not a missing one. Decision
