@@ -16,6 +16,13 @@ sv_module(sv_core
 find_package(Threads REQUIRED)
 target_link_libraries(sv_core PUBLIC Threads::Threads)
 
+# Integration contracts C1-C7 (lead, D-29; docs/architecture/INTEGRATION-CONTRACTS.md): header-only
+# interfaces and constants shared between streams. Depends on sv_core only (Result, sha256Hex); no
+# third-party code, no database, no GUI.
+add_library(sv_contracts INTERFACE)
+target_include_directories(sv_contracts INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/sv_contracts/include")
+target_link_libraries(sv_contracts INTERFACE sv_core)
+
 sv_module(sv_db
   SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp
   DEPS sv_core
@@ -30,13 +37,13 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0007_discovery_record.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
-set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
+set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp sv_audio_io/src/PcmReader.cpp)
 if(APPLE)
   list(APPEND SV_AUDIO_IO_SOURCES sv_audio_io/src/AppleReader.cpp)
 endif()
 sv_module(sv_audio_io
   SOURCES ${SV_AUDIO_IO_SOURCES}
-  DEPS sv_core
+  DEPS sv_core sv_contracts
   PRIVATE_DEPS sv_tp_decoders)
 if(APPLE)
   target_link_libraries(sv_audio_io PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
