@@ -32,10 +32,28 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, fifth increment, branch `phase-3/sample-editor`. Fourth increment (`3de7216`) pushed
+*2 December 2026, sixth increment, branch `phase-3/sample-editor`. Fifth increment (`0fc99e0`) pushed
 (draft PR #5). Nothing is integrated into `develop` yet.*
 
 **This increment.**
+- **S-5 harness has its own onset instrument** (completing E-103). `tg.eval.onset/1`, an energy-rise
+  detector in the test tree, replaces the product's `tg.onset.flux/1` in the harness. Its definition and
+  analytic tests were committed before measuring, and an independent NumPy implementation agrees
+  sample for sample. Re-measured: recall 1.0 at every ratio, so no onset figure fails; the guard is
+  unchanged. At ×2 WSOLA's attacks come 15 ms **early** (11 onsets for 7 bursts), which corrects the
+  earlier "late" ([S5-EVALUATION-PLAN §7](../research/editor/S5-EVALUATION-PLAN.md)). The S-5 test's
+  only failures are still the four LSD values (known failure).
+- **C4 render/1.2:** `FileRenderer::keyFor` and `conversionKeyFor` give the render's key before
+  rendering, reading no audio. `render()` and `convert()` take their keys from them, so the keys are
+  equal by construction. The golden test checks all 8 cases; another test checks that 25 cases give
+  the same key or error ([ARCHITECTURE §4](../research/editor/ARCHITECTURE.md)).
+- **Golden renders:** the two r8brain repitch cases now fail on any difference too (lead decision
+  after PR #5 run 46805947452: all 8 identical on Linux, macOS and Windows).
+- **Resampler group delay** measured (§6 (j)–(l)), targets committed first: zero to within
+  5 × 10⁻⁷ output sample at every frequency up into the transition band; SciPy agrees within
+  10⁻⁸ sample ([DSP-SPECIFICATIONS §6](../research/editor/DSP-SPECIFICATIONS.md)).
+
+**Fifth increment.**
 - **S-5 harness has its own spectral instrument** (lead decision E-103). `tg.eval.lsd/1` lives in the
   test tree, shares no code with `sv_dsp`, and is checked against SciPy to 6e-15 dB.
 - **KNOWN FAILURE, kept failing:** the guard is back to 4.0 dB. With the new instrument the WSOLA
@@ -101,7 +119,7 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 49 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 48 pass
+**Tests.** `sv_tests_editor`, 52 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 51 pass
 in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
 Sanitizers report nothing.
 
@@ -113,8 +131,6 @@ Sanitizers report nothing.
 - Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
 - Export sample-rate conversion and other formats.
 - GUI code.
-- A green macOS and Windows run of the current branch (the first matrix run found the two failures
-  fixed above).
 
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
