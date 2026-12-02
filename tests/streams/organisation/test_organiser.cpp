@@ -93,10 +93,10 @@ TEST_CASE ("Organiser: create, rename, colour, icon, describe and collapse; each
     checkUndoRedo (o, *t.db, before);
 
     // Unchanged values are not undo steps.
-    const auto steps = o.history().size();
+    const auto steps = o.undoCount();
     REQUIRE (o.rename (drums, "Drums").ok());
     REQUIRE (o.setCollapsed (song, true).ok());
-    CHECK (o.history().size() == steps);
+    CHECK (o.undoCount() == steps);
 
     // Names: not empty, not too long, no control characters, valid UTF-8.
     CHECK (o.rename (drums, "  ").error().code == ErrorCode::invalidArgument);
@@ -234,19 +234,19 @@ TEST_CASE ("Organiser: reordering and nesting keep a stable user order (random m
         src.erase (std::find (src.begin(), src.end(), leaf));
         auto& dst = model[to];
         const std::size_t pos = std::uniform_int_distribution<std::size_t> (0, dst.size() + 2) (g);   // past the end = last
-        const auto steps = o.history().size();
+        const auto steps = o.undoCount();
         const auto r = o.move (ids[leaf], ids[to], pos);
         REQUIRE (r.ok());
         dst.insert (dst.begin() + (std::ptrdiff_t) std::min (pos, dst.size()), leaf);
         for (auto& p : { "A", "B", "C" }) REQUIRE (names (o, ids[p]) == model[p]);
-        if (o.history().size() != steps || steps == undoLimit) snapshots.push_back (orgtest::dumpTables (*t.db));   // a move to the same place is not a step
+        if (o.undoCount() != steps || steps == undoLimit) snapshots.push_back (orgtest::dumpTables (*t.db));   // a move to the same place is not a step
         else CHECK (orgtest::dumpTables (*t.db) == snapshots.back());
     }
     // Siblings never share a key, and keys stay short (long keys are rebalanced).
     CHECK (t.db->scalarInt ("SELECT max(length(sort_key)) FROM collection_nodes") <= 24);
     CHECK (t.db->scalarInt ("SELECT count(*) FROM (SELECT parent_id, sort_key FROM collection_nodes GROUP BY parent_id, sort_key HAVING count(*) > 1)") == 0);
     // Walking the undo history back reproduces every earlier state exactly.
-    const std::size_t steps = std::min<std::size_t> (o.history().size(), snapshots.size() - 1);
+    const std::size_t steps = std::min<std::size_t> (o.undoCount(), snapshots.size() - 1);
     for (std::size_t k = 0; k < steps; ++k)
     {
         REQUIRE (o.undo().ok());
@@ -508,7 +508,9 @@ TEST_CASE ("Organiser: a change set survives JSON and applies the same after the
     REQUIRE (o.addItems (f, { { ItemRef::Kind::sample, t.samples (1)[0] } }).ok());
     const std::string before = orgtest::dumpTables (*t.db);
     REQUIRE (o.remove (g).ok());
-    const auto& cs = o.history().back();
+    const auto last = o.lastChange();
+    REQUIRE (last.ok());
+    const auto& cs = *last;
     const std::string text = sv::json::write (cs.toJson());
     auto parsed = ChangeSet::fromJson (*sv::json::parse (text));
     REQUIRE (parsed.ok());
@@ -596,4 +598,127 @@ TEST_CASE ("C3 CollectionStore: children in user order, node info, items, and sm
     auto node = o.createSmartFolder ("Missing", g, missing);
     REQUIRE (node.ok());
     CHECK (store->items (*node).error().code == ErrorCode::notFound);
+}
+
+TEST_CASE ("Undo journal: steps are persisted in command_journal and undone in a later session with the same conflict rules", "[organisation][undo][journal]")
+{
+    svtest::TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    std::string afterCreate, afterRename;
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        orgtest::applyProposed (*db);
+        Organiser o (*db);
+        const auto f = make (o, NodeKind::folder, "Bass");
+        afterCreate = orgtest::dumpTables (*db);
+        REQUIRE (o.rename (f, "Basses").ok());
+        afterRename = orgtest::dumpTables (*db);
+        // The journal row: command, session, both JSON columns valid, label readable.
+        CHECK (db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0") == 2);
+        CHECK (db->scalarText ("SELECT session_uuid FROM command_journal ORDER BY id DESC LIMIT 1") == o.session());
+        CHECK (db->scalarText ("SELECT json_extract(payload_json, '$.label') FROM command_journal ORDER BY id DESC LIMIT 1") == "Rename folder “" "Bass" "”");
+        CHECK (db->scalarInt ("SELECT count(*) FROM command_journal WHERE json_valid(payload_json) AND json_valid(inverse_json)") == 2);
+    }
+    {
+        // A new session (new connection, new Organiser) undoes and redoes the earlier session's steps.
+        auto db = sv::db::openLibraryDatabase (file);
+        Organiser o (*db);
+        REQUIRE (o.canUndo());
+        CHECK (o.undoLabel() == "Rename folder “" "Bass" "”");
+        CHECK (o.undoCount() == 2);
+        REQUIRE (o.undo().ok());
+        CHECK (orgtest::dumpTables (*db) == afterCreate);
+        CHECK (o.redoLabel() == "Rename folder “" "Bass" "”");
+        REQUIRE (o.redo().ok());
+        CHECK (orgtest::dumpTables (*db) == afterRename);
+        REQUIRE (o.undo().ok());
+        // A new step ends the redo history.
+        make (o, NodeKind::folder, "Drums");
+        CHECK_FALSE (o.canRedo());
+        CHECK (db->scalarInt ("SELECT count(*) FROM command_journal WHERE undone = 1") == 0);
+    }
+    {
+        // Conflict across sessions: the row changed elsewhere, so undo refuses and nothing changes.
+        auto db = sv::db::openLibraryDatabase (file);
+        db->exec ("UPDATE collection_nodes SET name = 'Renamed by someone else' WHERE name = 'Drums'");
+        const auto tables = orgtest::dumpTables (*db);
+        Organiser o (*db);
+        auto u = o.undo();
+        REQUIRE_FALSE (u.ok());
+        CHECK (u.error().code == ErrorCode::conflict);
+        CHECK (orgtest::dumpTables (*db) == tables);
+        CHECK (o.undoCount() == 2);
+        // The person can drop the step that can no longer be undone; the one below it still works.
+        REQUIRE (o.discardLastUndo().ok());
+        CHECK (o.undoCount() == 1);
+        REQUIRE (o.undo().ok());
+        CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE name = 'Bass'") == 0);
+    }
+}
+
+TEST_CASE ("Undo journal: a damaged entry is refused with a reason, the history is bounded, and other commands are left alone", "[organisation][undo][journal]")
+{
+    OrgDb t (false, 0);
+    Organiser o (*t.db);
+    t.db->exec ("INSERT INTO command_journal (session_uuid, command, payload_json, inverse_json, at, undone) VALUES ('other', 'metadata.edit', '{}', '{}', 'now', 0)");
+    const auto f = make (o, NodeKind::folder, "A");
+    t.db->exec ("UPDATE command_journal SET payload_json = '{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"sample_files\",\"rowid\":1,\"before\":null,\"after\":{}}]}'"
+                " WHERE command = 'organisation.change'");
+    const auto tables = orgtest::dumpTables (*t.db);
+    auto u = o.undo();
+    REQUIRE_FALSE (u.ok());
+    CHECK (u.error().code == ErrorCode::damaged);
+    CHECK (orgtest::dumpTables (*t.db) == tables);
+    REQUIRE (o.discardLastUndo().ok());
+    CHECK_FALSE (o.canUndo());
+    for (std::size_t i = 0; i < undoLimit + 25; ++i) REQUIRE (o.setCollapsed (f, i % 2 == 0).ok());
+    CHECK (o.undoCount() == undoLimit);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'metadata.edit'") == 1);   // never touched
+}
+
+TEST_CASE ("Collapse state: one entry point for groups, folders, library folders and libraries; undoable or not by policy", "[organisation][collapse]")
+{
+    svtest::TempDir dir;
+    const auto root = dir.path / "Samples";
+    svtest::writeWav (root / "Bass" / "Reese" / "Reese_F#.wav", svtest::saw (46.25, 0.5, 0.3, 44100), 44100, 1);
+    svtest::writeWav (root / "Drums" / "Kick.wav", svtest::sine (55, 0.5, 0.2, 44100), 44100, 1);
+    const auto file = dir.path / "data" / "library.sqlite";
+    std::int64_t lib = 0;
+    { auto db = sv::db::openLibraryDatabase (file); lib = sv::library::registerLibrary (*db, root); }
+    { sv::library::Scanner s (file); s.start(); s.wait(); }
+    auto db = sv::db::openLibraryDatabase (file);
+    Organiser o (*db);
+    const auto bassFolder = db->scalarInt ("SELECT id FROM folders WHERE rel_path = 'Bass'");
+    REQUIRE (bassFolder > 0);
+    const bool initially = *o.folderCollapsed (bassFolder);
+    const std::string before = orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(collapsed) FROM folders");
+    REQUIRE (o.setFolderCollapsed (bassFolder, ! initially).ok());
+    CHECK (*o.folderCollapsed (bassFolder) == ! initially);
+    REQUIRE (o.setLibraryCollapsed (lib, ! *o.libraryCollapsed (lib)).ok());
+    REQUIRE (o.undo().ok());
+    REQUIRE (o.undo().ok());
+    CHECK (orgtest::dumpTables (*db) + db->scalarText ("SELECT group_concat(collapsed) FROM folders") == before);
+    CHECK (o.setFolderCollapsed (999999, true).error().code == ErrorCode::notFound);
+    CHECK (o.setLibraryCollapsed (999999, true).error().code == ErrorCode::notFound);
+
+    // A change set can only ever change a library folder's collapsed state.
+    auto evil = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"folders\",\"rowid\":"
+                                 + std::to_string (bassFolder) + ",\"before\":null,\"after\":{\"id\":1}}]}");
+    CHECK (ChangeSet::fromJson (*evil).error().code == ErrorCode::damaged);
+
+    // Recursive collapse, as one step.
+    const auto g = make (o, NodeKind::group, "G");
+    const auto a = make (o, NodeKind::folder, "A", g);
+    make (o, NodeKind::folder, "A1", a);
+    const auto steps = o.undoCount();
+    REQUIRE (o.setCollapsedRecursive (g, true).ok());
+    CHECK (o.undoCount() == steps + 1);
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 3);
+
+    // With collapse kept out of the undo history (an owner decision), the writes are plain.
+    o.setCollapseUndoable (false);
+    REQUIRE (o.setCollapsedRecursive (g, false).ok());
+    REQUIRE (o.setFolderCollapsed (bassFolder, true).ok());
+    CHECK (o.undoCount() == steps + 1);
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE collapsed = 1") == 0);
 }

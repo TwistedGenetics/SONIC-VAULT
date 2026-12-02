@@ -31,6 +31,16 @@ inline std::string proposedSql() { return readText (svtest::sourceDir() / "schem
 
 inline sv::search::SmartQuery textQuery (std::string text) { sv::search::SmartQuery q; q.text = std::move (text); return q; }
 
+/** The schema versions the proposed migration is tested on: 7 (the current released schema) and every
+    later built-in migration of this build (8 once Stream A's 0008 is on develop), so the proposal is
+    shown to apply on top of each. */
+inline std::vector<int> baseVersions()
+{
+    std::vector<int> v;
+    for (auto& m : sv::db::builtinMigrations()) if (m.version >= 7) v.push_back (m.version);
+    return v;
+}
+
 /** Applies the proposed migration the way sv::db::migrate applies a numbered one. */
 inline void applyProposed (sv::db::Database& db)
 {
@@ -54,10 +64,10 @@ struct OrgDb
 {
     std::unique_ptr<sv::db::Database> db;
     std::vector<svault::SyntheticRow> truth;
-    explicit OrgDb (bool proposed, int rows = 120, unsigned seed = 7)
+    explicit OrgDb (bool proposed, int rows = 120, unsigned seed = 7, int baseVersion = 1 << 30)
     {
         db = sv::db::Database::openInMemory();
-        sv::db::migrate (*db, std::filesystem::temp_directory_path());
+        sv::db::migrate (*db, std::filesystem::temp_directory_path(), baseVersion);
         sv::db::seedTaxonomy (*db);
         if (proposed) applyProposed (*db);
         if (rows > 0) truth = svault::generateRows (*db, rows, seed);

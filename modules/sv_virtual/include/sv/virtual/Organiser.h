@@ -9,8 +9,11 @@
 // Rules:
 //  * Nothing here reads, writes, moves or deletes an audio file. Deleting a node removes the node, its
 //    descendants and their references only.
-//  * Every change is one transaction and one undo step (ChangeSet). undo()/redo() refuse, changing
-//    nothing, if the rows were changed by something else in the meantime.
+//  * Every change is one transaction and one undo step (ChangeSet). The step is written to the
+//    app-wide undo journal (schema 1's command_journal, command "organisation.change") in the same
+//    transaction, so undo and redo work across sessions and across Organiser instances on one
+//    database. undo()/redo() refuse, changing nothing, if the rows were changed by something else in
+//    the meantime.
 //  * A node can never be moved into itself or a descendant; nesting is limited to maxDepth levels.
 //  * Kind rules: groups sit at the top level or in a group; collections and smart folders have no child
 //    nodes; items go in folders, collections and song or pack projects, never in a group or smart folder.
@@ -36,8 +39,11 @@ namespace sv::virt {
 inline constexpr int maxDepth = 16;
 inline constexpr std::size_t maxNameLength = 200;
 inline constexpr std::size_t maxDescriptionLength = 4000;
-/** Undo steps kept per session (the same bound as the Phase 1 metadata undo, E-49). */
+/** Undo steps kept in the journal (the same bound as the Phase 1 metadata undo, E-49); older steps are
+    removed from the journal when new ones are recorded. */
 inline constexpr std::size_t undoLimit = 200;
+/** command_journal.command for organisation change sets. */
+inline constexpr const char* journalCommand = "organisation.change";
 
 /** What the database's schema supports (the proposed organisation migration adds the last three). */
 struct Capabilities
@@ -127,7 +133,21 @@ public:
     Result<void> setDescription (NodeId id, std::optional<std::string> description);
     Result<void> setColour (NodeId id, std::optional<std::string> colour);
     Result<void> setIcon (NodeId id, std::optional<std::int64_t> iconId);
+    // ---- collapsed state: the single entry point for the sidebar ------------------------------------
+    // Groups, folders, projects and library folders all go through these, so collapse state has one
+    // writer and one undo policy. Whether collapsing is an undo step is an open owner decision; it is
+    // by default (setCollapseUndoable (false) makes these plain writes outside the undo history).
     Result<void> setCollapsed (NodeId id, bool collapsed);
+    /** The node and every node inside it. */
+    Result<void> setCollapsedRecursive (NodeId id, bool collapsed);
+    /** A folder of a library's physical tree (Phase 1 folders.collapsed). */
+    Result<void> setFolderCollapsed (std::int64_t folderId, bool collapsed);
+    /** A library's own row in the sidebar (the root folder's collapsed state, as Phase 1 stores it). */
+    Result<void> setLibraryCollapsed (std::int64_t libraryId, bool collapsed);
+    Result<bool> folderCollapsed (std::int64_t folderId) const;
+    Result<bool> libraryCollapsed (std::int64_t libraryId) const;
+    void setCollapseUndoable (bool undoable) { collapseUndoable = undoable; }
+    bool collapseIsUndoable() const { return collapseUndoable; }
     /** Nest and reorder: moves the node (with everything inside it) under parent so that it becomes the
         child at index position (nothing, or past the end = last). */
     Result<void> move (NodeId id, std::optional<NodeId> parent, std::optional<std::size_t> position);
@@ -162,14 +182,22 @@ public:
     Result<void> moveSavedSearch (std::int64_t id, std::size_t position);
     Result<void> deleteSavedSearch (std::int64_t id);
 
-    // ---- undo ---------------------------------------------------------------------------------------
-    bool canUndo() const { return ! undoStack.empty(); }
-    bool canRedo() const { return ! redoStack.empty(); }
-    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
-    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    // ---- undo (persistent: command_journal) ----------------------------------------------------------
+    bool canUndo() const;
+    bool canRedo() const;
+    std::string undoLabel() const;
+    std::string redoLabel() const;
+    /** Steps that can be undone, oldest first (at most undoLimit). */
+    std::size_t undoCount() const;
     Result<void> undo();
     Result<void> redo();
-    const std::vector<ChangeSet>& history() const { return undoStack; }
+    /** The step undo() would revert. */
+    Result<ChangeSet> lastChange() const;
+    /** Removes the step undo() would revert from the history without applying it, for a step that can
+        no longer be undone (its rows were changed elsewhere). Nothing else changes. */
+    Result<void> discardLastUndo();
+    /** This instance's session id, written with every step it records. */
+    const std::string& session() const { return sessionUuid; }
 
     /** Runs fn in one transaction recorded as one undo step (for restore and import in this module).
         An error from fn rolls everything back and records nothing. */
@@ -188,8 +216,11 @@ private:
     Result<void> updateNode (NodeId id, std::string label, const std::function<void (db::Statement&)>& bind, const char* setSql);
 
     db::Database& db;
+    Result<void> writeCollapsed (const char* table, const std::vector<std::int64_t>& ids, bool collapsed, std::string label);
+
     Capabilities caps;
-    std::vector<ChangeSet> undoStack, redoStack;
+    std::string sessionUuid;
+    bool collapseUndoable = true;
 };
 
 } // namespace sv::virt

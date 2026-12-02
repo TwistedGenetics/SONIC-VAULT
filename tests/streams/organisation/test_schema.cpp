@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Organiser.h"
 
@@ -7,11 +9,13 @@ using orgtest::OrgDb;
 
 // The proposed migration (schema/proposed/B-organisation.sql), applied on top of schema 7 the way the
 // migration runner applies a numbered migration: foreign keys off, one transaction, foreign_key_check.
-TEST_CASE ("Proposed schema B-organisation applies to a fresh schema-7 database", "[organisation][schema]")
+TEST_CASE ("Proposed schema B-organisation applies to a fresh database at every base schema from 7", "[organisation][schema]")
 {
+    const int base = GENERATE (from_range (orgtest::baseVersions()));
+    CAPTURE (base);
     auto db = sv::db::Database::openInMemory();
-    sv::db::migrate (*db, std::filesystem::temp_directory_path());
-    REQUIRE (sv::db::schemaVersion (*db) == 7);
+    sv::db::migrate (*db, std::filesystem::temp_directory_path(), base);
+    REQUIRE (sv::db::schemaVersion (*db) == base);
     orgtest::applyProposed (*db);
     CHECK (db->checkIntegrity (false).ok);
     const auto caps = probeCapabilities (*db);
@@ -26,9 +30,12 @@ TEST_CASE ("Proposed schema B-organisation applies to a fresh schema-7 database"
     CHECK_THROWS (db->exec ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at) VALUES (1, 'V', 'not json', 'x', 'now')"));
 }
 
-TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row unchanged", "[organisation][schema]")
+TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row unchanged, at every base schema from 7", "[organisation][schema]")
 {
-    OrgDb t (false, 50);
+    const int base = GENERATE (from_range (orgtest::baseVersions()));
+    CAPTURE (base);
+    OrgDb t (false, 50, 7, base);
+    REQUIRE (sv::db::schemaVersion (*t.db) == base);
     Organiser o (*t.db);
     NewNode g; g.kind = NodeKind::group; g.name = "My projects";
     const auto group = *o.create (g);

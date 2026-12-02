@@ -110,7 +110,7 @@ bool validBuiltinIconKey (std::string_view key)
 }
 
 // ---- construction and reading ----------------------------------------------------------------------
-Organiser::Organiser (db::Database& database) : db (database), caps (probeCapabilities (database)) {}
+Organiser::Organiser (db::Database& database) : db (database), caps (probeCapabilities (database)), sessionUuid (newUuid()) {}
 
 Result<NodeInfo> Organiser::nodeUnchecked (NodeId id) const
 {
@@ -291,36 +291,136 @@ Result<void> Organiser::record (std::string label, const std::function<Result<vo
         auto r = fn (rec);
         if (! r) return r;
         auto cs = rec.finish (std::move (label));
-        t.commit();
         if (! cs.empty())
         {
-            undoStack.push_back (std::move (cs));
-            if (undoStack.size() > undoLimit) undoStack.erase (undoStack.begin());
-            redoStack.clear();
+            // The step goes into the journal in the same transaction as the change. A new step ends
+            // the redo history; the oldest steps beyond the limit are dropped.
+            db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND undone = 1").bind (1, journalCommand).exec();
+            db.prepare ("INSERT INTO command_journal (session_uuid, command, payload_json, inverse_json, at, undone) VALUES (?1, ?2, ?3, ?4, ?5, 0)")
+                .bind (1, sessionUuid).bind (2, journalCommand).bind (3, json::write (cs.toJson()))
+                .bind (4, "{\"inverse\":\"payload_json applied with its before and after images exchanged\"}").bind (5, nowIso()).exec();
+            db.prepare ("DELETE FROM command_journal WHERE command = ?1 AND id NOT IN"
+                        " (SELECT id FROM command_journal WHERE command = ?1 ORDER BY id DESC LIMIT ?2)")
+                .bind (1, journalCommand).bind (2, (std::int64_t) undoLimit).exec();
         }
+        t.commit();
         return {};
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+namespace {
+struct JournalRow { std::int64_t id = 0; std::string payload; };
+
+std::optional<JournalRow> journalTop (db::Database& db, bool undone)
+{
+    auto st = db.prepare (undone ? "SELECT id, payload_json FROM command_journal WHERE command = ?1 AND undone = 1 ORDER BY id ASC LIMIT 1"
+                                 : "SELECT id, payload_json FROM command_journal WHERE command = ?1 AND undone = 0 ORDER BY id DESC LIMIT 1");
+    st.bind (1, journalCommand);
+    if (! st.step()) return std::nullopt;
+    return JournalRow { st.int64 (0), st.text (1) };
+}
+
+Result<ChangeSet> parseStep (const JournalRow& row)
+{
+    auto v = json::parse (row.payload);
+    if (! v) return fail (ErrorCode::damaged, "The undo history entry " + std::to_string (row.id) + " cannot be read (not JSON).");
+    auto cs = ChangeSet::fromJson (*v);
+    if (! cs) return fail (cs.error().code, "The undo history entry " + std::to_string (row.id) + " cannot be read: " + cs.error().message);
+    return cs;
+}
+
+std::string topLabel (db::Database& db, bool undone)
+{
+    auto st = db.prepare (undone ? "SELECT json_extract(payload_json, '$.label') FROM command_journal WHERE command = ?1 AND undone = 1 ORDER BY id ASC LIMIT 1"
+                                 : "SELECT json_extract(payload_json, '$.label') FROM command_journal WHERE command = ?1 AND undone = 0 ORDER BY id DESC LIMIT 1");
+    st.bind (1, journalCommand);
+    return st.step() && ! st.isNull (0) ? st.text (0) : std::string();
+}
+} // namespace
+
+bool Organiser::canUndo() const
+{
+    try { return journalTop (db, false).has_value(); } catch (const db::Error&) { return false; }
+}
+bool Organiser::canRedo() const
+{
+    try { return journalTop (db, true).has_value(); } catch (const db::Error&) { return false; }
+}
+std::string Organiser::undoLabel() const
+{
+    try { return topLabel (db, false); } catch (const db::Error&) { return {}; }
+}
+std::string Organiser::redoLabel() const
+{
+    try { return topLabel (db, true); } catch (const db::Error&) { return {}; }
+}
+std::size_t Organiser::undoCount() const
+{
+    try
+    {
+        auto st = db.prepare ("SELECT count(*) FROM command_journal WHERE command = ?1 AND undone = 0");
+        st.bind (1, journalCommand);
+        return st.step() ? (std::size_t) st.int64 (0) : 0;
+    }
+    catch (const db::Error&) { return 0; }
+}
+
+Result<ChangeSet> Organiser::lastChange() const
+{
+    try
+    {
+        auto top = journalTop (db, false);
+        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        return parseStep (*top);
     }
     catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
 }
 
 Result<void> Organiser::undo()
 {
-    if (undoStack.empty()) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
-    auto r = apply (db, undoStack.back(), Direction::revert);
-    if (! r) return r;
-    redoStack.push_back (std::move (undoStack.back()));
-    undoStack.pop_back();
-    return {};
+    try
+    {
+        db::Transaction t (db);
+        auto top = journalTop (db, false);
+        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        auto cs = parseStep (*top);
+        if (! cs) return cs.error();
+        if (auto r = apply (db, *cs, Direction::revert); ! r) return r;
+        db.prepare ("UPDATE command_journal SET undone = 1 WHERE id = ?1").bind (1, top->id).exec();
+        t.commit();
+        return {};
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
 }
 
 Result<void> Organiser::redo()
 {
-    if (redoStack.empty()) return fail (ErrorCode::nothingToUndo, "There is nothing to redo.");
-    auto r = apply (db, redoStack.back(), Direction::reapply);
-    if (! r) return r;
-    undoStack.push_back (std::move (redoStack.back()));
-    redoStack.pop_back();
-    return {};
+    try
+    {
+        db::Transaction t (db);
+        auto top = journalTop (db, true);
+        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to redo.");
+        auto cs = parseStep (*top);
+        if (! cs) return cs.error();
+        if (auto r = apply (db, *cs, Direction::reapply); ! r) return r;
+        db.prepare ("UPDATE command_journal SET undone = 0 WHERE id = ?1").bind (1, top->id).exec();
+        t.commit();
+        return {};
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+Result<void> Organiser::discardLastUndo()
+{
+    try
+    {
+        auto top = journalTop (db, false);
+        if (! top) return fail (ErrorCode::nothingToUndo, "There is nothing to undo.");
+        db.prepare ("DELETE FROM command_journal WHERE id = ?1").bind (1, top->id).exec();
+        return {};
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
 }
 
 // ---- helpers ---------------------------------------------------------------------------------------
@@ -519,13 +619,109 @@ Result<void> Organiser::setIcon (NodeId id, std::optional<std::int64_t> iconId)
                        [&] (db::Statement& st) { st.bindOpt (2, iconId).bind (3, nowIso()); }, "icon_id = ?2, updated_at = ?3");
 }
 
+Result<void> Organiser::writeCollapsed (const char* table, const std::vector<std::int64_t>& ids, bool collapsed, std::string label)
+{
+    if (ids.empty()) return {};
+    const std::string sql = std::string ("UPDATE ") + table + " SET collapsed = ?1 WHERE id = ?2";
+    if (! collapseUndoable)
+    {
+        try
+        {
+            db::Transaction t (db);
+            for (auto id : ids) db.prepare (sql).bind (1, collapsed ? 1 : 0).bind (2, id).exec();
+            t.commit();
+            return {};
+        }
+        catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    }
+    return record (std::move (label), [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        for (auto id : ids)
+        {
+            rec.touch (table, id);
+            db.prepare (sql).bind (1, collapsed ? 1 : 0).bind (2, id).exec();
+        }
+        return {};
+    });
+}
+
 Result<void> Organiser::setCollapsed (NodeId id, bool collapsed)
 {
     auto n = node (id);
     if (! n) return n.error();
     if (n->collapsed == collapsed) return {};
-    return updateNode (id, (collapsed ? "Collapse " : "Expand ") + quote (n->name), [&] (db::Statement& st) { st.bind (2, collapsed ? 1 : 0); },
-                       "collapsed = ?2");
+    return writeCollapsed ("collection_nodes", { id.value }, collapsed, (collapsed ? "Collapse " : "Expand ") + quote (n->name));
+}
+
+Result<void> Organiser::setCollapsedRecursive (NodeId id, bool collapsed)
+{
+    auto n = node (id);
+    if (! n) return n.error();
+    std::vector<std::int64_t> ids;
+    try
+    {
+        auto st = db.prepare ("WITH RECURSIVE sub(id) AS (SELECT ?1 UNION SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id)"
+                              " SELECT n.id FROM collection_nodes n JOIN sub ON sub.id = n.id WHERE n.collapsed <> ?2 AND n.trashed_at IS NULL ORDER BY n.id");
+        st.bind (1, id.value).bind (2, collapsed ? 1 : 0);
+        while (st.step()) ids.push_back (st.int64 (0));
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    return writeCollapsed ("collection_nodes", ids, collapsed, (collapsed ? "Collapse everything in " : "Expand everything in ") + quote (n->name));
+}
+
+Result<bool> Organiser::folderCollapsed (std::int64_t folderId) const
+{
+    try
+    {
+        auto st = db.prepare ("SELECT collapsed FROM folders WHERE id = ?1");
+        st.bind (1, folderId);
+        if (! st.step()) return fail (ErrorCode::notFound, "No library folder with id " + std::to_string (folderId) + ".");
+        return st.int32 (0) != 0;
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+Result<void> Organiser::setFolderCollapsed (std::int64_t folderId, bool collapsed)
+{
+    auto cur = folderCollapsed (folderId);
+    if (! cur) return cur.error();
+    if (*cur == collapsed) return {};
+    std::string name;
+    try { auto st = db.prepare ("SELECT name FROM folders WHERE id = ?1"); st.bind (1, folderId); if (st.step()) name = st.text (0); }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    return writeCollapsed ("folders", { folderId }, collapsed, (collapsed ? "Collapse " : "Expand ") + quote (name));
+}
+
+namespace {
+Result<std::pair<std::int64_t, std::string>> libraryRoot (db::Database& db, std::int64_t libraryId)
+{
+    auto st = db.prepare ("SELECT f.id, l.name FROM folders f JOIN libraries l ON l.id = f.library_id WHERE f.library_id = ?1 AND f.rel_path = ''");
+    st.bind (1, libraryId);
+    if (! st.step()) return fail (ErrorCode::notFound, "No library with id " + std::to_string (libraryId) + " (or it has not been scanned yet).");
+    return std::make_pair (st.int64 (0), st.text (1));
+}
+} // namespace
+
+Result<bool> Organiser::libraryCollapsed (std::int64_t libraryId) const
+{
+    try
+    {
+        auto root = libraryRoot (db, libraryId);
+        if (! root) return root.error();
+        return folderCollapsed (root->first);
+    }
+    catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+}
+
+Result<void> Organiser::setLibraryCollapsed (std::int64_t libraryId, bool collapsed)
+{
+    Result<std::pair<std::int64_t, std::string>> root = fail (ErrorCode::database, "");
+    try { root = libraryRoot (db, libraryId); } catch (const db::Error& e) { return fail (ErrorCode::database, e.what()); }
+    if (! root) return root.error();
+    auto cur = folderCollapsed (root->first);
+    if (! cur) return cur.error();
+    if (*cur == collapsed) return {};
+    return writeCollapsed ("folders", { root->first }, collapsed, (collapsed ? "Collapse " : "Expand ") + quote (root->second));
 }
 
 Result<void> Organiser::move (NodeId id, std::optional<NodeId> parent, std::optional<std::size_t> position)
