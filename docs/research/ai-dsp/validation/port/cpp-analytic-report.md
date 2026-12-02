@@ -1,5 +1,5 @@
-<!-- Output of build/local/tests/sv_ai_dsp_report at 9983338 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 1 (one gating FAIL: CPP-KEY3-SINGLE-reese-29-5saws-20c, the restored F-D12 case). -->
-# C++ DSP port validation (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
+<!-- Output of build/local/tests/sv_ai_dsp_report at ed37133 (clean tree; C++ as at 51361ac), Linux sandbox, GCC RelWithDebInfo; exit status 1 (two gating FAILs: CPP-KEY3-SINGLE-reese-29-5saws-20c, restored, and CPP-KEY4-SINGLE-reese-29-5saws-20c, the same F-D12 case in key/0.4.0). -->
+# C++ DSP port validation (defaults tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0; selectable tempo/0.4.1, key/0.4.0, root-note/0.4.0, written-compare/0.2.0)
 
 Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.
 
@@ -325,8 +325,153 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-ROOT-GATE-silence | silence | silent | silent | exact gate | PASS |
 | CPP-ROOT-GATE-60ms | a 60 ms tone | too_short | too_short | exact gate | PASS |
 | CPP-ROOT-GATE-minor-triad | A minor triad: no single root | any gate except ok | atonal | gate not ok | PASS |
+| CPP-KEY4-ROTATION-C | i-VI-III-VII and the same chords from III: the same answer | equal | pair D# major / C minor | pair D# major / C minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-C | natural-minor loop from i: no wrong key | C minor, or the pair | pair D# major / C minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-C | i-VI-i-VII: no wrong key | C minor, or the pair | C minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-C# | i-VI-III-VII and the same chords from III: the same answer | equal | pair E major / C# minor | pair E major / C# minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-C# | natural-minor loop from i: no wrong key | C# minor, or the pair | pair E major / C# minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-C# | i-VI-i-VII: no wrong key | C# minor, or the pair | C# minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-D | i-VI-III-VII and the same chords from III: the same answer | equal | pair F major / D minor | pair F major / D minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-D | natural-minor loop from i: no wrong key | D minor, or the pair | pair F major / D minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-D | i-VI-i-VII: no wrong key | D minor, or the pair | D minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-D# | i-VI-III-VII and the same chords from III: the same answer | equal | pair F# major / D# minor | pair F# major / D# minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-D# | natural-minor loop from i: no wrong key | D# minor, or the pair | pair F# major / D# minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-D# | i-VI-i-VII: no wrong key | D# minor, or the pair | D# minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-E | i-VI-III-VII and the same chords from III: the same answer | equal | pair G major / E minor | pair G major / E minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-E | natural-minor loop from i: no wrong key | E minor, or the pair | pair G major / E minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-E | i-VI-i-VII: no wrong key | E minor, or the pair | E minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-F | i-VI-III-VII and the same chords from III: the same answer | equal | pair G# major / F minor | pair G# major / F minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-F | natural-minor loop from i: no wrong key | F minor, or the pair | pair G# major / F minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-F | i-VI-i-VII: no wrong key | F minor, or the pair | F minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-F# | i-VI-III-VII and the same chords from III: the same answer | equal | pair A major / F# minor | pair A major / F# minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-F# | natural-minor loop from i: no wrong key | F# minor, or the pair | pair A major / F# minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-F# | i-VI-i-VII: no wrong key | F# minor, or the pair | F# minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-G | i-VI-III-VII and the same chords from III: the same answer | equal | pair A# major / G minor | pair A# major / G minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-G | natural-minor loop from i: no wrong key | G minor, or the pair | pair A# major / G minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-G | i-VI-i-VII: no wrong key | G minor, or the pair | G minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-G# | i-VI-III-VII and the same chords from III: the same answer | equal | pair B major / G# minor | pair B major / G# minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-G# | natural-minor loop from i: no wrong key | G# minor, or the pair | pair B major / G# minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-G# | i-VI-i-VII: no wrong key | G# minor, or the pair | G# minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-A | i-VI-III-VII and the same chords from III: the same answer | equal | pair C major / A minor | pair C major / A minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-A | natural-minor loop from i: no wrong key | A minor, or the pair | pair C major / A minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-A | i-VI-i-VII: no wrong key | A minor, or the pair | A minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-A# | i-VI-III-VII and the same chords from III: the same answer | equal | pair C# major / A# minor | pair C# major / A# minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-A# | natural-minor loop from i: no wrong key | A# minor, or the pair | pair C# major / A# minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-A# | i-VI-i-VII: no wrong key | A# minor, or the pair | A# minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-ROTATION-B | i-VI-III-VII and the same chords from III: the same answer | equal | pair D major / B minor | pair D major / B minor | identical gate and key | PASS |
+| CPP-KEY4-AEOLIAN-B | natural-minor loop from i: no wrong key | B minor, or the pair | pair D major / B minor | not a wrong key | PASS |
+| CPP-KEY4-TONICBASS-B | i-VI-i-VII: no wrong key | B minor, or the pair | B minor (bass) | not a wrong key | PASS |
+| CPP-KEY4-SINGLE-reese-26-3saws-10c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-26-5saws-20c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-26-7saws-25c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-29-3saws-10c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-29-5saws-20c | a single detuned note has no key (key/0.4.0) | no key | ok: F major | any gate except ok or relative_ambiguous | FAIL |
+| CPP-KEY4-SINGLE-reese-29-7saws-25c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-33-3saws-10c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-33-5saws-20c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-33-7saws-25c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-38-3saws-10c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-38-5saws-20c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-KEY4-SINGLE-reese-38-7saws-25c | a single detuned note has no key (key/0.4.0) | no key | static_harmony | any gate except ok or relative_ambiguous | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.30s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic, hits 3 | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.30s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.45s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic, hits 3 | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.45s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.60s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic, hits 3 | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-kick-0.60s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.30s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.30s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.45s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.45s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.60s-cut | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-THREEHITS-snare-0.60s-faded | three equally spaced hits: no tempo | no tempo | not_rhythmic | any gate except ok | PASS |
+| CPP-TEMPO41-LOOP-128-p0 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p0 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-128-p1 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p1 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-128-p2 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p2 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-128-p3 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p3 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-128-p6 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p6 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-128-p7 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 128.00 | 128.0000 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-128-p7 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 64.000, 256.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p0 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p0 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p1 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p1 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p2 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p2 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p3 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p3 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p6 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p6 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-170-p7 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 170.00 | 170.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-170-p7 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 85.000, 340.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p0 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p0 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p1 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p1 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p2 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p2 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p3 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p3 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p6 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p6 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-TEMPO41-LOOP-174-p7 | BPM of a trimmed 4-bar loop (tempo/0.4.1) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO41-ALT-174-p7 | half-time and double-time alternatives of the reported tempo | T/2 and 2T | 87.000, 348.000 | within 1e-9 BPM | PASS |
+| CPP-ROOT4-CANDIDATES-weak-33-12dB | weak fundamental: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-33-12dB | weak fundamental: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-weak-33-20dB | weak fundamental: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-33-20dB | weak fundamental: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-weak-41-12dB | weak fundamental: octave candidates | 41 and another octave | 29, 41, 53 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-41-12dB | weak fundamental: decisions as root-note/0.3.0 | ok 41 | ok 41 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-weak-41-20dB | weak fundamental: octave candidates | 41 and another octave | 29, 41, 53 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-41-20dB | weak fundamental: decisions as root-note/0.3.0 | ok 41 | ok 41 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-weak-47-12dB | weak fundamental: octave candidates | 47 and another octave | 35, 47, 59 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-47-12dB | weak fundamental: decisions as root-note/0.3.0 | ok 47 | ok 47 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-weak-47-20dB | weak fundamental: octave candidates | 47 and another octave | 35, 47, 59 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-weak-47-20dB | weak fundamental: decisions as root-note/0.3.0 | ok 47 | ok 47 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-24-3saws | Reese: octave candidates | 24 and another octave | 12, 24, 36 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-24-3saws | Reese: decisions as root-note/0.3.0 | ok 24 | ok 24 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-24-3saws-lp300 | low-passed Reese: octave candidates | 24 and another octave | 12, 24, 36 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-24-3saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 24 | ok 24 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-24-7saws | Reese: octave candidates | 24 and another octave | 12, 24, 36 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-24-7saws | Reese: decisions as root-note/0.3.0 | ok 24 | ok 24 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-24-7saws-lp300 | low-passed Reese: octave candidates | 24 and another octave | 12, 24, 36 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-24-7saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 24 | ok 24 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-28-3saws | Reese: octave candidates | 28 and another octave | 16, 28, 40 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-28-3saws | Reese: decisions as root-note/0.3.0 | ok 28 | ok 28 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-28-3saws-lp300 | low-passed Reese: octave candidates | 28 and another octave | 16, 28, 40 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-28-3saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 28 | ok 28 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-28-7saws | Reese: octave candidates | 28 and another octave | 16, 28, 40 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-28-7saws | Reese: decisions as root-note/0.3.0 | ok 28 | ok 28 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-28-7saws-lp300 | low-passed Reese: octave candidates | 28 and another octave | 16, 28, 40 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-28-7saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 28 | ok 28 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-33-3saws | Reese: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-33-3saws | Reese: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-33-3saws-lp300 | low-passed Reese: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-33-3saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-33-7saws | Reese: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-33-7saws | Reese: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-ROOT4-CANDIDATES-reese-33-7saws-lp300 | low-passed Reese: octave candidates | 33 and another octave | 21, 33, 45 | the note and another octave | PASS |
+| CPP-ROOT4-SAME-reese-33-7saws-lp300 | low-passed Reese: decisions as root-note/0.3.0 | ok 33 | ok 33 | identical | PASS |
+| CPP-WRITTEN-agree | relation (written-compare/0.1.0) | agree | agree | exact | PASS |
+| CPP-WRITTEN-other-convention | relation (written-compare/0.1.0) | other_convention | other_convention | exact | PASS |
+| CPP-WRITTEN-octave-conflict | relation (written-compare/0.1.0) | octave_conflict | octave_conflict | exact | PASS |
+| CPP-WRITTEN-pc-conflict | relation (written-compare/0.1.0) | pitch_class_conflict | pitch_class_conflict | exact | PASS |
+| CPP-WRITTEN-no-octave | relation (written-compare/0.1.0) | pitch_class_agrees | pitch_class_agrees | exact | PASS |
+| CPP-WRITTEN-ki64-measured-low | relation (written-compare/0.1.0) | measurement_octave_error | measurement_octave_error | exact | PASS |
+| CPP-WRITTEN-ki64-ambiguous | relation (written-compare/0.1.0) | octave_undetermined | octave_undetermined | exact | PASS |
+| CPP-WRITTEN-ki64-measured-high | relation (written-compare/0.1.0) | measurement_octave_error | measurement_octave_error | exact | PASS |
+| CPP-WRITTEN-c4-pref-agree | relation (written-compare/0.1.0) | agree | agree | exact | PASS |
+| CPP-WRITTEN-c4-pref-other | relation (written-compare/0.1.0) | other_convention | other_convention | exact | PASS |
+| CPP-WRITTEN-v020-supported | relation (written-compare/0.2.0) | written_octave_supported | written_octave_supported | exact | PASS |
+| CPP-WRITTEN-v020-no-partial | relation (written-compare/0.2.0) | octave_undetermined | octave_undetermined | exact | PASS |
+| CPP-WRITTEN-v020-consistent-check | relation (written-compare/0.2.0) | other_convention | other_convention | exact | PASS |
 
-**319 PASS, 1 FAIL, 0 ERROR** of 320 gating rows (122.3 s on this machine; not a performance figure).
+**463 PASS, 2 FAIL, 0 ERROR** of 465 gating rows (105.9 s on this machine; not a performance figure).
 
 ## Characterisation (reported, not gating)
 
@@ -354,5 +499,19 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-TEMPO40-SPARSE-p7-171-4bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | 171.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
 | CPP-TEMPO40-SPARSE-p7-174-2bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
 | CPP-TEMPO40-SPARSE-p7-174-4bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-KEY4-TONICBASS-DECIDED-C | i-VI-i-VII: the bass decides the pair | C minor (bass) | C minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-C# | i-VI-i-VII: the bass decides the pair | C# minor (bass) | C# minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-D | i-VI-i-VII: the bass decides the pair | D minor (bass) | D minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-D# | i-VI-i-VII: the bass decides the pair | D# minor (bass) | D# minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-E | i-VI-i-VII: the bass decides the pair | E minor (bass) | E minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-F | i-VI-i-VII: the bass decides the pair | F minor (bass) | F minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-F# | i-VI-i-VII: the bass decides the pair | F# minor (bass) | F# minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-G | i-VI-i-VII: the bass decides the pair | G minor (bass) | G minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-G# | i-VI-i-VII: the bass decides the pair | G# minor (bass) | G# minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-A | i-VI-i-VII: the bass decides the pair | A minor (bass) | A minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-A# | i-VI-i-VII: the bass decides the pair | A# minor (bass) | A# minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-KEY4-TONICBASS-DECIDED-B | i-VI-i-VII: the bass decides the pair | B minor (bass) | B minor (bass) | decided, right | PASS | how often the pair is decided is a property of the method, not a fault |
+| CPP-TEMPO41-HITS-4 | 4 equally spaced kicks | reported only | 149.80 BPM | - | PASS | four or five hits keep a tempo under 0.4.1 (E-116), for the reviewer |
+| CPP-TEMPO41-HITS-5 | 5 equally spaced kicks | reported only | 149.73 BPM | - | PASS | four or five hits keep a tempo under 0.4.1 (E-116), for the reviewer |
 
-**Characterisation: 18 PASS, 4 FAIL, 0 ERROR** of 22 rows.
+**Characterisation: 32 PASS, 4 FAIL, 0 ERROR** of 36 rows.
