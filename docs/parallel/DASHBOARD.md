@@ -43,7 +43,10 @@ The draft PRs run the full matrix (Linux sanitizers, Linux GUI, Windows, macOS, 
 ## Test expectations changed after a measurement (disclosed, for the independent reviewer)
 
 None of these is a product acceptance threshold. Each is recorded in the stream's commit and documents.
-- **C, S-5 harness:** the log-spectral sanity guard was a 3.0 dB guess written before any measurement. It is now 4.0 dB, after the WSOLA evaluation baseline measured 3.40 dB at ×0.5.
+- **C, S-5 harness:**
+  - The log-spectral sanity guard was a 3.0 dB guess written before any measurement. It became 4.0 dB after the WSOLA evaluation baseline measured 3.40 dB at ×0.5.
+  - In the fourth increment, the product's spectrum code changed (`tg.spectrum/2`). The harness measured with that code, so the baseline then read 5.16 dB, and the guard was raised to 6.0 dB.
+  - **Lead decision E-103:** the harness gets its own instrument, independent of the product, and the guard returns to 4.0 dB. If the baseline then fails, the failure stays and goes to the reviewer.
 - **C, true-peak tests:**
   - the interpolator went from 49 to 97 taps after a first failure against libebur128;
   - the tone tests use tapered starts, because an abrupt start overshoots in both meters;

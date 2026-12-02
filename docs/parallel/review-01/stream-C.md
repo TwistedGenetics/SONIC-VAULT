@@ -68,6 +68,20 @@ The stream's documents (on its branch, under `docs/research/editor/`):
   - the tone tests now use tapered signals, because an abrupt start overshoots on reconstruction in both meters;
   - an explicit abrupt-start test is kept.
 
+## Since this package was written (fourth increment, `3de7216`)
+
+Stream-reported unless marked.
+- **Contracts adopted.** All 8 golden output hashes and all 8 render-key digests are unchanged, with GCC and with clang.
+- **The repitch resampler is measured** against targets written beforehand:
+  - passband within 1.0e-7 dB;
+  - alias rejection ≤ −155.5 dB;
+  - frequency within 6.6e-9 cents;
+  - THD+N at the float32 analysis floor.
+  
+  An independent SciPy re-measurement agrees.
+- **`tg.spectrum/2`** fixes the low bands, and the 60 Hz case is restored.
+- **S-5 guard.** The spectrum change moved the S-5 metric, and the guard was raised again, to 6.0 dB. The lead decided to undo that the right way (E-103): the harness gets its own instrument and the guard returns to 4.0 dB. That is in progress.
+
 ## Findings and limitations
 
 - **True peak on noise** reads 0.29 dB above libebur128. There is no analytic reference, so neither meter can be called right.
