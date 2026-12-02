@@ -106,4 +106,18 @@ struct ExportPlan
 
 Result<ExportPlan> planExport (const CollectionView&, const ItemCatalogue&, NodeId root, const ExportSettings&);
 
+/** The format an item is written in. Copies keep the source's container, rate, depth, channels and
+ *  metadata unchanged; only a render (a virtual sample, or an original the target explicitly requires
+ *  converted) takes the target's values, each left at 0 meaning "keep the source's". */
+struct OutputFormat
+{
+    std::string container;
+    double sampleRate = 0;
+    int bitDepth = 0;
+    bool isFloat = false;
+    int channels = 0;
+    std::string dither;   // "tpdf" for integer renders that change the word length; "none" otherwise
+};
+OutputFormat outputFormatFor (const PlannedItem&, const AudioTarget&);
+
 } // namespace sv::exp

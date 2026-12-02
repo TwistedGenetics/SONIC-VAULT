@@ -24,6 +24,19 @@ const char* manifestPlacementName (ManifestPlacement m)
     return "?";
 }
 
+OutputFormat outputFormatFor (const PlannedItem& p, const AudioTarget& a)
+{
+    const auto& i = p.info;
+    OutputFormat f { i.container, i.sampleRate, i.bitDepth, i.isFloat, i.channels, "none" };
+    if (p.method == PlannedItem::Method::copy) return f;
+    f.container = a.container;
+    if (a.sampleRate > 0) f.sampleRate = a.sampleRate;
+    if (a.bitDepth > 0) { f.bitDepth = a.bitDepth; f.isFloat = a.floatOutput; }
+    if (a.channels > 0) f.channels = a.channels;
+    f.dither = f.isFloat ? "none" : a.ditherMode;   // a render quantises from float64 (doc 11 §2.3)
+    return f;
+}
+
 bool ExportPlan::hasErrors() const
 {
     return std::any_of (issues.begin(), issues.end(), [] (const PlanIssue& i) { return i.severity == PlanIssue::Severity::error; });

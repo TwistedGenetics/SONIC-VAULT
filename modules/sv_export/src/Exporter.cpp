@@ -364,6 +364,23 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         it.set ("state", o ? itemStateName (o->state) : "pending");
         if (o && o->code != Errc::ok) { it.set ("error", errcName (o->code)); it.set ("detail", o->detail); }
         if (p.skipped) it.set ("skip_reason", p.skipReason);
+        auto formatJson = [] (const std::string& container, double rate, int bits, bool isFloat, int channels)
+        {
+            Value f = Value::object();
+            f.set ("container", container);
+            f.set ("sample_rate", rate);
+            f.set ("bit_depth", bits);
+            f.set ("float", isFloat);
+            f.set ("channels", channels);
+            return f;
+        };
+        auto sf = formatJson (p.info.container, p.info.sampleRate, p.info.bitDepth, p.info.isFloat, p.info.channels);
+        sf.set ("frames", (std::int64_t) p.info.frames);
+        it.set ("source_format", std::move (sf));
+        const auto of = outputFormatFor (p, s.audio);
+        auto ofj = formatJson (of.container, of.sampleRate, of.bitDepth, of.isFloat, of.channels);
+        ofj.set ("dither", of.dither);
+        it.set ("output_format", std::move (ofj));
         it.set ("source_content_hash", p.info.sourceContentHash);
         it.set ("recipe_hash", p.info.recipeHash);
         if (o && o->state == ItemState::done)
