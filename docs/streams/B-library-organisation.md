@@ -104,3 +104,30 @@ What these say, and do not say: single organisation edits stay under a milliseco
 
 #### GUI implementation plan
 Drafted in [design/organisation/GUI-IMPLEMENTATION-PLAN.md](../../design/organisation/GUI-IMPLEMENTATION-PLAN.md), ready for when the owner approves the mockups.
+
+### Third increment (2 December 2026, headless; answers Independent Review 01)
+- **C3 1.1 (accepted by the lead).** `CollectionStore::count (NodeId)` and `items (NodeId, offset, limit)`, with default implementations so 1.0 mocks still compile; `collectionsContractVersion = "collections/1.1"`.
+  - The database store counts folders with SQL and smart folders with the search engine's `count`. It pages both in the order of `items (NodeId)`, so smart folders page through the search engine.
+  - Tested: counts and pages of size 1, 7 and 200 equal the full lists; negative paging is refused.
+  - **For the lead's `sv_contracts` header:** add the two virtual functions with the same defaults and signatures (`Result<std::int64_t> count (NodeId) const`, `Result<std::vector<ItemRef>> items (NodeId, std::int64_t offset, std::int64_t limit) const`, refusing negative values), and bump the version to `collections/1.1`.
+- **D-09 in the organisation.**
+  - Move keeps a virtual sample's identity.
+  - Copy (`moveItems` with copy, `duplicate`) makes an **independent** virtual sample by default, through `VirtualSampleCopier`, a narrow interface for Stream C's recipe store. Stream B contains no recipe logic. Without the copier the copy is refused with a reason, and `VirtualCopy::linked` still makes a linked reference.
+  - `ItemInfo::links` counts references (more than 1 means linked; this drives the badge). Inside one duplicated folder, shared references stay shared.
+  - The Organiser checks that the copier created a new row and left the original unchanged, and records the new row in the undo step. Undo refuses if Stream C has since attached history, labels, tags, exports or plays to it. Change sets may contain a `virtual_samples` row only as one the step created.
+  - Restore and import plans count the virtual samples they would turn into linked references.
+  - Tests: originals, recipes and Stream C's side tables stay byte-identical throughout.
+  - **Finding:** doc 10 says "Duplicate collection: virtual samples referenced, not cloned", while D-09 (approved later) makes copies independent by default. Stream B follows D-09 and asks the owner to confirm (approval package, question 11).
+- **toggleCollapsed inconsistency:** fixed on the headless side.
+  - `Organiser::toggleCollapsed` and `UndoSession` (one Edit > Undo over Phase 1's metadata stack and the organisation journal, limited to the session, so the self-test loops never undo earlier sessions' organisation history).
+  - The exact `app/` patch for Stream A and the lead is in [design/organisation/proposals/toggle-collapsed.md](../../design/organisation/proposals/toggle-collapsed.md), with its tests (`[proposal]`) and how it was checked (`git apply --check`, `g++ -fsyntax-only` of every affected `app/` source). It was not linked or run.
+- **PNG decoder evaluation:** [B-png-decoder-evaluation.md](B-png-decoder-evaluation.md) covers the candidates, the evidence and the recommendation. No dependency was added.
+  - Evidence added: `sv_fuzz_organisation` (differential and mutation campaign) and `make_png_corpus.py`.
+  - **Finding:** JUCE 8.0.15 bundles libpng 1.6.37 (2019) for Linux and Windows builds, predating the 2025–2026 libpng fixes. On macOS, JUCE decodes PNGs with ImageIO, whose fixes come with macOS updates.
+- **Mockup approval package:** [B-mockup-approval-package.md](B-mockup-approval-package.md).
+- **Tests (sandbox, x86_64 Linux, GCC 13.3):**
+  - `ctest -R organisation`: **47/47** passed in RelWithDebInfo. `sv_tests_organisation` also passed under ASan and UBSan (35,296 assertions, no sanitizer report).
+  - Robustness evidence (ASan and UBSan, numbers in the evaluation §4):
+    - differential: 1,500 of 1,500 random valid PNGs decoded identically to the oracle, and Pillow agreed on 813 of 813 comparable files;
+    - mutation campaign: 2,000,000 iterations, no sanitizer report, 0 invariant failures.
+  - Not run: macOS, Windows, ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and coverage-guided fuzzing (no libFuzzer runtime in the sandbox).
