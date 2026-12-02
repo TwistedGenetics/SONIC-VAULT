@@ -402,3 +402,43 @@ TEST_CASE ("folder export: a real read-only destination is refused", "[export][f
     L.checkSourcesUnchanged();
 #endif
 }
+
+TEST_CASE ("an export cancelled part-way leaves nothing behind, folder and ZIP", "[export][folder][zip][cancel]")
+{
+    // Review 02 (F-7, interrupted exports): the user's cancel arrives while files are being written. The
+    // job ends cancelled, nothing appears at the target, the staging folder is removed and no source is
+    // touched. (An interruption the process does not survive is the start-up cleanup test in
+    // test_staging.cpp.)
+    Library L;
+    const auto plan = L.plan();
+    for (auto kind : { TargetKind::folder, TargetKind::zip })
+    {
+        sv::contracts::CancelToken token;
+        FaultFs fsys;
+        // Cancels as the second item is opened: the first item is written, the second is in progress.
+        class CancellingSource final : public ItemSource
+        {
+        public:
+            CancellingSource (ExportFs& efs, sv::contracts::CancelToken& t) : inner_ (efs), token_ (t) {}
+            sv::Result<std::unique_ptr<InputFile>> open (const PlannedItem& p) override
+            {
+                if (++opens_ == 2) token_.cancel();
+                return inner_.open (p);
+            }
+        private:
+            CopyItemSource inner_;
+            sv::contracts::CancelToken& token_;
+            int opens_ = 0;
+        } src (fsys, token);
+        auto req = L.request (kind);
+        req.cancel = &token;
+        const auto rep = runExport (plan, req, fsys, src);
+        INFO ((kind == TargetKind::zip ? "zip: " : "folder: ") + rep.destinationError.code + ": " + rep.destinationError.message);
+        CHECK (rep.state == JobState::cancelled);
+        CHECK (rep.destinationError.code == errc::cancelled);
+        CHECK (rep.count (ItemState::done) == 0);
+        CHECK (rep.leftover.empty());
+        checkNothingWritten (L.out);
+    }
+    L.checkSourcesUnchanged();
+}
