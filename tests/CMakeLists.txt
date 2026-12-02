@@ -33,6 +33,17 @@ catch_discover_tests(sv_tests DISCOVERY_MODE PRE_TEST TEST_SPEC "[contention],[r
 add_test(NAME gui_theme_has_no_literal_colours
          COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_SOURCE_DIR}/gui/check_theme_literals.cmake)
 
+# Integration contracts (lead, D-29): the shared sv::Result (sv_core), the header-only sv_contracts
+# module with a trivial mock per contract, and the C1 PCM reader (sv_audio_io). Its own executable, so
+# the contracts can be built and checked (also under sanitizers) without the whole Phase 1 suite.
+add_executable(sv_tests_contracts
+  unit/test_main.cpp
+  contracts/test_result.cpp)
+target_link_libraries(sv_tests_contracts PRIVATE sv_core Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests_contracts PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(sv_tests_contracts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
+catch_discover_tests(sv_tests_contracts DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+
 add_executable(sv_dsp_report dsp/dsp_report.cpp)
 target_link_libraries(sv_dsp_report PRIVATE sv_analysis sv_engine sv_build_flags)
 add_test(NAME dsp_validation_report COMMAND sv_dsp_report)
