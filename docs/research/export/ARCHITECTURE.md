@@ -411,6 +411,20 @@ not resolved by renaming: they are a destination conflict (section 7).
     only), and on the real file system, whichever kind it is. A pair differing in non-ASCII case
     (`Écho`/`écho`) shows that the product's comparison folds more than the emulation does.
 
+- **Absolute path lengths** (lead decision E-114, item 3). The planner's `maxPathUtf16Units` limits paths
+  inside the export, for a device's card. The pre-flight separately counts every path the export writes,
+  renames or removes. Each is counted as given and in its longest form:
+  - inside the staging folder `.sv-export-<uuid>/` (47 units plus a separator);
+  - for a replace, also the existing target's files under the staging folder's `replaced/`.
+  - **Limits.** On Windows without long-path support, files may have at most 259 UTF-16 units and folders
+    at most 247 (MAX_PATH less the NUL; CreateDirectory keeps 12 for an 8.3 name), per Microsoft's
+    documentation. The tests write exports at exactly these limits, so Windows CI checks them. No limit
+    is checked elsewhere.
+  - **Refusal.** An over-long path is `path_too_long`, and so is every item inside an over-long folder.
+    Each refused item has its own code and reason. The check runs before the case probe and before the
+    existing-target check, so a replace confirmation cannot override it.
+  - **Not counted.** Programs (extra files) are named only while writing.
+
 ### 7.2 Writing (atomic)
 
 ```mermaid

@@ -168,3 +168,26 @@ C3 `collections/1.1`).
 - `sv_recipe` is not on `develop`; a test-only recipe type stands in.
 - The pack-QA test fixes for Windows are checked only by the next CI run.
 - Device kits wait for the owner's order; the XPM writer waits for reference files.
+
+### Fifth increment (2 December 2026)
+
+After merging `develop` at `c0c96bb` (PR #9). PR #8 run 46828751578 at `e1aefa8` passed every job.
+
+**Delivered** (lead decision E-114)
+- **Accepted by the lead:** one source decode per rendered item and export, even on a cache hit.
+- **Destination case pre-flight.**
+  - A folder export planned with case-sensitive rules probes the destination before writing. The probe
+    is `.sv-case-probe-<uuid>`, created and removed through `ExportFs`, never inside a library.
+  - On a case-insensitive destination, clashing paths are refused per item (`name_collision`), and
+    nothing is written.
+  - A failed probe is `case_probe_failed`.
+  - Tests: the FaultFs emulation on every platform, the real file system, a probe that cannot be created
+    or removed, and the cases that must not probe.
+- **Absolute path lengths.** The pre-flight counts the destination, the staging folder and, for a
+  replace, `replaced/`. On Windows: 259 for a file, 247 for a folder. Tests are at the limit and one over.
+- Architecture §7.1 and ADR-0027.
+
+**Open**
+- The Windows limits come from Microsoft's documentation. The at-limit tests check them on the next
+  Windows run.
+- Program files are not counted in the path-length check.
