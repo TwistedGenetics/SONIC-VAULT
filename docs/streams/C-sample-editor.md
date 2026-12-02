@@ -119,6 +119,6 @@ Sanitizers report nothing.
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
   renderer reads regions only.
-- Repitched renders are expected to differ in the last bits between C libraries (reported by the
-  golden test, not failed).
+- Repitched renders depend on the C library's `sin`, `cos` and `exp` (r8brain's filter design). They
+  were identical on all three CI platforms, and the golden test now fails on any difference.
 - Slicing and stretch measures use synthetic material only.

@@ -4,9 +4,11 @@
 // platform and compiler, to standard output; the tag [print-on-pass] becomes a ctest label, so CI
 // prints the table when the test passes too, and the CI matrix logs show identity or the measured
 // difference:
-//  - cases made with deterministic arithmetic only must be identical everywhere: a difference FAILS;
-//  - cases that repitch use r8brain, whose filter design calls the C library's sin/cos/exp: a
-//    difference from the Linux recording is reported, as documented, not failed.
+//  - every case must be identical everywhere: a difference FAILS. That includes the two cases that
+//    repitch with r8brain, whose filter design calls the C library's sin/cos/exp: the first matrix run
+//    with the table (PR #5, run 46805947452) gave all 8 identical on linux-x86_64, macos-arm64 and
+//    windows-x86_64, so a difference after a C library or compiler change is to be investigated, not
+//    only reported (lead decision, sixth increment). The table still marks those two cases.
 // A case missing from the recording is an error (missing data is never a pass). To record on a new
 // build, set SV_WRITE_GOLDEN=<path> and review the written file before committing it.
 #include "EditorTestSupport.h"
@@ -144,7 +146,7 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         std::string verdict;
         if (! want.isString()) verdict = "NO RECORDING";
         else if (want.asString() == hash) verdict = "identical";
-        else verdict = c.libmDependent ? "DIFFERS (expected: r8brain uses the C library)" : "DIFFERS";
+        else verdict = c.libmDependent ? "DIFFERS (r8brain uses the C library: investigate)" : "DIFFERS";
         const auto& wantKey = golden["cases"][c.name]["key_digest"];
         const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
         table << "| " << c.name << " | " << (c.libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
@@ -154,8 +156,7 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         if (! writeTo)
         {
             CHECK (want.isString());   // missing data is an error, never a pass
-            if (want.isString() && ! c.libmDependent) CHECK (want.asString() == hash);
-            if (want.isString() && c.libmDependent && golden["recorded_on"].asString() == platform()) CHECK (want.asString() == hash);
+            if (want.isString()) CHECK (want.asString() == hash);   // every case, the repitch ones included
             // the key is text hashing only (no audio arithmetic): identical on every platform
             CHECK (wantKey.isString());
             if (wantKey.isString()) CHECK (wantKey.asString() == keyDigest);

@@ -41,6 +41,6 @@
    "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
   }
  },
- "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library: other platforms are expected to differ and report it; all other cases must be identical everywhere.",
+ "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated.",
  "recorded_on": "linux-x86_64"
 }

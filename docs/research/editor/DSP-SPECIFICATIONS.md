@@ -232,9 +232,10 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   −37 ct and +19 st −50 ct at the three rates, 252 outputs, 116 MB): SciPy's phase delays agree with the
   C++ values within **2.7 × 10⁻⁹ sample**; the group delays computed from SciPy's phases reach at most
   1.9 × 10⁻⁷ sample and agree with the C++ ones within 9.6 × 10⁻⁹ sample.
-- **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
-  renders are byte-identical per build and platform, and expected to differ in the last bits between
-  C libraries (measured differences are printed by the golden-hash test).
+- **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`, so
+  repitched renders could differ in the last bits between C libraries. Measured: they do not, on
+  linux-x86_64, macos-arm64 and windows-x86_64 (golden-hash test, PR #5 run 46805947452); the golden
+  test now fails on any difference, which would then be investigated.
 
 ## 7. Dither — implemented, `tg.tpdf/1`
 

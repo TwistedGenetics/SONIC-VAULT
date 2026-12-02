@@ -147,16 +147,16 @@ digest (golden test before and after, fourth increment).
 region, reverse, fades, gain and peak normalisation; true-peak normalisation; TPDF dither; equal-power
 loop crossfade; the proposed DC removal and mid; two repitch cases) and prints each SHA-256 with the
 platform. The recording is `data/render_golden.json` (Linux x86-64, GCC 13.3, 2 December 2026).
-- Six cases use only the deterministic arithmetic of this section: a different hash on any platform
-  **fails** the test.
+- Six cases use only the deterministic arithmetic of this section.
 - The two repitch cases use r8brain, whose filter design calls the C library's `sin`, `cos` and `exp`.
-  A different hash on macOS or Windows is **reported, not failed** ("DIFFERS (expected …)"). The
-  printed hashes in the CI logs are the measurement of how far each platform departs.
+- A different hash for **any** case, the repitch ones included, **fails** the test (sixth increment, lead
+  decision). Until then a repitch difference was only reported.
 - A case with no recording is an error, never a pass.
 
-**Not measured:** macOS arm64 (Apple clang, libc++) and Windows. The CI matrix runs `test_golden`
-when the lead opens the pull request into `develop`. Until then cross-platform identity is expected
-for the six deterministic cases, not claimed.
+**Measured** (PR #5, CI run 46805947452 at `0fc99e0`, the test's printed table): all 8 renders and all
+8 render keys identical to the Linux recording on linux-x86_64, macos-arm64 and windows-x86_64,
+including both r8brain repitch cases. A difference after a C library or compiler change is therefore
+a finding to investigate.
 
 **Recipe identity** is SHA-256 of the canonical JSON `recipe-canonical/1` (ADR proposal P-1): sorted
 keys, no whitespace, `json.dumps` string escaping, integers as integers, numbers in CPython `repr`
@@ -272,8 +272,8 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 | export conversion | WAV; 16/24/32-bit integer, no dither or **TPDF** (`tg.tpdf/1`, seeded from the render key); 32-bit float; no SRC | sample-rate conversion (r8brain), AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
 
 **Repitch and determinism.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`,
-so repitched renders are byte-identical on one build and platform (the C4 guarantee; tested with
-repeated and concurrent renders) but are not expected to be identical across C libraries. GCC 13.3
+so repitched renders were not expected to be identical across C libraries; they were, on all three CI
+platforms (PR #5 run 46805947452), and the golden test now fails on any difference. GCC 13.3
 and clang 18.1.3 on Linux (same glibc) gave the same SHA-256 for the test's repitched render
 (`1d3aa7ea8752877b…`, 2 December 2026). The test
 prints the SHA-256 of one repitched render so CI logs can be compared across platforms. Everything
