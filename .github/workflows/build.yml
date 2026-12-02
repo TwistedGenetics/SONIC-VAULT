@@ -217,6 +217,9 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-libs --parallel
       - name: Test
+        # A UBSan report fails the job (it was printed but recoverable before; KI-70).
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
       - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
         if: always()
