@@ -168,3 +168,19 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - F-D22: sparse half-time loops called not rhythmic.
 - F-D23: the latent low-onset gate path.
 - F-D16 and F-D17 (the owner's range), and F-D8.
+
+**Seventh increment, 2 December 2026 (tempo 0.4.0).** Commits `c33b614` to `8de1502`, plus the records and docs commit. Not pushed.
+
+**Delivered**
+- The fresh6 sparse matrix, committed first.
+- `tempo/0.4.0-proto`: the sparse-loop test (F-D22) and the low-onset gate at 0.2.0's estimate (F-D23).
+- fresh6 run once: 72 / 8 → 78 / 2. No regressions; every counter-case except the F-D8 pad stays refused.
+- C++ `tempo/0.4.0`:
+  - analytic report: 308/308 gating rows; characterisation 29/34;
+  - parity: 514/514;
+  - ASan and UBSan: clean.
+
+**Open**
+- F-D22 for loops with fewer than 8 onsets.
+- F-D8 and F-D21 (owner policy).
+- F-D16, and F-D17 (the owner's range).

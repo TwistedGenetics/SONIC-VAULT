@@ -1,4 +1,4 @@
-# Validation of the C++ ports: tempo, key, octave check and root note (tempo/0.3.1, key/0.3.0, root-note/0.3.0)
+# Validation of the C++ ports: tempo, key, octave check and root note (tempo/0.4.0, key/0.3.0, root-note/0.3.0)
 
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
@@ -154,6 +154,25 @@ The FFT is our own radix-2 code; no third-party code was added.
 | ASan and UBSan (`halt_on_error=1`) | Port tests: 43,808 assertions in 25 test cases, all pass. Report: 298/298 gating rows. No sanitizer reports |
 
 The roles of the new report rows were set before the first run: half-time loops gating, short excerpts characterisation (F-D7 is partly fixed). No row changed role after a result.
+
+## Sixth increment: tempo/0.4.0
+
+**What was ported.** `tempo/0.4.0-proto` as `tempo/0.4.0`, now the default; `tempo/0.3.1` and `tempo/0.2.0` stay selectable. The port covers:
+- the sparse-loop test: onset grid alignment and the bar repetition of the onset envelope;
+- the low-onset gate at `gateBpm` (F-D23).
+
+The circular autocorrelation is summed directly at the two lags it needs, so no FFT of arbitrary length is required.
+
+**Results** (records regenerated at `8de1502`, clean tree):
+
+| Check | Result |
+|---|---|
+| Analytic report, gating rows | **308 PASS, 0 FAIL, 0 ERROR**. Added: 10 rows showing that the sparse-loop test does not accept random drum hits (C++ generator `syn::randomHits`, 10/10) |
+| Analytic report, characterisation rows | **29 PASS, 5 FAIL**. Added: 16 rows of sparse half-time loops with kick and snare only (C++ patterns 6 and 7), 12/16. Pattern 6 (one kick at the bar, one at step 7, snare on beat 3) is refused at all four tempi as a 2-bar loop and accepted as a 4-bar loop |
+| Parity | **514 of 514 fixtures agree**. The tempo fixtures run in 0.2.0, 0.3.1 and 0.4.0; the 0.3.1 fixtures in 0.3.1 and 0.4.0; plus 10 sparse and random-hit fixtures in 0.4.0. Sparse loop exact; alignment and bar repeat within 6.4e-15 |
+| ASan and UBSan (`halt_on_error=1`) | Port tests: 43,816 assertions in 26 test cases, all pass. Report: 308/308 gating rows. No sanitizer reports |
+
+The roles of the new rows were set before the first run. One Catch2 check was first conditional on the gate. After the report showed that loop accepted, it was made unconditional, which makes it stricter, not weaker.
 
 ## Reproduce
 

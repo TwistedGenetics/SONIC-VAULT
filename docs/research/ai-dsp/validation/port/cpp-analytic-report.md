@@ -1,5 +1,5 @@
-<!-- Output of build/local/tests/sv_ai_dsp_report at b21d5b9 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
-# C++ DSP port validation (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
+<!-- Output of build/local/tests/sv_ai_dsp_report at 8de1502 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
+# C++ DSP port validation (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
 
 Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.
 
@@ -107,6 +107,16 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-TEMPO31-HT2-p5-170-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 170.00 | 170.0005 snapped | +/- 0.01, snapped | PASS |
 | CPP-TEMPO31-HT2-p5-174-44100 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 174.0002 snapped | +/- 0.01, snapped | PASS |
 | CPP-TEMPO31-HT2-p5-174-48000 | BPM of a 2-bar half-time loop (off-beat kicks) | 174.00 | 173.9997 snapped | +/- 0.01, snapped | PASS |
+| CPP-TEMPO40-RANDOMHITS-0 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-1 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-2 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-3 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-4 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-5 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-6 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-7 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-8 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
+| CPP-TEMPO40-RANDOMHITS-9 | the sparse-loop test does not accept random hits | not a sparse loop | gate not_rhythmic | sparseLoop false | PASS |
 | CPP-TEMPO-GATE-noise | gate | not ok | not_rhythmic | any gate except ok | PASS |
 | CPP-TEMPO-GATE-silence | gate | silent | silent | exact | PASS |
 | CPP-KEY-C-major-saw-44100 | key of an I-IV-V-I progression | C major | C major | exact | PASS |
@@ -304,7 +314,7 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-ROOT-GATE-60ms | a 60 ms tone | too_short | too_short | exact gate | PASS |
 | CPP-ROOT-GATE-minor-triad | A minor triad: no single root | any gate except ok | atonal | gate not ok | PASS |
 
-**298 PASS, 0 FAIL, 0 ERROR** of 298 gating rows (73.6 s on this machine; not a performance figure).
+**308 PASS, 0 FAIL, 0 ERROR** of 308 gating rows (53.8 s on this machine; not a performance figure).
 
 ## Characterisation (reported, not gating)
 
@@ -316,6 +326,22 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-TEMPO31-EXC-break-104 | BPM of a short excerpt (3.05 s) | 104.00 | 104.0589 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
 | CPP-TEMPO31-EXC-two_step-110 | BPM of a short excerpt (3.20 s) | 110.00 | 109.9710 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
 | CPP-TEMPO31-EXC-two_step-118 | BPM of a short excerpt (3.35 s) | 118.00 | 118.0903 (half-beat) | Accuracy 1 (4 %) | PASS | F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto) |
+| CPP-TEMPO40-SPARSE-p6-160-2bar | BPM of a sparse half-time loop (kick and snare only) | 160.00 | gate not_rhythmic | +/- 0.01, snapped | FAIL | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-160-4bar | BPM of a sparse half-time loop (kick and snare only) | 160.00 | 160.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-166-2bar | BPM of a sparse half-time loop (kick and snare only) | 166.00 | gate not_rhythmic | +/- 0.01, snapped | FAIL | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-166-4bar | BPM of a sparse half-time loop (kick and snare only) | 166.00 | 166.0001 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-171-2bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | gate not_rhythmic | +/- 0.01, snapped | FAIL | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-171-4bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | 171.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-174-2bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | gate not_rhythmic | +/- 0.01, snapped | FAIL | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p6-174-4bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-160-2bar | BPM of a sparse half-time loop (kick and snare only) | 160.00 | 160.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-160-4bar | BPM of a sparse half-time loop (kick and snare only) | 160.00 | 160.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-166-2bar | BPM of a sparse half-time loop (kick and snare only) | 166.00 | 166.0001 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-166-4bar | BPM of a sparse half-time loop (kick and snare only) | 166.00 | 166.0001 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-171-2bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | 171.0007 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-171-4bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | 171.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-174-2bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
+| CPP-TEMPO40-SPARSE-p7-174-4bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
 | CPP-KEY3-SINGLE-reese-26-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-26-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-26-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
@@ -329,4 +355,4 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-KEY3-SINGLE-reese-38-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 | CPP-KEY3-SINGLE-reese-38-7saws-25c | a single detuned note has no key | no key | static_harmony | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 
-**Characterisation: 17 PASS, 1 FAIL, 0 ERROR** of 18 rows.
+**Characterisation: 29 PASS, 5 FAIL, 0 ERROR** of 34 rows.

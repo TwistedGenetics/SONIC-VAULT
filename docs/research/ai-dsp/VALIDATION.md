@@ -383,3 +383,56 @@ Synthetic material only. The fresh4 counts describe generated stimuli, not real 
 - **Possible next steps:** fade the fixtures out, discount onsets at a signal's end, or require a minimum number of cycles. Not done in this increment.
 
 Synthetic material only. These counts describe generated stimuli, not real libraries.
+
+---
+
+# Sixth increment (2 December 2026): tempo/0.4.0-proto and the fresh6 matrix
+
+**Order of work.**
+1. The fresh6 generator and seeds were committed first (`c33b614`). Its stimuli were checked with the method replaced by a stub, so no verdict was computed.
+2. `tempo/0.4.0-proto` was developed on the original, fresh, dnb, fresh4 and fresh5 matrices, and on a null set made for the purpose (`fd3a94b`).
+3. Last, fresh6 was run once with 0.3.1 and 0.4.0, at `fd3a94b`. Records are in [validation/increment-6/](validation/increment-6/).
+
+**tempo/0.4.0-proto** (details in the module docstring).
+- **Sparse loops (F-D22).** This applies when the salience gate refuses material with at least 8 onsets whose duration is a whole number of beats at a tempo b inside the preferred octave. The material is then called rhythmic and reported as b, snapped, when both hold:
+  - at least 0.75 of its onsets lie on the 16th-note grid of b (best phase, within 15 ms);
+  - the circular autocorrelation of its onset envelope at one bar is at least 0.17.
+- **How the thresholds were set.** They are the 99th percentiles of the two features on 495 null cases (random drum hits and white noise, 2.2–7.5 s). None of those cases passes both.
+- **Alternatives tried first and rejected on development data:**
+  - the loop seam: sparse 2-bar loops whose bars differ score only 0.42–0.63, while pads score 0.8–0.98;
+  - bar repetition with the seam: 1 to 9 of 456 null cases pass, depending on the thresholds;
+  - onset alignment weighted by onset strength: it rescued fewer loops.
+- **Low-onset gate (F-D23).** With fewer than 8 onsets the gate uses the salience at 0.2.0's estimate.
+- **Development results, 0.3.1 versus 0.4.0:** seven verdicts move, all fresh5 sparse loops, all from FAIL to PASS. fresh5 goes from 66 / 26 to 73 / 19.
+  - No other verdict or measurement changes on any development matrix.
+  - Every counter-case stays refused, and the pad expectation (F-D8) is unchanged.
+  - The F-D23 change moves no record.
+
+**fresh6** (validation, run once). It has sparse half-time patterns with kick and snare only, with ghost notes, or with one hat per bar; three new kits; seeds from 16000; and counter-cases.
+
+| Group | Records | tempo/0.3.1 | tempo/0.4.0 |
+|---|---|---|---|
+| SPARSE2: 2-bar sparse half-time, 160–174 BPM (F-D22) | 36 | 29 | **35** |
+| SPARSE4: 4-bar sparse half-time | 12 | 12 | 12 |
+| STRAIGHT: straight counterparts | 18 | 18 | 18 |
+| COUNTER: noise, pads, sustained chords, one-shots (must stay refused) | 14 | 13 | 13 |
+| **All self-checks** | 80 | **72 / 8** | **78 / 2** |
+| THREEHITS (characterisation, F-D21) | 3 | 2 | 2 |
+
+- **Verdicts that changed:** six, all from FAIL to PASS. They are the six 2-bar `ksg_b` loops (kick, snare and ghost notes).
+- No record went from PASS to FAIL, and no other measurement changed.
+- **Remaining failures:**
+  - one 2-bar kick-and-snare loop (`ks_b` at 174 BPM) is still refused;
+  - one pad with chords every 0.6 s gets 99.83 BPM in both versions. This is F-D8: the pad has 4 onsets, so the sparse-loop test never applies to it.
+- **Three even hits (F-D21, an owner question):** the unfaded kicks get 149.8 BPM in both versions. The two faded variants have 3 onsets and are refused in both, which confirms the F-D21 cause (the fourth onset is the cut-off end of the kick sample).
+
+## Findings after the sixth increment
+
+| ID | Status | Evidence | Next step |
+|---|---|---|---|
+| F-D22 sparse half-time loops called not rhythmic | **Improved** | fresh5 (development) 7 rescued; fresh6 (validation) SPARSE2 29 → 35 of 36. Still refused: loops with fewer than 8 onsets (2-bar kick-and-snare loops with 3 hits per bar: fresh6 1 loop; the C++ characterisation rows, 4 of 4 2-bar loops of pattern 6) | Owner: should a 2-bar loop with 6 hits get a tempo? A lower onset limit needs its own null check |
+| F-D23 low-onset gate | **Aligned with E-108** in 0.4.0 | No record moves | — |
+| F-D8 pads with regular chord changes | Open (owner policy) | fresh6: 1 of 6 pads gets a tempo in both versions; fresh: 1 of 4 | Owner decision |
+| F-D21 three even hits | Owner question | fresh6 characterisation: as above | Owner decision |
+
+Synthetic material only. These counts describe generated stimuli, not real libraries.
