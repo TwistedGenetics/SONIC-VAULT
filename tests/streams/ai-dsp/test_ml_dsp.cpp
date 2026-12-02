@@ -263,13 +263,19 @@ TEST_CASE ("key/0.3.0: the opening bass gives natural-minor loops their key; one
         CHECK (*r.minor);
         CHECK (r.openingBass == tonic);
     }
-    // The single-series rule on a sustained note whose every segment is one series. F-D12 is only partly fixed:
-    // the analytic report's characterisation rows probe more Reese notes, and one of them (29, 5 saws, 20 cents)
-    // still gets a key from the Python reference and this port alike (its last segment is not one series).
-    const auto reese = syn::detunedSaws (syn::midiHz (33), 3.0, 44100, 20, 5);
-    const auto r = detectKey (reese.data(), (std::int64_t) reese.size(), 44100);
-    CHECK (r.gate == "static_harmony");
-    CHECK (r.singleSeries == true);
+    // The single-series rule (F-D12) on sustained Reese notes. MIDI 29 (5 saws, 20 cents) is the note this test
+    // was first written with; key/0.3.0 gives it F major, in the Python reference and this port alike (its last
+    // segment, the release, is not one series). That check was replaced by MIDI 33 in the fourth increment and is
+    // restored here as a known failure of the open finding F-D12 (Review 02, E-115); it is not to be weakened.
+    // MIDI 33, whose every segment is one series, is kept beside it.
+    for (int midi : { 29, 33 })
+    {
+        const auto reese = syn::detunedSaws (syn::midiHz (midi), 3.0, 44100, 20, 5);
+        const auto r = detectKey (reese.data(), (std::int64_t) reese.size(), 44100);
+        INFO ("Reese MIDI " << midi << ": gate " << r.gate << (r.gate == "ok" ? ", key " + r.name() : std::string()));
+        CHECK (r.gate == "static_harmony");
+        CHECK (r.singleSeries == true);
+    }
     const auto major = syn::progression (5, false, 44100, false);
     const auto m = detectKey (major.data(), (std::int64_t) major.size(), 44100);
     CHECK (m.singleSeries == false);

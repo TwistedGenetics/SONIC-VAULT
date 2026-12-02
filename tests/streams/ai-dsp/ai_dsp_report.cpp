@@ -158,7 +158,9 @@ int main()
     }
 
     // key/0.3.0: natural-minor i-VI-III-VII loops (opening bass, F-D11) and single detuned notes (single
-    // harmonic series, F-D12).
+    // harmonic series, F-D12). The single-note rows are gating (Review 02, E-115): they were first written as
+    // gating, made characterisation after one failed (fourth increment), and are restored. A failure here is
+    // the open finding F-D12 and is reported as a failure.
     for (int tonic = 0; tonic < 12; ++tonic)
     {
         const auto x = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } },
@@ -173,9 +175,9 @@ int main()
         {
             const auto x = syn::detunedSaws (syn::midiHz (midi), 3.0, 44100, cents, saws);
             const auto r = detectKey (x.data(), (std::int64_t) x.size(), 44100);
-            characterise ("CPP-KEY3-SINGLE-reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-" + fmt (cents, 0) + "c", "a single detuned note has no key",
-                          "no key", std::optional<std::string> (r.gate + (r.singleSeries && *r.singleSeries ? " (single series)" : "")), "any gate except ok", r.gate != "ok",
-                          "F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto)");
+            add ("CPP-KEY3-SINGLE-reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-" + fmt (cents, 0) + "c", "a single detuned note has no key",
+                 "no key", std::optional<std::string> (r.gate == "ok" ? "ok: " + r.name() : r.gate + (r.singleSeries && *r.singleSeries ? " (single series)" : "")),
+                 "any gate except ok", r.gate != "ok");
         }
 
     // Octave check: the true f0, twice it and half of it, for three timbres; weak fundamentals; octave stacks.
