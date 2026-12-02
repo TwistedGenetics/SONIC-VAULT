@@ -5,6 +5,10 @@
 //                       [--save INDEXFILE] [--answers PREFIX] --out FILE
 //   sv_similarity_bench fingerprint --out FILE
 //   sv_similarity_bench idmap --n N --out FILE        (heap bytes of the two id indexes on their own)
+//   sv_similarity_bench pitchinv --dir POOLDIR --out FILE
+//                       (the pitch-invariant vector of every item of a generated pool, computed from C1 PCM,
+//                        compared with Python, then searched through BruteForceIndex; POOLDIR is written by
+//                        prototypes/similarity/export_pitch_pool.py; tolerances: RESULTS.md section 4.2)
 // --flat also builds IVF-Flat on the same data and lists and runs it at the same nprobe values.
 //
 // DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
@@ -13,8 +17,10 @@
 // --delta D builds on the first N - D vectors, then adds the last D one by one (exact delta list), searches,
 // merges, removes 1,000 items and searches again (incremental updates). One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
+#include "sv/core/Json.h"
 #include "sv/similarity/Fingerprint.h"
 #include "sv/similarity/IvfFlat.h"
+#include "sv/similarity/PitchInvariant.h"
 #include "sv/similarity/VectorIndex.h"
 
 #include <algorithm>
@@ -644,6 +650,160 @@ int runFingerprint (std::map<std::string, std::vector<std::string>>& a)
     return 0;
 }
 
+/** Contract C1 over one item of pcm.f32 (interleaved float32), read from the file at each call. */
+class F32FileSource final : public sv::contracts::PcmSource
+{
+public:
+    F32FileSource (std::ifstream& file, std::int64_t offsetFloats, int channels, double rate, std::int64_t frames)
+        : in (file), offset (offsetFloats)
+    {
+        meta.channels = channels;
+        meta.sampleRate = rate;
+        meta.frames = frames;
+        meta.pcmHash = "xxh3-128:00000000000000000000000000000000";   // not used by the summary
+    }
+    const sv::contracts::PcmInfo& info() const override { return meta; }
+    sv::Result<std::int64_t> read (std::int64_t start, std::int64_t count, float* const* channels) const override
+    {
+        if (start < 0 || count < 0 || start > meta.frames)
+            return sv::Error { sv::contracts::pcmErrorReadRange, "out of range" };
+        const std::int64_t n = std::min (count, meta.frames - start);
+        buf.resize ((std::size_t) (n * meta.channels));
+        in.clear();
+        in.seekg ((std::streamoff) ((offset + start * meta.channels) * (std::int64_t) sizeof (float)));
+        in.read (reinterpret_cast<char*> (buf.data()), (std::streamsize) (buf.size() * sizeof (float)));
+        if (! in)
+            return sv::Error { sv::contracts::pcmErrorRead, "short read from pcm.f32" };
+        for (std::int64_t k = 0; k < n; ++k)
+            for (int c = 0; c < meta.channels; ++c)
+                channels[c][k] = buf[(std::size_t) (k * meta.channels + c)];
+        return n;
+    }
+private:
+    std::ifstream& in;
+    std::int64_t offset;
+    sv::contracts::PcmInfo meta;
+    mutable std::vector<float> buf;
+};
+
+int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
+{
+    using PI = PitchInvariantSummary;
+    const std::string dir = a["dir"].at (0);
+    std::ifstream metaIn (dir + "/pool.json", std::ios::binary);
+    std::stringstream ss;
+    ss << metaIn.rdbuf();
+    const auto parsed = sv::json::parse (ss.str());
+    if (! parsed)
+        throw std::runtime_error ("pool.json is not JSON");
+    const auto& pool = *parsed;
+    if (pool["format"].asString() != "sv-e-pitch-pool/1" || (int) pool["dimension"].asNumber() != PI::dimension)
+        throw std::runtime_error ("not a sv-e-pitch-pool/1 directory of the right dimension");
+    const auto& items = pool["items"].items();
+    const std::size_t n = items.size(), dim = (std::size_t) PI::dimension;
+    std::vector<float> py (n * dim);
+    {
+        std::ifstream vin (dir + "/python_vectors.f32", std::ios::binary);
+        vin.read (reinterpret_cast<char*> (py.data()), (std::streamsize) (py.size() * sizeof (float)));
+        if (! vin)
+            throw std::runtime_error ("python_vectors.f32 is short");
+    }
+    std::ifstream pcm (dir + "/pcm.f32", std::ios::binary);
+    if (! pcm)
+        throw std::runtime_error ("pcm.f32 is missing");
+
+    // T1: every vector from C1 PCM, against Python.
+    std::vector<float> cpp (n * dim);
+    double maxAbs = 0.0, minCos = 1.0, computeSeconds = 0.0, audioSeconds = 0.0;
+    std::size_t over = 0, identical = 0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const auto& it = items[i];
+        F32FileSource src (pcm, (std::int64_t) it["offset"].asNumber(), (int) it["channels"].asNumber(), it["sr"].asNumber(),
+                           (std::int64_t) it["frames"].asNumber());
+        const auto t0 = Clock::now();
+        auto r = pitchInvariantSummary (src);
+        computeSeconds += since (t0);
+        audioSeconds += std::min (PI::maxSeconds, it["frames"].asNumber() / it["sr"].asNumber());
+        if (! r)
+            throw std::runtime_error ("item " + std::to_string (i) + ": " + r.error().code + ": " + r.error().message);
+        std::copy (r->begin(), r->end(), cpp.begin() + (std::ptrdiff_t) (i * dim));
+        double d = 0, ab = 0, aa = 0, bb = 0;
+        for (std::size_t k = 0; k < dim; ++k)
+        {
+            const double x = (*r)[k], y = py[i * dim + k];
+            d = std::max (d, std::abs (x - y));
+            ab += x * y; aa += x * x; bb += y * y;
+        }
+        const double c = (aa > 0 && bb > 0) ? ab / std::sqrt (aa * bb) : (aa == bb ? 1.0 : 0.0);
+        maxAbs = std::max (maxAbs, d);
+        minCos = std::min (minCos, c);
+        over += (d > 1e-6 || c < 1.0 - 1e-9);
+        identical += (d == 0.0);
+    }
+
+    // T2: the C++ vectors through BruteForceIndex (float16 rows), each pitch-variant query excluding itself.
+    BruteForceIndex index (PI::dimension);
+    index.reserve (n);
+    for (std::size_t i = 0; i < n; ++i)
+        index.add ((ItemId) i, cpp.data() + i * dim);
+    std::map<std::string, std::pair<int, int>> cells;          // cell -> (hits, queries)
+    int hits = 0, nq = 0, disagreeReplica = 0, disagreeExact = 0;
+    const auto t1 = Clock::now();
+    for (const auto& q : pool["queries"].items())
+    {
+        const auto row = (std::size_t) q["row"].asNumber();
+        SearchParams sp;
+        sp.k = 10;
+        sp.exclude = (ItemId) row;
+        const auto res = index.search (cpp.data() + row * dim, sp);
+        bool hit = false;
+        for (const auto& nb : res)
+            hit = hit || nb.id == (ItemId) q["origin"].asNumber();
+        auto& c = cells[q["cell"].asString()];
+        c.first += hit;
+        c.second += 1;
+        hits += hit;
+        ++nq;
+        disagreeReplica += hit != q["replica_f16_hit"].asBool();
+        disagreeExact += hit != q["exact_hit"].asBool();
+    }
+    const double searchSeconds = since (t1);
+    const double recall = (double) hits / nq;
+    const auto& pyExact = pool["python"]["exact"];
+    const auto& pyReplica = pool["python"]["replica_f16"];
+    const bool t1ok = over == 0;
+    const bool t2a = std::abs (recall - pyReplica["overall"].asNumber()) <= 2.0 / nq + 1e-12;
+    bool t2b = std::abs (recall - pyExact["overall"].asNumber()) <= 0.01 + 1e-12;
+    std::string cellJson;
+    for (const auto& [k, v] : cells)
+    {
+        const double r = (double) v.first / v.second, e = pyExact["cells"][k]["recall"].asNumber(), f = pyReplica["cells"][k]["recall"].asNumber();
+        t2b = t2b && std::abs (r - e) <= 0.03 + 1e-12;
+        char b[256];
+        std::snprintf (b, sizeof b, "%s\"%s\":{\"cpp\":%.4f,\"python_exact\":%.4f,\"python_replica_f16\":%.4f,\"queries\":%d}",
+                       cellJson.empty() ? "" : ",", k.c_str(), r, e, f, v.second);
+        cellJson += b;
+    }
+    char b[2048];
+    std::snprintf (b, sizeof b,
+                   "{\"environment\":%s,\"seed\":%d,\"items\":%zu,\"queries\":%d,\"method\":\"%s\",\"index\":\"%s\","
+                   "\"t1_vector_parity\":{\"max_abs_component_diff\":%.3e,\"min_cosine\":%.12f,\"items_over_tolerance\":%zu,"
+                   "\"items_bit_identical\":%zu,\"pass\":%s},"
+                   "\"cost\":{\"ms_per_item\":%.3f,\"ms_per_audio_second\":%.3f,\"search_ms_per_query\":%.4f},"
+                   "\"recall_at_10\":{\"cpp\":%.4f,\"python_exact\":%.4f,\"python_replica_f16\":%.4f,"
+                   "\"queries_disagreeing_with_replica\":%d,\"queries_disagreeing_with_exact\":%d,\"cells\":{%s}},"
+                   "\"t2a_within_2_queries_of_replica\":%s,\"t2b_within_0.01_overall_0.03_per_cell_of_exact\":%s}",
+                   environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), (int) pool["seed"].asNumber(), n, nq,
+                   PI::method, index.method().c_str(), maxAbs, minCos, over, identical, t1ok ? "true" : "false",
+                   1000.0 * computeSeconds / (double) n, 1000.0 * computeSeconds / audioSeconds, 1000.0 * searchSeconds / nq,
+                   recall, pyExact["overall"].asNumber(), pyReplica["overall"].asNumber(), disagreeReplica, disagreeExact, cellJson.c_str(),
+                   t2a ? "true" : "false", t2b ? "true" : "false");
+    std::ofstream (a["out"].at (0)) << b << "\n";
+    std::printf ("%s\n", b);
+    return (t1ok && t2a && t2b) ? 0 : 1;
+}
+
 } // namespace
 
 int main (int argc, char** argv)
@@ -672,6 +832,7 @@ int main (int argc, char** argv)
         if (mode == "index") return runIndex (a);
         if (mode == "fingerprint") return runFingerprint (a);
         if (mode == "idmap") return runIdMap (a);
+        if (mode == "pitchinv") return runPitchInvariant (a);
     }
     catch (const std::exception& e)
     {
