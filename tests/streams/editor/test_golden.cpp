@@ -115,6 +115,15 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
           { r.loop = { true, 5000, 25000, rc::LoopMode::forward, 3000, rc::Curve::equalPower }; s.floatOutput = true; s.bitDepth = 32; } },
         { "proposed: DC removal and mid, 24-bit", false, [] (rc::Recipe& r, RenderSettings&) { r.region.dcRemove = true; r.channels.mode = rc::ChannelMode::mid; }, true },
         { "proposed: loudness -20 LUFS, ceiling -1 dBTP, 24-bit", false, [] (rc::Recipe& r, RenderSettings&) { r.level.normalise = { rc::NormaliseMode::loudness, -20.0, -1.0 }; }, true },
+        { "eq: low shelf 80 Hz +4 dB, peak 1 kHz -6 dB Q 2, high pass 30 Hz, 24-bit", false, [] (rc::Recipe& r, RenderSettings&)
+          { r.effects.push_back ({ "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.eq.biquad/1", std::nullopt,
+                                   rc::EqParams { std::nullopt, { { rc::EqBandKind::lowShelf, 80.0, 4.0, 0.7 }, { rc::EqBandKind::peak, 1000.0, -6.0, 2.0 },
+                                                                  { rc::EqBandKind::highpass, 30.0, 0.0, 0.707 } } } }); } },
+        { "stereo width 1.6, then eq high shelf 8 kHz -3 dB, float", false, [] (rc::Recipe& r, RenderSettings& s)
+          { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams { 1.6, std::nullopt } });
+            r.effects.push_back ({ "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.eq.biquad/1", std::nullopt,
+                                   rc::EqParams { rc::EqPhase::minimum, { { rc::EqBandKind::highShelf, 8000.0, -3.0, 0.707 } } } });
+            s.floatOutput = true; s.bitDepth = 32; } },
         { "repitch +7 st, 24-bit", true, [] (rc::Recipe& r, RenderSettings&) { r.pitch.transposeSemitones = 7; } },
         { "repitch -5 st 37 ct, reverse, loop crossfade, float", true, [] (rc::Recipe& r, RenderSettings& s)
           { r.pitch.transposeSemitones = -5; r.pitch.fineCents = 37; r.region.reverse = true;

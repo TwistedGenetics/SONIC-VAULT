@@ -25,6 +25,11 @@
    "libm_dependent": true,
    "sha256": "ddc13802b99db7b4dc0e3c87950dadaffb709d54977af2a6bd217dfe8a76665a"
   },
+  "eq: low shelf 80 Hz +4 dB, peak 1 kHz -6 dB Q 2, high pass 30 Hz, 24-bit": {
+   "key_digest": "eab169f5b6c6ad91e0e7857ca06e93e31828d1b7ec3f744725a5f33e9c99b4bd",
+   "libm_dependent": false,
+   "sha256": "31ee889a69ebfd97f8117fcfeef395bb41f5d96600d78342251c27f6b33d01c3"
+  },
   "loop crossfade, equal power, float": {
    "key_digest": "30da9e5b4e1c91ecd59f7e42e3a53e3a7c0f50d6b8fa6f1bcb29fb178d5a8b70",
    "libm_dependent": false,
@@ -70,12 +75,17 @@
    "libm_dependent": true,
    "sha256": "555176e0c754e633f127efbc21fa134fc2a327c71dc3510af484f1f4e16cbf22"
   },
+  "stereo width 1.6, then eq high shelf 8 kHz -3 dB, float": {
+   "key_digest": "efc7b60648ab98f196bb2f010612ffc75c59880ff3de37de5e75d84ca55e5e38",
+   "libm_dependent": false,
+   "sha256": "4d7b25cd2df5b17de2bfb75999b1809560fd4284fb01ceaed7234b268dd10c68"
+  },
   "true-peak normalise -1 dBTP, 24-bit": {
    "key_digest": "61224ea88876c57bc9b5338ccbd3338625c23c1368fdc1cc813216b408711f8c",
    "libm_dependent": false,
    "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
   }
  },
- "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated. Conversion cases (convert(), DSP-SPECIFICATIONS §9) recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C seventh increment, 2 December 2026. The loudness case (proposed tg.loudness/1) was recorded the same way later that day.",
+ "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library. Every case must be identical everywhere (all 8 were identical on linux-x86_64, macos-arm64 and windows-x86_64 in PR #5 run 46805947452); a difference fails the test and is investigated. Conversion cases (convert(), DSP-SPECIFICATIONS §9) recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C seventh increment, 2 December 2026. The loudness case (proposed tg.loudness/1) was recorded the same way later that day. The eq and stereo-width cases (eighth increment) were recorded the same way.",
  "recorded_on": "linux-x86_64"
 }
