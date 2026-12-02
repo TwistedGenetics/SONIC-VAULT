@@ -1,7 +1,18 @@
 -- Stream E proposal (D-29): near-duplicate provenance and the user's pair decisions.
 -- Written as a migration on top of schema 1 + migrations 0002..0007. The lead assigns the number at
 -- integration (docs/registers/migration-register.md). Tested by prototypes/similarity/test_schema_proposal.py.
+-- The lead has allocated it migration 11 (migration register); it stays here until the lead integrates it.
 -- Nothing here changes exact or audio duplicate groups, sample rows or audio.
+--
+-- Four kinds, never blurred (Independent Review 01; docs/research/similarity/ARCHITECTURE.md section 3):
+--   exact   same bytes (content_hash)                      -> duplicate_groups.kind = 'exact'
+--   audio   same decoded audio (audio_hash)                -> duplicate_groups.kind = 'audio'
+--   near    same source, transformed (fingerprint verified) -> duplicate_groups.kind = 'near'
+--   musically similar (embeddings)                          -> never stored in duplicate_groups; its kind
+--                                                              CHECK rejects any other value
+-- Invariant: nothing here deletes, moves or merges a sample, a file or a group automatically. Groups are
+-- suggestions; the triggers below only protect your decisions; no statement deletes or updates
+-- sample_files. Tested by prototypes/similarity/test_schema_proposal.py.
 
 -- 1. Provenance of automatic groups (CLAUDE.md rule 5, contract C5). For kind 'near': the method
 --    version and score threshold that produced the group, and the member the others were verified

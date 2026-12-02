@@ -1,5 +1,7 @@
 #pragma once
 // Near-duplicate grouping (Stream E; docs/research/similarity/ARCHITECTURE.md section 4.6, ADR draft E1).
+// Near duplicates are kind 3 of the four kinds in Kinds.h: never exact or audio-identical duplicates
+// (those come from hashes) and never "musically similar" (embeddings).
 //
 // Input: the samples, the verified candidate pairs (fingerprint scores) and your pair decisions.
 // Output: star groups. Rules:
@@ -11,7 +13,9 @@
 // - Star groups, no chaining: each group has one representative; every member was verified directly
 //   against it. The representative is preferred in this order: lossless, higher sample rate, higher bit
 //   depth, seen first, lower id. A sample is in at most one group.
-// - Suggestions only: nothing here changes or deletes a file.
+// - Invariant (Review 01): suggestions only. groupNearDuplicates is a pure function of its inputs: it
+//   deletes, moves or merges nothing (no sample, file or group), changes no file name, and never merges a near group
+//   into an exact or audio group. Tested in test_kinds.cpp.
 #include "sv/core/Hash.h"
 #include "sv/similarity/VectorStore.h"   // ItemId
 

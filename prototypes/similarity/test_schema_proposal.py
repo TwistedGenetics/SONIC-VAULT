@@ -96,6 +96,31 @@ class ProposalTests(unittest.TestCase):
             self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't3', end_reason = 'withdrawn' WHERE end_reason = 'replaced'")
         self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 2)
 
+    def test_musically_similar_is_never_a_duplicate_kind(self):
+        # Four kinds, three of them duplicates: "musically similar" has no duplicate_groups kind.
+        for kind in ("similar", "musically_similar", "near_duplicate"):
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.con.execute("INSERT INTO duplicate_groups (kind, created_at) VALUES (?, 't')", (kind,))
+        for kind in ("exact", "audio", "near"):
+            self.con.execute("INSERT INTO duplicate_groups (kind, created_at) VALUES (?, 't')", (kind,))
+
+    def test_nothing_deletes_or_changes_samples(self):
+        # Invariant (Review 01): groups and decisions never delete, move or merge samples.
+        def samples():
+            return self.con.execute("SELECT * FROM sample_files ORDER BY id").fetchall()
+        before = samples()
+        self.con.execute("INSERT INTO duplicate_groups (id, kind, created_at, method_version, threshold, representative_id)"
+                         " VALUES (5, 'near', 't', 'near-duplicate/0.1-proto', 0.875, 3)")
+        self.con.execute("INSERT INTO duplicate_members (group_id, sample_id, score, relation) VALUES (5, 3, 1.0, NULL), (5, 4, 0.9, 'gain')")
+        self._decide(h(3), h(4), "confirmed_duplicate")
+        self.con.execute("DELETE FROM duplicate_groups WHERE id = 5")          # a recomputation drops a group
+        self.assertEqual(samples(), before)
+        self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 1)
+        with open(PROPOSAL, encoding="utf-8") as f:
+            sql = " ".join(f.read().upper().split())
+        for statement in ("DELETE FROM SAMPLE_FILES", "UPDATE SAMPLE_FILES", "DROP TABLE"):
+            self.assertNotIn(statement, sql)
+
     def test_samples_can_still_be_removed_with_their_library(self):
         # Phase 1 removes sample rows only when a library is removed; decisions are keyed by audio, so
         # they do not block that and stay as history.
