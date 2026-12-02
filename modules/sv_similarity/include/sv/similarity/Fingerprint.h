@@ -73,6 +73,9 @@ private:
 };
 
 Fingerprint fingerprint (const float* interleaved, std::int64_t frames, int channels, double sampleRate, const FpParams& params = {});
+/** The same from a mono signal in double precision (as the Python reference's float64 arrays); the first
+    maxSeconds are used, and the duration is min(n / sampleRate, maxSeconds). */
+Fingerprint fingerprintMono (const double* mono, std::int64_t n, double sampleRate, const FpParams& params = {});
 
 /** Throws std::invalid_argument if the two were made with different parameters (never compared). */
 FingerprintMatch compare (const Fingerprint& a, const Fingerprint& b, double minCoverSmall = 0.5, double minCoverLarge = 0.25,
@@ -82,6 +85,9 @@ FingerprintMatch compare (const Fingerprint& a, const Fingerprint& b, double min
 
 /** Python's Fraction(num, den).limit_denominator(maxDen), as (numerator, denominator). */
 std::pair<std::int64_t, std::int64_t> limitDenominator (std::int64_t num, std::int64_t den, std::int64_t maxDen);
+/** Python's Fraction(x).limit_denominator(maxDen) for a finite double 2^-8 <= x <= 2^8 (Fraction(x) is the
+    exact binary value of x); throws std::invalid_argument outside that range. */
+std::pair<std::int64_t, std::int64_t> limitDenominatorReal (double x, std::int64_t maxDen);
 /** scipy.signal.resample_poly(x, up, down) with its default Kaiser (beta 5) window and zero padding. */
 std::vector<double> resamplePoly (const std::vector<double>& x, std::int64_t up, std::int64_t down);
 

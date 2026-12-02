@@ -163,6 +163,8 @@ std::pair<std::int64_t, std::int64_t> limitDenominator (std::int64_t num, std::i
     for (;;)
     {
         const std::int64_t a = n / d;
+        if (q1 > 0 && a > (maxDen - q0) / q1)               // q0 + a * q1 > maxDen, without overflowing
+            break;
         const std::int64_t q2 = q0 + a * q1;
         if (q2 > maxDen)
             break;
@@ -172,9 +174,23 @@ std::pair<std::int64_t, std::int64_t> limitDenominator (std::int64_t num, std::i
         n = d; d = r;
     }
     const std::int64_t k = (maxDen - q0) / q1;
-    if (2 * d * (q0 + k * q1) <= den)
+    // CPython: bound2 = p1/q1 when 2 * d * (q0 + k * q1) <= den. Written without the product, which can
+    // overflow for the large exact denominators of limitDenominatorReal: 2 d Q <= den  <=>  d <= (den / 2) / Q.
+    const std::int64_t Q = q0 + k * q1;
+    if (d <= (den / 2) / Q)
         return { p1, q1 };
-    return { p0 + k * p1, q0 + k * q1 };
+    return { p0 + k * p1, Q };
+}
+
+std::pair<std::int64_t, std::int64_t> limitDenominatorReal (double x, std::int64_t maxDen)
+{
+    if (! std::isfinite (x) || x < 0x1p-8 || x > 0x1p8)
+        throw std::invalid_argument ("limitDenominatorReal: x must be finite and within [2^-8, 2^8]");
+    int e = 0;
+    const double m = std::frexp (x, &e);                     // x = m * 2^e, 0.5 <= m < 1
+    const auto mant = (std::int64_t) std::ldexp (m, 53);     // exact: 53-bit integer
+    const int shift = 53 - e;                                // x = mant / 2^shift, 44 <= shift <= 61
+    return limitDenominator (mant, std::int64_t { 1 } << shift, maxDen);
 }
 
 std::vector<double> resamplePoly (const std::vector<double>& x, std::int64_t up, std::int64_t down)
@@ -264,6 +280,14 @@ Fingerprint FingerprintBuilder::finish()
 {
     const double duration = rate > 0 ? std::min ((double) seen / rate, p.maxSeconds) : 0.0;
     return compute (mono, rate, p, duration);
+}
+
+Fingerprint fingerprintMono (const double* mono, std::int64_t n, double sampleRate, const FpParams& params)
+{
+    const auto limit = (std::int64_t) std::nearbyint (params.maxSeconds * sampleRate);
+    const std::vector<double> y (mono, mono + std::max<std::int64_t> (0, std::min (n, limit)));
+    const double duration = sampleRate > 0 ? std::min ((double) n / sampleRate, params.maxSeconds) : 0.0;
+    return compute (y, sampleRate, params, duration);
 }
 
 Fingerprint fingerprint (const float* interleaved, std::int64_t frames, int channels, double sampleRate, const FpParams& params)
