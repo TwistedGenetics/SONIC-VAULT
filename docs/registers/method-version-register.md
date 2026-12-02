@@ -48,14 +48,15 @@ method is integrated; a clash is resolved by the lead.
 | Peak normalisation | `tg.normalise.peak/1` | C | `sv_render` | peak normalisation gain |
 | Render settings text | `sv-render-settings/1` | C | `sv_render` | canonical settings text whose SHA-256 is `settingsHash` (C4) |
 | Render key digest | `sv-render-key/1` | C (definition now in `sv_contracts`) | `sv_render`, `sv/contracts/Render.h` | the render's file name stem and C6 id |
-| Key | `key/0.3.0-proto` (default; 0.1.0 and 0.2.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12 |
+| Key | `key/0.3.0-proto` (default), `key/0.4.0-proto` (Review 02 candidate; 0.1.0 to 0.3.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12. 0.4.0 (D `0b10a81`, `a46ff0e`): no opening-bass rule, so the first chord decides nothing; a relative pair is decided by the leading tone or a 3:1 bass ratio, otherwise `relative_ambiguous` with both keys reported. fresh7 run once (`628c3e1`). C++ port pending |
 | Key (C++) | `key/0.3.0` (default), `key/0.2.0` | D | `sv_analysis` (`ml_Key`) | ports; Python parity 374/374 over all ports; not called by the app |
-| Tempo | `tempo/0.4.0-proto` (default set `0.3.0+tempo0.4.0`; 0.1.0 to 0.3.1 frozen) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 fixed F-D20 (E-108); 0.4.0 adds the sparse-loop test (F-D22) and F-D23 (E-112) |
+| Tempo | `tempo/0.4.0-proto` (default set `0.3.0+tempo0.4.0`; 0.1.0 to 0.3.1 frozen), `tempo/0.4.1-proto` (Review 02 candidate) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 fixed F-D20 (E-108); 0.4.0 adds the sparse-loop test (F-D22). 0.4.1 (D `08ab059`): fewer than 4 attacks is not rhythmic (no tempo from three hits); half- and double-time alternatives of the reported tempo. C++ port pending |
 | Tempo (C++) | `tempo/0.4.0` (default), `tempo/0.3.1`, `tempo/0.2.0` | D | `sv_analysis` (`ml_Tempo`) | ports; Python parity 514/514 over all ports; not called by the app |
 | Pitch track | `pitch-track/0.2.0-proto`; C++ `pitch-track/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | f0 track (F-D6 fixed: down to 25 Hz) |
 | Polyphony | `polyphony/0.2.0-proto`; C++ `polyphony/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | mono or poly decision, fifth-dyad rule (F-D5 partly fixed) |
 | Octave check | `octave-check/0.2.0-proto`; C++ `octave-check/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | octave-error check, `weak_fundamental` flag (F-D4) |
-| Root note | `root-note/0.3.0-proto`; C++ `root-note/0.3.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | root note; 0.3.0 skips harmonic locks (F-D15) |
+| Root note | `root-note/0.3.0-proto`; C++ `root-note/0.3.0`; `root-note/0.4.0-proto` (Review 02 candidate) | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | root note; 0.3.0 skips harmonic locks (F-D15). 0.4.0 (D `b4c940d`): adds `octave_candidates` with evidence, no decision changes. C++ port pending |
+| Written-note comparison | `written-compare/0.2.0-proto` | D | `prototypes/ai-dsp` | KI-64: a written octave physically present among the octave candidates (partial at least −30 dB) is `written_octave_supported`; the other naming convention is never chosen this way. Adoption in `Resolve` is a lead decision, pending |
 | Classifier | `classifier/0.1.0-proto` | D | `prototypes/ai-dsp` | baseline classifier (evaluation machinery only) |
 | DSP features | `dsp-features/0.1.0-proto` | D | `prototypes/ai-dsp` | the classifier's feature vector |
 | Fingerprint | `fingerprint/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`Fingerprint.h`) | fine-structure fingerprint for near duplicates; C++ bit-exact with Python |
@@ -74,8 +75,9 @@ method is integrated; a clash is resolved by the lead.
 | Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
 | SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
 | Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
-| Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); thresholds wait for the owner |
-| Device profile | `export-profile/<id>/0.1` | F | `schema/export-profiles/` | one row per profile when integrated; nine drafts, every device fact to verify |
+| Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); mixed sample rates are an error only when the target's `audio.uniform_sample_rate` fact is verified, otherwise a warning (Review 02, F `4fd501d`); content thresholds wait for the owner |
+| Kit | `kit/0.1` | F | `sv_export` (`Kit`) | kit data model (pads on MIDI notes, layers over velocity ranges, optional round-robin) and its `KitIssue` codes; programs written as SFZ or Decent Sampler (F `d1d90d6`); engine only, no GUI |
+| Device profile | `export-profile/<id>/0.2` | F | `schema/export-profiles/` | akai-mpc-standalone, polyend-tracker, dirtywave-m8, ableton-push-3, roland-p-6, roland-mc-707-mc-101: manifest written beside the pack, not inside (Review 02, F `cdf2e25`); channels kept unless a verified fact says otherwise. generic-folder, sfz and decent-sampler stay `0.1`. Every device fact still to verify; every compatibility status `untested` |
 | Render cache | `render-cache/1.0` | F | contract C6 | cache keys, areas and layout |
 | Embedding | `embedding/<model>/…` | D | `sv_ml` | one row per model, each with its validation report before any accuracy claim (none yet) |
 

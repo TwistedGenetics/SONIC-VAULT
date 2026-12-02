@@ -2,23 +2,24 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 10:55.
-- **Owner GUI approval (D-34):** the nine organisation screens and the three editor concepts are the visual reference for implementation. No editor variant is selected yet. The owner has the mockups and an approval document as one ZIP (sent 10:50); six short questions are open (D1 to D6 below).
-- **Review 02 adopted (D-35, E-115);** its text is in [review-02/REVIEWER.md](review-02/REVIEWER.md). All six streams were resumed at 10:50 with its instructions. Each writes its Review 03 package as `docs/parallel/review-03/stream-X.md` on its own branch.
-- **Screenshot baselines unchanged;** nothing merged into `main`; the stable beta (`beta/0.1.0-phase1`, `5676219`) unchanged.
+**Last update:** 2 December 2026, 12:35 (actual status, checked from the worktrees and processes).
 
-**Running now (10:55):** all six stream agents (A to F).
+**Development had not stalled.** All six stream agents were running and committing (latest commits 12:13 to 12:28; A was running its ASan suite, B, C and E were editing files minutes earlier). What made it look stalled from GitHub: **stream agents commit locally and the lead pushes**, and between 11:13 and 12:27 the lead had pushed only Stream F. No usage limit, session timeout, server restart or resource limit interrupted this period. At 12:30 the lead pushed every stream's committed work (uncommitted files stay with the agent working on them; nothing was lost) and opened draft PR #12 for Stream A so its work gets the full CI matrix. **From now on the lead pushes each stream as soon as its agent commits a tested increment.**
 
-| Stream | Branch | Head | PR | Latest PR or push run | State |
-|---|---|---|---|---|---|
-| A Core | `phase-1/final-closeout` | `c1707bd` | via #9 | **every job green** (46815359731) | E-109 search form (`= ?` for one value): the strict STAT4 test now passes on all three platforms; KI-72 holder-listing detach for every macOS disk-image test. `phase-1/core-library` (PR #2) is at `c1707bd` |
-| B Organisation | `phase-2/library-organisation` | `dca1c75` | #4 | **every job green** (46828736599), Windows included | Windows PNG fixed (block header read one field at a time; MSVC root cause not identified); develop merged; waits for the owner's mockup decision |
-| C Editor | `phase-3/sample-editor` | `7f5de4c` | #5 | run 46828740808: **17 of 17 golden renders, render keys and before-render keys identical on Linux, macOS and Windows**; the only failures are the S-5 known failure (intended) and KI-66 on Windows | export conversion, loudness (proposed), eq and stereo width; remaining stages wait for decisions (`REFUSED-STAGES.md`) |
-| D AI/DSP | `phase-4/ai-dsp` | `29bf7e3` | #6 | **every job green** (46833841651), sanitizer step clean after the lead merged develop | tempo 0.4.0 (sparse loops), fresh6 72/8 → 78/2, C++ parity 514/514 |
-| E Similarity | `phase-5/similarity` | `82cfd0d` | #7 | **every job green** (46828747243) | B-13 in C++: pitch-invariant candidates and the pitch-variant check (r8brain); related recall |
-| F Export | `phase-6/export` | `e9515ab` | #8 | `e9515ab` run 46836604776: every job green except hosted macOS arm64, where SV-R26 measured a 1,092.92 ms write wait (limit 250; KI-66 pattern, first seen on macOS; F changed no scanning or database code). Failed job re-run requested; limit unchanged | E-114: destination case pre-flight (`name_collision` per item, `case_probe_failed` never a pass) and absolute path limits for Windows |
-| Lead | `lead/ubsan-halt` | `e543de3` | #9, **merged** (`724b30c`) | every job green (46817371456) | A's fixes; sanitizer step (no reports in our code; KI-71 listed); Catch2 tags as labels; STAT4 executed plans equal on all platforms; KI-72 lister ran as root with 0 holders |
-| Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
+Decisions in force: D-34 (GUI approved as reference), D-35 and E-115 (Review 02), **D-36 to D-41** (variant A; restore as a new group; All/Any rules; collapse outside undo; slices as independent virtual samples; "SP-1200 style" names without emulation claims), **D-42** (both GUIs authorised; macOS SV-R26 investigation). Screenshot baselines unchanged; nothing merged into `main`; the stable beta (`beta/0.1.0-phase1`, `5676219`) unchanged.
+
+### Agent status, 12:35
+
+| Stream | Agent | Branch head (pushed 12:30) | PR | Since Review 02 (10:50) | Working on now | Blockers |
+|---|---|---|---|---|---|---|
+| A Core | running | `phase-1/final-closeout` `4ab83e0` | #12 (draft, new) | KI-69: alias targets re-validated at use, regression tests for move, rename, move into a subfolder and replacement while mounted; SV-R26 now records what the slowest write waited for (limit unchanged); investigation note for the 1,092.92 ms macOS wait (cause **not yet established**); KI-71 analysis of the SQLite report; SV-R38 cause kept open | full ASan suite; CI reproduction of the macOS wait | owner's SV-R44 Mac test |
+| B Organisation | running | `phase-2/library-organisation` `eb701e2` | #4 | D-37 restore as a new group and byte-bounded undo; D-39; **D-38 All/Any rules**; canonical PNG re-encoding used for import, backup and collections; duplicate sibling names with identity, qualifier and path; imported ratings and notes listed, never applied silently; libpng 1.6.37 review | **organisation GUI in `app/`** (uncommitted: AppModel, Panels, a showcase data set); libFuzzer harnesses | none |
+| C Editor | running | `phase-3/sample-editor` `afa1d10` | #5 | Review 02 defaults (ping-pong refusal, −0.3 dBFS, bit-perfect dither check); DSP specifications; **true peak against an independent high-accuracy reference, the 0.29 dB libebur128 case explained**; S-5 preregistered criteria, the four failures listed; shared editor GUI components with a gallery and side-by-side comparisons; P-2 colours proposed | **editor window, variant A** (`EditorWindowA`, uncommitted) | none |
+| D AI/DSP | running | `phase-4/ai-dsp` `628c3e1` | #6 | 16 frozen validation records reproduced; single-note key rows **gating again (319 PASS, 1 FAIL of 320, reported, not hidden)**; key/0.4.0-proto (first chord decides nothing; relative major/minor ambiguity reported); root-note/0.4.0-proto octave candidates; tempo/0.4.1-proto (no tempo from three hits); fresh7 policy matrix committed before measuring | fresh7 results | none |
+| E Similarity | running | `phase-5/similarity` `8f1e5df` | #7 | licences first for HNSW (own implementation); exact, IVF-Flat, IVF-PQ and HNSW compared at 100k (sandbox, generated vectors, one run); conservative carry-over of pair decisions (version 2); separate relationships; reference-Mac benchmark package part A | benchmarks | none |
+| F Export | running | `phase-6/export` `72471bd` | #8 | profiles 0.2; Review 02 defaults guarded; mixed-rate rule; render-key conformance; cancellation, real disk-full and program-path tests; **kits for MPC Live 3, Polyend Tracker, M8, Push 3, P-6 and MC-101/707** (Review 02 order complete); kit builder and previews engines | export GUI mockups for owner approval | owner's device runs; real renderer (C) for conformance |
+
+Test results: each agent's sandbox runs are in its Review 03 file. CI: PR #8 at `045f53d` every job green; at `54d2900` and later, running. PRs #4 to #8 and #12 run the full matrix on the 12:30 heads (results to follow here). Lead PR #11 (Linux tmpfs for the disk-full test): Windows, Linux GUI and schema checks green, the rest running.
 
 ### First full-matrix runs of the stream PRs (2 December 2026, about 03:00; lead-checked from the logs)
 
@@ -142,16 +143,9 @@ Open:
 
 Review 02 settled most engineering questions (E-115). What remains is in two short lists; engineering is kept apart from appearance and workflow.
 
-### For the owner: appearance and workflow (approval document D1 to D6)
+### For the owner: appearance and workflow
 
-| # | Decision | Recommended | Meanwhile |
-|---|---|---|---|
-| D1 | Editor variant A, B or C, or a mix | A as the base; C's slicer as A's slicing view would need its own mockup | Shared editor components are built; window layout waits |
-| D2 | Restore default (screen 08) | "Add as a new group"; Replace confirms and takes a safety backup (Review 02) | Built Review 02's way, one setting |
-| D3 | "Any of these rules" in smart folders (screen 05) | Yes (Review 02) | OR support built underneath; no All/Any control on screen yet |
-| D4 | Opening or closing a folder as an undo step | No (Review 02) | Built Review 02's way |
-| D5 | Slices become their own virtual samples (P-7, P-8) | Yes | Engine work continues |
-| D6 | Vintage stage names ("SP-1200 style") | Keep as drawn | No effect yet |
+All six answered on 2 December 2026, 11:28 (D-36 to D-41). New from Stream F, for the next package: how deletion of kept renders is confirmed in the GUI; the pack-QA content thresholds.
 
 ### For the owner: tests and wording
 
@@ -159,7 +153,7 @@ Review 02 settled most engineering questions (E-115). What remains is in two sho
 |---|---|---|
 | 1 | SV-R44 runtime test on your Mac (testing guide §20) | A |
 | 2 | SV-R38: the Volumes and Folder walks tables from the 21:06:48 report (guide §19) | A |
-| 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that | F |
+| 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that. Polyend Tracker kit also ready (`POLYEND-TRACKER-VERIFICATION.md`, F `93731ba`) | F |
 | 4 | Similarity wording: "Identical file", "Same audio", "Near duplicate", "Similar sound"; "Repitched copy" and "Same sound, other note" separate (technically appropriate per Review 02) | E |
 
 Settled by Review 02 and no longer waiting on the owner: KI-71 handling (investigate upstream, no blanket exception), editor DSP defaults, analysis policies, device verification order, stereo-to-mono, manifests, mixed sample rates, kept renders, E-96 and E-97. Licence decisions with a cost will come to the owner only after the licence reviews.
