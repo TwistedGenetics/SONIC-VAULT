@@ -403,12 +403,19 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (with ([] (rc::Recipe& r) { r.region.dcRemove = true; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.channels.mode = rc::ChannelMode::monoSum; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.channels.invertPolarity = std::vector<bool> { false, true }; }) == "unsupported_stage");
-    CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; }) == "unsupported_stage");
-    CHECK (with ([] (rc::Recipe& r) { r.pitch.fineCents = 0.5; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; r.pitch.mode = rc::PitchMode::shift; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.fineCents = 0.5; r.pitch.mode = rc::PitchMode::shiftFormant; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; r.engine.algorithms.resampler = "tg.sinc.kaiser/1"; }) == "unsupported_algorithm");
+    CHECK (with ([] (rc::Recipe& r) { r.engine.algorithms.resampler = "tg.sinc.kaiser/1"; }) == "ok");   // not used without repitch
+    CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; }) == "ok");
+    CHECK (with ([] (rc::Recipe& r) { r.region.endFrame = 1; r.pitch.transposeSemitones = 24; }) == "empty_output");
     CHECK (with ([] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 2.0; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "ok");   // bypassed
-    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, rc::Curve::linear }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, rc::Curve::linear }; }) == "ok");
+    // fits in source order but not once reversed (10 output frames before the loop start)
+    CHECK (with ([] (rc::Recipe& r) { r.region.reverse = true; r.loop = { true, 1000, 2990, rc::LoopMode::forward, 400, rc::Curve::linear }; }) == "loop_crossfade_no_room");
+    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, std::nullopt }; }) == "loop_crossfade_curve_missing");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.amp = rc::Nullable<rc::AmpEnvelope>::of ({}); }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, -1.0, std::nullopt }; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::loudness, -14.0, -1.0 }; }) == "unsupported_stage");
@@ -416,12 +423,13 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3001; }) == "fade_too_long");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3000; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.region.endFrame = 3001; }) == "invalid_recipe");
-    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.2.0"; }) == "render_version_mismatch");
+    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.3.0"; }) == "render_version_mismatch");
+    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.1.0"; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.source.frames = 2999; r.region.endFrame = 2999; }) == "source_mismatch");
     CHECK (with ([] (rc::Recipe& r) { r.source.audioHash = "xxh3-128:00000000000000000000000000000000"; }) == "source_changed");
     {
         rc::Recipe r = base;
-        r.engine.renderVersion = "0.2.0";
+        r.engine.renderVersion = "0.3.0";
         FileRenderer lenient ({ fx.library }, RenderOptions { true });
         CancelToken cancel;
         CHECK (lenient.render (*src.value(), r, {}, fx.renders, cancel).ok());
@@ -442,8 +450,12 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (attempt (base, s) == "unsupported_settings");
     s = {}; s.floatOutput = true; s.bitDepth = 64;
     CHECK (attempt (base, s) == "unsupported_settings");
-    s = {}; s.ditherMode = "tpdf";
+    s = {}; s.ditherMode = "noise_shaped";
     CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.ditherMode = "tpdf"; s.floatOutput = true; s.bitDepth = 32;
+    CHECK (attempt (base, s) == "unsupported_settings");
+    s = {}; s.ditherMode = "tpdf";
+    CHECK (attempt (base, s) == "ok");
     s = {}; s.sampleRate = 44100; s.channels = 2;
     CHECK (attempt (base, s) == "ok");
     // where it will not write

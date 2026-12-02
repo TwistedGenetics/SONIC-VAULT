@@ -117,7 +117,7 @@ Result<RenderResult> FileRenderer::render (const PcmSource& source, const recipe
     result.key = { r.source.audioHash, recipe::recipeHash (r), settingsHash (resolved.value()), std::string (rendererVersion) };
     result.frames = audio.frames();
     result.loop = audio.loop;
-    const auto bytes = encodeWav (audio, resolved.value(), &result.stats);
+    const auto bytes = encodeWav (audio, resolved.value(), &result.stats, ditherSeed (result.key));
     result.outputSha256 = sha256Hex (std::string_view ((const char*) bytes.data(), bytes.size()));
     if (cancel.cancelled()) return Error { "cancelled", "the render was cancelled" };
 

@@ -3,6 +3,7 @@
 # the PCM sources (sv_audio_io, read-only). No GUI, database or ML code.
 sv_module(sv_render
   SOURCES sv_render/src/Render.cpp sv_render/src/Encode.cpp sv_render/src/Renderer.cpp
-  DEPS sv_core sv_recipe sv_dsp sv_audio_io)
+  DEPS sv_core sv_recipe sv_dsp sv_audio_io
+  PRIVATE_DEPS sv_tp_r8brain)
 # Bit-identical renders on every compiler: no fused multiply-add contraction (doc 11 §2.1).
 target_compile_options(sv_render PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)

@@ -20,8 +20,10 @@ Result<ResolvedSettings> resolveSettings (const RenderSettings& s, int renderedR
     r.bitDepth = s.bitDepth;
     if (s.floatOutput ? s.bitDepth != 32 : (s.bitDepth != 16 && s.bitDepth != 24 && s.bitDepth != 32))
         return refuse ("bit depth " + std::to_string (s.bitDepth) + (s.floatOutput ? " float" : " integer") + " is not supported (16, 24, 32 integer; 32 float)");
-    if (s.ditherMode != "none")
-        return refuse ("dither \"" + s.ditherMode + "\" is not in renderer " + std::string (rendererVersion) + " (only \"none\")");
+    if (s.ditherMode != "none" && s.ditherMode != "tpdf")
+        return refuse ("dither \"" + s.ditherMode + "\" is not in renderer " + std::string (rendererVersion) + " (\"none\" or \"tpdf\")");
+    if (s.ditherMode == "tpdf" && s.floatOutput)
+        return refuse ("dither applies to integer output only");
     r.ditherMode = s.ditherMode;
     return r;
 }
@@ -39,14 +41,33 @@ std::string RenderKey::digest() const
     return sha256Hex ("sv-render-key/1\n" + sourceContentHash + "\n" + recipeHash + "\n" + settingsHash + "\n" + rendererVersion + "\n");
 }
 
+std::uint64_t ditherSeed (const RenderKey& k)
+{
+    Sha256 h;
+    const std::string t = "sv-dither/1\n" + k.sourceContentHash + "\n" + k.recipeHash + "\n" + k.settingsHash + "\n";
+    h.update (t.data(), t.size());
+    const auto d = h.digest();
+    std::uint64_t seed = 0;
+    for (int i = 0; i < 8; ++i) seed = (seed << 8) | d[(std::size_t) i];
+    return seed;
+}
+
 namespace {
+struct SplitMix64
+{
+    std::uint64_t s;
+    std::uint64_t next() { std::uint64_t z = (s += 0x9E3779B97F4A7C15ull); z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; return z ^ (z >> 31); }
+    double uniform() { return (double) (next() >> 11) * 0x1.0p-53; }
+};
 void put16 (std::vector<std::uint8_t>& o, std::uint32_t v) { o.push_back ((std::uint8_t) v); o.push_back ((std::uint8_t) (v >> 8)); }
 void put32 (std::vector<std::uint8_t>& o, std::uint32_t v) { for (int i = 0; i < 4; ++i) o.push_back ((std::uint8_t) (v >> (8 * i))); }
 void tag (std::vector<std::uint8_t>& o, const char* t) { o.insert (o.end(), t, t + 4); }
 }
 
-std::vector<std::uint8_t> encodeWav (const RenderedAudio& a, const ResolvedSettings& s, EncodeStats* stats)
+std::vector<std::uint8_t> encodeWav (const RenderedAudio& a, const ResolvedSettings& s, EncodeStats* stats, std::uint64_t seed)
 {
+    SplitMix64 rng { seed };
+    const bool dither = s.ditherMode == "tpdf" && ! s.floatOutput;
     EncodeStats st;
     const int ch = (int) a.channels.size();
     const std::int64_t frames = a.frames();
@@ -84,7 +105,9 @@ std::vector<std::uint8_t> encodeWav (const RenderedAudio& a, const ResolvedSetti
                 put32 (o, u);
                 continue;
             }
-            double q = std::nearbyint (x * scale);   // round half to even (default rounding mode)
+            double scaled = x * scale;
+            if (dither) { const double u1 = rng.uniform(), u2 = rng.uniform(); scaled += u1 - u2; }
+            double q = std::nearbyint (scaled);   // round half to even (default rounding mode)
             if (q > hi) { q = hi; ++st.clippedSamples; }
             else if (q < lo) { q = lo; ++st.clippedSamples; }
             const auto v = (std::uint32_t) (std::int32_t) (std::int64_t) q;

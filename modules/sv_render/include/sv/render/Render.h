@@ -4,10 +4,12 @@
 // throughout, deterministic arithmetic (sv::dsp::det) and -ffp-contract=off. It reads PCM (contract
 // C1), never the waveform overview cache. No GUI, database or ML code.
 //
-// Renderer 0.1.0 implements stages 1, 2, 4, 7 (loop points mapped; no crossfade), 8 (fades), 9 and
-// 10 (peak). A recipe that asks for any other stage is refused with "unsupported_stage", never
-// rendered approximately: DC removal, channel modes other than preserve, polarity, pitch or time
-// change, active effects, loop crossfade, amplitude envelope, true-peak or loudness normalisation.
+// Renderer 0.2.0 implements stages 1, 2, 4, 5a repitch (r8brain), 7 (loop points and the baked
+// crossfade), 8 (fades), 9 and 10 (peak); export conversion adds TPDF dither. A recipe that asks for
+// any other stage is refused with "unsupported_stage", never rendered approximately: DC removal,
+// channel modes other than preserve, polarity, pitch shift keeping the length, time stretching,
+// active effects, amplitude envelope, true-peak or loudness normalisation. 0.2.0 renders every recipe
+// 0.1.0 rendered to the same bytes.
 #include "sv/recipe/Recipe.h"
 #include <atomic>
 #include <cstdint>
@@ -21,9 +23,11 @@
 namespace sv::render {
 
 /** Renderer version: part of every render key. A change to any output byte changes it. */
-inline constexpr std::string_view rendererVersion = "0.1.0";
+inline constexpr std::string_view rendererVersion = "0.2.0";
 /** Versions whose recipes this renderer reproduces exactly (render_version pinned in recipes). */
-inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0" };
+inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0", "0.2.0" };
+/** Resampler ids this renderer reproduces (engine.algorithms.resampler, used by repitch). */
+inline constexpr std::string_view repitchResampler = "r8brain.24/7.7";
 
 struct Error
 {
@@ -98,12 +102,15 @@ Result<RenderedAudio> renderAudio (const SourcePcm& source, const recipe::Recipe
 std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOptions& = {});
 
 // ---- frame mapping (doc 09 §1.5; marker remapping, generalised from Paula's Revenge pitchBy) ------
-/** Output frame length of the recipe for renderer 0.1.0 stages. */
+/** Repitch ratio 2^((transpose + cents / 100) / 12) (deterministic arithmetic); 1 when unchanged. */
+double pitchRatio (const recipe::Recipe& r);
+/** Output frame length: round-half-even(region length / pitch ratio) (doc 09 §3; no time stage yet). */
 std::int64_t outputFrames (const recipe::Recipe& r);
 /** Maps a boundary between source frames (start <= p <= end of the region) to the boundary between
-    output frames. nullopt outside the region. */
+    output frames: offset into the region (from its end when reversed) / pitch ratio, rounded half to
+    even. nullopt outside the region. */
 std::optional<std::int64_t> sourceToOutputBoundary (const recipe::Recipe& r, std::int64_t sourceBoundary);
-/** The inverse. */
+/** The inverse (exact without repitch; with repitch, rounded the same way). */
 std::optional<std::int64_t> outputToSourceBoundary (const recipe::Recipe& r, std::int64_t outputBoundary);
 
 } // namespace sv::render

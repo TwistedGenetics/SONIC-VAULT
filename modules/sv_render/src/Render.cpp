@@ -3,7 +3,9 @@
 #include "sv/core/Hash.h"
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Fades.h"
+#include "sv/dsp/LoopCrossfade.h"
 #include "sv/recipe/RecipeIO.h"
+#include <CDSPResampler.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -38,18 +40,33 @@ std::string pcmAudioHash (const SourcePcm& pcm)
     return "xxh3-128:" + h.digest().hex();
 }
 
-std::int64_t outputFrames (const Recipe& r) { return r.region.endFrame - r.region.startFrame; }
+double pitchRatio (const Recipe& r)
+{
+    const double semitones = (double) r.pitch.transposeSemitones + r.pitch.fineCents / 100.0;
+    return semitones == 0 ? 1.0 : dsp::det::exp (semitones / 12.0 * dsp::det::ln2);
+}
+
+std::int64_t outputFrames (const Recipe& r)
+{
+    const auto n = r.region.endFrame - r.region.startFrame;
+    const double rho = pitchRatio (r);
+    return rho == 1.0 ? n : (std::int64_t) std::nearbyint ((double) n / rho);
+}
 
 std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_t p)
 {
     if (p < r.region.startFrame || p > r.region.endFrame) return std::nullopt;
-    return r.region.reverse ? r.region.endFrame - p : p - r.region.startFrame;
+    const auto o = r.region.reverse ? r.region.endFrame - p : p - r.region.startFrame;
+    const double rho = pitchRatio (r);
+    return rho == 1.0 ? o : (std::int64_t) std::nearbyint ((double) o / rho);
 }
 
 std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_t o)
 {
     if (o < 0 || o > outputFrames (r)) return std::nullopt;
-    return r.region.reverse ? r.region.endFrame - o : r.region.startFrame + o;
+    const double rho = pitchRatio (r);
+    const auto rel = rho == 1.0 ? o : std::min<std::int64_t> (r.region.endFrame - r.region.startFrame, (std::int64_t) std::nearbyint ((double) o * rho));
+    return r.region.reverse ? r.region.endFrame - rel : r.region.startFrame + rel;
 }
 
 namespace {
@@ -100,11 +117,29 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     if (r.channels.mode != ChannelMode::preserve) unsupported ("channel mode " + std::string (toString (r.channels.mode)) + " (stage 3b)");
     if (r.channels.invertPolarity)
         for (bool b : *r.channels.invertPolarity) if (b) { unsupported ("polarity inversion (stage 3b)"); break; }
-    if (r.pitch.transposeSemitones != 0 || r.pitch.fineCents != 0) unsupported ("pitch change (stage 5a)");
+    if (r.pitch.transposeSemitones != 0 || r.pitch.fineCents != 0)
+    {
+        if (r.pitch.mode != PitchMode::repitch) unsupported ("pitch shift keeping the length (stage 5a, mode " + std::string (toString (r.pitch.mode)) + ")");
+        else if (r.engine.algorithms.resampler != repitchResampler && ! options.acceptVersionMismatch)
+            out.push_back ({ "unsupported_algorithm", "the recipe pins resampler " + r.engine.algorithms.resampler + "; renderer "
+                                                      + std::string (rendererVersion) + " repitches with " + std::string (repitchResampler)
+                                                      + " (warn the user first)" });
+        if (outputFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
+    }
     if (r.time.mode != TimeMode::none) unsupported ("time stretching (stage 5b)");
     for (const auto& e : r.effects)
         if (! e.bypass) unsupported ("effect " + std::string (e.type()) + " (stage 6)");
-    if (r.loop.enabled && r.loop.crossfadeFrames.value_or (0) > 0) unsupported ("baked loop crossfade (stage 7)");
+    if (r.loop.enabled && r.loop.crossfadeFrames.value_or (0) > 0 && r.loop.startFrame && r.loop.endFrame)
+    {
+        if (! r.loop.crossfadeCurve)
+            out.push_back ({ "loop_crossfade_curve_missing", "a loop crossfade needs loop.crossfade_curve; there is no hidden default" });
+        const auto a = sourceToOutputBoundary (r, *r.loop.startFrame), b = sourceToOutputBoundary (r, *r.loop.endFrame);
+        const double rho = pitchRatio (r);
+        const auto xf = rho == 1.0 ? *r.loop.crossfadeFrames : (std::int64_t) std::nearbyint ((double) *r.loop.crossfadeFrames / rho);
+        if (a && b && ! dsp::loopCrossfadeFits (std::min (*a, *b), std::max (*a, *b), xf))
+            out.push_back ({ "loop_crossfade_no_room", "the loop crossfade (" + std::to_string (xf) + " output frames) is longer than the audio before "
+                                                       "the loop start or half the loop, in the rendered order" });
+    }
     if (r.envelope.amp.hasValue()) unsupported ("amplitude envelope (stage 8)");
     switch (r.level.normalise.mode)
     {
@@ -149,7 +184,7 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     // ---- stage 2: region (trim/crop), to float64
     RenderedAudio out;
     out.sampleRate = src.sampleRate;
-    const std::int64_t start = r.region.startFrame, n = outputFrames (r);
+    const std::int64_t start = r.region.startFrame, n = r.region.endFrame - r.region.startFrame;
     out.channels.assign ((std::size_t) ch, std::vector<double> ((std::size_t) n));
     for (int c = 0; c < ch; ++c)
     {
@@ -163,11 +198,35 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     if (r.region.reverse)
         for (auto& c : out.channels) std::reverse (c.begin(), c.end());
 
+    // ---- stage 5a: repitch (sampler-style: duration / ratio), r8brain-free-src 24-bit profile, per channel
+    if (const double rho = pitchRatio (r); rho != 1.0)
+    {
+        const std::int64_t outN = outputFrames (r);
+        out.methods.emplace_back (repitchResampler);
+        for (auto& c : out.channels)
+        {
+            std::vector<double> y ((std::size_t) outN);
+            r8b::CDSPResampler24 rs ((double) src.sampleRate, (double) src.sampleRate / rho, (int) std::min<std::int64_t> (n, 1 << 16));
+            rs.oneshot (c.data(), (int) n, y.data(), (int) outN);
+            c.swap (y);
+            if (cancelled()) return cancelError;
+        }
+    }
+    const std::int64_t m = outputFrames (r);   // frames from here on
+
     // ---- stage 7: loop points (no audio change without a crossfade)
     if (r.loop.enabled && r.loop.startFrame && r.loop.endFrame)
     {
         const auto a = sourceToOutputBoundary (r, *r.loop.startFrame), b = sourceToOutputBoundary (r, *r.loop.endFrame);
         out.loop = std::make_pair (std::min (*a, *b), std::max (*a, *b));
+        if (const auto xfSource = r.loop.crossfadeFrames.value_or (0); xfSource > 0)
+        {
+            const double rho = pitchRatio (r);
+            const auto xf = rho == 1.0 ? xfSource : (std::int64_t) std::nearbyint ((double) xfSource / rho);
+            out.methods.emplace_back (dsp::loopCrossfadeMethodVersion);
+            for (auto& c : out.channels)
+                dsp::applyLoopCrossfade (c.data(), m, out.loop->first, out.loop->second, xf, fadeCurve (*r.loop.crossfadeCurve));
+        }
     }
 
     // ---- stage 8: fades (output frames)
@@ -176,8 +235,8 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     if (fi.frames > 0 || fo.frames > 0) out.methods.emplace_back (dsp::fadeMethodVersion);
     for (auto& c : out.channels)
     {
-        dsp::applyFadeIn (c.data(), n, fi.frames, fadeCurve (fi.curve), fi.shape.value_or (0.0));
-        dsp::applyFadeOut (c.data(), n, fo.frames, fadeCurve (fo.curve), fo.shape.value_or (0.0));
+        dsp::applyFadeIn (c.data(), m, fi.frames, fadeCurve (fi.curve), fi.shape.value_or (0.0));
+        dsp::applyFadeOut (c.data(), m, fo.frames, fadeCurve (fo.curve), fo.shape.value_or (0.0));
         if (cancelled()) return cancelError;
     }
 
