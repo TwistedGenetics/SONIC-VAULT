@@ -172,8 +172,12 @@ TEST_CASE ("pack QA: names that collide on another target", "[export][qa][names]
 TEST_CASE ("pack QA: names a target does not allow, or that are too long", "[export][qa][names]")
 {
     Fixture f;
-    f.add (f.root, "Kick?.wav", tone (55));
-    f.add (f.root, "CON.wav", tone (56));
+    // The names a target refuses are the catalogue's names, so they are plan items only: their source files
+    // have names every test platform can hold (Windows cannot create "Kick?.wav", and "CON" is a device).
+    const auto question = f.add (f.root, "Kick question.wav", tone (55));
+    f.cat.at (question).name = "Kick?";
+    const auto device = f.add (f.root, "Console.wav", tone (56));
+    f.cat.at (device).name = "CON";
     f.add (f.root, "Caf\xC3\xA9.wav", tone (57));
     f.add (f.root, "A rather long sample name for a device.wav", tone (58));
     ExportSettings s;
