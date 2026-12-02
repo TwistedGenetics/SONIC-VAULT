@@ -154,8 +154,8 @@ product. The 16-file batch was chosen for a bounded number of rows, not for a bo
 ## 7. Next: the CI stress run (prepared, not run; the lead pushes it)
 
 The workflow is `.github/workflows/ki66-stress.yml`. It is on the local branch `stream-a/ki66-stress`
-(`3952876`), which is `develop` at `138e046` plus the diagnostics commit (cherry-picked as
-`b9c0b92`) plus the workflow. Pushed as `lead/ki66-stress`
+(`a13c3ec`), which is `develop` at `afe8f13` plus the diagnostics commit (`df8b517` with `610323f`'s
+`tests/CMakeLists.txt` line, as `f58027e`) plus the workflow. Pushed as `lead/ki66-stress`
 (`git push origin stream-a/ki66-stress:lead/ki66-stress`), it starts no other workflow and runs
 **9 jobs**: macOS arm64,
 Linux x64 (sanitizer build, as in CI) and Windows x64, each in three conditions:

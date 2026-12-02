@@ -1,15 +1,20 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout`. **Reviewed code head: `4ab83e0`**; this report is the only
-change in the commit after it. The lead pushed `4ab83e0` at 12:30 and opened draft PR #12 into
-`develop` for the full CI matrix. The CI runs for `4ab83e0` are push 46881392408 and pull request
-46881446305; both were queued at the time of writing. Stream A pushes this branch itself from now
-on. `origin/phase-1/core-library` (PR #2) is at `c1707bd`.
+**Branch** `phase-1/final-closeout`. **Reviewed code head: `610323f`**; the commit after it changes
+only this report.
+
+- The lead pushed `4ab83e0` at 12:30 and opened draft PR #12 into `develop` for the full CI matrix.
+  Its runs were cancelled when Stream A pushed `442de07` (this report's first version).
+- The Windows job of `442de07` (push run 46882066032, job 143463657033) **failed to build**:
+  `LockTiming.h` could not open `sqlite3.h` (C1083).
+- `610323f` fixes the build. The test target now links the SQLite target that `sv_db` is built
+  with; on Linux and macOS a system `sqlite3.h` had been found instead.
+- Stream A now pushes this branch itself. `origin/phase-1/core-library` (PR #2) is at `c1707bd`.
 
 **Local branches prepared for the lead.** These are proposals. Stream A neither pushes nor merges
 them.
 
-- `stream-a/ki66-stress` (`3952876`): the D-42 stress workflow.
+- `stream-a/ki66-stress` (`a13c3ec`): the D-42 stress workflow.
 - `stream-a/ki71-sqlite-3.54.1-proposal` (`0d9ef94`): the SQLite update.
 
 ## 1. What changed since Review 01 (head then: `0daa8c4`)
@@ -28,6 +33,7 @@ them.
 | `36c1444` | Phase 1 README: SV-R38 attribution cause stated as not established | item 6 |
 | `d4f7220` | D-42 investigation note | D-42 |
 | `4ab83e0` | KI-71 analysis | item 4 |
+| `610323f` | The test target links SQLite (`tests/CMakeLists.txt`, at the lead's request), so `LockTiming.h` builds on Windows | D-42 |
 
 ## 2. Source paths
 
@@ -43,7 +49,7 @@ them.
 - **Readers fix.** `modules/sv_audio_io/src/Readers.cpp`.
 - **KI-72.** `tests/unit/DiskImages.h`.
 - **D-42 diagnostics.**
-  - `tests/unit/LockTiming.h` and `tests/unit/test_scanning.cpp` (SV-R26 test).
+  - `tests/unit/LockTiming.h` and `tests/unit/test_scanning.cpp` (SV-R26 test); `tests/CMakeLists.txt` (`sv_tests` links `sv_tp_sqlite`).
   - `docs/research/D-42-sv-r26-macos-write-wait.md`.
 - **KI-71.** `docs/research/KI-71-sqlite-balance-nonroot-ubsan.md`, plus the proposal branch above.
 
@@ -55,13 +61,16 @@ them.
 - **PR #2 at the same commit:**
   - push run 46817188914, green;
   - pull-request run 46817197164 **failed on Windows SV-R03** (KI-66): p99 725.37 ms against 250, maximum 2,959.32 ms against 1,000. Its other jobs passed.
-- **`4ab83e0`** (every commit of this increment): push run 46881392408 and PR #12 run 46881446305 were
-  queued when this report was written. Their results are in the final report to the lead, not here.
-  No figure below comes from CI unless it names a run.
+- **This increment:**
+  - `4ab83e0`: runs cancelled.
+  - `442de07`: the Windows build failed (above).
+  - `610323f` and this report's commit: their runs had not finished when this was written.
+  Results are in the final report to the lead. No figure below comes from CI unless it names a run.
 
 ## 4. Tests run for this increment (sandbox: Linux x64, 2 cores shared with other agents, system SQLite 3.45.1)
 
 - **Full suite, optimised build (`build/local`) at `4ab83e0`'s code:** ctest **150 of 150 passed**.
+  Rebuilt after `610323f`: every target builds; the full suite was run again (see the final report).
 - **`[aliases]`:** 10 test cases, 264 assertions, all passed. That includes the four new ones. What
   the resolver did in each case is in §6.
 - **Mutation check:** with re-resolution disabled, 3 of the 4 new cases fail. The fourth, a target
@@ -190,7 +199,7 @@ them.
 ## 8. Limitations and independent acceptance criteria
 
 **Limitations.**
-- The new commits' CI runs (46881392408, 46881446305) had not finished when this was written.
+- The CI runs of `610323f` had not finished when this was written. Windows has not yet built `LockTiming.h`.
 - macOS behaviour with real aliases is not yet seen, for the four new cases.
 - The app's front-most and failed-load triggers are built but have no automated test of the timing
   in the GUI; the library function they call is tested.
