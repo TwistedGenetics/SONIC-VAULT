@@ -1,0 +1,229 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS arm64 (app + tests)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Environment
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu hw.memsize
+          cmake --version; clang++ --version | head -1; xcodebuild -version
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-arm64/_deps
+          key: deps-macos-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset macos-arm64
+      - name: Build
+        run: cmake --build --preset macos-arm64 --parallel
+      - name: Test
+        run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
+        run: |
+          tools/ci/check_macos_compat.sh \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            build/macos-arm64/tools/svault/svault build/macos-arm64/tests/sv_tests build/macos-arm64/tests/sv_dsp_report
+      - name: Benchmarks (CI virtual machine; the reference-Mac figures are measured separately)
+        env:
+          SV_COMMIT: ${{ github.sha }}
+          SV_RUNNER: github-macos-latest
+        run: |
+          B=build/macos-arm64/tools/svault/svault
+          mkdir -p build/macos-arm64/benchmarks
+          "$B" --db "$RUNNER_TEMP/search/lib.sqlite" gen-rows --count 100000
+          "$B" --db "$RUNNER_TEMP/search/lib.sqlite" bench-search --runs 50 --out build/macos-arm64/benchmarks/search-100k.json
+          "$B" gen-library "$RUNNER_TEMP/scanlib" --count 5000 --seed 7
+          "$B" --db "$RUNNER_TEMP/scan/lib.sqlite" bench-scan "$RUNNER_TEMP/scanlib" --out build/macos-arm64/benchmarks/scan-5k.json
+      - name: Pinned SQLite archive hash
+        if: always()
+        run: find build -name 'sqlite-amalgamation-*.zip' -exec shasum -a 256 {} \; || true
+      - name: GUI screenshots
+        run: |
+          tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
+      - name: Render the proposed visual refinements (for the owner's comparison; not baselines)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          "$APP" --screenshot build/macos-arm64/screenshots/proposed --db "$RUNNER_TEMP/showcase/data/library.sqlite" \
+            --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --select Amen_Break --proposed-refinements
+          echo "=====PNG proposed-main-grid.png"; base64 -i build/macos-arm64/screenshots/proposed/main-grid.png | fold -w 4000; echo "=====END"
+      - name: Evidence report self-test (scan, searches, performance check, report)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --with-100k
+      - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          SV=build/macos-arm64/tools/svault/svault
+          W="$RUNNER_TEMP/interaction"
+          "$SV" gen-library "$W/lib" --count 3000 --seed 5 > /dev/null
+          "$SV" --db "$W/data/library.sqlite" add-library "$W/lib" > /dev/null
+          "$SV" --db "$W/data/library.sqlite" scan > /dev/null
+          "$APP" --interaction-selftest build/macos-arm64/interaction --db "$W/data/library.sqlite" --peaks "$W/data/peaks.sqlite"
+      - name: Package the test build (DMG, ad-hoc signed) and run the app from it
+        run: |
+          VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
+          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
+          MNT=$(mktemp -d)
+          for i in 1 2 3 4 5; do hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg && break; sleep 5; done
+          ls -la "$MNT"
+          "$MNT/SonicVault.app/Contents/MacOS/SonicVault" --evidence-selftest "$RUNNER_TEMP/dmg-evidence" \
+            --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
+          hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
+      - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
+        run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
+      - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
+        if: contains(github.event.head_commit.message, '[print-dmg]')
+        run: |
+          f=$(ls build/macos-arm64/dist/*.dmg)
+          echo "=====DMG $(basename "$f") $(shasum -a 256 "$f" | cut -d' ' -f1)"; base64 -i "$f" | fold -w 8000; echo "=====END"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SONIC-VAULT-macOS-test-build
+          path: build/macos-arm64/dist/*.dmg
+          if-no-files-found: error
+      - name: Print renderings for baseline review (only while no macOS baselines exist)
+        if: hashFiles('tests/gui/baselines/macos/*.png') == ''
+        run: |
+          for f in build/macos-arm64/screenshots/*.png; do
+            echo "=====PNG $(basename "$f")"; base64 -i "$f" | fold -w 4000; echo "=====END"
+          done
+      - name: Compare with baselines
+        continue-on-error: ${{ hashFiles('tests/gui/baselines/macos/*.png') == '' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/venv/bin/python" tools/gui/compare_screenshots.py tests/gui/baselines/macos build/macos-arm64/screenshots --report build/macos-arm64/screenshots/compare.json
+      - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
+        if: failure() && hashFiles('build/macos-arm64/screenshots/compare.json') != ''
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(r['image'] for r in json.load(open('build/macos-arm64/screenshots/compare.json'))['results'] if r['status'] != 'PASS'))"); do
+            echo "=====PNG $f"; base64 -i "build/macos-arm64/screenshots/$f" | fold -w 4000; echo "=====END"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-results
+          path: |
+            test-results-macos.xml
+            build/macos-arm64/screenshots/**
+            build/macos-arm64/benchmarks/*.json
+            build/macos-arm64/evidence/*
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows x64 (libraries + tests, D-08)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/cache@v4
+        with:
+          path: build/windows-libs/_deps
+          key: deps-windows-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset windows-libs
+      - name: Build
+        run: cmake --build --preset windows-libs --parallel
+      - name: Test
+        run: ctest --preset windows-libs --parallel 3 --output-junit "${{ github.workspace }}/test-results-windows.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-results
+          path: test-results-windows.xml
+          if-no-files-found: ignore
+
+  linux:
+    name: Linux x64 (libraries + tests, sanitizers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure (ASan + UBSan)
+        run: cmake --preset linux-libs -DSV_SANITIZE=ON
+      - name: Build
+        run: cmake --build --preset linux-libs --parallel
+      - name: Test
+        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-results
+          path: test-results-linux.xml
+          if-no-files-found: ignore
+
+  linux-gui:
+    name: Linux GUI build and screenshot regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch commit itself, not GitHub's temporary merge commit, so the app and the DMG
+          # name a commit that exists on the branch.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install JUCE Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+            libfreetype-dev libfontconfig1-dev libasound2-dev xvfb python3-pil
+      - name: Configure
+        run: cmake --preset linux-libs -B build/linux-gui -DSV_BUILD_APP=ON
+      - name: Build
+        run: cmake --build build/linux-gui --parallel --target SonicVaultApp svault
+      - name: Screenshots
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1200x24" tools/gui/make_screenshots.sh build/linux-gui/tools/svault/svault \
+            build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/showcase" build/linux-gui/screenshots
+      # Closeout: the report self-test runs before the comparison. After it, it was skipped whenever
+      # the comparison failed, which it has by design since round 5 (KI-34, KI-54).
+      - name: Evidence report self-test
+        run: |
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --evidence-selftest build/linux-gui/screenshots/evidence \
+            --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite"
+      - name: Compare with baselines
+        run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
+      - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
+        if: failure() && hashFiles('build/linux-gui/screenshots/compare.json') != ''
+        run: |
+          for f in $(python3 -c "import json; print(' '.join(r['image'] for r in json.load(open('build/linux-gui/screenshots/compare.json'))['results'] if r['status'] != 'PASS'))"); do
+            echo "=====PNG $f"; base64 -w 0 "build/linux-gui/screenshots/$f" | fold -w 4000; echo; echo "=====END"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-screenshots
+          path: build/linux-gui/screenshots/**
+          if-no-files-found: ignore

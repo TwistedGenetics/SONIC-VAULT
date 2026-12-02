@@ -1,0 +1,74 @@
+#pragma once
+#include "AppModel.h"
+#include "Inspector.h"
+#include "Panels.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace sv::gui {
+
+/** Sizes of the resizable panels. A size of -1 means the theme token's default (the mockup's size).
+    Hidden panels keep their size so showing them again restores it (SV-R08). */
+struct PanelLayout
+{
+    int sidebar = -1, inspector = -1, rack = -1;
+    bool sidebarHidden = false, inspectorHidden = false, rackHidden = false;
+    bool operator== (const PanelLayout&) const = default;
+};
+
+class Divider;
+
+/** The Concept 2 main window: rail | sidebar | browser | inspector over the module rack and the
+    audition strip. Panel sizes start at the theme tokens' sizes; dividers between panels resize
+    them (drag) and collapse or restore them (double-click). */
+class MainComponent final : public juce::Component, private juce::Timer
+{
+public:
+    explicit MainComponent (AppModel& m);
+    ~MainComponent() override;
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    Browser& browser() { return browserPanel; }
+    Inspector& inspector() { return inspectorPanel; }
+    TopBar& topBar() { return top; }
+    void refreshAll();
+
+    enum class Panel { sidebar, inspector, rack };
+    PanelLayout panelLayout() const { return layout; }
+    void setPanelLayout (const PanelLayout& l);
+    void setPanelHidden (Panel p, bool hidden);
+    bool panelHidden (Panel p) const;
+    void resetPanelSizes();
+    /** Called after the user resizes, hides or shows a panel (to persist the layout). */
+    std::function<void()> onLayoutChanged;
+private:
+    bool paintOpen = false;
+    int sizeOf (Panel p) const;
+    void dragPanel (Panel p, int startSize, int delta);
+    void layoutChanged();
+    void timerCallback() override;
+    void showTab (int tab);
+    AppModel& model;
+    TopBar top;
+    Rail rail;
+    Sidebar sidebar;
+    Browser browserPanel;
+    Inspector inspectorPanel;
+    Rack rack;
+    AuditionBar audition;
+    juce::String phaseMessage;
+    juce::Rectangle<int> phaseArea;
+    PanelLayout layout;
+    std::unique_ptr<Divider> sidebarDivider, inspectorDivider, rackDivider;
+    /** SV-R35: notes every mouse and key input for the responsiveness report (time since input). */
+    struct InputNoter : juce::MouseListener
+    {
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    } inputNoter;
+    juce::TooltipWindow tooltips { this, 700 };
+};
+
+} // namespace sv::gui

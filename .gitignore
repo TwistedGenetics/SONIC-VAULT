@@ -30,3 +30,19 @@ __pycache__/
 *.safetensors
 .env
 *.p12
+# never commit library databases, caches or evidence reports from a real library
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.db
+# except the generated upgrade fixture: written by the first test build's code from generated audio
+# (tools/repro/make_legacy_fixture.sh); it holds no real library data
+!tests/fixtures/legacy/*.sqlite
+SONIC-VAULT evidence *
+SONIC-VAULT health and engineering report *
+*.dmg
+# local CMake presets (paths to local dependency checkouts)
+CMakeUserPresets.json
+# ...except tiny generated test tones (tools/fixtures/make_encoded_fixtures.sh)
+!tests/fixtures/encoded/*

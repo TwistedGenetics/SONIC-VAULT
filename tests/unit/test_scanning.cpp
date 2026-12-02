@@ -1,0 +1,467 @@
+// Round 5: repeated scans (SV-R25) and scan statistics (SV-R27).
+#include <catch2/catch_test_macros.hpp>
+#include "TestSupport.h"
+#include "sv/db/Database.h"
+#include "sv/library/Changes.h"
+#include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <thread>
+
+using namespace svtest;
+namespace lib = sv::library;
+using sv::platform::FileEvent;
+
+namespace {
+void writeBytes (const fs::path& p, const std::string& bytes)
+{
+    fs::create_directories (p.parent_path());
+    std::ofstream (p, std::ios::binary).write (bytes.data(), (std::streamsize) bytes.size());
+}
+FileEvent ev (const fs::path& p, std::uint32_t flags) { return { sv::pathToUtf8 (p), flags }; }
+
+struct Scan
+{
+    std::int64_t analysed, failed, skipped, failedUnchanged, bytes, queued;
+    double analysisSeconds, wallSeconds;
+};
+Scan scan (const fs::path& dbFile, bool full = false, int threads = 2)
+{
+    lib::ScanOptions o; o.threads = (std::size_t) threads; o.full = full; o.reason = "test";
+    lib::Scanner s (dbFile, o);
+    s.start(); s.wait();
+    REQUIRE (s.lastError().empty());
+    const auto& p = s.progress();
+    return { p.analysed.load(), p.failed.load(), p.skipped.load(), p.failedUnchanged.load(), p.bytes.load(), p.queued.load(),
+             p.analysisSeconds.load(), p.finishedAt.load() - p.startedAt.load() };
+}
+} // namespace
+
+TEST_CASE ("Filesystem notifications that cannot change the catalogue are ignored (SV-R25)", "[scan][watch]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    const std::vector<fs::path> roots { root };
+    using R = lib::EventRelevance;
+    const auto file = FileEvent::isFile, dir = FileEvent::isDirectory;
+    // Noise the scanner never reads.
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / ".DS_Store", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "._kick.wav", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / ".Spotlight-V100" / "Store-V2" / "x" / "live.0.indexHead", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / ".fseventsd" / "0000001", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.asd", file | FileEvent::created)) == R::ignored);       // DAW analysis file
+    CHECK (lib::classifyEvent (roots, ev (root / "notes.txt", file | FileEvent::contentModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::attributesModified)) == R::ignored);   // xattr / Finder info only
+    CHECK (lib::classifyEvent (roots, ev (root, dir | FileEvent::attributesModified)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (t.path / "Elsewhere" / "kick.wav", file | FileEvent::created)) == R::ignored);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks", dir | FileEvent::metadataModified)) == R::ignored);
+    // Changes a scan would see.
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::created)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "KICK.WAV", file | FileEvent::contentModified)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::metadataModified)) == R::audioFile);   // could be a new mtime
+    CHECK (lib::classifyEvent (roots, ev (root / "Kicks" / "kick.wav", file | FileEvent::removed)) == R::audioFile);
+    CHECK (lib::classifyEvent (roots, ev (root / "New pack", dir | FileEvent::created)) == R::folder);
+    CHECK (lib::classifyEvent (roots, ev (root / "Old pack", dir | FileEvent::renamed)) == R::folder);
+    CHECK (lib::classifyEvent (roots, ev (root, FileEvent::rescanRequired)) == R::rescanRequired);
+}
+
+TEST_CASE ("Notified files are checked against the catalogue before any rescan (SV-R25)", "[scan][watch]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    writeWav (root / "a.wav", sine (220, 0.3, 0.2, 8000), 8000, 1);
+    writeWav (root / "b.wav", sine (330, 0.3, 0.2, 8000), 8000, 1);
+    writeWav (root / "c.wav", sine (440, 0.3, 0.2, 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto f = FileEvent::isFile;
+
+    // Read, opened, attributes touched: nothing a scan would act on.
+    auto s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::metadataModified), ev (root / "b.wav", f | FileEvent::contentModified) });
+    CHECK_FALSE (s.any());
+    CHECK (s.unchanged == 2);
+    CHECK (s.text().find ("no change") != std::string::npos);
+
+    // Real changes.
+    writeWav (root / "a.wav", sine (220, 0.3, 0.5, 8000), 8000, 1);              // new size
+    writeWav (root / "d.wav", sine (550, 0.3, 0.2, 8000), 8000, 1);              // new file
+    fs::remove (root / "c.wav");
+    s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::contentModified), ev (root / "d.wav", f | FileEvent::created),
+                                   ev (root / "c.wav", f | FileEvent::removed), ev (root / "b.wav", f | FileEvent::contentModified),
+                                   ev (root / ".DS_Store", f | FileEvent::contentModified) });
+    CHECK (s.modified == 1);
+    CHECK (s.added == 1);
+    CHECK (s.removed == 1);
+    CHECK (s.unchanged == 1);
+    CHECK (s.any());
+
+    // Beyond the check limit, the rest counts as changed rather than being ignored.
+    s = lib::verifyChanges (*db, { ev (root / "a.wav", f | FileEvent::contentModified), ev (root / "b.wav", f | FileEvent::contentModified) }, 1);
+    CHECK (s.unchecked == 1);
+    CHECK (s.any());
+}
+
+TEST_CASE ("Notifications are matched to a library however its folder is spelled (SV-R25)", "[scan][watch]")
+{
+    // macOS reports /private/var for /var and firmlinked data-volume paths; Windows can report short
+    // names. The library is registered through a link here and notified through the real folder.
+    TempDir t;
+    const fs::path real = t.path / "RealSamples";
+    writeWav (real / "a.wav", sine (220, 0.3, 0.2, 8000), 8000, 1);
+    const fs::path link = t.path / "LinkedSamples";
+    std::error_code ec;
+    fs::create_directory_symlink (real, link, ec);
+    if (ec) { WARN ("symbolic links unavailable here: " << ec.message()); return; }
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, link, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const std::vector<fs::path> roots { link };
+    CHECK (lib::classifyEvent (roots, ev (real / "a.wav", FileEvent::isFile | FileEvent::contentModified)) == lib::EventRelevance::audioFile);
+    auto s = lib::verifyChanges (*db, { ev (real / "a.wav", FileEvent::isFile | FileEvent::contentModified) });
+    CHECK (s.unchanged == 1);
+    writeWav (real / "b.wav", sine (330, 0.3, 0.2, 8000), 8000, 1);
+    s = lib::verifyChanges (*db, { ev (real / "b.wav", FileEvent::isFile | FileEvent::created) });
+    CHECK (s.added == 1);
+}
+
+TEST_CASE ("Files that failed with this build's decoders are not decoded again while unchanged (SV-R25)", "[scan]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    writeWav (root / "kick.wav", sine (55, 0.5, 0.3, 8000), 8000, 1);
+    writeWav (root / "snare.wav", sine (200, 0.5, 0.2, 8000), 8000, 1);
+    writeBytes (root / "notes.wav", std::string (4096, 'x'));                    // not audio
+    writeBytes (root / "empty.wav", "");                                         // empty
+    std::string truncated = "RIFF\x24\x00\x00\x00WAVEfmt ";
+    writeBytes (root / "broken.wav", truncated);                                 // damaged header
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+
+    const auto first = scan (dbFile);
+    CHECK (first.analysed == 2);
+    CHECK (first.failed == 3);
+
+    // The owner's loop: every following scan re-read the failures ("0 analysed, 6 failed, 20.1 MB").
+    const auto second = scan (dbFile);
+    CHECK (second.analysed == 0);
+    CHECK (second.failed == 0);
+    CHECK (second.failedUnchanged == 3);
+    CHECK (second.skipped == 5);
+    CHECK (second.bytes == 0);
+    CHECK (second.queued == 0);
+
+    // Still reported as failures, with their reasons.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported')") == 3);
+        CHECK (lib::outdatedMeasurementCount (*db, false) == 0);              // and the start-up check agrees
+    }
+
+    // A changed file is retried.
+    writeBytes (root / "notes.wav", std::string (5000, 'y'));
+    const auto third = scan (dbFile);
+    CHECK (third.failed == 1);
+    CHECK (third.failedUnchanged == 2);
+
+    // Re-analyse Every File retries them all.
+    const auto full = scan (dbFile, true);
+    CHECK (full.failed == 3);
+    CHECK (full.failedUnchanged == 0);
+
+    // Retry (Library Health or Retry All Failed) re-queues them.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE status IN ('corrupt', 'unsupported')");
+    }
+    const auto retried = scan (dbFile);
+    CHECK (retried.failed == 3);
+
+    // A decoder change (an older decode version on the failure) retries them too.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("UPDATE analysis_stages SET version = 'decode/1.0' WHERE stage = 'decode' AND state = 'failed'");
+    }
+    const auto upgraded = scan (dbFile);
+    CHECK (upgraded.failed == 3);
+    CHECK (upgraded.failedUnchanged == 0);
+}
+
+TEST_CASE ("Scan timing adds up over every library; zero-file scans have no throughput (SV-R27)", "[scan]")
+{
+    TempDir t;
+    const fs::path big = t.path / "Big", small = t.path / "Small";
+    for (int i = 0; i < 40; ++i) writeWav (big / ("tone" + std::to_string (i) + ".wav"), sine (100 + i, 0.3, 2.0, 22050), 22050, 1);
+    writeWav (small / "one.wav", sine (440, 0.3, 0.1, 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, big, "Big"); lib::registerLibrary (*db, small, "Small"); }
+    const auto s = scan (dbFile, false, 1);
+    CHECK (s.analysed == 41);
+    CHECK (s.queued == 41);                                                     // over both libraries, not the last one
+    // The analysis stage of the big library dominates; previously only the last (small) library's
+    // stage was counted, giving a tiny time and an impossible MB/s.
+    CHECK (s.analysisSeconds > 0.5 * s.wallSeconds);
+    CHECK (s.analysisSeconds <= s.wallSeconds + 1e-6);
+
+    const auto again = scan (dbFile);
+    CHECK (again.analysed == 0);
+    CHECK (again.bytes == 0);
+}
+
+// ---- SV-R26 ---------------------------------------------------------------------------------------
+#include "sv/search/Search.h"
+#include "StallMonitor.h"
+
+TEST_CASE ("A sample's position in the results is found with one query, in every sort order (SV-R26)", "[search][ui]")
+{
+    TempDir t;
+    const fs::path root = t.path / "Samples";
+    for (int i = 0; i < 60; ++i)
+        writeWav (root / ((i % 2 ? "Kick_" : "Snare_") + std::to_string (100 - i) + ".wav"), sine (100 + i, 0.3, 0.05 + 0.01 * (i % 7), 8000), 8000, 1);
+    const auto dbFile = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    scan (dbFile);
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto vocab = lib::Vocabulary::load (*db);
+    sv::search::Engine e (*db, vocab);
+    using Sort = sv::search::Query::Sort;
+    for (const char* text : { "", "kick" })
+        for (auto sort : { Sort::name, Sort::duration, Sort::recent, Sort::rating })
+            for (bool desc : { false, true })
+            {
+                auto q = sv::search::parseQueryText (vocab, text).query;
+                q.sort = sort; q.descending = desc; q.limit = 1000;
+                q.expectedMatches = e.count (q);
+                const auto rows = e.run (q);
+                REQUIRE (! rows.empty());
+                for (std::size_t i = 0; i < rows.size(); i += 7)
+                {
+                    INFO ("text '" << text << "', sort " << (int) sort << (desc ? " desc" : "") << ", row " << i);
+                    CHECK (e.indexOf (q, rows[i].id) == std::optional<std::int64_t> ((std::int64_t) i));
+                }
+            }
+    auto kicks = sv::search::parseQueryText (vocab, "kick").query;
+    kicks.expectedMatches = e.count (kicks);
+    const auto snare = db->scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Snare%' LIMIT 1");
+    CHECK_FALSE (e.indexOf (kicks, snare).has_value());              // not in these results
+}
+
+TEST_CASE ("Long interface intervals keep the operations that ran inside them; none are filtered (SV-R26)", "[ui]")
+{
+    auto& m = sv::gui::StallMonitor::get();
+    m.reset();
+    m.tick (0, true);
+    m.tick (33, true);
+    m.beginOp ("refresh results", 40);
+    m.beginOp ("count review queue", 45);
+    m.endOp (70);
+    m.endOp (130);
+    m.beginOp ("paint window", 131);
+    m.endOp (135);
+    m.tick (150, true);                                             // 117 ms: a stall
+    m.tick (183, true);
+    m.tick (400, false);                                            // 217 ms with nothing timed: still kept
+    REQUIRE (m.stalls().size() == 2);
+    const auto& s = m.stalls()[0];
+    CHECK (s.intervalMs == 117);
+    CHECK (s.scanning);
+    REQUIRE (s.ops.size() == 3);
+    CHECK (s.ops[0].name == "refresh results");                     // longest first
+    CHECK (s.ops[1].name == "count review queue");
+    CHECK (s.ops[1].depth == 1);
+    CHECK (s.attributedMs == 94);                                   // top-level only: 90 + 4
+    CHECK (m.stalls()[1].ops.empty());
+    CHECK (m.intervals (true).size() == 3);                         // every interval kept
+    CHECK (m.counts (true).over83 == 1);
+    CHECK (m.counts (false).over83 == 1);
+    CHECK (m.counts (false).maxMs == 217);
+    const auto totals = m.totals();
+    REQUIRE (! totals.empty());
+    CHECK (totals[0].name == "refresh results");
+    m.reset();
+}
+
+TEST_CASE ("Long intervals record message-thread CPU, page faults, input and system events (SV-R35)", "[ui]")
+{
+    auto& m = sv::gui::StallMonitor::get();
+    m.reset();
+    m.setCountersForTests (1000, 10);
+    m.tick (0, false);
+    m.setCountersForTests (1030, 10);
+    m.tick (33, false);
+    m.noteInput (40);
+    m.noteState ("menu tracking", true, 50);
+    m.noteEvent ("app became active", 60);
+    m.setCountersForTests (1042, 25);                               // 12 ms of CPU in a 467 ms interval, 15 pages read
+    m.tick (500, false);
+    m.noteState ("menu tracking", false, 510);                      // still counts for the next interval
+    m.noteState ("window live resize", false, 515);                 // never active: not recorded
+    m.setCountersForTests (1150, 25);
+    m.tick (620, false);                                            // 120 ms, busy
+    m.setCountersForTests (1160, 25);
+    m.tick (700, false);                                            // 80 ms: kept (>= 60), no states left
+    REQUIRE (m.stalls().size() == 3);
+    const auto& a = m.stalls()[0];
+    CHECK (a.intervalMs == 467);
+    CHECK (a.threadCpuMs == 12);                                    // waiting or not scheduled, not busy
+    CHECK (a.majorFaults == 15);
+    CHECK (a.sinceInputMs == 460);
+    CHECK (a.events == std::vector<std::string> { "app became active", "menu tracking (during)" });
+    const auto& b = m.stalls()[1];
+    CHECK (b.threadCpuMs == 108);                                   // busy
+    CHECK (b.majorFaults == 0);
+    CHECK (b.events == std::vector<std::string> { "menu tracking (during)" });
+    CHECK (m.stalls()[2].events.empty());
+    m.reset();
+}
+
+TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness]")
+{
+    TempDir dir;
+    const auto root = dir.path / "Lib";
+    for (int i = 0; i < 300; ++i) writeWav (root / ("Folder" + std::to_string (i / 50)) / ("tone_" + std::to_string (i) + ".wav"), sine (220, 0.3, 0.02, 8000), 8000, 1);
+    const auto dbFile = dir.path / "library.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        sv::library::registerLibrary (*db, root, "Lib");
+    }
+    // Round 6, reproduced here before the fix: an interface write waited 229-334 ms, because (1) the
+    // folder walk kept one write transaction open across the reads of up to 500 files (here the whole
+    // walk: a slow drive, 3 ms per file), and (2) the analysis writer began its next transaction
+    // straight after each commit, so SQLite's busy handler kept missing the lock (starvation, up to
+    // the 5 s timeout on a large library). Now: no filesystem calls inside transactions, and
+    // background transactions yield to a waiting interface connection.
+    sv::library::ScanOptions o;
+    o.threads = 1;
+    o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (5)); };   // a 1.5 s walk
+    sv::library::Scanner s (dbFile, o);
+    std::atomic<bool> stop { false };
+    double longestWaitMs = 0;
+    int writes = 0;
+    std::thread editor ([&]
+    {
+        auto ui = sv::db::Database::open (dbFile);
+        ui->setInteractive();                  // as the interface's connection is
+        while (! stop)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            {
+                sv::db::Transaction t (*ui);   // BEGIN IMMEDIATE, as an edit does
+                ui->exec ("UPDATE libraries SET name = name");
+                t.commit();
+            }
+            const double w = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+            longestWaitMs = std::max (longestWaitMs, w);
+            ++writes;
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        }
+    });
+    s.start(); s.wait();
+    stop = true;
+    editor.join();
+    REQUIRE (s.lastError().empty());
+    CHECK (s.progress().discovered.load() == 300);
+    INFO ("longest wait for a write: " << longestWaitMs << " ms over " << writes << " writes");
+    CHECK (writes > 20);
+    // The old walk held the lock for the whole 1.5 s walk. Sandbox 13-23 ms; hosted Windows up to
+    // 111 ms (slower storage); the limit leaves room for slow runners and still catches the old walk.
+    CHECK (longestWaitMs < 250.0);
+    CHECK (sv::db::interactiveYieldStats().count > 0);   // background transactions did hold back
+}
+
+TEST_CASE ("Every scan records its reason, lifecycle and outcome: completed, cancelled, offline, interrupted (SV-R25, round 6)", "[scan][lifecycle]")
+{
+    TempDir dir;
+    const auto a = dir.path / "A", b = dir.path / "B";
+    for (int i = 0; i < 120; ++i) writeWav (a / ("tone_" + std::to_string (i) + ".wav"), sine (220, 0.3, 0.05, 8000), 8000, 1);
+    for (int i = 0; i < 20; ++i) writeWav (b / ("hit_" + std::to_string (i) + ".wav"), sine (330, 0.3, 0.05, 8000), 8000, 1);
+    const auto dbFile = dir.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, a, "A"); lib::registerLibrary (*db, b, "B"); }
+    auto job = [&] (const std::string& reason)
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        auto st = db->prepare ("SELECT group_concat(state || '/' || COALESCE(ended_by, '-'), ',') FROM scan_jobs WHERE reason = ?1 ORDER BY id");
+        st.bind (1, reason);
+        return st.step() ? st.text (0) : std::string();
+    };
+
+    // Cancelled part-way (a slow drive), then completed by the next scan without redoing finished work.
+    {
+        lib::ScanOptions o; o.threads = 1; o.reason = "test: cancelled";
+        o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (2)); };
+        lib::Scanner s (dbFile, o);
+        s.start();
+        while (s.progress().discovered.load() < 30) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        s.cancel(); s.wait();
+        CHECK (s.progress().state.load() == 5);
+    }
+    CHECK (job ("test: cancelled").rfind ("cancelled/cancelled", 0) == 0);
+    std::int64_t analysedAfterCancel = 0;
+    { auto db = sv::db::openLibraryDatabase (dbFile); analysedAfterCancel = db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'"); }
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: both libraries";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 140 - analysedAfterCancel);      // nothing analysed twice
+        CHECK (s.progress().discovered.load() == 140);                          // counts add up over both libraries
+    }
+    CHECK (job ("test: both libraries") == "completed/completed,completed/completed");   // one job per library
+    // Unchanged files: an incremental scan reads nothing.
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: unchanged";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        CHECK (s.progress().analysed.load() == 0);
+        CHECK (s.progress().skipped.load() == 140);
+    }
+
+    // An external drive disconnected: the library is offline, its samples keep their data and are not
+    // marked missing; reconnected, nothing needs analysing again.
+    const auto away = dir.path / "B-disconnected";
+    fs::rename (b, away);
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: drive away";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+    }
+    CHECK (job ("test: drive away") == "completed/completed,failed/offline");
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.name = 'B' AND s.status = 'analysed'") == 20);
+    }
+    fs::rename (away, b);
+    {
+        lib::ScanOptions o; o.threads = 2; o.reason = "test: drive back";
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 0);
+        CHECK (s.progress().missing.load() == 0);
+    }
+    CHECK (job ("test: drive back") == "completed/completed,completed/completed");
+
+    // Interrupted: a scan left running when the app stopped is recorded as interrupted at the next start.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        db->exec ("INSERT INTO scan_jobs (library_id, kind, state, started_at, updated_at, reason) SELECT id, 'full', 'running', '2026-12-01T00:00:00Z', '2026-12-01T00:01:00Z', 'test: interrupted' FROM libraries WHERE name = 'A'");
+        CHECK (lib::markInterruptedScans (*db) == 1);
+        CHECK (lib::markInterruptedScans (*db) == 0);
+    }
+    CHECK (job ("test: interrupted") == "failed/interrupted");
+
+    // The scanner never writes into a library, and the app's own files there would not start a scan:
+    // a database, its journal or a log inside a library folder are not audio.
+    using R = lib::EventRelevance;
+    using sv::platform::FileEvent;
+    const std::vector<fs::path> roots { a, b };
+    for (const char* own : { "library.sqlite", "library.sqlite-wal", "library.sqlite-shm", "peaks.sqlite", "sonic-vault.log" })
+    {
+        sv::platform::FileEvent e { sv::pathToUtf8 (a / own), FileEvent::isFile | FileEvent::contentModified };
+        CHECK (lib::classifyEvent (roots, e) == R::ignored);
+    }
+}

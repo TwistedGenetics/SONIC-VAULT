@@ -1,5 +1,5 @@
 -- =====================================================================================
--- Sonic Vault — database schema, migration 0001 (Phase 0 PROPOSAL, not yet approved)
+-- Sonic Vault — database schema, migration 0001 (approved with the Phase 0 architecture, 2026-11-30)
 -- Twisted Genetics. SQLite >= 3.43 (FTS5, JSON1, contentless_delete).
 --
 -- Connection settings applied by the application on every open (not stored in the file):

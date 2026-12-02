@@ -1,0 +1,1104 @@
+// SONIC-VAULT application shell (JUCE 8). Also provides a headless screenshot mode used for the
+// GUI baselines (ADR-0008): SonicVault --screenshot OUTDIR --db FILE --peaks FILE [--select NAME].
+#include "gui/AppModel.h"
+#include "gui/LookAndFeel.h"
+#include "gui/MainComponent.h"
+#include "gui/Settings.h"
+#include "gui/HealthWindow.h"
+#include "gui/MacSystem.h"
+#include "gui/StallMonitor.h"
+#include "gui/Theme.h"
+#include "sv/core/Log.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/platform/Platform.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+
+namespace fs = std::filesystem;
+using namespace sv::gui;
+
+namespace {
+
+juce::String argValue (const juce::StringArray& args, const juce::String& name, const juce::String& fallback = {})
+{
+    const int i = args.indexOf (name);
+    return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
+}
+
+/** Renders the main window offscreen at the mockup's reference size, in each browser view. */
+int runScreenshots (const juce::StringArray& args)
+{
+    const fs::path out = argValue (args, "--screenshot").toStdString();
+    fs::create_directories (out);
+    // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
+    Theme::setProposedRefinements (! args.contains ("--original-design"));
+    Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
+    AppModel::Options o;
+    o.database = argValue (args, "--db").toStdString();
+    o.peaks = argValue (args, "--peaks").toStdString();
+    o.audio = false;
+    o.watchFolders = false;
+    o.autoUpdate = false;
+    AppModel model (o);
+    MainComponent main (model);
+    main.setSize (1600, 1000);
+    const float scale = argValue (args, "--scale", "1").getFloatValue();
+    const auto select = argValue (args, "--select").toStdString();
+    // SV-R32: waveform levels are made on demand off the interface thread. A rendering draws once
+    // (which asks for the visible ones), waits for them, then draws what a user sees a moment later.
+    auto snap = [&] (float sc)
+    {
+        main.createComponentSnapshot (main.getLocalBounds(), true, sc);
+        if (! model.waitForWaveforms (60000)) std::fprintf (stderr, "waveforms still being made after 60 s\n");
+        return main.createComponentSnapshot (main.getLocalBounds(), true, sc);
+    };
+    auto shot = [&] (const std::string& name)
+    {
+        main.refreshAll();
+        auto image = snap (scale);
+        juce::File file (juce::String ((out / (name + ".png")).string()));
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        juce::PNGImageFormat png;
+        if (! stream.openedOk() || ! png.writeImageToStream (image, stream)) { std::fprintf (stderr, "cannot write %s\n", name.c_str()); return false; }
+        std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+        return true;
+    };
+    bool ok = true;
+    const char* views[] = { "list", "compact", "waveforms", "grid", "cards" };
+    if (! select.empty()) model.selectBySubstring (select);
+    for (int v : { 3, 0, 2, 4, 1 })
+    {
+        model.setView ((View) v);
+        if (! select.empty()) model.selectBySubstring (select);
+        ok = shot (std::string ("main-") + views[v]) && ok;
+    }
+    model.setView (View::grid);
+    main.inspector().setTab (1);
+    ok = shot ("main-grid-analysis") && ok;
+    main.inspector().setTab (0);
+    const auto query = argValue (args, "--query");
+    if (query.isNotEmpty())
+    {
+        main.topBar().searchField().setText (query, false);   // listeners are asynchronous; apply directly
+        model.setQueryText (query);
+        main.topBar().resized();
+        if (! select.empty()) model.selectBySubstring (select);
+        ok = shot ("main-grid-search") && ok;
+    }
+    if (args.contains ("--layouts"))
+    {
+        // Resized and collapsed panels (SV-R08), rendered into a subfolder: they are not baselines.
+        model.setView (View::grid);
+        if (! select.empty()) model.selectBySubstring (select);
+        const auto sub = out / "layouts";
+        fs::create_directories (sub);
+        auto layoutShot = [&] (const std::string& name, PanelLayout l)
+        {
+            main.setPanelLayout (l);
+            main.refreshAll();
+            auto image = snap (scale);
+            juce::File file (juce::String ((sub / (name + ".png")).string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            return written;
+        };
+        PanelLayout a; a.sidebarHidden = true; a.inspector = 600;
+        PanelLayout b; b.sidebar = 200; b.rackHidden = true; b.inspector = 330;
+        PanelLayout c; c.sidebar = 420; c.inspector = 640; c.rack = 420;    // larger than the window allows: panels give way
+        ok = layoutShot ("sidebar-hidden-inspector-wide", a) && ok;
+        ok = layoutShot ("rack-hidden-sidebar-narrow", b) && ok;
+        ok = layoutShot ("all-maximum", c) && ok;
+        main.setPanelLayout ({});
+
+        // SV-R15 and SV-R17 options, for review (not baselines; the defaults above are unchanged).
+        auto save = [&] (const juce::Image& image, const std::string& name)
+        {
+            juce::File file (juce::String ((sub / (name + ".png")).string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            return written;
+        };
+        model.prefs.colType = model.prefs.colFormat = model.prefs.colRate = model.prefs.colLibrary = model.prefs.colFolder = true;
+        model.setView (View::list);
+        main.refreshAll();
+        ok = save (snap (scale), "option-list-all-columns") && ok;
+        model.prefs = {};
+        model.prefs.waveformRowSize = 3;
+        model.prefs.rackWaveform = true;
+        model.setView (View::waveforms);
+        if (! select.empty()) model.selectBySubstring (select);
+        main.refreshAll();
+        ok = save (snap (scale), "option-waveforms-extra-tall-rack-waveform") && ok;
+        model.prefs = {};
+        // SV-R24 and SV-R30, for review: a root note and key set by you, the category cleared to
+        // "none", with their provenance and Reset links. Undone afterwards: the library is unchanged.
+        main.topBar().searchField().setText ({}, false);
+        model.setQueryText ("");
+        model.setView (View::grid);
+        if (! select.empty()) model.selectBySubstring (select);
+        main.refreshAll();
+        if (const auto id = model.selectedId())
+        {
+            model.setUserNumber (*id, "root_note", 48.0);
+            model.setUserText (*id, "key", std::string ("F minor"));
+            model.clearField (*id, "category");
+            main.refreshAll();
+            ok = save (snap (scale), "info-set-by-you-with-reset") && ok;
+            // Round 6: high-DPI rendering, as on a Retina display (2 pixels per point).
+            ok = save (snap (2.0f), "high-dpi-2x-info-set-by-you") && ok;
+            while (model.canUndo()) model.undo();
+            main.refreshAll();
+        }
+        // SV-R43, for review: the scope selector set to the selected sample's folder, then back to all.
+        {
+            const auto choices = model.scopeChoices();
+            if (choices.size() > 2 && choices[2].enabled)
+            {
+                model.setSource (choices[2].source);
+                main.refreshAll();
+                ok = save (snap (scale), "scope-this-folder") && ok;
+                model.setSource (Source());
+                main.refreshAll();
+            }
+        }
+        HealthWindow health (model);
+        for (auto s : { HealthSection::overview, HealthSection::discovery, HealthSection::quality, HealthSection::performance })
+        {
+            health.selectSectionForRendering (s);
+            auto* c = health.getContentComponent();
+            juce::String n = juce::String ("health-") + juce::String (AppModel::healthSectionName (s)).toLowerCase().replace (" ", "-");
+            ok = save (c->createComponentSnapshot (c->getLocalBounds(), true, scale), n.toStdString()) && ok;
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+/** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
+    while it runs (a selection deep in a long list, searches, view changes, Library Health, building
+    the report), then the interface measurements. Reports; never fails on timing.
+    SonicVault --interaction-selftest OUTDIR --db FILE --peaks FILE */
+class InteractionSelfTest final : private juce::Timer
+{
+public:
+    InteractionSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--interaction-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;    // auditions render in real time without a sound card
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        // The whole session is user-initiated work: macOS must not nap the app while it is measured
+        // (on a hosted runner the window is never the active app). Recorded in the output.
+        beginUserInitiatedActivity ("Interaction self-test");
+        std::fprintf (stdout, "macOS App Nap: prevented for the whole self-test (user-initiated activity)\n");
+        model = std::make_unique<AppModel> (o);
+        main = std::make_unique<MainComponent> (*model);
+        main->setSize (1600, 1000);
+        window = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT interaction self-test", theme().colour (C::base), 0);
+        window->setContentNonOwned (main.get(), true);
+        window->setVisible (true);
+        model->setView (View::list);
+        model->rescan (true, 0, "interaction self-test");
+        startTimer (250);
+    }
+    ~InteractionSelfTest() override { stopTimer(); window.reset(); main.reset(); model.reset(); endUserInitiatedActivity(); }
+private:
+    void timerCallback() override
+    {
+        const bool scanning = model->scanRunning();
+        if (! scanning) ++cyclesAfterScan;
+        const auto total = model->resultCount();
+        // Round 6 stress script (SV-R26): scanning combined with auditioning (simulated real-time
+        // output), editing and undo (database writes from the interface), searching, view changes,
+        // window resizing, navigation deep in a large list, Library Health and the report.
+        const int step = action++;
+        const int sel = model->selectedIndex();
+        const auto selId = model->selectedId();
+        switch (step % 16)
+        {
+            case 0: if (total > 0) model->select ((int) std::min<std::int64_t> (total - 1, 3000 + 37 * (step / 16) % std::max<std::int64_t> (1, total)), true); break;
+            case 1: model->setQueryText ("kick"); break;
+            case 2: model->setQueryText (""); break;
+            case 3: model->setView (View::waveforms); break;
+            case 4: if (total > 1) model->select (std::min ((int) total - 1, sel + 1), true); break;      // arrow down: audition
+            case 5: model->healthAsync (HealthSection::quality, {}, 5000, true, [] (HealthResult) {}); break;   // as the Library Health window does
+            case 6: model->reportAsync ([] (std::string, std::string, std::string) {}); break;                   // as Help › Export does
+            case 7: if (selId) { model->setRating (*selId, 1 + step % 5); ++edits; } break;
+            case 8: model->setView (View::grid); break;
+            case 9: window->setSize ((step / 16) % 2 == 0 ? 1100 : 1600, (step / 16) % 2 == 0 ? 760 : 1000); break;
+            case 10: if (selId) { model->clearField (*selId, "category"); ++edits; } break;
+            case 11: if (model->canUndo()) { model->undo(); ++edits; } break;
+            case 12: if (total > 10) model->select (std::max (0, std::min ((int) total - 1, sel + 9)), true); break;   // page down
+            case 13: model->setView (View::list); break;
+            case 14: if (selId) { model->setUserNumber (*selId, "bpm", 170.0 + step % 5); ++edits; } break;
+            case 15: model->stageCounts(); break;
+        }
+        if (cyclesAfterScan < 48) return;
+        stopTimer();
+        int rc = 0;
+        try
+        {
+            fs::create_directories (out);
+            const auto md = model->evidenceMarkdown();
+            juce::File (juce::String ((out / "interaction.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
+            juce::File (juce::String ((out / "interaction.json").string())).replaceWithText (juce::String::fromUTF8 (model->evidenceJson().c_str()));
+            if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once (SV-R25)\n", (int) model->scanRecords().size()); rc = 1; }
+            {
+                // SV-R37: waveforms were drawn in every view of the script; none read the disk or
+                // decoded on the interface thread.
+                const auto w = model->waveformCounters();
+                std::fprintf (stdout, "waveforms: %lld lookups, %lld in memory, %lld requests (%lld merged), %lld disk reads, %lld generations, %lld on the interface thread\n",
+                              (long long) w.lookups, (long long) w.memoryHits, (long long) w.requests, (long long) w.requestsMerged,
+                              (long long) w.diskReads, (long long) w.generations, (long long) w.interfaceThreadDiskOrDecode);
+                if (w.interfaceThreadDiskOrDecode != 0) { std::fprintf (stderr, "waveform disk reads or decoding on the interface thread (SV-R37)\n"); rc = 1; }
+                if (w.lookups == 0) { std::fprintf (stderr, "no waveform was drawn (SV-R32)\n"); rc = 1; }
+            }
+            {
+                // Closeout (SV-R38): every audition is attributed to the volume holding its file, and
+                // every request is accounted for (played or not, with the reason).
+                const auto at = md.find ("Auditions requested in this session");
+                std::fputs (at == std::string::npos ? "no audition accounting\n" : (md.substr (at, md.find ("\nCache hits", at) - at) + "\n").c_str(), stdout);
+                if (at == std::string::npos) { std::fprintf (stderr, "the report does not account for audition requests\n"); rc = 1; }
+                if (md.find ("own volume not checked") != std::string::npos) { std::fprintf (stderr, "an audition was not attributed to its file's own volume (SV-R38)\n"); rc = 1; }
+            }
+            while (model->canUndo()) model->undo();   // the edits made by the script are undone
+            std::fprintf (stdout, "script: %d actions, %d edits or undos\n", action, edits);
+            const auto at = md.find ("## Interface responsiveness");
+            std::fputs (at == std::string::npos ? "no interface section\n" : md.substr (at, md.find ("## Search latency", at) - at).c_str(), stdout);
+        }
+        catch (const std::exception& e) { std::fprintf (stderr, "interaction self-test failed: %s\n", e.what()); rc = 1; }
+        done (rc);
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<MainComponent> main;
+    std::unique_ptr<juce::DocumentWindow> window;
+    std::function<void (int)> done;
+    int action = 0, cyclesAfterScan = 0, edits = 0;
+};
+
+/** Headless self-test of the evidence path (CI): a full rescan of the given database while the
+    30 Hz timer runs, a few searches, the performance check, then the report written to OUTDIR.
+    SonicVault --evidence-selftest OUTDIR --db FILE --peaks FILE */
+class EvidenceSelfTest final : private juce::Timer
+{
+public:
+    EvidenceSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--evidence-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        synthetic = args.contains ("--with-100k");
+        model = std::make_unique<AppModel> (o);
+        model->rescan (true, 0, "evidence self-test");
+        startTimerHz (30);
+    }
+private:
+    void timerCallback() override
+    {
+        model->poll();
+        if (step == 0 && ! model->scanRunning()) { ++step; ticksAfterScan = 0; }
+        else if (step == 1 && ++ticksAfterScan > 3)
+        {
+            for (auto* q : { "", "kick", "jungle bass & breaks around 170", "reese F#", "drum loops 165-180" }) model->setQueryText (q);
+            model->startPerformanceCheck ([this] { checkDone = true; });
+            ++step;
+        }
+        else if (step == 2 && checkDone && synthetic && ! syntheticStarted)
+        {
+            syntheticStarted = true;
+            checkDone = false;
+            model->startSyntheticBenchmark ([this] { checkDone = true; });
+        }
+        else if (step == 2 && checkDone)
+        {
+            stopTimer();
+            int rc = 0;
+            try
+            {
+                fs::create_directories (out);
+                const auto md = model->evidenceMarkdown();
+                const auto js = model->evidenceJson();
+                juce::File (juce::String ((out / "evidence.md").string())).replaceWithText (juce::String::fromUTF8 (md.c_str()));
+                juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
+                for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness", "Performance check", "## Selection-to-sound latency" })
+                    if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                if (synthetic)
+                    for (auto& r : model->syntheticBenchmark().results)
+                        if (! r.correct || ! r.expected)
+                        { std::fprintf (stderr, "benchmark query \"%s\": %lld matches, expected %lld\n", r.name.c_str(), (long long) r.matches, (long long) r.expected.value_or (-1)); rc = 1; }
+                if (synthetic && (md.find ("100,000-sample benchmark (Help") == std::string::npos || ! model->syntheticBenchmark().error.empty()))
+                { std::fprintf (stderr, "synthetic benchmark missing or failed: %s\n", model->syntheticBenchmark().error.c_str()); rc = 1; }
+                if (! model->performanceCheck().error.empty()) { std::fprintf (stderr, "performance check failed: %s\n", model->performanceCheck().error.c_str()); rc = 1; }
+                // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
+                // again every 1.5 s after it ended).
+                if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
+                // Round 6: saved interface preferences survive a restart (written, read back by a new
+                // Settings object on the same file).
+                {
+                    const auto prefsFile = out / "settings-roundtrip.xml";
+                    PanelLayout layout; layout.sidebar = 260; layout.inspector = 410; layout.rack = 180; layout.rackHidden = true;
+                    BrowserPrefs bp; bp.colType = true; bp.colLibrary = true; bp.waveformRowSize = 3; bp.rackWaveform = true;
+                    {
+                        Settings w (prefsFile);
+                        w.setPanelLayout (layout); w.setView (2); w.setVolume (0.42f); w.setMiddleC4 (true); w.setBrowserPrefs (bp);
+                        w.setScrollBars (1); w.setInterfaceScale (1.3f); w.setWindowState ("10 20 1400 900");
+                        w.save();
+                    }
+                    Settings r (prefsFile);
+                    const auto rb = r.browserPrefs();
+                    const bool same = r.panelLayout() == layout && r.view (0) == 2 && std::abs (r.volume (0) - 0.42f) < 1e-4f && r.middleC4 (false)
+                                      && rb.colType && rb.colLibrary && ! rb.colFormat && rb.waveformRowSize == 3 && rb.rackWaveform
+                                      && r.scrollBars() == 1 && std::abs (r.interfaceScale() - 1.3f) < 1e-4f && r.windowState() == "10 20 1400 900";
+                    if (! same) { std::fprintf (stderr, "settings: saved interface preferences did not read back\n"); rc = 1; }
+                    else std::fprintf (stderr, "settings: panel sizes, view, volume, note naming, columns, row size, scroll bars, interface size and window state read back\n");
+                }
+                // SV-R24, SV-R30, through the interface model the inspector uses: a root note set by
+                // you, cleared to none, reset to automatic, then undone and redone, each with its own
+                // provenance; the warning never reports your values as missing. Edits are undone at
+                // the end, so the library is left as the scan made it.
+                {
+                    using M = sv::library::UserFieldState::Mode;
+                    auto pick = model->database().prepare ("SELECT s.id FROM sample_files s JOIN sample_attributes a ON a.sample_id = s.id"
+                                                          " AND a.attr_key = 'root_note' AND a.value_state = 'known' WHERE s.status = 'analysed' ORDER BY s.id LIMIT 1");
+                    if (! pick.step()) { std::fprintf (stderr, "edits: no sample with a root note to edit\n"); rc = 1; }
+                    else
+                    {
+                        const auto id = pick.int64 (0);
+                        const auto automaticRoot = model->detail (id).row.rootMidi;
+                        auto mode = [&] (const char* f) { auto m = model->detail (id).fieldMode; return m.count (f) ? m[f] : M::automatic; };
+                        auto expect = [&] (bool ok, const char* what) { if (! ok) { std::fprintf (stderr, "edits: %s\n", what); rc = 1; } };
+                        expect (mode ("root_note") == M::automatic, "root note not automatic after the scan");
+                        model->setUserNumber (id, "root_note", (double) automaticRoot.value_or (60) + 2);
+                        expect (mode ("root_note") == M::manual && model->detail (id).row.rootMidi == automaticRoot.value_or (60) + 2, "set root note");
+                        model->clearField (id, "root_note");
+                        expect (mode ("root_note") == M::cleared && ! model->detail (id).row.rootMidi, "clear root note");
+                        expect (! model->detail (id).warning || model->detail (id).warning->find ("No root note") == std::string::npos, "warning reports a cleared root note as missing");
+                        model->resetField (id, "root_note");
+                        expect (mode ("root_note") == M::automatic && model->detail (id).row.rootMidi == automaticRoot, "reset root note");
+                        model->undo();
+                        expect (mode ("root_note") == M::cleared, "undo reset");
+                        model->redo();
+                        expect (mode ("root_note") == M::automatic && model->detail (id).row.rootMidi == automaticRoot, "redo reset");
+                        model->setUserText (id, "key", std::string ("F minor"));
+                        const auto w = model->detail (id).warning;
+                        expect (mode ("key") == M::manual && (! w || w->find ("not assigned") == std::string::npos), "key set by you");
+                        while (model->canUndo()) model->undo();
+                        expect (mode ("root_note") == M::automatic && mode ("key") == M::automatic, "undo everything");
+                        std::fprintf (stderr, "edits: set, clear, reset, undo and redo checked through the interface model\n");
+                    }
+                }
+                // Privacy (SV-R15): the evidence report and the default Library Health export contain no
+                // file names, folder paths or library names; the opt-in export does contain file names.
+                const auto health = model->healthExport (false);
+                const auto healthNamed = model->healthExport (true);
+                juce::File (juce::String ((out / "library-health.md").string())).replaceWithText (juce::String::fromUTF8 (health.c_str()));
+                auto names = model->database().prepare ("SELECT filename, rel_path FROM sample_files UNION SELECT name, name FROM libraries");
+                int checked = 0;
+                while (names.step())
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        const auto n = names.text (c);
+                        if (n.size() < 6) continue;
+                        ++checked;
+                        if (md.find (n) != std::string::npos || health.find (n) != std::string::npos)
+                        { std::fprintf (stderr, "privacy: a report contains the name \"%s\"\n", n.c_str()); rc = 1; }
+                    }
+                const auto counts = model->healthCounts();
+                if (checked == 0 || counts[(size_t) HealthSection::overview] <= 0) { std::fprintf (stderr, "health: no files to check\n"); rc = 1; }
+                if (model->healthEntries (HealthSection::duplicates, {}).size() != (size_t) std::max<std::int64_t> (0, counts[(size_t) HealthSection::duplicates]))
+                { std::fprintf (stderr, "health: duplicate list and count disagree\n"); rc = 1; }
+                if (counts[(size_t) HealthSection::duplicates] > 0 && healthNamed.find (".wav") == std::string::npos)
+                { std::fprintf (stderr, "health: the export with names lists no files\n"); rc = 1; }
+                std::fprintf (stderr, "health: %d names checked against the reports; %lld files, %lld duplicates, %lld quality warnings\n", checked,
+                              (long long) counts[(size_t) HealthSection::overview], (long long) counts[(size_t) HealthSection::duplicates],
+                              (long long) counts[(size_t) HealthSection::quality]);
+                std::fputs (md.c_str(), stdout);
+            }
+            catch (const std::exception& e) { std::fprintf (stderr, "evidence self-test failed: %s\n", e.what()); rc = 1; }
+            model.reset();
+            done (rc);
+        }
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::function<void (int)> done;
+    int step = 0, ticksAfterScan = 0;
+    bool checkDone = false, synthetic = false, syntheticStarted = false;
+};
+
+class PreferencesPanel final : public juce::Component
+{
+public:
+    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed) : model (m), settings (st), onChanged (std::move (changed))
+    {
+        if (auto* devices = model.audioDevices())
+        {
+            selector = std::make_unique<juce::AudioDeviceSelectorComponent> (*devices, 0, 0, 2, 2, true, false, true, false);
+            addAndMakeVisible (*selector);
+        }
+        naming.setButtonText ("Show middle C (MIDI 60) as C4 instead of C3");
+        naming.setToggleState (model.c4IsMiddleC(), juce::dontSendNotification);
+        naming.onClick = [this] { model.setC4IsMiddleC (naming.getToggleState()); };
+        addAndMakeVisible (naming);
+
+        // D-24: scroll bars follow the macOS setting unless chosen here.
+        scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
+        addAndMakeVisible (scrollLabel);
+        scroll.addItem ("Follow the macOS setting", 1);
+        scroll.addItem ("Always show", 2);
+        scroll.addItem ("Show only under the pointer", 3);
+        scroll.setSelectedId (settings.scrollBars() + 1, juce::dontSendNotification);
+        scroll.onChange = [this]
+        {
+            const int mode = scroll.getSelectedId() - 1;
+            settings.setScrollBars (mode);
+            Theme::setScrollBars ((Theme::ScrollBars) mode);
+            if (onChanged) onChanged();
+        };
+        addAndMakeVisible (scroll);
+
+        // Round 4, Q2: provisional DC offset thresholds (linear, on |dc| - uncertainty).
+        dcLabel.setText ("DC offset levels (informational, potential, warning, significant)", juce::dontSendNotification);
+        addAndMakeVisible (dcLabel);
+        const auto t = model.dcThresholds;
+        const double values[] = { t.info, t.potential, t.warning, t.significant };
+        for (int i = 0; i < 4; ++i)
+        {
+            dc[i].setText (juce::String (values[i], 3), false);
+            dc[i].setInputRestrictions (6, "0123456789.");
+            dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
+            addAndMakeVisible (dc[i]);
+        }
+        setSize (620, selector ? 540 : 180);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (8);
+        auto dcRow = r.removeFromBottom (30);
+        for (int i = 3; i >= 0; --i) { dc[i].setBounds (dcRow.removeFromRight (80)); dcRow.removeFromRight (6); }
+        r.removeFromBottom (4);
+        dcLabel.setBounds (r.removeFromBottom (24));
+        r.removeFromBottom (6);
+        auto sRow = r.removeFromBottom (30);
+        scrollLabel.setBounds (sRow.removeFromLeft (120));
+        scroll.setBounds (sRow.removeFromLeft (300));
+        r.removeFromBottom (6);
+        naming.setBounds (r.removeFromBottom (32));
+        if (selector) selector->setBounds (r);
+    }
+private:
+    void applyDc()
+    {
+        sv::analysis::DcThresholds t;
+        double v[4];
+        for (int i = 0; i < 4; ++i) v[i] = dc[i].getText().getDoubleValue();
+        if (! (v[0] > 0 && v[0] < v[1] && v[1] < v[2] && v[2] < v[3] && v[3] < 1.0))
+        {
+            const auto cur = model.dcThresholds;
+            const double back[] = { cur.info, cur.potential, cur.warning, cur.significant };
+            for (int i = 0; i < 4; ++i) dc[i].setText (juce::String (back[i], 3), false);
+            return;   // each level must be larger than the one before
+        }
+        t.info = v[0]; t.potential = v[1]; t.warning = v[2]; t.significant = v[3];
+        model.dcThresholds = t;
+        settings.setDcThresholds (t);
+        if (onChanged) onChanged();
+    }
+    AppModel& model;
+    Settings& settings;
+    std::function<void()> onChanged;
+    std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
+    juce::ToggleButton naming;
+    juce::Label scrollLabel, dcLabel;
+    juce::ComboBox scroll;
+    juce::TextEditor dc[4];
+};
+
+// What this test build does and does not do (§21: implemented functionality and placeholders must be
+// clearly distinguished). Keep in step with docs/phase-1/TESTING-ON-YOUR-MAC.md.
+const char* const buildStatusText =
+    "WORKS IN THIS BUILD (Phase 1)\n\n"
+    "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
+    "- Background scanning: format, peak, RMS, loudness, true peak, silence, clipping and pitch; tempo and root note from "
+    "names, folders and embedded chunks. Pause, resume, rescans of new and changed files, missing and offline drives.\n"
+    "- Sidebar: libraries and folders, groups, collections and smart folders that already exist, favourites, duplicates, missing files.\n"
+    "- Browser: list, compact, waveforms, grid and cards views, with keyboard navigation.\n"
+    "- Search: words, categories, tempo ranges (165-180, around 170) and notes (F#).\n"
+    "- Audition: click or use the arrow keys; Space plays and stops; loop and volume.\n"
+    "- Inspector: evidence and measurements; edit category, content type, root note, tempo, key, rating, favourite, tags "
+    "and notes. Your edits survive rescans. The Analysis tab says which method measured each value and whether it is current.\n"
+    "- Updates after a new version: names, folders and content types are reclassified without decoding (with progress), "
+    "and only measurements whose method changed are redone.\n"
+    "- Drag a sample out of the browser (not yet tested in DAWs; please report what happens).\n"
+    "- Library Health window (Library menu): overview, analysis status by stage, decode failures (with what was tried), "
+    "unsupported, missing, offline drives, duplicates, audio quality warnings and performance, with search, Reveal in Finder, "
+    "Retry Analysis, Retry All Failed and export.\n"
+    "- Library purpose (samples, reference music, mixed) and management: right-click a library to rename, rescan, "
+    "re-analyse, reveal, change location, disable or remove it. Removing never deletes audio.\n"
+    "- Database backup, audio and MIDI settings, C3 or C4 note naming.\n"
+    "- View menu: list columns, waveform row height, large waveform in the module rack, interface size.\n"
+    "- Panels: drag the thin gaps between panels to resize them, double-click a gap to hide or show a panel, "
+    "or use the View menu. Sizes, window position, view and volume are remembered.\n"
+    "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
+    "  Help > Export Health and Engineering Report.\n\n"
+    "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
+    "- Collections tab: creating and editing collections, copy, move and linked references (Phase 2).\n"
+    "- Pack Builder tab (Phase 6).\n"
+    "- Module rack: processing modules, sample editor and rendering (Phase 3).\n"
+    "- On-screen keyboard and MIDI playback (Phase 3). MIDI input activity is already shown.\n"
+    "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
+    "- Named saved layouts, density settings and column reordering (Phase 2).\n";
+
+/** --build-info: what this executable is, for checking a packaged app against its commit. */
+int printBuildInfo()
+{
+    std::printf ("SONIC-VAULT %s\ncommit %s\nschema %d\n", SV_VERSION, SV_GIT_COMMIT, sv::db::builtinMigrations().back().version);
+    std::fflush (stdout);
+    return 0;
+}
+
+/** --check-database FILE: opens a library database exactly as the app does at start-up (an older
+    schema is backed up, then upgraded; a newer one is refused and left untouched) and reports the
+    result. Used by CI on the app taken out of the final DMG. Exit 0 when opened, 3 when refused. */
+int checkDatabase (const std::string& file)
+{
+    try
+    {
+        sv::db::MigrationReport r;
+        auto db = sv::db::openLibraryDatabase (file, &r);
+        std::printf ("schema %d -> %d (this build: %d)\n", r.fromVersion, r.toVersion, sv::db::builtinMigrations().back().version);
+        if (r.backup) std::printf ("backup %s\n", r.backup->string().c_str());
+        std::printf ("samples %lld\n", (long long) db->scalarInt ("SELECT count(*) FROM sample_files"));
+        std::fflush (stdout);
+        return 0;
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf (stderr, "refused: %s\n", e.what());
+        return 3;
+    }
+}
+
+/** The start-up error, with this executable's identity so an older copy of the app is easy to spot. */
+juce::String databaseOpenError (const std::string& what)
+{
+    juce::String t (what);
+    t << "\n\nThis copy of SONIC-VAULT: build " << SV_GIT_COMMIT << ", database schema " << sv::db::builtinMigrations().back().version << ".";
+    if (juce::String (what).contains ("newer than this build"))
+        t << "\n\nYour library was upgraded by a newer SONIC-VAULT build. You are opening an older copy of the app."
+             " Quit it and open the newer one (its Help › About This Build shows the commit), for example the one installed from the latest disk image.";
+    t << "\n\nNothing has been changed. The database is in your Application Support folder.";
+    return t;
+}
+
+juce::String aboutText()
+{
+    juce::String t;
+    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (Phase 1 test build)\n\n"
+      << "Git commit: " << SV_GIT_COMMIT << "\n"
+      << "Database schema: " << sv::db::builtinMigrations().back().version << "\n"
+#if defined(__arm64__) || defined(__aarch64__)
+      << "Architecture: Apple Silicon (arm64)\n"
+#else
+      << "Architecture: x86_64\n"
+#endif
+      << "Requires: macOS 13 Ventura or later\n"
+      << "Running on: " << juce::SystemStats::getOperatingSystemName() << "\n\n"
+      << "Library database, settings and log: " << juce::String (sv::platform::appDataFolder().string()) << "\n"
+      << "Waveform cache: " << juce::String (sv::platform::cacheFolder().string()) << "\n\n"
+      << "Your sample folders are only read. The app makes no network connections.\n"
+      << "Private, closed-source, personal-use software by Twisted Genetics.";
+    return t;
+}
+
+class TextPanel final : public juce::Component
+{
+public:
+    explicit TextPanel (const juce::String& text)
+    {
+        editor.setMultiLine (true);
+        editor.setReadOnly (true);
+        editor.setScrollbarsShown (true);
+        editor.setCaretVisible (false);
+        editor.setFont (theme().font (F::body));
+        editor.setColour (juce::TextEditor::backgroundColourId, theme().colour (C::panel));
+        editor.setColour (juce::TextEditor::textColourId, theme().colour (C::ink));
+        editor.setColour (juce::TextEditor::outlineColourId, theme().colour (C::line));
+        editor.setText (text, false);
+        addAndMakeVisible (editor);
+        setSize (680, 560);
+    }
+    void resized() override { editor.setBounds (getLocalBounds().reduced (8)); }
+private:
+    juce::TextEditor editor;
+};
+
+class MainWindow final : public juce::DocumentWindow, public juce::MenuBarModel
+{
+public:
+    MainWindow (const juce::String& name, AppModel& m, Settings& st)
+        : DocumentWindow (name, theme().colour (C::base), DocumentWindow::allButtons), model (m), settings (st)
+    {
+        setUsingNativeTitleBar (true);
+        content = std::make_unique<MainComponent> (model);
+        content->setPanelLayout (settings.panelLayout());
+        content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
+        setContentNonOwned (content.get(), false);
+        setResizable (true, true);
+        setResizeLimits (1200, 760, 10000, 10000);
+        centreWithSize (1600, 1000);
+        if (settings.windowState().isNotEmpty()) restoreWindowStateFromString (settings.windowState());
+#if JUCE_MAC
+        juce::MenuBarModel::setMacMainMenu (this);
+#else
+        setMenuBar (this);
+#endif
+        setVisible (true);
+        content->browser().grabKeyboardFocus();
+    }
+    ~MainWindow() override
+    {
+        health.reset();
+        settings.setWindowState (getWindowStateAsString());
+        settings.setPanelLayout (content->panelLayout());
+        settings.setView ((int) model.currentView());
+        settings.setVolume (model.getVolume());
+        settings.setMiddleC4 (model.c4IsMiddleC());
+        settings.save();
+#if JUCE_MAC
+        juce::MenuBarModel::setMacMainMenu (nullptr);
+#else
+        setMenuBar (nullptr);
+#endif
+    }
+    void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+
+    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
+    juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
+    {
+        juce::PopupMenu m;
+        if (index == 0)
+        {
+            m.addItem (1, juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"));
+            m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
+            m.addSeparator();
+            m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
+        }
+        else if (index == 1)
+        {
+            // SV-R24: session undo of metadata edits (the persistent journal is F-06, Phase 2).
+            juce::PopupMenu::Item undoItem (model.canUndo() ? "Undo " + juce::String (model.undoLabel()) : juce::String ("Undo"));
+            undoItem.itemID = 90; undoItem.isEnabled = model.canUndo(); undoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98Z");
+            m.addItem (undoItem);
+            juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
+            redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
+            m.addItem (redoItem);
+        }
+        else if (index == 2)
+        {
+            const char* names[] = { "List", "Compact list", "Waveforms", "Grid", "Cards" };
+            for (int i = 0; i < 5; ++i) m.addItem (20 + i, names[i], true, (int) model.currentView() == i);
+            m.addSeparator();
+            using P = MainComponent::Panel;
+            m.addItem (30, "Show Sidebar", true, ! content->panelHidden (P::sidebar));
+            m.addItem (31, "Show Inspector", true, ! content->panelHidden (P::inspector));
+            m.addItem (32, "Show Module Rack", true, ! content->panelHidden (P::rack));
+            m.addItem (33, "Reset Panel Sizes");
+            m.addSeparator();
+            // SV-R17 display options. The defaults reproduce the approved design.
+            juce::PopupMenu cols;
+            const auto& p = model.prefs;
+            cols.addItem (60, "Type (sample, loop, track...)", true, p.colType);
+            cols.addItem (61, "Format", true, p.colFormat);
+            cols.addItem (62, "Sample rate / bits", true, p.colRate);
+            cols.addItem (63, "Library", true, p.colLibrary);
+            cols.addItem (64, "Folder", true, p.colFolder);
+            m.addSubMenu ("List Columns", cols);
+            juce::PopupMenu rows;
+            rows.addItem (65, "Standard", true, p.waveformRowSize == 1);
+            rows.addItem (66, "Tall", true, p.waveformRowSize == 2);
+            rows.addItem (67, "Extra Tall", true, p.waveformRowSize == 3);
+            m.addSubMenu ("Waveform Row Height", rows);
+            m.addItem (68, "Large Waveform in Module Rack", true, p.rackWaveform);
+            juce::PopupMenu size;
+            const float sc = juce::Desktop::getInstance().getGlobalScaleFactor();
+            const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
+            const char* sizeNames[] = { "100%", "115%", "130%", "150%" };
+            for (int i = 0; i < 4; ++i) size.addItem (70 + i, sizeNames[i], true, std::abs (sc - scales[i]) < 0.01f);
+            m.addSubMenu ("Interface Size", size);
+        }
+        else if (index == 4)
+        {
+            m.addItem (40, model.performanceCheck().running ? juce::String::fromUTF8 ("Performance Check Running\xE2\x80\xA6")
+                                                            : juce::String ("Run Performance Check"), ! model.benchmarkRunning());
+            m.addItem (44, model.syntheticBenchmark().running ? juce::String::fromUTF8 ("100,000-Sample Benchmark Running\xE2\x80\xA6")
+                                                              : juce::String ("Run 100,000-Sample Search Benchmark"), ! model.benchmarkRunning());
+            m.addItem (41, juce::String::fromUTF8 ("Export Health and Engineering Report\xE2\x80\xA6"));
+            m.addSeparator();
+            m.addItem (45, juce::String::fromUTF8 ("About This Build\xE2\x80\xA6"));
+            m.addItem (42, juce::String::fromUTF8 ("What Works in This Build\xE2\x80\xA6"));
+            m.addItem (43, "Show App Data Folder (log, settings)");
+        }
+        else
+        {
+            m.addItem (11, "Show All Samples (search every library)", true, model.source().kind == SourceKind::all);   // SV-R43
+            m.addSeparator();
+            m.addItem (2, "Rescan New and Changed Files", ! model.scanRunning());
+            m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
+            m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
+            m.addItem (8, "Cancel Scan", model.scanRunning());
+            m.addItem (10, "Retry All Failed Files");
+            m.addSeparator();
+            m.addItem (5, juce::String::fromUTF8 ("Library Health\xE2\x80\xA6"));
+            m.addItem (9, "Rename, purpose, location or removal: right-click a library in the sidebar", false);
+        }
+        return m;
+    }
+    void menuItemSelected (int id, int) override
+    {
+        if (id == 90) { model.undo(); return; }
+        if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
+        if (id == 91) { model.redo(); return; }
+        if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
+        if (id >= 60 && id <= 68)
+        {
+            auto& p = model.prefs;
+            switch (id)
+            {
+                case 60: p.colType = ! p.colType; break;
+                case 61: p.colFormat = ! p.colFormat; break;
+                case 62: p.colRate = ! p.colRate; break;
+                case 63: p.colLibrary = ! p.colLibrary; break;
+                case 64: p.colFolder = ! p.colFolder; break;
+                case 65: case 66: case 67: p.waveformRowSize = id - 64; break;
+                case 68: p.rackWaveform = ! p.rackWaveform; break;
+                default: break;
+            }
+            settings.setBrowserPrefs (p);
+            content->refreshAll();
+            menuItemsChanged();
+            return;
+        }
+        if (id >= 70 && id <= 73)
+        {
+            const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
+            applyInterfaceScale (scales[id - 70]);
+            settings.setInterfaceScale (scales[id - 70]);
+            menuItemsChanged();
+            return;
+        }
+        using P = MainComponent::Panel;
+        switch (id)
+        {
+            case 30: content->setPanelHidden (P::sidebar, ! content->panelHidden (P::sidebar)); return;
+            case 31: content->setPanelHidden (P::inspector, ! content->panelHidden (P::inspector)); return;
+            case 32: content->setPanelHidden (P::rack, ! content->panelHidden (P::rack)); return;
+            case 33: content->resetPanelSizes(); return;
+            case 40: runPerformanceCheck(); return;
+            case 44: runSyntheticBenchmark(); return;
+            case 41: createEvidenceReport(); return;
+            case 42: showText ("What works in this build", buildStatusText); return;
+            case 45: showText ("About this build", aboutText()); return;
+            case 43: juce::File (juce::String (sv::platform::appDataFolder().string())).revealToUser(); return;
+            default: break;
+        }
+        switch (id)
+        {
+            case 1:
+                chooser = std::make_unique<juce::FileChooser> ("Choose a sample library folder (it will only be read)", juce::File(), "");
+                chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (f == juce::File()) return;
+                    askPurposeAndAdd (f);
+                });
+                break;
+            case 2: model.rescan (false, 0, "Rescan New and Changed Files (Library menu)"); break;
+            case 3: model.rescan (true, 0, "Re-analyse Every File (Library menu)"); break;
+            case 4: model.pauseAnalysis (! model.analysisPaused()); break;
+            case 5:
+                if (! health) health = std::make_unique<HealthWindow> (model);
+                health->refresh();
+                health->setVisible (true);
+                health->toFront (true);
+                break;
+            case 8: model.cancelScan(); menuItemsChanged(); break;
+            case 10:
+            {
+                const auto n = model.retryAllFailed();
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Retry all failed files",
+                    juce::String (n) + (n == 1 ? " file is" : " files are") + " queued to be tried again. Library > Library Health shows the result and the reason for any that still fail.");
+                break;
+            }
+            case 6:
+                chooser = std::make_unique<juce::FileChooser> ("Save a database backup", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("sonic-vault-backup.sqlite"), "*.sqlite");
+                chooser->launchAsync (juce::FileBrowserComponent::saveMode, [this] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (f == juce::File()) return;
+                    try { model.database().backupTo (f.getFullPathName().toStdString()); }
+                    catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Backup failed", e.what()); }
+                });
+                break;
+            case 7: showPreferences(); break;
+            default: break;
+        }
+    }
+
+    /** Interface size (SV-R17). The minimum window size is in interface units, so it is relaxed at
+        larger sizes to keep the window on a laptop screen. */
+    void applyInterfaceScale (float scale)
+    {
+        juce::Desktop::getInstance().setGlobalScaleFactor (scale);
+        int minW = 1200, minH = 760;
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            minW = std::min (minW, (int) d->userBounds.getWidth() - 40);
+            minH = std::min (minH, (int) d->userBounds.getHeight() - 40);
+        }
+        setResizeLimits (minW, minH, 10000, 10000);
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getBounds()))
+            setBounds (getBounds().constrainedWithin (d->userBounds.toNearestInt()));
+    }
+
+private:
+    /** SV-R13: what the folder holds decides how its files are classified and whether sample searches include them. */
+    void askPurposeAndAdd (const juce::File& folder)
+    {
+        auto* w = new juce::AlertWindow ("What is in \"" + folder.getFileName() + "\"?",
+            "Samples: one-shots, loops and breaks; classified by name, folder and sound.\n\n"
+            "Reference music: complete tracks and DJ mixes; kept out of sample searches and never given instrument labels "
+            "(find them by browsing the library or searching for \"tracks\").\n\n"
+            "Mixed: both; each file is classified as a sample or as music. You can change this later by right-clicking the library.",
+            juce::MessageBoxIconType::QuestionIcon);
+        w->addButton ("Samples", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Reference Music", 2);
+        w->addButton ("Mixed", 3);
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, folder] (int r)
+        {
+            if (r == 0) return;
+            try { model.addLibrary (folder.getFullPathName().toStdString(), r == 2 ? "reference" : r == 3 ? "mixed" : "samples"); content->refreshAll(); }
+            catch (const std::exception& e)
+            { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not add the folder", e.what()); }
+        }), true);
+    }
+
+    void showText (const juce::String& title, const juce::String& text)
+    {
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (new TextPanel (text));
+        o.dialogTitle = title;
+        o.dialogBackgroundColour = theme().colour (C::panel);
+        o.useNativeTitleBar = true;
+        o.resizable = true;
+        o.launchAsync();
+    }
+
+    void runPerformanceCheck()
+    {
+        model.startPerformanceCheck ([this]
+        {
+            menuItemsChanged();
+            const auto& p = model.performanceCheck();
+            juce::String msg;
+            if (! p.error.empty()) msg = "The check failed: " + juce::String (p.error);
+            else
+            {
+                msg << "Searched " << juce::String (p.samples) << " samples, " << p.runs << " timed runs per query"
+                    << (p.scanWasRunning ? " (a scan was running)" : "") << ".\n\n";
+                for (auto& r : p.results)
+                    msg << juce::String (r.name) << ": p95 " << juce::String (r.p95Ms, 1) << " ms (" << juce::String (r.matches) << " matches)\n";
+                msg << "\nUse Help > Export Health and Engineering Report to save these results.";
+            }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Performance check finished", msg);
+        });
+        menuItemsChanged();
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Performance check started",
+            "Seven searches run 30 times each on your library, on a separate read-only connection. "
+            "You can keep working; a message appears when it finishes (usually under a minute).");
+    }
+
+    void runSyntheticBenchmark()
+    {
+        model.startSyntheticBenchmark ([this]
+        {
+            menuItemsChanged();
+            const auto& p = model.syntheticBenchmark();
+            juce::String msg;
+            if (! p.error.empty()) msg = "The benchmark failed: " + juce::String (p.error);
+            else
+            {
+                double worst = 0;
+                int wrong = 0;
+                for (auto& r : p.results) { worst = std::max (worst, r.p95Ms); if (! r.correct || ! r.expected) ++wrong; }
+                if (wrong > 0) msg << wrong << " of " << (int) p.results.size() << " queries returned the wrong number of results: the benchmark does not pass.\n\n";
+                else msg << "All " << (int) p.results.size() << " queries returned the expected results.\n\n";
+                msg << "100,000 synthetic samples, " << p.runs << " timed runs per query. Slowest query p95: " << juce::String (worst, 1)
+                    << " ms (target: below 100 ms).\n\nUse Help > Export Health and Engineering Report to save the full results.";
+            }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "100,000-sample benchmark finished", msg);
+        });
+        menuItemsChanged();
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "100,000-sample benchmark started",
+            "A temporary database with 100,000 generated sample rows is built in the cache folder, searched 50 times per query, "
+            "then deleted. Your library is not touched. It usually takes one to three minutes; a message appears when it finishes.");
+    }
+
+    void createEvidenceReport()
+    {
+        // SV-R26: the library counts are read on a worker thread; the files are written when ready.
+        model.reportAsync ([this] (std::string markdown, std::string jsonText, std::string error)
+        {
+            if (! error.empty()) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not save the report", error); return; }
+            writeEvidenceReport (markdown, jsonText);
+        });
+    }
+
+    void writeEvidenceReport (const std::string& markdown, const std::string& jsonText)
+    {
+        try
+        {
+            const auto folder = model.evidenceFolder();
+            std::filesystem::create_directories (folder);
+            const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S");
+            const juce::File dir (juce::String (folder.string()));
+            const auto md = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".md");
+            const auto js = dir.getChildFile ("SONIC-VAULT health and engineering report " + stamp + ".json");
+            if (! md.replaceWithText (juce::String::fromUTF8 (markdown.c_str())) || ! js.replaceWithText (juce::String::fromUTF8 (jsonText.c_str())))
+                throw std::runtime_error ("could not write to " + folder.string());
+            md.revealToUser();
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Report saved",
+                "Two files were saved (" + md.getFileName() + " and the matching .json) in " + dir.getFileName() + ".\n\n"
+                "They contain counts and timings only: no file names, folder names or paths. Attach both when you send your results.");
+        }
+        catch (const std::exception& e)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not save the report", e.what());
+        }
+    }
+
+    void showPreferences()
+    {
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); }));
+        o.dialogTitle = "Audio, MIDI and Preferences";
+        o.dialogBackgroundColour = theme().colour (C::panel);
+        o.useNativeTitleBar = true;
+        o.resizable = false;
+        o.launchAsync();
+    }
+
+    AppModel& model;
+    Settings& settings;
+    std::unique_ptr<MainComponent> content;
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<HealthWindow> health;
+};
+
+} // namespace
+
+class SonicVaultApplication final : public juce::JUCEApplication
+{
+public:
+    const juce::String getApplicationName() override { return SV_PRODUCT_NAME; }
+    const juce::String getApplicationVersion() override { return SV_VERSION; }
+    bool moreThanOneInstanceAllowed() override { return false; }
+
+    void initialise (const juce::String& commandLine) override
+    {
+        auto args = juce::StringArray::fromTokens (commandLine, true);
+        for (auto& a : args) a = a.unquoted();
+        if (args.contains ("--build-info") || args.contains ("--check-database"))
+        {
+            setApplicationReturnValue (args.contains ("--build-info") ? printBuildInfo()
+                                                                       : checkDatabase (argValue (args, "--check-database").toStdString()));
+            quit();
+            return;
+        }
+        Theme::loadDefault();
+        lookAndFeel = std::make_unique<ModularLookAndFeel>();
+        juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
+        if (args.contains ("--evidence-selftest"))
+        {
+            selfTest = std::make_unique<EvidenceSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--interaction-selftest"))
+        {
+            interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--screenshot"))
+        {
+            int rc = 1;
+            try { rc = runScreenshots (args); }
+            catch (const std::exception& e) { std::fprintf (stderr, "screenshot failed: %s\n", e.what()); }
+            setApplicationReturnValue (rc);
+            quit();
+            return;
+        }
+        try
+        {
+            const fs::path data = sv::platform::appDataFolder();
+            fs::create_directories (data);
+            sv::log::setFile (data / "sonic-vault.log");
+            AppModel::Options o;
+            o.database = data / "library.sqlite";
+            o.peaks = sv::platform::cacheFolder() / "peaks.sqlite";
+            model = std::make_unique<AppModel> (o);
+            settings = std::make_unique<Settings> (data / "settings.xml");
+            model->setVolume (settings->volume (model->getVolume()));
+            model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
+            model->setView ((View) settings->view ((int) model->currentView()));
+            model->prefs = settings->browserPrefs();
+            model->dcThresholds = settings->dcThresholds();
+            Theme::setScrollBars ((Theme::ScrollBars) settings->scrollBars());
+            window = std::make_unique<MainWindow> (getApplicationName(), *model, *settings);
+            if (settings->interfaceScale() != 1.0f) window->applyInterfaceScale (settings->interfaceScale());
+        }
+        catch (const std::exception& e)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "SONIC-VAULT could not open its library database",
+                                                    databaseOpenError (e.what()),
+                                                    "Quit", nullptr, juce::ModalCallbackFunction::create ([] (int) { juce::JUCEApplication::quit(); }));
+        }
+    }
+    void shutdown() override
+    {
+        selfTest.reset();
+        interactionTest.reset();
+        window.reset();          // saves the window state and preferences into settings
+        settings.reset();
+        model.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        lookAndFeel.reset();
+        Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
+    }
+    void systemRequestedQuit() override { quit(); }
+
+private:
+    std::unique_ptr<ModularLookAndFeel> lookAndFeel;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::unique_ptr<EvidenceSelfTest> selfTest;
+    std::unique_ptr<InteractionSelfTest> interactionTest;
+};
+
+START_JUCE_APPLICATION (SonicVaultApplication)

@@ -1,0 +1,488 @@
+#pragma once
+// The interface's view of the library: queries, selection, sidebar tree, details, edits, scanning and
+// audition. Runs on the message thread; background work happens in sv_library / sv_engine threads.
+#include "sv/analysis/Features.h"
+#include "sv/core/Json.h"
+#include "sv/audio_io/Peaks.h"
+#include "sv/engine/Audition.h"
+#include "sv/library/Changes.h"
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
+#include "sv/library/SamplePaths.h"
+#include "sv/library/Stages.h"
+#include "sv/platform/Platform.h"
+#include "sv/search/Search.h"
+#include "sv/waveform/Service.h"
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <array>
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <future>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <vector>
+
+namespace sv::db { class Database; }
+
+namespace sv::gui {
+
+enum class View { list, compact, waveforms, grid, cards };
+
+/** Process CPU time (user + system) and peak resident memory, for the evidence report. */
+double processCpuSeconds();
+double processPeakRssMb();
+double percentileOf (std::vector<double> values, double p);
+
+/** One completed (or cancelled) scan, measured by the app for the evidence report. */
+struct ScanRecord
+{
+    bool full = false;
+    std::string outcome;                         // completed, cancelled, failed
+    std::string reason;                          // why it started (SV-R25)
+    std::int64_t discovered = 0, analysed = 0, failed = 0, skipped = 0, missing = 0, bytes = 0;
+    std::int64_t failedUnchanged = 0, remeasured = 0, queued = 0, workerLimitReductions = 0;
+    /** Wall-clock seconds end to end, and the parts (SV-R27): the metadata pass, walking the
+        folders, and the analysis stage (decode, measure, write), each summed over all libraries. */
+    double wallSeconds = 0, metadataSeconds = 0, discoverySeconds = 0, analysisSeconds = 0;
+    /** Process-wide figures: CPU time of the whole app during the scan (interface and audio
+        included), and the app's peak resident memory since it started (not the scan's own). */
+    double processCpuSeconds = 0, processPeakRssMb = 0;
+    int analysisThreads = 0;
+};
+
+/** File-change notifications and what came of them (SV-R25). */
+struct WatchStats
+{
+    std::int64_t notifications = 0, ignored = 0, checks = 0, checksWithoutChange = 0, scansStarted = 0;
+    std::string lastCheck;                        // the last check's result, without file names
+};
+
+/** Browser display choices (SV-R17). Defaults reproduce the approved design. */
+struct BrowserPrefs
+{
+    bool colType = false, colFormat = false, colRate = false, colLibrary = false, colFolder = false;
+    int waveformRowSize = 1;        // 1 standard, 2 tall, 3 extra tall (Waveforms view)
+    bool rackWaveform = true;       // large waveform in the module rack: the default (D-25, approved); selectable when modules arrive
+    bool anyExtraColumn() const { return colType || colFormat || colRate || colLibrary || colFolder; }
+};
+
+/** Library Health window sections (SV-R15). */
+enum class HealthSection { overview, analysis, decode, unsupported, missing, offline, discovery, duplicates, quality, performance, count };
+
+/** One row in a Library Health list. Paths are for display and Reveal in Finder only; the export
+    leaves them out unless the user asks for them. */
+struct HealthEntry
+{
+    std::int64_t sampleId = 0, libraryId = 0;
+    std::string file, folder, library, reason, detail, code, extension;
+    std::filesystem::path path;
+    bool canRetry = false;
+    bool acknowledged = false;          // a quality warning you acknowledged (SV-R29)
+};
+
+/** One Library Health section, computed on a worker thread (SV-R26). */
+struct HealthResult
+{
+    HealthSection section {};
+    std::array<std::int64_t, (std::size_t) HealthSection::count> counts {};
+    bool hasCounts = false;
+    std::string summary, error;
+    std::vector<HealthEntry> entries;
+};
+
+/** One audition, broken into stages (SV-R18). Times in milliseconds; -1 = not applicable. */
+struct AuditionRecord
+{
+    // SV-R38: `location` is the storage kind recorded for the library's volume when the audition was
+    // requested (internal | external | network | unknown). Closeout: the report uses the storage of
+    // the volume that holds the file itself (library::locateSampleFiles), since a file found through
+    // a folder link or Finder alias can be on another drive than its library's folder.
+    std::string extension, location;
+    std::int64_t sampleId = 0, libraryId = 0, volumeId = 0;
+    std::string notPlayed;     // for auditions that never reached an audio block: why (closeout)
+    double sourceSeconds = -1;
+    bool cacheHit = false, progressive = false, limited = false;
+    double selectionMs = -1;   // selection event to audition request
+    double queueMs = -1;       // request to the loader starting (waiting behind other work)
+    double openMs = -1;        // file open, header parse, decoder initialisation
+    double firstChunkMs = -1;  // decoding and converting until playback can start
+    double handoffMs = -1;     // loader ready to the play command on the interface thread
+    double commandToBlockMs = -1;   // play command to the first audio block containing the sound
+    double requestToBlockMs = -1;   // audition request to the first audio block (excludes selection handling)
+    double totalMs = -1;            // selection to first audio block: selectionMs + requestToBlockMs (authoritative, SV-R36)
+};
+
+/** The in-app search benchmark on the user's own database (Help › Run Performance Check). */
+struct PerformanceCheck
+{
+    bool running = false, done = false;
+    std::string error;
+    std::int64_t samples = 0;
+    int runs = 0;
+    double seconds = 0, generationSeconds = 0;
+    bool scanWasRunning = false;
+    std::vector<search::BenchmarkResult> results;
+};
+
+struct TreeItem
+{
+    enum class Kind { heading, library, folder, collection, smart, all } kind = Kind::heading;
+    std::string label, iconKey, nodeKind;
+    std::int64_t id = 0, libraryId = 0;
+    std::string relPath;
+    int depth = 0;
+    std::int64_t count = -1;
+    std::optional<juce::Colour> colour;
+    bool collapsed = false, hasChildren = false, offline = false;
+};
+
+enum class SourceKind { all, folder, collection, smart, favourites, duplicates, missing, review };
+struct Source
+{
+    SourceKind kind = SourceKind::all;
+    std::int64_t libraryId = 0, nodeId = 0;
+    std::string relPath, label, smartText;
+    bool operator== (const Source&) const = default;
+};
+
+struct Evidence { std::string label; double confidence = 0; std::string value; juce::Colour colour; };
+
+struct Detail
+{
+    search::Row row;
+    std::string breadcrumb, absolutePath, formatText;
+    std::vector<Evidence> categoryEvidence, tempoEvidence;
+    std::string categoryResult, tempoResult, tempoAlternative;
+    std::optional<double> categoryConfidence;
+    std::optional<std::string> warning;
+    std::vector<std::pair<std::string, std::string>> measurements;   // Analysis tab
+    std::map<std::string, std::string> attributeSource;              // bpm -> user_override, ...
+    std::map<std::string, bool> attributeLocked;
+    std::vector<std::string> tags;
+    std::string notes;
+    std::int64_t primaryTaxon = 0;
+    std::string primarySlug;                                         // e.g. drums.kick
+    std::string status;                                              // analysed, discovered, corrupt, ...
+    std::int64_t durationMs = -1;                                    // -1 = not established
+    std::string contentType;                                         // effective: yours, else automatic (SV-R13)
+    bool contentTypeUser = false;
+    std::string contentTypeReason;
+    double contentTypeConfidence = 0;          // 1 when set by you; automatic below 0.55 is shown as uncertain (SV-R33)
+    std::optional<int> pitchClass;             // SV-R34: resolved pitch class (shown when no root note is established)
+    bool referenceLibrary = false;
+    std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
+    /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
+        yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
+    std::map<std::string, library::UserFieldState::Mode> fieldMode;
+    std::map<std::string, std::string> automaticText;                // "C3, from the name"; empty = none
+    std::map<std::string, std::string> acknowledged;                  // warning -> verdict (SV-R29)
+};
+
+class AppModel
+{
+public:
+    struct Options
+    {
+        std::filesystem::path database, peaks;
+        bool audio = true;
+        bool watchFolders = true;
+        /** Start a scan at once when classifications or measurements are from an older version
+            (SV-R22); its metadata pass runs first and shows progress. Off for screenshots and tests. */
+        bool autoUpdate = true;
+        /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
+            512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
+        bool simulatedAudio = false;
+    };
+    explicit AppModel (Options);
+    ~AppModel();
+
+    db::Database& database() { return *db; }
+    const library::Vocabulary& vocabulary() const { return *vocab; }
+
+    // ---- browsing ------------------------------------------------------------------------------
+    void setQueryText (const juce::String& text);
+    juce::String queryText() const { return text; }
+    const std::vector<search::Chip>& chips() const { return parsed.chips; }
+    void setSource (const Source& s);
+    const Source& source() const { return src; }
+    /** SV-R43: the search scope, as the scope selector and the browser show it. */
+    struct ScopeChoice { std::string label; Source source; bool enabled = true, current = false; };
+    /** "All libraries", the library and the folder in context (the selected sidebar entry, else the
+        selected sample's), and the current source when it is something else (a collection, Favourites). */
+    std::vector<ScopeChoice> scopeChoices();
+    std::string scopeLabel() const;
+    std::int64_t allSamplesCount();   // indexed files in enabled libraries (the All Samples entry)
+    void setView (View v) { view = v; notify (onResults); }
+    View currentView() const { return view; }
+    std::int64_t resultCount() const { return total; }
+    /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
+    std::int64_t reviewCount() const { return reviewTotal; }
+    const search::Row* row (int index);
+    int selectedIndex() const { return selected; }
+    std::optional<std::int64_t> selectedId();
+    void select (int index, bool audition);
+    bool selectBySubstring (const std::string& nameFragment);
+    void refresh (bool keepSelection = true);
+    std::string resultSummary() const;
+
+    // ---- sidebar ---------------------------------------------------------------------------------
+    const std::vector<TreeItem>& tree();
+    void toggleCollapsed (const TreeItem& item);
+    void rebuildTree() { treeDirty = true; }
+
+    // ---- details and edits -------------------------------------------------------------------
+    Detail detail (std::int64_t id);
+    /** SV-R44: the path to open a sample by (through the target of a Finder alias it was found
+        through), from the database only (library::SamplePaths). */
+    std::filesystem::path absolutePath (std::int64_t id);
+    /** SV-R44: where the sample is, whether it can be opened now and why not. Database only. */
+    library::SamplePath samplePath (std::int64_t id);
+    /** SV-R32, SV-R37: the waveform levels of a row, from memory only; when not there yet, queues
+        their generation (off this thread) and returns null. Never reads the disk or decodes, so it
+        is safe in paint. Priority: the large display above the browser rows. */
+    std::shared_ptr<const waveform::Levels> waveform (const search::Row& row, int priority);
+    waveform::Counters waveformCounters() const { return waveforms ? waveforms->counters() : waveform::Counters(); }
+    /** Renderings and self-tests: waits until every queued waveform is made (or the timeout). */
+    bool waitForWaveforms (int timeoutMs) { return ! waveforms || waveforms->waitIdle (std::chrono::milliseconds (timeoutMs)); }
+    std::string waveformFailure (const search::Row& row);
+    void setRating (std::int64_t id, int stars);
+    void toggleFavourite (std::int64_t id);
+    void setUserNumber (std::int64_t id, const std::string& key, std::optional<double> value);
+    void setUserText (std::int64_t id, const std::string& key, std::optional<std::string> value);
+    void setPrimaryCategory (std::int64_t id, std::int64_t taxonId);
+    void setTags (std::int64_t id, const std::vector<std::string>& tags);
+    void setNotes (std::int64_t id, const std::string& notes);
+    /** SV-R24: the automatic value again (category, content_type, root_note, bpm, key). */
+    void resetField (std::int64_t id, const std::string& field);
+    /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
+    void clearField (std::int64_t id, const std::string& field);
+    /** Session undo of metadata edits (SV-R24). The persistent undo journal is F-06 (Phase 2). */
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
+    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    void undo();
+    void redo();
+    /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
+    void acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict);
+    void removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning);
+    std::vector<library::Term> categoryChoices() const;
+
+    // ---- libraries and scanning --------------------------------------------------------------
+    BrowserPrefs prefs;
+    std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
+    /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
+    void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
+    // ---- library management (SV-R19); none of these touches audio files -------------------------
+    void renameLibrary (std::int64_t id, const std::string& name);
+    void setLibraryEnabled (std::int64_t id, bool enabled);
+    void setLibraryPurpose (std::int64_t id, const std::string& purpose);
+    library::LibraryImpact libraryImpact (std::int64_t id);
+    void removeLibrary (std::int64_t id);
+    library::RelocationCheck relocateLibrary (std::int64_t id, const std::filesystem::path& root, bool apply);
+    void rescanLibrary (std::int64_t id, bool full);
+    void cancelScan();
+    std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
+    /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
+    void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
+    /** Every file that could not be decoded or was not analysed is tried again (SV-R14). Returns how many. */
+    std::int64_t retryAllFailed();
+    /** -1 when no scan runs, 0 when all libraries are being scanned, else the library being scanned. */
+    std::int64_t scanningLibrary() const { return scanRunning() ? scanLibraryId : -1; }
+    /** Per-stage states of one file, and counts over the library (SV-R16, SV-R22). */
+    std::vector<library::StageStatus> stageStatuses (std::int64_t sampleId);
+    std::vector<library::StageCounts> stageCounts();
+    void setUserContentType (std::int64_t sampleId, std::optional<std::string> type);
+    void pauseAnalysis (bool pause);
+    bool analysisPaused() const { return paused; }
+    bool scanRunning() const { return scanner && scanner->running(); }
+    std::string statusText() const;
+    std::string healthText();
+    /** DC offset levels (round 4, Q2): provisional thresholds, set in Preferences. */
+    analysis::DcThresholds dcThresholds;
+    // ---- Library Health window (SV-R15) --------------------------------------------------------
+    static const char* healthSectionName (HealthSection s);
+    /** Entries per section (-1 where a section is not a list). */
+    std::array<std::int64_t, (std::size_t) HealthSection::count> healthCounts();
+    /** Up to `limit` entries whose file, folder, library, reason or detail contains `filter`. */
+    std::vector<HealthEntry> healthEntries (HealthSection s, const std::string& filter, std::size_t limit = 5000);
+    /** What the section means, its counts by reason, and what to do about it. No file names. */
+    std::string healthSummary (HealthSection s);
+    /** Markdown for Export. Counts and reasons only, unless `includeNames` (library-relative paths). */
+    std::string healthExport (bool includeNames);
+    /** The same queries on a worker thread with its own connection; `done` runs on the message
+        thread (SV-R26: the window never queries on the message thread). */
+    /** ackFilter (quality section, SV-R29): 0 warnings not acknowledged, 1 acknowledged, 2 all. */
+    void healthAsync (HealthSection s, const std::string& filter, std::size_t limit, bool withCounts, std::function<void (HealthResult)> done, int ackFilter = 0);
+    void healthExportAsync (bool includeNames, std::function<void (std::string text, std::string error)> done);
+    std::string healthPerformanceText();
+    void poll();     // ~30 Hz from the UI timer
+    /** Measurements for the Phase 1 exit criteria (also written to the log). */
+    std::string measurementsText() const;
+
+    // ---- evidence (Help menu) -----------------------------------------------------------------
+    /** Runs the search benchmark on a separate read-only connection; `done` is called on the message thread. */
+    void startPerformanceCheck (std::function<void()> done);
+    /** The Phase 1 exit benchmark: generates 100,000 synthetic rows in a temporary database in the
+        cache folder, runs the same search benchmark (50 runs per query), then deletes the database.
+        The user's library is not touched. */
+    void startSyntheticBenchmark (std::function<void()> done);
+    const PerformanceCheck& performanceCheck() const { return perf; }
+    const PerformanceCheck& syntheticBenchmark() const { return synth; }
+    bool benchmarkRunning() const { return perf.running || synth.running; }
+    const std::vector<ScanRecord>& scanRecords() const { return scans; }
+    const WatchStats& watchStats() const { return watch; }
+    /** The evidence report (Markdown and JSON). It contains counts and timings only: no file names,
+        folder names or paths. */
+    std::string evidenceMarkdown (const json::Value* precomputedLibrary = nullptr);
+    std::string evidenceJson (const json::Value* precomputedLibrary = nullptr);
+    /** The report with its library counts queried on a worker thread (SV-R26); `done` runs on the
+        message thread. */
+    void reportAsync (std::function<void (std::string markdown, std::string json, std::string error)> done);
+    /** Where the report may be written: the Desktop, unless that is inside a registered library
+        (sources are read-only), in which case the app data folder. */
+    std::filesystem::path evidenceFolder();
+
+    // ---- audition ------------------------------------------------------------------------------
+    void auditionSelected();
+    void togglePlay();
+    void stop();
+    void setLoop (bool l) { loop = l; engine.setLoop (l); notify (onTransport); }
+    bool looping() const { return loop; }
+    void setVolume (float v) { volume = v; engine.setVolume (v); }
+    float getVolume() const { return volume; }
+    bool playing() const { return engine.isPlaying(); }
+    double positionSeconds() const;
+    double lengthSeconds() const;
+    juce::AudioDeviceManager* audioDevices() { return devices.get(); }
+    double cpuPercent() const;
+
+    // ---- MIDI activity (display only in Phase 1) ----------------------------------------------
+    juce::String midiDeviceName() const;
+    std::array<float, 8> midiActivity() const;
+    bool noteHeld (int midi) const { return midi >= 0 && midi < 128 && notes[(size_t) midi].load() > 0; }
+
+    // ---- preferences -------------------------------------------------------------------------
+    bool c4IsMiddleC() const { return middleC4; }
+    void setC4IsMiddleC (bool b) { middleC4 = b; notify (onData); }
+
+    std::function<void()> onResults, onSelection, onData, onStatus, onTransport;
+    std::function<void()> onWaveforms;   // new waveform levels are ready: repaint (no re-query)
+
+private:
+    void notify (const std::function<void()>& f) { if (f) f(); }
+    void runQuery();
+    void loadPage (int page);
+    void startWatching();
+
+    Options opts;
+    std::int64_t scanLibraryId = 0;
+    std::string pendingScanReason;    // something asked for a scan while one ran: start it when that ends
+    std::string scanReason;           // why the running (or last) scan started
+    bool scanRecorded = true;         // the last scan's record has been taken (SV-R25)
+    bool scanActivityHeld = false;   // macOS user-initiated activity during a scan (no App Nap)
+    double lastCheckpointMs = 0;      // last background WAL checkpoint (SV-R26)
+    std::string editError;            // last failed edit, shown in the status line until the next edit
+    std::thread simulatedOutput;      // Options::simulatedAudio
+    std::atomic<bool> simulatedRunning { false };
+    bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
+    std::string lastStatusText;
+    std::int64_t reviewTotal = 0;
+    double lastReviewCount = 0;
+    void updateReviewCount();
+    std::unique_ptr<db::Database> db, peaksDb;
+    std::unique_ptr<library::Vocabulary> vocab;
+    std::unique_ptr<search::Engine> engineSearch;
+    juce::String text;
+    search::ParsedQuery parsed;
+    Source src;
+    View view = View::grid;
+    std::int64_t total = 0;
+    std::map<int, std::vector<search::Row>> pages;
+    int selected = -1;
+    std::vector<TreeItem> treeItems;
+    bool treeDirty = true;
+    std::unique_ptr<waveform::Service> waveforms;
+    std::shared_ptr<std::atomic<bool>> waveformRepaintPending = std::make_shared<std::atomic<bool>> (false);
+    std::map<std::int64_t, std::filesystem::path> waveformPaths;   // sample id -> path, for requests (cleared with results)
+
+    std::unique_ptr<library::Scanner> scanner;
+    bool paused = false, middleC4 = false;
+    std::int64_t lastAnalysedSeen = 0;
+    double lastRefresh = 0;
+    std::unique_ptr<platform::FileWatcher> watcher;
+    std::atomic<bool> filesChanged { false };
+    // SV-R25: notifications that could matter (filtered on the watcher's thread), checked against
+    // the catalogue on a worker thread before any scan starts.
+    std::mutex watchMutex;
+    std::vector<platform::FileEvent> watchEvents;
+    std::atomic<std::int64_t> watchNotifications { 0 }, watchIgnored { 0 };
+    std::future<library::ChangeSummary> changeCheck;
+    // SV-R44: when the mounted volumes change (a drive connected, ejected or remounted), the volume
+    // states and every recorded alias and link target are refreshed on a worker, then the results.
+    struct VolumeCheck { std::string signature; int changes = 0; std::string error; };
+    std::future<VolumeCheck> volumeCheck;
+    std::string mountSignature;
+    double lastVolumeCheckMs = -1.0e9;
+    void handleVolumeChanges (double nowMs);
+    WatchStats watch;
+    double lastAutoScanMs = 0, workerReducedAtMs = 0;
+    void handleFileChanges (double nowMs);
+
+    engine::AuditionEngine engine;
+    engine::ClipLoader loader;
+    bool loop = false;
+    float volume = 1.0f;
+    std::unique_ptr<juce::AudioDeviceManager> devices;
+    std::unique_ptr<juce::AudioIODeviceCallback> callback;
+    std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
+    std::unique_ptr<juce::MidiInputCallback> midiCallback;
+    std::array<std::atomic<int>, 128> notes {};
+    std::array<std::atomic<float>, 8> activity {};
+    std::atomic<int> activityIndex { 0 };
+    // Exit-criteria instrumentation: message-thread intervals are kept by StallMonitor (SV-R26);
+    // selection-to-play latency here.
+    std::vector<double> auditionLatencyMs;
+    double auditionRequestedAt = 0;
+    // Selection to the first rendered audio block (steady_clock ns), and query latencies.
+    std::int64_t auditionRequestedNanos = 0;
+    std::uint64_t clipsStartedSeen = 0;
+    // SV-R36: auditionFirstBlockMs is the authoritative "selection to first audio block" (selection
+    // event, or the request when there was none, to the audio thread starting the sound);
+    // auditionRequestToBlockMs is the same events from the audition request.
+    std::vector<double> auditionFirstBlockMs, auditionRequestToBlockMs, queryMsIdle, queryMsDuringScan;
+    std::vector<ScanRecord> scans;
+    std::vector<AuditionRecord> auditions;
+    std::optional<AuditionRecord> pendingAudition;
+    // Closeout (SV-R38 evidence): auditions requested that never reached an audio block, with the
+    // reason, so a report shows every request; when this session began (the report's measurements
+    // cover this session only); and each auditioned file's own storage, found off the interface
+    // thread when a report is made.
+    std::vector<AuditionRecord> auditionsNotPlayed;
+    std::string sessionStartedAt;
+    std::map<std::int64_t, library::SampleFileLocation> auditionFiles;
+    bool auditionFilesChecked = false;
+    void completeAuditionIfStarted();
+    void auditionNotPlayed (const std::string& why);
+    std::vector<std::int64_t> auditionedSampleIds() const;
+    std::int64_t selectionStartNs = 0, playCommandNs = 0;
+    double scanStartCpu = 0;
+    bool scanFull = false;
+    PerformanceCheck perf, synth;
+    std::thread perfThread;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
+    struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
+    std::vector<UndoEntry> undoStack, redoStack;
+    /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
+    void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
+    void afterEdit (std::int64_t id, bool labelsChanged);
+    void recordFinishedScan();
+};
+
+} // namespace sv::gui

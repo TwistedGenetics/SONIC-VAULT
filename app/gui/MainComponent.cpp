@@ -1,0 +1,243 @@
+#include "MainComponent.h"
+#include "StallMonitor.h"
+#include "MacSystem.h"
+#include "Widgets.h"
+
+namespace sv::gui {
+
+namespace {
+// Size limits for the resizable panels, as multiples of the token sizes, so a different theme scales
+// them: sidebar 0.7-1.8 x, inspector 0.85-1.7 x (its edit rows need the width), rack 0.6-1.6 x.
+constexpr int minBrowserWidth = 420, minBrowserHeight = 240, dividerHitSize = 8;
+float minFactor (int panel) { return panel == 0 ? 0.7f : panel == 1 ? 0.85f : 0.6f; }
+float maxFactor (int panel) { return panel == 0 ? 1.8f : panel == 1 ? 1.7f : 1.6f; }
+}
+
+/** An invisible handle over the gap between two panels. It shows a line while hovered or dragged. */
+class Divider final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit Divider (bool vertical) : verticalLine (vertical)
+    {
+        setMouseCursor (vertical ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+        setRepaintsOnMouseActivity (true);
+    }
+    std::function<void()> onDragStart, onDoubleClick;
+    std::function<void (int delta)> onDrag;
+    void paint (juce::Graphics& g) override
+    {
+        if (! isMouseOverOrDragging()) return;
+        g.setColour (theme().colour (C::focus));
+        const auto b = getLocalBounds();
+        g.fillRect (verticalLine ? b.withSizeKeepingCentre (2, b.getHeight()) : b.withSizeKeepingCentre (b.getWidth(), 2));
+    }
+    void mouseDown (const juce::MouseEvent&) override { if (onDragStart) onDragStart(); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (onDrag) onDrag (verticalLine ? e.getDistanceFromDragStartX() : e.getDistanceFromDragStartY()); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { if (onDoubleClick) onDoubleClick(); }
+private:
+    bool verticalLine;
+};
+
+void MainComponent::InputNoter::mouseDown (const juce::MouseEvent&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+void MainComponent::InputNoter::mouseDrag (const juce::MouseEvent&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+void MainComponent::InputNoter::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
+
+MainComponent::MainComponent (AppModel& m)
+    : model (m), top (m), sidebar (m), browserPanel (m), inspectorPanel (m), rack (m), audition (m)
+{
+    juce::Desktop::getInstance().addGlobalMouseListener (&inputNoter);
+    installSystemEventObservers();
+    for (auto* c : std::initializer_list<juce::Component*> { &top, &rail, &sidebar, &browserPanel, &inspectorPanel, &rack, &audition })
+        addAndMakeVisible (c);
+    sidebarDivider = std::make_unique<Divider> (true);
+    inspectorDivider = std::make_unique<Divider> (true);
+    rackDivider = std::make_unique<Divider> (false);
+    const std::pair<Divider*, Panel> dividers[] = { { sidebarDivider.get(), Panel::sidebar }, { inspectorDivider.get(), Panel::inspector }, { rackDivider.get(), Panel::rack } };
+    for (auto [d, p] : dividers)
+    {
+        auto startSize = std::make_shared<int> (0);
+        const Panel panel = p;
+        d->onDragStart = [this, startSize, panel] { *startSize = panelHidden (panel) ? 0 : sizeOf (panel); };
+        d->onDrag = [this, startSize, panel] (int delta) { dragPanel (panel, *startSize, delta); };
+        d->onDoubleClick = [this, panel] { setPanelHidden (panel, ! panelHidden (panel)); };
+        d->setTooltip ("Drag to resize. Double-click to hide or show the panel.");
+        addAndMakeVisible (*d);
+    }
+    // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
+    model.onResults = [this] { StallScope s ("update browser"); browserPanel.updateFromModel(); top.updateFromModel(); };
+    model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
+    model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
+    model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
+    model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
+    rail.onSelect = [this] (int i)
+    {
+        Source s;
+        switch (i)
+        {
+            case 0: sidebar.scrollTo (TreeItem::Kind::heading, "Libraries"); return;
+            case 1: sidebar.scrollTo (TreeItem::Kind::heading); return;
+            case 2: sidebar.scrollTo (TreeItem::Kind::smart); return;
+            case 3: s.kind = SourceKind::favourites; s.label = "Favourites"; break;
+            case 4: s.kind = SourceKind::duplicates; s.label = "Duplicates (identical files)"; break;
+            case 5: s.kind = SourceKind::missing; s.label = "Missing files"; break;
+        }
+        model.setSource (s);
+        sidebar.repaint();
+    };
+    top.onTab = [this] (int t) { showTab (t); };
+    top.onScopeChanged = [this] { sidebar.repaint(); browserPanel.updateFromModel(); };
+    top.updateFromModel();
+    inspectorPanel.updateFromModel();
+    setWantsKeyboardFocus (false);
+    startTimerHz (30);
+}
+
+MainComponent::~MainComponent() { juce::Desktop::getInstance().removeGlobalMouseListener (&inputNoter); stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = model.onWaveforms = nullptr; }
+
+void MainComponent::refreshAll() { top.updateFromModel(); browserPanel.updateFromModel(); inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
+
+void MainComponent::showTab (int tab)
+{
+    phaseMessage.clear();
+    if (tab == 1) phaseMessage = "Collections: virtual folders, song projects and drag-and-drop arrive in Phase 2. Collections you already have appear in the sidebar.";
+    if (tab == 2) phaseMessage = "Pack builder: naming templates, batch variations and pack export arrive in Phase 6.";
+    Source s;
+    if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
+    model.setSource (s);
+    browserPanel.setVisible (phaseMessage.isEmpty());
+    inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
+    resized();
+    repaint();
+}
+
+void MainComponent::timerCallback()
+{
+    model.poll();
+    if (model.playing()) { rack.repaint(); audition.repaint(); }
+    static int tick = 0;
+    if (++tick % 30 == 0) top.updateFromModel();
+    if (tick % 4 == 0) audition.repaint();
+}
+
+void MainComponent::paint (juce::Graphics& g)
+{
+    // SV-R26: painting the window (this component and its children) is timed from here to
+    // paintOverChildren().
+    StallMonitor::get().beginOp ("paint window", StallMonitor::nowMs());
+    paintOpen = true;
+    const auto& t = theme();
+    g.fillAll (t.colour (C::base));
+    if (phaseMessage.isNotEmpty())
+    {
+        g.setColour (t.colour (C::panel));
+        g.fillRect (phaseArea);
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.font (F::body));
+        g.drawFittedText (phaseMessage, phaseArea.reduced (60), juce::Justification::centred, 3);
+    }
+}
+
+int MainComponent::sizeOf (Panel p) const
+{
+    const auto& t = theme();
+    const S token = p == Panel::sidebar ? S::sidebarWidth : p == Panel::inspector ? S::inspectorWidth : S::rackHeight;
+    const int stored = p == Panel::sidebar ? layout.sidebar : p == Panel::inspector ? layout.inspector : layout.rack;
+    const int def = t.px (token);
+    return stored < 0 ? def : juce::jlimit (juce::roundToInt (def * minFactor ((int) p)), juce::roundToInt (def * maxFactor ((int) p)), stored);
+}
+
+bool MainComponent::panelHidden (Panel p) const
+{
+    return p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden;
+}
+
+void MainComponent::setPanelHidden (Panel p, bool hidden)
+{
+    (p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden) = hidden;
+    layoutChanged();
+}
+
+void MainComponent::setPanelLayout (const PanelLayout& l) { layout = l; resized(); repaint(); }
+void MainComponent::resetPanelSizes() { layout = PanelLayout {}; layoutChanged(); }
+void MainComponent::layoutChanged() { resized(); repaint(); if (onLayoutChanged) onLayoutChanged(); }
+
+void MainComponent::dragPanel (Panel p, int startSize, int delta)
+{
+    // Dragging towards the browser grows the panel; the sidebar's divider is on its right, the
+    // inspector's on its left and the rack's above it.
+    const int wanted = p == Panel::sidebar ? startSize + delta : startSize - delta;
+    const auto& t = theme();
+    const S token = p == Panel::sidebar ? S::sidebarWidth : p == Panel::inspector ? S::inspectorWidth : S::rackHeight;
+    const int def = t.px (token);
+    const int minSize = juce::roundToInt (def * minFactor ((int) p));
+    const bool hide = wanted < minSize / 2;                               // dragged well past the minimum: collapse
+    int& stored = p == Panel::sidebar ? layout.sidebar : p == Panel::inspector ? layout.inspector : layout.rack;
+    bool& hidden = p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden;
+    hidden = hide;
+    if (! hide) stored = juce::jlimit (minSize, juce::roundToInt (def * maxFactor ((int) p)), wanted);
+    layoutChanged();
+}
+
+void MainComponent::resized()
+{
+    const auto& t = theme();
+    const int gap = t.px (S::gap);
+    auto r = getLocalBounds();
+    top.setBounds (r.removeFromTop (t.px (S::topBarHeight)));
+    r.removeFromTop (gap);
+    rail.setBounds (r.removeFromLeft (t.px (S::railWidth)));
+    r.removeFromLeft (gap);
+    audition.setBounds (r.removeFromBottom (t.px (S::auditionHeight)));
+    r.removeFromBottom (gap);
+
+    // Panels give way to the browser when the window is small: the browser keeps a minimum size.
+    int rackH = layout.rackHidden ? 0 : sizeOf (Panel::rack);
+    rackH = std::max (0, std::min (rackH, r.getHeight() - gap - minBrowserHeight));
+    rack.setVisible (rackH > 0);
+    rack.setBounds (r.removeFromBottom (rackH));
+    const auto rackGap = r.removeFromBottom (gap);
+    rackDivider->setBounds (rackGap.withSizeKeepingCentre (rackGap.getWidth(), dividerHitSize));
+
+    int sideW = layout.sidebarHidden ? 0 : sizeOf (Panel::sidebar);
+    int inspW = layout.inspectorHidden ? 0 : sizeOf (Panel::inspector);
+    const int spare = r.getWidth() - 2 * gap - minBrowserWidth;
+    if (sideW + inspW > spare)
+    {
+        const int over = sideW + inspW - std::max (0, spare);
+        const int fromInspector = std::min (inspW, over / 2 + over % 2);
+        inspW -= fromInspector;
+        sideW = std::max (0, sideW - (over - fromInspector));
+    }
+    sidebar.setVisible (sideW > 0);
+    sidebar.setBounds (r.removeFromLeft (sideW));
+    const auto sideGap = r.removeFromLeft (gap);
+    sidebarDivider->setBounds (sideGap.withSizeKeepingCentre (dividerHitSize, sideGap.getHeight()));
+    inspectorPanel.setVisible (inspW > 0 && phaseMessage.isEmpty());
+    inspectorPanel.setBounds (r.removeFromRight (inspW));
+    const auto inspGap = r.removeFromRight (gap);
+    inspectorDivider->setBounds (inspGap.withSizeKeepingCentre (dividerHitSize, inspGap.getHeight()));
+    browserPanel.setBounds (r);
+    phaseArea = browserPanel.getBounds().getUnion (inspectorPanel.getBounds());
+    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
+}
+
+bool MainComponent::keyPressed (const juce::KeyPress& k)
+{
+    StallMonitor::get().noteInput (StallMonitor::nowMs());   // SV-R35
+    // SV-R24: undo and redo of metadata edits (text fields handle their own when they have focus).
+    if (k.getKeyCode() == 'Z' || k.getKeyCode() == 'z')
+        if (k.getModifiers().isCommandDown())
+        {
+            if (k.getModifiers().isShiftDown()) model.redo(); else model.undo();
+            return true;
+        }
+    return browserPanel.keyPressed (k);
+}
+
+void MainComponent::paintOverChildren (juce::Graphics&)
+{
+    if (paintOpen) { StallMonitor::get().endOp (StallMonitor::nowMs()); paintOpen = false; }
+}
+
+} // namespace sv::gui

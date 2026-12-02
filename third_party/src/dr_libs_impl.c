@@ -1,0 +1,7 @@
+/* Implementation unit for the pinned dr_libs headers (public domain / MIT-0). */
+#define DR_WAV_IMPLEMENTATION
+#include "dr_wav.h"
+#define DR_FLAC_IMPLEMENTATION
+#include "dr_flac.h"
+#define DR_MP3_IMPLEMENTATION
+#include "dr_mp3.h"
