@@ -1,14 +1,23 @@
-// The editor's shared GUI components (D-34) rendered at the size and with the data of the approved
-// mockups (design/editor at 7bb705f), at 1x and 2x, for the side-by-side comparisons
-// (tests/streams/editor/tools/gui_compare.py), plus functional checks of every control.
+// The editor's shared GUI components (D-34) and the variant A window (D-36, D-42) rendered at the size and
+// with the data of the approved mockups (design/editor at 7bb705f), at 1x and 2x, for the side-by-side
+// comparisons (tests/streams/editor/tools/gui_compare.py), plus functional checks of every control.
+// The window's example recipe is the mockup's, written in recipe 1.0 and checked by the real renderer
+// (checkRenderable), so what the window shows as refused is what renderer 0.3.0 refuses.
 //
 //   sv_editor_gui_gallery OUTDIR AMEN_WAV        (AMEN_WAV: design/editor/tools/gen_editor_data.py --wav)
 //
 // Exit status: 0 when every check passes, 1 otherwise (missing input is an error, never a pass).
 #include "EditorGui.h"
+#include "EditorWindowA.h"
 #include "sv/audio_io/PcmReader.h"
+#include "sv/recipe/RecipeIO.h"
+#include "sv/dsp/ZeroCrossing.h"
+#include "sv/render/Render.h"
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <functional>
+#include <typeinfo>
 
 using namespace sv::editor::gui;
 
@@ -35,6 +44,37 @@ bool save (juce::Component& c, const juce::File& dir, const std::string& name)
     }
     std::printf ("wrote %s (%d x %d)\n", name.c_str(), c.getWidth(), c.getHeight());
     return ok;
+}
+
+// Visible components of a window, in window coordinates: clipping containers are replaced by what they hold
+// (a viewport counts as one). Two that overlap, or one outside the window, are layout faults.
+std::vector<std::pair<std::string, juce::Rectangle<int>>> overlaps (juce::Component& win)
+{
+    std::vector<std::pair<juce::Component*, juce::Rectangle<int>>> leaves;
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& parent)
+    {
+        for (auto* c : parent.getChildren())
+        {
+            if (! c->isVisible() || c->getWidth() <= 0 || c->getHeight() <= 0) continue;
+            const auto r = win.getLocalArea (&parent, c->getBounds());
+            bool self = true, children = true;
+            c->getInterceptsMouseClicks (self, children);
+            if (! self) walk (*c);   // a clipping container
+            else leaves.push_back ({ c, r });
+        }
+    };
+    walk (win);
+    std::vector<std::pair<std::string, juce::Rectangle<int>>> faults;
+    auto name = [] (juce::Component* c) { return std::string (typeid (*c).name()); };
+    for (std::size_t i = 0; i < leaves.size(); ++i)
+    {
+        if (! win.getLocalBounds().contains (leaves[i].second)) faults.push_back ({ name (leaves[i].first) + " outside the window", leaves[i].second });
+        for (std::size_t j = i + 1; j < leaves.size(); ++j)
+            if (leaves[i].second.intersects (leaves[j].second))
+                faults.push_back ({ name (leaves[i].first) + " overlaps " + name (leaves[j].first), leaves[i].second.getIntersection (leaves[j].second) });
+    }
+    for (const auto& [what, r] : faults) std::printf ("  layout fault: %s at %d,%d %dx%d\n", what.c_str(), r.getX(), r.getY(), r.getWidth(), r.getHeight());
+    return faults;
 }
 
 juce::MouseEvent mouse (juce::Component& c, juce::Point<float> p)
@@ -249,6 +289,268 @@ int main (int argc, char** argv)
     MidiInputLine midi;
     midi.setSize (256, 20);
     save (midi, out, "midi-line");
+
+    // ================================================================================================ the window
+    // the mockup's recipe in recipe 1.0. Percussive is not storable in 1.0 (P-9 proposes it for 1.1), so the
+    // closest 1.0 request is written: bpm_sync 170 -> 174, transparent. The Filter row is an eq high-pass band
+    // (tg.eq.biquad/1); the "filter" type (tg.svf/1) is not implemented.
+    const std::string recipeJson = std::string (R"({"format":"tg.sonicvault.recipe","schema_version":"1.0.0",
+      "engine":{"render_version":"0.3.0","algorithms":{"resampler":"r8brain.24/7.7"}},
+      "source":{"sample_uuid":"7d1c3f0e-5b8a-5c47-9e21-0a6b4c2d8e10","audio_hash":")") + sv::render::pcmHash (*pcm) + R"(","sample_rate":44100,"channels":2,"frames":249035},
+      "region":{"start_frame":62264,"end_frame":186782,"reverse":false,"dc_remove":false},
+      "channels":{"mode":"preserve"},
+      "pitch":{"root_note":{"midi":60,"source":"user"},"target_note":63,"transpose_semitones":3,"fine_cents":0,"mode":"repitch"},
+      "time":{"mode":"bpm_sync","source_bpm":170.0,"target_bpm":174.0,"algorithm":"transparent","transient_preserve":true},
+      "effects":[
+        {"id":"1b7e2a40-3c55-5d6e-8f90-a1b2c3d4e5f6","type":"eq","bypass":false,"algorithm":"tg.eq.biquad/1","params":{"phase":"minimum","bands":[{"kind":"highpass","freq_hz":40.0,"gain_db":0.0,"q":0.7071}]}},
+        {"id":"2c8f3b51-4d66-5e7f-9a01-b2c3d4e5f6a7","type":"vintage_sampler","bypass":false,"algorithm":"tg.eracrush/1","params":{"machine":"sp1200","drive":0.3,"mix":1.0}},
+        {"id":"3d904c62-5e77-5f80-ab12-c3d4e5f6a7b8","type":"compressor","bypass":true,"algorithm":"tg.comp/1","params":{"threshold_db":-18.0,"ratio":4.0,"attack_ms":10.0,"release_ms":120.0,"knee_db":0.0,"makeup_db":0.0}}],
+      "loop":{"enabled":true,"start_frame":124544,"end_frame":186782,"mode":"forward","crossfade_frames":0,"crossfade_curve":"linear"},
+      "envelope":{"fade_in":{"frames":0,"curve":"linear"},"fade_out":{"frames":2646,"curve":"equal_power"},"amp":null},
+      "level":{"gain_db":0.0,"normalise":{"mode":"peak","target":-0.3}}})";
+    auto parsed = sv::recipe::parse (recipeJson);
+    for (const auto& d : parsed.errors) std::printf ("recipe error: %s: %s\n", d.path.c_str(), d.message.c_str());
+    check (parsed.ok(), "window: the mockup's example recipe parses (recipe 1.0)");
+    if (! parsed.ok()) { std::printf ("%d check(s) failed\n", failures); return 1; }
+    const auto refused = sv::render::checkRenderable (*parsed.recipe);
+    for (const auto& e : refused) std::printf ("renderer 0.3.0 refuses: [%s] %s\n", e.code.c_str(), e.message.c_str());
+    check (refused.size() == 2, "window: renderer 0.3.0 refuses exactly the two stages the mockup shows on (stage 5b, the vintage sampler)");
+
+    const auto& C = Theme::colours();
+    using W = EditorWindowA;
+    W::Content wc;
+    wc.sampleName = "Amen_174_Pitched";
+    wc.sourceFile = "Amen_Break_Chopped_170.wav";
+    wc.titleDetail = "(virtual sample, version 3)";
+    {
+        // the word length of the file read (its fmt chunk); the mockup's caption says 16-bit for its source
+        juce::MemoryBlock mb;
+        juce::File (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])).loadFileAsData (mb);
+        const auto* d = static_cast<const unsigned char*> (mb.getData());
+        for (std::size_t i = 12; i + 24 <= mb.getSize(); ++i)
+            if (std::memcmp (d + i, "fmt ", 4) == 0) { wc.sourceFormat = std::to_string (d[i + 22] | (d[i + 23] << 8)) + "-bit"; break; }
+    }
+    for (const auto& e : refused) wc.refusals.push_back (e.message);
+    wc.history = { { "Opened version 3", "saved" }, { "Detect 16 slices", "sens. 62" }, { "Loop bar 3", "forward" }, { "Pitch +3 st", "repitch" },
+                   { "Time 170 \xe2\x86\x92 174", "percussive" }, { "Add vintage sampler", "" }, { "Bypass compressor", "" },
+                   { "Normalise \xe2\x88\x92" "0.3 dBFS", "" }, { "Fade out 60 ms", "now" }, { "Gain \xe2\x88\x92" "1.5 dB", "redo" } };
+    wc.historyCurrent = 8;
+    wc.versions = { { "v3", "1 Dec 18:42", "open" }, { "v2", "1 Dec 17:05", "compare" }, { "v1", "30 Nov 22:10", "compare" } };
+    wc.variationName = "Amen_174_Pitched_Alt";
+    wc.collection = "Dark Jungle Track 001 \xe2\x80\xba Breaks";
+    wc.collections = { wc.collection, "Dark Jungle Track 001 \xe2\x80\xba Drums" };
+    wc.recipeId = sv::recipe::recipeHash (*parsed.recipe);
+    wc.renderKey = "none (does not render)";
+    wc.dragFileName = "Amen_174_Pitched.wav";
+    wc.pcm = pcm;
+    wc.regionStart = rs;
+    wc.regionEnd = re;
+    wc.slices = sl;
+    wc.selectedSlice = 6;
+    wc.playingSlice = 9;
+    wc.loop = std::make_pair (sl[8], re);
+    wc.fadeOut = std::make_pair (re - fadeSrc, re);
+    wc.fadeOutLabel = "Fade out 60 ms";
+    wc.playhead = 132900;
+    wc.sourceBpm = 170;
+    wc.viewFrom = (double) rs - 15000;
+    wc.viewTo = (double) re + 12000;
+    wc.sensitivity = 62;
+    wc.stagesBefore = { { "1", "Source", "verified, unchanged", C.sel, true, false, {} },
+                        { "2", "Region", "62,264 \xe2\x80\x93 186,782 \xc2\xb7 bars 2\xe2\x80\x93" "3", C.sel, true, true, {} },
+                        { "3", "DC removal", "\xe2\x80\x94", C.sel, false, true, W::reason ("dc") },
+                        { "3b", "Channels", "stereo as recorded", C.sel, true, false, {} },
+                        { "4", "Reverse", "\xe2\x80\x94", C.sel, false, true, {} } };
+    wc.stagesAfter = { { "7", "Loop", "forward \xc2\xb7 bar 3 \xc2\xb7 no crossfade", C.amber, true, true, {} },
+                       { "8", "Fades", "out 60 ms \xc2\xb7 2,646 fr \xc2\xb7 eq. power", C.coral, true, true, {} },
+                       { "9", "Gain", "0.0 dB", C.waveTile, false, true, {} },
+                       { "10", "Normalise", "peak \xe2\x88\x92" "0.3 dBFS", C.waveTile, true, true, {} } };
+    wc.semitones = 3;
+    wc.timeMode = 1;   // the mockup's Percussive: requested, refused
+    wc.tempoFrom = 170;
+    wc.tempoTo = 174;
+    wc.effects = { { "Filter", "High-pass 40 Hz \xc2\xb7 12 dB/oct", C.violet, StageState::on, {} },
+                   { "Vintage sampler", "SP-1200 style \xc2\xb7 12-bit \xc2\xb7 drive 0.30", C.coral, StageState::on, W::reason ("vintage") },
+                   { "Compressor", "\xe2\x88\x92" "18 dB \xc2\xb7 4 : 1 \xc2\xb7 10 ms", C.sky, StageState::bypassed, W::reason ("compressor") } };
+    // with A unavailable (the recipe does not render) the audition is the original: the position is in source time
+    {
+        const double t = (132900.0 - rs) / 44100.0, d = (double) (re - rs) / 44100.0;
+        const int six = (int) std::floor (t * 170.0 / 60.0 * 4 + 1e-9);
+        char pos[32], det[64];
+        std::snprintf (pos, sizeof pos, "0:%06.3f", t);
+        std::snprintf (det, sizeof det, "/ 0:%06.3f \xc2\xb7 bar %d.%d.%d", d, six / 16 + 1, (six / 4) % 4 + 1, six % 4 + 1);
+        wc.position = pos;
+        wc.positionDetail = det;
+    }
+    wc.keys = { 41, 79, 60, std::make_pair (48, 72), true, std::nullopt };
+    wc.keysOn = { 64 };
+
+    W win;
+    win.setSize (1680, 1050);
+    std::vector<W::Event> events;
+    win.onEvent = [&] (const W::Event& e) { events.push_back (e); };
+    win.setHostConnected (true);
+    win.setContent (wc);
+    win.transportView().setPosition (wc.position, wc.positionDetail);
+    save (win, out, "window");
+    check (overlaps (win).empty(), "window: at 1680 x 1050 no two components overlap and none leaves the window");
+    std::printf ("window: unavailable controls (%d):\n", (int) win.unavailable().size());
+    for (const auto& [what, why] : win.unavailable()) std::printf ("  - %s: %s\n", what.c_str(), why.c_str());
+    {
+        auto has = [&] (const std::string& what) { for (const auto& u : win.unavailable()) if (u.first.find (what) != std::string::npos) return true; return false; };
+        check (has ("Spectrogram") && has ("Keep length") && has ("Keep formants") && has ("Transparent") && has ("Percussive") && has ("Tonal")
+                   && has ("Classic Akai") && has ("Vintage sampler") && has ("Compressor") && has ("DC removal") && has ("virtual samples")
+                   && has ("Render to store") && has ("Export") && has ("A \xc2\xb7 Processed") && has ("WAV drag tile"),
+               "window: every control without an engine feature is listed as unavailable, with its reason");
+        bool reasons = true;
+        for (const auto& u : win.unavailable()) reasons = reasons && ! u.second.empty();
+        check (reasons, "window: no unavailable control is without a reason");
+        check (win.segmented ("A \xc2\xb7 Processed")->getSelected() == 1, "window: the recipe does not render, so the audition is B (Original)");
+
+        auto click = [&] (juce::Point<float> p) { auto e = mouse (win, p); win.mouseDown (e); win.mouseUp (e); };
+        // slices
+        events.clear();
+        click (win.cellBounds (3).getCentre());
+        check (win.content().selectedSlice == 3 && win.sampleView().getMarker() == sl[3] && ! events.empty() && events.back().name == "slice-select",
+               "window: a slice cell selects the slice; the sample view follows it");
+        click (win.cellBounds (6).getCentre());
+        // undo and redo
+        win.button ("Undo")->onClick();
+        check (win.content().historyCurrent == 7 && win.button ("Undo")->getText() == "\xe2\x86\xb6 Undo Normalise", "window: Undo steps back and names the step it would undo next");
+        win.button ("Redo")->onClick();
+        check (win.content().historyCurrent == 8 && win.button ("Redo")->getText() == "\xe2\x86\xb7 Redo Gain", "window: Redo steps forward");
+        // refused and unavailable controls do nothing
+        events.clear();
+        click (win.modeBounds (1).getCentre());
+        click (win.modeBounds (0).getCentre());
+        check (win.content().timeMode == 1 && events.empty(), "window: unavailable time-stretch modes do nothing");
+        auto e3 = mouse (win, win.stageBounds ("3").getCentre());
+        win.mouseDown (e3); win.mouseUp (e3);
+        check (! win.content().stagesBefore[2].on && events.empty(), "window: DC removal (proposed, unreviewed) cannot be switched on");
+        auto fx = win.effectBounds (1);
+        click ({ fx.getRight() - 30, fx.getCentreY() });
+        check (win.content().effects[1].state == StageState::on && events.empty(), "window: the vintage sampler (refused) cannot be switched");
+        auto renderButton = win.button ("Render to store");
+        auto eb = mouse (*renderButton, { 10.f, 10.f });
+        renderButton->mouseUp (eb);
+        check (events.empty() && ! renderButton->isAvailable(), "window: Render to store is unavailable: the recipe does not render");
+        // available controls work
+        click (win.stageBounds ("4").getCentre());
+        check (win.content().stagesBefore[4].on && ! events.empty() && events.back().name == "stage" && events.back().text == "4", "window: a stage row switches its stage (Reverse on)");
+        click (win.stageBounds ("4").getCentre());
+        fx = win.effectBounds (0);
+        click ({ fx.getRight() - 30, fx.getCentreY() });
+        check (win.content().effects[0].state == StageState::bypassed && events.back().name == "effect", "window: an effect's status bypasses it (Filter)");
+        click ({ fx.getRight() - 30, fx.getCentreY() });
+        click (win.modeBounds (5).getCentre());
+        check (win.content().timeMode == 5 && events.back().name == "time-mode", "window: Off is the one time-stretch mode that can be chosen");
+        // the pitch value boxes drag
+        {
+            const auto b = win.pitchBoxBounds (0).getCentre();
+            win.mouseDown (mouse (win, b));
+            juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y - 16 }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &win, &win,
+                                   juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
+            win.mouseDrag (drag);
+            win.mouseUp (drag);
+            check (win.content().semitones == 5 && events.back().name == "pitch", "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
+        }
+        // collapse a module: the next module moves up by the body height
+        const float before = win.modeBounds (0).getY();
+        win.setCollapsed ("Pitch", true);
+        check (std::abs ((before - win.modeBounds (0).getY()) - 140.5f) < 0.01f, "window: collapsing Pitch moves Time stretch up by the Pitch body (140.5 px)");
+        win.setCollapsed ("Pitch", false);
+        win.setCollapsed ("History", true);
+        check (win.isCollapsed ("History"), "window: the History section collapses");
+        win.setCollapsed ("History", false);
+        // panel resizing at the left divider
+        const int waveW = win.waveform().getWidth();
+        {
+            const juce::Point<float> d (299.f, 500.f);
+            win.mouseDown (mouse (win, d));
+            juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { 339.f, 500.f }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &win, &win,
+                                   juce::Time::getCurrentTime(), d, juce::Time::getCurrentTime(), 1, false);
+            win.mouseDrag (drag);
+            win.mouseUp (drag);
+        }
+        check (win.panelSizes()[0] == 338 && win.waveform().getWidth() == waveW - 40, "window: dragging the left divider widens the left column; the waveform gives the space");
+        win.setPanelSizes (298, 404, 156);
+        // lanes: Mid is one lane, (L + R) / 2
+        win.segmented ("Stereo")->setSelected (1, true);
+        check (win.waveform().getMarks().laneNames.size() == 1 && win.waveform().getMarks().laneNames[0] == "Mid", "window: the Mid lane shows one lane, named Mid");
+        win.segmented ("Stereo")->setSelected (0, true);
+        // zoom
+        win.button ("1 : 1")->onClick();
+        check (std::abs ((win.waveform().viewEnd() - win.waveform().viewStart()) - win.waveform().getWidth()) < 1e-9, "window: 1 : 1 samples shows one frame per pixel");
+        win.button ("Fit")->onClick();
+        check (win.waveform().viewStart() == 0 && win.waveform().viewEnd() == (double) pcm->frames(), "window: Fit shows the whole file");
+        win.waveform().setView ((double) rs - 15000, (double) re + 12000);
+        // region drag with Snap to zero crossings on: the new start is a zero crossing
+        {
+            auto& wv = win.waveform();
+            const float sx = wv.xAtFrame ((double) rs);
+            auto down = mouse (wv, { sx, 200.f });
+            wv.mouseDown (down);
+            juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { sx + 37.f, 200.f }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &wv, &wv,
+                                   juce::Time::getCurrentTime(), { sx, 200.f }, juce::Time::getCurrentTime(), 1, false);
+            wv.mouseDrag (drag);
+            wv.mouseUp (drag);
+            std::vector<const float*> ptr { pcm->channels[0].data(), pcm->channels[1].data() };
+            const auto start = win.content().regionStart;
+            check (start != rs && sv::dsp::isZeroCrossing ({ ptr.data(), 2, pcm->frames() }, start, sv::dsp::Slope::any)
+                       && events.back().name == "region" && win.content().slices.front() == start,
+                   "window: dragging Start with Snap on lands on a zero crossing; the first slice follows");
+        }
+        // the keyboard plays notes; Slices mode numbers the slice keys
+        {
+            auto& kb = win.keyboardView();
+            const float ww = kb.getWidth() / 23.f;
+            auto e = mouse (kb, { ww * 11.5f, kb.getHeight() - 10.f });
+            kb.mouseDown (e); kb.mouseUp (e);
+            check (events.size() >= 2 && events[events.size() - 2].name == "note-on" && events[events.size() - 2].a == 60, "window: a key plays its note (C3 = 60)");
+            win.segmented ("Sample")->setSelected (1, true);
+            check (kb.getLayout().slices && kb.getLayout().slices->second == (int) win.content().slices.size(), "window: Keys play Slices maps one key per slice");
+            win.segmented ("Sample")->setSelected (0, true);
+        }
+        // slice detection reruns on the PCM (tg.onset.flux/1) when the method or the sensitivity changes
+        win.segmented ("Transients")->setSelected (2, true);
+        check (events.back().name == "slices-detected" && win.content().slices.size() == 16, "window: Equal keeps the count and divides the region equally");
+        win.segmented ("Transients")->setSelected (0, true);
+        std::printf ("window: Transients at sensitivity %d finds %d slices (tg.onset.flux/1)\n", win.content().sensitivity, (int) win.content().slices.size());
+        check (events.back().name == "slices-detected" && win.content().slices.size() >= 2, "window: Transients detects slices in the region from PCM");
+        // the host's buttons report to the host
+        events.clear();
+        win.button ("Save")->onClick();
+        check (! events.empty() && events.back().name == "save", "window: Save asks the host to save a version");
+        W unhosted;
+        unhosted.setSize (1680, 1050);
+        unhosted.setContent (wc);
+        check (! unhosted.button ("Save")->isAvailable() && unhosted.button ("Save")->unavailableReason() == W::reason ("host"),
+               "window: without the app, Save is unavailable and says why");
+    }
+    // the same content again for the size variants: the minimum size (1360 x 860) and with modules collapsed
+    {
+        W small;
+        small.setSize (W::minimumWidth, W::minimumHeight);
+        small.setHostConnected (true);
+        small.setContent (wc);
+        small.transportView().setPosition (wc.position, wc.positionDetail);
+        check (small.waveform().getWidth() == W::minimumWidth - 298 - 404 - 4 - 24 && small.waveform().getHeight() == W::minimumHeight - 100 - 156 - 2 - 146 - 222,
+               "window: at the minimum size the centre column and the waveform take the change in size");
+        check (overlaps (small).empty(), "window: at the minimum size no two components overlap and none leaves the window");
+        juce::Image img = small.createComponentSnapshot (small.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream o (out.getChildFile ("window-minimum@1x.png"));
+        if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (img, o); }
+        W folded;
+        folded.setSize (1680, 1050);
+        folded.setHostConnected (true);
+        folded.setContent (wc);
+        folded.setCollapsed ("Pitch", true);
+        folded.setCollapsed ("Effects", true);
+        folded.setCollapsed ("Recipe versions", true);
+        juce::Image img2 = folded.createComponentSnapshot (folded.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream o2 (out.getChildFile ("window-collapsed@1x.png"));
+        if (o2.openedOk()) { o2.setPosition (0); o2.truncate(); juce::PNGImageFormat().writeImageToStream (img2, o2); }
+    }
 
     std::printf ("%d check(s) failed\n", failures);
     return failures == 0 ? 0 : 1;
