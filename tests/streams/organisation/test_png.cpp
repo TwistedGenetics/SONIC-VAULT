@@ -395,7 +395,19 @@ TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a li
     CHECK_FALSE (r->alreadyImported);
     CHECK (r->width == 32);
     CHECK (r->storedAt == appIcons / (r->sha256 + ".png"));
-    CHECK (orgtest::readText (r->storedAt) == orgtest::readText (chosen));
+    // The stored file is Sonic Vault's canonical re-encoding (Review 02), not the user's bytes: the same
+    // pixels as 8-bit RGBA, and canonicalising the stored file gives it back unchanged.
+    const auto stored = orgtest::readText (r->storedAt);
+    CHECK (sv::sha256Hex (stored) == r->sha256);
+    CHECK (sv::sha256Hex (stored) != originalHash);
+    auto storedImage = png::decode (stored);
+    ORG_REQUIRE_OK (storedImage);
+    CHECK (storedImage->colourType == 6);
+    CHECK (storedImage->bitDepth == 8);
+    CHECK (png::toRgba8 (*storedImage) == png::toRgba8 (*png::decode (orgtest::readText (chosen))));
+    auto again2 = png::canonicalise (stored);
+    ORG_REQUIRE_OK (again2);
+    CHECK (sv::sha256Hex (again2->png) == r->sha256);
     CHECK (db->scalarText ("SELECT sha256 FROM icons WHERE id = " + std::to_string (r->iconId)) == r->sha256);
     auto again = importIcon (o, chosen, appIcons);
     ORG_REQUIRE_OK (again);

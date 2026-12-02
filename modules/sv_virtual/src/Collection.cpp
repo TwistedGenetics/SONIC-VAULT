@@ -668,19 +668,25 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
     if (parentDepth + vc.summary.nodes.deepest > maxDepth)
         return fail (errc::depthLimit, "Here, the collection's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
+    // Icons are checked and re-encoded like an imported PNG; the archive's sha256 maps to the stored
+    // canonical file's (they differ for archives made before icons were stored canonically).
+    std::map<std::string, std::string> canonicalSha;
     for (auto& [sha, bytes] : vc.iconFiles)
     {
-        auto img = png::decode (bytes, options.iconLimits);
-        if (! img) { report.warnings.push_back ("An icon in the collection was not imported: " + img.error().message); continue; }
+        auto canonical = png::canonicalise (bytes, options.iconLimits);
+        if (! canonical) { report.warnings.push_back ("An icon in the collection was not imported: " + canonical.error().message); continue; }
         if (options.iconFolder.empty()) { report.warnings.push_back ("An icon in the collection was not stored: no icon folder was given."); continue; }
+        const auto storedAs = sha256Hex (canonical->png);
         try
         {
-            auto stored = storeIconFile (db, bytes, sha, options.iconFolder);
+            auto stored = storeIconFile (db, canonical->png, storedAs, options.iconFolder);
             if (! stored) { report.warnings.push_back ("An icon in the collection was not stored: " + stored.error().message); continue; }
         }
         catch (const db::Error& e) { return fail (errc::database, e.what()); }
+        canonicalSha[sha] = storedAs;
         ++report.iconsStored;
     }
+    auto storedSha = [&] (const std::string& sha) { auto it = canonicalSha.find (sha); return it == canonicalSha.end() ? sha : it->second; };
     std::map<std::string, std::vector<const ItemMatch*>> matchesByNode;
     for (auto& m : plan.items) matchesByNode[m.nodeUuid].push_back (&m);
     auto r = o.record ("Import collection “" + vc.summary.rootName + "”", [&] (ChangeRecorder& rec) -> Result<void>
@@ -690,12 +696,13 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
         for (auto& ic : doc["icons"].items())
         {
             const bool builtin = ic["builtin"].isString();
+            const std::string key = builtin ? ic["builtin"].asString() : storedSha (ic["sha256"].asString());
             auto st = db.prepare (builtin ? "SELECT id FROM icons WHERE builtin_key = ?1" : "SELECT id FROM icons WHERE sha256 = ?1");
-            st.bind (1, builtin ? ic["builtin"].asString() : ic["sha256"].asString());
+            st.bind (1, key);
             if (st.step()) { iconMap[ic["id"].asString()] = st.int64 (0); continue; }
             auto ins = db.prepare ("INSERT INTO icons (kind, builtin_key, sha256, width, height, original_name, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
             ins.bind (1, builtin ? "builtin" : "custom");
-            if (builtin) ins.bind (2, ic["builtin"].asString()).bindNull (3); else ins.bindNull (2).bind (3, ic["sha256"].asString());
+            if (builtin) ins.bind (2, key).bindNull (3); else ins.bindNull (2).bind (3, key);
             if (ic["width"].isNumber()) ins.bind (4, (std::int64_t) ic["width"].asNumber()); else ins.bindNull (4);
             if (ic["height"].isNumber()) ins.bind (5, (std::int64_t) ic["height"].asNumber()); else ins.bindNull (5);
             if (ic["originalName"].isString()) ins.bind (6, ic["originalName"].asString()); else ins.bindNull (6);

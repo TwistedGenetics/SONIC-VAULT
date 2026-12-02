@@ -74,16 +74,17 @@ Result<fs::path> storeIconFile (db::Database& db, std::string_view bytes, const 
 Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const std::string& originalName, const fs::path& iconFolder, const png::Limits& limits)
 {
     if (auto where = checkIconFolder (o.database(), iconFolder); ! where) return where.error();
-    auto img = png::decode (bytes, limits);
-    if (! img) return img.error();
+    // Checked, then re-encoded: the stored file is always Sonic Vault's own canonical PNG (Review 02).
+    auto canonical = png::canonicalise (bytes, limits);
+    if (! canonical) return canonical.error();
     IconImport r;
-    r.sha256 = sha256Hex (bytes);
-    r.width = img->width;
-    r.height = img->height;
+    r.sha256 = sha256Hex (canonical->png);
+    r.width = canonical->width;
+    r.height = canonical->height;
     auto& db = o.database();
     try
     {
-        auto stored = storeIconFile (db, bytes, r.sha256, iconFolder);
+        auto stored = storeIconFile (db, canonical->png, r.sha256, iconFolder);
         if (! stored) return stored.error();
         r.storedAt = *stored;
         auto st = db.prepare ("SELECT id FROM icons WHERE sha256 = ?1");

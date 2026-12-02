@@ -14,7 +14,7 @@ namespace sv::virt {
 struct IconImport
 {
     std::int64_t iconId = 0;
-    std::string sha256;              // 64 hex digits
+    std::string sha256;              // 64 hex digits: of the stored canonical file (png::canonicalise), not of the original
     int width = 0, height = 0;
     bool alreadyImported = false;    // the same image was imported before; nothing new was stored
     std::filesystem::path storedAt;
