@@ -150,7 +150,7 @@ struct ExportReport
 
 ExportReport runExport (const ExportPlan&, const ExportRequest&, ExportFs&, ItemSource&);
 
-/** The manifest (`export-manifest/1.0`) for a plan and its outcomes. */
+/** The manifest (`export-manifest/1.1`) for a plan and its outcomes. */
 std::string buildManifest (const ExportPlan&, const std::vector<ItemOutcome>&, const ExportRequest&,
                            const std::vector<ExtraFileOutcome>& extraFiles = {});
 

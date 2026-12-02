@@ -43,9 +43,26 @@ SMPL = b'smpl' + struct.pack('<I', 36) + struct.pack('<9I', 0, 0, 22675, 60, 0, 
 
 def item(i, path, data, rate, channels, bits, is_float=False, frames=0, method='copy'):
     fmt = {'container': 'wav', 'sample_rate': rate, 'bit_depth': bits, 'float': is_float, 'channels': channels}
-    return {'path': path, 'item_id': i, 'state': 'done', 'method': method, 'output_bytes': len(data),
-            'output_sha256': hashlib.sha256(data).hexdigest(), 'source_format': {**fmt, 'frames': frames},
-            'output_format': fmt}
+    return {'path': path, 'kind': 'original', 'item_id': i, 'name': Path(path).stem, 'original_file': Path(path).name,
+            'state': 'done', 'method': method, 'output_bytes': len(data), 'output_sha256': hashlib.sha256(data).hexdigest(),
+            'source_format': {**fmt, 'frames': frames}, 'output_format': {**fmt, 'dither': 'none'},
+            'source_content_hash': '0' * 32, 'source_pcm_hash': '1' * 32, 'recipe_hash': ''}
+
+
+def manifest(items):
+    """A complete export-manifest/1.1, as sv_export writes it."""
+    return {
+        'format': 'export-manifest/1.1',
+        'job': {'id': '0190c2a1-7e00-7000-8000-000000000001', 'created_at': '2026-12-02T12:00:00.000Z', 'app_version': 'test', 'target': 'folder'},
+        'pack': {'name': 'Pack', 'short_name': '', 'manufacturer': '', 'version': '', 'description': '', 'genre': ''},
+        'root': 'Pack',
+        'settings': {'naming': 'naming-template/1.0', 'template': '{name}', 'file_system': 'apfs', 'charset': 'unicode',
+                     'hierarchy': 'tree', 'collisions': 'suffix', 'note_naming': 'C3', 'manifest': 'inside',
+                     'audio': {'mode': 'keep', 'container': 'wav', 'sample_rate': 0, 'bit_depth': 0, 'float': False, 'channels': 0, 'dither': 'tpdf'},
+                     'profile': {'id': '', 'version': ''}},
+        'items': items, 'programs': [], 'issues': [],
+        'summary': {'items': len(items), 'done': len(items), 'failed': 0, 'skipped': 0},
+    }
 
 
 class ValidateExport(unittest.TestCase):
@@ -78,7 +95,7 @@ class ValidateExport(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def write_manifest(self):
-        (self.pack / ve.MANIFEST).write_text(json.dumps({'root': 'Pack', 'items': self.items, 'programs': []}))
+        (self.pack / ve.MANIFEST).write_text(json.dumps(manifest(self.items)))
 
     def run_validator(self, target=None, **kw):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -147,6 +164,33 @@ class ValidateExport(unittest.TestCase):
         rc, out = self.run_validator(self.zip_pack(extra='Pack/.DS_Store'))
         self.assertEqual(rc, 1)
         self.assertIn('unexpected entry Pack/.DS_Store', out)
+
+    def test_a_manifest_of_another_format_fails(self):
+        m = manifest(self.items)
+        m['format'] = 'export-manifest/1.0'
+        (self.pack / ve.MANIFEST).write_text(json.dumps(m))
+        rc, out = self.run_validator()
+        self.assertEqual(rc, 1)
+        self.assertIn("manifest format 'export-manifest/1.0'", out)
+
+    def test_a_manifest_item_without_1_1_fields_fails(self):
+        del self.items[0]['source_pcm_hash']
+        self.write_manifest()
+        rc, out = self.run_validator()
+        self.assertEqual(rc, 1)
+        self.assertIn("lacks ['source_pcm_hash']", out)
+
+    def test_the_manifest_schema_is_applied_when_jsonschema_is_installed(self):
+        try:
+            import jsonschema  # noqa: F401  (optional)
+        except ImportError:
+            self.skipTest('jsonschema is not installed; the standard-library structure checks still ran')
+        self.items[0]['source_content_hash'] = 'not hex'
+        self.write_manifest()
+        rc, out = self.run_validator()
+        self.assertEqual(rc, 1)
+        self.assertIn("manifest schema: ['items', 0, 'source_content_hash']", out)
+        self.assertIn('JSON schema (jsonschema)', out)
 
     def test_missing_ffprobe_is_a_skip_when_required(self):
         orig = ve.ffprobe_path

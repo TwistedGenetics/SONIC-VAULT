@@ -91,7 +91,7 @@ TEST_CASE ("folder export: writes the plan atomically with a manifest", "[export
     CHECK (manifestText == rep.manifestJson);
     auto m = sv::json::parse (manifestText);
     REQUIRE (m.has_value());
-    CHECK ((*m)["format"].asString() == "export-manifest/1.0");
+    CHECK ((*m)["format"].asString() == "export-manifest/1.1");
     CHECK ((*m)["root"].asString() == "Test Pack");
     REQUIRE ((*m)["items"].items().size() == 3);
     for (const auto& it : (*m)["items"].items())

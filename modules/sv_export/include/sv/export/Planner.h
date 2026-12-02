@@ -14,7 +14,7 @@ namespace sv::exp {
 
 /** The manifest's file name at the export root; the planner keeps it free. */
 inline constexpr const char* manifestFileName = "sonic-vault-manifest.json";
-inline constexpr const char* manifestVersion = "export-manifest/1.0";
+inline constexpr const char* manifestVersion = "export-manifest/1.1";   // schema: modules/sv_export/schema/export-manifest.schema.json
 
 struct AudioTarget
 {

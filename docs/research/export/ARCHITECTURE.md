@@ -460,20 +460,46 @@ existing file.
   first. Not proposed now.
 - **Never included**: `.DS_Store`, `__MACOSX/`, resource forks, staging files.
 
-### 7.5 Manifest `export-manifest/1.0` (prototype)
+### 7.5 Manifest `export-manifest/1.1` (prototype; 1.1 approved, E-107)
 
-A JSON file, `sonic-vault-manifest.json`, at the root of every folder export and ZIP. Fields:
-format version; job id; created time; Sonic Vault build; pack metadata; settings (template, target file
-system, hierarchy, collision policy, audio target, profile id and version); per item: output relative
-path, kind (original or virtual), item id, method (copy or render), state (done, skipped, failed),
-error code and detail, source content hash (xxh3-128), recipe hash, render key, output bytes, output
-SHA-256, and the original's file name; plan warnings. Paths are UTF-8, `/`-separated, NFC. The manifest
-lets a re-import relink files to their sources and lets the owner verify a pack (`shasum -a 256`). A
-profile may later ask for the manifest beside the pack instead of inside it, for devices that show every
-file. Implemented placements (`ManifestPlacement`): `inside` (default), `beside` (written as
-`<root>.sonic-vault-manifest.json` next to the pack; it counts as part of the target for the
-existing-target check and the replace digest), and `none` (kept in the job report only). The manifest
-also lists the programs written with the export (`programs`: path, kind, zones, SHA-256).
+A JSON file, `sonic-vault-manifest.json`. Its schema is
+`modules/sv_export/schema/export-manifest.schema.json` (JSON Schema 2020-12), and
+`prototypes/export/validate_export.py` checks every manifest it reads against it.
+
+**Placement** (`ManifestPlacement`):
+- `inside` (default): at the root of every folder export and ZIP.
+- `beside`: `<root>.sonic-vault-manifest.json` next to the pack, for devices that show every file. It
+  counts as part of the target for the existing-target check and the replace digest.
+- `none`: kept in the job report only.
+
+**Fields:**
+- `format`, and `job`: id, created time, app version, folder or ZIP.
+- `pack` metadata, and `root`.
+- `settings`: naming version, template, target file system, charset, hierarchy, collision policy, note
+  naming, manifest placement, audio target, profile id and version.
+- Per item:
+  - output path, kind, item id, name, original file name;
+  - method (copy or render) and state;
+  - error code and detail, or the reason it was skipped;
+  - source and output formats;
+  - source content hash and source PCM hash (xxh3-128, bare hex);
+  - recipe hash;
+  - for written items, output bytes and SHA-256.
+- `programs`: path, kind, zones, bytes, SHA-256, notes.
+- The plan's `issues`, and a `summary`.
+
+Paths are UTF-8, `/`-separated, NFC. The manifest lets a re-import relink files to their sources and
+lets the owner verify a pack (`shasum -a 256`).
+
+**1.1 adds to 1.0:**
+- `settings.manifest`;
+- `items[].source_format` and `items[].output_format` (container, rate, bit depth, float, channels; plus
+  frames for the source and dither for the output);
+- `items[].source_pcm_hash`;
+- `programs`.
+
+The 1.0 text of this section listed a per-item render key. No version of the writer has written one, and
+1.1 does not have it either. A render's key is in the render store's index, keyed by its digest.
 
 ## 8. DAW drag-and-drop matrix (SV-R09; plan)
 

@@ -34,7 +34,41 @@ import zipfile
 from pathlib import Path
 
 MANIFEST = 'sonic-vault-manifest.json'
+MANIFEST_FORMAT = 'export-manifest/1.1'
+MANIFEST_SCHEMA = Path(__file__).resolve().parents[2] / 'modules' / 'sv_export' / 'schema' / 'export-manifest.schema.json'
 EXTENSIBLE = 0xFFFE
+ITEM_KEYS = ('path', 'kind', 'item_id', 'name', 'original_file', 'method', 'state', 'source_format', 'output_format',
+             'source_content_hash', 'source_pcm_hash', 'recipe_hash')
+
+
+def check_manifest(manifest):
+    """The manifest against export-manifest/1.1: required structure with the standard library always, and
+    the JSON schema when jsonschema is installed. Returns (failures, reader description)."""
+    failures = []
+    if manifest.get('format') != MANIFEST_FORMAT:
+        failures.append(f'manifest format {manifest.get("format")!r}, expected {MANIFEST_FORMAT!r}')
+    for key in ('job', 'pack', 'root', 'settings', 'items', 'programs', 'issues', 'summary'):
+        if key not in manifest:
+            failures.append(f'manifest has no {key!r}')
+    for i, item in enumerate(manifest.get('items', [])):
+        missing = [k for k in ITEM_KEYS if k not in item]
+        if missing:
+            failures.append(f'manifest item {i} lacks {missing}')
+        if item.get('state') == 'done' and not ('output_bytes' in item and 'output_sha256' in item):
+            failures.append(f'manifest item {i} is done but has no output_bytes/output_sha256')
+    reader = 'manifest structure (standard library)'
+    try:
+        import jsonschema
+    except ImportError:
+        return failures, reader + '; JSON schema not checked: jsonschema is not installed'
+    schema = json.loads(MANIFEST_SCHEMA.read_text(encoding='utf-8'))
+    cls = getattr(jsonschema, 'Draft202012Validator', None)
+    if cls is None:
+        return failures, reader + '; JSON schema not checked: this jsonschema has no Draft 2020-12 validator'
+    cls.check_schema(schema)
+    for e in sorted(cls(schema).iter_errors(manifest), key=lambda e: list(e.absolute_path)):
+        failures.append(f'manifest schema: {list(e.absolute_path)}: {e.message}')
+    return failures, reader + '; JSON schema (jsonschema)'
 
 
 def parse_riff(data):
@@ -133,6 +167,10 @@ def validate(export_path, manifest_path=None, source_map=None, require_ffprobe=F
     def fail(msg):
         failures.append(msg)
 
+    manifest_failures, manifest_reader = check_manifest(ex.manifest)
+    for m in manifest_failures:
+        fail(m)
+
     with tempfile.TemporaryDirectory() as tmp:
         for item in ex.manifest['items']:
             if item.get('state') != 'done':
@@ -225,7 +263,7 @@ def validate(export_path, manifest_path=None, source_map=None, require_ffprobe=F
 
     if ex.zip:
         ex.zip.close()
-    readers = ['RIFF walker (this script)', f'Python wave ({counts["wave"]} files; {counts["wave_not_applicable"]} float files it cannot read)']
+    readers = [manifest_reader, 'RIFF walker (this script)', f'Python wave ({counts["wave"]} files; {counts["wave_not_applicable"]} float files it cannot read)']
     readers.append(f'ffprobe: {ffprobe_version(exe)} ({counts["ffprobe"]} files)' if exe else 'ffprobe: not installed, not run')
     if ex.zip is not None:
         readers.append('Python zipfile (testzip)')
