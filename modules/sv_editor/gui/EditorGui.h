@@ -96,6 +96,8 @@ public:
     std::function<void (std::int64_t start, std::int64_t end)> onRegionChanged; // drag Start or End
     std::function<void()> onViewChanged;                                       // zoom or scroll
     const Marks& getMarks() const { return marks; }
+    /** Rounded corners (variant A's main view: .main { border-radius: 0 0 6px 6px }). */
+    void setCornerRadii (float top, float bottom) { radiusTop = top; radiusBottom = bottom; repaint(); }
     /** Snap applied to a dragged Start or End (e.g. to a zero crossing); identity when unset. */
     std::function<std::int64_t (std::int64_t)> snapFrame;
 
@@ -111,6 +113,7 @@ private:
     std::shared_ptr<const render::SourcePcm> pcm;
     Marks marks;
     double from = 0, to = 1;
+    float radiusTop = 0, radiusBottom = 0;
     enum class Drag { none, start, end } drag = Drag::none;
 };
 

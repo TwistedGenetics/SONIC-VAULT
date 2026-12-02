@@ -29,7 +29,7 @@ const std::string kCompressor = "No compressor is implemented in renderer 0.3.0 
                                 "REFUSED-STAGES.md); a recipe can keep one only bypassed.";
 const std::string kDc = "DC removal (tg.dc-remove/1) is specified but not yet reviewed; renderer 0.3.0 refuses it unless "
                         "proposed methods are enabled.";
-const std::string kSpectrogram = "The spectrogram view is not built yet.";
+const std::string kSpectrogram = "The spectrogram view is not built in the window yet (its analysis, tg.spectrum/2, exists).";
 const std::string kSlicesToVirtual = "Where slice markers are stored is the lead's decision (D-40; proposal in "
                                      "docs/research/editor/SLICE-STORAGE.md), and creating virtual samples needs the library "
                                      "database (Stream B). Unavailable until both are settled.";
@@ -357,6 +357,7 @@ EditorWindowA::EditorWindowA()
     history.setRowHeight (29);   // variant A: .left .hist li { min-height: 29px }
     versions.setRowHeight (27);  //            .left .vers li { min-height: 27px }
     ab.setStretch (true);
+    wave.setCornerRadii (0, 6);   // .main { border-radius: 0 0 6px 6px }
 
     // name field: the .val.hl box is painted by the window; the editor inside it is transparent
     nameField.setFont (Theme::font (16, Weight::semibold));
@@ -1200,8 +1201,7 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
             // beat labels need 40 px between beats; a bar's time needs room before the next label
             const float beatPx = (float) (beat / (to - from)) * r.getWidth();
             const bool beatLabels = beatPx >= 40;
-            const float barLabel = measureText ("00", 15, Weight::bold) + 6 + measureText ("0:00.000", 13.5f, Weight::medium) + 12;
-            const bool barTimes = barLabel <= (beatLabels ? beatPx : 4 * beatPx);
+            const float room = beatLabels ? beatPx : 4 * beatPx;   // to the next label
             for (auto b = (std::int64_t) std::ceil (from / beat); (double) b * beat < to; ++b)
             {
                 const double f = (double) b * beat;
@@ -1212,12 +1212,15 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
                 g.fillRect (std::floor (x), r.getY(), 1.f, r.getHeight() - 1);
                 if (bt == 1)
                 {
-                    const float base = r.getY() + 5 + (lineHeight (15) - (Theme::font (15).getAscent() + Theme::font (15).getDescent())) / 2 + Theme::font (15).getAscent();
+                    // measured in the mockup at 2x: bar and beat labels share one baseline, 5 px + the 14 px ascent
+                    const float base = r.getY() + 5 + Theme::font (14).getAscent();
                     const float x2 = std::floor (x) + 6 + baseText (g, std::to_string (bar), std::floor (x) + 6, base, 15, Weight::bold, C.ink) + 6;
                     const double t = f / rate;
                     const int mm = (int) std::floor (t / 60);
                     const double ss = t - mm * 60;
-                    if (barTimes) baseText (g, std::to_string (mm) + ":" + (ss < 10 ? "0" : "") + fixed (ss, 3), x2, base, 13.5f, Weight::medium, C.ink3);
+                    const std::string time = std::to_string (mm) + ":" + (ss < 10 ? "0" : "") + fixed (ss, 3);
+                    if (x2 + measureText (time, 13.5f, Weight::medium) + 4 <= std::floor (x) + room)   // never into the next label
+                        baseText (g, time, x2, base, 13.5f, Weight::medium, C.ink3);
                 }
                 else baseText (g, std::to_string (bar) + "." + std::to_string (bt), std::floor (x) + 6, r.getY() + 5 + Theme::font (14).getAscent(), 14, Weight::regular, C.ink2);
             }

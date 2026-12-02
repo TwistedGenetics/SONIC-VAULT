@@ -101,6 +101,13 @@ void WaveformView::paint (juce::Graphics& g)
 {
     const auto& C = Theme::colours();
     const float w = (float) getWidth(), h = (float) getHeight();
+    if (radiusTop > 0 || radiusBottom > 0)
+    {
+        juce::Path clip;
+        const float r = std::max (radiusTop, radiusBottom);
+        clip.addRoundedRectangle (0.f, 0.f, w, h, r, r, radiusTop > 0, radiusTop > 0, radiusBottom > 0, radiusBottom > 0);
+        g.reduceClipRegion (clip);
+    }
     g.fillAll (C.well);
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     // beat and bar grid
