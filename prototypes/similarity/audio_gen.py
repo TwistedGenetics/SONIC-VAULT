@@ -121,8 +121,11 @@ def _saw(freq, n, sr, phase0=0.0):
     return 2.0 * ph - 1.0
 
 
+_NOTE_OFFSET = 0          # semitones added to every MIDI note; set only inside make_sound(note_offset=...)
+
+
 def _midi_hz(m):
-    return 440.0 * 2.0 ** ((m - 69) / 12.0)
+    return 440.0 * 2.0 ** ((m + _NOTE_OFFSET - 69) / 12.0)
 
 
 def _normalise(x, peak_db=-1.0):
@@ -280,10 +283,18 @@ _GEN = {"kick": _kick, "snare": _snare, "hat": _hat, "clap": _clap, "bass": _bas
         "pluck": _pluck, "fm": _fm, "loop": _loop, "stab": _stab, "tone": _tone}
 
 
-def make_sound(family: str, param_seed: int, noise_seed: int, name: str | None = None, sr: int = SR) -> Sound:
+def make_sound(family: str, param_seed: int, noise_seed: int, name: str | None = None, sr: int = SR,
+               note_offset: int = 0) -> Sound:
+    """`note_offset` plays the same patch (same parameters) that many semitones higher; it only affects the
+    families whose pitch is a MIDI note (PITCHED_FAMILIES)."""
+    global _NOTE_OFFSET
     prng = np.random.default_rng(param_seed)
     nrng = np.random.default_rng(noise_seed)
-    x, params = _GEN[family](prng, nrng, sr)
+    _NOTE_OFFSET = note_offset
+    try:
+        x, params = _GEN[family](prng, nrng, sr)
+    finally:
+        _NOTE_OFFSET = 0
     x = _fade_out(x, sr, 3.0)
     return Sound(name or f"{family}-{param_seed}", family, sr, _normalise(x), params)
 
@@ -299,6 +310,22 @@ def make_originals(seed: int, per_family: int) -> list[Sound]:
             out[-1].params["_seeds"] = (ps, ns)
     del ss
     return out
+
+
+PITCHED_FAMILIES = ("bass", "reese", "pad", "pluck", "fm", "stab", "tone")   # pitch set by a MIDI note
+
+
+def other_note(orig: Sound, semitones: int, seed: int) -> Sound:
+    """The same patch played at another note and rendered separately (another noise seed), as one note of a
+    multisampled instrument would be: not a copy of `orig`, so never a pitch variant of it."""
+    if orig.family not in PITCHED_FAMILIES:
+        raise ValueError(f"{orig.family} has no MIDI note")
+    ps, ns = orig.params["_seeds"]
+    s = make_sound(orig.family, ps, ns ^ (0x7F4A7C15 + seed), name=f"{orig.name}~note{semitones:+d}", note_offset=semitones)
+    s.source = orig.name
+    s.relation = "other_note"
+    s.params["note_offset"] = semitones
+    return s
 
 
 def noise_twin(orig: Sound, seed: int) -> Sound:
