@@ -57,6 +57,19 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Decoder-change carry-over** of your pair decisions: a design proposal.
 - **Tests:** C++ 35/35, also under ASan + UBSan; Python 37/37.
 
+**Fourth increment** (2 December 2026):
+- **Migration 11, carry-over columns.** `carried_from` and two `end_reason` values; the carry-over logic stays a proposal, as marked.
+- **Migration 11, E-106** after D's review:
+  - `inputHash` text;
+  - `AUTOINCREMENT` ids;
+  - a verified-model trigger, working in either order of 10 and 11;
+  - `feature_vectors` per audio, with rhythmic per sample.
+  - **Migration orders.** 7 → 11 and 8 → 11, with D's 10 before or after, are tested with D's real file (16 ok). Without it, the order test is skipped.
+- **Windows.** Unique temporary directories per test; readers closed first; `VectorFile` opens with share-delete; the replacement rule is documented and tested.
+- **IVF-Flat in C++** with exact scores, a delta list, tombstones, index files and Python parity. At 100k (one run): recall@10 0.963 / 0.979 / 0.986 at 2.3 / 4.5 / 8.7 ms (nprobe 16 / 32 / 64), against IVF-PQ's 0.942 / 0.956 / 0.963 at 1.0 / 1.3 / 1.8 ms. Heap 106 MB against 10.8 MB.
+- **Allocator heap counters** in the bench. The id index alone: hash map 45.85, sorted arrays 12.00 bytes per item (measured).
+- **Tests:** C++ 43/43, also under ASan + UBSan and with `ctest -j2`; Python 43 + 1 skipped (44/44 with D's file and develop's schema).
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
@@ -64,7 +77,6 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - B-13 pitch variants;
 - a map prototype;
 - owner-judged sets;
-- C++ IVF-Flat;
 - the carry-over itself (design only);
 - `export_embeddings.py` for real embeddings.
 

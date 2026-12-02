@@ -315,6 +315,7 @@ Result files: `results/cpp_ab_idmap_{hashmap,sorted}_100000.json`.
 - **RSS did not move.** The small allocations reuse heap that training had already made resident, so RSS cannot resolve about 3 MB here.
 - **Not worth a rerun.** The 100k numbers therefore do not show a 1M rerun to be worth it, and 1M was **not** rerun.
 - **The 1M saving is computed only:** about 28 MB of the 118 MiB (≈ 40 MB of hash map, against 12 MB of arrays).
+- **Fourth increment, measured.** Allocator counters (§3.6) measure the two structures on their own at 100k: **45.85** bytes per item for the hash map and **12.00** for the sorted arrays. At 1M that would be about 34 MB saved; this figure is **extrapolated** linearly, not measured.
 
 **IVF-PQ index files at 100k.** `… --save FILE`, at `d9be268`. Result file: `results/cpp_persistence_clustered_100000.json`.
 
@@ -324,6 +325,57 @@ Result files: `results/cpp_ab_idmap_{hashmap,sorted}_100000.json`.
 | Save | 0.029 s |
 | Load, including the xxh3-128 digest of the 100 MB vector file | 0.054 s (page cache warm, not controlled) |
 | Queries answered differently after the reload | 0 of 1,000 |
+
+### 3.6 Fourth increment: IVF-Flat in C++ against IVF-PQ at 100k (provisional, one run)
+
+**Run.** `sv_similarity_bench index --n 100000 --nlist 256 --m 64 --nprobe 1 4 8 16 32 64 --rerank 500 --external --flat --save FILE`, at `0e5e614`, one thread, load average 1.8.
+- **Data.** The same vectors, queries and float32 ground truth as the Python runs.
+- **Lists.** Both indexes use 256 lists, with the same training sample; the k-means draws differ.
+- **Result file:** `results/cpp_flat_vs_pq_clustered_100000.json`.
+
+| nprobe | IVF-Flat C++ recall@10 | IVF-Flat C++ p50 / p95 (ms) | IVF-Flat Python recall@10 (p50 ms) | IVF-PQ64 + re-rank 500 C++ recall@10 | IVF-PQ C++ p50 / p95 (ms) |
+|---|---|---|---|---|---|
+| 1 | 0.6714 | 0.21 / 0.42 | 0.659 (0.31) | 0.6710 | 0.59 / 0.71 |
+| 4 | 0.8308 | 0.68 / 1.12 | 0.8378 (1.17) | 0.8249 | 0.75 / 0.86 |
+| 8 | 0.9009 | 1.21 / 2.11 | 0.9016 (2.25) | 0.8889 | 0.86 / 1.08 |
+| 16 | **0.9631** | 2.28 / 3.91 | 0.9514 (4.22) | 0.9423 | 1.00 / 1.28 |
+| 32 | **0.9792** | 4.49 / 6.22 | 0.9738 (11.8) | 0.9557 | 1.29 / 1.54 |
+| 64 | **0.9861** | 8.69 / 10.92 | 0.9874 (23.7) | 0.9626 | 1.83 / 2.06 |
+
+**Parity on the hard space.** C++ and Python IVF-Flat recall@10 differ by at most 0.0124 at each nprobe; the k-means draws differ.
+
+**Memory, from the allocator counters** (glibc `mallinfo2`: heap in use before and after each build):
+
+| Index | Measured | Computed |
+|---|---|---|
+| IVF-Flat | **106.1 MB**: the list-ordered float16 copy of the vectors (102.4 MB) plus maps | 106.1 MB |
+| IVF-PQ64 (re-rank rows read from the file) | **10.76 MB** | 10.75 MB |
+
+**Build** (one thread):
+
+| Index | Coarse training | Assignment / encoding |
+|---|---|---|
+| IVF-Flat | 18.5 s | assignment 1.4 s |
+| IVF-PQ | 75.4 s, including PQ training | encoding 4.4 s |
+
+**Index files.** Both are saved, reloaded and checked: 0 of 1,000 answers differ in either.
+
+| Index | File size | Save | Load |
+|---|---|---|---|
+| IVF-Flat | 1.83 MB (the vectors stay in the vector file) | 0.025 s | 0.10 s, including the digest and reading the vectors back |
+| IVF-PQ | 8.75 MB | 0.030 s | 0.044 s |
+
+**Id indexes alone.** `sv_similarity_bench idmap --n 100000`, at `0e5e614`; result file `results/cpp_idmap_heap_100000.json`:
+
+| Structure | Heap bytes per item (measured) |
+|---|---|
+| `unordered_map<id, row>` | 45.85 |
+| sorted id and row arrays | 12.00 |
+
+**What this says, provisionally:**
+- **Above 0.95 recall@10 on this space, IVF-Flat is the better trade at 100k:** 0.963 at 2.3 ms against IVF-PQ's 0.956 at 1.3 ms. From nprobe 16 its recall leads IVF-PQ's re-rank 500.
+- **It costs memory: about 10 times IVF-PQ's.** It keeps 1 KB of float16 per item in memory, about 1 GB at 1M (computed). That is outside the draft 256 MiB budget at 1M.
+- **1M was not run in this increment,** as instructed.
 
 ## 4. Not measured (missing data, not passes)
 

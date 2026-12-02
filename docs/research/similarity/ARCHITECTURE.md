@@ -300,16 +300,24 @@ This is not prototyped yet.
   - item count doubling since the build;
   - IVF quantiser drift (mean residual norm up a set percentage on new items; the threshold is to be set);
   - the tombstone share above 20 % (provisional).
-- **Atomic swap.** A rebuild writes a new file, syncs it, renames it into place, then updates the row in a short transaction with no I/O inside (SV-R26).
+- **Replacing a file.** Vector and index files are immutable once written.
+  - **The swap.** A rebuild writes a new file under a **new name** and syncs it. It then switches the `ann_indexes` row (`rel_path`) in a short transaction with no I/O inside (SV-R26), and only then deletes the old file.
+  - **Old readers.** A reader that still holds the old file keeps reading it until it is closed. The deletion is not refused:
+    - on POSIX the name goes and the open file lives on;
+    - on Windows `VectorFile` opens with `FILE_SHARE_READ | FILE_SHARE_DELETE`, without share-write.
+  - **No reuse.** A path is never reused for other contents while a reader may hold it.
+  - **Tested** on every platform (`test_vector_store.cpp`; the rule is in `VectorStore.h`).
+  - **Why.** CI run 46794824855 on Windows refused to delete files that readers held, before this rule.
 - **Opening.** The file's header (magic, format version, model id, item count, id-map checksum) is verified. On any mismatch the index is marked `stale` and rebuilt. Searches fall back to brute force meanwhile.
 
 ## 8. Persistence summary
 
 | Data | Where | Kind |
 |---|---|---|
-| Embeddings | `embeddings`, one row per distinct audio, model and preprocessing (migration 11 replaces schema 1's per-sample table, which no build has written) | Source of truth |
-| Feature vectors | `feature_vectors` (existing; still per sample, an open question for D and the lead) | Source of truth |
+| Embeddings | `embeddings`, one row per distinct audio, model and preprocessing (migration 11 replaces schema 1's per-sample table, which no build has written). Ids are `AUTOINCREMENT`, never reused (E-106 c). The rows are written only for a model in state `verified`, which a trigger enforces in either migration order (E-106 d). The view `embedding_samples` gives each embedding's `inputHash` in C1 hash text (E-106 b) | Source of truth |
+| Feature vectors | `feature_vectors`, migration 11 section 5 (E-106). Per distinct audio for spectral, transient, tonal, envelope, timbre and pitch_invariant, which are computed from the audio alone. Per sample for rhythmic, which depends on a loop's confirmed tempo. AUTOINCREMENT ids, a guard against dropping data, and the view `feature_vector_samples` | Source of truth |
 | Vector files | Cache directory: raw float16 rows of the embeddings, one file per (model, preprocessing, mode) | Rebuildable |
+| IVF-Flat index files | Cache directory, format `SVIF` version 1 (implemented): parameters, centroids, lists, ids, tombstones, the index's own rows, and the digest of the vector file. The vectors are read back from that file on load, after the digest check. The same refusals as IVF-PQ | Rebuildable |
 | IVF-PQ index files | Cache directory, format `SVIP` version 1 (implemented): parameters, centroids, codebooks, lists, codes, ids, tombstones, the digest of the vector file it was built from, and a checksum. Loading refuses a damaged file, another version, or other vectors. One row in `ann_indexes` (with `preprocessing_version`, migration 11) | Rebuildable |
 | Fingerprints | Sidecar cache database keyed by `(audio_hash, method_version)` (like the peaks cache) | Rebuildable from PCM |
 | Summary vectors (66-d float16) | A small table or vector file per method version (proposed with the scanner hook) | Rebuildable from PCM |

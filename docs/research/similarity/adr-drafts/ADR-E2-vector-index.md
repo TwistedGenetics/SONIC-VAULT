@@ -28,6 +28,7 @@ Status: **Draft** by Stream E, 1 December 2026. The lead assigns the number; the
   - recall@10 against exact;
   - resident memory;
   - build time and incremental insert.
+- **IVF-Flat in C++** (fourth increment), with exact scores and the same delta, tombstone and file rules. At 100k on the flat generated space (one run, provisional): recall@10 0.963 at 2.3 ms p50 (nprobe 16) against IVF-PQ's 0.942 at 1.0 ms. It costs about 1 KB of float16 per item in memory: 106 MB at 100k (measured), about 1 GB at 1M (computed).
 - **Index files** (third increment). They are versioned (`SVIP` 1) and checksummed. They hold the digest of the vector file the index was built from, and loading refuses a damaged file, another version or other vectors. They are rebuildable caches with an `ann_indexes` row.
 - **One row per distinct audio** (the lead's decision): item ids are `embeddings.id`, and results are expanded to the samples sharing the audio.
 - **Incremental updates.** A delta list, searched exactly, plus tombstones; a background rebuild with an atomic file swap; an `ann_indexes` row as the state record.

@@ -68,7 +68,7 @@ For each active decision `(A, B)`, where A and B are audio hashes, and each side
 
 ### 3.3 Schema needs, for the lead
 
-Migration 11 has not shipped, so these two changes are cheapest now. SQLite cannot widen a `CHECK` later without rebuilding the table.
+**Done in migration 11** (the lead's decision, fourth increment): `carried_from`, and the `end_reason` values `carried_over` and `now_audio_identical`. Its SQL comments mark the carry-over logic as a proposal not yet reviewed, which nothing writes until it is. These columns are cheapest now: SQLite cannot widen a `CHECK` later without rebuilding the table.
 
 ```sql
 -- in near_duplicate_decisions (migration 11):
