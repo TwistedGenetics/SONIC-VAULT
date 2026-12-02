@@ -265,7 +265,7 @@ Transparent stages and character stages are validated by different rules (D-16):
   clicks at joins outside the cycle rule, wrong lengths, level jumps, non-determinism, crashes,
   denormals. Each character mode's validation document keeps the two lists apart.
 
-## 9. Export conversion in `convert()`: sample rate and channels — specified (seventh increment)
+## 9. Export conversion in `convert()`: sample rate and channels — implemented and measured (seventh increment)
 
 Asked for by the lead for Stream F's convert targets (C4 `convert()`, a conversion-only render of an
 original). Written and committed **before** the implementation and before any measurement; the
@@ -346,3 +346,37 @@ THD+N), the IEEE 1057 four-parameter fit over the middle 80 %, and an impulse. W
 by its own methods (`check_resampling.py`: `curve_fit`, FFT upsampling for the impulse). Golden: three
 or more conversion cases are added to the golden test (recorded on Linux x86-64); CI prints the other
 platforms in the table, and any difference fails.
+
+**Implemented** (seventh increment): `sv::render::checkConversion`, `convertedFrames` and `convertAudio`
+in the pure core; `resolveConversionSettings`, `conversionKeyFor` and `convert()` in the file renderer.
+`mono_sum` is one function shared with recipe stage 3b.
+
+**Measured** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[convert]"`,
+`tests/streams/editor/test_convert.cpp`), through `convertAudio`, for the six directed pairs. All
+targets met; no tolerance was changed.
+
+| Target | Result (worst over the six pairs) |
+|---|---|
+| (Xa) passband ±0.01 dB, 20 Hz – 0.9 × lower Nyquist (24 tones per pair) | **1.0 × 10⁻⁷ dB** |
+| (Xb) downsampling stop band ≤ −100 dB (13 tones) | **−154.1 dB** (48 → 44.1 at 1.02 × the output Nyquist); −228 dB for 96 → 48 at exactly 24 kHz, where the sine samples to zeros |
+| (Xc) upsampling residual near the input Nyquist ≤ −100 dB | **−154.5 dB** (at 0.97 ×); −157.2 dB at 0.9 × |
+| (Xd) frequency within 0.1 cents | **3.9 × 10⁻⁹ cents** |
+| (Xe) impulse within 0.5 sample | **0.09 sample** (C++ parabolic estimate); SciPy **0.0009 sample** |
+| (Xf) THD+N of a −1 dBFS 1 kHz tone below −100 dB | **−153.0 to −159.1 dB**: at or below the float32 analysis floor of the source rate (−152.97, −156.66, −152.42 dB at 44.1, 48, 96 kHz) |
+| (Xg) phase delay within ±0.01 sample | **4.6 × 10⁻⁸ output sample** |
+| (Xh) flat to 0.965 × within ±0.01 dB; −3 dB at 0.975 – 0.985 × | **5.1 × 10⁻⁷ dB**; **0.979974 ×** for every pair |
+| (Xi) silence in, silence out | every sample exactly 0, every pair |
+| (Xj) length | equal to Python's `round(Fraction(N × target, source))` for all 36 cases, ties included (96 → 48 kHz at N = 1, 147, 48,007) |
+| channels | `mono_sum` and `mono_to_stereo` bit for bit; stereo → mono at 48 kHz through `convert()` equals, byte for byte, the same rate change of a source holding (L + R)/2; after 1 → 2 both channels equal the mono rate change |
+
+**Independent check** (`check_resampling.py`, NumPy 2.5.3, SciPy 1.18.1, 320 dumped outputs, 153 MB,
+`SV_CONVERT_DUMP=<dir>`): levels within 4.1 × 10⁻¹¹ dB of the C++ values; stop-band residuals within
+6 × 10⁻¹⁴ dB; THD+N within 1.3 × 10⁻⁵ dB; phase delays within 5.7 × 10⁻¹⁰ sample; group delays from
+SciPy's phases at most 1.8 × 10⁻⁷ sample, within 2.2 × 10⁻⁹ of the C++ ones; impulse peaks within
+0.0009 sample of `20,000 × target / source` (FFT upsampling, 1/256-sample grid).
+
+**Keys and golden.** `conversionKeyFor` gives `convert()`'s key for every case tested (16 settings
+cases, 6 of them with proposed methods, including refusals with the same code and message; the six
+golden conversion cases). Six conversion cases are in the golden test, recorded on Linux x86-64:
+44.1 → 48 kHz 24-bit, 44.1 → 96 kHz 16-bit TPDF, 48 → 44.1 kHz float, 96 → 48 kHz 24-bit, stereo →
+mono at 44.1 → 48 kHz and mono → stereo (both proposed). Any difference on another platform fails.

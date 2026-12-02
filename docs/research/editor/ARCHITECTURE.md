@@ -291,7 +291,7 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 | 8 fades | yes, five curves (`tg.fade/1`) | amplitude envelope |
 | 9 gain | yes | |
 | 10 normalise | peak; **true peak** (`tg.truepeak/1`, own 4× interpolator); every render reports its true peak | loudness ([spec §4](DSP-SPECIFICATIONS.md)) |
-| export conversion | WAV; 16/24/32-bit integer, no dither or **TPDF** (`tg.tpdf/1`, seeded from the render key); 32-bit float; no SRC | sample-rate conversion (r8brain), AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
+| export conversion | WAV; 16/24/32-bit integer, no dither or **TPDF** (`tg.tpdf/1`, seeded from the render key); 32-bit float; in `convert()` only: **sample-rate conversion** between 44.1, 48 and 96 kHz (r8brain) and **channel conversion** C → 1, 1 → 2 (proposed `tg.channels/1`) ([spec §9](DSP-SPECIFICATIONS.md)) | rate and channel changes in `render()`, other rates, AIFF/FLAC, `smpl`/`acid` chunks, RF64 |
 
 **Repitch and determinism.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`,
 so repitched renders were not expected to be identical across C libraries; they were, on all three CI

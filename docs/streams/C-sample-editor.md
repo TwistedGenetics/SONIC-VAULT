@@ -129,7 +129,8 @@ Sanitizers report nothing.
 - Loudness normalisation (specified only).
 - The keyboard voice resampler (plan P-11).
 - Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
-- Export sample-rate conversion and other formats.
+- Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
+  96 kHz; formats other than WAV.
 - GUI code.
 
 **Limitations.**
