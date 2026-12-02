@@ -75,6 +75,8 @@ VERSION_SETS = {
     "0.4.0": {"key": K.V040, "tempo": T.V041, "root": P.ROOT_V040, "oct": P.OCT_V020},
     # Eighth increment: tempo/0.4.2-proto (the sparse-loop alignment over the hits, F-D22).
     "0.4.0+tempo0.4.2": {"key": K.V040, "tempo": T.V042, "root": P.ROOT_V040, "oct": P.OCT_V020},
+    # Engineering checkpoint: key/0.5.0-proto (F-D12 full segments; F-D24/F-D25 scale fit).
+    "0.4.0+key0.5.0": {"key": K.V050, "tempo": T.V042, "root": P.ROOT_V040, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7", "fresh8", "fresh9")

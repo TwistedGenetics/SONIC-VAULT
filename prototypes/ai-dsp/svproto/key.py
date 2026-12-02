@@ -1,4 +1,4 @@
-"""Key detection prototype, method versions key/0.1.0-proto to key/0.4.0-proto (Stream D).
+"""Key detection prototype, method versions key/0.1.0-proto to key/0.5.0-proto (Stream D).
 
 Method: resampling to 22.05 kHz (scipy resample_poly); magnitude STFT (8192-point Hann, hop 1024); median-filtering harmonic/percussive separation
 (Fitzgerald 2010) and its harmonic part only; tuning estimate (circular mean of peak deviations);
@@ -71,6 +71,21 @@ Versions:
                    chord changes and the lower bass note of the two wins the straddling frames, so a low bass gains
                    frames on both sides. The ratio is 3 for that reason (development material only). Counts in the
                    validation report.
+  key/0.5.0-proto  0.4.0 plus two corrections (engineering checkpoint of 2 December; fresh9 judges them):
+                   - F-D12 (single notes and chords got a key): the harmonic-change and single-series tests compare only
+                     full 0.5 s segments. The last, partial segment of a file holds the release and a few frames; on the
+                     development cases it alone broke the single series (C++ fixture MIDI 29: five full segments one
+                     series, the 3-frame tail not) and raised the harmonic change (fresh3 6-saw Reese ±35 cents: 0.24
+                     with the tail, 0.08 without; a detuned A major chord: 0.21 and 0.06).
+                   - F-D24 and F-D25 (keys outside the relative pair, from chords held longer): before the profile
+                     chooses, the keys are narrowed to those whose scale holds the most chroma energy (the least share
+                     outside the scale: the major scale for a major key; the natural minor scale plus its raised 7th for
+                     a minor key), with their relative keys. The relative pair of the best of them (by the profile) is
+                     then decided as in 0.4.0 (leading tone, bass, else relative_ambiguous), whatever the relative's own
+                     correlation (it fits the scale), and the margin is
+                     that pair's lead over the best key outside it among the narrowed keys (1.0 when there is none). On
+                     the fresh8 evidence (development material from the checkpoint on) this took the wrong answers
+                     from 151 to 36 of 432, all 36 one ambiguous vamp (i-VII-i-VII).
 All thresholds are provisional, chosen on generated development material; see the validation report.
 The profile values below are as reproduced in the MIR literature and must be checked against the original
 publications before any production use (docs/research/ai-dsp/SURVEY.md, key detection).
@@ -89,8 +104,12 @@ V010 = "key/0.1.0-proto"
 V020 = "key/0.2.0-proto"
 V030 = "key/0.3.0-proto"
 V040 = "key/0.4.0-proto"
-VERSIONS = (V010, V020, V030, V040)
-METHOD_VERSION = V040          # the latest; 0.1.0-proto to 0.3.0-proto stay selectable and unchanged
+V050 = "key/0.5.0-proto"
+VERSIONS = (V010, V020, V030, V040, V050)
+METHOD_VERSION = V050          # the latest; 0.1.0-proto to 0.4.0-proto stay selectable and unchanged
+V04X = (V040, V050)
+MAJOR_SCALE = (0, 2, 4, 5, 7, 9, 11)
+MINOR_SCALE = (0, 2, 3, 5, 7, 8, 10, 11)   # natural minor plus the raised 7th (0.5.0 scale fit)
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -232,7 +251,10 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
 
     # Harmonic change: chroma of 0.5 s segments carrying at least 10 % of the loudest segment's chroma.
     per = max(1, int(round(SEGMENT_SECONDS * sr / HOP)))
-    segs = [cf[i:i + per].sum(axis=0) for i in range(0, len(cf), per)]
+    starts = [i for i in range(0, len(cf), per) if version != V050 or i + per <= len(cf)]   # 0.5.0: full segments only
+    if not starts:
+        starts = [0]
+    segs = [cf[i:i + per].sum(axis=0) for i in starts]
     mags = np.array([np.linalg.norm(v) for v in segs])
     loud = [i for i, m in enumerate(mags) if m >= 0.1 * mags.max()]
     segs = [segs[i] / mags[i] for i in loud]
@@ -242,26 +264,43 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
             change = max(change, 1.0 - float(np.dot(segs[i], segs[j])))
 
     cands = correlate_profiles(c, profile)
-    best, second = cands[0], cands[1]
-    res = KeyResult(METHOD, "ok", tonic=best[0], mode=best[1], score=best[2], margin=best[2] - second[2],
+    pool = cands
+    if version == V050:
+        # Scale fit (F-D24, F-D25): the keys whose scale leaves the least chroma energy outside it.
+        def outside(t, mode):
+            scale = {(t + d) % 12 for d in (MAJOR_SCALE if mode == "major" else MINOR_SCALE)}
+            return float(sum(v for k, v in enumerate(c) if k not in scale)) / total
+        outs = {(t, m): outside(t, m) for t, m, _ in cands}
+        least = min(outs.values())
+        fit = {(x[0], x[1]) for x in cands if outs[(x[0], x[1])] <= least}
+        # with their relative keys: the 8-note minor scale always holds its relative major's 7, so the pair, not
+        # the scale, decides between relative keys (as in 0.4.0)
+        fit |= {((t + 9) % 12, "minor") if m == "major" else ((t + 3) % 12, "major") for t, m in fit}
+        pool = [x for x in cands if (x[0], x[1]) in fit]
+    best = pool[0]
+    if version == V050:     # the margin among the scale-fit keys (1.0 when one key alone fits best)
+        second_r = pool[1][2] if len(pool) > 1 else best[2] - 1.0
+    else:
+        second_r = cands[1][2]
+    res = KeyResult(METHOD, "ok", tonic=best[0], mode=best[1], score=best[2], margin=best[2] - second_r,
                     tuning_cents=tuning, harmonic_ratio=harmonic_ratio, harmonic_change=change,
                     chroma=[float(v) for v in c / c.max()],
                     candidates=[(t, m, round(r, 4)) for t, m, r in cands[:5]])
     static = change < STATIC_DISTANCE
     pair_ambiguous = False
-    if version in (V030, V040):
+    if version in (V030,) + V04X:
         res.tonic_evidence = "profile"
         # Single harmonic series in every loud segment, on one lowest partial (F-D12).
         lows, all_series = [], True
         for i in loud:
-            f, one = _one_series(freqs, SH[i * per:(i + 1) * per].mean(axis=0))
+            f, one = _one_series(freqs, SH[starts[i]:starts[i] + per].mean(axis=0))
             all_series &= one
             if f is not None:
                 lows.append(f)
         res.single_series = bool(lows) and all_series and \
             1200.0 * math.log2(max(lows) / min(lows)) <= SERIES_SAME_CENTS
         static = static or res.single_series
-    if version == V040:
+    if version in V04X:
         ref = 440.0 * 2 ** (tuning / 1200.0)
         e = (SH * SH).sum(axis=1)
         bass = np.zeros(12)
@@ -277,9 +316,13 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
         else:
             minor, major = best, next(c for c in cands if c[0] == (best[0] + 3) % 12 and c[1] == "major")
         rel = minor if best is major else major
-        if rel[2] >= MIN_CORRELATION:
+        # 0.5.0: the relative key belongs to the scale-fit keys, so the pair is decided whatever its correlation
+        if rel[2] >= MIN_CORRELATION or version == V050:
             m, M = minor[0], major[0]
-            others = max(c[2] for c in cands if c is not rel and c is not best)
+            if version == V050:     # the pair's lead over the best other key among the scale-fit keys
+                others = max((x[2] for x in pool if (x[0], x[1]) not in ((m, "minor"), (M, "major"))), default=best[2] - 1.0)
+            else:
+                others = max(c[2] for c in cands if c is not rel and c is not best)
             res.margin = best[2] - others          # the pair's lead over every other key
             cn = c / c.max()
             if cn[(m + 11) % 12] >= LEADING_TONE_MIN:

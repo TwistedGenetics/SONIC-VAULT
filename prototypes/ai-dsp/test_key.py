@@ -139,8 +139,70 @@ class TestPoliciesKeyVersion040(unittest.TestCase):
                   s.white_noise(3.0, sr, 6)):
             self.assertNotIn(key.detect_key(x, sr, version=key.V040).gate, ("ok", "relative_ambiguous"))
 
-    def test_default_is_040_and_030_is_frozen(self):
-        self.assertEqual(key.METHOD_VERSION, key.V040)
+    def test_040_is_selectable_and_030_is_frozen(self):
+        # The default became key/0.5.0-proto at the engineering checkpoint; 0.4.0 stays selectable.
+        self.assertIn(key.V040, key.VERSIONS)
         x = s.progression_chords([(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")], 44100, 8509, timbre="saw")
         r = key.detect_key(x, 44100, version=key.V030)
         self.assertEqual((r.tonic_evidence, r.relative_pair, r.bass_chroma), ("opening_bass", [], []))
+
+
+def cpp_detuned_saws(f0, seconds, rate, cents, n_saws, harmonics=40):
+    """Python copy of the C++ test generator syn::detunedSaws (tests/streams/ai-dsp/Synth.h), float32-quantised."""
+    n = int(round(seconds * rate))
+    i = np.arange(n, dtype=np.float64)
+    x = np.zeros(n)
+    for v in range(n_saws):
+        c = -cents + 2.0 * cents * v / (n_saws - 1) if n_saws > 1 else 0.0
+        f = f0 * 2.0 ** (c / 1200.0)
+        for k in range(1, harmonics + 1):
+            if k * f >= 0.45 * rate:
+                break
+            x += np.sin(2 * np.pi * k * f / rate * i + 0.7 * v * k) / k
+    env = np.minimum(np.minimum(1.0, i / (0.005 * rate)), (n - i) / (0.05 * rate))
+    x = (x * env).astype(np.float32).astype(np.float64)
+    return x * (0.8 / np.max(np.abs(x)))
+
+
+class TestFindingsKeyVersion050(unittest.TestCase):
+    """F-D12 (full segments only), F-D24 and F-D25 (scale fit): key/0.5.0-proto; 0.4.0 frozen. Development cases only."""
+
+    def test_f_d12_single_notes_and_a_detuned_chord_get_no_key(self):
+        sr = 44100
+        cases = (cpp_detuned_saws(s.midi_to_hz(29), 3.0, sr, 20, 5),                              # the C++ report's failing note
+                 s.reese(s.midi_to_hz(31), 3.0, sr, detune_cents=35, n_saws=6),                     # fresh3 KEY3-SINGLE-reese-31-6saws-35c
+                 s.normalise(sum(s.reese(s.midi_to_hz(n), 3.0, sr, detune_cents=15, n_saws=3)      # fresh3 detuned-chord-45-maj
+                                 for n in s.chord_voicing(45, "maj"))))
+        for k, x in enumerate(cases):
+            with self.subTest(k=k):
+                old = key.detect_key(x, sr, version=key.V040)
+                new = key.detect_key(x, sr, version=key.V050)
+                self.assertEqual(old.gate, "ok")                                # 0.4.0 frozen: a key
+                self.assertNotIn(new.gate, ("ok", "relative_ambiguous"))
+
+    def test_f_d24_chords_held_longer_do_not_move_the_key(self):
+        sr = 44100
+        deg = lambda t, ch: [((t + i) % 12, q) for i, q in ch]  # noqa: E731
+        for t, mode, chords in ((0, "minor", [(0, "min"), (10, "maj"), (10, "maj"), (8, "maj")]),   # fresh8 VII-HEAVY design
+                                (5, "major", [(0, "maj"), (5, "maj"), (5, "maj"), (7, "maj")])):   # fresh8 IV-V-HEAVY design
+            with self.subTest(t=t, mode=mode):
+                x = s.progression_chords(deg(t, chords), sr, 70 + t)
+                old = key.detect_key(x, sr, version=key.V040)
+                new = key.detect_key(x, sr, version=key.V050)
+                self.assertNotEqual((old.tonic, old.mode), (t, mode))           # 0.4.0 frozen: another key
+                rel = ((t + 9) % 12, "minor") if mode == "major" else ((t + 3) % 12, "major")
+                self.assertIn(new.gate, ("ok", "relative_ambiguous"))
+                if new.gate == "ok":
+                    self.assertEqual((new.tonic, new.mode), (t, mode), new.tonic_evidence)
+                else:
+                    self.assertIn((t, mode), [(a, b) for a, b, _ in new.relative_pair])
+                    self.assertIn(rel, [(a, b) for a, b, _ in new.relative_pair])
+
+    def test_plain_progressions_and_relative_pairs_are_unchanged(self):
+        sr = 44100
+        for x, want in ((s.progression(0, "major", sr), ("ok", 0, "major")), (s.progression(9, "minor", sr), ("ok", 9, "minor"))):
+            r = key.detect_key(x, sr, version=key.V050)
+            self.assertEqual((r.gate, r.tonic, r.mode), want)
+        x = s.progression_chords([(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")], sr, 8509, timbre="saw")
+        r = key.detect_key(x, sr, version=key.V050)
+        self.assertEqual((r.gate, [(t, m) for t, m, _ in r.relative_pair]), ("relative_ambiguous", [(0, "major"), (9, "minor")]))
