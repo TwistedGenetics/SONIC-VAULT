@@ -10,7 +10,7 @@
      Waveforms are drawn from synthesised audio (tools/gen_editor_data.py); see README.md. -->
 <link rel="stylesheet" href="src/editor.css">
 <style>
-  .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 452px 326px minmax(0, 1fr); gap: 2px; min-height: 0; }
+  .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 446px 344px minmax(0, 1fr); gap: 2px; min-height: 0; }
   /* waveform section + history drawer */
   .top { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--panel); }
   .wsec { display: flex; flex-direction: column; min-width: 0; padding: 0 12px 10px; }
@@ -28,20 +28,22 @@
   .samp .cv { position: relative; border-radius: 6px; background: var(--well); border: 1px solid var(--line); }
   .samp .cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .drawer { background: var(--raised); box-shadow: -10px 0 18px rgba(0,0,0,.35); padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; position: relative; min-height: 0; }
-  .drawer .hist li { min-height: 30px; }
+  .drawer .hist li { min-height: 27px; }
   .drawer .handle { position: absolute; left: -15px; top: 50%; width: 15px; height: 64px; margin-top: -32px; background: var(--raised); border-radius: 7px 0 0 7px; display: grid; place-items: center; color: var(--ink2); font-size: 14px; font-weight: 700; }
   .drawer h3 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .drawer h3 .r { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--ink2); }
   .drawer .hist li .d { color: var(--ink2); }
   .drawer .ur { display: flex; gap: 6px; } .drawer .ur .btn { flex: 1; }
-  .drawer .vers { border-top: 1px solid var(--line); padding-top: 8px; font-size: 15px; color: var(--ink2); display: flex; flex-direction: column; gap: 3px; }
-  .drawer .vers b { color: var(--ink); }
+  .verbox { border-top: 1px solid var(--line); padding-top: 6px; }
+  .verbox .vh { font-size: 15.5px; font-weight: 700; display: flex; align-items: baseline; margin-bottom: 3px; white-space: nowrap; }
+  .verbox .vh span { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--ink2); }
+  .drawer .vers li { min-height: 27px; }
   /* the rack */
   .rack { background: var(--panel); padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .rack .rh { display: flex; align-items: center; gap: 12px; height: 24px; white-space: nowrap; font-size: 15px; color: var(--ink2); }
   .rack .rh .h3 { margin: 0; }
   .rack .rh .flow { margin-left: auto; color: var(--ink2); }
-  .mods { flex: 1; display: flex; gap: 8px; min-height: 0; }
+  .mods { flex: 1; display: flex; gap: 8px; min-height: 0; padding-top: 4px; }
   .mods .mod { flex: 0 0 auto; }
   .mods .mod .body { flex: 1; padding: 9px 10px; gap: 7px; }
   .kn { display: flex; justify-content: space-around; gap: 4px; }
@@ -58,9 +60,13 @@
   .radio.amber span.on { background: var(--amber); } .radio.gold span.on { background: var(--gold); }
   .note { font-size: 14.5px; color: var(--ink2); line-height: 1.35; }
   .note b { color: var(--ink); }
-  .grp { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 6px 6px; background: rgba(0,0,0,.12); }
-  .grp .gl { font-size: 14.5px; font-weight: 700; color: var(--ink2); display: flex; gap: 8px; align-items: center; padding: 0 4px; white-space: nowrap; }
+  .grp { flex: 0 0 auto; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 16px 6px 6px; background: rgba(0,0,0,.12); position: relative; }
+  .grp .gl { position: absolute; top: -12px; left: 8px; right: 8px; font-size: 14.5px; font-weight: 700; color: var(--ink2); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .grp .gl > * { background: var(--panel); padding: 0 4px; }
+  .grp .gl .n { background: var(--raised); }
   .grp .gl .r { margin-left: auto; font-weight: 500; }
+  .grp .k { --knob-size: 46px; }
+  .grp .note { text-align: center; white-space: nowrap; }
   .grp .in { display: flex; gap: 6px; flex: 1; min-height: 0; }
   .grp .mod > header .grip { margin-left: auto; letter-spacing: -2px; opacity: .7; }
   .curves { display: flex; gap: 4px; } .curves i { width: 34px; height: 26px; border: 1px solid var(--line); border-radius: 5px; background: var(--well); display: grid; place-items: center; }
@@ -73,17 +79,23 @@
   .snums span { height: 28px; border-radius: 5px; background: var(--raised); display: grid; place-items: center; font-size: 15px; font-weight: 700; }
   .snums span.on { background: var(--sel); color: var(--sel-ink); }
   /* dock */
-  .dock { display: grid; grid-template-columns: 300px minmax(0, 1fr) 452px; gap: 2px; min-height: 0; }
-  .dtp { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .dock { display: grid; grid-template-columns: 300px minmax(0, 1fr) 486px; gap: 2px; min-height: 0; }
+  .dtp { padding: 9px 14px; display: flex; flex-direction: column; gap: 8px; }
   .dtp .seg span { flex: 1; justify-content: center; }
   .dkb { padding: 10px 14px; display: flex; flex-direction: column; }
   .dkb .top { display: flex; align-items: center; gap: 12px; white-space: nowrap; font-size: 15px; color: var(--ink2); height: 34px; }
   .dkb .top b { color: var(--ink); }
   .dkb .top .r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .dkb .info { font-size: 15px; color: var(--ink2); white-space: nowrap; margin-top: 3px; }
   .kbw { flex: 1; padding-top: 16px; }
-  .nv { padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
-  .nv .h3 { margin: 0; align-items: center; }
+  .nv { padding: 6px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 152px; grid-template-rows: 28px 32px 32px 32px; gap: 4px 10px; }
+  .nv .f .val { font-size: 15px; }
+  .nv .h3 { margin: 0; align-items: center; grid-column: 1 / 3; }
   .nv .h3 .r { margin-left: auto; }
+  .nv .f { grid-column: 1; }
+  .nv .wtile { grid-column: 2; grid-row: 2 / 5; flex-direction: column; justify-content: center; gap: 3px; padding: 6px; text-align: center; }
+  .nv .wtile .ico2 { flex: 0 0 auto; width: 32px; height: 38px; }
+  .nv .wtile b { font-size: 14px; } .nv .wtile span:last-child { font-size: 13.5px; line-height: 1.2; }
   .nv .ro { color: var(--chip-cat-ink); display: flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 14.5px; }
   .vmini { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 5px; border: 2px dashed var(--sel); border-radius: 7px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
   .vmini i { font-style: normal; font-size: 13.5px; font-weight: 800; background: var(--sel); color: var(--sel-ink); padding: 2px 4px; border-radius: 3px; }
@@ -104,8 +116,9 @@
     <span class="chip w">Unsaved: 7 steps</span>
     <span class="sp"></span>
     <span class="btn">History <span class="k">⌘Y</span></span>
-    <span class="btn">Save as new variation…</span>
-    <span class="btn pri">Save Reese_Roller_F <span class="k">⌘S</span></span>
+    <span class="btn pri">Save <span class="k">⌘S</span></span>
+    <span class="btn">Render to store <span class="k">⌘R</span></span>
+    <span class="btn">Export…</span>
     <span class="btn ghost">✕ Close</span>
   </header>
 
@@ -113,13 +126,13 @@
     <section class="top">
       <div class="wsec" aria-label="Waveform">
         <div class="whead">
-          <span class="seg sm"><span class="on">Waveform</span><span>Spectrogram</span><span>Pitch</span></span>
+          <span class="seg sm"><span class="on">Waveform</span><span>Spectrogram</span></span>
           <span class="seg sm"><span class="on">Stereo</span><span>Mid</span><span>L</span><span>R</span></span>
           <span class="tog on"><i></i>Snap to zero crossings</span>
-          <span>Region <b>bars 1–2</b> · <b id="rlen"></b> frames · <b id="rsec"></b></span>
-          <span class="r">Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Selection</span><span class="btn sm">1 : 1</span></span>
+          <span>Selection <b id="selr"></b></span>
+          <span class="r"><span class="btn sm" title="Scroll left">‹</span><span class="btn sm" title="Scroll right">›</span> Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Selection</span><span class="btn sm">1 : 1</span></span>
         </div>
-        <div class="ov" id="ovw"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.517 s · 44.1 kHz · 24-bit stereo</span></div>
+        <div class="ov" id="ovw"><canvas id="ov"></canvas><span class="cap">Overview · drag the frame to move · 4 bars · 5.517 s · 44.1 kHz · 24-bit stereo</span></div>
         <div class="ruler" id="ru"></div>
         <div class="wv main" id="mw"><canvas id="wave"></canvas><div class="ovl" id="mwo"><span class="lane" style="top:8px;left:auto;right:8px">L</span><span class="lane" style="top:calc(50% + 8px);left:auto;right:8px">R</span></div></div>
         <div class="samp">
@@ -129,7 +142,7 @@
       </div>
       <aside class="drawer" aria-label="History drawer">
         <span class="handle">»</span>
-        <h3>History<span class="r">drawer · ⌘Y</span></h3>
+        <h3>History<span class="r"><span class="btn sm" title="Undo Fade out">↶ Undo</span> <span class="btn sm" title="Redo Gain">↷ Redo</span></span></h3>
         <ol class="hist">
           <li><span class="i">1</span><span class="t">Opened version 2</span><span class="d">saved</span></li>
           <li><span class="i">2</span><span class="t">Pitch −1 st</span><span class="d">keep length</span></li>
@@ -141,8 +154,9 @@
           <li class="cur"><span class="i">8</span><span class="t">Fade out 120 ms</span><span class="d">now</span></li>
           <li class="redo"><span class="i">9</span><span class="t">Gain −2.0 dB</span><span class="d">redo</span></li>
         </ol>
-        <div class="ur"><span class="btn sm">↶ Undo Fade out</span><span class="btn sm">↷ Redo Gain</span></div>
-        <div class="vers"><span><b>Saved versions:</b> v2 (open) · v1</span></div>
+        <div class="verbox"><div class="vh">Recipe versions<span>saved with ⌘S</span></div>
+          <ol class="vers"><li class="open"><b>v2</b><span class="w">1 Dec 18:42</span><span class="d"><span class="hash" id="rv2"></span> · open</span></li>
+            <li><b>v1</b><span class="w">30 Nov 22:10</span><span class="d"><span class="hash">3e9d0c71…</span></span></li></ol></div>
       </aside>
     </section>
 
@@ -181,15 +195,15 @@
           <div class="in">
             <section class="mod" style="width:124px">
               <header class="c-violet">Filter<span class="pw" style="margin-left:auto"></span></header>
-              <div class="body"><div class="k"><i class="knob" data-v="0.42" style="--knob-val:var(--violet)"></i>Cut-off<b>900 Hz</b></div><div class="k"><i class="knob" data-v="0.2" style="--knob-val:var(--violet)"></i>Res<b>0.20</b></div><div class="note" style="text-align:center">Low-pass<br><b>24 dB/oct</b></div></div>
+              <div class="body"><div class="k"><i class="knob" data-v="0.42" style="--knob-val:var(--violet)"></i>Cut-off<b>900 Hz</b></div><div class="k"><i class="knob" data-v="0.2" style="--knob-val:var(--violet)"></i>Res<b>0.20</b></div><div class="note"><b>Low-pass 24 dB</b></div></div>
             </section>
             <section class="mod" style="width:124px">
               <header class="c-coral">Saturation<span class="pw" style="margin-left:auto"></span></header>
-              <div class="body"><div class="k"><i class="knob" data-v="0.25" style="--knob-val:var(--coral)"></i>Drive<b>6 dB</b></div><div class="k"><i class="knob" data-v="0.6" style="--knob-val:var(--coral)"></i>Mix<b>60 %</b></div><div class="note" style="text-align:center">Tape<br><b>4× oversampled</b></div></div>
+              <div class="body"><div class="k"><i class="knob" data-v="0.25" style="--knob-val:var(--coral)"></i>Drive<b>6 dB</b></div><div class="k"><i class="knob" data-v="0.6" style="--knob-val:var(--coral)"></i>Mix<b>60 %</b></div><div class="note"><b>Tape · 4× OS</b></div></div>
             </section>
             <section class="mod byp" style="width:124px">
               <header class="c-sky">Width<span class="pw" style="margin-left:auto"></span></header>
-              <div class="body"><div class="k"><i class="knob" data-v="0.6" style="--knob-val:var(--sky)"></i>Width<b>1.20</b></div><div class="k"><i class="knob" data-v="0.3" style="--knob-val:var(--sky)"></i>Mono below<b>120 Hz</b></div><div class="note" style="text-align:center"><b>Bypassed</b></div></div>
+              <div class="body"><div class="k"><i class="knob" data-v="0.6" style="--knob-val:var(--sky)"></i>Width<b>1.20</b></div><div class="k"><i class="knob" data-v="0.3" style="--knob-val:var(--sky)"></i>Mono below<b>120 Hz</b></div><div class="note"><b>Bypassed</b></div></div>
             </section>
           </div>
         </div>
@@ -234,14 +248,15 @@
         <div class="top"><span>Keys play</span><span class="seg sm"><span class="on">Sample</span><span>Slices</span></span>
           <span>Root <b>F#0</b> · MIDI 30 · <b>detected</b></span><span class="btn sm">◎ Capture played F0</span>
           <span class="r"><span class="seg sm"><span class="on">C3 = 60</span><span>C4 = 60</span></span></span></div>
+        <div class="info"><span class="midi"><span class="dot"></span>MIDI in <b>Keystation 49</b> · ch 1<span class="act"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>playing <span class="nt">F0 · vel 88</span></span> −1 st from the root</div>
         <div class="kbw"><div id="kb"></div></div>
       </div>
       <div class="nv pnl" aria-label="Save as new variation">
-        <div class="h3">Save as new variation<span class="r"><span class="seg sm"><span class="on">Independent</span><span>Linked</span></span></span></div>
+        <div class="h3">Save as new variation<span class="r ro" id="lock3">source read-only</span></div>
         <div class="f"><span class="lb">Name</span><span class="val hl">Reese_Roller_F_170</span></div>
         <div class="f"><span class="lb">Into</span><span class="val">TG Jungle Vol. 1 › Reese Bass</span></div>
-        <div class="f ids"><span id="lock3" class="ro">source read-only</span><span class="hash" id="rid"></span>
-          <span class="vmini" draggable="true"><i>WAV</i>Drag out</span><span class="btn sm pri">Save</span></div>
+        <div class="f"><span class="seg sm"><span class="on">Independent</span><span>Linked</span></span><span class="btn sm pri" style="margin-left:auto">Save as new</span></div>
+        <div class="wtile vtile" draggable="true"><span class="ico2">WAV</span><b>Reese_Roller_F.wav</b><span>Drop on a sidebar collection</span></div>
       </div>
     </section>
   </div>
@@ -259,9 +274,8 @@ SVE.boot((E) => {
   document.getElementById("lock1").insertAdjacentHTML("afterbegin", E.LOCK);
   document.getElementById("lock2").innerHTML = E.LOCK;
   document.getElementById("lock3").insertAdjacentHTML("afterbegin", E.LOCK);
-  document.getElementById("rid").textContent = D.recipeId.slice(0, 8) + "…";
-  document.getElementById("rlen").textContent = E.int(re - rs);
-  document.getElementById("rsec").textContent = E.sec(re - rs);
+  document.getElementById("rv2").textContent = D.recipeId.slice(0, 8) + "…";
+  document.getElementById("selr").textContent = E.int(sl[4]) + " – " + E.int(ends[4]) + " · " + E.int(ends[4] - sl[4]) + " frames";
   document.getElementById("tlen").innerHTML = "<b>" + E.sec(re - rs) + " → " + E.sec(outLen) + "</b><br>" + E.int(re - rs) + " → " + E.int(outLen) + " frames";
   document.getElementById("s5").textContent = "zero crossing · " + E.int(sl[4]);
   document.getElementById("pos").textContent = E.clock((play - rs) / k);
