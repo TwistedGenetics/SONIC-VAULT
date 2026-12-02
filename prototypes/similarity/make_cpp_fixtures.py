@@ -14,6 +14,9 @@ Fixtures:
   stated tolerance, as their k-means starts from a different random draw).
 * fingerprint_parity.json: fingerprints (sign and mask bits) of the test signals and their variants,
   pair scores, and resampler samples.
+* pitch_invariant_parity.json: the pitch-invariant summary (pitch-invariant-summary/0.1-proto) of the same
+  signals plus a 13 s tone, with its intermediate steps (analysis signal samples, log-spectrum samples,
+  the 128 spectral values, the envelope and its onset and end frames).
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import fingerprint as fpm            # noqa: E402
+import pitch_invariant as pi         # noqa: E402
 import mock_embedding as me          # noqa: E402
 from ann_index import IVF            # noqa: E402
 
@@ -165,9 +169,9 @@ def pack(bits: np.ndarray) -> str:
     return np.packbits(bits.T.astype(np.uint8).ravel(), bitorder="little").tobytes().hex()
 
 
-def fingerprint_fixture() -> dict:
+def parity_audio(signals=SIGNALS) -> tuple[dict, dict]:
     audio, rates = {}, {}
-    for s in SIGNALS:
+    for s in signals:
         audio[s["name"]] = synth(s)
         rates[s["name"]] = s["sr"]
     for name, src, op in DERIVED:
@@ -178,6 +182,11 @@ def fingerprint_fixture() -> dict:
             up, down = op["resample"]
             audio[name] = resample_poly(x.astype(np.float64), up, down, axis=0).astype(np.float32)
             rates[name] = rates[src] * up // down
+    return audio, rates
+
+
+def fingerprint_fixture() -> dict:
+    audio, rates = parity_audio()
     fps = {k: fpm.fingerprint(v, rates[k], fpm.DEFAULT) for k, v in audio.items()}
     out_fps = {k: {"rows": int(f.sign.shape[0]), "frames": int(f.sign.shape[1]), "duration": f.duration_s,
                    "sign": pack(f.sign), "mask": pack(f.mask)} for k, f in fps.items()}
@@ -198,9 +207,41 @@ def fingerprint_fixture() -> dict:
             "fingerprints": out_fps, "pairs": pairs, "resample": res}
 
 
+# ---- pitch-invariant summary -------------------------------------------------------------------------
+
+# 13 s, so the 11 s limit is exercised; generated only for this fixture.
+PI_EXTRA = [{"name": "tone_long", "kind": "tone", "sr": 44100, "n": 573300, "freq": 220.0, "tau": 4.0}]
+
+
+def pitch_invariant_fixture() -> dict:
+    audio, rates = parity_audio(SIGNALS + PI_EXTRA)
+    out = {}
+    for name, x in audio.items():
+        sr = rates[name]
+        y = pi.analysis_signal(x, sr)
+        L = pi.log_spectrum(y)
+        si = pi.shift_invariant(L)
+        shape, on, end, frames = pi.envelope_parts(y)
+        v = pi.summary(y)
+        np.testing.assert_array_equal(v, pi.summary_from_audio(x, sr))
+        idx = np.linspace(0, len(y) - 1, 33).astype(int)
+        lidx = np.linspace(0, len(L) - 1, 41).astype(int)
+        out[name] = {"sr": sr, "channels": 1 if x.ndim == 1 else int(x.shape[1]), "frames": int(x.shape[0]),
+                     "analysis_length": int(len(y)), "analysis_indices": idx.tolist(), "analysis_values": [float(y[i]) for i in idx],
+                     "analysis_sum": float(np.sum(y.astype(np.float64))),
+                     "log_spectrum_length": int(len(L)), "log_spectrum_indices": lidx.tolist(), "log_spectrum_values": [float(L[i]) for i in lidx],
+                     "log_spectrum_sum": float(np.sum(L)),
+                     "shift_invariant": [float(t) for t in si],
+                     "envelope": [float(t) for t in shape], "onset_frame": int(on), "end_frame": int(end), "envelope_frames": int(frames),
+                     "vector": [float(t) for t in v]}
+    return {"generator": "prototypes/similarity/make_cpp_fixtures.py", "method": pi.METHOD, "dimension": pi.DIMENSION,
+            "signals": SIGNALS + PI_EXTRA, "derived": [{"name": n, "source": s, **op} for n, s, op in DERIVED], "items": out}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, fn in (("index_parity.json", index_fixture), ("fingerprint_parity.json", fingerprint_fixture)):
+    for name, fn in (("index_parity.json", index_fixture), ("fingerprint_parity.json", fingerprint_fixture),
+                     ("pitch_invariant_parity.json", pitch_invariant_fixture)):
         data = fn()
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             json.dump(data, f, indent=None, separators=(",", ":"))

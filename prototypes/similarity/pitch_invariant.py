@@ -68,6 +68,11 @@ def shift_invariant(L: np.ndarray) -> np.ndarray:
 
 
 def envelope_shape(y: np.ndarray) -> np.ndarray:
+    return envelope_parts(y)[0]
+
+
+def envelope_parts(y: np.ndarray) -> tuple[np.ndarray, int, int, int]:
+    """(shape, onset frame, end frame, frames): the envelope and the discrete choices behind it."""
     y = np.asarray(y, dtype=np.float64)
     y = np.pad(y, (ENV_FRAME // 2, ENV_FRAME // 2))
     if len(y) < ENV_FRAME:
@@ -78,7 +83,8 @@ def envelope_shape(y: np.ndarray) -> np.ndarray:
     on = int(np.argmax(e > ENV_ONSET_DB))
     end = len(e) - 1 - int(np.argmax(e[::-1] > ENV_END_DB))
     seg = e[on:end + 1] if end > on else e
-    return np.interp(np.linspace(0.0, len(seg) - 1, ENV_POINTS), np.arange(len(seg)), seg) / -ENV_FLOOR_DB
+    shape = np.interp(np.linspace(0.0, len(seg) - 1, ENV_POINTS), np.arange(len(seg)), seg) / -ENV_FLOOR_DB
+    return shape, on, end, len(e)
 
 
 def summary(y: np.ndarray) -> np.ndarray:
