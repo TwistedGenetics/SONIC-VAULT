@@ -23,11 +23,11 @@ Stream E's integration tests need embeddings before any model exists. The mock g
 | `ModelId.weightsSha256` | 64 zeros (there are no weights) |
 | `dimension()` | set by the test, default 512 |
 | `Embedding.values` | L2-normalised float32 vector, defined below |
-| `Embedding.inputHash` | `<content hash>+mock-preproc/1` |
+| `Embedding.inputHash` | `<content hash>/mock-preproc-1` (C2 form `<content hash>/<preprocessing version>`; `preprocessingVersion()` returns `mock-preproc-1`, with no `/`, because C2 takes the preprocessing after the last `/`) |
 
 `embed(PcmInfo, channels, frames)` uses only `PcmInfo::contentHash`, the 32-hex-digit xxh3-128 string. It ignores the PCM. It returns an error only for hashes in the fixture's failure set.
 
-Two embeddings are comparable only if their `ModelId` is equal and their preprocessing suffix (after `+`) is equal. Stream E's index refuses to mix them (tested).
+Two embeddings are comparable only if their `ModelId` is equal and their preprocessing (after the last `/` of `inputHash`) is equal. Stream E's index refuses to mix them (tested).
 
 ## 3. The vector, exactly
 

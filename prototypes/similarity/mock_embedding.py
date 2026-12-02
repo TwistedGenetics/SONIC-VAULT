@@ -20,7 +20,7 @@ GOLDEN = 0x9E3779B97F4A7C15
 DOMAIN_BASE = 0x53564D4F434B0001        # "SVMOCK" 00 01
 DOMAIN_NOISE = 0x53564D4F434B0002
 DOMAIN_FAMILY = 0x53564D4F434B0003
-PREPROCESSING = "mock-preproc/1"
+PREPROCESSING = "mock-preproc-1"   # no "/": C2 takes the preprocessing after the last "/" of inputHash
 
 
 def splitmix64(state: int):
@@ -119,9 +119,12 @@ class MockEmbeddingProvider:
 
     def embed(self, content_hash: str) -> dict:
         """The C2 `Embedding` record: model, values, inputHash."""
-        return {"model": self.model, "values": self.vector(content_hash), "inputHash": f"{content_hash}+{PREPROCESSING}"}
+        return {"model": self.model, "values": self.vector(content_hash), "inputHash": f"{content_hash}/{PREPROCESSING}"}
 
 
 def comparable(a: dict, b: dict) -> bool:
-    """Contract C2: vectors are compared only when model and preprocessing are identical."""
-    return a["model"] == b["model"] and a["inputHash"].split("+", 1)[1] == b["inputHash"].split("+", 1)[1]
+    """Contract C2: vectors are compared only when model and preprocessing are identical. inputHash is
+    "<content hash>/<preprocessing version>" (Stream D's shape); the preprocessing is after the last '/'."""
+    pa = a["inputHash"].rpartition("/")[2] if "/" in a["inputHash"] else ""
+    pb = b["inputHash"].rpartition("/")[2] if "/" in b["inputHash"] else ""
+    return a["model"] == b["model"] and pa != "" and pa == pb
