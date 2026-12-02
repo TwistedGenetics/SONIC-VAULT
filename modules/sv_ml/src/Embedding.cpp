@@ -1,24 +1,10 @@
-// Contract C2 helpers (embedding/1.0). Stream D, phase-4/ai-dsp.
+// sv_ml helpers for contract C2 (embedding/1.1): normalisation, cosine and the contract check. The
+// inputHash helpers and comparable() are the contract's own (sv/contracts/Embedding.h). Stream D.
 #include "sv/ml/Embedding.h"
 #include <cmath>
 #include <limits>
 
 namespace sv::ml {
-
-std::string makeInputHash (std::string_view contentHash, std::string_view preprocessingVersion)
-{
-    std::string s (contentHash);
-    s += '/';
-    s += preprocessingVersion;
-    return s;
-}
-
-std::string_view preprocessingOf (std::string_view inputHash)
-{
-    const auto slash = inputHash.find ('/');
-    if (slash == std::string_view::npos) return {};
-    return inputHash.substr (slash + 1);
-}
 
 bool l2Normalise (std::vector<float>& v)
 {
@@ -49,12 +35,6 @@ double cosine (const std::vector<float>& a, const std::vector<float>& b)
     return ab / std::sqrt (aa * bb);
 }
 
-bool comparable (const Embedding& a, const Embedding& b)
-{
-    const auto pa = preprocessingOf (a.inputHash), pb = preprocessingOf (b.inputHash);
-    return a.model == b.model && ! pa.empty() && pa == pb;
-}
-
 static bool isLowerHex64 (const std::string& s)
 {
     if (s.size() != 64) return false;
@@ -77,9 +57,8 @@ std::string contractViolation (const Embedding& e, int dimension, double normTol
         sum += (double) x * (double) x;
     }
     if (std::abs (std::sqrt (sum) - 1.0) > normTolerance) return "not L2-normalised (norm " + std::to_string (std::sqrt (sum)) + ")";
-    const auto slash = e.inputHash.find ('/');
-    if (slash == std::string::npos || slash == 0 || slash + 1 >= e.inputHash.size())
-        return "inputHash is not <content hash>/<preprocessing version>";
+    if (! sv::contracts::isHashText (inputHashSource (e.inputHash)) || preprocessingOf (e.inputHash).empty())
+        return "inputHash is not <pcmHash>/<preprocessing version> (pcmHash: xxh3-128:<32 lower-case hex>)";
     return {};
 }
 

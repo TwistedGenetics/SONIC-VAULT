@@ -227,7 +227,7 @@ Result<VerifiedModel> ModelRegistry::verifyFolder (const fs::path& folder, const
     const auto text = readSmallFile (manifestPath, maxManifestBytes);
     if (! text) return R::failure ("manifest_invalid", "manifest.json cannot be read or exceeds 1 MiB");
     auto parsed = parseManifest (*text);
-    if (! parsed) return R::failure (parsed.error().code, parsed.error().detail);
+    if (! parsed) return R::failure (parsed.error().code, parsed.error().message);
     const ModelManifest& m = parsed.value();
     if (expected && expected->canonicalJson != m.canonicalJson) return R::failure ("manifest_invalid", "the manifest differs from the one installed");
     const auto lic = policy_.decide (m);
@@ -290,12 +290,12 @@ Result<VerifiedModel> ModelRegistry::install (const fs::path& source)
         auto existing = verifyFolder (dest, &m, true);
         if (existing) return existing;
         return R::failure ("already_installed", m.name + " " + m.version + " is installed with other contents (" + existing.error().code + ": "
-                                                    + existing.error().detail + "); remove it first");
+                                                    + existing.error().message + "); remove it first");
     }
 
     // 3. Copy into a temporary folder under the models root, verify the copy, then rename it into place.
     const fs::path temp = root_ / (".installing-" + sv::newUuid());
-    auto fail = [&] (std::string code, std::string detail) { std::error_code e2; fs::remove_all (temp, e2); return R::failure (std::move (code), std::move (detail)); };
+    auto fail = [&] (std::string code, std::string message) { std::error_code e2; fs::remove_all (temp, e2); return R::failure (std::move (code), std::move (message)); };
     fs::create_directories (temp, ec);
     if (ec) return fail ("io_error", "cannot create " + pathToUtf8 (temp) + ": " + ec.message());
     for (const auto& f : m.files)
@@ -308,7 +308,7 @@ Result<VerifiedModel> ModelRegistry::install (const fs::path& source)
     fs::copy_file (source / "manifest.json", temp / "manifest.json", fs::copy_options::none, ec);
     if (ec) return fail ("io_error", "cannot copy manifest.json: " + ec.message());
     auto copied = verifyFolder (temp, &m, true);
-    if (! copied) return fail (copied.error().code, "the copy does not verify: " + copied.error().detail);
+    if (! copied) return fail (copied.error().code, "the copy does not verify: " + copied.error().message);
     fs::create_directories (dest.parent_path(), ec);
     if (! ec) fs::rename (temp, dest, ec);
     if (ec) return fail ("io_error", "cannot move the model into place: " + ec.message());
@@ -357,7 +357,7 @@ Status ModelRegistry::remove (const std::string& name, const std::string& versio
     fs::remove_all (folder, ec);
     if (ec) return Status::failure ("io_error", "cannot remove " + pathToUtf8 (folder) + ": " + ec.message());
     if (fs::is_empty (folder.parent_path(), ec) && ! ec) fs::remove (folder.parent_path(), ec);
-    return std::monostate {};
+    return Status::success();
 }
 
 } // namespace sv::ml

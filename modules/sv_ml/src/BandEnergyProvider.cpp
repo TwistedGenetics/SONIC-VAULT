@@ -18,7 +18,8 @@ Result<Embedding> BandEnergyProvider::embed (const PcmInfo& info, const float* c
     if (info.channels <= 0 || channels == nullptr) return Result<Embedding>::failure ("invalid_input", "no channels");
     if (! (info.sampleRate > 0) || ! std::isfinite (info.sampleRate)) return Result<Embedding>::failure ("invalid_input", "sample rate must be positive");
     if (frames <= 0) return Result<Embedding>::failure ("invalid_input", "no frames");
-    if (info.contentHash.empty()) return Result<Embedding>::failure ("invalid_input", "content hash is required for provenance");
+    if (! sv::contracts::isHashText (info.pcmHash))
+        return Result<Embedding>::failure ("invalid_input", "info.pcmHash must be C1's hash text of the PCM (xxh3-128:<32 lower-case hex>)");
     for (int c = 0; c < info.channels; ++c)
         if (channels[c] == nullptr) return Result<Embedding>::failure ("invalid_input", "channel " + std::to_string (c) + " is null");
     if ((double) frames < minSeconds * info.sampleRate)
@@ -73,7 +74,7 @@ Result<Embedding> BandEnergyProvider::embed (const PcmInfo& info, const float* c
     Embedding e;
     e.model = model();
     e.values = std::move (values);
-    e.inputHash = makeInputHash (info.contentHash, preprocessing);
+    e.inputHash = makeInputHash (info.pcmHash, preprocessing);   // the PCM's identity, never the file's bytes (C2 1.1)
     return e;
 }
 

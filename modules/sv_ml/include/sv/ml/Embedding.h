@@ -1,82 +1,50 @@
 #pragma once
-// Contract C2, features and embeddings: version embedding/1.0 (docs/architecture/INTEGRATION-CONTRACTS.md).
-// Provider: Stream D. Consumers: Stream E (similarity, ANN), the search engine.
+// Contract C2, embedding/1.1, in sv_ml. The contract itself is the lead-owned header
+// sv/contracts/Embedding.h (docs/architecture/INTEGRATION-CONTRACTS.md, C2); sv_ml aliases its types and
+// helpers so providers and tests in sv::ml use exactly the contract's definitions. Provider: Stream D.
+// Consumers: Stream E (similarity, ANN), the search engine.
 //
-// Rules carried by this header (docs/research/ai-dsp/ARCHITECTURE.md section 6):
+// Rules carried by the contract (see its header for the full text):
 // - An embedding is L2-normalised, finite and has exactly dimension() values.
-// - ModelId names the model, its version and the SHA-256 of its weights file(s). A change of model, weights
-//   or preprocessing changes ModelId or inputHash, and vectors with different ModelId or preprocessing are
-//   never compared (comparable() below).
-// - inputHash = "<sample content hash>/<preprocessing version>".
+// - ModelId names the model, its version and the SHA-256 of its weights file(s).
+// - inputHash = "<pcmHash>/<preprocessing version>", where pcmHash is C1's hash text of the source's
+//   canonical PCM ("xxh3-128:<32 lower-case hex>", method sv-pcm-f32le/1), never the file's bytes: a
+//   change of metadata alone keeps every embedding, a change of decoded audio makes it stale. The split
+//   is at the FIRST '/', so a preprocessing version may contain '/'.
+// - Vectors are compared only when comparable(): the same ModelId and the same preprocessing version.
 // - Providers run in the analysis worker (ADR-0006), never on the audio thread or the message thread.
 //   They read PCM through contract C1 and never the waveform overview cache.
+#include "sv/contracts/Embedding.h"
 #include "sv/ml/Result.h"
-#include <cstdint>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace sv::ml {
 
-inline constexpr const char* embeddingContractVersion = "embedding/1.0";
+inline constexpr const char* embeddingContractVersion = sv::contracts::embeddingContractVersion;
 
-/** The PCM description of contract C1 (pcm-access/1.0). sv_audio_io does not provide C1's PcmInfo yet;
-    this mirror has the same fields. When the lead adds sv::audio::PcmInfo, this becomes an alias of it
-    (no change for callers, same field names and types). */
-struct PcmInfo
-{
-    int channels = 0;
-    double sampleRate = 0;
-    std::int64_t frames = 0;
-    std::string contentHash;   // xxh3-128 of the file, 32 hex digits (C1)
-};
+using PcmInfo = sv::contracts::PcmInfo;
+using ModelId = sv::contracts::ModelId;
+using Embedding = sv::contracts::Embedding;
+using EmbeddingProvider = sv::contracts::EmbeddingProvider;
 
-struct ModelId
-{
-    std::string name;            // e.g. "laion-clap-htsat"
-    std::string version;         // the model's own version or checkpoint name
-    std::string weightsSha256;   // 64 lower-case hex digits; for a weightless method, the SHA-256 of its parameters
-    bool operator== (const ModelId&) const = default;
-};
+// The contract's helpers (the same functions, so calls are never ambiguous).
+using sv::contracts::comparable;
+using sv::contracts::inputHashSource;
+using sv::contracts::makeInputHash;
+using sv::contracts::preprocessingOf;
 
-struct Embedding
-{
-    ModelId model;
-    std::vector<float> values;   // L2-normalised
-    std::string inputHash;       // sample content hash + "/" + preprocessing version
-};
-
-class EmbeddingProvider
-{
-public:
-    virtual ~EmbeddingProvider() = default;
-    virtual int dimension() const = 0;
-    virtual ModelId model() const = 0;
-    /** The preprocessing version that goes into inputHash (resampling, windowing, pooling). */
-    virtual std::string preprocessingVersion() const = 0;
-    /** Embeds `frames` frames of de-interleaved float PCM, one pointer per channel (info.channels of them).
-        Errors (Error::code): invalid_input, non_finite_input, silent_input, too_short, model_error. */
-    virtual Result<Embedding> embed (const PcmInfo& info, const float* const* channels, std::int64_t frames) = 0;
-};
-
-// ---- helpers shared by providers and consumers --------------------------------------------------------
-
-/** "<contentHash>/<preprocessingVersion>". */
-std::string makeInputHash (std::string_view contentHash, std::string_view preprocessingVersion);
-/** The preprocessing part of an inputHash (after the last '/'), or empty if there is none. */
-std::string_view preprocessingOf (std::string_view inputHash);
+// ---- helpers of sv_ml, beyond the contract ----------------------------------------------------------
 
 /** Scales v to unit L2 norm in double precision. False (v unchanged) if v is empty, not finite or zero. */
 bool l2Normalise (std::vector<float>& v);
 /** Cosine similarity of two equal-length vectors; NaN if lengths differ or either norm is zero. */
 double cosine (const std::vector<float>& a, const std::vector<float>& b);
 
-/** True only when two embeddings may be compared: same ModelId and same preprocessing version. */
-bool comparable (const Embedding& a, const Embedding& b);
-
-/** Checks an embedding against the contract: model fields present (weightsSha256 is 64 hex digits),
-    `dimension` values, all finite, |norm - 1| <= normTolerance, inputHash of the form hash/preprocessing.
-    Returns an empty string when valid, otherwise the first violation. */
+/** Checks an embedding against the contract: model fields present (weightsSha256 is 64 lower-case hex
+    digits), `dimension` values, all finite, |norm - 1| <= normTolerance, and inputHash of the form
+    "<C1 hash text>/<non-empty preprocessing version>". Returns an empty string when valid, otherwise the
+    first violation. */
 std::string contractViolation (const Embedding& e, int dimension, double normTolerance = 1e-5);
 
 } // namespace sv::ml

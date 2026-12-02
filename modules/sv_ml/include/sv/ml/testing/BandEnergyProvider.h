@@ -1,5 +1,5 @@
 #pragma once
-// Deterministic reference provider for contract C2 (embedding/1.0). FOR TESTS ONLY.
+// Deterministic reference provider for contract C2 (embedding/1.1). FOR TESTS ONLY.
 //
 // It is not a production method and its vectors are never stored in a user's database: it exists so
 // that the contract, its helpers and its consumers (Stream E, search) can be tested with an embedding
@@ -7,7 +7,9 @@
 //
 // Method: mono downmix (mean of channels), 32 RBJ band-pass biquads (constant 0 dB peak gain, Q 5.3)
 // with centres log-spaced from 40 Hz to min(16 kHz, 0.45 fs), mean-square output per band, log10, minus
-// the mean over bands (level invariance), L2-normalised. Double precision throughout. Stream D.
+// the mean over bands (level invariance), L2-normalised. Double precision throughout.
+// inputHash = info.pcmHash + "/" + preprocessing; info.pcmHash must be a C1 hash text (invalid_input
+// otherwise). info.contentHash is not used: the vector depends on the PCM only. Stream D.
 #include "sv/ml/Embedding.h"
 
 namespace sv::ml::testing {

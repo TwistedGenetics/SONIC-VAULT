@@ -22,15 +22,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace sv::ml {
 
 inline constexpr int manifestFormatVersion = 1;
 
-/** Success with no value. */
-using Status = Result<std::monostate>;
+/** Success with no value (sv::Result<void>). */
+using Status = Result<void>;
 
 struct ManifestFile { std::string path; std::string sha256; std::int64_t bytes = 0; };
 
@@ -48,7 +47,7 @@ struct ModelManifest
     std::string canonicalJson;            // the manifest as parsed, canonical form (stored in ml_models.manifest_json)
 };
 
-/** Parses and validates a manifest. Errors: manifest_invalid (with the first problem in the detail). */
+/** Parses and validates a manifest. Errors: manifest_invalid (with the first problem in the message). */
 Result<ModelManifest> parseManifest (std::string_view json);
 
 struct LicenceDecision
