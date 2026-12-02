@@ -30,17 +30,6 @@ std::int64_t roundHalfEvenDiv (std::int64_t num, std::int64_t den)   // num, den
     return q;
 }
 
-void filter (std::vector<double>& x, const Biquad& f)
-{
-    double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    for (auto& v : x)
-    {
-        const double y = f.b0 * v + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2;
-        x2 = x1; x1 = v; y2 = y1; y1 = y;
-        v = y;
-    }
-}
-
 double lkfs (double sumOfMeanSquares) { return -0.691 + 10.0 * det::log (sumOfMeanSquares) / det::log (10.0); }
 } // namespace
 
@@ -57,8 +46,8 @@ std::optional<double> integratedLoudness (const std::vector<std::vector<double>>
     for (const auto& c : channels)
     {
         std::vector<double> y = c;
-        filter (y, k.shelf);
-        filter (y, k.highPass);
+        filterDf1 (y, k.shelf);
+        filterDf1 (y, k.highPass);
         std::vector<double> zc;
         for (std::int64_t start = 0; start + block <= n; start += hop)
         {

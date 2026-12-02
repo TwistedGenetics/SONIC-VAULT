@@ -4,6 +4,7 @@
 // parameters libebur128 uses (MIT; numbers only, no code), which reproduce BS.1770-4's published 48 kHz
 // coefficients; tan, exp and log from DetMath, Direct Form I biquads in a fixed order, so the result is
 // bit-identical on every platform. Not the product's analysis meter (sv_analysis uses libebur128).
+#include "sv/dsp/Biquad.h"
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -12,7 +13,6 @@ namespace sv::dsp {
 
 inline constexpr const char* loudnessMethod = "tg.loudness/1";
 
-struct Biquad { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
 struct KWeighting { Biquad shelf, highPass; };
 
 /** The two K-weighting stages at `sampleRate`. */

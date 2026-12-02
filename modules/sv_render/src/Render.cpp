@@ -2,10 +2,13 @@
 #include "sv/render/Render.h"
 #include "sv/core/Hash.h"
 #include "sv/dsp/DetMath.h"
+#include "sv/dsp/Eq.h"
+#include "sv/dsp/StereoWidth.h"
 #include "sv/dsp/Fades.h"
 #include "sv/dsp/LoopCrossfade.h"
 #include "sv/dsp/Loudness.h"
 #include "sv/dsp/TruePeak.h"
+#include "sv/recipe/NumberText.h"
 #include "sv/recipe/RecipeIO.h"
 #include <CDSPResampler.h>
 #include <algorithm>
@@ -164,8 +167,40 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
         if (outputFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
     }
     if (r.time.mode != TimeMode::none) unsupported ("time stretching (stage 5b)");
+    // stage 6: eq (tg.eq.biquad/1, §10) and stereo width (tg.width/1, §11); every other effect type needs a
+    // decision first (docs/research/editor/REFUSED-STAGES.md)
     for (const auto& e : r.effects)
-        if (! e.bypass) unsupported ("effect " + std::string (e.type()) + " (stage 6)");
+    {
+        if (e.bypass) continue;
+        auto pinned = [&] (std::string_view method)
+        {
+            if (e.algorithm == method || options.acceptVersionMismatch) return true;
+            out.push_back ({ "unsupported_algorithm", "effect " + std::string (e.type()) + " pins " + e.algorithm + "; renderer " + std::string (rendererVersion)
+                                                      + " implements " + std::string (method) + " (warn the user first)" });
+            return false;
+        };
+        if (const auto* eq = std::get_if<EqParams> (&e.params))
+        {
+            if (! pinned (dsp::eqMethod)) continue;
+            if (eq->phase.value_or (EqPhase::minimum) == EqPhase::linear) unsupported ("linear-phase eq (stage 6; it needs an FIR design, a reviewer decision)");
+            for (std::size_t k = 0; k < eq->bands.size(); ++k)
+            {
+                const auto& b = eq->bands[k];
+                if (b.freqHz >= r.source.sampleRate / 2.0)
+                    unsupported ("an eq band at " + canonicalNumber (b.freqHz) + " Hz, at or above the Nyquist frequency (" + canonicalNumber (r.source.sampleRate / 2.0) + " Hz),");
+                if ((b.kind == EqBandKind::highpass || b.kind == EqBandKind::lowpass) && b.gainDb != 0)
+                    out.push_back ({ "invalid_effect", "eq band " + std::to_string (k) + ": a high- or low-pass band has no gain in tg.eq.biquad/1 (gain_db must be 0)" });
+            }
+        }
+        else if (const auto* w = std::get_if<StereoWidthParams> (&e.params))
+        {
+            if (! pinned (dsp::widthMethod)) continue;
+            if (w->bassMonoHz.value_or (0.0) > 0) unsupported ("stereo width with bass_mono_hz (it needs a crossover design, a reviewer decision)");
+            if (channelsOut (r) != 2)
+                out.push_back ({ "channel_mode_mismatch", "stereo width applies to two channels; stage 6 has " + std::to_string (channelsOut (r)) });
+        }
+        else unsupported ("effect " + std::string (e.type()) + " (stage 6)");
+    }
     if (r.loop.enabled && r.loop.crossfadeFrames.value_or (0) > 0 && r.loop.startFrame && r.loop.endFrame)
     {
         if (! r.loop.crossfadeCurve)
@@ -279,6 +314,29 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         }
     }
     const std::int64_t m = outputFrames (r);   // frames from here on
+
+    // ---- stage 6: effects, in the chain's order (eq and stereo width; checkRenderable refused the rest)
+    for (const auto& e : r.effects)
+    {
+        if (e.bypass) continue;
+        if (const auto* eq = std::get_if<EqParams> (&e.params))
+        {
+            for (const auto& b : eq->bands)
+            {
+                const auto kind = b.kind == EqBandKind::peak ? dsp::EqKind::peak : b.kind == EqBandKind::lowShelf ? dsp::EqKind::lowShelf
+                                : b.kind == EqBandKind::highShelf ? dsp::EqKind::highShelf : b.kind == EqBandKind::highpass ? dsp::EqKind::highpass : dsp::EqKind::lowpass;
+                const auto f = dsp::eqBand (kind, b.freqHz, b.gainDb, b.q, (double) out.sampleRate);
+                for (auto& c : out.channels) dsp::filterDf1 (c, f);
+            }
+            out.methods.emplace_back (dsp::eqMethod);
+        }
+        else if (const auto* w = std::get_if<StereoWidthParams> (&e.params))
+        {
+            dsp::applyStereoWidth (out.channels[0], out.channels[1], w->width);
+            out.methods.emplace_back (dsp::widthMethod);
+        }
+        if (cancelled()) return cancelError;
+    }
 
     // ---- stage 7: loop points (no audio change without a crossfade)
     if (r.loop.enabled && r.loop.startFrame && r.loop.endFrame)

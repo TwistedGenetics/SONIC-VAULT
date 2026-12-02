@@ -430,8 +430,12 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.region.endFrame = 1; r.pitch.transposeSemitones = 24; }) == "empty_output");
     CHECK (with ([] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 2.0; }) == "unsupported_stage");
-    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "unsupported_stage");
-    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "ok");   // bypassed
+    // stage 6: an effect type that needs a decision is refused, bypassed or not active (until the eighth
+    // increment this checked stereo width, which is now rendered: DSP-SPECIFICATIONS §11)
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.svf/1", std::nullopt, rc::FilterParams {} }); }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.svf/1", std::nullopt, rc::FilterParams {} }); }) == "ok");   // bypassed
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "ok");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/2", std::nullopt, rc::StereoWidthParams {} }); }) == "unsupported_algorithm");
     CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, rc::Curve::linear }; }) == "ok");
     // fits in source order but not once reversed (10 output frames before the loop start)
     CHECK (with ([] (rc::Recipe& r) { r.region.reverse = true; r.loop = { true, 1000, 2990, rc::LoopMode::forward, 400, rc::Curve::linear }; }) == "loop_crossfade_no_room");
