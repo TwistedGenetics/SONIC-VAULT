@@ -239,3 +239,12 @@ Every job passed except Windows. There, seven organisation tests failed: the PNG
   - `png_fault_models.py daa6065`: the table above.
   - The new multi-block test was compiled and run only against the rewritten decoder. Its stream was checked against the `daa6065` decoder by the fault-model script's driver (decodes, "ok").
   - Not run: Windows (the next CI run decides), macOS.
+
+### Fifth increment (2 December 2026, small)
+- **Windows passes.** Run 46817207078 at `d6e2168`, per the coordinator. The dynamic-Huffman fixtures, the icon tests and all C7 backup tests now pass, so the block-header rewrite (`fc4895f`) cured the MSVC failure. The root cause in MSVC's code generation is not identified. Recorded in the [PNG decoder evaluation](B-png-decoder-evaluation.md) §4.
+- **Develop merged** (`c0c96bb`, PR #9 and PR #10), with no conflicts. It brings Catch2 tags as ctest labels, the CI sanitizer step, and the `.gitattributes` binary lines this stream proposed.
+- **`ADD_TAGS_AS_LABELS`** is added to `catch_discover_tests` in `tests/streams/organisation.cmake`. For example, `ctest -L "^png$"` selects the 9 PNG cases.
+- **Tests after the merge** (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **54/54**.
+  - ASan and UBSan with `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1` and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`: `ctest --test-dir build/asan -R "organisation|contracts"` gave **54/54**. ctest's `LastTest.log`, which includes passing tests, holds 0 sanitizer reports.
+  - Not run: Windows and macOS (CI), the full Phase 1 suite.
