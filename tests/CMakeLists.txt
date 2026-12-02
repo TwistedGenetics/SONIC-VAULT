@@ -22,6 +22,10 @@ target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # JUCE-free layout arithmetic from the app (SV-R17).
 target_include_directories(sv_tests PRIVATE "${PROJECT_SOURCE_DIR}/app/gui")
+# D-42: the SV-R26 test's lock-timing VFS (tests/unit/LockTiming.h) uses SQLite's VFS interface, so the
+# tests see the same SQLite header and library sv_db is built with (the pinned amalgamation, or the
+# system SQLite with SV_USE_SYSTEM_SQLITE), on every system. sv_db keeps SQLite private.
+target_link_libraries(sv_tests PRIVATE sv_tp_sqlite)
 include(Catch)
 # The interface-wait checks (SV-R03, SV-R26; tagged [contention] or [responsiveness]) measure how long
 # an edit waits for the scanner. Run beside other tests on a small CI machine they also measure the
