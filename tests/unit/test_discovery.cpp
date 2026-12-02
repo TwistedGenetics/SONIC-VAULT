@@ -942,10 +942,13 @@ TEST_CASE ("Finder aliases never make the walk or resolution loop, and no file i
     refreshAll (*db);
     CHECK (lib::resolveSamplePath (*db, lone).available());
     CHECK (fs::equivalent (lib::resolveSamplePath (*db, lone).path, other / "Lone.wav"));
-    // The audio is unchanged (only the test's own alias was re-pointed).
+    // Every file is unchanged except the one alias file this test re-pointed itself (audio and every
+    // other alias included; the keys are "<root index>:<path under the root>").
     auto now = hashTree ({ work, other });
     CHECK (now.size() == sources.size());
-    for (auto& [k, h] : sources) if (k.find ("alias") == std::string::npos) { INFO (k); CHECK (now[k] == h); }
+    const std::string rewritten = "0:Lib/" + loneRel;
+    REQUIRE (sources.count (rewritten) == 1);
+    for (auto& [k, h] : sources) if (k != rewritten) { INFO (k); CHECK (now[k] == h); }
 }
 
 TEST_CASE ("A deleted alias: its files follow the rules for missing files and keep their metadata (SV-R44)", "[library][discovery][aliases]")
