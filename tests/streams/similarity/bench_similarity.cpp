@@ -9,6 +9,11 @@
 //                       (the pitch-invariant vector of every item of a generated pool, computed from C1 PCM,
 //                        compared with Python, then searched through BruteForceIndex; POOLDIR is written by
 //                        prototypes/similarity/export_pitch_pool.py; tolerances: RESULTS.md section 4.2)
+//   sv_similarity_bench compare --dir DIR --n N --dim 512 --out FILE [--repeats 5] [--work WORKDIR] [--hnsw-m 16]
+//                       [--hnsw-efc 200] [--incremental 10000]
+//                       (exact search, IVF-Flat, IVF-PQ and HNSW on the same vectors, queries and truth: build
+//                        and rebuild times, heap, repeated query runs, persistence with warm and cold page cache,
+//                        incremental adds, merge and removals; Review 02 item 4. Cold cache: Linux only)
 //   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain --out FILE
 //                       (the pitch-variant check on every pair of POOLDIR/pairs.json, items prepared from C1
 //                        PCM, compared with Python's results pair by pair; tolerances: RESULTS.md section 4.3, P2)
@@ -22,6 +27,7 @@
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
 #include "sv/core/Json.h"
 #include "sv/similarity/Fingerprint.h"
+#include "sv/similarity/Hnsw.h"
 #include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/PitchInvariant.h"
 #include "sv/similarity/PitchVariant.h"
@@ -32,6 +38,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -42,6 +49,12 @@
 #include <unordered_map>
 #include <vector>
 
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #if defined(__GLIBC__)
 #include <malloc.h>
 #elif defined(__APPLE__)
@@ -822,6 +835,413 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
     return (t1ok && t2a && t2b) ? 0 : 1;
 }
 
+// ---- compare: exact, IVF-Flat, IVF-PQ and HNSW ---------------------------------------------------------
+
+/** Fraction of a file's pages in the page cache (mincore), or -1 where unsupported. */
+double residentFraction (const std::string& path)
+{
+#if defined(__linux__)
+    const int fd = ::open (path.c_str(), O_RDONLY);
+    if (fd < 0)
+        return -1;
+    struct stat st {};
+    if (::fstat (fd, &st) != 0 || st.st_size == 0)
+    {
+        ::close (fd);
+        return -1;
+    }
+    void* m = ::mmap (nullptr, (std::size_t) st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+    ::close (fd);
+    if (m == MAP_FAILED)
+        return -1;
+    const long page = ::sysconf (_SC_PAGESIZE);
+    const std::size_t pages = ((std::size_t) st.st_size + (std::size_t) page - 1) / (std::size_t) page;
+    std::vector<unsigned char> vec (pages);
+    double frac = -1;
+    if (::mincore (m, (std::size_t) st.st_size, vec.data()) == 0)
+    {
+        std::size_t in = 0;
+        for (unsigned char c : vec)
+            in += c & 1;
+        frac = (double) in / (double) pages;
+    }
+    ::munmap (m, (std::size_t) st.st_size);
+    return frac;
+#else
+    (void) path;
+    return -1;
+#endif
+}
+
+/** Asks the kernel to drop a file's pages from the page cache: written back first (fdatasync; dirty pages
+    cannot be dropped), then posix_fadvise DONTNEED. True if both calls succeeded; residentFraction() says
+    whether it worked. */
+bool evictFile (const std::string& path)
+{
+#if defined(__linux__)
+    const int fd = ::open (path.c_str(), O_RDONLY);
+    if (fd < 0)
+        return false;
+    const bool synced = ::fdatasync (fd) == 0;
+    const bool ok = synced && ::posix_fadvise (fd, 0, 0, POSIX_FADV_DONTNEED) == 0;
+    ::close (fd);
+    return ok;
+#else
+    (void) path;
+    return false;
+#endif
+}
+
+struct Repeated
+{
+    std::vector<double> p50, p95, mean, recall;
+};
+
+std::string repeatedJson (const Repeated& r)
+{
+    auto med = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v.empty() ? 0.0 : (v.size() % 2 ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2])); };
+    auto mn = [] (const std::vector<double>& v) { return v.empty() ? 0.0 : *std::min_element (v.begin(), v.end()); };
+    auto mx = [] (const std::vector<double>& v) { return v.empty() ? 0.0 : *std::max_element (v.begin(), v.end()); };
+    char b[512];
+    std::snprintf (b, sizeof b, "{\"repeats\":%zu,\"recall_at_10\":{\"min\":%.4f,\"max\":%.4f},\"p50_ms\":{\"median\":%.4f,\"min\":%.4f,\"max\":%.4f},"
+                   "\"p95_ms\":{\"median\":%.4f,\"min\":%.4f,\"max\":%.4f},\"mean_ms\":{\"median\":%.4f}}",
+                   r.p50.size(), mn (r.recall), mx (r.recall), med (r.p50), mn (r.p50), mx (r.p50), med (r.p95), mn (r.p95), mx (r.p95), med (r.mean));
+    return b;
+}
+
+int runCompare (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["dir"].at (0);
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    const int dim = std::stoi (a["dim"].at (0));
+    const int repeats = a.count ("repeats") ? std::stoi (a["repeats"].at (0)) : 5;
+    const std::string work = a.count ("work") ? a["work"].at (0) : dir;
+    const int hnswM = a.count ("hnsw-m") ? std::stoi (a["hnsw-m"].at (0)) : 16;
+    const int hnswEfc = a.count ("hnsw-efc") ? std::stoi (a["hnsw-efc"].at (0)) : 200;
+    const std::size_t incN = a.count ("incremental") ? (std::size_t) std::stoull (a["incremental"].at (0)) : 10000;
+    const int nlist = 256, pqM = 64, rerank = 500;
+    const std::string vecPath = dir + "/vectors.f16";
+    const auto qids = readAll<std::int64_t> (dir + "/query_ids.i64");
+    const auto qv = readAll<float> (dir + "/query_vectors.f32");
+    const auto truth = readAll<std::int64_t> (dir + "/truth_top10.i64");
+    const std::size_t nq = qids.size();
+    auto file = std::make_shared<VectorFile> (vecPath, dim);
+    if (! file->ok() || file->rows() < n || qv.size() != nq * (std::size_t) dim || truth.size() != nq * 10 || incN >= n)
+        throw std::runtime_error ("inputs missing or inconsistent in " + dir);
+    // All rows as float32, once (the indexes take float32 input).
+    std::vector<float> rows (n * (std::size_t) dim);
+    {
+        std::vector<std::uint16_t> h (n * (std::size_t) dim);
+        file->readRows (0, n, h.data());
+        halfToFloat (h.data(), rows.data(), h.size());
+    }
+    auto recallOf = [&] (std::size_t qi, const std::vector<Neighbour>& r)
+    {
+        std::set<std::int64_t> t (truth.begin() + (std::ptrdiff_t) (qi * 10), truth.begin() + (std::ptrdiff_t) (qi * 10 + 10));
+        int hit = 0;
+        for (const auto& x : r) hit += t.count (x.id) ? 1 : 0;
+        return hit / 10.0;
+    };
+    auto runQueries = [&] (const VectorIndex& ix, SearchParams sp, Repeated* rep, std::vector<std::vector<Neighbour>>* answers = nullptr)
+    {
+        std::vector<double> ms;
+        double rec = 0;
+        for (std::size_t qi = 0; qi < nq; ++qi)
+        {
+            sp.exclude = qids[qi];
+            const auto t0 = Clock::now();
+            auto r = ix.search (qv.data() + qi * (std::size_t) dim, sp);
+            ms.push_back (since (t0) * 1000.0);
+            rec += recallOf (qi, r);
+            if (answers)
+                answers->push_back (std::move (r));
+        }
+        const auto l = stats (ms);
+        if (rep)
+        {
+            rep->p50.push_back (l.p50);
+            rep->p95.push_back (l.p95);
+            rep->mean.push_back (l.mean);
+            rep->recall.push_back (rec / (double) nq);
+        }
+        return std::make_pair (l, rec / (double) nq);
+    };
+    auto sameAnswers = [] (const std::vector<std::vector<Neighbour>>& x, const std::vector<std::vector<Neighbour>>& y)
+    {
+        std::size_t diff = 0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            bool same = x[i].size() == y[i].size();
+            for (std::size_t j = 0; same && j < x[i].size(); ++j)
+                same = x[i][j].id == y[i][j].id && x[i][j].score == y[i][j].score;
+            diff += same ? 0 : 1;
+        }
+        return diff;
+    };
+    struct Config { std::string label; SearchParams sp; };
+    struct Kind
+    {
+        std::string name;
+        std::vector<Config> configs;
+        bool saves;
+        std::size_t mainConfig;            // used for persistence, cold runs and incremental checks
+    };
+    std::vector<Kind> kinds;
+    auto cfg = [] (const std::string& label, int nprobe, int rr, int ef) { SearchParams sp; sp.nprobe = nprobe; sp.rerank = rr; sp.ef = ef; return Config { label, sp }; };
+    kinds.push_back ({ "exact_f16", { cfg ("exact", 0, 0, 0) }, false, 0 });
+    kinds.push_back ({ "ivf_flat_f16", { cfg ("nprobe 16", 16, 0, 0), cfg ("nprobe 32", 32, 0, 0), cfg ("nprobe 64", 64, 0, 0) }, true, 1 });
+    kinds.push_back ({ "ivf_pq64_rerank500", { cfg ("nprobe 16", 16, rerank, 0), cfg ("nprobe 32", 32, rerank, 0), cfg ("nprobe 64", 64, rerank, 0) }, true, 1 });
+    kinds.push_back ({ "hnsw_f16", { cfg ("ef 32", 0, 0, 32), cfg ("ef 64", 0, 0, 64), cfg ("ef 128", 0, 0, 128), cfg ("ef 256", 0, 0, 256) }, true, 2 });
+
+    // Builds one index from rows [0, count) (sample for training: the same rows). Returns the index and
+    // the build seconds (training included).
+    auto build = [&] (const std::string& name, std::size_t count, double* seconds, std::string* detail) -> std::unique_ptr<VectorIndex>
+    {
+        const auto t0 = Clock::now();
+        std::unique_ptr<VectorIndex> out;
+        char b[256] = "{}";
+        if (name == "exact_f16")
+        {
+            auto ix = std::make_unique<BruteForceIndex> (dim);
+            ix->reserve (count);
+            for (std::size_t i = 0; i < count; ++i)
+                ix->add ((ItemId) i, rows.data() + i * (std::size_t) dim);
+            out = std::move (ix);
+        }
+        else if (name == "ivf_flat_f16" || name == "ivf_pq64_rerank500")
+        {
+            std::vector<ItemId> ids (count);
+            for (std::size_t i = 0; i < count; ++i) ids[i] = (ItemId) i;
+            double train = 0;
+            if (name == "ivf_flat_f16")
+            {
+                auto ix = std::make_unique<IvfFlatIndex> (dim, IvfFlatParams { nlist, 15, 7 });
+                const auto t1 = Clock::now();
+                ix->train (rows.data(), count);
+                train = since (t1);
+                ix->setExternalRows (file);
+                ix->encodeBatch (rows.data(), ids.data(), count);
+                ix->finishBuild();
+                out = std::move (ix);
+            }
+            else
+            {
+                auto ix = std::make_unique<IvfPqIndex> (dim, IvfPqParams { nlist, pqM, 15, 15, 7 });
+                const auto t1 = Clock::now();
+                ix->train (rows.data(), count);
+                train = since (t1);
+                ix->setExternalRows (file);
+                ix->encodeBatch (rows.data(), ids.data(), count);
+                ix->finishBuild();
+                out = std::move (ix);
+            }
+            std::snprintf (b, sizeof b, "{\"train_seconds\":%.2f,\"nlist\":%d%s}", train, nlist, name == "ivf_pq64_rerank500" ? ",\"m\":64" : "");
+        }
+        else
+        {
+            auto ix = std::make_unique<HnswIndex> (dim, HnswParams { hnswM, hnswEfc, 7 });
+            ix->reserve (count);
+            for (std::size_t i = 0; i < count; ++i)
+                ix->add ((ItemId) i, rows.data() + i * (std::size_t) dim);
+            std::snprintf (b, sizeof b, "{\"M\":%d,\"efConstruction\":%d,\"max_level\":%d,\"level0_links_per_node\":%.2f}", hnswM, hnswEfc, ix->maxLevel(),
+                           (double) ix->level0Links() / (double) count);
+            out = std::move (ix);
+        }
+        *seconds = since (t0);
+        *detail = b;
+        return out;
+    };
+
+    std::ostringstream js;
+    js << "{\"environment\":" << environment (a.count ("commit") ? a["commit"].at (0) : "unknown") << ",\"n\":" << n << ",\"dim\":" << dim << ",\"queries\":" << nq
+       << ",\"repeats\":" << repeats << ",\"cold_cache\":\"" <<
+#if defined(__linux__)
+        "posix_fadvise DONTNEED on the index and vector files, residency checked with mincore; the hypervisor's own cache is not controlled"
+#else
+        "not supported on this platform (not measured)"
+#endif
+       << "\",\"indexes\":[";
+    bool firstKind = true;
+    for (const auto& k : kinds)
+    {
+        std::printf ("== %s\n", k.name.c_str());
+        std::fflush (stdout);
+        js << (firstKind ? "" : ",") << "{\"index\":\"" << k.name << "\"";
+        firstKind = false;
+        // Build twice (the second is the rebuild), keep the second.
+        double b1 = 0, b2 = 0;
+        std::string d1, d2;
+        const long long h0 = heapInUse();
+        auto ix = build (k.name, n, &b1, &d1);
+        const long long heap1 = heapInUse() - h0;
+        ix.reset();
+        const long long h1 = heapInUse();
+        ix = build (k.name, n, &b2, &d2);
+        const long long heap2 = heapInUse() - h1;
+        char b[512];
+        std::snprintf (b, sizeof b, ",\"method\":\"%s\",\"build_seconds\":[%.2f,%.2f],\"build\":%s,\"memory_bytes\":%zu,\"heap_bytes_measured\":[%lld,%lld]",
+                       ix->method().c_str(), b1, b2, d2.c_str(), ix->memoryBytes(), heap1, heap2);
+        js << b << ",\"configs\":[";
+        std::printf ("build %.2f s, rebuild %.2f s, memory %.1f MiB (heap %.1f MiB)\n", b1, b2, (double) ix->memoryBytes() / 1048576.0, (double) heap2 / 1048576.0);
+        // Repeated query runs, warm.
+        for (std::size_t c = 0; c < k.configs.size(); ++c)
+        {
+            Repeated rep;
+            for (int r = 0; r < repeats; ++r)
+                runQueries (*ix, k.configs[c].sp, &rep);
+            js << (c ? "," : "") << "{\"params\":\"" << k.configs[c].label << "\",\"warm\":" << repeatedJson (rep) << "}";
+            std::printf ("  %-10s recall@10 %.4f  p50 %.3f ms (range %.3f-%.3f)  p95 %.3f ms over %d repeats\n", k.configs[c].label.c_str(), rep.recall[0],
+                         rep.p50[0], *std::min_element (rep.p50.begin(), rep.p50.end()), *std::max_element (rep.p50.begin(), rep.p50.end()), rep.p95[0], repeats);
+            std::fflush (stdout);
+        }
+        js << "]";
+        // Persistence: save, then load warm and cold; answers compared with the built index.
+        const auto& main = k.configs[k.mainConfig];
+        std::vector<std::vector<Neighbour>> ref;
+        runQueries (*ix, main.sp, nullptr, &ref);
+        if (k.saves)
+        {
+            const std::string path = work + "/compare-" + k.name + ".idx";
+            auto t0 = Clock::now();
+            sv::Result<std::uint64_t> written = sv::Error { "x", "x" };
+            if (k.name == "ivf_flat_f16") written = static_cast<IvfFlatIndex&> (*ix).save (path);
+            else if (k.name == "ivf_pq64_rerank500") written = static_cast<IvfPqIndex&> (*ix).save (path);
+            else written = static_cast<HnswIndex&> (*ix).save (path);
+            const double saveS = since (t0);
+            if (! written.ok())
+                throw std::runtime_error ("save failed: " + written.error().message);
+            auto loadOnce = [&] (bool cold, double* resIdx, double* resVec, double* loadS, std::size_t* differ, Lat* firstPass, Lat* secondPass)
+            {
+                if (cold)
+                {
+                    evictFile (path);
+                    evictFile (vecPath);
+                }
+                *resIdx = residentFraction (path);
+                *resVec = residentFraction (vecPath);
+                const auto t1 = Clock::now();
+                std::unique_ptr<VectorIndex> loaded;
+                std::shared_ptr<VectorFile> vf;
+                if (k.name == "hnsw_f16")
+                {
+                    auto r = HnswIndex::load (path);
+                    if (! r) throw std::runtime_error ("load: " + r.error().message);
+                    loaded = std::move (*r);
+                }
+                else
+                {
+                    vf = std::make_shared<VectorFile> (vecPath, dim);
+                    if (k.name == "ivf_flat_f16")
+                    {
+                        auto r = IvfFlatIndex::load (path, vf);
+                        if (! r) throw std::runtime_error ("load: " + r.error().message);
+                        loaded = std::move (*r);
+                    }
+                    else
+                    {
+                        auto r = IvfPqIndex::load (path, vf);
+                        if (! r) throw std::runtime_error ("load: " + r.error().message);
+                        loaded = std::move (*r);
+                    }
+                }
+                *loadS = since (t1);
+                if (cold && k.name == "ivf_pq64_rerank500")
+                    evictFile (vecPath);       // the digest check read it; re-ranking should meet a cold file
+                std::vector<std::vector<Neighbour>> got;
+                *firstPass = runQueries (*loaded, main.sp, nullptr, &got).first;
+                *differ = sameAnswers (ref, got);
+                *secondPass = runQueries (*loaded, main.sp, nullptr).first;
+            };
+            double ri = 0, rv = 0, lw = 0, lc = 0, ric = 0, rvc = 0;
+            std::size_t dw = 0, dc = 0;
+            Lat w1, w2, c1, c2;
+            loadOnce (false, &ri, &rv, &lw, &dw, &w1, &w2);
+            loadOnce (true, &ric, &rvc, &lc, &dc, &c1, &c2);
+            std::snprintf (b, sizeof b, ",\"persistence\":{\"params\":\"%s\",\"file_bytes\":%llu,\"save_seconds\":%.3f,"
+                           "\"warm\":{\"resident_index\":%.3f,\"resident_vectors\":%.3f,\"load_seconds\":%.3f,\"queries_differing\":%zu,\"first_pass\":%s,\"second_pass\":%s},",
+                           main.label.c_str(), (unsigned long long) *written, saveS, ri, rv, lw, dw, latJson (w1).c_str(), latJson (w2).c_str());
+            js << b;
+            std::snprintf (b, sizeof b, "\"cold\":{\"resident_index\":%.3f,\"resident_vectors\":%.3f,\"load_seconds\":%.3f,\"queries_differing\":%zu,\"first_pass\":%s,\"second_pass\":%s}}",
+                           ric, rvc, lc, dc, latJson (c1).c_str(), latJson (c2).c_str());
+            js << b;
+            std::printf ("  persistence %llu bytes: save %.3f s; load warm %.3f s, cold %.3f s (resident before: index %.2f, vectors %.2f); "
+                         "first pass p50 warm %.3f ms, cold %.3f ms; answers differing %zu / %zu\n", (unsigned long long) *written, saveS, lw, lc, ric, rvc,
+                         w1.p50, c1.p50, dw, dc);
+            std::filesystem::remove (path);
+        }
+        else
+        {
+            // Exact search keeps only the vectors: "loading" it is reading the vector file.
+            auto readVectors = [&] (bool cold, double* res, double* secs)
+            {
+                if (cold) evictFile (vecPath);
+                *res = residentFraction (vecPath);
+                const auto t1 = Clock::now();
+                VectorFile vf (vecPath, dim);
+                std::vector<std::uint16_t> h (n * (std::size_t) dim);
+                vf.readRows (0, n, h.data());
+                *secs = since (t1);
+            };
+            double rw = 0, sw = 0, rc = 0, sc = 0;
+            readVectors (false, &rw, &sw);
+            readVectors (true, &rc, &sc);
+            std::snprintf (b, sizeof b, ",\"persistence\":{\"note\":\"the vector file is the whole index\",\"warm\":{\"resident_vectors\":%.3f,\"read_seconds\":%.3f},"
+                           "\"cold\":{\"resident_vectors\":%.3f,\"read_seconds\":%.3f}}", rw, sw, rc, sc);
+            js << b;
+            std::printf ("  vector file read: warm %.3f s, cold %.3f s (resident before: %.2f / %.2f)\n", sw, sc, rw, rc);
+        }
+        ix.reset();
+        // Incremental: build on the first n - incN rows, add the rest one by one, search, merge, search,
+        // remove 1,000 items outside every query's true top 10, search.
+        {
+            double bs = 0;
+            std::string d;
+            auto inc = build (k.name, n - incN, &bs, &d);
+            std::vector<double> addUs;
+            for (std::size_t r = n - incN; r < n; ++r)
+            {
+                const auto t1 = Clock::now();
+                inc->add ((ItemId) r, rows.data() + r * (std::size_t) dim);
+                addUs.push_back (since (t1) * 1e6);
+            }
+            const auto afterAdd = runQueries (*inc, main.sp, nullptr);
+            const auto t1 = Clock::now();
+            inc->mergeDelta();
+            const double mergeS = since (t1);
+            const auto afterMerge = runQueries (*inc, main.sp, nullptr);
+            std::set<std::int64_t> keep (truth.begin(), truth.end());
+            for (auto q : qids) keep.insert (q);
+            std::vector<double> removeUs;
+            for (std::size_t r = 0, removedN = 0; r < n && removedN < 1000; r += 7)
+                if (! keep.count ((std::int64_t) r))
+                {
+                    const auto t2 = Clock::now();
+                    inc->remove ((ItemId) r);
+                    removeUs.push_back (since (t2) * 1e6);
+                    ++removedN;
+                }
+            const auto afterRemove = runQueries (*inc, main.sp, nullptr);
+            const auto addL = stats (addUs), remL = stats (removeUs);
+            std::snprintf (b, sizeof b, ",\"incremental\":{\"params\":\"%s\",\"base_rows\":%zu,\"base_build_seconds\":%.2f,\"added\":%zu,"
+                           "\"add_us\":{\"p50\":%.2f,\"p95\":%.2f,\"mean\":%.2f},\"merge_seconds\":%.3f,\"removed\":%zu,\"remove_us_mean\":%.3f,",
+                           main.label.c_str(), n - incN, bs, incN, addL.p50, addL.p95, addL.mean, mergeS, removeUs.size(), remL.mean);
+            js << b;
+            std::snprintf (b, sizeof b, "\"after_adds\":{\"recall_at_10\":%.4f,\"latency\":%s},\"after_merge\":{\"recall_at_10\":%.4f,\"latency\":%s},"
+                           "\"after_removals\":{\"recall_at_10\":%.4f,\"latency\":%s}}",
+                           afterAdd.second, latJson (afterAdd.first).c_str(), afterMerge.second, latJson (afterMerge.first).c_str(), afterRemove.second,
+                           latJson (afterRemove.first).c_str());
+            js << b;
+            std::printf ("  incremental: base %zu built in %.2f s; add p50 %.1f us; recall after adds %.4f, after merge (%.3f s) %.4f, after 1000 removals %.4f\n",
+                         n - incN, bs, addL.p50, afterAdd.second, mergeS, afterMerge.second, afterRemove.second);
+            std::fflush (stdout);
+        }
+        js << ",\"rss_after\":" << rssJson() << "}";
+    }
+    js << "]}";
+    std::ofstream (a["out"].at (0)) << js.str() << "\n";
+    return 0;
+}
+
 int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
@@ -953,6 +1373,7 @@ int main (int argc, char** argv)
         if (mode == "idmap") return runIdMap (a);
         if (mode == "pitchinv") return runPitchInvariant (a);
         if (mode == "pitchvar") return runPitchVariant (a);
+        if (mode == "compare") return runCompare (a);
     }
     catch (const std::exception& e)
     {
