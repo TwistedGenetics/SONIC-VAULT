@@ -215,7 +215,11 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
         setFirst (errc::destinationMissing, "destination folder does not exist: " + pathToUtf8 (destinationParent));
         return pf;
     }
-    pf.target = *parent / utf8ToPath (plan.rootName + (kind == TargetKind::zip ? ".zip" : ""));
+    const auto targetName = utf8ToPath (plan.rootName + (kind == TargetKind::zip ? ".zip" : ""));
+    std::error_code absEc;
+    const auto givenParent = std::filesystem::absolute (destinationParent, absEc);
+    pf.target = (absEc ? *parent : givenParent) / targetName;   // as given (absolute, not resolved)
+    pf.resolvedTarget = *parent / targetName;
 
     // Library guard: compared case- and normalisation-insensitively (conservative), with links resolved.
     NameRules guardRules = NameRules::forFs (TargetFs::apfs);
@@ -224,9 +228,9 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     {
         auto root = fs.resolve (lib);
         const fs::path r = root ? *root : lib;
-        if (pathWithin (pf.target, r, guardRules))
+        if (pathWithin (pf.resolvedTarget, r, guardRules))
             setFirst (errc::destinationInsideLibrary, "the export would be written inside the library " + pathToUtf8 (r));
-        else if (pathWithin (r, pf.target, guardRules))
+        else if (pathWithin (r, pf.resolvedTarget, guardRules))
             setFirst (errc::libraryInsideDestination, "the library " + pathToUtf8 (r) + " is inside the export target");
     }
 
@@ -249,7 +253,7 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
         setFirst (free.error().code, free.error().message);
 
     if (plan.settings.manifest == ManifestPlacement::beside)
-        pf.besideManifest = *parent / utf8ToPath (besideManifestName (plan.rootName));
+        pf.besideManifest = pf.target.parent_path() / utf8ToPath (besideManifestName (plan.rootName));
     const bool targetThere = fs.exists (pf.target);
     const bool manifestThere = ! pf.besideManifest.empty() && fs.exists (pf.besideManifest);
     if (targetThere || manifestThere)

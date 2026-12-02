@@ -603,7 +603,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         if (! r) st = r.error();   // the render function's own error, unchanged
         else if (r->key != key)
             st = fail (errc::renderMismatch, "the render's key differs from the requested key");
-        else if (r->file.parent_path().lexically_normal() != stagingDir.lexically_normal()
+        else if (fs::weakly_canonical (r->file.parent_path(), ec) != fs::weakly_canonical (stagingDir, ec)   // resolved on both sides
                  || ! fs::is_regular_file (fs::symlink_status (r->file, ec)))
             st = fail (errc::renderMismatch, "the render's file is not a regular file in the staging directory: " + pathToUtf8 (r->file));
         else

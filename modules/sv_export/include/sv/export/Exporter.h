@@ -65,8 +65,13 @@ std::string besideManifestName (const std::string& rootName);
 
 struct Preflight
 {
-    std::filesystem::path target;          // destination/<root> or destination/<root>.zip
-    std::filesystem::path besideManifest;  // destination/<root>.sonic-vault-manifest.json, when written beside
+    // Paths (architecture §7.1): `target` and `besideManifest` are the destination AS GIVEN (made absolute,
+    // never resolved), so reports, the database and the GUI show the folder the user chose. Everything the
+    // exporter writes goes through these paths. `resolvedTarget` (links, macOS /var -> /private/var,
+    // Windows 8.3 short names resolved) is used only by the safety checks that compare paths.
+    std::filesystem::path target;          // destination/<root> or destination/<root>.zip, as given
+    std::filesystem::path besideManifest;  // destination/<root>.sonic-vault-manifest.json, as given, when written beside
+    std::filesystem::path resolvedTarget;  // target with the destination resolved: for comparisons only
     Error status;                          // the first blocking problem; empty code when there is none
     bool targetExists = false;             // the target or the beside manifest exists
     std::string existingDigest;            // listing digest of what exists, for a replace confirmation

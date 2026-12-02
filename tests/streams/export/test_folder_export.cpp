@@ -106,6 +106,30 @@ TEST_CASE ("folder export: writes the plan atomically with a manifest", "[export
     L.checkSourcesUnchanged();
 }
 
+TEST_CASE ("folder export: the report gives the target as the user gave it, not resolved", "[export][folder][paths]")
+{
+#ifdef _WIN32
+    SKIP ("needs a directory link; on Windows CI the 8.3 short temp path is the same case (covered by the test above)");
+#else
+    // As macOS's /var -> /private/var (and Windows' RUNNER~1 short names): the destination is reached
+    // through a link. The report and the files use the path as given; only the safety checks resolve it.
+    Library L;
+    fs::create_directories (L.tmp.path / "real");
+    fs::create_directory_symlink (L.tmp.path / "real", L.tmp.path / "alias");
+    auto fsys = makeRealExportFs();
+    CopyItemSource src (*fsys);
+    auto req = L.request();
+    req.destinationParent = L.tmp.path / "alias";
+    const auto rep = runExport (L.plan(), req, *fsys, src);
+    REQUIRE (rep.state == JobState::completed);
+    CHECK (rep.target == L.tmp.path / "alias" / "Test Pack");
+    CHECK (fs::exists (L.tmp.path / "real" / "Test Pack" / "Drums" / "kick.wav"));
+    const auto pf = preflight (L.plan(), req.destinationParent, TargetKind::folder, req.guard, *fsys);
+    CHECK (pf.target == L.tmp.path / "alias" / "Test Pack");
+    L.checkSourcesUnchanged();
+#endif
+}
+
 TEST_CASE ("folder export: the same inputs give identical output", "[export][folder]")
 {
     Library L;
