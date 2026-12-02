@@ -6,9 +6,11 @@
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
 //   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli root   <file.f32> <sample rate>
+//   sv_ai_dsp_cli resample <file.f32> <sample rate>   (to 22.05 kHz, the analysis rate; for reference_bounds.py)
 #include "sv/analysis/ml_Key.h"
 #include "sv/analysis/ml_OctaveCheck.h"
 #include "sv/analysis/ml_RootNote.h"
+#include "sv/analysis/ml_Spectral.h"
 #include "sv/analysis/ml_Tempo.h"
 #include <cmath>
 #include <cstdio>
@@ -55,7 +57,7 @@ static std::string polyJson (const PolyphonyResult& r)
 
 int main (int argc, char** argv)
 {
-    if (argc < 4) { std::fprintf (stderr, "usage: %s tempo|key|octave|track|poly|root file.f32 rate [f0]\n", argv[0]); return 2; }
+    if (argc < 4) { std::fprintf (stderr, "usage: %s tempo|key|octave|track|poly|root|resample file.f32 rate [f0]\n", argv[0]); return 2; }
     const std::string mode = argv[1];
     std::ifstream in (argv[2], std::ios::binary);
     if (! in) { std::fprintf (stderr, "cannot read %s\n", argv[2]); return 2; }
@@ -130,6 +132,11 @@ int main (int argc, char** argv)
                      opt (r.mainHz).c_str(), opt (r.attackHz).c_str(), opt (r.glideCents).c_str(), optInt (r.pitchClass).c_str(), opt (r.score).c_str(),
                      r.octaveCorrected, r.octave ? octaveJson (*r.octave).c_str() : "null", r.poly ? polyJson (*r.poly).c_str() : "null",
                      runs.c_str(), locks.c_str());
+    }
+    else if (mode == "resample")
+    {
+        const std::vector<double> xd (x.begin(), x.end());
+        std::printf ("{\"rate\": 22050, \"y\": %s}\n", list (resampleTo (xd, rate, 22050)).c_str());
     }
     else { std::fprintf (stderr, "unknown mode %s\n", mode.c_str()); return 2; }
     return 0;

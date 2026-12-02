@@ -44,8 +44,11 @@ TEST_CASE ("Polyphase resampling keeps length, DC, in-band tones and rejects ali
         const auto y = resampleTo (dc, in, 22050);
         CHECK (y.size() == 22050);                 // ceil(n * up / down)
         // DC passes within the polyphase ripple of the Kaiser (beta 5) design: each output phase uses a
-        // subset of taps whose sum is only close to 1. SciPy's resample_poly measures -90 dB on 48 -> 22.05 kHz
-        // (exact on 44.1 -> 22.05); the bound here is -80 dB.
+        // subset of taps whose sum is only close to 1. Provisional numerical tolerance (Review 02), revised after a
+        // first measurement from "exact" to -80 dB. Independent references, kept by prototypes/ai-dsp/
+        // reference_bounds.py (record: docs/research/ai-dsp/validation/port/resample-reference.md): SciPy's
+        // resample_poly and the design's worst branch DC gain both measure -90.1 dB on 48 -> 22.05 kHz and
+        // -313 dB (rounding) on 44.1 -> 22.05.
         for (std::size_t i = 200; i + 200 < y.size(); ++i) REQUIRE (std::abs (y[i] - 0.25) <= 0.25 * 1e-4);
 
         // A 1 kHz tone keeps its amplitude (passband) and a 16 kHz tone (above the new Nyquist) is removed.
@@ -59,8 +62,10 @@ TEST_CASE ("Polyphase resampling keeps length, DC, in-band tones and rejects ali
             for (std::size_t i = 1050; i < 1050 + 900 * 21; ++i) { s += r[i] * r[i]; ++c; }
             return std::sqrt (s / (double) c);
         };
-        // Passband ripple of the Kaiser (beta 5) design: about +/- 0.017 dB in theory; SciPy measures +0.009 dB
-        // (44.1 kHz) and +0.012 dB (48 kHz) for this tone, and so does this port.
+        // Passband ripple of the Kaiser (beta 5) design. Provisional numerical tolerance (Review 02), revised after
+        // a first measurement from +/-0.01 to +/-0.02 dB. Independent references (same record): SciPy's
+        // resample_poly and the design's response at 1,050 Hz are +0.0090 dB (44.1 kHz) and +0.0118 dB (48 kHz).
+        // The design's ripple reaches +0.0212 dB near 9 kHz, so the bound holds at this frequency only.
         CHECK (std::abs (20 * std::log10 (toneRms (1050.0) / std::sqrt (0.5))) < 0.02);
         CHECK (20 * std::log10 (toneRms (16000.0) / std::sqrt (0.5)) < -40.0);
     }
