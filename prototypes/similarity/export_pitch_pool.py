@@ -7,8 +7,9 @@ writes, in DIR (outside the repository; it is several hundred MB):
 * pcm.f32: every item's audio, interleaved float32 frames exactly as generated, one item after another;
 * pool.json: per item its sample rate, channels, frames and offset in pcm.f32 (in floats), its category
   and its origin's row; the pitch-variant queries with their mode and shift; and the Python figures:
-  - "exact": strict recall@10 of the pitch-invariant vector as eval_pitch_candidates.py computes it
-    (float64 cosine of the float32 vectors), which must equal results/pitch_candidates.json;
+  - "exact": strict recall@10 of the pitch-invariant vector computed as eval_pitch_candidates.py does
+    (float32 vectors, float32 matrix product, stable sort), so it must equal results/pitch_candidates.json;
+  - "float64": the same with the products in float64, to show how much rounding alone moves the figure;
   - "replica_f16": the same with the rows rounded to float16 and the float32 query, as BruteForceIndex
     stores and searches them (scores ordered descending, then row ascending);
 * python_vectors.f32: the Python vectors (rows x 160, float32), from pitch_invariant.summary_from_audio.
@@ -91,7 +92,8 @@ def main(argv=None) -> int:
     X.tofile(os.path.join(a.out, "python_vectors.f32"))
     X64 = X.astype(np.float64)
     R16 = X.astype(np.float16).astype(np.float64)
-    exact, exact_q = recall_by_cell(pool, lambda i: X64 @ X64[i])
+    exact, exact_q = recall_by_cell(pool, lambda i: X @ X[i])                      # as the evaluation
+    wide, _ = recall_by_cell(pool, lambda i: X64 @ X64[i])
     replica, replica_q = recall_by_cell(pool, lambda i: R16 @ X64[i])
     names = pool.names
     meta = {"format": FORMAT, "seed": a.seed, "per_family": a.per_family, "dimension": int(X.shape[1]),
@@ -101,11 +103,12 @@ def main(argv=None) -> int:
             "queries": [{"row": pool.index[q], "origin": pool.index[pool.meta[q]["origin"]],
                          "cell": f"{pool.meta[q]['mode']} {abs(pool.meta[q]['true_st'])}",
                          "exact_hit": exact_q[k], "replica_f16_hit": replica_q[k]} for k, q in enumerate(pool.queries)],
-            "python": {"exact": exact, "replica_f16": replica}}
+            "python": {"exact": exact, "float64": wide, "replica_f16": replica}}
     with open(os.path.join(a.out, "pool.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, separators=(",", ":"))
     print(json.dumps({"items": len(names), "queries": len(pool.queries), "pcm_bytes": 4 * pool.offset,
-                      "python_exact_recall_at_10": round(exact["overall"], 4), "python_replica_f16_recall_at_10": round(replica["overall"], 4)}))
+                      "python_exact_recall_at_10": round(exact["overall"], 4), "python_float64_recall_at_10": round(wide["overall"], 4),
+                      "python_replica_f16_recall_at_10": round(replica["overall"], 4)}))
     return 0
 
 
