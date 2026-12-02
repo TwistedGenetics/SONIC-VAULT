@@ -15,8 +15,10 @@
   .left .card { flex: 0 0 auto; }
   .left .hc { flex: 1 1 auto; }
   .nv .fl { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
-  .left .hist li { min-height: 30px; }
+  .left .hist li { min-height: 29px; }
+  .left .vers li { min-height: 27px; }
   .nv .fl .val { justify-content: flex-start; width: 100%; }
+  .nv .fl.row { flex-direction: row; align-items: center; justify-content: space-between; }
   .nv .src { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; color: var(--chip-cat-ink); background: var(--chip-cat-bg); border-radius: 8px; padding: 7px 9px; margin: 2px 0 9px; line-height: 1.3; }
   .nv .src .ico { margin-top: 1px; }
   .nv .ids { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin-bottom: 10px; }
@@ -99,22 +101,25 @@
   .dkb .info { font-size: 15px; color: var(--ink2); white-space: nowrap; margin-top: 3px; }
   .dkb .info b { color: var(--ink); }
   .kbw { flex: 1; padding-top: 24px; }
-  .act { display: inline-flex; gap: 3px; } .act i { width: 7px; height: 15px; border-radius: 2px; background: var(--raised); } .act i.on { background: var(--sel); }
+  .verbox { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+  .verbox .vh { font-size: 15.5px; font-weight: 700; display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; white-space: nowrap; }
+  .verbox .vh span { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--ink2); }
 </style>
 </head>
 <body>
 <div class="win">
-  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Sample Editor — <b>Amen_174_Pitched</b> (new variation)</div></div>
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Sample Editor — <b>Amen_174_Pitched</b> (virtual sample, version 3)</div></div>
 
   <header class="tb">
     <span id="mk"></span>
-    <div class="ident"><span class="nm">Amen_174_Pitched</span><span class="of">New variation of <b>Amen_Break_Chopped_170.wav</b></span></div>
+    <div class="ident"><span class="nm">Amen_174_Pitched</span><span class="of">Virtual sample of <b>Amen_Break_Chopped_170.wav</b></span></div>
     <span class="lockchip" id="lock1">Source read-only · unchanged</span>
     <span class="sp"></span>
-    <span class="meta"><span class="dot"></span>Keystation 49</span>
     <span class="btn">↶ Undo Fade out <span class="k">⌘Z</span></span>
     <span class="btn">↷ Redo Gain <span class="k">⇧⌘Z</span></span>
-    <span class="btn pri">Save as new variation <span class="k">⌘S</span></span>
+    <span class="btn pri">Save <span class="k">⌘S</span></span>
+    <span class="btn">Render to store <span class="k">⌘R</span></span>
+    <span class="btn">Export…</span>
     <span class="btn ghost">✕ Close</span>
   </header>
 
@@ -123,30 +128,35 @@
       <section class="card hc pnl" aria-label="History">
         <h3>History<span class="r">one step per action</span></h3>
         <ol class="hist">
-          <li><span class="i">1</span><span class="t">Opened</span><span class="d">source verified</span></li>
-          <li><span class="i">2</span><span class="t">Region bars 2–3</span><span class="d">snapped</span></li>
-          <li><span class="i">3</span><span class="t">Detect 16 slices</span><span class="d">sens. 62</span></li>
-          <li><span class="i">4</span><span class="t">Loop bar 3</span><span class="d">forward</span></li>
-          <li><span class="i">5</span><span class="t">Pitch +3 st</span><span class="d">repitch</span></li>
-          <li><span class="i">6</span><span class="t">Time 170 → 174</span><span class="d">percussive</span></li>
-          <li><span class="i">7</span><span class="t">Add high-pass</span><span class="d">40 Hz</span></li>
-          <li><span class="i">8</span><span class="t">Add vintage sampler</span></li>
-          <li><span class="i">9</span><span class="t">Add compressor</span></li>
-          <li><span class="i">10</span><span class="t">Bypass compressor</span></li>
-          <li><span class="i">11</span><span class="t">Normalise −0.3 dBFS</span></li>
-          <li class="cur"><span class="i">12</span><span class="t">Fade out 60 ms</span><span class="d">now</span></li>
-          <li class="redo"><span class="i">13</span><span class="t">Gain −1.5 dB</span><span class="d">redo</span></li>
+          <li><span class="i">1</span><span class="t">Opened version 3</span><span class="d">saved</span></li>
+          <li><span class="i">2</span><span class="t">Detect 16 slices</span><span class="d">sens. 62</span></li>
+          <li><span class="i">3</span><span class="t">Loop bar 3</span><span class="d">forward</span></li>
+          <li><span class="i">4</span><span class="t">Pitch +3 st</span><span class="d">repitch</span></li>
+          <li><span class="i">5</span><span class="t">Time 170 → 174</span><span class="d">percussive</span></li>
+          <li><span class="i">6</span><span class="t">Add vintage sampler</span></li>
+          <li><span class="i">7</span><span class="t">Bypass compressor</span></li>
+          <li><span class="i">8</span><span class="t">Normalise −0.3 dBFS</span></li>
+          <li class="cur"><span class="i">9</span><span class="t">Fade out 60 ms</span><span class="d">now</span></li>
+          <li class="redo"><span class="i">10</span><span class="t">Gain −1.5 dB</span><span class="d">redo</span></li>
         </ol>
+        <div class="verbox" aria-label="Saved recipe versions">
+          <div class="vh">Recipe versions<span>saved with ⌘S</span></div>
+          <ol class="vers">
+            <li class="open"><b>v3</b><span class="w">1 Dec 18:42</span><span class="d">open</span></li>
+            <li><b>v2</b><span class="w">1 Dec 17:05</span><span class="d">compare</span></li>
+            <li><b>v1</b><span class="w">30 Nov 22:10</span><span class="d">compare</span></li>
+          </ol>
+        </div>
       </section>
       <section class="card nv pnl" aria-label="New variation">
-        <h3>New variation</h3>
-        <div class="fl"><span class="lbl">Name</span><span class="val hl">Amen_174_Pitched</span></div>
+        <h3>Save as new variation</h3>
+        <div class="fl"><span class="lbl">Name</span><span class="val hl">Amen_174_Pitched_Alt</span></div>
         <div class="fl"><span class="lbl">Into collection</span><span class="val">Dark Jungle Track 001 › Breaks</span></div>
-        <div class="fl"><span class="lbl">Copy as</span><span class="seg sm"><span class="on">Independent</span><span>Linked</span></span></div>
-        <div class="src" id="src1"><span>Source stays read-only. Saves a recipe; renders go to the render store.</span></div>
+        <div class="fl row"><span class="lbl">Copy as</span><span class="seg sm"><span class="on">Independent</span><span>Linked</span></span></div>
+        <div class="src" id="src1"><span>Source stays read-only.</span></div>
         <div class="ids"><span class="hash">Recipe</span><span class="hash" id="rid"></span><span class="hash">Render key</span><span class="hash" id="rkey"></span></div>
         <span class="btn pri">Save as new variation</span>
-        <div class="vtile" draggable="true"><span class="ico2">WAV</span><div><b>Amen_174_Pitched.wav</b><span>Drag out (renders first)</span></div></div>
+        <div class="vtile" draggable="true"><span class="ico2">WAV</span><div><b>Amen_174_Pitched.wav</b><span>Drop on a sidebar collection</span></div></div>
       </section>
     </aside>
 
@@ -157,7 +167,7 @@
         <span class="tog on"><i></i>Snap to zero crossings</span>
         <span class="r">Region <b>bars 2–3</b> · <b id="rlen"></b> frames · <b id="rsec"></b></span>
       </div>
-      <div class="ov" id="ovw"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span></div>
+      <div class="ov" id="ovw"><canvas id="ov"></canvas><span class="cap">Overview · drag the frame to move · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span></div>
       <div class="ruler rulerw" id="ru"></div>
       <div class="wv main" id="mw"><canvas id="wave"></canvas><div class="ovl" id="mwo"><span class="lane" style="top:8px">L</span><span class="lane" style="top:calc(50% + 8px)">R</span></div></div>
       <div class="strip">
@@ -175,8 +185,8 @@
           <div class="r3"><span class="btn sm">▶ Play slice 7</span><span class="btn sm">+ Add at cursor</span><span class="btn sm">− Remove</span><span class="btn sm">Slices → 16 virtual samples…</span></div>
         </div>
       </div>
-      <div class="zbar">Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Selection</span><span class="btn sm">1 : 1 samples</span>
-        <span id="fpp"></span><span class="r">Selected <b>slice 7</b> · <span id="selr"></span></span></div>
+      <div class="zbar"><span class="btn sm" title="Scroll left">‹</span><span class="btn sm" title="Scroll right">›</span>Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Selection</span><span class="btn sm">1 : 1 samples</span>
+        <span id="fpp"></span><span class="r">Selection <span id="selr"></span></span></div>
     </main>
 
     <aside class="rack pnl" aria-label="Processing: recipe stages in their fixed order">
@@ -225,9 +235,10 @@
       <div class="pos"><span id="pos"></span> <small>/ <span id="dur"></span> · bar <span id="bbs"></span></small></div>
     </section>
     <section class="dkb pnl" aria-label="Keyboard">
-      <div class="top"><span class="seg sm"><span class="on">Keys play the sample</span><span>Keys play slices</span></span>
-        <span class="r">Note names <span class="seg sm"><span class="on">C3 = 60</span><span>C4 = 60</span></span></span></div>
-      <div class="info">Root <b>C3</b> · MIDI 60 · set by you · zone <b>C2–C4</b> · last played <b>E3</b> (+4 st)</div>
+      <div class="top"><span>Keys play</span><span class="seg sm"><span class="on">Sample</span><span>Slices</span></span>
+        <span class="midi" title="MIDI input"><span class="dot"></span>MIDI in <b>Keystation 49</b> · ch 1<span class="act"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></span>
+        <span class="r"><span class="seg sm"><span class="on">C3 = 60</span><span>C4 = 60</span></span></span></div>
+      <div class="info">Playing <span class="midi"><span class="nt">E3 · vel 96</span></span> +4 st · root <b>C3</b> (MIDI 60, set by you) · zone <b>C2–C4</b></div>
       <div class="kbw"><div id="kb"></div></div>
     </section>
     </div>
@@ -251,7 +262,7 @@ SVE.boot((E) => {
   document.getElementById("rg").textContent = E.int(rs) + " – " + E.int(re) + " · bars 2–3";
   document.getElementById("tlen").textContent = E.sec(re - rs) + " → " + E.sec(outLen);
   document.getElementById("s7").textContent = "frame " + E.int(sl[6]);
-  document.getElementById("selr").textContent = E.int(sl[6]) + " – " + E.int(ends[6]) + " · " + E.ms(ends[6] - sl[6]);
+  document.getElementById("selr").innerHTML = "<b>" + E.int(sl[6]) + " – " + E.int(ends[6]) + "</b> · slice 7 · " + E.ms(ends[6] - sl[6]);
   document.getElementById("pos").textContent = E.clock((play - rs) * outLen / (re - rs));
   document.getElementById("dur").textContent = E.clock(outLen);
   document.getElementById("bbs").textContent = E.bbs((play - rs) * outLen / (re - rs), 174);
