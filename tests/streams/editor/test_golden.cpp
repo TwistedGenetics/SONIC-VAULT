@@ -17,6 +17,9 @@
 using namespace sv::render;
 namespace rc = sv::recipe;
 
+// The render-key digest: renderKeyDigest (contract render/1.1) once the contracts are adopted.
+#define KEY_DIGEST(key) (key).digest()
+
 namespace {
 
 std::string platform()
@@ -102,8 +105,10 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         INFO (c.name << (res.ok() ? std::string() : ": " + res.error().message));
         REQUIRE (res.ok());
         const std::string& hash = res.value().outputSha256;
+        const std::string keyDigest = KEY_DIGEST (res.value().key);
         sv::json::Value entry = sv::json::Value::object();
         entry.set ("sha256", hash);
+        entry.set ("key_digest", keyDigest);
         entry.set ("libm_dependent", c.libmDependent);
         recorded.set (c.name, entry);
         const auto& want = golden["cases"][c.name]["sha256"];
@@ -111,12 +116,17 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         if (! want.isString()) verdict = "NO RECORDING";
         else if (want.asString() == hash) verdict = "identical";
         else verdict = c.libmDependent ? "DIFFERS (expected: r8brain uses the C library)" : "DIFFERS";
-        log += "  " + c.name + ": " + hash + " " + verdict + "\n";
+        const auto& wantKey = golden["cases"][c.name]["key_digest"];
+        const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
+        log += "  " + c.name + ": " + hash + " " + verdict + "; key " + keyDigest + " " + keyVerdict + "\n";
         if (! writeTo)
         {
             CHECK (want.isString());   // missing data is an error, never a pass
             if (want.isString() && ! c.libmDependent) CHECK (want.asString() == hash);
             if (want.isString() && c.libmDependent && golden["recorded_on"].asString() == platform()) CHECK (want.asString() == hash);
+            // the key is text hashing only (no audio arithmetic): identical on every platform
+            CHECK (wantKey.isString());
+            if (wantKey.isString()) CHECK (wantKey.asString() == keyDigest);
             ++compared;
         }
     }

@@ -1,34 +1,42 @@
 {
  "cases": {
   "TPDF dither, 16-bit, -30 dB": {
+   "key_digest": "509d5620d6774cb8ad1cf1a725d60a25a5b03b7b62555d52674357a973c44516",
    "libm_dependent": false,
    "sha256": "72993bdab5212b85e02bbfe03bb96d7c586724de710254ff5e14cc12496385df"
   },
   "loop crossfade, equal power, float": {
+   "key_digest": "30da9e5b4e1c91ecd59f7e42e3a53e3a7c0f50d6b8fa6f1bcb29fb178d5a8b70",
    "libm_dependent": false,
    "sha256": "fd83f206b315df56aa35180d39ab00efbc42a93c4071f8df894da8d1e58203c0"
   },
   "neutral, 24-bit": {
+   "key_digest": "ed6f4922a790d9c25afe9d45c7620601b0755b9cdef12f3046ca7591855b9d65",
    "libm_dependent": false,
    "sha256": "2f707962831487768d1895f38a5f8d2f9263bace49ee2709323ede2c928d2bde"
   },
   "proposed: DC removal and mid, 24-bit": {
+   "key_digest": "4d57b4847665f611acab807f7c1fb2ecdaa3482ee2f92b7cb818aade9d86187f",
    "libm_dependent": false,
    "sha256": "88a08f4afce62a7f3e00a284a42555085ca02af6f2ec86fad63903bcbc18540c"
   },
   "region, reverse, fades, gain, peak normalise, 24-bit": {
+   "key_digest": "dab85728a27855681f48b9f4afb0479e2b2565e1dd8a2acda5824e15044a753b",
    "libm_dependent": false,
    "sha256": "739721f1090cc0861406f7d4877000e818ab6e50ca459ed38ee541ef874b1135"
   },
   "repitch +7 st, 24-bit": {
+   "key_digest": "8410166129f47f25bcbb77fa94043fa223a260b977b0d6115489b2402ece94d7",
    "libm_dependent": true,
    "sha256": "d5d3275966b6278286408f530ce271e603a5966aaa2dda77bd983e40f149ae05"
   },
   "repitch -5 st 37 ct, reverse, loop crossfade, float": {
+   "key_digest": "3f9c6bdb98ead7a5ed016762cbe4ed058cc7f05f531dce92e738110721e78e9a",
    "libm_dependent": true,
    "sha256": "555176e0c754e633f127efbc21fa134fc2a327c71dc3510af484f1f4e16cbf22"
   },
   "true-peak normalise -1 dBTP, 24-bit": {
+   "key_digest": "61224ea88876c57bc9b5338ccbd3338625c23c1368fdc1cc813216b408711f8c",
    "libm_dependent": false,
    "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
   }
