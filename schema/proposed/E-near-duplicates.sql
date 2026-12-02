@@ -1,4 +1,5 @@
--- Stream E proposal (D-29): near-duplicate provenance and the user's pair decisions.
+-- Stream E proposal (D-29): near-duplicate provenance, the user's pair decisions, and embeddings stored per
+-- distinct decoded audio (the lead's decision of 2 December 2026).
 -- Written as a migration on top of schema 1 + migrations 0002..0007. The lead assigns the number at
 -- integration (docs/registers/migration-register.md). Tested by prototypes/similarity/test_schema_proposal.py.
 -- The lead has allocated it migration 11 (migration register); it stays here until the lead integrates it.
@@ -12,7 +13,8 @@
 --                                                              CHECK rejects any other value
 -- Invariant: nothing here deletes, moves or merges a sample, a file or a group automatically. Groups are
 -- suggestions; the triggers below only protect your decisions; no statement deletes or updates
--- sample_files. Tested by prototypes/similarity/test_schema_proposal.py.
+-- sample_files. The only tables dropped are the old per-sample embeddings table, and only while it is
+-- empty (section 3), and a temporary guard. Tested by prototypes/similarity/test_schema_proposal.py.
 
 -- 1. Provenance of automatic groups (CLAUDE.md rule 5, contract C5). For kind 'near': the method
 --    version and score threshold that produced the group, and the member the others were verified
@@ -67,3 +69,40 @@ FROM near_duplicate_decisions d
 JOIN sample_files a ON a.audio_hash = d.audio_hash_lo
 JOIN sample_files b ON b.audio_hash = d.audio_hash_hi
 WHERE d.ended_at IS NULL;
+
+-- 3. Embeddings per distinct decoded audio, not per sample (the lead's decision, 2 December 2026; contract
+--    C2 embedding/1.1, whose inputHash is the PCM hash). Audio-identical files (kind 'audio': same
+--    sample_files.audio_hash) share one embedding, and the vector index holds one row per distinct audio:
+--    "Find Similar" results are expanded to the samples that share it when shown (the view below), so
+--    copies never fill a result list. The id of an embedding row is the vector index's item id.
+--    Schema 1's per-sample table has never been written by any build (no provider exists before Stream
+--    D's model). The guard makes the whole migration fail, and roll back, if it ever holds a row, instead
+--    of dropping data. Embeddings whose audio no longer belongs to any sample are derived data; removing
+--    them is a later maintenance step, not part of this migration.
+CREATE TEMP TABLE e_embeddings_guard (n INTEGER NOT NULL CHECK (n = 0));
+INSERT INTO e_embeddings_guard (n) SELECT count(*) FROM embeddings;
+DROP TABLE e_embeddings_guard;
+DROP TABLE embeddings;
+CREATE TABLE embeddings (
+    id                    INTEGER PRIMARY KEY,         -- the vector index's item id
+    audio_hash            BLOB    NOT NULL CHECK (length(audio_hash) = 16),   -- C1 pcmHash = sample_files.audio_hash
+    model_id              INTEGER NOT NULL REFERENCES ml_models(id),
+    preprocessing_version TEXT    NOT NULL CHECK (length(preprocessing_version) > 0),   -- C2 preprocessingVersion()
+    segment               INTEGER NOT NULL DEFAULT -1, -- -1 = whole file (pooled); >= 0 window/bar index
+    dtype                 TEXT    NOT NULL CHECK (dtype IN ('f16','f32','i8')),
+    vector                BLOB    NOT NULL,
+    created_at            TEXT    NOT NULL,
+    UNIQUE (audio_hash, model_id, preprocessing_version, segment)
+);
+CREATE INDEX idx_embeddings_model ON embeddings(model_id, preprocessing_version, segment);
+
+-- The samples an embedding stands for (results are expanded through this view; it uses
+-- idx_samples_audio_hash).
+CREATE VIEW embedding_samples AS
+SELECT e.id AS embedding_id, s.id AS sample_id
+FROM embeddings e
+JOIN sample_files s ON s.audio_hash = e.audio_hash;
+
+-- 4. An index file serves one model and one preprocessing version (C2: vectors are compared only when
+--    both are equal), so its state record names the preprocessing as well as the model.
+ALTER TABLE ann_indexes ADD COLUMN preprocessing_version TEXT;

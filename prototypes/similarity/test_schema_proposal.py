@@ -4,6 +4,7 @@ result. Uses Python's sqlite3; the C++ check through sv_db's migration runner is
 integration (the proposal has no migration number)."""
 import glob
 import os
+import re
 import sqlite3
 import unittest
 
@@ -118,8 +119,51 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT count(*) FROM near_duplicate_decisions").fetchone()[0], 1)
         with open(PROPOSAL, encoding="utf-8") as f:
             sql = " ".join(f.read().upper().split())
-        for statement in ("DELETE FROM SAMPLE_FILES", "UPDATE SAMPLE_FILES", "DROP TABLE"):
+        for statement in ("DELETE FROM SAMPLE_FILES", "UPDATE SAMPLE_FILES"):
             self.assertNotIn(statement, sql)
+        # The only tables dropped: the temporary guard and the never-written per-sample embeddings table.
+        self.assertEqual(set(re.findall(r"DROP TABLE (\w+)", sql)), {"E_EMBEDDINGS_GUARD", "EMBEDDINGS"})
+
+    def _model(self, mid=1, version="1"):
+        self.con.execute("INSERT INTO ml_models (id, name, version, role, sha256, licence, installed_at)"
+                         " VALUES (?, 'mock', ?, 'embedding', ?, 'LicenseRef-test', 't')", (mid, version, "0" * 64))
+
+    def test_embeddings_are_stored_per_distinct_audio(self):
+        # Lead decision: one embedding per distinct audio (C1 pcmHash = audio_hash) and model and
+        # preprocessing; results expand to every sample with that audio.
+        self.con.execute("UPDATE sample_files SET audio_hash = ? WHERE id = 2", (h(1),))   # 1 and 2: same audio
+        self._model()
+        ins = ("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, dtype, vector, created_at)"
+               " VALUES (?, 1, ?, 'f16', x'0000', 't')")
+        self.con.execute(ins, (h(1), "mock-preproc-1"))
+        eid = self.con.execute("SELECT id FROM embeddings").fetchone()[0]
+        self.assertEqual(self.con.execute("SELECT sample_id FROM embedding_samples WHERE embedding_id = ? ORDER BY sample_id",
+                                          (eid,)).fetchall(), [(1,), (2,)])
+        with self.assertRaises(sqlite3.IntegrityError):                  # one vector per audio, model, preprocessing
+            self.con.execute(ins, (h(1), "mock-preproc-1"))
+        self.con.execute(ins, (h(1), "clap-48k/1+fp16"))                 # another preprocessing: its own row
+        for bad in ((h(3)[:8], "p"), (h(3), "")):                        # 16-byte hash, non-empty preprocessing
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.con.execute(ins, bad)
+        self.assertIn("preprocessing_version", [r[1] for r in self.con.execute("PRAGMA table_info(ann_indexes)")])
+
+    def test_migration_refuses_to_drop_an_embedding(self):
+        # If the old per-sample table ever holds a row, the migration fails and nothing changes.
+        con = current_schema()
+        add_samples(con, 1)
+        con.execute("INSERT INTO ml_models (id, name, version, role, sha256, licence, installed_at)"
+                    " VALUES (1, 'm', '1', 'embedding', ?, 'x', 't')", ("0" * 64,))
+        con.execute("INSERT INTO embeddings (sample_id, model_id, dtype, vector, created_at) VALUES (1, 1, 'f16', x'00', 't')")
+        con.commit()
+        with open(PROPOSAL, encoding="utf-8") as f:
+            sql = f.read()
+        with self.assertRaises(sqlite3.IntegrityError):
+            con.executescript("BEGIN;\n" + sql + "\nCOMMIT;")
+        con.execute("ROLLBACK")
+        self.assertEqual(con.execute("SELECT count(*) FROM embeddings").fetchone()[0], 1)
+        self.assertIn("sample_id", [r[1] for r in con.execute("PRAGMA table_info(embeddings)")])
+        self.assertNotIn("method_version", [r[1] for r in con.execute("PRAGMA table_info(duplicate_groups)")])
+        self.assertEqual(con.execute("SELECT count(*) FROM sqlite_master WHERE name = 'near_duplicate_decisions'").fetchone()[0], 0)
 
     def test_samples_can_still_be_removed_with_their_library(self):
         # Phase 1 removes sample rows only when a library is removed; decisions are keyed by audio, so
