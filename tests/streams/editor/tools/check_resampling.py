@@ -2,7 +2,9 @@
 """Independent re-measurement of the repitch stage's outputs (DSP-SPECIFICATIONS.md §6), with NumPy and
 SciPy only, from the raw float64 files test_resampling.cpp writes when SV_RESAMPLE_DUMP=<dir> is set.
 Each file has a row in measures.tsv: name, kind, rate, semitones, cents, input Hz, amplitude, and the
-C++ test's own value. This script measures every file again, by other methods, and prints both.
+C++ test's own value; rows from the export conversion test (test_convert.cpp, SV_CONVERT_DUMP) add a
+ninth column, the ratio (input time per output sample; 1 for phase delays), and their rate is the
+output rate. This script measures every file again, by other methods, and prints both.
 
 Different methods from the C++ test on purpose:
   - level and THD+N: scipy.optimize.curve_fit of A sin(2 pi f n / fs + phi) + C (Levenberg-Marquardt),
@@ -81,7 +83,8 @@ def phase_delay(y: np.ndarray, rate: int, hz: float, rho: float) -> float:
     return d / w0
 
 
-def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude: float, hz: float = 0.0) -> float:
+def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude: float, hz: float = 0.0, rho: float | None = None) -> float:
+    rho = ratio(st, ct) if rho is None else rho
     if kind == "level":
         return 20 * np.log10(sine_fit(y, rate)[0] / amplitude)
     if kind == "thdn":
@@ -91,12 +94,12 @@ def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude
         a, b = len(y) // 10, len(y) - len(y) // 10
         return 10 * np.log10(np.mean(y[a:b] ** 2) + 1e-300) - 20 * np.log10(amplitude / np.sqrt(2))
     if kind == "delay":
-        return phase_delay(y, rate, hz, ratio(st, ct))
+        return phase_delay(y, rate, hz, rho)
     if kind == "impulse":
         i = int(np.argmax(np.abs(y)))
         seg = y[i - 128:i + 128]
         up = resample(seg, len(seg) * 256)
-        return i - 128 + int(np.argmax(np.abs(up))) / 256.0 - 20000 / ratio(st, ct)
+        return i - 128 + int(np.argmax(np.abs(up))) / 256.0 - 20000 / rho
     raise ValueError(kind)
 
 
@@ -106,11 +109,13 @@ def main() -> int:
     extremes = defaultdict(lambda: [np.inf, -np.inf])
     delays = defaultdict(list)   # (rate, st, ct) -> [(hz, SciPy, C++)]
     for line in (d / "measures.tsv").read_text().splitlines():
-        name, kind, rate, st, ct, hz, amplitude, cpp = line.split("\t")
+        parts = line.split("\t")
+        name, kind, rate, st, ct, hz, amplitude, cpp = parts[:8]
+        rho = float(parts[8]) if len(parts) > 8 else None
         rate, st, ct, amplitude, cpp, hz = int(rate), float(st), float(ct), float(amplitude), float(cpp), float(hz)
-        ours = measure(kind, np.fromfile(d / f"{name}.f64"), rate, st, ct, amplitude, hz)
+        ours = measure(kind, np.fromfile(d / f"{name}.f64"), rate, st, ct, amplitude, hz, rho)
         if kind == "delay":
-            delays[(rate, st, ct)].append((hz, ours, cpp))
+            delays[(name.rsplit("_", 1)[0], rate, st, ct, rho)].append((hz, ours, cpp))   # one group per signal chain
         diff = ours - cpp
         worst[kind] = max(worst[kind], abs(diff)) if kind != "impulse" else max(worst[kind], abs(ours))
         extremes[kind][0], extremes[kind][1] = min(extremes[kind][0], ours), max(extremes[kind][1], ours)
@@ -126,9 +131,9 @@ def main() -> int:
             print(f"{kind}: SciPy range {lo:.4f} .. {hi:.4f} dB; largest |SciPy - C++| {worst[kind]:.2e} dB")
     # group delay between adjacent passband tones (up to 0.9 x the lower Nyquist), from each side's phase delays
     group_worst, group_diff = 0.0, 0.0
-    for (rate, st, ct), rows in sorted(delays.items()):
-        rho = ratio(st, ct)
-        top = 0.9 * (rate / 2.0) * min(1.0, 1.0 / rho)
+    for (_, rate, st, ct, rho_col), rows in sorted(delays.items(), key=lambda kv: kv[0][0]):
+        rho = ratio(st, ct) if rho_col is None else rho_col
+        top = 0.9 * (rate / 2.0) * min(1.0, 1.0 / rho)   # conversion rows dump passband tones only
         rows = sorted(r for r in rows if r[0] <= top * (1 + 1e-9))
         for (f1, s1, c1), (f2, s2, c2) in zip(rows, rows[1:]):
             g_s = (f2 * s2 - f1 * s1) / (f2 - f1)
