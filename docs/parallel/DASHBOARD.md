@@ -2,12 +2,13 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 10:55.
-- **Owner GUI approval (D-34):** the nine organisation screens and the three editor concepts are the visual reference for implementation. No editor variant is selected yet. The owner has the mockups and an approval document as one ZIP (sent 10:50); six short questions are open (D1 to D6 below).
-- **Review 02 adopted (D-35, E-115);** its text is in [review-02/REVIEWER.md](review-02/REVIEWER.md). All six streams were resumed at 10:50 with its instructions. Each writes its Review 03 package as `docs/parallel/review-03/stream-X.md` on its own branch.
-- **Screenshot baselines unchanged;** nothing merged into `main`; the stable beta (`beta/0.1.0-phase1`, `5676219`) unchanged.
+**Last update:** 2 December 2026, 11:40.
+- **Owner answered D1 to D6 (D-36 to D-41) and authorised both GUIs (D-42):** editor variant **A** is the authoritative reference; restore adds a new group by default; All and Any smart-folder rules; folder expand and collapse outside the undo history; slices become independent virtual samples; "SP-1200 style" names kept, with no exact-emulation claim without measurements.
+- **New instruction:** investigate the macOS SV-R26 write wait (1,092.92 ms against 250 ms, run 46836604776 attempt 1 at `e9515ab`; attempt 2 passed). Cause to be established (application contention, filesystem, scheduling or hosted infrastructure); limit unchanged. Assigned to Stream A.
+- Owner GUI approval (D-34) and Review 02 (D-35, E-115) recorded; text in [review-02/REVIEWER.md](review-02/REVIEWER.md). Review 03 packages are written per stream as `docs/parallel/review-03/stream-X.md`.
+- Screenshot baselines unchanged; nothing merged into `main`; the stable beta (`beta/0.1.0-phase1`, `5676219`) unchanged.
 
-**Running now (10:55):** all six stream agents (A to F).
+**Running now (11:40):** all six stream agents (A to F). F finished its Review 02 increment at `045f53d` (pushed; PR #8 full matrix running) and is on its next increment.
 
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
@@ -142,16 +143,9 @@ Open:
 
 Review 02 settled most engineering questions (E-115). What remains is in two short lists; engineering is kept apart from appearance and workflow.
 
-### For the owner: appearance and workflow (approval document D1 to D6)
+### For the owner: appearance and workflow
 
-| # | Decision | Recommended | Meanwhile |
-|---|---|---|---|
-| D1 | Editor variant A, B or C, or a mix | A as the base; C's slicer as A's slicing view would need its own mockup | Shared editor components are built; window layout waits |
-| D2 | Restore default (screen 08) | "Add as a new group"; Replace confirms and takes a safety backup (Review 02) | Built Review 02's way, one setting |
-| D3 | "Any of these rules" in smart folders (screen 05) | Yes (Review 02) | OR support built underneath; no All/Any control on screen yet |
-| D4 | Opening or closing a folder as an undo step | No (Review 02) | Built Review 02's way |
-| D5 | Slices become their own virtual samples (P-7, P-8) | Yes | Engine work continues |
-| D6 | Vintage stage names ("SP-1200 style") | Keep as drawn | No effect yet |
+All six answered on 2 December 2026, 11:28 (D-36 to D-41). New from Stream F, for the next package: how deletion of kept renders is confirmed in the GUI; the pack-QA content thresholds.
 
 ### For the owner: tests and wording
 
@@ -159,7 +153,7 @@ Review 02 settled most engineering questions (E-115). What remains is in two sho
 |---|---|---|
 | 1 | SV-R44 runtime test on your Mac (testing guide §20) | A |
 | 2 | SV-R38: the Volumes and Folder walks tables from the 21:06:48 report (guide §19) | A |
-| 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that | F |
+| 3 | MPC Live 3: the export procedure and representative `.xpm` files; no MPC claim before that. Polyend Tracker kit also ready (`POLYEND-TRACKER-VERIFICATION.md`, F `93731ba`) | F |
 | 4 | Similarity wording: "Identical file", "Same audio", "Near duplicate", "Similar sound"; "Repitched copy" and "Same sound, other note" separate (technically appropriate per Review 02) | E |
 
 Settled by Review 02 and no longer waiting on the owner: KI-71 handling (investigate upstream, no blanket exception), editor DSP defaults, analysis policies, device verification order, stereo-to-mono, manifests, mixed sample rates, kept renders, E-96 and E-97. Licence decisions with a cost will come to the owner only after the licence reviews.
