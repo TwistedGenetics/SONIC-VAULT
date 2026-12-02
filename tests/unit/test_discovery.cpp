@@ -1033,6 +1033,109 @@ TEST_CASE ("Alias records are written with no transaction open, and resolution r
     for (auto& [id, was] : before) { const auto p = second.sample (id); CHECK (sv::pathToUtf8 (p.path) == was.first); CHECK (p.access == was.second); }
 }
 
+#if ! defined(_WIN32)
+// KI-72: "hdiutil detach -force" failed once with exit 16 (resource busy) in the SV-R44 disk-image tests
+// (Stream C's PR #5 run 46805947452, macOS). Before each detach the tests now list who has files open
+// on the image (lsof) and print it. This test process must hold nothing there: a file left open by a
+// reader, the scanner, the waveform service or a bookmark resolution would be a product defect, and fails
+// the test. A failed detach is tried again only while every holder seen is a system process.
+#include <chrono>
+#include <cstdio>
+#include <stdio.h>          // popen, pclose
+#include <sys/wait.h>       // WIFEXITED, WEXITSTATUS
+#include <thread>
+#include <unistd.h>         // getpid
+
+namespace {
+struct VolumeHolder { long pid = 0; std::string command, fd, name; };
+
+/** Parses `lsof -F pcfn` output: a "p" line starts a process, "c" names it, each "f" starts a file, "n" names it. */
+std::vector<VolumeHolder> parseLsofFields (const std::string& out)
+{
+    std::vector<VolumeHolder> holders;
+    long pid = 0;
+    std::string command;
+    std::size_t at = 0;
+    while (at < out.size())
+    {
+        auto end = out.find ('\n', at);
+        if (end == std::string::npos) end = out.size();
+        const std::string line = out.substr (at, end - at);
+        at = end + 1;
+        if (line.empty()) continue;
+        const std::string value = line.substr (1);
+        switch (line[0])
+        {
+            case 'p': pid = std::strtol (value.c_str(), nullptr, 10); command.clear(); break;
+            case 'c': command = value; break;
+            case 'f': holders.push_back ({ pid, command, value, {} }); break;
+            case 'n': if (! holders.empty()) holders.back().name = value; break;
+            default: break;
+        }
+    }
+    return holders;
+}
+
+/** System processes that may hold a freshly attached volume for a moment: Spotlight (mds, its stores,
+    importers and sync), fseventsd, document revisions, and the disk image driver. */
+bool systemVolumeProcess (const std::string& command)
+{
+    static const std::set<std::string> system { "mds", "mds_stores", "mdworker", "mdworker_shared", "mdsync", "corespotlightd", "Spotlight",
+                                                "fseventsd", "revisiond", "diskimagesiod", "diskimages-helper", "diskarbitrationd" };
+    return system.count (command) > 0;
+}
+
+enum class DetachVerdict { retry, ourProcess, otherProcess, nothingVisible };
+/** Whether a failed detach may be tried again: only when something is seen holding the volume and every
+    holder is a system process; never when this process holds anything there. */
+DetachVerdict detachVerdict (const std::vector<VolumeHolder>& holders, long ourPid)
+{
+    if (holders.empty()) return DetachVerdict::nothingVisible;
+    for (const auto& h : holders) if (h.pid == ourPid) return DetachVerdict::ourProcess;
+    for (const auto& h : holders) if (! systemVolumeProcess (h.command)) return DetachVerdict::otherProcess;
+    return DetachVerdict::retry;
+}
+
+const char* verdictText (DetachVerdict v)
+{
+    switch (v)
+    {
+        case DetachVerdict::retry: return "only system processes hold it: tried again";
+        case DetachVerdict::ourProcess: return "THIS TEST PROCESS holds files there (a product defect): not tried again";
+        case DetachVerdict::otherProcess: return "a process that is not a system process holds it: not tried again";
+        case DetachVerdict::nothingVisible: return "no process is seen holding it: not tried again";
+    }
+    return "";
+}
+
+std::string holderText (const VolumeHolder& h) { return h.command + " (pid " + std::to_string (h.pid) + ", fd " + h.fd + "): " + h.name; }
+} // namespace
+
+TEST_CASE ("KI-72: a failed disk-image detach is tried again only when system processes hold the volume, never when this process does", "[discovery][macos-support]")
+{
+    const std::string lsof = "p91\ncmds\nfcwd\nn/private/tmp/sv-test/mnt\np92\ncmdworker_shared\nf12\nn/private/tmp/sv-test/mnt/.Spotlight-V100/Store-V2/x\n"
+                             "p93\ncfseventsd\nf7\nn/private/tmp/sv-test/mnt/.fseventsd/0000\nf8\nn/private/tmp/sv-test/mnt/.fseventsd/fseventsd-uuid\n";
+    const auto holders = parseLsofFields (lsof);
+    REQUIRE (holders.size() == 4);
+    CHECK (holders[0].pid == 91);
+    CHECK (holders[0].command == "mds");
+    CHECK (holders[0].fd == "cwd");
+    CHECK (holders[3].command == "fseventsd");
+    CHECK (holders[3].name == "/private/tmp/sv-test/mnt/.fseventsd/fseventsd-uuid");
+    CHECK (detachVerdict (holders, 4242) == DetachVerdict::retry);
+    CHECK (detachVerdict ({}, 4242) == DetachVerdict::nothingVisible);
+    auto withUs = holders;
+    withUs.push_back ({ 4242, "sv_tests", "17r", "/private/tmp/sv-test/mnt/Breaks/Apache.wav" });
+    CHECK (detachVerdict (withUs, 4242) == DetachVerdict::ourProcess);           // even beside system processes
+    CHECK (detachVerdict ({ { 77, "Finder", "9", "/private/tmp/sv-test/mnt" } }, 4242) == DetachVerdict::otherProcess);
+    CHECK (detachVerdict (parseLsofFields ("p5\ncDiskImages UI Agent\nf3\nn/x\n"), 4242) == DetachVerdict::otherProcess);
+    // What the tests print.
+    CHECK (holderText (holders[1]) == "mdworker_shared (pid 92, fd 12): /private/tmp/sv-test/mnt/.Spotlight-V100/Store-V2/x");
+    CHECK (std::string (verdictText (DetachVerdict::ourProcess)).find ("THIS TEST PROCESS") != std::string::npos);
+    CHECK (std::string (verdictText (DetachVerdict::retry)).find ("tried again") != std::string::npos);
+}
+#endif
+
 #if defined(__APPLE__)
 namespace {
 struct DiskImage
@@ -1052,10 +1155,61 @@ struct DiskImage
     }
     void detach()
     {
-        REQUIRE (std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str()) == 0);
+        const auto r = detachImage (mount);
+        INFO ("files this test process held on the image:\n" << [&] { std::string t; for (auto& h : r.ours) t += "  " + holderText (h) + "\n"; return t; }());
+        CHECK (r.ours.empty());                    // KI-72: nothing of ours may keep the volume busy
+        REQUIRE (r.detached);
         attached = false;
     }
-    ~DiskImage() { if (attached) std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str()); }
+    ~DiskImage() { if (attached) (void) detachImage (mount); }
+
+    /** KI-72. Before each attempt, who has files open on the image (lsof, as root through `sudo -n` where
+        that works, since without root only this user's processes are seen), printed. At most five
+        attempts, one second apart, and only while every holder seen is a system process. */
+    struct Detached { bool detached = false; std::vector<VolumeHolder> ours; };
+    static Detached detachImage (const fs::path& mount)
+    {
+        static const bool root = std::system ("sudo -n true >/dev/null 2>&1") == 0;
+        const long self = (long) getpid();
+        auto holders = [&]
+        {
+            std::string out;
+            const std::string cmd = std::string (root ? "sudo -n " : "") + "lsof -n -P +c 0 -F pcfn +f -- \"" + mount.string() + "\" 2>/dev/null";
+            if (FILE* f = popen (cmd.c_str(), "r"))
+            {
+                char buf[4096];
+                std::size_t n;
+                while ((n = std::fread (buf, 1, sizeof buf, f)) > 0) out.append (buf, n);
+                pclose (f);
+            }
+            return parseLsofFields (out);
+        };
+        auto show = [&] (const char* when, const std::vector<VolumeHolder>& hs)
+        {
+            std::printf ("[KI-72] %s %s (lsof as %s): %zu open file(s)\n", when, mount.filename().string().c_str(), root ? "root" : "this user", hs.size());
+            for (const auto& h : hs) std::printf ("[KI-72]   %s%s\n", holderText (h).c_str(), h.pid == self ? "  <- this test process" : "");
+        };
+        Detached r;
+        for (int attempt = 1; attempt <= 5; ++attempt)
+        {
+            const auto before = holders();
+            show (("before detach attempt " + std::to_string (attempt) + " of").c_str(), before);
+            for (const auto& h : before) if (h.pid == self) r.ours.push_back (h);
+            const int status = std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str());
+            const int code = WIFEXITED (status) ? WEXITSTATUS (status) : -1;
+            std::printf ("[KI-72]   hdiutil detach: %s\n", status == 0 ? "detached" : ("exit " + std::to_string (code) + (code == 16 ? " (resource busy)" : "")).c_str());
+            if (status == 0) { r.detached = true; return r; }
+            const auto after = holders();
+            show ("after the failed attempt,", after);
+            for (const auto& h : after) if (h.pid == self) r.ours.push_back (h);
+            const auto verdict = detachVerdict (after, self);
+            std::printf ("[KI-72]   %s\n", verdictText (verdict));
+            if (verdict != DetachVerdict::retry || ! r.ours.empty()) return r;
+            std::this_thread::sleep_for (std::chrono::seconds (1));
+        }
+        std::printf ("[KI-72]   still attached after 5 attempts\n");
+        return r;
+    }
 };
 } // namespace
 
