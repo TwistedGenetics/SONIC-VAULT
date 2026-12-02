@@ -60,13 +60,17 @@ Versions:
                      chroma value -> the minor key (tonic_evidence 'leading_tone');
                    - bass: bass_chroma counts the lowest strong note (within 20 dB of the strongest partial) of every
                      frame within 20 dB of the loudest frame; when one tonic of the pair is the lowest note at least
-                     PAIR_BASS_RATIO times as often as the other, that key (tonic_evidence 'bass');
+                     PAIR_BASS_RATIO (3) times as often as the other, that key (tonic_evidence 'bass');
                    - otherwise gate 'relative_ambiguous': no single key, both keys in relative_pair.
                    The margin is the pair's lead over the best key outside it, and the gate 'ambiguous' applies to
                    it as before. Thresholds chosen on development material (never fresh7): on fresh3's loops the
                    largest raised-7th share in natural-minor and major loops was 0.053 and the median in
-                   harmonic-minor loops 0.29 (smallest 0.042); a bass ratio of 2 left no relative-pair error on
-                   dnb's natural-minor loops (ratios 1.16-1.75 there). Counts in the validation report.
+                   harmonic-minor loops 0.29 (smallest 0.042). The bass ratio was first 2, from a study on dnb
+                   (natural-minor loops 1.16-1.75); the first development run on fresh3 then gave 6 new wrong keys,
+                   all square-wave loops with 0.6 s chords, at ratios 2.0-2.14: the 0.37 s analysis window straddles
+                   chord changes and the lower bass note of the two wins the straddling frames, so a low bass gains
+                   frames on both sides. The ratio is 3 for that reason (development material only). Counts in the
+                   validation report.
 All thresholds are provisional, chosen on generated development material; see the validation report.
 The profile values below are as reproduced in the MIR literature and must be checked against the original
 publications before any production use (docs/research/ai-dsp/SURVEY.md, key detection).
@@ -125,7 +129,7 @@ SERIES_SAME_CENTS = 50.0
 # key/0.4.0-proto
 BASS_FRAME_DB = -20.0          # frames within 20 dB of the loudest frame count for bass_chroma
 LEADING_TONE_MIN = 0.15        # raised 7th of the minor key, share of the strongest chroma value
-PAIR_BASS_RATIO = 2.0          # one tonic of the pair is the lowest note at least twice as often as the other
+PAIR_BASS_RATIO = 3.0          # one tonic of the pair is the lowest note at least 3 times as often as the other
 
 
 @dataclass
