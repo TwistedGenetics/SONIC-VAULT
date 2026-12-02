@@ -11,13 +11,28 @@
 | stb_vorbis 1.25 (stb) | Ogg Vorbis decoding | `6b5799bae8a1fe3792691ef4b72ae26434c3e799` | Public domain or MIT | `sv_audio_io` | Yes |
 | Core Audio (ExtAudioFile) | AAC, ALAC, M4A, CAF on macOS | macOS SDK | Apple platform | `sv_audio_io` (macOS) | Yes |
 | libebur128 1.2.6 | BS.1770-4 loudness, true peak, LRA | `67b33abe1558160ed76ada1322329b0e9e058b02` | MIT | `sv_analysis` | Yes |
-| r8brain-free-src 7.7 | Sample-rate conversion for audition clips | `5792291ad66b04e87fd61a3d92606214632c6cfc` | MIT | `sv_engine` | Yes |
+| r8brain-free-src 7.7 | Sample-rate conversion: audition clips; on stream branches also the renderer's repitch and export conversion (Stream C, `sv_render`) and pitch-variant restoration (Stream E, `sv_similarity`, private, header-only) | `5792291ad66b04e87fd61a3d92606214632c6cfc` | MIT | `sv_engine`; `sv_render` and `sv_similarity` on their stream branches | Yes |
 | Catch2 3.8.1 | Unit and integration tests | `2b60af89e23d28eefc081bc930831ee9d45ea58b` | BSL-1.0 | tests only | Yes |
 | DM Sans (static cuts at opsz 14, weights 400–700) | Interface font (Concept 2) | Google Fonts variable font, instanced with fontTools | SIL OFL 1.1 (`resources/fonts/OFL.txt`) | `app/` | n/a |
 | Pillow | Screenshot comparison in CI | CI runner package | HPND | `tools/gui` only | n/a |
-| FFmpeg (tool, not linked) | Generated the encoded test tones once | 6.1.1 | LGPL/GPL tool use only; no code shipped | `tools/fixtures` | n/a |
+| FFmpeg (tool, not linked) | Generated the encoded test tones once; Stream E's prototype re-encodes test variants (MP3, AAC) with it | 6.1.1 | LGPL/GPL tool use only; no code shipped | `tools/fixtures`; `prototypes/similarity` (skipped where FFmpeg is absent) | n/a |
 
 No networking library is linked into the application (ADR-0007, AP-11).
+
+## Reported by streams, not yet integrated (recorded 2 December 2026)
+
+Rows from the streams' first-increment reports. "To verify" means the licence was not checked against
+the publisher's current terms (the sandbox has no network); it must be before the stream's work is
+merged into `develop` (licences first).
+
+| Dependency | Purpose | Version | Licence | Status | Notes |
+|---|---|---|---|---|---|
+| Unicode Character Database (data) | Tables generated into `sv_export` for NFC/NFD, case folding and ASCII transliteration of export names (Stream F, `modules/sv_export/tools/gen_unicode_tables.py`) | 15.1.0 (as shipped in Python 3.13's `unicodedata`) | Unicode License v3 — to verify | Proposed; on branch `phase-6/export` | Data compiled into the app, so it also has a [licence-register](licence-register.md) row. The check includes what notice the licence requires the app to carry |
+| NumPy | Prototypes and their CI (Streams D, E) | 2.5.3 | BSD-3-Clause (bundled parts 0BSD, MIT, Zlib, CC0-1.0), read from the installed package's metadata on 1 December 2026 | In use (prototypes and CI only; never shipped) | `prototypes/ai-dsp/requirements.txt`, `prototypes/similarity/requirements.txt` |
+| SciPy | Prototypes and their CI (Streams D, E) | 1.18.1 | BSD-3-Clause, from installed metadata | In use (prototypes and CI only; never shipped) | as above |
+| scikit-learn | Prototypes and their CI (Streams D, E) | 1.9.1 | BSD-3-Clause, from installed metadata | In use (prototypes and CI only; never shipped) | as above |
+| Python `jsonschema` | Optional, test-only: Stream F's profile tests (skipped when absent); Stream C's recipe corpus check (an independent reference, run in the sandbox) | 4.26.0 where installed; not required | MIT | Optional, test-only (as the Phase 0 row below) | Not installed by CI for F; F's tests report the skip |
+| Chromaprint | Audio fingerprinting (considered by Stream E) | 1.5.1 (Debian package checked) | **Correction (Stream E):** its own code is MIT ("Expat"); the bundled `src/avresample/*` (FFmpeg resampler) is LGPL-2.1+; KissFFT and googletest are BSD-3-Clause. A built binary's licence also depends on the FFT back end (FFmpeg LGPL or GPL, FFTW GPL, KissFFT BSD, or vDSP). Checked offline from `/usr/share/doc/libchromaprint1/copyright` (1.5.1-5); upstream terms to verify | **Not proposed** | Designed for identifying music recordings, not one-shots. Earlier notes said "LGPL"; that is only true of the bundled resampler. Stream E's own fingerprint is preferred (ADR draft E1) |
 
 ## Phase 0 proposals
 
@@ -27,7 +42,7 @@ Status key: **Proposed** (Phase 0 recommendation, not yet added), **In use**, **
 |---|---|---|---|---|---|
 | JUCE | App shell, GUI, audio device, MIDI | 8.0.x (as Paula's Revenge: 8.0.4) | AGPLv3 or JUCE 8 EULA (Starter/Indie/Pro) ✔ | Proposed | Tier decision D-02 |
 | SQLite | Database, FTS5, JSON1 | ≥ 3.43 | Public domain | Proposed | `tools/phase0` checks run on 3.53.1 |
-| USearch | ANN vector index | latest 2.x | Apache-2.0 ✔ | Proposed | Alternatives: hnswlib, sqlite-vec (MIT/Apache-2.0 ✔) |
+| USearch | ANN vector index | latest 2.x | Apache-2.0 ✔ | Proposed (candidate, not fetched) | Alternatives: hnswlib (Apache-2.0, to verify), FAISS (MIT, to verify), sqlite-vec (MIT/Apache-2.0 ✔). None fetched or installed (Review 02: no dependency approved by being named; E `57807a4`, LICENCES.md §3.1). Stream E's own HNSW is used for the trade-off study; its patent status is to verify |
 | ONNX Runtime | ML inference (CoreML EP on macOS) | 1.20.x+ | MIT | Proposed | Build recipe exists in Paula's Revenge |
 | Signalsmith Stretch | Transparent pitch/time | 1.x | MIT ✔ | Proposed | Confirm by spike S-5 |
 | Bungee | Alternative stretcher | 2.x | MPL-2.0 ✔ | Candidate | Keep MPL files unmodified |

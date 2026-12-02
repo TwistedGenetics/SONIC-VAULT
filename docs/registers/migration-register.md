@@ -1,0 +1,40 @@
+# Migration register
+
+The lead is the single database schema and migration owner (D-29, E-93). Streams propose schema
+changes under `schema/proposed/`; the lead assigns the number when the change is integrated into
+`develop`. A number is **final only once it ships in a beta**; before that the lead may renumber at
+integration (recorded below). Every migration backs the database up first and is tested from every
+released schema (A-12).
+
+## Released
+
+| # | File | Content | First shipped |
+|---|---|---|---|
+| 1 | `schema/sonic_vault.sql` | initial schema (all Phase 0 tables, including recipes, virtual samples, collections, saved queries, pack projects, export jobs, embeddings, ANN indexes) | Phase 1 test builds |
+| 2 | `0002_groups_and_icons.sql` | named groups, collapsible state, icons | Phase 1 |
+| 3 | `0003_content_type_and_library_management.sql` | content type, library management (SV-R13, SV-R14, SV-R16, SV-R19) | Phase 1 round 4 |
+| 4 | `0004_analysis_stages.sql` | per-stage analysis versions (SV-R22) | Phase 1 round 4 |
+| 5 | `0005_user_resets_and_acknowledgements.sql` | explicit "no category", acknowledgements (SV-R24, SV-R29) | `c7b7b5f7` |
+| 6 | `0006_pitch_class_and_storage_kind.sql` | pitch class, storage kind (SV-R34, SV-R38) | `8a1adc45b0ef` |
+| 7 | `0007_discovery_record.sql` | folder-walk record per scan (SV-R42) | `cd65325d`, `862e9c3d77d9` (owner's library is at schema 7) |
+
+## Allocated, not yet integrated
+
+Allocated by the lead on 2 December 2026 (branch `lead/contracts-1`), from the streams' first-increment
+reports. Numbers are applied in this order; each proposal is rewritten onto the one before it when it
+is integrated, and is tested from every released schema (A-12).
+
+| # | Stream | Proposed file | Content | Status |
+|---|---|---|---|---|
+| 8 | A | `schema/migrations/0008_library_links.sql` (applied, not a proposal) | `library_links`: the Finder aliases and folder links each library's walk follows, with bookmark, target path and volume, state and reason; index `idx_library_links_volume`; no existing row or column changed (SV-R44, D-30, ADR-0010) | **integrated** into `phase-1/final-closeout` (`67f5412`, run 46788238474 green), `phase-1/core-library` and `develop` on 2 December 2026. Tested: upgrades from schemas 2 to 7, failure inside 0008 leaves the file unchanged and the backup restores, a schema 9 library is refused unchanged. Not in a beta yet, so final only once it ships |
+| 9 | B | `schema/proposed/B-organisation.sql` | `collection` node kind (rebuild of `collection_nodes` as in 0002), trigger guards for the kind rules, `saved_queries.sort_key`, `collection_pending_items` | allocated; applies on schema 7 today, to be rebased onto 8 |
+| 10 | D | `schema/proposed/D-ml-registry-and-provenance.sql` | model registry state and licences, calibrators, training runs, new analysis stages | allocated. Its `analysis_stages` rebuild (needed because SQLite cannot widen a CHECK) must be merged with every other stream's stage needs into **one** rebuild before integration. For example, a fingerprint stage if Stream E's scanner hook records one; not yet proposed |
+| 11 | E | `schema/proposed/E-near-duplicates.sql` | near-duplicate provenance on `duplicate_groups`, the user's pair decisions | allocated |
+| 12 | F | `schema/proposed/F-render-cache.sql` | `cache_pins` (per-owner pins, contract C6) | allocated. Open: an `export_render` kind needs a `cache_entries` rebuild (F's question 5, lead) |
+| — | C | — | none needed: recipes, virtual samples and history use schema 1's tables unchanged | no number |
+
+## Renumbering log
+
+| Date | Change | Why |
+|---|---|---|
+| 2 December 2026 | 10 was C and 11 was D (provisional). Now 10 is D, 11 is E and 12 is F | C needs no schema change in its first increment; E and F proposed schema in theirs. No number had shipped |

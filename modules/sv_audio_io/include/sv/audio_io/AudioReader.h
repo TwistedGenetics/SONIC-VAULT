@@ -47,6 +47,14 @@ public:
         only (SV-R18): it may exceed the decoded length (encoder padding), so it is not the file's
         length and is never used for analysis. Default: the exact length when the header gives one. */
     virtual std::int64_t framesUpperBound() { return info_.frames; }
+    /** True when seek() positions the next read() at exactly the frames a sequential read from the
+        first frame returns there (contract C1): uncompressed PCM, float, A-law and mu-law WAV/AIFF, and
+        FLAC (lossless, so any correct decode of a frame gives the same samples). False for lossy codecs
+        and ADPCM, whose seek is approximate or decodes from the start, and for platform decoders. */
+    virtual bool seeksExactly() const { return false; }
+    /** Positions the next read() at `frame` (0 <= frame <= the decoded length). Only meaningful when
+        seeksExactly(); returns false when the decoder could not seek (the position is then undefined). */
+    virtual bool seek (std::int64_t frame) { (void) frame; return false; }
 protected:
     AudioInfo info_;
 };

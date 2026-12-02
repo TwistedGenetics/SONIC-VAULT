@@ -2,7 +2,9 @@ name: Phase 0 checks
 
 on:
   push:
+    branches: [main, develop, 'beta/**', 'phase-1/**']
   pull_request:
+    branches: [main, develop]
 
 permissions:
   contents: read

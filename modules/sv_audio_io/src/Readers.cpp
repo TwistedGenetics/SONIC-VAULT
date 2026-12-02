@@ -202,6 +202,19 @@ public:
     {
         return (std::int64_t) drwav_read_pcm_frames_f32 (&wav, (drwav_uint64) frames, out);
     }
+    // Fixed-size frames: dr_wav seeks to the frame's byte offset in the data chunk (C1).
+    bool seeksExactly() const override
+    {
+        switch (wav.translatedFormatTag)
+        {
+            case DR_WAVE_FORMAT_PCM: case DR_WAVE_FORMAT_IEEE_FLOAT: case DR_WAVE_FORMAT_ALAW: case DR_WAVE_FORMAT_MULAW: return true;
+            default: return false;
+        }
+    }
+    bool seek (std::int64_t frame) override
+    {
+        return seeksExactly() && frame >= 0 && drwav_seek_to_pcm_frame (&wav, (drwav_uint64) frame) == DRWAV_TRUE;
+    }
 private:
     drwav wav {};
     bool opened = false;
@@ -237,6 +250,12 @@ public:
     std::int64_t read (float* out, std::int64_t frames) override
     {
         return (std::int64_t) drflac_read_pcm_frames_f32 (flac, (drflac_uint64) frames, out);
+    }
+    // Lossless: dr_flac decodes the FLAC frame that holds the target and skips to it (C1).
+    bool seeksExactly() const override { return true; }
+    bool seek (std::int64_t frame) override
+    {
+        return frame >= 0 && drflac_seek_to_pcm_frame (flac, (drflac_uint64) frame) == DRFLAC_TRUE;
     }
 private:
     drflac* flac = nullptr;
