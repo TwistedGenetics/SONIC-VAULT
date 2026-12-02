@@ -9,6 +9,7 @@
   - **Fifth,** 2 December 2026: one shared id and delta-list component for both indexes; the read-only embedding exporter for the reference-Mac benchmark.
   - **Sixth,** 2 December 2026: the pitch-variant prototype (B-13), reported as its own kind.
   - **Seventh,** 2 December 2026: a pitch-invariant candidate source (A-11), and a proposal for showing other notes of the same instrument (L6, §4.8).
+  - **Eighth,** 2 December 2026: the pitch-invariant vector in C++, from C1 PCM, through the existing index path.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -76,6 +77,7 @@ flowchart LR
 | `VectorIndex.h` | brute force; IVF-PQ with exact re-ranking, a delta list and tombstones |
 | `IvfFlat.h` | IVF-Flat: list-ordered float16 vectors, exact scores |
 | `RowIds.h` | shared by both indexes: row ids, tombstones, the sorted live-id index and the exact delta list |
+| `PitchInvariant.h` | `pitch-invariant-summary/0.1-proto` from C1 PCM (`pitchInvariantSummary`), using the module's own FFT (`src/Fft.h`, internal) |
 | `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
 | `NearDuplicates.h` | star grouping |
 | `MockEmbedding.h` | the mock C2 provider |
@@ -247,6 +249,10 @@ FROM sample_files WHERE status NOT IN ('missing', 'trashed') AND duration_ms IS 
     - a level envelope on a normalised time axis, so a varispeed duration change cancels.
   - **Result.** On fresh generated splits ([RESULTS.md](RESULTS.md) §4.1), strict recall@10 rises from 0.41 to 0.46 up to 0.83 to 0.85 overall. At ±12 it rises from 0.02 to 0.05 up to 0.83 (varispeed) and 0.41 to 0.51 (duration kept). The top 10 holds 1.7 false candidates instead of 6.
   - **Storage.** If adopted, it is stored as `feature_vectors` mode `pitch_invariant` (migration 11 section 5, per distinct audio), 160 float16 values, and searched like the embeddings.
+  - **C++ port** (eighth increment): `pitchInvariantSummary()` in `sv_similarity` reads the first 11 s of a C1 source in blocks, so it can run in the analysis worker.
+    - Its vectors are bit-identical to Python's on all 1,648 items of split 501.
+    - Through `BruteForceIndex` (float16 rows), recall@10 is 0.8455, equal to a Python float16 replica and 0.0017 below the published float32 figure ([RESULTS.md](RESULTS.md) §4.2).
+    - It costs about 4 ms per second of audio read, measured on the sandbox.
   - **Still open.**
     - A real embedding may also serve. It is not expected to be pitch-invariant, so this vector is the proposal for B-13 candidates.
     - Pools larger than 1,648 items are not measured.
@@ -423,7 +429,7 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 | Summary vector | `fp-summary/0.1-proto` | 66-d candidate vectors |
 | Near-duplicate decision rule | `near-duplicate/0.1-proto` | Near groups, scores, relations (threshold in `duplicate_groups.threshold`) |
 | Pitch-variant verification | `pitch-variant/0.1-proto` | Pair suggestions with a score, shift and likely mode; never groups |
-| Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | 160-d candidate vectors for pitch variants (`feature_vectors` mode `pitch_invariant`, if adopted) |
+| Pitch-invariant summary | `pitch-invariant-summary/0.1-proto` | 160-d candidate vectors for pitch variants (`feature_vectors` mode `pitch_invariant`, if adopted); Python and C++ (`PitchInvariant.h`), bit-identical on the tested items |
 | ANN index | `ann-index/ivfpq-0.1-proto` (or `ann-index/usearch-…`) | Index files (cache) |
 | Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
 | Map projection (future) | `map-projection/pca-0.1`, later `map-projection/landmark-…` | Map coordinates (cache) |

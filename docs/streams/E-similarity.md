@@ -103,11 +103,26 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **L6.** Separately rendered other notes of a patch pass the pitch-variant check in 166 of 224 cases, all with equal durations and never as a varispeed repitch. Proposal ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.8): "Repitched copy" when the durations scale with the shift, and otherwise a "Same sound, other note" hint in the inspector. Neither is ever grouped. Proposal only.
 - **Nothing at 1M, nothing on owner data.**
 
+**Eighth increment** (2 December 2026):
+- **The pitch-invariant vector in C++.** `pitchInvariantSummary()` in `sv_similarity` (`PitchInvariant.h`):
+  - it reads C1 PCM only, the first 11 s, in blocks;
+  - it uses the module's own FFT, moved to the internal `src/Fft.h`; no new dependency.
+- **Tolerances** were stated and committed before the first run ([RESULTS.md](../research/similarity/RESULTS.md) §4.2).
+- **Vector parity.** Vectors are bit-identical to Python's:
+  - on the 10 analytic fixtures (the worst intermediate difference is 1.3e-11 dB);
+  - on all 1,648 items of split 501.
+- **Index path.** Through `BruteForceIndex` on split 501, recall@10 is 0.8455:
+  - equal to a Python float16 replica (no query differs);
+  - 0.0017 below the published 0.8472; the largest cell difference is 0.016.
+- **Rounding noise.** The strict figure moves by about 1 % with rounding alone (float32 0.8472, float64 0.8368, float16 0.8455). The original competes with its own near-identical copies.
+- **Tests.** C++ 49/49, also under ASan + UBSan with `halt_on_error=1` (0 reports, the pool check too). Python 66 + 1 skipped.
+- **Nothing at 1M, nothing on owner data.**
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
 - any reference-Mac figure;
-- B-13 pitch variants beyond the Python prototypes: a C++ port, candidate search through an index, real material;
+- B-13 beyond the prototypes: a C++ port of the pitch-variant check, IVF search of the pitch-invariant vector, real material;
 - a map prototype;
 - owner-judged sets;
 - the carry-over itself (design only);

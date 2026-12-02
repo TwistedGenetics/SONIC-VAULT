@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first to seventh increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to eighth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -542,6 +542,36 @@ The new vector brings fewer false candidates, not more. Its top 10 holds more of
 
 **Scope.** Only split 501 is run, for disk and time. Split 502 is not run.
 
+**Results** (sandbox, one thread, one run; the C++ port at `a7b9770`, unchanged when the check ran at `1e0fe11`).
+
+**T1 on the analytic fixtures** (`ctest`, the `[parity]` test, printed on pass): all 10 signals pass. All lengths, envelope frame counts, onsets and ends are identical. The worst differences:
+
+| Step | Worst difference |
+|---|---|
+| analysis signal | 0 |
+| log spectrum | 1.3e-11 dB |
+| spectral part | 6.3e-15 |
+| envelope | 2.8e-16 |
+| vector | 0: every float32 component identical |
+
+**T1 on split 501:** all 1,648 vectors computed from C1 PCM are bit-identical to Python's (largest component difference 0).
+
+**T2 on split 501** (`sv_similarity_bench pitchinv`; result file `results/cpp_pitch_invariant_pool501.json`):
+
+| Recall@10, 1,152 queries | Overall | Duration kept ±1 / ±2 / ±12 | Varispeed ±1 / ±2 / ±12 |
+|---|---|---|---|
+| C++, `BruteForceIndex` (float16 rows) | **0.8455** | 0.9271 / 0.8021 / 0.5156 | 1.0000 / 0.9948 / 0.8333 |
+| Python replica, float16 rows | 0.8455 | 0.9271 / 0.8021 / 0.5156 | 1.0000 / 0.9948 / 0.8333 |
+| Python, published (§4.1, float32 products) | 0.8472 | 0.9271 / 0.8177 / 0.5104 | 1.0000 / 0.9948 / 0.8333 |
+
+- **T2a passes.** No query differs from the replica.
+- **T2b passes.** C++ is 0.0017 below the published figure overall: 10 queries differ, a net of 2 fewer found. The largest cell difference is 0.0156 (duration kept, ±2), within the 0.03 allowed.
+- **Sanitizers.** The same check under ASan and UBSan (`halt_on_error=1`) gives identical figures and 0 reports. The `ctest` suite passes 49 of 49 under both.
+
+**Cost** (one thread, under load): computing the vector from C1 PCM takes 4.8 ms per item, 3.9 ms per second of audio read. A brute-force query over 1,648 items takes 0.17 ms.
+
+**A finding about the strict measure.** The same Python vectors give recall@10 of 0.8472 with float32 products, 0.8368 with float64 products, and 0.8455 with float16 rows. Rounding alone moves the strict figure by about 1 %. The reason: the original competes for the tenth place with near-identical related items, its own gain and sample-rate copies, and the last bits decide which of them gets it. The strict figure therefore has a noise floor of about ±1 %. This is not a property of the port, which is bit-identical. A "related" measure (any of the original's own copies counts) would not have this noise; that was not computed.
+
 ## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
@@ -558,5 +588,5 @@ The new vector brings fewer false candidates, not more. Its top 10 holds more of
   - real repitched material, and other pitch shifters (formant-preserving, commercial time-stretch algorithms);
   - shifts under 50 cents (fine tuning), other intervals than ±1, ±2 and ±12, and time-stretch without a pitch change;
   - pitch variants that are also trimmed, re-encoded or processed;
-  - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), and through an index; the C++ port;
+  - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), through IVF rather than brute force, and on split 502 through C++ (§4.2); the C++ port of the pitch-variant check itself;
   - other notes of real multisampled instruments, whose body resonances and formants do not move with the note (§4.1 used noise-free synthetic patches).
