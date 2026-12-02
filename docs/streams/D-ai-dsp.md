@@ -100,3 +100,26 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - F-D17: 175.9996 BPM reported as 88.
 
 **Not done:** FINDINGS-REPORT.md (its text is in the stream report to the lead), D-13 on the reference Mac, D-14 real-library evaluation, the C2 `embedding/1.1` switch (waits for develop), and personal-head code.
+
+**Third increment, 2 December 2026.** Commits `8fab40c` to `481466b` and this update. Not pushed.
+
+**Delivered**
+- `develop` (`35f3c33`) is merged.
+- `sv_ml` uses the shared contracts:
+  - `sv::Result` and `sv::Error` (`message`);
+  - C2 `embedding/1.1` and `PcmInfo` from `sv_contracts`;
+  - an `inputHash` built from the PCM hash.
+- `0.3.0-proto` methods, with `0.1.0` and `0.2.0` frozen and reproduced exactly:
+  - `root-note`: harmonic locks are skipped (F-D15);
+  - `key`: the opening bass picks the relative minor (F-D11), and a single harmonic series is static harmony (F-D12).
+- A fresh3 matrix of fresh material: 0.2.0 391 PASS / 108 FAIL, 0.3.0 440 / 59. All 49 verdict changes are from FAIL to PASS.
+- VALIDATION.md covers F-D11 to F-D19.
+
+**Open:**
+- F-D11 is partly fixed: i–VII–VI–VII and i–iv–VI–VII loops are still wrong.
+- F-D12 still fails for wide-detune notes and detuned chords.
+- F-D18 (new): major loops with a vi chord read as the relative minor.
+- F-D19 (new, policy): a loop starting on vi is reported in the minor key.
+- F-D13, F-D14, F-D16 and F-D17.
+
+**Not done:** the C++ port of root-note.
