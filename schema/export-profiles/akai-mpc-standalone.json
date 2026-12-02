@@ -181,8 +181,8 @@
     "program_formats": []
   },
   "verification_plan": [
-    "Owner saves reference .xpm files (empty drum program; one-sample drum program; two-zone keygroup program) from the MPC or MPC software; they become text fixtures for an XPM writer. No XPM field is written from memory.",
-    "Load a plain folder export (WAV, 44.1 kHz, 24-bit) on the MPC browser; check names, folders and playback.",
+    "MPC Live 3 first (Independent Review 01): follow docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md with the test pack from sv_export_testpack; facts become verified only from the returned results, reference files and photos.",
+    "Owner saves reference .xpm files (empty drum program; two-pad drum program; velocity layers; two-zone keygroup program), a project and an MPC-exported WAV; they become text fixtures for an XPM writer. No XPM field is written from memory.",
     "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
     "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
   ],

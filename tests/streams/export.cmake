@@ -48,3 +48,12 @@ else()
   target_compile_definitions(sv_export_bench PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="")
 endif()
 
+# MPC Live 3 verification test pack (not a test; run by hand): sv_export_testpack <output folder>
+add_executable(sv_export_testpack ${CMAKE_CURRENT_LIST_DIR}/export/make_test_pack.cpp)
+target_link_libraries(sv_export_testpack PRIVATE sv_export sv_core sv_build_flags)
+target_include_directories(sv_export_testpack PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
+if(Python3_Interpreter_FOUND)
+  target_compile_definitions(sv_export_testpack PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="${Python3_EXECUTABLE}")
+else()
+  target_compile_definitions(sv_export_testpack PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="")
+endif()
