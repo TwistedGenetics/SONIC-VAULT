@@ -76,6 +76,30 @@ TEST_CASE ("Result carries move-only values and returns temporaries by value", "
     CHECK (pinned->value == 5);
 }
 
+namespace {
+struct Base { virtual ~Base() = default; virtual int id() const { return 1; } };
+struct Derived final : Base { int id() const override { return 2; } };
+sv::Result<std::unique_ptr<Base>> make (bool good)
+{
+    if (! good) return sv::Error { "refused", "no" };
+    return std::make_unique<Derived>();          // unique_ptr<Derived> -> unique_ptr<Base> -> Result
+}
+sv::Result<std::string> name() { return "kick"; }   // const char* -> std::string -> Result
+} // namespace
+
+TEST_CASE ("Result converts a value of another type as std::expected does", "[contracts][result]")
+{
+    auto m = make (true);
+    REQUIRE (m.ok());
+    CHECK ((*m)->id() == 2);
+    CHECK (make (false).error().code == "refused");
+    CHECK (*name() == "kick");
+    static_assert (std::is_convertible_v<const char*, sv::Result<std::string>>);
+    static_assert (! std::is_convertible_v<int, sv::Result<std::vector<int>>>);        // explicit vector(size_t)
+    static_assert (std::is_constructible_v<sv::Result<std::vector<int>>, int>);
+    static_assert (std::is_convertible_v<sv::Error, sv::Result<std::string>>);
+}
+
 TEST_CASE ("Result<void> is a success by default and an error when given one", "[contracts][result]")
 {
     CHECK (check (true).ok());

@@ -58,6 +58,14 @@ public:
 
     Result (T value) : v (std::in_place_index<0>, std::move (value)) {}
     Result (Error error) : v (std::in_place_index<1>, std::move (error)) {}
+    /** A value converted from another type, as std::expected does: `return std::make_unique<Derived>();`
+        into Result<std::unique_ptr<Base>>, or `return "text";` into Result<std::string>. Explicit when
+        the conversion to T is. */
+    template <typename U>
+        requires (std::is_constructible_v<T, U&&> && ! std::is_same_v<std::remove_cvref_t<U>, T>
+                  && ! std::is_same_v<std::remove_cvref_t<U>, Result> && ! std::is_same_v<std::remove_cvref_t<U>, Error>
+                  && ! std::is_same_v<std::remove_cvref_t<U>, std::in_place_t>)
+    explicit (! std::is_convertible_v<U&&, T>) Result (U&& value) : v (std::in_place_index<0>, std::forward<U> (value)) {}
     /** A value constructed in place (for types that are not movable, or to avoid a move). */
     template <typename... Args>
     explicit Result (std::in_place_t, Args&&... args) : v (std::in_place_index<0>, std::forward<Args> (args)...) {}
