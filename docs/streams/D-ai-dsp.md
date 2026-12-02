@@ -68,3 +68,35 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - The schema proposal awaits the lead's migration number.
 
 **Owner and lead decisions needed:** listed in ARCHITECTURE.md §11 (tempo octave, sub-dominant fundamentals, key for full loops, audio genre, cross-provider embeddings, C2 additions, KI-64 resolution, personal-head trigger).
+
+**Second increment and Independent Review 01, 2 December 2026.** Commits `8ff2648` to `07c3da0` on `phase-4/ai-dsp`, plus this Status update. Not pushed: the lead pushes.
+
+**Delivered**
+- **Fixes as new method versions.** F-D1 to F-D6 are fixed, fully or partly, in the `0.2.0-proto` methods. `0.1.0-proto` is frozen and still selectable, and it reproduces the first increment's 1,785 records exactly.
+- **C++ ports** `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `sv_analysis` `ml_*` files compiled through `modules/sv_ml/module.cmake`:
+  - analytic report: 193/193;
+  - parity with Python: 226/226, maximum deviation 2.1e-13;
+  - details in [PORT-VALIDATION.md](../research/ai-dsp/PORT-VALIDATION.md).
+- **`sv_ml` model registry and inference interface:** manifest, SHA-256, licence gate, no download. Tested with a 48-byte dummy model; no real model.
+- **`tools/model-pipeline`:** D-13 protocol skeleton (pinned, no network). Evidence kinds (`ai_prediction`, `filename_assertion`, `fused`, `control`) are kept apart in its reports.
+- **Validation matrices**, synthetic only and not real-world accuracy:
+  - fresh: 0.1.0 1,690 PASS / 99 FAIL; 0.2.0 1,779 / 10;
+  - drum and bass (breaks, short hits, subs and 808s, Reese, detuned, FM, distortion, attack and decay instability, polyphony): 0.1.0 655 / 55; 0.2.0 687 / 23;
+  - records in `docs/research/ai-dsp/validation/increment-2/`.
+- **Pad tempo check.** The pad "no tempo" expectation is gating again (it had been moved to characterisation before the `8ff2648` runs).
+
+**Open findings** (0.2.0)
+- F-D5: sine-only fifth dyads.
+- F-D7: tempo 4:3 on a short excerpt.
+- F-D8: pad tempo policy.
+- F-D9: the 25 Hz floor lengthens the minimum duration to 86.4 ms.
+- F-D10: Reese at 28.9 Hz refused.
+- F-D11: natural-minor i–VI–III–VII progressions read as the relative major (12/12).
+- F-D12: a sustained Reese note gets a key.
+- F-D13: FM ratio 2, index 3, refused.
+- F-D14: 2-bar half-time break at 174 BPM reads 99.4.
+- F-D15: low-passed wide Reese gets the 7th or 5th harmonic as its root, a wrong value.
+- F-D16: chopped breaks not snapped.
+- F-D17: 175.9996 BPM reported as 88.
+
+**Not done:** FINDINGS-REPORT.md (its text is in the stream report to the lead), D-13 on the reference Mac, D-14 real-library evaluation, the C2 `embedding/1.1` switch (waits for develop), and personal-head code.
