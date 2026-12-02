@@ -28,6 +28,8 @@ Status: **Draft** by Stream E, 1 December 2026. The lead assigns the number; the
   - recall@10 against exact;
   - resident memory;
   - build time and incremental insert.
+- **Index files** (third increment). They are versioned (`SVIP` 1) and checksummed. They hold the digest of the vector file the index was built from, and loading refuses a damaged file, another version or other vectors. They are rebuildable caches with an `ann_indexes` row.
+- **One row per distinct audio** (the lead's decision): item ids are `embeddings.id`, and results are expanded to the samples sharing the audio.
 - **Incremental updates.** A delta list, searched exactly, plus tombstones; a background rebuild with an atomic file swap; an `ann_indexes` row as the state record.
 
 ## Consequences

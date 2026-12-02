@@ -47,6 +47,16 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
   - the reference-Mac benchmark plan ([REFERENCE-MAC-BENCHMARK-PLAN.md](../research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md));
   - the similarity-map architecture ([SIMILARITY-MAP.md](../research/similarity/SIMILARITY-MAP.md)).
 
+**Third increment** (2 December 2026):
+- **`develop` merged.** `develop` (`35f3c33`) is merged in.
+- **C2 `embedding/1.1` adopted.** `C2.h` is aliases of `sv_contracts` and `sv::Result`. `inputHash` is split at the first `/`. The mock is keyed by the PCM hash, and its golden values are unchanged (tested).
+- **Chromaprint corrected** in this brief.
+- **IVF-PQ ids** are sorted arrays instead of a hash map. At 100k: −24 % index bytes, unchanged RSS, recall and latency. 1M was not rerun.
+- **IVF-PQ index files**, versioned and checksummed, refusing other vectors. At 100k: 8.75 MB, saved in 0.03 s, loaded in 0.05 s, 0 queries answered differently.
+- **Migration 11** gains embeddings per distinct audio (the lead's decision), with a guard against dropping data.
+- **Decoder-change carry-over** of your pair decisions: a design proposal.
+- **Tests:** C++ 35/35, also under ASan + UBSan; Python 37/37.
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
@@ -54,9 +64,9 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - B-13 pitch variants;
 - a map prototype;
 - owner-judged sets;
-- persistence of the IVF-PQ index;
 - C++ IVF-Flat;
-- adoption of C2 `embedding/1.1`, which waits for `develop`.
+- the carry-over itself (design only);
+- `export_embeddings.py` for real embeddings.
 
 **Open findings:**
 - **L1.** Same-note tonal sounds are suggested as near duplicates.
@@ -64,9 +74,9 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **L4.** Precision on real libraries is unknown.
 - **Recall.** IVF-PQ recall@10 at 1M is 0.82 to 0.88 on the flat generated space, below the draft 0.95.
 - **Labels.** F-32's "similar" label collides with musically similar samples (owner decision).
-- **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash; a carry-over step is needed.
+- **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash until the carry-over is adopted. Proposal: [DECODER-CHANGE-CARRY-OVER.md](../research/similarity/DECODER-CHANGE-CARRY-OVER.md).
 
 **Waiting on:**
 - Stream D: a model;
-- the lead: C2 1.1 on `develop`, the scanner hook, register rows;
+- the lead: the carry-over schema columns in migration 11, the scanner hook (Stream A), register rows;
 - the owner: the decisions in ARCHITECTURE.md §13.

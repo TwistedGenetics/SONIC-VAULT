@@ -1,7 +1,10 @@
 # Stream E architecture: similarity, near duplicates and large-scale indexing
 
 **Status.** Proposal for ChatGPT's architecture review and the owner's decisions (§13).
-- **Increments.** First increment 1 December 2026; updated in the second increment (2 December 2026). The second increment added the C++ module, Independent Review 01's four kinds, the trade-off study, the reference-Mac plan and the map architecture.
+- **Increments.**
+  - **First,** 1 December 2026.
+  - **Second,** 2 December 2026: the C++ module, Independent Review 01's four kinds, the trade-off study, the reference-Mac plan and the map architecture.
+  - **Third,** 2 December 2026: C2 `embedding/1.1` adopted; embeddings per distinct audio (the lead's decision); a sorted id index; IVF-PQ index files; the decoder-change carry-over proposal.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -214,7 +217,12 @@ This is not prototyped yet.
 
 ## 5. Embedding similarity
 
-- **Vectors (C2).** L2-normalised, so cosine = inner product. They are stored as float16 BLOBs in `embeddings (sample_id, model_id, segment)`, the source of truth (ADR-0002).
+- **Vectors (C2 `embedding/1.1`).** L2-normalised, so cosine = inner product. They are float16 BLOBs and the source of truth (ADR-0002).
+- **One vector per distinct audio** (the lead's decision, 2 December 2026).
+  - **Storage.** Embeddings are stored per decoded audio (`audio_hash`, C1's `pcmHash`), model and preprocessing version, **not per sample**: `embeddings (id, audio_hash, model_id, preprocessing_version, segment, …)` in migration 11.
+  - **Index.** The vector index holds one row per distinct audio, and an embedding's `id` is the index's item id.
+  - **Expansion.** Results are expanded to every sample with that audio when shown (view `embedding_samples`), so audio-identical copies (kind 2) never fill "Find Similar" results.
+  - **Consequence.** A tag edit changes nothing here, while a decoder change makes a new audio hash. Embeddings are then recomputed, and your pair decisions need the carry-over in [DECODER-CHANGE-CARRY-OVER.md](DECODER-CHANGE-CARRY-OVER.md).
 - **Versioning.** Vectors are compared only when `ModelId` and the preprocessing in `inputHash` are equal. Each (model, mode, segment kind) has its own vector file and index. A new model gets a new index; the old one serves queries until the new one is ready, and results never mix models (tested with the mock, [MOCK-EMBEDDING-PROVIDER.md](MOCK-EMBEDDING-PROVIDER.md)).
 - **Specialised modes.** Spectral, transient, tonal, rhythmic, envelope, timbre and pitch-invariant vectors live in `feature_vectors` (doc 08). Each `(mode, algo_version)` gets its own index. They are small-dimensional, so exact brute force is expected to suffice; to measure.
 - **Exact final scores.** Every result's displayed score is the exact cosine from the float16 vectors, never an approximate index score. That makes thresholds mean the same thing whatever index is used.
@@ -299,8 +307,10 @@ This is not prototyped yet.
 
 | Data | Where | Kind |
 |---|---|---|
-| Embeddings, feature vectors | `embeddings`, `feature_vectors` (existing) | Source of truth |
-| Vector files, ANN index files | Cache directory, rows in `ann_indexes` (existing) | Rebuildable |
+| Embeddings | `embeddings`, one row per distinct audio, model and preprocessing (migration 11 replaces schema 1's per-sample table, which no build has written) | Source of truth |
+| Feature vectors | `feature_vectors` (existing; still per sample, an open question for D and the lead) | Source of truth |
+| Vector files | Cache directory: raw float16 rows of the embeddings, one file per (model, preprocessing, mode) | Rebuildable |
+| IVF-PQ index files | Cache directory, format `SVIP` version 1 (implemented): parameters, centroids, codebooks, lists, codes, ids, tombstones, the digest of the vector file it was built from, and a checksum. Loading refuses a damaged file, another version, or other vectors. One row in `ann_indexes` (with `preprocessing_version`, migration 11) | Rebuildable |
 | Fingerprints | Sidecar cache database keyed by `(audio_hash, method_version)` (like the peaks cache) | Rebuildable from PCM |
 | Summary vectors (66-d float16) | A small table or vector file per method version (proposed with the scanner hook) | Rebuildable from PCM |
 | Near-duplicate groups | `duplicate_groups` (`kind = 'near'`), `duplicate_members` (existing). Proposed: `method_version`, `threshold` and `representative_id` columns | Derived, recomputable |
@@ -352,17 +362,13 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 2. **Stream D (C2).**
    - The embedding header and a real model.
    - The mock in [MOCK-EMBEDDING-PROVIDER.md](MOCK-EMBEDDING-PROVIDER.md) implements D's interface once it exists.
-3. **C2 `embedding/1.1` (lead/contracts-1, not adopted in this increment).** `inputHash` becomes `<pcmHash>/<preprocessing>`, split at the first `/`; `pcmHash` is hash text `xxh3-128:<32 hex>`.
-   - **The PCM-hash identity suits Stream E.** Embeddings, fingerprints (cache key `audio_hash` + method) and near-duplicate decisions (keyed by an `audio_hash` pair) then all follow the decoded audio. A tag edit no longer looks like new audio.
-   - **What adopting it needs** (one file each):
-     - `C2.h` becomes aliases of `sv_contracts`. It currently splits `inputHash` at the **last** `/`, which is harmless for the mock, whose preprocessing contains no `/`.
-     - The mock's `hashSeed` skips the `xxh3-128:` prefix. It now accepts bare hex only, and the golden values do not change.
-   - **Consequences for E:**
-     - Index one row per distinct `pcmHash` and map rows to samples, so audio-identical files (kind 2) do not fill "Find Similar" results with copies.
-     - The `embeddings` table is keyed by sample. Either keep it and deduplicate at index build (no schema change), or key embeddings by audio hash (the lead's schema decision).
-   - **Open risk: a decoder change silently orphans your decisions.** When a decoder update changes `pcmHash` (and `audio_hash`) for many files, your near-duplicate pair decisions keyed by the old hashes stop applying. They are kept as history, but no longer govern. The scanner knows each sample's old and new hash when it re-decodes, so a carry-over step (old → new) is proposed for the lead. It is not designed yet.
+3. **C2 `embedding/1.1`: adopted** (third increment, after `develop` gained `sv_contracts`).
+   - **Aliases.** `C2.h` is aliases of `sv_contracts` and `sv::Result`. `inputHash` is `<pcmHash>/<preprocessing>`, split at the first `/`.
+   - **The mock.** It is keyed by the PCM hash and accepts C1 hash text. Its golden values are unchanged (tested).
+   - **Embeddings per distinct audio:** see §5 and migration 11.
+   - **A decoder change no longer silently orphans your decisions,** if the carry-over is adopted. A design proposal is in [DECODER-CHANGE-CARRY-OVER.md](DECODER-CHANGE-CARRY-OVER.md): the scanner records audio-hash successions for unchanged bytes (Stream A), and E carries active decisions over, never deleting history, marking ambiguous cases for review. It asks the lead to add `carried_from` and two `end_reason` values to migration 11 before it ships.
 4. **The lead.**
-   - Migration 11 is allocated to `schema/proposed/E-near-duplicates.sql`; the lead moves it at integration.
+   - Migration 11 is allocated to `schema/proposed/E-near-duplicates.sql`; the lead moves it at integration. It now also holds the per-audio `embeddings` table (§5), the `embedding_samples` view and `ann_indexes.preprocessing_version`. Stream D, which writes embeddings, should review it.
    - The register rows in the stream report.
    - Later, `cmake/SvDependencies.cmake` if USearch is chosen.
 5. **Stream B.** Smart folders read near groups (`kind = 'near'`) and similarity results; it needs no other interface from E in this increment.

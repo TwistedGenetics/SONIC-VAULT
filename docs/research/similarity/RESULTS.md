@@ -271,7 +271,7 @@ The top 10 differ from the rest by only about 0.03 in cosine. Planted recall is 
 - **At 1M, nprobe 16, re-rank 500:** C++ takes 1.74 ms (recall@10 0.815), Python 4.2 ms (0.821).
 - **At nprobe 64:** C++ 4.56 ms (0.873), Python 25.2 ms (0.887).
 - **Training is slower in C++.** At 100k: 70.6 s, against Python's 49 s. NumPy's k-means uses BLAS matrix products; the C++ k-means is plain loops.
-- **Memory is mostly the id map.** At 1M, the 118 MiB index includes about 40 MiB for an `unordered_map` from ids to rows (estimated from entry sizes, not measured separately). A sorted id array would remove most of it.
+- **Memory and the id map.** At 1M, the 118 MiB index included about 40 MiB for an `unordered_map` from ids to rows (estimated from entry sizes, not measured separately). The third increment replaced it with sorted arrays, 12 bytes per item (§3.5).
 
 ### 3.3 Incremental updates at 100k (provisional)
 
@@ -297,6 +297,33 @@ The top 10 differ from the rest by only about 0.03 in cosine. Planted recall is 
 | Extraction, ms per second of audio | **1.79** | 1.76 |
 | Comparison, ms per pair (all offsets) | **1.93** (bit popcounts) | 2.59 (FFT cross-correlation) |
 | Size, bytes per second of audio (packed) | 9,964 | 9,977 |
+
+### 3.5 Third increment: sorted id index and index files (provisional, one run each)
+
+**Sorted id index, A/B at 100k.** Both runs: `sv_similarity_bench index --n 100000 --nlist 256 --m 64 --nprobe 32 --rerank 500 --external`, the same data, re-rank rows read from the file.
+
+| | Hash map (`73bcec1`) | Sorted arrays (`41eb3a0`) |
+|---|---|---|
+| Index bytes, as the index counts them | 14,138,040 | **10,754,576 (−24 %)** |
+| Measured RSS after the build | 53.3 MiB | 53.3 MiB |
+| p50 / p95 | 1.41 / 1.71 ms | 1.17 / 1.82 ms |
+| recall@10 | 0.9557 | 0.9557 |
+
+Result files: `results/cpp_ab_idmap_{hashmap,sorted}_100000.json`.
+
+**Why there was no 1M rerun.**
+- **RSS did not move.** The small allocations reuse heap that training had already made resident, so RSS cannot resolve about 3 MB here.
+- **Not worth a rerun.** The 100k numbers therefore do not show a 1M rerun to be worth it, and 1M was **not** rerun.
+- **The 1M saving is computed only:** about 28 MB of the 118 MiB (≈ 40 MB of hash map, against 12 MB of arrays).
+
+**IVF-PQ index files at 100k.** `… --save FILE`, at `d9be268`. Result file: `results/cpp_persistence_clustered_100000.json`.
+
+| | |
+|---|---|
+| File size (codes, lists, ids, tombstones; the vectors stay in the vector file) | 8,750,732 bytes |
+| Save | 0.029 s |
+| Load, including the xxh3-128 digest of the 100 MB vector file | 0.054 s (page cache warm, not controlled) |
+| Queries answered differently after the reload | 0 of 1,000 |
 
 ## 4. Not measured (missing data, not passes)
 
