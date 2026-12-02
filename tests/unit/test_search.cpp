@@ -132,3 +132,75 @@ TEST_CASE ("All libraries: one search over every enabled library, with the same 
     // Music stays findable on purpose across all libraries.
     CHECK (names (query ("tracks")) == std::set<std::string> { "Artist - Kick It (Original Mix).wav" });
 }
+
+// Stream B's finding (Phase 1 code): status and content-type values were written into the SQL text
+// between quotes, so a value holding a quote or SQL changed the query (a quote was a syntax error;
+// "x') OR 1=1 --" matched every file). They are bound as parameters now: such a value is data and
+// matches nothing; legitimate values still match, also with every other parameter in use (FTS ?1,
+// folder ?2, indexOf's ?9, the values from ?10).
+TEST_CASE ("Status and content-type values are bound as data: a quote or SQL in them matches nothing, raises no error and changes nothing", "[search]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib";
+    writeWav (root / "Breaks" / "Amen_Break_172.wav", noise (0.5, 0.3, 44100, 2), 44100, 1);
+    writeWav (root / "Drums" / "Kick_01.wav", sine (55, 0.5, 0.2, 44100), 44100, 1);
+    writeWav (root / "Keys" / "Pad_C3.wav", sine (130.81, 0.3, 0.5, 44100), 44100, 1);
+    const auto dbFile = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root); }
+    lib::Scanner s (dbFile); s.start(); s.wait();
+    REQUIRE (s.lastError().empty());
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto v = lib::Vocabulary::load (*db);
+    sv::search::Engine e (*db, v);
+    const auto id = [&] (const char* name) { return db->scalarInt (std::string ("SELECT id FROM sample_files WHERE filename = '") + name + "'"); };
+    const auto amen = id ("Amen_Break_172.wav"), kick = id ("Kick_01.wav");
+    db->exec ("UPDATE sample_files SET status = 'missing' WHERE id = " + std::to_string (kick));
+    db->exec ("UPDATE sample_files SET content_type_user = 'loop' WHERE id = " + std::to_string (amen));
+    const auto table = [&] { return db->scalarText ("SELECT group_concat(id || ':' || status || ':' || COALESCE(content_type, '') || ':' || COALESCE(content_type_user, ''), ';')"
+                                                    " FROM (SELECT * FROM sample_files ORDER BY id)"); };
+    const auto before = table();
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM sample_files") == 3);
+
+    // Legitimate values match as before.
+    sv::search::Query missing; missing.statuses = { "missing" };
+    CHECK (e.count (missing) == 1);
+    REQUIRE (e.run (missing).size() == 1);
+    CHECK (e.run (missing)[0].id == kick);
+    CHECK (e.indexOf (missing, kick) == std::optional<std::int64_t> (0));
+    sv::search::Query loops; loops.contentTypes = { "loop" };
+    CHECK (e.count (loops) == 1);
+    sv::search::Query all; all.statuses = { "analysed", "missing" }; all.contentTypes = { "loop" };
+    all.text = "amen"; all.libraryId = db->scalarInt ("SELECT id FROM libraries"); all.folderRelPath = std::string ("Breaks");
+    CHECK (e.count (all) == 1);
+    CHECK (e.indexOf (all, amen) == std::optional<std::int64_t> (0));
+    REQUIRE (e.sqlWithParams (all, true).params == std::vector<std::string> { "analysed", "missing", "loop" });
+    CHECK (e.sql (all, true).find ("'missing'") == std::string::npos);    // values are not in the text
+
+    // Hostile values are data.
+    for (const std::string& bad : { std::string ("x') OR 1=1 --"), std::string ("analysed' OR '1'='1"), std::string ("it's"),
+                                   std::string ("'); DROP TABLE sample_files; --"), std::string ("analysed\" OR \"1\"=\"1"), std::string ("%"), std::string ("?1") })
+    {
+        INFO ("value: " << bad);
+        sv::search::Query st; st.statuses = { bad };
+        sv::search::Query ty; ty.contentTypes = { bad };
+        for (auto* q : { &st, &ty })
+        {
+            std::int64_t n = -1;
+            CHECK_NOTHROW (n = e.count (*q));
+            CHECK (n == 0);
+            std::vector<sv::search::Row> rows { sv::search::Row() };
+            CHECK_NOTHROW (rows = e.run (*q));
+            CHECK (rows.empty());
+            std::optional<std::int64_t> at = 0;
+            CHECK_NOTHROW (at = e.indexOf (*q, amen));
+            CHECK_FALSE (at);
+        }
+        // Beside a legitimate value it matches nothing and leaves that value working.
+        sv::search::Query mixed; mixed.statuses = { bad, "missing" };
+        std::int64_t n = -1;
+        CHECK_NOTHROW (n = e.count (mixed));
+        CHECK (n == 1);
+    }
+    CHECK (table() == before);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'sample_files'") == 1);
+}

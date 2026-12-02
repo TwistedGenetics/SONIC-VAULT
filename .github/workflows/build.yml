@@ -45,6 +45,10 @@ jobs:
         run: cmake --build --preset macos-arm64 --parallel
       - name: Test
         run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset macos-arm64 -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
         run: |
           tools/ci/check_macos_compat.sh \
@@ -185,6 +189,10 @@ jobs:
         run: cmake --build --preset windows-libs --parallel
       - name: Test
         run: ctest --preset windows-libs --parallel 3 --output-junit "${{ github.workspace }}/test-results-windows.xml"
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset windows-libs -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -209,7 +217,37 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-libs --parallel
       - name: Test
-        run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+        # Every test's full output, passing or not, is in Testing/Temporary/LastTest.log, copied before any
+        # later ctest run overwrites it; the sanitizer
+        # step after the tests reads it (KI-70, KI-71). Default sanitizer options: UBSan recovers and prints
+        # no stack trace, so the timing tests are not slowed by symbolisation.
+        run: |
+          set +e
+          ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+          rc=$?
+          cp build/linux-libs/Testing/Temporary/LastTest.log "$RUNNER_TEMP/sanitizer-ctest.log" || echo "::warning::ctest wrote no LastTest.log"
+          exit $rc
+      - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
+        if: always()
+        shell: bash
+        run: ctest --preset linux-libs -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
+      - name: Sanitizer reports (Sonic Vault code fails the job; third-party UBSan reports are listed, KI-71)
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/sanitizer-*.log)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::No test output log was found, so sanitizer reports cannot be checked"; exit 1; fi
+          asan=$(grep -h -E "ERROR: (AddressSanitizer|LeakSanitizer)" "${files[@]}" | sort | uniq -c || true)
+          all=$(grep -h "runtime error:" "${files[@]}" || true)
+          third=$(printf '%s\n' "$all" | grep "/_deps/" | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          ours=$(printf '%s\n' "$all" | grep -v "/_deps/" | grep . | sed 's/0x[0-9a-f]*/0x…/g' | sort | uniq -c || true)
+          if [ -n "$third" ]; then echo "::warning::UBSan reports in third-party code (KI-71; listed, not hidden, owner decision pending):"; printf '%s\n' "$third"; fi
+          fail=0
+          if [ -n "$ours" ]; then echo "::error::UBSan reports in Sonic Vault code:"; printf '%s\n' "$ours"; fail=1; fi
+          if [ -n "$asan" ]; then echo "::error::AddressSanitizer or LeakSanitizer reports:"; printf '%s\n' "$asan"; fail=1; fi
+          [ "$fail" = 0 ] && echo "No sanitizer reports in Sonic Vault code."
+          exit $fail
       - uses: actions/upload-artifact@v4
         if: always()
         with:
