@@ -44,6 +44,11 @@ macOS's `CFStringNormalize` exists only on macOS, and results would differ betwe
   of its own yet).
 - Whether APFS on the owner's macOS versions compares names exactly like this is to verify; the
   architecture document marks it.
+- A plan made with case-sensitive rules (ext4) can still be written to a case-insensitive destination.
+  Lead decision E-114 adds a check before writing (architecture §7.1, "Destination case"). A probe file
+  in the destination tells whether the file system folds case. If it does, the plan's paths are
+  compared with these collision keys plus case folding. Clashing items are refused with
+  `name_collision` before anything is written, and a probe that fails is `case_probe_failed`.
 
 ## Alternatives
 - **CFStringNormalize on macOS** (no tables): results would differ from the Linux and Windows builds

@@ -394,6 +394,22 @@ not resolved by renaming: they are a destination conflict (section 7).
 - **Space.** Free space ≥ estimated size × 1.1 (doc 11 §2.4); the estimate is the sum of source sizes for
   copies and of frames × channels × bytes for renders.
 - **Sources** online; per-item problems are reported in the plan, not fatal.
+- **Destination case** (lead decision E-114). This applies to a folder export planned with case-sensitive
+  rules (ext4), when nothing else has blocked it. Plans made with case-insensitive rules cannot clash by
+  case, and ZIP entries do not live on the destination's file system, so neither is probed.
+  - **The probe.** A file `.sv-case-probe-<uuid>` is created exclusively in the destination folder,
+    through the export file-system port. It is never created inside a library. It is closed, looked up
+    under an upper-case name, then removed, and the removal is checked.
+  - **A case-insensitive destination** (NTFS; APFS by default). The plan's paths are compared with the
+    plan's collision keys, plus full case folding. The later path of each clashing pair is refused, and
+    so is every item inside a clashing folder. Each refused item gets `name_collision` with its reason.
+    The job fails with `name_collision` before anything is written, instead of failing later with
+    `destination_exists` at the first folder.
+  - **A failed probe** is `case_probe_failed`, never a pass. That covers a probe that cannot be created,
+    closed or found, and one that cannot be removed, whose path the message gives for removal by hand.
+  - **Tests.** They run through FaultFs's case-insensitive emulation on every platform (ASCII case
+    only), and on the real file system, whichever kind it is. A pair differing in non-ASCII case
+    (`Écho`/`écho`) shows that the product's comparison folds more than the emulation does.
 
 ### 7.2 Writing (atomic)
 
