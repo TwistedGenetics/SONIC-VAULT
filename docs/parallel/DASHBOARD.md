@@ -2,26 +2,23 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 02:25. All six streams delivered their "Independent Review 01" increments. Since the last update:
-- The shared contracts (PR #3) and SV-R44 (migration 0008) are merged into `develop`.
-- Every stream has a source-review package and a draft PR into `develop`.
-- A test build for the owner's SV-R44 check is in the owner's Downloads folder.
+**Last update:** 2 December 2026, 03:50. Since the Review 01 increments:
+- every stream adopted the shared contracts and merged `develop`, except C, which is still in its increment;
+- the first cross-platform PR runs found real platform bugs, now fixed and waiting for re-runs;
+- two lead PRs are open: #9 (Phase 1 fixes and CI sanitizer checks) and #10 (C4 `render/1.2`).
 
-**Running now (6 agents):**
-- A: two Phase 1 fixes (`Search.cpp` parameter binding; UBSan at `Readers.cpp:594`).
-- B to F: merging `develop` and adopting the contracts, then each stream's next items (below).
+**Running now:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
 
-C++ builds run one at a time (2 cores, 7 GB). The cloud environment restarted twice tonight (about 01:07 and 01:15); every agent was resumed and no committed work was lost.
-
-| Stream | Branch | Head | PR into `develop` | Stream CI at head | State |
+| Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
-| A Core, Phase 1 closeout, SV-R44 | `phase-1/final-closeout` | `0daa8c4` | merged directly (lead) | full matrix green, run 46790990271 | SV-R44 done; `phase-1/core-library` (PR #2) fast-forwarded to `0daa8c4` |
-| B Library organisation | `phase-2/library-organisation` | `1826686` | #4 (draft) | green, 46790839590 | Review 01 increment delivered |
-| C Sample editor | `phase-3/sample-editor` | `7b1aa9f` | #5 (draft) | green, 46788902975 | Review 01 increment delivered |
-| D AI and DSP | `phase-4/ai-dsp` | `5f1d295` | #6 (draft) | green, 46788899576 | Review 01 increment and findings report delivered |
-| E Similarity | `phase-5/similarity` | `73bcec1` | #7 (draft) | green, 46789655062 | Review 01 increment delivered |
-| F Export | `phase-6/export` | `307beef` | #8 (draft) | green, 46789657947 | Review 01 increment delivered |
-| Lead contracts | `lead/contracts-1` | `ac765e2` | #3, **merged** (`35f3c33`) | full matrix green, 46788752821 | C3 1.1 added on `develop` (`108f94f`) |
+| A Core | `phase-1/final-closeout` | `45b4d69` | via #9 | `990487a` push: every job green (46800210927); `45b4d69` running | `Search.cpp` binds values (Stream B's finding); `Readers.cpp:594` UBSan fixed; STAT4 query-plan test. `phase-1/core-library` (PR #2) is at `990487a` |
+| B Organisation | `phase-2/library-organisation` | `e107de0` | #4 | queued | contracts adopted; migration 9 tested 7→9, 8→9 and on the released library; Windows build fix |
+| C Editor | `phase-3/sample-editor` | `3de7216` (pushed) | #5 | earlier run: golden renders identical on all three systems; 2 platform bugs | the S-5 instrument (E-103), the subnormal canonical text, ASCII test names: in progress |
+| D AI/DSP | `phase-4/ai-dsp` | `51dd9c7` | #6 | **every job green** (46798749636) | C2 1.1 adopted; 0.3.0 methods; fresh3 matrix 108→59 FAIL; reviewed E's migration 11 |
+| E Similarity | `phase-5/similarity` | `7f43594` | #7 | running | Windows file fix; IVF-Flat in C++; migration 11 with carry-over columns and E-106 |
+| F Export | `phase-6/export` | `1fdc9d6` | #8 | queued | contracts adopted; ADRs 0024–0027; own `smpl` writer; three platform fixes |
+| Lead | `lead/ubsan-halt` | `2b38cd3` | #9 | third run queued | A's fixes plus sanitizer checks (KI-70, KI-71); Catch2 tags as ctest labels |
+| Lead | `lead/contracts-2` | — | #10 | queued | C4 `render/1.2`: render keys before rendering (E-107) |
 
 ### First full-matrix runs of the stream PRs (2 December 2026, about 03:00; lead-checked from the logs)
 
@@ -143,6 +140,9 @@ Open:
 | Labels for the four duplicate kinds (changes F-32's wording); recall against memory at 1M; part A of the reference-Mac plan | E | 2 Dec 2026 |
 | Run the MPC Live 3 procedure and return results and reference files; order of the next device kits; stereo to mono; kept-render ownership | F | 2 Dec 2026 |
 | Lead decisions for review: E-96 (contract versioning), E-97 (PCM-hash identity) | lead | 2 Dec 2026 |
+| **KI-71:** a UBSan report inside the bundled SQLite 3.50.4 (`balance_nonroot`). It is listed in every Linux sanitizer run, not suppressed. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason? | lead | 2 Dec 2026 |
+| Stream D: is a loop that starts on its vi chord in the minor key (F-D19)? Should the key rule also move minor to major (F-D18)? | D | 2 Dec 2026 |
+| Stream F: approve ADRs 0024–0027 | F | 2 Dec 2026 |
 
 For the independent engineering authority, not the owner:
 - C's DSP choices: DC removal method, mid/side scaling, loudness under 400 ms, `tg.truepeak/1`;
