@@ -1,0 +1,58 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  },
+  "load_average_at_start": [
+   1.892578125,
+   1.97412109375,
+   1.78466796875
+  ],
+  "started_utc": "2026-12-02T00:26:21Z",
+  "git_commit": "303955faaac7926c822e16005890904d270ebe02-dirty",
+  "script": "export_vectors.py",
+  "args": {
+   "n": 100000,
+   "dim": 512,
+   "queries": 1000,
+   "seed": 7,
+   "out": "/tmp/sv-e/vec-100k"
+  }
+ },
+ "space": {
+  "dim": 512,
+  "n_clusters": 1000,
+  "zipf": 1.0,
+  "spread": [
+   0.8,
+   1.6
+  ],
+  "planted_fraction": 0.2,
+  "group_size": [
+   2,
+   5
+  ],
+  "variant_noise": [
+   0.1,
+   0.35
+  ],
+  "structured": true,
+  "seed": 20261201
+ },
+ "n": 100000,
+ "dim": 512,
+ "queries": 1000,
+ "seconds": 6.0,
+ "peak_rss_mib": 387.6
+}
