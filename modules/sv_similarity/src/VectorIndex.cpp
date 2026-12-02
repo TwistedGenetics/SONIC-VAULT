@@ -37,6 +37,37 @@ std::vector<std::size_t> sampleDistinct (std::size_t n, std::size_t k, SplitMix6
     return idx;
 }
 
+/** Index of the nearest of k centroids given transposed (dim x k) centroids. The loop over centroids is
+    the inner one, so it vectorises; each distance is summed over dimensions in a fixed order. */
+int nearestTransposed (const float* x, const float* ct, int dim, int k, float* dist)
+{
+    std::fill (dist, dist + k, 0.0f);
+    for (int d = 0; d < dim; ++d)
+    {
+        const float xv = x[d];
+        const float* row = ct + (std::size_t) d * (std::size_t) k;
+        for (int c = 0; c < k; ++c)
+        {
+            const float t = xv - row[c];
+            dist[c] += t * t;
+        }
+    }
+    int best = 0;
+    for (int c = 1; c < k; ++c)
+        if (dist[c] < dist[best])
+            best = c;
+    return best;
+}
+
+std::vector<float> transpose (const float* m, int rows, int cols)
+{
+    std::vector<float> t ((std::size_t) rows * (std::size_t) cols);
+    for (int r = 0; r < rows; ++r)
+        for (int c = 0; c < cols; ++c)
+            t[(std::size_t) c * (std::size_t) rows + (std::size_t) r] = m[(std::size_t) r * (std::size_t) cols + (std::size_t) c];
+    return t;
+}
+
 } // namespace
 
 // ---- SplitMix64 ----------------------------------------------------------------------------------
@@ -160,18 +191,10 @@ std::vector<float> euclideanKMeans (const float* x, std::size_t n, int dim, int 
     std::vector<std::size_t> counts ((std::size_t) k);
     for (int it = 0; it < iterations; ++it)
     {
+        const auto CT = transpose (C.data(), k, dim);
+        std::vector<float> dist ((std::size_t) k);
         for (std::size_t i = 0; i < n; ++i)
-        {
-            const float* xi = x + i * dim;
-            int best = 0;
-            float bestD = squaredDistance (xi, C.data(), dim);
-            for (int c = 1; c < k; ++c)
-            {
-                const float dd = squaredDistance (xi, C.data() + (std::size_t) c * dim, dim);
-                if (dd < bestD) { bestD = dd; best = c; }
-            }
-            assign[i] = best;
-        }
+            assign[i] = nearestTransposed (x + i * dim, CT.data(), dim, k, dist.data());
         std::fill (sums.begin(), sums.end(), 0.0);
         std::fill (counts.begin(), counts.end(), 0);
         for (std::size_t i = 0; i < n; ++i)
@@ -299,6 +322,12 @@ void IvfPqIndex::train (const float* sample, std::size_t n)
         const auto cb = euclideanKMeans (sub.data(), n, dsub, 256, p.pqIterations, p.seed + 1 + (std::uint64_t) j);
         std::copy (cb.begin(), cb.end(), codebooks.begin() + (std::ptrdiff_t) ((std::size_t) j * 256 * dsub));
     }
+    codebooksT.assign (codebooks.size(), 0.0f);
+    for (int j = 0; j < p.m; ++j)
+    {
+        const auto t = transpose (codebooks.data() + (std::size_t) j * 256 * dsub, 256, dsub);
+        std::copy (t.begin(), t.end(), codebooksT.begin() + (std::ptrdiff_t) ((std::size_t) j * 256 * dsub));
+    }
 }
 
 void IvfPqIndex::setExternalRows (std::shared_ptr<const RowSource> rows)
@@ -320,19 +349,12 @@ void IvfPqIndex::encodeOne (const float* v, std::int32_t& list, std::uint8_t* co
     list = best;
     const float* cc = centroids.data() + (std::size_t) best * dim;
     float r[64];                                              // dsub <= 64 is required below
+    float dist[256];
     for (int j = 0; j < p.m; ++j)
     {
         for (int d = 0; d < dsub; ++d)
             r[d] = v[j * dsub + d] - cc[j * dsub + d];
-        const float* cb = codebooks.data() + (std::size_t) j * 256 * dsub;
-        int bc = 0;
-        float bd = squaredDistance (r, cb, dsub);
-        for (int c = 1; c < 256; ++c)
-        {
-            const float dd = squaredDistance (r, cb + (std::size_t) c * dsub, dsub);
-            if (dd < bd) { bd = dd; bc = c; }
-        }
-        code[j] = (std::uint8_t) bc;
+        code[j] = (std::uint8_t) nearestTransposed (r, codebooksT.data() + (std::size_t) j * 256 * dsub, dsub, 256, dist);
     }
 }
 
@@ -559,7 +581,7 @@ std::size_t IvfPqIndex::memoryBytes() const
 {
     const std::size_t maps = (rowOfId.bucket_count() + deltaRowOfId.bucket_count()) * sizeof (void*)
                            + (rowOfId.size() + deltaRowOfId.size()) * (sizeof (ItemId) + sizeof (std::size_t) + 2 * sizeof (void*));
-    return centroids.capacity() * sizeof (float) + codebooks.capacity() * sizeof (float)
+    return centroids.capacity() * sizeof (float) + (codebooks.capacity() + codebooksT.capacity()) * sizeof (float)
          + offsets.capacity() * sizeof (std::size_t) + codes.capacity() + rowOfPos.capacity() * sizeof (std::uint32_t)
          + idOfRow.capacity() * sizeof (ItemId) + removedRow.capacity() + maps
          + ownRows.memoryBytes() + delta.memoryBytes() + removedDelta.capacity();

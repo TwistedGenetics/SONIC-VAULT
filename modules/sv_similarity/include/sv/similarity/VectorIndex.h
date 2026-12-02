@@ -145,6 +145,7 @@ private:
     IvfPqParams p;
     std::vector<float> centroids;        // nlist x dim (unit)
     std::vector<float> codebooks;        // m x 256 x dsub
+    std::vector<float> codebooksT;       // m x dsub x 256 (for vectorised nearest-codeword search)
     // build staging (insertion order)
     std::vector<std::int32_t> stagedList;
     std::vector<std::uint8_t> stagedCodes;
