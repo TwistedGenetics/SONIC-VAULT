@@ -1,10 +1,18 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first increment, for review by ChatGPT (independent reviewer) and the owner. Prototype code only; nothing here is integrated or ships.
+**Status:** first and second increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+
+> **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
+> - they come from generated vectors and generated audio, not real embeddings or recordings;
+> - they come from a shared sandbox VM (x86-64, one core, other agents' builds running), not the reference Mac;
+> - each 1M run was made **once**: the Python run in the first increment, and the C++ run in the second. With no repeat there is no spread;
+> - the C++ 1M run re-ranked from a vector file whose page-cache state was not controlled (it had just been written, so it was probably cached).
+>
+> None of these figures decides the production index. That waits for the reference-Mac benchmark on real embeddings ([REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md)).
 
 **What every figure on this page is.** Each figure was measured once, by the scripts named below, on the **development sandbox**, not the reference Mac:
 - **Machine.** A shared VM: Intel Xeon @ 2.30 GHz (x86-64), 2 logical CPUs, 8,023 MiB, Linux. Other agents' C++ builds were running at the same time; the load average is recorded in each result file (3.1 to 3.4 during the index runs).
-- **Software.** Python 3.13.18, NumPy 2.5.3 (OpenBLAS 0.3.34), SciPy 1.18.1, and FFmpeg 6.1.1, used as a tool for the MP3 and AAC re-encodes. BLAS was single-threaded (`OPENBLAS_NUM_THREADS=1`), so latencies are per core.
+- **Software.** Python 3.13.18, NumPy 2.5.3 (OpenBLAS 0.3.34), SciPy 1.18.1, and FFmpeg 6.1.1, used as a tool for the MP3 and AAC re-encodes. BLAS was single-threaded (`OPENBLAS_NUM_THREADS=1`), so latencies are per core. C++ (§3): GCC 13.3, `RelWithDebInfo` with `-O3` for `sv_similarity`, the portable x86-64 baseline (SSE2; the CPU's AVX2 and F16C are not used), one thread.
 - **Not reference-Mac numbers.** No figure here is a performance claim for the product. Reference-Mac and real-embedding measurements are owed (see "Not measured").
 
 The raw results, with the full environment record of each run, are in `prototypes/similarity/results/`.
@@ -158,7 +166,7 @@ The weakest relations at k = 20 are noise (0.896) and the combination (0.910). T
 
 At 1M, the 10th and 100th neighbours differ by 0.03 in cosine. Any approximation reorders them, so exact recall@10 is a harsh test here. Planted near neighbours are found almost everywhere.
 
-### 1,000,000 vectors (clustered; nlist 1,024, list sizes 14 to 7,011, median 666)
+### 1,000,000 vectors (clustered; nlist 1,024, list sizes 14 to 7,011, median 666). Provisional: one run
 
 | Method | Parameters | p50 / p95 latency (ms) | recall@10 | Planted recall | Index memory (arrays) |
 |---|---|---|---|---|---|
@@ -216,14 +224,86 @@ The top 10 differ from the rest by only about 0.03 in cosine. Planted recall is 
 1. **Near neighbours are easy; fine ranking among moderately similar items is hard.** Every method finds the planted near neighbours (cosine ≥ 0.94) once nprobe ≥ 16. The harder part is recall@10 among items with cosine 0.45–0.6, which depends on how many candidates are re-ranked exactly.
 2. **Re-ranking is essential for PQ.** PQ alone gives recall@10 of 0.26 at 1M; exact re-ranking of 500 candidates from the float16 vectors raises it to 0.82–0.89.
 3. **IVF-Flat is the accurate approximate option at this size.** It reaches 0.956 at 34 ms per core at 1M, but needs the full float16 vectors in memory: 977 MiB.
-4. **Brute force through NumPy's float16 path is not representative of a SIMD kernel.** The upcast dominates. A C++ float16 kernel (NEON / Accelerate) must be measured on the reference Mac before brute force at 1M is ruled in or out.
+4. **Brute force through NumPy's float16 path is not representative of a SIMD kernel.** The upcast dominates. The C++ kernel at 100k takes 29 ms against NumPy's 82 ms (§3.2). It must be measured on the reference Mac (NEON, native float16) before brute force at 1M is ruled in or out.
 5. **None of these say anything about real embeddings.** Real embeddings are owed by Stream D.
 
-## 3. Not measured (missing data, not passes)
+## 3. The C++ module `sv_similarity` (second increment)
 
-- **Any reference-Mac (Apple Silicon) figure.**
-  - The Python benchmarks are portable: running `bench_index.py` on the reference Mac (NumPy on Accelerate) would give a first comparison.
-  - The product numbers need the C++ implementation.
+### 3.1 Parity with the Python reference (tests, sandbox)
+
+`build/local/tests/sv_tests_similarity` and `ctest -R similarity`: 31 of 31 pass. The same 31 pass under ASan and UBSan with LeakSanitizer on (`-DSV_SANITIZE=ON`). The references are generated by `prototypes/similarity/make_cpp_fixtures.py` into `tests/streams/similarity/fixtures/`:
+
+| What | Result |
+|---|---|
+| Mock C2 vectors, 4,000 × 64-d | SHA-256 of the float32 bytes equal to Python's; golden bit patterns equal |
+| Float16 conversion | SHA-256 of the halves equal to NumPy's `astype(float16)`; all 65,536 halves round-trip |
+| Exact neighbours, 40 queries × top 10 | 0 positions differ from NumPy's float16 brute force; scores within 1e-6 |
+| IVF-PQ recall@10 (nlist 16, m 16; 400 queries) | C++ 0.9005 / 0.9852 / 1.0000 against Python 0.8988 / 0.9865 / 1.0000. The stated tolerance is 0.05, because the k-means starts differ |
+| Fingerprint bits, 9 test signals (231 rows × 21 to 138 frames) | 0 differing mask or sign cells (the stated tolerance was 0.1 %) |
+| Fingerprint pair scores, 8 pairs | equal to 6 decimals; the trim found at offset 10, as constructed |
+| Resampler, 3 ratios × 33 samples | within 2.3e-15 of `scipy.signal.resample_poly` |
+
+### 3.2 Index latency, recall and memory (provisional)
+
+**Inputs.** The same vectors, queries and exact float32 top 10 as `bench_index.py`, written by `export_vectors.py` (seed 7).
+
+**Command.** `tools/dev/locked-build.sh build/local/tests/sv_similarity_bench index --dir … --nlist … --m 64 --train 100000 …`. One query at a time, one thread.
+
+| N | Method | Parameters | p50 / p95 (ms) | recall@10 | Resident memory |
+|---|---|---|---|---|---|
+| 100k | Brute force, float16 (C++ kernel) | — | **29.0** / 31.4 (200 queries) | 1.000 | 103 MiB |
+| 100k | IVF-PQ64 + re-rank 500, rows in memory | nprobe 16 | 1.06 / 1.47 | 0.942 | 142 MiB (129 MiB of it float16 rows) |
+| 100k | | nprobe 32 | **1.31** / 1.61 | **0.956** | same |
+| 100k | | nprobe 64 | 1.77 / 2.05 | 0.963 | same |
+| 100k | IVF-PQ64 + re-rank 100 | nprobe 32 | 0.80 / 1.07 | 0.833 | same |
+| 1M | IVF-PQ64 + re-rank 500, **rows read from the vector file** (`pread`) | nprobe 16 | **1.74** / 2.60 | 0.815 | **118 MiB** |
+| 1M | | nprobe 32 | 2.62 / 3.90 | 0.855 | same |
+| 1M | | nprobe 64 | 4.56 / 12.49 | 0.873 | same |
+| 1M | | nprobe 128 | 7.96 / 13.94 | 0.882 | same |
+| 1M | IVF-PQ64 + re-rank 100 | nprobe 128 | 5.44 / 6.45 | 0.666 | same |
+| 1M | Brute force, float16 (C++) | — | **not measured** (977 MiB of vectors exceeds the ~1 GB per-process limit set for this increment). **Extrapolated**, linear from 100k: ≈ 290 ms | 1.0 by definition | 977 MiB |
+
+**Runs and result files:**
+- **100k:** `results/cpp_index_clustered_100000.json`, at `2028e80`. Peak RSS 402 MiB, reached during training. Build: training 70.6 s, assignment and encoding 4.3 s.
+- **1M:** `results/cpp_index_clustered_1000000.json`, at `2028e80`. Run once. Peak RSS 403 MiB. Build: training (100k sample) 159 s, assignment and encoding 118 s.
+
+**Against the Python prototype on the same data:**
+- **At 1M, nprobe 16, re-rank 500:** C++ takes 1.74 ms (recall@10 0.815), Python 4.2 ms (0.821).
+- **At nprobe 64:** C++ 4.56 ms (0.873), Python 25.2 ms (0.887).
+- **Training is slower in C++.** At 100k: 70.6 s, against Python's 49 s. NumPy's k-means uses BLAS matrix products; the C++ k-means is plain loops.
+- **Memory is mostly the id map.** At 1M, the 118 MiB index includes about 40 MiB for an `unordered_map` from ids to rows (estimated from entry sizes, not measured separately). A sorted id array would remove most of it.
+
+### 3.3 Incremental updates at 100k (provisional)
+
+**Command.** `sv_similarity_bench index --n 100000 --nlist 256 --m 64 --nprobe 32 --rerank 500 --delta 10000`, at `40740ab`, one thread. Result file: `results/cpp_incremental_clustered_100000.json`.
+
+| Step | Result |
+|---|---|
+| Built on 90,000 vectors | build as above |
+| 10,000 added one at a time to the exact delta list | 0.61 µs p50 per add (0.92 µs mean) |
+| Search with the delta list | 3.88 ms p50; recall@10 0.963 (the 10,000 new items are scored exactly) |
+| `mergeDelta()` (assign and encode the 10,000) | 0.495 s |
+| Search after the merge | 1.88 ms p50; recall@10 0.9557, the same as the full build |
+| 936 removals (tombstones) | 0.11 µs p50 each; recall@10 0.9559 after them |
+
+**Not measured: quantiser drift.** The quantiser was trained on a sample that included the 10,000 later items. Drift, when the library's content changes after training, needs a run trained on old data only.
+
+### 3.4 Fingerprint cost (provisional)
+
+`sv_similarity_bench fingerprint`, at `75c6266`, one thread, load average 0.53. 120 generated items, 252 s of audio, 7,140 pairs. Result file: `results/cpp_fingerprint_cost.json`.
+
+| | C++ | Python prototype (§1) |
+|---|---|---|
+| Extraction, ms per second of audio | **1.79** | 1.76 |
+| Comparison, ms per pair (all offsets) | **1.93** (bit popcounts) | 2.59 (FFT cross-correlation) |
+| Size, bytes per second of audio (packed) | 9,964 | 9,977 |
+
+## 4. Not measured (missing data, not passes)
+
+- **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
+- **C++ brute force at 1M,** and any 1M figure with a cold page cache.
+- **Repeat runs.** Every figure comes from one run.
+- **Quantiser drift** after the library changes (§3.3).
 - **Real embeddings.** No recall on real embeddings: no model is installed. This waits for Stream D (contract C2).
 - **HNSW.** No measurement of HNSW, USearch, hnswlib or FAISS: none is installed, and none is added before the licence and register steps.
 - **Candidate recall at a million items.** Candidate recall for near duplicates at 1M was not measured.

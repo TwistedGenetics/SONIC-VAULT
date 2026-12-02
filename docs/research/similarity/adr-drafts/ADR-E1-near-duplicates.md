@@ -10,11 +10,12 @@ The Phase 0 notes named Chromaprint, as "LGPL". Its packaged 1.5.1 copyright fil
 ## Decision (proposed)
 - **Method.** An own spectral fine-structure fingerprint (`fingerprint/0.1-proto` → `1.0` at integration), described in ARCHITECTURE.md §4.2.
   - **Pipeline.** Candidates come from nearest neighbours (C2 embedding, or a 66-d summary vector), then fingerprint verification, then star groups with no chaining.
-  - **Shown as** "Similar", with a score and a likely relation.
-- **Three kinds, never mixed.**
-  - `exact` comes from `content_hash`, `audio` from `audio_hash`, `near` from verification.
-  - A pair in an exact or audio group is not listed as near.
-  - No duplicate kind offers a delete action.
+  - **Shown as** "Near duplicate" (proposed), with a score and a likely relation. F-32's text says "similar", which would collide with musically similar samples; changing that wording is an owner decision.
+- **Four kinds, never blurred** (Independent Review 01; ARCHITECTURE.md §3).
+  - `exact` comes from `content_hash`, `audio` from `audio_hash`, `near` from fingerprint verification.
+  - **Musically similar** samples (embeddings) are never a duplicate kind.
+  - Each pair gets the most specific kind only (`classifyPair`), so a pair in an exact or audio group is not listed as near.
+- **Invariant.** Nothing is deleted, moved or merged automatically. No duplicate kind offers a delete action; groups are suggestions (tested in `test_kinds.cpp` and `test_schema_proposal.py`).
 - **User decisions** about pairs are stored per `audio_hash` pair, as history, and every recomputation honours them (`schema/proposed/E-near-duplicates.sql`).
 - **Fingerprint storage.** Fingerprints are a rebuildable cache keyed by `(audio_hash, method_version)`, computed in the scan's decode stage and bounded by a byte budget.
 

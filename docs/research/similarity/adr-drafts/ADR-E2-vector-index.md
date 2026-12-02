@@ -11,13 +11,18 @@ Status: **Draft** by Stream E, 1 December 2026. The lead assigns the number; the
   - Planted near neighbours were always found.
   - Brute force through NumPy's float16 path took 1.1 s, which says nothing about a SIMD kernel.
   - HNSW was not measured.
+- **Second increment, C++, also provisional** (RESULTS.md §3, TRADEOFFS.md):
+  - **1M, IVF-PQ64 with re-rank 500 read from the vector file:** 1.74 ms p50 at recall@10 0.815, and 4.56 ms at 0.873; 118 MiB resident.
+  - **100k:** float16 brute force 29.0 ms p50.
+  - **Incremental updates:** add 0.6 µs; merge about 50 µs per item; recall after a merge equals the full build's.
+  - **Budgets.** No option meets every draft budget on the flat generated space.
 
 ## Decision (proposed)
 - **Vector files.** A float16 vector file per (model, mode), memory-mapped and rebuilt from the database, serves every exact score.
 - **One interface.** `sv::similarity::VectorIndex`.
   - **Back ends.** Exact brute force (SIMD) for libraries up to a breakpoint, provisionally about 200k items per model; an approximate index above it.
   - **Exact scores.** Every displayed score is an exact cosine after re-ranking.
-- **The approximate back end** is either the own IVF-PQ (no dependency) or USearch HNSW (Apache-2.0, already proposed in Phase 0). Choose after the reference-Mac benchmark with Stream D's model:
+- **The approximate back end** is either the own IVF-PQ (no dependency; now in C++) or USearch HNSW (Apache-2.0, already proposed in Phase 0). Choose after the reference-Mac benchmark with Stream D's model (REFERENCE-MAC-BENCHMARK-PLAN.md):
   - 100k and 1M;
   - p50 and p95 latency;
   - recall@10 against exact;

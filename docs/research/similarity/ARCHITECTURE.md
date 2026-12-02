@@ -1,7 +1,8 @@
 # Stream E architecture: similarity, near duplicates and large-scale indexing
 
-**Status.** Proposal, first increment (1 December 2026), for ChatGPT's architecture review and the owner's decisions (§13).
-- **Not integrated.** Nothing here is integrated: production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions.
+**Status.** Proposal for ChatGPT's architecture review and the owner's decisions (§13).
+- **Increments.** First increment 1 December 2026; updated in the second increment (2 December 2026). The second increment added the C++ module, Independent Review 01's four kinds, the trade-off study, the reference-Mac plan and the map architecture.
+- **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
   - **computed** from array sizes or arithmetic, and labelled so;
@@ -22,7 +23,8 @@ Where this document and those disagree, those win.
 | Source | Requirement |
 |---|---|
 | R-10, spec §10 | "Find Similar Sounds": nearest neighbours over audio embeddings plus mode-specific feature vectors, with filters and an adjustable threshold; external reference audio later |
-| F-32, R-21 | Exact, audio-identical and near duplicates kept clearly separate. Near duplicates are labelled "similar" with their score. No delete action is ever offered for sources |
+| F-32, R-21 | Exact, audio-identical and near duplicates kept clearly separate. Near duplicates are labelled "similar" with their score (F-32's wording; see §3 and owner decision 7 in §13). No delete action is ever offered for sources |
+| Independent Review 01 | Four distinct, documented definitions: exact file duplicates, audio-identical duplicates, near duplicates, musically similar samples, never blurred in code, schema or reports. Near duplicates are never deleted or merged automatically. The 1M results are provisional. A trade-off study and a reference-Mac plan; the map architecture continued |
 | Doc 02, B-13 | Pitched or resampled variants: embedding candidates, a duration ratio consistent with a pitch ratio, verification after resampling by the implied ratio |
 | Doc 12, Phase 5 exit | Similarity recall@10 measured on owner-judged sets; 1M-record benchmark (search, ANN query, memory) recorded |
 | Roadmap, Phase 5 | ANN index at 1M; near duplicates separate from exact duplicates; streaming scan queue and 1M benchmark (SV-R10, KI-14) |
@@ -50,27 +52,53 @@ flowchart LR
   HASH["content_hash, audio_hash (Phase 1)"] --> DX[("duplicate_groups<br/>kind = exact / audio")]
 ```
 
-**Module.** All of this lives in `sv_similarity`: a domain library with no GUI, owned by Stream E. It depends on:
+**Module.** All of this lives in `sv_similarity`: a domain library with no GUI, owned by Stream E.
+
+**At integration it depends on:**
 - `sv_core`;
 - `sv_db`, for reading embeddings and writing groups through the single DB writer;
 - `sv_audio_io` (C1), for recomputing fingerprints;
-- the C2 interface, from `sv_ml`, for embeddings.
+- the C2 interface (`sv_contracts`), for embeddings.
+
+**Today (second increment) it links `sv_core` only.** C2 comes from the adapter `C2.h`, which mirrors the contract's shape. Its headers:
+
+| Header | What it holds |
+|---|---|
+| `Kinds.h` | the four kinds, §3 |
+| `VectorStore.h` | exact float16 conversion; dot kernels with a fixed summation order, vectorised by the compiler; checksummed store files; a file row source |
+| `VectorIndex.h` | brute force; IVF-PQ with exact re-ranking, a delta list and tombstones |
+| `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
+| `NearDuplicates.h` | star grouping |
+| `MockEmbedding.h` | the mock C2 provider |
+
+Parity with the Python prototypes is tested ([RESULTS.md](RESULTS.md) §3.1).
 
 **Separation from the audio engine.** `sv_engine`, `sv_dsp` and `sv_render` never include it (shared rule 1).
 
-## 3. Three kinds of duplicate, never mixed (F-32, R-21)
+## 3. Four kinds, never blurred (F-32, R-21, R-10; Independent Review 01)
 
-| Kind | Identity | Computed from | Owner | Status | Shown as |
-|---|---|---|---|---|---|
-| `exact` | Same bytes | `sample_files.content_hash` (xxh3-128 of the file) | Phase 1 (Library Health, `duplicatesOnly` search) | Exists | "Identical file" |
-| `audio` | Same decoded audio, different container or metadata | `sample_files.audio_hash` (xxh3-128 of the canonical float PCM with sample rate and channel count) | Phase 2 grouping (F-32) | Hash exists | "Same audio" |
-| `near` | Same source, transformed (gain, trim, conversion, re-encoding, noise, mild EQ) | Fingerprint verification of candidate pairs (§4); later, B-13 for pitch variants | Stream E | Prototype | "Similar", with a score and the likely relation |
+Exactly four relations between two samples are recognised. Each has one definition, its own evidence and its own storage, and none is inferred from another's evidence. In code, `sv::similarity::SameSoundKind` and `classifyPair()` (`Kinds.h`) give a pair **at most one** kind: the most specific one its evidence supports, in the order of the table. A pair of identical files is therefore never also listed as audio-identical, near-duplicate or similar.
+
+| # | Kind | Definition | Evidence | Stored in | Owner, status | Proposed label |
+|---|---|---|---|---|---|---|
+| 1 | **Exact file duplicate** | the same bytes | equal `sample_files.content_hash` (xxh3-128 of the file) | `duplicate_groups.kind = 'exact'` | Phase 1 (Library Health, `duplicatesOnly` search); exists | "Identical file" |
+| 2 | **Audio-identical duplicate** | different bytes (container, tags), the same decoded audio | equal `sample_files.audio_hash` (canonical PCM `sv-pcm-f32le/1`, including the sample rate and channel count; C1's `pcmHash`) | `duplicate_groups.kind = 'audio'` | Phase 2 grouping (F-32); the hash exists | "Same audio" |
+| 3 | **Near duplicate** | different decoded audio, the same source after a transformation: gain, trim, sample-rate conversion, lossy re-encoding, moderate noise, mild EQ (later B-13: varispeed) | a **verified fingerprint score** at or above the near-duplicate threshold (§4). Embeddings only propose candidates; they never make a pair a near duplicate | `duplicate_groups.kind = 'near'`, with method version, threshold and representative (schema proposal, migration 11) | Stream E; prototype and C++ | "Near duplicate", with a score and the likely relation |
+| 4 | **Musically similar** | **not a duplicate**: sounds alike (the same kind of kick, a similar pad) | the cosine of **comparable** C2 embeddings (same model and preprocessing) at or above a threshold, or nearest-neighbour rank | **never** in `duplicate_groups` (its `kind` CHECK rejects any other value); computed per query by "Find Similar Sounds", and later shown on the map | Stream E; waits for D's model | "Similar sound" |
 
 **Rules for keeping them apart:**
-1. **Separate groups.** A pair that is `exact` or `audio` is never also listed as `near`. Near groups are computed after hash groups, and members of the same hash group are collapsed first.
-2. **Different rates are near, not audio.** `audio_hash` includes the sample rate and channel count, so the same material at 44.1 and 48 kHz is `near` (relation `resample`), never `audio`.
-3. **No transitive merging.** Near groups are never merged into exact or audio groups, and never chained (§4.6).
-4. **No delete action.** No duplicate kind offers a delete action on sources (F-32 acceptance). Physical file operations are `sv_files`' business, and only for a confirmed command.
+1. **One kind per pair, most specific first.** Near groups are computed after hash groups, with each exact or audio group collapsed to one sample first. Similarity results flag a result that is also a duplicate, with that duplicate's own label.
+2. **Different rates are near, not audio.** `audio_hash` includes the sample rate and channel count, so the same material at 44.1 and 48 kHz is a near duplicate (relation `resample`), never audio-identical.
+3. **No chaining, no cross-kind merging.** Near groups are star groups (§4.6). They are never merged into exact or audio groups, and never chained.
+4. **Labels never shared.** F-32's text labels near duplicates "similar", which would collide with kind 4. The proposal is "Near duplicate" for kind 3 and "Similar sound" for kind 4. This is an **owner decision** (§13, decision 7), because F-32 is an approved requirement and is not changed silently.
+
+**Invariant: nothing is deleted or merged automatically.** No kind leads to an automatic deletion, move or merge of a sample, a file or a group.
+- **Results are suggestions.** Every result is a suggestion for you to review, and no duplicate kind offers a delete action on sources (F-32 acceptance).
+- **Physical file operations** belong to `sv_files`, and happen only for a command you confirm.
+- **Groups** are derived data. Recomputing them never touches samples, and your pair decisions win (§4.6).
+- **Tests:**
+  - `test_kinds.cpp`: grouping leaves its inputs unchanged; no group holds two samples with the same audio; a scan of `sv_similarity`'s sources finds no deletion, renaming or database write, since it links `sv_core` only.
+  - `test_schema_proposal.py`: groups and decisions never delete or change sample rows; "similar" is not a duplicate kind.
 
 ## 4. Audio fingerprints and near duplicates
 
@@ -228,6 +256,11 @@ This is not prototyped yet.
 | **IVF-PQ, 64 bytes per vector + exact re-rank of 500** from memory-mapped float16 | **67 MiB resident** (measured arrays) + re-rank reads (500 × 1 KiB per query, computed) | 1M: recall@10 0.821 at 4.2 ms p50 (nprobe 16); 0.887 at 25 ms (nprobe 64); planted near neighbours always found. PQ without re-rank: 0.26 | Meets the memory budget. Recall on this deliberately flat synthetic space is below 0.95, needing deeper re-rank or more lists; real embeddings may differ either way |
 | HNSW (USearch, Apache-2.0 ✔ in the register) | float16 vectors 977 MiB + graph ≈ 130 MiB at M = 16 (computed: 2 × M = 32 neighbour ids of 4 B per item on level 0, plus about 4 MiB for the upper levels); int8 ≈ 620 MiB | not measured (nothing installed; added only after register steps) | Usually the best recall/latency trade-off in published benchmarks (not verified here). Over the resident budget unless int8 or memory-mapped |
 
+**Second increment.** The C++ port is measured at 100k and 1M ([RESULTS.md](RESULTS.md) §3), and the options are compared on every axis in [TRADEOFFS.md](TRADEOFFS.md): accuracy, latency, index size, memory, build, incremental updates.
+- **C++ at 1M, provisional:** IVF-PQ64 with re-rank 500 from the vector file takes 1.74 ms p50 at recall@10 0.815, and 4.56 ms at 0.873, with 118 MiB resident.
+- **C++ at 100k:** float16 brute force takes 29.0 ms p50.
+- **The gap.** On this flat generated space no option meets every draft budget. Real embeddings, on the reference Mac, decide ([REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md)).
+
 ### 6.3 Recommendation (a proposal for ADR-E2; decided after measurement)
 
 1. **Vector files.** Per (model, mode), one contiguous float16 file plus an id map, in the cache directory. They are memory-mapped read-only and rebuilt from the `embeddings` table. Every exact score and re-rank reads them, and the brute-force path scans them.
@@ -285,13 +318,15 @@ The proposed SQL and its test are in `schema/proposed/E-near-duplicates.sql` and
 
 ## 10. Future interactive similarity map
 
-- **Projection.** Start with PCA: own code or Accelerate; deterministic, linear, cheap, no dependency.
-  - Non-linear maps (UMAP or t-SNE) separate families better. Their licences are to verify (§5 of [LICENCES.md](LICENCES.md)).
-  - At 1M, fit on a sample (for example 50k landmarks), then place the rest by their landmark neighbours. This is bounded work and incremental for new items.
-- **Storage.** Coordinates are a cache keyed by (model, projection version). A new model means a new map.
-- **Rendering at 1M.** Density tiles at low zoom, points at high zoom. Hover to audition (through the existing audition path), lasso to a collection (Stream B's C3).
-- **GUI first.** Mockups come before any GUI work (rule 8), in Concept 2.
-- **Not prototyped** in this increment.
+The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no GUI. In outline:
+- **What it shows.** Kind 4 only: proximity means "musically similar". Duplicates (kinds 1 to 3) are overlays from their own tables.
+- **Projection.**
+  - PCA first: deterministic, no dependency, and new items are placed without moving existing points.
+  - A landmark layout later (UMAP- or t-SNE-like on about 20,000 landmarks; other items by their nearest landmarks).
+- **Storage.** A rebuildable cache keyed by model, preprocessing and projection version, with level-of-detail tiles.
+- **Engine interface:** viewport, pick, lasso (to a C3 collection) and locate.
+- **Rules.** Nothing on the map changes a file, a sample or a group. Mockups come before GUI work.
+- **Not built or measured yet.**
 
 ## 11. Method versions (proposed rows for the method-version register)
 
@@ -302,6 +337,8 @@ The proposed SQL and its test are in `schema/proposed/E-near-duplicates.sql` and
 | Summary vector | `fp-summary/0.1-proto` | 66-d candidate vectors |
 | Near-duplicate decision rule | `near-duplicate/0.1-proto` | Near groups, scores, relations (threshold in `duplicate_groups.threshold`) |
 | ANN index | `ann-index/ivfpq-0.1-proto` (or `ann-index/usearch-…`) | Index files (cache) |
+| Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
+| Map projection (future) | `map-projection/pca-0.1`, later `map-projection/landmark-…` | Map coordinates (cache) |
 
 `0.1-proto` versions never reach a beta. The first integrated version is `1.0` of each.
 
@@ -311,20 +348,37 @@ The proposed SQL and its test are in `schema/proposed/E-near-duplicates.sql` and
    - A `FingerprintBuilder` (`add(block)`, `finish()`) called from the scanner's decode loop, next to `analyser.add`, plus the fingerprint cache database.
    - This avoids decoding a million files a second time.
    - The alternative, a separate pass through C1, costs a full re-decode: not measured.
+   - The C++ `FingerprintBuilder` exists (`Fingerprint.h`: `add (interleaved, frames)`, `finish()`); the hook itself is Phase 1 code and is not changed by Stream E.
 2. **Stream D (C2).**
    - The embedding header and a real model.
    - The mock in [MOCK-EMBEDDING-PROVIDER.md](MOCK-EMBEDDING-PROVIDER.md) implements D's interface once it exists.
-3. **The lead.**
-   - Migration numbering for `schema/proposed/E-near-duplicates.sql`.
+3. **C2 `embedding/1.1` (lead/contracts-1, not adopted in this increment).** `inputHash` becomes `<pcmHash>/<preprocessing>`, split at the first `/`; `pcmHash` is hash text `xxh3-128:<32 hex>`.
+   - **The PCM-hash identity suits Stream E.** Embeddings, fingerprints (cache key `audio_hash` + method) and near-duplicate decisions (keyed by an `audio_hash` pair) then all follow the decoded audio. A tag edit no longer looks like new audio.
+   - **What adopting it needs** (one file each):
+     - `C2.h` becomes aliases of `sv_contracts`. It currently splits `inputHash` at the **last** `/`, which is harmless for the mock, whose preprocessing contains no `/`.
+     - The mock's `hashSeed` skips the `xxh3-128:` prefix. It now accepts bare hex only, and the golden values do not change.
+   - **Consequences for E:**
+     - Index one row per distinct `pcmHash` and map rows to samples, so audio-identical files (kind 2) do not fill "Find Similar" results with copies.
+     - The `embeddings` table is keyed by sample. Either keep it and deduplicate at index build (no schema change), or key embeddings by audio hash (the lead's schema decision).
+   - **Open risk: a decoder change silently orphans your decisions.** When a decoder update changes `pcmHash` (and `audio_hash`) for many files, your near-duplicate pair decisions keyed by the old hashes stop applying. They are kept as history, but no longer govern. The scanner knows each sample's old and new hash when it re-decodes, so a carry-over step (old → new) is proposed for the lead. It is not designed yet.
+4. **The lead.**
+   - Migration 11 is allocated to `schema/proposed/E-near-duplicates.sql`; the lead moves it at integration.
    - The register rows in the stream report.
    - Later, `cmake/SvDependencies.cmake` if USearch is chosen.
-4. **Stream B.** Smart folders read near groups (`kind = 'near'`) and similarity results; it needs no other interface from E in this increment.
+5. **Stream B.** Smart folders read near groups (`kind = 'near'`) and similarity results; it needs no other interface from E in this increment.
 
 ## 13. Owner decisions requested
 
-1. **Meaning of "near duplicate".** Accept it as "the same or practically indistinguishable audio content, after gain, trim, conversion, re-encoding, noise or mild EQ", shown as "Similar" with a score. Same-note tonal synth sounds may be suggested (L1); they are never acted on automatically.
+1. **Meaning of "near duplicate".** Accept it as "the same or practically indistinguishable audio content, after gain, trim, conversion, re-encoding, noise or mild EQ" (kind 3 of §3), shown with a score. Same-note tonal synth sounds may be suggested (L1); they are never acted on automatically.
 2. **Fingerprint direction.** Accept the own fine-structure fingerprint for one-shots, rather than Chromaprint, and the corrected Chromaprint licence note.
 3. **Budgets.** Approve or change the draft memory and latency budgets (§6.1).
 4. **Fingerprint cache budget**, after running the SQL in §4.5 on your catalogue.
-5. **Index technology.** Agree that the choice between own IVF-PQ and USearch is made after a reference-Mac benchmark on real embeddings. Optionally, run `python3 prototypes/similarity/bench_index.py --n 100000` on the reference Mac now for a first comparison: generated vectors only, no files read or written outside `prototypes/similarity/results/`.
+5. **Index technology.** Agree that the choice between own IVF-PQ and USearch is made after the reference-Mac benchmark on real embeddings ([REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md)). Part A (generated vectors, C++) can be run now; it reads and writes no library file.
 6. **Owner-judged sets.** When to build them: similarity pairs and near-duplicate pairs for the Phase 5 exit (doc 12).
+7. **Labels for the four kinds.** F-32's approved text labels near duplicates "similar", which collides with musically similar samples (kind 4). The proposal:
+   - "Identical file" for kind 1;
+   - "Same audio" for kind 2;
+   - "Near duplicate" for kind 3;
+   - "Similar sound" for kind 4.
+   Changing F-32's wording needs your approval.
+8. **Recall against memory.** If real embeddings cannot reach recall@10 ≥ 0.95 within 256 MiB resident at 1M ([TRADEOFFS.md](TRADEOFFS.md) §4), decide which budget moves.
