@@ -10,7 +10,11 @@ Different methods from the C++ test on purpose:
     level = 20 log10(A / amplitude); THD+N = residual RMS against the fitted tone's RMS;
   - residual (tones pushed above Nyquist): RMS of the middle 80 % against the input tone's RMS;
   - impulse: the window around the largest sample upsampled 256x with scipy.signal.resample (FFT
-    interpolation), the largest upsampled sample, minus 20000 / ratio.
+    interpolation), the largest upsampled sample, minus 20000 / ratio;
+  - delay (phase delay, output samples): curve_fit of A sin(w (n - m) + theta) + C with time centred on
+    the window's middle m (so phase and frequency are not correlated), theta against the ideal phase
+    2 pi f ratio m / fs, wrapped, divided by the ideal angular frequency. The group delay between
+    adjacent passband tones is then computed from these SciPy phase delays and from the C++ ones.
 
 Usage: SV_RESAMPLE_DUMP=/tmp/d build/local/tests/sv_tests_editor "[resampling]"
        python3 -I tests/streams/editor/tools/check_resampling.py /tmp/d
@@ -53,7 +57,31 @@ def sine_fit(y: np.ndarray, rate: int) -> tuple[float, float]:
     return best
 
 
-def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude: float) -> float:
+def phase_delay(y: np.ndarray, rate: int, hz: float, rho: float) -> float:
+    a, b = len(y) // 10, len(y) - len(y) // 10
+    x = y[a:b]
+    mid = 0.5 * (a + b - 1)
+    t = np.arange(a, b, dtype=np.float64) - mid
+    w0 = 2 * np.pi * hz * rho / rate
+    model = lambda tt, A, w, th, C: A * np.sin(w * tt + th) + C
+    best = None
+    for th0 in np.linspace(-np.pi, np.pi, 8, endpoint=False):
+        try:
+            p, _ = curve_fit(model, t, x, p0=[0.5, w0, th0, 0.0], xtol=1e-15, ftol=1e-15, gtol=1e-15, maxfev=20000)
+        except RuntimeError:
+            continue
+        r = x - model(t, *p)
+        rms = float(np.sqrt(np.mean(r * r)))
+        if best is None or rms < best[1]:
+            th = float(p[2]) + (np.pi if p[0] < 0 else 0.0)   # a negative amplitude is a half-turn of phase
+            best = (th, rms)
+    cycles = hz * rho * mid / rate
+    d = 2 * np.pi * (cycles - np.floor(cycles)) - best[0]
+    d = (d + np.pi) % (2 * np.pi) - np.pi
+    return d / w0
+
+
+def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude: float, hz: float = 0.0) -> float:
     if kind == "level":
         return 20 * np.log10(sine_fit(y, rate)[0] / amplitude)
     if kind == "thdn":
@@ -62,6 +90,8 @@ def measure(kind: str, y: np.ndarray, rate: int, st: float, ct: float, amplitude
     if kind == "residual":
         a, b = len(y) // 10, len(y) - len(y) // 10
         return 10 * np.log10(np.mean(y[a:b] ** 2) + 1e-300) - 20 * np.log10(amplitude / np.sqrt(2))
+    if kind == "delay":
+        return phase_delay(y, rate, hz, ratio(st, ct))
     if kind == "impulse":
         i = int(np.argmax(np.abs(y)))
         seg = y[i - 128:i + 128]
@@ -74,10 +104,13 @@ def main() -> int:
     d = Path(sys.argv[1])
     worst = defaultdict(float)
     extremes = defaultdict(lambda: [np.inf, -np.inf])
+    delays = defaultdict(list)   # (rate, st, ct) -> [(hz, SciPy, C++)]
     for line in (d / "measures.tsv").read_text().splitlines():
         name, kind, rate, st, ct, hz, amplitude, cpp = line.split("\t")
-        rate, st, ct, amplitude, cpp = int(rate), float(st), float(ct), float(amplitude), float(cpp)
-        ours = measure(kind, np.fromfile(d / f"{name}.f64"), rate, st, ct, amplitude)
+        rate, st, ct, amplitude, cpp, hz = int(rate), float(st), float(ct), float(amplitude), float(cpp), float(hz)
+        ours = measure(kind, np.fromfile(d / f"{name}.f64"), rate, st, ct, amplitude, hz)
+        if kind == "delay":
+            delays[(rate, st, ct)].append((hz, ours, cpp))
         diff = ours - cpp
         worst[kind] = max(worst[kind], abs(diff)) if kind != "impulse" else max(worst[kind], abs(ours))
         extremes[kind][0], extremes[kind][1] = min(extremes[kind][0], ours), max(extremes[kind][1], ours)
@@ -85,10 +118,25 @@ def main() -> int:
     print()
     for kind in sorted(worst):
         lo, hi = extremes[kind]
-        if kind == "impulse":
+        if kind == "delay":
+            print(f"delay: SciPy phase delays {lo:+.3e} .. {hi:+.3e} output samples; largest |SciPy - C++| {worst[kind]:.2e} samples")
+        elif kind == "impulse":
             print(f"impulse: SciPy offsets {lo:+.4f} .. {hi:+.4f} samples (largest |offset| {worst[kind]:.4f}); the C++ values are its parabolic estimate")
         else:
             print(f"{kind}: SciPy range {lo:.4f} .. {hi:.4f} dB; largest |SciPy - C++| {worst[kind]:.2e} dB")
+    # group delay between adjacent passband tones (up to 0.9 x the lower Nyquist), from each side's phase delays
+    group_worst, group_diff = 0.0, 0.0
+    for (rate, st, ct), rows in sorted(delays.items()):
+        rho = ratio(st, ct)
+        top = 0.9 * (rate / 2.0) * min(1.0, 1.0 / rho)
+        rows = sorted(r for r in rows if r[0] <= top * (1 + 1e-9))
+        for (f1, s1, c1), (f2, s2, c2) in zip(rows, rows[1:]):
+            g_s = (f2 * s2 - f1 * s1) / (f2 - f1)
+            g_c = (f2 * c2 - f1 * c1) / (f2 - f1)
+            group_worst = max(group_worst, abs(g_s))
+            group_diff = max(group_diff, abs(g_s - g_c))
+    if delays:
+        print(f"group delay (SciPy phases): largest |group delay| {group_worst:.3e} output samples; largest |SciPy - C++| {group_diff:.2e}")
     return 0
 
 

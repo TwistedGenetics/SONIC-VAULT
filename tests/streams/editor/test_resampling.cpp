@@ -1,7 +1,7 @@
 // Resampling quality of the repitch stage (r8brain-free-src 7.7, CDSPResampler24, oneshot), measured
 // as DSP-SPECIFICATIONS.md §6 specifies, against analytic references: a sine of known amplitude and
 // frequency (fitted with the IEEE 1057 four-parameter sine fit, so frequency is measured, not assumed)
-// and an impulse at a known time. The checks are the §6 targets (a)-(i), each written and committed
+// and an impulse at a known time. The checks are the §6 targets (a)-(l), each written and committed
 // before the measurement that checks it; every measured value is printed. With SV_RESAMPLE_DUMP=<dir>
 // the raw float64 outputs and this test's values (measures.tsv) are written, so
 // tools/check_resampling.py can measure them independently with NumPy/SciPy.
@@ -25,7 +25,8 @@ namespace {
 constexpr double pi = 3.14159265358979323846;
 constexpr std::array<int, 3> rates { 44100, 48000, 96000 };
 
-struct Fit { double amplitude = 0, frequency = 0, dc = 0, residualRms = 0; };
+// phase: of the fitted tone R sin(w t + phase) at the window centre (sample index `centre`, t = 0)
+struct Fit { double amplitude = 0, frequency = 0, dc = 0, residualRms = 0, phase = 0, centre = 0; };
 
 // Solves the 4x4 system m x = v (Gaussian elimination, partial pivoting).
 std::array<double, 4> solve4 (std::array<std::array<double, 4>, 4> m, std::array<double, 4> v)
@@ -89,6 +90,8 @@ Fit fit4 (const std::vector<double>& y, std::size_t a, std::size_t b, double f0,
         e += r * r;
     }
     f.residualRms = std::sqrt (e / (double) (b - a));
+    f.phase = std::atan2 (A, B);   // A cos(wt) + B sin(wt) = R sin(wt + phase)
+    f.centre = mid;
     return f;
 }
 
@@ -134,6 +137,16 @@ std::string tag (int rate, int st, double ct) { return std::to_string (rate) + "
 
 struct Pitch { int st; double ct; };
 const std::array<Pitch, 11> pitches { { { -24, 0 }, { -12, 0 }, { -7, 0 }, { -1, 0 }, { 0, -37 }, { 0, 12 }, { 1, 0 }, { 7, 0 }, { 12, 0 }, { 19, -50 }, { 24, 0 } } };
+/** Phase delay (output samples, positive = late) of a repitched tone 0.5 sin(2 pi f n / fs), against
+    its ideal phase 2 pi f rho m / fs at the fit's centre m (DSP-SPECIFICATIONS §6 (j)-(l)). */
+double phaseDelay (const Fit& fit, double f, double rho, int rate)
+{
+    const double cycles = f * rho * fit.centre / rate;
+    double d = 2 * pi * (cycles - std::floor (cycles)) - fit.phase;
+    d = std::remainder (d, 2 * pi);   // wrapped to [-pi, pi]
+    return d / (2 * pi * f * rho / rate);
+}
+
 const std::array<Pitch, 7> transitionPitches { { { -12, 0 }, { -1, 0 }, { 0, -37 }, { 0, 12 }, { 1, 0 }, { 7, 0 }, { 19, -50 } } };
 
 } // namespace
@@ -285,4 +298,52 @@ TEST_CASE ("resampling: the transition band, 0.9 - 1.0 x the lower Nyquist (DSP-
     WARN (table.str() << "worst |level| up to 0.965 x: " << worstFlat << " dB; -3 dB points from " << lowestCut << " to " << highestCut << " x the lower Nyquist");
     CHECK (worstFlat <= 0.01);                           // §6 (g)
     CHECK ((lowestCut >= 0.975 && highestCut <= 0.985)); // §6 (h)
+}
+
+TEST_CASE ("resampling: phase and group delay across frequency at 44.1, 48 and 96 kHz (DSP-SPECIFICATIONS 6j 6k 6l)", "[editor][render][resampling][delay]")
+{
+    std::ostringstream table;
+    table << std::setprecision (4) << "rate, pitch | worst |phase delay| 20 Hz - 0.9 x (samples) at Hz | worst |group delay| (samples) | worst |phase delay| 0.92 - 0.975 x (samples)\n";
+    double worstPhase = 0, worstGroup = 0, worstEdge = 0;
+    const std::array<double, 4> edges { 0.92, 0.94, 0.96, 0.975 };
+    for (const int rate : rates)
+        for (const auto& pc : pitches)
+        {
+            auto r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", "x", rate, 1, rate });
+            r.pitch.transposeSemitones = pc.st;
+            r.pitch.fineCents = pc.ct;
+            const double rho = pitchRatio (r), nyq = lowerNyquist (rate, rho), top = 0.9 * nyq;
+            // dumps for the SciPy check: every tone of three transpositions per rate (adjacent pairs needed)
+            const bool dumpThis = (pc.st == -7 && pc.ct == 0) || (pc.st == 0 && pc.ct == -37) || (pc.st == 19 && pc.ct == -50);
+            std::vector<double> freqs, delays;
+            for (int k = 0; k < 24; ++k) freqs.push_back (20.0 * std::pow (top / 20.0, k / 23.0));
+            for (double x : edges) freqs.push_back (x * nyq);
+            for (std::size_t k = 0; k < freqs.size(); ++k)
+            {
+                const double f = freqs[k];
+                const auto y = repitch (sinePcm (f, 0.5, rate), pc.st, pc.ct);
+                const double tau = phaseDelay (fitMiddle (y, f * rho, rate), f, rho, rate);
+                delays.push_back (tau);
+                if (dumpThis) dump ("delay_" + tag (rate, pc.st, pc.ct) + "_" + std::to_string (k), "delay", rate, pc.st, pc.ct, f, 0.5, tau, y);
+            }
+            double phaseWorst = 0, phaseAt = 0, groupWorst = 0, edgeWorst = 0;
+            for (std::size_t k = 0; k < 24; ++k)
+                if (std::abs (delays[k]) > std::abs (phaseWorst)) { phaseWorst = delays[k]; phaseAt = freqs[k]; }
+            for (std::size_t k = 0; k + 1 < 24; ++k)
+            {
+                const double w1 = freqs[k] * rho, w2 = freqs[k + 1] * rho;   // proportional to the output angular frequencies
+                const double group = (w2 * delays[k + 1] - w1 * delays[k]) / (w2 - w1);
+                if (std::abs (group) > std::abs (groupWorst)) groupWorst = group;
+            }
+            for (std::size_t k = 24; k < freqs.size(); ++k)
+                if (std::abs (delays[k]) > std::abs (edgeWorst)) edgeWorst = delays[k];
+            table << rate << " Hz, " << pc.st << " st " << pc.ct << " ct | " << phaseWorst << " at " << phaseAt << " | " << groupWorst << " | " << edgeWorst << "\n";
+            worstPhase = std::max (worstPhase, std::abs (phaseWorst));
+            worstGroup = std::max (worstGroup, std::abs (groupWorst));
+            worstEdge = std::max (worstEdge, std::abs (edgeWorst));
+        }
+    WARN (table.str() << "worst |phase delay| " << worstPhase << ", worst |group delay| " << worstGroup << ", worst |phase delay| in 0.92 - 0.975 x " << worstEdge << " output samples");
+    CHECK (worstPhase <= 0.01);   // §6 (j)
+    CHECK (worstGroup <= 0.01);   // §6 (k)
+    CHECK (worstEdge <= 0.01);    // §6 (l)
 }

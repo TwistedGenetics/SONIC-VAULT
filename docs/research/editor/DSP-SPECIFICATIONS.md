@@ -186,7 +186,7 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   levels (the transition band) within 9 × 10⁻⁹ dB of the C++ values; residuals within 6 × 10⁻¹⁴ dB;
   THD+N within 8 × 10⁻⁶ dB; impulse offsets −0.0019 to +0.0019 sample.
 
-  Still not measured: group delay across frequency.
+  Still not measured then: group delay across frequency (measured below, (j)–(l)).
 - **Group delay, targets written before measuring** (sixth increment, committed before the test that
   measures them). Basis: `CDSPResampler24` designs every stage with `fprLinearPhase` (r8brain's
   `CDSPResampler24` constructor), so the delay is the same at every frequency, and r8brain removes it
@@ -210,6 +210,28 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   below half a period of the highest tone (more than 1 sample), which (d) already establishes.
   Independent re-measurement with SciPy (`check_resampling.py`, kind `delay`): the phase from
   `curve_fit` of the dumped outputs, and the group delay from those phases.
+- **Group delay, measured** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[delay]"`,
+  test "resampling: phase and group delay across frequency ... (DSP-SPECIFICATIONS 6j 6k 6l)"): 924
+  tones (28 per transposition, 11 transpositions, 3 rates). All three targets are met; no tolerance was
+  changed.
+
+  | Target | Result (worst over all rates and transpositions) |
+  |---|---|
+  | (j) phase delay, 20 Hz – 0.9 × lower Nyquist, within ±0.01 sample | **1.3 × 10⁻⁷ output sample** (96 kHz, −24 st, 39 Hz input) |
+  | (k) group delay between adjacent tones within ±0.01 sample | **5.0 × 10⁻⁷ output sample** (96 kHz, −24 st, lowest pair) |
+  | (l) phase delay at 0.92 – 0.975 × within ±0.01 sample | **2.0 × 10⁻¹⁰ output sample** |
+
+  The delay is zero to measurement precision at every frequency, up into the transition band: the
+  repitch stage is linear phase with its latency removed, as r8brain documents. The largest values
+  are at the lowest tones because the delay is the phase divided by the angular frequency: in phase
+  terms every tone in the SciPy subset is within **4 × 10⁻¹⁰ rad** of its ideal phase. (For scale, the
+  same fit on an unprocessed float32 tone reads 1 × 10⁻¹⁰ sample at 27 Hz, 44.1 kHz, and 1.7 × 10⁻⁸
+  sample at 39 Hz, 96 kHz.)
+
+  **Independent check** (`check_resampling.py`, NumPy 2.5.3, SciPy 1.18.1; every tone of −7 st,
+  −37 ct and +19 st −50 ct at the three rates, 252 outputs, 116 MB): SciPy's phase delays agree with the
+  C++ values within **2.7 × 10⁻⁹ sample**; the group delays computed from SciPy's phases reach at most
+  1.9 × 10⁻⁷ sample and agree with the C++ ones within 9.6 × 10⁻⁹ sample.
 - **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
   renders are byte-identical per build and platform, and expected to differ in the last bits between
   C libraries (measured differences are printed by the golden-hash test).
