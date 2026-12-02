@@ -1,6 +1,8 @@
 # Stream E (similarity and large-scale indexing): sv_similarity, a domain library without GUI code.
-# Included by modules/CMakeLists.txt (D-29 hook). Depends only on sv_core; it never includes JUCE,
-# sv_engine, sv_dsp or sv_render (shared rule 1), and the audio engine never includes it.
+# Included by modules/CMakeLists.txt (D-29 hook). Depends on sv_core and sv_contracts, and privately on
+# r8brain-free-src (MIT, header-only, already in the tree for sv_engine) for the pitch-variant check's
+# restoration; it never includes JUCE, sv_engine, sv_dsp or sv_render (shared rule 1), and the audio
+# engine never includes it.
 sv_module(sv_similarity
   SOURCES sv_similarity/src/VectorStore.cpp
           sv_similarity/src/VectorIndex.cpp
@@ -10,9 +12,11 @@ sv_module(sv_similarity
           sv_similarity/src/MockEmbedding.cpp
           sv_similarity/src/Fingerprint.cpp
           sv_similarity/src/PitchInvariant.cpp
+          sv_similarity/src/PitchVariant.cpp
           sv_similarity/src/NearDuplicates.cpp
           sv_similarity/src/Kinds.cpp
-  DEPS sv_core sv_contracts)
+  DEPS sv_core sv_contracts
+  PRIVATE_DEPS sv_tp_r8brain)
 # The kernels rely on auto-vectorisation without fast-math (fixed lanes and summation order, so results
 # do not depend on it). GCC 13 vectorises them at -O3, not under -O2's "very cheap" cost model (checked
 # with -fopt-info-vec); MSVC's /O2 vectoriser needs nothing extra. -O3 never enables fast-math.
