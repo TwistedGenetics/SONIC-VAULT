@@ -212,6 +212,7 @@ Result<std::unique_ptr<PcmReader>> PcmReader::open (const fs::path& file, const 
     st.info.sampleRate = (double) st.audio.sampleRate;
     st.info.frames = frames;
     st.info.pcmHash = contracts::hashText (pcm.digest().hex());
+    st.info.decoder = st.audio.decoder;   // C1 1.2: decoder provenance
 
     if (exactSeek && dec->seek (0)) { st.mode = PcmAccessMode::seek; st.decoder = std::move (dec); st.cursor = 0; }
     else if (keep) { st.mode = PcmAccessMode::memory; st.decoder.reset(); }
