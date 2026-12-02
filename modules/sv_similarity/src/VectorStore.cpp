@@ -18,9 +18,8 @@ namespace {
 inline std::uint32_t bitsOf (float f) { std::uint32_t u; std::memcpy (&u, &f, 4); return u; }
 inline float floatOf (std::uint32_t u) { float f; std::memcpy (&f, &u, 4); return f; }
 constexpr int lanes = 16;
-} // namespace
 
-std::uint16_t floatToHalf (float f) noexcept
+inline std::uint16_t f2h (float f) noexcept
 {
     const std::uint32_t x = bitsOf (f);
     const std::uint32_t sign = (x >> 16) & 0x8000u;
@@ -50,7 +49,7 @@ std::uint16_t floatToHalf (float f) noexcept
     return (std::uint16_t) (sign | h);
 }
 
-float halfToFloat (std::uint16_t h) noexcept
+inline float h2f (std::uint16_t h) noexcept
 {
     // Branch-free mask selects (vectorisable). Normal: rebias the exponent. Subnormal: em * 2^-24, which
     // is a normal float, so flush-to-zero cannot change it. Infinity/NaN: all-ones exponent.
@@ -66,16 +65,23 @@ float halfToFloat (std::uint16_t h) noexcept
     return floatOf (r | sign);
 }
 
+} // namespace
+
+// The exported conversions wrap internal inline helpers: in a position-independent library GCC does not
+// inline an exported function into its callers (semantic interposition), which kept the kernels scalar.
+std::uint16_t floatToHalf (float f) noexcept { return f2h (f); }
+float halfToFloat (std::uint16_t h) noexcept { return h2f (h); }
+
 void floatToHalf (const float* in, std::uint16_t* out, std::size_t n) noexcept
 {
     for (std::size_t i = 0; i < n; ++i)
-        out[i] = floatToHalf (in[i]);
+        out[i] = f2h (in[i]);
 }
 
 void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept
 {
     for (std::size_t i = 0; i < n; ++i)
-        out[i] = halfToFloat (in[i]);
+        out[i] = h2f (in[i]);
 }
 
 // Every kernel puts element d in lane d % 16 and sums each lane in increasing d, then the lanes in order:
@@ -106,14 +112,14 @@ float dotHalf (const float* __restrict q, const std::uint16_t* __restrict row, i
     for (; d + block <= dim; d += block)
     {
         for (int k = 0; k < block; ++k)
-            buf[k] = halfToFloat (row[d + k]);
+            buf[k] = h2f (row[d + k]);
         for (int b = 0; b < block; b += lanes)
             for (int j = 0; j < lanes; ++j)
                 acc[j] += q[d + b + j] * buf[b + j];
     }
     const int rest = dim - d;                                  // d is a multiple of 16 here
     for (int k = 0; k < rest; ++k)
-        buf[k] = halfToFloat (row[d + k]);
+        buf[k] = h2f (row[d + k]);
     for (int k = 0; k < rest; ++k)
         acc[k % lanes] += q[d + k] * buf[k];
     float s = 0.0f;
