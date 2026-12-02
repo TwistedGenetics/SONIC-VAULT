@@ -52,15 +52,18 @@ std::uint16_t floatToHalf (float f) noexcept
 
 float halfToFloat (std::uint16_t h) noexcept
 {
-    // Branch-free selects (vectorisable). Normal: rebias the exponent. Subnormal: em * 2^-24, which is
-    // a normal float, so flush-to-zero cannot change it. Infinity/NaN: all-ones exponent.
+    // Branch-free mask selects (vectorisable). Normal: rebias the exponent. Subnormal: em * 2^-24, which
+    // is a normal float, so flush-to-zero cannot change it. Infinity/NaN: all-ones exponent.
     const std::uint32_t sign = (std::uint32_t) (h & 0x8000u) << 16;
     const std::uint32_t em = h & 0x7fffu;
     const std::uint32_t normal = (em << 13) + 0x38000000u;
+    const std::uint32_t sub = bitsOf ((float) (std::int32_t) em * 5.9604644775390625e-8f);
     const std::uint32_t special = (em << 13) | 0x7f800000u;
-    const std::uint32_t sub = bitsOf ((float) em * 5.9604644775390625e-8f);
-    const std::uint32_t bits = em >= 0x7c00u ? special : (em >= 0x0400u ? normal : sub);
-    return floatOf (bits | sign);
+    const std::uint32_t isSub = 0u - (std::uint32_t) (em < 0x0400u);
+    const std::uint32_t isSpecial = 0u - (std::uint32_t) (em >= 0x7c00u);
+    std::uint32_t r = (normal & ~isSub) | (sub & isSub);
+    r = (r & ~isSpecial) | (special & isSpecial);
+    return floatOf (r | sign);
 }
 
 void floatToHalf (const float* in, std::uint16_t* out, std::size_t n) noexcept
@@ -75,7 +78,10 @@ void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept
         out[i] = halfToFloat (in[i]);
 }
 
-float dot (const float* a, const float* b, int dim) noexcept
+// Every kernel puts element d in lane d % 16 and sums each lane in increasing d, then the lanes in order:
+// the result does not depend on whether, or how widely, the compiler vectorises.
+
+float dot (const float* __restrict a, const float* __restrict b, int dim) noexcept
 {
     float acc[lanes] = {};
     int d = 0;
@@ -90,22 +96,33 @@ float dot (const float* a, const float* b, int dim) noexcept
     return s;
 }
 
-float dotHalf (const float* q, const std::uint16_t* row, int dim) noexcept
+float dotHalf (const float* __restrict q, const std::uint16_t* __restrict row, int dim) noexcept
 {
+    // Converts 64 halves at a time into a local buffer (a simple loop that vectorises), then multiplies.
+    constexpr int block = 64;
     float acc[lanes] = {};
+    float buf[block];
     int d = 0;
-    for (; d + lanes <= dim; d += lanes)
-        for (int j = 0; j < lanes; ++j)
-            acc[j] += q[d + j] * halfToFloat (row[d + j]);
-    for (int j = 0; d < dim; ++d, ++j)
-        acc[j] += q[d] * halfToFloat (row[d]);
+    for (; d + block <= dim; d += block)
+    {
+        for (int k = 0; k < block; ++k)
+            buf[k] = halfToFloat (row[d + k]);
+        for (int b = 0; b < block; b += lanes)
+            for (int j = 0; j < lanes; ++j)
+                acc[j] += q[d + b + j] * buf[b + j];
+    }
+    const int rest = dim - d;                                  // d is a multiple of 16 here
+    for (int k = 0; k < rest; ++k)
+        buf[k] = halfToFloat (row[d + k]);
+    for (int k = 0; k < rest; ++k)
+        acc[k % lanes] += q[d + k] * buf[k];
     float s = 0.0f;
     for (int j = 0; j < lanes; ++j)
         s += acc[j];
     return s;
 }
 
-float squaredDistance (const float* a, const float* b, int dim) noexcept
+float squaredDistance (const float* __restrict a, const float* __restrict b, int dim) noexcept
 {
     float acc[lanes] = {};
     int d = 0;

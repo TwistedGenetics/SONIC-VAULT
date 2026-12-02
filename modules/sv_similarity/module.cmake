@@ -8,6 +8,12 @@ sv_module(sv_similarity
           sv_similarity/src/Fingerprint.cpp
           sv_similarity/src/NearDuplicates.cpp
   DEPS sv_core)
+# The kernels rely on auto-vectorisation without fast-math (fixed lanes and summation order, so results
+# do not depend on it). GCC 13 vectorises them at -O3, not under -O2's "very cheap" cost model (checked
+# with -fopt-info-vec); MSVC's /O2 vectoriser needs nothing extra. -O3 never enables fast-math.
+if(NOT MSVC)
+  target_compile_options(sv_similarity PRIVATE -O3)
+endif()
 # The mock embedding provider must reproduce the Python reference's golden values bit for bit: no
 # fused multiply-add contraction in that file (the project never uses fast-math anywhere).
 if(NOT MSVC)
