@@ -4,6 +4,8 @@
 //                       [--nprobe 16 32 64] [--rerank 100 500] [--bf-queries 200] [--external] [--delta D]
 //                       [--save INDEXFILE] --out FILE
 //   sv_similarity_bench fingerprint --out FILE
+//   sv_similarity_bench idmap --n N --out FILE        (heap bytes of the two id indexes on their own)
+// --flat also builds IVF-Flat on the same data and lists and runs it at the same nprobe values.
 //
 // DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
 // query_ids.i64, query_vectors.f32 and truth_top10.i64 (exact float32 top 10, as in bench_index.py), so
@@ -12,6 +14,7 @@
 // merges, removes 1,000 items and searches again (incremental updates). One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
 #include "sv/similarity/Fingerprint.h"
+#include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/VectorIndex.h"
 
 #include <algorithm>
@@ -25,7 +28,15 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <random>
+#include <unordered_map>
 #include <vector>
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#elif defined(__APPLE__)
+#include <malloc/malloc.h>
+#endif
 
 using namespace sv::similarity;
 using Clock = std::chrono::steady_clock;
@@ -33,6 +44,24 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 double since (Clock::time_point t0) { return std::chrono::duration<double> (Clock::now() - t0).count(); }
+
+/** Bytes the allocator has handed out and not yet had back (heap in use), or -1 where unsupported.
+    glibc: mallinfo2() uordblks (arena chunks in use, headers included) + hblkhd (mmapped blocks);
+    macOS: malloc_zone_statistics size_in_use. Unlike RSS, freed memory the process keeps resident does
+    not count, so the difference across a build is what the built structure holds. */
+long long heapInUse()
+{
+#if defined(__GLIBC__)
+    const auto m = mallinfo2();
+    return (long long) (m.uordblks + m.hblkhd);
+#elif defined(__APPLE__)
+    malloc_statistics_t st {};
+    malloc_zone_statistics (nullptr, &st);
+    return (long long) st.size_in_use;
+#else
+    return -1;
+#endif
+}
 
 std::string procStatus (const char* key)
 {
@@ -157,6 +186,7 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
        << ",\"queries\":" << nq << ",\"external_rerank_rows\":" << (external ? "true" : "false") << ",\"rss\":{\"start\":" << rssJson();
 
     // Training sample: every (n / ntrain)-th row, converted to float32.
+    const long long heapBeforePq = heapInUse();
     std::vector<float> sample (ntrain * (std::size_t) dim);
     {
         std::vector<std::uint16_t> row ((std::size_t) dim);
@@ -197,11 +227,12 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
     ivf.finishBuild();
     const double layoutS = since (t0);
     const auto st = ivf.stats();
+    const long long heapPq = heapInUse() - heapBeforePq;
     js << ",\"after_build\":" << rssJson() << "}";
     char b[512];
     std::snprintf (b, sizeof b, ",\"build_seconds\":{\"train\":%.2f,\"assign_and_encode\":%.2f,\"layout\":%.3f},\"list_sizes\":{\"nlist\":%d,\"min\":%zu,\"median\":%zu,\"max\":%zu,\"empty\":%zu}"
-                   ",\"index_bytes\":%zu,\"rerank_row_bytes_in_memory\":%zu",
-                   trainS, encodeS, layoutS, nlist, st.minList, st.medianList, st.maxList, st.emptyLists, ivf.memoryBytes(), ivf.rerankRowBytes());
+                   ",\"index_bytes\":%zu,\"rerank_row_bytes_in_memory\":%zu,\"heap_bytes_measured\":%lld",
+                   trainS, encodeS, layoutS, nlist, st.minList, st.medianList, st.maxList, st.emptyLists, ivf.memoryBytes(), ivf.rerankRowBytes(), heapPq);
     js << b << ",\"methods\":[";
     bool firstRow = true;
     auto emit = [&] (const std::string& name, const std::string& params, const Lat& l, double rec, std::size_t bytes)
@@ -241,6 +272,82 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
                   stats (ms), rec / (double) nq, ivf.memoryBytes());
         }
     js << "]";
+    std::unique_ptr<IvfFlatIndex> flat;
+    if (a.count ("flat"))
+    {
+        // IVF-Flat on the same data, lists and nprobe values (one process; built after IVF-PQ).
+        const long long heapBefore = heapInUse();
+        std::vector<float> fsample (ntrain * (std::size_t) dim);
+        {
+            std::vector<std::uint16_t> row ((std::size_t) dim);
+            for (std::size_t i = 0; i < ntrain; ++i)
+            {
+                file->readRow (i * (n / ntrain), row.data());
+                halfToFloat (row.data(), fsample.data() + i * (std::size_t) dim, (std::size_t) dim);
+            }
+        }
+        flat = std::make_unique<IvfFlatIndex> (dim, IvfFlatParams { nlist, 15, 7 });
+        t0 = Clock::now();
+        flat->train (fsample.data(), ntrain);
+        const double ftrain = since (t0);
+        std::vector<float>().swap (fsample);
+        if (external)
+            flat->setExternalRows (file);
+        double fencode = 0;
+        {
+            const std::size_t chunk = 10000;
+            std::vector<std::uint16_t> h (chunk * (std::size_t) dim);
+            std::vector<float> f (chunk * (std::size_t) dim);
+            std::vector<ItemId> ids (chunk);
+            for (std::size_t first = 0; first < n; first += chunk)
+            {
+                const std::size_t c = std::min (chunk, n - first);
+                file->readRows (first, c, h.data());
+                halfToFloat (h.data(), f.data(), c * (std::size_t) dim);
+                for (std::size_t i = 0; i < c; ++i) ids[i] = (ItemId) (first + i);
+                t0 = Clock::now();
+                flat->encodeBatch (f.data(), ids.data(), c);
+                fencode += since (t0);
+            }
+        }
+        t0 = Clock::now();
+        flat->finishBuild();
+        const double flayout = since (t0);
+        const long long heapFlat = heapInUse() - heapBefore;
+        const auto fst = flat->stats();
+        char fb[512];
+        std::snprintf (fb, sizeof fb, ",\"flat\":{\"build_seconds\":{\"train\":%.2f,\"assign\":%.2f,\"layout\":%.3f},\"list_sizes\":{\"min\":%zu,\"median\":%zu,\"max\":%zu,\"empty\":%zu},"
+                       "\"index_bytes\":%zu,\"heap_bytes_measured\":%lld,\"methods\":[",
+                       ftrain, fencode, flayout, fst.minList, fst.medianList, fst.maxList, fst.emptyLists, flat->memoryBytes(), heapFlat);
+        js << fb;
+        std::printf ("ivf_flat: train %.2f s, assign %.2f s, layout %.3f s, index %.1f MiB (heap measured %.1f MiB)\n", ftrain, fencode, flayout,
+                     (double) flat->memoryBytes() / 1048576.0, (double) heapFlat / 1048576.0);
+        bool firstFlat = true;
+        for (int np : nprobes)
+        {
+            std::vector<double> ms;
+            double rec = 0;
+            for (std::size_t qi = 0; qi < nq; ++qi)
+            {
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.nprobe = np;
+                t0 = Clock::now();
+                const auto r = flat->search (qv.data() + qi * (std::size_t) dim, sp);
+                ms.push_back (since (t0) * 1000.0);
+                rec += recallOf (qi, r);
+            }
+            const auto l = stats (ms);
+            char buf[256];
+            std::snprintf (buf, sizeof buf, "{\"method\":\"ivf_flat_f16\",\"params\":{\"nlist\":%d,\"nprobe\":%d},\"latency\":%s,\"recall_at_10\":%.4f}",
+                           nlist, np, latJson (l).c_str(), rec / (double) nq);
+            js << (firstFlat ? "" : ",") << buf;
+            firstFlat = false;
+            std::printf ("%-24s nlist %d nprobe %-3d %18s p50 %8.3f ms  p95 %8.3f ms  recall@10 %.4f\n", "ivf_flat_f16", nlist, np, "", l.p50, l.p95, rec / (double) nq);
+            std::fflush (stdout);
+        }
+        js << "]}";
+    }
     if (a.count ("save"))
     {
         // Persistence: save, load (verifying the vector file's digest when re-ranking from it), and check
@@ -281,6 +388,43 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
         js << buf;
         std::printf ("persistence: %llu bytes, save %.3f s, load (with digest check) %.3f s, %zu of %zu queries answered differently\n",
                      (unsigned long long) *written, saveS, loadS, differing, nq);
+        if (flat)
+        {
+            const std::string fpath = path + ".flat";
+            t0 = Clock::now();
+            const auto fw = flat->save (fpath);
+            const double fsave = since (t0);
+            if (! fw.ok())
+            {
+                std::fprintf (stderr, "ERROR: flat save: %s\n", fw.error().message.c_str());
+                return 2;
+            }
+            t0 = Clock::now();
+            auto fl = IvfFlatIndex::load (fpath, external ? std::shared_ptr<const RowSource> (file) : nullptr);
+            const double fload = since (t0);
+            if (! fl.ok())
+            {
+                std::fprintf (stderr, "ERROR: flat load: %s\n", fl.error().message.c_str());
+                return 2;
+            }
+            std::size_t fdiff = 0;
+            for (std::size_t qi = 0; qi < nq; ++qi)
+            {
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.nprobe = nprobes.front();
+                const auto x = flat->search (qv.data() + qi * (std::size_t) dim, sp), y = (*fl)->search (qv.data() + qi * (std::size_t) dim, sp);
+                bool same = x.size() == y.size();
+                for (std::size_t j = 0; same && j < x.size(); ++j)
+                    same = x[j].id == y[j].id && x[j].score == y[j].score;
+                fdiff += same ? 0 : 1;
+            }
+            std::snprintf (buf, sizeof buf, ",\"flat_persistence\":{\"file_bytes\":%llu,\"save_seconds\":%.3f,\"load_seconds\":%.3f,\"queries_with_different_answers\":%zu}",
+                           (unsigned long long) *fw, fsave, fload, fdiff);
+            js << buf;
+            std::printf ("flat persistence: %llu bytes, save %.3f s, load (with digest check and vector read-back) %.3f s, %zu of %zu queries answered differently\n",
+                         (unsigned long long) *fw, fsave, fload, fdiff, nq);
+        }
     }
     if (deltaN > 0)
     {
@@ -388,6 +532,49 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
     return 0;
 }
 
+int runIdMap (std::map<std::string, std::vector<std::string>>& a)
+{
+    // The two id indexes on their own: heap bytes of an unordered_map<id, row> (the second increment's)
+    // and of the sorted id and row arrays that replaced it, for n random distinct ids.
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    std::vector<ItemId> ids (n);
+    std::mt19937_64 rng (7);
+    for (std::size_t i = 0; i < n; ++i)
+        ids[i] = (ItemId) (rng() >> 1);
+    const long long h0 = heapInUse();
+    long long mapBytes = 0, sortedBytes = 0;
+    {
+        std::unordered_map<ItemId, std::uint32_t> m;
+        for (std::size_t i = 0; i < n; ++i)
+            m[ids[i]] = (std::uint32_t) i;
+        mapBytes = heapInUse() - h0;
+    }
+    const long long h1 = heapInUse();
+    {
+        std::vector<std::pair<ItemId, std::uint32_t>> tmp (n);
+        for (std::size_t i = 0; i < n; ++i)
+            tmp[i] = { ids[i], (std::uint32_t) i };
+        std::sort (tmp.begin(), tmp.end());
+        std::vector<ItemId> sortedIds (n);
+        std::vector<std::uint32_t> sortedRows (n);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            sortedIds[i] = tmp[i].first;
+            sortedRows[i] = tmp[i].second;
+        }
+        std::vector<std::pair<ItemId, std::uint32_t>>().swap (tmp);
+        sortedBytes = heapInUse() - h1;
+    }
+    char b[512];
+    std::snprintf (b, sizeof b, "{\"environment\":%s,\"n\":%zu,\"hash_map_heap_bytes\":%lld,\"sorted_arrays_heap_bytes\":%lld,"
+                   "\"hash_map_bytes_per_item\":%.2f,\"sorted_arrays_bytes_per_item\":%.2f}",
+                   environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, mapBytes, sortedBytes,
+                   (double) mapBytes / (double) n, (double) sortedBytes / (double) n);
+    std::ofstream (a["out"].at (0)) << b << "\n";
+    std::printf ("%s\n", b);
+    return 0;
+}
+
 int runFingerprint (std::map<std::string, std::vector<std::string>>& a)
 {
     // Generated material only: SplitMix64 noise bursts, decaying tones and chords of 0.05 to 4 s at 44.1 kHz.
@@ -458,6 +645,7 @@ int main (int argc, char** argv)
     {
         if (mode == "index") return runIndex (a);
         if (mode == "fingerprint") return runFingerprint (a);
+        if (mode == "idmap") return runIdMap (a);
     }
     catch (const std::exception& e)
     {
