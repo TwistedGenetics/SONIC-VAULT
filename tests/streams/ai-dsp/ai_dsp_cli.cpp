@@ -1,7 +1,7 @@
 // Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
 // Stream D. Reads raw little-endian float32 mono and prints one JSON object. Tests and tools only.
 //   sv_ai_dsp_cli tempo  <file.f32> <sample rate>
-//   sv_ai_dsp_cli key    <file.f32> <sample rate>
+//   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0]   (default 0.3.0)
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
 //   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
@@ -86,15 +86,19 @@ int main (int argc, char** argv)
     }
     else if (mode == "key")
     {
-        const auto r = detectKey (x.data(), n, rate);
+        const bool v020 = argc >= 5 && std::string (argv[4]) == "0.2.0";
+        const auto r = detectKey (x.data(), n, rate, KeyProfile::krumhansl, v020 ? KeyMethod::v020 : KeyMethod::v030);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
             c += (i ? ", [" : "[") + std::to_string (r.candidates[i].tonic) + ", " + str (r.candidates[i].minor ? "minor" : "major") + ", " + num (r.candidates[i].r) + "]";
         c += "]";
         std::printf ("{\"method\": %s, \"gate\": %s, \"name\": %s, \"score\": %s, \"margin\": %s, \"tuning_cents\": %s, "
-                     "\"harmonic_ratio\": %s, \"harmonic_change\": %s, \"candidates\": %s}\n",
+                     "\"harmonic_ratio\": %s, \"harmonic_change\": %s, \"candidates\": %s, \"opening_bass\": %s, \"tonic_evidence\": %s, "
+                     "\"single_series\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), r.tonic ? str (r.name()).c_str() : "null", opt (r.score).c_str(), opt (r.margin).c_str(),
-                     opt (r.tuningCents).c_str(), opt (r.harmonicRatio).c_str(), opt (r.harmonicChange).c_str(), c.c_str());
+                     opt (r.tuningCents).c_str(), opt (r.harmonicRatio).c_str(), opt (r.harmonicChange).c_str(), c.c_str(),
+                     optInt (r.openingBass).c_str(), r.tonicEvidence.empty() ? "null" : str (r.tonicEvidence).c_str(),
+                     r.singleSeries ? (*r.singleSeries ? "true" : "false") : "null");
     }
     else if (mode == "octave" && argc >= 5)
         std::printf ("%s\n", octaveJson (checkOctave (x.data(), n, rate, std::strtod (argv[4], nullptr))).c_str());

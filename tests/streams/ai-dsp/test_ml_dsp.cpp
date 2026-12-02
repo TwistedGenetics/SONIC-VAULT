@@ -122,7 +122,7 @@ TEST_CASE ("tempo/0.2.0: trimmed loops snap to the exact tempo; excerpts do not;
     CHECK (estimateTempo (nullptr, 0, 44100).gate == "too_short");
 }
 
-TEST_CASE ("key/0.2.0: progressions give their key; drums, noise and single chords give none", "[ai-dsp][dsp-port]")
+TEST_CASE ("key/0.3.0 and 0.2.0: progressions give their key; drums, noise and single chords give none", "[ai-dsp][dsp-port]")
 {
     for (auto [tonic, minor, rate, square] : { std::tuple { 0, false, 44100.0, true }, std::tuple { 9, true, 48000.0, false },
                                                std::tuple { 6, false, 48000.0, true }, std::tuple { 3, true, 44100.0, false } })
@@ -133,7 +133,10 @@ TEST_CASE ("key/0.2.0: progressions give their key; drums, noise and single chor
         REQUIRE (r.gate == "ok");
         CHECK (*r.tonic == tonic);
         CHECK (*r.minor == minor);
-        CHECK (r.method == std::string ("key/0.2.0"));
+        CHECK (r.method == std::string ("key/0.3.0"));
+        const auto old = detectKey (x.data(), (std::int64_t) x.size(), rate, KeyProfile::krumhansl, KeyMethod::v020);
+        CHECK (old.method == std::string ("key/0.2.0"));
+        CHECK (old.name() == r.name());
     }
     const auto drums = syn::drumLoop (170, 2, 44100, 2, 7);
     CHECK (detectKey (drums.data(), (std::int64_t) drums.size(), 44100).gate != "ok");
@@ -241,4 +244,29 @@ TEST_CASE ("root-note/0.3.0: refusals and the pitch track", "[ai-dsp][dsp-port]"
     const auto c = checkPolyphony (power.data(), (std::int64_t) power.size(), rate, syn::midiHz (36));
     CHECK (c.verdict == "chord_suspected");
     CHECK (checkPolyphony (tone.data(), (std::int64_t) tone.size(), rate, 155.0).verdict == "single_pitch");
+}
+
+TEST_CASE ("key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none", "[ai-dsp][dsp-port]")
+{
+    for (int tonic : { 2, 9 })
+    {
+        const auto x = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } }, 44100, false);
+        const auto r = detectKey (x.data(), (std::int64_t) x.size(), 44100);
+        INFO ("tonic " << tonic);
+        REQUIRE (r.gate == "ok");
+        CHECK (*r.tonic == tonic);
+        CHECK (*r.minor);
+        CHECK (r.openingBass == tonic);
+    }
+    // The single-series rule on a sustained note whose every segment is one series. F-D12 is only partly fixed:
+    // the analytic report's characterisation rows probe more Reese notes, and one of them (29, 5 saws, 20 cents)
+    // still gets a key from the Python reference and this port alike (its last segment is not one series).
+    const auto reese = syn::detunedSaws (syn::midiHz (33), 3.0, 44100, 20, 5);
+    const auto r = detectKey (reese.data(), (std::int64_t) reese.size(), 44100);
+    CHECK (r.gate == "static_harmony");
+    CHECK (r.singleSeries == true);
+    const auto major = syn::progression (5, false, 44100, false);
+    const auto m = detectKey (major.data(), (std::int64_t) major.size(), 44100);
+    CHECK (m.singleSeries == false);
+    CHECK (m.tonicEvidence == "profile");
 }

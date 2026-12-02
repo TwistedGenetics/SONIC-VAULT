@@ -1,4 +1,4 @@
-// Validation report of the C++ DSP ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, root-note/0.3.0) against analytic
+// Validation report of the C++ DSP ports (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0) against analytic
 // references: every expected value is a parameter of a fixture generated here (Synth.h, written independently
 // of the Python generators). Printed as a Markdown table; each row is PASS, FAIL or ERROR (a missing value is
 // ERROR, never PASS). Exit status 1 when any row is not PASS. Stream D. Not an accuracy claim about real
@@ -19,7 +19,7 @@ using namespace sv::analysis::ml;
 namespace syn = sv::test::aidsp;
 
 namespace {
-struct Row { std::string id, quantity, reference, measured, tolerance, status; };
+struct Row { std::string id, quantity, reference, measured, tolerance, status; bool gating = true; std::string note; };
 std::vector<Row> rows;
 const char* patternNames[4] = { "four_floor", "two_step", "break", "half_time" };
 const char* pcNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -32,7 +32,16 @@ std::string fmt (double v, int digits = 4)
 }
 void add (std::string id, std::string q, std::string ref, std::optional<std::string> got, std::string tol, bool ok)
 {
-    rows.push_back ({ std::move (id), std::move (q), std::move (ref), got ? *got : "(missing)", std::move (tol), ! got ? "ERROR" : ok ? "PASS" : "FAIL" });
+    rows.push_back ({ std::move (id), std::move (q), std::move (ref), got ? *got : "(missing)", std::move (tol), ! got ? "ERROR" : ok ? "PASS" : "FAIL", true, {} });
+}
+/** A characterisation row: reported, never gating. Used only for probes of a finding that the Python validation
+    shows as open (the role follows the finding's status, decided before the row's result is known), with the
+    finding named in the note. */
+void characterise (std::string id, std::string q, std::string ref, std::optional<std::string> got, std::string tol, bool ok, std::string note)
+{
+    add (std::move (id), std::move (q), std::move (ref), std::move (got), std::move (tol), ok);
+    rows.back().gating = false;
+    rows.back().note = std::move (note);
 }
 } // namespace
 
@@ -95,6 +104,27 @@ int main()
         const auto s = detectKey (note.data(), (std::int64_t) note.size(), 44100);
         add ("CPP-KEY-GATE-single-note", "gate", "no key", std::optional<std::string> (s.gate), "any gate except ok", s.gate != "ok");
     }
+
+    // key/0.3.0: natural-minor i-VI-III-VII loops (opening bass, F-D11) and single detuned notes (single
+    // harmonic series, F-D12).
+    for (int tonic = 0; tonic < 12; ++tonic)
+    {
+        const auto x = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } },
+                                       tonic % 2 ? 48000.0 : 44100.0, tonic % 3 == 0);
+        const auto r = detectKey (x.data(), (std::int64_t) x.size(), tonic % 2 ? 48000.0 : 44100.0);
+        const std::string ref = std::string (pcNames[tonic]) + " minor";
+        add ("CPP-KEY3-AEOLIAN-" + std::string (pcNames[tonic]) + "-i-VI-III-VII", "key of a natural-minor loop starting on i", ref,
+             std::optional<std::string> (r.gate == "ok" ? r.name() + " (" + r.tonicEvidence + ")" : "gate " + r.gate), "exact", r.gate == "ok" && r.name() == ref);
+    }
+    for (int midi : { 26, 29, 33, 38 })
+        for (auto [saws, cents] : { std::pair { 3, 10.0 }, std::pair { 5, 20.0 }, std::pair { 7, 25.0 } })
+        {
+            const auto x = syn::detunedSaws (syn::midiHz (midi), 3.0, 44100, cents, saws);
+            const auto r = detectKey (x.data(), (std::int64_t) x.size(), 44100);
+            characterise ("CPP-KEY3-SINGLE-reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-" + fmt (cents, 0) + "c", "a single detuned note has no key",
+                          "no key", std::optional<std::string> (r.gate + (r.singleSeries && *r.singleSeries ? " (single series)" : "")), "any gate except ok", r.gate != "ok",
+                          "F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto)");
+        }
 
     // Octave check: the true f0, twice it and half of it, for three timbres; weak fundamentals; octave stacks.
     for (int timbre = 0; timbre < 3; ++timbre)
@@ -186,16 +216,31 @@ int main()
 
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     int pass = 0, fail = 0, error = 0;
-    std::printf ("# C++ DSP port validation (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
+    std::printf ("# C++ DSP port validation (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
     std::printf ("Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.\n\n");
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
+    std::size_t gating = 0;
     for (const auto& r : rows)
     {
+        if (! r.gating) continue;
+        ++gating;
         std::printf ("| %s | %s | %s | %s | %s | %s |\n", r.id.c_str(), r.quantity.c_str(), r.reference.c_str(), r.measured.c_str(), r.tolerance.c_str(), r.status.c_str());
         pass += r.status == "PASS";
         fail += r.status == "FAIL";
         error += r.status == "ERROR";
     }
-    std::printf ("\n**%d PASS, %d FAIL, %d ERROR** of %zu rows (%.1f s on this machine; not a performance figure).\n", pass, fail, error, rows.size(), seconds);
-    return fail == 0 && error == 0 && ! rows.empty() ? 0 : 1;
+    std::printf ("\n**%d PASS, %d FAIL, %d ERROR** of %zu gating rows (%.1f s on this machine; not a performance figure).\n", pass, fail, error, gating, seconds);
+    int cpass = 0, cfail = 0, cerror = 0;
+    std::printf ("\n## Characterisation (reported, not gating)\n\n| ID | Quantity | Reference | Measured | Tolerance | Status | Why not gating |\n|---|---|---|---|---|---|---|\n");
+    for (const auto& r : rows)
+    {
+        if (r.gating) continue;
+        std::printf ("| %s | %s | %s | %s | %s | %s | %s |\n", r.id.c_str(), r.quantity.c_str(), r.reference.c_str(), r.measured.c_str(), r.tolerance.c_str(),
+                     r.status.c_str(), r.note.c_str());
+        cpass += r.status == "PASS";
+        cfail += r.status == "FAIL";
+        cerror += r.status == "ERROR";
+    }
+    std::printf ("\n**Characterisation: %d PASS, %d FAIL, %d ERROR** of %zu rows.\n", cpass, cfail, cerror, rows.size() - gating);
+    return fail == 0 && error == 0 && gating > 0 ? 0 : 1;
 }

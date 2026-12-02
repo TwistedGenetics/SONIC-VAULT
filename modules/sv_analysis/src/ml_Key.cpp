@@ -1,10 +1,12 @@
-// Key detection: port of key/0.2.0-proto. Stream D, phase-4/ai-dsp. Each step names the Python it reproduces
+// Key detection: port of key/0.2.0-proto and key/0.3.0-proto. Stream D, phase-4/ai-dsp. Each step names the Python it reproduces
 // (prototypes/ai-dsp/svproto/key.py and spectral.py).
 #include "sv/analysis/ml_Key.h"
 #include "sv/analysis/ml_Spectral.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <optional>
+#include <utility>
 
 namespace sv::analysis::ml {
 
@@ -16,6 +18,9 @@ constexpr double minCorrelation = 0.5, staticDistance = 0.15, segmentSeconds = 0
 constexpr double fmin = 55.0, fmax = 5000.0;
 constexpr std::size_t maxPeaks = 80;
 constexpr double pi = 3.14159265358979323846;
+// key/0.3.0-proto
+constexpr double openingDb = -10.0, seriesFmin = 25.0, seriesFloorDb = -40.0, seriesStrongDb = -20.0;
+constexpr double seriesTolCents = 30.0, seriesExplained = 0.9, seriesSameCents = 50.0;
 const char* const pcNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 // Krumhansl & Kessler (1982) and Temperley (2007) profiles, tonic first (values as in the reference; to be
@@ -102,6 +107,36 @@ std::vector<std::array<double, 12>> chromaFrames (const Spectrogram& s, double b
     }
     return out;
 }
+/** key._lowest_strong: the lowest partial within seriesStrongDb of the strongest, and the partials. */
+std::optional<double> lowestStrong (const double* row, std::size_t bins, double binHz, std::vector<Peak>& pk)
+{
+    pk = peaks (row, bins, binHz, seriesFloorDb, seriesFmin, (double) (bins - 1) * binHz);
+    if (pk.empty()) return std::nullopt;
+    double top = pk.front().mag;
+    for (const auto& p : pk) top = std::max (top, p.mag);
+    const double thr = top * std::pow (10.0, seriesStrongDb / 20.0);
+    std::optional<double> low;
+    for (const auto& p : pk)
+        if (p.mag >= thr) low = low ? std::min (*low, p.hz) : p.hz;
+    return low;
+}
+
+/** key._one_series: (lowest strong partial, whether its harmonic series explains >= 90 % of the energy). */
+std::pair<std::optional<double>, bool> oneSeries (const std::vector<double>& row, double binHz)
+{
+    std::vector<Peak> pk;
+    const auto f = lowestStrong (row.data(), row.size(), binHz, pk);
+    if (! f) return { std::nullopt, false };
+    double tot = 0, on = 0;
+    for (const auto& p : pk)
+    {
+        const double e = p.mag * p.mag;
+        tot += e;
+        const double k = std::max (1.0, std::nearbyint (p.hz / *f));
+        if (p.hz >= 0.5 * *f && std::abs (1200.0 * std::log2 (p.hz / (k * *f))) <= seriesTolCents) on += e;
+    }
+    return { f, tot > 0 && on / tot >= seriesExplained };
+}
 } // namespace
 
 std::string KeyResult::name() const
@@ -110,9 +145,10 @@ std::string KeyResult::name() const
     return std::string (pcNames[*tonic]) + (*minor ? " minor" : " major");
 }
 
-KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile)
+KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile, KeyMethod method)
 {
     KeyResult res;
+    res.method = method == KeyMethod::v030 ? keyVersion : keyVersion020;
     if (mono == nullptr || frames <= 0 || ! (sampleRate > 0) || (double) frames < minSeconds * sampleRate) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
     for (std::int64_t i = 0; i < frames; ++i) x[(std::size_t) i] = (double) mono[i];
@@ -161,9 +197,11 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     }
     const double maxMag = mags.empty() ? 0.0 : *std::max_element (mags.begin(), mags.end());
     std::vector<std::array<double, 12>> unit;
+    std::vector<std::size_t> loud;
     for (std::size_t i = 0; i < segs.size(); ++i)
         if (mags[i] >= 0.1 * maxMag && mags[i] > 0)
         {
+            loud.push_back (i);
             auto v = segs[i];
             for (auto& e : v) e /= mags[i];
             unit.push_back (v);
@@ -195,12 +233,70 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     res.candidates.assign (cands.begin(), cands.begin() + 5);
     res.score = cands[0].r;
     res.margin = cands[0].r - cands[1].r;
+    res.tonic = cands[0].tonic;
+    res.minor = cands[0].minor;
+    bool isStatic = change < staticDistance;
+    if (method == KeyMethod::v030)
+    {
+        res.tonicEvidence = "profile";
+        // Single harmonic series in every loud segment, on one lowest partial (F-D12). Segment spectra are the
+        // mean of the harmonic spectrogram's frames, summed frame by frame as NumPy's axis-0 mean.
+        std::vector<double> lows;
+        bool allSeries = true;
+        for (std::size_t i : loud)
+        {
+            const std::size_t t0 = i * per, t1 = std::min (s.frames, (i + 1) * per);
+            std::vector<double> row (s.bins, 0.0);
+            for (std::size_t t = t0; t < t1; ++t)
+                for (std::size_t k = 0; k < s.bins; ++k) row[k] += s.at (t, k);
+            for (auto& v : row) v /= (double) (t1 - t0);
+            const auto [f, one] = oneSeries (row, binHz);
+            allSeries = allSeries && one;
+            if (f) lows.push_back (*f);
+        }
+        res.singleSeries = ! lows.empty() && allSeries
+                           && 1200.0 * std::log2 (*std::max_element (lows.begin(), lows.end()) / *std::min_element (lows.begin(), lows.end())) <= seriesSameCents;
+        isStatic = isStatic || *res.singleSeries;
+        // Opening bass (F-D11): the lowest strong note of the first frame within 10 dB of the loudest.
+        std::vector<double> e (s.frames), sq (s.bins);
+        for (std::size_t t = 0; t < s.frames; ++t)
+        {
+            for (std::size_t k = 0; k < s.bins; ++k) sq[k] = s.at (t, k) * s.at (t, k);
+            e[t] = npSum (sq.data(), sq.size());
+        }
+        const double eMax = *std::max_element (e.begin(), e.end());
+        std::size_t first = 0;
+        while (first < e.size() && ! (e[first] >= eMax * std::pow (10.0, openingDb / 10.0))) ++first;
+        std::vector<Peak> pk;
+        if (first < e.size())
+            if (const auto f = lowestStrong (&s.mag[first * s.bins], s.bins, binHz, pk))
+            {
+                const double ref = 440.0 * std::pow (2.0, tuning / 1200.0);
+                res.openingBass = (int) pyMod (std::nearbyint (69.0 + 12.0 * std::log2 (*f / ref)), 12.0);
+            }
+        const int relTonic = (cands[0].tonic + 9) % 12;
+        if (! cands[0].minor && res.openingBass == relTonic)
+        {
+            const auto rel = std::find_if (cands.begin(), cands.end(), [&] (const KeyCandidate& k) { return k.tonic == relTonic && k.minor; });
+            if (rel->r >= minCorrelation)
+            {
+                double others = -INFINITY;
+                for (auto it = cands.begin() + 1; it != cands.end(); ++it)
+                    if (it != rel) others = std::max (others, it->r);
+                res.tonic = rel->tonic;
+                res.minor = true;
+                res.score = rel->r;
+                res.margin = cands[0].r - others;
+                res.tonicEvidence = "opening_bass";
+            }
+        }
+    }
     if (harmonicRatio < minHarmonicRatio) res.gate = "percussive";
     else if (entropy >= entropyAtonal || cands[0].r < minCorrelation) res.gate = "atonal";
-    else if (change < staticDistance) res.gate = "static_harmony";
+    else if (isStatic) res.gate = "static_harmony";
     else if (*res.margin < ambiguousMargin) res.gate = "ambiguous";
     else res.gate = "ok";
-    if (res.gate == "ok") { res.tonic = cands[0].tonic; res.minor = cands[0].minor; }
+    if (res.gate != "ok") { res.tonic.reset(); res.minor.reset(); }
     return res;
 }
 

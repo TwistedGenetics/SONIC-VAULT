@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace sv::test::aidsp {
@@ -64,6 +65,28 @@ inline std::vector<float> progression (int tonic, bool minor, double rate, bool 
         const bool chordMinor = minor && degrees[d] != 7;
         const int base = 60 - (root >= 6 ? 12 : 0) + root;
         const int notes[4] = { base, base + (chordMinor ? 3 : 4), base + 7, 36 + root };
+        const auto n = (std::size_t) std::llround (chordSeconds * rate);
+        std::vector<float> chord (n, 0.0f);
+        for (int m : notes)
+        {
+            const auto t = additive (midiHz (m), chordSeconds, rate, square ? squareAmps (14) : sawAmps (14));
+            for (std::size_t i = 0; i < n; ++i) chord[i] += t[i];
+        }
+        out.insert (out.end(), chord.begin(), chord.end());
+    }
+    normalise (out);
+    return out;
+}
+
+/** Any chord loop: chords = (root pitch class, minor?) in order, voiced as progression() (triads around middle
+    C, bass note 36 + root), chordSeconds each. */
+inline std::vector<float> chordLoop (const std::vector<std::pair<int, bool>>& chords, double rate, bool square, double chordSeconds = 0.8)
+{
+    std::vector<float> out;
+    for (auto [root, minor] : chords)
+    {
+        const int base = 60 - (root >= 6 ? 12 : 0) + root;
+        const int notes[4] = { base, base + (minor ? 3 : 4), base + 7, 36 + root };
         const auto n = (std::size_t) std::llround (chordSeconds * rate);
         std::vector<float> chord (n, 0.0f);
         for (int m : notes)

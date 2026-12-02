@@ -1,5 +1,5 @@
-"""Parity of the C++ ports (tempo/0.2.0, key/0.2.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0 and
-root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
+"""Parity of the C++ ports (tempo/0.2.0, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
+and root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
     python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
 
@@ -14,6 +14,7 @@ Tolerances (stated before the run):
     BPM                                                                         |difference| <= 1e-6 BPM
     scores, correlations, ratios, salience                                     |difference| <= 1e-9
     tuning (cents), sub-octave level (dB)                                       |difference| <= 1e-6
+    key/0.3.0: opening bass, tonic evidence, single series                     exact
     root note: gate, MIDI, pitch class, octave and polyphony verdicts, octave
       correction, number of runs, harmonic locks, lowest strong harmonic        exact
     frequencies (Hz), cents, glide (cents), frame RMS (dB)                      |difference| <= 1e-6
@@ -114,6 +115,25 @@ def key_fixtures(quick):
                             S.progression_varied(t, mode, sr, 9400 + t + 12 * (mode == "minor"), timbre=timbre), sr))
     out += [("drums", S.drum_loop(168, 2, 44100, "break", seed=9501), 44100), ("triad", S.chord([62, 66, 69], 3.0, 44100), 44100),
             ("noise", S.white_noise(3.0, 44100, 9502), 44100), ("silence", np.zeros(3 * 44100), 44100)]
+    return out
+
+
+def key030_fixtures(quick):
+    """Material for the key/0.3.0 rules: natural-minor loops (opening bass), major loops, single notes and a
+    detuned chord (single harmonic series)."""
+    out = []
+    for t in ((9,) if quick else (0, 4, 7, 9)):
+        for name, chords in (("i-VI-III-VII", [(t, "min"), ((t + 8) % 12, "maj"), ((t + 3) % 12, "maj"), ((t + 10) % 12, "maj")]),
+                             ("i-VII-VI-VII", [(t, "min"), ((t + 10) % 12, "maj"), ((t + 8) % 12, "maj"), ((t + 10) % 12, "maj")]),
+                             ("I-V-vi-IV", [(t, "maj"), ((t + 7) % 12, "maj"), ((t + 9) % 12, "min"), ((t + 5) % 12, "maj")]),
+                             ("vi-IV-I-V", [((t + 9) % 12, "min"), ((t + 5) % 12, "maj"), (t, "maj"), ((t + 7) % 12, "maj")])):
+            out.append((f"{name}-{K.PITCH_CLASS_NAMES[t]}", S.progression_chords(chords, 44100, 9700 + t, timbre="square"), 44100))
+    for m, n_saws, det in (((29, 5, 20),) if quick else ((29, 5, 20), (26, 3, 10), (31, 6, 35), (35, 8, 12))):
+        out.append((f"reese-{m}-{n_saws}saws-{det}c", S.reese(S.midi_to_hz(m), 3.0, 44100, detune_cents=det, n_saws=n_saws), 44100))
+    if not quick:
+        out.append(("detuned-chord-45-maj", S.normalise(sum(S.reese(S.midi_to_hz(n), 3.0, 44100, detune_cents=15, n_saws=3)
+                                                            for n in S.chord_voicing(45, "maj"))), 44100))
+        out.append(("detuned-pair-36", S.detuned_pair(S.midi_to_hz(36), 25, 3.0, 48000), 48000))
     return out
 
 
@@ -231,12 +251,17 @@ def run(cli, quick=False, out=None, command=""):
             except Exception as exc:
                 record(f"PARITY-TEMPO-{name}", "tempo/0.2.0 vs tempo/0.2.0-proto", name, sr, exc, None, None)
 
-        for name, x, sr in key_fixtures(quick):
+        key_sets = [(name, x, sr, v) for name, x, sr in key_fixtures(quick) for v in ("0.2.0", "0.3.0")]
+        key_sets += [(name, x, sr, "0.3.0") for name, x, sr in key030_fixtures(quick)]
+        for name, x, sr, v in key_sets:
             x32 = np.asarray(x, dtype=np.float32)
+            method = f"key/{v} vs key/{v}-proto"
+            tid = f"PARITY-KEY{'' if v == '0.2.0' else '3'}-{name}"
             try:
-                c = _run_cli(cli, "key", x32, sr, tmp)
-                p = K.detect_key(x32.astype(np.float64), sr, version=K.V020)
+                c = _run_cli(cli, "key", x32, sr, tmp, v)
+                p = K.detect_key(x32.astype(np.float64), sr, version=K.V020 if v == "0.2.0" else K.V030)
                 cmp = Comparison()
+                cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 cmp.exact("gate", c["gate"], p.gate)
                 cmp.exact("key", c["name"], p.name)
                 for fld, pv, tol in (("score", p.score, TOL_SCORE), ("margin", p.margin, TOL_SCORE),
@@ -245,9 +270,13 @@ def run(cli, quick=False, out=None, command=""):
                     cmp.close(fld, c[fld], pv, tol)
                 if p.candidates and c["candidates"]:
                     cmp.exact("top candidates", [(t, m) for t, m, _ in c["candidates"][:3]], [(t, m) for t, m, _ in p.candidates[:3]])
-                record(f"PARITY-KEY-{name}", "key/0.2.0 vs key/0.2.0-proto", name, sr, cmp, f"{p.gate} {p.name}", f"{c['gate']} {c['name']}")
+                if v == "0.3.0":
+                    cmp.exact("opening_bass", c["opening_bass"], p.opening_bass)
+                    cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
+                    cmp.exact("single_series", c["single_series"], p.single_series)
+                record(tid, method, name, sr, cmp, f"{p.gate} {p.name}", f"{c['gate']} {c['name']}")
             except Exception as exc:
-                record(f"PARITY-KEY-{name}", "key/0.2.0 vs key/0.2.0-proto", name, sr, exc, None, None)
+                record(tid, method, name, sr, exc, None, None)
 
         for name, x, sr, g in octave_fixtures(quick):
             x32 = np.asarray(x, dtype=np.float32)

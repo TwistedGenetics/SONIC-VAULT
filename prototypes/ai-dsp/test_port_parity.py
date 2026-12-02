@@ -16,7 +16,7 @@ class TestPortParity(unittest.TestCase):
         bad = [f"{r.test_id}: {r.verdict} {r.reason}" for r in rep.records if r.verdict != "PASS"]
         self.assertTrue(rep.records)
         self.assertEqual(bad, [])
-        self.assertTrue({"TEMPO", "KEY", "OCT", "ROOT", "POLY"} <= {r.test_id.split("-")[1] for r in rep.records})
+        self.assertTrue({"TEMPO", "KEY", "KEY3", "OCT", "ROOT", "POLY"} <= {r.test_id.split("-")[1] for r in rep.records})
 
 
 if __name__ == "__main__":

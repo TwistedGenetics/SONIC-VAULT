@@ -1,6 +1,6 @@
 #pragma once
-// Musical key detection: C++ port of the Python reference key/0.2.0-proto (prototypes/ai-dsp/svproto/
-// key.py). Stream D, phase-4/ai-dsp. Not yet a registered production method (writes nothing). Validation
+// Musical key detection: C++ port of the Python references key/0.3.0-proto (the default) and key/0.2.0-proto
+// (prototypes/ai-dsp/svproto/key.py). Stream D, phase-4/ai-dsp. Not yet a registered production method (writes nothing). Validation
 // and parity: docs/research/ai-dsp/PORT-VALIDATION.md.
 //
 // Method: resample to 22.05 kHz; 8192-point Hann STFT, hop 1024; median-filtering HPSS (17 frames x 81 bins),
@@ -11,6 +11,15 @@
 // energy), atonal (chroma entropy >= 0.985 or best correlation < 0.5), static_harmony (all 0.5 s segment
 // chromas within cosine distance 0.15), ambiguous (margin < 0.02). Scores are raw correlations, not
 // probabilities. Runs in the analysis worker (it allocates).
+// key/0.3.0 adds two rules (findings F-D11 and F-D12):
+//   opening bass    when the best key is major and the lowest strong note (within 20 dB of the strongest
+//                   partial, from 25 Hz) of the first frame within 10 dB of the loudest is the tonic of its
+//                   relative minor, and that minor key correlates at least 0.5, the relative minor is reported
+//                   (tonicEvidence "opening_bass"; score is its correlation, margin the relative pair's lead
+//                   over every other key). Major to minor only.
+//   single series   the harmony is also static when every loud 0.5 s segment is one harmonic series (>= 90 %
+//                   of its partial energy within 30 cents of multiples of its lowest strong partial) on the
+//                   same lowest partial (within 50 cents): one note, whatever its detune or beating.
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -19,9 +28,11 @@
 
 namespace sv::analysis::ml {
 
-inline constexpr const char* keyVersion = "key/0.2.0";   // port of key/0.2.0-proto
+inline constexpr const char* keyVersion = "key/0.3.0";      // port of key/0.3.0-proto (the default)
+inline constexpr const char* keyVersion020 = "key/0.2.0";   // port of key/0.2.0-proto, kept selectable
 
 enum class KeyProfile { krumhansl, temperley };
+enum class KeyMethod { v020, v030 };
 
 struct KeyCandidate { int tonic = 0; bool minor = false; double r = 0; };
 
@@ -34,10 +45,14 @@ struct KeyResult
     std::optional<double> score, margin;    // best correlation; best minus second (raw)
     std::optional<double> tuningCents, harmonicRatio, harmonicChange;
     std::array<double, 12> chroma {};       // normalised to its maximum
-    std::vector<KeyCandidate> candidates;   // best first, at most 5
+    std::vector<KeyCandidate> candidates;   // best first, at most 5 (profile correlations)
+    std::optional<int> openingBass;         // 0.3.0: pitch class of the opening's lowest strong note
+    std::string tonicEvidence;              // 0.3.0: "profile" or "opening_bass"
+    std::optional<bool> singleSeries;       // 0.3.0: every loud segment is one harmonic series
     std::string name() const;               // "F# minor", or empty
 };
 
-KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile = KeyProfile::krumhansl);
+KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile = KeyProfile::krumhansl,
+                     KeyMethod method = KeyMethod::v030);
 
 } // namespace sv::analysis::ml
