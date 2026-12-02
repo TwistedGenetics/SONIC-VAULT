@@ -7,16 +7,18 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 - the first cross-platform PR runs found real platform bugs, now fixed and waiting for re-runs;
 - two lead PRs are open: #9 (Phase 1 fixes and CI sanitizer checks) and #10 (C4 `render/1.2`).
 
-**Running now:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
+**Running now (07:40):** no agent. All six streams have finished the work that needs no decision, and wait for the decisions below. The only thing running is PR #8's CI run for F's pre-flight.
+
+**Earlier:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
 
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
 | A Core | `phase-1/final-closeout` | `c1707bd` | via #9 | **every job green** (46815359731) | E-109 search form (`= ?` for one value): the strict STAT4 test now passes on all three platforms; KI-72 holder-listing detach for every macOS disk-image test. `phase-1/core-library` (PR #2) is at `c1707bd` |
-| B Organisation | `phase-2/library-organisation` | `d6e2168` | #4 | Windows: dynamic-Huffman PNGs refused. Fault models match exactly one cause (the block type read from one header bit); the header is rewritten one field per statement. Run pending | contracts adopted; migration 9 tested; icon destination checked before reading (fixed, with a regression test) |
-| C Editor | `phase-3/sample-editor` | `0fc99e0` | #5 | run 46805947452: **all 8 golden renders and render keys identical on Linux, macOS and Windows, including the two r8brain repitch renders**; the only C failure is the S-5 known failure (intended) | subnormal canonical text and ASCII names fixed; next: an independent S-5 onset instrument, `keyFor` (render/1.2) |
-| D AI/DSP | `phase-4/ai-dsp` | `297621b` | #6 | earlier heads green | tempo 0.3.1 (E-108) in Python and C++ (parity 439/439); fresh5 66/26; next F-D22, sparse half-time loops called not rhythmic |
-| E Similarity | `phase-5/similarity` | `267fa13` | #7 | earlier heads green | pitch variants (B-13): 82 % at 1.16 % FPR on generated audio; pitch-invariant candidates double recall@10 (0.41–0.46 → 0.83–0.85); next: C++ port |
-| F Export | `phase-6/export` | `c3fe5ed` | #8 | Windows run pending: likely cause found (staging paths over MAX_PATH, now shortened); a stuck-key bug on a throwing render fixed | C4 render/1.2 adopted (no stand-in key); pack QA `pack-qa/0.2`; manifest 1.1 with its schema |
+| B Organisation | `phase-2/library-organisation` | `dca1c75` | #4 | **every job green** (46828736599), Windows included | Windows PNG fixed (block header read one field at a time; MSVC root cause not identified); develop merged; waits for the owner's mockup decision |
+| C Editor | `phase-3/sample-editor` | `7f5de4c` | #5 | run 46828740808: **17 of 17 golden renders, render keys and before-render keys identical on Linux, macOS and Windows**; the only failures are the S-5 known failure (intended) and KI-66 on Windows | export conversion, loudness (proposed), eq and stereo width; remaining stages wait for decisions (`REFUSED-STAGES.md`) |
+| D AI/DSP | `phase-4/ai-dsp` | `29bf7e3` | #6 | **every job green** (46833841651), sanitizer step clean after the lead merged develop | tempo 0.4.0 (sparse loops), fresh6 72/8 → 78/2, C++ parity 514/514 |
+| E Similarity | `phase-5/similarity` | `82cfd0d` | #7 | **every job green** (46828747243) | B-13 in C++: pitch-invariant candidates and the pitch-variant check (r8brain); related recall |
+| F Export | `phase-6/export` | `e9515ab` | #8 | `e1aefa8` every job green (46828751578); `e9515ab` (pre-flight) run pending | E-114: destination case pre-flight (`name_collision` per item, `case_probe_failed` never a pass) and absolute path limits for Windows |
 | Lead | `lead/ubsan-halt` | `e543de3` | #9, **merged** (`724b30c`) | every job green (46817371456) | A's fixes; sanitizer step (no reports in our code; KI-71 listed); Catch2 tags as labels; STAT4 executed plans equal on all platforms; KI-72 lister ran as root with 0 holders |
 | Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
 
@@ -138,23 +140,30 @@ Open:
   - a search-performance threshold in CI (the 100k benchmark is checked on the reference Mac);
   - macOS and Windows golden renders for C (arriving with PR #5's run).
 
-## Owner decisions required
+## Decisions waiting (2 December 2026, 07:00)
 
-| Decision | Stream | Asked |
-|---|---|---|
-| SV-R44 check on your Mac (testing guide §20); the build is in Downloads | A | 2 Dec 2026 |
-| SV-R38: the 21:06:48 report's Volumes and Folder walks tables | A | 1 Dec 2026 |
-| Organisation: nine mockups, five proposals, twelve questions (B's approval package) | B | 2 Dec 2026 |
-| Editor design: variant A, B or C, and proposals P-1 to P-12 | C | 2 Dec 2026 |
-| AKAIZER licence terms; normalise target (−0.3 dBFS proposed); TPDF dither default for 16-bit; S-5 candidates | C | 1–2 Dec 2026 |
-| Tempo range and octave policy; pad tempo (F-D8); weak-fundamental octave; key for full loops (F-D11); audio genre; KI-64; personal-head trigger; F-D9 | D | 1–2 Dec 2026 |
-| Labels for the four duplicate kinds (changes F-32's wording); recall against memory at 1M; part A of the reference-Mac plan | E | 2 Dec 2026 |
-| Run the MPC Live 3 procedure and return results and reference files; order of the next device kits; stereo to mono; kept-render ownership | F | 2 Dec 2026 |
-| Lead decisions for review: E-96 (contract versioning), E-97 (PCM-hash identity) | lead | 2 Dec 2026 |
-| **KI-71:** a UBSan report inside the bundled SQLite 3.50.4 (`balance_nonroot`). It is listed in every Linux sanitizer run, not suppressed. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason? | lead | 2 Dec 2026 |
-| Stream D: is a loop that starts on its vi chord in the minor key (F-D19)? Should the key rule also move minor to major (F-D18)? | D | 2 Dec 2026 |
-| Stream F: approve ADRs 0024–0027 | F | 2 Dec 2026 |
+Almost everything still open in the streams waits on one of the decisions below. Each stream's own documents give the detail and its current default.
 
-For the independent engineering authority, not the owner:
-- C's DSP choices: DC removal method, mid/side scaling, loudness under 400 ms, `tg.truepeak/1`;
-- D's two corrected unit-test bounds.
+### For the owner
+
+| # | Decision | Stream | Where the detail is |
+|---|---|---|---|
+| 1 | **Test SV-R44 on your Mac:** the build in your Downloads folder, testing guide §20 | A | `docs/phase-1/TESTING-ON-YOUR-MAC.md` §20 |
+| 2 | SV-R38: the 21:06:48 report's Volumes and Folder walks tables | A | testing guide §19 |
+| 3 | **Editor design:** variant A, B or C, and proposals P-1 to P-12 | C | "Choose the editor design" page |
+| 4 | **Organisation mockups:** nine screens, five proposals and twelve questions; also: is collapsing undoable, the undo-journal size cap, the PNG decoder recommendation | B | `docs/streams/B-mockup-approval-package.md` and `B-png-decoder-evaluation.md` |
+| 5 | **KI-71:** SQLite's UBSan report. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason | lead | known issues |
+| 6 | Editor defaults: normalise target (−0.3 dBFS proposed); TPDF dither for 16-bit export; ping-pong loops with a crossfade (refuse, or define a ping-pong crossfade) | C | `DSP-SPECIFICATIONS.md`, `REFUSED-STAGES.md` |
+| 7 | Editor licences and character: AKAIZER terms; stretch candidates (Signalsmith, Bungee, Rubber Band or élastique); the saturation curves; the vintage-sampler characteristics | C | `REFUSED-STAGES.md`, S-5 plan |
+| 8 | Analysis policy: the tempo range (F-D17); whether pads get a tempo (F-D8); whether three even hits get a tempo (F-D21); whether a loop starting on vi is minor (F-D19); whether the key rule may also move minor to major (F-D18); the root octave of weak fundamentals (F-D4); audio genre for one-shots; KI-64 | D | `docs/research/ai-dsp/VALIDATION.md` |
+| 9 | Similarity labels (decision 7): "Identical file", "Same audio", "Near duplicate", "Similar sound", plus "Repitched copy" and the "Same sound, other note" hint. Recall against memory at 1M (decision 8). Part A of the reference-Mac benchmark (generated vectors only). Later: running the embedding exporter on your library | E | `docs/research/similarity/ARCHITECTURE.md` §13 |
+| 10 | Export: run the MPC Live 3 procedure and send its results and reference files; the order of the next device kits; stereo-to-mono default; the manifest inside the pack; content-check thresholds; mixed sample rates as a warning; ownership of kept renders; ADRs 0024–0027 | F | `docs/research/export/` |
+| 11 | Lead decisions for your review: E-96 (contract versions), E-97 (embedding identity by PCM hash) | lead | decision register |
+
+### For the independent reviewer
+
+- **Review 01 packages:** `docs/parallel/review-01/`.
+- **Stream C's DSP choices:** DC removal; mid/side scaling; loudness under 400 ms; `tg.truepeak/1`; `tg.channels/1`; `tg.loudness/1`.
+- **Every check or bound changed after a measurement,** in the section above: C's S-5 and width (E-111); D's two unit-test bounds and its characterisation rows.
+- **The S-5 known failure.**
+
