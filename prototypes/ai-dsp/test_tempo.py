@@ -248,3 +248,47 @@ class TestPoliciesVersion041(unittest.TestCase):
         levels = [c for c, _ in new.candidates]
         for f in (0.5, 1.0, 2.0):
             self.assertAlmostEqual(levels[(0.5, 1.0, 2.0).index(f)], f * new.bpm, delta=0.001)
+
+
+class TestFindingVersion042(unittest.TestCase):
+    """F-D22: the sparse-loop test's grid alignment over the hits only. tempo/0.4.2-proto; 0.4.1 frozen."""
+
+    def test_f_d22_sparse_loop_with_off_grid_sample_ends(self):
+        # fresh6 TEMPO6-SPARSE2-ks_b-174-kit0-44100 (development material since the seventh increment).
+        x = s.jungle_break(174, 2, 44100, "ks_b", seed=16012, kit=s.FRESH6_KITS[0])
+        old = tempo.estimate_tempo(x, 44100, version=tempo.V041)
+        new = tempo.estimate_tempo(x, 44100, version=tempo.V042)
+        self.assertEqual((old.gate, old.onsets, old.hits), ("not_rhythmic", 11, 5))
+        self.assertAlmostEqual(old.grid_alignment, 6 / 11, places=9)
+        self.assertEqual((new.gate, new.sparse_loop, new.snapped, new.loop_beats), ("ok", True, True, 8))
+        self.assertAlmostEqual(new.bpm, 174.0, delta=0.01)
+        self.assertEqual(new.grid_alignment, 1.0)
+
+    def test_random_hits_noise_pads_and_three_hits_stay_refused(self):
+        rng = np.random.default_rng(1234)                  # not the null-set seeds (30000-30119)
+        sr = 44100
+        voices = (s.kick(sr, seed=15), s.snare(sr, seed=16), s.hat(sr, seed=17))
+        cases = []
+        for _ in range(12):
+            d = rng.uniform(2.2, 6.5)
+            x = np.zeros(int(d * sr))
+            for _ in range(int(rng.integers(8, 36))):
+                v = voices[int(rng.integers(0, 3))]
+                t = int(rng.uniform(0, d - 0.05) * sr)
+                x[t:t + len(v)] += v[: len(x) - t] * rng.uniform(0.3, 1.0)
+            cases.append(x)
+        cases += [s.white_noise(3.9, sr, 18), s.progression_varied(7, "major", sr, 19, chord_seconds=0.7),
+                  np.concatenate([s.kick(sr, seed=20)] * 3 + [np.zeros(2 * sr)])]
+        for k, x in enumerate(cases):
+            with self.subTest(k=k):
+                a = tempo.estimate_tempo(x, sr, version=tempo.V041)
+                b = tempo.estimate_tempo(x, sr, version=tempo.V042)
+                if a.gate != "ok":
+                    self.assertEqual(b.gate, a.gate)
+                    self.assertFalse(b.sparse_loop)
+
+    def test_dense_loops_are_unchanged(self):
+        for x in (s.jungle_break(172, 2, 44100, "jungle_a", seed=3), s.drum_loop(128, 4, 44100, "four_floor", seed=4)):
+            a = tempo.estimate_tempo(x, 44100, version=tempo.V041)
+            b = tempo.estimate_tempo(x, 44100, version=tempo.V042)
+            self.assertEqual((a.gate, a.bpm, a.snapped, a.candidates), (b.gate, b.bpm, b.snapped, b.candidates))

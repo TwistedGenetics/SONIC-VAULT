@@ -71,6 +71,8 @@ VERSION_SETS = {
     # Seventh increment, all three Review 02 versions: key/0.4.0-proto (no first-chord rule; relative pair),
     # tempo/0.4.1-proto, root-note/0.4.0-proto (octave candidates).
     "0.4.0": {"key": K.V040, "tempo": T.V041, "root": P.ROOT_V040, "oct": P.OCT_V020},
+    # Eighth increment: tempo/0.4.2-proto (the sparse-loop alignment over the hits, F-D22).
+    "0.4.0+tempo0.4.2": {"key": K.V040, "tempo": T.V042, "root": P.ROOT_V040, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7", "fresh8")
