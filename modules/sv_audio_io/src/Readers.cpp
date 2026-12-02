@@ -591,7 +591,7 @@ std::unique_ptr<AudioReader> openRobust (const std::filesystem::path& file, cons
         return fail ("cloud_placeholder", "stored in the cloud and not downloaded to this Mac (iCloud Drive, Dropbox or OneDrive online-only); download it in Finder to analyse it");
     std::uint8_t head[16] {};
     std::size_t got = 0;
-    if (bytes && *bytes) { got = std::min<std::size_t> (16, (*bytes)->size()); std::memcpy (head, (*bytes)->data(), got); }
+    if (bytes && *bytes) { got = std::min<std::size_t> (16, (*bytes)->size()); if (got > 0) std::memcpy (head, (*bytes)->data(), got); }   // an empty buffer's data() may be null
     else
     {
         errno = 0;
