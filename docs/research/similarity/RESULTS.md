@@ -377,6 +377,39 @@ Result files: `results/cpp_ab_idmap_{hashmap,sorted}_100000.json`.
 - **It costs memory: about 10 times IVF-PQ's.** It keeps 1 KB of float16 per item in memory, about 1 GB at 1M (computed). That is outside the draft 256 MiB budget at 1M.
 - **1M was not run in this increment,** as instructed.
 
+### 3.7 Fifth increment: one shared id and delta component, unchanged answers and files at 100k
+
+**Change.** IVF-PQ and IVF-Flat each held their own copy of the row-to-id array, the tombstones, the sorted live-id index and the exact delta list. Both now use `detail::RowIds` and `detail::DeltaList` (`RowIds.h`), at `22ec721`.
+
+**Check.** The same command was run on the code before and after the change:
+`sv_similarity_bench index --dir VEC --n 100000 --dim 512 --nlist 256 --m 64 --train 100000 --nprobe 32 --rerank 500 --external --flat --save FILE --answers PREFIX`
+- **Runs.** Before: at `40526ab`. After: on the working tree that became `22ec721`, then again at `0255169`, whose C++ equals `22ec721` (`git diff 22ec721 0255169 -- modules tests` is empty).
+- **Machine.** The sandbox VM (2 cores, shared with other agents), one thread, gcc 13.3, `-O3`, NDEBUG.
+- **Result files.** `results/cpp_refactor_before_100000.json`, `cpp_refactor_after_100000.json` and `cpp_refactor_at_0255169_100000.json`.
+
+| Compared, before against after | Result |
+|---|---|
+| Saved IVF-PQ file (8,750,732 bytes) | byte-identical (`cmp`), both after-runs |
+| Saved IVF-Flat file (1,826,436 bytes) | byte-identical, both after-runs |
+| Every query's 10 (id, score) answers, IVF-PQ | 0 of 1,000 queries differ (byte-identical answer files) |
+| Every query's 10 (id, score) answers, IVF-Flat | 0 of 1,000 queries differ |
+| Recall@10 | 0.9557 (IVF-PQ), 0.9792 (IVF-Flat): equal |
+| Computed index bytes; measured heap | equal (IVF-PQ 10,754,576 / 10,755,280 bytes) |
+
+**Latency is not compared.** One run each, on a shared machine:
+
+| Run | IVF-PQ p50 (ms) | IVF-Flat p50 (ms) | 1-minute load average at start |
+|---|---|---|---|
+| Before (`40526ab`) | 1.26 | 4.49 | 1.30 |
+| After (working tree) | 1.32 | 4.88 | 2.04 |
+| After (`0255169`) | 1.23 | 4.20 | 0.21 |
+
+The first after-run was slower and the second faster than the before-run. Three runs cannot separate a change from the machine's load, so neither a regression nor a gain is claimed.
+
+**Sanitizers.** `sv_tests_similarity` passed 45 of 45 under ASan and UBSan, with `halt_on_error=1` for both and leak detection on, and printed no sanitizer report (sandbox).
+
+**Embedding export on a generated database** (`export_embeddings.py`, [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md) §4). On a generated 300-item, 64-dimension database built from schema 11, `sv_similarity_bench` read the export. Brute force gave recall@10 1.0 against the exporter's ground truth, and so did IVF-PQ and IVF-Flat with every list probed (nprobe 16 of 16). This checks the file format only; it is not a measurement.
+
 ## 4. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.

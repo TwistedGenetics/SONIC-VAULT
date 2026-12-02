@@ -5,6 +5,8 @@
   - **First,** 1 December 2026.
   - **Second,** 2 December 2026: the C++ module, Independent Review 01's four kinds, the trade-off study, the reference-Mac plan and the map architecture.
   - **Third,** 2 December 2026: C2 `embedding/1.1` adopted; embeddings per distinct audio (the lead's decision); a sorted id index; IVF-PQ index files; the decoder-change carry-over proposal.
+  - **Fourth,** 2 December 2026: IVF-Flat in C++; migration 11 after D's review (E-106); the Windows file rule.
+  - **Fifth,** 2 December 2026: one shared id and delta-list component for both indexes; the read-only embedding exporter for the reference-Mac benchmark.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -70,6 +72,8 @@ flowchart LR
 | `Kinds.h` | the four kinds, §3 |
 | `VectorStore.h` | exact float16 conversion; dot kernels with a fixed summation order, vectorised by the compiler; checksummed store files; a file row source |
 | `VectorIndex.h` | brute force; IVF-PQ with exact re-ranking, a delta list and tombstones |
+| `IvfFlat.h` | IVF-Flat: list-ordered float16 vectors, exact scores |
+| `RowIds.h` | shared by both indexes: row ids, tombstones, the sorted live-id index and the exact delta list |
 | `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
 | `NearDuplicates.h` | star grouping |
 | `MockEmbedding.h` | the mock C2 provider |

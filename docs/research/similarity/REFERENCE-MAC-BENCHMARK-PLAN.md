@@ -4,7 +4,7 @@
 
 **Who runs it.** The owner runs it later. Until then, only generated vectors are used, and no sandbox figure decides anything.
 
-**Status.** Plan only. Part A can be run now. Part B needs Stream D's model, and an exporter that is not written yet (§4). The C++ bench has been built and run only on Linux; that it builds on macOS is expected (POSIX `pread`, no Linux-only calls apart from optional `/proc` reads) but unverified.
+**Status.** Plan only. Part A can be run now. Part B needs Stream D's model; its exporter, `export_embeddings.py`, exists and is tested on generated databases only (§4). The C++ bench has been built and run only on Linux; that it builds on macOS is expected (POSIX `pread`, no Linux-only calls apart from optional `/proc` reads) but unverified.
 
 ## 1. What it must answer
 
@@ -52,9 +52,18 @@ The Phase 5 exit criterion is separate: similarity recall@10 on **owner-judged**
 **Preconditions:**
 - Stream D's model is installed (licence register row, checksum).
 - Embeddings have been computed for the owner's library by the analysis worker and stored in `embeddings` (one model and preprocessing version).
-- **To be written by Stream E:** `export_embeddings.py`. It opens a copy of the database read-only, and writes `vectors.f16`, `query_ids.i64`, `query_vectors.f32` and the exact float32 `truth_top10.i64` in the same format as `export_vectors.py`.
-  - **One row per distinct `pcmHash`.** Audio-identical files share an embedding (C2 1.1); counting them twice would fill the top 10 with copies.
-  - **Queries.** 1,000 random library items. Each query excludes itself and every item with the same `pcmHash`.
+- **The owner's permission** to run the exporter on his library, on his Mac. Until then it has run on generated databases only.
+
+**The exporter, `prototypes/similarity/export_embeddings.py`** (fifth increment, `export-embeddings/0.1-proto`):
+- **Command.** `python3 prototypes/similarity/export_embeddings.py --db DATABASE --model NAME --model-version V --out DIR [--preprocessing P] [--queries 1000] [--seed 7]`, with Sonic Vault closed. `--out` must be outside the database's folder.
+- **What it writes.** The files `sv_similarity_bench index --dir DIR` reads, in the format of `export_vectors.py`: `vectors.f16`, `query_ids.i64`, `query_vectors.f32`, the exact float32 `truth_top10.i64`, plus `ids.i64` (row number to `embeddings.id`) and `meta.json` (tool, schema, model and weights digest, preprocessing, sizes, seed, and the source's SHA-256 keyed by role; no path or file name).
+- **Read-only, on a copy.** SQLite never opens the source. The database and its `-wal` are copied into a private temporary folder, and only the copy is opened; the copy is removed afterwards. The source files are hashed before and after; if they changed, it stops (exit 3). It needs free disk space for one copy of the database.
+- **Local only.** It imports no network module (tested), and reads only the `embeddings`, `ml_models` and `schema_migrations` tables: no file names, paths or tags.
+- **Refusals (exit 2).** A schema other than 11; a file that is not a Sonic Vault database, or that SQLite cannot read; a failed `PRAGMA integrity_check`; a model that is unknown or not `verified`; several preprocessing versions without `--preprocessing`; `i8` vectors, mixed dimensions or non-unit vectors; an output inside the database's folder.
+- **One row per distinct `pcmHash`.** Schema 11 stores embeddings per distinct audio, so audio-identical files already share one row (C2 1.1); counting them twice would fill the top 10 with copies. Only whole-file embeddings (`segment = -1`) are exported.
+- **Queries.** 1,000 random rows (seeded). Each query excludes only itself, since no other row has the same `pcmHash`.
+- **Memory.** It never holds the whole vector matrix: rows are written as they are read, and the truth is computed in chunks of 10,000 rows from the written file. Its peak at 1M was not measured.
+- **Tests** (`test_export_embeddings.py`, generated databases): the output equals the expected float16 rows and an independent full-sort ground truth; the source folder has the same files and bytes afterwards, also with WAL and a live writer; refusals for schema 8, schema 12, a foreign SQLite file, a file that is not SQLite, a damaged database (failed integrity check), an unverified or unknown model, `i8` vectors, mixed dimensions, non-unit vectors, several preprocessing versions without `--preprocessing`, and an output inside the source's folder; the source folder is unchanged after the refusals tested for it; `meta.json` holds no path or file name; no network import.
 
 **Runs:**
 1. **At the library's own size, N_real.** The full grid of §3: brute force, IVF-PQ (m 64 and 128; re-rank 500 to 2,000; nprobe 16 to 128) and IVF-Flat (C++, once implemented). USearch HNSW is added only after its dependency and register steps are approved (M 16 and 32; ef 64 to 512; float16 and int8).

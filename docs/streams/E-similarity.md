@@ -70,6 +70,17 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Allocator heap counters** in the bench. The id index alone: hash map 45.85, sorted arrays 12.00 bytes per item (measured).
 - **Tests:** C++ 43/43, also under ASan + UBSan and with `ctest -j2`; Python 43 + 1 skipped (44/44 with D's file and develop's schema).
 
+**Fifth increment** (2 December 2026):
+- **`develop` merged** (`0e71759`, merge `d7a87c5`). The six parity tests carry the `print-on-pass` label, so CI prints their figures on every platform. They print only generated-data figures, never a path or file name.
+- **One shared component.** `detail::RowIds` and `detail::DeltaList` (`RowIds.h`) hold the row ids, tombstones, sorted live-id index and exact delta list for both IVF-PQ and IVF-Flat. Answers and files are unchanged at 100k (sandbox):
+  - both saved index files are byte-identical before and after;
+  - 0 of 1,000 queries' answers differ, for each index;
+  - recall, index bytes and heap are equal.
+  - Latency was not compared (one run each). Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §3.7.
+- **`export_embeddings.py`** for the reference-Mac benchmark, part B. It reads a copy, never the source, and nothing leaves the machine. It refuses any schema but 11, and has run on generated databases only. Its rules: [REFERENCE-MAC-BENCHMARK-PLAN.md](../research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md) §4.
+- **No 1M run,** as instructed.
+- **Tests:** C++ 45/45, also under ASan + UBSan with `halt_on_error=1` (0 reports); Python 50 + 1 skipped.
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
@@ -78,7 +89,7 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - a map prototype;
 - owner-judged sets;
 - the carry-over itself (design only);
-- `export_embeddings.py` for real embeddings.
+- the export of real embeddings (waits for D's model and the owner's permission).
 
 **Open findings:**
 - **L1.** Same-note tonal sounds are suggested as near duplicates.
@@ -90,5 +101,5 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 
 **Waiting on:**
 - Stream D: a model;
-- the lead: the carry-over schema columns in migration 11, the scanner hook (Stream A), register rows;
+- the lead: the scanner hook for carry-over (Stream A), register rows;
 - the owner: the decisions in ARCHITECTURE.md §13.
