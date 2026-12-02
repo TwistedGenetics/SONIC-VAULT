@@ -131,3 +131,43 @@ Drafted in [design/organisation/GUI-IMPLEMENTATION-PLAN.md](../../design/organis
     - differential: 1,500 of 1,500 random valid PNGs decoded identically to the oracle, and Pillow agreed on 813 of 813 comparable files;
     - mutation campaign: 2,000,000 iterations, no sanitizer report, 0 invariant failures.
   - Not run: macOS, Windows, ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and coverage-guided fuzzing (no libFuzzer runtime in the sandbox).
+
+### Fourth increment (2 December 2026, headless; adopts the shared contracts)
+- **Develop merged.** `develop` at `75ed5a8` was merged into this branch as `1447d39`, with no conflicts. It brings `sv::Result`, `sv_contracts` (C3 1.1, which includes this stream's `count` and paged `items`) and migration 0008 (`library_links`, SV-R44; schema 8). After the merge, before any change, 47/47 organisation tests passed at schema 8.
+- **Shared result type** (`922be34`).
+  - `sv::virt::Result` and `sv::virt::Error` are now aliases of `sv::Result` and `sv::Error`. Misuse (reading the value of an error, or the error of a value) now aborts instead of throwing `std::logic_error`. No test relied on the exception.
+  - Error codes are lower_snake_case strings, as `sv::virt::errc` constants: `not_found`, `invalid_argument`, `not_allowed`, `cycle`, `depth_limit`, `conflict`, `nothing_to_undo`, `schema_unsupported`, `io`, `damaged`, `newer_version`, `unsupported`, `too_large`, `too_small`, `not_png`, `unresolved`, `database`.
+  - The earlier kebab-case names (for example `not-found`) and `errorCodeName` are gone. Nothing outside `sv_virtual` and its tests used them.
+- **Contracts from `sv_contracts`** (`98251c4`).
+  - C3 types (`NodeKind`, `NodeId`, `ItemRef`, `IconRef`, `NodeInfo`, `CollectionStore`, `collectionsContractVersion`) are using-declarations of `sv::contracts`, so this stream keeps no copy of the C3 1.1 defaults. `toString (NodeKind)`, `nodeKindFromString` and `makeDatabaseStore` stay in `sv_virtual`.
+  - The database store overrides both `items` overloads and declares `using CollectionStore::items;`.
+  - The C7 constants come from `OrganisationBackup.h`: `organisationBackupContractVersion`, the format and version text, the integrity member and algorithm, `maxBackupBytes` and `canReadBackupVersion`. The unused local name `backupContractVersion` was dropped.
+  - `sv_virtual` links `sv_contracts`. The backup and collection file formats did not change.
+- **Windows CI fix** (`c2724c0`). CI run 46793416768 failed to build `bench_organisation.cpp` with MSVC (`__VERSION__` undeclared). The benchmark now names its compiler portably:
+  - MSVC: `_MSC_FULL_VER` under `_MSC_VER`;
+  - clang: `__clang_version__`;
+  - GCC: `__VERSION__`.
+  - Checked here with GCC only (prints `GCC 13.3.0`). The MSVC branch is first compiled by the next Windows CI run.
+- **toggleCollapsed proposal** (`5213125`). Regenerated against the merged `app/` files, using `sv::Result<void>` and `virt::errc::notFound`. `git apply --check` passes, and the affected `app/gui` sources pass `g++ -fsyntax-only` with the same warnings as before. It is still a proposal: not applied to `app/`, linked or run.
+- **Migration 9** (`764bd38`). `schema/proposed/B-organisation.sql` is now described as migration 9 on top of schema 8. The SQL body is unchanged, because it touches nothing 0008 created and 0008 adds no trigger or view.
+  - New tests apply it exactly as the runner applies a numbered migration: foreign keys off, one transaction, `foreign_key_check`, and a `schema_migrations` row 9 named `0009_organisation` with the script's SHA-256. Three paths are covered:
+    - **7→9:** a populated schema-7 database, taken to 8 by the real runner, then to 9;
+    - **8→9:** a populated schema-8 database;
+    - **released library:** a copy of `tests/fixtures/legacy/library-532f7f9-schema7.sqlite`, taken from 7 to 8 by `openLibraryDatabase`, then to 9.
+  - Each path checks:
+    - schema version 9 and migrations 1–9 recorded;
+    - `PRAGMA integrity_check` and `foreign_key_check` clean;
+    - `collection_nodes`, `collection_items`, `icons`, `pack_projects`, `virtual_samples` and `library_links` identical row for row;
+    - saved searches ordered by name;
+    - the Organiser working on the result (a `collection` node is created);
+    - a build without migration 9 refusing the database ("newer than this build (8)").
+  - On the released library, the song project keeps its `F minor` key, both originals and the virtual sample are kept, and the virtual sample still has exactly one reference. The fixture's hash is unchanged.
+  - The older cases (the script on fresh and populated databases at every built-in base schema from 7) still run.
+  - **For the lead's migration register:** row 9 can now read "rebased onto 8; tested 7→9, 8→9 and on library-532f7f9-schema7". It currently says "applies on schema 7 today, to be rebased onto 8". That file is the lead's and was not changed here.
+- **Ownership.** `resources/icons/builtin/` is now Stream B's in the module ownership register (lead, 2 December 2026), for the built-in collection icons only. The existing `resources/icon/` app icon stays Stream A's. The folder does not exist yet and nothing was put in it in this increment. The 29 new icons are in `design/icons/`, which `app/CMakeLists.txt` already embeds (GUI plan). Whether they also go under `resources/icons/builtin/` is decided at GUI integration, after the owner approves the mockups.
+- **Tests (sandbox, x86_64 Linux, GCC 13.3; builds and tests through `tools/dev/locked-build.sh`, except one quick `clang++ -fsyntax-only` of the benchmark and fuzz harness sources, which ran outside the lock):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **50/50** passed in RelWithDebInfo (49 organisation test cases, two of them new for migration 9, and the contracts test).
+  - ASan and UBSan (`build/asan`, `-DSV_SANITIZE=ON`): the same 50/50 passed. Run directly, `sv_tests_organisation` passed 35,410 assertions in 49 test cases and `sv_tests_contracts` 90,014 assertions in 23 test cases, with no sanitizer report in the output.
+  - The whole local suite (`ctest --test-dir build/local -j2`, 214 tests, Phase 1 included): 213 passed; `dsp_validation_report` was *Not Run* because its executable had not been built here. After building `sv_dsp_report` it passed alone, so all 214 have passed, in two runs.
+  - Harnesses rebuilt at `764bd38`: `sv_fuzz_organisation mutate … 20000 11` (non-sanitized build) reported 0 invariant failures, with refusal codes in the new spelling. `sv_bench_organisation --rows 1000 --runs 3` printed `compiler GCC 13.3.0`. No new measurements are recorded from that smoke run.
+  - Not run: macOS, Windows (the MSVC fix is compiled first by CI), ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and the 2,000,000-iteration fuzz campaign (the decoder changed only in how it spells error codes; not repeated).
