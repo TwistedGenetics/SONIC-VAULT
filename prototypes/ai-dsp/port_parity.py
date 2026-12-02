@@ -1,5 +1,6 @@
-"""Parity of the C++ ports (tempo/0.2.0, tempo/0.3.1 and tempo/0.4.0, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
-and root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
+"""Parity of the C++ ports (tempo/0.2.0, 0.3.1, 0.4.0 and 0.4.1; key/0.2.0, 0.3.0 and 0.4.0; octave-check/0.2.0,
+pitch-track/0.2.0, polyphony/0.2.0; root-note/0.3.0 and 0.4.0; written-compare/0.1.0 and 0.2.0, in
+modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
     python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
 
@@ -22,6 +23,13 @@ Tolerances (stated before the run):
     frequencies (Hz), cents, glide (cents), frame RMS (dB)                      |difference| <= 1e-6
     voiced probability, score, explained fractions, run and frame times         |difference| <= 1e-9
     pitch track: frame count and unvoiced (NaN) frames                          exact
+    key/0.4.0: tonic evidence, relative pair keys exact; the pair's correlations
+      and the bass shares within 5e-5 (the reference rounds them to 4 decimals)
+    tempo/0.4.1: hits exact; candidate levels within 5e-4 BPM and saliences
+      within 5e-5 (the reference rounds them to 3 and 4 decimals)
+    root-note/0.4.0: octave candidates exact (both sides round as Python's round)
+    written-compare 0.1.0 and 0.2.0: relation and measured note exact; evidence (dB) exact
+(The 0.4.x tolerances were added in the eighth increment, before its first parity run.)
 A missing value on one side only is FAIL; a crash of the runner is ERROR.
 """
 from __future__ import annotations
@@ -150,6 +158,55 @@ def tempo040_fixtures(quick):
                 t = int(rng.uniform(0, d - 0.05) * 44100)
                 x[t:t + len(v)] += v[: len(x) - t] * rng.uniform(0.3, 1.0)
             out.append((f"random-hits-{k}", x, 44100))
+    return out
+
+
+def tempo041_fixtures(quick):
+    """Material for tempo/0.4.1 (hits; alternatives of the snapped tempo), from development matrices only: the fresh4 and
+    fresh6 three-hit files, cut and faded hits, four and five hits, and sparse loops at the hit threshold."""
+    sr = 44100
+    fade = lambda v: v * np.linspace(1.0, 0.0, len(v)) ** 2  # noqa: E731
+    out = [("fresh6-three-kicks", np.concatenate([S.kick(sr, seed=16930)] * 3 + [np.zeros(2 * sr)]), sr),
+           ("fresh6-ks1h_a-166", S.jungle_break(166, 2, 48000, "ks1h_a", seed=16003, kit=S.FRESH6_KITS[0]), 48000)]
+    if not quick:
+        out += [("three-faded-snares", np.concatenate([np.pad(fade(S.snare(sr, seed=62001)), (0, int(0.1 * sr)))] * 3 + [np.zeros(2 * sr)]), sr),
+                ("four-kicks", np.concatenate([S.kick(sr, seed=62002)] * 4 + [np.zeros(2 * sr)]), sr),
+                ("five-kicks-48k", np.concatenate([S.kick(48000, seed=62003)] * 5 + [np.zeros(2 * 48000)]), 48000),
+                ("fresh6-ks_b-174", S.jungle_break(174, 2, sr, "ks_b", seed=16012, kit=S.FRESH6_KITS[0]), sr),
+                ("dnb-halftime-87-4bar", S.jungle_break(87, 4, sr, "halftime", seed=62004), sr)]
+    return out
+
+
+def key040_fixtures(quick):
+    """Material for key/0.4.0 (no first-chord rule; the relative pair), from development matrices' designs: a loop and its
+    rotation, bass-decided and leading-tone-decided loops, and the fresh3-style square loops of the bass-ratio study."""
+    out = []
+    for t in ((9,) if quick else (0, 2, 9, 11)):
+        for name, chords in (("i-VI-III-VII", [(0, "min"), (8, "maj"), (3, "maj"), (10, "maj")]),
+                             ("III-VII-i-VI", [(3, "maj"), (10, "maj"), (0, "min"), (8, "maj")]),
+                             ("i-VI-i-VII", [(0, "min"), (8, "maj"), (0, "min"), (10, "maj")]),
+                             ("III-iv-V-i", [(3, "maj"), (5, "min"), (7, "maj"), (0, "min")]),
+                             ("IV-V-I-I", [(5, "maj"), (7, "maj"), (0, "maj"), (0, "maj")])):
+            ch = [((t + i) % 12, q) for i, q in chords]
+            out.append((f"{name}-{K.PITCH_CLASS_NAMES[t]}", S.progression_chords(ch, 44100, 63000 + t, timbre="saw"), 44100))
+    if not quick:
+        for t in (9, 10):
+            ch = [((t + i) % 12, q) for i, q in ((0, "min"), (8, "maj"), (3, "maj"), (10, "maj"))]
+            out.append((f"square-0.6s-48k-{K.PITCH_CLASS_NAMES[t]}", S.progression_chords(ch, 48000, 63100 + t, chord_seconds=0.6, timbre="square"), 48000))
+    return out
+
+
+def written_fixtures(quick):
+    """(name, signal, rate, [(written pc, written octave or None, C3 = 60), ...]) for written-compare 0.1.0 and 0.2.0."""
+    sr = 44100
+    out = [("weak-41--14dB-2h", S.weak_fundamental_tone(S.midi_to_hz(41), 0.8, sr, -14.0, 2), sr,
+            [(5, 1, True), (5, 0, True), (5, 2, True), (5, 2, False), (6, 1, True), (5, None, True)])]
+    if not quick:
+        out += [("weak-33--20dB-8h", S.weak_fundamental_tone(S.midi_to_hz(33), 0.8, sr, -20.0, 8), sr, [(9, 0, True), (9, 1, True), (9, 1, False)]),
+                ("weak-47--24dB-2h-48k", S.weak_fundamental_tone(S.midi_to_hz(47), 0.8, 48000, -24.0, 2), 48000, [(11, 1, True), (11, 2, True), (11, 2, False)]),
+                ("reese-29-5saws", S.reese(S.midi_to_hz(29), 0.9, sr, detune_cents=15, n_saws=5), sr, [(5, 0, True), (5, 1, True), (5, 1, False)]),
+                ("saw-45", S.tone(S.midi_to_hz(45), 0.8, sr), sr, [(9, 1, True), (9, 2, True), (9, 2, False), (9, None, True)]),
+                ("shepard-C", S.shepard(0, 0.8, sr), sr, [(0, 3, True), (0, 4, True)])]
     return out
 
 
@@ -282,20 +339,29 @@ def run(cli, quick=False, out=None, command=""):
         tempo_sets = [(name, x, sr, v) for name, x, sr in tempo_fixtures(quick) for v in ("0.2.0", "0.3.1", "0.4.0")]
         tempo_sets += [(name, x, sr, v) for name, x, sr in tempo031_fixtures(quick) for v in ("0.3.1", "0.4.0")]
         tempo_sets += [(name, x, sr, "0.4.0") for name, x, sr in tempo040_fixtures(quick)]
+        # Eighth increment: every tempo fixture again with tempo/0.4.1, plus its own.
+        tempo_sets += [(name, x, sr, "0.4.1") for name, x, sr in tempo_fixtures(quick) + tempo031_fixtures(quick)
+                       + tempo040_fixtures(quick) + tempo041_fixtures(quick)]
         for name, x, sr, v in tempo_sets:
             x32 = np.asarray(x, dtype=np.float32)
-            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40'}[v] }-{name}"
+            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40', '0.4.1': '41'}[v] }-{name}"
             method = f"tempo/{v} vs tempo/{v}-proto"
             try:
                 c = _run_cli(cli, "tempo", x32, sr, tmp, v)
-                p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040}[v])
+                p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040, "0.4.1": T.V041}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 if v != "0.2.0":
                     cmp.exact("half_beat", c["half_beat"], bool(p.half_beat))
                     cmp.exact("loop_evidence", c["loop_evidence"], bool(p.loop_evidence))
                     cmp.close("gate_bpm", c["gate_bpm"], p.gate_bpm, TOL_BPM)
-                if v == "0.4.0":
+                if v == "0.4.1":
+                    cmp.exact("hits", c["hits"], p.hits)
+                    cmp.exact("candidates", len(c["candidates"]), len(p.candidates))
+                    for (cb, cs), (pb, ps) in zip(c["candidates"], p.candidates):
+                        cmp.close("candidate_bpm (3 decimals)", cb, float(pb), 5e-4)
+                        cmp.close("candidate_salience (4 decimals)", _num(cs), None if ps is None else float(ps), 5e-5)
+                if v in ("0.4.0", "0.4.1"):
                     cmp.exact("sparse_loop", c["sparse_loop"], bool(p.sparse_loop))
                     cmp.close("grid_alignment", c["grid_alignment"], p.grid_alignment, TOL_SCORE)
                     cmp.close("bar_repeat", c["bar_repeat"], p.bar_repeat, TOL_SCORE)
@@ -314,13 +380,15 @@ def run(cli, quick=False, out=None, command=""):
 
         key_sets = [(name, x, sr, v) for name, x, sr in key_fixtures(quick) for v in ("0.2.0", "0.3.0")]
         key_sets += [(name, x, sr, "0.3.0") for name, x, sr in key030_fixtures(quick)]
+        # Eighth increment: every key fixture again with key/0.4.0, plus its own.
+        key_sets += [(name, x, sr, "0.4.0") for name, x, sr in key_fixtures(quick) + key030_fixtures(quick) + key040_fixtures(quick)]
         for name, x, sr, v in key_sets:
             x32 = np.asarray(x, dtype=np.float32)
             method = f"key/{v} vs key/{v}-proto"
-            tid = f"PARITY-KEY{'' if v == '0.2.0' else '3'}-{name}"
+            tid = f"PARITY-KEY{ {'0.2.0': '', '0.3.0': '3', '0.4.0': '4'}[v] }-{name}"
             try:
                 c = _run_cli(cli, "key", x32, sr, tmp, v)
-                p = K.detect_key(x32.astype(np.float64), sr, version=K.V020 if v == "0.2.0" else K.V030)
+                p = K.detect_key(x32.astype(np.float64), sr, version={"0.2.0": K.V020, "0.3.0": K.V030, "0.4.0": K.V040}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 cmp.exact("gate", c["gate"], p.gate)
@@ -335,6 +403,16 @@ def run(cli, quick=False, out=None, command=""):
                     cmp.exact("opening_bass", c["opening_bass"], p.opening_bass)
                     cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
                     cmp.exact("single_series", c["single_series"], p.single_series)
+                if v == "0.4.0":
+                    cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
+                    cmp.exact("single_series", c["single_series"], p.single_series)
+                    cmp.exact("relative_pair", [(t, m) for t, m, _ in c["relative_pair"]], [(t, m) for t, m, _ in p.relative_pair])
+                    for (_, _, cr), (_, _, pr) in zip(c["relative_pair"], p.relative_pair):
+                        cmp.close("relative_pair_r (4 decimals)", cr, float(pr), 5e-5)
+                    cmp.exact("bass_chroma present", c["bass_chroma"] is None, not p.bass_chroma)
+                    if c["bass_chroma"] is not None and p.bass_chroma:
+                        for cb, pb in zip(c["bass_chroma"], p.bass_chroma):
+                            cmp.close("bass_share (4 decimals)", cb, float(pb), 5e-5)
                 record(tid, method, name, sr, cmp, f"{p.gate} {p.name}", f"{c['gate']} {c['name']}")
             except Exception as exc:
                 record(tid, method, name, sr, exc, None, None)
@@ -359,13 +437,20 @@ def run(cli, quick=False, out=None, command=""):
             except Exception as exc:
                 record(f"PARITY-OCT-{name}", "octave-check/0.2.0 vs octave-check/0.2.0-proto", name, sr, exc, None, None)
 
-        for name, x, sr, with_track in root_fixtures(quick):
+        root_sets = [(name, x, sr, wt, "0.3.0") for name, x, sr, wt in root_fixtures(quick)]
+        root_sets += [(name, x, sr, False, "0.4.0") for name, x, sr, _ in root_fixtures(quick)]   # eighth increment
+        for name, x, sr, with_track, rv in root_sets:
             x32 = np.asarray(x, dtype=np.float32)
             xd = x32.astype(np.float64)
+            rtag = "ROOT" if rv == "0.3.0" else "ROOT4"
             try:
-                c = _run_cli(cli, "root", x32, sr, tmp)
-                p = P.root_note(xd, sr, version=P.ROOT_V030)
+                c = _run_cli(cli, "root", x32, sr, tmp, rv)
+                p = P.root_note(xd, sr, version=P.ROOT_V030 if rv == "0.3.0" else P.ROOT_V040)
                 cmp = Comparison()
+                cmp.exact("method", c["method"], p.method.replace("-proto", ""))
+                if rv == "0.4.0":
+                    cmp.exact("octave_candidates", [list(t) for t in c["octave_candidates"]],
+                              [[int(m), float(e), None if d is None else float(d)] for m, e, d in p.octave_candidates])
                 cmp.exact("gate", c["gate"], p.gate)
                 cmp.exact("root_midi", c["root_midi"], p.root_midi)
                 cmp.exact("pitch_class", c["pitch_class"], p.pitch_class)
@@ -405,10 +490,37 @@ def run(cli, quick=False, out=None, command=""):
                             cmp.close("frame_rms_db", a_, float(b_), TOL_FINE)
                         for a_, b_ in zip(t["times"], pt.times):
                             cmp.close("frame_time", a_, float(b_), TOL_SCORE)
-                record(f"PARITY-ROOT-{name}", "root-note/0.3.0 vs root-note/0.3.0-proto" + (" (+ pitch track)" if with_track else ""), name, sr,
+                record(f"PARITY-{rtag}-{name}", f"root-note/{rv} vs root-note/{rv}-proto" + (" (+ pitch track)" if with_track else ""), name, sr,
                        cmp, f"{p.gate} {p.root_midi}", f"{c['gate']} {c['root_midi']}")
             except Exception as exc:
-                record(f"PARITY-ROOT-{name}", "root-note/0.3.0 vs root-note/0.3.0-proto", name, sr, exc, None, None)
+                record(f"PARITY-{rtag}-{name}", f"root-note/{rv} vs root-note/{rv}-proto", name, sr, exc, None, None)
+
+        for name, x, sr, cases in written_fixtures(quick):
+            x32 = np.asarray(x, dtype=np.float32)
+            xd = x32.astype(np.float64)
+            p = P.root_note(xd, sr, version=P.ROOT_V040)
+            for pc, octv, c3 in cases:
+                tid = f"PARITY-WRITTEN-{name}-pc{pc}-oct{octv}-{'c3' if c3 else 'c4'}"
+                try:
+                    c = _run_cli(cli, "written", x32, sr, tmp, pc, "none" if octv is None else octv, "c3" if c3 else "c4")
+                    cmp = Comparison()
+                    if p.settled_hz is None:
+                        cmp.exact("no measurement", c["v010"], None)
+                        got = exp = "no measurement"
+                    else:
+                        m = 69.0 + 12.0 * math.log2(p.settled_hz / 440.0)
+                        cmp.close("measured_midi", c["measured_midi"], m, TOL_FINE)
+                        a = P.compare_with_written(m, p.octave, pc, octv, c3)
+                        b = P.compare_with_written(m, p.octave, pc, octv, c3, candidates=p.octave_candidates)
+                        for tag, cc, pp in (("0.1.0", c["v010"], a), ("0.2.0", c["v020"], b)):
+                            cmp.exact(f"{tag} relation", cc["relation"], pp["relation"])
+                            cmp.exact(f"{tag} measured", cc["measured"], pp["measured"])
+                            cmp.exact(f"{tag} method", cc["method"], pp.get("method", cc["method"]).replace("-proto", ""))
+                            cmp.exact(f"{tag} evidence_db", cc["evidence_db"], pp.get("evidence_db"))
+                        exp, got = f"{a['relation']} / {b['relation']}", f"{c['v010']['relation']} / {c['v020']['relation']}"
+                    record(tid, "written-compare/0.1.0 and 0.2.0 vs -proto (on root-note/0.4.0)", name, sr, cmp, exp, got)
+                except Exception as exc:
+                    record(tid, "written-compare/0.1.0 and 0.2.0 vs -proto", name, sr, exc, None, None)
 
         for name, x, sr, f0 in poly_fixtures(quick):
             x32 = np.asarray(x, dtype=np.float32)

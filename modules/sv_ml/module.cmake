@@ -20,4 +20,5 @@ target_sources(sv_analysis PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_Key.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_OctaveCheck.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_Partials.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_RootNote.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_RootNote.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/sv_analysis/src/ml_WrittenNote.cpp")

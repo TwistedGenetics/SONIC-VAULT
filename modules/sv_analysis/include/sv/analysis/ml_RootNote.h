@@ -32,7 +32,16 @@ namespace sv::analysis::ml {
 
 inline constexpr const char* pitchTrackVersion = "pitch-track/0.2.0";   // port of pitch-track/0.2.0-proto
 inline constexpr const char* polyphonyVersion = "polyphony/0.2.0";      // port of polyphony/0.2.0-proto
-inline constexpr const char* rootNoteVersion = "root-note/0.3.0";       // port of root-note/0.3.0-proto
+inline constexpr const char* rootNoteVersion = "root-note/0.3.0";       // port of root-note/0.3.0-proto (the default)
+inline constexpr const char* rootNoteVersion040 = "root-note/0.4.0";    // port of root-note/0.4.0-proto, selectable (E-116)
+
+/** root-note/0.4.0 adds the Review 02 policy "preserve alternative octave candidates": whenever a pitch is found
+    (gate ok or octave_ambiguous), the reported note and the notes an octave below and above, each with the share
+    of partial energy on its harmonics and the level of the partial at its frequency in dB re the strongest (none
+    when absent). Both values are rounded as the reference rounds them (4 and 2 decimals, Python's round). Evidence
+    only: every decision is root-note/0.3.0's. */
+enum class RootNoteMethod { v030, v040 };
+struct OctaveCandidate { int midi = 0; double explained = 0; std::optional<double> partialDb; };
 
 struct PitchTrack
 {
@@ -71,8 +80,14 @@ struct RootNoteResult
     std::optional<double> score;                       // mean voiced probability over the settled run (raw)
     std::vector<PitchRun> runs;
     std::vector<int> harmonicLocks;                    // indices of runs skipped as harmonic locks
+    std::vector<OctaveCandidate> octaveCandidates;     // 0.4.0: low to high; empty without a pitch
 };
 
-RootNoteResult estimateRootNote (const float* x, std::int64_t frames, double sampleRate, bool correctOctave = true);
+RootNoteResult estimateRootNote (const float* x, std::int64_t frames, double sampleRate, bool correctOctave = true,
+                                 RootNoteMethod method = RootNoteMethod::v030);
+
+/** Python's round(x, digits) for a finite double: the exact binary value rounded to `digits` decimals, ties to
+    even (as CPython's float rounding). */
+double pyRoundDigits (double x, int digits);
 
 } // namespace sv::analysis::ml

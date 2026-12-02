@@ -1,4 +1,4 @@
-// Tempo estimation: port of tempo/0.2.0-proto, tempo/0.3.1-proto and tempo/0.4.0-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
+// Tempo estimation: port of tempo/0.2.0-proto, tempo/0.3.1-proto, tempo/0.4.0-proto and tempo/0.4.1-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
 // reproduces (prototypes/ai-dsp/svproto/tempo.py).
 #include "sv/analysis/ml_Tempo.h"
 #include "sv/analysis/ml_Spectral.h"
@@ -18,6 +18,48 @@ constexpr double fps = (double) analysisRate / (double) hop;   // 172.265625, ex
 
 double timeFrame (double t) { return (t * analysisRate + (double) nFft / 2) / (double) hop; }
 double frameTime (double j) { return (j * (double) hop - (double) nFft / 2) / analysisRate; }
+
+// tempo/0.4.1: an onset is a hit (an attack) when, across its time, the mean square rises (30 ms before against
+// 50 ms after) or the median absolute first difference more than doubles (count_hits).
+constexpr double hitPreSeconds = 0.03, hitPostSeconds = 0.05, hitHfRatio = 2.0;
+
+double medianNp (std::vector<double> v)
+{
+    std::sort (v.begin(), v.end());
+    const std::size_t n = v.size();
+    return n % 2 ? v[n / 2] : (0. + v[n / 2 - 1] + v[n / 2]) / 2.0;
+}
+
+int countHits (const std::vector<double>& x, double sampleRate, const std::vector<std::size_t>& pk)
+{
+    const auto n = (std::ptrdiff_t) x.size();
+    std::vector<double> d (x.size(), 0.0);
+    for (std::ptrdiff_t i = 1; i < n; ++i) d[(std::size_t) i] = std::abs (x[(std::size_t) i] - x[(std::size_t) i - 1]);
+    const auto preN = (std::ptrdiff_t) std::nearbyint (hitPreSeconds * sampleRate);
+    const auto postN = (std::ptrdiff_t) std::nearbyint (hitPostSeconds * sampleRate);
+    auto meanSquare = [&] (std::ptrdiff_t a, std::ptrdiff_t b)
+    {
+        std::vector<double> sq;
+        for (std::ptrdiff_t k = a; k < b; ++k) sq.push_back (x[(std::size_t) k] * x[(std::size_t) k]);
+        return sq.empty() ? 0.0 : npSum (sq.data(), sq.size()) / (double) sq.size();
+    };
+    auto median = [&] (std::ptrdiff_t a, std::ptrdiff_t b)
+    {
+        return b > a ? medianNp (std::vector<double> (d.begin() + a, d.begin() + b)) : 0.0;
+    };
+    int hits = 0;
+    for (std::size_t p : pk)
+    {
+        const auto i = std::max<std::ptrdiff_t> (0, (std::ptrdiff_t) std::nearbyint (frameTime ((double) p) * sampleRate));
+        const auto lo = std::max<std::ptrdiff_t> (0, i - preN);
+        const auto preB = std::min (i, n), preA = std::min (lo, preB);         // x[lo:i], clipped as a slice
+        const auto postA = std::min (i, n), postB = std::min (i + postN, n);   // x[i:i + postN]
+        const double ePre = meanSquare (preA, preB), ePost = meanSquare (postA, postB);
+        const double mPre = median (preA, preB), mPost = median (postA, postB);
+        if (ePost > ePre || mPost > hitHfRatio * mPre) ++hits;
+    }
+    return hits;
+}
 
 // tempo/0.4.0 sparse-loop test.
 constexpr double sparseMinAlignment = 0.75, sparseGridTolerance = 0.015, sparseMinBarRepeat = 0.17;
@@ -220,9 +262,10 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
-    const bool v040 = st.method == TempoMethod::v040;
+    const bool v041 = st.method == TempoMethod::v041;
+    const bool v040 = st.method == TempoMethod::v040 || v041;       // 0.4.1 includes every 0.4.0 rule
     const bool v031 = st.method == TempoMethod::v031 || v040;       // 0.4.0 includes every 0.3.1 rule
-    res.method = v040 ? tempoVersion : v031 ? tempoVersion031 : tempoVersion020;
+    res.method = v041 ? tempoVersion041 : v040 ? tempoVersion : v031 ? tempoVersion031 : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
@@ -234,6 +277,11 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     const auto pk = findPeaks (env, top > 0 ? 0.3 * top : 1.0, (std::size_t) std::max (1, (int) (0.05 * fps)));
     res.onsets = (int) pk.size();
     if (res.onsets < minOnsets) { res.gate = "not_rhythmic"; return res; }
+    if (v041)
+    {
+        res.hits = countHits (x, sampleRate, pk);
+        if (*res.hits < minOnsets) { res.gate = "not_rhythmic"; return res; }    // three hits (or fewer) are not a tempo
+    }
 
     const auto r = autocorrelation (env);
     // np.arange(lo, 2 lo, 0.05): length ceil(lo / 0.05), values lo + i * ((lo + 0.05) - lo).
@@ -341,6 +389,15 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 res.bpm = bestBpm;
                 res.snapped = true;
                 res.loopBeats = bestN;
+                if (v041)        // the alternatives are those of the reported (snapped) tempo
+                {
+                    res.candidates.clear();
+                    for (double b : { bestBpm / 2.0, bestBpm, bestBpm * 2.0 })
+                    {
+                        const double sv = salience (r, b);
+                        res.candidates.push_back ({ b, std::isfinite (sv) ? std::optional<double> (sv) : std::nullopt });
+                    }
+                }
             }
         }
         if (v031 && ! res.snapped)

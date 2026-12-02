@@ -8,6 +8,7 @@
 #include "sv/analysis/ml_OctaveCheck.h"
 #include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Tempo.h"
+#include "sv/analysis/ml_WrittenNote.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -268,9 +269,149 @@ int main()
         add ("CPP-ROOT-GATE-minor-triad", "A minor triad: no single root", "any gate except ok", std::optional<std::string> (r.gate), "gate not ok", r.gate != "ok");
     }
 
+    // Eighth increment: the Review 02 versions (selectable; the C++ defaults are unchanged, E-116). Roles set before the
+    // first run: every row below is gating except where characterise() says why.
+    {
+        // key/0.4.0: a loop and its rotation get the same answer, and it is never a wrong key (the minor key, or the
+        // relative pair holding it); single detuned notes get no key (the same notes as CPP-KEY3-SINGLE).
+        auto keyText = [] (const KeyResult& r)
+        {
+            if (r.gate == "ok") return r.name() + " (" + r.tonicEvidence + ")";
+            if (r.gate == "relative_ambiguous" && r.relativePair.size() == 2)
+                return "pair " + std::string (pcNames[r.relativePair[0].tonic]) + " major / " + std::string (pcNames[r.relativePair[1].tonic]) + " minor";
+            return "gate " + r.gate;
+        };
+        for (int tonic = 0; tonic < 12; ++tonic)
+        {
+            const double rate = tonic % 2 ? 48000.0 : 44100.0;
+            const bool square = tonic % 3 == 0;
+            const auto a = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } }, rate, square);
+            const auto b = syn::chordLoop ({ { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false }, { tonic, true }, { (tonic + 8) % 12, false } }, rate, square);
+            const auto ra = detectKey (a.data(), (std::int64_t) a.size(), rate, KeyProfile::krumhansl, KeyMethod::v040);
+            const auto rb = detectKey (b.data(), (std::int64_t) b.size(), rate, KeyProfile::krumhansl, KeyMethod::v040);
+            const std::string ta = keyText (ra), tb = keyText (rb);
+            add ("CPP-KEY4-ROTATION-" + std::string (pcNames[tonic]), "i-VI-III-VII and the same chords from III: the same answer", "equal",
+                 std::optional<std::string> (ta + " | " + tb), "identical gate and key", ra.gate == rb.gate && ra.tonic == rb.tonic && ra.minor == rb.minor);
+            const bool right = ra.gate == "ok" && ra.tonic == tonic && ra.minor == true;
+            const bool pair = ra.gate == "relative_ambiguous" && ra.relativePair.size() == 2 && ra.relativePair[1].tonic == tonic && ra.relativePair[0].tonic == (tonic + 3) % 12;
+            const bool wrong = (ra.gate == "ok" && ! right) || (ra.gate == "relative_ambiguous" && ! pair);
+            add ("CPP-KEY4-AEOLIAN-" + std::string (pcNames[tonic]), "natural-minor loop from i: no wrong key",
+                 std::string (pcNames[tonic]) + " minor, or the pair", std::optional<std::string> (ta), "not a wrong key", ! wrong);
+            // i-VI-i-VII: the minor tonic is the bass twice as long as anything else; whether the bass decides is reported.
+            const auto c = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { tonic, true }, { (tonic + 10) % 12, false } }, rate, square);
+            const auto rc = detectKey (c.data(), (std::int64_t) c.size(), rate, KeyProfile::krumhansl, KeyMethod::v040);
+            const bool cRight = rc.gate == "ok" && rc.tonic == tonic && rc.minor == true;
+            const bool cPair = rc.gate == "relative_ambiguous" && rc.relativePair.size() == 2 && rc.relativePair[1].tonic == tonic;
+            add ("CPP-KEY4-TONICBASS-" + std::string (pcNames[tonic]), "i-VI-i-VII: no wrong key", std::string (pcNames[tonic]) + " minor, or the pair",
+                 std::optional<std::string> (keyText (rc)), "not a wrong key", cRight || cPair || (rc.gate != "ok" && rc.gate != "relative_ambiguous"));
+            characterise ("CPP-KEY4-TONICBASS-DECIDED-" + std::string (pcNames[tonic]), "i-VI-i-VII: the bass decides the pair", std::string (pcNames[tonic]) + " minor (bass)",
+                          std::optional<std::string> (keyText (rc)), "decided, right", cRight, "how often the pair is decided is a property of the method, not a fault");
+        }
+        for (int midi : { 26, 29, 33, 38 })
+            for (auto [saws, cents] : { std::pair { 3, 10.0 }, std::pair { 5, 20.0 }, std::pair { 7, 25.0 } })
+            {
+                const auto x = syn::detunedSaws (syn::midiHz (midi), 3.0, 44100, cents, saws);
+                const auto r = detectKey (x.data(), (std::int64_t) x.size(), 44100, KeyProfile::krumhansl, KeyMethod::v040);
+                add ("CPP-KEY4-SINGLE-reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-" + fmt (cents, 0) + "c", "a single detuned note has no key (key/0.4.0)",
+                     "no key", std::optional<std::string> (r.gate == "ok" ? "ok: " + r.name() : r.gate), "any gate except ok or relative_ambiguous",
+                     r.gate != "ok" && r.gate != "relative_ambiguous");
+            }
+
+        // tempo/0.4.1: three equally spaced hits (cut or faded) get no tempo; trimmed loops keep their tempo, with the
+        // alternatives of the reported tempo.
+        TempoSettings v041;
+        v041.method = TempoMethod::v041;
+        std::uint32_t hs = 900;
+        for (int which : { 0, 1 })
+            for (double spacing : { 0.3, 0.45, 0.6 })
+                for (bool faded : { false, true })
+                {
+                    const double rate = faded ? 48000.0 : 44100.0;
+                    const auto x = syn::evenHits (3, spacing, rate, which, faded, ++hs);
+                    const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), rate, v041);
+                    add ("CPP-TEMPO41-THREEHITS-" + std::string (which == 0 ? "kick" : "snare") + "-" + fmt (spacing, 2) + "s-" + (faded ? "faded" : "cut"),
+                         "three equally spaced hits: no tempo", "no tempo",
+                         std::optional<std::string> (r.gate == "ok" ? fmt (*r.bpm, 2) + " BPM" : r.gate + (r.hits ? ", hits " + std::to_string (*r.hits) : "")),
+                         "any gate except ok", r.gate != "ok");
+                }
+        for (int count : { 4, 5 })
+        {
+            const auto x = syn::evenHits (count, 0.4, 44100, 0, false, 950 + (std::uint32_t) count);
+            const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v041);
+            characterise ("CPP-TEMPO41-HITS-" + std::to_string (count), std::to_string (count) + " equally spaced kicks", "reported only",
+                          std::optional<std::string> (r.gate == "ok" ? fmt (*r.bpm, 2) + " BPM" : r.gate), "-", true,
+                          "four or five hits keep a tempo under 0.4.1 (E-116), for the reviewer");
+        }
+        std::uint32_t ls = 960;
+        for (double bpm : { 128.0, 170.0, 174.0 })
+            for (int p : { 0, 1, 2, 3, 6, 7 })
+            {
+                const auto x = syn::drumLoop (bpm, 4, 44100, p, ++ls);
+                const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v041);
+                const bool ok = r.gate == "ok" && r.bpm && r.snapped && std::abs (*r.bpm - bpm) <= 0.01;
+                add ("CPP-TEMPO41-LOOP-" + fmt (bpm, 0) + "-p" + std::to_string (p), "BPM of a trimmed 4-bar loop (tempo/0.4.1)", fmt (bpm, 2),
+                     std::optional<std::string> (r.gate == "ok" ? fmt (*r.bpm, 4) + (r.snapped ? " snapped" : "") : "gate " + r.gate), "+/- 0.01, snapped", ok);
+                const bool alt = r.gate == "ok" && r.candidates.size() == 3 && std::abs (r.candidates[0].bpm - *r.bpm / 2.0) <= 1e-9
+                                 && std::abs (r.candidates[2].bpm - *r.bpm * 2.0) <= 1e-9;
+                add ("CPP-TEMPO41-ALT-" + fmt (bpm, 0) + "-p" + std::to_string (p), "half-time and double-time alternatives of the reported tempo",
+                     "T/2 and 2T", std::optional<std::string> (r.candidates.size() == 3 ? fmt (r.candidates[0].bpm, 3) + ", " + fmt (r.candidates[2].bpm, 3) : "none"),
+                     "within 1e-9 BPM", alt);
+            }
+
+        // root-note/0.4.0: the written note and both neighbouring octaves among the candidates, for weak-fundamental tones
+        // and Reese basses; every decision as root-note/0.3.0.
+        auto rootRows = [&] (const std::string& id, const std::string& what, const std::vector<float>& x, double rate, int midi)
+        {
+            const auto a = estimateRootNote (x.data(), (std::int64_t) x.size(), rate);
+            const auto b = estimateRootNote (x.data(), (std::int64_t) x.size(), rate, true, RootNoteMethod::v040);
+            std::string cands;
+            bool has = false, other = false;
+            for (const auto& c : b.octaveCandidates)
+            {
+                cands += (cands.empty() ? "" : ", ") + std::to_string (c.midi);
+                has = has || c.midi == midi;
+                other = other || (c.midi != midi && (c.midi - midi) % 12 == 0);
+            }
+            add ("CPP-ROOT4-CANDIDATES-" + id, what + ": octave candidates", std::to_string (midi) + " and another octave",
+                 std::optional<std::string> (cands.empty() ? "none (gate " + b.gate + ")" : cands), "the note and another octave", has && other);
+            add ("CPP-ROOT4-SAME-" + id, what + ": decisions as root-note/0.3.0", a.gate + " " + (a.rootMidi ? std::to_string (*a.rootMidi) : std::string ("-")),
+                 std::optional<std::string> (b.gate + " " + (b.rootMidi ? std::to_string (*b.rootMidi) : std::string ("-"))), "identical",
+                 a.gate == b.gate && a.rootMidi == b.rootMidi && a.pitchClass == b.pitchClass);
+        };
+        for (int midi : { 33, 41, 47 })
+            for (double db : { -12.0, -20.0 })
+                rootRows ("weak-" + std::to_string (midi) + "-" + fmt (-db, 0) + "dB", "weak fundamental", syn::additive (syn::midiHz (midi), 0.8, 44100, { std::pow (10.0, db / 20.0), 1.0, 0.5, 0.33 }), 44100, midi);
+        for (int midi : { 24, 28, 33 })
+            for (auto [saws, cents] : { std::pair { 3, 9.0 }, std::pair { 7, 23.0 } })
+            {
+                const auto x = syn::detunedSaws (syn::midiHz (midi), 0.9, 44100, cents, saws);
+                rootRows ("reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws", "Reese", x, 44100, midi);
+                rootRows ("reese-" + std::to_string (midi) + "-" + std::to_string (saws) + "saws-lp300", "low-passed Reese", syn::lowpass2 (x, 44100, 300.0), 44100, midi);
+            }
+
+        // written-compare/0.1.0 and 0.2.0: the decision table (as the Python NOTE-CMP rows) and the candidate rule.
+        auto oc = [] (const char* v, std::optional<int> sh) { OctaveCheckResult r; r.verdict = v; r.shiftSemitones = sh; return r; };
+        const auto ok = oc ("consistent", 0), low = oc ("suspect_low", 12), high = oc ("suspect_high", -12), amb = oc ("ambiguous", std::nullopt);
+        const std::vector<OctaveCandidate> present { { 42, 1.0, std::nullopt }, { 54, 1.0, -3.0 }, { 66, 0.5, -6.0 } };
+        const std::vector<OctaveCandidate> absent { { 42, 1.0, std::nullopt }, { 54, 1.0, -3.0 }, { 66, 0.5, std::nullopt } };
+        const struct { const char* id; double m; const OctaveCheckResult* o; std::optional<int> octv; bool c3; const std::vector<OctaveCandidate>* c; const char* want; } table[] = {
+            { "agree", 66.1, &ok, 3, true, nullptr, "agree" }, { "other-convention", 54.0, &ok, 3, true, nullptr, "other_convention" },
+            { "octave-conflict", 30.0, &ok, 3, true, nullptr, "octave_conflict" }, { "pc-conflict", 31.0, &ok, 3, true, nullptr, "pitch_class_conflict" },
+            { "no-octave", 30.0, &ok, std::nullopt, true, nullptr, "pitch_class_agrees" }, { "ki64-measured-low", 54.0, &low, 3, true, nullptr, "measurement_octave_error" },
+            { "ki64-ambiguous", 54.0, &amb, 3, true, nullptr, "octave_undetermined" }, { "ki64-measured-high", 78.0, &high, 3, true, nullptr, "measurement_octave_error" },
+            { "c4-pref-agree", 54.0, &ok, 3, false, nullptr, "agree" }, { "c4-pref-other", 66.0, &ok, 3, false, nullptr, "other_convention" },
+            { "v020-supported", 54.0, &amb, 3, true, &present, "written_octave_supported" }, { "v020-no-partial", 54.0, &amb, 3, true, &absent, "octave_undetermined" },
+            { "v020-consistent-check", 54.0, &ok, 3, true, &present, "other_convention" } };
+        for (const auto& t : table)
+        {
+            const auto w = compareWithWritten (t.m, t.o, 6, t.octv, t.c3, t.c);
+            add (std::string ("CPP-WRITTEN-") + t.id, "relation (" + w.method + ")", t.want, std::optional<std::string> (w.relation), "exact", w.relation == t.want);
+        }
+    }
+
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     int pass = 0, fail = 0, error = 0;
-    std::printf ("# C++ DSP port validation (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
+    std::printf ("# C++ DSP port validation (defaults tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0; selectable tempo/0.4.1, key/0.4.0, root-note/0.4.0, written-compare/0.2.0)\n\n");
     std::printf ("Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.\n\n");
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
     std::size_t gating = 0;

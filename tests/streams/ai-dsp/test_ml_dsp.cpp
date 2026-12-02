@@ -6,6 +6,7 @@
 #include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Spectral.h"
 #include "sv/analysis/ml_Tempo.h"
+#include "sv/analysis/ml_WrittenNote.h"
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <complex>
@@ -324,4 +325,121 @@ TEST_CASE ("tempo/0.4.0: the sparse-loop test accepts a sparse loop and refuses 
         const auto x = syn::randomHits (3.0 + 0.5 * k, 44100, 10 + 4 * k, 950u + (std::uint32_t) k);
         CHECK_FALSE (estimateTempo (x.data(), (std::int64_t) x.size(), 44100).sparseLoop);
     }
+}
+
+TEST_CASE ("key/0.4.0: the first chord decides nothing; relative pairs are reported; leading tone and bass decide", "[ai-dsp][dsp-port]")
+{
+    for (int tonic : { 2, 9 })
+    {
+        INFO ("tonic " << tonic);
+        // A natural-minor loop from i and the same four chords from III: 0.4.0 answers the same; 0.3.0 (opening bass) does not.
+        const auto a = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } }, 44100, false);
+        const auto b = syn::chordLoop ({ { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false }, { tonic, true }, { (tonic + 8) % 12, false } }, 44100, false);
+        const auto ra = detectKey (a.data(), (std::int64_t) a.size(), 44100, KeyProfile::krumhansl, KeyMethod::v040);
+        const auto rb = detectKey (b.data(), (std::int64_t) b.size(), 44100, KeyProfile::krumhansl, KeyMethod::v040);
+        CHECK (ra.method == std::string (keyVersion040));
+        CHECK (ra.gate == rb.gate);
+        CHECK (ra.tonic == rb.tonic);
+        CHECK (ra.minor == rb.minor);
+        // Not a wrong key: the minor key, or the relative pair holding it.
+        const bool right = ra.gate == "ok" && ra.tonic == tonic && ra.minor == true;
+        const bool pair = ra.gate == "relative_ambiguous" && ra.relativePair.size() == 2
+                          && ra.relativePair[1].tonic == tonic && ra.relativePair[1].minor && ra.relativePair[0].tonic == (tonic + 3) % 12 && ! ra.relativePair[0].minor;
+        CHECK ((right || pair));
+        CHECK (ra.bassChroma.has_value());
+        const auto oldA = detectKey (a.data(), (std::int64_t) a.size(), 44100);
+        CHECK (oldA.method == std::string (keyVersion));          // the default stays key/0.3.0 (E-116)
+        CHECK (oldA.relativePair.empty());
+        CHECK (! oldA.bassChroma.has_value());
+    }
+}
+
+TEST_CASE ("tempo/0.4.1: three hits are not a tempo; loops keep their tempo and the alternatives of the snapped tempo", "[ai-dsp][dsp-port]")
+{
+    TempoSettings v041;
+    v041.method = TempoMethod::v041;
+    for (int which : { 0, 1 })
+        for (bool faded : { false, true })
+        {
+            const auto x = syn::evenHits (3, 0.4, 44100, which, faded, 70 + (std::uint32_t) which);
+            const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v041);
+            INFO ("voice " << which << (faded ? " faded" : " cut") << ": onsets " << r.onsets << ", hits " << (r.hits ? *r.hits : -1));
+            CHECK (r.method == std::string (tempoVersion041));
+            CHECK (r.gate != "ok");
+        }
+    for (int p : { 0, 2, 6 })
+    {
+        const auto x = syn::drumLoop (170, 4, 44100, p, 801 + (std::uint32_t) p);
+        const auto a = estimateTempo (x.data(), (std::int64_t) x.size(), 44100);
+        const auto b = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v041);
+        INFO ("pattern " << p);
+        REQUIRE (b.gate == "ok");
+        CHECK (a.gate == b.gate);
+        CHECK (*a.bpm == *b.bpm);
+        CHECK (b.hits.has_value());
+        CHECK (*b.hits >= 4);
+        REQUIRE (b.candidates.size() == 3);
+        CHECK (std::abs (b.candidates[0].bpm - *b.bpm / 2.0) < 1e-9);
+        CHECK (std::abs (b.candidates[2].bpm - *b.bpm * 2.0) < 1e-9);
+        CHECK (! a.hits.has_value());                              // 0.4.0 (the default) does not count hits
+    }
+}
+
+TEST_CASE ("root-note/0.4.0: octave candidates for weak-fundamental and Reese basses; decisions as 0.3.0", "[ai-dsp][dsp-port]")
+{
+    const double rate = 44100;
+    const auto weak = syn::additive (syn::midiHz (41), 0.8, rate, { std::pow (10.0, -14.0 / 20.0), 1.0 });
+    const auto reese = syn::detunedSaws (syn::midiHz (28), 0.9, rate, 15, 5);
+    for (const auto* x : { &weak, &reese })
+    {
+        const auto a = estimateRootNote (x->data(), (std::int64_t) x->size(), rate);
+        const auto b = estimateRootNote (x->data(), (std::int64_t) x->size(), rate, true, RootNoteMethod::v040);
+        CHECK (b.method == std::string (rootNoteVersion040));
+        CHECK (a.gate == b.gate);
+        CHECK (a.rootMidi == b.rootMidi);
+        CHECK (a.pitchClass == b.pitchClass);
+        CHECK (a.octaveCandidates.empty());
+        REQUIRE (b.octaveCandidates.size() == 3);
+        CHECK (b.octaveCandidates[1].midi - b.octaveCandidates[0].midi == 12);
+        CHECK (b.octaveCandidates[2].midi - b.octaveCandidates[1].midi == 12);
+    }
+    const auto w = estimateRootNote (weak.data(), (std::int64_t) weak.size(), rate, true, RootNoteMethod::v040);
+    bool has41 = false;
+    for (const auto& c : w.octaveCandidates)
+        if (c.midi == 41) { has41 = true; REQUIRE (c.partialDb.has_value()); CHECK (std::abs (*c.partialDb + 14.0) < 0.5); }
+    CHECK (has41);
+    CHECK (pyRoundDigits (2.675, 2) == 2.67);      // the binary value of 2.675 is below the tie, as in Python
+    CHECK (pyRoundDigits (0.125, 2) == 0.12);      // an exact tie goes to even
+}
+
+TEST_CASE ("written-compare/0.1.0 and 0.2.0: the decision table and the candidate rule (KI-64)", "[ai-dsp][dsp-port]")
+{
+    auto oc = [] (const char* v, std::optional<int> sh) { OctaveCheckResult r; r.verdict = v; r.shiftSemitones = sh; return r; };
+    const auto ok = oc ("consistent", 0);
+    CHECK (writtenNoteMidi (0, 3, true) == 60);
+    CHECK (writtenNoteMidi (0, 4, false) == 60);
+    CHECK (writtenNoteMidi (6, 0, true) == 30);
+    CHECK (compareWithWritten (66.1, &ok, 6, 3).relation == "agree");
+    CHECK (compareWithWritten (54.0, &ok, 6, 3).relation == "other_convention");
+    CHECK (compareWithWritten (30.0, &ok, 6, 3).relation == "octave_conflict");
+    CHECK (compareWithWritten (31.0, &ok, 6, 3).relation == "pitch_class_conflict");
+    CHECK (compareWithWritten (30.0, &ok, 6, std::nullopt).relation == "pitch_class_agrees");
+    const auto low = oc ("suspect_low", 12), high = oc ("suspect_high", -12), amb = oc ("ambiguous", std::nullopt);
+    CHECK (compareWithWritten (54.0, &low, 6, 3).relation == "measurement_octave_error");
+    CHECK (compareWithWritten (54.0, &amb, 6, 3).relation == "octave_undetermined");
+    CHECK (compareWithWritten (54.0, nullptr, 6, 3).relation == "octave_undetermined");
+    CHECK (compareWithWritten (78.0, &high, 6, 3).relation == "measurement_octave_error");
+    CHECK (compareWithWritten (54.0, &high, 6, 3).relation == "octave_undetermined");
+    CHECK (compareWithWritten (54.0, &ok, 6, 3, false).relation == "agree");
+    CHECK (compareWithWritten (66.0, &ok, 6, 3, false).relation == "other_convention");
+    CHECK (compareWithWritten (54.0, &ok, 6, 3).method == std::string (writtenCompareVersion010));
+    // 0.2.0: the written note's own partial supports it; the other convention is never chosen this way.
+    const std::vector<OctaveCandidate> present { { 42, 1.0, std::nullopt }, { 54, 1.0, -3.0 }, { 66, 0.5, -6.0 } };
+    const std::vector<OctaveCandidate> absent { { 42, 1.0, std::nullopt }, { 54, 1.0, -3.0 }, { 66, 0.5, std::nullopt } };
+    const auto s = compareWithWritten (54.0, &amb, 6, 3, true, &present);
+    CHECK (s.relation == "written_octave_supported");
+    CHECK (s.method == std::string (writtenCompareVersion020));
+    CHECK (s.evidenceDb == -6.0);
+    CHECK (compareWithWritten (54.0, &amb, 6, 3, true, &absent).relation == "octave_undetermined");
+    CHECK (compareWithWritten (54.0, &ok, 6, 3, true, &present).relation == "other_convention");
 }

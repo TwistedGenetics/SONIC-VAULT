@@ -20,6 +20,12 @@
 //   single series   the harmony is also static when every loud 0.5 s segment is one harmonic series (>= 90 %
 //                   of its partial energy within 30 cents of multiples of its lowest strong partial) on the
 //                   same lowest partial (within 50 cents): one note, whatever its detune or beating.
+// key/0.4.0 (port of key/0.4.0-proto; selectable, not the default until the reviewer has seen the evidence, E-116)
+// applies the Review 02 policies: the first chord decides nothing (no opening-bass rule), and relative major/minor
+// ambiguity is reported. When the best key's relative correlates at least 0.5, the pair is decided by the minor
+// key's raised 7th (>= 0.15 of the strongest chroma value: "leading_tone") or by one tonic being the lowest strong
+// note of frames within 20 dB of the loudest at least 3 times as often as the other ("bass"); otherwise the gate
+// is relative_ambiguous and relativePair holds both keys. The margin is then the pair's lead over every other key.
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -30,9 +36,10 @@ namespace sv::analysis::ml {
 
 inline constexpr const char* keyVersion = "key/0.3.0";      // port of key/0.3.0-proto (the default)
 inline constexpr const char* keyVersion020 = "key/0.2.0";   // port of key/0.2.0-proto, kept selectable
+inline constexpr const char* keyVersion040 = "key/0.4.0";   // port of key/0.4.0-proto, selectable (KeyMethod::v040)
 
 enum class KeyProfile { krumhansl, temperley };
-enum class KeyMethod { v020, v030 };
+enum class KeyMethod { v020, v030, v040 };
 
 struct KeyCandidate { int tonic = 0; bool minor = false; double r = 0; };
 
@@ -40,6 +47,7 @@ struct KeyResult
 {
     std::string method = keyVersion;
     std::string gate;                       // ok | too_short | silent | percussive | atonal | static_harmony | ambiguous
+                                            // | relative_ambiguous (0.4.0)
     std::optional<int> tonic;               // pitch class, C = 0 (only when gate == ok)
     std::optional<bool> minor;
     std::optional<double> score, margin;    // best correlation; best minus second (raw)
@@ -47,8 +55,10 @@ struct KeyResult
     std::array<double, 12> chroma {};       // normalised to its maximum
     std::vector<KeyCandidate> candidates;   // best first, at most 5 (profile correlations)
     std::optional<int> openingBass;         // 0.3.0: pitch class of the opening's lowest strong note
-    std::string tonicEvidence;              // 0.3.0: "profile" or "opening_bass"
+    std::string tonicEvidence;              // 0.3.0: "profile" or "opening_bass"; 0.4.0: "profile", "leading_tone" or "bass"
     std::optional<bool> singleSeries;       // 0.3.0: every loud segment is one harmonic series
+    std::vector<KeyCandidate> relativePair; // 0.4.0: the major and the minor key (in that order) when relative_ambiguous
+    std::optional<std::array<double, 12>> bassChroma; // 0.4.0: share of counted frames whose lowest strong note has each pitch class
     std::string name() const;               // "F# minor", or empty
 };
 

@@ -288,6 +288,30 @@ inline std::vector<float> randomHits (double seconds, double rate, int hits, std
     return x;
 }
 
+/** count equally spaced hits of one voice (0 kick 0.4 s, 1 snare 0.25 s, as drumLoop's), each cut or zero-padded to
+    `spacing` seconds (an unfaded cut leaves an abrupt end), optionally faded out, then `tail` seconds of silence. */
+inline std::vector<float> evenHits (int count, double spacing, double rate, int which, bool faded, std::uint32_t seed, double tail = 2.0)
+{
+    const auto len = (std::size_t) std::llround (spacing * rate);
+    const auto dur = (std::size_t) ((which == 0 ? 0.4 : 0.25) * rate);
+    std::vector<double> h (len, 0.0);
+    Lcg g (seed);
+    double phase = 0, d1 = 0;
+    for (std::size_t i = 0; i < std::min (len, dur); ++i)
+    {
+        const double t = (double) i / rate, nz = g.next();
+        if (which == 0) { phase += 2 * pi * (50.0 + 100.0 * std::exp (-t / 0.03)) / rate; h[i] = std::sin (phase) * std::exp (-t / 0.25) + 0.3 * nz * std::exp (-t / 0.002); }
+        else { const double dd = nz - d1; d1 = nz; h[i] = 0.5 * std::sin (2 * pi * 190.0 * t) * std::exp (-t / 0.05) + 0.6 * dd * std::exp (-t / 0.06); }
+        if (faded) { const double r = 1.0 - (double) i / (double) len; h[i] *= r * r; }
+    }
+    std::vector<float> x;
+    for (int c = 0; c < count; ++c)
+        for (double v : h) x.push_back ((float) v);
+    x.resize (x.size() + (std::size_t) std::llround (tail * rate), 0.0f);
+    normalise (x, 0.9);
+    return x;
+}
+
 /** Sum of several fixtures of equal length, normalised. */
 inline std::vector<float> mix (const std::vector<std::vector<float>>& parts)
 {

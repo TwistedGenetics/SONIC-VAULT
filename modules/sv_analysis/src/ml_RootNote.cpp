@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <set>
 
@@ -305,9 +307,18 @@ PolyphonyResult checkPolyphony (const float* segment, std::int64_t frames, doubl
     return polyphonyOf (toDouble (segment, (std::size_t) frames), sampleRate, f0);
 }
 
-RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double sampleRate, bool correctOctave)
+double pyRoundDigits (double x, int digits)
+{
+    // glibc's printf rounds the exact binary value with ties to even, as CPython's round() does.
+    char b[64];
+    std::snprintf (b, sizeof b, "%.*f", digits, x);
+    return std::strtod (b, nullptr);
+}
+
+RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double sampleRate, bool correctOctave, RootNoteMethod method)
 {
     RootNoteResult res;
+    res.method = method == RootNoteMethod::v040 ? rootNoteVersion040 : rootNoteVersion;
     const double frameSeconds = (W + std::ceil ((double) analysisRate / trackFmin)) / analysisRate;
     double peak = 0;
     for (std::int64_t i = 0; input != nullptr && i < frames; ++i) peak = std::max (peak, std::abs ((double) input[i]));
@@ -411,6 +422,18 @@ RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double
     {
         res.rootMidi = rounded;
         res.cents = 100.0 * (midi - rounded);
+    }
+    if (method == RootNoteMethod::v040)
+    {
+        // octave_candidates (0.4.0): the note of f and the notes an octave below and above, low to high.
+        const Partials P = partialsOf (seg, sampleRate);
+        for (int k : { -1, 0, 1 })
+        {
+            const double fc = std::ldexp (f, k);
+            const double lvl = nearMagnitude (P, fc);
+            res.octaveCandidates.push_back ({ rounded + 12 * k, pyRoundDigits (explainedBy (P, fc), 4),
+                                              lvl > 0 ? std::optional<double> (pyRoundDigits (20.0 * std::log10 (lvl), 2)) : std::nullopt });
+        }
     }
     return res;
 }

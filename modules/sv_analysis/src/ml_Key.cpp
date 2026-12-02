@@ -21,6 +21,8 @@ constexpr double pi = 3.14159265358979323846;
 // key/0.3.0-proto
 constexpr double openingDb = -10.0, seriesFmin = 25.0, seriesFloorDb = -40.0, seriesStrongDb = -20.0;
 constexpr double seriesTolCents = 30.0, seriesExplained = 0.9, seriesSameCents = 50.0;
+// key/0.4.0
+constexpr double bassFrameDb = -20.0, leadingToneMin = 0.15, pairBassRatio = 3.0;
 const char* const pcNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 // Krumhansl & Kessler (1982) and Temperley (2007) profiles, tonic first (values as in the reference; to be
@@ -148,7 +150,7 @@ std::string KeyResult::name() const
 KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile, KeyMethod method)
 {
     KeyResult res;
-    res.method = method == KeyMethod::v030 ? keyVersion : keyVersion020;
+    res.method = method == KeyMethod::v030 ? keyVersion : method == KeyMethod::v040 ? keyVersion040 : keyVersion020;
     if (mono == nullptr || frames <= 0 || ! (sampleRate > 0) || (double) frames < minSeconds * sampleRate) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
     for (std::int64_t i = 0; i < frames; ++i) x[(std::size_t) i] = (double) mono[i];
@@ -236,7 +238,8 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     res.tonic = cands[0].tonic;
     res.minor = cands[0].minor;
     bool isStatic = change < staticDistance;
-    if (method == KeyMethod::v030)
+    bool pairAmbiguous = false;
+    if (method == KeyMethod::v030 || method == KeyMethod::v040)
     {
         res.tonicEvidence = "profile";
         // Single harmonic series in every loud segment, on one lowest partial (F-D12). Segment spectra are the
@@ -257,6 +260,51 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         res.singleSeries = ! lows.empty() && allSeries
                            && 1200.0 * std::log2 (*std::max_element (lows.begin(), lows.end()) / *std::min_element (lows.begin(), lows.end())) <= seriesSameCents;
         isStatic = isStatic || *res.singleSeries;
+    }
+    if (method == KeyMethod::v040)
+    {
+        // Bass histogram: the lowest strong note of every frame within 20 dB of the loudest frame.
+        std::vector<double> e (s.frames), sq (s.bins);
+        for (std::size_t t = 0; t < s.frames; ++t)
+        {
+            for (std::size_t k = 0; k < s.bins; ++k) sq[k] = s.at (t, k) * s.at (t, k);
+            e[t] = npSum (sq.data(), sq.size());
+        }
+        const double eMax = e.empty() ? 0.0 : *std::max_element (e.begin(), e.end());
+        const double ref = 440.0 * std::pow (2.0, tuning / 1200.0);
+        std::array<double, 12> bass {};
+        std::vector<Peak> pk;
+        for (std::size_t t = 0; t < s.frames; ++t)
+            if (e[t] >= eMax * std::pow (10.0, bassFrameDb / 10.0))
+                if (const auto f = lowestStrong (&s.mag[t * s.bins], s.bins, binHz, pk))
+                    bass[(std::size_t) pyMod (std::nearbyint (69.0 + 12.0 * std::log2 (*f / ref)), 12.0)] += 1.0;
+        const double bassTotal = npSum (bass.data(), 12);
+        if (bassTotal > 0)
+            for (auto& v : bass) v /= bassTotal;
+        res.bassChroma = bass;
+        const KeyCandidate best = cands[0];
+        const int mTonic = best.minor ? best.tonic : (best.tonic + 9) % 12;
+        const int majTonic = best.minor ? (best.tonic + 3) % 12 : best.tonic;
+        const auto relIt = std::find_if (cands.begin(), cands.end(), [&] (const KeyCandidate& k)
+                                         { return best.minor ? (k.tonic == majTonic && ! k.minor) : (k.tonic == mTonic && k.minor); });
+        if (relIt->r >= minCorrelation)
+        {
+            const KeyCandidate rel = *relIt;
+            const KeyCandidate minorK = best.minor ? best : rel, majorK = best.minor ? rel : best;
+            double others = -INFINITY;
+            for (auto it = cands.begin() + 1; it != cands.end(); ++it)
+                if (it != relIt) others = std::max (others, it->r);
+            res.margin = best.r - others;
+            std::optional<KeyCandidate> chosen;
+            if (res.chroma[(std::size_t) ((mTonic + 11) % 12)] >= leadingToneMin) { chosen = minorK; res.tonicEvidence = "leading_tone"; }
+            else if (bass[(std::size_t) mTonic] > 0 && bass[(std::size_t) mTonic] >= pairBassRatio * bass[(std::size_t) majTonic]) { chosen = minorK; res.tonicEvidence = "bass"; }
+            else if (bass[(std::size_t) majTonic] > 0 && bass[(std::size_t) majTonic] >= pairBassRatio * bass[(std::size_t) mTonic]) { chosen = majorK; res.tonicEvidence = "bass"; }
+            else { pairAmbiguous = true; res.relativePair = { majorK, minorK }; }
+            if (chosen) { res.tonic = chosen->tonic; res.minor = chosen->minor; res.score = chosen->r; }
+        }
+    }
+    if (method == KeyMethod::v030)
+    {
         // Opening bass (F-D11): the lowest strong note of the first frame within 10 dB of the loudest.
         std::vector<double> e (s.frames), sq (s.bins);
         for (std::size_t t = 0; t < s.frames; ++t)
@@ -295,7 +343,9 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     else if (entropy >= entropyAtonal || cands[0].r < minCorrelation) res.gate = "atonal";
     else if (isStatic) res.gate = "static_harmony";
     else if (*res.margin < ambiguousMargin) res.gate = "ambiguous";
+    else if (pairAmbiguous) res.gate = "relative_ambiguous";
     else res.gate = "ok";
+    if (res.gate != "relative_ambiguous") res.relativePair.clear();
     if (res.gate != "ok") { res.tonic.reset(); res.minor.reset(); }
     return res;
 }

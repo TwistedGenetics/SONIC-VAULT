@@ -29,6 +29,10 @@
 //                    16th-note grid of b (best of 48 phases) and the circular autocorrelation of its onset envelope
 //                    at one bar is at least 0.17;
 //   low-onset gate   with fewer than 8 onsets the gate uses the salience at gateBpm.
+// tempo/0.4.1 (port of tempo/0.4.1-proto; selectable, not the default until the reviewer has seen it, E-116) adds
+// the Review 02 policy "no stable BPM from three equally spaced hits": fewer than 4 hits (onsets across which the
+// mean square rises, 30 ms before against 50 ms after, or the median absolute first difference more than doubles)
+// is not rhythmic; and a tempo snapped to the loop length carries the candidates of the snapped tempo.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -40,8 +44,9 @@ namespace sv::analysis::ml {
 inline constexpr const char* tempoVersion = "tempo/0.4.0";      // port of tempo/0.4.0-proto (the default)
 inline constexpr const char* tempoVersion031 = "tempo/0.3.1";   // port of tempo/0.3.1-proto, kept selectable
 inline constexpr const char* tempoVersion020 = "tempo/0.2.0";   // port of tempo/0.2.0-proto, kept selectable
+inline constexpr const char* tempoVersion041 = "tempo/0.4.1";   // port of tempo/0.4.1-proto, selectable (not the default, E-116)
 
-enum class TempoMethod { v020, v031, v040 };
+enum class TempoMethod { v020, v031, v040, v041 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -64,6 +69,7 @@ struct TempoResult
     bool sparseLoop = false;               // 0.4.0: called rhythmic by the sparse-loop test
     std::optional<double> gridAlignment;   // 0.4.0: evidence of the sparse-loop test
     std::optional<double> barRepeat;       // 0.4.0: evidence of the sparse-loop test
+    std::optional<int> hits;               // 0.4.1: onsets that are attacks; fewer than 4 is not rhythmic
 };
 
 struct TempoSettings
