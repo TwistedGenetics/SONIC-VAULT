@@ -783,6 +783,38 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
     });
     if (! r) return r.error();
     report.userMetadataNotApplied = vc.summary.withUserMetadata;
+    // Where the archive's user metadata differs from this library's, list it (nothing is changed).
+    try
+    {
+        std::map<std::string, const json::Value*> sourceById, nodeByUuid;
+        for (auto& src : doc["sources"].items()) sourceById[src["id"].asString()] = &src;
+        for (auto& n : doc["nodes"].items()) nodeByUuid[n["uuid"].asString()] = &n;
+        std::set<std::int64_t> seen;
+        for (auto& m : plan.items)
+        {
+            if (! m.ref || m.ref->kind != ItemRef::Kind::sample) continue;
+            auto node = nodeByUuid.find (m.nodeUuid);
+            if (node == nodeByUuid.end() || m.index >= (*node->second)["items"].items().size()) continue;
+            const auto& ref = (*node->second)["items"].items()[m.index]["reference"];
+            if (ref["kind"].asString() != "source") continue;
+            auto it = sourceById.find (ref["id"].asString());
+            if (it == sourceById.end() || (*it->second)["user"].isNull() || ! seen.insert (m.ref->id).second) continue;
+            const auto& u = (*it->second)["user"];
+            auto st = db.prepare ("SELECT rating, favourite, notes FROM sample_user WHERE sample_id = ?1");
+            st.bind (1, m.ref->id);
+            const bool have = st.step();
+            const std::string yourRating = have && ! st.isNull (0) ? std::to_string (st.int64 (0)) : "";
+            const std::string yourFavourite = have && st.int64 (1) != 0 ? "yes" : "no";
+            const std::string yourNotes = have && ! st.isNull (2) ? st.text (2) : "";
+            const std::string theirRating = u["rating"].isNumber() ? std::to_string ((std::int64_t) u["rating"].asNumber()) : "";
+            const std::string theirFavourite = u["favourite"].asBool() ? "yes" : "no";
+            const std::string theirNotes = u["notes"].isString() ? u["notes"].asString() : "";
+            if (yourRating != theirRating) report.userMetadataDifferences.push_back ({ m.ref->id, "rating", yourRating, theirRating });
+            if (yourFavourite != theirFavourite) report.userMetadataDifferences.push_back ({ m.ref->id, "favourite", yourFavourite, theirFavourite });
+            if (yourNotes != theirNotes) report.userMetadataDifferences.push_back ({ m.ref->id, "notes", yourNotes, theirNotes });
+        }
+    }
+    catch (const db::Error& e) { report.warnings.push_back (std::string ("Differences in ratings and notes could not be listed: ") + e.what()); }
     report.warnings.insert (report.warnings.end(), plan.warnings.begin(), plan.warnings.end());
     return report;
 }

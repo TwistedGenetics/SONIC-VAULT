@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
+#include <map>
 #include "sv/virtual/Collection.h"
 #include "sv/virtual/Icons.h"
 #include "sv/virtual/Zip.h"
@@ -169,13 +170,32 @@ TEST_CASE ("Portable collection: export, check and import into another database 
 
     OrgDb target (proposed);
     Organiser to (*target.db);
-    const auto ratingsBefore = target.db->scalarText ("SELECT group_concat(rating) FROM sample_user");
     const auto home = make (to, NodeKind::group, "Imported");
     make (to, NodeKind::folder, "Already here", home);
     auto plan = planCollectionImport (to, *vc);
     ORG_REQUIRE_OK (plan);
     CHECK (plan->byContent == (proposed ? 9 : 7));
     CHECK (plan->unresolved == 0);
+    // The person's own rating and notes for one matched sample differ from the archive's (Review 02: imported
+    // ratings and notes never silently overwrite existing user metadata).
+    std::int64_t mine = 0;
+    for (auto& m : plan->items)
+    {
+        if (! m.ref || m.ref->kind != ItemRef::Kind::sample) continue;
+        for (auto& n : vc->document["nodes"].items())
+        {
+            if (n["uuid"].asString() != m.nodeUuid) continue;
+            const auto& ref = n["items"].items()[m.index]["reference"];
+            for (auto& src : vc->document["sources"].items())
+                if (ref["kind"].asString() == "source" && src["id"].asString() == ref["id"].asString() && ! src["user"].isNull()) mine = m.ref->id;
+        }
+        if (mine > 0) break;
+    }
+    REQUIRE (mine > 0);                                  // a matched sample whose archive entry carries user metadata
+    const auto theirRating = target.db->scalarText ("SELECT COALESCE(rating, '') FROM sample_user WHERE sample_id = " + std::to_string (mine));
+    target.db->exec ("INSERT INTO sample_user (sample_id, rating, favourite, notes, updated_at) VALUES (" + std::to_string (mine) + ", 1, 0, 'mine', 'now')"
+                     " ON CONFLICT(sample_id) DO UPDATE SET rating = 1, notes = 'mine'");
+    const auto ratingsBefore = target.db->scalarText ("SELECT group_concat(sample_id || ':' || COALESCE(rating, '') || ':' || favourite || ':' || COALESCE(notes, ''), ';') FROM sample_user");
     const auto tables = orgtest::dumpTables (*target.db);
     CollectionImportOptions io; io.parent = home; io.position = 0; io.iconFolder = dir.path / "icons-b";
     auto report = importCollection (to, *plan, io);
@@ -185,7 +205,21 @@ TEST_CASE ("Portable collection: export, check and import into another database 
     CHECK (shape (*target.db, report->root.value) == want);
     CHECK ((*to.children (home))[0] == report->root);
     CHECK (to.node (report->root)->uuid != so.node (project)->uuid);        // a copy with new identities
-    CHECK (target.db->scalarText ("SELECT group_concat(rating) FROM sample_user") == ratingsBefore);   // user metadata is not applied
+    CHECK (target.db->scalarText ("SELECT group_concat(sample_id || ':' || COALESCE(rating, '') || ':' || favourite || ':' || COALESCE(notes, ''), ';') FROM sample_user") == ratingsBefore);   // never applied
+    // The differences are listed: the person's values (kept) and the archive's.
+    std::map<std::string, UserMetadataDifference> forMine;
+    for (auto& d : report->userMetadataDifferences) { CHECK (d.yours != d.imported); if (d.sampleId == mine) forMine[d.field] = d; }
+    REQUIRE (forMine.count ("notes") == 1);
+    CHECK (forMine["notes"].yours == "mine");
+    CHECK (forMine["notes"].imported.empty());
+    if (theirRating != "1")
+    {
+        REQUIRE (forMine.count ("rating") == 1);
+        CHECK (forMine["rating"].yours == "1");
+        CHECK (forMine["rating"].imported == theirRating);
+    }
+    // Samples whose metadata the person did not change show no difference (both libraries were generated alike).
+    for (auto& d : report->userMetadataDifferences) CHECK (d.sampleId == mine);
     REQUIRE (to.undoLabel() == "Import collection “" "Dark Jungle Track 001" "”");
     ORG_REQUIRE_OK (to.undo());
     CHECK (orgtest::dumpTables (*target.db) == tables);

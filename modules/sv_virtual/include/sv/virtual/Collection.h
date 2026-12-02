@@ -81,10 +81,21 @@ struct CollectionImportOptions
     png::Limits iconLimits;
 };
 
+/** A rating, favourite or note in the archive that differs from the person's own for the matched sample.
+    Imported user metadata is never applied (Review 02, E-115: it must not silently overwrite existing
+    user metadata); the dialogue lists these so the person sees that theirs were kept. */
+struct UserMetadataDifference
+{
+    std::int64_t sampleId = 0;
+    std::string field;                        // "rating", "favourite" or "notes"
+    std::string yours, imported;              // as text; "" for none
+};
+
 struct CollectionImportReport
 {
     NodeId root;
     int nodes = 0, items = 0, pending = 0, iconsStored = 0, userMetadataNotApplied = 0;
+    std::vector<UserMetadataDifference> userMetadataDifferences;   // one per sample and field, in item order
     std::vector<ItemMatch> unresolved;
     std::vector<std::string> warnings;
 };
