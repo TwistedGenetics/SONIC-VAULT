@@ -629,6 +629,27 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     return rep;
 }
 
+namespace {
+/** The whole marker file, read through the port; the file is closed when this returns, before anything
+ *  in its folder is removed (Windows cannot remove a folder that holds an open file). */
+std::optional<std::string> readMarker (ExportFs& efs, const fs::path& file)
+{
+    auto in = efs.openRead (file);
+    if (! in) return std::nullopt;
+    std::string text;
+    char buf[4096];
+    while (true)
+    {
+        auto n = (*in)->read (buf, sizeof buf);
+        if (! n) return std::nullopt;
+        if (*n == 0) break;
+        text.append (buf, *n);
+        if (text.size() > (1u << 16)) return std::nullopt;   // a marker is a few hundred bytes
+    }
+    return text;
+}
+} // namespace
+
 StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, const std::set<std::string>& running,
                                      const LibraryGuard& guard, ExportFs& efs)
 {
@@ -638,8 +659,11 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
     std::set<fs::path> seen;
     for (const auto& d : destinations)
     {
+        // Reported as given (made absolute); resolved only to compare (library check, duplicates).
+        std::error_code ec;
+        const auto given = fs::absolute (d, ec);
         auto dir = efs.resolve (d);
-        if (! dir || ! efs.isDirectory (*dir)) { rep.left.push_back ({ d, "not a folder" }); continue; }
+        if (ec || ! dir || ! efs.isDirectory (*dir)) { rep.left.push_back ({ d, "not a folder" }); continue; }
         if (! seen.insert (*dir).second) continue;
         bool inLibrary = false;
         for (const auto& lib : guard.libraryRoots)
@@ -647,9 +671,8 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             auto l = efs.resolve (lib);
             if (pathWithin (*dir, l ? *l : lib, rules)) inLibrary = true;
         }
-        if (inLibrary) { rep.left.push_back ({ *dir, "inside a registered library: never cleaned by export" }); continue; }
-        std::error_code ec;
-        for (auto& child : fs::directory_iterator (*dir, ec))
+        if (inLibrary) { rep.left.push_back ({ given, "inside a registered library: never cleaned by export" }); continue; }
+        for (auto& child : fs::directory_iterator (given, ec))
         {
             const auto name = pathToUtf8 (child.path().filename());
             if (name.rfind (stagingPrefix, 0) != 0) continue;   // not ours: not even listed
@@ -659,10 +682,8 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             if (! fs::is_directory (st) || ! isUuid (id)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
             const auto markerPath = child.path() / stagingMarkerName;
             if (! fs::is_regular_file (fs::symlink_status (markerPath, ec))) { rep.left.push_back ({ child.path(), "no marker file" }); continue; }
-            std::ifstream in (markerPath, std::ios::binary);
-            std::stringstream text;
-            text << in.rdbuf();
-            auto marker = json::parse (text.str());
+            const auto text = readMarker (efs, markerPath);
+            auto marker = text ? json::parse (*text) : std::nullopt;
             if (! marker || (*marker)["format"].asString() != stagingMarkerFormat || (*marker)["job_id"].asString() != id)
             {
                 rep.left.push_back ({ child.path(), "the marker does not name this job" });

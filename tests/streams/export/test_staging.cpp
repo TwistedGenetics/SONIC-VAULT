@@ -80,10 +80,11 @@ TEST_CASE ("staging: an interrupted export leaves a marked folder that start-up 
     CHECK ((*marker)["job_id"].asString() == jobA);
     CHECK ((*marker)["target"].asString() == "Stage Pack");
 
-    auto fsys = makeRealExportFs();
+    // FaultFs with no injected faults: it refuses, as Windows does, to remove a folder holding an open file.
+    FaultFs fsys;
     SECTION ("a running job is left alone")
     {
-        const auto rep = cleanUpStaging ({ f.out }, { jobA }, { { f.lib } }, *fsys);
+        const auto rep = cleanUpStaging ({ f.out }, { jobA }, { { f.lib } }, fsys);
         CHECK (rep.removed.empty());
         REQUIRE (rep.left.size() == 1);
         CHECK (rep.left[0].second == "the job is running");
@@ -91,8 +92,9 @@ TEST_CASE ("staging: an interrupted export leaves a marked folder that start-up 
     }
     SECTION ("not running: removed")
     {
-        const auto rep = cleanUpStaging ({ f.out, f.out }, {}, { { f.lib } }, *fsys);
-        CHECK (rep.removed == std::vector<fs::path> { fs::weakly_canonical (left) });
+        const auto rep = cleanUpStaging ({ f.out, f.out }, {}, { { f.lib } }, fsys);
+        for (const auto& [path, why] : rep.left) UNSCOPED_INFO (sv::pathToUtf8 (path) << ": " << why);
+        CHECK (rep.removed == std::vector<fs::path> { left });   // as given, like every path in a report
         CHECK (listNames (f.out).empty());
     }
     CHECK (snapshot (f.lib) == f.before);

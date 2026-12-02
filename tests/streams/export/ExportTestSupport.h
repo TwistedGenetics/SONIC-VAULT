@@ -165,6 +165,30 @@ inline ItemInfo makeVirtual (std::int64_t id, std::string name, const ItemInfo& 
     return v;
 }
 
+// ---- Windows sharing rule, emulated where it can be checked ----
+// Windows cannot delete or rename a file (or a folder holding one) while it is open; Linux and macOS can.
+// On Linux the open files of this process are listed in /proc/self/fd, so the tests can refuse what
+// Windows would refuse and catch the mistake on every platform the tests run on. Elsewhere it returns none.
+inline std::optional<fs::path> openFileWithin (const fs::path& p)
+{
+#if defined(__linux__)
+    std::error_code ec;
+    const auto root = fs::weakly_canonical (p, ec).string();
+    if (ec || root.empty()) return std::nullopt;
+    for (auto& e : fs::directory_iterator ("/proc/self/fd", ec))
+    {
+        std::error_code e2;
+        const auto target = fs::read_symlink (e.path(), e2).string();
+        if (e2) continue;
+        if (target == root || (target.size() > root.size() && target.compare (0, root.size(), root) == 0 && target[root.size()] == '/'))
+            return fs::path (target);
+    }
+#else
+    (void) p;
+#endif
+    return std::nullopt;
+}
+
 // ---- Fault-injecting file system (decorator over the real one) ----
 struct Faults
 {
@@ -176,6 +200,7 @@ struct Faults
     bool failRemove = false;                            // removeTree/removeFile fail (cleanup failure)
     std::optional<std::uint64_t> freeSpace;
     std::function<void (const fs::path&)> onCreateFile;
+    bool refuseWhileOpen = true;                        // Windows sharing rule, emulated on Linux (openFileWithin)
 };
 
 class FaultFs final : public ExportFs
@@ -203,6 +228,7 @@ public:
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
     Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
     {
+        if (auto s = sharingCheck (a, "rename"); ! s.ok()) return s;
         const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
         if (f_.failFinalRename && parentName.rfind (stagingPrefix, 0) == 0)
             return fail (errc::ioError, "injected: rename failed");
@@ -210,8 +236,18 @@ public:
             return fail (errc::ioError, "injected: restore failed");
         return real_->renameNoReplace (a, b);
     }
-    Result<void> removeFile (const fs::path& p) override { if (f_.failRemove) return fail (errc::ioError, "injected: remove failed"); return real_->removeFile (p); }
-    Result<void> removeTree (const fs::path& p) override { if (f_.failRemove) return fail (errc::ioError, "injected: remove failed"); return real_->removeTree (p); }
+    Result<void> removeFile (const fs::path& p) override
+    {
+        if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
+        if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
+        return real_->removeFile (p);
+    }
+    Result<void> removeTree (const fs::path& p) override
+    {
+        if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
+        if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
+        return real_->removeTree (p);
+    }
     Result<void> resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
     Result<void> syncDirectory (const fs::path& p) override { if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
     Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
@@ -219,6 +255,15 @@ public:
     Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
 
 private:
+    Result<void> sharingCheck (const fs::path& p, const char* what) const
+    {
+        if (f_.refuseWhileOpen)
+            if (auto open = openFileWithin (p))
+                return fail (errc::ioError, std::string ("emulated Windows sharing violation: ") + what + " " + sv::pathToUtf8 (p)
+                                            + " while " + sv::pathToUtf8 (*open) + " is open");
+        return {};
+    }
+
     bool denied (const fs::path& p) const
     {
         return ! f_.denyCreateContaining.empty() && sv::pathToUtf8 (p).find (f_.denyCreateContaining) != std::string::npos;
