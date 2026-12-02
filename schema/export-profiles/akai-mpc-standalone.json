@@ -1,7 +1,7 @@
 {
   "format": "export-profile/1.0",
   "id": "akai-mpc-standalone",
-  "version": "0.1",
+  "version": "0.2",
   "kind": "device",
   "name": "Akai MPC (standalone, MPC 2.x/3.x OS)",
   "devices": [
@@ -177,14 +177,15 @@
       "channels": 0,
       "dither": "tpdf"
     },
-    "manifest": "inside",
+    "manifest": "beside",
     "program_formats": []
   },
   "verification_plan": [
     "MPC Live 3 first (Independent Review 01): follow docs/research/export/verification/MPC-LIVE-3-VERIFICATION.md with the test pack from sv_export_testpack; facts become verified only from the returned results, reference files and photos.",
     "Owner saves reference .xpm files (empty drum program; two-pad drum program; velocity layers; two-zone keygroup program), a project and an MPC-exported WAV; they become text fixtures for an XPM writer. No XPM field is written from memory.",
     "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
-    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible.",
+    "Check that the manifest beside the pack (<pack>.sonic-vault-manifest.json, next to the pack folder on the card) is ignored by the device and does not disturb its browser; if it does, set this profile's manifest to none."
   ],
-  "notes": "MPC-compatible workflows (design): a folder of WAVs per kit; then an .xpm drum program beside its samples; then keygroup programs from pitched variations; later an .xpn expansion."
+  "notes": "MPC-compatible workflows (design): a folder of WAVs per kit; then an .xpm drum program beside its samples; then keygroup programs from pitched variations; later an .xpn expansion. 0.2 (2 December 2026, Review 02 / E-115): the manifest is written beside the pack, outside the device's sample folder, instead of inside it. Channels stay as recorded (export.audio.channels 0) until the audio.channels fact is verified."
 }

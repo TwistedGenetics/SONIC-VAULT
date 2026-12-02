@@ -392,7 +392,7 @@ TEST_CASE ("pack QA: a written pack checked against its manifest", "[export][qa]
 TEST_CASE ("pack QA: profile targets carry their facts' limits and status", "[export][qa]")
 {
     const auto mpc = profileTarget ("akai-mpc-standalone");
-    CHECK (mpc.name == "akai-mpc-standalone 0.1 (draft)");
+    CHECK (mpc.name == "akai-mpc-standalone 0.2 (draft)");
     CHECK (mpc.rules.charset == Charset::ascii);
     CHECK (mpc.formats.sampleRates.allowed == std::vector<double> { 44100, 48000, 88200, 96000 });
     CHECK_FALSE (mpc.formats.sampleRates.verified);

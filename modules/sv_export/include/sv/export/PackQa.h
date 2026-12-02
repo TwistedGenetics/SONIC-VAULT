@@ -55,7 +55,7 @@ struct FormatLimits
 
 struct QaTarget
 {
-    std::string name;                  // shown in findings: "fat32", "akai-mpc-standalone 0.1 (draft)"
+    std::string name;                  // shown in findings: "fat32", "akai-mpc-standalone 0.2 (draft)"
     NameRules rules;
     FormatLimits formats;
 };

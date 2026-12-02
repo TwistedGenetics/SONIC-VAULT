@@ -87,6 +87,21 @@ class ExportProfiles(unittest.TestCase):
                 self.assertTrue(p['facts'], stem + ': a device or format profile documents its constraints')
                 self.assertTrue(p['sources'], stem + ': a device or format profile names its documents')
 
+    def test_review_02_defaults(self):
+        """Review 02 (D-35, E-115): channels are kept unless a verified fact requires otherwise; a device
+        profile writes its manifest outside the device's sample folder; no profile claims compatibility."""
+        for stem, p in self.profiles.items():
+            e = p['export']
+            with self.subTest(profile=stem):
+                channels_fact = p['facts'].get('audio.channels', {})
+                if e['audio']['channels'] != 0:
+                    self.assertEqual(channels_fact.get('status'), 'verified',
+                                     'channels are converted only when a verified fact requires it')
+                if p['kind'] == 'device':
+                    self.assertIn(e['manifest'], {'beside', 'none'}, 'a device profile keeps the manifest out of the pack folder')
+                self.assertEqual(p['compatibility']['status'], 'untested',
+                                 'no compatibility is claimed until an owner test records it (then update this test with the evidence)')
+
     def test_export_block_is_usable_by_sv_export(self):
         for stem, p in self.profiles.items():
             e = p['export']

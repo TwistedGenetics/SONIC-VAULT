@@ -1,7 +1,7 @@
 {
   "format": "export-profile/1.0",
   "id": "roland-p-6",
-  "version": "0.1",
+  "version": "0.2",
   "kind": "device",
   "name": "Roland AIRA Compact P-6",
   "devices": [
@@ -98,12 +98,14 @@
       "channels": 0,
       "dither": "tpdf"
     },
-    "manifest": "inside",
+    "manifest": "beside",
     "program_formats": []
   },
   "verification_plan": [
     "Find the import method and slot limits in the manual; import a few samples from an export.",
     "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
-    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
-  ]
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible.",
+    "Check that the manifest beside the pack (<pack>.sonic-vault-manifest.json, next to the pack folder on the card) is ignored by the device and does not disturb its browser; if it does, set this profile's manifest to none."
+  ],
+  "notes": "0.2 (2 December 2026, Review 02 / E-115): the manifest is written beside the pack, outside the device's sample folder, instead of inside it. Channels stay as recorded (export.audio.channels 0) until the audio.channels fact is verified."
 }
