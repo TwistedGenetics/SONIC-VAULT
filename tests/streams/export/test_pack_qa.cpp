@@ -1,12 +1,14 @@
-// Pack QA (F-21, first part): every check with planted failures, on plans and on written packs; a clean
-// pack gives no findings (F-21: no false reports); and the checks never change anything (sources and the
-// pack are compared byte for byte before and after).
+// Pack QA (F-21): every check with planted failures, on plans and on written packs; a clean pack gives no
+// findings (F-21: no false reports); and the checks never change anything (sources and the pack are
+// compared byte for byte before and after). Second part: metadata checks, and content checks from the
+// catalogue's Phase 1 measurements (planted as catalogue values here; nothing is measured by QA).
 #include "ExportTestSupport.h"
 #include "sv/export/PackQa.h"
 
 #include "sv/core/Json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <set>
 
 using namespace svtest::exp;
 
@@ -92,6 +94,14 @@ struct Fixture
     }
 };
 
+/** Options that also read every copy's source and compare its content hash. */
+QaOptions hashed()
+{
+    QaOptions o;
+    o.verifySourceHashes = true;
+    return o;
+}
+
 std::vector<float> tone (double hz, double seconds = 0.2, int rate = 44100, int channels = 1) { return svtest::sine (hz, 0.5, seconds, rate, channels); }
 
 } // namespace
@@ -103,7 +113,7 @@ TEST_CASE ("pack QA: a clean plan and its written pack give no findings, and not
     const auto bass = f.tree.add ("Bass", f.root);
     svtest::WavOptions b24; b24.bits = 24;
     f.add (drums, "Kick 01.wav", tone (55));
-    f.add (drums, "Snare 01.wav", tone (200), 48000, 2, b24);
+    f.add (drums, "Snare 01.wav", tone (200), 44100, 2, b24);   // one sample rate: mixed rates are a finding (second part)
     f.add (bass, "Reese F#1.wav", tone (46.25, 0.5), 44100, 2, b24);
     ExportSettings s;
     s.rules = NameRules::forFs (TargetFs::fat32);
@@ -112,7 +122,7 @@ TEST_CASE ("pack QA: a clean plan and its written pack give no findings, and not
                                           profileTarget ("akai-mpc-standalone") };
     const auto libBefore = snapshot (f.lib);
     auto fsys = makeRealExportFs();
-    const auto planReport = checkPlan (plan, targets, *fsys, { true });
+    const auto planReport = checkPlan (plan, targets, *fsys, hashed());
     INFO (describe (planReport));
     CHECK (planReport.findings.empty());
     CHECK (planReport.itemsChecked == 3);
@@ -220,7 +230,7 @@ TEST_CASE ("pack QA: missing and changed sources", "[export][qa][sources]")
     INFO (describe (quick));
     CHECK (findings (quick, QaCheck::missingSource).size() == 3);   // offline, moved, not in the catalogue
     CHECK (findings (quick, QaCheck::sourceChanged).size() == 1);   // grown (size); edited has the same size
-    const auto thorough = checkPlan (*p, {}, *fsys, { true });
+    const auto thorough = checkPlan (*p, {}, *fsys, hashed());
     CHECK (findings (thorough, QaCheck::sourceChanged).size() == 2);   // and edited, by its content hash
     for (const auto* x : findings (thorough, QaCheck::missingSource)) CHECK_FALSE (x->reason.empty());
     CHECK (snapshot (f.lib) == before);
@@ -345,4 +355,142 @@ TEST_CASE ("pack QA: profile targets carry their facts' limits and status", "[ex
     CHECK (mpc.formats.bitDepths.allowed == std::vector<int> { 16, 24 });
     const auto generic = profileTarget ("generic-folder");
     CHECK_FALSE (generic.formats.sampleRates.known());   // no facts, no limits: nothing is checked
+}
+
+TEST_CASE ("pack QA: mixed sample rates, loops without a tempo, missing root notes", "[export][qa][metadata]")
+{
+    Fixture f;
+    const auto loops = f.tree.add ("Loops", f.root);
+    const auto keys = f.tree.add ("Keys", f.root);
+    const auto loop = f.add (loops, "Break 174.wav", tone (110), 48000);
+    f.cat.at (loop).type = "loop";
+    f.cat.at (loop).tempo = 174.0;
+    const auto loopNoTempo = f.add (loops, "Break.wav", tone (120), 44100);
+    f.cat.at (loopNoTempo).type = "Loop";
+    const auto rooted = f.add (keys, "Rhodes C3.wav", tone (130.81));
+    f.cat.at (rooted).rootMidi = 48;
+    f.add (keys, "Rhodes.wav", tone (140));
+    auto fsys = makeRealExportFs();
+    const auto before = snapshot (f.lib);
+    const std::vector<QaTarget> none;
+
+    const auto keep = checkPlan (f.plan(), none, *fsys);
+    INFO (describe (keep));
+    const auto mixed = findings (keep, QaCheck::mixedSampleRates);
+    REQUIRE (mixed.size() == 1);
+    CHECK (mixed[0]->severity == QaFinding::Severity::warning);
+    CHECK (mixed[0]->reason.find ("44100 Hz (3), 48000 Hz (1)") != std::string::npos);
+    const auto tempo = findings (keep, QaCheck::missingTempo);
+    REQUIRE (tempo.size() == 1);
+    CHECK (tempo[0]->path == "QA Pack/Loops/Break.wav");
+    CHECK (findings (keep, QaCheck::missingRootNote).empty());   // only when the caller requires root notes
+    CHECK (keep.notRun.empty());                                 // no content checks were asked for
+
+    QaOptions roots;
+    roots.requireRootNotes = true;
+    const auto withRoots = checkPlan (f.plan(), none, *fsys, roots);
+    std::set<std::string> rootless;
+    for (const auto* x : findings (withRoots, QaCheck::missingRootNote)) rootless.insert (x->path);
+    CHECK (rootless == std::set<std::string> { "QA Pack/Keys/Rhodes.wav", "QA Pack/Loops/Break 174.wav", "QA Pack/Loops/Break.wav" });
+
+    ExportSettings one;
+    one.audio.mode = AudioTarget::Mode::convert;
+    one.audio.sampleRate = 44100;
+    CHECK (findings (checkPlan (f.plan (one), none, *fsys), QaCheck::mixedSampleRates).empty());   // a conversion target writes one rate
+    CHECK (snapshot (f.lib) == before);
+}
+
+TEST_CASE ("pack QA: content checks from Phase 1 measurements, with the caller's limits", "[export][qa][content]")
+{
+    Fixture f;
+    const auto drums = f.tree.add ("Drums", f.root);
+    auto measured = [&] (const char* file, SourceMeasurements m)
+    {
+        const auto ref = f.add (drums, file, tone (100));
+        f.cat.at (ref).measured = m;
+        return ref;
+    };
+    SourceMeasurements clean;
+    clean.truePeakDbtp = -1.5; clean.loudnessMaxMomentary = -12.0; clean.dcOffset = 0.0001; clean.clippedSamples = 0; clean.leadSilenceMs = 2.0;
+    measured ("Clean.wav", clean);
+    auto clipped = clean; clipped.clippedSamples = 3;
+    measured ("Clipped.wav", clipped);
+    auto hot = clean; hot.truePeakDbtp = 0.4;
+    measured ("Hot.wav", hot);
+    auto dc = clean; dc.dcOffset = -0.02;
+    measured ("Offset.wav", dc);
+    auto late = clean; late.leadSilenceMs = 120.0;
+    measured ("Late.wav", late);
+    auto quiet = clean; quiet.loudnessMaxMomentary = -30.0;
+    measured ("Quiet.wav", quiet);
+    auto partial = clean; partial.dcOffset.reset();
+    measured ("Partial.wav", partial);
+    f.add (drums, "Unanalysed.wav", tone (300));                                   // no measurements at all
+    const auto src = f.cat.at ({ ItemRef::Kind::sample, 1 });
+    // A render. makeVirtual copies its source's catalogue row, measurements included; they describe the
+    // source, not the render, so it is still not measured.
+    f.tree.addItem (drums, f.cat.add (makeVirtual (50, "Clean variation", src)));
+    auto fsys = makeRealExportFs();
+    const auto before = snapshot (f.lib);
+    const std::vector<QaTarget> none;
+    const auto plan = f.plan();
+
+    SECTION ("off unless asked: no content findings and nothing listed as not run")
+    {
+        const auto r = checkPlan (plan, none, *fsys);
+        INFO (describe (r));
+        for (auto c : { QaCheck::notMeasured, QaCheck::clipping, QaCheck::truePeakOver, QaCheck::dcOffset, QaCheck::leadingSilence, QaCheck::loudnessSpread })
+            CHECK (findings (r, c).empty());
+        CHECK (r.notRun.empty());
+    }
+    SECTION ("every planted problem is found, with its value and the limit")
+    {
+        QaOptions o;
+        o.contentChecks = true;
+        o.truePeakMaxDbtp = -1.0;
+        o.dcOffsetMax = 0.01;
+        o.leadSilenceMaxMs = 50.0;
+        o.loudnessSpreadMaxLu = 12.0;
+        const auto r = checkPlan (plan, none, *fsys, o);
+        INFO (describe (r));
+        auto paths = [&] (QaCheck c)
+        {
+            std::set<std::string> out;
+            for (const auto* x : findings (r, c)) out.insert (x->path);
+            return out;
+        };
+        CHECK (paths (QaCheck::clipping) == std::set<std::string> { "QA Pack/Drums/Clipped.wav" });
+        CHECK (paths (QaCheck::truePeakOver) == std::set<std::string> { "QA Pack/Drums/Hot.wav" });
+        CHECK (paths (QaCheck::dcOffset) == std::set<std::string> { "QA Pack/Drums/Offset.wav" });
+        CHECK (paths (QaCheck::leadingSilence) == std::set<std::string> { "QA Pack/Drums/Late.wav" });
+        const auto spread = findings (r, QaCheck::loudnessSpread);
+        REQUIRE (spread.size() == 1);
+        CHECK (spread[0]->related == std::vector<std::string> { "QA Pack/Drums/Quiet.wav" });
+        CHECK (spread[0]->reason.find ("differ by 18.0 LU, more than the limit of 12.0 LU") != std::string::npos);
+        CHECK (findings (r, QaCheck::truePeakOver)[0]->reason.find ("0.40 dBTP is above the limit of -1.00 dBTP") != std::string::npos);
+        // Missing data is an error, never a pass: the unanalysed file, the missing DC value and the render.
+        CHECK (paths (QaCheck::notMeasured) == std::set<std::string> { "QA Pack/Drums/Unanalysed.wav", "QA Pack/Drums/Partial.wav",
+                                                                       "QA Pack/Drums/Clean variation.wav" });
+        for (const auto* x : findings (r, QaCheck::notMeasured)) CHECK (x->severity == QaFinding::Severity::error);
+        for (const auto& x : r.findings)
+            if (x.check != QaCheck::notMeasured) CHECK (x.severity == QaFinding::Severity::warning);
+        CHECK (r.notRun.empty());
+        CHECK (r.hasErrors());
+    }
+    SECTION ("a limit that is not set: that check does not run, and the report says so")
+    {
+        QaOptions o;
+        o.contentChecks = true;
+        const auto r = checkPlan (plan, none, *fsys, o);
+        INFO (describe (r));
+        CHECK (findings (r, QaCheck::clipping).size() == 1);   // clipping needs no limit
+        for (auto c : { QaCheck::truePeakOver, QaCheck::dcOffset, QaCheck::leadingSilence, QaCheck::loudnessSpread })
+            CHECK (findings (r, c).empty());
+        CHECK (r.notRun.size() == 4);
+        // Partial.wav lacks only dc_offset, which no check asked for now.
+        std::set<std::string> unmeasured;
+        for (const auto* x : findings (r, QaCheck::notMeasured)) unmeasured.insert (x->path);
+        CHECK (unmeasured == std::set<std::string> { "QA Pack/Drums/Unanalysed.wav", "QA Pack/Drums/Clean variation.wav" });
+    }
+    CHECK (snapshot (f.lib) == before);
 }

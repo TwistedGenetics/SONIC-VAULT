@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <set>
@@ -35,6 +36,15 @@ const char* qaCheckName (QaCheck c)
         case QaCheck::changedFile: return "changed_file";
         case QaCheck::unlistedFile: return "unlisted_file";
         case QaCheck::unreadableFile: return "unreadable_file";
+        case QaCheck::mixedSampleRates: return "mixed_sample_rates";
+        case QaCheck::missingTempo: return "missing_tempo";
+        case QaCheck::missingRootNote: return "missing_root_note";
+        case QaCheck::notMeasured: return "not_measured";
+        case QaCheck::clipping: return "clipping";
+        case QaCheck::truePeakOver: return "true_peak_over";
+        case QaCheck::dcOffset: return "dc_offset";
+        case QaCheck::leadingSilence: return "leading_silence";
+        case QaCheck::loudnessSpread: return "loudness_spread";
     }
     return "?";
 }
@@ -195,6 +205,101 @@ std::string trimNumber (double v)
     return std::fabs (v - std::round (v)) < 1e-9 ? std::to_string ((long long) std::llround (v)) : std::to_string (v);
 }
 
+/** A measured value for a reason: fixed decimals, no trailing noise ("-0.40", "0.0123"). */
+std::string measuredText (double v, int decimals)
+{
+    char buf[48];
+    std::snprintf (buf, sizeof buf, "%.*f", decimals, v);
+    return buf;
+}
+
+/** Second part (F-21): metadata and Phase 1 content checks over the items a plan writes. */
+struct WrittenItem
+{
+    const PlannedItem* item;
+    std::string where;
+    double outputRate;
+};
+
+void checkMetadataAndContent (const std::string& root, const std::vector<WrittenItem>& written, const QaOptions& o, QaReport& rep)
+{
+    // Mixed sample rates, as written (F-21 "mixed rates").
+    std::map<double, std::size_t> rates;
+    for (const auto& w : written) ++rates[w.outputRate];
+    if (rates.size() > 1)
+    {
+        std::string list;
+        for (const auto& [rate, n] : rates) list += (list.empty() ? "" : ", ") + trimNumber (rate) + " Hz (" + std::to_string (n) + ")";
+        rep.findings.push_back ({ QaCheck::mixedSampleRates, Sev::warning, {}, root, {},
+                                  "the pack's files are written at " + std::to_string (rates.size()) + " sample rates: " + list
+                                  + "; a conversion target writes them at one" });
+    }
+    for (const auto& w : written)
+    {
+        const auto& i = w.item->info;
+        if (i.type && toLower (*i.type) == "loop" && ! i.tempo)
+            rep.findings.push_back ({ QaCheck::missingTempo, Sev::warning, {}, w.where, {}, "'" + i.name + "' is a loop without a tempo" });
+        if (o.requireRootNotes && ! i.rootMidi)
+            rep.findings.push_back ({ QaCheck::missingRootNote, Sev::warning, {}, w.where, {}, "'" + i.name + "' has no root note" });
+    }
+    if (! o.contentChecks) return;
+
+    // Content, from the catalogue's Phase 1 measurements. Unset thresholds: the check does not run.
+    if (! o.truePeakMaxDbtp) rep.notRun.push_back ("true_peak_over: no limit was set");
+    if (! o.dcOffsetMax) rep.notRun.push_back ("dc_offset: no limit was set");
+    if (! o.leadSilenceMaxMs) rep.notRun.push_back ("leading_silence: no limit was set");
+    if (! o.loudnessSpreadMaxLu) rep.notRun.push_back ("loudness_spread: no limit was set");
+    std::vector<std::pair<double, std::string>> loudness;   // (loudness_max_momentary, path)
+    for (const auto& w : written)
+    {
+        const auto& i = w.item->info;
+        if (w.item->method != PlannedItem::Method::copy)
+        {
+            rep.findings.push_back ({ QaCheck::notMeasured, Sev::error, {}, w.where, {},
+                                      "'" + i.name + "' is rendered: Phase 1 measured its source, not this output, so the content checks cannot judge it" });
+            continue;
+        }
+        const SourceMeasurements none;
+        const auto& m = i.measured ? *i.measured : none;
+        std::vector<std::string> missing;
+        if (! m.clippedSamples) missing.push_back ("clipped_samples");
+        if (o.truePeakMaxDbtp && ! m.truePeakDbtp) missing.push_back ("true_peak_dbtp");
+        if (o.dcOffsetMax && ! m.dcOffset) missing.push_back ("dc_offset");
+        if (o.leadSilenceMaxMs && ! m.leadSilenceMs) missing.push_back ("lead_silence_ms");
+        if (o.loudnessSpreadMaxLu && ! m.loudnessMaxMomentary) missing.push_back ("loudness_max_momentary");
+        if (! missing.empty())
+        {
+            std::string list;
+            for (const auto& x : missing) list += (list.empty() ? "" : ", ") + x;
+            rep.findings.push_back ({ QaCheck::notMeasured, Sev::error, {}, w.where, {},
+                                      "the catalogue has no " + list + " for '" + i.name + "' (analyse it first); those checks cannot pass it" });
+        }
+        if (m.clippedSamples && *m.clippedSamples > 0)
+            rep.findings.push_back ({ QaCheck::clipping, Sev::warning, {}, w.where, {},
+                                      "Phase 1 counted " + std::to_string (*m.clippedSamples) + " clipped run(s) at or above full scale in '" + i.name + "'" });
+        if (o.truePeakMaxDbtp && m.truePeakDbtp && *m.truePeakDbtp > *o.truePeakMaxDbtp)
+            rep.findings.push_back ({ QaCheck::truePeakOver, Sev::warning, {}, w.where, {},
+                                      "true peak " + measuredText (*m.truePeakDbtp, 2) + " dBTP is above the limit of " + measuredText (*o.truePeakMaxDbtp, 2) + " dBTP" });
+        if (o.dcOffsetMax && m.dcOffset && std::fabs (*m.dcOffset) > *o.dcOffsetMax)
+            rep.findings.push_back ({ QaCheck::dcOffset, Sev::warning, {}, w.where, {},
+                                      "DC offset " + measuredText (*m.dcOffset, 4) + " is above the limit of " + measuredText (*o.dcOffsetMax, 4) });
+        if (o.leadSilenceMaxMs && m.leadSilenceMs && *m.leadSilenceMs > *o.leadSilenceMaxMs)
+            rep.findings.push_back ({ QaCheck::leadingSilence, Sev::warning, {}, w.where, {},
+                                      measuredText (*m.leadSilenceMs, 1) + " ms of leading silence is longer than the limit of " + measuredText (*o.leadSilenceMaxMs, 1) + " ms" });
+        if (o.loudnessSpreadMaxLu && m.loudnessMaxMomentary) loudness.emplace_back (*m.loudnessMaxMomentary, w.where);
+    }
+    if (o.loudnessSpreadMaxLu && loudness.size() >= 2)
+    {
+        const auto [lo, hi] = std::minmax_element (loudness.begin(), loudness.end());
+        const double spread = hi->first - lo->first;
+        if (spread > *o.loudnessSpreadMaxLu)
+            rep.findings.push_back ({ QaCheck::loudnessSpread, Sev::warning, {}, hi->second, { lo->second },
+                                      "the loudest item (" + measuredText (hi->first, 1) + " LUFS, momentary maximum) and the quietest ("
+                                      + measuredText (lo->first, 1) + ") differ by " + measuredText (spread, 1) + " LU, more than the limit of "
+                                      + measuredText (*o.loudnessSpreadMaxLu, 1) + " LU" });
+    }
+}
+
 void checkFormat (const AudioFormat& a, const std::string& path, const QaTarget& t, std::vector<QaFinding>& out)
 {
     const auto& L = t.formats;
@@ -325,6 +430,7 @@ QaReport checkPlan (const ExportPlan& plan, const std::vector<QaTarget>& targets
     std::vector<std::string> paths;
     for (const auto& f : plan.folders) paths.push_back (plan.rootName + "/" + f);
     std::map<std::string, std::vector<std::string>> byContent;
+    std::vector<WrittenItem> written;
     for (const auto& p : plan.items)
     {
         ++rep.itemsChecked;
@@ -376,6 +482,7 @@ QaReport checkPlan (const ExportPlan& plan, const std::vector<QaTarget>& targets
         AudioFormat a { toLower (of.container), of.sampleRate, of.bitDepth, of.isFloat, of.channels,
                         i.sampleRate > 0 ? (double) i.frames / i.sampleRate : -1 };
         for (const auto& t : targets) checkFormat (a, where, t, rep.findings);
+        written.push_back ({ &p, where, of.sampleRate });
 
         // Duplicates: copies by the source's content, renders by source, recipe and output format.
         std::string content;
@@ -389,6 +496,7 @@ QaReport checkPlan (const ExportPlan& plan, const std::vector<QaTarget>& targets
     }
     for (const auto& t : targets) checkNames (paths, t, rep.findings);
     reportDuplicates (byContent, "source audio (and the same processing)", rep.findings);
+    checkMetadataAndContent (plan.rootName, written, options, rep);
     return rep;
 }
 

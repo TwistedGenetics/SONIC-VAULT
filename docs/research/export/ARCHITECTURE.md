@@ -600,6 +600,39 @@ suggest, never change anything. The planner already reports naming conflicts, mi
 offline sources and device-limit violations as plan issues, which is where QA starts. Preview renders
 (F-22) go to the render cache area and never alter pack files (hash check).
 
+**Prototype (`sv/export/PackQa.h`, `pack-qa/0.2`; headless, read-only through `ExportFs`).** Every
+finding names its check, the target it applies to, the path, the other paths involved and a reason.
+Nothing is fixed automatically.
+- **Entry points.** `checkPlan` checks a plan before anything is written. `checkPack` checks a written
+  pack folder against its manifest (inside or beside it).
+- **Targets.** A target is a file system's name rules, or a device profile: its name rules plus format
+  limits from its facts. A format finding resting on a fact still marked to verify is a warning that says
+  so; it is an error only when the facts it uses are verified.
+- **First part: integrity and targets** (plans and packs):
+  - name collisions after each target's rules, invalid and over-long names, over-long paths;
+  - missing and changed sources (size, and with `verifySourceHashes` the content hash);
+  - formats a target does not take (from the plan, and from the files' own headers in a pack);
+  - the same audio twice (copies by content hash, renders by source, recipe and output format);
+  - pack files missing, changed, unlisted or unreadable against the manifest.
+- **Second part: metadata** (plans):
+  - files written at more than one sample rate (a warning; a conversion target writes one rate);
+  - a loop (catalogue type `loop`) without a tempo;
+  - with `requireRootNotes`, items without a root note.
+- **Second part: content, from the catalogue's Phase 1 measurements** (plans, only when asked):
+  - QA measures nothing itself. It reads `sample_features` values supplied in `ItemInfo.measured`:
+    `clipped_samples`, `true_peak_dbtp`, `dc_offset`, `lead_silence_ms`, `loudness_max_momentary`.
+  - Every threshold is the caller's, and this module sets none (they are owner decisions). A check
+    whose threshold is unset does not run, and `QaReport.notRun` says so. Clipping needs no threshold:
+    any run Phase 1 counted is reported.
+  - Loudness spread is taken over `loudness_max_momentary`, the one loudness value Phase 1 gives short
+    one-shots too.
+  - Missing data is an error, never a pass. A render or conversion is `not_measured`: Phase 1 measured
+    its source, not the output. So is a source without a value a requested check needs.
+  - Findings are warnings; `not_measured` is an error.
+- **Tests.** Every check has planted failures. A clean plan and pack give no findings, and sources and
+  packs are hashed before and after. Mutations that disabled the collision, format, duplicate,
+  mixed-rate and not-measured checks each failed the tests.
+
 ## 11. Persistence and proposed schema
 
 The existing schema-1 tables cover most of it: `pack_projects` (template, numbering, export settings),

@@ -1,5 +1,6 @@
 #pragma once
-// Pack quality checks (F-21, first part: integrity and target checks; architecture §10). Headless and
+// Pack quality checks (F-21; architecture §10): integrity and target checks (first part), and metadata and
+// content checks from Phase 1 measurements (second part, plans only). Headless and
 // read-only: the checks list, stat and read through ExportFs, and never write, rename or delete anything.
 // Every finding names its check, the target it applies to, the path, the other paths involved and a
 // reason a person can act on. Nothing is fixed automatically (F-21: warnings and suggestions only).
@@ -11,6 +12,11 @@
 // A target is a file system's name rules, or a device profile: its name rules and the format limits taken
 // from its facts. A format finding that rests on a profile fact still marked to verify is a warning that
 // says so; it is an error only when the facts it uses are verified.
+//
+// Content checks (second part) read the catalogue's Phase 1 measurements; they measure nothing themselves.
+// They run only when asked, and every threshold is the caller's: this module sets none, and a check whose
+// threshold is unset does not run and the report says so. An item a requested check cannot judge (a
+// render, or a source without that measurement) is an error finding, never a pass.
 #include "sv/export/ExportFs.h"
 #include "sv/export/NameRules.h"
 #include "sv/export/Planner.h"
@@ -24,7 +30,7 @@
 
 namespace sv::exp {
 
-inline constexpr const char* packQaVersion = "pack-qa/0.1";
+inline constexpr const char* packQaVersion = "pack-qa/0.2";
 
 /** One limit of a target: the allowed values (empty: not known, not checked) and whether the fact they
  *  come from is verified. */
@@ -75,6 +81,17 @@ enum class QaCheck
     changedFile,         // a file whose size or SHA-256 differs from the manifest
     unlistedFile,        // a file in the pack the manifest does not list
     unreadableFile,      // an audio file whose header cannot be read
+    // second part: metadata
+    mixedSampleRates,    // the pack's files are written at more than one sample rate
+    missingTempo,        // a loop without a tempo
+    missingRootNote,     // an item without a root note, when the caller requires them
+    // second part: content, from Phase 1 measurements
+    notMeasured,         // a requested content check has no measurement for this item (error, never a pass)
+    clipping,            // Phase 1 counted clipped runs
+    truePeakOver,        // true peak above the caller's limit
+    dcOffset,            // DC offset above the caller's limit
+    leadingSilence,      // leading silence longer than the caller's limit
+    loudnessSpread,      // the pack's loudest and quietest items differ by more than the caller's limit
 };
 const char* qaCheckName (QaCheck);
 
@@ -94,6 +111,7 @@ struct QaReport
     std::string version = packQaVersion;
     std::vector<QaFinding> findings;
     std::size_t itemsChecked = 0;        // plan items or pack files
+    std::vector<std::string> notRun;     // checks that were asked for but did not run, each with its reason
     std::size_t count (QaCheck) const;
     bool hasErrors() const;
 };
@@ -101,6 +119,14 @@ struct QaReport
 struct QaOptions
 {
     bool verifySourceHashes = false;     // checkPlan: read every copy's source and compare its content hash
+    bool requireRootNotes = false;       // every item needs a root note (keygroup programs, instruments)
+    /** Content checks from Phase 1 measurements (checkPlan only). Clipping needs no threshold (any run
+     *  Phase 1 counted is reported); the others run only with the caller's threshold. */
+    bool contentChecks = false;
+    std::optional<double> truePeakMaxDbtp;
+    std::optional<double> dcOffsetMax;           // absolute value, linear
+    std::optional<double> leadSilenceMaxMs;
+    std::optional<double> loudnessSpreadMaxLu;   // over loudness_max_momentary
 };
 
 QaReport checkPlan (const ExportPlan&, const std::vector<QaTarget>&, ExportFs&, const QaOptions& = {});

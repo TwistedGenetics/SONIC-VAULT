@@ -21,6 +21,19 @@ using NodeInfo = contracts::NodeInfo;
 using CollectionStore = contracts::CollectionStore;
 
 // ---- Item descriptions (catalogue rows from the lead, virtual samples from Stream C) ----
+
+/** Phase 1 measurements of a source file, as the catalogue holds them (sample_features); a value is
+ *  absent when Phase 1 did not measure it. They describe the source's own audio, so they apply to a copy
+ *  (byte for byte the source) and not to a render or a conversion. Used by pack QA (F-21). */
+struct SourceMeasurements
+{
+    std::optional<double> truePeakDbtp;            // true_peak_dbtp
+    std::optional<double> loudnessMaxMomentary;    // loudness_max_momentary, LUFS (measured for short one-shots too)
+    std::optional<double> dcOffset;                // dc_offset: mean, linear, worst channel
+    std::optional<std::int64_t> clippedSamples;    // clipped_samples: runs at or above full scale
+    std::optional<double> leadSilenceMs;           // lead_silence_ms
+};
+
 struct ItemInfo
 {
     ItemRef ref;
@@ -43,6 +56,7 @@ struct ItemInfo
     std::int64_t frames = 0;
     std::uint64_t bytes = 0;              // source file size
     bool online = true;
+    std::optional<SourceMeasurements> measured;   // originals the catalogue has measured; never for virtual samples
 };
 
 class ItemCatalogue
