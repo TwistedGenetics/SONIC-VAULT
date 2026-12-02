@@ -91,6 +91,12 @@ class ExportTests(unittest.TestCase):
         meta = ee.export(self.db, "mock", "1.0", self.out, queries=50, seed=3)
         self.assertEqual(files_and_hashes(self.src_dir), before)          # same files, same bytes
         self.assertEqual((meta["n"], meta["dim"], meta["queries"], meta["preprocessing_version"]), (N, DIM, 50, "mock-preproc-1"))
+        # No path or file name of the source in the output (the digests are keyed by role).
+        self.assertEqual(set(meta["source_sha256"]), {"db"})
+        with open(os.path.join(self.out, "meta.json"), encoding="utf-8") as f:
+            text = f.read()
+        for part in (self.tmp.name, "library-data", "library.svdb", os.sep + "tmp"):
+            self.assertNotIn(part, text)
         # The vectors, in embeddings.id order, as float16 (f32 rows converted).
         p = provider()
         expected = np.stack([p.vector(hexhash(i)) for i in range(N)]).astype("<f2")

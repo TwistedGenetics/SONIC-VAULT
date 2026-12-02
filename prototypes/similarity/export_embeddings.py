@@ -15,6 +15,7 @@ Safety rules (tested in test_export_embeddings.py on generated databases only):
   application was writing), the export stops with an error. Run it with Sonic Vault closed.
 * Nothing is sent anywhere: the script uses only local files (no network module is imported).
 * Nothing from the library is read: only the embeddings and model tables; no file names, paths or tags.
+  meta.json holds no path or file name (the source's SHA-256 digests are keyed by role: db, wal, shm).
 * It refuses: a database at another schema than SCHEMA_VERSION (migration 11, embeddings per distinct
   audio), one that fails PRAGMA integrity_check, a model that is not 'verified', i8 vectors, mixed
   dimensions or non-unit vectors, and an output directory inside the source database's directory.
@@ -64,12 +65,13 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def source_files(db: str) -> list[str]:
-    return [p for p in (db, db + "-wal", db + "-shm") if os.path.exists(p)]
+def source_files(db: str) -> dict[str, str]:
+    """The database and its WAL files, keyed by role, so that no file name ends up in meta.json."""
+    return {role: p for role, p in (("db", db), ("wal", db + "-wal"), ("shm", db + "-shm")) if os.path.exists(p)}
 
 
 def fingerprint(db: str) -> dict:
-    return {os.path.basename(p): _sha256(p) for p in source_files(db)}
+    return {role: _sha256(p) for role, p in source_files(db).items()}
 
 
 def _inside(path: str, folder: str) -> bool:
