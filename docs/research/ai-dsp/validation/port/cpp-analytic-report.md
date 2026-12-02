@@ -1,4 +1,4 @@
-<!-- Output of build/local/tests/sv_ai_dsp_report at 8de1502 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
+<!-- Output of build/local/tests/sv_ai_dsp_report at 9983338 (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 1 (one gating FAIL: CPP-KEY3-SINGLE-reese-29-5saws-20c, the restored F-D12 case). -->
 # C++ DSP port validation (tempo/0.4.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
 
 Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.
@@ -182,6 +182,18 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-KEY3-AEOLIAN-A-i-VI-III-VII | key of a natural-minor loop starting on i | A minor | A minor (opening_bass) | exact | PASS |
 | CPP-KEY3-AEOLIAN-A#-i-VI-III-VII | key of a natural-minor loop starting on i | A# minor | A# minor (opening_bass) | exact | PASS |
 | CPP-KEY3-AEOLIAN-B-i-VI-III-VII | key of a natural-minor loop starting on i | B minor | B minor (opening_bass) | exact | PASS |
+| CPP-KEY3-SINGLE-reese-26-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-26-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-26-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-29-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-29-5saws-20c | a single detuned note has no key | no key | ok: F major | any gate except ok | FAIL |
+| CPP-KEY3-SINGLE-reese-29-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-33-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-33-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-33-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-38-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-38-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS |
+| CPP-KEY3-SINGLE-reese-38-7saws-25c | a single detuned note has no key | no key | static_harmony | any gate except ok | PASS |
 | CPP-OCT-saw-28-true | verdict for f0 = true | consistent | consistent | exact | PASS |
 | CPP-OCT-saw-28-x2 | verdict for f0 = x2 | suspect_high | suspect_high | exact | PASS |
 | CPP-OCT-saw-28-half | verdict for f0 = half | suspect_low | suspect_low | exact | PASS |
@@ -314,7 +326,7 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-ROOT-GATE-60ms | a 60 ms tone | too_short | too_short | exact gate | PASS |
 | CPP-ROOT-GATE-minor-triad | A minor triad: no single root | any gate except ok | atonal | gate not ok | PASS |
 
-**308 PASS, 0 FAIL, 0 ERROR** of 308 gating rows (53.8 s on this machine; not a performance figure).
+**319 PASS, 1 FAIL, 0 ERROR** of 320 gating rows (122.3 s on this machine; not a performance figure).
 
 ## Characterisation (reported, not gating)
 
@@ -342,17 +354,5 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-TEMPO40-SPARSE-p7-171-4bar | BPM of a sparse half-time loop (kick and snare only) | 171.00 | 171.0000 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
 | CPP-TEMPO40-SPARSE-p7-174-2bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
 | CPP-TEMPO40-SPARSE-p7-174-4bar | BPM of a sparse half-time loop (kick and snare only) | 174.00 | 174.0002 | +/- 0.01, snapped | PASS | F-D22 is partly fixed (fresh5 HT2 20/32, fresh6 SPARSE2 35/36 with tempo/0.4.0-proto) |
-| CPP-KEY3-SINGLE-reese-26-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-26-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-26-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-29-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-29-5saws-20c | a single detuned note has no key | no key | ok | any gate except ok | FAIL | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-29-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-33-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-33-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-33-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-38-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-38-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
-| CPP-KEY3-SINGLE-reese-38-7saws-25c | a single detuned note has no key | no key | static_harmony | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
 
-**Characterisation: 29 PASS, 5 FAIL, 0 ERROR** of 34 rows.
+**Characterisation: 18 PASS, 4 FAIL, 0 ERROR** of 22 rows.
