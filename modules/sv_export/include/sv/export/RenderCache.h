@@ -27,7 +27,8 @@
 namespace sv::exp {
 
 inline constexpr const char* renderCacheVersion = contracts::renderCacheContractVersion;
-/** Format of the store's own index files (snapshot and journal). 2: C4 render/1.1 keys, digest ids. */
+/** Format of the store's own index files (snapshot and journal). 2: C4 RenderKey fields (unchanged in render/1.2),
+ *  digest ids. */
 inline constexpr const char* renderCacheIndexFormat = "render-cache-index/2";
 
 using RenderKey = contracts::RenderKey;

@@ -112,38 +112,45 @@ before export; the planner sees ordinary items. Their names use `{root}` or `{no
 
 ```mermaid
 flowchart LR
-  I[Planned item, method render] --> K["RenderKey = (source content hash, recipe hash,<br/>settings hash, renderer version)"]
+  I[Planned item, method render] --> V{"source online; opened through C1;<br/>PCM hash = the catalogue's?"}
+  V -- no --> F[item failed: source missing / source changed]
+  V -- yes --> K["C4 keyFor / conversionKeyFor (PcmInfo, recipe, settings):<br/>(PCM hash, recipe hash, settings hash, renderer version)"]
+  K -- "unsupported_operation (1.1 renderer), or a key for another source or recipe" --> F2[item failed: nothing rendered, stored or served]
   K --> L{C6 lookup}
   L -- hit --> P[pin for this job] --> W[copy cached file into the export staging area]
-  L -- miss --> V{source online and<br/>content hash unchanged?}
-  V -- no --> F[item failed: source missing / source changed]
-  V -- yes --> R[C4 render into the cache's staging area] --> A[atomic insert into C6] --> P
+  L -- miss --> R[C4 render into the cache's staging area] --> A["key and SHA-256 checked;<br/>atomic insert into C6"] --> P
   W --> U[unpin when the job ends]
 ```
 
 - The render settings for an export are the target's conversion settings (rate, bit depth, float or
   integer, channels, dither mode), so conversion is part of the render and part of the key (C4
   `RenderSettings`). A changed target never reuses a render made for another target.
-- **Prototype (third increment: contracts adopted).** `RenderingItemSource` takes C4's `Renderer` and
-  C6's `RenderCache` interfaces (`sv_contracts`). It renders `render` items through C6 under a pin named
-  after the export job; the exporter copies the pinned file, and the pins are released when the job ends.
+- **Prototype (contracts adopted; C4 `render/1.2` since the fifth increment).** `RenderingItemSource`
+  takes C4's `Renderer` and C6's `RenderCache` interfaces (`sv_contracts`). It renders `render` items
+  through C6 under a pin named after the export job; the exporter copies the pinned file, and the pins
+  are released when the job ends.
   - **Entry points.** Virtual samples go through `Renderer::render` with their recipe (a lookup supplied
     at integration). Originals an explicit target requires converted go through `Renderer::convert`
     (recipe hash `sv-conversion-only/1`).
-  - **Source.** It is opened through C1 (an opener supplied at integration: `sv::audio::PcmReader`).
-    Its PCM hash is checked against the catalogue's before rendering.
-  - **Key** (C4 `render/1.1`):
-    - the source's PCM hash (C1 hash text);
-    - the recipe hash, or `sv-conversion-only/1`;
-    - the settings hash;
-    - the renderer version.
-  - **Open (contract gap).** The settings hash (`sv-render-settings/1`) and the renderer version come
-    from Stream C, and the contract offers neither before rendering. The prototype takes them as
-    `RenderKeyInputs`, with a clearly named stand-in for the settings hash
-    (`sv-export-settings-standin/0`). If the stand-in differs from C's method, C6 refuses the render
-    (`render_mismatch`) rather than storing it under a wrong key; this is tested.
-  - **Tests.** A C4 `render/1.1` mock (render and convert) reads its sources through the real C1
-    provider.
+  - **Source first.** It is opened through C1 (an opener supplied at integration:
+    `sv::audio::PcmReader`), and its PCM hash is checked against the catalogue's before any lookup
+    (`source_changed`). C1 opens by decoding, so every rendered item's source is decoded once per export,
+    also on a cache hit: a hit saves the render, and no render of a changed source is ever served.
+  - **Key, from the renderer** (C4 `render/1.2`): `Renderer::keyFor (PcmInfo, recipe, settings)` for
+    virtual samples, `conversionKeyFor (PcmInfo, settings)` for conversions. The key holds the source's
+    PCM hash, the recipe hash or `sv-conversion-only/1`, the settings hash (`sv-render-settings/1`,
+    Stream C's) and the renderer version. Export forms no key itself.
+    - A renderer that cannot give a key (a 1.1 provider answers `unsupported_operation`) fails the item
+      with that error. Nothing is rendered, stored or served, even when the store holds that render.
+    - A key naming another source or recipe than the item's is refused before any lookup
+      (`render_mismatch`).
+    - A render whose key differs from the key looked up is refused by C6 (`render_mismatch`) and stored
+      under neither key.
+    - The stand-in settings hash of the third increment (`sv-export-settings-standin/0`) is withdrawn.
+  - **Tests.** A C4 `render/1.2` mock (keyFor, conversionKeyFor, render and convert, with its own
+    settings hash) reads its sources through the real C1 provider. A 1.1 provider (the contract's
+    default keyFor and conversionKeyFor) is refused, never served; a faulty provider whose keys disagree
+    with its renders is refused.
 - **Determinism** is C4's guarantee: the same `RenderKey` gives a byte-identical file on the same build
   and platform. Export relies on it (INV-03: export equals `svault render` for the same recipe).
 - **Dither** is TPDF seeded by the recipe hash (doc 11 §2.3), so dithered renders are deterministic.
@@ -647,10 +654,10 @@ Proposed (`schema/proposed/F-render-cache.sql`, for the lead; allocated migratio
 1. **Render-store ownership**: the lead proposed it as Stream F's (two areas, one component), pending the
    owner. The prototype proceeds on that basis.
 2. **Conversion-only renders**: settled. C4 `render/1.1` has `convert()`, and it is adopted.
-2a. **The C4 key before rendering** (lead, C): C6 needs the key to find a render, but the settings hash
-   (`sv-render-settings/1`) and the renderer version are only known to the provider. Proposal: C4
-   publishes a function for the settings text or hash (or `Renderer::keyFor`), and a renderer version
-   accessor (render/1.2).
+2a. **The C4 key before rendering**: settled. C4 `render/1.2` (PR #10, E-107) has `keyFor` and
+   `conversionKeyFor`; export asks the renderer for the key before every lookup, and the stand-in is
+   gone. Stream C's FileRenderer must implement both before export can render with it (a 1.1 provider is
+   refused).
 3. **Stereo to mono** default for hardware profiles: sum or left (owner).
 4. **Manifest inside the pack by default** (owner): yes for folders and ZIPs; profiles for devices may put
    it beside the pack.

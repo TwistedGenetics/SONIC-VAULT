@@ -26,19 +26,36 @@ namespace sv::recipe { struct Recipe { std::string hash; std::string sourcePcmHa
 
 namespace {
 
-/** C4 render/1.1 mock (contracts: "copies a synthetic tone"). Follows the contract's rules it can check:
+/** C4 render/1.2 mock (contracts: "copies a synthetic tone"). Follows the contract's rules it can check:
  *  the output directory must exist and must not be the source's folder; the source is read whole through
- *  C1; render() refuses a source whose PCM hash is not the recipe's; the output is written under a
- *  temporary name and renamed to <key digest>.<format>; the key is { source pcmHash, recipe hash or
- *  sv-conversion-only/1, settings hash, version }. The audio is a deterministic tone of the source's
- *  duration at the requested format, not a real conversion. */
+ *  C1; render() and keyFor() refuse a source whose PCM hash is not the recipe's; the output is written
+ *  under a temporary name and renamed to <key digest>.<format>; the key is { source pcmHash, recipe hash
+ *  or sv-conversion-only/1, settings hash, version }, and keyFor / conversionKeyFor give the same key
+ *  without reading audio. The settings hash is the mock's own ("mock-render-settings/1", resolved against
+ *  the source as C4 requires), not Stream C's. The audio is a deterministic tone of the source's duration
+ *  at the requested format, not a real conversion. */
 class MockRenderer final : public sv::contracts::Renderer
 {
 public:
     std::atomic<int> renders { 0 }, converts { 0 };
-    std::string failWith;   // non-empty: every call fails with this code
-    RenderKeyInputs keys { "mock-renderer/1.1" };
+    mutable std::atomic<int> keyRequests { 0 };
+    std::string failWith;          // non-empty: every render and convert fails with this code
+    std::string version = "mock-renderer/1.2";
+    std::string keyVersion;        // non-empty: a faulty provider whose keys name this version, unlike its renders
+    std::string keyRecipe;         // non-empty: a faulty provider whose keyFor names this recipe hash
 
+    sv::Result<sv::contracts::RenderKey> keyFor (const sv::contracts::PcmInfo& in, const sv::recipe::Recipe& recipe,
+                                                 const sv::contracts::RenderSettings& s) const override
+    {
+        ++keyRequests;
+        if (in.pcmHash != recipe.sourcePcmHash) return fail ("source_mismatch", "the source is not the recipe's source");
+        return keyOf (in, keyRecipe.empty() ? recipe.hash : keyRecipe, s, keyVersion.empty() ? version : keyVersion);
+    }
+    sv::Result<sv::contracts::RenderKey> conversionKeyFor (const sv::contracts::PcmInfo& in, const sv::contracts::RenderSettings& s) const override
+    {
+        ++keyRequests;
+        return keyOf (in, sv::contracts::conversionOnlyRecipeHash, s, keyVersion.empty() ? version : keyVersion);
+    }
     sv::Result<sv::contracts::RenderResult> render (const sv::contracts::PcmSource& source, const sv::recipe::Recipe& recipe,
                                                     const sv::contracts::RenderSettings& s, const fs::path& dir,
                                                     const sv::contracts::CancelToken& cancel) override
@@ -55,6 +72,20 @@ public:
     }
 
 private:
+    /** Settings resolved against the source ("as rendered" becomes the source's value), then hashed. */
+    static std::string settingsHash (const sv::contracts::PcmInfo& in, const sv::contracts::RenderSettings& s)
+    {
+        const double rate = s.sampleRate > 0 ? s.sampleRate : in.sampleRate;
+        const int channels = s.channels > 0 ? s.channels : in.channels;
+        return sv::sha256Hex ("mock-render-settings/1\n" + std::to_string ((long long) rate) + "\n" + std::to_string (s.bitDepth) + "\n"
+                              + (s.floatOutput ? "float" : "int") + "\n" + std::to_string (channels) + "\n" + s.ditherMode + "\n" + s.format + "\n");
+    }
+    static sv::contracts::RenderKey keyOf (const sv::contracts::PcmInfo& in, const std::string& recipeHash,
+                                           const sv::contracts::RenderSettings& s, const std::string& version)
+    {
+        return { in.pcmHash, recipeHash, settingsHash (in, s), version };
+    }
+
     sv::Result<sv::contracts::RenderResult> write (const sv::contracts::PcmSource& source, const std::string& recipeHash,
                                                    const sv::contracts::RenderSettings& s, const fs::path& dir,
                                                    const sv::contracts::CancelToken& cancel)
@@ -76,7 +107,7 @@ private:
             if (*n == 0) break;
             at += *n;
         }
-        const sv::contracts::RenderKey key { in.pcmHash, recipeHash, keys.settingsHash (s), keys.rendererVersion };
+        const auto key = keyOf (in, recipeHash, s, version);
         const int rate = s.sampleRate > 0 ? (int) s.sampleRate : (int) in.sampleRate;
         const int channels = s.channels > 0 ? s.channels : in.channels;
         const double seconds = (double) in.frames / in.sampleRate;
@@ -99,6 +130,25 @@ private:
         r.outputSha256 = sv::sha256Hex (bytes);
         r.frames = (std::int64_t) (tone.size() / (std::size_t) channels);
         return r;
+    }
+};
+
+/** A C4 render/1.1 provider: render and convert work (the mock's), but keyFor and conversionKeyFor are the
+ *  contract's defaults, which answer unsupported_operation. */
+class Renderer11 final : public sv::contracts::Renderer
+{
+public:
+    MockRenderer inner;
+    sv::Result<sv::contracts::RenderResult> render (const sv::contracts::PcmSource& source, const sv::recipe::Recipe& recipe,
+                                                    const sv::contracts::RenderSettings& s, const fs::path& dir,
+                                                    const sv::contracts::CancelToken& cancel) override
+    {
+        return inner.render (source, recipe, s, dir, cancel);
+    }
+    sv::Result<sv::contracts::RenderResult> convert (const sv::contracts::PcmSource& source, const sv::contracts::RenderSettings& s,
+                                                     const fs::path& dir, const sv::contracts::CancelToken& cancel) override
+    {
+        return inner.convert (source, s, dir, cancel);
     }
 };
 
@@ -180,8 +230,7 @@ struct Fixture
         cache = std::move (*rc);
     }
 
-    std::unique_ptr<RenderingItemSource> source (ExportFs& fs, MockRenderer& r, const AudioTarget& target, const std::string& job,
-                                                 const RenderKeyInputs* keys = nullptr)
+    std::unique_ptr<RenderingItemSource> source (ExportFs& fs, sv::contracts::Renderer& r, const AudioTarget& target, const std::string& job)
     {
         PcmOpener open = [] (const ItemInfo& i) -> sv::Result<std::unique_ptr<sv::contracts::PcmSource>>
         {
@@ -194,7 +243,7 @@ struct Fixture
             auto it = recipes.find (i.ref.id);
             return it == recipes.end() ? nullptr : &it->second;
         };
-        return std::make_unique<RenderingItemSource> (fs, *cache, r, keys ? *keys : r.keys, open, lookup, target, job);
+        return std::make_unique<RenderingItemSource> (fs, *cache, r, open, lookup, target, job);
     }
 
     ExportPlan plan (AudioTarget audio = {})
@@ -253,6 +302,7 @@ TEST_CASE ("keep: originals are copied unchanged, virtual samples rendered, chec
     }
     CHECK (renderer.renders == 1);   // the second export reused the cached render
     CHECK (renderer.converts == 0);  // keep: no original is converted
+    CHECK (renderer.keyRequests == 2);   // the key was asked for before each lookup
     CHECK (snapshot (f.lib) == f.before);
 }
 
@@ -338,22 +388,96 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
             if (p.method == PlannedItem::Method::render && p.info.ref.id != 3 && p.info.ref.id != 10)
                 CHECK (rep2.items[p.index].code == "unsupported_settings");
     }
-    SECTION ("a key formed with other inputs than the renderer's is refused by C6, never stored under it")
+    SECTION ("a renderer whose key differs from its render's is refused by C6, never stored under either")
     {
         fs::create_directories (f.out / "mismatch");
         const std::string job3 = "0190c2a1-7e00-7000-8000-0000000000f4";
         AudioTarget other = target;
         other.sampleRate = 22050;
         const auto plan3 = f.plan (other);
-        RenderKeyInputs wrong { "not-the-renderers-version" };
+        renderer.keyVersion = "not-the-renderers-version";   // keyFor and the render disagree
         const auto entriesBefore = f.cache->stats().cacheEntries;   // the 48k export above stored its renders
-        auto src3 = f.source (*fsys, renderer, other, job3, &wrong);
+        auto src3 = f.source (*fsys, renderer, other, job3);
         const auto rep3 = runExport (plan3, f.request (f.out / "mismatch", TargetKind::folder, job3), *fsys, *src3);
+        INFO (itemErrors (rep3));
         std::size_t mismatches = 0;
         for (const auto& p : plan3.items)
             if (p.method == PlannedItem::Method::render && rep3.items[p.index].code == errc::renderMismatch) ++mismatches;
-        CHECK (mismatches == 4);   // 22.05k, 44.1k float, 88.2k and the 48k break: converted, refused by C6
+        CHECK (mismatches == 4);   // the 44.1k kick, the 48k break, the 44.1k float and the 88.2k sub: refused by C6
         CHECK (f.cache->stats().cacheEntries == entriesBefore);   // nothing stored under a key it does not match
     }
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("a 1.1 renderer gives no key: its render items fail, and nothing is rendered, stored or served", "[export][rendering][keys]")
+{
+    Fixture f;
+    auto fsys = makeRealExportFs();
+    AudioTarget target;
+    target.mode = AudioTarget::Mode::convert;
+    target.sampleRate = 44100;
+    target.bitDepth = 16;
+    const auto plan = f.plan (target);
+    std::size_t renderItems = 0;
+    for (const auto& p : plan.items) if (p.method == PlannedItem::Method::render) ++renderItems;
+    REQUIRE (renderItems == 6);   // five conversions and the virtual sample
+
+    // A 1.2 renderer first stores every render this plan needs, under its own keys.
+    MockRenderer renderer;
+    fs::create_directories (f.out / "first");
+    {
+        const std::string job = "0190c2a1-7e00-7000-8000-0000000000f5";
+        auto src = f.source (*fsys, renderer, target, job);
+        const auto rep = runExport (plan, f.request (f.out / "first", TargetKind::folder, job), *fsys, *src);
+        INFO (itemErrors (rep));
+        REQUIRE (rep.state == JobState::completed);
+    }
+    const auto stored = f.cache->stats().cacheEntries;
+    REQUIRE (stored == renderItems);
+
+    // The same plan through a 1.1 provider. Every render it needs is in the store, under the key it would
+    // give, but it cannot say so before rendering, so none is served, none is rendered and nothing new is
+    // stored. Copies are unaffected.
+    Renderer11 old;
+    fs::create_directories (f.out / "second");
+    const std::string job = "0190c2a1-7e00-7000-8000-0000000000f6";
+    auto src = f.source (*fsys, old, target, job);
+    const auto rep = runExport (plan, f.request (f.out / "second", TargetKind::folder, job), *fsys, *src);
+    INFO (itemErrors (rep));
+    REQUIRE (rep.state == JobState::completedWithErrors);
+    for (const auto& p : plan.items)
+    {
+        if (p.method == PlannedItem::Method::render)
+        {
+            CHECK (rep.items[p.index].state == ItemState::failed);
+            CHECK (rep.items[p.index].code == "unsupported_operation");
+        }
+        else CHECK (rep.items[p.index].state == ItemState::done);
+    }
+    CHECK (old.inner.renders == 0);
+    CHECK (old.inner.converts == 0);
+    CHECK (src->rendersRequested() == 0);
+    CHECK (f.cache->stats().cacheEntries == stored);
+    CHECK (f.cache->stats().pinnedEntries == 0);   // no lookup was made, so no pin was taken
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("a renderer key that names another recipe is refused before any lookup", "[export][rendering][keys]")
+{
+    Fixture f;
+    auto fsys = makeRealExportFs();
+    const auto plan = f.plan();   // keep: only the virtual sample is rendered
+    MockRenderer renderer;
+    renderer.keyRecipe = sv::sha256Hex ("another recipe");
+    const std::string job = "0190c2a1-7e00-7000-8000-0000000000f7";
+    auto src = f.source (*fsys, renderer, plan.settings.audio, job);
+    const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
+    INFO (itemErrors (rep));
+    REQUIRE (rep.state == JobState::completedWithErrors);
+    for (const auto& p : plan.items)
+        if (p.method == PlannedItem::Method::render) CHECK (rep.items[p.index].code == errc::renderMismatch);
+    CHECK (rep.count (ItemState::failed) == 1);
+    CHECK (renderer.renders == 0);
+    CHECK (f.cache->stats().cacheEntries == 0);
     CHECK (snapshot (f.lib) == f.before);
 }

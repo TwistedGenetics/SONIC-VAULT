@@ -1,17 +1,17 @@
 #pragma once
-// Rendering for export (architecture §4.1; ADR-0026): items planned as `render` go through C4 render/1.1
+// Rendering for export (architecture §4.1; ADR-0026): items planned as `render` go through C4 render/1.2
 // into the C6 store, pinned for the job, and are copied from there into the export:
 //  - virtual samples: Renderer::render (source, recipe, settings, ...);
 //  - originals a target explicitly requires converted: Renderer::convert (source, settings, ...), the
 //    conversion-only render (recipeHash "sv-conversion-only/1").
 // Copies are untouched: their bytes, and so their rate, depth, channels and metadata, are preserved.
 //
-// The C6 lookup needs the C4 key before rendering. Two of its four fields come from the provider: the
-// settings hash (method sv-render-settings/1, Stream C, not published in the contract) and the renderer
-// version (C4's Renderer has no accessor). RenderKeyInputs supplies both; settingsHashStandIn is a
-// placeholder that only a matching mock reproduces. With Stream C's renderer, a key formed with the
-// stand-in differs from the render's key, and C6 refuses the render (render_mismatch) rather than
-// storing it under a wrong key. See the open question in the stream report.
+// The key comes from the renderer, before rendering (C4 1.2): the source is opened through C1, its PCM
+// hash checked against the catalogue's, and Renderer::keyFor (virtual samples) or conversionKeyFor
+// (conversions) gives the key C6 looks up. Nothing else forms a key. A renderer that cannot give one (a
+// 1.1 provider: unsupported_operation) fails the item with that error: nothing is rendered, stored or
+// served. The source is decoded once per rendered item and export, also on a cache hit (C1 opens by
+// decoding): a hit saves the render, and the export never serves a render of a source that changed.
 #include "sv/contracts/PcmAccess.h"
 #include "sv/contracts/Render.h"
 #include "sv/contracts/RenderCache.h"
@@ -27,19 +27,6 @@ namespace sv::exp {
 /** C4 settings for an output format: rate, depth, float, channels, dither and container. */
 contracts::RenderSettings renderSettingsFor (const OutputFormat&);
 
-/** PLACEHOLDER for Stream C's sv-render-settings/1 (canonical settings text, SHA-256). Method name of this
- *  stand-in: "sv-export-settings-standin/0". Not Stream C's method; used until C publishes its function. */
-std::string settingsHashStandIn (const contracts::RenderSettings&);
-
-struct RenderKeyInputs
-{
-    std::string rendererVersion;                                                     // the provider's renderer version
-    std::function<std::string (const contracts::RenderSettings&)> settingsHash = settingsHashStandIn;
-};
-
-/** The C4 key a render of this item at this format will have. */
-contracts::RenderKey renderKeyFor (const PlannedItem&, const contracts::RenderSettings&, const RenderKeyInputs&);
-
 /** Opens an item's source through C1 (at integration: sv::audio::PcmReader::open (info.sourcePath)). */
 using PcmOpener = std::function<Result<std::unique_ptr<contracts::PcmSource>> (const ItemInfo&)>;
 /** The recipe of a virtual sample (at integration: Stream C's recipe store); nullptr if there is none.
@@ -50,11 +37,13 @@ using RecipeLookup = std::function<const recipe::Recipe* (const ItemInfo&)>;
 class RenderingItemSource final : public ItemSource
 {
 public:
-    RenderingItemSource (ExportFs&, contracts::RenderCache&, contracts::Renderer&, RenderKeyInputs, PcmOpener, RecipeLookup,
+    RenderingItemSource (ExportFs&, contracts::RenderCache&, contracts::Renderer&, PcmOpener, RecipeLookup,
                          AudioTarget target, std::string jobId, const contracts::CancelToken* cancel = nullptr);
     ~RenderingItemSource() override;
-    /** Errors: the C1, C4 or C6 error, unchanged (source_changed, unsupported_settings, render_mismatch,
-     *  cancelled, ...), or source_missing / recipe_unavailable from here. */
+    /** Errors: the C1, C4 or C6 error, unchanged (source_changed, unsupported_operation from a renderer
+     *  that gives no key before rendering, unsupported_settings, render_mismatch, cancelled, ...), or from
+     *  here: source_missing, recipe_unavailable, source_changed (the source's PCM hash is not the
+     *  catalogue's), render_mismatch (the renderer's key names another source or recipe). */
     Result<std::unique_ptr<InputFile>> open (const PlannedItem&) override;
     /** Releases the job's cache pins (also done on destruction). */
     void releasePins();
@@ -64,7 +53,6 @@ private:
     ExportFs& fs_;
     contracts::RenderCache& cache_;
     contracts::Renderer& renderer_;
-    RenderKeyInputs keys_;
     PcmOpener openPcm_;
     RecipeLookup recipes_;
     AudioTarget target_;
