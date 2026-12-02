@@ -1,6 +1,6 @@
 # Similarity-index benchmark for the reference Mac, part A (generated vectors only)
 
-**For the lead to hand over when the time comes.** The owner is not asked to run this yet (Review 02, item 5).
+**For the lead to hand over when the time comes.** The owner is not asked to run this yet (Review 02, item 5), and it is not handed over until it has run on a Mac at least once (the lead, 13:45). The smoke mode below is for that.
 
 ## What the owner does
 
@@ -45,11 +45,38 @@ The environment record in every file includes the git commit, the compiler, a si
 
 **These numbers describe generated vectors only.** Review 02: the production index is **not** chosen from synthetic-vector results alone; part B with real embeddings (`../../../docs/research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md` §4) is still needed.
 
+## Smoke mode (CI and engineers, never the owner)
+
+`SV_SMOKE=1` runs the same script on 20,000 vectors only:
+- no 1M stage;
+- one repeat and one build;
+- everything written under `build/similarity-benchmark-smoke/`, nothing on the Desktop, nothing opened, the Mac not kept awake;
+- a non-zero exit on any failure.
+
+`tools/ci/reference-mac-smoke.sh` runs it non-interactively. It then checks:
+- that `machine.json`, `generate-20000.json` and `compare-20000.json` exist and are valid JSON;
+- that the four indexes, persistence and incremental results are there;
+- that the run finished;
+- that no working files were left.
+
+It exits non-zero on any failure. `SV_BUILD_DIR` and `SV_PRESET` choose the build folder and the preset (defaults `build/macos-arm64`, `macos-arm64`).
+
+**For a macOS CI job** (the lead adds it; the stream does not edit workflows): after the job has built with the `macos-arm64` preset in `build/macos-arm64`, add one step:
+
+```yaml
+- name: Reference-Mac benchmark package, smoke (Stream E)
+  run: tools/ci/reference-mac-smoke.sh
+```
+
+It reuses the job's build folder: it builds only `sv_similarity_bench` and downloads nothing. Without a build folder, it configures the preset first, and that downloads the pinned sources. It takes a few minutes, and the results stay under `build/`.
+
 ## For the lead: checked before handing it over
 
 The script was checked as far as the sandbox allows:
 - shell syntax (`bash -n`);
-- the program's `generate` and `compare` modes, run on Linux at 10,000 and 100,000 vectors.
+- the program's `generate` and `compare` modes, run on Linux at 10,000 and 100,000 vectors;
+- smoke mode end to end on Linux (`SV_BUILD_DIR=build/local tools/ci/reference-mac-smoke.sh`): **PASS**. The macOS-only fields read "unknown" there, by design;
+- the failure path, with a build that fails: the exit status is 2 and the working files are removed.
 
 **It has not been run on a Mac.** The macOS-only parts are untested:
 - `sysctl` and `pmset` fields, `caffeinate`, `open`;
