@@ -113,8 +113,8 @@ enum class RestoreMode
     addAsGroup,    // the backup is added inside a new top-level group, with new identities
 };
 
-/** The restore a dialogue offers first (Review 02, E-115: adding beside the current organisation is the
-    non-destructive default; owner decision D2 pending). One setting. */
+/** The restore a dialogue offers first: adding beside the current organisation (owner decision D-37;
+    Review 02). Replacing needs explicit confirmation and a safety backup (RestoreOptions). One setting. */
 inline constexpr RestoreMode defaultRestoreMode = RestoreMode::addAsGroup;
 
 struct RestoreOptions

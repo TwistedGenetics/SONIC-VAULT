@@ -33,7 +33,7 @@ this branch is integrated there would be two undo histories that do not know eac
    - It prints `collapse: through the organiser, journalled, undone with Edit > Undo`, or fails the self-test.
 
 ## Behaviour that changes for the person
-- Collapsing or expanding a sidebar row is **not** an undo step by default (Review 02, E-115; owner decision D4 pending): the writes stay single-writer and outside both histories (tested). If the owner decides collapse should be an undo step ("Collapse “Bass”"), add `organiser->setCollapseUndoable (true);` after the Organiser is created.
+- Collapsing or expanding a sidebar row is **not** an undo step by default (owner decision D-39; Review 02): the writes stay single-writer and outside both histories (tested). (`setCollapseUndoable (true)` would make it an undo step; the owner decided against that.)
 - Each collapse costs one small transaction with a journal insert instead of one UPDATE. The sandbox measurement at 100k rows was 0.21 ms p50 and 0.28 ms p95 (stream status, `57b00eb`); this has not been measured on the reference Mac.
 
 ## Tests (on Stream B's branch; all run)

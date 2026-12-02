@@ -149,9 +149,9 @@ public:
     Result<void> setIcon (NodeId id, std::optional<std::int64_t> iconId);
     // ---- collapsed state: the single entry point for the sidebar ------------------------------------
     // Groups, folders, projects and library folders all go through these, so collapse state has one
-    // writer and one undo policy. By default (Review 02, E-115; owner decision D4 pending) collapsing and
-    // expanding stay OUT of the editing undo history: plain writes that neither add an undo step nor
-    // clear the redo steps. setCollapseUndoable (true) makes each one an undo step instead.
+    // writer and one undo policy. Collapsing and expanding stay OUT of the editing undo history (owner
+    // decision D-39; Review 02): plain writes that neither add an undo step nor clear the redo steps.
+    // setCollapseUndoable (true) makes each one an undo step instead (kept for tests and a possible setting).
     Result<void> setCollapsed (NodeId id, bool collapsed);
     /** The node and every node inside it. */
     Result<void> setCollapsedRecursive (NodeId id, bool collapsed);
