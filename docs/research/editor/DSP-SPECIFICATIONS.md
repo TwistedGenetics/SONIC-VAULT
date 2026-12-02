@@ -449,3 +449,75 @@ cases, 6 of them with proposed methods, including refusals with the same code an
 golden conversion cases). Six conversion cases are in the golden test, recorded on Linux x86-64:
 44.1 → 48 kHz 24-bit, 44.1 → 96 kHz 16-bit TPDF, 48 → 44.1 kHz float, 96 → 48 kHz 24-bit, stereo →
 mono at 44.1 → 48 kHz and mono → stereo (both proposed). Any difference on another platform fails.
+
+## 10. Effect `eq`, minimum phase: `tg.eq.biquad/1` — specified (eighth increment)
+
+Chosen from the refused stages because its specification is complete without a decision
+([REFUSED-STAGES.md](REFUSED-STAGES.md)). Written and committed before the implementation and its
+measurements.
+
+- **Reference.** The W3C Audio EQ Cookbook (R. Bristow-Johnson), "Q" form. For each band, with
+  `w0 = 2π f0 / fs` (fs the render's rate), `cos = cos w0`, `sin = sin w0`, `α = sin / (2Q)`,
+  `A = 10^(gain_db/40)`:
+  - `lowpass`: b = ((1 − cos)/2, 1 − cos, (1 − cos)/2), a = (1 + α, −2 cos, 1 − α);
+  - `highpass`: b = ((1 + cos)/2, −(1 + cos), (1 + cos)/2), a = (1 + α, −2 cos, 1 − α);
+  - `peak`: b = (1 + αA, −2 cos, 1 − αA), a = (1 + α/A, −2 cos, 1 − α/A);
+  - `low_shelf`: b = (A[(A+1) − (A−1)cos + 2√A α], 2A[(A−1) − (A+1)cos], A[(A+1) − (A−1)cos − 2√A α]),
+    a = ((A+1) + (A−1)cos + 2√A α, −2[(A−1) + (A+1)cos], (A+1) + (A−1)cos − 2√A α);
+  - `high_shelf`: b = (A[(A+1) + (A−1)cos + 2√A α], −2A[(A−1) + (A+1)cos], A[(A+1) + (A−1)cos − 2√A α]),
+    a = ((A+1) − (A−1)cos + 2√A α, 2[(A−1) − (A+1)cos], (A+1) − (A−1)cos − 2√A α).
+  Coefficients are divided by a0. These are the bilinear transforms (prewarped at f0) of the cookbook's
+  analog prototypes, which the tests use as the independent reference:
+  `1/(s² + s/Q + 1)`, `s²/(s² + s/Q + 1)`, `(s² + s A/Q + 1)/(s² + s/(AQ) + 1)`,
+  `A (s² + (√A/Q) s + A)/(A s² + (√A/Q) s + 1)`, `A (A s² + (√A/Q) s + 1)/(s² + (√A/Q) s + A)`,
+  evaluated at `s = j tan(π f / fs) / tan(π f0 / fs)` (checked in Python before writing this: digital
+  and warped analog responses agree within 1.2 × 10⁻¹⁰ relative over 450 cases).
+- **Arithmetic.** cos, sin and the powers of 10 from DetMath (`cos w0 = sinQuarter(π/2 − w0)`,
+  `A = dbToGain(gain/2)`, `√A = dbToGain(gain/4)`). Each band is a Direct Form I biquad in double,
+  `y = b0 x + b1 x₁ + b2 x₂ − a1 y₁ − a2 y₂` left to right, zero initial state; the bands run in their
+  array order; each channel is filtered on its own. An empty band list changes nothing.
+- **Place.** Stage 6, in the effects array's order, after stage 5 and before stage 7 (doc 09 §2).
+  Bypassed effects are skipped (as now).
+- **Refused** (no decision is made for them):
+  - `phase: "linear"` (`unsupported_stage`: needs an FIR design);
+  - a band with `freq_hz ≥ fs / 2` (`unsupported_stage`: the cookbook's w0 must lie below π);
+  - a `highpass` or `lowpass` band with `gain_db ≠ 0` (`invalid_effect`: the cookbook's have no gain);
+  - an algorithm other than `tg.eq.biquad/1` (`unsupported_algorithm`).
+  All are known from the recipe, so `keyFor()` raises them too.
+- **Targets** (written before measuring):
+  - (Ea) a band with gain 0 dB (peak or shelf) is the identity, bit for bit;
+  - (Eb) for every band kind at 44.1, 48 and 96 kHz and a set of (f0, gain, Q), the steady-state level
+    and phase of double-precision tones (2 s; four-parameter fit over 1.0–1.9 s) match the analog
+    prototype at the warped frequency within **0.0001 dB** and **10⁻⁶ rad**, wherever the response is
+    above −60 dB;
+  - (Ec) a cascade of bands matches the product of the prototypes within the same bounds;
+  - (Ed) DC: a `lowpass` passes DC at gain 1 and a `highpass` blocks it (the impulse response sums to 1
+    and to 0 within 10⁻⁹); silence stays exactly 0;
+  - (Ee) refusals give the same code and message from `render()` and `keyFor()`;
+  - independent re-measurement: SciPy (`curve_fit` on dumped outputs, `scipy.signal.freqs` for the
+    analog prototypes); golden cases added.
+
+## 11. Effect `stereo_width`: `tg.width/1` — specified (eighth increment)
+
+Chosen because the schema defines it ("0 = mono, 1 = unchanged, 2 = double side level") and the result
+does not depend on the mid/side scaling question of §2: side scaling cancels on the way back.
+
+- **Definition.** For two channels L, R and width w: `a = (1 + w)/2`, `b = (1 − w)/2`,
+  `L' = a·L + b·R`, `R' = b·L + a·R` (double, per frame, products then sum). Equivalently
+  `L' = M + w·S`, `R' = M − w·S` with `M = (L + R)/2`, `S = (L − R)/2`: the mid is kept and the side
+  multiplied by w. **w = 1 leaves the audio unchanged** (the stage does nothing, so even the sign of a
+  zero sample is kept). w = 0 gives `(L + R)/2` in both channels.
+- **Place.** Stage 6, in the effects array's order.
+- **Refused** (no decision is made for them): `bass_mono_hz > 0` (`unsupported_stage`: it needs a
+  crossover design, a reviewer decision); fewer or more than two channels at stage 6
+  (`channel_mode_mismatch`); an algorithm other than `tg.width/1` (`unsupported_algorithm`). All known
+  from the recipe, so `keyFor()` raises them too.
+- **Targets** (written before measuring):
+  - (Wa) with dyadic widths (0, 0.5, 1.5, 2) and 16-bit material, every product and sum is exact: the
+    output equals the formula bit for bit; a correlated signal (L = R) is unchanged for every w; an
+    anti-correlated one (R = −L) comes out as w·L, −w·L; w = 0 gives `(L + R)/2` exactly;
+  - (Wb) any w (e.g. 0.37, 1.73): the output equals the independent mid/side form `M ± w·S`, computed in
+    long double, within 2 ulp of `max(|L|, |R|)`;
+  - (Wc) energy: for uncorrelated noise channels of equal power, the side power scales by w² and the
+    mid power is unchanged, within 10⁻¹² relative;
+  - (Wd) refusals give the same code and message from `render()` and `keyFor()`; golden cases added.
