@@ -165,7 +165,7 @@ int main (int argc, char** argv)
                 if (r == 0)
                     for (const auto& p : plan.items)
                         if (rep.items[p.index].state == ItemState::done)
-                            check (fileHash (rep.target / sv::utf8ToPath (p.relativePath)) == p.info.sourceContentHash, "output equals source: " + p.relativePath);
+                            check (sv::contracts::hashText (fileHash (rep.target / sv::utf8ToPath (p.relativePath))) == p.info.sourceContentHash, "output equals source: " + p.relativePath);
             }
             else
             {

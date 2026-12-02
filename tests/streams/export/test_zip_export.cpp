@@ -149,7 +149,7 @@ TEST_CASE ("ZIP export: archive read back by Python zipfile", "[export][zip]")
 TEST_CASE ("ZIP export: a failed last item is rolled back and the archive stays valid", "[export][zip]")
 {
     Fixture f;
-    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourceContentHash = std::string (32, 'f');   // last item: changed source
+    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourceContentHash = sv::contracts::hashText (std::string (32, 'f'));   // last item: changed source
     auto fsys = makeRealExportFs();
     CopyItemSource src (*fsys);
     const auto plan = f.plan();

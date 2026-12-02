@@ -98,6 +98,8 @@ TEST_CASE ("folder export: writes the plan atomically with a manifest", "[export
     {
         CHECK (it["state"].asString() == "done");
         CHECK (it["output_sha256"].asString().size() == 64);
+        // Bare hex in the manifest; hash text inside the module (C1).
+        CHECK (sv::contracts::hashText (it["source_content_hash"].asString()) == L.cat.at ({ ItemRef::Kind::sample, (std::int64_t) it["item_id"].asNumber() }).sourceContentHash);
         CHECK ((std::uint64_t) it["output_bytes"].asNumber() == fs::file_size (target / sv::utf8ToPath (it["path"].asString())));
     }
     CHECK ((*m)["summary"]["done"].asNumber() == 3);
@@ -230,7 +232,7 @@ TEST_CASE ("folder export: per-item failures are recorded and the job continues"
     // A missing source (the catalogue points at a file that is not there; nothing is deleted), a changed
     // source (the pinned hash does not match) and a virtual sample (no renderer yet).
     L.cat.at ({ ItemRef::Kind::sample, 1 }).sourcePath = L.lib / "drums" / "not-there.wav";
-    L.cat.at ({ ItemRef::Kind::sample, 2 }).sourceContentHash = std::string (32, '0');
+    L.cat.at ({ ItemRef::Kind::sample, 2 }).sourceContentHash = sv::contracts::hashText (std::string (32, '0'));
     L.tree.addItem (L.bass, L.cat.add (makeVirtual (10, "Reese", L.cat.at ({ ItemRef::Kind::sample, 3 }))));
     const auto plan = L.plan();
     const auto rep = runExport (plan, L.request(), *fsys, src);

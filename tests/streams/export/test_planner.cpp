@@ -15,7 +15,7 @@ ItemInfo original (std::int64_t id, std::string name, std::string category = {})
     i.name = name;
     i.originalFileName = name + ".wav";
     i.sourcePath = "/library/" + name + ".wav";
-    i.sourceContentHash = std::string (32, 'a');
+    i.sourceContentHash = sv::contracts::hashText (std::string (32, 'a'));
     if (! category.empty()) i.category = category;
     i.sampleRate = 44100; i.bitDepth = 24; i.channels = 2; i.frames = 44100; i.bytes = 44100 * 6 + 44;
     return i;

@@ -170,7 +170,7 @@ int main (int argc, char** argv)
         i.name = c.name;
         i.originalFileName = sv::pathToUtf8 (file.filename());
         i.sourcePath = file;
-        i.sourceContentHash = contentHashHex (file);
+        i.sourceContentHash = sv::contracts::hashText (contentHashHex (file));
         i.sampleRate = c.rate; i.bitDepth = c.bits; i.isFloat = c.isFloat; i.channels = c.channels;
         i.frames = (std::int64_t) (data.size() / (std::size_t) c.channels);
         i.bytes = (std::uint64_t) fs::file_size (file);

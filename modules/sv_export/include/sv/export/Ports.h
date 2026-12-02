@@ -27,7 +27,8 @@ struct ItemInfo
     std::string name;                     // virtual sample name, or the original's file name without extension
     std::string originalFileName;         // the source file's name with extension
     std::filesystem::path sourcePath;     // absolute path of the source file (read-only)
-    std::string sourceContentHash;        // xxh3-128 of the source file bytes, 32 hex digits (Phase 1)
+    std::string sourceContentHash;        // C1 hash text "xxh3-128:<32 hex>" of the file's bytes (sample_files.content_hash)
+    std::string sourcePcmHash;            // C1 hash text of the canonical PCM (sample_files.audio_hash, sv-pcm-f32le/1)
     std::string recipeHash;               // virtual samples: SHA-256 hex of the canonical recipe
     std::optional<std::string> category;
     std::optional<double> tempo;

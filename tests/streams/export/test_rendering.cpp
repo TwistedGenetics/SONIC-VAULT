@@ -28,7 +28,7 @@ public:
         ++calls;
         if (shouldFail) return fail (errc::renderFailed, "mock renderer told to fail");
         if (! fs::exists (p.info.sourcePath)) return fail (errc::sourceMissing, "source missing");
-        if (contentHashHex (p.info.sourcePath) != p.info.sourceContentHash) return fail (errc::sourceChanged, "source changed");
+        if (sv::contracts::hashText (contentHashHex (p.info.sourcePath)) != p.info.sourceContentHash) return fail (errc::sourceChanged, "source changed");
         const double seconds = (double) p.info.frames / p.info.sampleRate;
         auto tone = svtest::sine (220.0 + (double) (std::hash<std::string> {} (p.info.recipeHash) % 400), 0.5, seconds, (int) f.sampleRate, f.channels);
         svtest::WavOptions o;
@@ -83,7 +83,7 @@ struct Fixture
             i.name = sv::pathToUtf8 (file.stem());
             i.originalFileName = name;
             i.sourcePath = file;
-            i.sourceContentHash = contentHashHex (file);
+            i.sourceContentHash = sv::contracts::hashText (contentHashHex (file));
             i.sampleRate = rate; i.bitDepth = o.bits; i.isFloat = o.isFloat; i.channels = ch;
             i.frames = (std::int64_t) (data.size() / (std::size_t) ch);
             i.bytes = (std::uint64_t) fs::file_size (file);
@@ -217,7 +217,7 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
     AudioTarget target;
     target.mode = AudioTarget::Mode::convert;
     target.sampleRate = 48000;
-    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourceContentHash = std::string (32, 'e');   // the 96k pad: changed
+    f.cat.at ({ ItemRef::Kind::sample, 3 }).sourceContentHash = sv::contracts::hashText (std::string (32, 'e'));   // the 96k pad: changed
     const auto plan = f.plan (target);
     const std::string job = "0190c2a1-7e00-7000-8000-0000000000f2";
     {

@@ -82,12 +82,6 @@ std::string listingDigest (ExportFs& fs, const fs::path& p)
     return sha256Hex (text);
 }
 
-std::string lowerHex (std::string s)
-{
-    for (auto& c : s) if (c >= 'A' && c <= 'F') c = (char) (c - 'A' + 'a');
-    return s;
-}
-
 /** Destination of the item bytes: a staging folder or a ZIP being written. */
 class Sink
 {
@@ -350,7 +344,9 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         auto ofj = formatJson (of.container, of.sampleRate, of.bitDepth, of.isFloat, of.channels);
         ofj.set ("dither", of.dither);
         it.set ("output_format", std::move (ofj));
-        it.set ("source_content_hash", p.info.sourceContentHash);
+        // The manifest stores bare hex (C1: formats that store bare hex convert at the boundary).
+        it.set ("source_content_hash", std::string (contracts::hashHexOf (p.info.sourceContentHash)));
+        it.set ("source_pcm_hash", std::string (contracts::hashHexOf (p.info.sourcePcmHash)));
         it.set ("recipe_hash", p.info.recipeHash);
         if (o && o->state == ItemState::done)
         {
@@ -509,9 +505,9 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             o.detail = p.skipReason;
             continue;
         }
-        if (p.method == PlannedItem::Method::copy && req.requireSourceHash && p.info.sourceContentHash.empty())
+        if (p.method == PlannedItem::Method::copy && req.requireSourceHash && ! contracts::isHashText (p.info.sourceContentHash))
         {
-            o.state = ItemState::failed; o.code = errc::sourceChanged; o.detail = "no pinned content hash to verify the source against";
+            o.state = ItemState::failed; o.code = errc::sourceChanged; o.detail = "no pinned content hash (C1 hash text) to verify the source against";
             continue;
         }
         auto in = source.open (p);
@@ -543,12 +539,13 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             if (auto s = sink->write (buffer.data(), *n); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
         }
         if (itemFailed) continue;
-        if (p.method == PlannedItem::Method::copy && ! p.info.sourceContentHash.empty()
-            && xh.digest().hex() != lowerHex (p.info.sourceContentHash))
+        const std::string copiedHash = contracts::hashText (xh.digest().hex());
+        if (p.method == PlannedItem::Method::copy && contracts::isHashText (p.info.sourceContentHash)
+            && copiedHash != p.info.sourceContentHash)
         {
             sink->abandonItem();
             o.state = ItemState::failed; o.code = errc::sourceChanged;
-            o.detail = "content hash " + xh.digest().hex() + " differs from the planned " + lowerHex (p.info.sourceContentHash);
+            o.detail = "content hash " + copiedHash + " differs from the planned " + p.info.sourceContentHash;
             continue;
         }
         if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }

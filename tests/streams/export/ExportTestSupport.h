@@ -137,7 +137,7 @@ inline ItemInfo makeOriginal (std::int64_t id, const fs::path& file, const std::
     i.originalFileName = sv::pathToUtf8 (file.filename());
     i.name = sv::pathToUtf8 (file.stem());
     i.sourcePath = file;
-    i.sourceContentHash = contentHashHex (file);
+    i.sourceContentHash = sv::contracts::hashText (contentHashHex (file));
     i.container = "wav";
     i.sampleRate = rate;
     i.bitDepth = bits;

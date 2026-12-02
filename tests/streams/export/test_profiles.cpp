@@ -35,7 +35,7 @@ struct Tree
             i.ref = { ItemRef::Kind::sample, id };
             i.name = name;
             i.originalFileName = name + ".wav";
-            i.sourceContentHash = std::string (32, 'a');
+            i.sourceContentHash = sv::contracts::hashText (std::string (32, 'a'));
             i.sampleRate = 48000; i.bitDepth = 24; i.channels = 2; i.frames = 48000; i.bytes = 288044;
             return cat.add (i);
         };
