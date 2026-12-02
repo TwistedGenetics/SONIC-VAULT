@@ -9,6 +9,7 @@ sv_module(sv_similarity
           sv_similarity/src/RowIds.cpp
           sv_similarity/src/MockEmbedding.cpp
           sv_similarity/src/Fingerprint.cpp
+          sv_similarity/src/PitchInvariant.cpp
           sv_similarity/src/NearDuplicates.cpp
           sv_similarity/src/Kinds.cpp
   DEPS sv_core sv_contracts)
