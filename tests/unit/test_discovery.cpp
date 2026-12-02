@@ -4,6 +4,7 @@
 // new walk finds them, or names the reason it does not, and never stops at one unreadable folder.
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "DiskImages.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
 #include "sv/library/Discovery.h"
@@ -318,18 +319,14 @@ TEST_CASE ("A file that could not be read from the disk keeps the system's reaso
 #endif
 
 #if defined(__APPLE__)
-TEST_CASE ("A library on a separately mounted volume (disk image) is found at every depth (SV-R42, macOS)", "[library][discovery][scan][macos]")
+TEST_CASE ("A library on a separately mounted volume (disk image) is found at every depth (SV-R42, macOS)", "[library][discovery][scan][macos][print-on-pass]")
 {
     TempDir dir;
-    const auto image = dir.path / "external.dmg", mount = dir.path / "mnt";
-    fs::create_directories (mount);
-    const std::string create = "hdiutil create -quiet -size 20m -fs ExFAT -volname SVEXT -type UDIF \"" + image.string() + "\"";
-    const std::string attach = "hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"";
     // Every Mac has hdiutil: if it cannot make or mount the image, the test fails rather than
     // passing without having run (so a green CI run means the volume was really tested).
-    REQUIRE (std::system (create.c_str()) == 0);
-    REQUIRE (std::system (attach.c_str()) == 0);
-    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
+    DiskImage disk (dir.path, "ExFAT", "SVEXT");
+    disk.attach (dir.path / "mnt");
+    const auto mount = disk.mount;
     const auto root = mount / "Samples";
     const auto tone = sine (220, 0.3, 0.05, 8000);
     std::set<std::string> expect;
@@ -352,6 +349,7 @@ TEST_CASE ("A library on a separately mounted volume (disk image) is found at ev
     CHECK (indexed == expect);
     // exFAT writes "._" files beside others on some systems: hidden, never indexed.
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE filename LIKE '._%'") == 0);
+    disk.release();                                 // KI-72: nothing of ours may hold the image
 }
 
 TEST_CASE ("Finder aliases to folders are followed and their files found (SV-R42, macOS)", "[library][discovery][macos]")
@@ -476,20 +474,19 @@ TEST_CASE ("An audition is attributed to the volume holding its file, not to its
 #endif
 
 #if defined(__APPLE__)
-TEST_CASE ("An audition of a file on an external drive reached from an internal library is attributed to the drive (SV-R38 closeout, macOS)", "[library][storage][macos]")
+TEST_CASE ("An audition of a file on an external drive reached from an internal library is attributed to the drive (SV-R38 closeout, macOS)", "[library][storage][macos][print-on-pass]")
 {
     // As the owner's setup: the library is on the startup disk; the file is on an exFAT volume.
     TempDir dir;
-    const auto image = dir.path / "external.dmg", mount = dir.path / "mnt";
-    fs::create_directories (mount);
-    REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs ExFAT -volname SVEXT2 -type UDIF \"" + image.string() + "\"").c_str()) == 0);
-    REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
-    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
+    DiskImage disk (dir.path, "ExFAT", "SVEXT2");
+    disk.attach (dir.path / "mnt");
+    const auto mount = disk.mount;
     const auto work = dir.path / "work";
     fs::create_directories (work);
     REQUIRE (sv::platform::volumeForPath (work).storageKind == "internal");      // the temporary folder is on the startup disk
     REQUIRE (sv::platform::volumeForPath (mount).storageKind != "internal");     // a disk image is not
     checkLinkedFileOnAnotherVolume (work, mount / "Breaks");
+    disk.release();                                 // KI-72: nothing of ours may hold the image
 }
 #endif
 
@@ -1033,36 +1030,40 @@ TEST_CASE ("Alias records are written with no transaction open, and resolution r
     for (auto& [id, was] : before) { const auto p = second.sample (id); CHECK (sv::pathToUtf8 (p.path) == was.first); CHECK (p.access == was.second); }
 }
 
-#if defined(__APPLE__)
-namespace {
-struct DiskImage
+#if ! defined(_WIN32)
+// KI-72: the disk-image tests list who holds an image before each detach (DiskImages.h). The parsing and
+// the retry rule, on every non-Windows system:
+TEST_CASE ("KI-72: a failed disk-image detach is tried again only when system processes hold the volume, never when this process does", "[discovery][macos-support]")
 {
-    fs::path image, mount;
-    bool attached = false;
-    DiskImage (const fs::path& dir, const char* fsType, const char* name) : image (dir / (std::string (name) + ".dmg"))
-    {
-        REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs " + std::string (fsType) + " -volname " + name + " -type UDIF \"" + image.string() + "\"").c_str()) == 0);
-    }
-    void attach (const fs::path& at)
-    {
-        mount = at;
-        fs::create_directories (mount);
-        REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
-        attached = true;
-    }
-    void detach()
-    {
-        REQUIRE (std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str()) == 0);
-        attached = false;
-    }
-    ~DiskImage() { if (attached) std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str()); }
-};
-} // namespace
+    const std::string lsof = "p91\ncmds\nfcwd\nn/private/tmp/sv-test/mnt\np92\ncmdworker_shared\nf12\nn/private/tmp/sv-test/mnt/.Spotlight-V100/Store-V2/x\n"
+                             "p93\ncfseventsd\nf7\nn/private/tmp/sv-test/mnt/.fseventsd/0000\nf8\nn/private/tmp/sv-test/mnt/.fseventsd/fseventsd-uuid\n";
+    const auto holders = parseLsofFields (lsof);
+    REQUIRE (holders.size() == 4);
+    CHECK (holders[0].pid == 91);
+    CHECK (holders[0].command == "mds");
+    CHECK (holders[0].fd == "cwd");
+    CHECK (holders[3].command == "fseventsd");
+    CHECK (holders[3].name == "/private/tmp/sv-test/mnt/.fseventsd/fseventsd-uuid");
+    CHECK (detachVerdict (holders, 4242) == DetachVerdict::retry);
+    CHECK (detachVerdict ({}, 4242) == DetachVerdict::nothingVisible);
+    auto withUs = holders;
+    withUs.push_back ({ 4242, "sv_tests", "17r", "/private/tmp/sv-test/mnt/Breaks/Apache.wav" });
+    CHECK (detachVerdict (withUs, 4242) == DetachVerdict::ourProcess);           // even beside system processes
+    CHECK (detachVerdict ({ { 77, "Finder", "9", "/private/tmp/sv-test/mnt" } }, 4242) == DetachVerdict::otherProcess);
+    CHECK (detachVerdict (parseLsofFields ("p5\ncDiskImages UI Agent\nf3\nn/x\n"), 4242) == DetachVerdict::otherProcess);
+    // What the tests print.
+    CHECK (holderText (holders[1]) == "mdworker_shared (pid 92, fd 12): /private/tmp/sv-test/mnt/.Spotlight-V100/Store-V2/x");
+    CHECK (std::string (verdictText (DetachVerdict::ourProcess)).find ("THIS TEST PROCESS") != std::string::npos);
+    CHECK (std::string (verdictText (DetachVerdict::retry)).find ("tried again") != std::string::npos);
+}
+#endif
+
+#if defined(__APPLE__)
 
 // As the owner's setup: the library on the startup disk; an alias in it to a folder on the external
 // exFAT drive. Ejected, the drive's files are unavailable with the drive's name, never missing; attached
 // again, they are available with no rescan.
-TEST_CASE ("A Finder alias to a folder on an external drive: unavailable when ejected, available again when attached (SV-R44, macOS)", "[library][discovery][aliases][macos]")
+TEST_CASE ("A Finder alias to a folder on an external drive: unavailable when ejected, available again when attached (SV-R44, macOS)", "[library][discovery][aliases][macos][print-on-pass]")
 {
     TempDir dir;
     DiskImage disk (dir.path, "ExFAT", "SVEXT44");
@@ -1107,11 +1108,12 @@ TEST_CASE ("A Finder alias to a folder on an external drive: unavailable when ej
     CHECK (auditionLoads ({ p.path }) == 1);
     CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (apache)) == 4);
     CHECK (hashTree ({ root, disk.mount / "Breaks" }) == sources);
+    disk.release();                                 // KI-72: nothing of ours may hold the image
 }
 
 // A drive that comes back at another mount point (macOS adds " 1" when the name is taken): the alias's
 // bookmark finds the volume there.
-TEST_CASE ("A Finder alias follows its target's drive when it is remounted elsewhere (SV-R44, macOS)", "[library][discovery][aliases][macos]")
+TEST_CASE ("A Finder alias follows its target's drive when it is remounted elsewhere (SV-R44, macOS)", "[library][discovery][aliases][macos][print-on-pass]")
 {
     TempDir dir;
     DiskImage disk (dir.path, "APFS", "SVAPFS44");
@@ -1132,5 +1134,6 @@ TEST_CASE ("A Finder alias follows its target's drive when it is remounted elsew
     CHECK (p.available());
     CHECK (fs::equivalent (p.path, disk.mount / "Breaks" / "Apache.wav"));
     CHECK (sv::audio::decodeFile (p.path, nullptr).has_value());
+    disk.release();                                 // KI-72: nothing of ours may hold the image
 }
 #endif

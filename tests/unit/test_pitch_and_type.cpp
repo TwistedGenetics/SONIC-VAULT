@@ -2,6 +2,7 @@
 // classification that agrees between the category and the type (SV-R33).
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "DiskImages.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
 #include "sv/library/Edits.h"
@@ -392,19 +393,17 @@ TEST_CASE ("Storage kind comes from what the system reports and is never assumed
 #if defined(__APPLE__)
 // SV-R38 (APFS, final cycle): an APFS volume in a container on another device (here a disk image)
 // is never internal: containers are compared by their physical disk, not by being APFS.
-TEST_CASE ("An APFS volume in a container on another device is not internal (SV-R38, macOS)", "[platform][storage][macos]")
+TEST_CASE ("An APFS volume in a container on another device is not internal (SV-R38, macOS)", "[platform][storage][macos][print-on-pass]")
 {
     TempDir dir;
-    const auto image = dir.path / "apfs.dmg", mount = dir.path / "mnt";
-    fs::create_directories (mount);
-    REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs APFS -volname SVAPFS -type UDIF \"" + image.string() + "\"").c_str()) == 0);
-    REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
-    struct Detach { fs::path m; ~Detach() { std::system (("hdiutil detach -quiet -force \"" + m.string() + "\"").c_str()); } } detach { mount };
-    const auto v = sv::platform::volumeForPath (mount);
+    DiskImage disk (dir.path, "APFS", "SVAPFS");
+    disk.attach (dir.path / "mnt");
+    const auto v = sv::platform::volumeForPath (disk.mount);
     INFO (v.storageEvidence);
     CHECK (v.fsType == "apfs");
     CHECK (v.storageKind != "internal");
     CHECK (v.storageEvidence.find ("APFS container:") != std::string::npos);
     CHECK (v.storageEvidence.find ("(the startup disk)") == std::string::npos);
+    disk.release();                                 // KI-72: nothing of ours may hold the image
 }
 #endif
