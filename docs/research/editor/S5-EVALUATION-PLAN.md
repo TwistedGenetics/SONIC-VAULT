@@ -145,6 +145,19 @@ bands that hold only the noise floor, it is 9.0 dB louder on average at ×0.5 (8
 instruments read lower mainly because of their band layouts and thresholds. The numbers of the three
 instruments are not comparable, and only `tg.eval.lsd/1` is used from now on.
 
+**The four failed measurements, one by one** (Review 02). The guard stays at 4.0 dB and is not raised
+(E-103, E-115). The test fails on each of these:
+
+| # | Stretcher | Ratio | `tg.eval.lsd/1` | Guard | Bands compared |
+|---|---|---|---|---|---|
+| 1 | `tg.eval.wsola/1` (evaluation baseline) | ×0.5 | 8.50 dB | < 4.0 dB | 26 |
+| 2 | `tg.eval.wsola/1` | ×0.8 | 5.95 dB | < 4.0 dB | 26 |
+| 3 | `tg.eval.wsola/1` | ×1.25 | 5.14 dB | < 4.0 dB | 26 |
+| 4 | `tg.eval.wsola/1` | ×2.0 | 7.28 dB | < 4.0 dB | 26 |
+
+(×1.0 reads 0.000 dB.) Alternative stretchers are judged against the preregistered criteria in
+[S5-CRITERIA.md](S5-CRITERIA.md), which were committed before any of them was measured.
+
 **Question for the reviewer.** Whether the S-5 spectral measure should weigh noise-floor bands as
 heavily as tonal bands (the material's noise sits 20 dB below the tones), or whether that is exactly
 the artefact it should expose. Changing the definition would make `tg.eval.lsd/2`; it has not been done.
