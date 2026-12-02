@@ -21,6 +21,11 @@
 |---|---|---|---|
 | `modules/sv_analysis/src/Pitch.cpp` (Phase 1) | Paula's Revenge `Source/engine/SampleTools.cpp` `prv::detectPitch`, commit `e9348ec2723df1138a1425829bb9d2944d6b3e27` | Twisted Genetics (owned) | float input; returns a confidence; no tracker dependencies. Paula's Revenge not modified. |
 
+## Third-party data compiled into the application
+| Data | Where | Licence | Status |
+|---|---|---|---|
+| Unicode Character Database 15.1.0 (decomposition, composition, case folding; via Python 3.13's `unicodedata`) | `sv_export` generated tables (Stream F, branch `phase-6/export`) | Unicode License v3 — to verify against unicode.org, including the notice the app must carry | Proposed (2 December 2026) |
+
 ## Planned reuse (later phases)
 | Source | Licence | Notes |
 |---|---|---|
