@@ -1,0 +1,38 @@
+{
+ "cases": {
+  "TPDF dither, 16-bit, -30 dB": {
+   "libm_dependent": false,
+   "sha256": "72993bdab5212b85e02bbfe03bb96d7c586724de710254ff5e14cc12496385df"
+  },
+  "loop crossfade, equal power, float": {
+   "libm_dependent": false,
+   "sha256": "fd83f206b315df56aa35180d39ab00efbc42a93c4071f8df894da8d1e58203c0"
+  },
+  "neutral, 24-bit": {
+   "libm_dependent": false,
+   "sha256": "2f707962831487768d1895f38a5f8d2f9263bace49ee2709323ede2c928d2bde"
+  },
+  "proposed: DC removal and mid, 24-bit": {
+   "libm_dependent": false,
+   "sha256": "88a08f4afce62a7f3e00a284a42555085ca02af6f2ec86fad63903bcbc18540c"
+  },
+  "region, reverse, fades, gain, peak normalise, 24-bit": {
+   "libm_dependent": false,
+   "sha256": "739721f1090cc0861406f7d4877000e818ab6e50ca459ed38ee541ef874b1135"
+  },
+  "repitch +7 st, 24-bit": {
+   "libm_dependent": true,
+   "sha256": "d5d3275966b6278286408f530ce271e603a5966aaa2dda77bd983e40f149ae05"
+  },
+  "repitch -5 st 37 ct, reverse, loop crossfade, float": {
+   "libm_dependent": true,
+   "sha256": "555176e0c754e633f127efbc21fa134fc2a327c71dc3510af484f1f4e16cbf22"
+  },
+  "true-peak normalise -1 dBTP, 24-bit": {
+   "libm_dependent": false,
+   "sha256": "0b8ccb66a4125ea93af3231f05720b3494f0e41998493fc6dcf1fef7a767c720"
+  }
+ },
+ "note": "Recorded on Linux x86-64 (GCC 13.3, glibc) at the Stream C third increment, 2 December 2026. Cases with libm_dependent=true repitch with r8brain, whose filter design calls the C library: other platforms are expected to differ and report it; all other cases must be identical everywhere.",
+ "recorded_on": "linux-x86_64"
+}
