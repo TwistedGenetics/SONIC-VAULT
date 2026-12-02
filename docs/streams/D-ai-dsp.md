@@ -135,3 +135,19 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - **ASan and UBSan with `halt_on_error`:** clean.
 
 **Not done:** no method changes (fresh3 is used up; F-D18 and F-D19 wait for the owner).
+
+**Fifth increment, 2 December 2026 (tempo).** Commits `ab53037` to `ef7aec3`, plus the VALIDATION.md and Status commit. Not pushed.
+
+**Delivered**
+- The fresh4 tempo matrix, committed before any method change.
+- `tempo/0.3.0-proto`: short-material salience, and loop-length evidence.
+- fresh4 run once: 97 / 22 → 101 / 18. Five records improved and one regressed (F-D20).
+- Development matrices: dnb 705 / 5; fresh 1,780 / 9; original unchanged.
+
+**Open**
+- F-D16.
+- F-D17 above the edge (the owner's range).
+- F-D20 (the gate regression; needs the lead's decision).
+- F-D21.
+
+**Not done:** the C++ port of `tempo/0.3.0`, which waits for the F-D20 decision.
