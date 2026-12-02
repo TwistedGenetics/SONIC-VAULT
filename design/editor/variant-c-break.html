@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Sample editor, variant C “Break workstation” (Stream C mockup for owner choice, D-31)</title>
+<!-- Mockup only. Modular Dark (D-03) palette, DM Sans, Concept 2 component vocabulary; layout direction C:
+     slicing first, after hardware samplers and the Paula's Revenge sample editor and break page (tracker parts
+     removed). The waveform carries a prominent slice grid and the onset-strength curve; 16 pads audition the
+     slices; pitch and stretch per slice and for the whole break; the recipe rack is a compact stage list;
+     exporting slices as virtual samples is the main action. Waveforms are drawn from synthesised audio
+     (tools/gen_editor_data.py); see README.md. -->
+<link rel="stylesheet" href="src/editor.css">
+<style>
+  .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 476px; grid-template-rows: 46px minmax(0, 1fr) 138px; gap: 2px; min-height: 0; }
+  /* history strip */
+  .hstrip { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 6px; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+  .hstrip .lbl { color: var(--ink); font-size: 15.5px; font-weight: 700; margin-right: 4px; }
+  .hstrip .btn { height: 32px; padding: 0 9px; }
+  .crumb { display: inline-flex; align-items: center; height: 30px; padding: 0 9px; border-radius: 6px; background: var(--raised); font-size: 14.5px; color: var(--ink); white-space: nowrap; }
+  .crumb .i { color: var(--ink3); font-size: 13.5px; margin-right: 6px; }
+  .crumb.cur { background: var(--sel); color: var(--sel-ink); font-weight: 700; } .crumb.cur .i { color: var(--sel-ink); }
+  .crumb.redo { background: transparent; border: 1px dashed var(--line); color: var(--ink3); } .crumb.redo .t { text-decoration: line-through; }
+  .sep { color: var(--ink3); font-size: 14px; }
+  /* main */
+  .main { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 0; padding: 8px 12px 10px; background: var(--panel); min-height: 0; }
+  .ov { height: 40px; flex: 0 0 40px; border-radius: 6px; }
+  .ov .cap { position: absolute; left: 8px; top: 4px; font-size: 14px; font-weight: 600; background: rgba(26,29,34,.82); padding: 2px 6px; border-radius: 4px; }
+  .ruler { margin-top: 4px; }
+  .wvw { flex: 1 1 auto; min-height: 0; position: relative; }
+  .wvw .wv { position: absolute; inset: 0; }
+  .ons { flex: 0 0 58px; position: relative; background: var(--well); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+  .ons canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ons .cap { position: absolute; left: 8px; top: 5px; font-size: 14px; color: var(--ink); background: rgba(26,29,34,.82); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .ons .cap b { color: var(--amber); }
+  .sbar { flex: 0 0 50px; display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 15px; color: var(--ink2); }
+  .sbar b { color: var(--ink); }
+  .sbar .sens { display: flex; align-items: center; gap: 10px; width: 250px; }
+  .sbar .r { margin-left: auto; display: flex; gap: 6px; }
+  .lower { flex: 0 0 300px; display: grid; grid-template-columns: 440px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
+  .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 6px; min-height: 0; }
+  .pad { position: relative; border-radius: 8px; background: var(--raised); border: 2px solid transparent; padding: 5px 8px 4px; display: flex; flex-direction: column; min-height: 0; }
+  .pad .h { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .pad .h b { font-size: 18px; font-weight: 800; }
+  .pad .h span { font-size: 14px; color: var(--ink2); }
+  .pad .h span { margin-left: auto; }
+  .pad .w { flex: 1 1 0; position: relative; min-height: 0; }
+  .pad .w canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pad .w em { position: absolute; right: 0; bottom: 0; font-style: normal; font-size: 13.5px; color: var(--ink); background: rgba(26,29,34,.8); padding: 0 4px; border-radius: 3px; }
+  .pad.on { border-color: var(--sel); background: var(--tile-sel); }
+  .pad.on .h span { color: var(--chip-cat-ink); }
+  .card2 { background: var(--raised); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+  .card2 .h3 { margin: 0 0 2px; font-size: 17px; }
+  .card2 .h3 .r { margin-left: auto; }
+  .kv { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 15px; }
+  .kv > span:nth-child(odd) { color: var(--ink2); white-space: nowrap; }
+  .kv > span:nth-child(even) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kv b { font-weight: 700; }
+  .pair { display: flex; gap: 6px; align-items: center; }
+  .pair .val { min-width: 0; flex: 1; height: 32px; font-size: 17px; }
+  .minset { flex: 1 1 auto; position: relative; border-radius: 6px; background: var(--well); border: 1px solid var(--line); min-height: 52px; }
+  .minset canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .minset .cap { position: absolute; right: 6px; bottom: 4px; font-size: 13.5px; color: var(--chip-cat-ink); background: rgba(26,29,34,.85); padding: 1px 5px; border-radius: 4px; }
+  .chips5 { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips5 span { height: 29px; padding: 0 8px; border-radius: 6px; background: var(--well); border: 1px solid var(--line); display: inline-flex; align-items: center; font-size: 14.5px; font-weight: 600; color: var(--ink2); }
+  .chips5 span.on { background: var(--amber); border-color: var(--amber); color: var(--mod-ink); font-weight: 700; }
+  /* right column */
+  .right { grid-column: 2; grid-row: 1 / 4; display: flex; flex-direction: column; gap: 2px; background: var(--base); min-height: 0; }
+  .export { background: var(--panel); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; border-top: 4px solid var(--sel); }
+  .export h2 { font-size: 21px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .export h2 .chip { font-size: 15px; }
+  .export .seg span { flex: 1; justify-content: center; }
+  .export .fl { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 15px; color: var(--ink2); }
+  .export .fl .val { justify-content: flex-start; min-width: 0; }
+  .names { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; background: var(--well); border-radius: 8px; padding: 8px 10px; font-size: 15px; }
+  .names span { white-space: nowrap; display: flex; gap: 7px; }
+  .names span i { font-style: normal; color: var(--ink2); width: 34px; }
+  .names .more { grid-column: 1 / 3; color: var(--ink2); font-size: 14.5px; }
+  .export .src { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; color: var(--chip-cat-ink); background: var(--chip-cat-bg); border-radius: 8px; padding: 8px 10px; line-height: 1.35; }
+  .export .act { display: flex; gap: 8px; align-items: stretch; }
+  .export .act .btn.big { flex: 1; }
+  .export .act .vtile { padding: 4px 10px; }
+  .export .act .vtile b { font-size: 15px; } .export .act .vtile span { font-size: 13.5px; }
+  .stages { background: var(--panel); padding: 9px 16px; flex: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+  .stages .stg { flex: 0 0 29px; }
+  .stages .h3 { margin: 0 0 4px; }
+  .stg { display: grid; grid-template-columns: 34px 112px minmax(0, 1fr) 20px; align-items: center; gap: 6px; height: 29px; font-size: 15px; border-radius: 5px; padding: 0 6px 0 0; }
+  .stg .n { justify-self: start; }
+  .stg b { font-weight: 600; white-space: nowrap; }
+  .stg .v { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stg i { width: 13px; height: 13px; border-radius: 50%; background: var(--sel); justify-self: end; }
+  .stg.off i { background: transparent; border: 2px solid var(--ink3); }
+  .stg.off b, .stg.off .v { color: var(--ink3); }
+  .stg.fx { padding-left: 12px; grid-template-columns: 22px 112px minmax(0, 1fr) 20px; }
+  .stg.fx .sw { width: 8px; height: 18px; border-radius: 3px; justify-self: center; }
+  .stg.fx.off { opacity: .8; }
+  /* dock */
+  .dock { grid-column: 1; grid-row: 3; display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 2px; min-height: 0; }
+  .dtp { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .dtp .seg span { flex: 1; justify-content: center; }
+  .dtp .tp .b { height: 38px; }
+  .dkb { padding: 6px 14px 8px; display: flex; flex-direction: column; }
+  .dkb .top { display: flex; align-items: center; gap: 12px; white-space: nowrap; font-size: 15px; color: var(--ink2); height: 32px; }
+  .dkb .top b { color: var(--ink); }
+  .dkb .top .r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .kbw { flex: 1; padding-top: 30px; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Sample Editor — <b>Amen_Break_Chopped_170.wav</b> · slicing</div></div>
+
+  <header class="tb">
+    <span id="mk"></span>
+    <div class="ident"><span class="nm">Amen_174_Chops</span><span class="of">16 slices of <b>Amen_Break_Chopped_170.wav</b></span></div>
+    <span class="lockchip" id="lock1">Source read-only · unchanged</span>
+    <span class="chip t">Classic Akai 170 → 174</span>
+    <span class="sp"></span>
+    <span class="meta"><span class="dot"></span>Keystation 49</span>
+    <span class="btn">Save break as variation…</span>
+    <span class="btn pri">Create 16 virtual slices <span class="k">⌘E</span></span>
+    <span class="btn ghost">✕ Close</span>
+  </header>
+
+  <div class="body">
+    <nav class="hstrip pnl" aria-label="History">
+      <span class="lbl">History</span><span class="btn sm" title="Undo Slice 9 pitch">↶</span><span class="btn sm" title="Redo Slice 14 gain">↷</span>
+      <span class="crumb"><span class="i">1</span>Opened</span>
+      <span class="crumb"><span class="i">2</span>Region bars 2–3</span>
+      <span class="crumb"><span class="i">3</span>Detect 16</span>
+      <span class="crumb"><span class="i">4</span>Akai 170 → 174</span>
+      <span class="crumb"><span class="i">5</span>SP-1200 style</span>
+      <span class="crumb"><span class="i">6</span>High-pass 40 Hz</span>
+      <span class="crumb cur"><span class="i">7</span>Slice 9 +5 st</span>
+      <span class="crumb redo"><span class="i">8</span><span class="t">Slice 14 −3 dB</span></span>
+    </nav>
+
+    <main class="main" aria-label="Slicing">
+      <div class="ov"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span></div>
+      <div class="ruler" id="ru"></div>
+      <div class="wvw"><div class="wv" id="mw"><canvas id="wave"></canvas><div class="ovl" id="mwo"><span class="lane" style="top:34px;left:auto;right:8px">L</span><span class="lane" style="top:calc(50% + 14px);left:auto;right:8px">R</span></div></div></div>
+      <div class="ons"><canvas id="odf"></canvas><span class="cap">Onset strength · threshold <b>5.1 dB rise</b> (sensitivity 62)</span></div>
+      <div class="sbar">
+        <span class="seg sm"><span class="on">Transients</span><span>Beat grid 1/16</span><span>Equal 16</span></span>
+        <span class="sens">Sensitivity <span class="slider"><i style="width:62%"></i><b style="left:62%"></b></span><b>62</b></span>
+        <span>Min gap <b>40 ms</b></span>
+        <span class="tog on"><i></i>Snap to zero crossings</span>
+        <span class="r"><span class="btn sm">+ Add</span><span class="btn sm">− Remove</span><span class="btn sm">Undo detect</span></span>
+      </div>
+      <div class="lower">
+        <div class="pads" id="pads" aria-label="16 pads"></div>
+        <section class="card2" aria-label="Selected slice">
+          <div class="h3">Slice 9 · key G#3<span class="r"><span class="btn sm pri">▶ Play</span></span></div>
+          <div class="kv"><span>Frames</span><span id="s9f"></span><span>Length</span><span id="s9l"></span></div>
+          <div class="pair"><span class="lbl" style="width:74px">Pitch</span><span class="val hl">+5 st</span><span class="val">0 ct</span></div>
+          <span class="seg sm gold" style="align-self:flex-start"><span class="on">Repitch</span><span>Keep length</span></span>
+          <div class="kv"><span>Stretch</span><span>follows the break</span><span>Gain · Rev.</span><span>0.0 dB · reverse off</span></div>
+          <div class="minset"><canvas id="ins"></canvas><span class="cap" id="s9z"></span></div>
+        </section>
+        <section class="card2" aria-label="Whole break pitch and stretch">
+          <div class="h3">Whole break<span class="r sec">stages 5a · 5b</span></div>
+          <div class="pair"><span class="lbl" style="width:74px">Pitch</span><span class="val">0 st</span><span class="val">0 ct</span></div>
+          <div class="kv"><span>Root</span><span><b>C3</b> · MIDI 60 · set by you</span></div>
+          <div class="chips5"><span>Transparent</span><span>Percussive</span><span>Tonal</span><span class="on">Classic Akai</span><span>Repitch</span></div>
+          <div class="pair"><span class="lbl" style="width:74px">Tempo</span><span class="val">170.0</span><span class="arrow">→</span><span class="val hl">174.0</span></div>
+          <div class="kv"><span>Cycle</span><span><b>1000</b> samples · linked</span><span>Ratio</span><span><b>×0.9770</b> · <span id="tl"></span></span></div>
+        </section>
+      </div>
+    </main>
+
+    <aside class="right">
+      <section class="export" aria-label="Create virtual slices">
+        <h2>Slices → virtual samples <span class="chip">16</span></h2>
+        <span class="seg"><span class="on">16 slices + kit</span><span>Slices only</span><span>Whole break</span></span>
+        <div class="fl"><span>Name</span><span class="val hl">Amen_174_S{nn}</span></div>
+        <div class="fl"><span>Into</span><span class="val">Dark Jungle Track 001 › Amen chops</span></div>
+        <div class="fl"><span>Kit</span><span class="tog on"><i></i><span><b>Key map C3–D#4</b>, slice 1 on C3</span></span></div>
+        <div class="fl"><span>Copy as</span><span class="seg sm" style="justify-self:start"><span class="on">Independent</span><span>Linked</span></span></div>
+        <div class="names" id="names"></div>
+        <div class="src" id="src1"><span>Source stays read-only. Each slice is a recipe; audio renders only when played, dragged or exported.</span></div>
+        <div class="fl" style="grid-template-columns:auto 1fr"><span class="hash">Break recipe</span><span class="hash" id="rid"></span></div>
+        <div class="act"><span class="btn big pri">Create 16 virtual slices + kit</span><div class="vtile" draggable="true"><span class="ico2">KIT</span><div><b>Drag kit</b><span>16 WAVs</span></div></div></div>
+      </section>
+      <section class="stages" aria-label="Processing: recipe stages in their fixed order">
+        <div class="h3">Processing · whole break<span class="r">fixed order · click to open</span></div>
+        <div class="stg"><span class="n">1</span><b>Source</b><span class="v">verified, unchanged</span><i></i></div>
+        <div class="stg"><span class="n">2</span><b>Region</b><span class="v" id="rg"></span><i></i></div>
+        <div class="stg off"><span class="n">3</span><b>DC removal</b><span class="v">off</span><i></i></div>
+        <div class="stg"><span class="n">3b</span><b>Channels</b><span class="v">stereo as recorded</span><i></i></div>
+        <div class="stg off"><span class="n">4</span><b>Reverse</b><span class="v">off</span><i></i></div>
+        <div class="stg off"><span class="n">5a</span><b>Pitch</b><span class="v">0 st · per-slice pitch below</span><i></i></div>
+        <div class="stg"><span class="n">5b</span><b>Time</b><span class="v">Classic Akai · 170 → 174 BPM</span><i></i></div>
+        <div class="stg"><span class="n">6</span><b>Effects</b><span class="v">SP-1200 style → high-pass 40 Hz</span><i></i></div>
+        <div class="stg off"><span class="n">7</span><b>Loop</b><span class="v">off (one-shot slices)</span><i></i></div>
+        <div class="stg"><span class="n">8</span><b>Fades</b><span class="v">out 10 ms per slice · eq. power</span><i></i></div>
+        <div class="stg off"><span class="n">9</span><b>Gain</b><span class="v">0.0 dB</span><i></i></div>
+        <div class="stg"><span class="n">10</span><b>Normalise</b><span class="v">peak −0.3 dBFS</span><i></i></div>
+      </section>
+    </aside>
+
+    <section class="dock">
+      <div class="dtp pnl" aria-label="Transport">
+        <span class="seg sm"><span class="on">A · Processed</span><span>B · Original</span></span>
+        <div class="tp"><span class="b on" title="Play"><svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z"/></svg></span><span class="b" title="Stop"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="1"/></svg></span>
+          <span class="b o" title="Loop"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></span>
+          <span class="btn sm" style="height:38px;flex:1">Follow ✓</span></div>
+        <div class="pos" style="font-size:20px"><span id="pos"></span> <small>/ <span id="dur"></span> · slice 9</small></div>
+      </div>
+      <div class="dkb pnl" aria-label="Keyboard">
+        <div class="top"><span>Keys play</span><span class="seg sm"><span>Sample</span><span class="on">Slices</span></span><span>Slice 1 on <b>C3</b> · 16 keys <b>C3–D#4</b> · playing <b>G#3</b> = slice 9</span>
+          <span class="r"><span class="seg sm"><span class="on">C3 = 60</span><span>C4 = 60</span></span></span></div>
+        <div class="kbw"><div id="kb"></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="src/editor-data.js"></script>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/editor.js"></script>
+<script>
+SVE.boot((E) => {
+  const D = E.data.break, [rs, re] = D.region, sl = D.slices, ends = sl.slice(1).concat([re]);
+  const outLen = Math.round((re - rs) * 170 / 174), k = outLen / (re - rs);
+  const from = rs - 2600, to = re + 2600, sel = 8;
+  document.getElementById("mk").innerHTML = E.MARK;
+  document.getElementById("lock1").insertAdjacentHTML("afterbegin", E.LOCK);
+  document.getElementById("src1").insertAdjacentHTML("afterbegin", E.LOCK);
+  document.getElementById("rid").textContent = D.recipeId.slice(0, 8) + " " + D.recipeId.slice(8, 16) + "…";
+  document.getElementById("rg").textContent = "bars 2–3 · " + E.int(rs) + " – " + E.int(re);
+  document.getElementById("tl").textContent = E.sec(re - rs) + " → " + E.sec(outLen);
+  document.getElementById("s9f").innerHTML = "<b>" + E.int(sl[sel]) + "</b> – " + E.int(ends[sel]);
+  const len9 = ends[sel] - sl[sel], len9out = Math.round(len9 * k / Math.pow(2, 5 / 12));
+  document.getElementById("s9l").innerHTML = "<b>" + E.ms(len9) + "</b> → " + E.ms(len9out) + " (pitch, stretch)";
+  document.getElementById("s9z").textContent = "start on zero crossing · " + E.int(sl[sel]);
+  const play = sl[sel] + 2600;
+  document.getElementById("pos").textContent = E.clock((play - rs) * k);
+  document.getElementById("dur").textContent = E.clock(outLen);
+  // pads: slice number, key, length, the slice's own waveform
+  document.getElementById("pads").innerHTML = sl.map((s, i) => `<div class="pad${i === sel ? " on" : ""}"><div class="h"><b>${i + 1}</b><span>${E.note(60 + i, "C3")}</span></div><div class="w"><canvas data-i="${i}"></canvas><em>${E.ms(ends[i] - s)}</em></div></div>`).join("");
+  document.querySelectorAll(".pad canvas").forEach((cv) => { const i = +cv.dataset.i; E.mini(cv, "break", sl[i], ends[i], i === sel ? "#33B9A9" : "#B9C3D3"); });
+  document.getElementById("names").innerHTML = [0, 1, 2, 3].map((i) => `<span><i>${E.note(60 + i, "C3")}</i>Amen_174_S${String(i + 1).padStart(2, "0")}</span>`).join("") + `<span class="more">… Amen_174_S16 on D#4 · 16 names, none taken</span>`;
+  E.overview(document.getElementById("ov"), { key: "break", region: D.region, view: [from, to], slices: sl, playhead: play });
+  E.ruler(document.getElementById("ru"), "break", from, to);
+  E.wave(document.getElementById("wave"), { key: "break", from, to, region: D.region, slices: sl, sel, shade: true, selColour: true, sliceLine: 2, playhead: play, fadeOut: [re - 450, re] });
+  E.marks(document.getElementById("mwo"), from, to, sl.map((s, i) => ({ f: s, cls: "sl" + (i === sel ? " on" : ""), text: String(i + 1), top: 4, align: "left", dx: 2 }))
+    .concat([{ f: rs, cls: "se", text: "Start", bottom: 6, align: "left", dx: 4 }, { f: re, cls: "se", text: "End", bottom: 6, align: "right", dx: -4 }]));
+  E.onsets(document.getElementById("odf"), { key: "break", from, to, slices: sl, max: 22 });
+  E.inset(document.getElementById("ins"), { key: "break", slice: 8, overlay: true, dot: 2.2 });
+  E.keyboard(document.getElementById("kb"), { from: 48, to: 84, root: 60, on: [68], zone: [60, 75], slices: { start: 60, count: 16 }, conv: "C3" });
+});
+</script>
+</body>
+</html>
