@@ -125,6 +125,43 @@ TEST_CASE ("PNG: a file whose line endings were converted (text checkout or text
     }
 }
 
+TEST_CASE ("Inflate: every block type is recognised, final or not, in one stream (dynamic, stored, fixed, stored, final stored)", "[organisation][png][inflate]")
+{
+    // From fixtures/make_zlib_multiblock.py (Python zlib 1.3, an independent encoder). Block headers in order,
+    // as (BFINAL, BTYPE): (0,2) (0,0) (0,1) (0,0) (1,0). On Windows (run 46814131472) a dynamic block header
+    // was taken for a stored one ("a stored block's length is damaged"); this stream starts with one that is
+    // not final, followed by every other type. Kept as hex text so no checkout can change it.
+    const std::string hex =
+        "789cecd3316ec3301044d1abccd54879e0c85a53c01214e0dba7f016bf519732ed6fe635d33ceda7ae9c433fe7ebe188"
+        "f64d7b5bcab3527366cc4a6b0df95d69ebdd675492a6f751a96b938f4a4a5f312aa5949fa3d277ba123549cd458da979"
+        "51d3a831358b9a4e8da81135498da8496a26350f6a163549cda0a65333a9d9a83135a26652636a4c8da8496a74ab3135"
+        "a2e6a226a919d4989aa026a9096a4ccd49cd4e8da9096a3ed4889a273571ab99d4bc6f35839a839a41cdd1fe6ff63737"
+        "fb050000ffff6290b78bad91b68aac94300f2b15310e2a1234f0cfe3d5f1cee6d2f448675375496156724ca897b3052b"
+        "aa1037032b2a14d0072bcae2d4002b4a6652042b8aa996022b0a2d11062bf2cbe5012b724f63052b7288af032bb28c28"
+        "072b320a2c002bd2f6ca042b52714e022b92b589062b12330d012be2d7f3052be25077032b6254b0072baa92b4002b2a"
+        "1632042bcae1d6022b4a6551062b8aab95012b0a2f13052b0ac8e7032bf2cc60072b724a64002bb28eaa042b32092e02"
+        "2bd2f5c9062b52734d012b92b78b052b92300f032b1234f0072be2d2f4002b625672042baa91b68a8206643034207da0"
+        "01e90a0d483b68409a4303d2001a909ad08004000000ffff0160009fff73746f726564207461696c2073746f72656420"
+        "7461696c2073746f726564207461696c2073746f726564207461696c2073746f726564207461696c2073746f72656420"
+        "7461696c2073746f726564207461696c2073746f726564207461696c20c5b644e1";
+    std::string stream;
+    for (std::size_t i = 0; i + 1 < hex.size(); i += 2) stream += (char) std::stoi (hex.substr (i, 2), nullptr, 16);
+    REQUIRE (stream.size() == 561);
+
+    auto r = png::inflateZlib (stream, 1696);
+    INFO ("result: " << orgtest::why (r));
+    REQUIRE (r.ok());
+    CHECK (r->size() == 1696);
+    CHECK (sv::sha256Hex (std::string_view (reinterpret_cast<const char*> (r->data()), r->size())) == "9deed09af7c581f1ac62456340d61b25973d021cc105703de6be64e01c4341fc");
+
+    // The same first header with BTYPE 3 (reserved) is refused as such.
+    std::string reserved = stream;
+    reserved[2] = (char) ((unsigned char) reserved[2] | 0x06);
+    auto bad = png::inflateZlib (reserved, 1696);
+    REQUIRE_FALSE (bad.ok());
+    CHECK (bad.error().message == "the image data uses an invalid block type");
+}
+
 TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrote", "[organisation][png]")
 {
     const auto expected = sv::json::parse (fixture ("expected.json"));
