@@ -19,8 +19,7 @@ target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io
 target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor")
 target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
-# The golden render test is discovered separately so it can carry the label print-on-pass: CI prints its
-# per-platform hash table even when it passes (tests/streams/README.md). Test names are discovered when
-# ctest runs (PRE_TEST), so the label is set here rather than with set_tests_properties.
-catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST TEST_SPEC "~[golden]" TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
-catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST TEST_SPEC "[golden]" TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600 LABELS print-on-pass)
+# Catch2 tags become ctest labels: the golden render test is tagged [print-on-pass], so CI prints its
+# per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
+# tests only when ctest runs, so a set_tests_properties by name would stop the configure step.
+catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST ADD_TAGS_AS_LABELS TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)

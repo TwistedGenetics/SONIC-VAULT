@@ -1,8 +1,9 @@
 // Cross-platform render identity (reviewer's request, 2 December 2026). Renders fixed cases from
 // integer sources (identical on every platform) and compares their SHA-256 with the hashes recorded
-// on Linux x86-64 (data/render_golden.json). Every hash is printed in a per-case table with the platform
-// and compiler (to standard output; ctest label print-on-pass, so CI prints it when the test passes too),
-// so the CI matrix logs show identity or the measured difference:
+// on Linux x86-64 (data/render_golden.json). Every hash is printed in a per-case table with the
+// platform and compiler, to standard output; the tag [print-on-pass] becomes a ctest label, so CI
+// prints the table when the test passes too, and the CI matrix logs show identity or the measured
+// difference:
 //  - cases made with deterministic arithmetic only must be identical everywhere: a difference FAILS;
 //  - cases that repitch use r8brain, whose filter design calls the C library's sin/cos/exp: a
 //    difference from the Linux recording is reported, as documented, not failed.
@@ -78,7 +79,7 @@ struct Case
 
 } // namespace
 
-TEST_CASE ("golden render hashes: identical across platforms where the arithmetic is deterministic", "[editor][render][golden]")
+TEST_CASE ("golden render hashes: identical across platforms where the arithmetic is deterministic", "[editor][render][golden][print-on-pass]")
 {
     const auto ints = svtest::editor::integerSignal ("lcg", 30000, 2, 101);
     SourcePcm pcm;
