@@ -247,7 +247,7 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
             case ChannelMode::monoSum:
             {
                 std::vector<double> m (c[0].size(), 0.0);
-                for (const auto& ch : c) for (std::size_t i = 0; i < m.size(); ++i) m[i] += ch[i];
+                for (const auto& chan : c) for (std::size_t i = 0; i < m.size(); ++i) m[i] += chan[i];
                 for (auto& v : m) v /= (double) c.size();
                 next = { m };
                 break;
