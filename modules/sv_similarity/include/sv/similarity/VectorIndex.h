@@ -43,6 +43,7 @@ struct SearchParams
     ItemId exclude = -1;      // the query sample itself ("find similar to this sample")
     int nprobe = 16;          // IVF lists searched
     int rerank = 500;         // IVF-PQ candidates re-ranked exactly (at least k are)
+    int ef = 64;              // HNSW candidates searched at level 0 (at least k + 1 are)
 };
 
 class VectorIndex

@@ -9,6 +9,7 @@ sv_module(sv_similarity
           sv_similarity/src/IndexFile.cpp
           sv_similarity/src/IvfFlat.cpp
           sv_similarity/src/RowIds.cpp
+          sv_similarity/src/Hnsw.cpp
           sv_similarity/src/MockEmbedding.cpp
           sv_similarity/src/Fingerprint.cpp
           sv_similarity/src/PitchInvariant.cpp
