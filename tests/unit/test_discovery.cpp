@@ -443,7 +443,7 @@ void checkLinkedFileOnAnotherVolume (const fs::path& work, const fs::path& elsew
     CHECK (h.sameVolumeAsLibrary);
     CHECK (h.storageKind == "internal");                          // the library volume's recorded storage
     CHECK (h.libraryId == db->scalarInt ("SELECT id FROM libraries"));
-    CHECK (h.volumeId == db->scalarInt ("SELECT id FROM volumes"));
+    CHECK (h.volumeId == db->scalarInt ("SELECT volume_id FROM libraries"));   // the library's own (link targets' volumes are recorded too since SV-R44)
     const auto& t = loc.at (there);
     CHECK (t.reachable);
     CHECK_FALSE (t.sameVolumeAsLibrary);
@@ -926,16 +926,19 @@ TEST_CASE ("Finder aliases never make the walk or resolution loop, and no file i
 
     // Resolution cannot loop either: re-pointing an alias at a place already reached, or into the
     // library, is noticed by the background refresh and not used (the next scan applies the same rules).
-    const auto lone = db->scalarInt ("SELECT id FROM sample_files WHERE rel_path = 'Lone alias'");
-    REQUIRE (lone > 0);
-    REQUIRE (aliases.make (root / "Here.wav", root / "Lone alias"));
+    // Of the two aliases to Lone.wav, the one listed first was taken (the order is the file system's:
+    // alphabetical on APFS and NTFS, by hash on ext4); the other was left out.
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM sample_files WHERE rel_path IN ('Lone alias', 'Lone again')") == 1);
+    const auto lone = db->scalarInt ("SELECT id FROM sample_files WHERE rel_path IN ('Lone alias', 'Lone again')");
+    const std::string loneRel = db->scalarText ("SELECT rel_path FROM sample_files WHERE id = " + std::to_string (lone));
+    REQUIRE (aliases.make (root / "Here.wav", root / sv::utf8ToPath (loneRel)));
     refreshAll (*db);
     {
         const auto p = lib::resolveSamplePath (*db, lone);
         CHECK (p.access == lib::FileAccess::targetBroken);
         CHECK (p.reason.find ("leads into this library") != std::string::npos);
     }
-    REQUIRE (aliases.make (other / "Lone.wav", root / "Lone alias"));
+    REQUIRE (aliases.make (other / "Lone.wav", root / sv::utf8ToPath (loneRel)));
     refreshAll (*db);
     CHECK (lib::resolveSamplePath (*db, lone).available());
     CHECK (fs::equivalent (lib::resolveSamplePath (*db, lone).path, other / "Lone.wav"));
