@@ -501,3 +501,130 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     // the library holds only the source, unchanged
     CHECK (std::distance (fs::recursive_directory_iterator (fx.library), fs::recursive_directory_iterator()) == 2);   // src.wav and sub/
 }
+
+namespace {
+/** A C1 source that records the reads it serves (to show the renderer reads only the region). */
+class SpySource : public sv::contracts::PcmSource
+{
+public:
+    explicit SpySource (const MemoryPcmSource& inner) : in (inner) {}
+    const PcmInfo& info() const override { return in.info(); }
+    sv::Result<std::int64_t> read (std::int64_t start, std::int64_t count, float* const* channels) const override
+    {
+        reads.push_back ({ start, count });
+        return in.read (start, count, channels);
+    }
+    std::string sourceFileUtf8() const override { return in.sourceFileUtf8(); }
+    mutable std::vector<std::pair<std::int64_t, std::int64_t>> reads;
+private:
+    const MemoryPcmSource& in;
+};
+} // namespace
+
+TEST_CASE ("render/1.1: a C1 source is verified by its info and only the region is read", "[editor][render][contracts]")
+{
+    const auto ints = integerSignal ("lcg", 12000, 2, 31);
+    const MemoryPcmSource mem (toPcm (ints, 44100, 2));
+    SpySource spy (mem);
+    auto r = recipeFor (mem.pcm());
+    r.region = { 3000, 7000, true, false };
+    r.envelope.fadeOut = { 500, rc::Curve::sCurve, std::nullopt };
+    Fixture fx;
+    FileRenderer f;
+    CancelToken cancel;
+    const auto viaSpy = f.render (spy, r, {}, fx.renders, cancel);
+    REQUIRE (viaSpy.ok());
+    REQUIRE (spy.reads.size() == 1);
+    CHECK (spy.reads[0] == std::make_pair<std::int64_t, std::int64_t> (3000, 4000));
+    // the same bytes as the in-memory core, which hashes and copies the whole source itself
+    const auto core = renderAudio (mem.pcm(), r);
+    REQUIRE (core.ok());
+    ResolvedSettings rs { 44100, 24, false, 2, "none" };
+    const auto bytes = encodeWav (*core, rs, nullptr, ditherSeed (viaSpy->key));
+    CHECK (sv::sha256Hex (std::string_view ((const char*) bytes.data(), bytes.size())) == viaSpy->outputSha256);
+    // key fields as the contract states them
+    CHECK (viaSpy->key.sourcePcmHash == mem.info().pcmHash);
+    CHECK (viaSpy->key.recipeHash == rc::recipeHash (r));
+    CHECK (viaSpy->key.rendererVersion == std::string (rendererVersion));
+    CHECK (viaSpy->file.filename().string() == sv::contracts::renderKeyDigest (viaSpy->key) + ".wav");
+    // the format is resolved (lower case) before hashing: "WAV" and "wav" are one render; others are refused
+    RenderSettings upper;
+    upper.format = "WAV";
+    const auto viaUpper = f.render (spy, r, upper, fx.renders, cancel);
+    REQUIRE (viaUpper.ok());
+    CHECK (viaUpper->key == viaSpy->key);
+    CHECK (viaUpper->outputSha256 == viaSpy->outputSha256);
+    RenderSettings flac;
+    flac.format = "flac";
+    CHECK (f.render (spy, r, flac, fx.renders, cancel).error().code == "unsupported_settings");
+    // a hash that does not match the recipe is refused without reading
+    spy.reads.clear();
+    auto other = r;
+    other.source.audioHash = "xxh3-128:00000000000000000000000000000000";
+    CHECK (f.render (spy, other, {}, fx.renders, cancel).error().code == "source_changed");
+    CHECK (spy.reads.empty());
+}
+
+TEST_CASE ("convert(): identity in rate and channels, exact word length, conversion-only key; anything else refused", "[editor][render][contracts]")
+{
+    Fixture fx;
+    const auto ints = integerSignal ("lcg", 9000, 2, 77);
+    writeWav16 (fx.library / "orig.wav", ints, 48000, 2);
+    const auto before = fileSha256 (fx.library / "orig.wav");
+    auto src = openSource (fx.library / "orig.wav");
+    FileRenderer f ({ fx.library });
+    CancelToken cancel;
+    RenderSettings s16;
+    s16.bitDepth = 16;
+    const auto c16 = f.convert (*src.reader, s16, fx.renders, cancel);
+    INFO ((c16.ok() ? std::string() : c16.error().code + ": " + c16.error().message));
+    REQUIRE (c16.ok());
+    // 16 bits to 16 bits reproduces the source's samples exactly; to 24 bits they are scaled by 256
+    const auto bytes16 = readText (c16->file);
+    const auto samples16 = dataSamples (bytes16, 16, false);
+    REQUIRE (samples16.size() == ints.size());
+    for (std::size_t i = 0; i < ints.size(); ++i) REQUIRE (samples16[i] == ints[i]);
+    RenderSettings s24;
+    const auto c24 = f.convert (*src.reader, s24, fx.renders, cancel);
+    REQUIRE (c24.ok());
+    const auto samples24 = dataSamples (readText (c24->file), 24, false);
+    for (std::size_t i = 0; i < ints.size(); ++i) REQUIRE (samples24[i] == 256.0 * ints[i]);
+    // the conversion-only key
+    CHECK (c16->key.sourcePcmHash == src.reader->info().pcmHash);
+    CHECK (c16->key.recipeHash == std::string (sv::contracts::conversionOnlyRecipeHash));
+    CHECK (c16->file.filename().string() == sv::contracts::renderKeyDigest (c16->key) + ".wav");
+    CHECK (c16->frames == 9000);
+    CHECK_FALSE (c16->loop.has_value());
+    CHECK (sv::sha256Hex (bytes16) == c16->outputSha256);
+    // deterministic, also with dither (seeded from the conversion key)
+    RenderSettings dither = s16;
+    dither.ditherMode = "tpdf";
+    const auto d1 = f.convert (*src.reader, dither, fx.renders, cancel), d2 = f.convert (*src.reader, dither, fx.renders, cancel);
+    REQUIRE ((d1.ok() && d2.ok()));
+    CHECK (d1->outputSha256 == d2->outputSha256);
+    CHECK (d1->key != c16->key);
+    // "as rendered" and the explicit equal values are the same conversion
+    RenderSettings explicitSame = s16;
+    explicitSame.sampleRate = 48000;
+    explicitSame.channels = 2;
+    CHECK (f.convert (*src.reader, explicitSame, fx.renders, cancel)->key == c16->key);
+    // anything but identity in rate and channels: unsupported_settings until export SRC exists
+    RenderSettings src44 = s16, mono = s16, aiff = s16;
+    src44.sampleRate = 44100;
+    mono.channels = 1;
+    aiff.format = "aiff";
+    CHECK (f.convert (*src.reader, src44, fx.renders, cancel).error().code == "unsupported_settings");
+    CHECK (f.convert (*src.reader, mono, fx.renders, cancel).error().code == "unsupported_settings");
+    CHECK (f.convert (*src.reader, aiff, fx.renders, cancel).error().code == "unsupported_settings");
+    // write guards and cancellation as render()
+    CHECK (f.convert (*src.reader, s16, fx.library, cancel).error().code == "output_in_library");
+    FileRenderer unprotected;
+    CHECK (unprotected.convert (*src.reader, s16, fx.library, cancel).error().code == "output_next_to_source");
+    const fs::path clean = fx.tmp.path / "clean";
+    fs::create_directories (clean);
+    CancelToken stop;
+    stop.cancel();
+    CHECK (f.convert (*src.reader, s16, clean, stop).error().code == "cancelled");
+    CHECK (fs::is_empty (clean));
+    CHECK (fileSha256 (fx.library / "orig.wav") == before);
+}
