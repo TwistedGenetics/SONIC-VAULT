@@ -17,6 +17,7 @@ re-derived or flagged, never silently mixed. Streams add rows here through the l
 | Filename stage | `filename/1.4` | `sv_library` | the classification pass's stage version |
 | Open and decode | `decode/1.2` | `sv_audio_io` (`decodeStageVersion`) | decoder choice, failure diagnosis (SV-R14, SV-R22) |
 | Waveform levels | `waveform/2` | `sv_waveform` | overview levels for drawing only (SV-R32, SV-R39) |
+| Discovery | `discovery/3` | `sv_library` (`discoveryVersion`) | the folder-walk record (`scan_jobs.discovery_json`) and `library_links`; Finder aliases to files are taken only after every folder is read and only when outside the library and not already reached (SV-R42, SV-R44). `discovery/2` was never listed here |
 | Canonical PCM hash | `sv-pcm-f32le/1` | `sv_library` scanner (`audio_hash`); `sv_audio_io` `PcmReader` (C1 `pcmHash`) | xxh3-128 of `sv-pcm-f32le/1:<rate>:<channels>` and the decoded frames as float32 LE (definition in `sv/contracts/PcmAccess.h`). In use since Phase 1; first registered here, from Stream C's report |
 
 ## Reported by streams, not yet integrated
@@ -30,27 +31,44 @@ method is integrated; a clash is resolved by the lead.
 |---|---|---|---|---|
 | Recipe model | `recipe/1.0.0` | C | `sv_recipe` | recipe schema version, validation (schema and doc 09 rules) |
 | Canonical recipe | `recipe-canonical/1` | C | `sv_recipe` | canonical JSON whose SHA-256 is the recipe hash (ADR proposal P-1) |
-| Renderer | `0.1.0` (`renderer`) | C | `sv_render` | part of every render key (C4); stages 1, 2, 4, 7 (points), 8, 9, 10 (peak); others refused |
+| Renderer | `0.3.0` (`renderer`; 0.1.0 and 0.2.0 recipes render to the same bytes) | C | `sv_render` | part of every render key (C4). 0.2.0 added repitch (r8brain), the baked loop crossfade and TPDF dither; 0.3.0 added true peak and true-peak normalisation. All 8 golden renders are byte-identical on Linux, macOS and Windows (PR #5 run 46805947452) |
+| True peak | `tg.truepeak/1` | C | `sv_dsp` | BS.1770-4 Annex 2 method, own 4× 97-tap interpolator |
+| True-peak normalisation | `tg.normalise.true-peak/1` | C | `sv_render` | stage 10 with a true-peak target |
+| Spectrum | `tg.spectrum/2` (replaces `/1`) | C | `sv_dsp` | spectrogram and mean spectrum for display; larger FFTs for narrow low bands |
+| Onsets | `tg.onset.flux/1` | C | `sv_dsp` | breakbeat slicing onsets |
+| Loop crossfade | `tg.loop-xfade/1` | C | `sv_dsp` | baked loop crossfade, ported from Paula's Revenge (`e9348ec`) with provenance |
+| DC removal, channel modes | `tg.dc-remove/1`, `tg.channels/1` | C | `sv_render` | **proposed**: refused in the default path until the independent review |
+| Dither | `sv-dither/1` | C | `sv_render` | TPDF dither and its seed |
 | Fades | `tg.fade/1` | C | `sv_dsp` | five fade curves (P-3) |
 | Zero crossings | `tg.zero-crossing/1` | C | `sv_dsp` | zero-crossing search for snapping |
 | Peak normalisation | `tg.normalise.peak/1` | C | `sv_render` | peak normalisation gain |
 | Render settings text | `sv-render-settings/1` | C | `sv_render` | canonical settings text whose SHA-256 is `settingsHash` (C4) |
 | Render key digest | `sv-render-key/1` | C (definition now in `sv_contracts`) | `sv_render`, `sv/contracts/Render.h` | the render's file name stem and C6 id |
-| Key | `key/0.1.0-proto` | D | `prototypes/ai-dsp` | key estimate (finding F-D1 open) |
-| Tempo | `tempo/0.1.0-proto` | D | `prototypes/ai-dsp` | tempo estimate (finding F-D2 open) |
-| Pitch track | `pitch-track/0.1.0-proto` | D | `prototypes/ai-dsp` | f0 track (finding F-D3 open) |
-| Polyphony | `polyphony/0.1.0-proto` | D | `prototypes/ai-dsp` | mono or poly decision |
-| Octave check | `octave-check/0.1.0-proto` | D | `prototypes/ai-dsp` | octave-error check of a pitch |
-| Root note | `root-note/0.1.0-proto` | D | `prototypes/ai-dsp` | root note (findings F-D4 to F-D6) |
+| Key | `key/0.3.0-proto` (default; 0.1.0 and 0.2.0 frozen and selectable) | D | `prototypes/ai-dsp` | key estimate. 0.2.0 fixed F-D1; 0.3.0 fixed part of F-D11 and F-D12 |
+| Key (C++) | `key/0.3.0` (default), `key/0.2.0` | D | `sv_analysis` (`ml_Key`) | ports; Python parity 374/374 over all ports; not called by the app |
+| Tempo | `tempo/0.3.0-proto` (default set `0.3.0+tempo0.3.0`; 0.1.0 and 0.2.0 frozen) | D | `prototypes/ai-dsp` | tempo estimate; 0.3.1 is being made for F-D20 (E-108) |
+| Tempo (C++) | `tempo/0.2.0` | D | `sv_analysis` (`ml_Tempo`) | port; not called by the app |
+| Pitch track | `pitch-track/0.2.0-proto`; C++ `pitch-track/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | f0 track (F-D6 fixed: down to 25 Hz) |
+| Polyphony | `polyphony/0.2.0-proto`; C++ `polyphony/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | mono or poly decision, fifth-dyad rule (F-D5 partly fixed) |
+| Octave check | `octave-check/0.2.0-proto`; C++ `octave-check/0.2.0` | D | `prototypes/ai-dsp`; `sv_analysis` | octave-error check, `weak_fundamental` flag (F-D4) |
+| Root note | `root-note/0.3.0-proto`; C++ `root-note/0.3.0` | D | `prototypes/ai-dsp`; `sv_analysis` (`ml_RootNote`) | root note; 0.3.0 skips harmonic locks (F-D15) |
 | Classifier | `classifier/0.1.0-proto` | D | `prototypes/ai-dsp` | baseline classifier (evaluation machinery only) |
 | DSP features | `dsp-features/0.1.0-proto` | D | `prototypes/ai-dsp` | the classifier's feature vector |
-| Fingerprint | `fingerprint/0.1-proto` | E | `prototypes/similarity` | fine-structure fingerprint for near duplicates |
-| Fingerprint summary | `fp-summary/0.1-proto` | E | `prototypes/similarity` | summary vector for candidate search |
-| Near duplicates | `near-duplicate/0.1-proto` | E | `prototypes/similarity` | near-duplicate verification and grouping (shown as Similar only) |
-| Vector index | `ann-index/ivfpq-0.1-proto` | E | `prototypes/similarity` | IVF-PQ index with exact re-ranking (back end decided after a reference-Mac benchmark) |
+| Fingerprint | `fingerprint/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`Fingerprint.h`) | fine-structure fingerprint for near duplicates; C++ bit-exact with Python |
+| Fingerprint summary | `fp-summary/0.1-proto` | E | `prototypes/similarity` (`fingerprint.METHOD_SUMMARY`) | summary vector for candidate search; candidate tests only, never stored |
+| Fingerprint baseline | `fingerprint-philips/0.1-proto` | E | `prototypes/similarity` | band-difference baseline, for comparison only; never stored |
+| Pitch variants | `pitch-variant/0.1-proto` | E | `prototypes/similarity` (`pitch_variants.py`) | pair suggestions of their own kind `pitch_variant` (score, shift, likely mode); never grouped; the kind waits for the owner's decision 7 |
+| Near duplicates | `near-duplicate/0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`NearDuplicates.h`, `Kinds.h`) | near-duplicate verification and grouping; label per F-32 until the owner's decision 7 (Stream E proposes "Near duplicate") |
+| Vector index | `ann-index/ivfpq-0.1-proto` | E | `prototypes/similarity`; `sv_similarity` (`VectorIndex.h`) | IVF-PQ index with exact re-ranking (back end decided after a reference-Mac benchmark) |
+| Vector index | `ann-index/ivfflat-f16-0.1-proto` | E | `sv_similarity` (`IvfFlat.h`); `prototypes/similarity` | IVF-Flat (float16 list copy, exact scores) |
+| Exact search | `ann-index/bruteforce-f16-0.1-proto` | E | `sv_similarity` (`VectorIndex.h`); `prototypes/similarity` | exact float16 search |
+| Mock embedding (tests only) | model `sv-mock-embedding` `1.0`, preprocessing `mock-preproc-1` | E | `MockEmbedding.h`, `prototypes/similarity/mock_embedding.py` | deterministic C2 vectors for tests; never installed or shipped |
+| Embedding export (tool) | `export-embeddings/0.1-proto` | E | `prototypes/similarity/export_embeddings.py` | reads a copy of a schema-11 database; runs on the owner's library only with his permission |
 | Naming template | `naming-template/1.0` | F | `sv_export` | template grammar and filters for export names |
-| Export names | `export-names/1.0` | F | `sv_export` | the name pipeline (NFC, per-file-system rules, collisions). Named in F's report; the string is not in the branch's code at `e317b98`, to confirm with Stream F |
-| Export manifest | `export-manifest/1.0` | F | `sv_export` | the manifest written with an export |
+| ~~Export names~~ | ~~`export-names/1.0`~~ | F | — | **withdrawn**: Stream F confirmed it was only a proposed name, never in code. The name pipeline is covered by `naming-template/1.0` and ADR-0027 with Stream F |
+| Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
+| SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
+| Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
 | Device profile | `export-profile/<id>/0.1` | F | `schema/export-profiles/` | one row per profile when integrated; nine drafts, every device fact to verify |
 | Render cache | `render-cache/1.0` | F | contract C6 | cache keys, areas and layout |
 | Embedding | `embedding/<model>/…` | D | `sv_ml` | one row per model, each with its validation report before any accuracy claim (none yet) |
@@ -66,5 +84,13 @@ version than it knows.
 | Organisation backup | `organisation-backup/1.0` | B | `sv_virtual` `Backup.h`; constants in `sv/contracts/OrganisationBackup.h` (C7) | `format` `sonic-vault/organisation-backup`, `version` `"1.0"` |
 | Smart query | `SmartQuery` v1 (`smartQueryVersion = 1`) | B | `sv_search` `SmartQuery.h` | JSON in `saved_queries.query_json`; Phase 1's `{"text": …}` without a version reads as v1 |
 | Organisation change | `organisation-change` v1 | B | `sv_virtual` `ChangeSet` | `format` `sonic-vault/organisation-change`, `version` 1; undo records, for the F-06 journal |
+| IVF-PQ index file | `SVIP` v1 | E | `sv_similarity` `IndexFile.cpp` | little-endian, xxh3-128 checksum, refuses other vectors; a cache, rebuilt rather than migrated |
+| IVF-Flat index file | `SVIF` v1 | E | `sv_similarity` `IvfFlat.cpp` | the same rules; vectors stay in the vector file |
+| Vector store file | `SVVS` v1 | E | `sv_similarity` `VectorStore.h/.cpp` | float16 rows and ids, xxh3-128 checksum; a cache |
+| Benchmark vectors | `sv-e-bench-vectors/1` | E | `prototypes/similarity/vectors.py` | development only |
+| Render-cache index | `render-cache-index/2` | F | `sv_export` `RenderCache` | the store's own snapshot and journal |
+| Export staging marker | `sv-export-staging/1` | F | `sv_export` | marks a staging folder as an export's own |
+| Export settings and report | `export-settings/1`, `export-report/1` | F | `export_jobs.settings_json`, `report_json` | stored with each export job |
+| Evaluation instrument (test tree only) | `tg.eval.lsd/1` | C | `tests/streams/editor/eval/` | independent log-spectral distance for S-5 (E-103); not a product method |
 | Export profile document | `export-profile/1.0` | F | `schema/export-profiles/*.json` (`format` member) | the profile file format; each profile also has its own version (method row above) |
 | Integration contracts | see [INTEGRATION-CONTRACTS.md](../architecture/INTEGRATION-CONTRACTS.md) | lead | `modules/sv_contracts` | `pcm-access/1.1`, `embedding/1.1`, `render/1.1`, `provenance/1.0`; C3, C6 and C7 as above |

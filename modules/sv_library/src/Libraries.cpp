@@ -1,4 +1,5 @@
 #include "sv/library/Library.h"
+#include "sv/library/SamplePaths.h"
 #include <map>
 #include "sv/library/Stages.h"
 #include <algorithm>
@@ -216,8 +217,10 @@ std::map<std::int64_t, SampleFileLocation> locateSampleFiles (db::Database& db, 
 {
     std::map<std::int64_t, SampleFileLocation> out;
     std::map<std::uint64_t, platform::VolumeInfo> otherVolumes;     // one device query per volume
-    auto st = db.prepare ("SELECT l.id, v.id, v.storage_kind, v.last_mount_path, l.root_rel_path, s.rel_path"
-                          " FROM sample_files s JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
+    // SV-R44: the file's own path, through the target of any Finder alias it was found through (the
+    // path through the alias file cannot be opened, so such files were reported as not at their path).
+    SamplePaths paths (db);
+    auto st = db.prepare ("SELECT l.id, v.id, v.storage_kind FROM sample_files s JOIN libraries l ON l.id = s.library_id JOIN volumes v ON v.id = l.volume_id WHERE s.id = ?1");
     for (auto id : sampleIds)
     {
         if (out.count (id)) continue;
@@ -228,9 +231,8 @@ std::map<std::int64_t, SampleFileLocation> locateSampleFiles (db::Database& db, 
         loc.libraryId = st.int64 (0);
         loc.volumeId = st.int64 (1);
         loc.libraryStorage = st.text (2);
-        fs::path root = utf8ToPath (st.text (3));
-        if (! st.text (4).empty()) root /= utf8ToPath (st.text (4));
-        const fs::path file = root / utf8ToPath (st.text (5));
+        const auto resolved = paths.sample (id);
+        const fs::path root = resolved.libraryRoot, file = resolved.path;
         std::error_code ec;
         loc.reachable = fs::is_regular_file (file, ec);
         if (! loc.reachable)
@@ -357,10 +359,23 @@ RelocationCheck relocateLibrary (db::Database& db, std::int64_t id, const fs::pa
     if (! fs::is_directory (newRootIn, ec)) throw db::Error ("not a folder: " + pathToUtf8 (newRootIn));
     const fs::path root = fs::canonical (newRootIn, ec);
     RelocationCheck c;
-    // How many of the library's files are at the same relative paths under the new folder.
+    // How many of the library's files are at the same relative paths under the new folder. A file
+    // found through a Finder alias or folder link (SV-R44) counts when the outermost alias or link it
+    // was found through is there: it moves with the folder, while its target stays where it is.
+    std::vector<std::string> linkRels;
+    { auto ks = db.prepare ("SELECT item_rel FROM library_links WHERE library_id = ?1 ORDER BY length(item_rel)"); ks.bind (1, id); while (ks.step()) linkRels.push_back (ks.text (0)); }
     auto st = db.prepare ("SELECT rel_path FROM sample_files WHERE library_id = ?1 ORDER BY random() LIMIT 200");
     st.bind (1, id);
-    while (st.step()) { ++c.checked; if (fs::is_regular_file (root / utf8ToPath (st.text (0)), ec)) ++c.found; }
+    while (st.step())
+    {
+        ++c.checked;
+        const std::string rel = st.text (0);
+        std::string outer;
+        for (const auto& k : linkRels)
+            if (rel == k || (rel.size() > k.size() && rel.compare (0, k.size(), k) == 0 && rel[k.size()] == '/')) { outer = k; break; }
+        if (! outer.empty()) { if (fs::exists (fs::symlink_status (root / utf8ToPath (outer), ec))) ++c.found; }
+        else if (fs::is_regular_file (root / utf8ToPath (rel), ec)) ++c.found;
+    }
     if (! apply) return c;
     if (c.checked > 0 && c.found * 2 < c.checked)
         throw db::Error ("only " + std::to_string (c.found) + " of " + std::to_string (c.checked) + " sampled files are in \"" + pathToUtf8 (root)

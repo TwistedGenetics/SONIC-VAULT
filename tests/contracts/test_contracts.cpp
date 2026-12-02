@@ -184,7 +184,9 @@ public:
         // "Encoding": the first channel's float bytes (deterministic, not a real WAV).
         std::string bytes ((const char*) planar[0].data(), planar[0].size() * sizeof (float));
         c::RenderResult r;
-        r.key = { info.pcmHash, c::conversionOnlyRecipeHash, sv::sha256Hex ("mock-settings:" + s.format), "0.0.1-mock" };
+        auto key = conversionKeyFor (info, s);
+        if (! key) return key.error();
+        r.key = *key;
         r.frames = info.frames;
         r.outputSha256 = sv::sha256Hex (bytes);
         r.file = dir / (c::renderKeyDigest (r.key) + "." + s.format);
@@ -194,6 +196,23 @@ public:
         if (ec) return sv::Error { "write_failed", ec.message() };
         return r;
     }
+    sv::Result<c::RenderKey> conversionKeyFor (const c::PcmInfo& info, const c::RenderSettings& s) const override
+    {
+        if (s.format != "wav") return sv::Error { "unsupported_settings", "the mock writes wav only" };
+        return c::RenderKey { info.pcmHash, c::conversionOnlyRecipeHash, sv::sha256Hex ("mock-settings:" + s.format), "0.0.1-mock" };
+    }
+};
+
+/** A 1.1-style provider that implements neither 1.2 function: it must still compile and refuse them. */
+class RendererWithoutKeys final : public c::Renderer
+{
+public:
+    sv::Result<c::RenderResult> render (const c::PcmSource&, const sv::recipe::Recipe&, const c::RenderSettings&,
+                                        const std::filesystem::path&, const c::CancelToken&) override
+    { return sv::Error { "unsupported_stage", "none" }; }
+    sv::Result<c::RenderResult> convert (const c::PcmSource&, const c::RenderSettings&,
+                                         const std::filesystem::path&, const c::CancelToken&) override
+    { return sv::Error { "unsupported_settings", "none" }; }
 };
 
 // ---- C6 mock: an in-memory index over real files, with LRU and per-owner pins --------------------------
@@ -328,8 +347,8 @@ TEST_CASE ("Every contract carries a version of the form name/MAJOR.MINOR", "[co
 {
     CHECK (std::string (c::pcmAccessContractVersion) == "pcm-access/1.1");
     CHECK (std::string (c::embeddingContractVersion) == "embedding/1.1");
-    CHECK (std::string (c::collectionsContractVersion) == "collections/1.0");
-    CHECK (std::string (c::renderContractVersion) == "render/1.1");
+    CHECK (std::string (c::collectionsContractVersion) == "collections/1.1");
+    CHECK (std::string (c::renderContractVersion) == "render/1.2");
     CHECK (std::string (c::provenanceContractVersion) == "provenance/1.0");
     CHECK (std::string (c::renderCacheContractVersion) == "render-cache/1.0");
     CHECK (std::string (c::organisationBackupContractVersion) == "organisation-backup/1.0");
@@ -431,6 +450,67 @@ TEST_CASE ("C3: a store lists children in user order, items, and node info", "[c
     CHECK (s.info (c::NodeId { 3 })->name == "Kicks");
     CHECK (s.info (c::NodeId { 3 })->parent == c::NodeId { 1 });
     CHECK (s.info (c::NodeId { 99 }).error().code == "not_found");
+}
+
+TEST_CASE ("C3 1.1: count and paged items, by their defaults over items(node)", "[contracts][c3]")
+{
+    TreeStore s;
+    c::NodeInfo folder;
+    folder.id = { 5 }; folder.uuid = "uuid-5"; folder.kind = c::NodeKind::folder; folder.name = "Breaks"; folder.position = 0;
+    s.nodes[5] = folder;
+    c::NodeInfo group = folder;
+    group.id = { 6 }; group.uuid = "uuid-6"; group.kind = c::NodeKind::group; group.name = "Kits"; group.position = 1;
+    s.nodes[6] = group;
+    std::vector<c::ItemRef> all;
+    for (std::int64_t i = 0; i < 7; ++i) all.push_back ({ i % 2 ? c::ItemRef::Kind::virtualSample : c::ItemRef::Kind::sample, 100 + i });
+    s.itemLists[5] = all;
+
+    // Consumers use the interface; a provider that overrides items(node) and wants the paging overload on
+    // its own type adds `using CollectionStore::items;`.
+    const c::CollectionStore& store = s;
+    CHECK (*store.count (c::NodeId { 5 }) == 7);
+    CHECK (*store.count (c::NodeId { 6 }) == 0);                        // a group: no items
+    CHECK (store.count (c::NodeId { 99 }).error().code == "not_found");
+    CHECK (*store.items (c::NodeId { 5 }, 0, 3) == std::vector<c::ItemRef> (all.begin(), all.begin() + 3));
+    CHECK (*store.items (c::NodeId { 5 }, 3, 3) == std::vector<c::ItemRef> (all.begin() + 3, all.begin() + 6));
+    CHECK (*store.items (c::NodeId { 5 }, 6, 3) == std::vector<c::ItemRef> (all.begin() + 6, all.end()));  // short last page
+    CHECK (store.items (c::NodeId { 5 }, 7, 3)->empty());                // offset at the end
+    CHECK (store.items (c::NodeId { 5 }, 50, 3)->empty());               // offset past the end
+    CHECK (store.items (c::NodeId { 5 }, 2, 0)->empty());                // limit 0
+    CHECK (store.items (c::NodeId { 5 }, -1, 3).error().code == "invalid_argument");
+    CHECK (store.items (c::NodeId { 5 }, 0, -1).error().code == "invalid_argument");
+    CHECK (store.items (c::NodeId { 99 }, 0, 3).error().code == "not_found");
+    std::vector<c::ItemRef> joined;                                     // pages of 2 rebuild the whole list in order
+    for (std::int64_t off = 0;; off += 2)
+    {
+        auto page = store.items (c::NodeId { 5 }, off, 2);
+        REQUIRE (page.ok());
+        if (page->empty()) break;
+        joined.insert (joined.end(), page->begin(), page->end());
+    }
+    CHECK (joined == all);
+}
+
+TEST_CASE ("C4 1.2: the key given before rendering equals the key of the render", "[contracts][c4]")
+{
+    TempDir t;
+    MemorySource src ({ { 0.25f, 0.5f, -0.5f } }, 44100);
+    MockRenderer renderer;
+    const c::Renderer& asContract = renderer;
+    c::RenderSettings s;
+    auto before = asContract.conversionKeyFor (src.info(), s);
+    REQUIRE (before.ok());
+    c::CancelToken cancel;
+    auto rendered = renderer.convert (src, s, t.path, cancel);
+    REQUIRE (rendered.ok());
+    CHECK (*before == rendered->key);
+    CHECK (rendered->file.filename().string() == c::renderKeyDigest (*before) + ".wav");
+    s.format = "flac";                                                   // same errors as the render itself
+    CHECK (asContract.conversionKeyFor (src.info(), s).error().code == "unsupported_settings");
+
+    RendererWithoutKeys old;                                             // a 1.1 provider still compiles
+    const c::Renderer& oldContract = old;
+    CHECK (oldContract.conversionKeyFor (src.info(), c::RenderSettings {}).error().code == "unsupported_operation");
 }
 
 TEST_CASE ("C4: the render key text and digest, and a conversion-only render", "[contracts][c4]")

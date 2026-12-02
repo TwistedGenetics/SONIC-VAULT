@@ -70,14 +70,14 @@ The owner's acceptance testing of `c7b7b5f7` is complete (1 December 2026):
 The owner completed the final manual acceptance checks of `862e9c3d77d9` (report of 21:06:48 UTC): the owner testing and the final waveform appearance are accepted, D-28 is approved, and SV-R38's volume detection passed on the reference Mac. The closeout reconciles the audition storage evidence (SV-R38 closeout).
 
 Still needed before Phase 1 can be accepted ([acceptance register](phase-1-acceptance.md)):
-- **The owner's decision on SV-R44** (files found through a Finder alias cannot be opened): correct now (schema 8) or carry into Phase 2.
+- ~~**The owner's decision on SV-R44**~~: decided 1 December 2026, correct now with migration 0008 (D-30). Done on `phase-1/final-closeout` (`2e98254`…`67f5412`, run 46788238474 green on every job); the owner's check on his Mac is testing guide §20.
 - **Two tables of the 21:06:48 report** (Volumes, Folder walks) to settle which explanation of the audition storage applied. No new test.
 - **SV-R35** stays under monitoring (closeout: no interval over 83 ms while scanning; one idle interval of 111.3 ms during menu tracking).
 - **Independent engineering acceptance** of the closeout, including the readings of SV-R39 to SV-R41.
 
-**Phase 2 is on hold** until Phase 1 is accepted and the owner authorises it. The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
+**Phase 2 is developed in parallel** under the owner's authorisation of 1 December 2026 (D-29; [plan](../parallel/PLAN.md) on `develop`). Its acceptance stays gated: Phase 2 is not accepted, and nothing reaches a beta, `main` or a release, until Phase 1's independent acceptance and the owner's approval. (Until D-29 this read "Phase 2 is on hold"; corrected on 2 December 2026, as Independent Review 01 asked.) The asynchronous write queue stays in Phase 2 unless the reference Mac shows edits causing stalls (KI-42).
 
-### Phase 2: virtual collections and library safety (on hold until Phase 1 is accepted)
+### Phase 2: virtual collections and library safety (developed in parallel, D-29; acceptance gated on Phase 1)
 
 | Item | Source |
 |---|---|

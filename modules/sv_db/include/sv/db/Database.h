@@ -3,6 +3,7 @@
 // UI's edit path, serialised by the caller); any number of read connections (WAL).
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -143,6 +144,10 @@ struct MigrationReport
     Refuses to open a database whose applied migrations do not match this build's scripts, or one
     newer than this build. */
 MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder, int targetVersion = 1 << 30);
+/** Tests only (D-30, migration 0008): called inside the upgrade's transaction after each migration's
+    script has run and before it is recorded. Throwing from it fails the upgrade there, as a failure
+    inside that migration would; the whole upgrade must then be rolled back. Empty to remove. */
+void setMigrationHookForTests (std::function<void (int version)> hook);
 
 /** Inserts the built-in taxonomy (schema/taxonomy.json) when the taxonomy table is empty. */
 int seedTaxonomy (Database& db);
