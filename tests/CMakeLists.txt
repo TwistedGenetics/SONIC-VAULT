@@ -53,8 +53,9 @@ add_executable(sv_tests_contracts
   unit/test_main.cpp
   contracts/test_result.cpp
   contracts/test_contracts.cpp
+  contracts/test_pcm_reader.cpp
   ${SV_CONTRACT_SELF_CONTAINED})
-target_link_libraries(sv_tests_contracts PRIVATE sv_contracts sv_core Catch2::Catch2 sv_build_flags)
+target_link_libraries(sv_tests_contracts PRIVATE sv_contracts sv_core sv_audio_io sv_db sv_library Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_contracts PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_contracts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
 catch_discover_tests(sv_tests_contracts DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)

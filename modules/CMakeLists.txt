@@ -37,13 +37,13 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0007_discovery_record.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
-set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp)
+set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp sv_audio_io/src/PcmReader.cpp)
 if(APPLE)
   list(APPEND SV_AUDIO_IO_SOURCES sv_audio_io/src/AppleReader.cpp)
 endif()
 sv_module(sv_audio_io
   SOURCES ${SV_AUDIO_IO_SOURCES}
-  DEPS sv_core
+  DEPS sv_core sv_contracts
   PRIVATE_DEPS sv_tp_decoders)
 if(APPLE)
   target_link_libraries(sv_audio_io PRIVATE "-framework AudioToolbox" "-framework CoreFoundation")
