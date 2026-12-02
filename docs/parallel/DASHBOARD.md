@@ -12,13 +12,13 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
 | A Core | `phase-1/final-closeout` | `45b4d69` | via #9 | `990487a` push: every job green (46800210927); `45b4d69` running | `Search.cpp` binds values (Stream B's finding); `Readers.cpp:594` UBSan fixed; STAT4 query-plan test. `phase-1/core-library` (PR #2) is at `990487a` |
-| B Organisation | `phase-2/library-organisation` | `e107de0` | #4 | queued | contracts adopted; migration 9 tested 7→9, 8→9 and on the released library; Windows build fix |
-| C Editor | `phase-3/sample-editor` | `3de7216` (pushed) | #5 | earlier run: golden renders identical on all three systems; 2 platform bugs | the S-5 instrument (E-103), the subnormal canonical text, ASCII test names: in progress |
+| B Organisation | `phase-2/library-organisation` | `e107de0` | #4 | every job green except Windows: 7 PNG, icon and backup tests (bytes changed; text-mode reading or line-ending conversion suspected) | contracts adopted; migration 9 tested 7→9, 8→9 and on the released library; Windows build fix |
+| C Editor | `phase-3/sample-editor` | `0fc99e0` | #5 | run 46805947452: **all 8 golden renders and render keys identical on Linux, macOS and Windows, including the two r8brain repitch renders**; the only C failure is the S-5 known failure (intended) | subnormal canonical text and ASCII names fixed; next: an independent S-5 onset instrument, `keyFor` (render/1.2) |
 | D AI/DSP | `phase-4/ai-dsp` | `51dd9c7` | #6 | **every job green** (46798749636) | C2 1.1 adopted; 0.3.0 methods; fresh3 matrix 108→59 FAIL; reviewed E's migration 11 |
 | E Similarity | `phase-5/similarity` | `7f43594` | #7 | **every job green** (46802703534), Windows fix confirmed | Windows file fix; IVF-Flat in C++; migration 11 with carry-over columns and E-106 |
-| F Export | `phase-6/export` | `1fdc9d6` | #8 | queued | contracts adopted; ADRs 0024–0027; own `smpl` writer; three platform fixes |
+| F Export | `phase-6/export` | `1fdc9d6` | #8 | every job green except Windows: the render-cache tests (cause not yet visible; error output being added) | contracts adopted; ADRs 0024–0027; own `smpl` writer; three platform fixes |
 | Lead | `lead/ubsan-halt` | `2b38cd3` | #9 | third run queued | A's fixes plus sanitizer checks (KI-70, KI-71); Catch2 tags as ctest labels |
-| Lead | `lead/contracts-2` | — | #10 | queued | C4 `render/1.2`: render keys before rendering (E-107) |
+| Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
 
 ### First full-matrix runs of the stream PRs (2 December 2026, about 03:00; lead-checked from the logs)
 
@@ -70,6 +70,8 @@ None of these is a product acceptance threshold. Each is recorded in the stream'
 - **C, S-5 after E-103:** with the independent instrument `tg.eval.lsd/1`, the WSOLA baseline reads 8.50, 5.95, 5.14 and 7.28 dB at ×0.5, ×0.8, ×1.25 and ×2, against the 4.0 dB guard. The guard was not raised. **The test stays failing as a known failure for the reviewer.**
 
 ## Findings from tests that did their job
+
+- **KI-72:** SV-R44's macOS disk-image remount test failed once on the hosted Mac (PR #5 run): `hdiutil detach -force` exited 16 (resource busy). Stream A is finding out which process held the volume. A retry is allowed only if a system process held it; if Sonic Vault did, it is a defect.
 
 - **STAT4 query plans (Stream A's test, push run 46804020205).**
   - On SQLite 3.50.4 with STAT4 (macOS, Windows, Linux), 17 of 18 statements plan identically bound and written as literals.
