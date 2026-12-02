@@ -31,6 +31,11 @@ using contracts::RenderSettings;
     on float output. */
 Result<ResolvedSettings> resolveSettings (const RenderSettings&, int renderedRate, int renderedChannels);
 
+/** convert()'s settings (DSP-SPECIFICATIONS §9): "as rendered" means the source's rate and channels; a
+    rate change between the export rates and a channel change C -> 1 or 1 -> 2 (proposed methods only)
+    are accepted (checkConversion), then word length, dither and format as resolveSettings. */
+Result<ResolvedSettings> resolveConversionSettings (const RenderSettings&, int sourceRate, int sourceChannels, const RenderOptions&);
+
 /** ditherSeedOf (key.sourcePcmHash, key.recipeHash, key.settingsHash): the renderer version is not part
     of the seed, so a dithered render keeps its noise across compatible renderer versions. */
 std::uint64_t ditherSeed (const RenderKey& key);
@@ -67,9 +72,10 @@ public:
 
     Result<RenderResult> render (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                  const std::filesystem::path& outputDirectory, const CancelToken&) override;
-    /** Conversion-only render. Renderer 0.3.0 converts identically in rate and channels only (no
-        sample-rate or channel conversion until export SRC exists: unsupported_settings); word length,
-        float output and TPDF dither are applied exactly as in render(). */
+    /** Conversion-only render (DSP-SPECIFICATIONS §9): channel conversion (C -> 1, 1 -> 2; proposed
+        tg.channels/1, refused unless proposed methods are enabled), then sample-rate conversion between
+        44.1, 48 and 96 kHz (r8brain), then word length, float output and TPDF dither exactly as in
+        render(). Without a rate or channel change the output is what it always was. */
     Result<RenderResult> convert (const PcmSource& source, const RenderSettings&, const std::filesystem::path& outputDirectory,
                                   const CancelToken&) override;
     /** render/1.2: the key render() gives for this source, recipe and settings, without reading audio or

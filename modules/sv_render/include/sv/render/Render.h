@@ -106,6 +106,20 @@ std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOp
     use it, so a key computed before rendering raises exactly the render's errors. Reads no audio. */
 Result<void> checkSource (const contracts::PcmInfo& source, const recipe::Recipe& recipe, const RenderOptions& = {});
 
+// ---- export conversion (DSP-SPECIFICATIONS §9): used by convert() only --------------------------------
+/** The export rates: convert() changes the sample rate only between these (each pair measured, §9). */
+inline constexpr int exportRates[] = { 44100, 48000, 96000 };
+/** Whether convert() turns sourceRate x sourceChannels into targetRate x targetChannels (resolved, so
+    never 0): unsupported_settings with the reason when not. No change at all always passes. Checks the
+    rate first, then the channels: C -> 1 (mono_sum) and 1 -> 2 (mono_to_stereo) only, and only with
+    proposed methods enabled (tg.channels/1 is not yet reviewed). */
+Result<void> checkConversion (int sourceRate, int sourceChannels, double targetRate, int targetChannels, const RenderOptions& = {});
+/** round-half-even(frames * targetRate / sourceRate), computed exactly in integers. */
+std::int64_t convertedFrames (std::int64_t frames, int sourceRate, int targetRate);
+/** Channel conversion, then sample-rate conversion (r8brain, the repitch filter settings), of audio that
+    passed checkConversion. Appends the methods used ("tg.channels/1", "r8brain.24/7.7"). */
+Result<RenderedAudio> convertAudio (RenderedAudio audio, int targetRate, int targetChannels, CancelCheck cancelled = {});
+
 // ---- frame mapping (doc 09 §1.5; marker remapping, generalised from Paula's Revenge pitchBy) ------
 /** Output channel count after stage 3b. */
 std::int64_t channelsOut (const recipe::Recipe& r);

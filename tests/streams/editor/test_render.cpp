@@ -567,7 +567,7 @@ TEST_CASE ("render/1.1: a C1 source is verified by its info and only the region 
     CHECK (spy.reads.empty());
 }
 
-TEST_CASE ("convert(): identity in rate and channels, exact word length, conversion-only key; anything else refused", "[editor][render][contracts]")
+TEST_CASE ("convert(): exact word length and conversion-only key; conversions not offered are refused", "[editor][render][contracts]")
 {
     Fixture fx;
     const auto ints = integerSignal ("lcg", 9000, 2, 77);
@@ -610,12 +610,18 @@ TEST_CASE ("convert(): identity in rate and channels, exact word length, convers
     explicitSame.sampleRate = 48000;
     explicitSame.channels = 2;
     CHECK (f.convert (*src.reader, explicitSame, fx.renders, cancel)->key == c16->key);
-    // anything but identity in rate and channels: unsupported_settings until export SRC exists
-    RenderSettings src44 = s16, mono = s16, aiff = s16;
+    // Until the seventh increment every rate or channel change was refused here. DSP-SPECIFICATIONS §9:
+    // 48 -> 44.1 kHz is now converted (measured in test_convert.cpp); a rate outside the export rates, a
+    // channel change without proposed methods, and other formats are still refused.
+    RenderSettings src44 = s16, src22 = s16, mono = s16, aiff = s16;
     src44.sampleRate = 44100;
+    src22.sampleRate = 22050;
     mono.channels = 1;
     aiff.format = "aiff";
-    CHECK (f.convert (*src.reader, src44, fx.renders, cancel).error().code == "unsupported_settings");
+    const auto c44 = f.convert (*src.reader, src44, fx.renders, cancel);
+    REQUIRE (c44.ok());
+    CHECK (c44->frames == 8269);   // round-half-even(9000 x 44100 / 48000 = 8268.75)
+    CHECK (f.convert (*src.reader, src22, fx.renders, cancel).error().code == "unsupported_settings");
     CHECK (f.convert (*src.reader, mono, fx.renders, cancel).error().code == "unsupported_settings");
     CHECK (f.convert (*src.reader, aiff, fx.renders, cancel).error().code == "unsupported_settings");
     // write guards and cancellation as render()
@@ -714,16 +720,29 @@ TEST_CASE ("render/1.2: keyFor and conversionKeyFor give the render's key and ra
     CHECK (f.render (gone, base, {}, fx.renders, cancel).error().code == "source_unreadable");
 
     // ---- conversionKeyFor against convert()
-    struct Conv { std::string name; std::function<void (RenderSettings&)> settings; std::string expect; };
+    // (seventh increment: rate changes between the export rates and, with proposed methods, C -> 1 and
+    // 1 -> 2 channel changes are converted, DSP-SPECIFICATIONS §9)
+    RenderOptions proposedOptions;
+    proposedOptions.enableProposedMethods = true;
+    FileRenderer withProposed ({}, proposedOptions);
+    struct Conv { std::string name; std::function<void (RenderSettings&)> settings; std::string expect; bool proposed = false; };
     const std::vector<Conv> conversions = {
         { "24-bit", keep, "ok" },
         { "16-bit TPDF", [] (RenderSettings& s) { s.bitDepth = 16; s.ditherMode = "tpdf"; }, "ok" },
         { "float", [] (RenderSettings& s) { s.floatOutput = true; s.bitDepth = 32; }, "ok" },
         { "explicit rate and channels", [] (RenderSettings& s) { s.sampleRate = 44100; s.channels = 2; s.format = "Wav"; }, "ok" },
-        { "sample-rate conversion", [] (RenderSettings& s) { s.sampleRate = 48000; }, "unsupported_settings" },
-        { "channel conversion", [] (RenderSettings& s) { s.channels = 1; }, "unsupported_settings" },
+        { "44.1 -> 48 kHz", [] (RenderSettings& s) { s.sampleRate = 48000; }, "ok" },
+        { "44.1 -> 96 kHz, 16-bit TPDF", [] (RenderSettings& s) { s.sampleRate = 96000; s.bitDepth = 16; s.ditherMode = "tpdf"; }, "ok" },
+        { "44.1 -> 22.05 kHz", [] (RenderSettings& s) { s.sampleRate = 22050; }, "unsupported_settings" },
+        { "non-integer rate", [] (RenderSettings& s) { s.sampleRate = 48000.5; }, "unsupported_settings" },
+        { "channel conversion, default path", [] (RenderSettings& s) { s.channels = 1; }, "unsupported_settings" },
+        { "2 -> 1 channels, proposed", [] (RenderSettings& s) { s.channels = 1; }, "ok", true },
+        { "2 -> 1 channels and 44.1 -> 48 kHz, proposed", [] (RenderSettings& s) { s.channels = 1; s.sampleRate = 48000; }, "ok", true },
+        { "2 -> 3 channels, proposed", [] (RenderSettings& s) { s.channels = 3; }, "unsupported_settings", true },
+        { "rate error before channel error", [] (RenderSettings& s) { s.channels = 3; s.sampleRate = 22050; }, "unsupported_settings", true },
         { "format", [] (RenderSettings& s) { s.format = "aiff"; }, "unsupported_settings" },
         { "bit depth", [] (RenderSettings& s) { s.bitDepth = 8; }, "unsupported_settings" },
+        { "bit depth after a rate change", [] (RenderSettings& s) { s.sampleRate = 96000; s.bitDepth = 8; }, "unsupported_settings" },
     };
     for (const auto& c : conversions)
     {
@@ -731,9 +750,10 @@ TEST_CASE ("render/1.2: keyFor and conversionKeyFor give the render's key and ra
         c.settings (s);
         INFO ("conversion: " << c.name);
         spy.reads.clear();
-        const auto key = f.conversionKeyFor (spy.info(), s);
+        FileRenderer& renderer = c.proposed ? withProposed : f;
+        const auto key = renderer.conversionKeyFor (spy.info(), s);
         CHECK (spy.reads.empty());
-        const auto res = f.convert (spy, s, fx.renders, cancel);
+        const auto res = renderer.convert (spy, s, fx.renders, cancel);
         CHECK ((res.ok() ? std::string ("ok") : res.error().code) == c.expect);
         CHECK (key.ok() == res.ok());
         if (key.ok() && res.ok()) CHECK (*key == res->key);

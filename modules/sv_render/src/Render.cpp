@@ -91,6 +91,15 @@ dsp::FadeCurve fadeCurve (Curve c)
     return dsp::FadeCurve::linear;
 }
 
+/** tg.channels/1 mono_sum: (1/C) sum over channels, as sum in channel order from 0.0, then / C. */
+std::vector<double> monoSumOf (const std::vector<std::vector<double>>& c)
+{
+    std::vector<double> m (c[0].size(), 0.0);
+    for (const auto& chan : c) for (std::size_t i = 0; i < m.size(); ++i) m[i] += chan[i];
+    for (auto& v : m) v /= (double) c.size();
+    return m;
+}
+
 Error combined (const std::vector<Error>& errors)
 {
     Error e = errors.front();
@@ -211,7 +220,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         }
     }
 
-    // ---- stage 3b: channel mode and polarity (proposed tg.channels/1), scaling 1/2
+    // ---- stage 3b: channel mode and polarity (proposed tg.channels/1), scaling 1/2 (monoSumOf: shared with convertAudio)
     bool anyFlip = false;
     if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyFlip |= b;
     if (r.channels.mode != ChannelMode::preserve || anyFlip)
@@ -221,14 +230,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         switch (r.channels.mode)
         {
             case ChannelMode::preserve: next = c; break;
-            case ChannelMode::monoSum:
-            {
-                std::vector<double> m (c[0].size(), 0.0);
-                for (const auto& chan : c) for (std::size_t i = 0; i < m.size(); ++i) m[i] += chan[i];
-                for (auto& v : m) v /= (double) c.size();
-                next = { m };
-                break;
-            }
+            case ChannelMode::monoSum: next = { monoSumOf (c) }; break;
             case ChannelMode::left: next = { c[0] }; break;
             case ChannelMode::right: next = { c[1] }; break;
             case ChannelMode::swap: next = { c[1], c[0] }; break;
@@ -404,6 +406,71 @@ Result<RenderedAudio> renderSource (const contracts::PcmSource& src, const Recip
     for (std::size_t c = 0; c < region.size(); ++c)
         for (std::int64_t i = 0; i < n; ++i) out.channels[c][(std::size_t) i] = (double) region[c][(std::size_t) i];
     return renderRegion (std::move (out), r, cancelled);
+}
+
+Result<void> checkConversion (int sourceRate, int sourceChannels, double targetRate, int targetChannels, const RenderOptions& options)
+{
+    auto refuse = [] (std::string m) { return Error { "unsupported_settings", std::move (m) }; };
+    if (targetRate != (double) sourceRate)
+    {
+        auto exportRate = [] (double hz) { return std::find (std::begin (exportRates), std::end (exportRates), hz) != std::end (exportRates); };
+        if (targetRate != std::floor (targetRate))
+            return refuse ("a non-integer sample rate (" + std::to_string (targetRate) + " Hz) is not offered");
+        if (! exportRate ((double) sourceRate) || ! exportRate (targetRate))
+            return refuse ("sample-rate conversion from " + std::to_string (sourceRate) + " Hz to " + std::to_string ((long long) targetRate)
+                           + " Hz is not offered: convert() changes rates only between 44100, 48000 and 96000 Hz (DSP-SPECIFICATIONS §9)");
+    }
+    if (targetChannels != sourceChannels)
+    {
+        const bool offered = (targetChannels == 1 && sourceChannels >= 2) || (targetChannels == 2 && sourceChannels == 1);
+        if (! offered)
+            return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
+                           + " channels is not offered (C to 1 and 1 to 2 only, DSP-SPECIFICATIONS §9)");
+        if (! options.enableProposedMethods)
+            return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
+                           + " channels uses tg.channels/1 (" + (targetChannels == 1 ? "mono_sum" : "mono_to_stereo")
+                           + "), which is defined (DSP-SPECIFICATIONS §2) but not yet reviewed; refused unless proposed methods are enabled");
+    }
+    return {};
+}
+
+std::int64_t convertedFrames (std::int64_t frames, int sourceRate, int targetRate)
+{
+    const std::int64_t num = frames * (std::int64_t) targetRate, q = num / sourceRate, r = num % sourceRate;
+    if (2 * r > sourceRate || (2 * r == sourceRate && (q & 1) != 0)) return q + 1;
+    return q;
+}
+
+Result<RenderedAudio> convertAudio (RenderedAudio a, int targetRate, int targetChannels, CancelCheck cancelled)
+{
+    const Error cancelError { "cancelled", "the render was cancelled" };
+    // (1) channels: tg.channels/1 mono_sum (C -> 1) or mono_to_stereo (1 -> 2)
+    if (targetChannels != (int) a.channels.size())
+    {
+        if (targetChannels == 1) a.channels = { monoSumOf (a.channels) };
+        else a.channels = { a.channels[0], a.channels[0] };
+        a.methods.emplace_back ("tg.channels/1");
+    }
+    if (cancelled()) return cancelError;
+    // (2) sample rate: r8brain, the repitch stage's settings (24-bit profile, 2 % transition band, linear phase, latency removed)
+    if (targetRate != a.sampleRate)
+    {
+        const std::int64_t n = a.frames(), outN = convertedFrames (n, a.sampleRate, targetRate);
+        for (auto& c : a.channels)
+        {
+            std::vector<double> y ((std::size_t) outN, 0.0);
+            if (n > 0 && outN > 0)
+            {
+                r8b::CDSPResampler24 rs ((double) a.sampleRate, (double) targetRate, (int) std::min<std::int64_t> (n, 1 << 16));
+                rs.oneshot (c.data(), (int) n, y.data(), (int) outN);
+            }
+            c.swap (y);
+            if (cancelled()) return cancelError;
+        }
+        a.sampleRate = targetRate;
+        a.methods.emplace_back (repitchResampler);
+    }
+    return a;
 }
 
 Result<SourcePcm> readAll (const contracts::PcmSource& src, std::int64_t maxFrames)

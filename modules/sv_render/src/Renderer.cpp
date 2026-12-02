@@ -29,17 +29,11 @@ Result<std::int64_t> MemoryPcmSource::read (std::int64_t start, std::int64_t cou
     return n;
 }
 
-Result<ResolvedSettings> resolveSettings (const RenderSettings& s, int renderedRate, int renderedChannels)
+namespace {
+// Word length, dither and format (the part of the settings both render() and convert() resolve alike).
+Result<ResolvedSettings> resolveWordAndFormat (const RenderSettings& s, ResolvedSettings r)
 {
-    ResolvedSettings r;
     auto refuse = [] (std::string m) { return Error { "unsupported_settings", std::move (m) }; };
-    if (s.sampleRate == 0) r.sampleRate = renderedRate;
-    else if (s.sampleRate != (double) renderedRate)
-        return refuse ("sample-rate conversion to " + std::to_string (s.sampleRate) + " Hz is not in renderer " + std::string (rendererVersion)
-                       + " (the render is " + std::to_string (renderedRate) + " Hz)");
-    else r.sampleRate = renderedRate;
-    if (s.channels == 0 || s.channels == renderedChannels) r.channels = renderedChannels;
-    else return refuse ("channel conversion to " + std::to_string (s.channels) + " channels is not in renderer " + std::string (rendererVersion));
     r.floatOutput = s.floatOutput;
     r.bitDepth = s.bitDepth;
     if (s.floatOutput ? s.bitDepth != 32 : (s.bitDepth != 16 && s.bitDepth != 24 && s.bitDepth != 32))
@@ -53,6 +47,32 @@ Result<ResolvedSettings> resolveSettings (const RenderSettings& s, int renderedR
     if (r.format != "wav")
         return refuse ("format \"" + s.format + "\" is not in renderer " + std::string (rendererVersion) + " (only wav)");
     return r;
+}
+} // namespace
+
+Result<ResolvedSettings> resolveSettings (const RenderSettings& s, int renderedRate, int renderedChannels)
+{
+    ResolvedSettings r;
+    auto refuse = [] (std::string m) { return Error { "unsupported_settings", std::move (m) }; };
+    if (s.sampleRate == 0) r.sampleRate = renderedRate;
+    else if (s.sampleRate != (double) renderedRate)
+        return refuse ("sample-rate conversion to " + std::to_string (s.sampleRate) + " Hz is not in renderer " + std::string (rendererVersion)
+                       + " (the render is " + std::to_string (renderedRate) + " Hz)");
+    else r.sampleRate = renderedRate;
+    if (s.channels == 0 || s.channels == renderedChannels) r.channels = renderedChannels;
+    else return refuse ("channel conversion to " + std::to_string (s.channels) + " channels is not in renderer " + std::string (rendererVersion));
+    return resolveWordAndFormat (s, r);
+}
+
+Result<ResolvedSettings> resolveConversionSettings (const RenderSettings& s, int sourceRate, int sourceChannels, const RenderOptions& options)
+{
+    const double rate = s.sampleRate == 0 ? (double) sourceRate : s.sampleRate;
+    const int channels = s.channels == 0 ? sourceChannels : s.channels;
+    if (auto ok = checkConversion (sourceRate, sourceChannels, rate, channels, options); ! ok) return ok.error();
+    ResolvedSettings r;
+    r.sampleRate = (int) rate;
+    r.channels = channels;
+    return resolveWordAndFormat (s, r);
 }
 
 std::uint64_t ditherSeed (const RenderKey& k) { return ditherSeedOf (k.sourcePcmHash, k.recipeHash, k.settingsHash); }
@@ -149,7 +169,7 @@ Result<RenderKey> FileRenderer::conversionKeyFor (const PcmInfo& info, const Ren
 {
     if (info.channels <= 0 || info.sampleRate <= 0 || info.sampleRate != (double) (int) info.sampleRate)
         return Error { "source_unreadable", "implausible format: " + std::to_string (info.channels) + " channels at " + std::to_string (info.sampleRate) + " Hz" };
-    auto resolved = resolveSettings (settings, (int) info.sampleRate, info.channels);   // identity in rate and channels only
+    auto resolved = resolveConversionSettings (settings, (int) info.sampleRate, info.channels, options);   // §9
     if (! resolved) return resolved.error();
     return RenderKey { info.pcmHash, contracts::conversionOnlyRecipeHash, settingsHash (*resolved), std::string (rendererVersion) };
 }
@@ -188,7 +208,7 @@ Result<RenderResult> FileRenderer::convert (const PcmSource& source, const Rende
     const auto& info = source.info();
     auto key = conversionKeyFor (info, settings);   // source format and settings errors, before any frame is read
     if (! key) return key.error();
-    auto resolved = resolveSettings (settings, (int) info.sampleRate, info.channels);   // as conversionKeyFor (succeeded there)
+    auto resolved = resolveConversionSettings (settings, (int) info.sampleRate, info.channels, options);   // as conversionKeyFor (succeeded there)
     if (! resolved) return resolved.error();
     auto pcm = readAll (source, std::numeric_limits<std::int64_t>::max());
     if (! pcm) return pcm.error();
@@ -197,6 +217,12 @@ Result<RenderResult> FileRenderer::convert (const PcmSource& source, const Rende
     audio.sampleRate = pcm->sampleRate;
     audio.channels.reserve (pcm->channels.size());
     for (const auto& c : pcm->channels) audio.channels.emplace_back (c.begin(), c.end());
+    if (resolved->sampleRate != audio.sampleRate || resolved->channels != (int) audio.channels.size())   // §9: channels, then rate
+    {
+        auto converted = convertAudio (std::move (audio), resolved->sampleRate, resolved->channels, checkOf (cancel));
+        if (! converted) return converted.error();
+        audio = *std::move (converted);
+    }
     return encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
 }
 
