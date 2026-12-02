@@ -184,7 +184,9 @@ public:
         // "Encoding": the first channel's float bytes (deterministic, not a real WAV).
         std::string bytes ((const char*) planar[0].data(), planar[0].size() * sizeof (float));
         c::RenderResult r;
-        r.key = { info.pcmHash, c::conversionOnlyRecipeHash, sv::sha256Hex ("mock-settings:" + s.format), "0.0.1-mock" };
+        auto key = conversionKeyFor (info, s);
+        if (! key) return key.error();
+        r.key = *key;
         r.frames = info.frames;
         r.outputSha256 = sv::sha256Hex (bytes);
         r.file = dir / (c::renderKeyDigest (r.key) + "." + s.format);
@@ -194,6 +196,23 @@ public:
         if (ec) return sv::Error { "write_failed", ec.message() };
         return r;
     }
+    sv::Result<c::RenderKey> conversionKeyFor (const c::PcmInfo& info, const c::RenderSettings& s) const override
+    {
+        if (s.format != "wav") return sv::Error { "unsupported_settings", "the mock writes wav only" };
+        return c::RenderKey { info.pcmHash, c::conversionOnlyRecipeHash, sv::sha256Hex ("mock-settings:" + s.format), "0.0.1-mock" };
+    }
+};
+
+/** A 1.1-style provider that implements neither 1.2 function: it must still compile and refuse them. */
+class RendererWithoutKeys final : public c::Renderer
+{
+public:
+    sv::Result<c::RenderResult> render (const c::PcmSource&, const sv::recipe::Recipe&, const c::RenderSettings&,
+                                        const std::filesystem::path&, const c::CancelToken&) override
+    { return sv::Error { "unsupported_stage", "none" }; }
+    sv::Result<c::RenderResult> convert (const c::PcmSource&, const c::RenderSettings&,
+                                         const std::filesystem::path&, const c::CancelToken&) override
+    { return sv::Error { "unsupported_settings", "none" }; }
 };
 
 // ---- C6 mock: an in-memory index over real files, with LRU and per-owner pins --------------------------
@@ -329,7 +348,7 @@ TEST_CASE ("Every contract carries a version of the form name/MAJOR.MINOR", "[co
     CHECK (std::string (c::pcmAccessContractVersion) == "pcm-access/1.1");
     CHECK (std::string (c::embeddingContractVersion) == "embedding/1.1");
     CHECK (std::string (c::collectionsContractVersion) == "collections/1.1");
-    CHECK (std::string (c::renderContractVersion) == "render/1.1");
+    CHECK (std::string (c::renderContractVersion) == "render/1.2");
     CHECK (std::string (c::provenanceContractVersion) == "provenance/1.0");
     CHECK (std::string (c::renderCacheContractVersion) == "render-cache/1.0");
     CHECK (std::string (c::organisationBackupContractVersion) == "organisation-backup/1.0");
@@ -470,6 +489,28 @@ TEST_CASE ("C3 1.1: count and paged items, by their defaults over items(node)", 
         joined.insert (joined.end(), page->begin(), page->end());
     }
     CHECK (joined == all);
+}
+
+TEST_CASE ("C4 1.2: the key given before rendering equals the key of the render", "[contracts][c4]")
+{
+    TempDir t;
+    MemorySource src ({ { 0.25f, 0.5f, -0.5f } }, 44100);
+    MockRenderer renderer;
+    const c::Renderer& asContract = renderer;
+    c::RenderSettings s;
+    auto before = asContract.conversionKeyFor (src.info(), s);
+    REQUIRE (before.ok());
+    c::CancelToken cancel;
+    auto rendered = renderer.convert (src, s, t.path, cancel);
+    REQUIRE (rendered.ok());
+    CHECK (*before == rendered->key);
+    CHECK (rendered->file.filename().string() == c::renderKeyDigest (*before) + ".wav");
+    s.format = "flac";                                                   // same errors as the render itself
+    CHECK (asContract.conversionKeyFor (src.info(), s).error().code == "unsupported_settings");
+
+    RendererWithoutKeys old;                                             // a 1.1 provider still compiles
+    const c::Renderer& oldContract = old;
+    CHECK (oldContract.conversionKeyFor (src.info(), c::RenderSettings {}).error().code == "unsupported_operation");
 }
 
 TEST_CASE ("C4: the render key text and digest, and a conversion-only render", "[contracts][c4]")
