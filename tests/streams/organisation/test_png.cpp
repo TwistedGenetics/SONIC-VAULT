@@ -51,6 +51,20 @@ int firstBlockType (const std::string& s)
     return ((unsigned char) s[at + 8 + 2] >> 1) & 3;
 }
 
+// LF -> CRLF for every LF not already after a CR (git's autocrlf on checkout), and CRLF -> LF (reading a
+// file in text mode on Windows).
+std::string toCrlf (const std::string& s)
+{
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) { if (s[i] == '\n' && (i == 0 || s[i - 1] != '\r')) out += '\r'; out += s[i]; }
+    return out;
+}
+std::string toLf (const std::string& s)
+{
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) if (! (s[i] == '\r' && i + 1 < s.size() && s[i + 1] == '\n')) out += s[i];
+    return out;
+}
 } // namespace
 
 TEST_CASE ("PNG: checksums match their published check values", "[organisation][png]")
@@ -58,6 +72,53 @@ TEST_CASE ("PNG: checksums match their published check values", "[organisation][
     const std::string a = "123456789", b = "Wikipedia";
     CHECK (png::crc32 (reinterpret_cast<const std::uint8_t*> (a.data()), a.size()) == 0xCBF43926u);
     CHECK (png::adler32 (reinterpret_cast<const std::uint8_t*> (b.data()), b.size()) == 0x11E60398u);
+}
+
+TEST_CASE ("PNG: the fixtures arrive byte for byte as committed, on every platform", "[organisation][png]")
+{
+    // SHA-256 of each file as committed (sha256sum, 2 December 2026). Git treats these files as binary (each
+    // holds NUL bytes), so a checkout must not change them; this says so directly if one ever does.
+    const std::pair<const char*, const char*> files[] = {
+        { "grey1-dynamic.png", "d9b793de202ef50198d2d20143ae20f79b40619485a926cd16d7ec8c5f1e30d3" },
+        { "grey8-huffman-avg.png", "45ef170cc79d0a735c9c022c9ea4e1bf37c649493f4e64a222ca6dee993c6fbc" },
+        { "greyalpha16-dynamic.png", "0029d502e705177c4f7c63bf87b3db63ae917a9c2a3c853a508eed452961b1fd" },
+        { "interlaced.png", "3db3250e943d2aa72e7ae928f014acfbe25997af11b8a5570a167abca11131bb" },
+        { "palette-index-out-of-range.png", "d4d9e1bac71f76ad53770e3eb784b1fb102ed2c613fa34fe9bdca73cda62bc76" },
+        { "palette4-dynamic.png", "c9c9dc74764446b6acc5a347b6190cdb16d187f59e3731aece65ea30aa509cd2" },
+        { "rgb16-rle-up.png", "e3dd6f55edc69fca4f637dc61f3f9113a81f483e50ac90697d7da9ac795fcafa" },
+        { "rgb8-stored-sub.png", "5bfe02d45e97225de477920ad0b33bbbe0a19cfaeb43cba5eb81b5a32a240ba6" },
+        { "rgba8-dynamic-allfilters.png", "c5ad050819f79a9d781c287f9260bc079b965c73af060e6e6fbc2e2b8c0b44bf" },
+        { "rgba8-fixed-paeth.png", "78feddc6955724443f6248568fc9ab0fe6e5dcba6dc4230867b0ffdc1183e27e" },
+        { "rgba8-large-400.png", "91238df0e7f485f3863c166eeaa354d911263fc71a20904be8ecacf9dcaa8118" },
+        { "rgba8-split-idat-text.png", "89c8825907f450a4d8ec45b4d6063c6a0d4848117a7a056b103a88a83fc2eaa4" },
+        { "unknown-critical-chunk.png", "4890c1e14ecc18c27668c093b901ff772eba9937da31ec932d6ab60d3c4d2ecd" },
+    };
+    for (auto& [name, sha] : files)
+    {
+        INFO (name);
+        CHECK (sv::sha256Hex (fixture (name)) == sha);
+    }
+}
+
+TEST_CASE ("PNG: a file whose line endings were converted (text checkout or text-mode read) is refused at the signature", "[organisation][png]")
+{
+    // The PNG signature holds CR LF and a lone LF so that exactly this is caught: either conversion changes
+    // the first 8 bytes, so the decoder refuses the file as not a PNG before reading any chunk. A converted
+    // file is therefore never reported as "damaged".
+    for (auto name : { "grey8-huffman-avg.png", "rgba8-dynamic-allfilters.png", "rgba8-fixed-paeth.png", "palette4-dynamic.png" })
+    {
+        INFO (name);
+        const auto bytes = fixture (name);
+        ORG_REQUIRE_OK (png::decode (bytes));
+        for (const auto& converted : { toCrlf (bytes), toLf (bytes) })
+        {
+            REQUIRE (converted != bytes);
+            auto r = png::decode (converted);
+            INFO ("result: " << orgtest::why (r));
+            REQUIRE_FALSE (r.ok());
+            CHECK (r.error().code == errc::notPng);
+        }
+    }
 }
 
 TEST_CASE ("PNG: every fixture decodes to the pixels an independent encoder wrote", "[organisation][png]")
