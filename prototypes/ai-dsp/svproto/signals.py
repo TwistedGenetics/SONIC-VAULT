@@ -416,6 +416,20 @@ FRESH6_KITS = (
     {"kick": {"f_start": 130.0, "f_end": 42.0, "decay": 0.35}, "snare": {"tone_hz": 210.0, "noise_decay": 0.09}, "hat": {"decay": 0.025}},
     {"kick": {"f_start": 175.0, "f_end": 55.0, "decay": 0.16}, "snare": {"tone_hz": 170.0, "noise_decay": 0.06}, "hat": {"decay": 0.018}},
 )
+# fresh8 matrix (eighth increment): sparse 2-bar patterns and kits designed for validation only (F-D22: sparse loops
+# whose sample ends fall off the grid), never used to develop a method.
+FRESH8_PATTERNS = {
+    "ks8_a": ((0, 5, 16, 21), (8, 24), (), (), ()),
+    "ks8_b": ((0, 3, 10, 16, 19), (8, 24), (), (), ()),
+    "ksg8_a": ((0, 6, 16, 27), (8, 24), (11, 30), (), ()),
+    "ks1h8_a": ((0, 9, 16, 25), (8, 24), (), (12, 28), ()),
+    "st8_ks": ((0, 3, 16, 19), (4, 12, 20, 28), (), (), ()),
+}
+FRESH8_KITS = (
+    {"kick": {"f_start": 145.0, "f_end": 47.0, "decay": 0.45}, "snare": {"tone_hz": 188.0, "noise_decay": 0.11}, "hat": {"decay": 0.02}},
+    {"kick": {"f_start": 182.0, "f_end": 53.0, "decay": 0.2}, "snare": {"tone_hz": 205.0, "noise_decay": 0.065}, "hat": {"decay": 0.014}},
+    {"kick": {"f_start": 125.0, "f_end": 44.0, "decay": 0.3}, "snare": {"tone_hz": 178.0, "noise_decay": 0.09}, "hat": {"decay": 0.022}},
+)
 FRESH4_KIT = {"kick": {"f_start": 140.0, "f_end": 45.0, "decay": 0.25}, "snare": {"tone_hz": 182.0, "noise_decay": 0.08},
               "hat": {"decay": 0.02}}
 
@@ -428,7 +442,7 @@ def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed
     if bars % 2:
         raise ValueError("bars must be even (2-bar patterns)")
     kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS.get(pattern)
-                                          or FRESH6_PATTERNS[pattern])
+                                          or FRESH6_PATTERNS.get(pattern) or FRESH8_PATTERNS[pattern])
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))
