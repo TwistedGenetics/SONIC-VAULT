@@ -31,6 +31,23 @@ jobs:
         run: cmake --build --preset linux-libs --parallel
       - name: Test
         run: ctest --preset linux-libs --parallel 2 --output-junit "${{ github.workspace }}/test-results-linux.xml"
+      # Stream D's C++ ports must equal its Python methods. The parity test needs the CLI built above; a
+      # branch that has the test but did not build the CLI is an error, never a skip (DSP-Lab rule).
+      - uses: actions/setup-python@v5
+        if: hashFiles('prototypes/ai-dsp/test_port_parity.py') != ''
+        with:
+          python-version: '3.13'
+      - name: C++ and Python port parity (Stream D)
+        if: hashFiles('prototypes/ai-dsp/test_port_parity.py') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$PWD/build/linux-libs/tests/sv_ai_dsp_cli"
+          [ -x "$cli" ] || { echo "::error::sv_ai_dsp_cli was not built, so port parity cannot be checked"; exit 1; }
+          python -m venv "$RUNNER_TEMP/venv-parity"
+          . "$RUNNER_TEMP/venv-parity/bin/activate"
+          pip install --quiet -r prototypes/ai-dsp/requirements.txt
+          SV_AI_DSP_CLI="$cli" python -m unittest discover -s prototypes/ai-dsp -p 'test_port_parity.py' -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:

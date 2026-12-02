@@ -12,7 +12,6 @@ Prepared for the owner and the independent engineering reviewer (P-01, extended 
 
 Outstanding ([acceptance register](../registers/phase-1-acceptance.md)):
 - the owner's decision on SV-R44;
-- the owner's confirmation of the replacement screenshot renderings (D-28, D-24), then baseline replacement;
 - two tables of the 21:06:48 report (Volumes; Folder walks), to settle which explanation of the audition storage applied; no new test;
 - the reviewer's confirmation of how SV-R39 to SV-R41 were read;
 - independent engineering acceptance.
