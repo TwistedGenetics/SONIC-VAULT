@@ -1,5 +1,5 @@
 #pragma once
-// Contract C1, pcm-access/1.1: exact, random-access PCM for precise editing, analysis and rendering.
+// Contract C1, pcm-access/1.2: exact, random-access PCM for precise editing, analysis and rendering.
 // Provider: the lead (sv_audio_io: sv::audio::PcmReader, a file-backed PcmSource). Consumers: Streams C,
 // D, E, F. See docs/architecture/INTEGRATION-CONTRACTS.md (C1) for the version history.
 //
@@ -11,6 +11,10 @@
 //   (sv_waveform) are for drawing only and are never a source for editing, analysis or rendering.
 // - info() is fixed for the life of the source and describes exactly what read() returns: `frames` is
 //   the decoded length (not a header's claim), and `pcmHash` is the canonical PCM hash of those frames.
+// - Decoder provenance (1.2). `decoder` names the decoder and its version that produced the frames
+//   (for example "dr_wav/0.14.7"), as the scanner records it with analysis results; it is empty only for
+//   a source with no file decoder (in memory, rendered). Stored derived data (embeddings, features)
+//   records it beside the PCM hash (Review 02).
 // - Read-only. A source opens its file read-only, and never writes to it, renames it or sets its attributes.
 // - Thread safety: read() may be called from several threads on one instance (the provider serialises
 //   it internally). It may lock, allocate and do file I/O, so it is never called on the audio thread.
@@ -32,7 +36,7 @@
 
 namespace sv::contracts {
 
-inline constexpr const char* pcmAccessContractVersion = "pcm-access/1.1";
+inline constexpr const char* pcmAccessContractVersion = "pcm-access/1.2";
 
 // ---- identity hashes ------------------------------------------------------------------------------
 //
@@ -86,6 +90,7 @@ struct PcmInfo
     std::int64_t frames = 0;     // exact decoded length
     std::string contentHash;     // hash text of the file's bytes; empty for a source with no file (in memory)
     std::string pcmHash;         // hash text, method sv-pcm-f32le/1; never empty
+    std::string decoder;         // 1.2: decoder and version, e.g. "dr_wav/0.14.7"; empty for a source with no file decoder
 };
 
 /** Error codes of PcmSource::read. */

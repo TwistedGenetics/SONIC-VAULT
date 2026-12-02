@@ -1,5 +1,5 @@
 #pragma once
-// Contract C1 provider (pcm-access/1.1, sv/contracts/PcmAccess.h): exact, random-access PCM from an
+// Contract C1 provider (pcm-access/1.2, sv/contracts/PcmAccess.h): exact, random-access PCM from an
 // audio file, for the sample editor, the renderer, analysis and similarity. Never uses the waveform
 // overview cache (it reads the file through the decoders below), and never writes to the file.
 //
