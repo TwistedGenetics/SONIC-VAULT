@@ -19,5 +19,9 @@ double exp (double x);
 double sinQuarter (double x);
 /** 10^(dB/20). */
 double dbToGain (double db);
+/** Natural logarithm for x > 0 (exact frexp reduction, atanh series); -inf for 0, NaN below. */
+double log (double x);
+/** 20 log10(x) for x > 0 (gain to dB); -inf for 0. */
+double gainToDb (double x);
 
 } // namespace sv::dsp::det

@@ -4,6 +4,7 @@
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Fades.h"
 #include "sv/dsp/LoopCrossfade.h"
+#include "sv/dsp/TruePeak.h"
 #include "sv/recipe/RecipeIO.h"
 #include <CDSPResampler.h>
 #include <algorithm>
@@ -145,10 +146,10 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     {
         case NormaliseMode::none: break;
         case NormaliseMode::peak:
+        case NormaliseMode::truePeak:
             if (! r.level.normalise.target)
-                out.push_back ({ "normalise_target_missing", "peak normalisation needs level.normalise.target (dBFS); there is no hidden default" });
+                out.push_back ({ "normalise_target_missing", "peak and true-peak normalisation need level.normalise.target (dBFS or dBTP); there is no hidden default" });
             break;
-        case NormaliseMode::truePeak: unsupported ("true-peak normalisation (stage 10)"); break;
         case NormaliseMode::loudness: unsupported ("loudness normalisation (stage 10)"); break;
     }
     const std::int64_t n = outputFrames (r);
@@ -253,17 +254,26 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
     for (auto& c : out.channels)
         for (double x : c) peak = std::max (peak, std::abs (x));
     out.peakBeforeNormalise = peak;
-    if (r.level.normalise.mode == NormaliseMode::peak)
+    auto truePeakOf = [&]
     {
-        out.methods.emplace_back ("tg.normalise.peak/1");
-        if (peak > 0)   // digital silence stays silent
+        double tp = 0;
+        for (const auto& c : out.channels) tp = std::max (tp, dsp::truePeak (c.data(), (std::int64_t) c.size()));
+        return tp;
+    };
+    if (r.level.normalise.mode == NormaliseMode::peak || r.level.normalise.mode == NormaliseMode::truePeak)
+    {
+        const bool tpMode = r.level.normalise.mode == NormaliseMode::truePeak;
+        out.methods.emplace_back (tpMode ? "tg.normalise.true-peak/1" : "tg.normalise.peak/1");
+        const double level = tpMode ? truePeakOf() : peak;
+        if (level > 0)   // digital silence stays silent
         {
-            const double g = dsp::det::dbToGain (*r.level.normalise.target) / peak;
+            const double g = dsp::det::dbToGain (*r.level.normalise.target) / level;
             out.normaliseGain = g;
             for (auto& c : out.channels)
                 for (auto& x : c) x *= g;
         }
     }
+    out.truePeak = truePeakOf();   // the true-peak check before word-length conversion (doc 11 §2.3)
     if (cancelled()) return cancelError;
     return out;
 }

@@ -417,19 +417,20 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (with ([] (rc::Recipe& r) { r.region.reverse = true; r.loop = { true, 1000, 2990, rc::LoopMode::forward, 400, rc::Curve::linear }; }) == "loop_crossfade_no_room");
     CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, std::nullopt }; }) == "loop_crossfade_curve_missing");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.amp = rc::Nullable<rc::AmpEnvelope>::of ({}); }) == "unsupported_stage");
-    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, -1.0, std::nullopt }; }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, -1.0, std::nullopt }; }) == "ok");
+    CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, std::nullopt, std::nullopt }; }) == "normalise_target_missing");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::loudness, -14.0, -1.0 }; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::peak, std::nullopt, std::nullopt }; }) == "normalise_target_missing");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3001; }) == "fade_too_long");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.fadeIn.frames = 3000; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.region.endFrame = 3001; }) == "invalid_recipe");
-    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.3.0"; }) == "render_version_mismatch");
+    CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.9.0"; }) == "render_version_mismatch");
     CHECK (with ([] (rc::Recipe& r) { r.engine.renderVersion = "0.1.0"; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.source.frames = 2999; r.region.endFrame = 2999; }) == "source_mismatch");
     CHECK (with ([] (rc::Recipe& r) { r.source.audioHash = "xxh3-128:00000000000000000000000000000000"; }) == "source_changed");
     {
         rc::Recipe r = base;
-        r.engine.renderVersion = "0.3.0";
+        r.engine.renderVersion = "0.9.0";
         FileRenderer lenient ({ fx.library }, RenderOptions { true });
         CancelToken cancel;
         CHECK (lenient.render (*src.value(), r, {}, fx.renders, cancel).ok());

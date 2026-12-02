@@ -67,6 +67,7 @@ struct RenderResult
     std::int64_t frames = 0;
     std::optional<std::pair<std::int64_t, std::int64_t>> loop;   // output frames
     EncodeStats stats;
+    double truePeak = 0;   // of the float64 render, before word-length conversion (linear)
 };
 
 class Renderer

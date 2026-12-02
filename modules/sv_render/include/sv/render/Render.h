@@ -4,12 +4,12 @@
 // throughout, deterministic arithmetic (sv::dsp::det) and -ffp-contract=off. It reads PCM (contract
 // C1), never the waveform overview cache. No GUI, database or ML code.
 //
-// Renderer 0.2.0 implements stages 1, 2, 4, 5a repitch (r8brain), 7 (loop points and the baked
-// crossfade), 8 (fades), 9 and 10 (peak); export conversion adds TPDF dither. A recipe that asks for
+// Renderer 0.3.0 implements stages 1, 2, 4, 5a repitch (r8brain), 7 (loop points and the baked
+// crossfade), 8 (fades), 9 and 10 (peak and true peak); export conversion adds TPDF dither. A recipe that asks for
 // any other stage is refused with "unsupported_stage", never rendered approximately: DC removal,
 // channel modes other than preserve, polarity, pitch shift keeping the length, time stretching,
-// active effects, amplitude envelope, true-peak or loudness normalisation. 0.2.0 renders every recipe
-// 0.1.0 rendered to the same bytes.
+// active effects, amplitude envelope, loudness normalisation. 0.3.0 renders every recipe 0.1.0 and
+// 0.2.0 rendered to the same bytes.
 #include "sv/recipe/Recipe.h"
 #include <atomic>
 #include <cstdint>
@@ -23,9 +23,9 @@
 namespace sv::render {
 
 /** Renderer version: part of every render key. A change to any output byte changes it. */
-inline constexpr std::string_view rendererVersion = "0.2.0";
+inline constexpr std::string_view rendererVersion = "0.3.0";
 /** Versions whose recipes this renderer reproduces exactly (render_version pinned in recipes). */
-inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0", "0.2.0" };
+inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0", "0.2.0", "0.3.0" };
 /** Resampler ids this renderer reproduces (engine.algorithms.resampler, used by repitch). */
 inline constexpr std::string_view repitchResampler = "r8brain.24/7.7";
 
@@ -83,6 +83,8 @@ struct RenderedAudio
     std::optional<std::pair<std::int64_t, std::int64_t>> loop;
     /** Peak |sample| before normalisation (after gain) and the normalisation gain applied (1 = none). */
     double peakBeforeNormalise = 0, normaliseGain = 1;
+    /** True peak of the result (tg.truepeak/1, linear): reported before word-length conversion. */
+    double truePeak = 0;
     /** Methods used, e.g. "tg.fade/1" (method-version register). */
     std::vector<std::string> methods;
 };

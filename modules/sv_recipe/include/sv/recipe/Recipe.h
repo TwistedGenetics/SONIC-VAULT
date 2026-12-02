@@ -290,7 +290,7 @@ struct SourceDescription
 };
 
 /** The renderer version a new recipe is authored with (sv_render's version for this build). */
-inline constexpr std::string_view defaultRenderVersion = "0.2.0";
+inline constexpr std::string_view defaultRenderVersion = "0.3.0";
 /** The repitch resampler renderer 0.2.0 implements (r8brain-free-src 7.7, 24-bit profile). */
 inline constexpr std::string_view defaultResampler = "r8brain.24/7.7";
 

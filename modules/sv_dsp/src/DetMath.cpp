@@ -37,4 +37,22 @@ double sinQuarter (double x)
 
 double dbToGain (double db) { return exp (db * ln10Over20); }
 
+double log (double x)
+{
+    if (x != x || x < 0) return std::nan ("");
+    if (x == 0) return -HUGE_VAL;
+    if (x > 1.7976931348623157e308) return x;
+    int e = 0;
+    double m = std::frexp (x, &e);                        // x = m 2^e, m in [0.5, 1): exact
+    if (m < 0.70710678118654752440) { m *= 2; --e; }      // m in [sqrt(1/2), sqrt(2)): exact
+    const double s = (m - 1.0) / (m + 1.0), s2 = s * s;   // ln m = 2 atanh(s), |s| <= 0.1716
+    double p = 0;
+    for (int k = 25; k >= 3; k -= 2) p = (p + 1.0 / (double) k) * s2;
+    const double lnm = 2.0 * s * (1.0 + p);
+    constexpr double ln2Hi = 6.93147180369123816490e-01, ln2Lo = 1.90821492927058770002e-10;
+    return ((double) e * ln2Hi + lnm) + (double) e * ln2Lo;
+}
+
+double gainToDb (double x) { return x == 0 ? -HUGE_VAL : log (x) / ln10Over20; }
+
 } // namespace sv::dsp::det
