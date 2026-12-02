@@ -149,9 +149,11 @@ class TestFindingsVersion030(unittest.TestCase):
                 r = pitch.root_note(x, self.sr, version=pitch.ROOT_V030)
                 self.assertEqual((r.gate, r.root_midi), ("ok", 31))
 
-    def test_default_version_is_030(self):
-        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V030)
-        self.assertEqual(pitch.ROOT_USES[pitch.ROOT_V030], (pitch.TRACK_V020, pitch.POLY_V020, pitch.OCT_V020))
+    def test_versions_and_what_they_use(self):
+        # The default became root-note/0.4.0-proto in the seventh increment (Review 02); 0.3.0 stays selectable.
+        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V040)
+        for v in (pitch.ROOT_V030, pitch.ROOT_V040):
+            self.assertEqual(pitch.ROOT_USES[v], (pitch.TRACK_V020, pitch.POLY_V020, pitch.OCT_V020))
 
 
 class TestOctaveCheck(unittest.TestCase):
@@ -210,3 +212,36 @@ class TestWrittenNoteComparison(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPolicyRootVersion040(unittest.TestCase):
+    """Review 02 policy (D-35, E-115): alternative octave candidates are kept for weak-fundamental and Reese basses.
+    root-note/0.4.0-proto adds them as evidence; every decision is 0.3.0's (frozen)."""
+    sr = 44100
+
+    def test_candidates_hold_the_note_and_both_neighbouring_octaves(self):
+        for name, x, m in (("weak fundamental", s.weak_fundamental_tone(s.midi_to_hz(41), 0.8, self.sr, -14.0, 2), 41),
+                           ("Reese", s.reese(s.midi_to_hz(28), 0.8, self.sr, detune_cents=15, n_saws=5), 28),
+                           ("low-passed Reese", s.lowpass(s.reese(s.midi_to_hz(30), 0.8, self.sr, detune_cents=20, n_saws=6), self.sr, 300.0), 30)):
+            with self.subTest(name):
+                old = pitch.root_note(x, self.sr, version=pitch.ROOT_V030)
+                new = pitch.root_note(x, self.sr, version=pitch.ROOT_V040)
+                self.assertEqual((old.gate, old.root_midi, old.pitch_class), (new.gate, new.root_midi, new.pitch_class))
+                self.assertEqual(old.octave_candidates, [])
+                notes = [c[0] for c in new.octave_candidates]
+                self.assertIn(m, notes)
+                self.assertEqual(len(notes), 3)
+                self.assertEqual([n - notes[0] for n in notes], [0, 12, 24])
+
+    def test_weak_fundamental_evidence_names_the_weak_partial(self):
+        x = s.weak_fundamental_tone(s.midi_to_hz(41), 0.8, self.sr, -14.0, 2)
+        r = pitch.root_note(x, self.sr, version=pitch.ROOT_V040)
+        self.assertEqual(r.gate, "octave_ambiguous")
+        level = {c[0]: c[2] for c in r.octave_candidates}
+        self.assertAlmostEqual(level[41], -14.0, delta=0.5)
+        self.assertAlmostEqual(level[53], 0.0, delta=0.5)
+
+    def test_no_candidates_without_a_pitch(self):
+        r = pitch.root_note(s.white_noise(1.0, self.sr, 3), self.sr, version=pitch.ROOT_V040)
+        self.assertNotIn(r.gate, ("ok", "octave_ambiguous"))
+        self.assertEqual(r.octave_candidates, [])

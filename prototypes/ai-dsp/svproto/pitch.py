@@ -34,6 +34,16 @@ Version 0.3.0-proto (the default; 0.1.0-proto and 0.2.0-proto stay selectable an
                               not a new pitch, and is skipped (finding F-D15: a low-passed wide Reese at MIDI
                               24 read as MIDI 58, its 7th harmonic, from a 70 ms lock in the release tail). The
                               skipped runs are reported in RootResult.harmonic_locks.
+
+Version 0.4.0-proto (the default; 0.1.0-proto to 0.3.0-proto stay selectable and unchanged):
+    root-note/0.4.0-proto     0.3.0 plus the Review 02 policy "preserve alternative octave candidates for
+                              weak-fundamental and Reese basses" (D-35, E-115). Whenever a pitch is found (gate
+                              'ok' or 'octave_ambiguous'), RootResult.octave_candidates lists the reported note and
+                              the notes one octave below and above it, each with its evidence from the settled
+                              segment's partials: the share of partial energy on that note's harmonics
+                              (explained, which can only grow towards lower octaves) and the level of the partial
+                              at that note's frequency in dB re the strongest partial (None when there is none).
+                              The chosen root, the gates and every other field are those of 0.3.0.
 """
 from __future__ import annotations
 
@@ -49,10 +59,11 @@ TRACK_V010, TRACK_V020 = "pitch-track/0.1.0-proto", "pitch-track/0.2.0-proto"
 POLY_V010, POLY_V020 = "polyphony/0.1.0-proto", "polyphony/0.2.0-proto"
 OCT_V010, OCT_V020 = "octave-check/0.1.0-proto", "octave-check/0.2.0-proto"
 ROOT_V010, ROOT_V020, ROOT_V030 = "root-note/0.1.0-proto", "root-note/0.2.0-proto", "root-note/0.3.0-proto"
-TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V030
+ROOT_V040 = "root-note/0.4.0-proto"
+TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V040
 # root-note version -> the versions of the methods it uses
 ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020),
-             ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020)}
+             ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020), ROOT_V040: (TRACK_V020, POLY_V020, OCT_V020)}
 TRACK_FMIN = {TRACK_V010: 30.0, TRACK_V020: 25.0}
 
 
@@ -402,6 +413,7 @@ class RootResult:
     score: float | None = None                # mean voiced probability over the settled run (raw)
     runs: list = field(default_factory=list)  # [(start s, end s, median Hz), ...]
     harmonic_locks: list = field(default_factory=list)  # 0.3.0: indices of runs skipped as harmonic locks
+    octave_candidates: list = field(default_factory=list)  # 0.4.0: [(MIDI, explained, partial dB or None), ...], low to high
 
 
 def _runs(tr: Track, active: np.ndarray):
@@ -521,7 +533,23 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     if res.gate == "ok":
         res.root_midi = int(round(midi))
         res.cents = 100.0 * (midi - res.root_midi)
+    if version == ROOT_V040:
+        res.octave_candidates = octave_candidates(seg, sr, f)
     return res
+
+
+def octave_candidates(seg: np.ndarray, sr: int, f: float) -> list:
+    """root-note/0.4.0-proto: the note of f and the notes an octave below and above it, low to high, each as
+    (MIDI, explained share of partial energy, level of the partial at its frequency in dB re the strongest or
+    None). Evidence only: no candidate is chosen here."""
+    P = partials(seg, sr)
+    m0 = int(round(69.0 + 12.0 * math.log2(f / 440.0)))
+    out = []
+    for k in (-1, 0, 1):
+        fc = f * 2.0 ** k
+        lvl = _near(P, fc)
+        out.append((m0 + 12 * k, round(explained(P, fc), 4), round(20.0 * math.log10(lvl), 2) if lvl > 0 else None))
+    return out
 
 
 # ---- written-note comparison (SV-R41, KI-64) -----------------------------------------------------------
