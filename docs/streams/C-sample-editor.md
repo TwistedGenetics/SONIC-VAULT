@@ -60,3 +60,13 @@ runs; any schema proposal (none needed yet).
 
 **Limitations:** sources are decoded whole into memory until the C1 random-access reader exists;
 cross-platform byte identity is expected but measured on Linux x86-64 only.
+
+### Editor mockups (D-31)
+
+*2 December 2026, branch `phase-3/editor-mockups`.* Three GUI directions for the pop-up editor, for
+the owner's choice before the editor GUI is built: A Studio, B Modular rack, C Break workstation, all in
+Modular Dark (D-03). Pages, PNGs at 1x and 2x, the generator and the render tool are in `design/editor/`;
+the comparison, proposals P-1 to P-10 (larger text, extra colours, stage colours, slicing as a tool,
+per-slice recipes, stretch-mode mapping to schema 1.0.0) and the rebuild steps are in
+[design/editor/README.md](../../design/editor/README.md). Waveforms are drawn from synthesised audio. No
+product code changed.
