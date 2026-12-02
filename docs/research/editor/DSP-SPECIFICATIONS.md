@@ -101,7 +101,7 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
 - WAV: format tag 1 (PCM) or 3 (IEEE float, with `cbSize` 0 and a `fact` chunk); no other chunks.
   WAVE_FORMAT_EXTENSIBLE is not written (readers beyond dr_wav are untested; F's export work).
 
-## 6. Resampling quality (repitch, later export SRC) — implemented, measurements partial
+## 6. Resampling quality (repitch, later export SRC) — implemented and measured
 
 - **Library and settings.** r8brain-free-src 7.7, `CDSPResampler24`: linear phase, transition band
   2 % of the lower Nyquist (r8brain's `ReqTransBand = 2.0`), stop-band attenuation 180.15 dB
@@ -111,12 +111,37 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   below −100 dBFS (no audible alias); (c) frequency exact to the ratio within 0.1 cents; (d) no
   latency; (e) THD+N of a −1 dBFS 1 kHz tone below −100 dB. These are proposed targets in line with the
   DSP-Lab draft (D-16), not yet all measured.
-- **Measured** (2 December 2026, Linux x86-64): frequency error below 0.04 cents in six cases
-  (−24 to +19 semitones); level within 0.01 dB for those tones; a 15 kHz tone shifted +12 st
-  (30 kHz at 44.1 kHz) is below −100 dBFS. Not yet measured: the full passband sweep, THD+N.
-- **Test plan (to complete).** Swept tones 20 Hz–20 kHz at ratios −24…+24 st (level error at the
-  output frequency), tones pushed above Nyquist (residual level), a 1 kHz tone (THD+N by notch), a
-  click (latency and pre-ring), every measure against the analytic value.
+- **Measured** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[resampling]"`,
+  `tests/streams/editor/test_resampling.cpp`), through the repitch stage itself (`renderAudio`), at
+  44.1 kHz, for 11 transpositions: −24, −12, −7, −1 st, −37 ct, +12 ct, +1, +7, +12, +19 st −50 ct, +24 st.
+  The checks are the targets (a)–(e) above, written before these measurements; no tolerance was
+  changed after seeing a result.
+
+  | Target | Method | Result |
+  |---|---|---|
+  | (a) passband ±0.01 dB, 20 Hz – 0.9 × lower Nyquist | 24 log-spaced tones per transposition (264 in all), amplitude 0.5, IEEE 1057 four-parameter sine fit over the middle 80 % | worst level error **1.0 × 10⁻⁷ dB** (at 19,845 Hz input, pitching down) |
+  | (b) content above the new Nyquist below −100 dB | tones landing at 1.05, 1.25, 1.5 and 1.9 × Nyquist after pitching up (14 cases), RMS of the output | worst **−155.5 dB** re the input tone |
+  | (c) frequency within 0.1 cents | the fitted frequency against f × ratio | worst **6.6 × 10⁻⁹ cents** |
+  | (d) no latency | an impulse at frame 20,000; output peak by parabolic interpolation against 20,000 / ratio | worst **0.10 sample** (the parabolic estimate's own error, see the SciPy check) |
+  | (e) THD+N of a −1 dBFS 1 kHz tone below −100 dB | four-parameter fit; residual RMS against the fitted tone's RMS, full band | **−153.0 dB** (pitching down) to **−158.7 dB** (+24 st); 100 Hz and 5 kHz the same within 0.4 dB |
+
+  **The THD+N result is the analysis floor, not r8brain's distortion.** The same fit on the
+  unprocessed float32 source reads −152.97 dB (the float32 quantisation of the test tone). Pitching
+  down shows exactly this floor, so r8brain adds nothing measurable above it. Pitching up reads lower
+  because the low-pass also removes the quantisation noise above the new Nyquist. A float64 source
+  would be needed to see r8brain's own distortion; it is below −150 dB whatever it is.
+
+  **Independent check with NumPy and SciPy** (`tests/streams/editor/tools/check_resampling.py`, NumPy
+  2.5.3, SciPy 1.18.1). It reads the raw float64 outputs the test writes with `SV_RESAMPLE_DUMP=<dir>`
+  and measures them by other methods: a Levenberg–Marquardt sine fit (`scipy.optimize.curve_fit`)
+  started from an interpolated FFT peak, and impulse positions from 256× FFT upsampling
+  (`scipy.signal.resample`). THD+N agrees with the C++ fit within 0.01 dB in all 11 cases (floor
+  −152.96 dB); fitted frequencies are within 5 × 10⁻¹² cents; impulse peaks are within **0.002
+  sample** of 20,000 / ratio, at that method's resolution of 1/256 sample. So the latency is zero to
+  measurement precision; the 0.10 sample of the C++ test is its parabolic estimate.
+
+  Not measured: rates other than 44.1 kHz, the transition band itself (0.9–1.0 × Nyquist; r8brain's
+  is 2 %), group delay across frequency (linear phase is r8brain's design, not checked here).
 - **Platform note.** r8brain designs its filters with the C library's `sin`, `cos` and `exp`; repitched
   renders are byte-identical per build and platform, and expected to differ in the last bits between
   C libraries (measured differences are printed by the golden-hash test).
