@@ -1,7 +1,7 @@
 // S-5 harness, exercised end to end on the in-house WSOLA evaluation baseline (not a product choice)
 // and on a nearest-frame reference that is exact at ratio 1. The guards are sanity bounds around the
-// values measured on 2 December 2026 (docs/research/editor/S5-EVALUATION-PLAN.md §7; the spectral
-// guard was first set at 3.0 dB before any measurement and raised to 4.0 dB once measured), not acceptance
+// values measured (docs/research/editor/S5-EVALUATION-PLAN.md §7; the spectral guard's history is
+// next to it below), not acceptance
 // criteria: S-5 compares candidates, it does not pass or fail them here.
 #include "eval/StretchHarness.h"
 #include "eval/WsolaBaseline.h"
@@ -40,7 +40,10 @@ TEST_CASE ("S-5 harness: length, pitch, transients and spectrum measured for a s
         CHECK (r.lengthError == 0);
         CHECK (std::abs (r.pitchErrorCents) < 5.0);
         CHECK (r.onsetRecall >= 0.85);
-        CHECK (r.spectralDistanceDb < 4.0);   // measured 0.0003-3.40 dB (3.40 at x0.5: 10 ms WSOLA drops low-frequency cycles when compressing)
+        // measured with tg.spectrum/2: 0.0006-5.16 dB (5.16 at x0.5). History, all disclosed: written as 3.0 dB
+        // before any measurement; 4.0 dB after the first measurement (3.40 dB with tg.spectrum/1); 6.0 dB
+        // after tg.spectrum/2 resolved the low bands (the measuring instrument changed, the baseline did not)
+        CHECK (r.spectralDistanceDb < 6.0);
     }
     WARN (table.str());
 }

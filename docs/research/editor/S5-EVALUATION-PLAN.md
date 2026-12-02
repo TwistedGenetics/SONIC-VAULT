@@ -96,17 +96,34 @@ end to end before any candidate library is added. No third-party stretch library
 | | 1.25 | 0 | −0.079 ct | 1.0 | 4.22 / 5.23 ms | 1.28 → 1.28 ms | −1.2 dB | 1.13 dB |
 | | 2.0 | 0 | −0.196 ct | 1.0 | 15.5 / 15.5 ms | 1.28 → 1.79 ms | +0.9 dB | 2.17 dB |
 
+**Log-spectral distance re-measured with `tg.spectrum/2`** (fourth increment). The harness's
+spectral measure is built on `tg.spectrum`. `tg.spectrum/2` gives narrow low bands larger FFTs and
+stops counting bins twice (`modules/sv_dsp/include/sv/dsp/Spectrum.h`). With it, the baseline's
+low-frequency errors (dropped and repeated cycles of the 100 Hz tone) are resolved instead of being
+smeared, so the same outputs read higher. Every other measure is unchanged.
+
+| Ratio | LSD with `tg.spectrum/1` | LSD with `tg.spectrum/2` |
+|---|---|---|
+| ×0.5 | 3.40 dB | 5.16 dB |
+| ×0.8 | 1.66 dB | 3.36 dB |
+| ×1.0 | 0.0003 dB | 0.0006 dB |
+| ×1.25 | 1.13 dB | 2.18 dB |
+| ×2.0 | 2.17 dB | 4.36 dB |
+
+The test's spectral guard has moved twice, both times disclosed: written as 3.0 dB before anything was
+measured; 4.0 dB after the first measurement (3.40 dB); 6.0 dB after the instrument changed (5.16 dB).
+Numbers measured with different spectrum methods are not compared with each other.
+
 **Reading the baseline.** WSOLA keeps pitch (below 0.2 cents) and length exactly, but when it
 stretches it moves and repeats transients: at ×2 the onsets land 15 ms late and the pre-echo measure
 reaches +0.9 dB (energy before the expected onset is as large as after it: a doubled or shifted attack).
-When it compresses it drops whole low-frequency cycles (LSD 3.4 dB at ×0.5). These are the artefacts the
+When it compresses it drops whole low-frequency cycles (LSD 5.16 dB at ×0.5 with `tg.spectrum/2`). These are the artefacts the
 percussive and tonal modes of a real candidate must beat.
 
 **Limits of these measures.** Pre-echo is referenced to the *scaled* onset time, so it also counts
 plain timing error, and it is −200 dB or below whenever the material before the onset is silent.
 Formant preservation, stereo coherence and speed are not measured yet (plan §4). The test's guards are
-sanity bounds just above these values. The LSD guard was first written as 3.0 dB before anything was
-measured, failed at 3.40 dB on ×0.5, and was set to 4.0 dB from the measurement. None of these are
+sanity bounds just above these values (the LSD guard's history is given above). None of these are
 acceptance criteria.
 
 **Next:** when the owner approves candidates (§1), each goes behind the adapter in its own test-only

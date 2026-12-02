@@ -148,9 +148,8 @@ TEST_CASE ("spectrum: a full-scale sine reads 0 dB in its band; levels, noise an
 {
     const int rate = 44100;
     std::vector<const float*> ptr (1);
-    // bands at least three bins wide (above about 200 Hz here); below that a band narrower than a bin
-    // shows its nearest bin, which is right for display but would be counted twice in a sum
-    for (double hz : { 440.0, 1000.0, 3150.0, 12500.0 })
+    // 60 Hz is restored (taken out in the third increment, when tg.spectrum/1 read it at -2.85 dB)
+    for (double hz : { 60.0, 440.0, 1000.0, 3150.0, 12500.0 })
         for (double level : { 0.0, -20.0 })
         {
             std::vector<float> x (44100);
@@ -171,6 +170,7 @@ TEST_CASE ("spectrum: a full-scale sine reads 0 dB in its band; levels, noise an
             if (top > 0) sum += std::pow (10.0, sp[top - 1] / 10);
             if (top + 1 < sp.size()) sum += std::pow (10.0, sp[top + 1] / 10);
             CHECK (std::abs (10 * std::log10 (sum) - level) < 0.2);
+            WARN (hz << " Hz at " << level << " dB: its band reads " << sp[top] << " dB, with its neighbours " << 10 * std::log10 (sum) << " dB");
         }
     // silence: the floor
     std::vector<float> z (8192, 0.0f);
@@ -197,7 +197,9 @@ TEST_CASE ("spectrogram: a sweep rises column by column; work and memory bounded
     const auto sg = sv::dsp::spectrogram (v, rate, 0, n, 200, s);
     REQUIRE (sg.columns == 200);
     REQUIRE (sg.db.size() == (std::size_t) 200 * (std::size_t) sg.bands);
-    CHECK (sg.fftsComputed <= 200 * s.maxFramesPerColumn);
+    CHECK (sg.fftSizesUsed >= 1);
+    CHECK (sg.fftSizesUsed <= 10);
+    CHECK (sg.fftsComputed <= (std::int64_t) 200 * s.maxFramesPerColumn * sg.fftSizesUsed);
     int previous = -1, rises = 0;
     for (int c = 0; c < 200; ++c)
     {
@@ -212,5 +214,5 @@ TEST_CASE ("spectrogram: a sweep rises column by column; work and memory bounded
     // zoomed in: the same call over a short range
     const auto zoom = sv::dsp::spectrogram (v, rate, 1000000, 1004410, 50, s);
     CHECK (zoom.columns == 50);
-    CHECK (zoom.fftsComputed <= 50 * s.maxFramesPerColumn);
+    CHECK (zoom.fftsComputed <= (std::int64_t) 50 * s.maxFramesPerColumn * zoom.fftSizesUsed);
 }
