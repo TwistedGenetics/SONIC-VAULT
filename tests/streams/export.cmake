@@ -8,8 +8,10 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_profiles.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_render_cache.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_programs.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_staging.cpp)
-target_link_libraries(sv_tests_export PRIVATE sv_export sv_core Catch2::Catch2 sv_build_flags)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_staging.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_persistence.cpp)
+# sv_db is linked by the tests only (persistence rows are checked against the real schema); sv_export does not use it.
+target_link_libraries(sv_tests_export PRIVATE sv_export sv_core sv_db Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_export PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_export PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
 
@@ -34,3 +36,4 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/prototypes/export/profile_schema_check.py)
   set_tests_properties("export: profiles against the JSON schema (python jsonschema)" PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
