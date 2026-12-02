@@ -1,0 +1,262 @@
+diff --git a/app/CMakeLists.txt b/app/CMakeLists.txt
+index fec339d..eb92641 100644
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -60,7 +60,7 @@ if(SV_LINUX_DEV_GUI)
+ endif()
+ 
+ target_link_libraries(SonicVaultApp PRIVATE
+-  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform
++  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
+   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
+   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+ 
+diff --git a/app/Main.cpp b/app/Main.cpp
+index 98516a7..885cf7c 100644
+--- a/app/Main.cpp
++++ b/app/Main.cpp
+@@ -402,6 +402,35 @@ private:
+                         std::fprintf (stderr, "edits: set, clear, reset, undo and redo checked through the interface model\n");
+                     }
+                 }
++                // Stream B (toggleCollapsed proposal): collapsing a sidebar row goes through the Organiser,
++                // is journalled, and is undone by the same Edit > Undo as metadata edits; the library's
++                // collapsed state ends as it was.
++                {
++                    auto& base = model->database();
++                    const auto& rows = model->tree();
++                    const auto lib = std::find_if (rows.begin(), rows.end(), [] (const TreeItem& t) { return t.kind == TreeItem::Kind::library; });
++                    if (lib == rows.end()) { std::fprintf (stderr, "collapse: no library row in the sidebar\n"); rc = 1; }
++                    else
++                    {
++                        const TreeItem item = *lib;
++                        const std::string stateSql = "SELECT collapsed FROM folders WHERE library_id = " + std::to_string (item.libraryId) + " AND rel_path = ''";
++                        const char* journalSql = "SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0";
++                        const auto before = base.scalarInt (stateSql);
++                        const auto steps = base.scalarInt (journalSql);
++                        model->toggleCollapsed (item);
++                        const bool toggled = base.scalarInt (stateSql) == 1 - before;
++                        const bool journalled = base.scalarInt (journalSql) == steps + 1;
++                        const bool offered = model->canUndo() && model->undoLabel().rfind (before ? "Expand" : "Collapse", 0) == 0;
++                        model->undo();
++                        const bool undone = base.scalarInt (stateSql) == before && base.scalarInt (journalSql) == steps;
++                        if (! toggled || ! journalled || ! offered || ! undone)
++                        {
++                            std::fprintf (stderr, "collapse: toggled %d, journalled %d, offered by Edit > Undo %d, undone %d\n", toggled, journalled, offered, undone);
++                            rc = 1;
++                        }
++                        else std::fprintf (stderr, "collapse: through the organiser, journalled, undone with Edit > Undo\n");
++                    }
++                }
+                 // Privacy (SV-R15): the evidence report and the default Library Health export contain no
+                 // file names, folder paths or library names; the opt-in export does contain file names.
+                 const auto health = model->healthExport (false);
+diff --git a/app/gui/AppModel.cpp b/app/gui/AppModel.cpp
+index f166ba0..5a2c688 100644
+--- a/app/gui/AppModel.cpp
++++ b/app/gui/AppModel.cpp
+@@ -92,6 +92,20 @@ AppModel::AppModel (Options o) : opts (std::move (o))
+     db->exec ("PRAGMA wal_autocheckpoint = 0");
+     // SV-R26 (round 6): interface writes get the lock ahead of background transactions.
+     db->setInteractive();
++    // Stream B: organisation changes (collapse first) go through the Organiser and the F-06 journal;
++    // Edit > Undo takes the newest step of either kind, metadata edits included.
++    organiser = std::make_unique<virt::Organiser> (*db);
++    {
++        virt::UndoSession::OtherStack metadata;
++        metadata.canUndo = [this] { return ! undoStack.empty(); };
++        metadata.canRedo = [this] { return ! redoStack.empty(); };
++        metadata.undo = [this] { return metadataUndo(); };
++        metadata.redo = [this] { return metadataRedo(); };
++        metadata.undoLabel = [this] { return undoStack.empty() ? std::string() : undoStack.back().label; };
++        metadata.redoLabel = [this] { return redoStack.empty() ? std::string() : redoStack.back().label; };
++        metadata.clearRedo = [this] { redoStack.clear(); };
++        undoSession = std::make_unique<virt::UndoSession> (*organiser, std::move (metadata));
++    }
+     // SV-R25 (round 6): scans left running by the previous session were interrupted.
+     if (const int n = library::markInterruptedScans (*db); n > 0)
+         log::info (std::to_string (n) + " scan(s) from the previous session were interrupted and are recorded as such");
+@@ -498,12 +512,25 @@ const std::vector<TreeItem>& AppModel::tree()
+ 
+ void AppModel::toggleCollapsed (const TreeItem& item)
+ {
+-    if (item.kind == TreeItem::Kind::folder)
+-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
+-    else if (item.kind == TreeItem::Kind::library)
+-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE library_id = ?1 AND rel_path = ''").bind (1, item.libraryId).exec();
+-    else if (item.id > 0)
+-        db->prepare ("UPDATE collection_nodes SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
++    // One writer for collapsed state (Stream B): the Organiser, recorded in the undo history.
++    using Target = virt::Organiser::CollapseTarget;
++    Target target;
++    if (item.kind == TreeItem::Kind::folder) target = { Target::Kind::folder, item.id };
++    else if (item.kind == TreeItem::Kind::library) target = { Target::Kind::library, item.libraryId };
++    else if (item.id > 0) target = { Target::Kind::node, item.id };
++    else return;
++    auto r = undoSession->organisation ([&]
++    {
++        auto t = organiser->toggleCollapsed (target);
++        return t ? virt::Result<void>() : virt::Result<void> (t.error());
++    });
++    // A library not scanned yet has no root folder row: nothing to collapse, as in Phase 1.
++    if (! r && r.error().code != virt::ErrorCode::notFound)
++    {
++        editError = "Could not change the sidebar: " + r.error().message;
++        log::error (editError);
++        notify (onStatus);
++    }
+     treeDirty = true;
+     notify (onData);
+ }
+@@ -901,6 +928,7 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
+     undoStack.push_back (std::move (e));
+     if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
+     redoStack.clear();
++    undoSession->otherStepRecorded();
+ }
+ 
+ void AppModel::afterEdit (std::int64_t, bool labelsChanged)
+@@ -967,30 +995,84 @@ void AppModel::clearField (std::int64_t id, const std::string& field)
+     afterEdit (id, true);
+ }
+ 
+-void AppModel::undo()
++bool AppModel::metadataUndo()
+ {
+-    if (undoStack.empty()) return;
++    if (undoStack.empty()) return false;
+     auto e = undoStack.back();
+     StallScope scope ("undo");
+     try { library::restoreUserField (*db, e.sampleId, e.before, middleC4); }
+-    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
++    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
+     editError.clear();
+     undoStack.pop_back();
+     redoStack.push_back (e);
+     afterEdit (e.sampleId, true);
++    return true;
+ }
+ 
+-void AppModel::redo()
++bool AppModel::metadataRedo()
+ {
+-    if (redoStack.empty()) return;
++    if (redoStack.empty()) return false;
+     auto e = redoStack.back();
+     StallScope scope ("redo");
+     try { library::restoreUserField (*db, e.sampleId, e.after, middleC4); }
+-    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
++    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
+     editError.clear();
+     redoStack.pop_back();
+     undoStack.push_back (e);
+     afterEdit (e.sampleId, true);
++    return true;
++}
++
++void AppModel::afterOrganisationChange()
++{
++    editError.clear();
++    treeDirty = true;
++    pages.clear();
++    notify (onData);
++    notify (onResults);
++}
++
++void AppModel::undo()
++{
++    if (! undoSession->nextUndoIsOrganisation()) { (void) undoSession->undo(); return; }   // metadata: errors reported by metadataUndo
++    StallScope scope ("undo organisation");
++    if (auto r = undoSession->undo(); ! r)
++    {
++        editError = "Could not undo: " + r.error().message;
++        log::error (editError);
++        notify (onStatus);
++        treeDirty = true;
++        notify (onData);
++        return;
++    }
++    afterOrganisationChange();
++}
++
++void AppModel::redo()
++{
++    if (! undoSession->nextRedoIsOrganisation()) { (void) undoSession->redo(); return; }
++    StallScope scope ("redo organisation");
++    if (auto r = undoSession->redo(); ! r)
++    {
++        editError = "Could not redo: " + r.error().message;
++        log::error (editError);
++        notify (onStatus);
++        return;
++    }
++    afterOrganisationChange();
++}
++
++void AppModel::undoEarlier()
++{
++    StallScope scope ("undo earlier organisation");
++    if (auto r = undoSession->undoEarlier(); ! r)
++    {
++        editError = "Could not undo: " + r.error().message;
++        log::error (editError);
++        notify (onStatus);
++        return;
++    }
++    afterOrganisationChange();
+ }
+ 
+ void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict)
+diff --git a/app/gui/AppModel.h b/app/gui/AppModel.h
+index 4a49f21..2d787ef 100644
+--- a/app/gui/AppModel.h
++++ b/app/gui/AppModel.h
+@@ -11,6 +11,8 @@
+ #include "sv/library/Stages.h"
+ #include "sv/platform/Platform.h"
+ #include "sv/search/Search.h"
++#include "sv/virtual/Organiser.h"
++#include "sv/virtual/UndoSession.h"
+ #include "sv/waveform/Service.h"
+ #include <juce_audio_devices/juce_audio_devices.h>
+ #include <juce_gui_basics/juce_gui_basics.h>
+@@ -256,13 +258,21 @@ public:
+     void resetField (std::int64_t id, const std::string& field);
+     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
+     void clearField (std::int64_t id, const std::string& field);
+-    /** Session undo of metadata edits (SV-R24). The persistent undo journal is F-06 (Phase 2). */
+-    bool canUndo() const { return ! undoStack.empty(); }
+-    bool canRedo() const { return ! redoStack.empty(); }
+-    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
+-    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
++    /** One Edit > Undo for metadata edits (SV-R24, kept for the session) and organisation steps (F-06
++        journal), newest first. Only this session's steps: `while (canUndo()) undo();` never reaches
++        organisation changes from earlier sessions (design/organisation/proposals/toggle-collapsed.md). */
++    bool canUndo() const { return undoSession->canUndo(); }
++    bool canRedo() const { return undoSession->canRedo(); }
++    std::string undoLabel() const { return undoSession->undoLabel(); }
++    std::string redoLabel() const { return undoSession->redoLabel(); }
+     void undo();
+     void redo();
++    /** Organisation steps from earlier sessions (journal), offered separately (Edit menu, GUI work). */
++    bool canUndoEarlier() const { return undoSession->canUndoEarlier(); }
++    std::string undoEarlierLabel() const { return undoSession->undoEarlierLabel(); }
++    void undoEarlier();
++    /** The organisation model (Stream B): every organisation change, collapse included, goes through it. */
++    virt::Organiser& organisation() { return *organiser; }
+     /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
+     void acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict);
+     void removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning);
+@@ -467,6 +477,12 @@ private:
+     std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
+     struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
+     std::vector<UndoEntry> undoStack, redoStack;
++    /** Phase 1's metadata undo and redo, now called through undoSession; false when nothing was applied. */
++    bool metadataUndo();
++    bool metadataRedo();
++    void afterOrganisationChange();
++    std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it
++    std::unique_ptr<virt::UndoSession> undoSession;
+     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
+     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
+     void afterEdit (std::int64_t id, bool labelsChanged);
