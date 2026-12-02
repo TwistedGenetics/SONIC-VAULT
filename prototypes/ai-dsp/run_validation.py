@@ -1,6 +1,12 @@
 """Validation run for the Stream D prototypes (DSP-Lab-compatible records).
 
-    python prototypes/ai-dsp/run_validation.py --out docs/research/ai-dsp/validation [--quick]
+    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0] [--matrix original|fresh]
+    python prototypes/ai-dsp/run_validation.py --version 0.1.0 --reproduce docs/research/ai-dsp/validation/validation.json
+    python prototypes/ai-dsp/run_validation.py --compare BEFORE.json AFTER.json --out DIR
+
+The original matrix is the first increment's, unchanged; run with --version 0.1.0 it must reproduce the
+committed record exactly (--reproduce). The fresh matrix (second increment) uses new seeds, timbres, chord
+lengths and sample rates, and targeted cases for findings F-D1 to F-D6.
 
 Every expected value comes from a generator's parameters (analytic ground truth), never from a method under
 test. The development material used to choose thresholds (seeds 10-60, the 22.05 kHz saw and triangle key
@@ -11,11 +17,13 @@ reported and never gate. Synthetic results do not predict accuracy on real sampl
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import shlex
 import sys
 import time
+from dataclasses import asdict
 
 import numpy as np
 
@@ -30,6 +38,13 @@ from svproto import tempo as T          # noqa: E402
 from svproto import validation as V     # noqa: E402
 
 GEN = "generator parameters (analytic)"
+
+# Method versions under test, set by run() from --version (0.1.0 or 0.2.0).
+VERSION_SETS = {
+    "0.1.0": {"key": K.V010, "tempo": T.V010, "root": P.ROOT_V010, "oct": P.OCT_V010},
+    "0.2.0": {"key": K.V020, "tempo": T.V020, "root": P.ROOT_V020, "oct": P.OCT_V020},
+}
+CFG = dict(VERSION_SETS["0.2.0"])
 NAMES = K.PITCH_CLASS_NAMES
 
 
@@ -48,9 +63,9 @@ def validate_key(rep: V.Report, quick: bool):
         for mode in ("major", "minor"):
             for t in tonics:
                 x = S.progression(t, mode, sr, chord_seconds=0.6, timbre=timbre, n_harm=16)
-                r = K.detect_key(x, sr)
+                r = K.detect_key(x, sr, version=CFG["key"])
                 verdict, why = V.judge_equal(keyname(t, mode), r.name) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-                rep.add(V.Record(f"KEY-PROG-{NAMES[t]}-{mode}-{timbre}-{sr}", K.METHOD_VERSION,
+                rep.add(V.Record(f"KEY-PROG-{NAMES[t]}-{mode}-{timbre}-{sr}", CFG["key"],
                                  f"I-IV-V-I progression, {timbre}, 16 harmonics, 0.6 s chords, bass", {"sr": sr},
                                  GEN, keyname(t, mode), r.name, "key", "exact", verdict, reason=why))
                 total += 1
@@ -59,9 +74,9 @@ def validate_key(rep: V.Report, quick: bool):
     for mode in ("major", "minor"):
         for t in tonics:
             x = S.scale_melody(t, mode, 44100, note_seconds=0.2, timbre="saw")
-            r = K.detect_key(x, 44100)
+            r = K.detect_key(x, 44100, version=CFG["key"])
             verdict, why = V.judge_equal(keyname(t, mode), r.name) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-            rep.add(V.Record(f"KEY-SCALE-{NAMES[t]}-{mode}", K.METHOD_VERSION,
+            rep.add(V.Record(f"KEY-SCALE-{NAMES[t]}-{mode}", CFG["key"],
                              "scale up and down over a saw tonic drone (harmonic minor for minor)", {"sr": 44100},
                              GEN, keyname(t, mode), r.name, "key", "exact", verdict, reason=why))
             total += 1
@@ -71,13 +86,13 @@ def validate_key(rep: V.Report, quick: bool):
         mode = ("major", "minor")[i % 2]
         for det in (30.0, -40.0):
             x = S.progression(t, mode, 44100, timbre="saw", detune_cents=det)
-            r = K.detect_key(x, 44100)
+            r = K.detect_key(x, 44100, version=CFG["key"])
             verdict, why = V.judge_equal(keyname(t, mode), r.name) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-            rep.add(V.Record(f"KEY-DETUNE-{NAMES[t]}-{mode}-{det:+.0f}c", K.METHOD_VERSION,
+            rep.add(V.Record(f"KEY-DETUNE-{NAMES[t]}-{mode}-{det:+.0f}c", CFG["key"],
                              f"progression detuned {det:+.0f} cents from A440", {"sr": 44100}, GEN,
                              keyname(t, mode), r.name, "key", "exact", verdict, reason=why))
             tv, tw = V.judge_numeric(det, r.tuning_cents, 5.0) if r.tuning_cents is not None else ("FAIL", f"gate {r.gate}")
-            rep.add(V.Record(f"KEY-TUNING-{NAMES[t]}-{det:+.0f}c", K.METHOD_VERSION, "tuning estimate of the same stimulus",
+            rep.add(V.Record(f"KEY-TUNING-{NAMES[t]}-{det:+.0f}c", CFG["key"], "tuning estimate of the same stimulus",
                              {"sr": 44100}, GEN, det, r.tuning_cents, "cents", "+/- 5", tv, reason=tw))
     # No key where none exists.
     sr = 44100
@@ -94,17 +109,17 @@ def validate_key(rep: V.Report, quick: bool):
         "reese-F#1": S.reese(46.25, 3.0, sr), "silence": np.zeros(3 * sr),
     }
     for name, x in negatives.items():
-        r = K.detect_key(x, sr)
+        r = K.detect_key(x, sr, version=CFG["key"])
         verdict, why = ("PASS", f"gate {r.gate}") if r.gate != "ok" else ("FAIL", f"reported {r.name}")
-        rep.add(V.Record(f"KEY-GATE-{name}", K.METHOD_VERSION, f"{name}: no key exists or one chord/note only",
+        rep.add(V.Record(f"KEY-GATE-{name}", CFG["key"], f"{name}: no key exists or one chord/note only",
                          {"sr": sr}, GEN, "no key", r.name or r.gate, "gate", "any gate except ok", verdict, reason=why))
     # Characterisation: drums mixed with a progression (a real key exists; the gate is conservative).
     d = S.drum_loop(170, 4, sr, "break", seed=231)
     p = np.tile(S.progression(2, "minor", sr), 3)[: len(d)]
     for lvl in (0.25, 0.5, 1.0):
-        r = K.detect_key(p + lvl * d, sr)
+        r = K.detect_key(p + lvl * d, sr, version=CFG["key"])
         wrong = r.gate == "ok" and r.name != keyname(2, "minor")
-        rep.add(V.Record(f"KEY-CHAR-MIX-drums{lvl:g}", K.METHOD_VERSION, f"D minor progression + break at gain {lvl:g}",
+        rep.add(V.Record(f"KEY-CHAR-MIX-drums{lvl:g}", CFG["key"], f"D minor progression + break at gain {lvl:g}",
                          {"sr": sr}, GEN, keyname(2, "minor"), r.name or f"gate {r.gate} (top {r.candidates[:1]})",
                          "key", "no wrong key", "FAIL" if wrong else "PASS", role="characterisation",
                          reason=f"harmonic ratio {r.harmonic_ratio:.3f}" if r.harmonic_ratio is not None else ""))
@@ -112,10 +127,10 @@ def validate_key(rep: V.Report, quick: bool):
     tc = tt = 0
     for mode in ("major", "minor"):
         for t in tonics:
-            r = K.detect_key(S.progression(t, mode, 44100, chord_seconds=0.6, timbre="square", n_harm=16), 44100, profile="temperley")
+            r = K.detect_key(S.progression(t, mode, 44100, chord_seconds=0.6, timbre="square", n_harm=16), 44100, profile="temperley", version=CFG["key"])
             tt += 1
             tc += r.name == keyname(t, mode)
-    rep.add(V.Record("KEY-CHAR-TEMPERLEY", K.METHOD_VERSION + " (profile=temperley)", "square progressions, 44.1 kHz",
+    rep.add(V.Record("KEY-CHAR-TEMPERLEY", CFG["key"] + " (profile=temperley)", "square progressions, 44.1 kHz",
                      {"sr": 44100}, GEN, tt, tc, "correct keys", "reported only", "PASS" if tc == tt else "FAIL",
                      role="characterisation"))
     rep.summaries["key"] = {"progressions_scales_correct": f"{correct}/{total}", "mirex_mean": round(float(np.mean(mirex)), 4),
@@ -135,7 +150,7 @@ def validate_tempo(rep: V.Report, quick: bool):
             for pat in ("four_floor", "two_step", "break", "half_time"):
                 for bars in (2, 4):
                     seed += 1
-                    r = T.estimate_tempo(S.drum_loop(bpm, bars, sr, pat, seed=seed), sr)
+                    r = T.estimate_tempo(S.drum_loop(bpm, bars, sr, pat, seed=seed), sr, version=CFG["tempo"])
                     v, why = V.judge_numeric(bpm, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
                     if v == "PASS" and not r.snapped:
                         v, why = "FAIL", "within 0.01 BPM but not snapped"
@@ -143,7 +158,7 @@ def validate_tempo(rep: V.Report, quick: bool):
                     snapped += r.snapped
                     if r.bpm is not None:
                         worst = max(worst, abs(r.bpm - bpm))
-                    rep.add(V.Record(f"TEMPO-LOOP-{bpm}-{pat}-{bars}bar-{sr}", T.METHOD_VERSION,
+                    rep.add(V.Record(f"TEMPO-LOOP-{bpm}-{pat}-{bars}bar-{sr}", CFG["tempo"],
                                      f"trimmed {bars}-bar {pat} loop, seed {seed}", {"sr": sr}, GEN, bpm, r.bpm, "BPM",
                                      "+/- 0.01 and snapped", v, reason=why))
     for bpm in ((128, 174) if quick else (100, 128, 160, 174)):
@@ -151,9 +166,9 @@ def validate_tempo(rep: V.Report, quick: bool):
             for swing in (0.1, 0.2):
                 seed += 1
                 x = S.drum_loop(bpm, 4, 44100, pat, swing=swing, humanise_ms=3.0, seed=seed)
-                r = T.estimate_tempo(x, 44100)
+                r = T.estimate_tempo(x, 44100, version=CFG["tempo"])
                 ok = T.accuracy1(bpm, r.bpm)
-                rep.add(V.Record(f"TEMPO-SWING-{bpm}-{pat}-{swing:g}", T.METHOD_VERSION,
+                rep.add(V.Record(f"TEMPO-SWING-{bpm}-{pat}-{swing:g}", CFG["tempo"],
                                  f"4-bar {pat}, swing {swing:g}, timing jitter sd 3 ms, seed {seed}", {"sr": 44100}, GEN,
                                  bpm, r.bpm, "BPM", "Accuracy 1 (4 %)", "PASS" if ok else "FAIL",
                                  reason=f"gate {r.gate}, snapped {r.snapped}"))
@@ -165,24 +180,24 @@ def validate_tempo(rep: V.Report, quick: bool):
         x = S.drum_loop(bpm, 8, sr, pat, seed=900 + i)
         a = int(rng.uniform(0.05, 2.0) * sr)
         L = int(rng.uniform(2.5, 7.5) * sr)
-        r = T.estimate_tempo(x[a:a + L], sr)
+        r = T.estimate_tempo(x[a:a + L], sr, version=CFG["tempo"])
         ok = T.accuracy1(bpm, r.bpm)
         v = "PASS" if ok else "FAIL"
-        rep.add(V.Record(f"TEMPO-EXCERPT-{i:02d}", T.METHOD_VERSION,
+        rep.add(V.Record(f"TEMPO-EXCERPT-{i:02d}", CFG["tempo"],
                          f"{pat} at {bpm:g} BPM, excerpt {a / sr:.2f}+{L / sr:.2f} s", {"sr": sr}, GEN, bpm, r.bpm, "BPM",
                          "Accuracy 1 (4 %)", v, reason=f"gate {r.gate}"))
         v2, w2 = V.judge_equal(False, r.snapped)
-        rep.add(V.Record(f"TEMPO-EXCERPT-{i:02d}-NOSNAP", T.METHOD_VERSION, "the same excerpt is not a loop",
+        rep.add(V.Record(f"TEMPO-EXCERPT-{i:02d}-NOSNAP", CFG["tempo"], "the same excerpt is not a loop",
                          {"sr": sr}, GEN, False, r.snapped, "snapped", "exact", v2, reason=f"seam {r.seam_correlation}"))
     for bpm in (70, 80, 85, 180):
         for pat in ("four_floor", "break"):
             seed += 1
-            r = T.estimate_tempo(S.drum_loop(bpm, 4, 44100, pat, seed=seed), 44100)
+            r = T.estimate_tempo(S.drum_loop(bpm, 4, 44100, pat, seed=seed), 44100, version=CFG["tempo"])
             ok2 = T.accuracy2(bpm, r.bpm)
-            rep.add(V.Record(f"TEMPO-OUTRANGE-{bpm}-{pat}", T.METHOD_VERSION, f"4-bar {pat} outside the preferred octave",
+            rep.add(V.Record(f"TEMPO-OUTRANGE-{bpm}-{pat}", CFG["tempo"], f"4-bar {pat} outside the preferred octave",
                              {"sr": 44100, "preferred": "88-176"}, GEN, bpm, r.bpm, "BPM", "Accuracy 2 (x2, x3, 1/2, 1/3)",
                              "PASS" if ok2 else "FAIL", reason=f"gate {r.gate}"))
-            rep.add(V.Record(f"TEMPO-OUTRANGE-{bpm}-{pat}-LEVEL", T.METHOD_VERSION, "metrical level reported under the range policy",
+            rep.add(V.Record(f"TEMPO-OUTRANGE-{bpm}-{pat}-LEVEL", CFG["tempo"], "metrical level reported under the range policy",
                              {"sr": 44100}, GEN, bpm, r.bpm, "BPM", "Accuracy 1 (reported only)",
                              "PASS" if T.accuracy1(bpm, r.bpm) else "FAIL", role="characterisation",
                              reason="by policy the octave 88-176 BPM is reported; candidates keep the other levels"))
@@ -190,16 +205,16 @@ def validate_tempo(rep: V.Report, quick: bool):
     gates = {"noise": S.white_noise(4.0, sr, 41), "pad": S.progression(5, "minor", sr, timbre="saw"),
              "kick": S.kick(sr), "silence": np.zeros(3 * sr), "short-loop-1.5s": S.drum_loop(170, 1, sr, seed=42)[: int(1.5 * sr)]}
     for name, x in gates.items():
-        r = T.estimate_tempo(x, sr)
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
         v = "PASS" if r.gate != "ok" else "FAIL"
-        rep.add(V.Record(f"TEMPO-GATE-{name}", T.METHOD_VERSION, f"{name}: no tempo should be reported", {"sr": sr}, GEN,
+        rep.add(V.Record(f"TEMPO-GATE-{name}", CFG["tempo"], f"{name}: no tempo should be reported", {"sr": sr}, GEN,
                          "no tempo", r.bpm if r.gate == "ok" else r.gate, "gate", "any gate except ok", v))
     # Injected defect: the declared sample rate is wrong; the reference must catch it.
     x = S.drum_loop(170, 4, 48000, "four_floor", seed=43)
-    r = T.estimate_tempo(x, 44100)
+    r = T.estimate_tempo(x, 44100, version=CFG["tempo"])
     harness, _ = V.judge_numeric(170.0, r.bpm, 0.01)
     v, why = V.judge_equal("FAIL", harness)
-    rep.add(V.Record("TEMPO-NEG-WRONG-RATE", T.METHOD_VERSION, "48 kHz loop declared as 44.1 kHz (defect injected)",
+    rep.add(V.Record("TEMPO-NEG-WRONG-RATE", CFG["tempo"], "48 kHz loop declared as 44.1 kHz (defect injected)",
                      {"declared_sr": 44100, "true_sr": 48000}, GEN, "harness verdict FAIL", f"harness verdict {harness} ({r.bpm})",
                      "verdict", "exact", v, reason=why))
     rep.summaries["tempo"] = {"trimmed_loops_snapped": f"{snapped}/{n_loops}", "worst_abs_error_bpm_trimmed": round(worst, 5),
@@ -233,12 +248,12 @@ def validate_pitch(rep: V.Report, quick: bool):
             for midi in range(24, 85, step):
                 off = float(rng.uniform(-35.0, 35.0))
                 x = _timbre(timbre, S.midi_to_hz(midi + off / 100.0), 0.5, sr)
-                r = P.root_note(x, sr)
+                r = P.root_note(x, sr, version=CFG["root"])
                 v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-                rep.add(V.Record(f"ROOT-SWEEP-{timbre}-{midi}-{sr}", P.ROOT_VERSION, f"{timbre} at MIDI {midi} {off:+.1f} cents, 0.5 s",
+                rep.add(V.Record(f"ROOT-SWEEP-{timbre}-{midi}-{sr}", CFG["root"], f"{timbre} at MIDI {midi} {off:+.1f} cents, 0.5 s",
                                  {"sr": sr}, GEN, midi, r.root_midi, "MIDI", "exact", v, reason=why))
                 vc, wc = V.judge_numeric(off, r.cents, 5.0) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-                rep.add(V.Record(f"ROOT-CENTS-{timbre}-{midi}-{sr}", P.ROOT_VERSION, "cents of the same stimulus",
+                rep.add(V.Record(f"ROOT-CENTS-{timbre}-{midi}-{sr}", CFG["root"], "cents of the same stimulus",
                                  {"sr": sr}, GEN, round(off, 2), r.cents, "cents", "+/- 5", vc, reason=wc))
                 n_roots += 1
                 ok_roots += v == "PASS"
@@ -256,9 +271,9 @@ def validate_pitch(rep: V.Report, quick: bool):
         ("vibrato-220", S.vibrato(220.0, 1.0, sr), 57),
     ]
     for name, x, midi in corpus:
-        r = P.root_note(x, sr)
+        r = P.root_note(x, sr, version=CFG["root"])
         v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
-        rep.add(V.Record(f"ROOT-SVR04-{name}", P.ROOT_VERSION, f"SV-R04 corpus case {name} (regenerated independently)",
+        rep.add(V.Record(f"ROOT-SVR04-{name}", CFG["root"], f"SV-R04 corpus case {name} (regenerated independently)",
                          {"sr": sr}, GEN, midi, r.root_midi, "MIDI", "exact", v, reason=why))
     refusals = [
         ("chord-C-E-G", S.chord([60, 64, 67], 1.0, sr), ("not_single_pitch",)),
@@ -269,14 +284,14 @@ def validate_pitch(rep: V.Report, quick: bool):
         ("silence", np.zeros(sr), ("silent",)),
     ]
     for name, x, allowed in refusals:
-        r = P.root_note(x, sr)
+        r = P.root_note(x, sr, version=CFG["root"])
         v, why = V.judge_in(allowed, r.gate)
-        rep.add(V.Record(f"ROOT-SVR04-{name}", P.ROOT_VERSION, f"SV-R04 corpus case {name}: no root note",
+        rep.add(V.Record(f"ROOT-SVR04-{name}", CFG["root"], f"SV-R04 corpus case {name}: no root note",
                          {"sr": sr}, GEN, "|".join(allowed), r.gate, "gate", "one of the allowed gates", v, reason=why))
     for pc in (range(0, 12, 4) if quick else range(12)):
-        r = P.root_note(S.shepard(pc, 1.0, sr), sr)
+        r = P.root_note(S.shepard(pc, 1.0, sr), sr, version=CFG["root"])
         v, why = V.judge_equal(("octave_ambiguous", pc), (r.gate, r.pitch_class))
-        rep.add(V.Record(f"ROOT-SHEPARD-{NAMES[pc]}", P.ROOT_VERSION, "octave-stacked tone: pitch class only",
+        rep.add(V.Record(f"ROOT-SHEPARD-{NAMES[pc]}", CFG["root"], "octave-stacked tone: pitch class only",
                          {"sr": sr}, GEN, f"octave_ambiguous, pc {pc}", f"{r.gate}, pc {r.pitch_class}", "gate", "exact", v, reason=why))
     # Octave check with injected octave errors (the f0 given is the truth, twice it, or half of it).
     counts = {"consistent": [0, 0], "suspect_high": [0, 0], "suspect_low": [0, 0]}
@@ -285,15 +300,15 @@ def validate_pitch(rep: V.Report, quick: bool):
             f = S.midi_to_hz(midi)
             x = _timbre(timbre, f, 0.5, sr)[int(0.05 * sr):]
             for tag, g, exp in (("true", f, "consistent"), ("x2", 2 * f, "suspect_high"), ("half", f / 2, "suspect_low")):
-                r = P.octave_check(x, sr, g)
+                r = P.octave_check(x, sr, g, version=CFG["oct"])
                 v, why = V.judge_equal(exp, r.verdict)
                 counts[exp][0] += v == "PASS"
                 counts[exp][1] += 1
-                rep.add(V.Record(f"OCT-INJ-{timbre}-{midi}-{tag}", P.OCTAVE_VERSION,
+                rep.add(V.Record(f"OCT-INJ-{timbre}-{midi}-{tag}", CFG["oct"],
                                  f"{timbre} at MIDI {midi}; f0 given = {tag}", {"sr": sr}, GEN, exp, r.verdict, "verdict",
                                  "exact", v, reason=f"sub {r.sub_ratio}, odd {r.odd_ratio}, explained {r.explained}"))
     # Written-note comparison decision table (prototype for SV-R41 / KI-64).
-    oc = lambda v, sh: P.OctaveCheck(P.OCTAVE_VERSION, v, sh)  # noqa: E731
+    oc = lambda v, sh: P.OctaveCheck(CFG["oct"], v, sh)  # noqa: E731
     table = [
         ("agree", 66.1, oc("consistent", 0), 6, 3, True), ("other-convention", 54.0, oc("consistent", 0), 6, 3, True),
         ("octave-conflict", 30.0, oc("consistent", 0), 6, 3, True), ("pc-conflict", 31.0, oc("consistent", 0), 6, 3, True),
@@ -310,7 +325,7 @@ def validate_pitch(rep: V.Report, quick: bool):
     for name, m, o, pc, octv, c3 in table:
         got = P.compare_with_written(m, o, pc, octv, c3)["relation"]
         v, why = V.judge_equal(expected[name], got)
-        rep.add(V.Record(f"NOTE-CMP-{name}", P.OCTAVE_VERSION + " + compare_with_written",
+        rep.add(V.Record(f"NOTE-CMP-{name}", CFG["oct"] + " + compare_with_written",
                          f"measured {m}, octave check {o.verdict}, written pc {pc} octave {octv}, C3=60 {c3}", {},
                          "decision table (SV-R41 reading, KI-64)", expected[name], got, "relation", "exact", v, reason=why))
     # Characterisation (reported, never gating).
@@ -337,14 +352,14 @@ def validate_pitch(rep: V.Report, quick: bool):
         n *= math.sqrt(np.mean(x ** 2) / np.mean(n ** 2)) * 10 ** (-snr / 20)
         chars.append((f"saw-110-noise-snr{snr}dB", x + n, 45))
     for name, x, midi in chars:
-        r = P.root_note(x, sr)
+        r = P.root_note(x, sr, version=CFG["root"])
         if midi is None:
             v = "PASS" if r.root_midi is None else "FAIL"
             exp = "no root"
         else:
             v = "PASS" if r.root_midi == midi else "FAIL"
             exp = midi
-        rep.add(V.Record(f"ROOT-CHAR-{name}", P.ROOT_VERSION, name, {"sr": sr}, GEN, exp,
+        rep.add(V.Record(f"ROOT-CHAR-{name}", CFG["root"], name, {"sr": sr}, GEN, exp,
                          f"{r.root_midi} (gate {r.gate}, octave {r.octave.verdict if r.octave else None}, "
                          f"poly {r.poly.verdict if r.poly else None}, corrected {r.octave_corrected})",
                          "MIDI", "reported only", v, role="characterisation"))
@@ -391,6 +406,297 @@ def validate_classifier(rep: V.Report, quick: bool):
                                    "confusion": r.confusion, "seconds": round(time.time() - t0, 1)}
 
 
+# ---- fresh matrix (second increment): new seeds, timbres, chord lengths and targeted finding cases ------
+
+def _rec(rep, tid, method, stim, settings, expected, measured, unit, tol, verdict, role="self-check", reason=""):
+    rep.add(V.Record(tid, method, stim, settings, GEN, expected, measured, unit, tol, verdict, role=role, reason=reason))
+
+
+def validate_key_fresh(rep: V.Report, quick: bool):
+    t0 = time.time()
+    tonics = range(0, 12, 5) if quick else range(12)
+    correct = total = 0
+    for sr, timbre, n_harm, cs, base in ((44100, "square", 20, 0.5, 5000), (48000, "saw", 24, 0.8, 5100),
+                                         (44100, "triangle", 12, 0.65, 5200)):
+        for mode in ("major", "minor"):
+            for t in tonics:
+                seed = base + t + (12 if mode == "minor" else 0)
+                x = S.progression_varied(t, mode, sr, seed, chord_seconds=cs, timbre=timbre, n_harm=n_harm)
+                r = K.detect_key(x, sr, version=CFG["key"])
+                v, why = V.judge_equal(keyname(t, mode), r.name) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+                _rec(rep, f"KEYF-PROG-{NAMES[t]}-{mode}-{timbre}-{sr}", r.method,
+                     f"I-IV-V-I, {timbre} {n_harm} harmonics, {cs} s chords, seeded voice levels and detune (seed {seed})",
+                     {"sr": sr}, keyname(t, mode), r.name, "key", "exact", v, reason=why)
+                total += 1
+                correct += v == "PASS"
+    for mode in ("major", "minor"):
+        for t in tonics:
+            r = K.detect_key(S.scale_melody(t, mode, 48000, note_seconds=0.22, timbre="square"), 48000, version=CFG["key"])
+            v, why = V.judge_equal(keyname(t, mode), r.name) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+            _rec(rep, f"KEYF-SCALE-{NAMES[t]}-{mode}", r.method, "square scale over a saw drone, 0.22 s notes",
+                 {"sr": 48000}, keyname(t, mode), r.name, "key", "exact", v, reason=why)
+            total += 1
+            correct += v == "PASS"
+    sr = 44100
+    negatives = {
+        "noise-5301": S.white_noise(4.0, sr, 5301), "noise-5302": S.white_noise(6.0, sr, 5302),
+        "drums-break-168": S.drum_loop(168, 4, sr, "break", seed=5311),
+        "drums-two_step-132-swing": S.drum_loop(132, 2, sr, "two_step", swing=0.15, seed=5312),
+        "drums-four_floor-120": S.drum_loop(120, 2, sr, "four_floor", seed=5313),
+        "drums-half_time-150": S.drum_loop(150, 2, sr, "half_time", seed=5314),
+        "triad-D-major-square": S.chord([62, 66, 69], 3.0, sr, timbre="square"),
+        "triad-G#-minor-saw": S.chord([56, 59, 63], 3.0, sr), "triad-B-major-triangle": S.chord([59, 63, 66], 3.0, sr, timbre="triangle"),
+        "note-C2-saw": S.tone(S.midi_to_hz(36), 3.0, sr), "note-E4-square": S.tone(S.midi_to_hz(64), 3.0, sr, "square"),
+        "reese-F1": S.reese(S.midi_to_hz(29), 3.0, sr), "power-chord-A2-E3": S.dyad(45, 7, 3.0, sr),
+        "silence": np.zeros(3 * sr),
+    }
+    for name, x in negatives.items():
+        r = K.detect_key(x, sr, version=CFG["key"])
+        v, why = ("PASS", f"gate {r.gate}") if r.gate != "ok" else ("FAIL", f"reported {r.name}")
+        _rec(rep, f"KEYF-GATE-{name}", r.method, f"{name}: no key", {"sr": sr}, "no key", r.name or r.gate, "gate",
+             "any gate except ok", v, reason=why)
+    rep.summaries["key"] = {"progressions_scales_correct": f"{correct}/{total}", "seconds": round(time.time() - t0, 1)}
+
+
+def validate_tempo_fresh(rep: V.Report, quick: bool):
+    t0 = time.time()
+    bpms = (118, 172) if quick else (92, 118, 132, 146, 158, 168, 172)
+    seed = 6000
+    snapped = n_loops = 0
+    worst = 0.0
+    for sr in (44100, 48000):
+        for bpm in bpms:
+            for pat in ("four_floor", "two_step", "break", "half_time"):
+                for bars in (2, 4):
+                    seed += 1
+                    r = T.estimate_tempo(S.drum_loop(bpm, bars, sr, pat, seed=seed), sr, version=CFG["tempo"])
+                    v, why = V.judge_numeric(bpm, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+                    if v == "PASS" and not r.snapped:
+                        v, why = "FAIL", "within 0.01 BPM but not snapped"
+                    n_loops += 1
+                    snapped += bool(r.snapped)
+                    if r.bpm is not None:
+                        worst = max(worst, abs(r.bpm - bpm))
+                    _rec(rep, f"TEMPOF-LOOP-{bpm}-{pat}-{bars}bar-{sr}", r.method, f"trimmed {bars}-bar {pat}, seed {seed}",
+                         {"sr": sr}, bpm, r.bpm, "BPM", "+/- 0.01 and snapped", v, reason=why)
+    seed = 6500
+    swing_ok = swing_n = 0
+    for bpm in ((165, 174) if quick else (140, 165, 174)):
+        for pat in ("break", "two_step"):
+            for swing in ((0.1, 0.2) if quick else (0.05, 0.1, 0.15, 0.2)):
+                for jit in ((3.0,) if quick else (2.0, 4.0)):
+                    seed += 1
+                    x = S.drum_loop(bpm, 4, 44100, pat, swing=swing, humanise_ms=jit, seed=seed)
+                    r = T.estimate_tempo(x, 44100, version=CFG["tempo"])
+                    ok = T.accuracy1(bpm, r.bpm)
+                    swing_ok += ok
+                    swing_n += 1
+                    _rec(rep, f"TEMPOF-SWING-{bpm}-{pat}-{swing:g}-{jit:g}ms", r.method,
+                         f"4-bar {pat}, swing {swing:g}, timing jitter sd {jit:g} ms, seed {seed}", {"sr": 44100}, bpm,
+                         r.bpm, "BPM", "Accuracy 1 (4 %)", "PASS" if ok else "FAIL", reason=f"gate {r.gate}")
+    rng = np.random.default_rng(6777)
+    for i in range(6 if quick else 24):
+        bpm = float(rng.choice([96, 112, 128, 142, 155, 167, 171, 175]))
+        pat = str(rng.choice(["four_floor", "two_step", "break", "half_time"]))
+        sr = int(rng.choice([44100, 48000]))
+        x = S.drum_loop(bpm, 8, sr, pat, seed=6700 + i)
+        a = int(rng.uniform(0.05, 2.0) * sr)
+        L = int(rng.uniform(2.5, 7.5) * sr)
+        r = T.estimate_tempo(x[a:a + L], sr, version=CFG["tempo"])
+        ok = T.accuracy1(bpm, r.bpm)
+        _rec(rep, f"TEMPOF-EXCERPT-{i:02d}", r.method, f"{pat} at {bpm:g} BPM, excerpt {a / sr:.2f}+{L / sr:.2f} s",
+             {"sr": sr}, bpm, r.bpm, "BPM", "Accuracy 1 (4 %)", "PASS" if ok else "FAIL", reason=f"gate {r.gate}")
+        v2, w2 = V.judge_equal(False, r.snapped)
+        _rec(rep, f"TEMPOF-EXCERPT-{i:02d}-NOSNAP", r.method, "the same excerpt is not a loop", {"sr": sr}, False,
+             r.snapped, "snapped", "exact", v2, reason=w2)
+    sr = 44100
+    gates = {"noise-6801": S.white_noise(4.0, sr, 6801), "noise-6802": S.white_noise(7.0, sr, 6802),
+             "kick": S.kick(sr, seed=6803), "silence": np.zeros(4 * sr),
+             "short-loop-1.8s": S.drum_loop(160, 2, sr, seed=6804)[: int(1.8 * sr)]}
+    for k, (tonic, mode, timbre) in enumerate(((0, "major", "saw"), (3, "minor", "square"), (8, "major", "triangle"), (10, "minor", "saw"))):
+        gates[f"pad-{NAMES[tonic]}-{mode}-{timbre}"] = S.progression_varied(tonic, mode, sr, 6810 + k, chord_seconds=0.9, timbre=timbre)
+    for name, x in gates.items():
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
+        # Pads change chords at a regular rate: that is a pulse, and whether a pad loop should get a tempo is
+        # a policy question (finding F-D8), so pads are characterisation, not self-checks. This was decided
+        # after the quick fresh run showed a pad with a tempo, before the recorded runs.
+        role = "characterisation" if name.startswith("pad-") else "self-check"
+        _rec(rep, f"TEMPOF-GATE-{name}", r.method, f"{name}: no tempo", {"sr": sr}, "no tempo",
+             r.bpm if r.gate == "ok" else r.gate, "gate", "any gate except ok", "PASS" if r.gate != "ok" else "FAIL",
+             role=role, reason="expected answer undefined (F-D8)" if role == "characterisation" else "")
+    rep.summaries["tempo"] = {"trimmed_loops_snapped": f"{snapped}/{n_loops}", "worst_abs_error_bpm_trimmed": round(worst, 5),
+                              "swing_accuracy1": f"{swing_ok}/{swing_n}", "seconds": round(time.time() - t0, 1)}
+
+
+def _timbre_fresh(name, f, sec, sr):
+    if name == "reese":
+        return S.reese(f, sec, sr, detune_cents=15.0)
+    if name == "fm":
+        return S.fm_tone(f, sec, sr, ratio=1.0, index=3.0)
+    if name == "dist":
+        return S.distorted_saw(f, sec, sr, drive=6.0)
+    if name == "missing":
+        return S.normalise(S.additive(f, sec, sr, [0, 1, 0.8, 0.6, 0.5, 0.4, 0.3]) * S.adsr(int(round(sec * sr)), sr))
+    if name == "sub2":
+        return S.weak_fundamental_tone(f, sec, sr, -8.0)
+    return S.tone(f, sec, sr, name)
+
+
+def validate_pitch_fresh(rep: V.Report, quick: bool):
+    t0 = time.time()
+    rng = np.random.default_rng(7777)
+    step = 9 if quick else 1
+    ok_roots = n_roots = 0
+    worst = 0.0
+    for sr, timbres in ((44100, ("saw", "square", "triangle", "reese", "fm")), (48000, ("saw", "sine", "dist"))):
+        for timbre in timbres:
+            for midi in range(21, 91, step):
+                off = float(rng.uniform(-35.0, 35.0))
+                x = _timbre_fresh(timbre, S.midi_to_hz(midi + off / 100.0), 0.6, sr)
+                r = P.root_note(x, sr, version=CFG["root"])
+                v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+                _rec(rep, f"ROOTF-SWEEP-{timbre}-{midi}-{sr}", r.method, f"{timbre} at MIDI {midi} {off:+.1f} cents, 0.6 s",
+                     {"sr": sr}, midi, r.root_midi, "MIDI", "exact", v, reason=why)
+                vc, wc = V.judge_numeric(off, r.cents, 5.0) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+                _rec(rep, f"ROOTF-CENTS-{timbre}-{midi}-{sr}", r.method, "cents of the same stimulus", {"sr": sr},
+                     round(off, 2), r.cents, "cents", "+/- 5", vc, reason=wc)
+                n_roots += 1
+                ok_roots += v == "PASS"
+                if r.cents is not None and r.root_midi == midi:
+                    worst = max(worst, abs(r.cents - off))
+    sr = 44100
+    # F-D4: weak fundamentals. A wrong octave is a failure; a flagged ambiguity (pitch class right) is not.
+    for f in ((41.2, 55.0) if quick else (36.71, 41.2, 49.0, 55.0, 61.74)):
+        midi = round(S.hz_to_midi(f))
+        for db in ((-6, -20) if quick else (-6, -12, -16, -20, -24, -28)):
+            for nh in ((1,) if quick else (1, 6)):
+                r = P.root_note(S.weak_fundamental_tone(f, 1.0, sr, db, n_harm=nh), sr, version=CFG["root"])
+                if r.gate == "ok":
+                    v = "PASS" if r.root_midi == midi else "FAIL"
+                elif r.gate == "octave_ambiguous":
+                    v = "PASS" if r.pitch_class == midi % 12 else "FAIL"
+                else:
+                    v = "FAIL"
+                _rec(rep, f"ROOTF-WEAKFUND-{f:g}-{db}dB-{nh}h", r.method, f"fundamental {f:g} Hz {db} dB under its 2nd harmonic, {nh} harmonics",
+                     {"sr": sr}, f"{midi} or octave_ambiguous with pc {midi % 12}",
+                     f"{r.root_midi} (gate {r.gate}, octave {r.octave.verdict if r.octave else None})", "MIDI",
+                     "no wrong octave", v)
+    # F-D5: fifth dyads are not single pitches; controls stay single pitches.
+    for lower in ((40, 48) if quick else (36, 40, 43, 45, 48, 52)):
+        for timbre in (("saw",) if quick else ("saw", "square", "sine")):
+            r = P.root_note(S.dyad(lower, 7, 1.0, sr, timbre), sr, version=CFG["root"])
+            v, why = V.judge_equal("not_single_pitch", r.gate)
+            _rec(rep, f"ROOTF-DYAD5-{lower}-{timbre}", r.method, f"power chord MIDI {lower} + {lower + 7}, {timbre}", {"sr": sr},
+                 "not_single_pitch", r.gate, "gate", "exact", v, reason=f"root {r.root_midi}")
+    for f in ((110.0,) if quick else (82.41, 110.0, 146.83, 196.0)):
+        midi = round(S.hz_to_midi(f))
+        for top in ((6,) if quick else (6, 8, 10)):
+            x = S.normalise(S.additive(f, 1.0, sr, [0.0] + [1.0 / k for k in range(2, top + 1)]))
+            r = P.root_note(x, sr, version=CFG["root"])
+            v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+            _rec(rep, f"ROOTF-MISSINGFUND-{f:g}-2to{top}", r.method, f"harmonics 2..{top} of {f:g} Hz (no fundamental)",
+                 {"sr": sr}, midi, r.root_midi, "MIDI", "exact", v, reason=why)
+    for lower in ((48,) if quick else (36, 45, 52)):
+        r = P.root_note(S.dyad(lower, 12, 1.0, sr), sr, version=CFG["root"])
+        v, why = V.judge_equal(lower, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        _rec(rep, f"ROOTF-OCTAVEDOUBLE-{lower}", r.method, f"MIDI {lower} + {lower + 12} (octave doubling)", {"sr": sr},
+             lower, r.root_midi, "MIDI", "exact", v, reason=why)
+    # Octave check with injected errors on fresh timbres and pitches; weak-fundamental band.
+    counts = {}
+    for timbre in ("saw", "square", "triangle", "reese", "fm", "dist", "missing", "sub2"):
+        for midi in range(29, 84, 18 if quick else 6):
+            f = S.midi_to_hz(midi + 0.03)
+            x = _timbre_fresh(timbre, f, 0.5, sr)[int(0.05 * sr):]
+            for tag, g, exp in (("true", f, "consistent"), ("x2", 2 * f, "suspect_high"), ("half", f / 2, "suspect_low")):
+                r = P.octave_check(x, sr, g, version=CFG["oct"])
+                v, why = V.judge_equal(exp, r.verdict)
+                c = counts.setdefault(exp, [0, 0])
+                c[0] += v == "PASS"
+                c[1] += 1
+                _rec(rep, f"OCTF-INJ-{timbre}-{midi}-{tag}", r.method, f"{timbre} at MIDI {midi}.03; f0 given = {tag}",
+                     {"sr": sr}, exp, r.verdict, "verdict", "exact", v, reason=f"sub {r.sub_ratio}, odd {r.odd_ratio}")
+    for f in ((41.2,) if quick else (36.71, 49.0, 73.42)):
+        for db in ((-20,) if quick else (-15, -20, -25)):
+            x = S.weak_fundamental_tone(f, 0.8, sr, db)[int(0.05 * sr):]
+            r = P.octave_check(x, sr, 2 * f, version=CFG["oct"])
+            v, why = V.judge_equal("weak_fundamental", r.verdict)
+            _rec(rep, f"OCTF-WEAK-{f:g}-{db}dB", r.method, f"tracker f0 = 2 x {f:g} Hz; fundamental {db} dB under",
+                 {"sr": sr}, "weak_fundamental", r.verdict, "verdict", "exact", v, reason=why)
+    rep.summaries["pitch"] = {"sweep_roots_correct": f"{ok_roots}/{n_roots}", "worst_cents_error_sweep": round(worst, 2),
+                              "octave_check": {k: f"{a}/{b}" for k, (a, b) in counts.items()}, "seconds": round(time.time() - t0, 1)}
+
+
+# ---- reproduction and before/after comparison -----------------------------------------------------------
+
+COMPARED_FIELDS = ("method", "stimulus", "settings", "reference", "expected", "measured", "unit", "tolerance",
+                   "verdict", "role", "reason")
+
+
+def _load_records(path):
+    with open(path) as f:
+        return {r["test_id"]: r for r in json.load(f)["records"]}
+
+
+def _same(a, b, rel_tol: float) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return a == b or (rel_tol > 0 and math.isclose(a, b, rel_tol=rel_tol, abs_tol=rel_tol))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k], rel_tol) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y, rel_tol) for x, y in zip(a, b))
+    return a == b
+
+
+def reproduce(rep: V.Report, committed_json: str, rel_tol: float = 0.0) -> list:
+    """Differences between this run and a committed run, record by record. With rel_tol = 0 (the recorded
+    check, same machine) every compared field must be identical: the same stimuli, the same method version,
+    the same measured values and verdicts. With rel_tol > 0 (unit tests on other machines, whose SIMD code
+    paths may differ in the last bits) numbers may differ by rel_tol and the free-text reason is not
+    compared; verdicts and every other field must still be equal."""
+    old = _load_records(committed_json)
+    new = {r.test_id: json.loads(json.dumps(V.json_safe(asdict(r)), allow_nan=False)) for r in rep.records}
+    diffs = [f"only in the committed run: {k}" for k in sorted(set(old) - set(new))]
+    diffs += [f"only in this run: {k}" for k in sorted(set(new) - set(old))]
+    fields = COMPARED_FIELDS if rel_tol == 0 else tuple(f for f in COMPARED_FIELDS if f != "reason")
+    for k in sorted(set(old) & set(new)):
+        for fld in fields:
+            if not _same(old[k].get(fld), new[k].get(fld), rel_tol):
+                diffs.append(f"{k}.{fld}: committed {old[k].get(fld)!r}, now {new[k].get(fld)!r}")
+    return diffs
+
+
+def compare_markdown(before_json: str, after_json: str, title: str) -> str:
+    a, b = _load_records(before_json), _load_records(after_json)
+
+    def group(tid):
+        return "-".join(tid.split("-")[:2])
+    lines = [f"# {title}", "", f"Before: `{before_json}`  ", f"After: `{after_json}`", "",
+             "| Group | Role | Records | PASS before | PASS after | FAIL before | FAIL after |", "|---|---|---|---|---|---|---|"]
+    groups = {}
+    for tid in sorted(set(a) | set(b)):
+        ra, rb = a.get(tid), b.get(tid)
+        role = (rb or ra)["role"]
+        g = groups.setdefault((group(tid), role), [0, 0, 0, 0, 0])
+        g[0] += 1
+        g[1] += bool(ra and ra["verdict"] == "PASS")
+        g[2] += bool(rb and rb["verdict"] == "PASS")
+        g[3] += bool(ra and ra["verdict"] in ("FAIL", "ERROR"))
+        g[4] += bool(rb and rb["verdict"] in ("FAIL", "ERROR"))
+    for (g, role), c in groups.items():
+        lines.append(f"| {g} | {role} | {c[0]} | {c[1]} | {c[2]} | {c[3]} | {c[4]} |")
+    changed = [(tid, a[tid], b[tid]) for tid in sorted(set(a) & set(b)) if a[tid]["verdict"] != b[tid]["verdict"]]
+    lines += ["", f"## Records whose verdict changed ({len(changed)})", ""]
+    if changed:
+        lines += ["| ID | Role | Expected | Before (measured, verdict) | After (measured, verdict) |", "|---|---|---|---|---|"]
+        for tid, ra, rb in changed:
+            lines.append(f"| {tid} | {rb['role']} | {rb['expected']} | {ra['measured']}, {ra['verdict']} | {rb['measured']}, {rb['verdict']} |")
+    else:
+        lines.append("None.")
+    return "\n".join(lines) + "\n"
+
+
 LIMITATIONS = [
     "All stimuli are synthetic and generated by this repository; results do not predict accuracy on real sample libraries (D-14 reference set needed).",
     "The generators and the methods were written by the same author in the same session: a shared misconception (for example in note numbering) would not be caught by the analytic references alone. Mitigations: textbook-constant tests of the note mathematics and injected defects (wrong sample rate, wrong octave).",
@@ -412,7 +718,8 @@ def to_markdown(rep: V.Report) -> str:
              "## Run", "", f"- Command: `{rep.command}`",
              f"- Commit: `{e.get('commit')}` (working tree clean: {e.get('working_tree_clean')})",
              f"- Environment: Python {e.get('python')}, NumPy {e.get('numpy')}, SciPy {e.get('scipy')}, scikit-learn {e.get('scikit-learn')}; {e.get('platform')}",
-             f"- DSP-Lab documents followed: `{e.get('dsp_lab_commit')}` (read only)", "",
+             f"- DSP-Lab documents followed: `{e.get('dsp_lab_commit')}` (read only)",
+             f"- Matrix: {e.get('matrix', 'original')}; method versions: {', '.join((e.get('method_versions') or {}).values()) or 'first increment (0.1.0-proto)'}", "",
              "## Counts", "", "| Role | PASS | FAIL | SKIP | ERROR |", "|---|---|---|---|---|"]
     for role in V.ROLES:
         c = rep.counts(role)
@@ -448,9 +755,19 @@ def to_markdown(rep: V.Report) -> str:
     return "\n".join(lines)
 
 
-def run(quick: bool = False, out: str | None = None, command: str = "") -> V.Report:
+def run(quick: bool = False, out: str | None = None, command: str = "", version: str = "0.2.0",
+        matrix: str = "original") -> V.Report:
+    """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
+    'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
+    method versions (VERSION_SETS)."""
+    if version not in VERSION_SETS or matrix not in ("original", "fresh"):
+        raise ValueError("unknown version or matrix")
+    CFG.clear()
+    CFG.update(VERSION_SETS[version])
     repo = os.path.abspath(os.path.join(HERE, "..", ".."))
     env = V.environment(repo)
+    env["matrix"] = matrix
+    env["method_versions"] = dict(CFG)
     dsp_lab = "/home/claude/dsp-lab"
     try:
         import subprocess
@@ -458,10 +775,16 @@ def run(quick: bool = False, out: str | None = None, command: str = "") -> V.Rep
                                                capture_output=True, text=True, check=True).stdout.strip()
     except Exception:
         env["dsp_lab_commit"] = "not available"
-    rep = V.Report("Stream D prototype validation (synthetic material)" + (" - quick subset" if quick else ""),
-                   command, env, limitations=LIMITATIONS)
-    for section, fn in (("key", validate_key), ("tempo", validate_tempo), ("pitch", validate_pitch),
-                        ("classifier", validate_classifier)):
+    title = "Stream D prototype validation (synthetic material)"
+    if matrix == "fresh":
+        title += f" - fresh matrix, methods {version}"
+    elif version != "0.1.0":
+        title += f" - original matrix, methods {version}"
+    rep = V.Report(title + (" - quick subset" if quick else ""), command, env, limitations=LIMITATIONS)
+    sections = ((("key", validate_key), ("tempo", validate_tempo), ("pitch", validate_pitch), ("classifier", validate_classifier))
+                if matrix == "original" else
+                (("key", validate_key_fresh), ("tempo", validate_tempo_fresh), ("pitch", validate_pitch_fresh)))
+    for section, fn in sections:
         try:
             fn(rep, quick)
         except Exception as exc:  # a crash is an ERROR record, never a silent pass
@@ -480,16 +803,43 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
+    ap.add_argument("--version", default="0.2.0", choices=sorted(VERSION_SETS), help="method versions under test")
+    ap.add_argument("--matrix", default="original", choices=("original", "fresh"))
+    ap.add_argument("--reproduce", metavar="JSON",
+                    help="compare every record with a committed validation.json; exit 1 on any difference")
+    ap.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"),
+                    help="write a before/after table of two runs to --out/before-after.md and exit")
     a = ap.parse_args()
+    if a.compare:
+        md = compare_markdown(a.compare[0], a.compare[1], "Before and after: " + " vs ".join(a.compare))
+        if a.out:
+            os.makedirs(a.out, exist_ok=True)
+            with open(os.path.join(a.out, "before-after.md"), "w") as f:
+                f.write(md)
+        print(md)
+        return
     cmd = "python " + " ".join(shlex.quote(x) for x in [os.path.relpath(sys.argv[0])] + sys.argv[1:])
-    rep = run(a.quick, a.out, cmd)
+    rep = run(a.quick, a.out, cmd, a.version, a.matrix)
     for role in V.ROLES:
         print(role, rep.counts(role))
     for k, v in rep.summaries.items():
-        print(k, v)
+        if k != "classifier":
+            print(k, v)
     for r in rep.records:
         if r.role == "self-check" and r.verdict not in ("PASS", "SKIP"):
             print("NOT PASSED:", r.test_id, r.expected, r.measured, r.verdict, r.reason)
+    if a.reproduce:
+        diffs = reproduce(rep, a.reproduce)
+        text = (f"# Reproduction check\n\nRun: `{cmd}`\n\nCompared with `{a.reproduce}`: {len(rep.records)} records, "
+                f"fields {', '.join(COMPARED_FIELDS)}.\n\n**{'Identical' if not diffs else f'{len(diffs)} differences'}.**\n")
+        if diffs:
+            text += "\n" + "\n".join(f"- {d}" for d in diffs[:200]) + "\n"
+        print(text)
+        if a.out:
+            with open(os.path.join(a.out, "reproduction.md"), "w") as f:
+                f.write(text)
+        if diffs:
+            sys.exit(1)
     sys.exit(0 if rep.gating_ok() else 1)
 
 

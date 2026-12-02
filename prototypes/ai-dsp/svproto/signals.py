@@ -315,3 +315,46 @@ class Fixture:
     sr: int
     truth: dict = field(default_factory=dict)
     description: str = ""
+
+
+# ---- seeded variants for the fresh validation matrix (second increment) ---------------------------------
+# New functions only: the generators above are unchanged, so the first increment's fixtures reproduce.
+
+def progression_varied(tonic_pc: int, mode: str, sr: int, seed: int, chord_seconds: float = 0.65,
+                       timbre: str = "saw", n_harm: int = 16, with_bass: bool = True) -> np.ndarray:
+    """progression() with seeded variation: each voice of each chord gets an amplitude in [0.6, 1.0] and a
+    detune in [-5, +5] cents, and the voicing is raised by an octave for chords whose root is below
+    F (seeded coin). The key is (tonic_pc, mode) by construction."""
+    rng = np.random.default_rng(seed)
+    if mode == "major":
+        degrees = [(0, "maj"), (5, "maj"), (7, "maj"), (0, "maj")]
+    elif mode == "minor":
+        degrees = [(0, "min"), (5, "min"), (7, "maj"), (0, "min")]
+    else:
+        raise ValueError(mode)
+    pieces = []
+    for interval, quality in degrees:
+        root = (tonic_pc + interval) % 12
+        base = 60 - 12 * (root >= 6) + (12 if (root < 5 and rng.random() < 0.3) else 0)
+        midis = triad(root, quality, base) + ([36 + root] if with_bass else [])
+        x = np.zeros(int(round(chord_seconds * sr)))
+        for m in midis:
+            cents_off = rng.uniform(-5.0, 5.0)
+            amp = rng.uniform(0.6, 1.0)
+            x += amp * tone(midi_to_hz(m + cents_off / 100.0), chord_seconds, sr, timbre, n_harm, env=False)
+        x *= adsr(len(x), sr, attack=0.01, decay=0.1, sustain=0.8, release=0.05)
+        pieces.append(x)
+    return normalise(np.concatenate(pieces))
+
+
+def dyad(lower_midi: float, interval: int, seconds: float, sr: int, timbre: str = "saw", n_harm: int = 20) -> np.ndarray:
+    """Two notes `interval` semitones apart (7 = a fifth: a power chord)."""
+    return chord([lower_midi, lower_midi + interval], seconds, sr, timbre, n_harm)
+
+
+def weak_fundamental_tone(f0: float, seconds: float, sr: int, fundamental_db: float, n_harm: int = 1) -> np.ndarray:
+    """A tone whose fundamental f0 is fundamental_db (negative) below its 2nd harmonic; harmonics 3..n_harm
+    at 1/k of the 2nd harmonic's level when n_harm > 2."""
+    amps = [10 ** (fundamental_db / 20.0), 1.0] + [2.0 / k for k in range(3, n_harm + 1)]
+    x = additive(f0, seconds, sr, amps)
+    return normalise(x * adsr(len(x), sr, attack=0.01, decay=0.2, sustain=0.9))

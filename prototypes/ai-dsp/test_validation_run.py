@@ -1,5 +1,5 @@
-"""The validation harness itself: the quick matrix runs end to end, every record has a verdict, nothing is
-missing (no ERROR), the JSON is valid and the Markdown report is written. Whether the self-checks all pass
+"""The validation harness itself: the quick matrices run end to end, every record has a verdict, nothing is
+missing (no ERROR), the JSON is valid, the Markdown report is written, and 0.1.0-proto reproduces. Whether the self-checks all pass
 is reported by run_validation.py's exit status and in the committed report, not asserted here, so a known
 FAIL stays visible instead of being hidden by a weakened test."""
 import json
@@ -12,22 +12,47 @@ from svproto import validation as v
 
 
 class TestValidationRun(unittest.TestCase):
-    def test_quick_matrix(self):
+    def test_quick_original_matrix_reproduces_version_010(self):
+        # 0.1.0-proto must never change silently: the quick original matrix run with the 0.1.0 methods must
+        # reproduce the committed record (numbers within 1e-9 relative, to allow last-bit differences of
+        # other CPUs' SIMD paths; verdicts, stimuli and method versions exactly).
+        committed = os.path.join(os.path.dirname(__file__), "..", "..", "docs", "research", "ai-dsp", "validation",
+                                 "quick", "validation.json")
         with tempfile.TemporaryDirectory() as d:
-            rep = run_validation.run(quick=True, out=d, command="unittest")
-            self.assertGreater(rep.counts("self-check")["PASS"], 300)
-            self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
-            for r in rep.records:
-                self.assertIn(r.verdict, v.VERDICTS)
-                self.assertTrue(r.reference)
-                self.assertTrue(r.method)
+            rep = run_validation.run(quick=True, out=d, command="unittest", version="0.1.0", matrix="original")
+            self.assertEqual(rep.counts()["ERROR"], 0)
+            diffs = run_validation.reproduce(rep, committed, rel_tol=1e-9)
+            self.assertEqual(diffs, [], "\n".join(diffs[:20]))
             doc = json.load(open(os.path.join(d, "validation.json")))
             self.assertEqual(len(doc["records"]), len(rep.records))
             md = open(os.path.join(d, "validation.md")).read()
             self.assertIn("## Limitations", md)
             self.assertIn("Synthetic material only", md)
-            for section in ("key", "tempo", "pitch", "classifier"):
+
+    def test_quick_fresh_matrix_runs_without_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            rep = run_validation.run(quick=True, out=d, command="unittest", version="0.2.0", matrix="fresh")
+            self.assertGreater(rep.counts("self-check")["PASS"], 250)
+            self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
+            for r in rep.records:
+                self.assertIn(r.verdict, v.VERDICTS)
+                self.assertTrue(r.reference)
+                self.assertTrue(r.method.endswith("0.2.0-proto"), r.method)
+            for section in ("key", "tempo", "pitch"):
                 self.assertIn(section, rep.summaries)
+
+    def test_reproduce_detects_a_change(self):
+        rep = v.Report("t", "c", {})
+        rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.json")
+            open(path, "w").write(rep.to_json())
+            self.assertEqual(run_validation.reproduce(rep, path), [])
+            rep.records[0].measured = 2.0 + 1e-12
+            self.assertEqual(len(run_validation.reproduce(rep, path)), 1)          # strict
+            self.assertEqual(run_validation.reproduce(rep, path, rel_tol=1e-9), [])  # tolerant
+            rep.records[0].verdict = "PASS"
+            self.assertEqual(len(run_validation.reproduce(rep, path, rel_tol=1e-9)), 1)
 
 
 if __name__ == "__main__":

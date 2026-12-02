@@ -19,8 +19,16 @@ Method:
      bar earlier), the BPM is snapped to 60 n / duration (exact for a trimmed loop) and n is reported.
      One-bar loops are not snapped (no internal bar line to compare with).
 
-Gates: too_short (< 2.0 s), silent (< -60 dBFS RMS), not_rhythmic (fewer than 4 onsets, or salience at the
-chosen tempo < 0.2). score is the salience: raw and uncalibrated.
+Gates: too_short (< 2.0 s), silent (< -60 dBFS RMS), not_rhythmic (fewer than 4 onsets, or salience < 0.2).
+score is the salience at the chosen tempo: raw and uncalibrated.
+
+Versions:
+  tempo/0.1.0-proto  not_rhythmic when the salience AT THE CHOSEN TEMPO is < 0.2.
+  tempo/0.2.0-proto  with at least 8 onsets, not_rhythmic only when the best salience over the metrical family
+                     {T/2, T, 2T} is < 0.2 (finding F-D2: a swung break had 0.196 at 174 BPM and 0.277 at 87 BPM;
+                     the rhythm exists, only the level is in question). With fewer onsets the 0.1.0 rule applies
+                     (a four-chord pad must not pass on its chord changes alone). The chosen tempo and its
+                     candidates are unchanged.
 """
 from __future__ import annotations
 
@@ -32,7 +40,10 @@ from scipy.signal import find_peaks, resample_poly
 
 from . import spectral
 
-METHOD_VERSION = "tempo/0.1.0-proto"
+V010 = "tempo/0.1.0-proto"
+V020 = "tempo/0.2.0-proto"
+VERSIONS = (V010, V020)
+METHOD_VERSION = V020          # the latest; 0.1.0-proto stays selectable and unchanged
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -48,6 +59,7 @@ LOOP_BEATS = (8, 16, 32, 64)
 SEAM_MIN_CORRELATION = 0.7
 MIN_ONSETS = 4
 MIN_PERIODICITY = 0.2
+FAMILY_MIN_ONSETS = 8           # 0.2.0-proto: the family gate needs at least this many onsets
 
 
 @dataclass
@@ -62,6 +74,7 @@ class TempoResult:
     candidates: list = field(default_factory=list)   # [(bpm, salience), ...]
     onsets: int = 0
     seam_correlation: float | None = None    # loop-seam check for the snapping candidate
+    family_score: float | None = None        # best salience over {T/2, T, 2T} (gate of 0.2.0-proto)
 
 
 def onset_strength(x: np.ndarray, sr: int):
@@ -133,23 +146,27 @@ def salience(r: np.ndarray, fps: float, bpm: float) -> float:
     return float(np.mean(vals)) if len(vals) >= 2 else -math.inf
 
 
-def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, snap: bool = True) -> TempoResult:
+def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, snap: bool = True,
+                   version: str = METHOD_VERSION) -> TempoResult:
+    if version not in VERSIONS:
+        raise ValueError(f"unknown method version {version}")
+    METHOD = version
     duration = len(x) / sr
     if duration < MIN_SECONDS:
-        return TempoResult(METHOD_VERSION, "too_short")
+        return TempoResult(METHOD, "too_short")
     if spectral.rms_db(x) < SILENCE_DB:
-        return TempoResult(METHOD_VERSION, "silent")
+        return TempoResult(METHOD, "silent")
     env, fps = onset_strength(x, sr)
     top = float(np.percentile(env, 99))
     pk, _ = find_peaks(env, height=0.3 * top if top > 0 else 1.0, distance=max(1, int(0.05 * fps)))
     onsets = int(len(pk))
     if onsets < MIN_ONSETS:
-        return TempoResult(METHOD_VERSION, "not_rhythmic", onsets=onsets)
+        return TempoResult(METHOD, "not_rhythmic", onsets=onsets)
     r = _acf(env)
     grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
     sal = np.array([salience(r, fps, b) for b in grid])
     if not np.any(np.isfinite(sal)):
-        return TempoResult(METHOD_VERSION, "too_short", onsets=onsets)
+        return TempoResult(METHOD, "too_short", onsets=onsets)
     i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
     bpm = float(grid[i])
     if 0 < i < len(grid) - 1 and all(np.isfinite(sal[i - 1:i + 2])):
@@ -162,8 +179,11 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     for b in (bpm / 2.0, bpm, bpm * 2.0):
         sv = salience(r, fps, b)
         cands.append((round(b, 3), round(sv, 4) if math.isfinite(sv) else None))
-    res = TempoResult(METHOD_VERSION, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets)
-    if score < MIN_PERIODICITY:
+    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets)
+    family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
+    res.family_score = family
+    use_family = version != V010 and onsets >= FAMILY_MIN_ONSETS
+    if (family if use_family else score) < MIN_PERIODICITY:
         res.gate, res.bpm = "not_rhythmic", None
         return res
     if snap:

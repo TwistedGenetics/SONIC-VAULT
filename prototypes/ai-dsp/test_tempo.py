@@ -51,6 +51,19 @@ class TestTempo(unittest.TestCase):
         r = tempo.estimate_tempo(x, 44100)
         self.assertFalse(tempo.accuracy1(170, r.bpm))
 
+    def test_f_d2_swung_break_family_gate(self):
+        # Finding F-D2 (quick validation of 18bc853): refused by 0.1.0-proto, which stays frozen.
+        x = s.drum_loop(174, 4, 44100, "break", swing=0.1, humanise_ms=3.0, seed=355)
+        self.assertEqual(tempo.estimate_tempo(x, 44100, version=tempo.V010).gate, "not_rhythmic")
+        r = tempo.estimate_tempo(x, 44100, version=tempo.V020)
+        self.assertEqual(r.gate, "ok")
+        self.assertTrue(tempo.accuracy1(174, r.bpm))
+        # A four-chord pad has 4 onsets: the family gate does not apply and it stays refused.
+        self.assertEqual(tempo.estimate_tempo(s.progression(5, "minor", 44100), 44100, version=tempo.V020).gate,
+                         "not_rhythmic")
+        with self.assertRaises(ValueError):
+            tempo.estimate_tempo(x, 44100, version="tempo/9.9")
+
     def test_accuracy_measures(self):
         self.assertTrue(tempo.accuracy1(170, 176.0))
         self.assertFalse(tempo.accuracy1(170, 177.0))

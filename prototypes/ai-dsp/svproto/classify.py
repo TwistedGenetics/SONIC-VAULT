@@ -121,7 +121,7 @@ def features(x: np.ndarray, sr: int = SR) -> np.ndarray:
     active = w > 1e-3 * w.max()
     slope = float(np.polyfit(t[active], np.log(cent[active] + 1), 1)[0]) if active.sum() > 2 else 0.0
     zcr = float(np.mean(np.abs(np.diff(np.sign(x))) > 0))
-    r = pitch.root_note(x, sr, correct_octave=False)
+    r = pitch.root_note(x, sr, correct_octave=False, version=pitch.ROOT_V010)   # pinned: dsp-features/0.1.0-proto
     pitched = 1.0 if r.gate == "ok" else 0.0
     f0 = r.settled_hz if r.settled_hz else 0.0
     glide = (r.glide_cents or 0.0) / 1200.0

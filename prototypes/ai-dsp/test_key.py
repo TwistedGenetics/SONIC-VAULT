@@ -11,11 +11,12 @@ class TestKey(unittest.TestCase):
         for sr, timbre, cases in ((44100, "saw", ((0, "major"), (9, "minor"), (6, "major"))),
                                   (48000, "square", ((3, "minor"), (10, "major"), (4, "minor")))):
             for tonic, mode in cases:
-                with self.subTest(sr=sr, tonic=tonic, mode=mode):
-                    r = key.detect_key(s.progression(tonic, mode, sr, timbre=timbre), sr)
-                    self.assertEqual(r.gate, "ok")
-                    self.assertEqual((r.tonic, r.mode), (tonic, mode))
-                    self.assertEqual(r.method, "key/0.1.0-proto")
+                for version in key.VERSIONS:
+                    with self.subTest(sr=sr, tonic=tonic, mode=mode, version=version):
+                        r = key.detect_key(s.progression(tonic, mode, sr, timbre=timbre), sr, version=version)
+                        self.assertEqual(r.gate, "ok")
+                        self.assertEqual((r.tonic, r.mode), (tonic, mode))
+                        self.assertEqual(r.method, version)
 
     def test_detuned_material(self):
         r = key.detect_key(s.progression(7, "minor", 44100, detune_cents=30), 44100)
@@ -47,6 +48,19 @@ class TestKey(unittest.TestCase):
     def test_short_and_silent(self):
         self.assertEqual(key.detect_key(s.progression(0, "major", 44100)[:44100], 44100).gate, "too_short")
         self.assertEqual(key.detect_key(np.zeros(44100 * 3), 44100).gate, "silent")
+
+    def test_f_d1_square_wave_progression(self):
+        # Finding F-D1 (validation of 18bc853): 0.1.0-proto read this as G major; it stays frozen.
+        x = s.progression(0, "major", 44100, chord_seconds=0.6, timbre="square", n_harm=16)
+        old = key.detect_key(x, 44100, version=key.V010)
+        self.assertEqual((old.tonic, old.mode), (7, "major"))
+        new = key.detect_key(x, 44100, version=key.V020)
+        self.assertEqual((new.gate, new.tonic, new.mode), ("ok", 0, "major"))
+        self.assertGreater(new.margin, old.margin)
+
+    def test_unknown_version_is_refused(self):
+        with self.assertRaises(ValueError):
+            key.detect_key(s.progression(0, "major", 44100), 44100, version="key/9.9")
 
     def test_mirex_weights(self):
         self.assertEqual(key.mirex_score(0, "major", 0, "major"), 1.0)

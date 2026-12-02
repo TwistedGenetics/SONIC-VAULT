@@ -64,6 +64,57 @@ class TestRootNote(unittest.TestCase):
                     self.assertAlmostEqual(r.cents, 23.0, delta=5.0)
 
 
+class TestFindingsVersion020(unittest.TestCase):
+    """F-D3 to F-D6: 0.1.0-proto stays frozen (pinned here), 0.2.0-proto fixes them."""
+    sr = 44100
+
+    def both(self, x):
+        return (pitch.root_note(x, self.sr, version=pitch.ROOT_V010), pitch.root_note(x, self.sr, version=pitch.ROOT_V020))
+
+    def test_f_d3_cents_near_1_khz(self):
+        old, new = self.both(s.tone(s.midi_to_hz(84 - 0.1777), 0.5, self.sr, "saw"))
+        self.assertGreater(abs(old.cents + 17.77), 5.0)
+        self.assertEqual(new.root_midi, 84)
+        self.assertAlmostEqual(new.cents, -17.77, delta=1.0)
+
+    def test_f_d4_weak_fundamental_is_flagged_not_guessed(self):
+        old, new = self.both(s.normalise(s.additive(41.2, 1.0, self.sr, [0.1, 1.0])))   # fundamental 20 dB under
+        self.assertEqual((old.gate, old.root_midi), ("ok", 40))
+        self.assertEqual((new.gate, new.root_midi, new.pitch_class), ("octave_ambiguous", None, 4))
+        self.assertEqual(new.octave.verdict, "weak_fundamental")
+        self.assertLess(new.octave.evidence["sub_octave_db"], -10.0)
+        # Within 12 dB the fundamental is found directly, as before.
+        _, ok = self.both(s.normalise(s.additive(41.2, 1.0, self.sr, [0.25, 1.0])))
+        self.assertEqual((ok.gate, ok.root_midi), ("ok", 28))
+
+    def test_f_d5_fifth_dyad_is_not_a_single_pitch(self):
+        old, new = self.both(s.chord([48, 55], 1.0, self.sr))
+        self.assertEqual((old.gate, old.root_midi), ("ok", 36))
+        self.assertEqual(new.gate, "not_single_pitch")
+        self.assertEqual(new.poly.verdict, "chord_suspected")
+        # A missing-fundamental tone keeps its 5th harmonic and stays a single pitch.
+        _, mf = self.both(s.normalise(s.additive(110.0, 1.0, self.sr, [0, 1, 1, 1, 1, 1])))
+        self.assertEqual((mf.gate, mf.root_midi), ("ok", 45))
+
+    def test_f_d6_floor_25_hz(self):
+        old, new = self.both(s.tone(27.5, 1.0, self.sr, "saw"))
+        self.assertEqual(old.gate, "atonal")
+        self.assertEqual((new.gate, new.root_midi), ("ok", 21))
+
+    def test_written_note_weak_fundamental_is_undetermined(self):
+        oc = pitch.OctaveCheck(pitch.OCT_V020, "weak_fundamental", None)
+        self.assertEqual(pitch.compare_with_written(54.0, oc, 6, 3)["relation"], "octave_undetermined")
+
+    def test_unknown_versions_are_refused(self):
+        x = s.tone(110.0, 0.5, self.sr)
+        for call in (lambda: pitch.root_note(x, self.sr, version="root-note/9.9"),
+                     lambda: pitch.track(x, self.sr, version="pitch-track/9.9"),
+                     lambda: pitch.polyphony(x, self.sr, 110.0, version="polyphony/9.9"),
+                     lambda: pitch.octave_check(x, self.sr, 110.0, version="octave-check/9.9")):
+            with self.assertRaises(ValueError):
+                call()
+
+
 class TestOctaveCheck(unittest.TestCase):
     sr = 44100
 

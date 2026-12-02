@@ -77,13 +77,16 @@ def hpss_masks(S: np.ndarray, time_kernel: int = 17, freq_kernel: int = 81):
 
 
 def chroma_frames(S: np.ndarray, freqs: np.ndarray, tuning_cents: float = 0.0, fmin: float = 55.0,
-                  fmax: float = 5000.0, harmonic_weighting: bool = True, max_peaks: int = 80) -> np.ndarray:
+                  fmax: float = 5000.0, harmonic_weighting: bool = True, max_peaks: int = 80,
+                  octave_exempt: bool = False) -> np.ndarray:
     """Per-frame 12-bin pitch-class profiles (C = 0) from spectral peaks of a magnitude spectrogram.
     Each frame's strongest peaks (at most max_peaks, above -60 dB re the frame maximum) add their magnitude
     to the nearest pitch class with a weight cos^2(pi * deviation in semitones), zero half a semitone away.
     With harmonic_weighting, a peak within 15 cents of the h-th harmonic (h = 2..8) of a lower peak that is
     at least as strong counts 1/h: harmonics of one note (a saw's 5th harmonic is its major third) are
     attenuated, while a chord tone that coincides with a harmonic is kept with reduced weight.
+    With octave_exempt, harmonics 2, 4 and 8 are not attenuated: they cannot be told apart from octave
+    doublings of a chord tone and carry the same pitch class anyway (key/0.2.0-proto, finding F-D1).
     A4 = 440 Hz * 2^(tuning/1200)."""
     ref = 440.0 * 2 ** (tuning_cents / 1200.0)
     out = np.zeros((len(S), 12))
@@ -102,6 +105,8 @@ def chroma_frames(S: np.ndarray, freqs: np.ndarray, tuning_cents: float = 0.0, f
                 g, b = f[:i], a[:i]
                 h = np.rint(f[i] / g)
                 ok = (b >= a[i]) & (h >= 2) & (h <= 8)
+                if octave_exempt:
+                    ok &= (h != 2) & (h != 4) & (h != 8)
                 if np.any(ok):
                     dev = np.abs(1200.0 * np.log2(f[i] / (np.maximum(h, 1) * g)))
                     hit = ok & (dev <= 15.0)

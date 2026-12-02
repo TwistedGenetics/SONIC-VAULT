@@ -20,6 +20,13 @@ Gates (a key is reported only when the gate is 'ok'; candidates are always kept 
     ambiguous        best minus second-best correlation < 0.02
 
 score and margin are raw correlation values, NOT calibrated probabilities (no calibration exists yet).
+
+Versions:
+  key/0.1.0-proto  harmonic weighting attenuates every harmonic h = 2..8 of a stronger lower peak by 1/h.
+  key/0.2.0-proto  harmonics 2, 4 and 8 are exempt (finding F-D1: the weighting also attenuated octave
+                   doublings of the bass, so a square-wave C major progression read as G major). Chosen on
+                   development material (22.05 kHz, saw/triangle/square, 0.75 s chords): 96/96 correct and
+                   minimum margin 0.064, against 95/96 and 0.008 for 0.1.0.
 All thresholds are provisional, chosen on generated development material; see the validation report.
 The profile values below are as reproduced in the MIR literature and must be checked against the original
 publications before any production use (docs/research/ai-dsp/SURVEY.md, key detection).
@@ -34,7 +41,10 @@ from scipy.signal import resample_poly
 
 from . import spectral
 
-METHOD_VERSION = "key/0.1.0-proto"
+V010 = "key/0.1.0-proto"
+V020 = "key/0.2.0-proto"
+VERSIONS = (V010, V020)
+METHOD_VERSION = V020          # the latest; 0.1.0-proto stays selectable and unchanged
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -102,11 +112,15 @@ def correlate_profiles(c: np.ndarray, profile: str = "krumhansl"):
     return out
 
 
-def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weighting: bool = True) -> KeyResult:
+def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weighting: bool = True,
+               version: str = METHOD_VERSION) -> KeyResult:
+    if version not in VERSIONS:
+        raise ValueError(f"unknown method version {version}")
+    METHOD = version
     if len(x) < MIN_SECONDS * sr:
-        return KeyResult(METHOD_VERSION, "too_short")
+        return KeyResult(METHOD, "too_short")
     if spectral.rms_db(x) < SILENCE_DB:
-        return KeyResult(METHOD_VERSION, "silent")
+        return KeyResult(METHOD, "silent")
     if sr != ANALYSIS_SR:
         g = math.gcd(int(sr), ANALYSIS_SR)
         x = resample_poly(x, ANALYSIS_SR // g, int(sr) // g)
@@ -117,11 +131,12 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
     SH = S * hmask
     harmonic_ratio = float(np.sum(SH * SH) / max(np.sum(S * S), 1e-30))
     tuning = spectral.tuning_offset_from(SH, freqs)
-    cf = spectral.chroma_frames(SH, freqs, tuning_cents=tuning, harmonic_weighting=harmonic_weighting)
+    cf = spectral.chroma_frames(SH, freqs, tuning_cents=tuning, harmonic_weighting=harmonic_weighting,
+                                octave_exempt=(version != V010))
     c = cf.sum(axis=0)
     total = float(c.sum())
     if total <= 0:
-        return KeyResult(METHOD_VERSION, "atonal", tuning_cents=tuning, harmonic_ratio=harmonic_ratio)
+        return KeyResult(METHOD, "atonal", tuning_cents=tuning, harmonic_ratio=harmonic_ratio)
     p = c / total
     nz = p[p > 0]
     entropy = float(-(nz * np.log(nz)).sum() / math.log(12))
@@ -138,7 +153,7 @@ def detect_key(x: np.ndarray, sr: int, profile: str = "krumhansl", harmonic_weig
 
     cands = correlate_profiles(c, profile)
     best, second = cands[0], cands[1]
-    res = KeyResult(METHOD_VERSION, "ok", tonic=best[0], mode=best[1], score=best[2], margin=best[2] - second[2],
+    res = KeyResult(METHOD, "ok", tonic=best[0], mode=best[1], score=best[2], margin=best[2] - second[2],
                     tuning_cents=tuning, harmonic_ratio=harmonic_ratio, harmonic_change=change,
                     chroma=[float(v) for v in c / c.max()],
                     candidates=[(t, m, round(r, 4)) for t, m, r in cands[:5]])

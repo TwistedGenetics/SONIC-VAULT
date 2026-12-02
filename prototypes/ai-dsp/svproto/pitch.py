@@ -13,6 +13,18 @@ Method versions:
 
 Conventions: MIDI 69 = A4 = 440 Hz; stored values are MIDI numbers, never note names (D-12). Scores are raw
 and uncalibrated. Thresholds are provisional, chosen on generated development material.
+
+Versions (0.1.0-proto stays selectable and unchanged; 0.2.0-proto is the default):
+    pitch-track/0.2.0-proto   search floor 25 Hz instead of 30 Hz (finding F-D6: a 30 Hz sine was refused).
+    polyphony/0.2.0-proto     a missing harmonic 1 with every partial on a multiple of 2 or 3 of f0 and none
+                              on 5 or 7 is a fifth dyad (finding F-D5: C3 + G3 read as C2), 'chord_suspected'.
+    octave-check/0.2.0-proto  a partial one octave below f0 at -30 to -10 dB re the strongest harmonic is
+                              'weak_fundamental' (finding F-D4: a sub 20 dB under its 2nd harmonic read an
+                              octave up and was called consistent). Which octave is the root is an open owner
+                              question, so the root-note method reports the pitch class and no octave.
+    root-note/0.2.0-proto     uses the three above, and refines the settled f0 from the energy-weighted
+                              harmonic partials of the settled segment at the input rate (finding F-D3: a +5
+                              cent bias near 1 kHz from YIN lag interpolation at 22.05 kHz).
 """
 from __future__ import annotations
 
@@ -24,10 +36,19 @@ from scipy.signal import resample_poly
 
 from . import spectral
 
-TRACK_VERSION = "pitch-track/0.1.0-proto"
-POLYPHONY_VERSION = "polyphony/0.1.0-proto"
-OCTAVE_VERSION = "octave-check/0.1.0-proto"
-ROOT_VERSION = "root-note/0.1.0-proto"
+TRACK_V010, TRACK_V020 = "pitch-track/0.1.0-proto", "pitch-track/0.2.0-proto"
+POLY_V010, POLY_V020 = "polyphony/0.1.0-proto", "polyphony/0.2.0-proto"
+OCT_V010, OCT_V020 = "octave-check/0.1.0-proto", "octave-check/0.2.0-proto"
+ROOT_V010, ROOT_V020 = "root-note/0.1.0-proto", "root-note/0.2.0-proto"
+TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V020
+# root-note version -> the versions of the methods it uses
+ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020)}
+TRACK_FMIN = {TRACK_V010: 30.0, TRACK_V020: 25.0}
+
+
+def _check(version, allowed):
+    if version not in allowed:
+        raise ValueError(f"unknown method version {version}")
 
 ANALYSIS_SR = 22050
 FMIN, FMAX = 30.0, 2000.0
@@ -50,10 +71,10 @@ def _resample(x: np.ndarray, sr: int):
     return resample_poly(x, ANALYSIS_SR // g, int(sr) // g)
 
 
-def cmndf_frames(x: np.ndarray, sr: int = ANALYSIS_SR):
+def cmndf_frames(x: np.ndarray, sr: int = ANALYSIS_SR, fmin: float = FMIN):
     """Cumulative-mean-normalised difference (YIN, de Cheveigne & Kawahara 2002) for frames of x every HOP
-    samples. Returns (d' of shape (frames, max_lag + 1), frame start indices, max_lag)."""
-    max_lag = int(math.ceil(sr / FMIN))
+    samples, lags up to sr / fmin. Returns (d' of shape (frames, max_lag + 1), frame start indices, max_lag)."""
+    max_lag = int(math.ceil(sr / fmin))
     n = W + max_lag
     if len(x) < n:
         x = np.pad(x, (0, n - len(x)))
@@ -123,12 +144,13 @@ class Track:
     rms_db: np.ndarray         # frame RMS (dBFS) of the analysed signal
 
 
-def track(x: np.ndarray, sr: int) -> Track:
+def track(x: np.ndarray, sr: int, version: str = TRACK_VERSION) -> Track:
     """pYIN-style f0 track: per-frame candidates, then Viterbi over (candidates + one unvoiced state) with
     voicing switches of probability SWITCH_PROB and pitch jumps weighted by a triangle of half-width
     MAX_JUMP_CENTS (larger jumps, octave jumps included, get JUMP_FLOOR)."""
+    _check(version, TRACK_FMIN)
     y = _resample(np.asarray(x, dtype=float), sr)
-    dn, starts, max_lag = cmndf_frames(y)
+    dn, starts, max_lag = cmndf_frames(y, fmin=TRACK_FMIN[version])
     cands = [frame_candidates(row) for row in dn]
     centre = starts + (W + max_lag) / 2.0
     times = centre / ANALYSIS_SR
@@ -178,7 +200,7 @@ def track(x: np.ndarray, sr: int) -> Track:
                 f0[t] = cands[t][j][0]
             j = back[t][j]
     vp = np.array([sum(p for _, p in c) for c in cands])
-    return Track(TRACK_VERSION, times, f0, vp, rms)
+    return Track(version, times, f0, vp, rms)
 
 
 # ---- spectral evidence ---------------------------------------------------------------------------------
@@ -229,14 +251,19 @@ class PolyphonyResult:
     lowest_strong_harmonic: int | None = None
 
 
-def polyphony(seg: np.ndarray, sr: int, f0: float) -> PolyphonyResult:
+def polyphony(seg: np.ndarray, sr: int, f0: float, version: str = POLYPHONY_VERSION) -> PolyphonyResult:
     """single_pitch when the harmonics of f0 explain >= 80 % of the partial energy and a strong partial
     (>= -20 dB) sits on harmonic 1 or 2. A chord's partials are often all harmonics of a low common
     subharmonic (C-E-G = harmonics 4, 5, 6 of C two octaves down), so a lowest strong harmonic of 3 or more
-    is 'chord_suspected'; explained < 80 % is 'inharmonic' (or a chord whose ratios are not simple)."""
+    is 'chord_suspected'; explained < 80 % is 'inharmonic' (or a chord whose ratios are not simple).
+    0.2.0-proto adds the fifth dyad: harmonic 1 absent (below -30 dB), every partial above -40 dB on a
+    multiple of 2 or 3 of f0, and nothing on harmonics 5 and 7 although they are in range: two notes a fifth
+    apart (C3 + G3 = harmonics 2 and 3 of C2), 'chord_suspected'. A missing-fundamental tone keeps its
+    5th harmonic and stays a single pitch."""
+    _check(version, (POLY_V010, POLY_V020))
     P = partials(seg, sr)
     if not len(P.freqs):
-        return PolyphonyResult(POLYPHONY_VERSION, "no_partials")
+        return PolyphonyResult(version, "no_partials")
     ex = explained(P, f0)
     h = np.maximum(np.rint(P.freqs / f0), 1).astype(int)
     tol = np.maximum(h * f0 * (2 ** (30 / 1200.0) - 1.0), 0.75 * P.resolution_hz)
@@ -247,9 +274,24 @@ def polyphony(seg: np.ndarray, sr: int, f0: float) -> PolyphonyResult:
         v = "inharmonic"
     elif lowest is None or lowest >= 3:
         v = "chord_suspected"
+    elif version != POLY_V010 and _fifth_dyad(P, f0, h, on):
+        v = "chord_suspected"
     else:
         v = "single_pitch"
-    return PolyphonyResult(POLYPHONY_VERSION, v, ex, lowest)
+    return PolyphonyResult(version, v, ex, lowest)
+
+
+def _fifth_dyad(P: Partials, f0: float, h: np.ndarray, on: np.ndarray) -> bool:
+    fmax = min(5000.0, float(P.freqs.max()) * 1.05)
+    if 7 * f0 > fmax:
+        return False                                   # harmonics 5 and 7 not observable
+    if _near(P, f0) >= 10 ** (-30 / 20):
+        return False                                   # harmonic 1 present
+    present = on & (P.mags >= 10 ** (-40 / 20))
+    hs = set(int(k) for k in h[present])
+    if not hs or any(k % 2 and k % 3 for k in hs):
+        return False                                   # a partial off the 2-or-3 lattice (5, 7, 11, ...)
+    return 5 not in hs and 7 not in hs
 
 
 @dataclass
@@ -265,9 +307,10 @@ class OctaveCheck:
 
 SUB_RATIO_MIN = 0.1
 ODD_RATIO_MAX = 0.05
+WEAK_FUNDAMENTAL_DB = -30.0      # 0.2.0-proto; above -10 dB the sub_ratio rule (suspect_high) applies first
 
 
-def octave_check(seg: np.ndarray, sr: int, f0: float) -> OctaveCheck:
+def octave_check(seg: np.ndarray, sr: int, f0: float, version: str = OCTAVE_VERSION) -> OctaveCheck:
     """Is f0 (from any source: a detector, a name, sampler metadata) the fundamental, or an octave off?
 
     suspect_high  f0 is likely an octave too high: partials at odd multiples of f0/2 (sub_ratio >= 0.1)
@@ -277,12 +320,17 @@ def octave_check(seg: np.ndarray, sr: int, f0: float) -> OctaveCheck:
     ambiguous     the partials are an octave stack (all strong partials at f_low 2^j, at least 3 of them,
                   the lowest not the strongest): the pitch class is defined, the octave is not.
     inconsistent  f0's harmonics explain < 80 % of the partial energy (wrong pitch class, chord, inharmonic).
-    Order of the tests: ambiguous, suspect_high, inconsistent, suspect_low, consistent (an f0 an octave too
-    high explains only the even harmonics, so suspect_high is tested before inconsistent).
+    weak_fundamental  (0.2.0-proto) a partial one octave below f0 at -30 to -10 dB re the strongest harmonic
+                  of f0, with f0/2 explaining >= 90 %: the physical fundamental is weak; which octave is the
+                  root is undetermined (owner question), so no shift is suggested.
+    Order of the tests: ambiguous, suspect_high, inconsistent, suspect_low, weak_fundamental (0.2.0),
+    consistent (an f0 an octave too high explains only the even harmonics, so suspect_high is tested before
+    inconsistent).
     """
+    _check(version, (OCT_V010, OCT_V020))
     P = partials(seg, sr)
     if not len(P.freqs):
-        return OctaveCheck(OCTAVE_VERSION, "no_partials")
+        return OctaveCheck(version, "no_partials")
     fmax = min(5000.0, 0.45 * sr)
     K = max(1, min(16, int(fmax / f0)))
     on = np.array([_near(P, k * f0) for k in range(1, K + 1)])
@@ -300,7 +348,10 @@ def octave_check(seg: np.ndarray, sr: int, f0: float) -> OctaveCheck:
         j = np.log2(fs / flow)
         stack = bool(np.all(np.abs(j - np.rint(j)) * 1200.0 <= 30.0)) and ms[np.argmin(fs)] < ms.max() * 0.5
     ev = {"explained_half": ex_half, "explained_double": ex_double, "octave_stack": stack, "partials": int(len(P.freqs))}
-    res = OctaveCheck(OCTAVE_VERSION, "consistent", 0, sub, odd, ex, ev)
+    res = OctaveCheck(version, "consistent", 0, sub, odd, ex, ev)
+    half_db = 20 * math.log10(half[0] / on.max()) if half[0] > 0 and on.max() > 0 else -math.inf
+    if version != OCT_V010:
+        ev["sub_octave_db"] = half_db
     if stack:
         res.verdict, res.shift_semitones = "ambiguous", None
     elif sub >= SUB_RATIO_MIN and ex_half >= 0.9 and f0 / 2.0 >= FMIN * 0.5:
@@ -309,6 +360,8 @@ def octave_check(seg: np.ndarray, sr: int, f0: float) -> OctaveCheck:
         res.verdict, res.shift_semitones = "inconsistent", None
     elif odd <= ODD_RATIO_MAX and ex_double >= 0.8:
         res.verdict, res.shift_semitones = "suspect_low", 12
+    elif version != OCT_V010 and WEAK_FUNDAMENTAL_DB <= half_db and ex_half >= 0.9:
+        res.verdict, res.shift_semitones = "weak_fundamental", None
     return res
 
 
@@ -355,27 +408,60 @@ def _runs(tr: Track, active: np.ndarray):
     return [r for r in runs if len(r) * hop_s >= MIN_RUN_SECONDS]
 
 
-def root_note(x: np.ndarray, sr: int, correct_octave: bool = True) -> RootResult:
+def refine_f0(seg: np.ndarray, sr: int, f0: float, max_harmonic: int = 10, floor_db: float = -30.0) -> float:
+    """root-note/0.2.0-proto: least-squares f0 from the harmonic partials of the segment at the input rate.
+    For each harmonic h <= max_harmonic (below 5 kHz), the energy-weighted mean frequency f_h of the partials
+    within 30 cents (or 1.5 bins) and above floor_db; f0 = sum(w h f_h) / sum(w h^2) with w = energy. The
+    weighted mean keeps detuned layers (Reese) centred. The estimate is used only within 30 cents of f0."""
+    P = partials(seg, sr)
+    if not len(P.freqs):
+        return f0
+    floor = 10 ** (floor_db / 20)
+    num = den = 0.0
+    top = min(5000.0, float(P.freqs.max()) * 1.05)
+    for h in range(1, max_harmonic + 1):
+        target = h * f0
+        if target > top:
+            break
+        tol = max(target * (2 ** (30 / 1200.0) - 1.0), 0.75 * P.resolution_hz)
+        m = (np.abs(P.freqs - target) <= tol) & (P.mags >= floor)
+        if not np.any(m):
+            continue
+        e = P.mags[m] ** 2
+        fh = float(np.sum(e * P.freqs[m]) / np.sum(e))
+        w = float(np.sum(e))
+        num += w * h * fh
+        den += w * h * h
+    if den <= 0:
+        return f0
+    fr = num / den
+    return fr if abs(1200.0 * math.log2(fr / f0)) <= 30.0 else f0
+
+
+def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str = ROOT_VERSION) -> RootResult:
+    _check(version, ROOT_USES)
+    track_v, poly_v, oct_v = ROOT_USES[version]
+    frame_seconds = (W + math.ceil(ANALYSIS_SR / TRACK_FMIN[track_v])) / ANALYSIS_SR
     x = np.asarray(x, dtype=float)
     if not len(x) or float(np.max(np.abs(x))) < 1e-4:
-        return RootResult(ROOT_VERSION, "silent")
+        return RootResult(version, "silent")
     x = x[: int(MAX_SECONDS * sr)]
-    if len(x) < FRAME_SECONDS * sr:
-        return RootResult(ROOT_VERSION, "too_short")
-    tr = track(x, sr)
+    if len(x) < frame_seconds * sr:
+        return RootResult(version, "too_short")
+    tr = track(x, sr, track_v)
     if not len(tr.f0):
-        return RootResult(ROOT_VERSION, "too_short")
+        return RootResult(version, "too_short")
     active = tr.rms_db >= (np.max(tr.rms_db) + ACTIVE_DB)
     runs = _runs(tr, active)
     if not runs:
-        return RootResult(ROOT_VERSION, "atonal")
+        return RootResult(version, "atonal")
     med = [float(np.median(tr.f0[r])) for r in runs]
     settled_i = len(runs) - 1
     longest_i = int(np.argmax([len(r) for r in runs]))
     settled = med[settled_i]
     voiced = [t for t in range(len(tr.f0)) if active[t] and not math.isnan(tr.f0[t])]
     attack = float(tr.f0[voiced[0]])
-    res = RootResult(ROOT_VERSION, "ok", settled_hz=settled, main_hz=med[longest_i], attack_hz=attack,
+    res = RootResult(version, "ok", settled_hz=settled, main_hz=med[longest_i], attack_hz=attack,
                      glide_cents=1200.0 * math.log2(attack / settled),
                      score=float(np.mean(tr.voiced_prob[runs[settled_i]])),
                      runs=[(float(tr.times[r[0]]), float(tr.times[r[-1]]), m) for r, m in zip(runs, med)])
@@ -383,17 +469,20 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True) -> RootResult
     a = max(0, int((tr.times[runs[settled_i][0]] - 0.5 * (W + HOP) / ANALYSIS_SR) * sr))
     b = min(len(x), int((tr.times[runs[settled_i][-1]] + 0.5 * (W + HOP) / ANALYSIS_SR) * sr))
     seg = x[a:b]
-    res.poly = polyphony(seg, sr, settled)
+    res.poly = polyphony(seg, sr, settled, poly_v)
     if res.poly.verdict != "single_pitch":
         res.gate = "not_single_pitch"
         return res
-    res.octave = octave_check(seg, sr, settled)
+    res.octave = octave_check(seg, sr, settled, oct_v)
     f = settled
-    if res.octave.verdict == "ambiguous":
+    if res.octave.verdict in ("ambiguous", "weak_fundamental"):
         res.gate = "octave_ambiguous"
     elif correct_octave and res.octave.verdict in ("suspect_high", "suspect_low"):
         res.octave_corrected = int(res.octave.shift_semitones)
         f = settled * 2.0 ** (res.octave_corrected / 12.0)
+        res.settled_hz = f
+    if version != ROOT_V010:
+        f = refine_f0(seg, sr, f)
         res.settled_hz = f
     midi = 69.0 + 12.0 * math.log2(f / 440.0)
     res.pitch_class = int(round(midi)) % 12
@@ -420,7 +509,7 @@ def compare_with_written(measured_midi: float, octave: OctaveCheck | None, writt
         measurement_octave_error  the octave check suggests a shift that moves the measurement onto the
                                   written note in the user's convention: the measurement is the suspect
         octave_undetermined       an octave difference (convention or not) while the octave check is
-                                  ambiguous or inconsistent: flag for review, do not choose
+                                  ambiguous, weak_fundamental or inconsistent: flag for review, do not choose
         octave_conflict           an octave difference with a consistent measurement, not the other
                                   convention
         pitch_class_conflict      different pitch classes
@@ -439,7 +528,7 @@ def compare_with_written(measured_midi: float, octave: OctaveCheck | None, writt
         out["relation"] = "agree"
     elif shift and r + shift == mine:
         out["relation"] = "measurement_octave_error"
-    elif verdict in ("ambiguous", "inconsistent", None, "no_partials") or shift:
+    elif verdict in ("ambiguous", "weak_fundamental", "inconsistent", None, "no_partials") or shift:
         out["relation"] = "octave_undetermined"
     elif r == other:
         out["relation"] = "other_convention"
