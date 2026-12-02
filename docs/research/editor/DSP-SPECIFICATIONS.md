@@ -81,15 +81,61 @@ silence (peak 0) is left unchanged. `target` is required (no hidden default).
   normalisation the measured true peak equals the target to 1e-12. The reconstructed waveform can
   still exceed T by the 4× meter's sampling error, at most `−20 log10 cos(π f / 4 fs)` for a component
   at f (0.05 dB at fs/8, 0.38 dB at 0.75 × Nyquist).
-- **loudness — specified, not implemented.** Integrated loudness L by ITU-R BS.1770-4 (K-weighting,
-  400 ms blocks with 75 % overlap, absolute gate −70 LUFS, relative gate −10 LU). `g = 10^((T − L)/20)`.
-  If `ceiling_dbtp` is set and the true peak after g exceeds it, g is reduced so the true peak equals
-  the ceiling; the result is then quieter than T and the render reports it (never a limiter).
-  Material shorter than one 400 ms block has no integrated loudness: proposal: refuse, and offer peak
-  or true-peak instead. Test plan: BS.2217 style synthetic signals (a 997 Hz sine at −20 dBFS in both
-  channels of a stereo file reads −23.0 LUFS ± 0.1), gating cases, the ceiling case, the short case.
-  Determinism needs the K-weighting coefficients from DetMath, not libebur128 (which uses the C
-  library).
+- **loudness — proposed, `tg.loudness/1`** (definition written before the implementation, seventh
+  increment; until then "specified, not implemented"). Behind `RenderOptions::enableProposedMethods`
+  until the reviewer accepts it, like the other proposed methods.
+  - **Integrated loudness L** by ITU-R BS.1770-4, for one or two output channels (channel weights
+    G = 1; more channels need loudspeaker positions and are refused, `unsupported_stage`).
+  - **K-weighting:** two biquads per channel, applied in order, each as Direct Form I,
+    `y[n] = b0 x[n] + b1 x[n−1] + b2 x[n−2] − a1 y[n−1] − a2 y[n−2]` evaluated left to right in double,
+    zero initial state. Coefficients at the render's rate fs from the analog-prototype parameters used
+    by libebur128 (MIT, already in the third-party register; numbers only, no code taken), with
+    `K = tan(π f0 / fs)`:
+    - stage 1, high shelf: f0 = 1681.974450955533 Hz, G = 3.999843853973347 dB, Q = 0.7071752369554196,
+      `Vh = 10^(G/20)`, `Vb = Vh^0.4996667741545416`, `a0 = 1 + K/Q + K²`,
+      `b0 = (Vh + Vb K/Q + K²)/a0`, `b1 = 2(K² − Vh)/a0`, `b2 = (Vh − Vb K/Q + K²)/a0`,
+      `a1 = 2(K² − 1)/a0`, `a2 = (1 − K/Q + K²)/a0`;
+    - stage 2, high pass: f0 = 38.13547087602444 Hz, Q = 0.5003270373238773, `b = (1, −2, 1)`,
+      `a1 = 2(K² − 1)/(1 + K/Q + K²)`, `a2 = (1 − K/Q + K²)/(1 + K/Q + K²)`.
+    At 48 kHz these give BS.1770-4's published coefficients (stage 1: 1.53512485958697,
+    −2.69169618940638, 1.19839281085285, −1.69065929318241, 0.73248077421585; stage 2: −1.99004745483398,
+    0.99007225036621) within 10⁻¹⁵ (checked in Python before writing this). In the renderer `tan`, `exp`
+    and `log` come from DetMath, so the coefficients and L are bit-identical on every platform.
+  - **Blocks:** length `round(0.4 fs)` frames, hop `round(0.1 fs)` (75 % overlap), every block that lies
+    wholly inside the signal, from frame 0. Per block j and channel c, `z = mean of y²`;
+    `l_j = −0.691 + 10 log10(Σ_c z_{j,c})`.
+  - **Gates:** absolute Γa = −70 LKFS (keep `l_j > Γa`); relative
+    `Γr = −0.691 + 10 log10(Σ_c mean_{kept} z_{j,c}) − 10` (keep `l_j > Γr` among those);
+    `L = −0.691 + 10 log10(Σ_c mean_{gated} z_{j,c})`.
+  - **Gain:** `g = 10^((T − L)/20)`, one gain for all channels, after stage 9. If `ceiling_dbtp` C is
+    set and `g · TP > 10^(C/20)` (TP = `tg.truepeak/1` of the signal before the gain; the meter is
+    linear), then `g = 10^(C/20) / TP`: the true peak equals the ceiling and the result is quieter than T;
+    the render reports it. Never a limiter.
+  - **No loudness:** when no block passes the absolute gate (digital silence, or everything below
+    −70 LKFS) the signal is left unchanged (g = 1) and reported, as peak normalisation leaves silence.
+  - **Too short:** an output shorter than one block is refused before rendering, `loudness_too_short`
+    (the output length is known from the recipe, so `keyFor()` raises it too); offer peak or true peak.
+  - **Reported:** L before the gain, the gain, and whether the ceiling applied.
+  - **Targets and checks (written before measuring):**
+    - (La) the 48 kHz coefficients equal the published ones within 10⁻¹²;
+    - (Lb) EBU Tech 3341 minimum-requirement signals 1–5 (stereo 1 kHz sines: −23 dBFS 20 s;
+      −33 dBFS 20 s; −36/−23/−36 dBFS for 10/60/10 s; −72/−36/−23/−36/−72 dBFS for 10/10/60/10/10 s;
+      −26/−20/−26 dBFS for 20/20.1/20 s), generated at 48 and 44.1 kHz: L = −23.0, −33.0, −23.0, −23.0,
+      −23.0 LUFS within ±0.1 LU, by the renderer's meter and by an independent NumPy meter
+      (`tools/check_loudness.py`, SciPy `lfilter` and NumPy gating written from BS.1770-4);
+    - (Lc) a 997 Hz sine at 0 dBFS in one channel (mono, and the left channel of stereo) reads
+      −3.01 LKFS within ±0.01 (BS.1770's calibration);
+    - (Ld) the renderer's meter and the NumPy meter agree within 10⁻⁶ LU on those signals and on noise and
+      tone material at 44.1, 48 and 96 kHz;
+    - (Le) after loudness normalisation to T the NumPy meter reads T within 10⁻⁶ LU (no ceiling);
+    - (Lf) with the ceiling active the true peak equals the ceiling within 10⁻¹², L < T, and it is reported;
+    - (Lg) too short: `loudness_too_short` from `render()` and `keyFor()` alike; (Lh) silence unchanged;
+    - golden: one loudness case (proposed) added; libebur128 (the product's analysis meter) is compared
+      for information only, never as the reference.
+  - **Correction.** The earlier test plan here said "a 997 Hz sine at −20 dBFS in both channels reads
+    −23.0 LUFS"; by BS.1770's definition such a sine reads −20.0 LUFS (each channel's mean square is half
+    the squared peak, and the two channels add 3 dB). EBU Tech 3341 test 1 is the correct form: −23 dBFS
+    in both channels reads −23.0 LUFS.
 
 ## 5. Output quantisation — implemented
 
