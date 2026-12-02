@@ -5,7 +5,9 @@
 #include "sv/export/RenderCache.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <atomic>
+#include <functional>
 #include <chrono>
 #include <random>
 #include <thread>
@@ -14,26 +16,32 @@ using namespace svtest::exp;
 
 namespace {
 
-RenderKey keyN (int n) { return { std::string (32, 'a'), sv::sha256Hex ("recipe " + std::to_string (n)), "settings-44k1-24", "renderer/0-test" }; }
+RenderKey keyN (int n) { return { sv::contracts::hashText (std::string (32, 'a')), sv::sha256Hex ("recipe " + std::to_string (n)), "settings-44k1-24", "renderer/0-test" }; }
 
 /** Deterministic content per key (synthetic): the same key always renders the same bytes. */
 std::string contentFor (const RenderKey& k, std::size_t bytes)
 {
     std::string s;
-    const std::string seed = renderKeyId (k);
+    const std::string seed = sv::contracts::renderKeyDigest (k);
     while (s.size() < bytes) s += seed;
     s.resize (bytes);
     return s;
 }
 
-RenderCache::RenderFn writer (const RenderKey& k, std::size_t bytes, std::atomic<int>* calls = nullptr, int sleepMs = 0)
+/** A C6 render function: writes the key's content into the staging directory, as C4 names its output. */
+RenderCache::RenderInto writer (const RenderKey& k, std::size_t bytes, std::atomic<int>* calls = nullptr, int sleepMs = 0)
 {
-    return [=] (const fs::path& staging)
+    return [=] (const fs::path& dir) -> Result<RenderResult>
     {
         if (calls) ++*calls;
         if (sleepMs) std::this_thread::sleep_for (std::chrono::milliseconds (sleepMs));
-        std::ofstream (staging, std::ios::binary) << contentFor (k, bytes);
-        return Result<void> {};
+        const auto content = contentFor (k, bytes);
+        RenderResult r;
+        r.key = k;
+        r.file = dir / (sv::contracts::renderKeyDigest (k) + ".wav");
+        std::ofstream (r.file, std::ios::binary) << content;
+        r.outputSha256 = sv::sha256Hex (content);
+        return r;
     };
 }
 
@@ -93,17 +101,21 @@ TEST_CASE ("render cache: renders once, then reuses; pins per owner", "[export][
     auto a = rc->acquire (k, CacheArea::cache, job1, writer (k, 1000, &calls));
     REQUIRE (a.ok());
     CHECK (calls == 1);
-    CHECK (a->id == renderKeyId (k));
+    CHECK (a->id == sv::contracts::renderKeyDigest (k));
     CHECK (a->bytes == 1000);
     CHECK (readBytes (a->file) == contentFor (k, 1000));
     CHECK (a->outputSha256 == sv::sha256Hex (contentFor (k, 1000)));
-    CHECK (a->relPath == a->id.substr (0, 2) + "/" + a->id + ".wav");
+    CHECK (sv::pathToUtf8 (a->file.filename()) == a->id + ".wav");                  // C6: the digest is the file stem
+    CHECK (sv::pathToUtf8 (a->file.parent_path().filename()) == a->id.substr (0, 2));
     auto b = rc->acquire (k, CacheArea::cache, job2, writer (k, 1000, &calls));
     REQUIRE (b.ok());
     CHECK (calls == 1);
     CHECK (b->pins.size() == 2);
     CHECK (rc->stats().pinnedEntries == 1);
     CHECK (rc->release (k, job1).ok());
+    const auto again = rc->release (k, job1);                                      // C6: no such pin
+    REQUIRE_FALSE (again.ok());
+    CHECK (again.error().code == errc::notFound);
     CHECK (rc->releaseOwner (job2) == 1);
     CHECK (rc->stats().pinnedEntries == 0);
     CHECK (rc->find (k).has_value());
@@ -111,7 +123,7 @@ TEST_CASE ("render cache: renders once, then reuses; pins per owner", "[export][
     // A different key (e.g. other render settings) is another entry: a stale render is never reused.
     auto other = keyN (1);
     other.settingsHash = "settings-48k-16";
-    CHECK (renderKeyId (other) != renderKeyId (k));
+    CHECK (sv::contracts::renderKeyDigest (other) != sv::contracts::renderKeyDigest (k));
     d.checkUntouched();
 }
 
@@ -120,10 +132,31 @@ TEST_CASE ("render cache: failed renders leave nothing behind", "[export][cache]
     Dirs d;
     auto rc = d.open (d.config());
     const auto k = keyN (1);
-    auto failing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return fail (errc::renderFailed, "synthetic failure"); });
-    CHECK (failing.error().code == errc::renderFailed);
-    auto nothing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) { return Result<void> {}; });
-    CHECK (nothing.error().code == errc::renderFailed);
+    // The render function's own error is returned unchanged (C6).
+    auto failing = rc->acquire (k, CacheArea::cache, job1, [] (const fs::path&) -> Result<RenderResult> { return fail ("source_changed", "synthetic failure"); });
+    CHECK (failing.error().code == "source_changed");
+    // C6: a result whose file is missing, outside the staging directory, of another key or another hash
+    // is refused as render_mismatch, and nothing is stored.
+    auto withResult = [&] (std::function<void (RenderResult&, const fs::path&)> change)
+    {
+        return rc->acquire (k, CacheArea::cache, job1, [&] (const fs::path& dir) -> Result<RenderResult>
+        {
+            RenderResult r;
+            r.key = k;
+            r.file = dir / (sv::contracts::renderKeyDigest (k) + ".wav");
+            std::ofstream (r.file, std::ios::binary) << "render";
+            r.outputSha256 = sv::sha256Hex ("render");
+            change (r, dir);
+            return r;
+        });
+    };
+    CHECK (withResult ([] (RenderResult& r, const fs::path&) { fs::remove (r.file); }).error().code == errc::renderMismatch);
+    CHECK (withResult ([] (RenderResult& r, const fs::path&) { r.key.rendererVersion = "other"; }).error().code == errc::renderMismatch);
+    CHECK (withResult ([] (RenderResult& r, const fs::path&) { r.outputSha256 = sv::sha256Hex ("other"); }).error().code == errc::renderMismatch);
+    const auto outside = d.tmp.path / "outside.wav";
+    std::ofstream (outside) << "render";
+    CHECK (withResult ([&] (RenderResult& r, const fs::path&) { r.file = outside; }).error().code == errc::renderMismatch);
+    CHECK (fs::exists (outside));                                                  // not ours: left alone
     auto none = rc->acquire (k, CacheArea::cache, job1, nullptr);
     CHECK (none.error().code == errc::renderUnavailable);
     CHECK (rc->stats().cacheEntries == 0);
@@ -173,12 +206,12 @@ TEST_CASE ("render cache: the kept area (D-10) is never evicted and is cleaned o
     const auto k = keyN (1);
     REQUIRE (rc->acquire (k, CacheArea::cache, job1, writer (k, 1000, &calls)).ok());
     // Drag-out of the same render: copied from the cache, not rendered again.
-    auto kept = rc->acquire (k, CacheArea::kept, job1, writer (k, 1000, &calls), "wav", "Dark Reese: F#1");
+    auto kept = rc->acquire (k, CacheArea::kept, job1, writer (k, 1000, &calls));
     REQUIRE (kept.ok());
     CHECK (calls == 1);
     CHECK (kept->area == CacheArea::kept);
     CHECK (kept->file.parent_path() == fs::weakly_canonical (d.kept));
-    CHECK (sv::pathToUtf8 (kept->file.filename()) == "Dark Reese_ F#1_" + kept->id.substr (0, 8) + ".wav");
+    CHECK (sv::pathToUtf8 (kept->file.filename()) == kept->id + ".wav");   // C6: digest names (B-04: content-addressed)
     CHECK (readBytes (kept->file) == contentFor (k, 1000));
     rc->releaseOwner (job1);
 
@@ -192,7 +225,7 @@ TEST_CASE ("render cache: the kept area (D-10) is never evicted and is cleaned o
     CHECK (rc->stats().cacheEntries == 0);
     CHECK (listNames (d.kept).size() == 6);
 
-    auto plan = rc->planKeptCleanup ({ kept->id, renderKeyId (keyN (2)), "not-an-id" });
+    auto plan = rc->planKeptCleanup ({ kept->id, sv::contracts::renderKeyDigest (keyN (2)), "not-an-id" });
     CHECK (plan.items.size() == 2);
     CHECK (plan.bytes == 2000);
     // A file that changed after the user saw the list is not removed.
@@ -246,7 +279,7 @@ TEST_CASE ("render cache: the index survives restarts and crashes", "[export][ca
         auto rc = d.open (cfg);
         auto a = rc->acquire (keyN (1), CacheArea::cache, pack, writer (keyN (1), 700));
         auto b = rc->acquire (keyN (2), CacheArea::cache, job1, writer (keyN (2), 800));
-        auto k = rc->acquire (keyN (3), CacheArea::kept, job1, writer (keyN (3), 900), "wav", "Kept");
+        auto k = rc->acquire (keyN (3), CacheArea::kept, job1, writer (keyN (3), 900));
         REQUIRE ((a.ok() && b.ok() && k.ok()));
         idA = a->id;
         idB = b->id;
@@ -262,7 +295,8 @@ TEST_CASE ("render cache: the index survives restarts and crashes", "[export][ca
         CHECK (s.cacheEntries == 2);
         CHECK (s.keptEntries == 1);
         CHECK (s.pinnedEntries == 1);   // the pack project's pin survives
-        CHECK (rc->find (keyN (1))->pins.count (pack));
+        const auto pins = rc->find (keyN (1))->pins;
+        CHECK (std::find (pins.begin(), pins.end(), pack) != pins.end());
     }
     SECTION ("a torn last journal line is ignored")
     {
@@ -294,11 +328,14 @@ TEST_CASE ("render cache: the index survives restarts and crashes", "[export][ca
         std::ofstream (d.cache / "Renders" / "bb" / (orphan + ".wav")) << "orphan";
         std::ofstream (d.cache / "Renders" / "bb" / "README") << "foreign";
         std::ofstream (d.cache / "Renders" / ".staging" / "x.part") << "half a render";
+        fs::create_directories (d.cache / "Renders" / ".staging" / "abc-interrupted");          // a request's staging directory
+        std::ofstream (d.cache / "Renders" / ".staging" / "abc-interrupted" / "half.wav") << "half a render";
         std::ofstream (d.kept / "My own file.wav") << "user's";
         OpenReport rep;
         auto rc = d.open (cfg, &rep);
         CHECK (rep.orphanFilesRemoved == 1);
-        CHECK (rep.stagingFilesRemoved == 1);
+        CHECK (rep.stagingFilesRemoved == 2);
+        CHECK_FALSE (fs::exists (d.cache / "Renders" / ".staging" / "abc-interrupted"));
         CHECK_FALSE (fs::exists (d.cache / "Renders" / "bb" / (orphan + ".wav")));
         CHECK (fs::exists (d.cache / "Renders" / "bb" / "README"));
         REQUIRE (rep.unindexedKeptFiles.size() == 1);
@@ -405,12 +442,12 @@ TEST_CASE ("render cache: folders must be separate and outside libraries", "[exp
     Dirs d;
     auto c = d.config();
     c.keptRoot = d.cache / "Renders" / "kept";
-    CHECK (RenderCache::open (c).error().code == errc::invalidPlan);
+    CHECK (RenderCache::open (c).error().code == errc::invalidConfiguration);
     c = d.config();
     c.cacheRoot = d.sources / "cache";
-    CHECK (RenderCache::open (c).error().code == errc::destinationInsideLibrary);
+    CHECK (RenderCache::open (c).error().code == errc::insideLibrary);
     c = d.config();
     c.keptRoot = d.sources;
-    CHECK (RenderCache::open (c).error().code == errc::destinationInsideLibrary);
+    CHECK (RenderCache::open (c).error().code == errc::insideLibrary);
     d.checkUntouched();
 }

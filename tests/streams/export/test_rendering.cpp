@@ -84,6 +84,7 @@ struct Fixture
             i.originalFileName = name;
             i.sourcePath = file;
             i.sourceContentHash = sv::contracts::hashText (contentHashHex (file));
+            i.sourcePcmHash = pcmHashOf (file);
             i.sampleRate = rate; i.bitDepth = o.bits; i.isFloat = o.isFloat; i.channels = ch;
             i.frames = (std::int64_t) (data.size() / (std::size_t) ch);
             i.bytes = (std::uint64_t) fs::file_size (file);

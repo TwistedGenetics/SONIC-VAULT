@@ -3,6 +3,9 @@
 #include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 
+#include <fstream>
+#include <iterator>
+
 namespace sv::exp {
 
 std::string renderSettingsHash (const OutputFormat& f)
@@ -19,7 +22,7 @@ std::string renderSettingsHash (const OutputFormat& f)
 
 RenderKey renderKeyFor (const PlannedItem& p, const OutputFormat& f, const std::string& rendererVersion)
 {
-    return { p.info.sourceContentHash, p.info.recipeHash.empty() ? std::string (identityRecipe) : p.info.recipeHash,
+    return { p.info.sourcePcmHash, p.info.recipeHash.empty() ? std::string (identityRecipe) : p.info.recipeHash,
              renderSettingsHash (f), rendererVersion };
 }
 
@@ -34,18 +37,26 @@ Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem&
 {
     if (! p.info.online) return Error { errc::sourceMissing, "source is offline" };
     if (p.method == PlannedItem::Method::copy) return fs_.openRead (p.info.sourcePath);
-    if (p.info.sourceContentHash.empty()) return Error { errc::sourceChanged, "no content hash to key the render on" };
+    if (! contracts::isHashText (p.info.sourcePcmHash)) return Error { errc::sourceChanged, "no PCM hash (C1 hash text) to key the render on" };
     const auto format = outputFormatFor (p, target_);
     const auto key = renderKeyFor (p, format, renderer_.version());
-    auto entry = cache_.acquire (key, CacheArea::cache, owner_, [&] (const std::filesystem::path& staging)
+    auto entry = cache_.acquire (key, CacheArea::cache, owner_, [&] (const std::filesystem::path& dir) -> Result<RenderResult>
     {
         ++renders_;
-        return renderer_.render (p, format, staging);
-    }, format.container);
+        const auto file = dir / (contracts::renderKeyDigest (key) + "." + format.container);
+        if (auto s = renderer_.render (p, format, file); ! s.ok()) return s.error();
+        std::ifstream in (file, std::ios::binary);
+        std::string bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        RenderResult r;
+        r.key = key;
+        r.file = file;
+        r.outputSha256 = sha256Hex (bytes);
+        return r;
+    });
     if (! entry)
     {
-        const auto code = entry.error().code == errc::sourceChanged || entry.error().code == errc::sourceMissing ? entry.error().code : errc::renderFailed;
-        return Error { code, entry.error().message };
+        const auto& code = entry.error().code;
+        return Error { code == errc::sourceChanged || code == errc::sourceMissing ? code : std::string (errc::renderFailed), entry.error().message };
     }
     return fs_.openRead (entry->file);   // pinned for this job, so it cannot be evicted while it is copied
 }

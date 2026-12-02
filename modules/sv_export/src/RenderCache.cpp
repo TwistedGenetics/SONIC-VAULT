@@ -8,6 +8,10 @@
 #include "sv/core/Util.h"
 
 #include <algorithm>
+#include <condition_variable>
+#include <map>
+#include <mutex>
+#include <set>
 #include <string_view>
 #include <cerrno>
 #include <cstdio>
@@ -25,16 +29,6 @@
 namespace sv::exp {
 
 namespace fs = std::filesystem;
-
-std::string renderKeyId (const RenderKey& k)
-{
-    json::Value v = json::Value::object();
-    v.set ("sourceContentHash", k.sourceContentHash);
-    v.set ("recipeHash", k.recipeHash);
-    v.set ("settingsHash", k.settingsHash);
-    v.set ("rendererVersion", k.rendererVersion);
-    return sha256Hex (json::write (v, true));
-}
 
 const char* cacheAreaName (CacheArea a) { return a == CacheArea::kept ? "kept" : "cache"; }
 
@@ -95,7 +89,7 @@ Result<std::pair<std::uint64_t, std::string>> hashFile (const fs::path& p)
 json::Value keyJson (const RenderKey& k)
 {
     json::Value v = json::Value::object();
-    v.set ("sourceContentHash", k.sourceContentHash);
+    v.set ("sourcePcmHash", k.sourcePcmHash);
     v.set ("recipeHash", k.recipeHash);
     v.set ("settingsHash", k.settingsHash);
     v.set ("rendererVersion", k.rendererVersion);
@@ -104,7 +98,7 @@ json::Value keyJson (const RenderKey& k)
 
 RenderKey keyFromJson (const json::Value& v)
 {
-    return { v["sourceContentHash"].asString(), v["recipeHash"].asString(), v["settingsHash"].asString(), v["rendererVersion"].asString() };
+    return { v["sourcePcmHash"].asString(), v["recipeHash"].asString(), v["settingsHash"].asString(), v["rendererVersion"].asString() };
 }
 
 NameRules guardRules()
@@ -139,13 +133,33 @@ bool isShardName (std::string_view n) { return n.size() == 2 && lowerHex (n); }
 
 } // namespace
 
+/** The store's own record of an entry; CacheEntry (C6) is its public view. */
+struct Record
+{
+    std::string id;                    // renderKeyDigest(key)
+    RenderKey key;
+    CacheArea area = CacheArea::cache;
+    fs::path file;                     // absolute
+    std::string relPath;               // relative to the area's folder ('/'-separated)
+    std::uint64_t bytes = 0;
+    std::string outputSha256;
+    std::string createdAt;
+    std::uint64_t lastUse = 0;         // logical clock (LRU order)
+    std::set<PinOwner> pins;
+};
+
+CacheEntry toEntry (const Record& r)
+{
+    return { r.id, r.key, r.area, r.file, r.bytes, r.outputSha256, std::vector<PinOwner> (r.pins.begin(), r.pins.end()) };
+}
+
 struct RenderCache::Impl
 {
     RenderCacheConfig cfg;
     fs::path rendersDir, stagingDir, snapshotPath, journalPath;
     mutable std::mutex m;
     std::condition_variable cv;
-    std::map<std::pair<int, std::string>, CacheEntry> entries;
+    std::map<std::pair<int, std::string>, Record> entries;
     std::set<std::pair<int, std::string>> inflight;
     std::map<std::pair<int, std::string>, int> busy;   // transient, not persisted: entries being copied
     std::uint64_t clock = 0, opSeq = 0;
@@ -165,7 +179,7 @@ struct RenderCache::Impl
         auto it = entries.find (k (area, id));
         if (kind == "put")
         {
-            CacheEntry e;
+            Record e;
             if (it != entries.end()) e.pins = it->second.pins;
             e.id = id;
             e.key = keyFromJson (op["key"]);
@@ -174,7 +188,6 @@ struct RenderCache::Impl
             e.file = areaRoot (area) / utf8ToPath (e.relPath);
             e.bytes = (std::uint64_t) op["bytes"].asNumber();
             e.outputSha256 = op["sha256"].asString();
-            e.displayName = op["name"].asString();
             e.createdAt = op["created"].asString();
             e.lastUse = ++clock;
             entries[k (area, id)] = std::move (e);
@@ -221,19 +234,18 @@ struct RenderCache::Impl
         return v;
     }
 
-    Result<void> putEntry (const CacheEntry& e)
+    Result<void> putEntry (const Record& e)
     {
         auto v = op ("put", e.area, e.id);
         v.set ("key", keyJson (e.key));
         v.set ("rel", e.relPath);
         v.set ("bytes", (std::int64_t) e.bytes);
         v.set ("sha256", e.outputSha256);
-        v.set ("name", e.displayName);
         v.set ("created", e.createdAt);
         return append (std::move (v), true);
     }
 
-    Result<void> pinOp (const char* kind, const CacheEntry& e, const PinOwner& o)
+    Result<void> pinOp (const char* kind, const Record& e, const PinOwner& o)
     {
         auto v = op (kind, e.area, e.id);
         v.set ("owner_kind", ownerKindName (o.kind));
@@ -241,7 +253,7 @@ struct RenderCache::Impl
         return append (std::move (v), false);   // pins are rebuilt by their owners; no fsync per pin
     }
 
-    Result<void> dropEntry (const CacheEntry& e) { return append (op ("drop", e.area, e.id), false); }
+    Result<void> dropEntry (const Record& e) { return append (op ("drop", e.area, e.id), false); }
 
     /** Removes a file only if it is a regular file (or a link, never its target) inside `root`. */
     bool removeInside (const fs::path& file, const fs::path& root)
@@ -257,10 +269,29 @@ struct RenderCache::Impl
         return fs::remove (file, ec) && ! ec;
     }
 
+    /** Removes a staging directory: its regular files and links one by one (never a link's target),
+     *  then the directory if it is empty. Anything else is left and listed. Returns the files removed. */
+    std::size_t removeStagingDir (const fs::path& dir, std::vector<fs::path>* ignored)
+    {
+        std::error_code ec;
+        std::size_t n = 0;
+        if (fs::is_symlink (fs::symlink_status (dir, ec)) || ! fs::is_directory (dir, ec)) { if (ignored) ignored->push_back (dir); return 0; }
+        std::vector<fs::path> children;
+        for (auto& f : fs::directory_iterator (dir, ec)) children.push_back (f.path());
+        for (const auto& f : children)
+        {
+            const auto st = fs::symlink_status (f, ec);
+            if ((fs::is_regular_file (st) || fs::is_symlink (st)) && removeInside (f, stagingDir)) ++n;
+            else if (ignored) ignored->push_back (f);
+        }
+        fs::remove (dir, ec);   // only succeeds if it is empty
+        return n;
+    }
+
     Result<void> compact()
     {
         json::Value snap = json::Value::object();
-        snap.set ("format", "render-cache-index/1");
+        snap.set ("format", renderCacheIndexFormat);
         snap.set ("seq", (std::int64_t) opSeq);
         snap.set ("clock", (std::int64_t) clock);
         json::Value arr = json::Value::array();
@@ -273,7 +304,6 @@ struct RenderCache::Impl
             v.set ("rel", e.relPath);
             v.set ("bytes", (std::int64_t) e.bytes);
             v.set ("sha256", e.outputSha256);
-            v.set ("name", e.displayName);
             v.set ("created", e.createdAt);
             v.set ("last_use", (std::int64_t) e.lastUse);
             json::Value pins = json::Value::array();
@@ -310,7 +340,7 @@ struct RenderCache::Impl
         return journal ? Result<void> {} : fail (errc::ioError, "reopen render cache journal");
     }
 
-    void touch (CacheEntry& e) { e.lastUse = ++clock; }
+    void touch (Record& e) { e.lastUse = ++clock; }
 
     EvictionReport enforce (bool everything)
     {
@@ -318,19 +348,19 @@ struct RenderCache::Impl
         std::uint64_t cacheBytes = 0;
         for (const auto& [key, e] : entries)
             if (e.area == CacheArea::cache) cacheBytes += e.bytes;
-        std::vector<CacheEntry*> candidates;
+        std::vector<Record*> candidates;
         for (auto& [key, e] : entries)
         {
             if (e.area != CacheArea::cache) continue;
             if (! e.pins.empty() || busy.count (key)) { r.pinnedBytes += e.bytes; continue; }
             candidates.push_back (&e);
         }
-        std::sort (candidates.begin(), candidates.end(), [] (const CacheEntry* a, const CacheEntry* b)
+        std::sort (candidates.begin(), candidates.end(), [] (const Record* a, const Record* b)
                    { return a->lastUse != b->lastUse ? a->lastUse < b->lastUse : a->id < b->id; });
         for (auto* e : candidates)
         {
             if (! everything && cacheBytes <= cfg.budgetBytes) break;
-            const CacheEntry copy = *e;
+            const Record copy = *e;
             (void) dropEntry (copy);   // index first: a crash now leaves an orphan file, removed at open
             if (! removeInside (copy.file, rendersDir) && fs::exists (copy.file)) continue;
             cacheBytes -= copy.bytes;
@@ -350,7 +380,7 @@ struct RenderCache::Impl
             std::stringstream ss;
             ss << in.rdbuf();
             auto snap = json::parse (ss.str());
-            if (! snap || (*snap)["format"].asString() != "render-cache-index/1")
+            if (! snap || (*snap)["format"].asString() != renderCacheIndexFormat)
                 rep.journalDamaged = true;   // treated like damage: start from the disk
             else
             {
@@ -359,7 +389,7 @@ struct RenderCache::Impl
                 {
                     CacheArea area;
                     if (! parseArea (v["area"].asString(), area)) continue;
-                    CacheEntry e;
+                    Record e;
                     e.id = v["id"].asString();
                     e.key = keyFromJson (v["key"]);
                     e.area = area;
@@ -367,7 +397,6 @@ struct RenderCache::Impl
                     e.file = areaRoot (area) / utf8ToPath (e.relPath);
                     e.bytes = (std::uint64_t) v["bytes"].asNumber();
                     e.outputSha256 = v["sha256"].asString();
-                    e.displayName = v["name"].asString();
                     e.createdAt = v["created"].asString();
                     e.lastUse = (std::uint64_t) v["last_use"].asNumber();
                     for (const auto& p : v["pins"].items())
@@ -422,12 +451,15 @@ struct RenderCache::Impl
             ++rep.missingFilesDropped;
             it = entries.erase (it);
         }
-        // Staging leftovers (renders interrupted before they were moved into place).
+        // Staging leftovers (renders interrupted before they were moved into place): one directory per
+        // request; its files are removed one by one, then the empty directory.
         if (fs::is_symlink (fs::symlink_status (stagingDir, ec))) rep.ignored.push_back (stagingDir);
         else if (fs::is_directory (stagingDir, ec))
             for (auto& f : fs::directory_iterator (stagingDir, ec))
             {
-                if (fs::is_regular_file (f.symlink_status (ec)) && removeInside (f.path(), stagingDir)) ++rep.stagingFilesRemoved;
+                const auto st = f.symlink_status (ec);
+                if (fs::is_regular_file (st)) { if (removeInside (f.path(), stagingDir)) ++rep.stagingFilesRemoved; }
+                else if (fs::is_directory (st)) rep.stagingFilesRemoved += removeStagingDir (f.path(), &rep.ignored);
                 else rep.ignored.push_back (f.path());
             }
         // Cache-area files with no entry (moved into place, then a crash before indexing).
@@ -467,7 +499,7 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     OpenReport local;
     OpenReport& rep = report ? *report : local;
     rep = {};
-    if (cfg.cacheRoot.empty() || cfg.keptRoot.empty()) return Error { errc::invalidPlan, "render cache: cache and kept folders are required" };
+    if (cfg.cacheRoot.empty() || cfg.keptRoot.empty()) return fail (errc::invalidConfiguration, "render cache: cache and kept folders are required");
     if (cfg.indexDir.empty()) cfg.indexDir = cfg.cacheRoot / "index";
     std::error_code ec;
     // Checked before anything is created, so a refused configuration writes nothing.
@@ -475,13 +507,13 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     auto kept = fs::weakly_canonical (cfg.keptRoot, ec);
     const auto rules = guardRules();
     if (pathWithin (kept, renders, rules) || pathWithin (renders, kept, rules))
-        return Error { errc::invalidPlan, "render cache: the kept folder and the cache's Renders folder must be separate" };
+        return fail (errc::invalidConfiguration, "render cache: the kept folder and the cache's Renders folder must be separate");
     for (const auto& lib : cfg.libraryRoots)
     {
         const auto l = fs::weakly_canonical (lib, ec);
         for (const auto& p : { renders, kept, fs::weakly_canonical (cfg.indexDir, ec) })
             if (pathWithin (p, l, rules) || pathWithin (l, p, rules))
-                return Error { errc::destinationInsideLibrary, "render cache folder " + pathToUtf8 (p) + " overlaps the library " + pathToUtf8 (l) };
+                return Error { errc::insideLibrary, "render cache folder " + pathToUtf8 (p) + " overlaps the library " + pathToUtf8 (l) };
     }
     for (const auto& dir : { cfg.cacheRoot / "Renders" / ".staging", cfg.keptRoot, cfg.indexDir })
     {
@@ -518,14 +550,13 @@ Result<std::unique_ptr<RenderCache>> RenderCache::open (RenderCacheConfig cfg, O
     return rc;
 }
 
-Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, const PinOwner& owner, const RenderFn& render,
-                                         const std::string& container, const std::string& displayName)
+Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, const PinOwner& owner, const RenderInto& render)
 {
     auto& d = *d_;
-    const std::string id = renderKeyId (key);
+    const std::string id = contracts::renderKeyDigest (key);
     const auto slot = Impl::k (area, id);
     std::unique_lock lk (d.m);
-    std::optional<CacheEntry> copyFrom;
+    std::optional<Record> copyFrom;
     while (true)
     {
         auto hit = d.entries.find (slot);
@@ -535,7 +566,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
             if (! hit->second.pins.count (owner))
                 if (auto s = d.pinOp ("pin", hit->second, owner); ! s.ok()) return s.error();
             d.touch (hit->second);
-            return hit->second;
+            return toEntry (hit->second);
         }
         if (d.inflight.count (slot)) { d.cv.wait (lk); continue; }
         d.inflight.insert (slot);
@@ -549,76 +580,92 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     }
     lk.unlock();
 
-    const fs::path staging = d.stagingDir / (id + "-" + newUuid() + ".part");
+    // A fresh, empty staging directory for this request (C6), inside the store's own area.
+    const fs::path stagingDir = d.stagingDir / (id + "-" + newUuid());
+    fs::path staged;   // the file to move into place
+    std::string ext;
     Result<void> st;
-    if (copyFrom)
+    std::error_code ec;
+    fs::create_directory (stagingDir, ec);
+    if (ec) st = fail (errc::ioError, "create staging directory: " + ec.message());
+    else if (copyFrom)
     {
-        std::error_code ec;
-        fs::copy_file (copyFrom->file, staging, ec);
+        ext = copyFrom->file.extension().string();
+        staged = stagingDir / (id + ext);
+        fs::copy_file (copyFrom->file, staged, ec);
         if (ec) st = fail (errc::ioError, "copy into the kept area: " + ec.message());
     }
     else if (! render)
-        st = fail (errc::renderUnavailable, "no renderer for a missing render");
+        st = fail (errc::renderUnavailable, "no render function for a render that is not stored");
     else
-        st = render (staging);
-    Result<std::pair<std::uint64_t, std::string>> h = st.ok() ? hashFile (staging) : Result<std::pair<std::uint64_t, std::string>> (st.error());
-    if (h && copyFrom && h->second != copyFrom->outputSha256)
-        h = Error { errc::renderFailed, "cached render changed on disk (hash differs)" };
-    if (h) st = syncPath (staging);
+    {
+        auto r = render (stagingDir);
+        if (! r) st = r.error();   // the render function's own error, unchanged
+        else if (r->key != key)
+            st = fail (errc::renderMismatch, "the render's key differs from the requested key");
+        else if (r->file.parent_path().lexically_normal() != stagingDir.lexically_normal()
+                 || ! fs::is_regular_file (fs::symlink_status (r->file, ec)))
+            st = fail (errc::renderMismatch, "the render's file is not a regular file in the staging directory: " + pathToUtf8 (r->file));
+        else
+        {
+            staged = r->file;
+            ext = staged.extension().string();
+            for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch = (char) (ch - 'A' + 'a');
+            if (ext.size() < 2 || ext.size() > 9 || ! std::all_of (ext.begin() + 1, ext.end(), [] (char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'); }))
+                st = fail (errc::renderMismatch, "the render's file has no usable extension: " + pathToUtf8 (r->file));
+            else
+            {
+                auto h = hashFile (staged);
+                if (! h) st = h.error();
+                else if (h->second != r->outputSha256)
+                    st = fail (errc::renderMismatch, "the render's file does not match its outputSha256");
+            }
+        }
+    }
 
-    CacheEntry e;
+    Record e;
     e.id = id;
     e.key = key;
     e.area = area;
     e.createdAt = nowIso();
-    e.displayName = displayName;
-    if (h && st.ok())
+    if (st.ok())
     {
-        e.bytes = h->first;
-        e.outputSha256 = h->second;
-        std::string ext = container.empty() ? "wav" : container;
-        if (area == CacheArea::cache)
-            e.relPath = id.substr (0, 2) + "/" + id + "." + ext;
+        auto h = hashFile (staged);
+        if (! h) st = h.error();
+        else if (copyFrom && h->second != copyFrom->outputSha256)
+            st = fail (errc::ioError, "the cached render changed on disk (its SHA-256 differs)");
         else
         {
-            auto rules = NameRules::forFs (TargetFs::apfs);
-            const auto clean = sanitiseComponent (displayName.empty() ? std::string ("render") : displayName, rules).text;
-            std::size_t hexLen = 8;
-            do
-            {
-                e.relPath = fitComponent (clean, "_" + id.substr (0, hexLen), "." + ext, rules);
-                hexLen += 8;
-            } while (fs::exists (d.areaRoot (area) / utf8ToPath (e.relPath)) && hexLen <= id.size());
+            e.bytes = h->first;
+            e.outputSha256 = h->second;
+            st = syncPath (staged);
         }
+    }
+    if (st.ok())
+    {
+        e.relPath = area == CacheArea::cache ? id.substr (0, 2) + "/" + id + ext : id + ext;
         e.file = d.areaRoot (area) / utf8ToPath (e.relPath);
-        std::error_code ec;
         fs::create_directories (e.file.parent_path(), ec);
-        if (fs::exists (e.file)) st = fail (errc::destinationExists, "exists: " + pathToUtf8 (e.file));
+        if (fs::exists (fs::symlink_status (e.file, ec))) st = fail (errc::ioError, "already exists: " + pathToUtf8 (e.file));
         else
         {
-            fs::rename (staging, e.file, ec);
+            fs::rename (staged, e.file, ec);
             if (ec) st = fail (errc::ioError, "move render into place: " + ec.message());
             else (void) syncPath (e.file.parent_path());
         }
     }
-    else if (! h)
-        st = h.error();
+    (void) d.removeStagingDir (stagingDir, nullptr);
 
     lk.lock();
     d.inflight.erase (slot);
     if (copyFrom) if (--d.busy[Impl::k (CacheArea::cache, id)] <= 0) d.busy.erase (Impl::k (CacheArea::cache, id));
     d.cv.notify_all();
-    if (! st.ok())
-    {
-        std::error_code ec;
-        fs::remove (staging, ec);
-        return st.error();
-    }
+    if (! st.ok()) return st.error();
     if (auto s = d.putEntry (e); ! s.ok()) return s.error();
     auto& stored = d.entries[slot];
     if (auto s = d.pinOp ("pin", stored, owner); ! s.ok()) return s.error();
     d.touch (stored);
-    const CacheEntry result = stored;
+    const CacheEntry result = toEntry (stored);
     if (area == CacheArea::cache) (void) d.enforce (false);
     return result;
 }
@@ -626,12 +673,12 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
 std::optional<CacheEntry> RenderCache::find (const RenderKey& key)
 {
     std::lock_guard lk (d_->m);
-    const auto id = renderKeyId (key);
+    const auto id = contracts::renderKeyDigest (key);
     for (auto a : { CacheArea::cache, CacheArea::kept })
         if (auto it = d_->entries.find (Impl::k (a, id)); it != d_->entries.end())
         {
             d_->touch (it->second);
-            return it->second;
+            return toEntry (it->second);
         }
     return std::nullopt;
 }
@@ -639,17 +686,17 @@ std::optional<CacheEntry> RenderCache::find (const RenderKey& key)
 Result<void> RenderCache::release (const RenderKey& key, const PinOwner& owner)
 {
     std::lock_guard lk (d_->m);
-    const auto id = renderKeyId (key);
+    const auto id = contracts::renderKeyDigest (key);
     for (auto a : { CacheArea::cache, CacheArea::kept })
         if (auto it = d_->entries.find (Impl::k (a, id)); it != d_->entries.end() && it->second.pins.count (owner))
             return d_->pinOp ("unpin", it->second, owner);
-    return {};
+    return fail (errc::notFound, "no pin of '" + owner.ref + "' on render " + id);
 }
 
 std::size_t RenderCache::releaseOwner (const PinOwner& owner)
 {
     std::lock_guard lk (d_->m);
-    std::vector<CacheEntry> pinned;
+    std::vector<Record> pinned;
     for (const auto& [key, e] : d_->entries) if (e.pins.count (owner)) pinned.push_back (e);
     for (const auto& e : pinned) (void) d_->pinOp ("unpin", e, owner);
     return pinned.size();
@@ -674,7 +721,7 @@ KeptCleanupPlan RenderCache::planKeptCleanup (const std::vector<std::string>& id
     for (const auto& id : ids)
         if (auto it = d_->entries.find (Impl::k (CacheArea::kept, id)); it != d_->entries.end())
         {
-            plan.items.push_back ({ id, it->second.file, it->second.bytes, it->second.displayName, it->second.createdAt });
+            plan.items.push_back ({ id, it->second.file, it->second.bytes });
             plan.bytes += it->second.bytes;
         }
     return plan;
@@ -690,7 +737,7 @@ Result<std::size_t> RenderCache::removeKept (const KeptCleanupPlan& plan)
         if (it == d_->entries.end() || it->second.file != item.file || it->second.bytes != item.bytes) continue;
         std::error_code ec;
         if (fs::file_size (item.file, ec) != item.bytes || ec) continue;   // changed since it was listed
-        const CacheEntry copy = it->second;
+        const Record copy = it->second;
         if (auto s = d_->dropEntry (copy); ! s.ok()) return s.error();
         if (d_->removeInside (copy.file, d_->cfg.keptRoot)) ++removed;
     }

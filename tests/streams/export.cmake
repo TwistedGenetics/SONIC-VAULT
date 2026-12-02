@@ -11,8 +11,9 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_staging.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_persistence.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_rendering.cpp)
-# sv_db is linked by the tests only (persistence rows are checked against the real schema); sv_export does not use it.
-target_link_libraries(sv_tests_export PRIVATE sv_export sv_core sv_db Catch2::Catch2 sv_build_flags)
+# Linked by the tests only; sv_export uses neither: sv_db (persistence rows are checked against the real schema) and
+# sv_audio_io (the real C1 provider, PcmReader, gives the fixtures' PCM hashes and the C4 mock's sources).
+target_link_libraries(sv_tests_export PRIVATE sv_export sv_core sv_db sv_audio_io Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_export PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_export PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
 
@@ -40,7 +41,7 @@ endif()
 
 # Phase 2 exit measurement (not a test; run by hand): sv_export_bench [work folder] [runs]
 add_executable(sv_export_bench ${CMAKE_CURRENT_LIST_DIR}/export/bench_export.cpp)
-target_link_libraries(sv_export_bench PRIVATE sv_export sv_core sv_build_flags)
+target_link_libraries(sv_export_bench PRIVATE sv_export sv_core sv_audio_io sv_build_flags)
 target_include_directories(sv_export_bench PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
 if(Python3_Interpreter_FOUND)
   target_compile_definitions(sv_export_bench PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="${Python3_EXECUTABLE}")
@@ -50,7 +51,7 @@ endif()
 
 # MPC Live 3 verification test pack (not a test; run by hand): sv_export_testpack <output folder>
 add_executable(sv_export_testpack ${CMAKE_CURRENT_LIST_DIR}/export/make_test_pack.cpp)
-target_link_libraries(sv_export_testpack PRIVATE sv_export sv_core sv_build_flags)
+target_link_libraries(sv_export_testpack PRIVATE sv_export sv_core sv_audio_io sv_build_flags)
 target_include_directories(sv_export_testpack PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
 if(Python3_Interpreter_FOUND)
   target_compile_definitions(sv_export_testpack PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="${Python3_EXECUTABLE}")

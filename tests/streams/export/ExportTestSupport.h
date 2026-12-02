@@ -1,6 +1,7 @@
 #pragma once
 // Stream F test support: an in-memory C3 collection tree and catalogue (the C3 mock of the integration
 // contracts), a fault-injecting file system, and fixture helpers. Synthetic material only.
+#include "sv/audio_io/PcmReader.h"
 #include "sv/export/Exporter.h"
 #include "sv/export/Ports.h"
 
@@ -108,6 +109,13 @@ inline std::string contentHashHex (const fs::path& p)
     return sv::xxh3_128 (b.data(), b.size()).hex();
 }
 
+/** C1 PCM hash text of a file, from the real C1 provider (sv::audio::PcmReader); empty if it cannot open. */
+inline std::string pcmHashOf (const fs::path& p)
+{
+    auto r = sv::audio::PcmReader::open (p);
+    return r ? (*r)->info().pcmHash : std::string();
+}
+
 /** Byte snapshot of every file under a folder: the "hash before and after" check, by exact comparison. */
 inline std::map<std::string, std::string> snapshot (const fs::path& root)
 {
@@ -138,6 +146,7 @@ inline ItemInfo makeOriginal (std::int64_t id, const fs::path& file, const std::
     i.name = sv::pathToUtf8 (file.stem());
     i.sourcePath = file;
     i.sourceContentHash = sv::contracts::hashText (contentHashHex (file));
+    i.sourcePcmHash = pcmHashOf (file);
     i.container = "wav";
     i.sampleRate = rate;
     i.bitDepth = bits;
