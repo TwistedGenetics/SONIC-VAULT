@@ -17,6 +17,10 @@
 // - Errors (sv::Error::code): read_range (start < 0, count < 0 or start > frames; nothing is written to
 //   the buffers), read_error (decoding or I/O failed), source_changed (the file was modified after the
 //   source was opened, so its frames may no longer match info()).
+//   Platform note: on Windows the sv_audio_io decoders open files with _wfopen_s, which shares no
+//   access, so while a provider holds a file open no other program can write to it (the writer gets a
+//   sharing violation) and source_changed cannot occur for that file. A provider that keeps the decoded
+//   frames in memory never reads the file again and never reports source_changed.
 //
 // This header includes no file-system header, so the pure render core (sv_render, SHARED-ARCHITECTURE
 // §3 rule 1) may depend on it. Header-only; depends only on sv_core's Result.

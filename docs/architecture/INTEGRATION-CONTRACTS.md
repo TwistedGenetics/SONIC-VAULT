@@ -37,6 +37,9 @@ Version **`pcm-access/1.1`**. Provider: the lead (`sv_audio_io`). Consumers: C, 
 
 - **Interface.** `PcmSource` has `info()`, returning `PcmInfo { channels, sampleRate, frames, contentHash, pcmHash }`, and `read (start, count, float* const* channels) const`. `read` returns exact frames as float32 per channel, bit for bit as a sequential decode produces them. It returns `min(count, frames - start)` frames.
 - **Errors.** `read_range`, `read_error`, `source_changed`.
+  - On macOS and Linux another program can change a file while a reader holds it. The next read notices the changed size or modification time and returns `source_changed`.
+  - On Windows the decoders open files with `_wfopen_s`, which shares no access. While a reader holds a file, other programs cannot write to it, so `source_changed` does not occur. This was found by the first Windows CI run of PR #3; the test pins both behaviours.
+  - A reader that keeps the decoded frames in memory never reads the file again.
 - **Rules.**
   - A source never uses the waveform overview cache, and never writes.
   - `read()` is thread-safe per instance, and is not for the audio thread.

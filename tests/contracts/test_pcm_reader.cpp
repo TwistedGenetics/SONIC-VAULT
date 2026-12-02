@@ -338,13 +338,38 @@ TEST_CASE ("C1 reader: a file changed after open is refused, except by a reader 
     auto restartReader = PcmReader::open (mp3, small);
     REQUIRE (seekReader.ok()); REQUIRE (memReader.ok()); REQUIRE (restartReader.ok());
     const auto memBefore = readAt (**memReader, 0, (*memReader)->info().frames);
+    const auto seekBefore = readAt (**seekReader, 0, (*seekReader)->info().frames);
+    const auto restartBefore = readAt (**restartReader, 0, (*restartReader)->info().frames);
+    const auto wavSize = fs::file_size (wav), mp3Size = fs::file_size (mp3);
 
     std::ofstream (wav, std::ios::binary | std::ios::app).write ("JUNKJUNK", 8);
     std::ofstream (mp3, std::ios::binary | std::ios::app).write ("JUNKJUNK", 8);
+    const bool wavChanged = fs::file_size (wav) != wavSize, mp3Changed = fs::file_size (mp3) != mp3Size;
     float buf[16];
     float* out[2] = { buf, buf };
-    CHECK ((*seekReader)->read (0, 4, out).error().code == "source_changed");
-    CHECK ((*restartReader)->read (0, 4, out).error().code == "source_changed");
+    auto seekRead = (*seekReader)->read (0, 4, out);
+    auto restartRead = (*restartReader)->read (0, 4, out);
+#if defined(_WIN32)
+    // On Windows the decoders (dr_wav, dr_mp3) open files with _wfopen_s, which shares no access: while a
+    // seek or restart reader holds the file, the system refuses every other writer, so the file cannot
+    // change under the reader. The appends above fail, and the readers keep returning the original frames.
+    INFO ("Windows: a file held by a reader cannot be written by anyone else");
+    REQUIRE_FALSE (wavChanged);
+    REQUIRE_FALSE (mp3Changed);
+    REQUIRE (seekRead.ok());
+    REQUIRE (restartRead.ok());
+    CHECK (readAt (**seekReader, 0, (*seekReader)->info().frames) == seekBefore);
+    CHECK (readAt (**restartReader, 0, (*restartReader)->info().frames) == restartBefore);
+#else
+    // macOS and Linux let another writer change the file; the next read must notice and refuse.
+    REQUIRE (wavChanged);
+    REQUIRE (mp3Changed);
+    REQUIRE_FALSE (seekRead.ok());
+    CHECK (seekRead.error().code == "source_changed");
+    REQUIRE_FALSE (restartRead.ok());
+    CHECK (restartRead.error().code == "source_changed");
+    (void) seekBefore; (void) restartBefore;
+#endif
     // Memory mode never reads the file again: it still returns exactly the frames its pcmHash describes.
     CHECK (readAt (**memReader, 0, (*memReader)->info().frames) == memBefore);
 }
