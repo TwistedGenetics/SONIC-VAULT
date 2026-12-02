@@ -102,3 +102,69 @@ to a zero crossing within 0.3 ms.
 
 **Alternative.** A `slices` member in the recipe would change the hash of the sliced sample whenever
 a slice moves, though the audio does not change; the schema would need a minor version.
+
+## P-8 Storing slice points (and per-slice overrides) across sessions
+
+**Context.** Slices are session state (P-7); the lead routes their storage with Stream B's schema.
+
+**Proposal.** A small table, not a JSON field, because slices are edited one by one, can be many
+(64+), and per-slice overrides (mockup C) belong to them:
+
+```sql
+CREATE TABLE virtual_slices (                 -- slice points of a virtual sample (not render input)
+    virtual_id      INTEGER NOT NULL REFERENCES virtual_samples(id) ON DELETE CASCADE,
+    seq             INTEGER NOT NULL,         -- 0-based order
+    start_frame     INTEGER NOT NULL CHECK (start_frame >= 0),   -- source frames
+    detector        TEXT,                     -- 'tg.onset.flux/1', 'grid', 'equal', 'user'
+    strength        REAL,                     -- onset strength 0..1 when detected
+    transpose_semitones INTEGER, fine_cents REAL, gain_db REAL, reverse INTEGER CHECK (reverse IN (0,1)),
+    PRIMARY KEY (virtual_id, seq)
+) WITHOUT ROWID;
+```
+
+Overrides (NULL = as the sliced sample) are copied into each slice's own recipe when virtual slices
+are created; they never change the sliced sample's recipe or hash. Alternative: a `slices` array in
+the virtual sample's view-state JSON (simpler; no per-slice queries; overrides harder to validate).
+
+## P-9 Recipe 1.1: percussive and tonal stretch modes
+
+**Context.** D-11 lists the modes transparent, percussive, tonal, Classic Akai and repitch; recipe
+1.0.0's `time.algorithm` has `transparent` and the Akai modes only. The mockups show all five.
+
+**Proposed schema change (lead-owned files; minor version 1.1.0).**
+- `time.algorithm` gains `"percussive"` and `"tonal"`. They are presets of the transparent stretcher
+  chosen by S-5 (for example window length and transient handling), pinned by
+  `engine.algorithms.stretcher`; a 1.0 reader rejects them, which is correct (it cannot render them).
+- "Repitch" as a mode in the interface is not a time algorithm: it maps to `pitch.mode = repitch`,
+  `time.mode = none` (or `bpm_sync` with the derived ratio of doc 09 §3), so no schema value is added.
+- AKAIZER stays in the enum but is not offered while its licence question is open.
+- Migration 1.0 → 1.1: none (additions only); `schema_version` becomes `1.1.0` only in recipes that use
+  a new value, so existing hashes do not change.
+
+## P-10 Doc 09 §4.5, crossfade room in rendered order (wording for the lead)
+
+Replace the last clause of §4.5 with:
+
+> 5. Enabled loop: `region.start ≤ loop.start < loop.end ≤ region.end`. The crossfade, converted to
+> output frames (`round-half-even(crossfade_frames / pitch ratio)`), must fit in the rendered order:
+> it may not be longer than the output frames before the mapped loop start, nor half the mapped loop.
+> Without reverse or repitch this is the source-order rule; with reverse, the audio before the loop in
+> the output is the audio after the loop in the source.
+
+`check_schemas.py`'s rule stays as a necessary condition; the renderer checks the full rule
+(`loop_crossfade_no_room`).
+
+## P-11 Keyboard and MIDI audition of processed samples
+
+**Plan (engine; nothing on the audio thread allocates).**
+1. The session renders the recipe once (worker, render key K) and hands the clip to the engine.
+2. A note-on for MIDI note k plays that clip at rate `2^((k − root)/12)` through the real-time voice
+   resampler (`sv_engine`, Phase 3a; the polyphase design of ADR-0004 or r8brain-backed
+   pre-computation), from pre-allocated voices; a key press needs no render. The capture command
+   (`captureTargetNote`) is the only way a played note reaches the recipe.
+3. "Keep length" modes cannot be played by rate change: notes are rendered on a worker per distinct
+   note (render keys with the note's transpose), cached (C6), and played when ready; the first press
+   of a new note waits for its render, which the interface shows.
+4. Session API sketch: `KeyboardPlan keyboardNote (int midi) const` returning
+   `{ renderKey, playbackRate, needsRender }`; the engine side is `AuditionEngine::play (clip, loop,
+   startFrame)` plus a per-voice rate (to add in `sv_engine`, owner Stream A / lead).
