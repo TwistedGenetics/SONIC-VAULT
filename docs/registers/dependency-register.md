@@ -42,7 +42,7 @@ Status key: **Proposed** (Phase 0 recommendation, not yet added), **In use**, **
 |---|---|---|---|---|---|
 | JUCE | App shell, GUI, audio device, MIDI | 8.0.x (as Paula's Revenge: 8.0.4) | AGPLv3 or JUCE 8 EULA (Starter/Indie/Pro) ✔ | Proposed | Tier decision D-02 |
 | SQLite | Database, FTS5, JSON1 | ≥ 3.43 | Public domain | Proposed | `tools/phase0` checks run on 3.53.1 |
-| USearch | ANN vector index | latest 2.x | Apache-2.0 ✔ | Proposed | Alternatives: hnswlib, sqlite-vec (MIT/Apache-2.0 ✔) |
+| USearch | ANN vector index | latest 2.x | Apache-2.0 ✔ | Proposed (candidate, not fetched) | Alternatives: hnswlib (Apache-2.0, to verify), FAISS (MIT, to verify), sqlite-vec (MIT/Apache-2.0 ✔). None fetched or installed (Review 02: no dependency approved by being named; E `57807a4`, LICENCES.md §3.1). Stream E's own HNSW is used for the trade-off study; its patent status is to verify |
 | ONNX Runtime | ML inference (CoreML EP on macOS) | 1.20.x+ | MIT | Proposed | Build recipe exists in Paula's Revenge |
 | Signalsmith Stretch | Transparent pitch/time | 1.x | MIT ✔ | Proposed | Confirm by spike S-5 |
 | Bungee | Alternative stretcher | 2.x | MPL-2.0 ✔ | Candidate | Keep MPL files unmodified |

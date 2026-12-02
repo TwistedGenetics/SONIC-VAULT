@@ -11,8 +11,8 @@ Each contract lets a dependent stream build and test against an interface and a 
 
 | Contract | Header | Version | Provider | Consumers |
 |---|---|---|---|---|
-| C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.1` | lead (`sv_audio_io`) | C, D, E, F |
-| C2 Embeddings | `Embedding.h` | `embedding/1.1` | D (`sv_ml`) | E, search |
+| C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.2` | lead (`sv_audio_io`) | C, D, E, F |
+| C2 Embeddings | `Embedding.h` | `embedding/1.2` | D (`sv_ml`) | E, search |
 | C3 Collections | `Collections.h` | `collections/1.1` | B (`sv_virtual`) | F, GUI |
 | C4 Rendering | `Render.h` | `render/1.2` | C (`sv_render`) | F, audition |
 | C5 Provenance | `Provenance.h` | `provenance/1.0` | lead (Phase 1) | D, E, B |
@@ -33,7 +33,7 @@ A metadata-only change to a file changes `contentHash` but not `pcmHash`. A diff
 
 ## C1: PCM access for precise editing
 
-Version **`pcm-access/1.1`**. Provider: the lead (`sv_audio_io`). Consumers: C, D, E, F.
+Version **`pcm-access/1.2`**. Provider: the lead (`sv_audio_io`). Consumers: C, D, E, F.
 
 - **Interface.** `PcmSource` has `info()`, returning `PcmInfo { channels, sampleRate, frames, contentHash, pcmHash }`, and `read (start, count, float* const* channels) const`. `read` returns exact frames as float32 per channel, bit for bit as a sequential decode produces them. It returns `min(count, frames - start)` frames.
 - **Errors.** `read_range`, `read_error`, `source_changed`.
@@ -51,6 +51,8 @@ Version **`pcm-access/1.1`**. Provider: the lead (`sv_audio_io`). Consumers: C, 
   - **Fallback.** Beyond the budget, a backward jump reopens the file and decodes forward from the start.
   - **Tested** against analytically known samples, and against the scanner's `content_hash`, `audio_hash` and `frames` for the same files.
 
+**Changes from 1.1** (Review 02, E-116): `PcmInfo` gains `decoder`, the decoder and its version that produced the frames (for example `dr_wav/0.14.7`, as the scanner records it), empty only for a source with no file decoder. `PcmReader` fills it. Additive: 1.1 sources compile unchanged and report an empty decoder.
+
 **Changes from 1.0** (asked for by C, D and E):
 - `PcmInfo` carries `pcmHash` as well as `contentHash`, and both are defined as hash text.
 - The interface is the abstract `PcmSource`, which C's renderer and in-memory sources also implement. `PcmReader` is its file-backed implementation.
@@ -58,7 +60,7 @@ Version **`pcm-access/1.1`**. Provider: the lead (`sv_audio_io`). Consumers: C, 
 
 ## C2: Features and embeddings
 
-Version **`embedding/1.1`**. Provider: Stream D. Consumers: Stream E, the search engine.
+Version **`embedding/1.2`**. Provider: Stream D. Consumers: Stream E, the search engine.
 
 - **Interface.** Stream D's shape:
   - `ModelId { name, version, weightsSha256 }`;
@@ -70,6 +72,12 @@ Version **`embedding/1.1`**. Provider: Stream D. Consumers: Stream E, the search
 - **Comparability.** `comparable()` holds only for the same `ModelId` and the same preprocessing version. Old and new vectors are never compared.
 - **Storage.** Embeddings are stored in `embeddings` (doc 08), keyed by sample and model.
 - **Mock.** E's mock returns deterministic unit vectors seeded from the hash's hex digits, with planted near neighbours.
+
+**Changes from 1.1** (Review 02: "PCM-hash embedding identity with decoder and preprocessing provenance, versioned namespaces and region-specific identity"; proposed by D, accepted in principle as E-116):
+- `Embedding::decoder` copies C1's `PcmInfo::decoder`, so a stored vector records which decoder made its input.
+- `Embedding::region` (`EmbeddingRegion { start, frames }` in source frames) identifies the embedded part of the source; absent means the whole source. It is **not** part of `inputHash`, which keeps its 1.1 grammar.
+- `sameInput (a, b)`: the same `inputHash` and the same region. The decoder is recorded, not compared, because a decoder change that alters the PCM already changes `pcmHash`. `comparable()` is unchanged.
+- Additive: 1.1 providers compile unchanged (empty decoder, no region). Storage of the two fields is for D's and E's migrations (10, 11), coordinated by the lead.
 
 **Why 1.1, not 1.0 or 2.0.**
 - **Not 1.0.** The 1.0 text was published, and Stream E specified its mock against it. Keeping 1.0 would hide three differences:
