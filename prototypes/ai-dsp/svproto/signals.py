@@ -373,21 +373,39 @@ JUNGLE_PATTERNS = {
 }
 
 
+# fresh4 matrix (fourth increment): 2-bar patterns designed for validation only, never used to develop a method.
+# Half-time patterns with off-beat kicks (snare on beat 3 of each bar) and counter-cases.
+FRESH4_PATTERNS = {
+    "ht_off_a": ((0, 6, 11, 16, 27), (8, 24), (13, 21, 29), tuple(range(0, 32, 2)), ()),
+    "ht_off_b": ((0, 3, 10, 19, 22), (8, 24), (15, 31), tuple(range(0, 32, 2)), (14,)),
+    "ht_off_c": ((0, 7, 9, 16, 25, 30), (8, 24), (), tuple(range(0, 32, 4)), ()),
+    "ht_tresillo": ((0, 3, 6, 16, 19, 22), (8, 24), (12, 28), tuple(range(0, 32, 2)), ()),
+    "steppa": ((0, 10, 16, 22), (8, 24), (), tuple(range(0, 32, 2)), ()),
+    "break_c": ((0, 6, 10, 16, 26), (4, 12, 20, 28), (2, 15, 18, 31), tuple(range(0, 32, 2)), (30,)),
+}
+FRESH4_KIT = {"kick": {"f_start": 140.0, "f_end": 45.0, "decay": 0.25}, "snare": {"tone_hz": 182.0, "noise_decay": 0.08},
+              "hat": {"decay": 0.02}}
+
+
 def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed: int = 1, swing: float = 0.0,
-                 humanise_ms: float = 0.0, chop: bool = False) -> np.ndarray:
+                 humanise_ms: float = 0.0, chop: bool = False, kit: dict | None = None) -> np.ndarray:
     """A loop of exactly `bars` bars (even) at bpm. Ghost snares at -14 dB, hats alternating accents, a 32nd
     snare roll over the last beat for 'rolled'. chop=True rearranges the 16th slices within each beat (seeded;
     the first slice of every beat stays), as chopped breaks are, keeping the grid and the tempo."""
     if bars % 2:
         raise ValueError("bars must be even (2-bar patterns)")
-    kicks, snares, ghosts, hats, opens = JUNGLE_PATTERNS[pattern]
+    kicks, snares, ghosts, hats, opens = JUNGLE_PATTERNS[pattern] if pattern in JUNGLE_PATTERNS else FRESH4_PATTERNS[pattern]
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))
     out = np.zeros(n + sr)
     rng = np.random.default_rng(seed)
-    v = {"kick": kick(sr, f_start=170.0, f_end=52.0, decay=0.18, seed=seed + 1), "snare": snare(sr, tone_hz=200.0, seed=seed + 2),
-         "hat": hat(sr, seed=seed + 3), "open": hat(sr, seed=seed + 4, open_hat=True)}
+    if kit is None:
+        v = {"kick": kick(sr, f_start=170.0, f_end=52.0, decay=0.18, seed=seed + 1), "snare": snare(sr, tone_hz=200.0, seed=seed + 2),
+             "hat": hat(sr, seed=seed + 3), "open": hat(sr, seed=seed + 4, open_hat=True)}
+    else:
+        v = {"kick": kick(sr, seed=seed + 1, **kit["kick"]), "snare": snare(sr, seed=seed + 2, **kit["snare"]),
+             "hat": hat(sr, seed=seed + 3, **kit["hat"]), "open": hat(sr, seed=seed + 4, open_hat=True)}
 
     def place(name, t0, gain):
         if humanise_ms:
