@@ -21,7 +21,7 @@ ALTER TABLE ml_models ADD COLUMN origin TEXT NOT NULL DEFAULT 'user_file'
 ALTER TABLE ml_models ADD COLUMN code_licence TEXT;
 ALTER TABLE ml_models ADD COLUMN weights_licence TEXT;
 ALTER TABLE ml_models ADD COLUMN personal_only INTEGER NOT NULL DEFAULT 0 CHECK (personal_only IN (0, 1));
-ALTER TABLE ml_models ADD COLUMN preprocessing_version TEXT;          -- part of every embedding's inputHash (C2)
+ALTER TABLE ml_models ADD COLUMN preprocessing_version TEXT;          -- part of every embedding's inputHash (C2 1.1: '<pcmHash>/<preprocessing version>', pcmHash = C1 hash text of the canonical PCM, never the file's bytes)
 ALTER TABLE ml_models ADD COLUMN manifest_json TEXT CHECK (manifest_json IS NULL OR json_valid(manifest_json));
 ALTER TABLE ml_models ADD COLUMN verified_at TEXT;                    -- last full SHA-256 verification
 

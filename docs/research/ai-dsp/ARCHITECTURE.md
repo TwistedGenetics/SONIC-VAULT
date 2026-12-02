@@ -51,8 +51,8 @@ flowchart LR
 
 | Path (owner: Stream D) | Contents | Status |
 |---|---|---|
-| `modules/sv_ml/include/sv/ml/Result.h` | `Result<T>`, `Error`: local until a shared `sv::Result` exists in `sv_core` (lead) | done |
-| `modules/sv_ml/include/sv/ml/Embedding.h` | C2: `PcmInfo` (mirror of C1 until `sv_audio_io` provides it), `ModelId`, `Embedding`, `EmbeddingProvider`, helpers (`makeInputHash`, `l2Normalise`, `cosine`, `comparable`, `contractViolation`) | done |
+| `modules/sv_ml/include/sv/ml/Result.h` | `Result<T>`, `Error`: aliases of the shared `sv::Result` and `sv::Error` in `sv_core` (an error has `code` and `message`) | done (aliases since the third increment) |
+| `modules/sv_ml/include/sv/ml/Embedding.h` | C2 `embedding/1.1`: aliases of the lead-owned `sv_contracts` types (`PcmInfo`, `ModelId`, `Embedding`, `EmbeddingProvider`) and helpers (`makeInputHash`, `inputHashSource`, `preprocessingOf`, `comparable`), plus sv_ml's own `l2Normalise`, `cosine` and `contractViolation` | done (aliases since the third increment) |
 | `modules/sv_ml/include/sv/ml/testing/BandEnergyProvider.h` | Deterministic 32-d reference provider for tests (Stream E may use it; never stored) | done |
 | `modules/sv_ml/include/sv/ml/Runtime.h` | `InferenceSession`, `InferenceRuntime`, `CancelToken` (section 3); no runtime linked | done (second increment) |
 | `modules/sv_ml/include/sv/ml/Registry.h` | `ModelManifest`, `LicencePolicy`, `VerifiedModel`, `ModelRegistry` (section 4) | done (second increment) |
@@ -160,17 +160,14 @@ Three separate quantities, never mixed:
   - Below it, the value goes to the review queue (F-01) or is withheld.
   - Thresholds come from risk–coverage curves on the reference set and need owner approval.
 
-## 6. Embeddings: contract C2 (`embedding/1.0`) as implemented
+## 6. Embeddings: contract C2 (`embedding/1.1`) as implemented
 
-- **The header** follows the contract's shape. Additions that do not break callers:
-  - `EmbeddingProvider::preprocessingVersion()`;
-  - helpers;
-  - `PcmInfo` as a mirror of C1's struct, which becomes an alias when `sv_audio_io` provides `sv::audio::PcmInfo`.
-  The lead should record the additions as `embedding/1.0` (the provider's own header) or bump to 1.1. They are additive.
+- **The contract** is the lead-owned header `sv/contracts/Embedding.h` (`embedding/1.1`, develop `35f3c33`). It adopted this stream's 1.0 shape, including `preprocessingVersion()`. `sv/ml/Embedding.h` aliases its types and helpers, and `sv/ml/Result.h` aliases `sv::Result`, so sv_ml has no copies.
 - **Invariants**, checked by `contractViolation()` and by tests:
   - L2-normalised, finite, exactly `dimension()` values;
   - `ModelId.weightsSha256` is 64 lower-case hex digits (for a method without weights, the SHA-256 of its parameter description);
-  - `inputHash` = `<content hash>/<preprocessing version>`.
+  - `inputHash` = `<pcmHash>/<preprocessing version>`. `pcmHash` is C1's hash text of the canonical PCM (`xxh3-128:<32 lower-case hex>`, method `sv-pcm-f32le/1`, the Phase 1 `audio_hash`), never the hash of the file's bytes. A change of metadata alone keeps every embedding; a change of decoded audio makes it stale. The text contains no '/', so the split at the first '/' is unambiguous even though a preprocessing version may contain '/'.
+  - `contractViolation()` refuses a source part that is not a C1 hash text, including the bare hex of 1.0.
 - **Comparability.** `comparable(a, b)` holds only for the same `ModelId` and the same preprocessing version.
 - **Proposed rule (lead to approve).** The preprocessing version includes the execution provider and precision (for example `clap-48k-mono-10s/1+ort-coreml-fp16`), unless a measured equivalence for that model and pair of providers is recorded: cosine ≥ 0.999 at p99 on a fixed set of synthetic and reference clips. This keeps CPU and ANE vectors from being mixed by accident.
 - **Segments.** The C2 `embed()` returns the pooled whole-file vector (`embeddings.segment = -1`). Per-window or per-bar vectors (doc 07: loops store per-bar embeddings) need an `embedSegments()` addition: proposed for `embedding/1.1`, after Stream E says what it needs.
@@ -225,7 +222,7 @@ The gate decisions are recorded.
 
 ```json
 { "method": "root-note/0.1.0", "gate": "ok", "raw_score": 0.93, "calibrated": false,
-  "input_hash": "<content hash>/<preprocessing>", "model": { "name": "…", "version": "…", "weights_sha256": "…" },
+  "input_hash": "<pcmHash>/<preprocessing>", "model": { "name": "…", "version": "…", "weights_sha256": "…" },
   "runtime": { "runtime": "onnxruntime/1.xx", "execution_provider": "coreml:ane", "precision": "fp16" },
   "calibration": null, "details": { "settled_hz": 49.02, "glide_cents": 442, "octave_check": "consistent" } }
 ```
@@ -253,6 +250,6 @@ The lead has allocated it **migration 10** (after 0008, Stream A, SV-R44, and 00
 | 3 | Key for full loops (drums plus music) | Refuse by default (percussive gate); revisit with source separation | Owner |
 | 4 | Audio genre | No audio genre for one-shots; labelled weak evidence for loops | Owner |
 | 5 | Embedding comparability across execution providers | Provider in the preprocessing version unless equivalence is measured | Lead |
-| 6 | C2 additions (`preprocessingVersion()`, helpers, `PcmInfo` mirror, local `Result`) | Accept as `embedding/1.0` or 1.1 | Lead, with Stream E |
+| 6 | C2 additions (`preprocessingVersion()`, helpers, `PcmInfo` mirror, local `Result`) | Decided: `embedding/1.1` in `sv_contracts`, with the PCM hash as the identity; adopted by Stream D | Lead (done) |
 | 7 | Using octave-check evidence in `Resolve` (KI-64) | Adopt `compare_with_written`'s relations | Lead, owner |
 | 8 | Personal-head training trigger | Button only at first | Owner |

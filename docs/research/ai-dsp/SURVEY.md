@@ -224,7 +224,7 @@ Embedding models trained on AudioSet do not know these subtypes (doc 07), so hea
 
 **Embedding-specific requirements** (contract C2, implemented in `modules/sv_ml`):
 - Vectors are L2-normalised.
-- `ModelId` carries the weights' SHA-256; `inputHash` = content hash + preprocessing version.
+- `ModelId` carries the weights' SHA-256; `inputHash` = PCM hash + preprocessing version (C2 1.1).
 - Vectors from different models or preprocessing are never compared.
 - A runtime or execution-provider change (CPU versus Core ML, fp32 versus fp16) can change values. The provider records the runtime, and equivalence is measured before vectors are mixed (ARCHITECTURE.md §6).
 
@@ -254,7 +254,7 @@ The Phase 1 model (C5) already records each automatic value as an assertion: sou
 - the model name, version and weights SHA-256;
 - the runtime and execution provider (for example ONNX Runtime version plus CoreML EP, compute units and precision);
 - the preprocessing version;
-- the input content hash;
+- the input's PCM hash (C1 `pcmHash`, as in C2's `inputHash`);
 - the calibration version;
 - the raw score and the calibrated probability;
 - the gate result;
