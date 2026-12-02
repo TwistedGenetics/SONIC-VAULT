@@ -41,6 +41,15 @@ class TestValidationRun(unittest.TestCase):
             for section in ("key", "tempo", "pitch"):
                 self.assertIn(section, rep.summaries)
 
+    def test_quick_dnb_matrix_runs_without_errors(self):
+        rep = run_validation.run(quick=True, version="0.2.0", matrix="dnb", command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
+        self.assertGreater(rep.counts("self-check")["PASS"], 50)
+        groups = {r.test_id.split("-")[0] + "-" + r.test_id.split("-")[1] for r in rep.records}
+        for g in ("TEMPOD-BREAK", "TEMPOD-PITCHED", "TEMPOD-LEVEL", "KEYD-AEOLIAN", "ROOTD-808", "ROOTD-REESE", "ROOTD-FM",
+                  "ROOTD-DIST", "ROOTD-UNSTABLE", "ROOTD-KICK", "ROOTD-POLY", "OCTD-reese"):
+            self.assertIn(g, groups)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))

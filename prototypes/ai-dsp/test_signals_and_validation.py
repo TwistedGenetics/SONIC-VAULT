@@ -48,6 +48,34 @@ class TestGenerators(unittest.TestCase):
             self.assertLessEqual(float(np.max(np.abs(x))), 1.0)
 
 
+class TestDnbGenerators(unittest.TestCase):
+    def test_breaks_have_exact_length_and_are_deterministic(self):
+        for pat in s.JUNGLE_PATTERNS:
+            x = s.jungle_break(172, 2, 44100, pat, seed=3)
+            self.assertEqual(len(x), round(2 * 4 * 60.0 / 172 * 44100))
+            self.assertTrue(np.array_equal(x, s.jungle_break(172, 2, 44100, pat, seed=3)))
+        chopped = s.jungle_break(170, 4, 44100, "jungle_a", seed=4, chop=True)
+        self.assertEqual(len(chopped), round(4 * 4 * 60.0 / 170 * 44100))
+        self.assertFalse(np.array_equal(chopped, s.jungle_break(170, 4, 44100, "jungle_a", seed=4)))
+        with self.assertRaises(ValueError):
+            s.jungle_break(170, 3, 44100)
+
+    def test_rate_change_scales_length(self):
+        x = np.zeros(44100)
+        self.assertEqual(len(s.rate_change(x, 1.25)), round(44100 / 1.25))
+
+    def test_saturation_kinds_and_chords(self):
+        x = s.tone(55.0, 0.2, 44100)
+        for kind, amt in (("tanh", 3), ("hardclip", 0.3), ("foldback", 0.5), ("bitcrush", 4), ("downsample", 4)):
+            y = s.saturate(x, kind, amt)
+            self.assertEqual(len(y), len(x))
+            self.assertTrue(np.all(np.isfinite(y)))
+        with self.assertRaises(ValueError):
+            s.saturate(x, "fuzz", 1)
+        self.assertEqual(s.chord_voicing(60, "maj", 1), [64, 67, 72])
+        self.assertEqual(s.chord_voicing(57, "min7", 0), [57, 60, 64, 67])
+
+
 class TestValidationRecords(unittest.TestCase):
     def test_missing_or_nonfinite_is_error(self):
         self.assertEqual(v.judge_numeric(1.0, None, 0.1)[0], "ERROR")

@@ -6,7 +6,10 @@
 
 The original matrix is the first increment's, unchanged; run with --version 0.1.0 it must reproduce the
 committed record exactly (--reproduce). The fresh matrix (second increment) uses new seeds, timbres, chord
-lengths and sample rates, and targeted cases for findings F-D1 to F-D6.
+lengths and sample rates, and targeted cases for findings F-D1 to F-D6. The dnb matrix (independent review 01)
+covers jungle and drum-and-bass breaks (chopped, pitched-up, swung, excerpts, half-time), natural-minor keys,
+sub-bass and 808s, Reese basses, asymmetric detune, FM bass, distortion, pitch instability in attack and decay,
+short drum hits, polyphonic material and octave errors on those timbres.
 
 Every expected value comes from a generator's parameters (analytic ground truth), never from a method under
 test. The development material used to choose thresholds (seeds 10-60, the 22.05 kHz saw and triangle key
@@ -517,13 +520,13 @@ def validate_tempo_fresh(rep: V.Report, quick: bool):
         gates[f"pad-{NAMES[tonic]}-{mode}-{timbre}"] = S.progression_varied(tonic, mode, sr, 6810 + k, chord_seconds=0.9, timbre=timbre)
     for name, x in gates.items():
         r = T.estimate_tempo(x, sr, version=CFG["tempo"])
-        # Pads change chords at a regular rate: that is a pulse, and whether a pad loop should get a tempo is
-        # a policy question (finding F-D8), so pads are characterisation, not self-checks. This was decided
-        # after the quick fresh run showed a pad with a tempo, before the recorded runs.
-        role = "characterisation" if name.startswith("pad-") else "self-check"
+        # Pads change chords at a regular rate, so whether a pad loop should get a tempo is a policy question
+        # (finding F-D8). The pad expectation ("no tempo") stays a gating self-check until the engineering
+        # authority or the owner changes it: moving it to characterisation (as briefly done before the runs
+        # at 8ff2648) would weaken a check, which the independent review forbids.
         _rec(rep, f"TEMPOF-GATE-{name}", r.method, f"{name}: no tempo", {"sr": sr}, "no tempo",
              r.bpm if r.gate == "ok" else r.gate, "gate", "any gate except ok", "PASS" if r.gate != "ok" else "FAIL",
-             role=role, reason="expected answer undefined (F-D8)" if role == "characterisation" else "")
+             reason="expectation under review (F-D8)" if name.startswith("pad-") else "")
     rep.summaries["tempo"] = {"trimmed_loops_snapped": f"{snapped}/{n_loops}", "worst_abs_error_bpm_trimmed": round(worst, 5),
                               "swing_accuracy1": f"{swing_ok}/{swing_n}", "seconds": round(time.time() - t0, 1)}
 
@@ -624,6 +627,207 @@ def validate_pitch_fresh(rep: V.Report, quick: bool):
                  {"sr": sr}, "weak_fundamental", r.verdict, "verdict", "exact", v, reason=why)
     rep.summaries["pitch"] = {"sweep_roots_correct": f"{ok_roots}/{n_roots}", "worst_cents_error_sweep": round(worst, 2),
                               "octave_check": {k: f"{a}/{b}" for k, (a, b) in counts.items()}, "seconds": round(time.time() - t0, 1)}
+
+
+# ---- jungle / drum and bass matrix (second increment; independent review 01) ---------------------------
+# Self-checks follow the conservative rule used throughout: a refusal (a gate) is never a wrong answer, a
+# wrong answer is a FAIL. "no wrong X" checks pass when X is right or no X is reported.
+
+def validate_tempo_dnb(rep: V.Report, quick: bool):
+    t0 = time.time()
+    seed = 8000
+    bpms = (165, 174) if quick else (160, 165, 170, 172, 174, 175)
+    loops_ok = loops = 0
+    for sr in ((44100,) if quick else (44100, 48000)):
+        for bpm in bpms:
+            for pat in (("jungle_a", "rolled") if quick else ("jungle_a", "jungle_b", "rolled", "halftime")):
+                for bars in ((2,) if quick else (2, 4)):
+                    seed += 1
+                    r = T.estimate_tempo(S.jungle_break(bpm, bars, sr, pat, seed=seed), sr, version=CFG["tempo"])
+                    v, why = V.judge_numeric(bpm, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+                    if v == "PASS" and not r.snapped:
+                        v, why = "FAIL", "within 0.01 BPM but not snapped"
+                    loops += 1
+                    loops_ok += v == "PASS"
+                    _rec(rep, f"TEMPOD-BREAK-{bpm}-{pat}-{bars}bar-{sr}", r.method, f"trimmed {bars}-bar {pat} break, seed {seed}",
+                         {"sr": sr}, bpm, r.bpm, "BPM", "+/- 0.01 and snapped", v, reason=why)
+    for i in range(3 if quick else 10):
+        seed += 1
+        bpm = (160, 168, 172, 174, 175)[i % 5]
+        r = T.estimate_tempo(S.jungle_break(bpm, 4, 44100, ("jungle_a", "jungle_b")[i % 2], seed=seed, chop=True), 44100, version=CFG["tempo"])
+        v, why = V.judge_numeric(bpm, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        _rec(rep, f"TEMPOD-CHOPPED-{i:02d}", r.method, f"4-bar chopped break at {bpm} BPM, seed {seed}", {"sr": 44100}, bpm, r.bpm,
+             "BPM", "+/- 0.01 (a chopped loop is still a trimmed loop)", v, reason=why)
+    for i, (bpm, ratio) in enumerate(((135, 1.25), (136, 1.25), (140, 1.2), (150, 1.15), (160, 1.1), (166, 1.05))[: 2 if quick else 6]):
+        seed += 1
+        y = S.rate_change(S.jungle_break(bpm, 2, 44100, "jungle_b", seed=seed), ratio)
+        truth = 60.0 * 8 * 44100 / len(y)
+        r = T.estimate_tempo(y, 44100, version=CFG["tempo"])
+        v, why = V.judge_numeric(truth, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        _rec(rep, f"TEMPOD-PITCHED-{bpm}x{ratio:g}", r.method, f"2-bar break at {bpm} BPM played {ratio:g}x faster (tempo and pitch)",
+             {"sr": 44100}, round(truth, 4), r.bpm, "BPM", "+/- 0.01 (truth = 60 x 8 beats / new length)", v, reason=why)
+    for i in range(4 if quick else 16):
+        seed += 1
+        bpm = (162, 170, 172, 174)[i % 4]
+        pat = ("jungle_a", "jungle_b", "rolled", "halftime")[(i // 4) % 4]
+        x = S.jungle_break(bpm, 8, 44100, pat, seed=seed, swing=0.08 * (i % 3), humanise_ms=2.0 + i % 3)
+        a, L = int((0.11 + 0.07 * i) * 44100), int((3.0 + 0.25 * i) * 44100)
+        r = T.estimate_tempo(x[a:a + L], 44100, version=CFG["tempo"])
+        _rec(rep, f"TEMPOD-EXCERPT-{i:02d}", r.method, f"{pat} at {bpm} BPM, swing {0.08 * (i % 3):g}, jitter, excerpt {L / 44100:.2f} s",
+             {"sr": 44100}, bpm, r.bpm, "BPM", "Accuracy 1 (4 %)", "PASS" if T.accuracy1(bpm, r.bpm) else "FAIL", reason=f"gate {r.gate}")
+    # Half-time / double-time ambiguity: the metrical level is a policy (88-176 BPM); Accuracy 2 must hold and both
+    # levels must be among the candidates.
+    for bpm, pat in ((86, "jungle_a"), (87, "halftime"), (85, "jungle_b"), (172, "halftime"), (174, "halftime"), (140, "halftime"))[: 3 if quick else 6]:
+        seed += 1
+        r = T.estimate_tempo(S.jungle_break(bpm, 4, 44100, pat, seed=seed), 44100, version=CFG["tempo"])
+        ok2 = T.accuracy2(bpm, r.bpm)
+        _rec(rep, f"TEMPOD-LEVEL-{bpm}-{pat}", r.method, f"{pat} written at {bpm} BPM", {"sr": 44100, "preferred": "88-176"}, bpm,
+             r.bpm, "BPM", "Accuracy 2", "PASS" if ok2 else "FAIL", reason=f"gate {r.gate}")
+        cands = [b for b, _ in r.candidates] if r.candidates else []
+        has = any(abs(b - bpm) <= 0.04 * bpm for b in cands)
+        _rec(rep, f"TEMPOD-LEVEL-{bpm}-{pat}-CANDIDATES", r.method, "the written level is kept among the candidates",
+             {"sr": 44100}, bpm, cands, "BPM", "within 4 %", "PASS" if has else "FAIL", role="characterisation",
+             reason=f"reported {r.bpm} (Accuracy 1: {T.accuracy1(bpm, r.bpm)})")
+    rep.summaries["tempo"] = {"breaks_exact": f"{loops_ok}/{loops}", "seconds": round(time.time() - t0, 1)}
+
+
+def validate_key_dnb(rep: V.Report, quick: bool):
+    t0 = time.time()
+    tonics = (0, 9) if quick else range(12)
+    correct = wrong = total = 0
+    mirex = []
+    # Natural-minor (Aeolian) progressions, no leading tone: i - VI - III - VII, and i - iv - v.
+    for t in tonics:
+        for name, chords in (("i-VI-III-VII", [(t, "min"), ((t + 8) % 12, "maj"), ((t + 3) % 12, "maj"), ((t + 10) % 12, "maj")]),
+                             ("i-iv-v", [(t, "min"), ((t + 5) % 12, "min"), ((t + 7) % 12, "min"), (t, "min")])):
+            x = S.progression_chords(chords, 44100, 8500 + t, timbre="saw")
+            r = K.detect_key(x, 44100, version=CFG["key"])
+            right = r.gate == "ok" and (r.tonic, r.mode) == (t, "minor")
+            v = "PASS" if (right or r.gate != "ok") else "FAIL"
+            total += 1
+            correct += right
+            wrong += v == "FAIL"
+            mirex.append(K.mirex_score(t, "minor", r.tonic, r.mode))
+            _rec(rep, f"KEYD-AEOLIAN-{NAMES[t]}-{name}", r.method, f"{NAMES[t]} minor, {name} (no leading tone), saw pads with bass",
+                 {"sr": 44100}, keyname(t, "minor"), r.name or f"gate {r.gate}", "key", "no wrong key (right, or refused)", v,
+                 reason=f"top {r.candidates[:2]}")
+    sr = 44100
+    negatives = {f"break-{p}": S.jungle_break(172, 2, sr, p, seed=8600 + i) for i, p in enumerate(("jungle_a", "jungle_b", "rolled", "halftime"))}
+    negatives["stab-min7"] = S.chord(S.chord_voicing(57, "min7"), 3.0, sr)
+    negatives["808-G1"] = S.glide(150.0, S.midi_to_hz(31), 3.0, sr)
+    negatives["reese-F1"] = S.reese(S.midi_to_hz(29), 3.0, sr, detune_cents=20, n_saws=5)
+    for name, x in negatives.items():
+        r = K.detect_key(x, sr, version=CFG["key"])
+        _rec(rep, f"KEYD-GATE-{name}", r.method, f"{name}: no key", {"sr": sr}, "no key", r.name or r.gate, "gate",
+             "any gate except ok", "PASS" if r.gate != "ok" else "FAIL")
+    rep.summaries["key"] = {"aeolian_correct": f"{correct}/{total}", "aeolian_wrong_key": wrong,
+                            "mirex_mean": round(float(np.mean(mirex)), 4), "seconds": round(time.time() - t0, 1)}
+
+
+def validate_pitch_dnb(rep: V.Report, quick: bool):
+    t0 = time.time()
+    sr = 44100
+    counts = {}
+
+    def root_case(tid, stim, x, midi, cents=None):
+        r = P.root_note(x, sr, version=CFG["root"])
+        v, why = V.judge_equal(midi, r.root_midi) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        g = tid.split("-")[1]
+        c = counts.setdefault(g, [0, 0])
+        c[0] += v == "PASS"
+        c[1] += 1
+        _rec(rep, tid, r.method, stim, {"sr": sr}, midi, r.root_midi, "MIDI", "exact", v, reason=why)
+        if cents is not None and r.gate == "ok":
+            _rec(rep, tid + "-CENTS", r.method, "cents of the same stimulus", {"sr": sr}, round(cents, 2), r.cents, "cents", "+/- 10",
+                 "PASS" if r.cents is not None and abs(r.cents - cents) <= 10 else "FAIL", role="characterisation")
+        return r
+
+    def no_wrong(tid, stim, x, allowed_midis):
+        r = P.root_note(x, sr, version=CFG["root"])
+        v = "PASS" if (r.gate != "ok" or r.root_midi in allowed_midis) else "FAIL"
+        g = tid.split("-")[1]
+        c = counts.setdefault(g, [0, 0])
+        c[0] += v == "PASS"
+        c[1] += 1
+        _rec(rep, tid, r.method, stim, {"sr": sr}, f"no root or one of {sorted(allowed_midis)}", f"{r.root_midi} (gate {r.gate})",
+             "MIDI", "no wrong root", v)
+
+    notes = (28, 33) if quick else (24, 26, 28, 29, 31, 33, 36)
+    for m in notes:                                       # sub-bass sines
+        root_case(f"ROOTD-SUB-{m}", f"sub sine MIDI {m}, 1.5 s", S.tone(S.midi_to_hz(m), 1.5, sr, "sine"), m)
+    for m in notes:                                       # 808s: start 1 or 2 octaves up, three glide speeds, clean or saturated
+        for up in ((24,) if quick else (12, 24)):
+            for tau in ((0.05,) if quick else (0.02, 0.08, 0.2)):
+                for sat in ((None,) if quick else (None, 3.0)):
+                    x = S.glide(S.midi_to_hz(m + up), S.midi_to_hz(m), 1.5, sr, tau=tau)
+                    if sat:
+                        x = S.saturate(x, "tanh", sat)
+                    root_case(f"ROOTD-808-{m}-up{up}-tau{tau:g}-{'sat' if sat else 'clean'}", f"808 to MIDI {m} from +{up}, tau {tau} s" + (", tanh 3" if sat else ""), x, m)
+        if not quick:
+            root_case(f"ROOTD-808-{m}-linear", f"808 linear glide to MIDI {m}", S.glide_linear(S.midi_to_hz(m + 12), S.midi_to_hz(m), 1.5, sr, 0.12), m)
+    for m in notes:                                       # Reese basses
+        for n_saws in ((2, 7) if quick else (2, 3, 5, 7)):
+            for det in ((15,) if quick else (5, 15, 30)):
+                x = S.reese(S.midi_to_hz(m), 1.0, sr, detune_cents=det, n_saws=n_saws)
+                root_case(f"ROOTD-REESE-{m}-{n_saws}saws-{det}c", f"Reese MIDI {m}, {n_saws} saws +/-{det} cents", x, m)
+                if not quick and det == 15:
+                    root_case(f"ROOTD-REESE-{m}-{n_saws}saws-{det}c-lp400", "the same, low-passed at 400 Hz", S.lowpass(x, sr, 400.0), m)
+    for m in ((33, 40) if quick else (28, 33, 40, 45)):  # asymmetric detuned pairs: centre = f0 * 2^(d/2400)
+        for d in ((20,) if quick else (10, 20, 30)):
+            centre = m + d / 200.0
+            root_case(f"ROOTD-DETUNE-{m}-{d}c", f"saw at MIDI {m} and +{d} cents", S.detuned_pair(S.midi_to_hz(m), d, 1.0, sr), round(centre), 100 * (centre - round(centre)))
+    for m in ((33,) if quick else (28, 33, 40)):          # FM bass, integer ratios: fundamental = carrier
+        for ratio in (1.0, 2.0, 3.0):
+            for idx in ((3.0,) if quick else (1.0, 3.0, 6.0)):
+                for dec in ((None,) if quick else (None, 0.1)):
+                    root_case(f"ROOTD-FM-{m}-r{ratio:g}-i{idx:g}-{'dec' if dec else 'static'}", f"FM MIDI {m}, ratio {ratio:g}, index {idx:g}" + (", index decaying 0.1 s" if dec else ""),
+                              S.fm_bass(S.midi_to_hz(m), 1.0, sr, ratio, idx, dec), m)
+    for m in ((33,) if quick else (28, 33, 40)):          # distorted and saturated
+        for kind, amt in (("tanh", 3), ("tanh", 20), ("hardclip", 0.3), ("foldback", 0.5), ("bitcrush", 6), ("bitcrush", 4))[: 2 if quick else 6]:
+            root_case(f"ROOTD-DIST-{m}-{kind}{amt:g}", f"saw MIDI {m}, {kind} {amt:g}", S.saturate(S.tone(S.midi_to_hz(m), 1.0, sr), kind, amt), m)
+    for m in ((40,) if quick else (33, 40, 52)):          # pitch instability in attack and decay
+        for up, tau in ((7, 0.04),) if quick else ((3, 0.02), (7, 0.04), (12, 0.06)):
+            for drift in ((-40,) if quick else (0, -20, -40)):
+                root_case(f"ROOTD-UNSTABLE-{m}-up{up}-tau{tau:g}-drift{drift}", f"saw MIDI {m}, attack +{up} st (tau {tau}), decay drift {drift} c",
+                          S.unstable_tone(S.midi_to_hz(m), 1.0, sr, up, tau, drift), m)
+    for dur in ((0.06, 0.2) if quick else (0.03, 0.06, 0.1, 0.2, 0.4)):   # short drum hits: never a wrong root
+        no_wrong(f"ROOTD-KICK-{int(dur * 1000)}ms", f"kick 170 -> 52 Hz, {dur} s", S.kick(sr, f_start=170, f_end=52.0, decay=0.15, seconds=dur), {round(S.hz_to_midi(52.0))})
+        no_wrong(f"ROOTD-SNARE-{int(dur * 1000)}ms", f"snare with a 196 Hz tone, {dur} s", S.snare(sr, tone_hz=196.0, seconds=max(dur, 0.03)), {55})
+        no_wrong(f"ROOTD-HAT-{int(dur * 1000)}ms", f"hat, {dur} s", S.hat(sr, seconds=dur), set())
+        no_wrong(f"ROOTD-CLAP-{int(dur * 1000)}ms", f"clap, {dur} s", S.clap(sr, seconds=max(dur, 0.04)), set())
+    for root in ((57,) if quick else (45, 50, 57, 62)):   # polyphonic material: no single root
+        for kind in (("min", "min7") if quick else tuple(S.CHORD_TYPES)):
+            for inv in ((0,) if quick else (0, 1)):
+                for timbre, secs in (("saw", 1.0),) if quick else (("saw", 1.0), ("square", 0.25)):
+                    no_wrong(f"ROOTD-POLY-{root}-{kind}-inv{inv}-{timbre}", f"{kind} chord on MIDI {root}, inversion {inv}, {timbre}, {secs} s",
+                             S.chord(S.chord_voicing(root, kind, inv), secs, sr, timbre), set())
+        for timbre in (("saw",) if quick else ("saw", "square")):
+            no_wrong(f"ROOTD-POWER-{root}-{timbre}", f"power chord MIDI {root} + {root + 7}, {timbre}", S.dyad(root, 7, 1.0, sr, timbre), set())
+        root_case(f"ROOTD-OCTAVES-{root}", f"MIDI {root} + {root + 12}", S.dyad(root, 12, 1.0, sr), root)
+    # Octave check on drum-and-bass timbres with injected octave errors.
+    for timbre, make in (("reese", lambda f: S.reese(f, 0.6, sr, detune_cents=20, n_saws=5)), ("fm2", lambda f: S.fm_bass(f, 0.6, sr, 2.0, 3.0)),
+                         ("dist", lambda f: S.saturate(S.tone(f, 0.6, sr), "tanh", 8)), ("808tail", lambda f: S.glide(f * 4, f, 1.2, sr, 0.03)[int(0.5 * sr):])):
+        for m in ((33,) if quick else (28, 33, 40, 45)):
+            f = S.midi_to_hz(m)
+            x = make(f)
+            for tag, g, exp in (("true", f, "consistent"), ("x2", 2 * f, "suspect_high"), ("half", f / 2, "suspect_low")):
+                r = P.octave_check(x, sr, g, version=CFG["oct"])
+                v, why = V.judge_equal(exp, r.verdict)
+                c = counts.setdefault("OCT", [0, 0])
+                c[0] += v == "PASS"
+                c[1] += 1
+                _rec(rep, f"OCTD-{timbre}-{m}-{tag}", r.method, f"{timbre} at MIDI {m}; f0 given = {tag}", {"sr": sr}, exp, r.verdict,
+                     "verdict", "exact", v, reason=why)
+    # Characterisation: physically ambiguous by design.
+    for name, x, note in (("fm-ratio-0.5", S.fm_bass(55.0, 1.0, sr, 0.5, 3.0), "carrier 55 Hz, physical fundamental 27.5 Hz"),
+                          ("downsample-x4", S.saturate(S.tone(55.0, 1.0, sr), "downsample", 4), "sample-and-hold aliasing (inharmonic images)"),
+                          ("fm-bell-1.41", S.fm_bass(110.0, 1.0, sr, 1.41, 4.0), "inharmonic"),
+                          ("chord-stab-short", S.chord(S.chord_voicing(57, "min"), 0.12, sr), "120 ms stab")):
+        r = P.root_note(x, sr, version=CFG["root"])
+        _rec(rep, f"ROOTD-CHAR-{name}", r.method, name, {"sr": sr}, note, f"{r.root_midi} (gate {r.gate})", "MIDI", "reported only",
+             "PASS", role="characterisation")
+    rep.summaries["pitch"] = {k: f"{a}/{b}" for k, (a, b) in counts.items()}
+    rep.summaries["pitch"]["seconds"] = round(time.time() - t0, 1)
 
 
 # ---- reproduction and before/after comparison -----------------------------------------------------------
@@ -760,7 +964,7 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
     'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
     method versions (VERSION_SETS)."""
-    if version not in VERSION_SETS or matrix not in ("original", "fresh"):
+    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb"):
         raise ValueError("unknown version or matrix")
     CFG.clear()
     CFG.update(VERSION_SETS[version])
@@ -776,14 +980,14 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     except Exception:
         env["dsp_lab_commit"] = "not available"
     title = "Stream D prototype validation (synthetic material)"
-    if matrix == "fresh":
-        title += f" - fresh matrix, methods {version}"
+    if matrix in ("fresh", "dnb"):
+        title += f" - {matrix} matrix, methods {version}"
     elif version != "0.1.0":
         title += f" - original matrix, methods {version}"
     rep = V.Report(title + (" - quick subset" if quick else ""), command, env, limitations=LIMITATIONS)
-    sections = ((("key", validate_key), ("tempo", validate_tempo), ("pitch", validate_pitch), ("classifier", validate_classifier))
-                if matrix == "original" else
-                (("key", validate_key_fresh), ("tempo", validate_tempo_fresh), ("pitch", validate_pitch_fresh)))
+    sections = {"original": (("key", validate_key), ("tempo", validate_tempo), ("pitch", validate_pitch), ("classifier", validate_classifier)),
+                "fresh": (("key", validate_key_fresh), ("tempo", validate_tempo_fresh), ("pitch", validate_pitch_fresh)),
+                "dnb": (("key", validate_key_dnb), ("tempo", validate_tempo_dnb), ("pitch", validate_pitch_dnb))}[matrix]
     for section, fn in sections:
         try:
             fn(rep, quick)
@@ -804,7 +1008,7 @@ def main():
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
     ap.add_argument("--version", default="0.2.0", choices=sorted(VERSION_SETS), help="method versions under test")
-    ap.add_argument("--matrix", default="original", choices=("original", "fresh"))
+    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb"))
     ap.add_argument("--reproduce", metavar="JSON",
                     help="compare every record with a committed validation.json; exit 1 on any difference")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"),
