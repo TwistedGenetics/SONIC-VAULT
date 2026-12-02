@@ -74,8 +74,8 @@ method is integrated; a clash is resolved by the lead.
 | Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
 | SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
 | Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
-| Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); thresholds wait for the owner |
-| Device profile | `export-profile/<id>/0.1` | F | `schema/export-profiles/` | one row per profile when integrated; nine drafts, every device fact to verify |
+| Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); mixed sample rates are an error only when the target's `audio.uniform_sample_rate` fact is verified, otherwise a warning (Review 02, F `4fd501d`); content thresholds wait for the owner |
+| Device profile | `export-profile/<id>/0.2` | F | `schema/export-profiles/` | akai-mpc-standalone, polyend-tracker, dirtywave-m8, ableton-push-3, roland-p-6, roland-mc-707-mc-101: manifest written beside the pack, not inside (Review 02, F `cdf2e25`); channels kept unless a verified fact says otherwise. generic-folder, sfz and decent-sampler stay `0.1`. Every device fact still to verify; every compatibility status `untested` |
 | Render cache | `render-cache/1.0` | F | contract C6 | cache keys, areas and layout |
 | Embedding | `embedding/<model>/…` | D | `sv_ml` | one row per model, each with its validation report before any accuracy claim (none yet) |
 
