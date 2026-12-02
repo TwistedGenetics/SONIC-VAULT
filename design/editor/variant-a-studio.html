@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Sample editor, variant A “Studio” (Stream C mockup for owner choice, D-31)</title>
+<!-- Mockup only. Modular Dark (D-03) palette, DM Sans, Concept 2 component vocabulary; layout direction A:
+     a large waveform canvas, the recipe stages as a vertical module column on the right, history and the
+     new-variation card in a slim left column, transport and keyboard docked along the bottom.
+     Waveforms are drawn from synthesised audio (tools/gen_editor_data.py); see README.md. -->
+<link rel="stylesheet" href="src/editor.css">
+<style>
+  .body { flex: 1; display: grid; grid-template-columns: 298px minmax(0, 1fr) 404px; grid-template-rows: minmax(0, 1fr) 156px; gap: 2px; min-height: 0; }
+  /* left column */
+  .left { grid-column: 1; grid-row: 1 / 3; display: flex; flex-direction: column; gap: 2px; background: var(--base); }
+  .left .card { flex: 0 0 auto; }
+  .left .hc { flex: 1 1 auto; }
+  .nv .fl { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
+  .left .hist li { min-height: 30px; }
+  .nv .fl .val { justify-content: flex-start; width: 100%; }
+  .nv .src { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; color: var(--chip-cat-ink); background: var(--chip-cat-bg); border-radius: 8px; padding: 7px 9px; margin: 2px 0 9px; line-height: 1.3; }
+  .nv .src .ico { margin-top: 1px; }
+  .nv .ids { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin-bottom: 10px; }
+  .nv .btn.pri { width: 100%; margin-bottom: 9px; }
+  /* centre */
+  .centre { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; background: var(--panel); }
+  .whead { height: 48px; flex: 0 0 48px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+  .whead .r { margin-left: auto; font-size: 15px; color: var(--ink2); white-space: nowrap; }
+  .whead .r b { color: var(--ink); }
+  .ov { height: 62px; flex: 0 0 62px; margin: 0 12px; border-radius: 6px; }
+  .ov .cap { position: absolute; left: 8px; top: 6px; font-size: 14px; font-weight: 600; color: var(--ink); background: rgba(26,29,34,.82); padding: 2px 6px; border-radius: 4px; }
+  .rulerw { margin: 6px 12px 0; }
+  .main { flex: 1 1 auto; margin: 0 12px; min-height: 0; border-radius: 0 0 6px 6px; }
+  .strip { flex: 0 0 176px; display: grid; grid-template-columns: 318px 1fr; gap: 12px; padding: 10px 12px 8px; }
+  .inset { display: flex; flex-direction: column; gap: 4px; }
+  .inset .h { display: flex; gap: 8px; align-items: baseline; font-size: 15px; white-space: nowrap; }
+  .inset .h b { font-size: 15.5px; }
+  .inset .cv { position: relative; flex: 1; border-radius: 6px; background: var(--well); border: 1px solid var(--line); }
+  .inset .cv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .inset .f { font-size: 14px; color: var(--ink2); white-space: nowrap; }
+  .inset .f b { color: var(--sel); }
+  .slicer { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .slicer .r1 { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .slicer .r1 .h3 { margin: 0; }
+  .slicer .sens { display: flex; align-items: center; gap: 10px; flex: 1; font-size: 15px; color: var(--ink2); }
+  .cells { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .cells span { height: 31px; border-radius: 6px; background: var(--raised); display: flex; align-items: center; justify-content: space-between; padding: 0 7px; font-size: 14.5px; color: var(--ink2); white-space: nowrap; }
+  .cells span b { color: var(--ink); font-size: 14.5px; background: rgba(0,0,0,.3); border-radius: 4px; min-width: 24px; text-align: center; padding: 1px 4px; }
+  .cells span.on { background: var(--sel); color: var(--sel-ink); font-weight: 700; } .cells span.on b { color: var(--sel-ink); background: rgba(0,0,0,.16); }
+  .cells span.pl { box-shadow: inset 0 0 0 2px var(--amber); }
+  .slicer .r3 { display: flex; gap: 8px; align-items: center; }
+  .slicer .r3 .btn:last-child { margin-left: auto; border-color: var(--sel); color: var(--chip-cat-ink); }
+  .zbar { height: 46px; flex: 0 0 46px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink2); white-space: nowrap; }
+  .zbar b { color: var(--ink); }
+  .zbar .r { margin-left: auto; }
+  /* right: recipe rack column */
+  .rack { grid-column: 3; grid-row: 1 / 3; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .rack .mod { flex: 0 0 auto; }
+  .rack .mod .body { padding: 8px 10px; gap: 7px; }
+  .rack .h3 { margin: 2px 0 4px; }
+  .st { display: flex; align-items: center; gap: 9px; height: 33px; flex: 0 0 33px; padding: 0 10px 0 0; border-radius: 7px; background: var(--raised); font-size: 15.5px; white-space: nowrap; overflow: hidden; }
+  .st::before { content: ""; width: 5px; align-self: stretch; background: var(--c, var(--wave-tile)); }
+  .st b { font-weight: 700; }
+  .st .v { color: var(--ink2); font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+  .st .s { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+  .st .s i { width: 13px; height: 13px; border-radius: 50%; background: var(--sel); }
+  .st.off { background: transparent; border: 1px dashed var(--line); }
+  .st.off .s { color: var(--ink2); } .st.off .s i { background: transparent; border: 2px solid var(--ink3); }
+  .mod .body .row { display: flex; gap: 8px; align-items: center; }
+  .mod .body .row .lbl { width: 74px; flex: 0 0 74px; }
+  .pv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pv .big { display: flex; flex-direction: column; gap: 0; background: var(--well); border-radius: 7px; padding: 4px 10px; border: 1px solid var(--line); }
+  .pv .big .lbl { font-size: 14px; }
+  .pv .big b { font-size: 21px; font-weight: 700; }
+  .pv .big.hl { border-color: var(--gold); }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .modes span { height: 32px; border-radius: 6px; background: var(--well); border: 1px solid var(--line); display: grid; place-items: center; font-size: 15px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+  .modes span.on { background: var(--amber); border-color: var(--amber); color: var(--mod-ink); font-weight: 700; }
+  .bpm { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .bpm .val { min-width: 0; font-size: 19px; }
+  .res { font-size: 15px; color: var(--ink2); line-height: 1.4; }
+  .res b { color: var(--ink); }
+  .fx { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 8px; border-radius: 7px; background: var(--well); font-size: 15px; white-space: nowrap; }
+  .fx .grip { color: var(--ink3); font-size: 16px; letter-spacing: -2px; }
+  .fx .sw { width: 6px; align-self: stretch; margin: 8px 0; border-radius: 3px; }
+  .fx .t { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+  .fx .t b { font-size: 15.5px; } .fx .t span { font-size: 14px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
+  .fx .s { margin-left: auto; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .fx .s i { width: 13px; height: 13px; border-radius: 50%; background: var(--sel); }
+  .fx.byp { opacity: .62; } .fx.byp .s i { background: transparent; border: 2px solid var(--ink3); }
+  .addfx { height: 34px; border: 1px dashed var(--line); border-radius: 7px; display: grid; place-items: center; font-size: 15px; color: var(--ink2); font-weight: 600; }
+  /* dock */
+  .dock { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 2px; background: var(--base); }
+  .dtp { padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+  .dtp .seg { align-self: stretch; } .dtp .seg span { flex: 1; justify-content: center; }
+  .dkb { padding: 9px 14px 10px; display: flex; flex-direction: column; }
+  .dkb .top { display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--ink2); white-space: nowrap; height: 32px; }
+  .dkb .top b { color: var(--ink); }
+  .dkb .top .r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .dkb .info { font-size: 15px; color: var(--ink2); white-space: nowrap; margin-top: 3px; }
+  .dkb .info b { color: var(--ink); }
+  .kbw { flex: 1; padding-top: 24px; }
+  .act { display: inline-flex; gap: 3px; } .act i { width: 7px; height: 15px; border-radius: 2px; background: var(--raised); } .act i.on { background: var(--sel); }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Sample Editor — <b>Amen_174_Pitched</b> (new variation)</div></div>
+
+  <header class="tb">
+    <span id="mk"></span>
+    <div class="ident"><span class="nm">Amen_174_Pitched</span><span class="of">New variation of <b>Amen_Break_Chopped_170.wav</b></span></div>
+    <span class="lockchip" id="lock1">Source read-only · unchanged</span>
+    <span class="sp"></span>
+    <span class="meta"><span class="dot"></span>Keystation 49</span>
+    <span class="btn">↶ Undo Fade out <span class="k">⌘Z</span></span>
+    <span class="btn">↷ Redo Gain <span class="k">⇧⌘Z</span></span>
+    <span class="btn pri">Save as new variation <span class="k">⌘S</span></span>
+    <span class="btn ghost">✕ Close</span>
+  </header>
+
+  <div class="body">
+    <aside class="left">
+      <section class="card hc pnl" aria-label="History">
+        <h3>History<span class="r">one step per action</span></h3>
+        <ol class="hist">
+          <li><span class="i">1</span><span class="t">Opened</span><span class="d">source verified</span></li>
+          <li><span class="i">2</span><span class="t">Region bars 2–3</span><span class="d">snapped</span></li>
+          <li><span class="i">3</span><span class="t">Detect 16 slices</span><span class="d">sens. 62</span></li>
+          <li><span class="i">4</span><span class="t">Loop bar 3</span><span class="d">forward</span></li>
+          <li><span class="i">5</span><span class="t">Pitch +3 st</span><span class="d">repitch</span></li>
+          <li><span class="i">6</span><span class="t">Time 170 → 174</span><span class="d">percussive</span></li>
+          <li><span class="i">7</span><span class="t">Add high-pass</span><span class="d">40 Hz</span></li>
+          <li><span class="i">8</span><span class="t">Add vintage sampler</span></li>
+          <li><span class="i">9</span><span class="t">Add compressor</span></li>
+          <li><span class="i">10</span><span class="t">Bypass compressor</span></li>
+          <li><span class="i">11</span><span class="t">Normalise −0.3 dBFS</span></li>
+          <li class="cur"><span class="i">12</span><span class="t">Fade out 60 ms</span><span class="d">now</span></li>
+          <li class="redo"><span class="i">13</span><span class="t">Gain −1.5 dB</span><span class="d">redo</span></li>
+        </ol>
+      </section>
+      <section class="card nv pnl" aria-label="New variation">
+        <h3>New variation</h3>
+        <div class="fl"><span class="lbl">Name</span><span class="val hl">Amen_174_Pitched</span></div>
+        <div class="fl"><span class="lbl">Into collection</span><span class="val">Dark Jungle Track 001 › Breaks</span></div>
+        <div class="fl"><span class="lbl">Copy as</span><span class="seg sm"><span class="on">Independent</span><span>Linked</span></span></div>
+        <div class="src" id="src1"><span>Source stays read-only. Saves a recipe; renders go to the render store.</span></div>
+        <div class="ids"><span class="hash">Recipe</span><span class="hash" id="rid"></span><span class="hash">Render key</span><span class="hash" id="rkey"></span></div>
+        <span class="btn pri">Save as new variation</span>
+        <div class="vtile" draggable="true"><span class="ico2">WAV</span><div><b>Amen_174_Pitched.wav</b><span>Drag out (renders first)</span></div></div>
+      </section>
+    </aside>
+
+    <main class="centre" aria-label="Waveform">
+      <div class="whead">
+        <span class="seg sm"><span class="on">Waveform</span><span>Spectrogram</span></span>
+        <span class="seg sm"><span class="on">Stereo</span><span>Mid</span><span>L</span><span>R</span></span>
+        <span class="tog on"><i></i>Snap to zero crossings</span>
+        <span class="r">Region <b>bars 2–3</b> · <b id="rlen"></b> frames · <b id="rsec"></b></span>
+      </div>
+      <div class="ov" id="ovw"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span></div>
+      <div class="ruler rulerw" id="ru"></div>
+      <div class="wv main" id="mw"><canvas id="wave"></canvas><div class="ovl" id="mwo"><span class="lane" style="top:8px">L</span><span class="lane" style="top:calc(50% + 8px)">R</span></div></div>
+      <div class="strip">
+        <div class="inset">
+          <div class="h"><b>Sample view</b><span class="sec">slice 7 start · from PCM</span></div>
+          <div class="cv"><canvas id="ins"></canvas></div>
+          <div class="f">Snapped to zero crossing at <b id="s7"></b></div>
+        </div>
+        <div class="slicer">
+          <div class="r1"><span class="h3">16 slices</span>
+            <span class="seg sm"><span class="on">Transients</span><span>Beat grid</span><span>Equal</span></span>
+            <span class="sens">Sensitivity <span class="slider"><i style="width:62%"></i><b style="left:62%"></b></span><b style="color:var(--ink)">62</b></span>
+            <span class="sec">lengths in ms</span></div>
+          <div class="cells" id="cells"></div>
+          <div class="r3"><span class="btn sm">▶ Play slice 7</span><span class="btn sm">+ Add at cursor</span><span class="btn sm">− Remove</span><span class="btn sm">Slices → 16 virtual samples…</span></div>
+        </div>
+      </div>
+      <div class="zbar">Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Selection</span><span class="btn sm">1 : 1 samples</span>
+        <span id="fpp"></span><span class="r">Selected <b>slice 7</b> · <span id="selr"></span></span></div>
+    </main>
+
+    <aside class="rack pnl" aria-label="Processing: recipe stages in their fixed order">
+      <div class="h3">Processing<span class="r">fixed order · effects reorder</span></div>
+      <div class="st" style="--c:var(--sel)"><span class="n">1</span><b>Source</b><span class="v">verified, unchanged</span><span class="s"><i></i>On</span></div>
+      <div class="st" style="--c:var(--sel)"><span class="n">2</span><b>Region</b><span class="v" id="rg"></span><span class="s"><i></i>On</span></div>
+      <div class="st off" style="--c:var(--sel)"><span class="n">3</span><b>DC removal</b><span class="v">—</span><span class="s"><i></i>Off</span></div>
+      <div class="st" style="--c:var(--sel)"><span class="n">3b</span><b>Channels</b><span class="v">stereo as recorded</span><span class="s"><i></i>On</span></div>
+      <div class="st off" style="--c:var(--sel)"><span class="n">4</span><b>Reverse</b><span class="v">—</span><span class="s"><i></i>Off</span></div>
+      <section class="mod">
+        <header class="c-gold"><span class="n">5a</span>Pitch<span class="hs">On</span><span class="pw"></span></header>
+        <div class="body">
+          <div class="pv"><div class="big hl"><span class="lbl">Semitones</span><b>+3 st</b></div><div class="big"><span class="lbl">Cents</span><b>0 ct</b></div></div>
+          <span class="seg sm gold"><span class="on">Repitch</span><span>Keep length</span><span>Keep formants</span></span>
+          <div class="res">Root <b>C3</b> · MIDI 60 · set by you · speed <b>×1.189</b></div>
+        </div>
+      </section>
+      <section class="mod">
+        <header class="c-amber"><span class="n">5b</span>Time stretch<span class="hs">On</span><span class="pw"></span></header>
+        <div class="body">
+          <div class="modes"><span>Transparent</span><span class="on">Percussive</span><span>Tonal</span><span>Classic Akai</span><span>Repitch</span><span>Off</span></div>
+          <div class="bpm"><span class="lbl">Tempo</span><span class="val">170.0</span><span class="arrow">→</span><span class="val hl">174.0</span><span>BPM</span><span class="tog on" style="margin-left:auto"><i></i>Transients</span></div>
+          <div class="res">Ratio <b>×1.1619</b> (after repitch ×0.8409)<br><b id="tlen"></b> · <b>2 bars at 174 BPM</b></div>
+        </div>
+      </section>
+      <section class="mod">
+        <header class="c-neutral"><span class="n">6</span>Effects<span class="hs">drag to reorder · + Add</span></header>
+        <div class="body" style="gap:5px">
+          <div class="fx"><span class="grip">⋮⋮</span><span class="sw c-violet"></span><span class="t"><b>Filter</b><span>High-pass 40 Hz · 12 dB/oct</span></span><span class="s"><i></i>On</span></div>
+          <div class="fx"><span class="grip">⋮⋮</span><span class="sw c-coral"></span><span class="t"><b>Vintage sampler</b><span>SP-1200 style · 12-bit · drive 0.30</span></span><span class="s"><i></i>On</span></div>
+          <div class="fx byp"><span class="grip">⋮⋮</span><span class="sw c-sky"></span><span class="t"><b>Compressor</b><span>−18 dB · 4 : 1 · 10 ms</span></span><span class="s"><i></i>Bypassed</span></div>
+        </div>
+      </section>
+      <div class="st" style="--c:var(--amber)"><span class="n">7</span><b>Loop</b><span class="v">forward · bar 3 · no crossfade</span><span class="s"><i></i>On</span></div>
+      <div class="st" style="--c:var(--coral)"><span class="n">8</span><b>Fades</b><span class="v">out 60 ms · 2,646 fr · eq. power</span><span class="s"><i></i>On</span></div>
+      <div class="st off"><span class="n">9</span><b>Gain</b><span class="v">0.0 dB</span><span class="s"><i></i>Off</span></div>
+      <div class="st"><span class="n">10</span><b>Normalise</b><span class="v">peak −0.3 dBFS</span><span class="s"><i></i>On</span></div>
+    </aside>
+
+    <div class="dock">
+    <section class="dtp pnl" aria-label="Transport">
+      <span class="seg"><span class="on">A · Processed</span><span>B · Original</span></span>
+      <div class="tp"><span class="b on" title="Play"><svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z"/></svg></span><span class="b" title="Stop"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="1"/></svg></span>
+        <span class="b o on" title="Loop"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></span>
+        <span class="btn sm" style="height:42px;flex:1">Follow ✓</span></div>
+      <div class="pos"><span id="pos"></span> <small>/ <span id="dur"></span> · bar <span id="bbs"></span></small></div>
+    </section>
+    <section class="dkb pnl" aria-label="Keyboard">
+      <div class="top"><span class="seg sm"><span class="on">Keys play the sample</span><span>Keys play slices</span></span>
+        <span class="r">Note names <span class="seg sm"><span class="on">C3 = 60</span><span>C4 = 60</span></span></span></div>
+      <div class="info">Root <b>C3</b> · MIDI 60 · set by you · zone <b>C2–C4</b> · last played <b>E3</b> (+4 st)</div>
+      <div class="kbw"><div id="kb"></div></div>
+    </section>
+    </div>
+  </div>
+</div>
+<script src="src/editor-data.js"></script>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/editor.js"></script>
+<script>
+SVE.boot((E) => {
+  const D = E.data.break, [rs, re] = D.region, sl = D.slices, ends = sl.slice(1).concat([re]);
+  const outLen = Math.round((re - rs) * 170 / 174), fadeSrc = Math.round(2646 * (re - rs) / outLen);
+  const from = rs - 15000, to = re + 12000, play = 132900;
+  document.getElementById("mk").innerHTML = E.MARK;
+  document.getElementById("lock1").insertAdjacentHTML("afterbegin", E.LOCK);
+  document.getElementById("src1").insertAdjacentHTML("afterbegin", E.LOCK);
+  document.getElementById("rid").textContent = D.recipeId.slice(0, 8) + " " + D.recipeId.slice(8, 16) + "…";
+  document.getElementById("rkey").textContent = D.renderKey.slice(0, 8) + " " + D.renderKey.slice(8, 16) + "…";
+  document.getElementById("rlen").textContent = E.int(re - rs);
+  document.getElementById("rsec").textContent = E.sec(re - rs);
+  document.getElementById("rg").textContent = E.int(rs) + " – " + E.int(re) + " · bars 2–3";
+  document.getElementById("tlen").textContent = E.sec(re - rs) + " → " + E.sec(outLen);
+  document.getElementById("s7").textContent = "frame " + E.int(sl[6]);
+  document.getElementById("selr").textContent = E.int(sl[6]) + " – " + E.int(ends[6]) + " · " + E.ms(ends[6] - sl[6]);
+  document.getElementById("pos").textContent = E.clock((play - rs) * outLen / (re - rs));
+  document.getElementById("dur").textContent = E.clock(outLen);
+  document.getElementById("bbs").textContent = E.bbs((play - rs) * outLen / (re - rs), 174);
+  document.getElementById("cells").innerHTML = sl.map((s, i) => `<span class="${i === 6 ? "on" : ""}${i === 9 ? " pl" : ""}"><b>${i + 1}</b>${Math.round((ends[i] - s) / 44.1)}</span>`).join("");
+  E.overview(document.getElementById("ov"), { key: "break", region: D.region, view: [from, to], playhead: play });
+  E.ruler(document.getElementById("ru"), "break", from, to);
+  const loop = [sl[8], re];
+  E.wave(document.getElementById("wave"), { key: "break", from, to, region: D.region, loop, fadeOut: [re - fadeSrc, re], slices: sl, sel: 6, selColour: true, playhead: play });
+  const mw = document.getElementById("mwo"), H = document.getElementById("mw").clientHeight;
+  E.marks(mw, from, to, [
+    { f: rs, cls: "se", text: "Start", top: H / 2 - 13, align: "right", dx: -3 },
+    { f: re, cls: "se", text: "End", top: H / 2 - 13, align: "left", dx: 3 },
+    { f: loop[0], cls: "lp", text: "Loop", top: 9, align: "left", dx: 3 },
+    { f: loop[1], cls: "lp", text: "Loop end", top: 9, align: "right", dx: -3 },
+    { f: re, cls: "fd", text: "Fade out 60 ms", bottom: 40, align: "right", dx: -4 },
+    { f: play, cls: "ph", text: "▶", top: 34 }
+  ].concat(sl.map((s, i) => ({ f: s, cls: "sl" + (i === 6 ? " on" : ""), text: String(i + 1), bottom: 8, align: "left", dx: 2 }))));
+  E.inset(document.getElementById("ins"), { key: "break", slice: 6 });
+  const W = document.getElementById("wave").clientWidth;
+  document.getElementById("fpp").innerHTML = "· <b>" + Math.round((to - from) / W) + "</b> frames per pixel";
+  E.keyboard(document.getElementById("kb"), { from: 41, to: 79, root: 60, on: [64], zone: [48, 72], conv: "C3" });
+});
+</script>
+</body>
+</html>
