@@ -1,5 +1,8 @@
--- PROPOSED by Stream D (phase-4/ai-dsp). NOT a migration: the lead assigns the number at integration
--- (D-29, migration register) and may merge it with other streams' proposals. Written to apply on top of
+-- PROPOSED by Stream D (phase-4/ai-dsp). NOT a migration yet: the lead has allocated it migration number 10
+-- (after Stream A's 0008 for SV-R44 and Stream B's 0009) and will merge the analysis_stages rebuild below with
+-- other streams' stage needs. It touches only ml_models, two new ml_* tables and analysis_stages; applied
+-- together with Stream B's proposal (B-organisation.sql at 1450e9b) in either order, the result passes
+-- integrity_check and foreign_key_check (one-off check, 2 December 2026). Written to apply on top of
 -- schema 1 plus migrations 0002-0007, the way sv_db applies migrations (foreign keys off, one
 -- transaction, then a foreign key check). Tested by prototypes/ai-dsp/test_schema_proposal.py.
 -- Design: docs/research/ai-dsp/ARCHITECTURE.md sections 4, 5, 8 and 9.

@@ -11,9 +11,13 @@
 
 Where this document disagrees with them, they win until the lead changes them.
 
-**Implemented in this increment:**
-- contract C2 (`modules/sv_ml/include/sv/ml/Embedding.h`), its helpers and a deterministic reference provider for tests (`sv::ml::testing::BandEnergyProvider`);
-- tests in `tests/streams/ai-dsp/`.
+**Implemented:**
+- *First increment:* contract C2 (`modules/sv_ml/include/sv/ml/Embedding.h`), its helpers and a deterministic reference provider for tests (`sv::ml::testing::BandEnergyProvider`).
+- *Second increment:*
+  - the inference interface (`Runtime.h`) and the model registry (`Registry.h`: manifest validation, SHA-256 verification, licence gate, install, verify, list and remove; no download), with a dummy runtime for tests (`testing/LinearRuntime.h`);
+  - C++ ports of `tempo`, `key` and `octave-check` 0.2.0 in `sv_analysis/ml_*` ([PORT-VALIDATION.md](PORT-VALIDATION.md));
+  - the model-pipeline skeleton (`tools/model-pipeline`).
+- Tests are in `tests/streams/ai-dsp/`.
 
 Everything else here is design. The significant decisions are collected in [adr/ADR-proposed-D1-model-registry-and-ml-provenance.md](adr/ADR-proposed-D1-model-registry-and-ml-provenance.md) for the lead to number.
 
@@ -50,16 +54,19 @@ flowchart LR
 | `modules/sv_ml/include/sv/ml/Result.h` | `Result<T>`, `Error`: local until a shared `sv::Result` exists in `sv_core` (lead) | done |
 | `modules/sv_ml/include/sv/ml/Embedding.h` | C2: `PcmInfo` (mirror of C1 until `sv_audio_io` provides it), `ModelId`, `Embedding`, `EmbeddingProvider`, helpers (`makeInputHash`, `l2Normalise`, `cosine`, `comparable`, `contractViolation`) | done |
 | `modules/sv_ml/include/sv/ml/testing/BandEnergyProvider.h` | Deterministic 32-d reference provider for tests (Stream E may use it; never stored) | done |
-| `modules/sv_ml/include/sv/ml/Runtime.h` | `InferenceSession` (section 3) | proposed |
-| `modules/sv_ml/include/sv/ml/Registry.h` | `ModelManifest`, `ModelRegistry` (section 4) | proposed |
+| `modules/sv_ml/include/sv/ml/Runtime.h` | `InferenceSession`, `InferenceRuntime`, `CancelToken` (section 3); no runtime linked | done (second increment) |
+| `modules/sv_ml/include/sv/ml/Registry.h` | `ModelManifest`, `LicencePolicy`, `VerifiedModel`, `ModelRegistry` (section 4) | done (second increment) |
+| `modules/sv_ml/include/sv/ml/testing/LinearRuntime.h` | Dummy runtime and model format for tests (y = Wx + b) | done (second increment) |
 | `modules/sv_ml/include/sv/ml/Calibration.h`, `Fusion.h`, `PersonalHead.h` | Sections 5, 7 and 8 | proposed |
-| `modules/sv_analysis/src/ml_*`, `include/sv/analysis/ml_*` | C++ ports of `key`, `tempo`, `pitch-track`, `polyphony`, `octave-check` and `root-note` after review (DSP methods; the `ml_` prefix is only the ownership convention) | next increment |
-| `tools/model-pipeline/` | Developer tools, not shipped: conversion (PyTorch → ONNX and Core ML), manifest and checksum generation, the D-13 evaluation harness | next increment |
+| `modules/sv_analysis/src/ml_*`, `include/sv/analysis/ml_*` | C++ ports (DSP methods; the `ml_` prefix is only the ownership convention): `tempo/0.2.0`, `key/0.2.0`, `octave-check/0.2.0` and their spectral helpers, compiled into `sv_analysis` through `modules/sv_ml/module.cmake`; `pitch-track`, `polyphony` and `root-note` still to port | three methods done (second increment) |
+| `tools/model-pipeline/` | Developer tools, not shipped: manifest building and verification (same rules as the C++ registry), the D-14 reference-set loader and leakage-free grouped splits, D-13 metrics and protocol, adapters (dummy; ONNX Runtime loaded lazily). Conversion (PyTorch → ONNX and Core ML) is still to come | skeleton (second increment) |
 | `prototypes/ai-dsp/` | Python prototypes and the validation harness | done (first increment) |
 | `tests/streams/ai-dsp*`, `tests/dsp/ai-dsp/` | C++ tests; DSP validation reports for the ports | C2 tests done |
 | `schema/proposed/D-*.sql` | Schema proposals (section 9) | first proposal in this increment |
 
-## 3. Runtime interface (proposed `sv_ml/Runtime.h`)
+## 3. Runtime interface (`sv_ml/Runtime.h`)
+
+Implemented in the second increment; the header is authoritative where it differs from the first sketch below. In the header, `run()` takes and returns `Tensor`s (shape and float values), and an `InferenceRuntime` opens sessions only from a `VerifiedModel`.
 
 ```cpp
 namespace sv::ml {
@@ -121,7 +128,20 @@ Result<std::unique_ptr<InferenceSession>> openSession (const VerifiedModel&, con
 
 **Remove.** Deletes only the model's own folder in `Models/`. Embeddings and assertions it produced stay, marked as from a removed model, until the user also removes the derived data. Manual labels are never touched (D-17).
 
-**Signed manifests** (D-17, "where available"): an optional `signature` field verified against a key the user installs. Out of scope until a publisher provides one.
+**Signed manifests** (D-17, "where available"): an optional `signature` field verified against a key the user installs. Out of scope until a publisher provides one; the registry records `hasSignature` and does not claim to have verified it.
+
+**As implemented (second increment)** (`modules/sv_ml/src/Registry.cpp`; tests in `tests/streams/ai-dsp/test_registry.cpp`):
+- **Strict manifests.** An unknown top-level field is refused (no silent extensions such as an "auto_update" flag). Names, versions and file paths are restricted to safe characters, with no `..`, no absolute paths and no drive letters.
+- **Files.**
+  - A source folder may hold other files: only the listed files are copied.
+  - An installed folder may hold nothing but the manifest and the listed files: anything else is `unexpected_file`.
+  - Symbolic links are refused anywhere on a listed file's path.
+- **Installation is atomic.** Files are copied into a temporary folder under the models root, verified there, then renamed into place.
+- **Reinstalling.** The same model again is a no-op. Different contents under the same name and version are refused until the user removes the old one.
+- **The licence is re-checked at every verification.** A stricter policy later refuses a model that is already installed.
+- **`weightsSha256` (C2).** The file's SHA-256 for a one-file model; otherwise the SHA-256 of the lines `<path>\t<sha256>\n` in manifest order. `tools/model-pipeline` computes it the same way.
+- **The bytes run are the bytes verified.** A runtime should hash the bytes it actually loads and compare them with the manifest (the test runtime does), rather than reopening a path that was verified earlier. ONNX Runtime can create a session from a memory buffer, which allows this.
+- **Shared fixture.** `tests/streams/ai-dsp/fixtures/dummy-model` is written by the Python pipeline and installed and run by the C++ registry test, so the two implementations of the manifest format are checked against each other.
 
 ## 5. Confidence: scores, probabilities and gates
 
@@ -216,7 +236,7 @@ The gate decisions are recorded.
 - an `ml_training_runs` table for personal heads;
 - `attribute_defs` rows for the new evidence subjects (`pitch_class` already exists through migration 0006; see the file).
 
-The lead assigns the migration number. Nothing here edits `schema/migrations/` or `sv_db`.
+The lead has allocated it **migration 10** (after 0008, Stream A, SV-R44, and 0009, Stream B) and will merge the `analysis_stages` rebuild with other streams' needs. It is independent of Stream B's proposal: both orders apply cleanly (checked against `B-organisation.sql` at `1450e9b`). Nothing here edits `schema/migrations/` or `sv_db`.
 
 ## 10. Validation of the C++ ports (next increment)
 

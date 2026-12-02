@@ -105,3 +105,68 @@ python prototypes/ai-dsp/run_validation.py --out /tmp/svd-validation      # exit
 ```
 
 Stream CI (`stream-checks.yml`) runs the unit tests from `prototypes/ai-dsp/requirements.txt`. The validation run itself is not in CI: its known FAILs would make CI red. It is run by hand, and its report is committed here.
+
+---
+
+# Second increment (2 December 2026): methods 0.2.0-proto
+
+The fixes for F-D1 to F-D6 are **new method versions**. `0.1.0-proto` is unchanged and can still be selected (`--version 0.1.0`).
+- `key/0.2.0-proto`, `tempo/0.2.0-proto`, `pitch-track/0.2.0-proto`, `polyphony/0.2.0-proto`, `octave-check/0.2.0-proto` and `root-note/0.2.0-proto` are documented in each module's docstring.
+- `classifier/0.1.0-proto` pins `root-note/0.1.0-proto`, so its features cannot change silently.
+
+All runs are at `8ff2648` with a clean tree; records are in [validation/increment-2/](validation/increment-2/).
+
+## 0.1.0 is frozen: reproduction
+
+| Check | Result |
+|---|---|
+| `run_validation.py --version 0.1.0 --matrix original --reproduce docs/research/ai-dsp/validation/validation.json` | **Identical**: every field of every record of the first increment's full run ([reproduction.md](validation/increment-2/original-0.1.0/reproduction.md)) |
+| Unit test `test_quick_original_matrix_reproduces_version_010` | The quick matrix with 0.1.0 reproduces the committed quick record (numbers within 1e-9 relative, to allow for other CPUs' SIMD paths; everything else exact). It runs in CI |
+
+## Before and after
+
+**On the fresh matrix.** It uses new seeds, timbres, chord lengths, voicings and levels, and sample rates (`progression_varied`, a MIDI 21–90 sweep, weak-fundamental, dyad and swing cases). Nothing in it was used to choose the 0.2.0 changes, which were chosen on development material.
+
+| Group | 0.1.0 PASS | 0.2.0 PASS | Records |
+|---|---|---|---|
+| Key progressions and scales (KEYF-PROG, KEYF-SCALE) | 96 | 96 | 96 |
+| Key gates (KEYF-GATE) | 14 | 14 | 14 |
+| Tempo trimmed loops (TEMPOF-LOOP) | 112 | 112 | 112 |
+| Tempo swing and jitter (TEMPOF-SWING), F-D2 | 45 | **48** | 48 |
+| Tempo excerpts (TEMPOF-EXCERPT, 24 accuracy + 24 no-snap rows) | 47 | 47 | 48 |
+| Tempo gates: noise, kick, silence, short loop (TEMPOF-GATE self-checks; pads are characterisation) | 5 | 5 | 5 |
+| Root-note sweep, MIDI 21–90 (ROOTF-SWEEP), F-D6 | 544 | **559** | 560 |
+| Cents within ±5 (ROOTF-CENTS), F-D3 | 529 | **559** | 560 |
+| Weak fundamentals, no wrong octave (ROOTF-WEAKFUND), F-D4 | 40 | **60** | 60 |
+| Octave check, weak-fundamental band (OCTF-WEAK), F-D4 | 0 | **9** | 9 |
+| Fifth dyads not a single pitch (ROOTF-DYAD5), F-D5 | 0 | **12** | 18 |
+| Missing-fundamental and octave-doubling controls | 15 | 15 | 15 |
+| Injected octave errors (OCTF-INJ) | 240 | 240 | 240 |
+| **All self-checks** | **1,687 PASS, 98 FAIL** | **1,776 PASS, 9 FAIL** | 1,785 |
+
+Worst cents error in the sweep: 6.79 (0.1.0), 0.82 (0.2.0). Every record whose verdict changed is listed in [before-after-fresh.md](validation/increment-2/before-after-fresh.md).
+
+**On the original matrix** ([before-after-original.md](validation/increment-2/before-after-original.md)), 7 records changed:
+- F-D1: `KEY-PROG-C-major-square-44100` now passes (progressions and scales 71/72 → 72/72, MIREX mean 0.993 → 1.000);
+- F-D3: the four `ROOT-CENTS-*-84` records now pass (worst cents error 5.64 → 0.08);
+- F-D6: the 30 Hz characterisation case is now found;
+- **one regression**: `ROOT-SVR04-closed-hat` gates as `too_short` instead of `atonal` (F-D9).
+
+Totals: 1,744 PASS / 5 FAIL → 1,748 PASS / 1 FAIL.
+
+## Findings after the second increment
+
+| ID | Status | Evidence | Next step |
+|---|---|---|---|
+| F-D1 key, square-wave doubling | **Fixed** in `key/0.2.0-proto` (harmonics 2, 4, 8 exempt from weighting) | Original 72/72; development 96/96, minimum margin 0.008 → 0.064. The fresh material did not trigger the fault under either version (96/96) | — |
+| F-D2 tempo, swung break refused | **Fixed** in `tempo/0.2.0-proto` (family gate with at least 8 onsets) | Fresh swing 45 → 48 of 48; pads stay refused | — |
+| F-D3 pitch, +5 cents near 1 kHz | **Fixed** in `root-note/0.2.0-proto` (harmonic least-squares refinement at the input rate) | Fresh cents 529 → 559 of 560; worst 6.79 → 0.82 cents | — |
+| F-D4 weak fundamental read an octave up | **Flagged, not decided**: `octave-check/0.2.0-proto` says `weak_fundamental` for a sub-octave partial at −30 to −10 dB, and `root-note/0.2.0-proto` gives the pitch class with no octave | 60/60 no wrong octave; 9/9 band cases | Owner question: which octave is the root (ARCHITECTURE.md §11, #2) |
+| F-D5 fifth dyad read as its implied fundamental | **Partly fixed** in `polyphony/0.2.0-proto` | Saw and square 12/12; **sine dyads 0/6**: two pure partials at 2f and 3f cannot be told apart from a tone with only harmonics 2 and 3, and the rule needs harmonics 5 and 7 to be observable | A fix (for example, a lone {2f, 3f} pair treated as ambiguous) belongs in a 0.3.0 version, validated on fresh material |
+| F-D6 30 Hz refused | **Fixed** in `pitch-track/0.2.0-proto` (floor 25 Hz) | MIDI 21–22 found in the fresh sweep | — |
+| **F-D7** (new) | Open, both versions | `TEMPOF-EXCERPT-05`: a 2.98 s excerpt of a break at 96 BPM reads 128 (4:3). Only 3 beat multiples fit, and Accuracy 2 does not allow 4:3 | Require more multiples, or lower the score for short non-loop excerpts |
+| **F-D8** (new) | Policy question, both versions | 1 of 4 seeded pads (triangle, 0.9 s chords) gets a tempo of twice its chord rate. Regular chord changes are a pulse | Owner: should pad loops get a tempo? A pad gate needs a defined expectation first. Reclassified as characterisation before the recorded runs |
+| **F-D9** (new) | Consequence of F-D6 | The analysis frame grows from 79.8 to 86.4 ms, so sounds shorter than that are `too_short`: the 80 ms closed hat is refused for that reason instead of `atonal`. It is refused either way | Accept, or choose the floor from the file's length |
+| **F-D10** (new) | Open, 0.2.0 | A 0.6 s Reese at 28.9 Hz (MIDI 22, ±15 cents) is refused (`atonal`): the only miss of 560 in the fresh sweep | Characterise sub-30 Hz detuned layers further |
+
+All of this is synthetic and says nothing about real libraries.
