@@ -33,9 +33,11 @@
 **At `8f1e5df`:**
 - Stream checks 46881416840: **success**.
 - Phase 0 checks 46881424537: **success**.
-- Build and test 46881424547 (pull request #7, the full matrix): **in progress** when this was written.
+- Build and test 46881424547: **cancelled**, superseded by the next push.
 
-**Not yet run in CI:** `141a1f6` and this file (documents and the comparison's write-up only; the code is that of `8f1e5df`).
+**At `61c79f0`** (this package's first commit; code identical to `8f1e5df`):
+- Stream checks 46884199906: **success**, with all stream tests under the sanitizers and the Python prototypes.
+- Build and test 46884212207: queued when this correction was written. A later push supersedes it.
 
 **Failures since Review 01:**
 - **Run 46821268047** (Build and test at `c9d20c7`) **failed** in the Linux sanitizer job's "Sanitizer reports" step.
@@ -51,8 +53,8 @@
 | Failing tests | C++ and Python | **none** at `141a1f6` (§6) |
 | ctest exclusions | `tests/streams/similarity.cmake` | **none.** Parity tests carry the `print-on-pass` label (printed on every platform); nothing is excluded |
 | Skipped: `MigrationOrderTests` | Python, `test_schema_proposal.py` | Skips when Stream D's proposal 10 is not in the tree, which is the case on this branch and in CI. Reported as a skip, never a pass. **Run in this increment** with D's file read from `origin/phase-4/ai-dsp` at `29bf7e3`: passes, migrations 7→11 and 8→11 with D's 10 before or after |
-| Skipped where FFmpeg is absent | Python, `test_fingerprint.py` (MP3 round trip) | runs in the sandbox (FFmpeg 6.1.1 present) |
-| **Not in CI at all** | Stream E's Python prototype tests (`prototypes/similarity/test_*.py`, 73 tests) | run only in the stream's sandbox. The C++ parity tests read committed fixtures written by these prototypes and do run in CI. **Proposal for the lead:** add `python -m unittest discover -s prototypes/similarity` to the stream checks |
+| Skipped where FFmpeg is absent | Python, `test_fingerprint.py` (MP3 round trip) | **skipped in CI** (no FFmpeg on the runner); runs in the sandbox (FFmpeg 6.1.1) |
+| Python prototype tests in CI | `prototypes/similarity/test_*.py`, 73 tests | **run in CI** by the stream checks job "Python prototypes (pinned requirements, unittest)". At `61c79f0` (run 46884199906): 73 run, OK, **2 skipped**: `MigrationOrderTests` (no D file) and the MP3 round trip (no FFmpeg). Correction: an earlier draft of this file said they were not in CI |
 | Measurement programs | `sv_similarity_bench` (modes `index`, `compare`, `generate`, `fingerprint`, `idmap`, `pitchinv`, `pitchvar`) | built by CI, never run by it. Every figure in §7 came from a hand run, recorded with its commit and environment |
 
 ## 5. Contract and format versions
@@ -136,7 +138,7 @@ Machine for everything below: the sandbox, a shared 2-core x86-64 VM running Lin
 |---|---|---|
 | E-AC1 | Four duplicate kinds and two pitch relationships are kept apart in code, schema and labels. "Similar sound" is never a duplicate group; "Repitched copy" and "Same sound, other note" are never grouped | **Met in tests** (`test_kinds.cpp`, `test_pitch_variant.cpp`, `test_schema_proposal.py`) |
 | E-AC2 | Nothing is removed, moved or merged automatically: no file operation or sample write in `sv_similarity`, and suggestions carry no action | **Met in tests** (source scan in `test_kinds.cpp`; `automaticAction = false`; schema tests) |
-| E-AC3 | C++ equals the Python references within tolerances stated before each run (fingerprint, pitch-invariant vector, pitch-variant check, indexes) on macOS, Windows and Linux | **Met on Linux in the sandbox; in CI green at `82cfd0d`.** At `8f1e5df` the stream checks are green and the full matrix (run 46881424547) was in progress when this was written |
+| E-AC3 | C++ equals the Python references within tolerances stated before each run (fingerprint, pitch-invariant vector, pitch-variant check, indexes) on macOS, Windows and Linux | **Met on Linux in the sandbox; in CI green at `82cfd0d`** (full matrix). Stream checks green at `8f1e5df` and `61c79f0`; the full matrix for this head is pending |
 | E-AC4 | No ASan, UBSan or LeakSanitizer report in Stream E's code, with `halt_on_error=1` | **Met in the sandbox at `141a1f6`** (§6); CI sanitizer job green at `82cfd0d` |
 | E-AC5 | ANN recall@10 ≥ 0.95 against exact search on **real** embeddings at 1M, within the draft memory and latency budgets, **on the reference Mac** | **Not met; not measurable yet** (no model; the generated-vector 1M results do not meet it) |
 | E-AC6 | Similarity recall@10 and near-duplicate precision on **owner-judged** sets (Phase 5 exit) | **Not started** |
@@ -184,7 +186,7 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 ## 13. Open questions
 
 **Engineering** (lead, Stream A, Stream D, reviewer):
-1. Add Stream E's Python tests to the stream checks.
+1. Let the stream checks see Stream D's proposal 10 (for example `SV_D_PROPOSAL`), so `MigrationOrderTests` runs in CI instead of skipping, and install FFmpeg on the runner for the MP3 round trip.
 2. A migration test applying every allocated proposal (9 to 12) together, owned by the lead.
 3. The dependency register's "where" column for r8brain, which is now also used by `sv_similarity`.
 4. HNSW candidates: which library, if any, to fetch for comparison. Their licences have to be verified from the releases first.
