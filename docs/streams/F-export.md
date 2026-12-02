@@ -63,3 +63,39 @@ compiled only by CI), and no device or DAW test of any kind.
   writers); Linux and macOS use the exclusive rename.
 - Free space is checked against an estimate before writing; a disk filled by another program during the
   export is handled as a destination failure (tested by injection).
+
+### Second increment (2 December 2026)
+
+Branch `phase-6/export`, on top of `e317b98` (pushed by the lead; stream checks run 46770805043 passed).
+
+**Delivered**
+- **C6 render cache** (`render-cache/1.0`): two areas, a budgeted LRU cache with per-owner pins and the
+  kept area of D-10, which is never evicted and is cleaned only from a confirmed list.
+  - Crash-safe index: a snapshot plus a CRC-checked, sequence-numbered journal, reconciled with the disk
+    at open.
+  - Concurrency: one render per key; pinned renders never evicted.
+  - Deletes only inside its own folders.
+- **Programs.** SFZ (`program-sfz/0.1`) and Decent Sampler (`program-dspreset/0.1`) writers, built after
+  the items from their outcomes: a drum kit, or a multisample with key ranges and round robins. XPM is
+  blocked until the owner sends reference files.
+- **Staging.** Each export stages in `.sv-export-<job uuid>/`, with a marker file written first.
+  - Start-up cleanup removes only folders it can prove are its own and lists the rest.
+  - A failed replace puts the previous export back, or keeps it in staging; cleanup refuses that case.
+- **Manifest placement:** inside, beside the pack, or none. Profiles load the placement and their
+  program formats.
+- **Persistence.** Job and item rows mapped onto the existing `export_jobs` and `export_items` (no
+  schema change), checked against the real schema through `sv_db`.
+- **Rendering.** Through the C4 mock and the C6 cache. Formats are preserved (copies untouched) unless
+  an explicit target converts, which applies only to the items that do not conform. The manifest
+  records `source_format` and `output_format`.
+- **Independent validation.** `prototypes/export/validate_export.py` reads back with Python `wave`,
+  `zipfile` and `hashlib`, its own RIFF reader, and ffprobe 6.1.1 when installed (a separate program,
+  not linked).
+- **MPC Live 3 verification kit** (Independent Review 01): an owner procedure, a generated 46-file
+  edge-case test pack and a results template. No fact is verified yet.
+- **Phase 2 exit measurement** in the sandbox (1,000 originals, folder and ZIP). See
+  [the measurement record](../research/export/MEASUREMENT-2026-12-02-phase2-export.md).
+
+**Not done:** Polyend, M8, Push 3, P-6 and MC verification kits (next, in that order); the XPM writer
+(needs reference files); the kit builder and pack QA (F-21); previews (F-22); the GUI; adoption of
+`sv_contracts` and the shared `sv::Result` (waiting for `develop`); macOS and Windows builds (CI only).
