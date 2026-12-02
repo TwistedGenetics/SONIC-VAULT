@@ -122,5 +122,31 @@ class TestFindingsVersion030(unittest.TestCase):
                 self.assertFalse(new.half_beat)
                 self.assertEqual((new.bpm, new.score, new.gate), (old.bpm, old.score, old.gate))
 
-    def test_default_version_is_030(self):
-        self.assertEqual(tempo.METHOD_VERSION, tempo.V030)
+    def test_version_030_is_selectable(self):
+        self.assertIn(tempo.V030, tempo.VERSIONS)
+
+
+class TestFindingVersion031(unittest.TestCase):
+    """F-D20 (lead decision E-108): tempo/0.3.1-proto evaluates the rhythm gate at 0.2.0's estimate."""
+
+    def test_f_d20_borderline_half_time_loop(self):
+        x = s.jungle_break(175, 2, 44100, "ht_off_b", seed=12014, kit=s.FRESH4_KIT)   # fresh4 TEMPO4-HT2-ht_off_b-175-44100
+        v030 = tempo.estimate_tempo(x, 44100, version=tempo.V030)
+        v031 = tempo.estimate_tempo(x, 44100, version=tempo.V031)
+        v020 = tempo.estimate_tempo(x, 44100, version=tempo.V020)
+        self.assertEqual(v030.gate, "not_rhythmic")                     # 0.3.0 frozen
+        self.assertEqual((v031.gate, v031.bpm, v031.snapped), ("ok", 175.0, True))
+        self.assertEqual(v031.family_score, v020.family_score)
+
+    def test_the_gate_decides_as_0_2_0_does(self):
+        rng = np.random.default_rng(31)
+        cases = [s.jungle_break(float(rng.choice([160, 168, 174])), 2, 44100, str(rng.choice(["jungle_a", "halftime", "ht_off_c"])),
+                                seed=int(rng.integers(1, 10 ** 6)), kit=s.FRESH4_KIT if k % 2 else None) for k in range(6)]
+        cases += [s.drum_loop(96, 8, 44100, "break", seed=5)[20000:20000 + 120000], s.progression(5, "minor", 44100), s.white_noise(3.0, 44100, 3)]
+        for k, x in enumerate(cases):
+            with self.subTest(k=k):
+                a = tempo.estimate_tempo(x, 44100, version=tempo.V020)
+                b = tempo.estimate_tempo(x, 44100, version=tempo.V031)
+                self.assertEqual(a.gate == "not_rhythmic", b.gate == "not_rhythmic")
+                if a.family_score is not None:
+                    self.assertEqual(a.family_score, b.family_score)

@@ -51,6 +51,15 @@ Versions:
                      loop-length rule fires once, on TEMPOD-PITCHED-160x1.1 (F-D17: true tempo 175.9996, the ACF
                      estimate at the range edge read 88.0), which it reports as 175.9996 inside the unchanged
                      88-176 range. No other verdict moves; the pad expectation (F-D8) is unchanged.
+  tempo/0.3.1-proto  the rhythm gate only (finding F-D20, lead decision E-108). In 0.3.0 the gate was evaluated on the
+                     full-beat family salience at the tempo chosen by the short-material rule, so a borderline loop
+                     could be refused that 0.2.0 accepted (fresh4 TEMPO4-HT2-ht_off_b-175-44100: 0.1983 at 175.14
+                     against 0.2002 at 175.17). In 0.3.1 the gate is evaluated on the full-beat family at the
+                     estimate made before the short-material and loop-length rules (0.2.0's estimate, gate_bpm): the
+                     rules may change which tempo is reported, never whether the material is called rhythmic.
+                     Development (original, fresh, dnb and fresh4), 0.3.0 versus 0.3.1: two verdicts move, both on
+                     fresh4 and both FAIL to PASS (TEMPO4-HT2-ht_off_b-175-44100, TEMPO4-EXC-21); no other tempo
+                     measurement changes.
 """
 from __future__ import annotations
 
@@ -65,8 +74,9 @@ from . import spectral
 V010 = "tempo/0.1.0-proto"
 V020 = "tempo/0.2.0-proto"
 V030 = "tempo/0.3.0-proto"
-VERSIONS = (V010, V020, V030)
-METHOD_VERSION = V030          # the latest; 0.1.0-proto and 0.2.0-proto stay selectable and unchanged
+V031 = "tempo/0.3.1-proto"
+VERSIONS = (V010, V020, V030, V031)
+METHOD_VERSION = V031          # the latest; 0.1.0, 0.2.0 and 0.3.0 stay selectable and unchanged
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -100,6 +110,7 @@ class TempoResult:
     seam_correlation: float | None = None    # loop-seam check for the snapping candidate
     family_score: float | None = None        # best salience over {T/2, T, 2T} (gate of 0.2.0-proto)
     half_beat: bool = False                  # 0.3.0: short material, half-beat salience used
+    gate_bpm: float | None = None            # 0.3.1: the estimate the rhythm gate is evaluated at (0.2.0's)
     loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
 
 
@@ -186,6 +197,18 @@ def salience_short(r: np.ndarray, fps: float, bpm: float) -> float:
     return 0.5 * (a + b) if math.isfinite(a) and math.isfinite(b) else -math.inf
 
 
+def _grid_peak(grid: np.ndarray, sal: np.ndarray) -> float:
+    """The grid tempo of the largest finite salience, refined by parabolic interpolation (as in 0.1.0)."""
+    i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
+    bpm = float(grid[i])
+    if 0 < i < len(grid) - 1 and all(np.isfinite(sal[i - 1:i + 2])):
+        y0, y1, y2 = sal[i - 1], sal[i], sal[i + 1]
+        den = y0 - 2 * y1 + y2
+        if den < 0:
+            bpm += GRID_STEP * 0.5 * (y0 - y2) / den
+    return bpm
+
+
 def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, snap: bool = True,
                    version: str = METHOD_VERSION) -> TempoResult:
     if version not in VERSIONS:
@@ -203,19 +226,17 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     if onsets < MIN_ONSETS:
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets)
     r = _acf(env)
-    half = version == V030 and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
+    half = version in (V030, V031) and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
     sal_fn = salience_short if half else salience
     grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
     sal = np.array([sal_fn(r, fps, b) for b in grid])
     if not np.any(np.isfinite(sal)):
         return TempoResult(METHOD, "too_short", onsets=onsets)
-    i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
-    bpm = float(grid[i])
-    if 0 < i < len(grid) - 1 and all(np.isfinite(sal[i - 1:i + 2])):
-        y0, y1, y2 = sal[i - 1], sal[i], sal[i + 1]
-        den = y0 - 2 * y1 + y2
-        if den < 0:
-            bpm += GRID_STEP * 0.5 * (y0 - y2) / den
+    bpm = _grid_peak(grid, sal)
+    # 0.3.1: the gate's estimate is the full-beat one (0.2.0's), whatever rule then chooses the reported tempo.
+    gate_bpm = bpm
+    if version == V031 and half:
+        gate_bpm = _grid_peak(grid, np.array([salience(r, fps, b) for b in grid]))
     # Score, candidates and the rhythm gate use the full-beat salience in every version (0.3.0 changes only which
     # tempo is chosen, not whether the material is rhythmic).
     score = salience(r, fps, bpm)
@@ -230,7 +251,12 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         return max((v for v in (sal_fn(r, fps, b), sal_fn(r, fps, b / 2.0), sal_fn(r, fps, b * 2.0)) if math.isfinite(v)),
                    default=-math.inf)
 
-    family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
+    if version == V031:
+        res.gate_bpm = gate_bpm
+        family = max((v for v in (salience(r, fps, gate_bpm), salience(r, fps, gate_bpm / 2.0), salience(r, fps, gate_bpm * 2.0))
+                      if math.isfinite(v)), default=-math.inf)
+    else:
+        family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
     res.family_score = family
     use_family = version != V010 and onsets >= FAMILY_MIN_ONSETS
     if (family if use_family else score) < MIN_PERIODICITY:
@@ -248,7 +274,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
             if res.seam_correlation >= SEAM_MIN_CORRELATION:
                 res.unsnapped_bpm = bpm
                 res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
-        if version == V030 and not res.snapped:
+        if version in (V030, V031) and not res.snapped:
             # Loop-length evidence (F-D14): a seamless whole-beat loop length whose metrical family is at least as
             # salient as the estimate's.
             for n in LOOP_BEATS:
