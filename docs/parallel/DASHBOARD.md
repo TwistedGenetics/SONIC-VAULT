@@ -138,23 +138,30 @@ Open:
   - a search-performance threshold in CI (the 100k benchmark is checked on the reference Mac);
   - macOS and Windows golden renders for C (arriving with PR #5's run).
 
-## Owner decisions required
+## Decisions waiting (2 December 2026, 07:00)
 
-| Decision | Stream | Asked |
-|---|---|---|
-| SV-R44 check on your Mac (testing guide §20); the build is in Downloads | A | 2 Dec 2026 |
-| SV-R38: the 21:06:48 report's Volumes and Folder walks tables | A | 1 Dec 2026 |
-| Organisation: nine mockups, five proposals, twelve questions (B's approval package) | B | 2 Dec 2026 |
-| Editor design: variant A, B or C, and proposals P-1 to P-12 | C | 2 Dec 2026 |
-| AKAIZER licence terms; normalise target (−0.3 dBFS proposed); TPDF dither default for 16-bit; S-5 candidates | C | 1–2 Dec 2026 |
-| Tempo range and octave policy; pad tempo (F-D8); weak-fundamental octave; key for full loops (F-D11); audio genre; KI-64; personal-head trigger; F-D9 | D | 1–2 Dec 2026 |
-| Labels for the four duplicate kinds (changes F-32's wording); recall against memory at 1M; part A of the reference-Mac plan | E | 2 Dec 2026 |
-| Run the MPC Live 3 procedure and return results and reference files; order of the next device kits; stereo to mono; kept-render ownership | F | 2 Dec 2026 |
-| Lead decisions for review: E-96 (contract versioning), E-97 (PCM-hash identity) | lead | 2 Dec 2026 |
-| **KI-71:** a UBSan report inside the bundled SQLite 3.50.4 (`balance_nonroot`). It is listed in every Linux sanitizer run, not suppressed. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason? | lead | 2 Dec 2026 |
-| Stream D: is a loop that starts on its vi chord in the minor key (F-D19)? Should the key rule also move minor to major (F-D18)? | D | 2 Dec 2026 |
-| Stream F: approve ADRs 0024–0027 | F | 2 Dec 2026 |
+Almost everything still open in the streams waits on one of the decisions below. Each stream's own documents give the detail and its current default.
 
-For the independent engineering authority, not the owner:
-- C's DSP choices: DC removal method, mid/side scaling, loudness under 400 ms, `tg.truepeak/1`;
-- D's two corrected unit-test bounds.
+### For the owner
+
+| # | Decision | Stream | Where the detail is |
+|---|---|---|---|
+| 1 | **Test SV-R44 on your Mac:** the build in your Downloads folder, testing guide §20 | A | `docs/phase-1/TESTING-ON-YOUR-MAC.md` §20 |
+| 2 | SV-R38: the 21:06:48 report's Volumes and Folder walks tables | A | testing guide §19 |
+| 3 | **Editor design:** variant A, B or C, and proposals P-1 to P-12 | C | "Choose the editor design" page |
+| 4 | **Organisation mockups:** nine screens, five proposals and twelve questions; also: is collapsing undoable, the undo-journal size cap, the PNG decoder recommendation | B | `docs/streams/B-mockup-approval-package.md` and `B-png-decoder-evaluation.md` |
+| 5 | **KI-71:** SQLite's UBSan report. Keep it listed, update SQLite if a release fixes it, or build SQLite without UBSan with a recorded reason | lead | known issues |
+| 6 | Editor defaults: normalise target (−0.3 dBFS proposed); TPDF dither for 16-bit export; ping-pong loops with a crossfade (refuse, or define a ping-pong crossfade) | C | `DSP-SPECIFICATIONS.md`, `REFUSED-STAGES.md` |
+| 7 | Editor licences and character: AKAIZER terms; stretch candidates (Signalsmith, Bungee, Rubber Band or élastique); the saturation curves; the vintage-sampler characteristics | C | `REFUSED-STAGES.md`, S-5 plan |
+| 8 | Analysis policy: the tempo range (F-D17); whether pads get a tempo (F-D8); whether three even hits get a tempo (F-D21); whether a loop starting on vi is minor (F-D19); whether the key rule may also move minor to major (F-D18); the root octave of weak fundamentals (F-D4); audio genre for one-shots; KI-64 | D | `docs/research/ai-dsp/VALIDATION.md` |
+| 9 | Similarity labels (decision 7): "Identical file", "Same audio", "Near duplicate", "Similar sound", plus "Repitched copy" and the "Same sound, other note" hint. Recall against memory at 1M (decision 8). Part A of the reference-Mac benchmark (generated vectors only). Later: running the embedding exporter on your library | E | `docs/research/similarity/ARCHITECTURE.md` §13 |
+| 10 | Export: run the MPC Live 3 procedure and send its results and reference files; the order of the next device kits; stereo-to-mono default; the manifest inside the pack; content-check thresholds; mixed sample rates as a warning; ownership of kept renders; ADRs 0024–0027 | F | `docs/research/export/` |
+| 11 | Lead decisions for your review: E-96 (contract versions), E-97 (embedding identity by PCM hash) | lead | decision register |
+
+### For the independent reviewer
+
+- **Review 01 packages:** `docs/parallel/review-01/`.
+- **Stream C's DSP choices:** DC removal; mid/side scaling; loudness under 400 ms; `tg.truepeak/1`; `tg.channels/1`; `tg.loudness/1`.
+- **Every check or bound changed after a measurement,** in the section above: C's S-5 and width (E-111); D's two unit-test bounds and its characterisation rows.
+- **The S-5 known failure.**
+
