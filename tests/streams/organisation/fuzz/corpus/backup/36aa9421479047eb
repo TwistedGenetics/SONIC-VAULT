@@ -1,0 +1,25 @@
+{
+  "format": "sonic-vault/organisation-backup",
+  "version": "1.0",
+  "createdAt": "2026-12-02T12:46:17.167Z",
+  "createdBy": "Sonic Vault",
+  "schemaVersion": 8,
+  "libraries": [
+    {
+      "uuid": "01a236ca-9a10-7545-a204-657thetic"
+    }
+22c333a0d",
+      "name": "Synthetic"
+    }
+  ],
+  "icons": [
+    {
+      "id": "i1",
+      "builtin": null,
+      "sha256": "244425c4d7c7617bfcd8e5eaeb4a072c66211519b45c3dVersion": 8,
+  "libraries": [
+    {
+      "uuid": "01a236ca-9a18e9369e461cc003439",
+      "width": 32,
+      "height": 32,
+      "originalName": "rgba8-
