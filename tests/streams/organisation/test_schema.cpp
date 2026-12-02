@@ -218,3 +218,59 @@ TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8
     // The source fixture itself is never changed.
     CHECK (sv::sha256Hex (orgtest::readText (fixture)) == fixtureHash);
 }
+
+TEST_CASE ("Migration 9 fails safe: a failure part-way rolls everything back, and a second application changes nothing", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    svtest::TempDir dir;
+    OrgDb t (false, 40, 5, base);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    {
+        Organiser o (*t.db);
+        NewNode gn; gn.kind = NodeKind::group; gn.name = "My projects";
+        const auto g = *o.create (gn);
+        NewNode fn; fn.name = "Kicks"; fn.parent = g;
+        const auto f = *o.create (fn);
+        ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, t.samples (3)[0] }, { ItemRef::Kind::sample, t.samples (3)[1] } }));
+        ORG_REQUIRE_OK (o.saveSearch ("Zebra", orgtest::textQuery ("zebra")));
+    }
+    auto snapshot = [&]
+    {
+        std::string out = orgtest::dumpTables (*t.db);
+        auto st = t.db->prepare ("SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master ORDER BY type, name");
+        while (st.step()) out += st.text (0) + "\n";
+        return out;
+    };
+    const auto before = snapshot();
+    const auto versionBefore = sv::db::schemaVersion (*t.db);
+
+    // The script with a failing statement at its end, applied as the runner applies a migration.
+    const auto sql = orgtest::proposedSql() + "\nINSERT INTO no_such_table VALUES (1);\n";
+    t.db->exec ("PRAGMA foreign_keys = OFF");
+    {
+        bool failed = false;
+        try
+        {
+            sv::db::Transaction tx (*t.db);
+            t.db->exec (sql);
+            tx.commit();
+        }
+        catch (const std::exception&) { failed = true; }
+        CHECK (failed);
+    }
+    t.db->exec ("PRAGMA foreign_keys = ON");
+    CHECK (sv::db::schemaVersion (*t.db) == versionBefore);
+    CHECK (snapshot() == before);
+    CHECK (t.db->checkIntegrity (false).ok);
+    CHECK_FALSE (probeCapabilities (*t.db).collectionKind);
+
+    // Applied once it succeeds; applied a second time it fails and changes nothing.
+    orgtest::applyAsMigration9 (*t.db);
+    CHECK (sv::db::schemaVersion (*t.db) == 9);
+    const auto migrated = snapshot();
+    CHECK_THROWS (orgtest::applyAsMigration9 (*t.db));
+    CHECK (snapshot() == migrated);
+    CHECK (sv::db::schemaVersion (*t.db) == 9);
+    CHECK (t.db->checkIntegrity (false).ok);
+}
