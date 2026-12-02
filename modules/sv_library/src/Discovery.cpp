@@ -9,6 +9,7 @@
 #include <cstring>
 #include <system_error>
 #include <fstream>
+#include <optional>
 #include <set>
 
 namespace sv::library {
@@ -75,6 +76,22 @@ struct Walker
     DiscoveryReport& r;
     std::string rootCanonical;
     std::set<std::string> visited;              // canonical paths of directories walked
+    std::set<std::string> fileAliasTargets;     // canonical paths of files taken through Finder aliases
+    /** A folder reached through a link or alias, walked after the folder it is in. */
+    struct LinkedDir { fs::path target; std::string rel, how; std::vector<std::uint8_t> bookmark; };
+    /** A Finder alias to a file, taken when every folder has been read (SV-R44: never a second way
+        to a file the walk finds elsewhere, whatever the order folders are listed in). */
+    struct FileAlias { fs::path target; std::string rel; std::vector<std::uint8_t> bookmark; };
+    std::vector<FileAlias> fileAliases;
+
+    void link (const std::string& rel, const char* kind, const char* targetKind, const fs::path& target,
+               std::vector<std::uint8_t> bookmark, bool followed, const std::string& detail = {})
+    {
+        DiscoveryReport::Link l;
+        l.rel = rel; l.kind = kind; l.targetKind = targetKind; l.target = target; l.bookmark = std::move (bookmark);
+        l.followed = followed; l.detail = detail;
+        r.links.push_back (std::move (l));
+    }
 
     void exclude (const std::string& reason, const std::string& rel, const std::string& detail = {})
     {
@@ -156,7 +173,7 @@ struct Walker
         fs::directory_iterator it (dir, ec), end;
         if (ec) { unreadable (relDir, ec); if (relDir.empty() && depth == 0) r.rootReadable = false; return; }
         std::vector<std::pair<fs::path, std::string>> subdirs;   // walked after this directory's files
-        std::vector<std::tuple<fs::path, std::string, std::string>> linkedDirs;
+        std::vector<LinkedDir> linkedDirs;
         while (it != end)
         {
             if (opts.cancelled && opts.cancelled()) { r.cancelled = true; return; }
@@ -172,10 +189,15 @@ struct Walker
             {
                 std::error_code e2;
                 const auto ts = fs::status (entry.path(), e2);
-                if (e2 || ! fs::exists (ts)) exclude ("broken_link", rel, e2 ? e2.message() : std::string ("target missing"));
+                if (e2 || ! fs::exists (ts))
+                {
+                    const std::string why = e2 ? e2.message() : std::string ("target missing");
+                    exclude ("broken_link", rel, why);
+                    link (rel, "folder_link", "folder", {}, {}, false, why);   // updates its record, if it had one
+                }
                 else if (fs::is_directory (ts))
                 {
-                    if (opts.followDirectoryLinks) linkedDirs.emplace_back (entry.path(), rel, "folder link");
+                    if (opts.followDirectoryLinks) linkedDirs.push_back ({ entry.path(), rel, "folder link", {} });
                     else exclude ("link_not_followed", rel);
                 }
                 else if (fs::is_regular_file (ts)) file (entry.path(), entry.path(), rel, "file link");
@@ -187,15 +209,25 @@ struct Walker
                 const std::string ext = lowerExtension (entry.path());
                 if (opts.resolveAliases && ! audio::isSupportedExtension (ext) && platform::isFinderAlias (entry.path()))
                 {
+                    // SV-R44: the alias's bookmark data is kept with the library, so its target can be
+                    // found again when it is moved or renamed, or its drive comes back.
                     std::string why;
-                    if (auto target = platform::resolveFinderAlias (entry.path(), &why))
+                    auto bookmark = platform::finderAliasBookmark (entry.path(), &why);
+                    std::optional<fs::path> target;
+                    if (bookmark) target = platform::resolveBookmark (*bookmark, &why);
+                    std::error_code e3;
+                    if (! target)
                     {
-                        std::error_code e3;
-                        if (fs::is_directory (*target, e3)) linkedDirs.emplace_back (*target, rel, "Finder alias");
-                        else if (fs::is_regular_file (*target, e3)) file (*target, *target, rel, "Finder alias");
-                        else exclude ("alias_unresolved", rel, "target is neither a folder nor a file");
+                        exclude ("alias_unresolved", rel, why);
+                        link (rel, "finder_alias", "folder", {}, bookmark ? *bookmark : std::vector<std::uint8_t>(), false, why);
                     }
-                    else exclude ("alias_unresolved", rel, why);
+                    else if (fs::is_directory (*target, e3)) linkedDirs.push_back ({ *target, rel, "Finder alias", std::move (*bookmark) });
+                    else if (fs::is_regular_file (*target, e3)) fileAliases.push_back ({ *target, rel, std::move (*bookmark) });
+                    else
+                    {
+                        exclude ("alias_unresolved", rel, "target is neither a folder nor a file");
+                        link (rel, "finder_alias", "folder", {}, std::move (*bookmark), false, "the alias's target is not there");
+                    }
                 }
                 else file (entry.path(), entry.path(), rel, via);
             }
@@ -217,15 +249,49 @@ struct Walker
             walk (p, rel, depth + 1, via);
             if (r.cancelled) return;
         }
-        for (auto& [p, rel, how] : linkedDirs)
+        for (auto& d : linkedDirs)
         {
-            const auto canon = canonical (p);
-            if (canon.empty()) { exclude ("broken_link", rel, "target not reachable"); continue; }
-            if (insideRoot (canon)) { exclude ("link_inside_library", rel, "points into this library; its files are found at their own place"); continue; }
-            if (! visited.insert (canon).second) { exclude ("link_loop", rel, "already walked"); continue; }
-            if (how == "Finder alias") ++r.aliasesFollowed; else ++r.linksFollowed;
-            walk (p, rel, depth + 1, how);
+            const bool alias = d.how == "Finder alias";
+            const auto canon = canonical (d.target);
+            if (canon.empty())
+            {
+                exclude ("broken_link", d.rel, "target not reachable");
+                link (d.rel, alias ? "finder_alias" : "folder_link", "folder", {}, std::move (d.bookmark), false, "target not reachable");
+                continue;
+            }
+            if (insideRoot (canon)) { exclude ("link_inside_library", d.rel, "points into this library; its files are found at their own place"); continue; }
+            if (! visited.insert (canon).second) { exclude ("link_loop", d.rel, "already walked"); continue; }
+            if (alias) ++r.aliasesFollowed; else ++r.linksFollowed;
+            link (d.rel, alias ? "finder_alias" : "folder_link", "folder", utf8ToPath (canon), std::move (d.bookmark), true);
+            walk (d.target, d.rel, depth + 1, d.how);
             if (r.cancelled) return;
+        }
+    }
+
+    /** Finder aliases to files, after every folder has been read (SV-R44). */
+    void takeFileAliases()
+    {
+        for (auto& a : fileAliases)
+        {
+            if (opts.cancelled && opts.cancelled()) { r.cancelled = true; return; }
+            const auto canon = canonical (a.target);
+            if (canon.empty())
+            {
+                exclude ("alias_unresolved", a.rel, "target not reachable");
+                link (a.rel, "finder_alias", "file", {}, std::move (a.bookmark), false, "target not reachable");
+                continue;
+            }
+            if (insideRoot (canon)) { exclude ("link_inside_library", a.rel, "points into this library; the file is found at its own place"); continue; }
+            if (visited.count (pathToUtf8 (utf8ToPath (canon).parent_path())))
+            { exclude ("link_loop", a.rel, "its target is in a folder this walk already read"); continue; }
+            if (! fileAliasTargets.insert (canon).second) { exclude ("link_loop", a.rel, "already reached through another alias"); continue; }
+            const auto before = r.audioCandidates;
+            file (a.target, a.target, a.rel, "Finder alias");
+            if (r.audioCandidates > before)
+            {
+                ++r.aliasesFollowed;
+                link (a.rel, "finder_alias", "file", utf8ToPath (canon), std::move (a.bookmark), true);
+            }
         }
     }
 };
@@ -294,9 +360,10 @@ std::string DiscoveryReport::toJson() const
 
 void discover (const fs::path& root, const DiscoveryOptions& options, const std::function<void (DiscoveredFile&&)>& onFile, DiscoveryReport& report)
 {
-    Walker w { root, options, onFile, report, Walker::canonical (root), {} };
+    Walker w { root, options, onFile, report, Walker::canonical (root), {}, {}, {} };
     if (! w.rootCanonical.empty()) w.visited.insert (w.rootCanonical);
     w.walk (root, std::string(), 0, std::string());
+    if (! report.cancelled) w.takeFileAliases();
 }
 
 } // namespace sv::library

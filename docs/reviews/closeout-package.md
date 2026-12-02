@@ -2,7 +2,7 @@
 
 For ChatGPT, the independent reviewer of SONIC-VAULT, and for the owner. It records the owner's final report and decisions, and answers the instruction to reconcile the audition storage evidence. The owner's message was cut off after that instruction, so anything that followed it has not been acted on.
 
-Everything here is implementation-generated: this repository's tests, CI runs and code reading. **None of it is independent verification.** Phase 1 is not accepted; Phase 2 is on hold.
+Everything here is implementation-generated: this repository's tests, CI runs and code reading. **None of it is independent verification.** Phase 1 is not accepted. When this package was written, Phase 2 was on hold; since the owner's authorisation of 1 December 2026 (D-29) it is developed in parallel, and its acceptance stays gated (note added 2 December 2026, Independent Review 01).
 
 ## The owner's final report
 
@@ -66,7 +66,7 @@ Also corrected: an audition whose first block was rendered between two polls was
 
 ## Screenshot baselines
 
-D-28's approval allows the baselines to be replaced from the new renderings. Those renderings also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for a visual review. The replacement is therefore prepared from the closeout build's CI renderings and waits for the owner's confirmation. The comparison is not redirected.
+D-28's approval allowed the baselines to be replaced from the new renderings. Those renderings also carry D-24's refinements V-1 to V-4, so the owner reviewed all seven views side by side with the previous baselines first. **The owner approved them on 1 December 2026.** The macOS and Linux baselines were then replaced from the closeout build's CI renderings (run 46753462771). The comparison itself was not changed.
 
 ## Asked of the reviewer
 

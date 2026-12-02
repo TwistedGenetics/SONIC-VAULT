@@ -818,7 +818,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     // SV-R32, SV-R37: levels from memory only; generated off this thread when missing.
     const auto levels = model.waveform (*row, 1);
     const auto pf = t.font (F::label, Weight::semibold);
-    const bool missing = row->status == "missing" || ! row->libraryOnline;
+    const bool missing = row->status == "missing" || ! row->libraryOnline || ! row->linkAvailable;
 
     switch (model.currentView())
     {
@@ -1017,7 +1017,9 @@ void Browser::showItemMenu (int index)
     {
         if (c == 1)
         {
-            juce::File f (juce::String::fromUTF8 (pathToUtf8 (model.absolutePath (id)).c_str()));
+            // SV-R44: the file itself (through a Finder alias's target); when its target is away, the
+            // alias or link it was found through; then the nearest folder that exists.
+            juce::File f (juce::String::fromUTF8 (pathToUtf8 (model.samplePath (id).revealPath()).c_str()));
             while (! f.exists() && f.getParentDirectory() != f) f = f.getParentDirectory();
             f.revealToUser();
         }
@@ -1035,8 +1037,13 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     if (i < 0) return;
     if (auto* r = model.row (i))
     {
-        const auto path = model.absolutePath (r->id);
-        if (std::filesystem::exists (path))
+        // SV-R44: the file itself (a Finder alias's target, never a path through the alias); a file whose
+        // alias or link target is away is not offered (that drive is not asked).
+        const auto where = model.samplePath (r->id);
+        const auto& path = where.path;
+        std::error_code ec;
+        if (where.access != library::FileAccess::targetUnavailable && where.access != library::FileAccess::targetBroken
+            && std::filesystem::exists (path, ec))
         {
             dragStarted = true;
             juce::DragAndDropContainer::performExternalDragDropOfFiles ({ juce::String (pathToUtf8 (path)) }, false, this);
@@ -1099,7 +1106,7 @@ void Rack::paint (juce::Graphics& g)
         if (row && ! levels)
         {
             const auto why = model.waveformFailure (*row);
-            note = row->status == "missing" || ! row->libraryOnline ? juce::String ("The file is not available")
+            note = row->status == "missing" || ! row->libraryOnline || ! row->linkAvailable ? juce::String ("The file is not available")
                  : why.empty() ? juce::String ("Drawing the waveform") : juce::String ("No waveform: ") + juce::String (why);
         }
         drawWaveform (g, in, levels.get(), WaveDetail::large, t.colour (C::waveOverview), t.colour (C::waveOverviewMid), playhead, t.colour (C::amber),

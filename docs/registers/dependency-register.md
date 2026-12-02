@@ -15,9 +15,24 @@
 | Catch2 3.8.1 | Unit and integration tests | `2b60af89e23d28eefc081bc930831ee9d45ea58b` | BSL-1.0 | tests only | Yes |
 | DM Sans (static cuts at opsz 14, weights 400–700) | Interface font (Concept 2) | Google Fonts variable font, instanced with fontTools | SIL OFL 1.1 (`resources/fonts/OFL.txt`) | `app/` | n/a |
 | Pillow | Screenshot comparison in CI | CI runner package | HPND | `tools/gui` only | n/a |
-| FFmpeg (tool, not linked) | Generated the encoded test tones once | 6.1.1 | LGPL/GPL tool use only; no code shipped | `tools/fixtures` | n/a |
+| FFmpeg (tool, not linked) | Generated the encoded test tones once; Stream E's prototype re-encodes test variants (MP3, AAC) with it | 6.1.1 | LGPL/GPL tool use only; no code shipped | `tools/fixtures`; `prototypes/similarity` (skipped where FFmpeg is absent) | n/a |
 
 No networking library is linked into the application (ADR-0007, AP-11).
+
+## Reported by streams, not yet integrated (recorded 2 December 2026)
+
+Rows from the streams' first-increment reports. "To verify" means the licence was not checked against
+the publisher's current terms (the sandbox has no network); it must be before the stream's work is
+merged into `develop` (licences first).
+
+| Dependency | Purpose | Version | Licence | Status | Notes |
+|---|---|---|---|---|---|
+| Unicode Character Database (data) | Tables generated into `sv_export` for NFC/NFD, case folding and ASCII transliteration of export names (Stream F, `modules/sv_export/tools/gen_unicode_tables.py`) | 15.1.0 (as shipped in Python 3.13's `unicodedata`) | Unicode License v3 — to verify | Proposed; on branch `phase-6/export` | Data compiled into the app, so it also has a [licence-register](licence-register.md) row. The check includes what notice the licence requires the app to carry |
+| NumPy | Prototypes and their CI (Streams D, E) | 2.5.3 | BSD-3-Clause (bundled parts 0BSD, MIT, Zlib, CC0-1.0), read from the installed package's metadata on 1 December 2026 | In use (prototypes and CI only; never shipped) | `prototypes/ai-dsp/requirements.txt`, `prototypes/similarity/requirements.txt` |
+| SciPy | Prototypes and their CI (Streams D, E) | 1.18.1 | BSD-3-Clause, from installed metadata | In use (prototypes and CI only; never shipped) | as above |
+| scikit-learn | Prototypes and their CI (Streams D, E) | 1.9.1 | BSD-3-Clause, from installed metadata | In use (prototypes and CI only; never shipped) | as above |
+| Python `jsonschema` | Optional, test-only: Stream F's profile tests (skipped when absent); Stream C's recipe corpus check (an independent reference, run in the sandbox) | 4.26.0 where installed; not required | MIT | Optional, test-only (as the Phase 0 row below) | Not installed by CI for F; F's tests report the skip |
+| Chromaprint | Audio fingerprinting (considered by Stream E) | 1.5.1 (Debian package checked) | **Correction (Stream E):** its own code is MIT ("Expat"); the bundled `src/avresample/*` (FFmpeg resampler) is LGPL-2.1+; KissFFT and googletest are BSD-3-Clause. A built binary's licence also depends on the FFT back end (FFmpeg LGPL or GPL, FFTW GPL, KissFFT BSD, or vDSP). Checked offline from `/usr/share/doc/libchromaprint1/copyright` (1.5.1-5); upstream terms to verify | **Not proposed** | Designed for identifying music recordings, not one-shots. Earlier notes said "LGPL"; that is only true of the bundled resampler. Stream E's own fingerprint is preferred (ADR draft E1) |
 
 ## Phase 0 proposals
 

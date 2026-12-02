@@ -3,6 +3,7 @@
 // and selection-to-sound latency on the user's audio device. The report holds counts and timings
 // only; it never contains file names, folder names or paths, so it can be shared as it is.
 #include "AppModel.h"
+#include "sv/library/SamplePaths.h"
 #include "StallMonitor.h"
 #include "sv/library/Discovery.h"
 #include "sv/core/Json.h"
@@ -234,6 +235,7 @@ double fileMb (const fs::path& p) { std::error_code ec; const auto n = fs::file_
 json::Value libraryStatsJson (db::Database& conn, const fs::path& dbFile, const fs::path& peaksFile)
 {
     library::refreshVolumeStates (conn);
+    library::refreshLibraryLinks (conn);       // SV-R44: alias and link targets as they are now
     const auto h = library::healthReport (conn);
     json::Value lib = json::Value::object();
     std::int64_t online = 0, offline = 0;
@@ -243,6 +245,7 @@ json::Value libraryStatsJson (db::Database& conn, const fs::path& dbFile, const 
     lib.set ("missing", h.missing); lib.set ("offline", h.offline); lib.set ("corrupt", h.corrupt); lib.set ("unsupported", h.unsupported);
     lib.set ("clipped", h.clipped); lib.set ("duplicate_groups", h.duplicateGroups); lib.set ("duplicate_files", h.duplicateFiles);
     lib.set ("user_edited", h.userEdited);
+    lib.set ("behind_unavailable_links", h.behindUnavailableLinks);   // SV-R44: kept, not missing
     lib.set ("total_gb", (double) conn.scalarInt ("SELECT COALESCE(sum(size_bytes), 0) FROM sample_files WHERE status <> 'trashed'") / 1e9);
     lib.set ("total_hours", (double) conn.scalarInt ("SELECT COALESCE(sum(duration_ms), 0) FROM sample_files WHERE status = 'analysed'") / 3.6e6);
     json::Value formats = json::Value::object();

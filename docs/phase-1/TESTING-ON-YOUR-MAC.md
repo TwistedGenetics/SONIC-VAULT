@@ -324,6 +324,32 @@ Send those three notes. They show why the 41 auditions were all counted as inter
 2. Export the report.
 3. Under *Selection-to-sound latency*, the storage rows should show both drives. The library rows and "Auditions requested in this session" should account for every audition. The report's first line says when the session started.
 
+## 20. Files found through a Finder alias (SV-R44)
+
+About 10 minutes. No Terminal and no full rescan. You need the external drive.
+
+**Install** as in section 16. Help › About This Build must show the commit named in the build notes and "Database schema: 8".
+- On first start your library is backed up, then upgraded. Nothing is analysed again.
+- The backup is the file ending in `-v7-….sqlite` in the `backups` folder beside your library database.
+
+1. **Make one alias.**
+   1. In Finder, select a folder on the external drive that holds a few samples.
+   2. Choose File › Make Alias.
+   3. Move the alias into one of your libraries on the internal disk.
+2. **Rescan that library.** Use Library › Rescan New and Changed Files, or the library's own Rescan. The files appear under the alias's name.
+3. **Use them.** Select one of those files:
+   - **Audition**: it plays.
+   - **Waveform**: it is drawn.
+   - **Drag** it into your DAW or onto the desktop: the DAW gets the file.
+   - **Reveal in Finder** (right-click): Finder shows the file on the external drive, not the alias.
+4. **Eject the drive** in Finder. Wait a few seconds.
+   - The files found through the alias show as not available, like files on a drive that is not connected. They are not "missing", and your ratings and edits stay.
+   - Library Health › *Offline drives* lists the alias, with the drive's name and how many files it holds.
+5. **Reconnect the drive.** Wait a few seconds, without rescanning.
+   - The files are available again: audition one, and look at its waveform.
+
+Send one line per step ("as expected" is enough), and the report from Help › Export Health and Engineering Report if anything is not.
+
 ## What this does not cover
 
 - Running on macOS 13 (owner decision D-22).
