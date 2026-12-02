@@ -138,6 +138,33 @@ jobs:
             build/macos-arm64/evidence/*
           if-no-files-found: ignore
 
+  macos-tsan:
+    # Review 01 §9: ThreadSanitizer on macOS (KI-21). Libraries and tests only (no app), every stream
+    # module included. Races fail the job (halt_on_error). Excluded here, and only here: the two
+    # interface-wait timing checks (SV-R03, SV-R26) and the long-MP3 start-time check (SV-R18),
+    # because TSan slows code 5 to 15 times (KI-44); they run unchanged in every normal build above.
+    name: macOS arm64 ThreadSanitizer (libraries + tests)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-tsan/_deps
+          key: deps-macos-tsan-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure (ThreadSanitizer)
+        run: cmake -S . -B build/macos-tsan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSV_BUILD_APP=OFF -DSV_BUILD_TESTS=ON -DSV_TSAN=ON
+      - name: Build
+        run: cmake --build build/macos-tsan --parallel
+      - name: Test
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 history_size=4
+        run: ctest --test-dir build/macos-tsan --output-on-failure --parallel 2 -E "Edits stay responsive while scanning|Interface writes during a scan wait only|A long MP3 starts playing"
+
   windows:
     name: Windows x64 (libraries + tests, D-08)
     runs-on: windows-latest

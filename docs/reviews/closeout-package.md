@@ -66,7 +66,7 @@ Also corrected: an audition whose first block was rendered between two polls was
 
 ## Screenshot baselines
 
-D-28's approval allows the baselines to be replaced from the new renderings. Those renderings also carry D-24's refinements V-1 to V-4, whose baselines D-24 left for a visual review. The replacement is therefore prepared from the closeout build's CI renderings and waits for the owner's confirmation. The comparison is not redirected.
+D-28's approval allowed the baselines to be replaced from the new renderings. Those renderings also carry D-24's refinements V-1 to V-4, so the owner reviewed all seven views side by side with the previous baselines first. **The owner approved them on 1 December 2026.** The macOS and Linux baselines were then replaced from the closeout build's CI renderings (run 46753462771). The comparison itself was not changed.
 
 ## Asked of the reviewer
 
