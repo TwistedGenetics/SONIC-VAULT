@@ -1,8 +1,9 @@
 -- PROPOSED by Stream D (phase-4/ai-dsp). NOT a migration yet: the lead has allocated it migration number 10
 -- (after Stream A's 0008 for SV-R44 and Stream B's 0009) and will merge the analysis_stages rebuild below with
 -- other streams' stage needs. It touches only ml_models, two new ml_* tables and analysis_stages; applied
--- together with Stream B's proposal (B-organisation.sql at 1450e9b) in either order, the result passes
--- integrity_check and foreign_key_check (one-off check, 2 December 2026). Written to apply on top of
+-- together with Stream B's proposal (B-organisation.sql at 1450e9b) and with Stream E's (E-near-duplicates.sql at
+-- 483330c, migration 11) in either order, the result passes integrity_check and foreign_key_check
+-- (prototypes/ai-dsp/test_schema_proposal.py, TestWithOtherProposals). Written to apply on top of
 -- schema 1 plus migrations 0002-0007, the way sv_db applies migrations (foreign keys off, one
 -- transaction, then a foreign key check). Tested by prototypes/ai-dsp/test_schema_proposal.py.
 -- Design: docs/research/ai-dsp/ARCHITECTURE.md sections 4, 5, 8 and 9.
@@ -21,7 +22,13 @@ ALTER TABLE ml_models ADD COLUMN origin TEXT NOT NULL DEFAULT 'user_file'
 ALTER TABLE ml_models ADD COLUMN code_licence TEXT;
 ALTER TABLE ml_models ADD COLUMN weights_licence TEXT;
 ALTER TABLE ml_models ADD COLUMN personal_only INTEGER NOT NULL DEFAULT 0 CHECK (personal_only IN (0, 1));
-ALTER TABLE ml_models ADD COLUMN preprocessing_version TEXT;          -- part of every embedding's inputHash (C2 1.1: '<pcmHash>/<preprocessing version>', pcmHash = C1 hash text of the canonical PCM, never the file's bytes)
+-- declared_preprocessing is the preprocessing version the model's manifest declares (manifest field
+-- preprocessing_version). It is NOT the authority for any stored vector: the version actually used is
+-- recorded per row (embeddings.preprocessing_version and ann_indexes.preprocessing_version, migration 11),
+-- because under the proposed rule (ARCHITECTURE.md section 6) it also names the execution provider and
+-- precision, which can differ between runs of one installed model. C2 1.1 builds every inputHash as
+-- '<pcmHash>/<that per-row version>' (pcmHash = C1 hash text of the canonical PCM, never the file's bytes).
+ALTER TABLE ml_models ADD COLUMN declared_preprocessing TEXT;
 ALTER TABLE ml_models ADD COLUMN manifest_json TEXT CHECK (manifest_json IS NULL OR json_valid(manifest_json));
 ALTER TABLE ml_models ADD COLUMN verified_at TEXT;                    -- last full SHA-256 verification
 
