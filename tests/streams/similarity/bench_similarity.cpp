@@ -9,8 +9,12 @@
 //                       (the pitch-invariant vector of every item of a generated pool, computed from C1 PCM,
 //                        compared with Python, then searched through BruteForceIndex; POOLDIR is written by
 //                        prototypes/similarity/export_pitch_pool.py; tolerances: RESULTS.md section 4.2)
+//   sv_similarity_bench generate --out DIR --n N [--dim 512] [--queries 1000] [--seed 20261202]
+//                       (generated vectors in C++, no Python: the clustered space of prototypes/similarity/vectors.py,
+//                        ported (same model and parameters, not the same numbers), exact float32 ground truth;
+//                        writes the sv-e-bench-vectors/1 directory the other modes read)
 //   sv_similarity_bench compare --dir DIR --n N --dim 512 --out FILE [--repeats 5] [--work WORKDIR] [--hnsw-m 16]
-//                       [--hnsw-efc 200] [--incremental 10000]
+//                       [--hnsw-efc 200] [--incremental 10000] [--train N] [--build-repeats 2]
 //                       (exact search, IVF-Flat, IVF-PQ and HNSW on the same vectors, queries and truth: build
 //                        and rebuild times, heap, repeated query runs, persistence with warm and cold page cache,
 //                        incremental adds, merge and removals; Review 02 item 4. Cold cache: Linux only)
@@ -835,6 +839,177 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
     return (t1ok && t2a && t2b) ? 0 : 1;
 }
 
+// ---- generate: the clustered space, in C++ --------------------------------------------------------------
+
+/** One standard normal from SplitMix64 (Box-Muller, the cosine branch only: simple and deterministic). */
+double gaussian (SplitMix64& g)
+{
+    const double u1 = ((double) (g.next() >> 11) + 1.0) * 0x1p-53, u2 = (double) (g.next() >> 11) * 0x1p-53;
+    return std::sqrt (-2.0 * std::log (u1)) * std::cos (2.0 * 3.141592653589793 * u2);
+}
+
+/** The model of prototypes/similarity/vectors.py SyntheticSpace (1,000 Zipf-weighted clusters of spread
+    0.8-1.6, 20 % of items in planted groups of 2-5 near copies with noise 0.1-0.35), generated chunk by
+    chunk of 10,000 rows from SplitMix64 streams, so any chunk can be regenerated on its own. */
+struct CppSpace
+{
+    static constexpr std::size_t chunk = 10000;
+    static constexpr const char* version = "sv-e-cpp-space/1";
+    int dim;
+    std::uint64_t seed;
+    int clusters = 1000;
+    std::vector<float> centres;
+    std::vector<double> cumWeight;
+    std::vector<float> spreads;
+    double groupProbability;
+
+    CppSpace (int d, std::uint64_t s) : dim (d), seed (s)
+    {
+        SplitMix64 g (seed ^ 0x5356535041434531ull);
+        centres.resize ((std::size_t) clusters * (std::size_t) dim);
+        for (int c = 0; c < clusters; ++c)
+        {
+            double n2 = 0;
+            for (int k = 0; k < dim; ++k)
+            {
+                const double v = gaussian (g);
+                centres[(std::size_t) c * (std::size_t) dim + (std::size_t) k] = (float) v;
+                n2 += v * v;
+            }
+            for (int k = 0; k < dim; ++k)
+                centres[(std::size_t) c * (std::size_t) dim + (std::size_t) k] = (float) (centres[(std::size_t) c * (std::size_t) dim + (std::size_t) k] / std::sqrt (n2));
+        }
+        double total = 0;
+        for (int c = 1; c <= clusters; ++c)
+        {
+            total += 1.0 / c;
+            cumWeight.push_back (total);
+        }
+        for (double& w : cumWeight)
+            w /= total;
+        for (int c = 0; c < clusters; ++c)
+            spreads.push_back ((float) (0.8 + 0.8 * (double) (g.next() >> 11) * 0x1p-53));
+        const double gMean = 3.5, f = 0.2;
+        groupProbability = f / (gMean - (gMean - 1.0) * f);
+    }
+
+    /** Rows [c * chunk, (c + 1) * chunk), float32 unit vectors. */
+    std::vector<float> rowsOf (std::size_t c) const
+    {
+        SplitMix64 g (seed + 0x9E3779B97F4A7C15ull * (c + 1));
+        std::vector<float> x (chunk * (std::size_t) dim);
+        std::vector<double> base ((std::size_t) dim);
+        std::size_t i = 0;
+        const double invSqrt = 1.0 / std::sqrt ((double) dim);
+        while (i < chunk)
+        {
+            std::size_t size = 1;
+            if ((double) (g.next() >> 11) * 0x1p-53 < groupProbability)
+                size = 2 + (std::size_t) (g.next() % 4);
+            const double u = (double) (g.next() >> 11) * 0x1p-53;
+            const int k = (int) (std::lower_bound (cumWeight.begin(), cumWeight.end(), u) - cumWeight.begin());
+            const int cl = std::min (k, clusters - 1);
+            double n2 = 0;
+            for (int d = 0; d < dim; ++d)
+            {
+                base[(std::size_t) d] = centres[(std::size_t) cl * (std::size_t) dim + (std::size_t) d] + spreads[(std::size_t) cl] * gaussian (g) * invSqrt;
+                n2 += base[(std::size_t) d] * base[(std::size_t) d];
+            }
+            for (double& v : base)
+                v /= std::sqrt (n2);
+            for (std::size_t m = 0; m < size && i < chunk; ++m, ++i)
+            {
+                const double t = m == 0 ? 0.0 : 0.1 + 0.25 * (double) (g.next() >> 11) * 0x1p-53;
+                double r2 = 0;
+                float* row = x.data() + i * (std::size_t) dim;
+                std::vector<double> v ((std::size_t) dim);
+                for (int d = 0; d < dim; ++d)
+                {
+                    v[(std::size_t) d] = base[(std::size_t) d] + (t > 0 ? t * gaussian (g) * invSqrt : 0.0);
+                    r2 += v[(std::size_t) d] * v[(std::size_t) d];
+                }
+                for (int d = 0; d < dim; ++d)
+                    row[d] = (float) (v[(std::size_t) d] / std::sqrt (r2));
+            }
+        }
+        return x;
+    }
+};
+
+int runGenerate (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["out"].at (0);
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    const int dim = a.count ("dim") ? std::stoi (a["dim"].at (0)) : 512;
+    const std::size_t nq = a.count ("queries") ? (std::size_t) std::stoull (a["queries"].at (0)) : 1000;
+    const std::uint64_t seed = a.count ("seed") ? std::stoull (a["seed"].at (0)) : 20261202ull;
+    if (n % CppSpace::chunk != 0 || nq > n)
+        throw std::runtime_error ("n must be a multiple of 10000 and at least the number of queries");
+    std::filesystem::create_directories (dir);
+    const auto t0 = Clock::now();
+    const CppSpace space (dim, seed);
+    // Queries: nq distinct rows, chosen with their own stream, sorted.
+    std::set<std::int64_t> qset;
+    SplitMix64 qg (seed ^ 0x51554552494553ull);
+    while (qset.size() < nq)
+        qset.insert ((std::int64_t) (qg.next() % n));
+    const std::vector<std::int64_t> qids (qset.begin(), qset.end());
+    std::vector<float> qv (nq * (std::size_t) dim);
+    // Pass 1: write the rows as float16 and keep the query vectors (float32).
+    {
+        std::ofstream vf (dir + "/vectors.f16", std::ios::binary | std::ios::trunc);
+        std::vector<std::uint16_t> h (CppSpace::chunk * (std::size_t) dim);
+        std::size_t qi = 0;
+        for (std::size_t c = 0; c < n / CppSpace::chunk; ++c)
+        {
+            const auto x = space.rowsOf (c);
+            floatToHalf (x.data(), h.data(), x.size());
+            vf.write (reinterpret_cast<const char*> (h.data()), (std::streamsize) (h.size() * sizeof (std::uint16_t)));
+            while (qi < nq && (std::size_t) qids[qi] < (c + 1) * CppSpace::chunk)
+            {
+                std::copy_n (x.data() + ((std::size_t) qids[qi] - c * CppSpace::chunk) * (std::size_t) dim, dim, qv.data() + qi * (std::size_t) dim);
+                ++qi;
+            }
+        }
+        if (! vf)
+            throw std::runtime_error ("cannot write vectors.f16");
+    }
+    const double genS = since (t0);
+    // Pass 2: exact float32 top 10 of every query over the float32 rows, each query excluding itself.
+    const auto t1 = Clock::now();
+    std::vector<TopK> tops (nq, TopK (10));
+    for (std::size_t c = 0; c < n / CppSpace::chunk; ++c)
+    {
+        const auto x = space.rowsOf (c);
+        for (std::size_t r = 0; r < CppSpace::chunk; ++r)          // each row once; the queries stay in cache
+        {
+            const auto id = (ItemId) (c * CppSpace::chunk + r);
+            const float* row = x.data() + r * (std::size_t) dim;
+            for (std::size_t qi = 0; qi < nq; ++qi)
+                if (id != qids[qi])
+                    tops[qi].offer (id, dot (qv.data() + qi * (std::size_t) dim, row, dim));
+        }
+    }
+    std::vector<std::int64_t> truth;
+    for (const auto& t : tops)
+        for (const auto& nb : t.sorted())
+            truth.push_back (nb.id);
+    const double truthS = since (t1);
+    std::ofstream (dir + "/query_ids.i64", std::ios::binary).write (reinterpret_cast<const char*> (qids.data()), (std::streamsize) (qids.size() * 8));
+    std::ofstream (dir + "/query_vectors.f32", std::ios::binary).write (reinterpret_cast<const char*> (qv.data()), (std::streamsize) (qv.size() * 4));
+    std::ofstream (dir + "/truth_top10.i64", std::ios::binary).write (reinterpret_cast<const char*> (truth.data()), (std::streamsize) (truth.size() * 8));
+    char b[1024];
+    std::snprintf (b, sizeof b, "{\"format\":\"sv-e-bench-vectors/1\",\"generator\":\"%s\",\"environment\":%s,\"n\":%zu,\"dim\":%d,\"queries\":%zu,"
+                   "\"seed\":%llu,\"space\":{\"clusters\":1000,\"zipf\":1.0,\"spread\":[0.8,1.6],\"planted_fraction\":0.2,\"group_size\":[2,5],"
+                   "\"variant_noise\":[0.1,0.35]},\"truth\":\"exact float32 inner product over the float32 rows, the query itself excluded, score desc then id asc\","
+                   "\"seconds\":{\"generate\":%.1f,\"truth\":%.1f}}",
+                   CppSpace::version, environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, nq,
+                   (unsigned long long) seed, genS, truthS);
+    std::ofstream (dir + "/meta.json") << b << "\n";
+    std::printf ("%s\n", b);
+    return 0;
+}
+
 // ---- compare: exact, IVF-Flat, IVF-PQ and HNSW ---------------------------------------------------------
 
 /** Fraction of a file's pages in the page cache (mincore), or -1 where unsupported. */
@@ -919,6 +1094,8 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
     const int hnswM = a.count ("hnsw-m") ? std::stoi (a["hnsw-m"].at (0)) : 16;
     const int hnswEfc = a.count ("hnsw-efc") ? std::stoi (a["hnsw-efc"].at (0)) : 200;
     const std::size_t incN = a.count ("incremental") ? (std::size_t) std::stoull (a["incremental"].at (0)) : 10000;
+    const std::size_t trainN = a.count ("train") ? (std::size_t) std::stoull (a["train"].at (0)) : n;
+    const int buildRepeats = a.count ("build-repeats") ? std::max (1, std::stoi (a["build-repeats"].at (0))) : 2;
     const int nlist = 256, pqM = 64, rerank = 500;
     const std::string vecPath = dir + "/vectors.f16";
     const auto qids = readAll<std::int64_t> (dir + "/query_ids.i64");
@@ -1012,12 +1189,22 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
         {
             std::vector<ItemId> ids (count);
             for (std::size_t i = 0; i < count; ++i) ids[i] = (ItemId) i;
+            const std::size_t nt = std::min (count, trainN);
+            std::vector<float> sample;
+            const float* trainRows = rows.data();
+            if (nt < count)
+            {
+                sample.resize (nt * (std::size_t) dim);
+                for (std::size_t i = 0; i < nt; ++i)
+                    std::copy_n (rows.data() + (i * (count / nt)) * (std::size_t) dim, dim, sample.data() + i * (std::size_t) dim);
+                trainRows = sample.data();
+            }
             double train = 0;
             if (name == "ivf_flat_f16")
             {
                 auto ix = std::make_unique<IvfFlatIndex> (dim, IvfFlatParams { nlist, 15, 7 });
                 const auto t1 = Clock::now();
-                ix->train (rows.data(), count);
+                ix->train (trainRows, nt);
                 train = since (t1);
                 ix->setExternalRows (file);
                 ix->encodeBatch (rows.data(), ids.data(), count);
@@ -1028,14 +1215,14 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
             {
                 auto ix = std::make_unique<IvfPqIndex> (dim, IvfPqParams { nlist, pqM, 15, 15, 7 });
                 const auto t1 = Clock::now();
-                ix->train (rows.data(), count);
+                ix->train (trainRows, nt);
                 train = since (t1);
                 ix->setExternalRows (file);
                 ix->encodeBatch (rows.data(), ids.data(), count);
                 ix->finishBuild();
                 out = std::move (ix);
             }
-            std::snprintf (b, sizeof b, "{\"train_seconds\":%.2f,\"nlist\":%d%s}", train, nlist, name == "ivf_pq64_rerank500" ? ",\"m\":64" : "");
+            std::snprintf (b, sizeof b, "{\"train_seconds\":%.2f,\"train_rows\":%zu,\"nlist\":%d%s}", train, nt, nlist, name == "ivf_pq64_rerank500" ? ",\"m\":64" : "");
         }
         else
         {
@@ -1068,21 +1255,30 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
         std::fflush (stdout);
         js << (firstKind ? "" : ",") << "{\"index\":\"" << k.name << "\"";
         firstKind = false;
-        // Build twice (the second is the rebuild), keep the second.
-        double b1 = 0, b2 = 0;
-        std::string d1, d2;
-        const long long h0 = heapInUse();
-        auto ix = build (k.name, n, &b1, &d1);
-        const long long heap1 = heapInUse() - h0;
-        ix.reset();
-        const long long h1 = heapInUse();
-        ix = build (k.name, n, &b2, &d2);
-        const long long heap2 = heapInUse() - h1;
+        // Build buildRepeats times (each a full rebuild from the rows), keep the last.
+        std::vector<double> buildS;
+        std::vector<long long> heaps;
+        std::string d2;
+        std::unique_ptr<VectorIndex> ix;
+        for (int r = 0; r < buildRepeats; ++r)
+        {
+            ix.reset();
+            const long long h0 = heapInUse();
+            double bs = 0;
+            ix = build (k.name, n, &bs, &d2);
+            buildS.push_back (bs);
+            heaps.push_back (heapInUse() - h0);
+        }
+        std::string bl, hl;
+        for (std::size_t r = 0; r < buildS.size(); ++r)
+        {
+            bl += (r ? "," : "") + std::to_string (buildS[r]);
+            hl += (r ? "," : "") + std::to_string (heaps[r]);
+        }
         char b[512];
-        std::snprintf (b, sizeof b, ",\"method\":\"%s\",\"build_seconds\":[%.2f,%.2f],\"build\":%s,\"memory_bytes\":%zu,\"heap_bytes_measured\":[%lld,%lld]",
-                       ix->method().c_str(), b1, b2, d2.c_str(), ix->memoryBytes(), heap1, heap2);
-        js << b << ",\"configs\":[";
-        std::printf ("build %.2f s, rebuild %.2f s, memory %.1f MiB (heap %.1f MiB)\n", b1, b2, (double) ix->memoryBytes() / 1048576.0, (double) heap2 / 1048576.0);
+        js << ",\"method\":\"" << ix->method() << "\",\"build_seconds\":[" << bl << "],\"build\":" << d2 << ",\"memory_bytes\":" << ix->memoryBytes()
+           << ",\"heap_bytes_measured\":[" << hl << "],\"configs\":[";
+        std::printf ("builds %s s, memory %.1f MiB (heap %.1f MiB)\n", bl.c_str(), (double) ix->memoryBytes() / 1048576.0, (double) heaps.back() / 1048576.0);
         // Repeated query runs, warm.
         for (std::size_t c = 0; c < k.configs.size(); ++c)
         {
@@ -1374,6 +1570,7 @@ int main (int argc, char** argv)
         if (mode == "pitchinv") return runPitchInvariant (a);
         if (mode == "pitchvar") return runPitchVariant (a);
         if (mode == "compare") return runCompare (a);
+        if (mode == "generate") return runGenerate (a);
     }
     catch (const std::exception& e)
     {
