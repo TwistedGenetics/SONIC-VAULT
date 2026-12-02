@@ -76,7 +76,7 @@ None of these is a product acceptance threshold. Each is recorded in the stream'
 - **STAT4 query plans (Stream A's test, push run 46804020205).**
   - On SQLite 3.50.4 with STAT4 (macOS, Windows, Linux), 17 of 18 statements plan identically bound and written as literals.
   - The exception is a count for a common status (18,031 of 20,000 rows): the bound form plans an index search, the literal form a full scan.
-  - Whether the executed statement gets that plan (SQLite can re-plan after binding) and what it costs are under investigation by A. The test is not loosened, so PR #9, which contains it, stays red until this is settled.
+  - **Settled (push run 46808193327, all three platforms):** the executed statement does run the worse plan. SQLite rewrites a one-value `IN (?)` so STAT4 never sees the value, and the statement is not re-planned after binding. Writing it as `= ?` re-plans and runs the literal's plan. Lead decision E-109; Stream A is implementing it, and the strict test stays as it is.
 
 ## Next increments (instructed)
 
