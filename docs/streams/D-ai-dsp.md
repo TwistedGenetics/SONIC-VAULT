@@ -184,3 +184,31 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - F-D22 remaining cases (grid alignment).
 - F-D8 and F-D21 (owner policy).
 - F-D16, and F-D17 (the owner's range).
+
+**Eighth increment, 2 December 2026 (Review 02, D-35, E-115).** Commits from the merge of `develop` (`989396b`) to the docs commit. From 12:35 the stream pushes its own branch (the lead's process change).
+
+**Delivered**
+- **Failing cases restored to gating.**
+  - The 12 C++ single-note key rows and the Catch2 single-series check on MIDI 29 are gating again. They fail as known F-D12 failures: report 319 / 1 of 320 gating rows; Catch2 2 assertions.
+- **Frozen baselines reproduced.** `reproduce_baselines.py` reruns all 16 committed validation records. 15 are identical field by field; `fresh-0.2.0` differs in role and reason only, on the four pad rows restored to gating (F-D8).
+- **The two revised C++ bounds** keep their independent references: `reference_bounds.py`, a committed record, and `test_reference_bounds.py`.
+- **fresh7** (key, tempo and root material for the Review 02 policies) was committed before any method change.
+- **New prototype versions:**
+  - `tempo/0.4.1-proto`: no tempo from three hits; the alternatives are those of the reported tempo.
+  - `key/0.4.0-proto`: the first chord decides nothing; relative major/minor ambiguity is reported as a pair.
+  - `root-note/0.4.0-proto`: octave candidates.
+  - `written-compare/0.2.0-proto`: the KI-64 refinement.
+- **fresh7 run once:** 577 / 302 → 772 / 107. 206 verdicts move from FAIL to PASS and 2 from PASS to FAIL (F-D25).
+- **ARCHITECTURE.md:** the identity rules for embeddings (proposals for `embedding/1.2`: decoder provenance and region identity); personal learning opt-in; one-shot genre; user labels.
+
+**Open**
+- **Known failures (gating):** F-D12.
+- **New findings:**
+  - F-D24: profile errors outside the relative pair;
+  - F-D25: a wrong pair where 0.3.0 refused;
+  - F-D26: bass straddling bias;
+  - F-D27: a wide Reese refused, so it has no candidates.
+- **Unchanged:** F-D22 (cause found, not yet fixed) and F-D8.
+- **Owner:** F-D17 (range), and how a relative pair is shown.
+
+**Not done:** C++ ports of `key/0.4.0`, `tempo/0.4.1` and `root-note/0.4.0`; the C++ ports stay at `key/0.3.0`, `tempo/0.4.0` and `root-note/0.3.0`.

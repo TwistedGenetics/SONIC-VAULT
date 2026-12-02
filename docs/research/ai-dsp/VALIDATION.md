@@ -436,3 +436,122 @@ Synthetic material only. These counts describe generated stimuli, not real libra
 | F-D21 three even hits | Owner question | fresh6 characterisation: as above | Owner decision |
 
 Synthetic material only. These counts describe generated stimuli, not real libraries.
+
+---
+
+# Seventh increment (2 December 2026): Review 02
+
+**What these results are.** Every number in this section comes from generated material with the truth taken from the generator. A frozen baseline that reproduces shows that a method still gives its recorded result. C++/Python parity shows that the port computes what the prototype computes. Neither, and no count below, is evidence of musical accuracy on real material (Review 02, D-35).
+
+## Failing cases restored to gating
+
+- **C++ analytic report:** the 12 single-note key rows (`CPP-KEY3-SINGLE-reese-*`) are gating again. They had been made characterisation in the fourth increment after one failed. The run at `9983338` gives 319 PASS, 1 FAIL of 320 gating rows. The FAIL is `CPP-KEY3-SINGLE-reese-29-5saws-20c`: `key/0.3.0` reads F major. Details in [PORT-VALIDATION.md](PORT-VALIDATION.md).
+- **Catch2:** the single-series check runs again on the note it was first written with (MIDI 29, 5 saws, ±20 cents), beside MIDI 33. It fails: 2 assertions. These are known failures of F-D12, like Stream C's S-5, and nothing was weakened or skipped.
+- **Python:** the fresh3 single-note rows (`KEY3-SINGLE-*`) were always gating: 25 of 27 in 0.3.0 and 0.4.0. fresh7 adds 24 gating rows (`KEY7-SINGLE-*`): 21 of 24 in both versions.
+
+## Frozen baselines reproduced
+
+`prototypes/ai-dsp/reproduce_baselines.py` runs each of the 16 committed `validation.json` records again, with the version set and matrix it was recorded with. It compares every field: measured values, verdicts, stimuli and reasons.
+
+The result, at `d8c56bc` on a clean tree ([record](validation/increment-7/reproduction/reproduction.md)):
+- **15 of 16 records are identical.** They run from the first increment's `0.1.0` (1,785 records) through fresh6 with `tempo/0.4.0-proto`.
+- **The 16th, `increment-2/fresh-0.2.0`, differs in role and reason only,** on the four `TEMPOF-GATE-pad` rows. In that record they were characterisation; the harness made them gating again when the pad check was restored (F-D8). Their measured values and verdicts are identical.
+
+## The two revised C++ bounds
+
+The two bounds stay provisional numerical tolerances, and their independent references are now a committed, tested record: SciPy's `resample_poly`, and the filter design itself.
+- DC at 48 kHz: −90.1 dB in SciPy, the design and the port, against a −80 dB bound.
+- 1,050 Hz gain: +0.0118 dB (48 kHz) and +0.0090 dB (44.1 kHz), against ±0.02 dB.
+
+One comment claim was corrected: the design's passband ripple reaches +0.0212 dB near 9 kHz. See [PORT-VALIDATION.md](PORT-VALIDATION.md).
+
+## Analysis policies, per method version
+
+| Policy (Review 02, E-115) | Versions that meet it | Versions that do not |
+|---|---|---|
+| Keep half-time and double-time BPM alternatives | Every tempo version keeps (T/2, T, 2T) with their salience in `candidates`. From `tempo/0.4.1-proto` they are those of the **reported** tempo | Up to `tempo/0.4.0-proto`, and C++ `tempo/0.4.0`: a tempo snapped to the loop length keeps the candidates of the unsnapped estimate (83.02/166.04/332.08 for a loop reported at 166.0002). fresh7: 6 of 42 loops pass this check with 0.4.0, 40 of 42 with 0.4.1. The two failures are loops refused as not rhythmic |
+| No confident tempo without adequate rhythmic evidence | The gates of every tempo version. `score` is raw and uncalibrated | F-D8: pads with regular chord changes still get a tempo in every version (fresh7: 2 of 4) |
+| No stable BPM from three equally spaced hits alone | `tempo/0.4.1-proto`: fewer than 4 hits is not rhythmic | Up to `tempo/0.4.0-proto`, and C++ `tempo/0.4.0` (F-D21) |
+| Keep alternative octave candidates for weak-fundamental and Reese basses | `root-note/0.4.0-proto`: `octave_candidates` (the note, an octave below and an octave above, each with its evidence) | Up to `root-note/0.3.0-proto`, and C++ `root-note/0.3.0`: the octave check's verdict only |
+| The first chord does not establish the key | `key/0.4.0-proto`; `key/0.1.0-proto` and `0.2.0-proto` have no first-chord rule | `key/0.3.0-proto` and C++ `key/0.3.0` (opening-bass rule, F-D11) |
+| Relative major/minor ambiguity is told apart | `key/0.4.0-proto`: gate `relative_ambiguous`, with both keys in `relative_pair` | Every earlier key version, Python and C++ |
+| Genre of an isolated one-shot: unknown or a low-confidence suggestion | No genre method exists. The rule is recorded for the first one (ARCHITECTURE.md §7) | — |
+| Explicit user labels and overrides are kept | No method writes user values. The Phase 1 triggers enforce it, and migration 10 keeps them (`test_schema_proposal.py`) | — |
+
+## New versions (developed on development matrices only; fresh7 was committed first and run once at the end)
+
+**Order of work.**
+1. The fresh7 generator, seeds and roles were committed first (`d8280e5`). Their stimuli were checked with stub methods.
+2. `tempo/0.4.1-proto` (`08ab059`), `root-note/0.4.0-proto` (`b4c940d`) and `key/0.4.0-proto` (`0b10a81`, bass ratio changed in `a46ff0e`) were developed on original, fresh, dnb, fresh3, fresh4, fresh5 and fresh6.
+3. fresh7 was run once, before and after, at `a46ff0e`.
+
+**`tempo/0.4.1-proto`.**
+- **Rule.** Material with fewer than 4 hits is not rhythmic. A hit is an onset that is an attack: across the onset, the mean square rises (30 ms before against 50 ms after), or the median absolute first difference more than doubles. A cut into silence passes neither, and F-D21's fourth onset is such a cut. A snare or hat over a kick's tail passes the second.
+- **On the development matrices,** every loop and excerpt that gets a tempo has at least 6 hits. The two pads that get one (F-D8) have 4. The two three-hit files have 3. Verdicts that move: fresh4 `TEMPO4-GATE-three-hits` (gating) and fresh6 `TEMPO6-THREEHITS-kicks-0.4s` (characterisation), both from FAIL to PASS.
+- **Candidates.** The four dnb `TEMPOD-LEVEL-*-CANDIDATES` rows are now centred on the snapped tempo, all still PASS.
+
+**`root-note/0.4.0-proto`.** It adds `octave_candidates` and changes no decision. The development records are identical in every verdict.
+
+**`key/0.4.0-proto`.**
+- **The opening-bass rule is removed.** The relative pair of the best key is decided by evidence from the whole file:
+  - the minor key's raised 7th at no less than 0.15 of the strongest chroma value;
+  - or one tonic of the pair being the lowest strong note at least 3 times as often as the other.
+  - Otherwise the gate is `relative_ambiguous` and both keys are reported.
+- **The bass ratio was first 2.** On fresh3 (development material) that made 6 new wrong keys at ratios 2.0–2.14. All were square-wave loops with 0.6 s chords: the 0.37 s window straddles chord changes, and the lower bass of the two wins those frames. With ratio 3, fresh3 against `0.3.0`:
+
+| fresh3 loops (right / pair / wrong / refused) | key/0.3.0-proto | key/0.4.0-proto |
+|---|---|---|
+| major (108) | 84 / 0 / 11 / 13 | 36 / 72 / 0 / 0 |
+| natural minor from i (108) | 57 / 0 / 45 / 6 | 21 / 51 / 30 / 6 |
+| natural minor from VI (36) | 36 / 0 / 0 / 0 | 36 / 0 / 0 / 0 |
+| harmonic minor (72) | 71 / 0 / 0 / 1 | 65 / 6 / 0 / 1 |
+
+On fresh3, 26 verdicts move from FAIL to PASS and none the other way. dnb: the 12 natural-minor i–VI–III–VII loops are now the relative pair (they were right through the opening bass); no verdict moves. fresh and original: no change.
+
+**The trade-off is deliberate (Review 02).** A loop whose chords are diatonic, equally long and loop-symmetric holds no evidence for either relative key apart from its first chord. 0.4.0 says so instead of guessing, so many former right answers become pair answers.
+
+## fresh7, run once ([records](validation/increment-7/))
+
+Run at `a46ff0e` on a clean tree. Before means `key/0.3.0`, `tempo/0.4.0` and `root-note/0.3.0`; after means set `0.4.0`. Self-checks: **577 / 302 before, 772 / 107 after**. Verdicts: 206 from FAIL to PASS, 2 from PASS to FAIL.
+
+| Group | Before | After |
+|---|---|---|
+| Key, minor loops from i (108): right / pair / refused / wrong | 52 / 0 / 10 / 46 | 5 / 48 / 9 / 46 |
+| Key, minor loops from another chord (144) | 75 / 0 / 15 / 54 | 72 / 50 / 10 / 12 |
+| Key, harmonic minor (72) | 72 right | 72 right |
+| Key, major loops from I (108) | 64 / 0 / 18 / 26 | 35 / 36 / 11 / 26 |
+| Key, major loops from another chord (144) | 80 / 0 / 9 / 55 | 21 / 108 / 2 / 13 |
+| Key, single notes, chords, drums, noise (24): refused / wrong | 21 / 3 | 21 / 3 |
+| Tempo, three hits (24) and two hits (2): refused | 24, 2 | 24, 2 |
+| Tempo, loops (42): right and snapped | 40 | 40 |
+| Tempo, alternatives of the reported tempo (42) | 6 | 40 |
+| Tempo, pads (4): refused | 2 | 2 |
+| Tempo, four and five hits (3, reported only): refused | 0 | 0 |
+| Root, no wrong root: weak fundamental (30), Reese (24), low-passed Reese (24), clean (9) | 30, 24, 24, 9 | 30, 24, 24, 9 |
+| Root, octave candidates: weak fundamental, Reese, low-passed Reese | 0, 0, 0 | 30, 23, 24 |
+
+**What fresh7 shows and does not show.**
+- **Relative-key errors.** Every one of them (84 before) becomes a relative-pair answer.
+- **The two new FAILs** are `KEY7-MAJOR-FROM-I-{B,F#}-I-iii-IV-V-square`. 0.3.0 refused them as ambiguous; 0.4.0 reports a relative pair that holds neither tonic: the dominant's key and its relative (F-D25).
+- **The wrong answers left are profile errors outside the pair,** the same in both versions (F-D24): 58 minor loops read as the major key on their VII, and 39 major loops read as their IV or V key, all in loops where that chord is held twice or where V and IV dominate.
+- **fresh7's three-hit files do not separate the tempo versions:** 0.4.0 refuses them too, on salience. The evidence for the three-hit rule is the development cases above.
+- **Two 2-bar loops are refused in both versions:** `ks_a` at 167.5 and `ht5_b` at 173.5, 48 kHz (F-D22).
+- **One Reese has no octave candidates:** 9 saws at ±28 cents, MIDI 40, refused as atonal (F-D27).
+
+## Findings after the seventh increment
+
+| ID | Status | Evidence | Next step |
+|---|---|---|---|
+| F-D21 three even hits get a tempo | **Fixed by the Review 02 policy in `tempo/0.4.1-proto`** | Development: fresh4 and fresh6 three-hit files refused (3 hits). fresh7 does not separate the versions | Port to C++ |
+| F-D11 / F-D18 relative keys from the first chord | **Policy applied in `key/0.4.0-proto`**: reported as a pair | fresh7: 84 relative-key errors to 0, with 242 pair answers | Port to C++; ask the owner how a pair is shown (workflow) |
+| F-D12 single notes get a key | Open (known failures, gating) | C++ report 1 of 12; Catch2 MIDI 29; fresh3 2 of 27; fresh7 3 of 24 | A single-series test that tolerates the release segment, on new fresh material |
+| **F-D22** sparse loops refused | Open; **cause of the fresh6 case found** | fresh6 `ks_b` 174: 11 onsets, of which 5 are hits, all on the grid. The 6 that are not hits are offsets (tails cut by the next hit), about 0.67 of a 16th late, so alignment is 0.55. Isolated hits have the same onset latency for every voice (−19 ms), so per-voice latency is not the cause. fresh7: 2 loops refused | Compute the grid alignment over hits only, then validate on new material with the null set |
+| **F-D24** (new) profile errors outside the relative pair | Open, all versions | fresh7: 58 minor loops read as the VII major key, 39 major loops as IV or V | Tonic evidence beyond the profile (chord-root histogram, cadence), on new fresh material |
+| **F-D25** (new) a wrong relative pair where 0.3.0 refused | Open, `key/0.4.0-proto` | fresh7: 2 major I–iii–IV–V square loops (B, F#) | Keep the general ambiguity gate between the best key and the best key outside its pair |
+| **F-D26** (new) bass evidence biased by window straddling | Mitigated (ratio 3) | fresh3 development: 6 wrong keys at ratio 2 | Count bass only in frames that do not straddle a chord change, or use a shorter bass window |
+| **F-D27** (new) wide Reese refused, so no octave candidates | Open | fresh7: `ROOT7-REESE-40-9saws-28c-44100` atonal | Decide whether a refused root still reports candidates (the policy text says "preserve") |
+| F-D8 pads get a tempo | Open; Review 02's policy says refuse without adequate rhythmic evidence | fresh7 2 of 4, all versions | A rhythm test for pads that keeps the gating loops; new fresh material |
+| F-D16, F-D17 | Unchanged | — | F-D17's range stays with the owner |
+| KI-64 refinement | `written-compare/0.2.0-proto` | Unit tests: a written octave physically present (partial ≥ −30 dB) is `written_octave_supported`; the other convention is never chosen this way | The lead decides adoption in `Resolve` |
+
+Synthetic material only. These counts describe generated stimuli, not real libraries.

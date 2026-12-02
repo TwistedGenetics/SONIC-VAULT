@@ -3,7 +3,7 @@
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
 - **Status.** They are **not called by the scanner and store nothing**. They become production methods only when integrated, with method-version rows and the owner's approval.
-- **Claims.** Synthetic material only: nothing here says anything about accuracy on real sample libraries.
+- **Claims.** Synthetic material only: nothing here says anything about accuracy on real sample libraries, or about musical accuracy at all. The analytic check shows that the C++ gives the generator's truth on generated fixtures; the parity check shows that the C++ computes what the Python prototype computes. Neither is evidence of how the methods do on real music (Review 02).
 
 ## Two separate questions, two separate checks
 
@@ -174,6 +174,32 @@ The circular autocorrelation is summed directly at the two lags it needs, so no 
 
 The roles of the new rows were set before the first run. One Catch2 check was first conditional on the gate. After the report showed that loop accepted, it was made unconditional, which makes it stricter, not weaker.
 
+## Seventh increment (Review 02): gating restored, bounds' references kept
+
+No C++ method changed in this increment. The C++ ports stay at `tempo/0.4.0`, `key/0.3.0`, `octave-check/0.2.0` and `root-note/0.3.0`; the Python versions made in this increment (`key/0.4.0-proto`, `tempo/0.4.1-proto`, `root-note/0.4.0-proto`) are not ported yet.
+
+**Single-note key cases back to gating** (Review 02: failed gating cases are not moved to characterisation to get a green run).
+- Analytic report: the 12 `CPP-KEY3-SINGLE-reese-*` rows (MIDI 26, 29, 33 and 38; 3 saws ±10 cents, 5 saws ±20, 7 saws ±25) are gating again. They were first written as gating in the fourth increment and made characterisation after one failed (section "How the role of those rows changed" above).
+- Catch2: the single-series check is restored on the note it was first written with (MIDI 29, 5 saws, ±20 cents), beside MIDI 33, which replaced it in the fourth increment.
+- Result at `9983338` ([record](validation/port/cpp-analytic-report.md)): **319 PASS, 1 FAIL, 0 ERROR of 320 gating rows**. The failure is `CPP-KEY3-SINGLE-reese-29-5saws-20c`: `key/0.3.0` reports F major. `sv_ai_dsp_report` therefore exits 1, and ctest's `ai_dsp_port_validation_report` fails. Characterisation: 18 PASS, 4 FAIL of 22: the four 2-bar pattern-6 sparse loops (F-D22). Those rows were characterisation from their first run.
+- Catch2 at `628c3e1` (the same C++ code): **25 of 26 test cases pass; 2 assertions fail** (43,816 of 43,818 pass). Both failures are the MIDI 29 checks, gate `ok` (F major) instead of `static_harmony`, and no single series.
+- These are known failures of the open finding F-D12, like Stream C's S-5. Nothing was weakened, re-labelled or skipped. The Python reference gives the same answer on this C++ fixture; the Python fresh3 single-note rows were always gating (25 of 27).
+
+**The two revised unit-test bounds** (resampled DC within −80 dB, first written as exact; 1,050 Hz gain within ±0.02 dB, first ±0.01 dB) are provisional numerical tolerances (Review 02). Their independent reference measurements are now kept and checked:
+- `prototypes/ai-dsp/reference_bounds.py` measures, on the test's own signals, SciPy's `resample_poly`, the filter design itself (branch DC gains, response at 1,050 Hz) and the C++ port. The port is measured through `sv_ai_dsp_cli resample`.
+- `test_reference_bounds.py` fails if a reference leaves the bounds or drifts from the [record](validation/port/resample-reference.md).
+
+| Quantity | Bound | SciPy | Filter design | C++ port |
+|---|---|---|---|---|
+| DC, 48 → 22.05 kHz | ≤ −80 dB | −90.1 dB | −90.1 dB (worst branch) | −90.1 dB |
+| DC, 44.1 → 22.05 kHz | ≤ −80 dB | −313 dB (rounding) | exact | −313 dB |
+| 1,050 Hz, 48 kHz | ±0.02 dB | +0.0118 | +0.0118 | +0.0118 |
+| 1,050 Hz, 44.1 kHz | ±0.02 dB | +0.0090 | +0.0090 | +0.0090 |
+
+One earlier comment claim was wrong and is corrected: the design's passband ripple is not "about ±0.017 dB in theory". It reaches +0.0212 dB near 9 kHz, so the ±0.02 dB bound holds at 1,050 Hz, the tested frequency, and not across the whole passband.
+
+**Parity:** 514 of 514 fixtures agree (run at `9983338`, with only the regenerated report record uncommitted in the tree; the C++ is unchanged since `8de1502` apart from the CLI's resample mode). The committed parity record stays the `8de1502` run.
+
 ## Reproduce
 
 ```sh
@@ -181,5 +207,6 @@ tools/dev/locked-build.sh cmake --build build/local -j2 --target sv_tests_ai_dsp
 ./build/local/tests/sv_tests_ai_dsp "[dsp-port]"
 ./build/local/tests/sv_ai_dsp_report                                   # exit 1 on any FAIL or ERROR
 python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out /tmp/parity
+python prototypes/ai-dsp/reference_bounds.py --cli build/local/tests/sv_ai_dsp_cli --out /tmp/bounds
 SV_AI_DSP_CLI=build/local/tests/sv_ai_dsp_cli python -m unittest discover -s prototypes/ai-dsp -p 'test_port*.py'
 ```
