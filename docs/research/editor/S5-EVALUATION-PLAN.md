@@ -77,8 +77,10 @@ Acceptance (Phase 3a exit): an evidence-based choice per mode, character modes a
 - **transients:** seven decaying noise-and-tone bursts every 250 ms, scaled true onset times, onsets
   found with `tg.onset.flux/1` and matched within ±20 ms (recall, median and 95th-percentile error);
   10–90 % attack time and pre-echo (energy 1–10 ms before against 0–10 ms after the scaled onset);
-- **spectral error:** five tones over −30 dB noise; mean absolute difference of the `tg.spectrum/1`
-  long-term spectrum over 48 bands from 50 Hz to 16 kHz, bands above −60 dB (a log-spectral distance).
+- **spectral error:** five tones (100, 330, 1000, 2500, 6000 Hz, each 0.12 peak) over uniform noise
+  (−40.8 dBFS RMS); log-spectral distance measured with the harness's own instrument
+  **`tg.eval.lsd/1`** (defined below). Until the fourth increment this used the product's `tg.spectrum`
+  (see the history below).
 
 **Evaluation baseline, not a product choice:** `eval/WsolaBaseline.h`, `tg.eval.wsola/1`, a plain WSOLA
 (20 ms Hann frames, hop 10 ms, ±5 ms search by normalised cross-correlation). It lives in the test
@@ -87,44 +89,76 @@ end to end before any candidate library is added. No third-party stretch library
 
 **Measured** (Linux x86-64, GCC 13.3; `sv_tests_editor "[s5]"`):
 
-| Algorithm | Ratio | Length error | Pitch error | Onset recall | Onset error median / 95th | Attack in → out | Pre-echo | LSD |
+| Algorithm | Ratio | Length error | Pitch error | Onset recall | Onset error median / 95th | Attack in → out | Pre-echo | LSD, `tg.eval.lsd/1` |
 |---|---|---|---|---|---|---|---|---|
 | `test.nearest/1` (harness check) | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
-| `tg.eval.wsola/1` | 0.5 | 0 | 0.0003 ct | 1.0 | 2.02 / 2.19 ms | 1.28 → 3.06 ms | −211 dB | 3.40 dB |
-| | 0.8 | 0 | 0.098 ct | 1.0 | 2.03 / 2.03 ms | 1.28 → 1.28 ms | −215 dB | 1.66 dB |
-| | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.0003 dB |
-| | 1.25 | 0 | −0.079 ct | 1.0 | 4.22 / 5.23 ms | 1.28 → 1.28 ms | −1.2 dB | 1.13 dB |
-| | 2.0 | 0 | −0.196 ct | 1.0 | 15.5 / 15.5 ms | 1.28 → 1.79 ms | +0.9 dB | 2.17 dB |
+| `tg.eval.wsola/1` | 0.5 | 0 | 0.0003 ct | 1.0 | 2.02 / 2.19 ms | 1.28 → 3.06 ms | −211 dB | **8.50 dB** |
+| | 0.8 | 0 | 0.098 ct | 1.0 | 2.03 / 2.03 ms | 1.28 → 1.28 ms | −215 dB | **5.95 dB** |
+| | 1.0 | 0 | 0.000003 ct | 1.0 | 0.48 / 0.48 ms | 1.28 → 1.28 ms | −216 dB | 0.000 dB |
+| | 1.25 | 0 | −0.079 ct | 1.0 | 4.22 / 5.23 ms | 1.28 → 1.28 ms | −1.2 dB | **5.14 dB** |
+| | 2.0 | 0 | −0.196 ct | 1.0 | 15.5 / 15.5 ms | 1.28 → 1.79 ms | +0.9 dB | **7.28 dB** |
 
-**Log-spectral distance re-measured with `tg.spectrum/2`** (fourth increment). The harness's
-spectral measure is built on `tg.spectrum`. `tg.spectrum/2` gives narrow low bands larger FFTs and
-stops counting bins twice (`modules/sv_dsp/include/sv/dsp/Spectrum.h`). With it, the baseline's
-low-frequency errors (dropped and repeated cycles of the 100 Hz tone) are resolved instead of being
-smeared, so the same outputs read higher. Every other measure is unchanged.
+### The log-spectral instrument `tg.eval.lsd/1` (fourth increment, lead decision E-103)
 
-| Ratio | LSD with `tg.spectrum/1` | LSD with `tg.spectrum/2` |
+**Why it exists.** The harness first measured spectral error with the product's own spectrum code
+(`tg.spectrum`). When the product's spectrum changed (`tg.spectrum/1` → `/2`, a display fix), the
+evaluation metric changed with it, and the same WSOLA outputs read differently. That is production DSP
+acting as its own reference, which the project's rules exclude. The harness now has its own instrument
+in the test tree (`tests/streams/editor/eval/LsdInstrument.h`), sharing no code with `sv_dsp`. Any
+change to its definition makes `tg.eval.lsd/2`; results of different versions are not compared.
+
+**Definition.**
+- Power spectrum (Welch): FFT size **16,384** (at 44.1 kHz, 2.69 Hz per bin); **periodic Hann** window
+  `w[n] = 0.5 − 0.5 cos(2πn/N)`; hop N/2; every full frame from frame 0, no padding; `|X[k]|²` averaged
+  over the frames; no detrending.
+- Bands: **one-third octave, base 10** (IEC 61260-1 centres `1000 × 10^(m/10)`, m = −13 … +12, 50.1 Hz to
+  15.85 kHz, 26 bands), edges `fc × 10^(±1/20)`. A bin belongs to the band whose [lower, upper) edges hold
+  its centre frequency, so no bin is counted twice. Band level `10 log10(Σ power)`.
+- Bands compared: those within **60 dB** of the input's loudest band (all 26 here).
+- LSD = mean over the compared bands of `|L_out − L_in|`, in dB.
+
+**Independent check.** `tests/streams/editor/tools/check_lsd.py` recomputes it from the dumped float64
+signals (`SV_S5_DUMP=<dir>`) with `scipy.signal.welch` (periodic Hann, nperseg 16384, noverlap 8192, no
+detrending) and NumPy band sums: all five WSOLA distances agree with the C++ instrument within
+**6 × 10⁻¹⁵ dB**, over the same 26 bands (NumPy 2.5.3, SciPy 1.18.1).
+
+**Guard history and the current failure.**
+
+| When | Guard | Why |
 |---|---|---|
-| ×0.5 | 3.40 dB | 5.16 dB |
-| ×0.8 | 1.66 dB | 3.36 dB |
-| ×1.0 | 0.0003 dB | 0.0006 dB |
-| ×1.25 | 1.13 dB | 2.18 dB |
-| ×2.0 | 2.17 dB | 4.36 dB |
+| third increment, before any measurement | 3.0 dB | a guess |
+| third increment, after the first measurement | 4.0 dB | the baseline measured 3.40 dB at ×0.5 (`tg.spectrum/1`) |
+| fourth increment, after `tg.spectrum/2` | 6.0 dB | the product's spectrum changed under the harness (5.16 dB at ×0.5): the move E-103 undoes |
+| this increment | **4.0 dB, not to be raised again** | the value from the first measurement, now with the independent instrument |
 
-The test's spectral guard has moved twice, both times disclosed: written as 3.0 dB before anything was
-measured; 4.0 dB after the first measurement (3.40 dB); 6.0 dB after the instrument changed (5.16 dB).
-Numbers measured with different spectrum methods are not compared with each other.
+With `tg.eval.lsd/1` the WSOLA baseline exceeds 4.0 dB at four of five ratios (×0.5 8.50, ×0.8 5.95,
+×1.25 5.14, ×2 7.28 dB; ×1 0.000 dB). **The test fails, and is kept failing** as a known failure for
+the independent reviewer (lead decision E-103); the guard was not raised.
+
+**Where the distance comes from** (SciPy breakdown of the same signals). In the five bands holding a
+tone, WSOLA's output is within 0.40 dB on average at ×0.5 (0.27 dB at ×2; at most 1.46 dB). In the 21
+bands that hold only the noise floor, it is 9.0 dB louder on average at ×0.5 (8.3 dB at ×2), and up to
+39 dB: the frame joins on the tones spread energy into bands that held only noise. The earlier
+instruments read lower mainly because of their band layouts and thresholds. The numbers of the three
+instruments are not comparable, and only `tg.eval.lsd/1` is used from now on.
+
+**Question for the reviewer.** Whether the S-5 spectral measure should weigh noise-floor bands as
+heavily as tonal bands (the material's noise sits 20 dB below the tones), or whether that is exactly
+the artefact it should expose. Changing the definition would make `tg.eval.lsd/2`; it has not been done.
 
 **Reading the baseline.** WSOLA keeps pitch (below 0.2 cents) and length exactly, but when it
 stretches it moves and repeats transients: at ×2 the onsets land 15 ms late and the pre-echo measure
 reaches +0.9 dB (energy before the expected onset is as large as after it: a doubled or shifted attack).
-When it compresses it drops whole low-frequency cycles (LSD 5.16 dB at ×0.5 with `tg.spectrum/2`). These are the artefacts the
-percussive and tonal modes of a real candidate must beat.
+Its joins also spread energy from tones into the spectrum around them (LSD 5.1–8.5 dB with
+`tg.eval.lsd/1`, almost all of it from noise-floor bands). These are the artefacts the percussive and
+tonal modes of a real candidate must beat.
 
 **Limits of these measures.** Pre-echo is referenced to the *scaled* onset time, so it also counts
 plain timing error, and it is −200 dB or below whenever the material before the onset is silent.
+Onset recall and timing still use the product's onset detector (`tg.onset.flux/1`): the same kind of
+dependence E-103 removed for the spectrum, proposed to be replaced by an evaluation-only instrument.
 Formant preservation, stereo coherence and speed are not measured yet (plan §4). The test's guards are
-sanity bounds just above these values (the LSD guard's history is given above). None of these are
-acceptance criteria.
+sanity bounds (the LSD guard's history is given above). None of these are acceptance criteria.
 
 **Next:** when the owner approves candidates (§1), each goes behind the adapter in its own test-only
 target and through the same harness, then the listening tests (§5).

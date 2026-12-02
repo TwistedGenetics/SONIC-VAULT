@@ -8,11 +8,13 @@
 //    within +/-20 ms to the scaled true times (time * ratio); recall and median / 95th timing error;
 //    attack (10 % -> 90 % of the burst's envelope peak, 0.5 ms smoothing) and pre-echo (energy
 //    1-10 ms before the scaled onset against 0-10 ms after, dB), as means over bursts;
-//  - spectral error: tones at 100, 330, 1000, 2500 and 6000 Hz over -30 dB noise; mean absolute
-//    difference of the tg.spectrum/1 long-term spectrum (48 bands, 50 Hz - 16 kHz) over bands above
-//    -60 dB in the input (a log-spectral distance, dB).
+//  - spectral error: tones at 100, 330, 1000, 2500 and 6000 Hz over -30 dB noise; log-spectral distance
+//    measured with the harness's own instrument tg.eval.lsd/1 (eval/LsdInstrument.h), which shares no
+//    code with the product (lead decision E-103). Until the fourth increment this used the product's
+//    tg.spectrum, so a change to the product changed the metric.
+// Open finding: onset recall and timing still use the product's onset detector (tg.onset.flux/1).
+#include "eval/LsdInstrument.h"
 #include "sv/dsp/Onsets.h"
-#include "sv/dsp/Spectrum.h"
 #include "sv/dsp/Stretcher.h"
 #include <algorithm>
 #include <cmath>
@@ -31,7 +33,9 @@ struct StretchReport
     double pitchErrorCents = 0;
     double onsetRecall = 0, onsetMedianErrorMs = 0, onsetP95ErrorMs = 0;
     double attackInMs = 0, attackOutMs = 0, preEchoDb = 0;
-    double spectralDistanceDb = 0;
+    double spectralDistanceDb = 0;       // tg.eval.lsd/1
+    int spectralBandsCompared = 0;
+    std::vector<double> spectralInput, spectralOutput;   // kept for the independent check
 };
 
 namespace detail {
@@ -177,27 +181,9 @@ inline StretchReport evaluate (sv::dsp::OfflineStretcher& s, double ratio, int r
     }
     const auto m = run (s, mix, ratio, rate, ok3, le);
     rep.lengthError = std::max (rep.lengthError, std::abs (le));
-    sv::dsp::SpectrumSettings ss;
-    ss.bands = 48;
-    ss.minHz = 50;
-    auto spec = [&] (const std::vector<double>& x)
-    {
-        std::vector<float> f (x.begin(), x.end());
-        const float* c[] = { f.data() };
-        return sv::dsp::spectrum ({ c, 1, (std::int64_t) f.size() }, rate, 0, (std::int64_t) f.size(), ss);
-    };
-    const auto si = spec (mix), so = spec (m[0]);
-    double sum = 0;
-    int n = 0;
-    std::vector<double> edges;
-    {
-        std::vector<float> f (mix.begin(), mix.end());
-        const float* c[] = { f.data() };
-        sv::dsp::spectrum ({ c, 1, (std::int64_t) f.size() }, rate, 0, (std::int64_t) f.size(), ss, &edges);
-    }
-    for (std::size_t k = 0; k < si.size(); ++k)
-        if (si[k] > -60 && edges[k + 1] <= 16000) { sum += std::abs (so[k] - si[k]); ++n; }
-    rep.spectralDistanceDb = n ? sum / n : 0;
+    rep.spectralDistanceDb = lsd::distance (mix, m[0], rate, &rep.spectralBandsCompared);
+    rep.spectralInput = mix;
+    rep.spectralOutput = m[0];
     rep.processed = ok1 && ok2 && ok3;
     return rep;
 }
