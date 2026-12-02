@@ -6,6 +6,7 @@
 #include "sv/core/Util.h"
 
 #include <algorithm>
+#include <map>
 #include <string_view>
 #include <fstream>
 #include <memory>
@@ -197,6 +198,86 @@ private:
     bool created_ = false;
 };
 
+/** E-114: whether `dir`'s file system treats names that differ only in case as one. Through the port, so a
+ *  test file system can emulate either kind. The probe is created exclusively (never replacing anything),
+ *  closed, looked up under its own name and an upper-case one, and removed; its removal is checked. */
+Result<bool> probeCaseInsensitive (ExportFs& fs, const fs::path& dir)
+{
+    std::string lower = ".sv-case-probe-" + newUuid();
+    for (auto& c : lower) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
+    std::string upper = lower;
+    for (auto& c : upper) if (c >= 'a' && c <= 'z') c = (char) (c - 'a' + 'A');
+    const auto probe = dir / utf8ToPath (lower);
+    auto why = [&] (const std::string& what)
+    {
+        return fail (errc::caseProbeFailed, "cannot tell whether " + pathToUtf8 (dir) + " treats names that differ only in case as one name: " + what);
+    };
+    {
+        auto f = fs.createFile (probe);
+        if (! f) return why ("the probe file " + pathToUtf8 (probe) + " could not be created (" + f.error().code + ": " + f.error().message + ")");
+        if (auto s = (*f)->close(); ! s.ok())
+        {
+            (void) fs.removeFile (probe);
+            return why ("the probe file could not be closed (" + s.error().message + ")");
+        }
+    }
+    const bool found = fs.exists (probe);
+    const bool foundUnderOtherCase = fs.exists (dir / utf8ToPath (upper));
+    const auto removed = fs.removeFile (probe);
+    if (! removed.ok() || fs.exists (probe))
+        return why ("the probe file " + pathToUtf8 (probe) + " could not be removed" + (removed.ok() ? std::string() : " (" + removed.error().message + ")")
+                    + "; remove it by hand");
+    if (! found) return why ("the probe file was created but cannot be found under its own name");
+    return foundUnderOtherCase;
+}
+
+/** The plan's paths that are one name on a case-insensitive file system: the later path of each pair, in
+ *  plan order (folders first, as they are created), and every item inside a clashing folder. */
+std::vector<NameClash> caseClashes (const ExportPlan& plan)
+{
+    NameRules folded = plan.settings.rules;
+    folded.caseInsensitive = true;
+    auto keyOf = [&] (const std::string& rel)
+    {
+        std::string k;
+        for (std::size_t start = 0;;)
+        {
+            const auto slash = rel.find ('/', start);
+            k += collisionKey (rel.substr (start, slash == std::string::npos ? std::string::npos : slash - start), folded) + "/";
+            if (slash == std::string::npos) break;
+            start = slash + 1;
+        }
+        return k;
+    };
+    const std::string root = plan.rootName + "/";
+    const std::string why = " on the destination, which does not tell names apart by case";
+    std::vector<NameClash> out;
+    std::map<std::string, std::string> seen;                 // key -> first relative path
+    std::vector<std::pair<std::string, std::string>> folders; // clashing folder -> the folder it is
+    for (const auto& f : plan.folders)
+    {
+        const auto [it, fresh] = seen.emplace (keyOf (f), f);
+        if (fresh || it->second == f) continue;
+        folders.emplace_back (f, it->second);
+        out.push_back ({ std::nullopt, root + f, root + it->second, "the folder '" + root + f + "' is '" + root + it->second + "'" + why });
+    }
+    for (const auto& p : plan.items)
+    {
+        if (p.skipped || p.relativePath.empty()) continue;
+        const auto inFolder = std::find_if (folders.begin(), folders.end(), [&] (const auto& c) { return p.relativePath.rfind (c.first + "/", 0) == 0; });
+        if (inFolder != folders.end())
+        {
+            out.push_back ({ p.index, root + p.relativePath, root + inFolder->second,
+                             "its folder '" + root + inFolder->first + "' is '" + root + inFolder->second + "'" + why });
+            continue;
+        }
+        const auto [it, fresh] = seen.emplace (keyOf (p.relativePath), p.relativePath);
+        if (fresh || it->second == p.relativePath) continue;
+        out.push_back ({ p.index, root + p.relativePath, root + it->second, "'" + root + p.relativePath + "' is '" + root + it->second + "'" + why });
+    }
+    return out;
+}
+
 } // namespace
 
 Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, TargetKind kind, const LibraryGuard& guard, ExportFs& fs)
@@ -251,6 +332,31 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
     }
     else
         setFirst (free.error().code, free.error().message);
+
+    // Destination case (E-114): only a folder export planned with case-sensitive rules can clash by case,
+    // and it is checked only when nothing else blocks the export, so a refused export writes no probe.
+    if (kind == TargetKind::folder && ! plan.settings.rules.caseInsensitive && isNone (pf.status))
+    {
+        bool probeInLibrary = false;   // never true here (the target would be inside it too); checked anyway
+        for (const auto& lib : guard.libraryRoots)
+        {
+            auto root = fs.resolve (lib);
+            if (pathWithin (*parent, root ? *root : lib, guardRules)) probeInLibrary = true;
+        }
+        if (probeInLibrary)
+            setFirst (errc::destinationInsideLibrary, "the destination folder is inside a library; no probe is written there");
+        else if (auto probed = probeCaseInsensitive (fs, pf.target.parent_path()); ! probed)
+            setFirst (probed.error().code, probed.error().message);
+        else
+        {
+            pf.destinationCaseInsensitive = *probed;
+            if (*probed) pf.clashes = caseClashes (plan);
+            if (! pf.clashes.empty())
+                setFirst (errc::nameCollision, std::to_string (pf.clashes.size()) + (pf.clashes.size() == 1 ? " path" : " paths")
+                                               + " of the plan would be written over another: " + pf.clashes.front().reason
+                                               + ". Plan with case-insensitive rules, or rename them.");
+        }
+    }
 
     if (plan.settings.manifest == ManifestPlacement::beside)
         pf.besideManifest = pf.target.parent_path() / utf8ToPath (besideManifestName (plan.rootName));
@@ -445,6 +551,14 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
 
     const Preflight pf = preflight (plan, req.destinationParent, req.kind, req.guard, fs);
     rep.target = pf.target;
+    for (const auto& c : pf.clashes)   // E-114: each refused item says why, before anything is written
+        if (c.item && *c.item < rep.items.size())
+        {
+            auto& o = rep.items[*c.item];
+            o.state = ItemState::failed;
+            o.code = errc::nameCollision;
+            o.detail = c.reason;
+        }
     if (! isNone (pf.status) && pf.status.code != errc::destinationExists) return failJob (pf.status);
     bool replacing = false;
     if (pf.targetExists)

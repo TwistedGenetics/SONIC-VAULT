@@ -44,6 +44,7 @@ inline constexpr const char* notFound = "not_found";                            
 inline constexpr const char* renderMismatch = "render_mismatch";                // C6: result key, location or hash differ
 inline constexpr const char* insideLibrary = "inside_library";                  // C6: an area folder inside a library
 inline constexpr const char* recipeUnavailable = "recipe_unavailable";          // no recipe for a virtual sample
+inline constexpr const char* caseProbeFailed = "case_probe_failed";            // the destination's case behaviour is unknown
 } // namespace errc
 
 /** An sv::Error, for `return fail (errc::x, "...")` from functions returning any sv::Result. */

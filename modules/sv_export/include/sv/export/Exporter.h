@@ -63,6 +63,15 @@ inline constexpr const char* stagingMarkerFormat = "sv-export-staging/1";
 /** Name of the manifest written beside a pack (ManifestPlacement::beside). */
 std::string besideManifestName (const std::string& rootName);
 
+/** Two plan paths that are one name on the destination's file system (E-114). */
+struct NameClash
+{
+    std::optional<std::size_t> item;       // the plan item refused; empty for a folder
+    std::string path;                      // "<root>/<relative path>" of the later one, in plan order
+    std::string sameAs;                    // the earlier path it would be on this file system
+    std::string reason;
+};
+
 struct Preflight
 {
     // Paths (architecture §7.1): `target` and `besideManifest` are the destination AS GIVEN (made absolute,
@@ -77,6 +86,16 @@ struct Preflight
     std::string existingDigest;            // listing digest of what exists, for a replace confirmation
     std::uint64_t requiredBytes = 0;
     std::uint64_t availableBytes = 0;
+    // Destination case (E-114). A folder export planned with case-sensitive rules is checked against the
+    // destination before anything is written: a probe file (`.sv-case-probe-<uuid>`) is created in the
+    // destination folder (never inside a library), looked up under another case, and removed. On a
+    // case-insensitive file system the plan's paths are compared with case folding, and every later path
+    // of a clashing pair is a `name_collision` (status, and one NameClash each; items inside a clashing
+    // folder are refused with it). A probe that fails is `case_probe_failed`, never a pass. Plans made
+    // with case-insensitive rules cannot clash by case, and ZIP entries do not live on the destination's
+    // file system, so neither is probed.
+    std::optional<bool> destinationCaseInsensitive;   // set when probed
+    std::vector<NameClash> clashes;
 };
 
 /** The user's confirmation to replace an existing target, made from a pre-flight's report. */

@@ -162,7 +162,8 @@ TEST_CASE ("pack QA: names that collide on another target", "[export][qa][names]
 
     // Writing that plan. Where the local file system tells names apart by case (Linux, as a rule), both
     // names are written, and the written pack shows the same two collisions. Where it does not (Windows;
-    // macOS by default), the export is refused: "bass" already exists as "Bass", so nothing is written.
+    // macOS by default), the export's pre-flight finds them (E-114) and refuses it before anything is
+    // written: name_collision, with the refused items named.
     // The real file system takes whichever branch it is; the refusal is also checked on every platform
     // through FaultFs's case-insensitive emulation.
     auto exportTo = [&] (ExportFs& efs, const fs::path& dest)
@@ -181,9 +182,12 @@ TEST_CASE ("pack QA: names that collide on another target", "[export][qa][names]
         INFO (rep.destinationError.code + ": " + rep.destinationError.message);
         INFO (itemErrors (rep));
         CHECK (rep.state == JobState::failed);
-        CHECK (rep.destinationError.code == errc::destinationExists);
-        CHECK (rep.destinationError.message.find ("bass") != std::string::npos);   // the second folder, which is "Bass" here
-        CHECK (listNames (dest).empty());   // nothing at the target, and no staging folder left
+        CHECK (rep.destinationError.code == errc::nameCollision);
+        std::set<std::string> refused;
+        for (const auto& p : plan.items)
+            if (rep.items[p.index].code == errc::nameCollision) refused.insert (p.relativePath);
+        CHECK (refused == std::set<std::string> { "bass/two.wav", "KICK.wav" });   // inside the second folder; the second Kick
+        CHECK (listNames (dest).empty());   // nothing at the target, no staging folder and no probe left
     };
     const auto local = f.out / "local";
     const auto rep = exportTo (*fsys, local);
