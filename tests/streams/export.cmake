@@ -37,3 +37,12 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties("export: profiles against the JSON schema (python jsonschema)" PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
+# Phase 2 exit measurement (not a test; run by hand): sv_export_bench [work folder] [runs]
+add_executable(sv_export_bench ${CMAKE_CURRENT_LIST_DIR}/export/bench_export.cpp)
+target_link_libraries(sv_export_bench PRIVATE sv_export sv_core sv_build_flags)
+target_include_directories(sv_export_bench PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
+if(Python3_Interpreter_FOUND)
+  target_compile_definitions(sv_export_bench PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="${Python3_EXECUTABLE}")
+else()
+  target_compile_definitions(sv_export_bench PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="")
+endif()
