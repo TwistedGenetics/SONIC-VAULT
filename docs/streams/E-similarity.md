@@ -6,7 +6,7 @@
 Audio fingerprints; embedding-based similarity; similar-sounding sample discovery; near-duplicate detection; vector indexing; large-library scalability; one-million-sample catalogue performance; a future interactive similarity map.
 
 ## Rules specific to this stream
-Production integration waits for Stream D's embeddings (contract C2). Until then: synthetic vectors with planted neighbours, and fingerprints of generated audio. Near duplicates stay clearly separate from exact duplicates (F-32, R-21). Licences first (for example Chromaprint is LGPL: record and assess before any use).
+Production integration waits for Stream D's embeddings (contract C2). Until then: synthetic vectors with planted neighbours, and fingerprints of generated audio. Near duplicates stay clearly separate from exact duplicates (F-32, R-21). Licences first: record and assess every library before any use. For example, Chromaprint is **not** simply LGPL: its own code is MIT in 1.5.1, and its bundled resampler (`src/avresample`) is LGPL-2.1+. That comes from the Debian 1.5.1 copyright file, read offline; upstream's current terms are to verify. A built binary's licence also depends on its FFT backend ([LICENCES.md](../research/similarity/LICENCES.md) §2).
 
 ## Acceptance criteria (draft, for review)
 Architecture document; prototypes with recall@k against brute force, query latency and memory at 100k and 1M synthetic vectors (measured, with the machine stated); near-duplicate precision and recall on generated variants (gain, trim, resample, re-encode).
