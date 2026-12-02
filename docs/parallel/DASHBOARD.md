@@ -7,16 +7,18 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 - the first cross-platform PR runs found real platform bugs, now fixed and waiting for re-runs;
 - two lead PRs are open: #9 (Phase 1 fixes and CI sanitizer checks) and #10 (C4 `render/1.2`).
 
-**Running now:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
+**Running now (07:15):** F only (the preflight, E-114). The other streams have finished their work that needs no decision, and are paused until the decisions below arrive.
+
+**Earlier:** C, D and E agents. They were resumed automatically after a server restart at about 03:41, and once earlier after the usage limit. A, B and F have finished their increments.
 
 | Stream | Branch | Head | PR | Latest PR or push run | State |
 |---|---|---|---|---|---|
 | A Core | `phase-1/final-closeout` | `c1707bd` | via #9 | **every job green** (46815359731) | E-109 search form (`= ?` for one value): the strict STAT4 test now passes on all three platforms; KI-72 holder-listing detach for every macOS disk-image test. `phase-1/core-library` (PR #2) is at `c1707bd` |
-| B Organisation | `phase-2/library-organisation` | `d6e2168` | #4 | Windows: dynamic-Huffman PNGs refused. Fault models match exactly one cause (the block type read from one header bit); the header is rewritten one field per statement. Run pending | contracts adopted; migration 9 tested; icon destination checked before reading (fixed, with a regression test) |
-| C Editor | `phase-3/sample-editor` | `0fc99e0` | #5 | run 46805947452: **all 8 golden renders and render keys identical on Linux, macOS and Windows, including the two r8brain repitch renders**; the only C failure is the S-5 known failure (intended) | subnormal canonical text and ASCII names fixed; next: an independent S-5 onset instrument, `keyFor` (render/1.2) |
-| D AI/DSP | `phase-4/ai-dsp` | `297621b` | #6 | earlier heads green | tempo 0.3.1 (E-108) in Python and C++ (parity 439/439); fresh5 66/26; next F-D22, sparse half-time loops called not rhythmic |
-| E Similarity | `phase-5/similarity` | `267fa13` | #7 | earlier heads green | pitch variants (B-13): 82 % at 1.16 % FPR on generated audio; pitch-invariant candidates double recall@10 (0.41–0.46 → 0.83–0.85); next: C++ port |
-| F Export | `phase-6/export` | `c3fe5ed` | #8 | Windows run pending: likely cause found (staging paths over MAX_PATH, now shortened); a stuck-key bug on a throwing render fixed | C4 render/1.2 adopted (no stand-in key); pack QA `pack-qa/0.2`; manifest 1.1 with its schema |
+| B Organisation | `phase-2/library-organisation` | `dca1c75` | #4 | **every job green** (46828736599), Windows included | Windows PNG fixed (block header read one field at a time; MSVC root cause not identified); develop merged; waits for the owner's mockup decision |
+| C Editor | `phase-3/sample-editor` | `7f5de4c` | #5 | run 46828740808: **17 of 17 golden renders, render keys and before-render keys identical on Linux, macOS and Windows**; the only failures are the S-5 known failure (intended) and KI-66 on Windows | export conversion, loudness (proposed), eq and stereo width; remaining stages wait for decisions (`REFUSED-STAGES.md`) |
+| D AI/DSP | `phase-4/ai-dsp` | `29bf7e3` | #6 | run at `3d237c9`: every job green except the sanitizer step, which caught the `Readers.cpp` report fixed on develop. The lead merged develop (`29bf7e3`); re-run pending | tempo 0.4.0 (sparse loops), fresh6 72/8 → 78/2, C++ parity 514/514 |
+| E Similarity | `phase-5/similarity` | `82cfd0d` | #7 | **every job green** (46828747243) | B-13 in C++: pitch-invariant candidates and the pitch-variant check (r8brain); related recall |
+| F Export | `phase-6/export` | `e1aefa8` | #8 | **every job green** (46828751578), Windows included | C4 1.2 adopted, pack QA, manifest 1.1; next: case-insensitive destination preflight (E-114) |
 | Lead | `lead/ubsan-halt` | `e543de3` | #9, **merged** (`724b30c`) | every job green (46817371456) | A's fixes; sanitizer step (no reports in our code; KI-71 listed); Catch2 tags as labels; STAT4 executed plans equal on all platforms; KI-72 lister ran as root with 0 holders |
 | Lead | `lead/contracts-2` | — | #10, **merged** (`6bb7e15`) | every job green (46804579837) | C4 `render/1.2`: render keys before rendering (E-107) |
 
