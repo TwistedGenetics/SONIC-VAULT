@@ -152,7 +152,11 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
     Sql out;
     // String values are bound, never written into the text (Stream B's finding): a status or type
     // holding a quote or SQL is matched as data. Placeholders from ?10 (?1 FTS, ?2 folder, ?9 indexOf).
-    auto placeholders = [&] (const std::vector<std::string>& values)
+    // One value is written "= ?N", several "IN (?N, ...)" (E-109): SQLite rewrites a one-element
+    // "x IN (?)" as "x = +?", and with STAT4 it then never plans with the bound value (CI run
+    // 46808193327: a common status used the status index where a full scan is cheaper). With "= ?" and
+    // with lists, SQLite plans the statement again with the bound values, as it does for literals.
+    auto oneOf = [&] (const std::string& lhs, const std::vector<std::string>& values)
     {
         std::string list;
         for (const auto& v : values)
@@ -160,11 +164,11 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
             out.params.push_back (v);
             list += (list.empty() ? "?" : ",?") + std::to_string (9 + out.params.size());
         }
-        return list;
+        return values.size() == 1 ? lhs + " = " + list : lhs + " IN (" + list + ")";
     };
     std::string w;
     if (q.statuses.empty()) w = "s.status <> 'trashed'";
-    else w = "s.status IN (" + placeholders (q.statuses) + ")";
+    else w = oneOf ("s.status", q.statuses);
     if (! ftsExpression (q.text).empty()) w += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?1)";
     // Index filters, most selective first: SQLite drives the query from the first IN-list, so the
     // order decides how many rows are visited (SV-R21: 44 ms to 28 ms for the jungle query's count).
@@ -205,7 +209,7 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
     const char* effectiveType = "COALESCE(s.content_type_user, s.content_type, '')";
     if (! q.contentTypes.empty())
     {
-        w += std::string (" AND ") + effectiveType + " IN (" + placeholders (q.contentTypes) + ")";
+        w += " AND " + oneOf (effectiveType, q.contentTypes);
     }
     else
     {
