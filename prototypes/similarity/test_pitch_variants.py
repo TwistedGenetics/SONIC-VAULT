@@ -91,6 +91,25 @@ class VerifyTests(unittest.TestCase):
         self.assertFalse([n for n in dir(pv) if "group" in n.lower()])   # no grouping in the module
 
 
+class VersionTests(unittest.TestCase):
+    def test_v02_needs_a_margin_and_v01_is_frozen(self):
+        # E-113: 0.1 decides a tie at 1.0 by rounding; 0.2 needs score - unshifted >= 0.001.
+        self.assertEqual((pv.METHOD, pv.METHOD_V02, pv.TIE_MARGIN_V02), ("pitch-variant/0.1-proto", "pitch-variant/0.2-proto", 0.001))
+        tie = pv.PitchMatch(score=1.0, semitones=2.0, mode="varispeed", matched_as="varispeed", source="spectrum", rho=0.99,
+                            candidates=1, kept=1, unshifted=0.9999999999999999)
+        self.assertEqual(tie.effective, 1.0)              # 0.1: rounding decides
+        self.assertEqual(tie.effective_v02, 0.0)          # 0.2: a tie is not a pitch variant
+        clear = pv.PitchMatch(score=0.95, semitones=-12.0, mode="keep_duration", matched_as="keep_duration", source="spectrum",
+                              rho=0.95, candidates=1, kept=1, unshifted=0.6)
+        self.assertEqual((clear.effective, clear.effective_v02), (0.95, 0.95))
+        self.assertEqual(pv.effective_v02(0.9, 0.4, 0.5), 0.0)            # under half a semitone: never
+        self.assertEqual(pv.effective_v02(0.601, 1.0, 0.6), 0.601)        # 0.001 better, as computed in doubles
+        self.assertEqual(pv.effective_v02(0.9809, 1.0, 0.9808), 0.0)      # a near tie (a trimmed copy on the design seeds)
+        self.assertEqual(pv.relation(0.95, "varispeed", 0.9), "repitched_copy")
+        self.assertEqual(pv.relation(0.95, "unknown", 0.9), "same_sound_other_note")
+        self.assertEqual(pv.relation(0.85, "varispeed", 0.9), "none")
+
+
 class ProtocolTests(unittest.TestCase):
     def test_seeds_are_disjoint(self):
         design = {398, 399}

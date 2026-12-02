@@ -46,6 +46,15 @@ from scipy.signal import resample_poly
 import fingerprint as fpm
 
 METHOD = "pitch-variant/0.1-proto"
+# pitch-variant/0.2-proto (E-113): identical verification; only "the shift must beat no shift" changes, from
+# a strict comparison (decided by rounding when both scores are 1.0, as the C++ port found) to a margin:
+# score - unshifted >= TIE_MARGIN_V02. The margin was chosen before any 0.2 DEV or TEST run, on the design
+# seeds 398 and 399 only (2 originals per family): the first value, 0.01, dropped 11 of 510 true pitch
+# variants (margins 4e-16 to 0.009) and 2 of 10 accepted negatives; 0.001 drops 3 of 510 (margins 4e-16,
+# 5e-4, 8e-4) and the one near tie among the negatives (a trimmed copy at 9e-5). It is far above rounding
+# (about 1e-16). 0.1 stays frozen.
+METHOD_V02 = "pitch-variant/0.2-proto"
+TIE_MARGIN_V02 = 0.001
 KIND = "pitch_variant"
 STORE_SR = 22050                  # each item is kept as mono float32 at this rate for verification
 MIN_SHIFT_ST = 0.5
@@ -84,6 +93,24 @@ class PitchMatch:
         """The score as a pitch variant: 0 unless a shift of at least MIN_SHIFT_ST was verified and
         explains the pair better than no shift."""
         return self.score if abs(self.semitones) >= MIN_SHIFT_ST and self.score > self.unshifted else 0.0
+
+    @property
+    def effective_v02(self) -> float:
+        """pitch-variant/0.2-proto: as `effective`, but the shift must beat no shift by TIE_MARGIN_V02."""
+        return effective_v02(self.score, self.semitones, self.unshifted)
+
+
+def effective_v02(score: float, semitones: float, unshifted: float) -> float:
+    """pitch-variant/0.2-proto's score as a pitch variant (the C++ port computes the same expression)."""
+    return score if abs(semitones) >= MIN_SHIFT_ST and score - unshifted >= TIE_MARGIN_V02 else 0.0
+
+
+def relation(effective_score: float, mode: str, threshold: float) -> str:
+    """How a verified pair is shown (owner decisions D-43 to D-45): "repitched_copy" when the durations scale
+    with the shift (mode varispeed), "same_sound_other_note" otherwise, "none" below the threshold."""
+    if effective_score < threshold or effective_score <= 0.0:
+        return "none"
+    return "repitched_copy" if mode == "varispeed" else "same_sound_other_note"
 
 
 def _mono(x: np.ndarray) -> np.ndarray:
