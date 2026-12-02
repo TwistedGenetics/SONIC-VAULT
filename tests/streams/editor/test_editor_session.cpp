@@ -313,3 +313,13 @@ TEST_CASE ("pitch commands keep target = root + transpose; capture needs a root;
     s.undo(); s.undo();
     CHECK (s.redoLabels() == std::vector<std::string> { "Reverse", "Set End" });
 }
+
+TEST_CASE ("Normalise uses the default -0.3 dBFS target, stored explicitly in the recipe (Review 02)", "[editor][session]")
+{
+    auto pcm = sinePcm (4410, 44100, 220, 0.25);
+    EditSession s (recipeFor (*pcm), pcm);
+    REQUIRE (s.normaliseToDefaultPeak().ok());
+    CHECK (s.recipe().level.normalise.mode == rc::NormaliseMode::peak);
+    CHECK (s.recipe().level.normalise.target == -0.3);
+    CHECK (EditSession::defaultPeakNormaliseDb == -0.3);
+}

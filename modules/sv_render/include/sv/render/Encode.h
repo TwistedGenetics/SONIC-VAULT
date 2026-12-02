@@ -33,6 +33,13 @@ struct EncodeStats
     std::int64_t overSamples = 0;      // float output: |x| > 1 (kept, not clipped)
 };
 
+/** True when every sample is already exactly an integer step at `bitDepth` (x * 2^(b-1) integral and
+    in range), so integer output is a bit-perfect copy and TPDF dither would only add noise. Review 02 /
+    E-115: dither only when reducing to integer PCM, never on unchanged bit-perfect copies. The renderer
+    applies exactly the dither its settings ask for (a key's bytes never depend on this check); callers
+    (export settings, the editor) use this to choose ditherMode "none" by default for such material. */
+bool exactAtWordLength (const RenderedAudio& audio, int bitDepth);
+
 /** WAV bytes: RIFF/WAVE, "fmt " (PCM, or IEEE float with cbSize 0 and a "fact" chunk), "data".
     Integer conversion: q = round-half-even(x * 2^(bits-1)), clipped to [-2^(bits-1), 2^(bits-1) - 1],
     so 16-bit input decoded as q / 32768 is reproduced exactly. No other chunks, no time stamps. */

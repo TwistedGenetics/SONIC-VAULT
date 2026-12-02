@@ -201,6 +201,10 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
         }
         else unsupported ("effect " + std::string (e.type()) + " (stage 6)");
     }
+    // Review 02 / E-115: a crossfade on a ping-pong loop is not defined (tg.loop-xfade/1 blends the audio
+    // before the loop start into the loop end, which is what a forward loop plays), so it is refused.
+    if (r.loop.enabled && r.loop.crossfadeFrames.value_or (0) > 0 && r.loop.mode.value_or (LoopMode::forward) == LoopMode::pingPong)
+        out.push_back ({ "loop_crossfade_undefined", "a crossfade on a ping-pong loop is not defined (tg.loop-xfade/1 is for forward loops); set crossfade_frames to 0" });
     if (r.loop.enabled && r.loop.crossfadeFrames.value_or (0) > 0 && r.loop.startFrame && r.loop.endFrame)
     {
         if (! r.loop.crossfadeCurve)

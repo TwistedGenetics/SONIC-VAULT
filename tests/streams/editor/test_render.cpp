@@ -440,6 +440,10 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     // fits in source order but not once reversed (10 output frames before the loop start)
     CHECK (with ([] (rc::Recipe& r) { r.region.reverse = true; r.loop = { true, 1000, 2990, rc::LoopMode::forward, 400, rc::Curve::linear }; }) == "loop_crossfade_no_room");
     CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::forward, 50, std::nullopt }; }) == "loop_crossfade_curve_missing");
+    // Review 02 / E-115: a crossfade on a ping-pong loop is not defined, so it is refused; a ping-pong loop
+    // without a crossfade is only loop points
+    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::pingPong, 50, rc::Curve::linear }; }) == "loop_crossfade_undefined");
+    CHECK (with ([] (rc::Recipe& r) { r.loop = { true, 100, 2000, rc::LoopMode::pingPong, 0, std::nullopt }; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.envelope.amp = rc::Nullable<rc::AmpEnvelope>::of ({}); }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, -1.0, std::nullopt }; }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.level.normalise = { rc::NormaliseMode::truePeak, std::nullopt, std::nullopt }; }) == "normalise_target_missing");
@@ -778,4 +782,24 @@ TEST_CASE ("render/1.2: keyFor and conversionKeyFor give the render's key and ra
     std::set<std::string> names;
     for (const auto& e : fs::directory_iterator (fx.renders)) names.insert (e.path().filename().string());
     for (const auto& n : names) CHECK (n.front() != '.');
+}
+
+TEST_CASE ("dither default: integer output of material already exact at the word length is a bit-perfect copy (Review 02)", "[editor][render][dither]")
+{
+    RenderedAudio a;
+    a.sampleRate = 44100;
+    a.channels = { { 0.0, 0.5, -1.0, 32767.0 / 32768.0, -12345.0 / 32768.0 } };
+    CHECK (exactAtWordLength (a, 16));
+    CHECK (exactAtWordLength (a, 24));             // a 16-bit step is also a 24-bit step
+    a.channels[0].push_back (1.0 / 65536.0);       // half a 16-bit step
+    CHECK_FALSE (exactAtWordLength (a, 16));
+    CHECK (exactAtWordLength (a, 24));
+    a.channels[0].push_back (1.0);                 // +1.0 is outside the integer range
+    CHECK_FALSE (exactAtWordLength (a, 24));
+    // the renderer still does exactly what its settings ask (no key's bytes depend on this check)
+    RenderedAudio b;
+    b.sampleRate = 44100;
+    b.channels = { std::vector<double> (1000, 0.25) };   // exact 16-bit steps; TPDF moves about a quarter of them by one step
+    ResolvedSettings none { 44100, 16, false, 1, "none" }, tpdf { 44100, 16, false, 1, "tpdf" };
+    CHECK (encodeWav (b, none) != encodeWav (b, tpdf, nullptr, 12345));
 }

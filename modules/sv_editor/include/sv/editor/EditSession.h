@@ -123,6 +123,11 @@ public:
     EditResult setGain (double db);
     /** Stage 10: peak normalisation to targetDb (dBFS), or none. */
     EditResult setPeakNormalise (std::optional<double> targetDb);
+    /** The editor's default peak-normalise target (Review 02, E-115): -0.3 dBFS. The recipe stores it
+        explicitly (no hidden default in the recipe). */
+    static constexpr double defaultPeakNormaliseDb = -0.3;
+    /** "Normalise" with the default target. */
+    EditResult normaliseToDefaultPeak() { return setPeakNormalise (defaultPeakNormaliseDb); }
 
     // ---- breakbeat slicing (slice points are session state, kept in the undo history; each slice
     //      becomes its own recipe, i.e. a virtual slice) --------------------------------------------

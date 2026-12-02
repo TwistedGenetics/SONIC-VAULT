@@ -90,4 +90,17 @@ std::vector<std::uint8_t> encodeWav (const RenderedAudio& a, const ResolvedSetti
     return o;
 }
 
+bool exactAtWordLength (const RenderedAudio& audio, int bitDepth)
+{
+    if (bitDepth < 2 || bitDepth > 32) return false;
+    const double scale = std::ldexp (1.0, bitDepth - 1), lo = -scale, hi = scale - 1;
+    for (const auto& c : audio.channels)
+        for (const double x : c)
+        {
+            const double q = x * scale;   // exact (power-of-two scaling)
+            if (q != std::floor (q) || q < lo || q > hi) return false;
+        }
+    return true;
+}
+
 } // namespace sv::render
