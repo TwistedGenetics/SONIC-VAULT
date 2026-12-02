@@ -31,6 +31,16 @@ bool insideLibrary (db::Database& db, const fs::path& path)
 }
 
 namespace {
+// Where icons may be stored: given, and never inside (or at) a registered library. Checked before a file is
+// read or decoded, so the answer depends only on the destination.
+Result<void> checkIconFolder (db::Database& db, const fs::path& iconFolder)
+{
+    if (iconFolder.empty()) return fail (errc::invalidArgument, "No folder was given for icons.");
+    if (insideLibrary (db, iconFolder))
+        return fail (errc::notAllowed, "Icons are kept in Sonic Vault's own data folder, never inside a sample library: " + pathToUtf8 (iconFolder));
+    return {};
+}
+
 bool fileHasHash (const fs::path& f, const std::string& sha)
 {
     std::ifstream in (f, std::ios::binary);
@@ -43,9 +53,7 @@ bool fileHasHash (const fs::path& f, const std::string& sha)
 
 Result<fs::path> storeIconFile (db::Database& db, std::string_view bytes, const std::string& sha, const fs::path& iconFolder)
 {
-    if (iconFolder.empty()) return fail (errc::invalidArgument, "No folder was given for icons.");
-    if (insideLibrary (db, iconFolder))
-        return fail (errc::notAllowed, "Icons are kept in Sonic Vault's own data folder, never inside a sample library: " + pathToUtf8 (iconFolder));
+    if (auto where = checkIconFolder (db, iconFolder); ! where) return where.error();
     std::error_code ec;
     fs::create_directories (iconFolder, ec);
     if (ec) return fail (errc::io, "Cannot create the icon folder " + pathToUtf8 (iconFolder) + ": " + ec.message());
@@ -65,6 +73,7 @@ Result<fs::path> storeIconFile (db::Database& db, std::string_view bytes, const 
 
 Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const std::string& originalName, const fs::path& iconFolder, const png::Limits& limits)
 {
+    if (auto where = checkIconFolder (o.database(), iconFolder); ! where) return where.error();
     auto img = png::decode (bytes, limits);
     if (! img) return img.error();
     IconImport r;
@@ -96,6 +105,7 @@ Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const 
 
 Result<IconImport> importIcon (Organiser& o, const fs::path& file, const fs::path& iconFolder, const png::Limits& limits)
 {
+    if (auto where = checkIconFolder (o.database(), iconFolder); ! where) return where.error();
     std::error_code ec;
     const auto size = fs::file_size (file, ec);
     if (ec) return fail (errc::io, "Cannot read " + pathToUtf8 (file.filename()) + ": " + ec.message());

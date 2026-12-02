@@ -220,3 +220,45 @@ TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a li
     CHECK (sv::sha256Hex (orgtest::readText (chosen)) == originalHash);
     CHECK (orgtest::hashTree (libRoot) == libHashes);
 }
+
+TEST_CASE ("Icons: a destination inside a library is refused before the file is read, whatever the file holds", "[organisation][png][icons]")
+{
+    // On Windows (run 46804164705) a PNG the decoder refused made this refusal read "damaged": the file was
+    // decoded before the destination was checked. The destination rule does not depend on the file.
+    svtest::TempDir dir;
+    const auto libRoot = dir.path / "Samples";
+    svtest::writeWav (libRoot / "Kick.wav", svtest::sine (55, 0.5, 0.2, 44100), 44100, 1);
+    const auto libHashes = orgtest::hashTree (libRoot);
+    auto db = sv::db::openLibraryDatabase (dir.path / "db" / "library.sqlite");
+    sv::library::registerLibrary (*db, libRoot);
+    Organiser o (*db);
+
+    const auto in = dir.path / "Downloads";
+    fs::create_directories (in);
+    const auto good = in / "good.png";
+    fs::copy_file (fixtureDir() / "rgba8-fixed-paeth.png", good);
+    std::string damagedBytes = fixture ("rgba8-fixed-paeth.png");
+    damagedBytes[findChunk (damagedBytes, "IDAT") + 8 + 20] ^= 0x5A;      // fails the IDAT checksum
+    const auto damagedFile = in / "damaged.png";
+    { std::ofstream (damagedFile, std::ios::binary) << damagedBytes; }
+    const auto jpeg = in / "photo.png";
+    { std::ofstream (jpeg, std::ios::binary) << "\xFF\xD8\xFF\xE0 not really a png"; }
+    REQUIRE (png::decode (damagedBytes).error().code == errc::damaged);
+
+    for (const auto& file : { good, damagedFile, jpeg, in / "missing.png" })
+    {
+        INFO (file.filename().string());
+        auto r = importIcon (o, file, libRoot / "icons");
+        INFO ("result: " << orgtest::why (r));
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == errc::notAllowed);
+        auto bytes = importIconBytes (o, orgtest::readText (file), file.filename().string(), libRoot / "Sub" / "icons");
+        INFO ("bytes result: " << orgtest::why (bytes));
+        REQUIRE_FALSE (bytes.ok());
+        CHECK (bytes.error().code == errc::notAllowed);
+    }
+    CHECK_FALSE (fs::exists (libRoot / "icons"));
+    CHECK_FALSE (fs::exists (libRoot / "Sub"));
+    CHECK (db->scalarInt ("SELECT count(*) FROM icons WHERE kind = 'custom'") == 0);
+    CHECK (orgtest::hashTree (libRoot) == libHashes);
+}
