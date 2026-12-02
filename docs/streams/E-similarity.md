@@ -80,12 +80,26 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **`export_embeddings.py`** for the reference-Mac benchmark, part B. It reads a copy, never the source, and nothing leaves the machine. It refuses any schema but 11, and has run on generated databases only. Its rules: [REFERENCE-MAC-BENCHMARK-PLAN.md](../research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md) §4.
 - **No 1M run,** as instructed.
 - **Tests:** C++ 45/45, also under ASan + UBSan with `halt_on_error=1` (0 reports); Python 50 + 1 skipped.
+- **Windows.** The PR run at `7f43594` passed every job, including Windows (the lead's report): the share-delete `VectorFile` and the per-test directories work there.
+
+**Sixth increment** (2 December 2026):
+- **B-13 pitch variants, Python prototype** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.7). It is reported as its own kind, "pitch variant", until decision 7. It makes pair suggestions only and never groups.
+- **Generated test set.** Originals repitched by ±1, ±2 and ±12 semitones, with and without time change, plus unrelated controls and unshifted copies. The protocol and seeds were committed before the run (DEV 301, TEST 302).
+- **Result at the DEV 1 % point:** TEST recall 0.817 at FPR 1.16 %.
+  - Varispeed 0.92 to 0.98.
+  - Duration kept: 0.90 (±1), 0.73 (±2), 0.38 (±12).
+  - The shift estimate's median error is 0.03 cents.
+  - There is no usable 0.1 % point: same-patch tonal notes match (L1 in another form).
+  - Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §4.
+- **Kinds.** The near-duplicate fingerprint alone would take 16 % of pitch variants as near duplicates; 2.5 % if a pair the shift explains better goes to the pitch-variant kind (proposed).
+- **Register rows** listed for the lead (method, format and tool versions).
+- **Nothing at 1M, nothing on owner data.**
 
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
 - any reference-Mac figure;
-- B-13 pitch variants;
+- B-13 pitch variants beyond the Python prototype: candidate generation, a C++ port, real material;
 - a map prototype;
 - owner-judged sets;
 - the carry-over itself (design only);
@@ -95,8 +109,9 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **L1.** Same-note tonal sounds are suggested as near duplicates.
 - **L2.** Short hats under AAC are missed at the strict point.
 - **L4.** Precision on real libraries is unknown.
+- **L5.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
 - **Recall.** IVF-PQ recall@10 at 1M is 0.82 to 0.88 on the flat generated space, below the draft 0.95.
-- **Labels.** F-32's "similar" label collides with musically similar samples (owner decision).
+- **Labels.** F-32's "similar" label collides with musically similar samples (owner decision); and whether pitch variants belong to "near duplicate" (decision 7).
 - **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash until the carry-over is adopted. Proposal: [DECODER-CHANGE-CARRY-OVER.md](../research/similarity/DECODER-CHANGE-CARRY-OVER.md).
 
 **Waiting on:**

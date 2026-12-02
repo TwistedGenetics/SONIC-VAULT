@@ -7,6 +7,7 @@
   - **Third,** 2 December 2026: C2 `embedding/1.1` adopted; embeddings per distinct audio (the lead's decision); a sorted id index; IVF-PQ index files; the decoder-change carry-over proposal.
   - **Fourth,** 2 December 2026: IVF-Flat in C++; migration 11 after D's review (E-106); the Windows file rule.
   - **Fifth,** 2 December 2026: one shared id and delta-list component for both indexes; the read-only embedding exporter for the reference-Mac benchmark.
+  - **Sixth,** 2 December 2026: the pitch-variant prototype (B-13), reported as its own kind.
 - **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
@@ -90,7 +91,7 @@ Exactly four relations between two samples are recognised. Each has one definiti
 |---|---|---|---|---|---|---|
 | 1 | **Exact file duplicate** | the same bytes | equal `sample_files.content_hash` (xxh3-128 of the file) | `duplicate_groups.kind = 'exact'` | Phase 1 (Library Health, `duplicatesOnly` search); exists | "Identical file" |
 | 2 | **Audio-identical duplicate** | different bytes (container, tags), the same decoded audio | equal `sample_files.audio_hash` (canonical PCM `sv-pcm-f32le/1`, including the sample rate and channel count; C1's `pcmHash`) | `duplicate_groups.kind = 'audio'` | Phase 2 grouping (F-32); the hash exists | "Same audio" |
-| 3 | **Near duplicate** | different decoded audio, the same source after a transformation: gain, trim, sample-rate conversion, lossy re-encoding, moderate noise, mild EQ (later B-13: varispeed) | a **verified fingerprint score** at or above the near-duplicate threshold (§4). Embeddings only propose candidates; they never make a pair a near duplicate | `duplicate_groups.kind = 'near'`, with method version, threshold and representative (schema proposal, migration 11) | Stream E; prototype and C++ | "Near duplicate", with a score and the likely relation |
+| 3 | **Near duplicate** | different decoded audio, the same source after a transformation: gain, trim, sample-rate conversion, lossy re-encoding, moderate noise, mild EQ (B-13 pitch variants are reported as their own kind for now, §4.7) | a **verified fingerprint score** at or above the near-duplicate threshold (§4). Embeddings only propose candidates; they never make a pair a near duplicate | `duplicate_groups.kind = 'near'`, with method version, threshold and representative (schema proposal, migration 11) | Stream E; prototype and C++ | "Near duplicate", with a score and the likely relation |
 | 4 | **Musically similar** | **not a duplicate**: sounds alike (the same kind of kick, a similar pad) | the cosine of **comparable** C2 embeddings (same model and preprocessing) at or above a threshold, or nearest-neighbour rank | **never** in `duplicate_groups` (its `kind` CHECK rejects any other value); computed per query by "Find Similar Sounds", and later shown on the map | Stream E; waits for D's model | "Similar sound" |
 
 **Rules for keeping them apart:**
@@ -98,6 +99,7 @@ Exactly four relations between two samples are recognised. Each has one definiti
 2. **Different rates are near, not audio.** `audio_hash` includes the sample rate and channel count, so the same material at 44.1 and 48 kHz is a near duplicate (relation `resample`), never audio-identical.
 3. **No chaining, no cross-kind merging.** Near groups are star groups (§4.6). They are never merged into exact or audio groups, and never chained.
 4. **Labels never shared.** F-32's text labels near duplicates "similar", which would collide with kind 4. The proposal is "Near duplicate" for kind 3 and "Similar sound" for kind 4. This is an **owner decision** (§13, decision 7), because F-32 is an approved requirement and is not changed silently.
+5. **Pitch variants are not one of the four kinds yet.** A repitched copy (B-13, §4.7) is reported as its own kind, "pitch variant", until decision 7 says whether kind 3 includes it. It is a pair suggestion only, never grouped automatically.
 
 **Invariant: nothing is deleted or merged automatically.** No kind leads to an automatic deletion, move or merge of a sample, a file or a group.
 - **Results are suggestions.** Every result is a suggestion for you to review, and no duplicate kind offers a delete action on sources (F-32 acceptance).
@@ -156,8 +158,9 @@ Thresholds were chosen on a DEV split (seed 201). The figures below are on a sep
   - a waveform cross-correlation check at the matched offset when both files are decoded;
   - agreement with the C2 embedding distance.
 - **L2: short hats under AAC, trims and combinations** score 0.71–0.79: misses at the strict point. The 5 kHz analysis limit discards most of a hat's energy, so a 22,050 Hz analysis rate for short, bright sounds is a candidate change.
-- **L3: varispeed is not matched** (stress recall 0.15). This is by design: it belongs to B-13.
+- **L3: varispeed is not matched** (stress recall 0.15). This is by design: it belongs to B-13, now prototyped as its own kind (§4.7).
 - **L4: precision in a real library is unknown.** Verification runs on nearest-neighbour candidates, which are enriched in exactly the hard negatives of L1. So the FPR per candidate pair will be higher than the FPR per random pair measured here. Operating points for the product need an owner-judged set.
+- **L5: pitch variants of the same patch.** Notes of the same synthetic patch, or of a multisampled instrument, match as pitch variants of each other after the shift. On generated audio this gives the pitch-variant check no operating point below about 1 % FPR (§4.7; [RESULTS.md](RESULTS.md) §4).
 - **L5: tuned on synthetic material.** Real recordings (room noise, analogue chains) were not tested.
 
 ### 4.5 Storage and where fingerprints live
@@ -211,13 +214,36 @@ FROM sample_files WHERE status NOT IN ('missing', 'trashed') AND duration_ms IS 
    - **Missing or offline files** keep their rows and group memberships, as Phase 1 never deletes sample rows, and are shown as offline.
    - **New method version.** A full recomputation runs as a low-priority background job.
 
-### 4.7 Pitch-shifted variants (B-13, later)
+### 4.7 Pitch variants (B-13): Python prototype `pitch-variant/0.1-proto`
 
-1. **Candidates** come from the embedding.
-2. **Ratio.** The duration ratio r suggests a pitch ratio. Keep r only if it is within ±2 semitones and consistent with the pitch estimates of both files.
-3. **Verification.** Resample the candidate by r (C1 PCM, r8brain in the worker), then compare fingerprints.
+**Kind.** A pitch variant is the same recording at another pitch, either repitched like a sampler (pitch and duration change together) or pitch-shifted with its duration kept. Until the owner decides whether these pairs belong to "near duplicate" (§13, decision 7), they are **their own kind, "pitch variant"**:
+- they are pair suggestions with a score, the estimated shift and the likely mode;
+- they are never grouped automatically and never stored in `duplicate_groups`;
+- the schema's existing `duplicate_members.relation = 'pitch'` value stays unused by automatic grouping until that decision.
 
-This is not prototyped yet.
+**Method** (`prototypes/similarity/pitch_variants.py`; own code, NumPy and SciPy only):
+1. **Shift candidates.**
+   - The whole-file log spectra (1/96 octave, 40 Hz to 10 kHz) are cross-correlated over ±12.5 semitones. The three highest peaks, refined by a parabola, become candidates.
+   - The duration ratio is a further candidate (the varispeed case).
+   - Shifts under 0.5 semitone are not pitch variants; they are left to the near-duplicate fingerprint.
+2. **Timbre gate.** A candidate is kept only if the two log spectra still correlate by at least 0.9 at that shift. Repitching moves the whole spectrum, so a copy keeps its spectral envelope. Without this gate, any two harmonic sounds a few semitones apart line up their harmonics after the shift and match.
+3. **Restoration.** The candidate file is read as if its sample rate were r times lower, then resampled to the fingerprint's rate. In the product this is C1 PCM resampled by r8brain in the worker; the prototype uses SciPy's polyphase resampler.
+4. **Verification** with the unchanged `fingerprint/0.1-proto`, under two hypotheses:
+   - as it is (varispeed);
+   - with its frames rescaled in time by 1/r (duration kept).
+5. **The shift must beat no shift.** The score counts only if it is higher than the pair's unshifted fingerprint score. Otherwise the pair is a copy, not a repitch, and belongs to the near-duplicate fingerprint. Without this rule, a pitch-swept kick matches its own copy at a small "shift".
+6. **Likely mode, from the durations:** varispeed, duration kept, or unknown (for example a trimmed copy).
+
+**Measured on generated audio** ([RESULTS.md](RESULTS.md) §4; DEV seed 301 chooses the threshold, TEST seed 302 is reported; sandbox, one run). At the DEV 1 % point:
+- **TEST recall 0.817 at FPR 1.16 %.** Varispeed 0.92 to 0.98; duration kept 0.90 (±1), 0.73 (±2) and 0.38 (±12). The phase-vocoder octave shift is the weak case.
+- **Shift estimate:** median error 0.03 cents.
+- **No 0.1 % point.** Same-patch tonal sounds at different notes score 1.0, the L1 limitation in another form. In a real library this means multisampled instruments: notes of the same patch would be suggested as pitch variants of each other.
+
+**Open for the product:**
+- **Candidate generation.** The summary vector finds ±1 semitone variants (recall@10 about 0.8), ±2 about half the time, and ±12 almost never. ±12 needs a pitch-invariant candidate source (A-11).
+- **Kinds.** The near-duplicate fingerprint alone accepts 16 % of pitch variants as near duplicates. That falls to 2.5 % if the pitch check runs on near-duplicate candidates and a pair the shift explains better goes to the pitch-variant kind. This is proposed, not yet in `classifyPair()`.
+- **Cost.** 32 to 38 ms per verified pair in NumPy. Only about 3.5 % of unrelated pairs get past the timbre gate.
+- **Not yet done:** a C++ port, fine-tune shifts under 50 cents, and real material.
 
 ## 5. Embedding similarity
 
@@ -358,6 +384,7 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 | Fingerprint, band difference | `fingerprint-philips/0.1-proto` | Baseline only; never stored in the product |
 | Summary vector | `fp-summary/0.1-proto` | 66-d candidate vectors |
 | Near-duplicate decision rule | `near-duplicate/0.1-proto` | Near groups, scores, relations (threshold in `duplicate_groups.threshold`) |
+| Pitch-variant verification | `pitch-variant/0.1-proto` | Pair suggestions with a score, shift and likely mode; never groups |
 | ANN index | `ann-index/ivfpq-0.1-proto` (or `ann-index/usearch-…`) | Index files (cache) |
 | Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
 | Map projection (future) | `map-projection/pca-0.1`, later `map-projection/landmark-…` | Map coordinates (cache) |
@@ -399,4 +426,5 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
    - "Near duplicate" for kind 3;
    - "Similar sound" for kind 4.
    Changing F-32's wording needs your approval.
+   - **Also: are pitch variants near duplicates?** B-13 lists pitched or resampled versions under near duplicates. The proposal keeps them a separate kind, "pitch variant", with its own label (for example "Repitched copy"), score and threshold. Its errors differ: same-patch notes of a multisampled instrument match (§4.7). Until you decide, they are reported separately and never grouped.
 8. **Recall against memory.** If real embeddings cannot reach recall@10 ≥ 0.95 within 256 MiB resident at 1M ([TRADEOFFS.md](TRADEOFFS.md) §4), decide which budget moves.

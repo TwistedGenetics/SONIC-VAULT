@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first and second increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to sixth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -410,7 +410,63 @@ The first after-run was slower and the second faster than the before-run. Three 
 
 **Embedding export on a generated database** (`export_embeddings.py`, [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md) §4). On a generated 300-item, 64-dimension database built from schema 11, `sv_similarity_bench` read the export. Brute force gave recall@10 1.0 against the exporter's ground truth, and so did IVF-PQ and IVF-Flat with every list probed (nprobe 16 of 16). This checks the file format only; it is not a measurement.
 
-## 4. Not measured (missing data, not passes)
+## 4. Pitch variants (B-13 prototype) on generated audio
+
+**What is measured.** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](ARCHITECTURE.md) §4.7, `prototypes/similarity/pitch_variants.py`). It tests whether two files are the same recording at another pitch. The pairs are reported as their **own kind, "pitch variant"**, until the owner's decision 7 says whether they belong to "near duplicate". They are pair suggestions only, and nothing groups them.
+
+**Protocol.** `eval_pitch_variants.py`, committed at `19eb732` before the run.
+- **Seeds.** DEV (seed 301) chooses the threshold, and TEST (seed 302) is reported. The timbre gate (0.9) and the "shift must beat no shift" rule were fixed on the design seeds 398 and 399 only.
+- **Positives.** 96 generated originals per split, 8 per family. Each is repitched by −12, −2, −1, +1, +2 and +12 semitones, both with time change and without it, with a random gain of ±6 dB: 1,152 pairs per split.
+  - **With time change:** sampler-style varispeed, 4-point Hermite interpolation, no anti-alias filter.
+  - **Without time change:** an own phase vocoder, then a band-limited repitch.
+  - Neither generator uses the verifier's resampler.
+- **Negatives.** 7,848 per split:
+  - every pair of different originals: 336 same-family, 4,224 other-family;
+  - 3,000 random pairs of an original with a pitch variant of another original;
+  - each original against its own gain, trim and sample-rate copies (288). These are near duplicates, never pitch variants.
+- **Run.** `OPENBLAS_NUM_THREADS=1 python3 prototypes/similarity/eval_pitch_variants.py`, on the sandbox (2 cores, shared, load average about 4.5), one run. It took 424 s with a peak RSS of 530 MiB. Result file: `results/pitch_variants.json`.
+
+**TEST at the DEV 1 % point** (score ≥ 0.9043): **recall 0.817** (941/1,152), **FPR 1.16 %** (91/7,848). DEV itself: recall 0.808, FPR 0.99 %.
+
+| Shift | Varispeed (time changes) | Duration kept |
+|---|---|---|
+| ±1 semitone | 0.984 | 0.901 |
+| ±2 semitones | 0.979 | 0.734 |
+| ±12 semitones | 0.922 | 0.380 |
+
+Recall by family runs from 0.656 (clap, reese) to 1.0 (pluck).
+
+| Negative category | False positives |
+|---|---|
+| two different originals, same family | 51 / 336 |
+| an original and a pitch variant of another original, same family | 29 / 224 |
+| two different originals, other family | 7 / 4,224 |
+| an original and a pitch variant of another original, other family | 3 / 2,776 |
+| an original and its own gain, trim or sample-rate copy | 1 / 288 (a trim) |
+
+**On the true positives:**
+- **Shift estimate.** Median error 0.03 cents and 95th percentile 2.0 cents; 7 of 941 are more than 50 cents off.
+- **Likely mode, from the durations.** It agreed with the generator in all 941.
+
+**No usable 0.1 % point.** Three DEV negatives score 1.0, so the 0.1 % threshold lands above 1.0 and TEST recall there is 0.014. Those three are same-patch tones a few semitones apart, and a cross-variant pair. On this data the method has no operating point below about 1 % FPR.
+
+**What the false positives are.** Almost all are same-family tonal sounds: plucks, FM tones and sine tones. The generator makes them with the same synthesis at different notes, so after the shift they are practically the same signal. This is limitation L1 in another form. A real library has the same case in multisampled instruments: the same patch recorded at C3 and D3 would be suggested as pitch variants of each other. The other-family rate is 0.1 to 0.17 %.
+
+**Keeping the kinds apart.** The near-duplicate fingerprint alone, at its own DEV 1 % point (0.8748, §1), would accept 182 of the 1,152 TEST pitch variants as near duplicates. If a pair the shift explains better is left to the pitch-variant kind, that falls to 29. This needs the pitch verification run on near-duplicate candidates too. The near-duplicate fingerprint still accepts 282 of the 288 unshifted copies, and the pitch-variant method accepts 1 of them.
+
+**Candidate generation.** Not solved here. The 66-d summary vector is not pitch-invariant. On the TEST pool (1,536 items), recall@10 for finding the original from its pitch variant:
+
+| Shift | Varispeed | Duration kept |
+|---|---|---|
+| ±1 | 0.854 | 0.807 |
+| ±2 | 0.516 | 0.443 |
+| ±12 | 0.021 | 0.026 |
+
+±12 variants need a pitch-invariant candidate source, such as the `pitch_invariant` feature vector or an embedding of pitch-normalised audio (doc 02, A-11). Neither exists yet.
+
+**Cost** (NumPy, one core, under load): verification took 32 to 38 ms per positive pair and 14 to 16 ms per negative pair. Only 3.5 % of negatives keep a candidate past the timbre gate, so most stop before any fingerprint is computed.
+
+## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
 - **C++ brute force at 1M,** and any 1M figure with a cold page cache.
@@ -422,3 +478,8 @@ The first after-run was slower and the second faster than the before-run. Three 
 - **Fingerprint storage on the owner's catalogue.** It can be computed without touching audio; see ARCHITECTURE.md §4.5.
 - **Precision on real libraries.** No owner-judged near-duplicate set exists yet.
 - **Owner-judged pairs.** The Phase 5 exit criterion of similarity recall@10 on owner-judged pairs (doc 12) is not started.
+- **Pitch variants beyond the prototype (§4):**
+  - real repitched material, and other pitch shifters (formant-preserving, commercial time-stretch algorithms);
+  - shifts under 50 cents (fine tuning), other intervals than ±1, ±2 and ±12, and time-stretch without a pitch change;
+  - pitch variants that are also trimmed, re-encoded or processed;
+  - candidate generation for pitch variants at any scale; the C++ port.

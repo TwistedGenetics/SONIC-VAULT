@@ -17,7 +17,7 @@
 | FFmpeg command-line tool | 6.1.1 (Ubuntu build, `--enable-gpl`, with libmp3lame) | GPL build of LGPL/GPL code | Version from `ffmpeg -version` | **Run as a tool** to make MP3 and AAC re-encoded test variants. Not linked, not shipped, no code copied. This matches the existing register row "FFmpeg (tool, not linked)" |
 | LAME (libmp3lame0) | 3.100 | LGPL-2+ | Verified offline: `/usr/share/doc/libmp3lame0/copyright` | Through the FFmpeg tool only |
 
-The prototypes contain no third-party source code. The published algorithms they implement (Haitsma–Kalker band-difference fingerprint, k-means, product quantisation, IVF, SplitMix64, FNV-1a) are reimplemented from their descriptions. Patents are covered in §4.
+The prototypes contain no third-party source code. The published algorithms they implement (Haitsma–Kalker band-difference fingerprint, k-means, product quantisation, IVF, SplitMix64, FNV-1a, and for the pitch-variant prototype the phase vocoder and 4-point Hermite interpolation used to make test variants) are reimplemented from their descriptions. The pitch-variant prototype adds no dependency. Patents are covered in §4.
 
 ## 2. Fingerprinting libraries considered (none proposed for use now)
 
@@ -53,6 +53,7 @@ The prototypes contain no third-party source code. The published algorithms they
 ## 4. Patents (to verify; not legal advice)
 
 - **The Philips/Haitsma–Kalker fingerprint scheme** (the baseline here) was patented by Philips around 2001–2002. Shazam's landmark scheme was also patented. Their current status is to verify, and age suggests many have expired, but that has not been checked.
+- **The pitch-variant check** (log-spectrum cross-correlation for the shift, then the fine-structure fingerprint after resampling) is an own design from textbook parts. Whether related pitch-robust fingerprinting methods are patented has not been checked; it is to verify on the same terms as the next item.
 - **The proposed fine-structure method** is an own design. Related spectral-fingerprint techniques may be covered by patents. To verify if the product is ever distributed beyond personal use (ADR-0007's personal-use posture lowers the exposure today).
 - **Product quantisation** (Jégou, Douze and Schmid, 2011) and **HNSW** (Malkov and Yashunin, 2016/2018) are published algorithms. Patent status is to verify. Widely used open-source implementations exist under permissive licences.
 
