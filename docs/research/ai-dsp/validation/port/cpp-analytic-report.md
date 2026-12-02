@@ -1,5 +1,5 @@
-<!-- Output of build/local/tests/sv_ai_dsp_report at c49582a (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
-# C++ DSP port validation (tempo/0.2.0, key/0.2.0, octave-check/0.2.0)
+<!-- Output of build/local/tests/sv_ai_dsp_report at feded6c (clean tree), Linux sandbox, GCC RelWithDebInfo; exit status 0. -->
+# C++ DSP port validation (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)
 
 Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.
 
@@ -144,6 +144,18 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-KEY-GATE-drums | gate | no key | percussive | any gate except ok | PASS |
 | CPP-KEY-GATE-noise | gate | no key | percussive | any gate except ok | PASS |
 | CPP-KEY-GATE-single-note | gate | no key | static_harmony | any gate except ok | PASS |
+| CPP-KEY3-AEOLIAN-C-i-VI-III-VII | key of a natural-minor loop starting on i | C minor | C minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-C#-i-VI-III-VII | key of a natural-minor loop starting on i | C# minor | C# minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-D-i-VI-III-VII | key of a natural-minor loop starting on i | D minor | D minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-D#-i-VI-III-VII | key of a natural-minor loop starting on i | D# minor | D# minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-E-i-VI-III-VII | key of a natural-minor loop starting on i | E minor | E minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-F-i-VI-III-VII | key of a natural-minor loop starting on i | F minor | F minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-F#-i-VI-III-VII | key of a natural-minor loop starting on i | F# minor | F# minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-G-i-VI-III-VII | key of a natural-minor loop starting on i | G minor | G minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-G#-i-VI-III-VII | key of a natural-minor loop starting on i | G# minor | G# minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-A-i-VI-III-VII | key of a natural-minor loop starting on i | A minor | A minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-A#-i-VI-III-VII | key of a natural-minor loop starting on i | A# minor | A# minor (opening_bass) | exact | PASS |
+| CPP-KEY3-AEOLIAN-B-i-VI-III-VII | key of a natural-minor loop starting on i | B minor | B minor (opening_bass) | exact | PASS |
 | CPP-OCT-saw-28-true | verdict for f0 = true | consistent | consistent | exact | PASS |
 | CPP-OCT-saw-28-x2 | verdict for f0 = x2 | suspect_high | suspect_high | exact | PASS |
 | CPP-OCT-saw-28-half | verdict for f0 = half | suspect_low | suspect_low | exact | PASS |
@@ -198,5 +210,101 @@ Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Syntheti
 | CPP-OCT-SHEPARD-C | verdict for an octave stack | ambiguous | ambiguous | exact | PASS |
 | CPP-OCT-SHEPARD-F | verdict for an octave stack | ambiguous | ambiguous | exact | PASS |
 | CPP-OCT-SHEPARD-A | verdict for an octave stack | ambiguous | ambiguous | exact | PASS |
+| CPP-ROOT-saw-24-44100 | root and cents of a steady tone | 24 (23.00 c) | 24 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-24-48000 | root and cents of a steady tone | 24 (23.00 c) | 24 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-30-44100 | root and cents of a steady tone | 30 (23.00 c) | 30 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-30-48000 | root and cents of a steady tone | 30 (23.00 c) | 30 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-36-44100 | root and cents of a steady tone | 36 (23.00 c) | 36 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-36-48000 | root and cents of a steady tone | 36 (23.00 c) | 36 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-42-44100 | root and cents of a steady tone | 42 (23.00 c) | 42 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-42-48000 | root and cents of a steady tone | 42 (23.00 c) | 42 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-48-44100 | root and cents of a steady tone | 48 (23.00 c) | 48 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-48-48000 | root and cents of a steady tone | 48 (23.00 c) | 48 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-54-44100 | root and cents of a steady tone | 54 (23.00 c) | 54 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-54-48000 | root and cents of a steady tone | 54 (23.00 c) | 54 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-60-44100 | root and cents of a steady tone | 60 (23.00 c) | 60 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-60-48000 | root and cents of a steady tone | 60 (23.00 c) | 60 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-66-44100 | root and cents of a steady tone | 66 (23.00 c) | 66 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-66-48000 | root and cents of a steady tone | 66 (23.00 c) | 66 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-72-44100 | root and cents of a steady tone | 72 (23.00 c) | 72 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-72-48000 | root and cents of a steady tone | 72 (23.00 c) | 72 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-78-44100 | root and cents of a steady tone | 78 (23.00 c) | 78 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-78-48000 | root and cents of a steady tone | 78 (23.00 c) | 78 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-84-44100 | root and cents of a steady tone | 84 (23.00 c) | 84 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-saw-84-48000 | root and cents of a steady tone | 84 (23.00 c) | 84 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-24-44100 | root and cents of a steady tone | 24 (23.00 c) | 24 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-30-44100 | root and cents of a steady tone | 30 (23.00 c) | 30 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-36-44100 | root and cents of a steady tone | 36 (23.00 c) | 36 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-42-44100 | root and cents of a steady tone | 42 (23.00 c) | 42 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-48-44100 | root and cents of a steady tone | 48 (23.00 c) | 48 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-54-44100 | root and cents of a steady tone | 54 (23.00 c) | 54 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-60-44100 | root and cents of a steady tone | 60 (23.00 c) | 60 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-66-44100 | root and cents of a steady tone | 66 (23.00 c) | 66 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-72-44100 | root and cents of a steady tone | 72 (23.00 c) | 72 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-78-44100 | root and cents of a steady tone | 78 (23.00 c) | 78 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-square-84-44100 | root and cents of a steady tone | 84 (23.00 c) | 84 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-24-44100 | root and cents of a steady tone | 24 (23.00 c) | 24 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-30-44100 | root and cents of a steady tone | 30 (23.00 c) | 30 (23.01 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-36-44100 | root and cents of a steady tone | 36 (23.00 c) | 36 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-42-44100 | root and cents of a steady tone | 42 (23.00 c) | 42 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-48-44100 | root and cents of a steady tone | 48 (23.00 c) | 48 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-54-44100 | root and cents of a steady tone | 54 (23.00 c) | 54 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-60-44100 | root and cents of a steady tone | 60 (23.00 c) | 60 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-66-44100 | root and cents of a steady tone | 66 (23.00 c) | 66 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-72-44100 | root and cents of a steady tone | 72 (23.00 c) | 72 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-78-44100 | root and cents of a steady tone | 78 (23.00 c) | 78 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-sine-84-44100 | root and cents of a steady tone | 84 (23.00 c) | 84 (23.00 c) | exact MIDI, cents +/- 5 | PASS |
+| CPP-ROOT-REESE-26-3saws | root of a Reese (+/- 15 cents) | 26 | 26 (0.58 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-26-3saws-lp400 | root of a Reese low-passed at 400 Hz | 26 | 26 (0.23 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-26-5saws | root of a Reese (+/- 15 cents) | 26 | 26 (-0.15 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-26-5saws-lp400 | root of a Reese low-passed at 400 Hz | 26 | 26 (0.04 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-26-7saws | root of a Reese (+/- 15 cents) | 26 | 26 (0.02 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-26-7saws-lp400 | root of a Reese low-passed at 400 Hz | 26 | 26 (-0.32 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-3saws | root of a Reese (+/- 15 cents) | 31 | 31 (-0.32 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-3saws-lp400 | root of a Reese low-passed at 400 Hz | 31 | 31 (-0.09 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-5saws | root of a Reese (+/- 15 cents) | 31 | 31 (-0.63 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-5saws-lp400 | root of a Reese low-passed at 400 Hz | 31 | 31 (-0.41 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-7saws | root of a Reese (+/- 15 cents) | 31 | 31 (0.12 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-31-7saws-lp400 | root of a Reese low-passed at 400 Hz | 31 | 31 (-0.08 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-3saws | root of a Reese (+/- 15 cents) | 38 | 38 (0.08 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-3saws-lp400 | root of a Reese low-passed at 400 Hz | 38 | 38 (-0.04 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-5saws | root of a Reese (+/- 15 cents) | 38 | 38 (-0.04 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-5saws-lp400 | root of a Reese low-passed at 400 Hz | 38 | 38 (-0.38 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-7saws | root of a Reese (+/- 15 cents) | 38 | 38 (-0.16 c) | exact MIDI | PASS |
+| CPP-ROOT-REESE-38-7saws-lp400 | root of a Reese low-passed at 400 Hz | 38 | 38 (-0.14 c) | exact MIDI | PASS |
+| CPP-ROOT-808-28-up12 | held note after an 808 drop (tau 50 ms) | 28 | 28 (0.18 c) | exact MIDI | PASS |
+| CPP-ROOT-808-28-up24 | held note after an 808 drop (tau 50 ms) | 28 | 28 (0.23 c) | exact MIDI | PASS |
+| CPP-ROOT-808-31-up12 | held note after an 808 drop (tau 50 ms) | 31 | 31 (0.22 c) | exact MIDI | PASS |
+| CPP-ROOT-808-31-up24 | held note after an 808 drop (tau 50 ms) | 31 | 31 (0.24 c) | exact MIDI | PASS |
+| CPP-ROOT-808-36-up12 | held note after an 808 drop (tau 50 ms) | 36 | 36 (0.21 c) | exact MIDI | PASS |
+| CPP-ROOT-808-36-up24 | held note after an 808 drop (tau 50 ms) | 36 | 36 (0.23 c) | exact MIDI | PASS |
+| CPP-ROOT-SETTLE-40 | held note after a +7 semitone attack (tau 40 ms) | 40 | 40 (0.12 c) | exact MIDI | PASS |
+| CPP-ROOT-SETTLE-52 | held note after a +7 semitone attack (tau 40 ms) | 52 | 52 (0.08 c) | exact MIDI | PASS |
+| CPP-ROOT-LONG-40 | root of a 6 s note (first 4 s analysed) | 40 | 40 (0.00 c) | exact MIDI | PASS |
+| CPP-ROOT-GATE-weak-fundamental | 41.2 Hz 20 dB under its 2nd harmonic: pitch class, no octave | octave_ambiguous | octave_ambiguous pc 4 | exact gate | PASS |
+| CPP-ROOT-GATE-power-chord | C3 + G3 (saw) | not_single_pitch | not_single_pitch | exact gate | PASS |
+| CPP-ROOT-GATE-noise | white noise | atonal | atonal | exact gate | PASS |
+| CPP-ROOT-GATE-silence | silence | silent | silent | exact gate | PASS |
+| CPP-ROOT-GATE-60ms | a 60 ms tone | too_short | too_short | exact gate | PASS |
+| CPP-ROOT-GATE-minor-triad | A minor triad: no single root | any gate except ok | atonal | gate not ok | PASS |
 
-**193 PASS, 0 FAIL, 0 ERROR** of 193 rows (30.0 s on this machine; not a performance figure).
+**282 PASS, 0 FAIL, 0 ERROR** of 282 gating rows (46.7 s on this machine; not a performance figure).
+
+## Characterisation (reported, not gating)
+
+| ID | Quantity | Reference | Measured | Tolerance | Status | Why not gating |
+|---|---|---|---|---|---|---|
+| CPP-KEY3-SINGLE-reese-26-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-26-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-26-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-29-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-29-5saws-20c | a single detuned note has no key | no key | ok | any gate except ok | FAIL | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-29-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-33-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-33-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-33-7saws-25c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-38-3saws-10c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-38-5saws-20c | a single detuned note has no key | no key | static_harmony (single series) | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+| CPP-KEY3-SINGLE-reese-38-7saws-25c | a single detuned note has no key | no key | static_harmony | any gate except ok | PASS | F-D12 is partly fixed (fresh3 single notes 25/27 with key/0.3.0-proto) |
+
+**Characterisation: 11 PASS, 1 FAIL, 0 ERROR** of 12 rows.

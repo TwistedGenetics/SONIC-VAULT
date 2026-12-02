@@ -1,4 +1,4 @@
-# Validation of the C++ ports: tempo, key and octave check (second increment)
+# Validation of the C++ ports: tempo, key, octave check and root note
 
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
@@ -9,8 +9,8 @@
 
 | Check | Question | Reference | Result |
 |---|---|---|---|
-| **Analytic** (`sv_ai_dsp_report`, ctest `ai_dsp_port_validation_report`) | Is the C++ right on material with known truth? | The parameters of fixtures generated in C++ (`tests/streams/ai-dsp/Synth.h`). These were written independently of the Python generators, with their own noise source, envelopes and voicings | **193 PASS, 0 FAIL, 0 ERROR** at `c49582a` ([record](validation/port/cpp-analytic-report.md)) |
-| **Parity** (`prototypes/ai-dsp/port_parity.py` with `sv_ai_dsp_cli`) | Does the C++ compute what the Python reference computes? | The Python reference run on the same float32 samples | **226 of 226 fixtures agree** at `c49582a` ([record](validation/port/parity.md), [JSON](validation/port/parity.json)) |
+| **Analytic** (`sv_ai_dsp_report`, ctest `ai_dsp_port_validation_report`) | Is the C++ right on material with known truth? | The parameters of fixtures generated in C++ (`tests/streams/ai-dsp/Synth.h`). These were written independently of the Python generators, with their own noise source, envelopes and voicings | **193 PASS, 0 FAIL, 0 ERROR** at `c49582a` (that record is in git at `9e52aef`; the file now holds the third increment's run, below) |
+| **Parity** (`prototypes/ai-dsp/port_parity.py` with `sv_ai_dsp_cli`) | Does the C++ compute what the Python reference computes? | The Python reference run on the same float32 samples | **226 of 226 fixtures agree** at `c49582a` (in git at `9e52aef`; the files now hold the third increment's run, below) |
 
 Parity is **not** evidence of correctness. The C++ was written from the Python, so the two agreeing shows consistency only, which is why the analytic check exists. Each check is reported with its own pass and fail counts.
 
@@ -74,7 +74,66 @@ The FFT is our own radix-2 code; no third-party code was added.
 - The open findings of the Python 0.2.0 references apply to the ports too:
   - F-D7, a 4:3 tempo error on a short excerpt;
   - the pad tempo policy (F-D8);
-  - none of the pitch findings are ported (the root-note method is not ported yet).
+  - the root-note port carries the open pitch findings of 0.3.0-proto (F-D5 sine dyads, F-D9, F-D10, F-D13), and the key port carries those of key/0.3.0-proto (F-D11 residuals, F-D12 residuals, F-D18, F-D19).
+
+## Third increment: root-note/0.3.0 and key/0.3.0
+
+**What was ported.**
+- `root-note/0.3.0-proto` as `root-note/0.3.0` (`ml_RootNote`), with the two methods it uses:
+  - `pitch-track/0.2.0-proto` as `pitch-track/0.2.0`;
+  - `polyphony/0.2.0-proto` as `polyphony/0.2.0`.
+- `key/0.3.0-proto` as `key/0.3.0`, now the default of `detectKey`. `key/0.2.0` stays selectable through `KeyMethod::v020`.
+- The partials helpers are now shared (`ml_Partials`).
+- `npSum` reproduces NumPy's pairwise summation bit for bit. The octave check's sums now use it too.
+
+**Results** (all at `feded6c`, clean tree):
+
+| Check | Result |
+|---|---|
+| Analytic report, gating rows | **282 PASS, 0 FAIL, 0 ERROR** ([record](validation/port/cpp-analytic-report.md)). The 193 earlier rows, plus: 77 root-note rows, and 12 key/0.3.0 natural-minor i–VI–III–VII rows (12/12) |
+| Analytic report, characterisation rows | **11 PASS, 1 FAIL**: single detuned notes (F-D12), see below |
+| Parity | **374 of 374 fixtures agree** ([record](validation/port/parity.md), [JSON](validation/port/parity.json)): the 226 earlier fixtures with key run as 0.2.0, plus 52 key fixtures as 0.3.0, 22 key/0.3.0 fixtures, 67 root-note fixtures (15 with the full pitch track compared frame by frame) and 7 polyphony fixtures |
+
+**Root-note analytic rows (77):**
+- saw, square and sine tones at MIDI 24–84 (+23 cents), at 44.1 kHz, and saw at 48 kHz: exact MIDI, cents within ±5;
+- Reese basses: 3, 5 and 7 saws at ±15 cents, plain and low-passed at 400 Hz;
+- 808 drops from +12 and +24 semitones;
+- settling attacks (+7 semitones);
+- a 6 s note, of which the first 4 s are analysed;
+- gates:
+  - weak fundamental: pitch class only;
+  - power chord: not a single pitch;
+  - triad: not ok;
+  - noise: atonal;
+  - silence: silent;
+  - a 60 ms tone: too short.
+
+**Parity tolerances** (in the module docstring, set before the run):
+- exact: gate, MIDI, pitch class, verdicts, octave correction, number of runs, harmonic locks, unvoiced frames;
+- within 1e-6: Hz, cents and dB;
+- within 1e-9: probabilities, fractions and times.
+
+**Largest deviations observed:**
+
+| Quantity | Largest deviation |
+|---|---|
+| glide (cents) | 1.5e-11 |
+| cents | 1.4e-12 |
+| any frequency (Hz) | 3.0e-13 |
+| voiced probability | 2.2e-16 |
+| frame and run times | 0 |
+
+**One analytic probe fails, and the reason is the method, not the port.**
+- The fixture: a single Reese note (MIDI 29, 5 saws, ±20 cents) from the C++ generator gets the key F major.
+- I re-implemented the same generator in Python, and `key/0.3.0-proto` gives the same result on it. Its last 0.5 s segment, which holds the release, is not one harmonic series.
+- So this is the method's limit, not the port. F-D12 was already only partly fixed (fresh3: 25/27).
+
+**How the role of those rows changed.**
+- I first wrote the single-note rows as gating; after this failure, they are characterisation. The role follows the finding's status, not the row's result.
+- The Catch2 test of the single-series rule first used the same note. It now uses MIDI 33, whose segments are all one series, and its comment says why.
+- The method is unchanged; the lead's rule for this increment is no method changes.
+
+**ASan and UBSan.** The DSP-port tests and the report ran under `-fsanitize=address,undefined` with `UBSAN_OPTIONS=halt_on_error=1`. Results are in the stream report.
 
 ## Reproduce
 
