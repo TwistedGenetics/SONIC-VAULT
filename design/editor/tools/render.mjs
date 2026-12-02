@@ -6,8 +6,9 @@
 // Uses Playwright 1.63 (the copy at /opt/npm-tools/node_modules/playwright, or PLAYWRIGHT_MODULE=<path>).
 // Waits for html[data-ready="1"] (set after fonts load and every canvas is drawn), then saves
 // design/editor/<variant>.png (1x) and design/editor/<variant>@2x.png (2x). It also prints a layout
-// check: any element whose text is cut off (content wider or taller than its box with overflow hidden)
-// and any element that sticks out of the window. The check is a help for review, not a guarantee.
+// check: any element whose text is cut off (content wider or taller than its box with overflow hidden,
+// or reaching outside a clipping container), any element that sticks out of the window, and text under
+// 13.5 px. Ruler labels are exempt (the ruler clips its edge labels on purpose). The check is a help for review, not a guarantee.
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
@@ -43,6 +44,15 @@ for (const name of names) {
           if (hasText && (cs.overflow !== "visible" || cs.textOverflow === "ellipsis") && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2))
             issues.push("clipped text: " + desc(el) + ` (${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight})`);
           if (hasText && (r.right > 1681 || r.bottom > 1051)) issues.push("outside the window: " + desc(el));
+          // text hidden by a clipping ancestor (for example a list pushed under the next card)
+          if (hasText && !el.closest(".ruler")) {
+            for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+              const ac = getComputedStyle(a);
+              if (ac.overflow === "visible") continue;
+              const ar = a.getBoundingClientRect();
+              if (r.bottom > ar.bottom + 1 || r.right > ar.right + 1 || r.top < ar.top - 1 || r.left < ar.left - 1) { issues.push("cut off by its container: " + desc(el)); break; }
+            }
+          }
           const fs = parseFloat(cs.fontSize);
           if (hasText && fs < 13.5 && !el.closest(".kb")) issues.push("small text " + fs + " px: " + desc(el));
         }
