@@ -450,7 +450,7 @@ golden conversion cases). Six conversion cases are in the golden test, recorded 
 44.1 → 48 kHz 24-bit, 44.1 → 96 kHz 16-bit TPDF, 48 → 44.1 kHz float, 96 → 48 kHz 24-bit, stereo →
 mono at 44.1 → 48 kHz and mono → stereo (both proposed). Any difference on another platform fails.
 
-## 10. Effect `eq`, minimum phase: `tg.eq.biquad/1` — specified (eighth increment)
+## 10. Effect `eq`, minimum phase: `tg.eq.biquad/1` — implemented and measured (eighth increment)
 
 Chosen from the refused stages because its specification is complete without a decision
 ([REFUSED-STAGES.md](REFUSED-STAGES.md)). Written and committed before the implementation and its
@@ -502,7 +502,23 @@ measurements.
   - independent re-measurement: SciPy (`curve_fit` on dumped outputs, `scipy.signal.freqs` for the
     analog prototypes); golden cases added.
 
-## 11. Effect `stereo_width`: `tg.width/1` — specified (eighth increment)
+- **Measured** (2 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[eq]"`,
+  `tests/streams/editor/test_effects.cpp`). All targets met:
+  - (Ea) every 0 dB peak and shelf band is the identity, bit for bit, by the amended definition above;
+  - (Eb) 1,108 tones (5 band kinds, f0 200 Hz / 2 kHz / 12 kHz, ±gain, Q 0.5 and 2, 44.1/48/96 kHz,
+    where the response is above −60 dB): level within **2.7 × 10⁻¹¹ dB** and phase within
+    **9.4 × 10⁻¹² rad** of the analog prototypes;
+  - (Ec) the three-band cascade through `renderAudio` matches the product of the prototypes within the
+    same bounds;
+  - (Ed) the low-pass impulse response sums to 1 and the high-pass one to 0, within 10⁻⁹; silence stays
+    exactly 0;
+  - (Ee) the refusals give the same code and message from `render()` and `keyFor()`.
+  **Independent check:** `tools/check_eq.py` (SciPy 1.18.1 `freqs` for the prototypes, `curve_fit` with
+  the frequency free) on 185 dumped outputs (`SV_EQ_DUMP=<dir>`): within 1.3 × 10⁻¹¹ dB and
+  5.9 × 10⁻¹² rad of the prototypes, and 1.1 × 10⁻¹³ dB of the C++ levels. Golden: "eq: low shelf 80 Hz
+  +4 dB, peak 1 kHz −6 dB Q 2, high pass 30 Hz, 24-bit".
+
+## 11. Effect `stereo_width`: `tg.width/1` — implemented and measured (eighth increment)
 
 Chosen because the schema defines it ("0 = mono, 1 = unchanged, 2 = double side level") and the result
 does not depend on the mid/side scaling question of §2: side scaling cancels on the way back.
@@ -531,3 +547,9 @@ does not depend on the mid/side scaling question of §2: side scaling cancels on
   - (Wc) energy: for uncorrelated noise channels of equal power, the side power scales by w² and the
     mid power is unchanged, within 10⁻¹² relative;
   - (Wd) refusals give the same code and message from `render()` and `keyFor()`; golden cases added.
+- **Measured** (`sv_tests_editor "[width]"`): (Wa) widths 0, 0.5, 1.5 and 2 are exact against integer
+  arithmetic on 16-bit material through `renderAudio`; correlated material is unchanged and
+  anti-correlated material is scaled by w; w = 1 renders the neutral bytes; (Wb) **2.20 ulp** at worst
+  against the long-double mid/side form (bound 6 ulp, see above); (Wc) the side power scales by w² and
+  the mid power is kept, within 10⁻¹²; (Wd) refusals identical from `render()` and `keyFor()`. Golden:
+  "stereo width 1.6, then eq high shelf 8 kHz −3 dB, float".

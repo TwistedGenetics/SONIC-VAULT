@@ -45,4 +45,6 @@ for the lead/reviewer: refuse a crossfade on ping-pong loops, or define a ping-p
 2. **`stereo_width`, `tg.width/1`, without bass mono** (DSP-SPECIFICATIONS §11).
 
 Both are implemented in the default path (they need no decision). They change no existing key's
-output: recipes with these effects active were refused until now (lead decision E-110).
+output: recipes with these effects active were refused until now (lead decision E-110). Results are in
+DSP-SPECIFICATIONS §10 and §11, with two amendments made after the first measurement and disclosed
+there: a 0 dB eq band is skipped, and the width error bound is 6 ulp, from an error analysis.

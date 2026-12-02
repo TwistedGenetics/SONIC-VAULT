@@ -286,7 +286,7 @@ increment needs: `recipes.hash` (32-byte SHA-256 of the canonical form), `schema
 | 4 reverse | yes | |
 | 5a pitch | **repitch** with r8brain-free-src 7.7, 24-bit profile (`r8brain.24/7.7`); length round-half-even(n / ratio); markers mapped. Shift modes refused | shift / shift_formant through the stretch adapter after S-5 |
 | 5b time | refused unless `none` | adapter interface and S-5 ([plan](S5-EVALUATION-PLAN.md)) |
-| 6 effects | refused unless bypassed | TPT SVF, oversampler (port candidates, see review) |
+| 6 effects | **eq** minimum phase (`tg.eq.biquad/1`, cookbook biquads) and **stereo width** (`tg.width/1`, without bass mono) ([spec §10, §11](DSP-SPECIFICATIONS.md)); every other type refused unless bypassed | filter, compressor, saturation, soft clip, transient shaper, vintage sampler, linear-phase eq, bass mono: each needs a decision ([REFUSED-STAGES.md](REFUSED-STAGES.md)) |
 | 7 loop | points mapped; **baked crossfade** `tg.loop-xfade/1` (ported, linear / equal power / other curves) | |
 | 8 fades | yes, five curves (`tg.fade/1`) | amplitude envelope |
 | 9 gain | yes | |

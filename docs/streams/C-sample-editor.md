@@ -32,10 +32,24 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, seventh increment, branch `phase-3/sample-editor`. Sixth increment (`46678ea`) pushed
+*2 December 2026, eighth increment, branch `phase-3/sample-editor`. Seventh increment (`f7ab037`) pushed
 (draft PR #5). Nothing is integrated into `develop` yet.*
 
 **This increment.**
+- **Develop merged** (PR #9: CI sanitizer checks, tags as labels). The whole suite ran under ASan and
+  UBSan with `halt_on_error=1`: no report.
+- **Refused stages listed** ([REFUSED-STAGES.md](../research/editor/REFUSED-STAGES.md)): for each doc 09
+  stage still refused, whether it can be built without a decision, and which decision it needs.
+  Finding: ping-pong loops get the forward loop crossfade.
+- **Two of the complete ones built**, each specified first and then implemented:
+  - **eq** (minimum phase, `tg.eq.biquad/1`, W3C Audio EQ Cookbook);
+  - **stereo width** (`tg.width/1`, without bass mono).
+  - Both are checked against independent references (analog prototypes and SciPy; exact integer
+    arithmetic; the mid/side form in long double). Two golden cases were added.
+  - Two targets were amended after the first measurement, and the change is disclosed in
+    [§10 and §11](../research/editor/DSP-SPECIFICATIONS.md).
+
+**Seventh increment.**
 - **Export conversion in `convert()`** ([DSP-SPECIFICATIONS §9](../research/editor/DSP-SPECIFICATIONS.md),
   written and committed before implementing):
   - sample-rate conversion between 44.1, 48 and 96 kHz in all six directions (r8brain, the repitch
@@ -136,13 +150,13 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 60 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 59 pass
+**Tests.** `sv_tests_editor`, 64 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 63 pass
 in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
 Sanitizers report nothing.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
-- Effects.
+- Effects other than eq (minimum phase) and stereo width (without bass mono): each needs a decision.
 - Loudness normalisation for more than two channels; its review (proposed).
 - The keyboard voice resampler (plan P-11).
 - Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
