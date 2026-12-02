@@ -358,7 +358,7 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
     const std::size_t n = bytes.size();
     std::size_t pos = 8;
     Image img;
-    bool haveHeader = false, havePalette = false, inData = false, dataDone = false, haveEnd = false;
+    bool haveHeader = false, havePalette = false, haveTransparency = false, inData = false, dataDone = false, haveEnd = false;
     int chunks = 0;
     std::string compressed;
     while (pos < n)
@@ -428,6 +428,24 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
             inData = true;
             compressed.append (reinterpret_cast<const char*> (data), len);
         }
+        else if (name == "tRNS")
+        {
+            if (haveTransparency) return damaged ("The PNG is damaged: it has two transparency chunks.");
+            if (dataDone || inData) return damaged ("The PNG is damaged: its transparency comes after the image data.");
+            haveTransparency = true;
+            if (img.colourType == 3)
+            {
+                if (! havePalette) return damaged ("The PNG is damaged: its transparency comes before its palette.");
+                if (len == 0 || len > img.palette.size() / 3) return damaged ("The PNG is damaged: its transparency has more entries than its palette.");
+                img.transparency.assign (data, data + len);
+            }
+            else if (img.colourType == 0 || img.colourType == 2)
+            {
+                if (len != (img.colourType == 0 ? 2u : 6u)) return damaged ("The PNG is damaged: its transparency chunk has the wrong length.");
+                img.transparency.assign (data, data + len);
+            }
+            // Types 4 and 6 have an alpha channel; a tRNS chunk there is not allowed and is ignored.
+        }
         else if (name == "IEND")
         {
             if (len != 0) return damaged ("The PNG is damaged: its end marker has data.");
@@ -485,6 +503,278 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
             }
     }
     return img;
+}
+
+// ---- canonical RGBA 8-bit re-encoding ----------------------------------------------------------------
+std::vector<std::uint8_t> toRgba8 (const Image& img)
+{
+    const std::size_t w = (std::size_t) img.width, h = (std::size_t) img.height;
+    std::vector<std::uint8_t> out (w * h * 4, 0);
+    const int d = img.bitDepth;
+    const unsigned maxSample = d == 16 ? 65535u : (1u << d) - 1u;
+    auto to8 = [&] (unsigned v) -> std::uint8_t
+    {
+        if (d == 8) return (std::uint8_t) v;
+        if (d == 16) return (std::uint8_t) ((v * 255u + 32767u) / 65535u);
+        return (std::uint8_t) (v * 255u / maxSample);
+    };
+    // The k-th sample of a row (samples of 1, 2, 4, 8 or 16 bits, most significant first).
+    auto sample = [&] (const std::uint8_t* row, std::size_t k) -> unsigned
+    {
+        if (d == 8) return row[k];
+        if (d == 16) return ((unsigned) row[2 * k] << 8) | row[2 * k + 1];
+        const std::size_t bit = k * (std::size_t) d;
+        return (row[bit / 8] >> (8 - d - (int) (bit % 8))) & maxSample;
+    };
+    const auto& t = img.transparency;
+    for (std::size_t y = 0; y < h; ++y)
+    {
+        const std::uint8_t* row = img.pixels.data() + y * img.rowBytes;
+        std::uint8_t* o = out.data() + y * w * 4;
+        for (std::size_t x = 0; x < w; ++x, o += 4)
+        {
+            switch (img.colourType)
+            {
+                case 0:
+                {
+                    const unsigned g = sample (row, x);
+                    o[0] = o[1] = o[2] = to8 (g);
+                    o[3] = (t.size() == 2 && g == (((unsigned) t[0] << 8) | t[1])) ? 0 : 255;
+                    break;
+                }
+                case 2:
+                {
+                    const unsigned r = sample (row, 3 * x), g = sample (row, 3 * x + 1), b = sample (row, 3 * x + 2);
+                    o[0] = to8 (r); o[1] = to8 (g); o[2] = to8 (b);
+                    o[3] = (t.size() == 6 && r == (((unsigned) t[0] << 8) | t[1]) && g == (((unsigned) t[2] << 8) | t[3]) && b == (((unsigned) t[4] << 8) | t[5])) ? 0 : 255;
+                    break;
+                }
+                case 3:
+                {
+                    const unsigned i = sample (row, x);         // the decoder checked every index against the palette
+                    o[0] = img.palette[3 * i]; o[1] = img.palette[3 * i + 1]; o[2] = img.palette[3 * i + 2];
+                    o[3] = i < t.size() ? t[i] : 255;
+                    break;
+                }
+                case 4:
+                    o[0] = o[1] = o[2] = to8 (sample (row, 2 * x));
+                    o[3] = to8 (sample (row, 2 * x + 1));
+                    break;
+                default:
+                    for (int c = 0; c < 4; ++c) o[c] = to8 (sample (row, 4 * x + (std::size_t) c));
+                    break;
+            }
+        }
+    }
+    return out;
+}
+
+namespace {
+// Bits are written least significant first (RFC 1951 §3.1.1); Huffman codes most significant first.
+class BitWriter
+{
+public:
+    void put (std::uint32_t bits, int n)
+    {
+        acc |= (std::uint64_t) bits << count;
+        count += n;
+        while (count >= 8)
+        {
+            out.push_back ((char) (acc & 0xFFu));
+            acc >>= 8;
+            count -= 8;
+        }
+    }
+    void putCode (std::uint32_t code, int length)
+    {
+        std::uint32_t reversed = 0;
+        for (int i = 0; i < length; ++i) reversed |= ((code >> i) & 1u) << (length - 1 - i);
+        put (reversed, length);
+    }
+    std::string finish()
+    {
+        if (count > 0) out.push_back ((char) (acc & 0xFFu));
+        acc = 0;
+        count = 0;
+        return std::move (out);
+    }
+
+private:
+    std::string out;
+    std::uint64_t acc = 0;
+    int count = 0;
+};
+
+// The fixed literal/length code of RFC 1951 §3.2.6.
+void putFixedSymbol (BitWriter& w, int sym)
+{
+    if (sym < 144) w.putCode (0x30u + (std::uint32_t) sym, 8);
+    else if (sym < 256) w.putCode (0x190u + (std::uint32_t) (sym - 144), 9);
+    else if (sym < 280) w.putCode ((std::uint32_t) (sym - 256), 7);
+    else w.putCode (0xC0u + (std::uint32_t) (sym - 280), 8);
+}
+
+void putMatch (BitWriter& w, int length, int distance)
+{
+    int li = 28;
+    while (lengthBase[li] > length) --li;
+    putFixedSymbol (w, 257 + li);
+    if (lengthExtra[li] != 0) w.put ((std::uint32_t) (length - lengthBase[li]), lengthExtra[li]);
+    int di = 29;
+    while (distBase[di] > distance) --di;
+    w.putCode ((std::uint32_t) di, 5);
+    if (distExtra[di] != 0) w.put ((std::uint32_t) (distance - distBase[di]), distExtra[di]);
+}
+
+// One final fixed-Huffman block: greedy LZ77 over a 32 KiB window, hash chains of at most 64 candidates.
+std::string deflateFixed (const std::vector<std::uint8_t>& data)
+{
+    constexpr std::size_t window = 32768;
+    constexpr int hashBits = 15, maxChain = 64, minMatch = 3, maxMatch = 258;
+    const std::size_t n = data.size();
+    std::vector<std::int64_t> head ((std::size_t) 1 << hashBits, -1), prev (window, -1);
+    auto hashAt = [&] (std::size_t p) -> std::size_t
+    {
+        return ((std::size_t) data[p] << 10 ^ (std::size_t) data[p + 1] << 5 ^ data[p + 2]) & (((std::size_t) 1 << hashBits) - 1);
+    };
+    auto insert = [&] (std::size_t p)
+    {
+        if (p + 2 >= n) return;
+        const std::size_t h = hashAt (p);
+        prev[p & (window - 1)] = head[h];
+        head[h] = (std::int64_t) p;
+    };
+    BitWriter w;
+    w.put (1, 1);                                 // BFINAL
+    w.put (1, 2);                                 // BTYPE 01: fixed Huffman codes
+    std::size_t i = 0;
+    while (i < n)
+    {
+        int bestLength = 0;
+        std::size_t bestDistance = 0;
+        if (i + minMatch <= n)
+        {
+            const std::size_t limit = std::min<std::size_t> (maxMatch, n - i);
+            std::int64_t candidate = head[hashAt (i)];
+            for (int chain = 0; candidate >= 0 && chain < maxChain; ++chain)
+            {
+                const std::size_t c = (std::size_t) candidate;
+                if (i - c > window) break;
+                std::size_t length = 0;
+                while (length < limit && data[c + length] == data[i + length]) ++length;
+                if ((int) length > bestLength)
+                {
+                    bestLength = (int) length;
+                    bestDistance = i - c;
+                    if (length == limit) break;
+                }
+                candidate = prev[c & (window - 1)];
+            }
+        }
+        if (bestLength >= minMatch)
+        {
+            putMatch (w, bestLength, (int) bestDistance);
+            for (int k = 0; k < bestLength; ++k) insert (i + (std::size_t) k);
+            i += (std::size_t) bestLength;
+        }
+        else
+        {
+            putFixedSymbol (w, data[i]);
+            insert (i);
+            ++i;
+        }
+    }
+    putFixedSymbol (w, 256);
+    return w.finish();
+}
+
+void appendChunk (std::string& out, const char* type, const std::string& data)
+{
+    auto put32 = [&] (std::uint32_t v) { for (int k = 3; k >= 0; --k) out.push_back ((char) ((v >> (8 * k)) & 0xFFu)); };
+    put32 ((std::uint32_t) data.size());
+    std::string body (type, 4);
+    body += data;
+    out += body;
+    put32 (crc32 (reinterpret_cast<const std::uint8_t*> (body.data()), body.size()));
+}
+} // namespace
+
+std::string encodeRgba8 (int width, int height, const std::vector<std::uint8_t>& rgba)
+{
+    const std::size_t w = (std::size_t) width, h = (std::size_t) height, stride = w * 4;
+    // Filter each row with the filter (0 to 4) whose output has the smallest sum of absolute values
+    // (bytes read as signed), the first such filter on a tie.
+    std::vector<std::uint8_t> filtered;
+    filtered.reserve (h * (stride + 1));
+    std::vector<std::uint8_t> candidate (stride), best (stride);
+    const std::vector<std::uint8_t> zeros (stride, 0);
+    for (std::size_t y = 0; y < h; ++y)
+    {
+        const std::uint8_t* row = rgba.data() + y * stride;
+        const std::uint8_t* up = y ? row - stride : zeros.data();
+        std::uint64_t bestSum = ~(std::uint64_t) 0;
+        int bestFilter = 0;
+        for (int f = 0; f <= 4; ++f)
+        {
+            std::uint64_t sum = 0;
+            for (std::size_t x = 0; x < stride; ++x)
+            {
+                const int a = x >= 4 ? row[x - 4] : 0, b = up[x], c = x >= 4 ? up[x - 4] : 0;
+                int predictor = 0;
+                switch (f)
+                {
+                    case 1: predictor = a; break;
+                    case 2: predictor = b; break;
+                    case 3: predictor = (a + b) / 2; break;
+                    case 4: predictor = paeth (a, b, c); break;
+                    default: break;
+                }
+                const auto v = (std::uint8_t) (row[x] - predictor);
+                candidate[x] = v;
+                sum += (std::uint64_t) std::abs ((int) (std::int8_t) v);
+            }
+            if (sum < bestSum)
+            {
+                bestSum = sum;
+                bestFilter = f;
+                best.swap (candidate);
+            }
+        }
+        filtered.push_back ((std::uint8_t) bestFilter);
+        filtered.insert (filtered.end(), best.begin(), best.end());
+    }
+    std::string zlib ("\x78\x01", 2);
+    zlib += deflateFixed (filtered);
+    const std::uint32_t adler = adler32 (filtered.data(), filtered.size());
+    for (int k = 3; k >= 0; --k) zlib.push_back ((char) ((adler >> (8 * k)) & 0xFFu));
+
+    std::string out ("\x89PNG\r\n\x1A\n", 8);
+    std::string ihdr;
+    for (std::uint32_t v : { (std::uint32_t) width, (std::uint32_t) height })
+        for (int k = 3; k >= 0; --k) ihdr.push_back ((char) ((v >> (8 * k)) & 0xFFu));
+    ihdr += std::string ("\x08\x06\x00\x00\x00", 5);   // 8-bit RGBA, deflate, filter method 0, not interlaced
+    appendChunk (out, "IHDR", ihdr);
+    appendChunk (out, "IDAT", zlib);
+    appendChunk (out, "IEND", std::string());
+    return out;
+}
+
+Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits)
+{
+    auto img = decode (bytes, limits);
+    if (! img) return img.error();
+    const auto rgba = toRgba8 (*img);
+    Canonical c;
+    c.width = img->width;
+    c.height = img->height;
+    c.png = encodeRgba8 (img->width, img->height, rgba);
+    if (c.png.size() > limits.maxFileBytes)
+        return fail (errc::tooLarge, "Saved as Sonic Vault stores icons (8-bit RGBA), this image takes " + mb (c.png.size()) + "; icons can be up to " + mb (limits.maxFileBytes) + ".");
+    Limits readBack = limits;
+    auto back = decode (c.png, readBack);
+    if (! back || toRgba8 (*back) != rgba)
+        return fail (errc::damaged, "The icon could not be stored: its re-encoded copy did not read back the same.");
+    return c;
 }
 
 } // namespace sv::virt::png

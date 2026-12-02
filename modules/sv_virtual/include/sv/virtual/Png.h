@@ -36,10 +36,38 @@ struct Image
     /** The unfiltered scanlines (height x rowBytes, filter bytes removed), in the file's own format. */
     std::vector<std::uint8_t> pixels;
     std::vector<std::uint8_t> palette;   // RGB triples for colour type 3
+    /** The tRNS chunk's data when present: one alpha byte per palette entry (type 3, may be shorter than
+        the palette), or the transparent grey (type 0, 2 bytes) or RGB colour (type 2, 6 bytes) as 16-bit
+        big-endian samples. Ignored for types 4 and 6, which carry alpha themselves. */
+    std::vector<std::uint8_t> transparency;
 };
 
 /** Decodes and checks a PNG held in memory. */
 Result<Image> decode (std::string_view bytes, const Limits& limits = {});
+
+/** The image as 8-bit RGBA, width x height x 4 bytes, rows top to bottom. Grey and colour samples of
+    fewer than 8 bits are scaled (v x 255 / (2^bits - 1)); 16-bit samples are rounded to 8 bits
+    ((v x 255 + 32767) / 65535). Alpha comes from the image's alpha channel, from tRNS (palette alpha,
+    or 0 for the transparent grey or colour, compared on the original samples), or is 255. */
+std::vector<std::uint8_t> toRgba8 (const Image& image);
+
+/** Sonic Vault's canonical PNG of 8-bit RGBA pixels (rgba.size() == width x height x 4): the signature,
+    IHDR (8-bit RGBA, not interlaced), one IDAT and IEND, nothing else; each row filtered with the
+    filter whose output has the smallest sum of absolute values; one fixed-Huffman deflate block with
+    LZ77 matches; zlib header 78 01. The same pixels always give the same bytes. */
+std::string encodeRgba8 (int width, int height, const std::vector<std::uint8_t>& rgba);
+
+struct Canonical
+{
+    std::string png;            // the canonical file, what Sonic Vault stores
+    int width = 0, height = 0;
+};
+
+/** Checks a PNG (decode, with limits) and re-encodes it canonically (Review 02, E-115): stored icons are
+    always Sonic Vault's own re-encoding, never the user's bytes. The result is decoded again and must
+    give the same RGBA pixels. Refused as too_large when the canonical file is larger than
+    limits.maxFileBytes. Canonicalising a canonical file gives the same bytes. */
+Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits = {});
 
 /** Raw deflate (RFC 1951) of a zlib stream (RFC 1950) into exactly expectedBytes; exposed for tests. */
 Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expectedBytes);

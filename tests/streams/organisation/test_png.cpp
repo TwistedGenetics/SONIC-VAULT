@@ -275,6 +275,101 @@ TEST_CASE ("PNG: truncated and mutated files never crash the decoder; anything i
     INFO ("accepted after mutation: " << accepted);
 }
 
+namespace {
+std::vector<std::string> chunkTypes (const std::string& s)
+{
+    std::vector<std::string> out;
+    std::size_t pos = 8;
+    while (pos + 12 <= s.size()) { out.push_back (s.substr (pos + 4, 4)); pos += 12 + be32 (s, pos); }
+    return out;
+}
+
+// The file with a chunk inserted before the first chunk of type `before`, its CRC correct.
+std::string withChunk (const std::string& s, const char* before, const std::string& type, const std::string& data)
+{
+    const auto at = findChunk (s, before);
+    std::string c (4, '\0');
+    put32 (c, 0, (std::uint32_t) data.size());
+    c += type + data;
+    c += std::string (4, '\0');
+    put32 (c, c.size() - 4, png::crc32 (reinterpret_cast<const std::uint8_t*> (c.data() + 4), 4 + data.size()));
+    return s.substr (0, at) + c + s.substr (at);
+}
+} // namespace
+
+TEST_CASE ("Canonical icons: every accepted fixture re-encodes to 8-bit RGBA with the pixels an independent reader gives, idempotently", "[organisation][png][canonical]")
+{
+    // fixtures/png-rgba8.json: make_png_rgba_oracle.py, a pure-Python reader written from the PNG
+    // specification (checked against Pillow where Pillow follows the specification).
+    const auto base = svtest::sourceDir() / "tests" / "streams" / "organisation" / "fixtures";
+    const auto oracle = sv::json::parse (orgtest::readText (base / "png-rgba8.json"));
+    REQUIRE (oracle);
+    int checked = 0;
+    for (auto& [name, e] : oracle->members())
+    {
+        INFO (name);
+        const auto bytes = orgtest::readText (base / name);
+        REQUIRE (sv::sha256Hex (bytes) == e["fileSha256"].asString());
+        auto original = png::decode (bytes);
+        ORG_REQUIRE_OK (original);
+        const auto rgba = png::toRgba8 (*original);
+        CHECK (sv::sha256Hex (std::string_view (reinterpret_cast<const char*> (rgba.data()), rgba.size())) == e["rgba8Sha256"].asString());
+
+        auto canonical = png::canonicalise (bytes);
+        ORG_REQUIRE_OK (canonical);
+        CHECK (canonical->width == (int) e["width"].asNumber());
+        CHECK (canonical->height == (int) e["height"].asNumber());
+        CHECK (chunkTypes (canonical->png) == std::vector<std::string> { "IHDR", "IDAT", "IEND" });
+        auto back = png::decode (canonical->png);
+        ORG_REQUIRE_OK (back);
+        CHECK (back->colourType == 6);
+        CHECK (back->bitDepth == 8);
+        const auto rgbaBack = png::toRgba8 (*back);
+        CHECK (sv::sha256Hex (std::string_view (reinterpret_cast<const char*> (rgbaBack.data()), rgbaBack.size())) == e["rgba8Sha256"].asString());
+        // Idempotent and deterministic.
+        auto again = png::canonicalise (canonical->png);
+        ORG_REQUIRE_OK (again);
+        CHECK (again->png == canonical->png);
+        CHECK (png::canonicalise (bytes)->png == canonical->png);
+        ++checked;
+    }
+    CHECK (checked == 17);
+}
+
+TEST_CASE ("Canonical icons: transparency chunks are checked; an icon too large once re-encoded is refused", "[organisation][png][canonical]")
+{
+    const auto base = svtest::sourceDir() / "tests" / "streams" / "organisation" / "fixtures";
+    const auto palette = orgtest::readText (base / "png-trns" / "palette4-trns.png");
+    const auto grey = orgtest::readText (base / "png-trns" / "grey8-trns.png");
+    ORG_REQUIRE_OK (png::decode (palette));
+    CHECK (png::decode (palette)->transparency.size() == 5);
+    auto refusedWith = [] (const std::string& bytes, const std::string& words)
+    {
+        auto r = png::decode (bytes);
+        INFO ("result: " << orgtest::why (r));
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == errc::damaged);
+        CHECK (r.error().message.find (words) != std::string::npos);
+    };
+    refusedWith (withChunk (palette, "IDAT", "tRNS", "\x01"), "two transparency chunks");
+    refusedWith (withChunk (orgtest::readText (base / "png" / "palette4-dynamic.png"), "IEND", "tRNS", "\x01"), "after the image data");
+    refusedWith (withChunk (withChunk (orgtest::readText (base / "png" / "palette4-dynamic.png"), "IDAT", "tRNS", std::string (40, '\x7F')), "IEND", "tEXt", "a"), "more entries than its palette");
+    refusedWith (withChunk (orgtest::readText (base / "png" / "grey8-huffman-avg.png"), "IDAT", "tRNS", "\x01"), "wrong length");
+    // A tRNS chunk in an image with an alpha channel is not allowed by the specification and is ignored.
+    ORG_REQUIRE_OK (png::decode (withChunk (orgtest::readText (base / "png" / "rgba8-fixed-paeth.png"), "IDAT", "tRNS", "\x01\x02")));
+    // Canonical size: a 1-bit image grows as 8-bit RGBA; when the re-encoded file passes the limit, refused.
+    const auto tiny = orgtest::readText (base / "png-trns" / "grey1.png");
+    auto canonical = png::canonicalise (tiny);
+    ORG_REQUIRE_OK (canonical);
+    REQUIRE (canonical->png.size() > tiny.size());
+    png::Limits limits;
+    limits.maxFileBytes = tiny.size();
+    auto tooLarge = png::canonicalise (tiny, limits);
+    REQUIRE_FALSE (tooLarge.ok());
+    CHECK (tooLarge.error().code == errc::tooLarge);
+    ORG_REQUIRE_OK (png::canonicalise (grey));
+}
+
 TEST_CASE ("Icons: an imported PNG is stored once as app data, never inside a library, and the original is untouched", "[organisation][png][icons]")
 {
     svtest::TempDir dir;
