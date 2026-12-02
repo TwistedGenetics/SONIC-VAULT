@@ -13,11 +13,11 @@
 <style>
   .body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 476px; grid-template-rows: 46px minmax(0, 1fr) 138px; gap: 2px; min-height: 0; }
   /* history strip */
-  .hstrip { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 6px; padding: 0 12px; white-space: nowrap; overflow: hidden; }
-  .hstrip .lbl { color: var(--ink); font-size: 15.5px; font-weight: 700; margin-right: 4px; }
+  .hstrip { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 4px; padding: 0 12px; white-space: nowrap; overflow: hidden; }
+  .hstrip .lbl { color: var(--ink); font-size: 15.5px; font-weight: 700; margin-right: 2px; }
   .hstrip .btn { height: 32px; padding: 0 9px; }
-  .crumb { display: inline-flex; align-items: center; height: 30px; padding: 0 9px; border-radius: 6px; background: var(--raised); font-size: 14.5px; color: var(--ink); white-space: nowrap; }
-  .crumb .i { color: var(--ink3); font-size: 13.5px; margin-right: 6px; }
+  .crumb { display: inline-flex; align-items: center; height: 30px; padding: 0 7px; border-radius: 6px; background: var(--raised); font-size: 14.5px; color: var(--ink); white-space: nowrap; }
+  .crumb .i { color: var(--ink3); font-size: 13.5px; margin-right: 4px; }
   .crumb.cur { background: var(--sel); color: var(--sel-ink); font-weight: 700; } .crumb.cur .i { color: var(--sel-ink); }
   .crumb.redo { background: transparent; border: 1px dashed var(--line); color: var(--ink3); } .crumb.redo .t { text-decoration: line-through; }
   .sep { color: var(--ink3); font-size: 14px; }
@@ -25,6 +25,8 @@
   .main { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 0; padding: 8px 12px 10px; background: var(--panel); min-height: 0; }
   .ov { height: 40px; flex: 0 0 40px; border-radius: 6px; }
   .ov .cap { position: absolute; left: 8px; top: 4px; font-size: 14px; font-weight: 600; background: rgba(26,29,34,.82); padding: 2px 6px; border-radius: 4px; }
+  .ov .zm { position: absolute; right: 5px; top: 5px; display: flex; gap: 4px; align-items: center; font-size: 14px; color: var(--ink2); background: rgba(26,29,34,.85); padding: 0 0 0 7px; border-radius: 6px; }
+  .ov .zm .btn { height: 30px; padding: 0 9px; }
   .ruler { margin-top: 4px; }
   .wvw { flex: 1 1 auto; min-height: 0; position: relative; }
   .wvw .wv { position: absolute; inset: 0; }
@@ -127,15 +129,16 @@
       <span class="crumb"><span class="i">1</span>Opened</span>
       <span class="crumb"><span class="i">2</span>Region bars 2–3</span>
       <span class="crumb"><span class="i">3</span>Detect 16</span>
-      <span class="crumb"><span class="i">4</span>Akai 170 → 174</span>
-      <span class="crumb"><span class="i">5</span>SP-1200 style</span>
-      <span class="crumb"><span class="i">6</span>High-pass 40 Hz</span>
-      <span class="crumb cur"><span class="i">7</span>Slice 9 +5 st</span>
-      <span class="crumb redo"><span class="i">8</span><span class="t">Slice 14 −3 dB</span></span>
+      <span class="crumb"><span class="i">4</span>Loop bar 3</span>
+      <span class="crumb"><span class="i">5</span>Akai 170 → 174</span>
+      <span class="crumb"><span class="i">6</span>SP-1200 style</span>
+      <span class="crumb"><span class="i">7</span>High-pass 40 Hz</span>
+      <span class="crumb cur"><span class="i">8</span>Slice 9 +5 st</span>
+      <span class="crumb redo"><span class="i">9</span><span class="t">Slice 14 −3 dB</span></span>
     </nav>
 
     <main class="main" aria-label="Slicing">
-      <div class="ov"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span></div>
+      <div class="ov"><canvas id="ov"></canvas><span class="cap">Whole file · 4 bars · 5.647 s · 44.1 kHz · 16-bit stereo</span><span class="zm">Zoom <span class="btn sm">−</span><span class="btn sm">Fit</span><span class="btn sm">+</span><span class="btn sm">Slice</span><span class="btn sm">1 : 1</span></span></div>
       <div class="ruler" id="ru"></div>
       <div class="wvw"><div class="wv" id="mw"><canvas id="wave"></canvas><div class="ovl" id="mwo"><span class="lane" style="top:34px;left:auto;right:8px">L</span><span class="lane" style="top:calc(50% + 14px);left:auto;right:8px">R</span></div></div></div>
       <div class="ons"><canvas id="odf"></canvas><span class="cap">Onset strength · threshold <b>5.1 dB rise</b> (sensitivity 62)</span></div>
@@ -190,7 +193,7 @@
         <div class="stg off"><span class="n">5a</span><b>Pitch</b><span class="v">0 st · per-slice pitch below</span><i></i></div>
         <div class="stg"><span class="n">5b</span><b>Time</b><span class="v">Classic Akai · 170 → 174 BPM</span><i></i></div>
         <div class="stg"><span class="n">6</span><b>Effects</b><span class="v">SP-1200 style → high-pass 40 Hz</span><i></i></div>
-        <div class="stg off"><span class="n">7</span><b>Loop</b><span class="v">off (one-shot slices)</span><i></i></div>
+        <div class="stg"><span class="n">7</span><b>Loop</b><span class="v">bar 3 for audition · slices one-shot</span><i></i></div>
         <div class="stg"><span class="n">8</span><b>Fades</b><span class="v">out 10 ms per slice · eq. power</span><i></i></div>
         <div class="stg off"><span class="n">9</span><b>Gain</b><span class="v">0.0 dB</span><i></i></div>
         <div class="stg"><span class="n">10</span><b>Normalise</b><span class="v">peak −0.3 dBFS</span><i></i></div>
@@ -201,7 +204,7 @@
       <div class="dtp pnl" aria-label="Transport">
         <span class="seg sm"><span class="on">A · Processed</span><span>B · Original</span></span>
         <div class="tp"><span class="b on" title="Play"><svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z"/></svg></span><span class="b" title="Stop"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="1"/></svg></span>
-          <span class="b o" title="Loop"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></span>
+          <span class="b o on" title="Loop"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></span>
           <span class="btn sm" style="height:38px;flex:1">Follow ✓</span></div>
         <div class="pos" style="font-size:20px"><span id="pos"></span> <small>/ <span id="dur"></span> · slice 9</small></div>
       </div>
@@ -240,9 +243,10 @@ SVE.boot((E) => {
   document.getElementById("names").innerHTML = [0, 1, 2, 3].map((i) => `<span><i>${E.note(60 + i, "C3")}</i>Amen_174_S${String(i + 1).padStart(2, "0")}</span>`).join("") + `<span class="more">… Amen_174_S16 on D#4 · 16 names, none taken</span>`;
   E.overview(document.getElementById("ov"), { key: "break", region: D.region, view: [from, to], slices: sl, playhead: play });
   E.ruler(document.getElementById("ru"), "break", from, to);
-  E.wave(document.getElementById("wave"), { key: "break", from, to, region: D.region, slices: sl, sel, shade: true, selColour: true, sliceLine: 2, playhead: play, fadeOut: [re - 450, re] });
+  E.wave(document.getElementById("wave"), { key: "break", from, to, region: D.region, slices: sl, sel, shade: true, selColour: true, sliceLine: 2, playhead: play, loop: [sl[8], re], fadeOut: [re - 450, re] });
   E.marks(document.getElementById("mwo"), from, to, sl.map((s, i) => ({ f: s, cls: "sl" + (i === sel ? " on" : ""), text: String(i + 1), top: 4, align: "left", dx: 2 }))
-    .concat([{ f: rs, cls: "se", text: "Start", bottom: 6, align: "left", dx: 4 }, { f: re, cls: "se", text: "End", bottom: 6, align: "right", dx: -4 }]));
+    .concat([{ f: rs, cls: "se", text: "Start", bottom: 10, align: "left", dx: 4 }, { f: re, cls: "se", text: "End", bottom: 10, align: "right", dx: -4 },
+      { f: sl[8], cls: "lp", text: "Loop bar 3", bottom: 10, align: "left", dx: 4 }, { f: re, cls: "fd", text: "Fade 10 ms", bottom: 40, align: "right", dx: -4 }]));
   E.onsets(document.getElementById("odf"), { key: "break", from, to, slices: sl, max: 22 });
   E.inset(document.getElementById("ins"), { key: "break", slice: 8, overlay: true, dot: 2.2 });
   E.keyboard(document.getElementById("kb"), { from: 48, to: 84, root: 60, on: [68], zone: [60, 75], slices: { start: 60, count: 16 }, conv: "C3" });
