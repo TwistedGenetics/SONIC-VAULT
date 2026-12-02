@@ -109,7 +109,11 @@ TEST_CASE ("PNG: a file whose line endings were converted (text checkout or text
     {
         INFO (name);
         const auto bytes = fixture (name);
-        ORG_REQUIRE_OK (png::decode (bytes));
+        {
+            auto original = png::decode (bytes);      // a CHECK, so the conversions below are reported even if this fails
+            INFO ("original: " << orgtest::why (original));
+            CHECK (original.ok());
+        }
         for (const auto& converted : { toCrlf (bytes), toLf (bytes) })
         {
             REQUIRE (converted != bytes);
