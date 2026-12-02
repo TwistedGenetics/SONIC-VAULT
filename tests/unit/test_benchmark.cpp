@@ -84,9 +84,10 @@ TEST_CASE ("Search: phrase plurals and named breaks (SV-R21)", "[search]")
 //  - a replica of each, prepared and bound as the engine does, is executed and then explained in place
 //    (sqlite3_stmt_explain), which shows the plan of that executed statement with its bound values;
 //  - the same for the statement with the values written as literals (built only here, from fixed values).
-// The executed plans and the full-scan steps must be equal. Also printed, not checked: the same statement
-// with a single status written as "= ?" instead of "IN (?)" (a candidate correction), and timings on the
-// 100k generated library (figures of this machine: the sandbox or a hosted CI runner, not the reference Mac).
+// The executed plans and the full-scan steps must be equal. CI run 46808193327 (cd5a877) found them
+// different for one common status: SQLite rewrites a one-element "IN (?)" as "= +?" and then never plans
+// with the bound value; the engine writes one value as "= ?" since (E-109). Also printed, not checked:
+// timings (figures of this machine: the sandbox or a hosted CI runner, not the reference Mac).
 // The SQLite C API is declared here: sv_db exposes the connection (Database::handle) but not the header.
 extern "C" {
 const char* sqlite3_sql (sqlite3_stmt*);
@@ -209,14 +210,6 @@ std::string withLiterals (const std::string& text, const std::vector<std::string
     return out;
 }
 
-/** The candidate correction, for the probe only: one status written as "s.status = ?10". */
-std::string singleStatusAsEquality (const std::string& text)
-{
-    const std::string in = "s.status IN (?10)";
-    const auto at = text.find (in);
-    return at == std::string::npos ? std::string() : text.substr (0, at) + "s.status = ?10" + text.substr (at + in.size());
-}
-
 std::string joined (const std::vector<std::string>& lines, const char* sep)
 {
     std::string s;
@@ -278,7 +271,6 @@ void timeStatusQueries (sv::db::Database& db, const char* library)
             std::vector<Form> forms;
             forms.push_back ({ "bound (engine's SQL)", s.text, binderFor (q, &params), {}, {} });
             forms.push_back ({ "literal", withLiterals (s.text, s.params), binderFor (q, nullptr), {}, {} });
-            if (const auto eq = singleStatusAsEquality (s.text); ! eq.empty()) forms.push_back ({ "probe \"= ?\"", eq, binderFor (q, &params), {}, {} });
             if (countOnly)
             {
                 const std::string from = "FROM sample_files s WHERE";
@@ -378,14 +370,6 @@ TEST_CASE ("Bound status and content-type values get the same query plan as the 
                 std::printf ("%-44s %-7lld %-36s %-12lld %lld/%lld %s\n", label.c_str(), (long long) matches, bound.plan == literal.plan ? "same" : "DIFFER",
                              engine.reprepared, engine.fullscanSteps, literal.counters.fullscanSteps, joined (bound.plan, " /").c_str());
                 if (bound.plan != literal.plan) std::printf ("%-44s %-7s %-36s %-12s %s %s\n", "", "", "  literal:", "", "", joined (literal.plan, " /").c_str());
-                // Probe (printed, not checked): one status written as "= ?" instead of "IN (?)".
-                if (const auto eq = singleStatusAsEquality (s.text); ! eq.empty())
-                {
-                    const auto probe = executeAndExplain (*db, eq, binderFor (q, &s.params));
-                    std::printf ("%-44s %-7s probe \"= ?\": %-21s %-12lld %lld/%lld %s\n", "", "", probe.plan == literal.plan ? "same as literal" : "differs from literal",
-                                 probe.counters.reprepared, probe.counters.fullscanSteps, literal.counters.fullscanSteps, joined (probe.plan, " /").c_str());
-                    CHECK (probe.ids == literal.ids);
-                }
                 for (const auto& l : bound.plan) statusIndexPlans += l.find ("idx_samples_status") != std::string::npos ? 1 : 0;
             }
             CHECK (matches > 0);
@@ -401,6 +385,11 @@ TEST_CASE ("Bound status and content-type values get the same query plan as the 
     // prepared, bound, run to the end and finalized; one warm-up, then seven runs, interleaved. For count,
     // the two plans forced (NOT INDEXED, INDEXED BY the status index) show what each plan costs on this
     // machine, with or without STAT4. Printed, not checked.
+#if defined(SV_TEST_SANITIZED)
+    // Under the sanitizers (SV_SANITIZE) the times say nothing and the 100k library takes most of this
+    // test's time (about 90 s of 112 s in the sandbox): skipped there, kept in every optimised build.
+    std::printf ("\nTimes on the 100k generated library: skipped in this sanitizer build (SV_SANITIZE); measured in optimised builds\n");
+#else
     {
         auto db = memoryDb();
         svault::generateRows (*db, 100000, 1);
@@ -414,4 +403,5 @@ TEST_CASE ("Bound status and content-type values get the same query plan as the 
         db->exec ("ANALYZE");
         timeStatusQueries (*db, "the same library with statuses and types skewed as above (about 90 % analysed)");
     }
+#endif
 }
