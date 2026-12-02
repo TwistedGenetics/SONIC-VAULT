@@ -195,3 +195,56 @@ class TestFindingsVersion040(unittest.TestCase):
             b = tempo.estimate_tempo(x, 44100, version=tempo.V040)
             self.assertEqual((a.gate, a.bpm, a.snapped), (b.gate, b.bpm, b.snapped))
             self.assertFalse(b.sparse_loop)
+
+
+class TestPoliciesVersion041(unittest.TestCase):
+    """Review 02 policies (D-35, E-115): no tempo from three equally spaced hits (F-D21), and the half-time and
+    double-time alternatives of the reported tempo. tempo/0.4.1-proto; 0.4.0 frozen."""
+
+    def test_f_d21_three_cut_hits_are_not_a_tempo(self):
+        # fresh4 TEMPO4-GATE-three-hits and fresh6 TEMPO6-THREEHITS-kicks-0.4s (development material now).
+        sr = 44100
+        x = np.concatenate([s.kick(sr, seed=16930)] * 3 + [np.zeros(2 * sr)])
+        old = tempo.estimate_tempo(x, sr, version=tempo.V040)
+        new = tempo.estimate_tempo(x, sr, version=tempo.V041)
+        self.assertEqual((old.gate, old.onsets), ("ok", 4))          # frozen: 149.8 BPM from the cut
+        self.assertAlmostEqual(old.bpm, 149.8, delta=0.05)
+        self.assertEqual((new.gate, new.bpm, new.onsets, new.hits), ("not_rhythmic", None, 4, 3))
+
+    def test_a_cut_into_silence_is_not_a_hit_but_a_hit_over_a_tail_is(self):
+        sr = 44100
+        k = s.kick(sr, seed=21)
+        x = np.concatenate([np.zeros(sr // 2), k[: int(0.2 * sr)], np.zeros(2 * sr)])   # one kick, cut at 0.2 s
+        env, fps = tempo.onset_strength(x, sr)
+        from scipy.signal import find_peaks
+        pk, _ = find_peaks(env, height=0.3 * float(np.percentile(env, 99)), distance=max(1, int(0.05 * fps)))
+        self.assertEqual(len(pk), 2)                                  # the attack and the cut
+        self.assertEqual(tempo.count_hits(x, sr, pk), 1)
+        sn = s.snare(sr, seed=22)
+        faded = k * np.linspace(1.0, 0.0, len(k)) ** 2                # no cut at the sample's end
+        y = np.concatenate([np.zeros(sr // 2), faded, np.zeros(sr)])
+        t = sr // 2 + int(0.09 * sr)                                  # a snare 90 ms into the kick's tail
+        y[t:t + len(sn)] += 0.5 * sn
+        env, fps = tempo.onset_strength(y, sr)
+        pk, _ = find_peaks(env, height=0.3 * float(np.percentile(env, 99)), distance=max(1, int(0.05 * fps)))
+        self.assertEqual((len(pk), tempo.count_hits(y, sr, pk)), (2, 2))
+
+    def test_sparse_and_dense_loops_keep_their_tempo(self):
+        for x, sr, bpm in ((s.jungle_break(171, 4, 44100, "ht5_d", seed=14040, kit=s.FRESH5_KITS[1]), 44100, 171.0),
+                           (s.jungle_break(166, 2, 48000, "ks1h_a", seed=16003, kit=s.FRESH6_KITS[0]), 48000, 166.0),
+                           (s.jungle_break(172, 2, 44100, "jungle_a", seed=3), 44100, 172.0)):
+            a = tempo.estimate_tempo(x, sr, version=tempo.V040)
+            b = tempo.estimate_tempo(x, sr, version=tempo.V041)
+            self.assertEqual((a.gate, a.bpm, a.snapped), (b.gate, b.bpm, b.snapped))
+            self.assertAlmostEqual(b.bpm, bpm, delta=0.01)
+            self.assertGreaterEqual(b.hits, tempo.MIN_ONSETS)
+
+    def test_alternatives_are_those_of_the_reported_tempo(self):
+        x = s.jungle_break(166, 2, 48000, "ks1h_a", seed=16003, kit=s.FRESH6_KITS[0])
+        old = tempo.estimate_tempo(x, 48000, version=tempo.V040)
+        new = tempo.estimate_tempo(x, 48000, version=tempo.V041)
+        self.assertTrue(new.snapped)
+        self.assertAlmostEqual(old.candidates[0][0], old.unsnapped_bpm / 2, delta=0.001)   # 0.4.0: the estimate's
+        levels = [c for c, _ in new.candidates]
+        for f in (0.5, 1.0, 2.0):
+            self.assertAlmostEqual(levels[(0.5, 1.0, 2.0).index(f)], f * new.bpm, delta=0.001)

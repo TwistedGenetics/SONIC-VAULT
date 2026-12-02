@@ -64,6 +64,8 @@ VERSION_SETS = {
     "0.3.0+tempo0.3.1": {"key": K.V030, "tempo": T.V031, "root": P.ROOT_V030, "oct": P.OCT_V020},
     # Sixth increment: tempo/0.4.0-proto (sparse loops, F-D22; the low-onset gate, F-D23).
     "0.3.0+tempo0.4.0": {"key": K.V030, "tempo": T.V040, "root": P.ROOT_V030, "oct": P.OCT_V020},
+    # Seventh increment (Review 02 policies): tempo/0.4.1-proto (no tempo from three hits, F-D21).
+    "0.3.0+tempo0.4.1": {"key": K.V030, "tempo": T.V041, "root": P.ROOT_V030, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7")

@@ -1,4 +1,4 @@
-"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.3.0-proto (Stream D).
+"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.4.1-proto (Stream D).
 
 Method:
   1. Resample to 22.05 kHz; prepend N_FFT zeros; magnitude STFT (1024-point Hann, hop 128: 172.3 frames per
@@ -77,6 +77,25 @@ Versions:
                      on fresh5 sparse loops and all FAIL to PASS (5 of the 16 2-bar ht5_c/ht5_d loops and both
                      4-bar ht5_d loops); no other verdict or measurement changes; every counter-case stays refused
                      and the pad expectation (F-D8) is unchanged. The F-D23 change moves no record.
+  tempo/0.4.1-proto  0.4.0 plus the Review 02 policy "no stable BPM from three equally spaced hits alone" (D-35,
+                     E-115; finding F-D21). Material with fewer than MIN_ONSETS (4) hits (onsets that are attacks,
+                     count_hits) is not rhythmic. Cause of F-D21: three kicks cut at their spacing and followed by silence give a
+                     fourth onset at the cut (an offset: the energy falls by 5.6 dB across it), which reached
+                     MIN_ONSETS, so the hits passed the low-onset gate at 149.8 BPM. An attack is told from an
+                     offset by count_hits: the mean square rises across the onset, or the median absolute first
+                     difference more than doubles (a snare or hat over a kick's tail can lower the mean square:
+                     the first rule alone left 2-bar sparse development loops at exactly 4 hits). hits is
+                     reported. The window lengths and the ratio were set before any measurement of them. On the
+                     development matrices (original, fresh, dnb, fresh4, fresh5, fresh6), with 0.4.0's results:
+                     every loop and excerpt that receives a tempo has at least 6 hits; the two pads that receive
+                     one (F-D8) have 4, so this rule does not refuse them; the two three-hit files have 3. Also from 0.4.1, the
+                     candidates of a tempo snapped to the loop length are those of the snapped tempo (below).
+Policies kept by every version (Review 02, recorded per version in docs/research/ai-dsp/VALIDATION.md):
+  - half-time and double-time alternatives: candidates always holds T/2, T and 2T with their salience (for the
+    estimate when the gate refuses). Up to 0.4.0, a tempo snapped to the loop length kept the candidates of the
+    unsnapped estimate (83.02, 166.04, 332.08 for a loop reported at 166.0002); from 0.4.1 they are those of the
+    reported tempo;
+  - no confident tempo without rhythmic evidence: the gates above; score is raw and uncalibrated.
 """
 from __future__ import annotations
 
@@ -93,8 +112,10 @@ V020 = "tempo/0.2.0-proto"
 V030 = "tempo/0.3.0-proto"
 V031 = "tempo/0.3.1-proto"
 V040 = "tempo/0.4.0-proto"
-VERSIONS = (V010, V020, V030, V031, V040)
-METHOD_VERSION = V040          # the latest; 0.1.0 to 0.3.1 stay selectable and unchanged
+V041 = "tempo/0.4.1-proto"
+VERSIONS = (V010, V020, V030, V031, V040, V041)
+METHOD_VERSION = V041          # the latest; 0.1.0 to 0.4.0 stay selectable and unchanged
+V04X = (V040, V041)            # the 0.4 rules (sparse loops, the low-onset gate at gate_bpm)
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -115,6 +136,9 @@ SPARSE_MIN_ALIGNMENT = 0.75     # 0.4.0-proto: share of onsets on the 16th-note 
 SPARSE_GRID_TOLERANCE = 0.015   # seconds
 SPARSE_MIN_BAR_REPEAT = 0.17    # circular autocorrelation of the loop's onset envelope at one bar
 SHORT_MULTIPLES = 4             # 0.3.0-proto: fewer beat multiples of the slowest preferred tempo -> half-beat salience
+HIT_PRE_SECONDS = 0.03          # 0.4.1-proto: an onset is a hit when the RMS after it exceeds the RMS before it
+HIT_POST_SECONDS = 0.05
+HIT_HF_RATIO = 2.0
 
 
 @dataclass
@@ -136,6 +160,7 @@ class TempoResult:
     grid_alignment: float | None = None      # 0.4.0: evidence of the sparse-loop test
     bar_repeat: float | None = None          # 0.4.0: evidence of the sparse-loop test
     loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
+    hits: int | None = None                  # 0.4.1: onsets that are attacks (energy rises across them)
 
 
 def onset_strength(x: np.ndarray, sr: int):
@@ -266,6 +291,28 @@ def _sparse_evidence(env, pk, duration, preferred_lo):
     return (c[0][2], c[0][3]) if c else (None, None)
 
 
+def count_hits(x: np.ndarray, sr: int, pk: np.ndarray) -> int:
+    """tempo/0.4.1-proto: the onsets (envelope frames pk) that are attacks. Across the onset time, compared over
+    HIT_PRE_SECONDS before and HIT_POST_SECONDS after it: the input's mean square rises, or the median of its
+    absolute first difference (a high-frequency level that one click cannot move) rises by more than
+    HIT_HF_RATIO. A cut into silence fails both; a snare or hat over a kick's tail passes the second. An onset
+    with nothing before it counts."""
+    x = np.asarray(x, dtype=float)
+    d = np.abs(np.diff(x, prepend=x[:1]))
+    pre_n, post_n = int(round(HIT_PRE_SECONDS * sr)), int(round(HIT_POST_SECONDS * sr))
+    hits = 0
+    for p in pk:
+        i = max(0, int(round(frame_time(p) * sr)))
+        lo = max(0, i - pre_n)
+        pre, post = x[lo:i], x[i:i + post_n]
+        e_pre = float(np.mean(pre * pre)) if len(pre) else 0.0
+        e_post = float(np.mean(post * post)) if len(post) else 0.0
+        m_pre = float(np.median(d[lo:i])) if i > lo else 0.0
+        m_post = float(np.median(d[i:i + post_n])) if len(post) else 0.0
+        hits += e_post > e_pre or m_post > HIT_HF_RATIO * m_pre
+    return hits
+
+
 def _grid_peak(grid: np.ndarray, sal: np.ndarray) -> float:
     """The grid tempo of the largest finite salience, refined by parabolic interpolation (as in 0.1.0)."""
     i = int(np.nanargmax(np.where(np.isfinite(sal), sal, -np.inf)))
@@ -294,8 +341,11 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     onsets = int(len(pk))
     if onsets < MIN_ONSETS:
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets)
+    hits = count_hits(x, sr, pk) if version == V041 else None
+    if hits is not None and hits < MIN_ONSETS:           # 0.4.1: three hits (or fewer) are not a tempo
+        return TempoResult(METHOD, "not_rhythmic", onsets=onsets, hits=hits)
     r = _acf(env)
-    half = version in (V030, V031, V040) and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
+    half = version in (V030, V031) + V04X and SHORT_MULTIPLES * 60.0 * fps / preferred_lo > MAX_LAG_FRACTION * (len(r) - 1)
     sal_fn = salience_short if half else salience
     grid = np.arange(preferred_lo, 2.0 * preferred_lo, GRID_STEP)
     sal = np.array([sal_fn(r, fps, b) for b in grid])
@@ -304,7 +354,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     bpm = _grid_peak(grid, sal)
     # 0.3.1: the gate's estimate is the full-beat one (0.2.0's), whatever rule then chooses the reported tempo.
     gate_bpm = bpm
-    if version in (V031, V040) and half:
+    if version in (V031,) + V04X and half:
         gate_bpm = _grid_peak(grid, np.array([salience(r, fps, b) for b in grid]))
     # Score, candidates and the rhythm gate use the full-beat salience in every version (0.3.0 changes only which
     # tempo is chosen, not whether the material is rhythmic).
@@ -313,14 +363,14 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     for b in (bpm / 2.0, bpm, bpm * 2.0):
         sv = salience(r, fps, b)
         cands.append((round(b, 3), round(sv, 4) if math.isfinite(sv) else None))
-    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets, half_beat=half)
+    res = TempoResult(METHOD, "ok", bpm=bpm, score=score, candidates=cands, onsets=onsets, half_beat=half, hits=hits)
 
     def family_of(b):
         """Best selection salience over {b/2, b, 2b} (0.3.0 loop-length evidence)."""
         return max((v for v in (sal_fn(r, fps, b), sal_fn(r, fps, b / 2.0), sal_fn(r, fps, b * 2.0)) if math.isfinite(v)),
                    default=-math.inf)
 
-    if version in (V031, V040):
+    if version in (V031,) + V04X:
         res.gate_bpm = gate_bpm
         family = max((v for v in (salience(r, fps, gate_bpm), salience(r, fps, gate_bpm / 2.0), salience(r, fps, gate_bpm * 2.0))
                       if math.isfinite(v)), default=-math.inf)
@@ -328,10 +378,10 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         family = max(v for v in (score, salience(r, fps, bpm / 2.0), salience(r, fps, bpm * 2.0)) if math.isfinite(v))
     res.family_score = family
     use_family = version != V010 and onsets >= FAMILY_MIN_ONSETS
-    low_onset_score = salience(r, fps, gate_bpm) if version == V040 else score     # F-D23 (0.4.0)
+    low_onset_score = salience(r, fps, gate_bpm) if version in V04X else score     # F-D23 (0.4.0)
     if (family if use_family else low_onset_score) < MIN_PERIODICITY:
         res.gate, res.bpm = "not_rhythmic", None
-        if version == V040 and snap and onsets >= FAMILY_MIN_ONSETS:
+        if version in V04X and snap and onsets >= FAMILY_MIN_ONSETS:
             hit = _sparse_loop(env, pk, duration, preferred_lo)
             if hit is not None:
                 b, n, al, rep = hit
@@ -340,7 +390,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
                 res.score = salience(r, fps, b)
                 res.candidates = [(round(c, 3), round(v, 4) if math.isfinite(v) else None)
                                   for c, v in ((c, salience(r, fps, c)) for c in (b / 2.0, b, b * 2.0))]
-            elif version == V040:
+            elif version in V04X:
                 res.grid_alignment, res.bar_repeat = _sparse_evidence(env, pk, duration, preferred_lo)
         return res
     if snap:
@@ -355,7 +405,10 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
             if res.seam_correlation >= SEAM_MIN_CORRELATION:
                 res.unsnapped_bpm = bpm
                 res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
-        if version in (V030, V031, V040) and not res.snapped:
+                if version == V041:      # the alternatives are those of the reported (snapped) tempo
+                    res.candidates = [(round(c, 3), round(v, 4) if math.isfinite(v) else None)
+                                      for c, v in ((c, salience(r, fps, c)) for c in (res.bpm / 2.0, res.bpm, res.bpm * 2.0))]
+        if version in (V030, V031) + V04X and not res.snapped:
             # Loop-length evidence (F-D14): a seamless whole-beat loop length whose metrical family is at least as
             # salient as the estimate's.
             for n in LOOP_BEATS:
