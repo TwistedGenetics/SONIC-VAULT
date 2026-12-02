@@ -359,6 +359,20 @@ not resolved by renaming: they are a destination conflict (section 7).
 
 ### 7.1 Pre-flight (before anything is written)
 
+**Paths: shown as given, compared resolved.**
+- **Shown as given.** Every path the exporter reports, records or writes through is the destination as
+  the user gave it, made absolute but never resolved: the report's target, leftovers, cleanup lists and
+  `export_jobs.destination_path`.
+- **Compared resolved.** Every safety comparison uses resolved paths on both sides, with links and
+  macOS's `/var` → `/private/var` followed and Windows 8.3 short names (`RUNNER~1`) expanded. Those
+  comparisons are: the library guard, cleanup's library check and duplicate detection, and the render
+  store's own-folder and library checks.
+- **Why.** A resolved path is the wrong thing to show the user (it is not the folder they picked). An
+  unresolved path is the wrong thing to compare: two spellings of one folder would look different.
+- **The render store** records its own files under its resolved folders, because it chose them.
+- CI found the mixed form on macOS and Windows; a test with a destination reached through a link
+  reproduces it on Linux.
+
 - **Library guard.** The final export path, after resolving symbolic links of its existing parent, must
   not be inside a registered library, and no registered library may be inside it (a later replace could
   otherwise remove library files). Comparison is component-wise, using the collision key rules of the
@@ -401,6 +415,10 @@ flowchart LR
 - **Destination failures abort the job** (disk full, permission denied, I/O error, failed rename): the
   staging folder is removed, nothing appears at the final path, and the job is `failed`.
 - **Sources are opened read-only**; the exporter has no API that writes outside the destination.
+- **Nothing is removed or renamed while a file inside it is open.** Windows refuses that; Linux and
+  macOS allow it, so the mistake shows only there. CI found it in start-up cleanup, which read the marker
+  with a stream still open. The tests' fault-injecting file system refuses the same operations on Linux
+  (it checks `/proc/self/fd`), so every fault test checks this rule.
 
 ### 7.3 Never overwrite without confirmation
 
