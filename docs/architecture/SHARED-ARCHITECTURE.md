@@ -34,6 +34,7 @@ The modules follow doc 13. New modules are created by the stream that owns them,
 | `sv_similarity` | domain | Stream E | new |
 | `sv_export` | domain | Stream F | new |
 | `sv_files` | domain | Lead (only writer inside libraries; confirmed operations only) | not started |
+| `sv_contracts` | foundation (header-only) | Lead | new: the integration contracts C1 to C7 ([INTEGRATION-CONTRACTS.md](INTEGRATION-CONTRACTS.md)); depends on `sv_core` only |
 
 `sv_editor` is new to doc 13. It holds the editing session: selection, markers, edit history (undo/redo), and the mapping from edits to recipe stages. It has no GUI code, so the editor's engine and its interface stay separate, as the owner asked.
 
@@ -41,6 +42,11 @@ The modules follow doc 13. New modules are created by the stream that owns them,
 
 These rules hold in addition to doc 05's dependency rules.
 1. **Libraries stay GUI-free.** Domain and audio libraries never include JUCE GUI headers. `sv_dsp`, `sv_render` and `sv_engine` never include `sv_db`, file-system or ML headers.
+   - **`sv_render` has two parts.** Its pure render core has no file-system header and no file I/O: the recipe check, the stages and the encoding to bytes (`renderAudio`, `encodeWav`, the render key).
+   - **Only its file-output adapter writes files.** That is the C4 `Renderer` implementation (`FileRenderer`).
+   - **And only into the render store.** It writes only into the output directory it is given, which in the application is the C6 render store's staging area. That directory is never inside a library or next to the source.
+   - **Keep the adapter in its own source files,** so the rule stays checkable.
+   - **C1 access is allowed in the core.** The core may read PCM through the C1 `PcmSource` interface (`sv/contracts/PcmAccess.h`), which includes no file-system header. (Lead's clarification, 2 December 2026, of Stream C's finding.)
 2. **Source audio is read-only.** Nothing writes inside a registered library except `sv_files`, for a user-confirmed command. Tests hash every fixture before and after.
 3. **Precise editing reads PCM.** The sample editor and renderer read PCM through `sv_audio_io`. The waveform overview cache (`sv_waveform`, quantised levels) is for drawing only, and is never a source for editing, analysis or rendering.
 4. **Rendering is deterministic.** A render is a pure function of (source content hash, recipe hash, render settings, renderer version). The same inputs give byte-identical output on the same build and platform. Floating-point differences between platforms are measured and documented, not assumed away.
