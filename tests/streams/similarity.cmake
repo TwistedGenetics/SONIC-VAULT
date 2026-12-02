@@ -9,7 +9,8 @@ if(TARGET sv_similarity)
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_near_duplicates.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_kinds.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_index_file.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_invariant.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_invariant.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_variant.cpp)
   target_link_libraries(sv_tests_similarity PRIVATE sv_similarity sv_core Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_similarity PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   target_include_directories(sv_tests_similarity PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/similarity")
