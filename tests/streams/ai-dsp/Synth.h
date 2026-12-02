@@ -112,9 +112,11 @@ inline std::vector<float> noise (double seconds, double rate, std::uint32_t seed
     differentiated noise), closed hat (three times differentiated noise). Patterns as the Python generator's. */
 inline std::vector<float> drumLoop (double bpm, int bars, double rate, int pattern, std::uint32_t seed, double swing = 0.0)
 {
-    static const std::vector<int> kick[4] = { { 0, 4, 8, 12 }, { 0, 10 }, { 0, 2, 10, 11 }, { 0, 7 } };
-    static const std::vector<int> snare[4] = { { 4, 12 }, { 4, 12 }, { 4, 7, 9, 12, 15 }, { 8 } };
-    static const std::vector<int> hat[4] = { { 2, 6, 10, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 } };
+    // Patterns 0-3 as the Python generator's; 4 and 5 are half-time patterns with off-beat kicks (C++ only).
+    static const std::vector<int> kick[6] = { { 0, 4, 8, 12 }, { 0, 10 }, { 0, 2, 10, 11 }, { 0, 7 }, { 0, 6, 11 }, { 0, 3, 10 } };
+    static const std::vector<int> snare[6] = { { 4, 12 }, { 4, 12 }, { 4, 7, 9, 12, 15 }, { 8 }, { 8 }, { 8 } };
+    static const std::vector<int> hat[6] = { { 2, 6, 10, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 },
+                                             { 0, 2, 4, 6, 8, 10, 12, 14 }, { 0, 2, 4, 6, 8, 10, 12, 14 } };
     Lcg g (seed);
     auto voice = [&] (int which)
     {

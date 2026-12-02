@@ -1,4 +1,4 @@
-// Validation report of the C++ DSP ports (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0) against analytic
+// Validation report of the C++ DSP ports (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0) against analytic
 // references: every expected value is a parameter of a fixture generated here (Synth.h, written independently
 // of the Python generators). Printed as a Markdown table; each row is PASS, FAIL or ERROR (a missing value is
 // ERROR, never PASS). Exit status 1 when any row is not PASS. Stream D. Not an accuracy claim about real
@@ -72,6 +72,35 @@ int main()
             add ("CPP-TEMPO-EXCERPT-" + fmt (bpm, 0) + "-" + patternNames[p], "BPM of a swung 4.6 s excerpt", fmt (bpm, 2),
                  r.bpm ? std::optional<std::string> (fmt (*r.bpm) + (r.snapped ? " snapped" : "")) : std::optional<std::string> ("gate " + r.gate), "Accuracy 1 (4 %), not snapped", ok);
         }
+    // tempo/0.3.1. Roles decided before the first run: 2-bar half-time loops with off-beat kicks and 8th-note hats are
+    // gating (F-D14: dnb 2/2, fresh4 HT2 28/28 with 0.3.1); short excerpts are characterisation (F-D7 is only partly
+    // fixed: fresh4 EXC 21/24, fresh5 EXC 19/24).
+    for (int p : { 4, 5 })
+        for (double bpm : { 160.0, 165.0, 170.0, 174.0 })
+            for (double rate : { 44100.0, 48000.0 })
+            {
+                const auto x = syn::drumLoop (bpm, 2, rate, p, ++seed);
+                const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), rate);
+                const bool ok = r.gate == "ok" && r.bpm && r.snapped && std::abs (*r.bpm - bpm) <= 0.01;
+                add ("CPP-TEMPO31-HT2-p" + std::to_string (p) + "-" + fmt (bpm, 0) + "-" + fmt (rate, 0), "BPM of a 2-bar half-time loop (off-beat kicks)",
+                     fmt (bpm, 2), r.bpm ? std::optional<std::string> (fmt (*r.bpm) + (r.snapped ? " snapped" : " not snapped")) : std::optional<std::string> ("gate " + r.gate),
+                     "+/- 0.01, snapped", ok);
+            }
+    {
+        int i = 0;
+        for (auto [p, bpm] : { std::pair { 2, 92.0 }, std::pair { 2, 96.0 }, std::pair { 2, 100.0 }, std::pair { 2, 104.0 }, std::pair { 1, 110.0 }, std::pair { 1, 118.0 } })
+        {
+            const auto loop = syn::drumLoop (bpm, 8, 44100, p, ++seed, 0.06);
+            const auto a = (std::ptrdiff_t) ((0.15 + 0.1 * i) * 44100), len = (std::ptrdiff_t) ((2.6 + 0.15 * i) * 44100);
+            const std::vector<float> ex (loop.begin() + a, loop.begin() + a + len);
+            const auto r = estimateTempo (ex.data(), (std::int64_t) ex.size(), 44100);
+            characterise ("CPP-TEMPO31-EXC-" + std::string (patternNames[p]) + "-" + fmt (bpm, 0), "BPM of a short excerpt (" + fmt (len / 44100.0, 2) + " s)",
+                          fmt (bpm, 2), std::optional<std::string> (r.bpm ? fmt (*r.bpm) + (r.halfBeat ? " (half-beat)" : "") : "gate " + r.gate),
+                          "Accuracy 1 (4 %)", r.bpm && std::abs (*r.bpm - bpm) <= 0.04 * bpm,
+                          "F-D7 is partly fixed (fresh4 EXC 21/24, fresh5 EXC 19/24 with tempo/0.3.1-proto)");
+            ++i;
+        }
+    }
     {
         const auto nz = syn::noise (4.0, 44100, 77);
         const auto r = estimateTempo (nz.data(), (std::int64_t) nz.size(), 44100);
@@ -216,7 +245,7 @@ int main()
 
     const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     int pass = 0, fail = 0, error = 0;
-    std::printf ("# C++ DSP port validation (tempo/0.2.0, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
+    std::printf ("# C++ DSP port validation (tempo/0.3.1, key/0.3.0, octave-check/0.2.0, root-note/0.3.0)\n\n");
     std::printf ("Analytic references: fixture parameters (tests/streams/ai-dsp/Synth.h). Synthetic material only; not an accuracy claim.\n\n");
     std::printf ("| ID | Quantity | Reference | Measured | Tolerance | Status |\n|---|---|---|---|---|---|\n");
     std::size_t gating = 0;

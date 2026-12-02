@@ -93,7 +93,7 @@ TEST_CASE ("Peak picking, percentiles and Python modulo behave like NumPy and Sc
     CHECK (rfftBinHz (8, 8000) == 1000.0);
 }
 
-TEST_CASE ("tempo/0.2.0: trimmed loops snap to the exact tempo; excerpts do not; gates", "[ai-dsp][dsp-port]")
+TEST_CASE ("tempo/0.3.1 and 0.2.0: trimmed loops snap to the exact tempo; excerpts do not; gates", "[ai-dsp][dsp-port]")
 {
     for (double rate : { 44100.0, 48000.0 })
         for (int pattern = 0; pattern < 4; ++pattern)
@@ -105,7 +105,12 @@ TEST_CASE ("tempo/0.2.0: trimmed loops snap to the exact tempo; excerpts do not;
             CHECK (r.snapped);
             CHECK (r.loopBeats == 16);
             CHECK (std::abs (*r.bpm - 174.0) < 0.01);
-            CHECK (r.method == std::string ("tempo/0.2.0"));
+            CHECK (r.method == std::string ("tempo/0.3.1"));
+            TempoSettings old;
+            old.method = TempoMethod::v020;
+            const auto o = estimateTempo (x.data(), (std::int64_t) x.size(), rate, old);
+            CHECK (o.method == std::string ("tempo/0.2.0"));
+            CHECK (o.bpm == r.bpm);                       // 4-bar loops: not short material, the same result
         }
     const auto loop = syn::drumLoop (140, 8, 44100, 2, 21);
     const std::vector<float> excerpt (loop.begin() + 13000, loop.begin() + 13000 + 5 * 44100);
@@ -269,4 +274,26 @@ TEST_CASE ("key/0.3.0: the opening bass gives natural-minor loops their key; one
     const auto m = detectKey (major.data(), (std::int64_t) major.size(), 44100);
     CHECK (m.singleSeries == false);
     CHECK (m.tonicEvidence == "profile");
+}
+
+TEST_CASE ("tempo/0.3.1: short half-time loops snap; the rhythm gate decides as tempo/0.2.0 does", "[ai-dsp][dsp-port]")
+{
+    const auto loop = syn::drumLoop (172, 2, 44100, 4, 901);
+    const auto r = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100);
+    REQUIRE (r.gate == "ok");
+    CHECK (r.method == std::string ("tempo/0.3.1"));
+    CHECK (r.snapped);
+    CHECK (std::abs (*r.bpm - 172.0) <= 0.01);
+    CHECK (r.halfBeat);
+    TempoSettings old;
+    old.method = TempoMethod::v020;
+    const auto nz = syn::noise (3.0, 44100, 902);
+    for (const auto* x : { &loop, &nz })
+    {
+        const auto a = estimateTempo (x->data(), (std::int64_t) x->size(), 44100, old);
+        const auto b = estimateTempo (x->data(), (std::int64_t) x->size(), 44100);
+        CHECK (a.method == std::string ("tempo/0.2.0"));
+        CHECK ((a.gate == "not_rhythmic") == (b.gate == "not_rhythmic"));
+        if (a.familyScore && b.familyScore) CHECK (*a.familyScore == *b.familyScore);
+    }
 }

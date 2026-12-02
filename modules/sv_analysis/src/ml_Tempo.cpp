@@ -1,4 +1,4 @@
-// Tempo estimation: port of tempo/0.2.0-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
+// Tempo estimation: port of tempo/0.2.0-proto and tempo/0.3.1-proto. Stream D, phase-4/ai-dsp. Each step names the Python line it
 // reproduces (prototypes/ai-dsp/svproto/tempo.py).
 #include "sv/analysis/ml_Tempo.h"
 #include "sv/analysis/ml_Spectral.h"
@@ -38,14 +38,48 @@ std::vector<double> autocorrelation (const std::vector<double>& env)
     return r;
 }
 
+// salience: np.mean over the multiples (NumPy's pairwise sum).
 double salience (const std::vector<double>& r, double bpm)
 {
     const double L = 60.0 * fps / bpm;
-    double sum = 0;
-    int count = 0;
+    std::vector<double> v;
     for (int k = 1; k <= kMultiples; ++k)
-        if ((double) k * L <= maxLagFraction * (double) (r.size() - 1)) { sum += interpolate (r, (double) k * L); ++count; }
-    return count >= 2 ? sum / count : -INFINITY;
+        if ((double) k * L <= maxLagFraction * (double) (r.size() - 1)) v.push_back (interpolate (r, (double) k * L));
+    return v.size() >= 2 ? npSum (v.data(), v.size()) / (double) v.size() : -INFINITY;
+}
+
+// salience_half (0.3.x): the same over 2 kMultiples half-beat multiples.
+double salienceHalf (const std::vector<double>& r, double bpm)
+{
+    const double L = 30.0 * fps / bpm;
+    std::vector<double> v;
+    for (int k = 1; k <= 2 * kMultiples; ++k)
+        if ((double) k * L <= maxLagFraction * (double) (r.size() - 1)) v.push_back (interpolate (r, (double) k * L));
+    return v.size() >= 2 ? npSum (v.data(), v.size()) / (double) v.size() : -INFINITY;
+}
+
+// salience_short (0.3.x): the mean of the beat and half-beat saliences.
+double salienceShort (const std::vector<double>& r, double bpm)
+{
+    const double a = salience (r, bpm), b = salienceHalf (r, bpm);
+    return std::isfinite (a) && std::isfinite (b) ? 0.5 * (a + b) : -INFINITY;
+}
+
+// _grid_peak: the grid tempo of the largest finite salience (first on ties), parabolic refinement.
+double gridPeak (const std::vector<double>& grid, const std::vector<double>& sal)
+{
+    std::size_t best = 0;
+    bool found = false;
+    for (std::size_t i = 0; i < sal.size(); ++i)
+        if (std::isfinite (sal[i]) && (! found || sal[i] > sal[best])) { best = i; found = true; }
+    double bpm = grid[best];
+    if (best > 0 && best + 1 < grid.size() && std::isfinite (sal[best - 1]) && std::isfinite (sal[best]) && std::isfinite (sal[best + 1]))
+    {
+        const double y0 = sal[best - 1], y1 = sal[best], y2 = sal[best + 1];
+        const double den = y0 - 2 * y1 + y2;
+        if (den < 0) bpm += gridStep * 0.5 * (y0 - y2) / den;
+    }
+    return bpm;
 }
 
 double pearson (const std::vector<double>& a, const std::vector<double>& b)
@@ -124,6 +158,8 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
+    const bool v031 = st.method == TempoMethod::v031;
+    res.method = v031 ? tempoVersion : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
@@ -139,6 +175,9 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     const auto r = autocorrelation (env);
     // np.arange(lo, 2 lo, 0.05): length ceil(lo / 0.05), values lo + i * ((lo + 0.05) - lo).
     const double lo = st.preferredLo, hi = 2.0 * st.preferredLo;
+    const bool half = v031 && 4.0 * 60.0 * fps / lo > maxLagFraction * (double) (r.size() - 1);
+    res.halfBeat = half;
+    auto selection = [&] (double b) { return half ? salienceShort (r, b) : salience (r, b); };
     const auto count = (std::size_t) std::ceil ((hi - lo) / gridStep);
     const double delta = (lo + gridStep) - lo;
     std::vector<double> grid (count), sal (count);
@@ -146,20 +185,26 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     for (std::size_t i = 0; i < count; ++i)
     {
         grid[i] = i == 0 ? lo : lo + (double) i * delta;
-        sal[i] = salience (r, grid[i]);
+        sal[i] = selection (grid[i]);
         anyFinite = anyFinite || std::isfinite (sal[i]);
     }
     if (! anyFinite) { res.gate = "too_short"; return res; }
-    std::size_t best = 0;
-    for (std::size_t i = 1; i < count; ++i)
-        if (sal[i] > sal[best]) best = i;
-    double bpm = grid[best];
-    if (best > 0 && best + 1 < count && std::isfinite (sal[best - 1]) && std::isfinite (sal[best]) && std::isfinite (sal[best + 1]))
+    double bpm = gridPeak (grid, sal);
+    double gateBpm = bpm;
+    if (half)
     {
-        const double y0 = sal[best - 1], y1 = sal[best], y2 = sal[best + 1];
-        const double den = y0 - 2 * y1 + y2;
-        if (den < 0) bpm += gridStep * 0.5 * (y0 - y2) / den;
+        std::vector<double> full (count);
+        for (std::size_t i = 0; i < count; ++i) full[i] = salience (r, grid[i]);
+        gateBpm = gridPeak (grid, full);
     }
+    // Metrical family by the selection salience (0.3.x loop-length evidence).
+    auto familyOf = [&] (double b)
+    {
+        double f = -INFINITY;
+        for (double c : { selection (b), selection (b / 2.0), selection (b * 2.0) })
+            if (std::isfinite (c)) f = std::max (f, c);
+        return f;
+    };
     const double score = salience (r, bpm);
     res.score = score;
     double family = score;
@@ -168,6 +213,13 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
         const double sv = salience (r, b);
         res.candidates.push_back ({ b, std::isfinite (sv) ? std::optional<double> (sv) : std::nullopt });
         if (std::isfinite (sv)) family = std::max (family, sv);
+    }
+    if (v031)
+    {
+        res.gateBpm = gateBpm;
+        family = -INFINITY;
+        for (double c : { salience (r, gateBpm), salience (r, gateBpm / 2.0), salience (r, gateBpm * 2.0) })
+            if (std::isfinite (c)) family = std::max (family, c);
     }
     res.familyScore = family;
     res.gate = "ok";
@@ -195,6 +247,33 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 res.bpm = bestBpm;
                 res.snapped = true;
                 res.loopBeats = bestN;
+            }
+        }
+        if (v031 && ! res.snapped)
+        {
+            // Loop-length evidence: a seamless whole-beat loop length at least as salient (as a family).
+            for (int n : loopBeats)
+            {
+                const double b = 60.0 * n / duration;
+                if (! (lo <= b && b < hi)) continue;
+                const double seam = seamCorrelation (x, sampleRate, b, n);
+                if (seam >= seamMinCorrelation && familyOf (b) >= familyOf (bpm))
+                {
+                    res.unsnappedBpm = bpm;
+                    res.seamCorrelation = seam;
+                    res.bpm = b;
+                    res.snapped = true;
+                    res.loopBeats = n;
+                    res.loopEvidence = true;
+                    res.score = salience (r, b);
+                    res.candidates.clear();
+                    for (double c : { b / 2.0, b, b * 2.0 })
+                    {
+                        const double sv = salience (r, c);
+                        res.candidates.push_back ({ c, std::isfinite (sv) ? std::optional<double> (sv) : std::nullopt });
+                    }
+                    break;
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
 // Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
 // Stream D. Reads raw little-endian float32 mono and prints one JSON object. Tests and tools only.
-//   sv_ai_dsp_cli tempo  <file.f32> <sample rate>
+//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1]   (default 0.3.1)
 //   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0]   (default 0.3.0)
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
@@ -74,15 +74,19 @@ int main (int argc, char** argv)
     const auto n = (std::int64_t) x.size();
     if (mode == "tempo")
     {
-        const auto r = estimateTempo (x.data(), n, rate);
+        TempoSettings settings;
+        if (argc >= 5 && std::string (argv[4]) == "0.2.0") settings.method = TempoMethod::v020;
+        const auto r = estimateTempo (x.data(), n, rate, settings);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
             c += (i ? ", [" : "[") + num (r.candidates[i].bpm) + ", " + opt (r.candidates[i].salience) + "]";
         c += "]";
         std::printf ("{\"method\": %s, \"gate\": %s, \"bpm\": %s, \"score\": %s, \"family_score\": %s, \"snapped\": %s, "
-                     "\"loop_beats\": %d, \"unsnapped_bpm\": %s, \"seam_correlation\": %s, \"onsets\": %d, \"candidates\": %s}\n",
+                     "\"loop_beats\": %d, \"unsnapped_bpm\": %s, \"seam_correlation\": %s, \"onsets\": %d, \"candidates\": %s, "
+                     "\"half_beat\": %s, \"loop_evidence\": %s, \"gate_bpm\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), opt (r.bpm).c_str(), opt (r.score).c_str(), opt (r.familyScore).c_str(),
-                     r.snapped ? "true" : "false", r.loopBeats, opt (r.unsnappedBpm).c_str(), opt (r.seamCorrelation).c_str(), r.onsets, c.c_str());
+                     r.snapped ? "true" : "false", r.loopBeats, opt (r.unsnappedBpm).c_str(), opt (r.seamCorrelation).c_str(), r.onsets, c.c_str(),
+                     r.halfBeat ? "true" : "false", r.loopEvidence ? "true" : "false", opt (r.gateBpm).c_str());
     }
     else if (mode == "key")
     {

@@ -1,6 +1,6 @@
 #pragma once
-// Tempo (BPM) estimation: C++ port of the Python reference tempo/0.2.0-proto (prototypes/ai-dsp/svproto/
-// tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
+// Tempo (BPM) estimation: C++ port of the Python references tempo/0.3.1-proto (the default) and tempo/0.2.0-proto
+// (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
 // not called by the scanner; its version names the reference it ports. Validation and parity:
 // docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -11,6 +11,17 @@
 // (n = 8, 16, 32, 64 beats) when within 1.5 % and the loop seam correlates >= 0.7.
 // Gates: too_short (< 2 s), silent (< -60 dBFS), not_rhythmic (< 4 onsets; or, with >= 8 onsets, the best
 // salience over {T/2, T, 2T} < 0.2; with fewer, the salience at T < 0.2).
+// tempo/0.3.1 adds (findings F-D7, F-D14, F-D20; lead decision E-108):
+//   short material   when fewer than 4 beat multiples of the slowest preferred tempo fit in the lags, the tempo is
+//                    chosen by the mean of the beat salience and the half-beat salience (mean ACF over k L / 2,
+//                    k = 1 .. 16) (halfBeat);
+//   loop length      when the estimate does not snap, a whole-beat loop length 60 n / duration inside the preferred
+//                    octave is reported, snapped, when the file loops seamlessly at it and its metrical family
+//                    salience (by the selection salience) is at least the estimate's (loopEvidence);
+//   the gate         is evaluated on the full-beat family at the estimate made before those rules (gateBpm, which
+//                    is 0.2.0's estimate), so the rules change which tempo is reported, never whether the material
+//                    is called rhythmic. With fewer than 8 onsets the gate uses the salience at the reported tempo,
+//                    as the reference does.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -19,7 +30,10 @@
 
 namespace sv::analysis::ml {
 
-inline constexpr const char* tempoVersion = "tempo/0.2.0";   // port of tempo/0.2.0-proto
+inline constexpr const char* tempoVersion = "tempo/0.3.1";      // port of tempo/0.3.1-proto (the default)
+inline constexpr const char* tempoVersion020 = "tempo/0.2.0";   // port of tempo/0.2.0-proto, kept selectable
+
+enum class TempoMethod { v020, v031 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -36,12 +50,16 @@ struct TempoResult
     std::optional<double> seamCorrelation;
     std::vector<TempoCandidate> candidates; // T/2, T, 2T
     int onsets = 0;
+    bool halfBeat = false;                 // 0.3.1: short material, half-beat salience used for the choice
+    bool loopEvidence = false;             // 0.3.1: the BPM comes from a seamless loop length
+    std::optional<double> gateBpm;         // 0.3.1: the estimate the rhythm gate is evaluated at
 };
 
 struct TempoSettings
 {
     double preferredLo = 88.0;
     bool snap = true;
+    TempoMethod method = TempoMethod::v031;
 };
 
 /** mono: frames samples at sampleRate (integer rates). */

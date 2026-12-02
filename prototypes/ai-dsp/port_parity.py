@@ -1,4 +1,4 @@
-"""Parity of the C++ ports (tempo/0.2.0, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
+"""Parity of the C++ ports (tempo/0.2.0 and tempo/0.3.1, key/0.2.0 and key/0.3.0, octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0
 and root-note/0.3.0 in modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
     python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
@@ -15,6 +15,7 @@ Tolerances (stated before the run):
     scores, correlations, ratios, salience                                     |difference| <= 1e-9
     tuning (cents), sub-octave level (dB)                                       |difference| <= 1e-6
     key/0.3.0: opening bass, tonic evidence, single series                     exact
+    tempo/0.3.1: half beat, loop evidence exact; gate estimate (BPM)          |difference| <= 1e-6
     root note: gate, MIDI, pitch class, octave and polyphony verdicts, octave
       correction, number of runs, harmonic locks, lowest strong harmonic        exact
     frequencies (Hz), cents, glide (cents), frame RMS (dB)                      |difference| <= 1e-6
@@ -102,6 +103,31 @@ def tempo_fixtures(quick):
             out.append((f"excerpt-{bpm}-{pat}-{sr}", x[int(0.37 * sr): int(0.37 * sr) + int(4.3 * sr)], sr))
     out += [("noise", S.white_noise(4.0, 44100, 9301), 44100), ("pad", S.progression(2, "minor", 44100), 44100),
             ("silence", np.zeros(3 * 44100), 44100), ("short", S.drum_loop(170, 1, 44100, seed=9302)[:60000], 44100)]
+    return out
+
+
+def tempo031_fixtures(quick):
+    """Material for the tempo/0.3.1 rules, from development matrices only (dnb, fresh, fresh4): short 2-bar
+    half-time loops, short excerpts (half-beat salience), a pitched loop at the range edge (loop-length evidence),
+    the F-D20 borderline loop (the gate at 0.2.0's estimate), sparse half-time loops and the three-hit fixture."""
+    out = [("dnb-halftime-174-2bar", S.jungle_break(174, 2, 44100, "halftime", seed=8039), 44100),
+           ("fresh4-ht_off_b-175", S.jungle_break(175, 2, 44100, "ht_off_b", seed=12014, kit=S.FRESH4_KIT), 44100),
+           ("dnb-pitched-160x1.1", S.rate_change(S.jungle_break(160, 2, 44100, "jungle_b", seed=8111), 1.1), 44100)]
+    rng = np.random.default_rng(6777)
+    for i in range(6):
+        bpm = float(rng.choice([96, 112, 128, 142, 155, 167, 171, 175]))
+        pat = str(rng.choice(["four_floor", "two_step", "break", "half_time"]))
+        sr = int(rng.choice([44100, 48000]))
+        a, L = rng.uniform(0.05, 2.0), rng.uniform(2.5, 7.5)
+    out.append(("fresh-excerpt-05", S.drum_loop(bpm, 8, sr, pat, seed=6705)[int(a * sr):int(a * sr) + int(L * sr)], sr))
+    if not quick:
+        for k, (pat, bpm) in enumerate((("ht_off_c", 167), ("ht_tresillo", 169), ("ht_off_a", 173), ("halftime", 165), ("jungle_b", 172))):
+            out.append((f"halftime-{pat}-{bpm}-48k", S.jungle_break(bpm, 2, 48000, pat, seed=60000 + k, kit=S.FRESH4_KIT if pat.startswith("ht_") else None), 48000))
+        for k, (pat, bpm, sw) in enumerate((("jungle_a", 162, 0.0), ("jungle_b", 172, 0.16), ("rolled", 170, 0.08), ("break_c", 166, 0.05))):
+            x = S.jungle_break(bpm, 8, 44100, pat, seed=60100 + k, swing=sw, humanise_ms=2.0, kit=S.FRESH4_KIT if pat == "break_c" else None)
+            out.append((f"excerpt-{pat}-{bpm}", x[int((0.2 + 0.1 * k) * 44100):int((0.2 + 0.1 * k + 2.6 + 0.2 * k) * 44100)], 44100))
+        out.append(("three-hits", np.concatenate([S.kick(44100, seed=12903)] * 3 + [np.zeros(2 * 44100)]), 44100))
+        out.append(("sparse-ht_off_c-4bar", S.jungle_break(171, 4, 44100, "ht_off_c", seed=60200, kit=S.FRESH4_KIT), 44100))
     return out
 
 
@@ -231,12 +257,21 @@ def run(cli, quick=False, out=None, command=""):
                              "-", "see module docstring", "PASS" if not cmp_or_exc.diffs else "FAIL",
                              reason="; ".join(cmp_or_exc.diffs[:4])))
 
-        for name, x, sr in tempo_fixtures(quick):
+        tempo_sets = [(name, x, sr, v) for name, x, sr in tempo_fixtures(quick) for v in ("0.2.0", "0.3.1")]
+        tempo_sets += [(name, x, sr, "0.3.1") for name, x, sr in tempo031_fixtures(quick)]
+        for name, x, sr, v in tempo_sets:
             x32 = np.asarray(x, dtype=np.float32)
+            tid = f"PARITY-TEMPO{'' if v == '0.2.0' else '31'}-{name}"
+            method = f"tempo/{v} vs tempo/{v}-proto"
             try:
-                c = _run_cli(cli, "tempo", x32, sr, tmp)
-                p = T.estimate_tempo(x32.astype(np.float64), sr, version=T.V020)
+                c = _run_cli(cli, "tempo", x32, sr, tmp, v)
+                p = T.estimate_tempo(x32.astype(np.float64), sr, version=T.V020 if v == "0.2.0" else T.V031)
                 cmp = Comparison()
+                cmp.exact("method", c["method"], p.method.replace("-proto", ""))
+                if v == "0.3.1":
+                    cmp.exact("half_beat", c["half_beat"], bool(p.half_beat))
+                    cmp.exact("loop_evidence", c["loop_evidence"], bool(p.loop_evidence))
+                    cmp.close("gate_bpm", c["gate_bpm"], p.gate_bpm, TOL_BPM)
                 cmp.exact("gate", c["gate"], p.gate)
                 cmp.exact("snapped", c["snapped"], bool(p.snapped))
                 cmp.exact("loop_beats", c["loop_beats"], p.loop_beats or 0)
@@ -246,10 +281,9 @@ def run(cli, quick=False, out=None, command=""):
                 cmp.close("score", c["score"], p.score, TOL_SCORE)
                 cmp.close("family_score", c["family_score"], p.family_score, TOL_SCORE)
                 cmp.close("seam_correlation", c["seam_correlation"], p.seam_correlation, TOL_SCORE)
-                record(f"PARITY-TEMPO-{name}", "tempo/0.2.0 vs tempo/0.2.0-proto", name, sr, cmp,
-                       f"{p.gate} {p.bpm}", f"{c['gate']} {c['bpm']}")
+                record(tid, method, name, sr, cmp, f"{p.gate} {p.bpm}", f"{c['gate']} {c['bpm']}")
             except Exception as exc:
-                record(f"PARITY-TEMPO-{name}", "tempo/0.2.0 vs tempo/0.2.0-proto", name, sr, exc, None, None)
+                record(tid, method, name, sr, exc, None, None)
 
         key_sets = [(name, x, sr, v) for name, x, sr in key_fixtures(quick) for v in ("0.2.0", "0.3.0")]
         key_sets += [(name, x, sr, "0.3.0") for name, x, sr in key030_fixtures(quick)]
