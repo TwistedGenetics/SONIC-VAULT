@@ -2,6 +2,7 @@
 // Shared helpers for Stream E's C++ tests: fixture loading and the analytic parity signals that
 // prototypes/similarity/make_cpp_fixtures.py also generates (synth() there mirrors synth() here).
 #include "sv/core/Json.h"
+#include "sv/similarity/Fingerprint.h"   // resamplePoly
 #include "sv/similarity/VectorIndex.h"   // SplitMix64
 
 #include <chrono>
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <random>
 #include <numbers>
 #include <sstream>
@@ -173,6 +175,45 @@ inline Signal synth (const sv::json::Value& s)
         out.interleaved[k * (std::size_t) out.channels] = (float) (L[k] * gain);
         if (out.channels == 2)
             out.interleaved[k * 2 + 1] = (float) (R[k] * gain);
+    }
+    return out;
+}
+
+/** The fixture's signals and derived variants (trim, resample_poly), as make_cpp_fixtures.parity_audio(). */
+inline std::map<std::string, Signal> paritySignals (const sv::json::Value& fx)
+{
+    std::map<std::string, Signal> out;
+    for (const auto& s : fx["signals"].items())
+        out[s["name"].asString()] = svtest::synth (s);
+    for (const auto& d : fx["derived"].items())
+    {
+        const auto& src = out.at (d["source"].asString());
+        Signal v;
+        if (d["trim"].isNumber())
+        {
+            const auto cut = (std::size_t) d["trim"].asNumber() * (std::size_t) src.channels;
+            v = src;
+            v.interleaved.erase (v.interleaved.begin(), v.interleaved.begin() + (std::ptrdiff_t) cut);
+        }
+        else
+        {
+            const auto up = (std::int64_t) d["resample"].items()[0].asNumber(), down = (std::int64_t) d["resample"].items()[1].asNumber();
+            v.channels = src.channels;
+            v.sampleRate = (int) (src.sampleRate * up / down);
+            std::vector<std::vector<double>> ch ((std::size_t) src.channels);
+            for (int c = 0; c < src.channels; ++c)
+            {
+                std::vector<double> x (src.frames());
+                for (std::size_t k = 0; k < x.size(); ++k)
+                    x[k] = src.interleaved[k * (std::size_t) src.channels + (std::size_t) c];
+                ch[(std::size_t) c] = sv::similarity::resamplePoly (x, up, down);
+            }
+            v.interleaved.resize (ch[0].size() * (std::size_t) v.channels);
+            for (std::size_t k = 0; k < ch[0].size(); ++k)
+                for (int c = 0; c < v.channels; ++c)
+                    v.interleaved[k * (std::size_t) v.channels + (std::size_t) c] = (float) ch[(std::size_t) c][k];
+        }
+        out[d["name"].asString()] = std::move (v);
     }
     return out;
 }

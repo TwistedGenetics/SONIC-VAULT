@@ -19,44 +19,6 @@ using namespace sv::similarity;
 
 namespace {
 
-std::map<std::string, svtest::Signal> paritySignals (const sv::json::Value& fx)
-{
-    std::map<std::string, svtest::Signal> out;
-    for (const auto& s : fx["signals"].items())
-        out[s["name"].asString()] = svtest::synth (s);
-    for (const auto& d : fx["derived"].items())
-    {
-        const auto& src = out.at (d["source"].asString());
-        svtest::Signal v;
-        if (d["trim"].isNumber())
-        {
-            const auto cut = (std::size_t) d["trim"].asNumber() * (std::size_t) src.channels;
-            v = src;
-            v.interleaved.erase (v.interleaved.begin(), v.interleaved.begin() + (std::ptrdiff_t) cut);
-        }
-        else
-        {
-            const auto up = (std::int64_t) d["resample"].items()[0].asNumber(), down = (std::int64_t) d["resample"].items()[1].asNumber();
-            v.channels = src.channels;
-            v.sampleRate = (int) (src.sampleRate * up / down);
-            std::vector<std::vector<double>> ch ((std::size_t) src.channels);
-            for (int c = 0; c < src.channels; ++c)
-            {
-                std::vector<double> x (src.frames());
-                for (std::size_t k = 0; k < x.size(); ++k)
-                    x[k] = src.interleaved[k * (std::size_t) src.channels + (std::size_t) c];
-                ch[(std::size_t) c] = resamplePoly (x, up, down);
-            }
-            v.interleaved.resize (ch[0].size() * (std::size_t) v.channels);
-            for (std::size_t k = 0; k < ch[0].size(); ++k)
-                for (int c = 0; c < v.channels; ++c)
-                    v.interleaved[k * (std::size_t) v.channels + (std::size_t) c] = (float) ch[(std::size_t) c][k];
-        }
-        out[d["name"].asString()] = std::move (v);
-    }
-    return out;
-}
-
 Fingerprint fpOf (const svtest::Signal& s)
 {
     return fingerprint (s.interleaved.data(), (std::int64_t) s.frames(), s.channels, s.sampleRate);
@@ -81,7 +43,7 @@ TEST_CASE ("fingerprint: limitDenominator equals Python's Fraction.limit_denomin
 TEST_CASE ("fingerprint: the resampler matches scipy.signal.resample_poly", "[similarity][fingerprint][parity]")
 {
     const auto fx = svtest::loadFixture ("fingerprint_parity.json");
-    const auto sig = paritySignals (fx);
+    const auto sig = svtest::paritySignals (fx);
     const auto& tone = sig.at ("tone");
     std::vector<double> x (tone.frames());
     for (std::size_t k = 0; k < x.size(); ++k)
@@ -108,7 +70,7 @@ TEST_CASE ("fingerprint: the resampler matches scipy.signal.resample_poly", "[si
 TEST_CASE ("fingerprint: bits and pair scores match the Python reference within the stated tolerances", "[similarity][fingerprint][parity]")
 {
     const auto fx = svtest::loadFixture ("fingerprint_parity.json");
-    const auto sig = paritySignals (fx);
+    const auto sig = svtest::paritySignals (fx);
     std::map<std::string, Fingerprint> fps;
     for (const auto& [name, s] : sig)
         fps[name] = fpOf (s);
@@ -159,7 +121,7 @@ TEST_CASE ("fingerprint: bits and pair scores match the Python reference within 
 TEST_CASE ("fingerprint: streaming in blocks equals one call; the source is not modified", "[similarity][fingerprint]")
 {
     const auto fx = svtest::loadFixture ("fingerprint_parity.json");
-    const auto sig = paritySignals (fx);
+    const auto sig = svtest::paritySignals (fx);
     const auto& chord = sig.at ("chord");
     const auto before = sv::xxh3_128 (chord.interleaved.data(), chord.interleaved.size() * sizeof (float));
     const auto whole = fpOf (chord);
@@ -183,7 +145,7 @@ TEST_CASE ("fingerprint: streaming in blocks equals one call; the source is not 
 TEST_CASE ("fingerprint: only the first maxSeconds count; silence and other parameters", "[similarity][fingerprint]")
 {
     const auto fx = svtest::loadFixture ("fingerprint_parity.json");
-    const auto sig = paritySignals (fx);
+    const auto sig = svtest::paritySignals (fx);
     const auto& kick = sig.at ("kick");
     FpParams shortP;
     shortP.maxSeconds = 0.25;
