@@ -23,7 +23,21 @@ C++ builds run one at a time (2 cores, 7 GB). The cloud environment restarted tw
 | F Export | `phase-6/export` | `307beef` | #8 (draft) | green, 46789657947 | Review 01 increment delivered |
 | Lead contracts | `lead/contracts-1` | `ac765e2` | #3, **merged** (`35f3c33`) | full matrix green, 46788752821 | C3 1.1 added on `develop` (`108f94f`) |
 
-The draft PRs run the full matrix (Linux sanitizers, Linux GUI, Windows, macOS, macOS TSan) on each branch merged with `develop`. Their results go into the next update. PR #5's run is the first macOS and Windows measurement of Stream C's golden renders.
+### First full-matrix runs of the stream PRs (2 December 2026, about 03:00; lead-checked from the logs)
+
+The PR jobs check out the **branch head**, not GitHub's merge commit, so the app and the DMG name a commit that exists on the branch. A stream's PR therefore tests integration with `develop` only after the stream merges `develop`. B, D and F had not yet merged it at these heads; C and E had.
+
+| PR | Linux (ASan, UBSan) | Linux GUI | Windows | macOS app and tests | macOS TSan |
+|---|---|---|---|---|---|
+| #4 B `1826686` | pass | screenshots FAIL: the branch still has the pre-approval baselines. The rendering is pixel-identical to `develop`'s baseline | **build FAIL**: `__VERSION__` is GCC-only (in the bench) | 188/188 tests and packaged-app check pass; screenshots FAIL (stale baselines, as on Linux) | pass |
+| #5 C `3de7216` | pass | pass | **3 tests did not run**: "§" in their names is mangled by ctest's filter | **canonical number text differs** for subnormal doubles: 67 of 7,100, for example `5e-324` → `4.9406564584124654e-324` | the same canonical-text failure |
+| #6 D `5f1d295` | pass | screenshots FAIL (stale baselines) | pass | screenshots FAIL (stale baselines); tests pass | pass |
+| #7 E `483330c` | pass | pass | **3 tests FAIL**: a temporary vector file is in use when removed (shared fixed temp names, or an open reader) | pass | pass |
+| #8 F `307beef` | pass | screenshots FAIL (stale baselines) | **4 test cases FAIL**: path spelling (8.3 short name against long name), start-up cleanup removed nothing, Python command lines | **1 FAIL**: path spelling (`/private/var` against `/var`) | the same path-spelling failure |
+
+- **Stream C's golden renders.** The golden test passed on macOS (app and TSan builds) and on Windows. The 6 deterministic renders are byte-identical to the Linux recording on all three systems. Whether the 2 repitch renders differ is not printed when the test passes; the new `print-on-pass` CI hook (`94944cd`) will show it.
+- **Every real failure was sent to its stream** to fix in its current increment.
+- **The stale-baseline screenshot failures** clear when B, D and F merge `develop`.
 
 ## Independent Review 01: deliverables
 
