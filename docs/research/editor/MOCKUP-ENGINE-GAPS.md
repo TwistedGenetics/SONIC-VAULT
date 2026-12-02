@@ -12,7 +12,7 @@ another stream).
 |---|---|---|
 | Overview strip, zoomed stereo view, 1 : 1 samples, sample-level view with dots | A, B, C | **ready**: `columnPeaks` from PCM; the overview uses `sv_waveform` (drawing only) |
 | Stereo / Mid / L / R view selector | A, B | **partial**: L and R are a channel choice; Mid needs `tg.channels/1` (proposed, under review) |
-| Spectrogram tab | A, B | **ready**: `tg.spectrum/1` spectrogram (columns × bands, bounded) |
+| Spectrogram tab | A, B | **ready**: `tg.spectrum/2` spectrogram (columns × bands, bounded; low bands resolved with larger FFTs) |
 | Pitch tab (pitch track) | B | **missing**: Phase 1 YIN gives one value per file; a frame-wise track for display is Phase 4 (pYIN) work |
 | Bar/beat ruler, "Region bars 2–3" | A, B, C | **missing** (small): frames ↔ bars from a tempo and an offset (D-18 tempo system) |
 | Playhead, Follow, position | A, B, C | **not engine** beyond `AuditionEngine::positionFrames()` (ready) |

@@ -11,6 +11,11 @@ Companion documents: [Paula's Revenge review](PAULAS-REVENGE-REVIEW.md),
 [slicing evaluation](SLICING-EVALUATION.md), [DSP specifications](DSP-SPECIFICATIONS.md),
 [what the D-31 mockups need](MOCKUP-ENGINE-GAPS.md).
 
+**Fourth increment (2 December 2026):** the shared contracts adopted (sv::Result; C1 `PcmSource` and
+`PcmReader`, with region-only reads; C4 render/1.1 including `convert()`), with no change to any
+rendered byte or key digest; the repitch resampler measured against §6 of the DSP specifications and
+cross-checked with SciPy; `tg.spectrum/2` for correct low-frequency bands.
+
 **Third increment (2 December 2026):** renderer 0.3.0 with true peak (`tg.truepeak/1`) and true-peak
 normalisation, a true-peak reading on every render, spectrogram and spectrum data (`tg.spectrum/1`),
 written definitions of DC removal, channel modes, clipping, normalisation, quantisation, resampling
@@ -35,7 +40,7 @@ database. The interface (in `app/`, not part of this increment) only calls them.
 |---|---|---|---|
 | `sv_recipe` | the recipe model (doc 09), strict reading, validation (schema + semantic rules), canonical JSON, SHA-256 identity, schema versions | `sv_core` | audio, files, database, GUI |
 | `sv_dsp` | processing: deterministic maths for hashed paths, fade curves, zero-crossing search; later filters, resampler, stretch adapters, onset detection | `sv_core` | recipe, files, database, ML, GUI |
-| `sv_render` | the offline renderer: a pure core (`renderAudio`, `encodeWav`, render key) and the contract `render/1.0` file renderer | `sv_recipe`, `sv_dsp`, `sv_audio_io`, `sv_core` | database, ML, GUI |
+| `sv_render` | the offline renderer: a pure core (`renderAudio`, `renderSource`, `encodeWav`) and the contract `render/1.1` file-output adapter (`FileRenderer`: `render`, `convert`) | `sv_recipe`, `sv_dsp`, `sv_contracts`, `sv_core` | database, ML, GUI, decoders (sources come in through C1) |
 | `sv_editor` | the edit session (selection, markers, loops, snapping, edit history, edits mapped to recipe stages) and the audition adapter | `sv_recipe`, `sv_dsp`, `sv_render`, `sv_engine` | database, files, GUI |
 
 ```mermaid
@@ -59,7 +64,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  F["source file (read-only)"] -->|"worker: openPcmFile (sv_audio_io, C1 shape)"| P["SourcePcm: planar float32, immutable, shared"]
+  F["source file (read-only)"] -->|"worker: sv::audio::PcmReader (C1) + readAll"| P["SourcePcm: planar float32, immutable, shared"]
   P -->|"zero crossings, silence"| S["EditSession (message thread): current recipe, history, selection"]
   W["waveform overview cache (sv_waveform)"] -.->|"drawing only, never editing"| G["editor view (GUI)"]
   P -.->|"zoomed-in drawing reads PCM"| G
@@ -70,13 +75,15 @@ flowchart TB
   E --> X["export, drag-out, packs (Stream F)"]
 ```
 
-1. **Decode.** A worker decodes the whole source through `sv_audio_io` (`openPcmFile`), never the
-   overview cache, into an immutable `SourcePcm` (planar float32, exactly the decoder's output). Until
-   the lead's C1 `PcmReader` exists, this is a whole-file decode; long files (SV-R18) need the C1
-   random-access reader (§10).
-2. **Verify.** The renderer recomputes the canonical PCM hash (`sv-pcm-f32le/1`, the scanner's
-   `audio_hash`) and refuses a source whose rate, channels, frames or hash differ from
-   `recipe.source` (`source_mismatch`, `source_changed`), as doc 09 stage 1 asks.
+1. **Open.** A worker opens the source with the lead's C1 provider `sv::audio::PcmReader` (read-only,
+   never the overview cache). It gives exact frames by random access and, from its one decode at
+   open, the canonical PCM hash. The editor reads the whole source into an immutable `SourcePcm` with
+   `readAll` (its tools need every frame); the file renderer does not.
+2. **Verify.** The file renderer checks the C1 source's info (rate, channels, frames, `pcmHash`, which
+   C1 guarantees describes exactly what `read()` returns) against `recipe.source` and refuses a
+   mismatch (`source_mismatch`, `source_changed`), as doc 09 stage 1 asks; then it reads only the
+   recipe's region (`renderSource`). `renderAudio` on a `SourcePcm` in memory recomputes the hash
+   itself. Both give the same bytes (tested).
 3. **Edit.** The session turns commands into new recipes (§6). The selection, zoom and view are
    interface state and never enter the recipe or its hash (doc 09 §1.1).
 4. **Render.** A worker renders a copy of the recipe: region, reverse, fades, gain and peak
@@ -103,11 +110,14 @@ report.
 
 ## 4. Determinism
 
-**Render key** (contract `render/1.0`): `sourceContentHash` (the verified `source.audio_hash`, a
-canonical-PCM hash, see §11), `recipeHash` (SHA-256 of the canonical recipe), `settingsHash` (SHA-256 of
-`sv-render-settings/1:` + canonical settings JSON with every value explicit) and `rendererVersion`
-(`0.2.0`; it renders every 0.1.0 recipe to the same bytes). The file name is the SHA-256 of `sv-render-key/1\n` and the four fields, each followed by a
-newline.
+**Render key** (contract `render/1.1`, `contracts::RenderKey`): `sourcePcmHash` (the verified C1
+`pcmHash`, equal to the recipe's `source.audio_hash`), `recipeHash` (SHA-256 of the canonical recipe,
+or `sv-conversion-only/1` for `convert()`), `settingsHash` (SHA-256 of `sv-render-settings/1:` +
+canonical settings JSON with every value explicit, including `format`, resolved to lower case) and
+`rendererVersion` (`0.3.0`; it renders every 0.1.0 and 0.2.0 recipe to the same bytes). The file name
+is `contracts::renderKeyDigest(key)` (SHA-256 of `sv-render-key/1\n` and the four fields, each
+followed by a newline) + "." + format. Adopting the contracts changed no rendered byte and no key
+digest (golden test before and after, fourth increment).
 
 **How the output stays byte-identical:**
 - The core is a pure function: no globals, clock, randomness or thread-order dependence; one render
@@ -158,7 +168,7 @@ tool's `canonical_json` for 8 examples and 62 valid mutated recipes.
 | Thread | Does | Never |
 |---|---|---|
 | Message thread | `EditSession` (edits, undo/redo, selection), starts and cancels jobs, hands clips to the engine | decode, render, disk or database waits (SV-R26) |
-| Worker (one per render) | decode (`openPcmFile`), `renderAudio`, `encodeWav`, file write, `makeAuditionClip` (sample-rate conversion) | touch the session (it gets a copy of the recipe) |
+| Worker (one per render) | C1 reads (`PcmReader`), `renderSource` / `renderAudio`, `encodeWav`, file write, `makeAuditionClip` (sample-rate conversion) | touch the session (it gets a copy of the recipe) |
 | Audio thread | `AuditionEngine::process` reads an immutable clip | lock, allocate, free, file, database, ML (rule 3) |
 
 - Cancellation: `CancelToken` is checked between stages and in the per-channel loops; a cancelled
@@ -280,19 +290,19 @@ approximately.
 
 ## 11. Disagreements and questions for the lead
 
-1. **C4 signature.** The agreed shape takes `audio::PcmInfo`, which cannot produce audio. The
-   header takes a `PcmSource` (the C1 reader shape: `info()` and exact `read(start, count, channels)`).
-2. **Which hash is the source key.** C1's `PcmInfo.contentHash` is "xxh3-128 of the file", but the
-   recipe's `source.audio_hash` and the scanner's `audio_hash` are xxh3-128 of canonical PCM. The
-   render depends on decoded PCM, so `RenderKey.sourceContentHash` is the verified `audio_hash`
-   (metadata-only changes to a file then keep their renders). Proposal: C1 carries both.
-3. **File-system rule.** SHARED-ARCHITECTURE §3.1 says `sv_render` never includes file-system
-   headers, while C4 makes it write files. The pure core has none; the file renderer does. Please
-   confirm or move the file renderer elsewhere.
+Resolved (lead decisions of 2 December, and the contracts merged in PR #3, `develop` 35f3c33):
+1. **C4 signature:** C4 render/1.1 takes a C1 `PcmSource`. Adopted (fourth increment).
+2. **Which hash keys a render:** C1 carries both `contentHash` and `pcmHash`; the key is
+   `sourcePcmHash`. Adopted.
+3. **File-system rule:** the pure core (Render.cpp, Encode.cpp) has no file-system header, also not
+   through contract headers (cancellation reaches it as a `CancelCheck`); only `Renderer.cpp` writes,
+   into the directory it is given.
+
+Open:
 4. **Phase 0 hashes.** The Phase 0 checker hashes the examples as parsed, where `"fine_cents": 0` is
    an integer, so its hashes differ from the canonical form's (which writes `0.0` for every
    "number" member). Proposal: `check_schemas.py` coerces schema-typed numbers as
    `make_recipe_vectors.py` does, or the examples write `0.0`.
 5. **Semantic rules to add** (doc 09 §4): peak, true-peak and loudness normalisation need `target`;
-   `fade_in.frames` and `fade_out.frames` must not exceed the output length. The renderer enforces
-   both today.
+   `fade_in.frames` and `fade_out.frames` must not exceed the output length; the loop crossfade room in
+   rendered order (P-10, the lead's to apply after review). The renderer enforces all three today.

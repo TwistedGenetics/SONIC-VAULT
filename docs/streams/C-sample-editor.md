@@ -32,9 +32,22 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, third increment, branch `phase-3/sample-editor`. The second increment (`e3dc3c9`) is
-pushed. Nothing is integrated into `develop` yet; the lead's `sv_contracts` (C1, C4 render/1.1) is not
-adopted yet, by instruction.*
+*2 December 2026, fourth increment, branch `phase-3/sample-editor`, with `develop` (35f3c33: shared
+contracts, sv::Result, C1 PcmReader) merged in. Third increment (`7b1aa9f`) pushed. Nothing is
+integrated into `develop` yet.*
+
+**This increment.**
+- **Contracts adopted:**
+  - sv::Result and sv::Error;
+  - C1 `PcmSource`, with files opened through `sv::audio::PcmReader` (`sv_render` no longer depends
+    on `sv_audio_io`);
+  - the file renderer verifies a source by its C1 info and reads only the recipe's region;
+  - C4 render/1.1: `sourcePcmHash`, `renderKeyDigest`, the hashed `format`, `clippedSamples` and
+    `overSamples`, and `convert()` (identity in rate and channels only).
+  - No rendered byte and no render-key digest changed: golden test before and after.
+- **Resampler measured** against DSP-SPECIFICATIONS §6 and cross-checked with SciPy: every target met;
+  THD+N is limited by the float32 test tone's floor.
+- **`tg.spectrum/2`:** correct low-frequency bands; the 60 Hz calibration case is restored.
 
 **Done and tested.**
 - Architecture, Paula's Revenge review, ADR proposals P-1 to P-11
@@ -51,7 +64,7 @@ adopted yet, by instruction.*
   - fades `tg.fade/1`, zero crossings, onsets `tg.onset.flux/1`, loop crossfade `tg.loop-xfade/1`
     (ported from Paula's Revenge);
   - true peak `tg.truepeak/1`;
-  - spectrogram and spectrum `tg.spectrum/1`;
+  - spectrogram and spectrum `tg.spectrum/2`;
   - PCM column peaks and the stretch adapter interface.
 - `sv_render` 0.3.0:
   - stages 1, 2, 4, 5a repitch, 7, 8, 9 and 10 (peak and **true peak**);
@@ -69,7 +82,7 @@ adopted yet, by instruction.*
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 42 test cases, 183,712 assertions, all passed with GCC 13.3 on
+**Tests.** `sv_tests_editor`, 47 test cases, 219,798 assertions, all passed with GCC 13.3 on
 2 December 2026. The clang 18.1.3 and GCC ASan/UBSan results for this increment are in the stream
 report.
 
@@ -84,7 +97,8 @@ report.
 - macOS and Windows runs.
 
 **Limitations.**
-- Sources are decoded whole until C1 is adopted.
+- The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
+  renderer reads regions only.
 - Repitched renders are expected to differ in the last bits between C libraries (reported by the
   golden test, not failed).
 - Slicing and stretch measures use synthetic material only.
