@@ -20,7 +20,7 @@
 namespace sv::similarity::mock {
 
 inline constexpr const char* modelName = "sv-mock-embedding";
-inline constexpr const char* preprocessing = "mock-preproc-1";   // no "/": C2 splits inputHash at the last "/"
+inline constexpr const char* preprocessing = "mock-preproc-1";   // C2 1.1 splits inputHash at the first "/"
 
 std::uint64_t fnv1a64 (std::string_view text) noexcept;
 /** First 16 hex digits of a hash (hash text "xxh3-128:<hex>" or bare hex; the prefix is skipped) as an
