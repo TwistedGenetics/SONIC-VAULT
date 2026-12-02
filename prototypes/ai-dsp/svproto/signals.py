@@ -383,6 +383,21 @@ FRESH4_PATTERNS = {
     "steppa": ((0, 10, 16, 22), (8, 24), (), tuple(range(0, 32, 2)), ()),
     "break_c": ((0, 6, 10, 16, 26), (4, 12, 20, 28), (2, 15, 18, 31), tuple(range(0, 32, 2)), (30,)),
 }
+# fresh5 matrix (fifth increment): 2-bar patterns and kits designed for validation only. Half-time patterns with
+# off-beat kicks and sparse or no hats (rhythm evidence near the gate threshold), and straight counter-cases.
+FRESH5_PATTERNS = {
+    "ht5_a": ((0, 5, 14, 16, 21, 30), (8, 24), (), tuple(range(0, 32, 4)), ()),
+    "ht5_b": ((0, 9, 11, 16, 27), (8, 24), (19,), (2, 6, 10, 14, 18, 22, 26, 30), ()),
+    "ht5_c": ((0, 3, 13, 16, 29), (8, 24), (), (), ()),
+    "ht5_d": ((0, 6, 9, 19, 22), (8, 24), (15, 31), tuple(range(0, 32, 8)), ()),
+    "dnb5_a": ((0, 10, 16, 26), (4, 12, 20, 28), (), tuple(range(0, 32, 2)), (14,)),
+    "dnb5_b": ((0, 3, 10, 19, 26), (4, 12, 20, 28), (7, 23), tuple(range(0, 32, 1)), ()),
+}
+FRESH5_KITS = (
+    {"kick": {"f_start": 120.0, "f_end": 48.0, "decay": 0.3}, "snare": {"tone_hz": 165.0, "noise_decay": 0.1}, "hat": {"decay": 0.01}},
+    {"kick": {"f_start": 190.0, "f_end": 58.0, "decay": 0.14}, "snare": {"tone_hz": 220.0, "noise_decay": 0.05}, "hat": {"decay": 0.03}},
+    {"kick": {"f_start": 150.0, "f_end": 40.0, "decay": 0.4}, "snare": {"tone_hz": 175.0, "noise_decay": 0.12}, "hat": {"decay": 0.015}},
+)
 FRESH4_KIT = {"kick": {"f_start": 140.0, "f_end": 45.0, "decay": 0.25}, "snare": {"tone_hz": 182.0, "noise_decay": 0.08},
               "hat": {"decay": 0.02}}
 
@@ -394,7 +409,7 @@ def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed
     the first slice of every beat stays), as chopped breaks are, keeping the grid and the tempo."""
     if bars % 2:
         raise ValueError("bars must be even (2-bar patterns)")
-    kicks, snares, ghosts, hats, opens = JUNGLE_PATTERNS[pattern] if pattern in JUNGLE_PATTERNS else FRESH4_PATTERNS[pattern]
+    kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS[pattern])
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))

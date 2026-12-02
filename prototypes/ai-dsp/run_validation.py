@@ -1,6 +1,6 @@
 """Validation run for the Stream D prototypes (DSP-Lab-compatible records).
 
-    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0|0.3.0] [--matrix original|fresh|dnb|fresh3|fresh4]
+    python prototypes/ai-dsp/run_validation.py --out DIR [--quick] [--version 0.1.0|0.2.0|0.3.0] [--matrix original|fresh|dnb|fresh3|fresh4|fresh5]
     python prototypes/ai-dsp/run_validation.py --version 0.1.0 --reproduce docs/research/ai-dsp/validation/validation.json
     python prototypes/ai-dsp/run_validation.py --compare BEFORE.json AFTER.json --out DIR
 
@@ -13,7 +13,9 @@ short drum hits, polyphonic material and octave errors on those timbres. The fre
 is fresh material for the 0.3.0 findings F-D11, F-D12 and F-D15, which were developed on the dnb matrix; it
 reuses none of the dnb matrix's seeds, chord orders, pitches, saw counts, detunes or cutoffs, and it adds the
 cases the new rules must leave alone. The fresh4 matrix (fourth increment) is tempo material for findings
-F-D7, F-D14, F-D16 and F-D17, committed before any tempo/0.3.0 work and never used for its development.
+F-D7, F-D14, F-D16 and F-D17, committed before any tempo/0.3.0 work and never used for its development; it is
+development material from the fifth increment on. The fresh5 matrix (fifth increment) is tempo material for F-D20
+and F-D7, committed before tempo/0.3.1.
 
 Every expected value comes from a generator's parameters (analytic ground truth), never from a method under
 test. The development material used to choose thresholds (seeds 10-60, the 22.05 kHz saw and triangle key
@@ -1128,6 +1130,106 @@ def validate_tempo_fresh4(rep: V.Report, quick: bool):
     rep.summaries["tempo"]["seconds"] = round(time.time() - t0, 1)
 
 
+# ---- fresh5 matrix (fifth increment): tempo material never used to develop a method -------------------------
+#
+# Committed before tempo/0.3.1 (lead decision E-108 on finding F-D20). New 2-bar patterns (signals.FRESH5_PATTERNS:
+# half-time with off-beat kicks and sparse or no hats, whose rhythm evidence lies near the gate threshold, and
+# straight counter-cases), three new kits (signals.FRESH5_KITS), seeds from 14000, tempi and excerpt lengths not
+# used before. fresh4 becomes development material. Expected values from generator parameters; the range policy
+# (88-176 BPM) is unchanged and every tempo here lies inside it.
+
+def validate_tempo_fresh5(rep: V.Report, quick: bool):
+    t0 = time.time()
+    kits = S.FRESH5_KITS
+    seed = 14000
+    tally = {}
+
+    def count(group, verdict):
+        c = tally.setdefault(group, [0, 0])
+        c[0] += verdict == "PASS"
+        c[1] += 1
+
+    def loop_case(tid, stim, x, sr, truth, group):
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
+        v, why = V.judge_numeric(truth, r.bpm, 0.01) if r.gate == "ok" else ("FAIL", f"gate {r.gate}")
+        if v == "PASS" and not r.snapped:
+            v, why = "FAIL", "within 0.01 BPM but not snapped"
+        count(group, v)
+        _rec(rep, tid, r.method, stim, {"sr": sr}, truth, r.bpm, "BPM", "+/- 0.01 and snapped", v,
+             reason=why if v != "PASS" else f"family {r.family_score}")
+
+    def excerpt(tid, stim, x, sr, truth, group):
+        r = T.estimate_tempo(x, sr, version=CFG["tempo"])
+        v = "PASS" if T.accuracy1(truth, r.bpm) else "FAIL"
+        count(group, v)
+        _rec(rep, tid, r.method, stim, {"sr": sr}, truth, r.bpm, "BPM", "Accuracy 1 (4 %)", v,
+             reason=f"gate {r.gate}, Accuracy 2 {T.accuracy2(truth, r.bpm)}")
+
+    # F-D20: 2-bar half-time breaks with off-beat kicks and sparse hats, several tempi and kits (rhythm evidence near
+    # the gate threshold); and the same patterns at 4 bars.
+    k = 0
+    pats = ("ht5_a", "ht5_c") if quick else ("ht5_a", "ht5_b", "ht5_c", "ht5_d")
+    for pat in pats:
+        for bpm in ((162, 172.5) if quick else (157, 159.5, 162, 165, 166.5, 168, 172.5, 174.5)):
+            k += 1
+            seed += 1
+            sr = 48000 if k % 2 else 44100
+            kit = kits[k % 3]
+            loop_case(f"TEMPO5-HT2-{pat}-{bpm:g}-kit{k % 3}-{sr}", f"2-bar half-time {pat} at {bpm:g} BPM, kit {k % 3}, seed {seed}",
+                      S.jungle_break(bpm, 2, sr, pat, seed=seed, kit=kit), sr, bpm, "HT2")
+    for pat in pats:
+        for bpm in ((165,) if quick else (160.5, 171)):
+            seed += 1
+            loop_case(f"TEMPO5-HT4-{pat}-{bpm:g}", f"4-bar half-time {pat} at {bpm:g} BPM, kit 1, seed {seed}",
+                      S.jungle_break(bpm, 4, 44100, pat, seed=seed, kit=kits[1]), 44100, bpm, "HT4")
+    # Counter-cases: straight loops.
+    for pat in (("dnb5_a",) if quick else ("dnb5_a", "dnb5_b")):
+        for bpm in ((169,) if quick else (161, 169, 173.5)):
+            for bars in ((2,) if quick else (2, 4)):
+                seed += 1
+                loop_case(f"TEMPO5-LOOP-{pat}-{bpm:g}-{bars}bar", f"{bars}-bar {pat} at {bpm:g} BPM, kit 2, seed {seed}",
+                          S.jungle_break(bpm, bars, 44100, pat, seed=seed, kit=kits[2]), 44100, bpm, "LOOP")
+    for pat, bpm in ((("four_floor", 119),) if quick else (("four_floor", 119), ("two_step", 133))):
+        for bars in ((2,) if quick else (2, 4)):
+            seed += 1
+            loop_case(f"TEMPO5-LOOP-{pat}-{bpm}-{bars}bar", f"{bars}-bar {pat} drum loop at {bpm} BPM, seed {seed}",
+                      S.drum_loop(bpm, bars, 44100, pat, seed=seed), 44100, bpm, "LOOP")
+    # F-D7: short excerpts that are not loops (2.2 to 3.4 s); longer excerpts as counter-cases.
+    rng = np.random.default_rng(14141)
+    for i in range(4 if quick else 24):
+        seed += 1
+        if i % 2:
+            pat, bpm = ("four_floor", "two_step", "break", "half_time")[(i // 2) % 4], (94, 101, 108, 115, 122, 131, 139, 148)[(i // 2) % 8]
+            x = S.drum_loop(bpm, 8, 44100, pat, swing=0.05 * (i % 3), seed=seed, humanise_ms=1.5)
+        else:
+            pat, bpm = ("ht5_a", "dnb5_b", "ht5_d", "dnb5_a")[(i // 2) % 4], (158.5, 163, 167.5, 171.5)[(i // 2) % 4]
+            x = S.jungle_break(bpm, 8, 44100, pat, seed=seed, swing=0.04 * (i % 3), humanise_ms=2.0, kit=kits[i % 3])
+        L = int(rng.uniform(2.2, 3.4) * 44100)
+        a = int(rng.uniform(0.05, 1.5) * 44100)
+        excerpt(f"TEMPO5-EXC-{i:02d}", f"{pat} at {bpm:g} BPM, excerpt {L / 44100:.2f} s from {a / 44100:.2f} s, seed {seed}",
+                x[a:a + L], 44100, bpm, "EXC")
+    for i in range(2 if quick else 8):
+        seed += 1
+        pat, bpm = (("break", 103), ("half_time", 127), ("ht5_b", 166), ("dnb5_a", 170.5))[i % 4]
+        x = S.drum_loop(bpm, 8, 44100, pat, seed=seed, humanise_ms=1.5) if pat in ("break", "half_time") else \
+            S.jungle_break(bpm, 8, 44100, pat, seed=seed, humanise_ms=1.5, kit=kits[i % 3])
+        L = int(rng.uniform(5.0, 8.0) * 44100)
+        a = int(rng.uniform(0.1, 1.0) * 44100)
+        excerpt(f"TEMPO5-EXCLONG-{i:02d}", f"{pat} at {bpm:g} BPM, excerpt {L / 44100:.2f} s, seed {seed}", x[a:a + L], 44100, bpm, "EXCLONG")
+    # Gate group (counter-cases): nothing rhythmic to report.
+    gates = {"noise": S.white_noise(3.6, 44100, 14901), "silence": np.zeros(3 * 44100),
+             "short-1.5s": S.jungle_break(168, 2, 44100, "dnb5_a", seed=14902, kit=kits[0])[: int(1.5 * 44100)],
+             "sustained-chord": S.chord([50, 53, 57, 60], 3.5, 44100)}
+    for name, x in (list(gates.items())[:2] if quick else gates.items()):
+        r = T.estimate_tempo(x, 44100, version=CFG["tempo"])
+        v = "PASS" if r.gate != "ok" else "FAIL"
+        count("GATE", v)
+        _rec(rep, f"TEMPO5-GATE-{name}", r.method, f"{name}: no tempo", {"sr": 44100}, "no tempo", r.bpm if r.gate == "ok" else r.gate,
+             "gate", "any gate except ok", v)
+    rep.summaries["tempo"] = {g: f"{a}/{b}" for g, (a, b) in tally.items()}
+    rep.summaries["tempo"]["seconds"] = round(time.time() - t0, 1)
+
+
 COMPARED_FIELDS = ("method", "stimulus", "settings", "reference", "expected", "measured", "unit", "tolerance",
                    "verdict", "role", "reason")
 
@@ -1260,7 +1362,7 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     """matrix 'original' is the first increment's matrix, unchanged (its classifier section included);
     'fresh' is the second increment's matrix with new seeds and the finding cases. version selects the
     method versions (VERSION_SETS)."""
-    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb", "fresh3", "fresh4"):
+    if version not in VERSION_SETS or matrix not in ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5"):
         raise ValueError("unknown version or matrix")
     CFG.clear()
     CFG.update(VERSION_SETS[version])
@@ -1276,7 +1378,7 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
     except Exception:
         env["dsp_lab_commit"] = "not available"
     title = "Stream D prototype validation (synthetic material)"
-    if matrix in ("fresh", "dnb", "fresh3", "fresh4"):
+    if matrix in ("fresh", "dnb", "fresh3", "fresh4", "fresh5"):
         title += f" - {matrix} matrix, methods {version}"
     elif version != "0.1.0":
         title += f" - original matrix, methods {version}"
@@ -1285,7 +1387,8 @@ def run(quick: bool = False, out: str | None = None, command: str = "", version:
                 "fresh": (("key", validate_key_fresh), ("tempo", validate_tempo_fresh), ("pitch", validate_pitch_fresh)),
                 "dnb": (("key", validate_key_dnb), ("tempo", validate_tempo_dnb), ("pitch", validate_pitch_dnb)),
                 "fresh3": (("key", validate_key_fresh3), ("pitch", validate_pitch_fresh3)),
-                "fresh4": (("tempo", validate_tempo_fresh4),)}[matrix]
+                "fresh4": (("tempo", validate_tempo_fresh4),),
+                "fresh5": (("tempo", validate_tempo_fresh5),)}[matrix]
     for section, fn in sections:
         try:
             fn(rep, quick)
@@ -1306,7 +1409,7 @@ def main():
     ap.add_argument("--out", help="directory for validation.json and validation.md")
     ap.add_argument("--quick", action="store_true", help="a reduced matrix (the unit tests use it)")
     ap.add_argument("--version", default="0.3.0+tempo0.3.0", choices=sorted(VERSION_SETS), help="method versions under test")
-    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb", "fresh3", "fresh4"))
+    ap.add_argument("--matrix", default="original", choices=("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5"))
     ap.add_argument("--reproduce", metavar="JSON",
                     help="compare every record with a committed validation.json; exit 1 on any difference")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"),

@@ -68,6 +68,14 @@ class TestValidationRun(unittest.TestCase):
         for g in ("TEMPO4-HT2", "TEMPO4-HT4", "TEMPO4-LOOP", "TEMPO4-EXC", "TEMPO4-EXCLONG", "TEMPO4-CHOP", "TEMPO4-EDGE", "TEMPO4-GATE"):
             self.assertIn(g, groups)
 
+    def test_quick_fresh5_matrix_runs_without_errors(self):
+        # Structure only: fresh5 is validation material, so this test never looks at its verdicts.
+        rep = run_validation.run(quick=True, matrix="fresh5", command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
+        groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
+        for g in ("TEMPO5-HT2", "TEMPO5-HT4", "TEMPO5-LOOP", "TEMPO5-EXC", "TEMPO5-EXCLONG", "TEMPO5-GATE"):
+            self.assertIn(g, groups)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))
