@@ -9,6 +9,9 @@
 //                       (the pitch-invariant vector of every item of a generated pool, computed from C1 PCM,
 //                        compared with Python, then searched through BruteForceIndex; POOLDIR is written by
 //                        prototypes/similarity/export_pitch_pool.py; tolerances: RESULTS.md section 4.2)
+//   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain --out FILE
+//                       (the pitch-variant check on every pair of POOLDIR/pairs.json, items prepared from C1
+//                        PCM, compared with Python's results pair by pair; tolerances: RESULTS.md section 4.3, P2)
 // --flat also builds IVF-Flat on the same data and lists and runs it at the same nprobe values.
 //
 // DIR holds what prototypes/similarity/export_vectors.py wrote: vectors.f16 (row-major float16),
@@ -21,6 +24,7 @@
 #include "sv/similarity/Fingerprint.h"
 #include "sv/similarity/IvfFlat.h"
 #include "sv/similarity/PitchInvariant.h"
+#include "sv/similarity/PitchVariant.h"
 #include "sv/similarity/VectorIndex.h"
 
 #include <algorithm>
@@ -697,8 +701,8 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
     if (! parsed)
         throw std::runtime_error ("pool.json is not JSON");
     const auto& pool = *parsed;
-    if (pool["format"].asString() != "sv-e-pitch-pool/1" || (int) pool["dimension"].asNumber() != PI::dimension)
-        throw std::runtime_error ("not a sv-e-pitch-pool/1 directory of the right dimension");
+    if (pool["format"].asString() != "sv-e-pitch-pool/2" || (int) pool["dimension"].asNumber() != PI::dimension)
+        throw std::runtime_error ("not a sv-e-pitch-pool/2 directory of the right dimension");
     const auto& items = pool["items"].items();
     const std::size_t n = items.size(), dim = (std::size_t) PI::dimension;
     std::vector<float> py (n * dim);
@@ -748,7 +752,7 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
     for (std::size_t i = 0; i < n; ++i)
         index.add ((ItemId) i, cpp.data() + i * dim);
     std::map<std::string, std::pair<int, int>> cells;          // cell -> (hits, queries)
-    int hits = 0, nq = 0, disagreeReplica = 0, disagreeExact = 0;
+    int hits = 0, nq = 0, disagreeReplica = 0, disagreeExact = 0, relHits = 0, relDisagreeReplica = 0, relDisagreeExact = 0;
     const auto t1 = Clock::now();
     for (const auto& q : pool["queries"].items())
     {
@@ -767,6 +771,14 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
         ++nq;
         disagreeReplica += hit != q["replica_f16_hit"].asBool();
         disagreeExact += hit != q["exact_hit"].asBool();
+        // Related: the original or one of its unshifted copies among the 10 (RESULTS.md section 4.3, R).
+        bool rel = false;
+        for (const auto& t : q["related"].items())
+            for (const auto& nb : res)
+                rel = rel || nb.id == (ItemId) t.asNumber();
+        relHits += rel;
+        relDisagreeReplica += rel != q["related_replica_f16_hit"].asBool();
+        relDisagreeExact += rel != q["related_exact_hit"].asBool();
     }
     const double searchSeconds = since (t1);
     const double recall = (double) hits / nq;
@@ -785,7 +797,7 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
                        cellJson.empty() ? "" : ",", k.c_str(), r, e, f, v.second);
         cellJson += b;
     }
-    char b[2048];
+    char b[4096];
     std::snprintf (b, sizeof b,
                    "{\"environment\":%s,\"seed\":%d,\"items\":%zu,\"queries\":%d,\"method\":\"%s\",\"index\":\"%s\","
                    "\"t1_vector_parity\":{\"max_abs_component_diff\":%.3e,\"min_cosine\":%.12f,\"items_over_tolerance\":%zu,"
@@ -793,15 +805,122 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
                    "\"cost\":{\"ms_per_item\":%.3f,\"ms_per_audio_second\":%.3f,\"search_ms_per_query\":%.4f},"
                    "\"recall_at_10\":{\"cpp\":%.4f,\"python_exact\":%.4f,\"python_replica_f16\":%.4f,"
                    "\"queries_disagreeing_with_replica\":%d,\"queries_disagreeing_with_exact\":%d,\"cells\":{%s}},"
+                   "\"related_recall_at_10\":{\"cpp\":%.4f,\"python_exact\":%.4f,\"python_float64\":%.4f,\"python_replica_f16\":%.4f,"
+                   "\"queries_disagreeing_with_replica\":%d,\"queries_disagreeing_with_exact\":%d},"
+                   "\"strict_python_float64\":%.4f,"
                    "\"t2a_within_2_queries_of_replica\":%s,\"t2b_within_0.01_overall_0.03_per_cell_of_exact\":%s}",
                    environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), (int) pool["seed"].asNumber(), n, nq,
                    PI::method, index.method().c_str(), maxAbs, minCos, over, identical, t1ok ? "true" : "false",
                    1000.0 * computeSeconds / (double) n, 1000.0 * computeSeconds / audioSeconds, 1000.0 * searchSeconds / nq,
                    recall, pyExact["overall"].asNumber(), pyReplica["overall"].asNumber(), disagreeReplica, disagreeExact, cellJson.c_str(),
+                   (double) relHits / nq, pool["python"]["related_exact"]["overall"].asNumber(), pool["python"]["related_float64"]["overall"].asNumber(),
+                   pool["python"]["related_replica_f16"]["overall"].asNumber(), relDisagreeReplica, relDisagreeExact,
+                   pool["python"]["float64"]["overall"].asNumber(),
                    t2a ? "true" : "false", t2b ? "true" : "false");
     std::ofstream (a["out"].at (0)) << b << "\n";
     std::printf ("%s\n", b);
     return (t1ok && t2a && t2b) ? 0 : 1;
+}
+
+int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["dir"].at (0);
+    const std::string which = a.count ("restorer") ? a["restorer"].at (0) : "r8brain";
+    if (which != "polyphase" && which != "r8brain")
+        throw std::runtime_error ("--restorer must be polyphase or r8brain");
+    const Restorer restorer = which == "polyphase" ? Restorer::polyphase : Restorer::r8brain;
+    auto load = [&] (const std::string& name) {
+        std::ifstream in (dir + "/" + name, std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        auto v = sv::json::parse (ss.str());
+        if (! v)
+            throw std::runtime_error (name + " is not JSON");
+        return *v;
+    };
+    const auto pool = load ("pool.json");
+    const auto pairsDoc = load ("pairs.json");
+    if (pool["format"].asString() != "sv-e-pitch-pool/2" || pairsDoc["format"].asString() != "sv-e-pitch-pairs/1")
+        throw std::runtime_error ("not a sv-e-pitch-pool/2 directory with sv-e-pitch-pairs/1 pairs");
+    const auto& items = pool["items"].items();
+    std::ifstream pcm (dir + "/pcm.f32", std::ios::binary);
+    if (! pcm)
+        throw std::runtime_error ("pcm.f32 is missing");
+
+    std::vector<PitchVariantItem> prepared (items.size());
+    double prepareSeconds = 0, audioSeconds = 0;
+    for (std::size_t i = 0; i < items.size(); ++i)
+    {
+        const auto& it = items[i];
+        F32FileSource src (pcm, (std::int64_t) it["offset"].asNumber(), (int) it["channels"].asNumber(), it["sr"].asNumber(),
+                           (std::int64_t) it["frames"].asNumber());
+        const auto t0 = Clock::now();
+        auto r = preparePitchVariantItem (src, restorer);
+        prepareSeconds += since (t0);
+        audioSeconds += std::min (PitchVariantParams::maxSeconds, it["frames"].asNumber() / it["sr"].asNumber());
+        if (! r)
+            throw std::runtime_error ("item " + std::to_string (i) + ": " + r.error().code);
+        prepared[i] = *std::move (r);
+    }
+
+    const double T = pairsDoc["totals"]["threshold"].asNumber();
+    struct Count { int n = 0, cpp = 0, py = 0; };
+    std::map<std::string, Count> byCategory;
+    int pos = 0, posCpp = 0, posPy = 0, neg = 0, negCpp = 0, negPy = 0, flips = 0, scoreOver = 0, modeDiff = 0;
+    double maxScoreDiff = 0, sumScoreDiff = 0;
+    int npairs = 0;
+    double verifySeconds = 0;
+    for (const auto& p : pairsDoc["pairs"].items())
+    {
+        const auto ia = (std::size_t) p["a"].asNumber(), ib = (std::size_t) p["b"].asNumber();
+        const auto t0 = Clock::now();
+        const auto m = verifyPitchVariant (prepared[ia], prepared[ib]);
+        verifySeconds += since (t0);
+        const std::string cat = p["category"].asString();
+        const bool cppAcc = m.effective() >= T, pyAcc = p["effective"].asNumber() >= T;
+        const double d = std::abs (m.score - p["score"].asNumber());
+        maxScoreDiff = std::max (maxScoreDiff, d);
+        sumScoreDiff += d;
+        scoreOver += d > 0.005;
+        flips += cppAcc != pyAcc;
+        modeDiff += (pyAcc && cppAcc && m.mode != p["mode"].asString());
+        auto& c = byCategory[cat];
+        ++c.n; c.cpp += cppAcc; c.py += pyAcc;
+        if (cat == "positive") { ++pos; posCpp += cppAcc; posPy += pyAcc; }
+        else if (cat != "other_note") { ++neg; negCpp += cppAcc; negPy += pyAcc; }
+        ++npairs;
+    }
+    const double recallCpp = (double) posCpp / pos, recallPy = (double) posPy / pos;
+    const double fprCpp = (double) negCpp / neg, fprPy = (double) negPy / neg;
+    const bool polyphase = restorer == Restorer::polyphase;
+    const double recallTol = polyphase ? 0.005 : 0.01, fprTol = polyphase ? 0.001 : 0.002;
+    const bool recallOk = std::abs (recallCpp - recallPy) <= recallTol + 1e-12;
+    const bool fprOk = std::abs (fprCpp - fprPy) <= fprTol + 1e-12;
+    const bool scoresOk = ! polyphase || (double) scoreOver <= 0.001 * npairs;
+    std::string cats;
+    for (const auto& [k, c] : byCategory)
+    {
+        char b[200];
+        std::snprintf (b, sizeof b, "%s\"%s\":{\"pairs\":%d,\"accepted_cpp\":%d,\"accepted_python\":%d}", cats.empty() ? "" : ",", k.c_str(), c.n, c.cpp, c.py);
+        cats += b;
+    }
+    char b[3072];
+    std::snprintf (b, sizeof b,
+                   "{\"environment\":%s,\"seed\":%d,\"method\":\"%s\",\"restorer\":\"%s\",\"threshold\":%.16g,\"items\":%zu,\"pairs\":%d,"
+                   "\"recall\":{\"cpp\":%.4f,\"python\":%.4f,\"positives\":%d},\"fpr\":{\"cpp\":%.5f,\"python\":%.5f,\"negatives\":%d},"
+                   "\"by_category\":{%s},\"pairs_with_a_different_verdict\":%d,\"accepted_pairs_with_a_different_mode\":%d,"
+                   "\"score\":{\"max_abs_diff\":%.4g,\"mean_abs_diff\":%.4g,\"pairs_over_0.005\":%d},"
+                   "\"cost\":{\"prepare_ms_per_audio_second\":%.3f,\"verify_ms_per_pair\":%.3f},"
+                   "\"tolerance\":{\"recall\":%.3f,\"fpr\":%.3f,\"scores_within_0.005_except_0.1_percent\":\"%s\"},"
+                   "\"pass\":{\"recall\":%s,\"fpr\":%s,\"scores\":%s}}",
+                   environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), (int) pairsDoc["seed"].asNumber(),
+                   PitchVariantParams::method, which.c_str(), T, items.size(), npairs, recallCpp, recallPy, pos, fprCpp, fprPy, neg, cats.c_str(),
+                   flips, modeDiff, maxScoreDiff, sumScoreDiff / npairs, scoreOver, 1000.0 * prepareSeconds / audioSeconds,
+                   1000.0 * verifySeconds / npairs, recallTol, fprTol, polyphase ? "checked" : "not applied (r8brain)",
+                   recallOk ? "true" : "false", fprOk ? "true" : "false", scoresOk ? "true" : "false");
+    std::ofstream (a["out"].at (0)) << b << "\n";
+    std::printf ("%s\n", b);
+    return (recallOk && fprOk && scoresOk) ? 0 : 1;
 }
 
 } // namespace
@@ -833,6 +952,7 @@ int main (int argc, char** argv)
         if (mode == "fingerprint") return runFingerprint (a);
         if (mode == "idmap") return runIdMap (a);
         if (mode == "pitchinv") return runPitchInvariant (a);
+        if (mode == "pitchvar") return runPitchVariant (a);
     }
     catch (const std::exception& e)
     {
