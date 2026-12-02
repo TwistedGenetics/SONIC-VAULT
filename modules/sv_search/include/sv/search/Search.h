@@ -85,8 +85,13 @@ public:
         One query, so keeping a selection across a refresh does not page through the results
         (SV-R26). q.limit and q.offset are ignored. */
     std::optional<std::int64_t> indexOf (const Query& q, std::int64_t sampleId);
-    /** The SQL used for q (for tests and EXPLAIN QUERY PLAN). */
-    std::string sql (const Query& q, bool countOnly) const;
+    /** The SQL for q and the values it binds. Every string value of q (statuses, content types) is
+        bound as a parameter, never written into the text: ?1 is the FTS expression, ?2 the folder,
+        ?9 the sample in indexOf, and `params` are bound to ?10, ?11, ... in order. */
+    struct Sql { std::string text; std::vector<std::string> params; };
+    Sql sqlWithParams (const Query& q, bool countOnly) const;
+    /** The SQL text used for q (for tests and EXPLAIN QUERY PLAN; its parameters are in sqlWithParams). */
+    std::string sql (const Query& q, bool countOnly) const { return sqlWithParams (q, countOnly).text; }
 private:
     /** Rows an index filter selects, from its covering index; cached for this engine's lifetime (the
         app makes a new engine when a scan changes the data). */
