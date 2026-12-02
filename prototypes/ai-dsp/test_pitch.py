@@ -1,4 +1,5 @@
 """Pitch track, polyphony, octave check and root note on generated material (prototype tests)."""
+import math
 import unittest
 
 import numpy as np
@@ -245,3 +246,40 @@ class TestPolicyRootVersion040(unittest.TestCase):
         r = pitch.root_note(s.white_noise(1.0, self.sr, 3), self.sr, version=pitch.ROOT_V040)
         self.assertNotIn(r.gate, ("ok", "octave_ambiguous"))
         self.assertEqual(r.octave_candidates, [])
+
+
+class TestWrittenNoteWithCandidates(unittest.TestCase):
+    """KI-64 refinement, written-compare/0.2.0-proto: root-note/0.4.0-proto's octave candidates support a written
+    octave that is physically present; 0.1.0 (no candidates) is unchanged."""
+    sr = 44100
+
+    def test_weak_fundamental_written_at_its_true_octave(self):
+        # A tone at MIDI 41 ("F1" with C3 = 60) whose fundamental is 14 dB under its 2nd harmonic; the tracker
+        # settles on the 2nd harmonic (MIDI 53, "F2").
+        x = s.weak_fundamental_tone(s.midi_to_hz(41), 0.8, self.sr, -14.0, 2)
+        r = pitch.root_note(x, self.sr, version=pitch.ROOT_V040)
+        self.assertEqual((r.gate, r.octave.verdict), ("octave_ambiguous", "weak_fundamental"))
+        measured = 69.0 + 12.0 * math.log2(r.settled_hz / 440.0)
+        self.assertEqual(round(measured), 53)
+        old = pitch.compare_with_written(measured, r.octave, 5, 1)
+        new = pitch.compare_with_written(measured, r.octave, 5, 1, candidates=r.octave_candidates)
+        self.assertEqual((old["relation"], old["method"]), ("octave_undetermined", pitch.WRITTEN_V010))
+        self.assertEqual((new["relation"], new["method"]), ("written_octave_supported", pitch.WRITTEN_V020))
+        self.assertAlmostEqual(new["evidence_db"], -14.0, delta=0.5)
+        # Written "F0" (MIDI 29), below every partial: not supported, still undetermined.
+        low = pitch.compare_with_written(measured, r.octave, 5, 0, candidates=r.octave_candidates)
+        self.assertEqual(low["relation"], "octave_undetermined")
+        # Written "F2" (MIDI 53): the measurement itself.
+        self.assertEqual(pitch.compare_with_written(measured, r.octave, 5, 2, candidates=r.octave_candidates)["relation"], "agree")
+
+    def test_other_convention_is_never_chosen_from_candidates(self):
+        oc = pitch.OctaveCheck(pitch.OCT_V020, "ambiguous", None)
+        cands = [(42, 1.0, None), (54, 1.0, -3.0), (66, 0.5, -6.0)]
+        # "F#3": mine 66 (C3 = 60), other 54. Measured 54 with an ambiguous check: the written note 66 has a partial.
+        self.assertEqual(pitch.compare_with_written(54.0, oc, 6, 3, candidates=cands)["relation"], "written_octave_supported")
+        # Without a partial at 66, the other convention (54) is not taken: undetermined.
+        cands2 = [(42, 1.0, None), (54, 1.0, -3.0), (66, 0.5, None)]
+        self.assertEqual(pitch.compare_with_written(54.0, oc, 6, 3, candidates=cands2)["relation"], "octave_undetermined")
+        # A consistent check keeps the 0.1.0 relations.
+        ok = pitch.OctaveCheck(pitch.OCT_V020, "consistent", 0)
+        self.assertEqual(pitch.compare_with_written(54.0, ok, 6, 3, candidates=cands)["relation"], "other_convention")

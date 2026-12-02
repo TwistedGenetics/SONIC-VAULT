@@ -559,8 +559,13 @@ def written_note_midi(pitch_class: int, octave: int, c3_is_middle_c: bool = True
     return pitch_class + 12 * (octave + (2 if c3_is_middle_c else 1))
 
 
+WRITTEN_V010 = "written-compare/0.1.0-proto"   # the decision table below
+WRITTEN_V020 = "written-compare/0.2.0-proto"   # 0.1.0 plus the octave candidates of root-note/0.4.0-proto (KI-64)
+WRITTEN_SUPPORT_DB = -30.0                     # a candidate's partial at least this loud (dB re the strongest) supports it
+
+
 def compare_with_written(measured_midi: float, octave: OctaveCheck | None, written_pc: int,
-                         written_octave: int | None, c3_is_middle_c: bool = True) -> dict:
+                         written_octave: int | None, c3_is_middle_c: bool = True, candidates: list | None = None) -> dict:
     """Relates a measured root to a note written in a name (prototype of the decision SV-R41 left as
     KI-64). Relations:
         agree, pitch_class_agrees (no written octave)            no conflict
@@ -573,6 +578,13 @@ def compare_with_written(measured_midi: float, octave: OctaveCheck | None, writt
         octave_conflict           an octave difference with a consistent measurement, not the other
                                   convention
         pitch_class_conflict      different pitch classes
+    written-compare/0.2.0-proto (KI-64 refinement, used when `candidates`, root-note/0.4.0-proto's
+    octave_candidates, is given): where 0.1.0 says octave_undetermined because the octave check is ambiguous or
+    weak_fundamental, the written note in the user's convention is
+        written_octave_supported  one of the candidates, with a partial at its own frequency within
+                                  WRITTEN_SUPPORT_DB of the strongest: the written octave is physically present,
+                                  so the name is consistent with the sound (no conflict; the evidence is returned)
+    and otherwise stays octave_undetermined. The other convention's reading is never chosen this way.
     """
     r = int(round(measured_midi))
     if (r - written_pc) % 12 != 0:
@@ -581,7 +593,8 @@ def compare_with_written(measured_midi: float, octave: OctaveCheck | None, writt
         return {"relation": "pitch_class_agrees", "measured": r}
     mine = written_note_midi(written_pc, written_octave, c3_is_middle_c)
     other = written_note_midi(written_pc, written_octave, not c3_is_middle_c)
-    out = {"measured": r, "written_mine": mine, "written_other": other}
+    out = {"measured": r, "written_mine": mine, "written_other": other,
+           "method": WRITTEN_V020 if candidates is not None else WRITTEN_V010}
     verdict = octave.verdict if octave else None
     shift = octave.shift_semitones if octave else None
     if r == mine:
@@ -590,6 +603,10 @@ def compare_with_written(measured_midi: float, octave: OctaveCheck | None, writt
         out["relation"] = "measurement_octave_error"
     elif verdict in ("ambiguous", "weak_fundamental", "inconsistent", None, "no_partials") or shift:
         out["relation"] = "octave_undetermined"
+        if candidates is not None and verdict in ("ambiguous", "weak_fundamental"):
+            level = {int(c[0]): c[2] for c in candidates}
+            if level.get(mine) is not None and level[mine] >= WRITTEN_SUPPORT_DB:
+                out["relation"], out["evidence_db"] = "written_octave_supported", level[mine]
     elif r == other:
         out["relation"] = "other_convention"
     else:
