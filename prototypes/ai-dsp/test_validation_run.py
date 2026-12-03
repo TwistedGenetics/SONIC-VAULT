@@ -103,8 +103,14 @@ class TestValidationRun(unittest.TestCase):
             self.assertIn(g, groups)
 
     def test_quick_fresh9_matrix_runs_without_errors(self):
-        # Structure only: fresh9 is validation material, so this test never looks at its verdicts.
-        rep = run_validation.run(quick=True, matrix="fresh9", command="unittest")
+        # Structure only, with STUB methods (owner direction D-49: fresh9 stays untouched until its single run per
+        # version set). No real method sees a fresh9 stimulus here.
+        from unittest import mock
+        from svproto import key as K, pitch as P, tempo as T
+        with mock.patch.object(K, "detect_key", lambda x, sr, **k: K.KeyResult("stub", "stub", candidates=[])), \
+                mock.patch.object(T, "estimate_tempo", lambda x, sr, **k: T.TempoResult("stub", "stub")), \
+                mock.patch.object(P, "root_note", lambda x, sr, **k: P.RootResult("stub", "stub")):
+            rep = run_validation.run(quick=True, matrix="fresh9", command="unittest")
         self.assertEqual(rep.counts()["ERROR"], 0, [r.test_id for r in rep.records if r.verdict == "ERROR"])
         groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
         for g in ("KEY9-NONTONIC", "KEY9-I", "KEY9-CONTROL", "KEY9-SINGLE", "TEMPO9-SPARSE2", "TEMPO9-SPARSE4", "TEMPO9-STRAIGHT",
