@@ -1,0 +1,5 @@
+# Stream D (phase-4/ai-dsp) isolated prototypes. Pinned exactly; the licences are in
+# docs/research/ai-dsp/SURVEY.md and proposed for the dependency and licence registers.
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1

@@ -1,0 +1,21 @@
+# Stream D (ai-dsp) tests: contract C2, the sv_ml interfaces and the C++ DSP ports (sv_analysis ml_*). Included by tests/CMakeLists.txt (D-29 hook).
+# The Python prototypes in prototypes/ai-dsp are run by the stream CI job with unittest, not by ctest.
+add_executable(sv_tests_ai_dsp ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_embedding_contract.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_ml_dsp.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_registry.cpp)
+target_link_libraries(sv_tests_ai_dsp PRIVATE sv_ml sv_analysis sv_core Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests_ai_dsp PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(sv_tests_ai_dsp PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
+catch_discover_tests(sv_tests_ai_dsp DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600)
+
+# Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
+add_executable(sv_ai_dsp_cli ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/ai_dsp_cli.cpp)
+target_link_libraries(sv_ai_dsp_cli PRIVATE sv_analysis sv_build_flags)
+
+# Validation report of the C++ DSP ports against analytic fixtures (Markdown on stdout; exit 1 on any FAIL or
+# ERROR). docs/research/ai-dsp/PORT-VALIDATION.md records a run.
+add_executable(sv_ai_dsp_report ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/ai_dsp_report.cpp)
+target_link_libraries(sv_ai_dsp_report PRIVATE sv_analysis sv_build_flags)
+add_test(NAME ai_dsp_port_validation_report COMMAND sv_ai_dsp_report)
+set_tests_properties(ai_dsp_port_validation_report PROPERTIES TIMEOUT 1200)

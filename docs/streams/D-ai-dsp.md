@@ -25,3 +25,217 @@ Research, architecture, isolated prototypes and validation for: instrument class
 
 ## Integration dependencies
 Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
+
+## Status
+
+**First increment, 1 December 2026.** Branch `phase-4/ai-dsp`, from `develop` at `b4693c3`. Not pushed: the lead pushes.
+
+**Delivered**
+- Research and model-licence survey: [docs/research/ai-dsp/SURVEY.md](../research/ai-dsp/SURVEY.md).
+  - Written without network access. Every licence and figure is marked as either recorded in the licence register (R✔, November 2026, not re-checked) or to verify (TV).
+  - No model or dependency was added or downloaded.
+- Architecture: [docs/research/ai-dsp/ARCHITECTURE.md](../research/ai-dsp/ARCHITECTURE.md) and a proposed ADR (`docs/research/ai-dsp/adr/`, for the lead to number). It covers the runtime interface, model registry, provenance, confidence, personalisation and C2.
+- **Contract C2** (`embedding/1.0`) in `modules/sv_ml` (`Embedding.h`, `Result.h`) with the deterministic reference provider `sv::ml::testing::BandEnergyProvider`. Tests: `tests/streams/ai-dsp/test_embedding_contract.cpp`, 5 cases, 71 assertions, passing in the normal build and under ASan and UBSan.
+- **Prototypes** in `prototypes/ai-dsp`, validated on generated material only ([VALIDATION.md](../research/ai-dsp/VALIDATION.md)):
+  - `key/0.1.0-proto`;
+  - `tempo/0.1.0-proto`;
+  - `pitch-track/0.1.0-proto`, `polyphony/0.1.0-proto`, `octave-check/0.1.0-proto` and `root-note/0.1.0-proto`;
+  - `classifier/0.1.0-proto` (evaluation machinery only).
+  - Test suite: 44 unittest tests passing.
+  - Full validation run: 1,744 self-checks PASS, 5 FAIL, 0 ERROR (exit 1, recorded and not tuned away).
+- Schema proposal `schema/proposed/D-ml-registry-and-provenance.sql`, with its test.
+
+**Findings** (details in VALIDATION.md)
+- **F-D1, key.** A square-wave C major progression is read as G major: harmonic weighting also attenuates octave doublings of the bass.
+- **F-D2, tempo.** The rhythm gate refused a swung 174 BPM break: the gate checks only the chosen metrical level.
+- **F-D3, pitch.** A +5 to 5.6 cent bias at about 1 kHz from the 22.05 kHz analysis rate.
+- **F-D4 to F-D6, characterisation:**
+  - a sub whose fundamental is 20 dB under its 2nd harmonic reads an octave up;
+  - a power chord reads as its implied fundamental;
+  - 30 Hz is just outside the search range.
+
+**Not done in this increment**
+- C++ ports of the DSP methods (`sv_analysis/src/ml_*`).
+- `InferenceSession` and `ModelRegistry` code.
+- `tools/model-pipeline`.
+- Any model evaluation (D-13 needs the reference Mac, models and licence checks).
+- Real-library evaluation (D-14).
+- Comparison with reference pYIN or librosa (not available here; GPL code excluded).
+
+**Integration readiness**
+- **C2 is ready for Stream E to build against.** The lead decides whether the additive changes stay `embedding/1.0`.
+- **Nothing here changes Phase 1 behaviour.** The prototypes, survey and architecture are for review.
+- The schema proposal awaits the lead's migration number.
+
+**Owner and lead decisions needed:** listed in ARCHITECTURE.md §11 (tempo octave, sub-dominant fundamentals, key for full loops, audio genre, cross-provider embeddings, C2 additions, KI-64 resolution, personal-head trigger).
+
+**Second increment and Independent Review 01, 2 December 2026.** Commits `8ff2648` to `07c3da0` on `phase-4/ai-dsp`, plus this Status update. Not pushed: the lead pushes.
+
+**Delivered**
+- **Fixes as new method versions.** F-D1 to F-D6 are fixed, fully or partly, in the `0.2.0-proto` methods. `0.1.0-proto` is frozen and still selectable, and it reproduces the first increment's 1,785 records exactly.
+- **C++ ports** `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `sv_analysis` `ml_*` files compiled through `modules/sv_ml/module.cmake`:
+  - analytic report: 193/193;
+  - parity with Python: 226/226, maximum deviation 2.1e-13;
+  - details in [PORT-VALIDATION.md](../research/ai-dsp/PORT-VALIDATION.md).
+- **`sv_ml` model registry and inference interface:** manifest, SHA-256, licence gate, no download. Tested with a 48-byte dummy model; no real model.
+- **`tools/model-pipeline`:** D-13 protocol skeleton (pinned, no network). Evidence kinds (`ai_prediction`, `filename_assertion`, `fused`, `control`) are kept apart in its reports.
+- **Validation matrices**, synthetic only and not real-world accuracy:
+  - fresh: 0.1.0 1,690 PASS / 99 FAIL; 0.2.0 1,779 / 10;
+  - drum and bass (breaks, short hits, subs and 808s, Reese, detuned, FM, distortion, attack and decay instability, polyphony): 0.1.0 655 / 55; 0.2.0 687 / 23;
+  - records in `docs/research/ai-dsp/validation/increment-2/`.
+- **Pad tempo check.** The pad "no tempo" expectation is gating again (it had been moved to characterisation before the `8ff2648` runs).
+
+**Open findings** (0.2.0)
+- F-D5: sine-only fifth dyads.
+- F-D7: tempo 4:3 on a short excerpt.
+- F-D8: pad tempo policy.
+- F-D9: the 25 Hz floor lengthens the minimum duration to 86.4 ms.
+- F-D10: Reese at 28.9 Hz refused.
+- F-D11: natural-minor i–VI–III–VII progressions read as the relative major (12/12).
+- F-D12: a sustained Reese note gets a key.
+- F-D13: FM ratio 2, index 3, refused.
+- F-D14: 2-bar half-time break at 174 BPM reads 99.4.
+- F-D15: low-passed wide Reese gets the 7th or 5th harmonic as its root, a wrong value.
+- F-D16: chopped breaks not snapped.
+- F-D17: 175.9996 BPM reported as 88.
+
+**Not done:** FINDINGS-REPORT.md (its text is in the stream report to the lead), D-13 on the reference Mac, D-14 real-library evaluation, the C2 `embedding/1.1` switch (waits for develop), and personal-head code.
+
+**Third increment, 2 December 2026.** Commits `8fab40c` to `481466b` and this update. Not pushed.
+
+**Delivered**
+- `develop` (`35f3c33`) is merged.
+- `sv_ml` uses the shared contracts:
+  - `sv::Result` and `sv::Error` (`message`);
+  - C2 `embedding/1.1` and `PcmInfo` from `sv_contracts`;
+  - an `inputHash` built from the PCM hash.
+- `0.3.0-proto` methods, with `0.1.0` and `0.2.0` frozen and reproduced exactly:
+  - `root-note`: harmonic locks are skipped (F-D15);
+  - `key`: the opening bass picks the relative minor (F-D11), and a single harmonic series is static harmony (F-D12).
+- A fresh3 matrix of fresh material: 0.2.0 391 PASS / 108 FAIL, 0.3.0 440 / 59. All 49 verdict changes are from FAIL to PASS.
+- VALIDATION.md covers F-D11 to F-D19.
+
+**Open:**
+- F-D11 is partly fixed: i–VII–VI–VII and i–iv–VI–VII loops are still wrong.
+- F-D12 still fails for wide-detune notes and detuned chords.
+- F-D18 (new): major loops with a vi chord read as the relative minor.
+- F-D19 (new, policy): a loop starting on vi is reported in the minor key.
+- F-D13, F-D14, F-D16 and F-D17.
+
+**Not done:** the C++ port of root-note.
+
+**Fourth increment, 2 December 2026.** Commits `4953f51` to `aff518f` and this update. Not pushed.
+
+**Delivered**
+- **Migration 10:** `ml_models.declared_preprocessing`, with the per-row version as the authority. A committed test applies migrations 9, 10 and 11 in every order.
+- **C++ `root-note/0.3.0`,** with `pitch-track/0.2.0` and `polyphony/0.2.0`.
+- **C++ `key/0.3.0`,** with 0.2.0 still selectable.
+- **Analytic report:** 282/282 gating rows; characterisation 11/12 (one single-note F-D12 probe fails, in the Python reference too).
+- **Parity:** 374/374.
+- **ASan and UBSan with `halt_on_error`:** clean.
+
+**Not done:** no method changes (fresh3 is used up; F-D18 and F-D19 wait for the owner).
+
+**Fifth increment, 2 December 2026 (tempo).** Commits `ab53037` to `ef7aec3`, plus the VALIDATION.md and Status commit. Not pushed.
+
+**Delivered**
+- The fresh4 tempo matrix, committed before any method change.
+- `tempo/0.3.0-proto`: short-material salience, and loop-length evidence.
+- fresh4 run once: 97 / 22 → 101 / 18. Five records improved and one regressed (F-D20).
+- Development matrices: dnb 705 / 5; fresh 1,780 / 9; original unchanged.
+
+**Open**
+- F-D16.
+- F-D17 above the edge (the owner's range).
+- F-D20 (the gate regression; needs the lead's decision).
+- F-D21.
+
+**Not done:** the C++ port of `tempo/0.3.0`, which waits for the F-D20 decision.
+
+**Sixth increment, 2 December 2026 (tempo 0.3.1).** Commits `74ce565` to `b21d5b9`, plus the records and docs commit. Not pushed.
+
+**Delivered**
+- The fresh5 matrix, committed first.
+- `tempo/0.3.1-proto`: the gate at 0.2.0's estimate (E-108).
+- fresh5 run once: 67 / 25 → 66 / 26. One record now refused, as E-108 specifies.
+- C++ `tempo/0.3.1`, with `tempo/0.2.0` kept:
+  - analytic report: 298/298 gating rows; characterisation 17/18;
+  - parity: 439/439;
+  - ASan and UBSan: clean.
+- F-D21: cause found (see VALIDATION.md).
+
+**Open**
+- F-D22: sparse half-time loops called not rhythmic.
+- F-D23: the latent low-onset gate path.
+- F-D16 and F-D17 (the owner's range), and F-D8.
+
+**Seventh increment, 2 December 2026 (tempo 0.4.0).** Commits `c33b614` to `8de1502`, plus the records and docs commit. Not pushed.
+
+**Delivered**
+- The fresh6 sparse matrix, committed first.
+- `tempo/0.4.0-proto`: the sparse-loop test (F-D22) and the low-onset gate at 0.2.0's estimate (F-D23).
+- fresh6 run once: 72 / 8 → 78 / 2. No regressions; every counter-case except the F-D8 pad stays refused.
+- C++ `tempo/0.4.0`:
+  - analytic report: 308/308 gating rows; characterisation 29/34;
+  - parity: 514/514;
+  - ASan and UBSan: clean.
+
+**Open**
+- F-D22 remaining cases (grid alignment).
+- F-D8 and F-D21 (owner policy).
+- F-D16, and F-D17 (the owner's range).
+
+**Eighth increment, 2 December 2026 (Review 02, D-35, E-115).** Commits from the merge of `develop` (`989396b`) to the docs commit. From 12:35 the stream pushes its own branch (the lead's process change).
+
+**Delivered**
+- **Failing cases restored to gating.**
+  - The 12 C++ single-note key rows and the Catch2 single-series check on MIDI 29 are gating again. They fail as known F-D12 failures: report 319 / 1 of 320 gating rows; Catch2 2 assertions.
+- **Frozen baselines reproduced.** `reproduce_baselines.py` reruns all 16 committed validation records. 15 are identical field by field; `fresh-0.2.0` differs in role and reason only, on the four pad rows restored to gating (F-D8).
+- **The two revised C++ bounds** keep their independent references: `reference_bounds.py`, a committed record, and `test_reference_bounds.py`.
+- **fresh7** (key, tempo and root material for the Review 02 policies) was committed before any method change.
+- **New prototype versions:**
+  - `tempo/0.4.1-proto`: no tempo from three hits; the alternatives are those of the reported tempo.
+  - `key/0.4.0-proto`: the first chord decides nothing; relative major/minor ambiguity is reported as a pair.
+  - `root-note/0.4.0-proto`: octave candidates.
+  - `written-compare/0.2.0-proto`: the KI-64 refinement.
+- **fresh7 run once:** 577 / 302 → 772 / 107. 206 verdicts move from FAIL to PASS and 2 from PASS to FAIL (F-D25).
+- **ARCHITECTURE.md:** the identity rules for embeddings (proposals for `embedding/1.2`: decoder provenance and region identity); personal learning opt-in; one-shot genre; user labels.
+
+**Open**
+- **Known failures (gating):** F-D12.
+- **New findings:**
+  - F-D24: profile errors outside the relative pair;
+  - F-D25: a wrong pair where 0.3.0 refused;
+  - F-D26: bass straddling bias;
+  - F-D27: a wide Reese refused, so it has no candidates.
+- **Unchanged:** F-D22 (cause found, not yet fixed) and F-D8.
+- **Owner:** F-D17 (range), and how a relative pair is shown.
+
+**Not done:** C++ ports of `key/0.4.0`, `tempo/0.4.1` and `root-note/0.4.0`; the C++ ports stay at `key/0.3.0`, `tempo/0.4.0` and `root-note/0.3.0`.
+
+**Ninth increment, 2 December 2026 (after E-116).** Commits from the merge of `develop` (`8d6cbe7`) to the docs commit. Pushed by the stream.
+
+**Delivered**
+- **C++ ports, all selectable; the defaults are unchanged (E-116):**
+  - `key/0.4.0`;
+  - `tempo/0.4.1`;
+  - `root-note/0.4.0`;
+  - `written-compare/0.1.0` and `0.2.0`.
+  - Results:
+    - analytic report: 463 / 2 of 465 gating rows; the 2 are F-D12 known failures, one restored and one in key/0.4.0;
+    - parity: 780/780;
+    - Catch2: 29/30 test cases, the known failure only.
+- **fresh8**, committed before any method change.
+- **`tempo/0.4.2-proto`** (F-D22: grid alignment over the hits):
+  - development: +13 loops, no regression, null 0/437;
+  - fresh8, run once: no change.
+
+**Open**
+- **F-D22:** two different bars, not yet handled.
+- **F-D24:** confirmed on fresh8. 94/108 and 47/108 wrong.
+- **F-D8:** pads, engineering since E-116.
+- **For the reviewer:** whether four or five equal hits keep a tempo (E-116).
+- **F-D12:** known failures.
+- **Owner:** F-D17, and how relative pairs are shown and searched.
+
+**Pending on the lead's PR #13:** the provider copies `PcmInfo::decoder` and sets the region (`embedding/1.2`) once that PR merges.
