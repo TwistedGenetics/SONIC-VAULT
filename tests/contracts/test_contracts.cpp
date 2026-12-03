@@ -120,7 +120,7 @@ public:
         double norm = 0;
         for (double s : sum) norm += s * s;
         if (! (norm > 0)) return sv::Error { "silent_input", "all zero" };
-        c::Embedding e { model(), {}, c::makeInputHash (info.pcmHash, prep) };
+        c::Embedding e { model(), {}, c::makeInputHash (info.pcmHash, prep), info.decoder, std::nullopt };
         for (double s : sum) e.values.push_back ((float) (s / std::sqrt (norm)));
         return e;
     }
@@ -345,8 +345,8 @@ std::set<std::string> checkList (const std::string& schema, const std::string& t
 
 TEST_CASE ("Every contract carries a version of the form name/MAJOR.MINOR", "[contracts]")
 {
-    CHECK (std::string (c::pcmAccessContractVersion) == "pcm-access/1.1");
-    CHECK (std::string (c::embeddingContractVersion) == "embedding/1.1");
+    CHECK (std::string (c::pcmAccessContractVersion) == "pcm-access/1.2");
+    CHECK (std::string (c::embeddingContractVersion) == "embedding/1.2");
     CHECK (std::string (c::collectionsContractVersion) == "collections/1.1");
     CHECK (std::string (c::renderContractVersion) == "render/1.2");
     CHECK (std::string (c::provenanceContractVersion) == "provenance/1.0");
@@ -426,6 +426,37 @@ TEST_CASE ("C2: inputHash is the PCM hash and the preprocessing version, split a
     std::vector<float> zeros (6, 0.f);
     const float* zp[1] = { zeros.data() };
     CHECK (prov.embed (src.info(), zp, 6).error().code == "silent_input");
+}
+
+TEST_CASE ("C2 1.2: decoder provenance is recorded and the input identity includes the region", "[contracts][c2]")
+{
+    MemorySource src ({ { 0.5f, -0.25f, 0.125f, 1.0f, -1.0f, 0.75f, 0.25f, -0.5f } }, 44100);
+    auto info = src.info();
+    info.decoder = "dr_wav/0.14.7";
+    std::vector<float> ch (8);
+    float* p[1] = { ch.data() };
+    REQUIRE (src.read (0, 8, p).ok());
+    const float* cp[1] = { ch.data() };
+
+    MockProvider prov ("mock-preproc/1+cpu-fp32");
+    auto whole = prov.embed (info, cp, 8);
+    REQUIRE (whole.ok());
+    CHECK (whole->decoder == "dr_wav/0.14.7");
+    CHECK_FALSE (whole->region.has_value());               // whole source
+
+    auto first = *whole;   first.region = c::EmbeddingRegion { 0, 4 };
+    auto second = *whole;  second.region = c::EmbeddingRegion { 4, 4 };
+    auto firstAgain = *whole; firstAgain.region = c::EmbeddingRegion { 0, 4 };
+    CHECK (first.inputHash == second.inputHash);           // the region is not part of inputHash
+    CHECK (c::sameInput (*whole, *whole));
+    CHECK (c::sameInput (first, firstAgain));
+    CHECK_FALSE (c::sameInput (first, second));
+    CHECK_FALSE (c::sameInput (*whole, first));
+    CHECK (c::comparable (first, second));                 // comparability is about model and preprocessing only
+
+    auto otherDecoder = *whole;
+    otherDecoder.decoder = "dr_wav/0.15.0";
+    CHECK (c::sameInput (*whole, otherDecoder));           // recorded, not compared: a PCM change changes pcmHash
 }
 
 TEST_CASE ("C3: a store lists children in user order, items, and node info", "[contracts][c3]")
