@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 03: colour and icon picker (built-in and imported PNG icons)</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .tree .row.ctx { box-shadow: inset 0 0 0 2px var(--focus); border-radius: 6px; }
+  .pick { left: 318px; top: 96px; width: 600px; padding: 18px 20px 16px; }
+  .pick::before { left: -8px; top: 182px; }
+  .pick h3 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .pick .lbl2 { color: var(--ink2); font-size: 14.5px; font-weight: 600; margin: 16px 0 8px; }
+  .cols { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .cols i { width: 30px; height: 30px; border-radius: 8px; display: inline-block; position: relative; }
+  .cols i.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+  .cols i.none { border: 2px solid var(--ink3); }
+  .cols i.none::after { content: ""; position: absolute; left: 12px; top: -3px; width: 2px; height: 32px; background: var(--ink3); transform: rotate(45deg); }
+  .grid-ic { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+  .grid-ic span { height: 64px; border-radius: 8px; background: var(--well); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--ink2); font-size: 13.5px; border: 1px solid transparent; }
+  .grid-ic span svg { width: 24px; height: 24px; flex: 0 0 24px; }
+  .grid-ic span.cur { border-color: var(--sel); background: #1E3532; color: var(--ink); }
+  .grid-ic span.hov { background: var(--raised); color: var(--ink); }
+  .users { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .users span { width: 64px; height: 64px; border-radius: 8px; background: var(--well); display: grid; place-items: center; }
+  .users img { width: 32px; height: 32px; border-radius: 6px; }
+  .prev { display: flex; align-items: center; gap: 18px; background: var(--well); border-radius: 8px; padding: 10px 14px; margin-top: 14px; }
+  .prev .rowp { width: 236px; height: 28px; background: var(--panel); border-radius: 6px; display: flex; align-items: center; gap: 7px; padding: 0 10px; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const tree = ORG.standardTree({ on: "Breaks" });
+  tree.find((r) => r.l === "Bass").cls = "ctx";
+  const cols = [["none", ""], ["", T.sel], ["cur", T.amber], ["", T.coral], ["", T.violet], ["", T.sky], ["", T.gold], ["", "#8FD694"], ["", "#E58FC8"], ["", "#C9CED8"]]
+    .map(([c, col]) => `<i class="${c}" style="${col ? "background:" + col : ""}"></i>`).join("");
+  const pop = `<div class="pop pick">
+    <h3>${ORG.icon("ui.colour", "width:22px;height:22px;color:var(--sel)")}Colour and icon <span style="font-weight:500;color:var(--ink2);font-size:15px">\u2014 folder \u201cBass\u201d</span></h3>
+    <div class="lbl2">Colour</div>
+    <div class="cols">${cols}<span class="field" style="width:120px;height:32px;margin-left:6px"><span style="color:var(--ink3)">Hex</span> #F2AE45</span></div>
+    <div class="lbl2" style="display:flex;align-items:center">Built-in icons <span class="seg" style="margin-left:auto"><span>Instruments</span><span class="on">Categories</span><span>Genres</span><span>Interface</span></span></div>
+    <div class="grid-ic">GRID</div>
+    <div class="lbl2" style="display:flex;align-items:center">Your icons <span style="margin-left:8px;font-weight:500;color:var(--ink3)">PNG \u00b7 up to 1024 \u00d7 1024 px \u00b7 2 MB</span></div>
+    <div class="users"><span><img src="src/assets/user-record.png" alt=""></span><span><img src="src/assets/user-cassette.png" alt=""></span><span><img src="src/assets/user-bolt.png" alt=""></span>
+      <span class="btn" style="width:auto;height:64px;padding:0 16px;margin-left:4px">${ORG.icon("ui.plus")}Import PNG\u2026</span></div>
+    <div class="prev"><span style="color:var(--ink2);font-size:14.5px;font-weight:600">Preview</span>
+      <span class="rowp"><span style="width:14px;color:var(--ink3)">\u2304</span>${ORG.icon("category.bass", "color:" + T.amber)}<span>Bass</span><span style="margin-left:auto;color:var(--ink3);font-size:14px">8</span></span>
+      ${ORG.icon("category.bass", "width:40px;height:40px;color:" + T.amber)}</div>
+    <div style="display:flex;gap:10px;margin-top:14px;align-items:center"><span class="note" style="flex:1">Only changes how the folder looks in Sonic Vault.</span><span class="btn">Remove icon</span><span class="btn pri">Done</span></div>
+  </div>`.replace("GRID", `<span class="cur">${ORG.icon("category.bass")}Bass</span><span class="hov">${ORG.icon("category.bass.sub")}Sub</span><span class="">${ORG.icon("category.drums")}Drums</span><span class="">${ORG.icon("category.drums.kick")}Kick</span><span class="">${ORG.icon("category.drums.snare")}Snare</span><span class="">${ORG.icon("category.drums.hihat")}Hi-hat</span><span class="">${ORG.icon("category.drums.cymbal")}Cymbal</span><span class="">${ORG.icon("category.drums.percussion")}Perc</span><span class="">${ORG.icon("category.instrument")}Keys</span><span class="">${ORG.icon("category.instrument.piano")}Piano</span><span class="">${ORG.icon("category.instrument.organ")}Organ</span><span class="">${ORG.icon("category.instrument.guitar")}Guitar</span><span class="">${ORG.icon("category.instrument.strings")}Strings</span><span class="">${ORG.icon("category.instrument.brass")}Brass</span><span class="">${ORG.icon("category.instrument.woodwind")}Wind</span><span class="">${ORG.icon("category.instrument.lead")}Synth</span><span class="">${ORG.icon("category.instrument.pad")}Pad</span><span class="">${ORG.icon("category.instrument.pluck")}Pluck</span><span class="">${ORG.icon("category.instrument.stab")}Stab</span><span class="">${ORG.icon("category.vocals")}Vocals</span><span class="">${ORG.icon("category.loop")}Loops</span><span class="">${ORG.icon("category.fx")}FX</span><span class="">${ORG.icon("category.fx.riser")}Riser</span><span class="">${ORG.icon("category.fx.impact")}Impact</span>`);
+  document.getElementById("app").innerHTML = ORG.top() + ORG.rail(1) +
+    `<nav class="side" aria-label="Sidebar">${ORG.tree(tree)}</nav>` + ORG.breaksMain() + ORG.folderInspector() + ORG.audition() + pop;
+});
+</script>
+</body>
+</html>

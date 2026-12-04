@@ -1,0 +1,1 @@
+{"format":"sonic-vault/organisation-backup","version":"1.0","createdAt":"2026-12-02T12:46:17.167Z","createdBy":"Sonic Vault","saVersion":1,"libraries":[{"uuid":"01a236ca-9a10-7545-a204-65722c333a0d","name":"Synthetic"}],"icons":5,"nodes":1e+300,"savedSearches":[],"integrity":{"algorithm":"sha256","value":"36d98d4adcf47ddb1131ad18f6bfa41d052e05a849f3a5880caa7788e5683b29"}}

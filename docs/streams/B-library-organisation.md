@@ -23,3 +23,228 @@ Custom groups and subgroups; nested virtual folders; user-imported PNG icons; or
 
 ## Integration dependencies
 Phase 1 catalogue and search (available). Provides C3 (to F and the GUI) and C7 (to the lead's snapshots).
+
+## Status
+
+**1 December 2026, first increment (checkpoint).** Branch `phase-2/library-organisation`, based on `develop` at `b4693c3`. Nothing here is integrated, approved or in a beta.
+
+### Done in this increment
+- **Mockups for owner approval** (item 1): nine 1600 × 1000 screens in `design/organisation/png/`, sources and renderer in `design/organisation/`, described in its [README](../../design/organisation/README.md) with the proposals that go beyond the approved design. 29 new built-in icons in `design/icons/` (new files only; no existing icon changed). No GUI code in `app/` was written or changed.
+- **Headless model** (item 2): `modules/sv_virtual` — `Organiser` (groups and subgroups, nested folders, collections, smart folders, saved searches, song and pack project shells; create, rename, describe, colour, icon, collapse, move/nest/reorder, duplicate, delete; items added, reordered, moved, copied, renamed, removed), kind rules, cycle refusal, depth limit (16), fractional sort keys with rebalancing; every operation one transaction and one undo step (`ChangeSet`, before/after row images, JSON for the F-06 journal); undo/redo refuse with a conflict, changing nothing, when rows changed since. Smart folders and saved searches are stored as versioned `SmartQuery` definitions (new files `modules/sv_search/*/SmartQuery.*`) compiled into the search bar's own `search::Query`.
+- **Contract C3** (`collections/1.0`): `modules/sv_virtual/include/sv/virtual/CollectionStore.h`, database implementation `makeDatabaseStore`.
+- **Contract C7** (`organisation-backup/1.0`, item 3): `Backup.h` — versioned JSON with SHA-256 integrity over canonical JSON; reading refuses non-backups, newer versions (checked first), damaged or edited files and malformed structure, each with a reason; restore planning matches items by content hash, then library and path, then one other library, without changing anything; restore (replace, or add as a new group) is one undo step, optionally after a safety backup of the current organisation; unmatched items are kept as pending items and matched later (`resolvePending`), or — without the proposed migration — the restore is refused unless the person accepts the list. Backups are never written inside a library.
+- **PNG icon checks** (item 4): `Png.h` — a bounded decoder written from the PNG, zlib and deflate specifications (no third-party code); `Icons.h` — import into app data as `<icons>/<sha256>.png`, never inside a library.
+- **Proposed schema** (item 6): `schema/proposed/B-organisation.sql` (allocated number 9): the `collection` node kind (table rebuild as in 0002), trigger guards for the kind rules, `saved_queries.sort_key`, `collection_pending_items`. The module detects it at run time and works on schema 7 without it (collections, saved-search order and pending items are then refused with a reason).
+
+### Tests (Linux, this sandbox)
+`sv_tests_organisation` (29 test cases): sort keys; every Organiser operation with undo/redo reproducing the tables exactly, on schema 7 and on schema 7 + the proposal; kind rules; cycles and the depth limit (refusals change nothing); 200 random moves against a model list with every undo step checked; equal Phase 1 keys rebalanced; conflict refusal; change-set JSON round trip; C3 including smart folders equal to the equivalent search on 3,000 synthetic rows; PNG fixtures from an independent encoder (Python zlib) with pixel hashes, refusals, truncation and 3,000 mutations; icon import; backup round trip in place and into another database (embedded icons, pending items matched later); refusals of damaged, edited, newer-version and malformed backups; add-as-group; never writing into a library; the proposed schema on fresh and populated schema-7 databases; INV-01 on a scanned library of generated WAV files. All 29 passed in a RelWithDebInfo build (GCC 13.3, x86_64 Linux) and again with AddressSanitizer and UBSan (`-DSV_SANITIZE=ON`); Phase 1's `[search]` tests (8 cases) still pass with the new `SmartQuery.cpp` in `sv_search`. Not run: macOS, Windows, ThreadSanitizer, the full Phase 1 suite. Commands are in the stream report.
+
+### Known limitations (not done, or done differently from the brief)
+- No GUI implementation (by design: mockups first). The Phase 1 sidebar still toggles collapse with its own SQL, outside the undo history.
+- The undo history is per `Organiser` instance and session; it is not yet written to `command_journal` (F-06). The change sets are ready to serialise.
+- Deleting a folder does not move now-unreferenced virtual samples to Recently deleted (doc 10); that needs Stream C's virtual-sample code.
+- Smart folders support "all of these rules" only (the Phase 1 search query is AND-only).
+- Interlaced PNGs are refused; colour profiles and gamma in PNGs are ignored (the app draws icons with JUCE).
+- Performance of restore and undo on very large organisations is not measured; no performance claim is made.
+- Item duplicates within one node are refused in code only (no unique index, so existing data cannot make the migration fail).
+- `SmartQuery.cpp` is compiled into `sv_search` from `modules/sv_virtual/module.cmake` (`target_sources`), so the lead-owned `modules/CMakeLists.txt` did not change; the lead may move that line at integration.
+
+### Proposed decisions (ADR drafts for the lead to file and number)
+1. **Undo by row images.** Each organisation operation records the before and after image of every row it touches; undo/redo write them back after checking that the rows are exactly as recorded and that nothing outside the change set depends on rows it deletes. Chosen over per-command inverse functions: one mechanism covers every operation (including restore), it is serialisable for F-06, and it refuses rather than corrupts when rows changed elsewhere.
+2. **Backup format and matching policy (C7).** Strict JSON (unknown members refused), integrity = SHA-256 of canonical JSON, version checked before integrity; items matched by content hash first, then same library and path, then the same path in exactly one other library; ambiguous matches are not guessed; unmatched items are kept as pending, never dropped.
+3. **PNG decoder written in-house.** The headless libraries have no registered PNG or zlib decoder (stb is registered for stb_vorbis only; JUCE, which bundles PNG decoding, is limited to `app/`), and a new dependency needs the registers first. The decoder is small, bounded and fully checked. Revisit if the headless code needs more than icon validation.
+4. **`collection` is its own node kind**: an ordered list of samples with no child nodes (a crate), as in C3. Folders nest; collections do not.
+5. **Sort keys**: base-62 fractional keys, rebalanced when a key passes 24 digits or when neighbours leave no gap (Phase 1 data with equal keys).
+
+### Second increment (2 December 2026, headless only)
+- **Undo across sessions (F-06).** Every organisation step is written to schema 1's `command_journal` in the same transaction as the change: `command = 'organisation.change'`, `payload_json` = the change set (before and after images, label), `inverse_json` = a note that the inverse is the payload with its images exchanged, `session_uuid` = the Organiser's session. Undo marks `undone = 1`, redo clears it, a new step deletes the redo rows, and only the newest 200 organisation steps are kept. Other commands in the journal are never read or changed. Conflict rules are unchanged; a step that can no longer be undone can be dropped (`discardLastUndo`). No schema change was needed.
+- **Collapse state** has one entry point: `Organiser::setCollapsed`, `setCollapsedRecursive`, `setFolderCollapsed` (library folders) and `setLibraryCollapsed` (a library's row). Undoable by default; `setCollapseUndoable (false)` makes them plain writes while the owner decides. Change sets may change a library folder's `collapsed` column and nothing else.
+- **Portable collections (`.svcollection`, doc 10 §5).** `Collection.h`: export one node and everything in it; a strict stored-only ZIP (`Zip.h`, written from PKWARE's APPNOTE) holding `manifest.json` (version, SHA-256 and size of each entry, its own checksum), `collection.json` and icon PNGs. Reading refuses non-archives, compressed/encrypted/ZIP64 entries, unsafe or duplicate names, newer versions (before the checksum), edited or missing entries and malformed content, each with a reason. Import adds a copy with new identities under a chosen parent as one undo step; sources match by content hash, audio hash, library and path, then a unique name and size (never guessed when ambiguous); the rest is pending or refused unless accepted, as for C7. Virtual samples travel with their recipes but match by UUID only (creating them is Stream C's); ratings, favourites and notes travel but are reported, not applied. Metadata only: no audio, and never written inside a library.
+- **Proposal tests** run on every built-in base schema from 7, so they cover 8 automatically once 0008 is on `develop`. The proposal does not reference anything 0008 adds.
+
+#### Measurements (sandbox, not the reference Mac)
+`sv_bench_organisation --rows 10000,100000 --runs 30 --commit 57b00eb`, RelWithDebInfo, GCC 13.3.0, SQLite 3.45.1, database file in `/tmp` with WAL; Intel Xeon @ 2.30 GHz, 2 hardware threads, 8 GB, shared with seven other agents (load average 1.7–2.2 during the run). One run per line for the large operations. Milliseconds.
+
+| Operation | 10k rows p50 / p95 | 100k rows p50 / p95 / max |
+|---|---|---|
+| create, rename, colour, collapse, reorder, move a folder of 50 items, add 1 item | 0.20–0.33 / 0.24–0.46 | 0.21–0.34 / 0.28–2.47 / up to 21.3 |
+| add 100 items | 2.35 / 2.43 | 2.46 / 8.70 / 16.4 |
+| move 10 items; delete a folder of 50 items | 0.61, 0.71 / 0.67, 0.76 | 0.67, 0.80 / 4.70, 4.48 |
+| undo of deleting a folder of 50 items | 2.13 / 2.63 | 6.11 / 12.0 / 12.4 |
+| children() of a 10-child node; C3 items() of a 50-item folder | 0.04; 0.08 | 0.05; 0.09 |
+| smart folder via C3, 3 to 7,172 results (six standard queries) | 1.6–5.4 | 12–87 (p95 up to 169) |
+| smart folder via C3, all rows ("browse all") | 44 (10,000 results) | 556 / 785 / 917 (100,000 results) |
+| organisation with rows/2 items: makeBackup; text; readBackup | 35; 10 (2.5 MB); 42 | 361; 113 (25.4 MB); 527 |
+| planRestore; restore (replace); undo; redo | 83; 153; 307; 316 | 931; 1,647; 3,737; 4,362 |
+| journal entry written for that restore | 2.3 MB | 23.3 MB |
+| portable collection of one project (10 folders, 500 items): export; read; plan; import | 17; 6; 9; 10 | 20; 6; 10; 11 |
+
+What these say, and do not say: single organisation edits stay under a millisecond at the median at both sizes; the p95 and max at 100k (2–21 ms) are outliers on a shared machine and are not explained further here. Whole-organisation operations at 100k take seconds and must run off the message thread (SV-R26). Nothing was measured on macOS or on the reference Mac, and no threshold is proposed from these numbers.
+
+#### Findings
+1. **C3 returns all of a smart folder's results.** Evaluating "browse all" through `CollectionStore::items` at 100k rows took 556 ms (p50) and returns 100,000 ids. Proposed for C3 1.1 (the lead owns the contract now): `count (NodeId)` and a paged `items (NodeId, offset, limit)`; the GUI should page smart folders through the search engine as it already does for searches.
+2. **Large journal entries.** One restore of 50,000 items writes a 23 MB journal row; the 200-step limit counts steps, not bytes. Proposed: also cap the journal's organisation bytes (for example 64 MB, oldest steps first), or record whole-organisation restores without an undo step and rely on the safety backup. Owner/lead decision.
+3. **Phase 1 `Search.cpp` builds SQL text from strings** (`q.statuses`, line 154; `q.contentTypes`, line 196): each value is put between quotes without escaping. Every value comes from internal code today (the search parser's fixed list, the interface's fixed list, and `SmartQuery`, which whitelists content types), so the severity is low, but a future caller passing user or file data would inject SQL. **Proposal for Stream A** (not changed here):
+   - Bind every string value. Build the lists as placeholders numbered from `?10` upwards (`?1` is the FTS text, `?2` the folder, `?9` the sample in `indexOf`) and return them with the SQL:
+     ```cpp
+     struct Sql { std::string text; std::vector<std::string> params; };   // params bound to ?10, ?11, ...
+     Sql Engine::sqlWithParams (const Query& q, bool countOnly) const;   // sql() returns sqlWithParams().text for tests and EXPLAIN
+     // in sqlWithParams: auto bindText = [&] (const std::string& v) { s.params.push_back (v); return "?" + std::to_string (9 + s.params.size()); };
+     //   w = "s.status IN (" + join (q.statuses, bindText) + ")";   and the same for content types
+     // bindCommon (st, q, params): for (std::size_t i = 0; i < params.size(); ++i) st.bind ((int) (10 + i), params[i]);
+     ```
+     `estimate()` keys its cache by SQL text and only estimates integer filters, so it is unaffected.
+   - Defence in depth: `Query::validate()` refusing statuses and content types outside the schema's CHECK lists, called by `run`, `count` and `indexOf`.
+   - Regression test: a content type `x') OR 1=1 --` returns zero rows, raises no SQL error and leaves `sample_files` unchanged; the existing `[search]` tests pass unchanged.
+4. Collapse writes are now available through the Organiser; `AppModel::toggleCollapsed` should call `setCollapsed` / `setFolderCollapsed` / `setLibraryCollapsed` when the GUI work starts (plan below), so collapse has one writer.
+
+#### ADR drafts added in this increment (for the lead to file and number)
+6. **The undo journal for organisation steps** is schema 1's `command_journal` as is: one row per step holding the complete change set, written in the step's own transaction; undo/redo flip `undone`; 200 steps kept. Chosen over a new table so F-06 has one app-wide journal; other command kinds are untouched.
+7. **A stored-only ZIP written in-house for `.svcollection`.** No ZIP library is registered (minizip-ng is only proposed, for Stream F's ZIP64 export). Stored entries keep the reader small and bounded (no decompression, sizes bounded by the file), and any ZIP tool can open the archive. If Stream F adopts a registered ZIP library, the reader can move to it; the format does not change.
+
+#### GUI implementation plan
+Drafted in [design/organisation/GUI-IMPLEMENTATION-PLAN.md](../../design/organisation/GUI-IMPLEMENTATION-PLAN.md), ready for when the owner approves the mockups.
+
+### Third increment (2 December 2026, headless; answers Independent Review 01)
+- **C3 1.1 (accepted by the lead).** `CollectionStore::count (NodeId)` and `items (NodeId, offset, limit)`, with default implementations so 1.0 mocks still compile; `collectionsContractVersion = "collections/1.1"`.
+  - The database store counts folders with SQL and smart folders with the search engine's `count`. It pages both in the order of `items (NodeId)`, so smart folders page through the search engine.
+  - Tested: counts and pages of size 1, 7 and 200 equal the full lists; negative paging is refused.
+  - **For the lead's `sv_contracts` header:** add the two virtual functions with the same defaults and signatures (`Result<std::int64_t> count (NodeId) const`, `Result<std::vector<ItemRef>> items (NodeId, std::int64_t offset, std::int64_t limit) const`, refusing negative values), and bump the version to `collections/1.1`.
+- **D-09 in the organisation.**
+  - Move keeps a virtual sample's identity.
+  - Copy (`moveItems` with copy, `duplicate`) makes an **independent** virtual sample by default, through `VirtualSampleCopier`, a narrow interface for Stream C's recipe store. Stream B contains no recipe logic. Without the copier the copy is refused with a reason, and `VirtualCopy::linked` still makes a linked reference.
+  - `ItemInfo::links` counts references (more than 1 means linked; this drives the badge). Inside one duplicated folder, shared references stay shared.
+  - The Organiser checks that the copier created a new row and left the original unchanged, and records the new row in the undo step. Undo refuses if Stream C has since attached history, labels, tags, exports or plays to it. Change sets may contain a `virtual_samples` row only as one the step created.
+  - Restore and import plans count the virtual samples they would turn into linked references.
+  - Tests: originals, recipes and Stream C's side tables stay byte-identical throughout.
+  - **Finding:** doc 10 says "Duplicate collection: virtual samples referenced, not cloned", while D-09 (approved later) makes copies independent by default. Stream B follows D-09 and asks the owner to confirm (approval package, question 11).
+- **toggleCollapsed inconsistency:** fixed on the headless side.
+  - `Organiser::toggleCollapsed` and `UndoSession` (one Edit > Undo over Phase 1's metadata stack and the organisation journal, limited to the session, so the self-test loops never undo earlier sessions' organisation history).
+  - The exact `app/` patch for Stream A and the lead is in [design/organisation/proposals/toggle-collapsed.md](../../design/organisation/proposals/toggle-collapsed.md), with its tests (`[proposal]`) and how it was checked (`git apply --check`, `g++ -fsyntax-only` of every affected `app/` source). It was not linked or run.
+- **PNG decoder evaluation:** [B-png-decoder-evaluation.md](B-png-decoder-evaluation.md) covers the candidates, the evidence and the recommendation. No dependency was added.
+  - Evidence added: `sv_fuzz_organisation` (differential and mutation campaign) and `make_png_corpus.py`.
+  - **Finding:** JUCE 8.0.15 bundles libpng 1.6.37 (2019) for Linux and Windows builds, predating the 2025–2026 libpng fixes. On macOS, JUCE decodes PNGs with ImageIO, whose fixes come with macOS updates.
+- **Mockup approval package:** [B-mockup-approval-package.md](B-mockup-approval-package.md).
+- **Tests (sandbox, x86_64 Linux, GCC 13.3):**
+  - `ctest -R organisation`: **47/47** passed in RelWithDebInfo. `sv_tests_organisation` also passed under ASan and UBSan (35,296 assertions, no sanitizer report).
+  - Robustness evidence (ASan and UBSan, numbers in the evaluation §4):
+    - differential: 1,500 of 1,500 random valid PNGs decoded identically to the oracle, and Pillow agreed on 813 of 813 comparable files;
+    - mutation campaign: 2,000,000 iterations, no sanitizer report, 0 invariant failures.
+  - Not run: macOS, Windows, ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and coverage-guided fuzzing (no libFuzzer runtime in the sandbox).
+
+### Fourth increment (2 December 2026, headless; adopts the shared contracts)
+- **Develop merged.** `develop` at `75ed5a8` was merged into this branch as `1447d39`, with no conflicts. It brings `sv::Result`, `sv_contracts` (C3 1.1, which includes this stream's `count` and paged `items`) and migration 0008 (`library_links`, SV-R44; schema 8). After the merge, before any change, 47/47 organisation tests passed at schema 8.
+- **Shared result type** (`922be34`).
+  - `sv::virt::Result` and `sv::virt::Error` are now aliases of `sv::Result` and `sv::Error`. Misuse (reading the value of an error, or the error of a value) now aborts instead of throwing `std::logic_error`. No test relied on the exception.
+  - Error codes are lower_snake_case strings, as `sv::virt::errc` constants: `not_found`, `invalid_argument`, `not_allowed`, `cycle`, `depth_limit`, `conflict`, `nothing_to_undo`, `schema_unsupported`, `io`, `damaged`, `newer_version`, `unsupported`, `too_large`, `too_small`, `not_png`, `unresolved`, `database`.
+  - The earlier kebab-case names (for example `not-found`) and `errorCodeName` are gone. Nothing outside `sv_virtual` and its tests used them.
+- **Contracts from `sv_contracts`** (`98251c4`).
+  - C3 types (`NodeKind`, `NodeId`, `ItemRef`, `IconRef`, `NodeInfo`, `CollectionStore`, `collectionsContractVersion`) are using-declarations of `sv::contracts`, so this stream keeps no copy of the C3 1.1 defaults. `toString (NodeKind)`, `nodeKindFromString` and `makeDatabaseStore` stay in `sv_virtual`.
+  - The database store overrides both `items` overloads and declares `using CollectionStore::items;`.
+  - The C7 constants come from `OrganisationBackup.h`: `organisationBackupContractVersion`, the format and version text, the integrity member and algorithm, `maxBackupBytes` and `canReadBackupVersion`. The unused local name `backupContractVersion` was dropped.
+  - `sv_virtual` links `sv_contracts`. The backup and collection file formats did not change.
+- **Windows CI fix** (`c2724c0`). CI run 46793416768 failed to build `bench_organisation.cpp` with MSVC (`__VERSION__` undeclared). The benchmark now names its compiler portably:
+  - MSVC: `_MSC_FULL_VER` under `_MSC_VER`;
+  - clang: `__clang_version__`;
+  - GCC: `__VERSION__`.
+  - Checked here with GCC only (prints `GCC 13.3.0`). The MSVC branch is first compiled by the next Windows CI run.
+- **toggleCollapsed proposal** (`5213125`). Regenerated against the merged `app/` files, using `sv::Result<void>` and `virt::errc::notFound`. `git apply --check` passes, and the affected `app/gui` sources pass `g++ -fsyntax-only` with the same warnings as before. It is still a proposal: not applied to `app/`, linked or run.
+- **Migration 9** (`764bd38`). `schema/proposed/B-organisation.sql` is now described as migration 9 on top of schema 8. The SQL body is unchanged, because it touches nothing 0008 created and 0008 adds no trigger or view.
+  - New tests apply it exactly as the runner applies a numbered migration: foreign keys off, one transaction, `foreign_key_check`, and a `schema_migrations` row 9 named `0009_organisation` with the script's SHA-256. Three paths are covered:
+    - **7→9:** a populated schema-7 database, taken to 8 by the real runner, then to 9;
+    - **8→9:** a populated schema-8 database;
+    - **released library:** a copy of `tests/fixtures/legacy/library-532f7f9-schema7.sqlite`, taken from 7 to 8 by `openLibraryDatabase`, then to 9.
+  - Each path checks:
+    - schema version 9 and migrations 1–9 recorded;
+    - `PRAGMA integrity_check` and `foreign_key_check` clean;
+    - `collection_nodes`, `collection_items`, `icons`, `pack_projects`, `virtual_samples` and `library_links` identical row for row;
+    - saved searches ordered by name;
+    - the Organiser working on the result (a `collection` node is created);
+    - a build without migration 9 refusing the database ("newer than this build (8)").
+  - On the released library, the song project keeps its `F minor` key, both originals and the virtual sample are kept, and the virtual sample still has exactly one reference. The fixture's hash is unchanged.
+  - The older cases (the script on fresh and populated databases at every built-in base schema from 7) still run.
+  - **For the lead's migration register:** row 9 can now read "rebased onto 8; tested 7→9, 8→9 and on library-532f7f9-schema7". It currently says "applies on schema 7 today, to be rebased onto 8". That file is the lead's and was not changed here.
+- **Ownership.** `resources/icons/builtin/` is now Stream B's in the module ownership register (lead, 2 December 2026), for the built-in collection icons only. The existing `resources/icon/` app icon stays Stream A's. The folder does not exist yet and nothing was put in it in this increment. The 29 new icons are in `design/icons/`, which `app/CMakeLists.txt` already embeds (GUI plan). Whether they also go under `resources/icons/builtin/` is decided at GUI integration, after the owner approves the mockups.
+- **Tests (sandbox, x86_64 Linux, GCC 13.3; builds and tests through `tools/dev/locked-build.sh`, except one quick `clang++ -fsyntax-only` of the benchmark and fuzz harness sources, which ran outside the lock):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **50/50** passed in RelWithDebInfo (49 organisation test cases, two of them new for migration 9, and the contracts test).
+  - ASan and UBSan (`build/asan`, `-DSV_SANITIZE=ON`): the same 50/50 passed. Run directly, `sv_tests_organisation` passed 35,410 assertions in 49 test cases and `sv_tests_contracts` 90,014 assertions in 23 test cases, with no sanitizer report in the output.
+  - The whole local suite (`ctest --test-dir build/local -j2`, 214 tests, Phase 1 included): 213 passed; `dsp_validation_report` was *Not Run* because its executable had not been built here. After building `sv_dsp_report` it passed alone, so all 214 have passed, in two runs.
+  - Harnesses rebuilt at `764bd38`: `sv_fuzz_organisation mutate … 20000 11` (non-sanitized build) reported 0 invariant failures, with refusal codes in the new spelling. `sv_bench_organisation --rows 1000 --runs 3` printed `compiler GCC 13.3.0`. No new measurements are recorded from that smoke run.
+  - Not run: macOS, Windows (the MSVC fix is compiled first by CI), ThreadSanitizer, the app (the `app/` patch was syntax-checked only), and the 2,000,000-iteration fuzz campaign (the decoder changed only in how it spells error codes; not repeated).
+
+#### Windows CI follow-up (run 46804164705 at `e107de0`)
+Every job passed except Windows. There, seven organisation tests failed: the PNG fixture test (`grey8-huffman-avg.png`), the refusals test (`rgba8-dynamic-allfilters.png`), the icon import test (`damaged` where `not_allowed` was expected) and four C7 backup tests that import an icon.
+- **What was ruled out.**
+  - **Text-mode reads.** Every file read and write in the decoder, icon import, backup, collection and test support uses `std::ios::binary`. The only text-mode read is the benchmark's `/proc` line reader, which is Linux-only.
+  - **Line-ending conversion on checkout.** `git ls-files --eol` shows every PNG fixture as `-text`: each holds NUL bytes, so git treats it as binary and `core.autocrlf` leaves it alone. No tracked file of a binary type (png, sqlite, ttf, otf, m4a, ogg, mp3, flac, caf, aiff) is detected as text. On Windows the fixture sizes matched (the size REQUIRE passed). Any line-ending conversion changes the 8-byte PNG signature, so such a file is refused as `not_png` at the signature. Windows reported `damaged`.
+- **What the log shows.** The tests that passed on Windows use fixtures whose image data is a fixed-Huffman deflate block (`grey1-dynamic`, `palette4-dynamic`, `rgba8-fixed-paeth`; the first is fixed despite its name). Both fixtures that failed use dynamic-Huffman blocks. Read from the job log.
+- **What was not reproduced here.** These decode correctly here with ASan and UBSan, with libstdc++ debug containers (`_GLIBCXX_DEBUG`) and UBSan without recovery, and under valgrind memcheck at `-O2` (no errors). No MSVC is available here.
+  - The cause of the dynamic-block refusals on MSVC is therefore **not yet known**. The decoder was not changed on speculation.
+- **Done.**
+  - Failing REQUIREs on a Result now print its code and message (`ORG_REQUIRE_OK`, `orgtest::why`), and each PNG fixture failure names its first deflate block type. The next Windows run will give the exact refusal message, which identifies the check that fails.
+  - A real ordering fault was fixed. Icon import decoded the file before checking the destination, so a library destination was reported as `not_allowed` only for files that decode. The destination is now checked first. The regression test fails 6 checks with the old code on Linux and passes with the fix.
+  - Two checks were added for the next run: a SHA-256 check of every PNG fixture against a table in the test source, and a test that LF→CRLF and CRLF→LF conversions are refused at the signature as `not_png`.
+- **Proposed for the lead (shared `.gitattributes`, not edited).** These lines make explicit what git already infers for today's files. They protect a future binary fixture that happens to contain no NUL byte:
+  ```
+  # Binary files: never convert line endings on checkout (git infers this today from NUL bytes).
+  *.png    binary
+  *.sqlite binary
+  *.wav    binary
+  *.aif    binary
+  *.aiff   binary
+  *.caf    binary
+  *.flac   binary
+  *.m4a    binary
+  *.mp3    binary
+  *.ogg    binary
+  *.ttf    binary
+  *.otf    binary
+  *.svcollection binary
+  ```
+- **Tests after these changes (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **53/53** (52 organisation cases, 3 of them new, and the contracts test).
+  - ASan and UBSan, `build/asan/tests/sv_tests_organisation`: 35,472 assertions in 52 test cases, no sanitizer report.
+  - The two intermediate versions of `test_png.cpp` (commits `975318a`, `7b3b45e`) were syntax-checked with the real compile command, not built or run.
+  - Not run: Windows (the next CI run is the test), macOS.
+
+#### Windows PNG follow-up 2 (run 46814131472 at `daa6065`)
+- **What Windows reported.** With the new diagnostics, both dynamic-Huffman fixtures were refused as "a stored block's length is damaged", with first deflate block type 2.
+  - The fixture SHA-256 test and the destination-first icon test passed there.
+  - Both line-ending conversions were refused at the signature there, as on Linux.
+- **What that means.** Each fixture is one final block, traced with an independent Python inflater. A second block header is read only if BFINAL was misread as 0, and that would break the fixed-Huffman fixtures too; they pass on Windows. So the MSVC build took the stored branch for the first header (BFINAL 1, BTYPE 2).
+- **Audit of the inflater** (header, HLIT/HDIST/HCLEN, code-length repeats 16/17/18, length and distance extra bits, refill).
+  - No statement makes two unsequenced input reads. The only statement with several, `get (5, hlit) || get (5, hdist) || get (4, hclen)`, is sequenced left to right by the built-in `||`.
+  - No shift is out of range: at most 12 in the refill, 13 in the mask, 7 in the alignment.
+  - **No order-of-evaluation expression was found.**
+- **Fault models** (`tests/streams/organisation/png_fault_models.py`, applied to the decoder at `daa6065` on Linux).
+  - Only "block type taken from header bit 1 only" reproduces Windows exactly: dynamic blocks are refused as "a stored block's length is damaged", while fixed and stored blocks decode.
+  - Reversing the HLIT/HDIST/HCLEN reads (the coordinator's order model) gives "a compressed block's code table is damaged".
+  - BFINAL read as 0 breaks the fixed fixtures too.
+  - One extra bit after a dynamic block gives "checksum is missing".
+- **Rewrite** (`fc4895f`).
+  - BFINAL and BTYPE are read separately and dispatched by a `switch`, so no 3-bit value is masked or shifted.
+  - HLIT, HDIST and HCLEN are read in three statements, and the repeat loop writes one length per statement.
+  - Stored and dynamic blocks are their own functions. Messages are unchanged.
+  - Old and new decoders give identical results on 54,115 inputs (code, message, size, pixel hash), and the seed-11 mutation tallies are unchanged.
+  - **Whether this cures MSVC is not known until the Windows run.** The cause was not identified, and this is the change the matching fault model points at.
+- **New test** (`4211fde`). A zlib stream from Python's zlib (`fixtures/make_zlib_multiblock.py`), kept as hex in the test, holds headers (BFINAL, BTYPE) = (0,2) (0,0) (0,1) (0,0) (1,0) and must inflate to the recorded 1,696 bytes. It detects fault models F1, F2 and F3.
+- **Next candidates if Windows still fails** (the multi-block test's message will localise it):
+  1. `Bits::get` itself under MSVC optimisation: the mask `(1u << k) - 1u`, or the refill, at a particular inlined call site.
+  2. An optimiser fault in general. A diagnostic Windows job building `sv_virtual` with `/Od` would separate a compiler fault from a source fault (the lead's CI).
+  3. The function-local statics holding the fixed codes (already moved into functions).
+- **Tests (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):**
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **54/54**.
+  - ASan and UBSan, `build/asan/tests/sv_tests_organisation`: 35,478 assertions in 53 test cases, no sanitizer report.
+  - `build/asan/tests/sv_fuzz_organisation mutate tests/streams/organisation/fixtures/png 200000 7`: 0 invariant failures, no sanitizer report.
+  - `png_fault_models.py daa6065`: the table above.
+  - The new multi-block test was compiled and run only against the rewritten decoder. Its stream was checked against the `daa6065` decoder by the fault-model script's driver (decodes, "ok").
+  - Not run: Windows (the next CI run decides), macOS.
+
+### Fifth increment (2 December 2026, small)
+- **Windows passes.** Run 46817207078 at `d6e2168`, per the coordinator. The dynamic-Huffman fixtures, the icon tests and all C7 backup tests now pass, so the block-header rewrite (`fc4895f`) cured the MSVC failure. The root cause in MSVC's code generation is not identified. Recorded in the [PNG decoder evaluation](B-png-decoder-evaluation.md) §4.
+- **Develop merged** (`c0c96bb`, PR #9 and PR #10), with no conflicts. It brings Catch2 tags as ctest labels, the CI sanitizer step, and the `.gitattributes` binary lines this stream proposed.
+- **`ADD_TAGS_AS_LABELS`** is added to `catch_discover_tests` in `tests/streams/organisation.cmake`. For example, `ctest -L "^png$"` selects the 9 PNG cases.
+- **Tests after the merge** (sandbox, GCC 13.3, through `tools/dev/locked-build.sh`):
+  - `ctest --test-dir build/local -R "organisation|contracts"`: **54/54**.
+  - ASan and UBSan with `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1` and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`: `ctest --test-dir build/asan -R "organisation|contracts"` gave **54/54**. ctest's `LastTest.log`, which includes passing tests, holds 0 sanitizer reports.
+  - Not run: Windows and macOS (CI), the full Phase 1 suite.

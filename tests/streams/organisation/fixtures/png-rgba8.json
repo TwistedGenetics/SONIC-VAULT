@@ -1,0 +1,104 @@
+{
+ "png-trns/grey1.png": {
+  "fileSha256": "4cb3c6714f171ef35a56c355b846e219d1b7c336eaa5fbdf764983f8e847c877",
+  "height": 16,
+  "rgba8Sha256": "c0ee0418da74093259751af9be113616e1810839d710fa4f153d561895afeaef",
+  "width": 21
+ },
+ "png-trns/grey2-trns.png": {
+  "fileSha256": "7ea20054e34dc29bf3897d6ccdc103f25ae42e81314d8b5d5ff55fdc06106c87",
+  "height": 16,
+  "rgba8Sha256": "bff5783082e4775221008dd174abe363f4c7a80bba45adb28b5af572f102f2ec",
+  "width": 19
+ },
+ "png-trns/grey8-trns.png": {
+  "fileSha256": "59e1f2a023ce21561a8330e695f68915e5cb029c4f76a2618a51987e61e10d4c",
+  "height": 16,
+  "rgba8Sha256": "6996c56489e355278c6660a6b9a2d12cce3b22dea9f5997cb9ad4c6d2fae2d74",
+  "width": 17
+ },
+ "png-trns/greyalpha16.png": {
+  "fileSha256": "2bfd9fb8623fdb5a8e81fd63636e270f10bf891f60d2c3f86f91e64c5bd19b89",
+  "height": 16,
+  "rgba8Sha256": "09df6a53a026574eca987b1cf7b7cadc166e29753c53942791ecc62015b1233b",
+  "width": 18
+ },
+ "png-trns/palette4-trns.png": {
+  "fileSha256": "9455b96bbf471c94c720650265dc75c6c9bdf24d2f8514a6d56ed4d2ff6ece88",
+  "height": 18,
+  "rgba8Sha256": "ba595205f5221141539c078f8b30533225cff3fc95857d90adcf35025987fb12",
+  "width": 20
+ },
+ "png-trns/rgb16-trns.png": {
+  "fileSha256": "9bdf1a6a9e3dd76aaf9cf52a56424fcc17360403b7dfffa7f6c2a75e56c9f1cc",
+  "height": 16,
+  "rgba8Sha256": "cde7d8eb0c00b40d73819d0b2fec07c6b31c4bd9870d8cfd3bb08392627c4e37",
+  "width": 16
+ },
+ "png-trns/rgba16.png": {
+  "fileSha256": "271c92ffc745a5c4f144b8b08ddd3289e31c3b7a838146b1a5a98742d47e9bf5",
+  "height": 17,
+  "rgba8Sha256": "2c048c0f92aa2374d4b0319f6f12b4d9029f0db95068ce3190beb132ce1fc846",
+  "width": 16
+ },
+ "png/grey1-dynamic.png": {
+  "fileSha256": "d9b793de202ef50198d2d20143ae20f79b40619485a926cd16d7ec8c5f1e30d3",
+  "height": 16,
+  "rgba8Sha256": "9de4ac32c8aa39a4c80a6f287912093a3a843f58cf1d27d9fdb3d5125f732e12",
+  "width": 19
+ },
+ "png/grey8-huffman-avg.png": {
+  "fileSha256": "45ef170cc79d0a735c9c022c9ea4e1bf37c649493f4e64a222ca6dee993c6fbc",
+  "height": 16,
+  "rgba8Sha256": "de9e866bd29ac2cff220d04489b10e2bff6ebb5a30c8a8e9940a83f531cb7bed",
+  "width": 17
+ },
+ "png/greyalpha16-dynamic.png": {
+  "fileSha256": "0029d502e705177c4f7c63bf87b3db63ae917a9c2a3c853a508eed452961b1fd",
+  "height": 16,
+  "rgba8Sha256": "f8dc5317dd023d6acd8e33f9964bdc5980034b18ebe71dc110a1e3ef01b6fd89",
+  "width": 16
+ },
+ "png/palette4-dynamic.png": {
+  "fileSha256": "c9c9dc74764446b6acc5a347b6190cdb16d187f59e3731aece65ea30aa509cd2",
+  "height": 16,
+  "rgba8Sha256": "339d39691992daf19e7cdc84d32699cd78d1da91edb67bab7fd411f2aa58bcea",
+  "width": 20
+ },
+ "png/rgb16-rle-up.png": {
+  "fileSha256": "e3dd6f55edc69fca4f637dc61f3f9113a81f483e50ac90697d7da9ac795fcafa",
+  "height": 18,
+  "rgba8Sha256": "0eb2129efa3447fe4aae15cc62797cb1ac5823d413e650dc2842272f4606a113",
+  "width": 20
+ },
+ "png/rgb8-stored-sub.png": {
+  "fileSha256": "5bfe02d45e97225de477920ad0b33bbbe0a19cfaeb43cba5eb81b5a32a240ba6",
+  "height": 32,
+  "rgba8Sha256": "c534c68f85fef35c0097465942f4bbc941a937661dc9972caf93e6f89c8de625",
+  "width": 32
+ },
+ "png/rgba8-dynamic-allfilters.png": {
+  "fileSha256": "c5ad050819f79a9d781c287f9260bc079b965c73af060e6e6fbc2e2b8c0b44bf",
+  "height": 32,
+  "rgba8Sha256": "6615c300243cb004a884f583c9f014db9ebac8248765225cd70ab560bb20f008",
+  "width": 32
+ },
+ "png/rgba8-fixed-paeth.png": {
+  "fileSha256": "78feddc6955724443f6248568fc9ab0fe6e5dcba6dc4230867b0ffdc1183e27e",
+  "height": 32,
+  "rgba8Sha256": "2d8ab9fb9930ad81f9a81b7e2ce21cd157a528babbb4aa3ce8be608fd759ebae",
+  "width": 32
+ },
+ "png/rgba8-large-400.png": {
+  "fileSha256": "91238df0e7f485f3863c166eeaa354d911263fc71a20904be8ecacf9dcaa8118",
+  "height": 400,
+  "rgba8Sha256": "55163289329aa263dedd5d5509048c4e402c9c75253d8b954b76a41f9c15b5c3",
+  "width": 400
+ },
+ "png/rgba8-split-idat-text.png": {
+  "fileSha256": "89c8825907f450a4d8ec45b4d6063c6a0d4848117a7a056b103a88a83fc2eaa4",
+  "height": 32,
+  "rgba8Sha256": "97256cbc6e0f2088ea35146dc59a6763761a6eb136459c12b24f40667cf34f2a",
+  "width": 32
+ }
+}

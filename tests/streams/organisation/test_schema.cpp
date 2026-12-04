@@ -1,0 +1,276 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
+#include "OrgSupport.h"
+#include "sv/virtual/Organiser.h"
+
+using namespace sv::virt;
+using orgtest::OrgDb;
+
+// The proposed migration (schema/proposed/B-organisation.sql), applied on top of schema 7 the way the
+// migration runner applies a numbered migration: foreign keys off, one transaction, foreign_key_check.
+TEST_CASE ("Proposed schema B-organisation applies to a fresh database at every base schema from 7", "[organisation][schema]")
+{
+    const int base = GENERATE (from_range (orgtest::baseVersions()));
+    CAPTURE (base);
+    auto db = sv::db::Database::openInMemory();
+    sv::db::migrate (*db, std::filesystem::temp_directory_path(), base);
+    REQUIRE (sv::db::schemaVersion (*db) == base);
+    orgtest::applyProposed (*db);
+    CHECK (db->checkIntegrity (false).ok);
+    const auto caps = probeCapabilities (*db);
+    CHECK (caps.collectionKind);
+    CHECK (caps.savedSearchOrder);
+    CHECK (caps.pendingItems);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx_nodes_parent', 'idx_saved_searches_order', 'idx_pending_items_node')") == 3);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_nodes_%' OR name LIKE 'trg_items_container_%'") == 6);
+    // The new kind is accepted; unknown kinds still are not.
+    db->exec ("INSERT INTO collection_nodes (uuid, kind, name, sort_key, created_at, updated_at) VALUES ('c1', 'collection', 'Crate', 'V', 'now', 'now')");
+    CHECK_THROWS (db->exec ("INSERT INTO collection_nodes (uuid, kind, name, sort_key, created_at, updated_at) VALUES ('c2', 'playlist', 'x', 'W', 'now', 'now')"));
+    CHECK_THROWS (db->exec ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at) VALUES (1, 'V', 'not json', 'x', 'now')"));
+}
+
+TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row unchanged, at every base schema from 7", "[organisation][schema]")
+{
+    const int base = GENERATE (from_range (orgtest::baseVersions()));
+    CAPTURE (base);
+    OrgDb t (false, 50, 7, base);
+    REQUIRE (sv::db::schemaVersion (*t.db) == base);
+    Organiser o (*t.db);
+    NewNode g; g.kind = NodeKind::group; g.name = "My projects";
+    const auto group = *o.create (g);
+    NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = group; s.tempoBpm = 174; s.colour = "#33B9A9"; s.description = "notes";
+    const auto song = *o.create (s);
+    ORG_REQUIRE_OK (o.setIcon (song, *o.builtinIcon ("genre.jungle")));
+    ORG_REQUIRE_OK (o.setCollapsed (song, true));
+    NewNode f; f.name = "Kicks"; f.parent = song;
+    const auto kicks = *o.create (f);
+    ORG_REQUIRE_OK (o.addItems (kicks, { { ItemRef::Kind::sample, t.samples (2)[0] }, { ItemRef::Kind::sample, t.samples (2)[1] } }));
+    ORG_REQUIRE_OK (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")));
+    for (auto n : { "Zebra", "alpha", "Mid" }) REQUIRE (o.saveSearch (n, orgtest::textQuery (n)).ok());
+    t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'P', '{n}', '{}', 'now')").bind (1, song.value).exec();
+    t.db->prepare ("INSERT INTO export_jobs (uuid, source_node_id, destination_path, settings_json, state) VALUES ('j', ?1, '/x', '{}', 'completed')").bind (1, kicks.value).exec();
+    // Phase 1 showcase keys and a Phase 1 smart folder definition.
+    t.db->exec ("UPDATE collection_items SET sort_key = 'a'");
+    const std::string tables = orgtest::dumpTables (*t.db);
+    const std::string tree = orgtest::dumpTree (*t.db);
+
+    orgtest::applyProposed (*t.db);
+    CHECK (t.db->checkIntegrity (false).ok);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    // Every node, item, icon and pack row is as it was (saved_queries gains only sort_key).
+    std::string after = orgtest::dumpTables (*t.db);
+    auto section = [] (const std::string& dump, const std::string& table)
+    {
+        const auto a = dump.find ("== " + table + "\n");
+        const auto b = dump.find ("== ", a + 3);
+        return dump.substr (a, b == std::string::npos ? std::string::npos : b - a);
+    };
+    for (auto table : { "collection_nodes", "collection_items", "icons", "pack_projects" }) CHECK (section (after, table) == section (tables, table));
+    CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key)") == "alpha,Mid,Zebra");
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE node_id IS NOT NULL AND sort_key IS NOT NULL") == 0);
+    CHECK (t.db->scalarInt ("SELECT source_node_id FROM export_jobs") == kicks.value);
+    // The tree reads the same through the organiser, which now sees the new capabilities.
+    Organiser o2 (*t.db);
+    CHECK (o2.capabilities().collectionKind);
+    CHECK (o2.node (song)->collapsed);
+    CHECK (o2.items (kicks)->size() == 2);
+    CHECK (orgtest::dumpTree (*t.db).substr (0, tree.find ("saved ")) == tree.substr (0, tree.find ("saved ")));
+}
+
+namespace {
+std::string section (const std::string& dump, const std::string& table)
+{
+    const auto a = dump.find ("== " + table + "\n");
+    if (a == std::string::npos) return {};
+    const auto b = dump.find ("== ", a + 3);
+    return dump.substr (a, b == std::string::npos ? std::string::npos : b - a);
+}
+
+std::string rows (sv::db::Database& db, const std::string& table)
+{
+    std::vector<std::string> cols;
+    { auto st = db.prepare ("SELECT name FROM pragma_table_info('" + table + "') ORDER BY cid"); while (st.step()) cols.push_back (st.text (0)); }
+    std::string sql = "SELECT ";
+    for (std::size_t i = 0; i < cols.size(); ++i) sql += (i ? " || '|' || " : "") + std::string ("quote(\"") + cols[i] + "\")";
+    auto st = db.prepare (sql + " FROM \"" + table + "\" ORDER BY rowid");
+    std::string out;
+    while (st.step()) out += st.text (0) + "\n";
+    return out;
+}
+
+// What a migration must leave as it was: every organisation table except saved_queries (which gains
+// sort_key), and the tables 0008 and Phase 1 own.
+void checkUnchanged (sv::db::Database& db, const std::string& before, const std::string& linksBefore)
+{
+    const auto after = orgtest::dumpTables (db);
+    for (auto table : { "collection_nodes", "collection_items", "icons", "pack_projects", "virtual_samples" })
+    {
+        INFO (table);
+        CHECK (section (after, table) == section (before, table));
+    }
+    CHECK (rows (db, "library_links") == linksBefore);
+}
+
+void checkMigrated (sv::db::Database& db)
+{
+    CHECK (sv::db::schemaVersion (db) == 9);
+    auto integrity = db.checkIntegrity (false);
+    std::string problems;
+    for (auto& p : integrity.problems) problems += p + "\n";
+    INFO (problems);
+    CHECK (integrity.ok);
+    CHECK (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    CHECK (db.scalarText ("SELECT group_concat(version, ',') FROM (SELECT version FROM schema_migrations ORDER BY version)") == "1,2,3,4,5,6,7,8,9");
+    CHECK (db.scalarText ("SELECT checksum FROM schema_migrations WHERE version = 9") == sv::sha256Hex (orgtest::proposedSql()));
+    const auto caps = probeCapabilities (db);
+    CHECK (caps.collectionKind);
+    CHECK (caps.savedSearchOrder);
+    CHECK (caps.pendingItems);
+}
+} // namespace
+
+TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a numbered migration, with integrity and foreign-key checks", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    REQUIRE (sv::db::builtinMigrations().back().version == 8);     // this branch's build: 0008 is the newest built-in migration
+    svtest::TempDir dir;
+    OrgDb t (false, 60, 7, base);
+    REQUIRE (sv::db::schemaVersion (*t.db) == base);
+    // An organisation made at the base schema, with rows of other streams' tables that reference it.
+    {
+        Organiser o (*t.db);
+        NewNode g; g.kind = NodeKind::group; g.name = "My projects";
+        const auto group = *o.create (g);
+        NewNode s; s.kind = NodeKind::songProject; s.name = "Track"; s.parent = group; s.tempoBpm = 174; s.colour = "#33B9A9"; s.keyText = "F minor";
+        const auto song = *o.create (s);
+        ORG_REQUIRE_OK (o.setIcon (song, *o.builtinIcon ("genre.jungle")));
+        NewNode f; f.name = "Kicks"; f.parent = song;
+        const auto kicks = *o.create (f);
+        std::vector<ItemRef> refs;
+        for (auto id : t.samples (5)) refs.push_back ({ ItemRef::Kind::sample, id });
+        ORG_REQUIRE_OK (o.addItems (kicks, refs));
+        ORG_REQUIRE_OK (o.setCollapsed (song, true));
+        ORG_REQUIRE_OK (o.createSmartFolder ("Breaks", group, orgtest::textQuery ("breaks 165-180")));
+        for (auto n : { "Zebra", "alpha", "Mid" }) REQUIRE (o.saveSearch (n, orgtest::textQuery (n)).ok());
+        t.db->prepare ("INSERT INTO pack_projects (node_id, pack_name, naming_template, export_settings_json, updated_at) VALUES (?1, 'P', '{n}', '{}', 'now')").bind (1, song.value).exec();
+    }
+    if (base == 7)
+    {
+        // The real runner takes the database from 7 to 8 first, with its backup.
+        const auto report = sv::db::migrate (*t.db, dir.path);
+        REQUIRE (report.fromVersion == 7);
+        REQUIRE (report.toVersion == 8);
+    }
+    // A row in 0008's table, which migration 9 must leave alone.
+    t.db->exec ("INSERT INTO library_links (library_id, item_rel, kind, target_kind, target_path, state, first_seen_at, last_seen_at, last_resolved_at)"
+                " SELECT id, 'Breaks link', 'folder_link', 'folder', '/elsewhere/Breaks', 'available', 'now', 'now', 'now' FROM libraries LIMIT 1");
+    REQUIRE (t.db->scalarInt ("SELECT count(*) FROM library_links") == 1);
+    const std::string before = orgtest::dumpTables (*t.db);
+    const std::string linksBefore = rows (*t.db, "library_links");
+
+    orgtest::applyAsMigration9 (*t.db);
+    checkMigrated (*t.db);
+    checkUnchanged (*t.db, before, linksBefore);
+    CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key)") == "alpha,Mid,Zebra");
+    // The organisation works on the migrated database, collections included.
+    Organiser o (*t.db);
+    NewNode c; c.kind = NodeKind::collection; c.name = "Crate";
+    ORG_REQUIRE_OK (o.create (c));
+    CHECK (o.children (std::nullopt)->size() == 2);
+    // A build without migration 9 refuses the migrated database instead of opening it.
+    CHECK_THROWS_WITH (sv::db::migrate (*t.db, dir.path), Catch::Matchers::ContainsSubstring ("newer than this build"));
+}
+
+TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8 by the real runner, then 9, keeping every organisation row", "[organisation][schema][migration9]")
+{
+    const auto fixture = svtest::sourceDir() / "tests" / "fixtures" / "legacy" / "library-532f7f9-schema7.sqlite";
+    REQUIRE (std::filesystem::exists (fixture));
+    const auto fixtureHash = sv::sha256Hex (orgtest::readText (fixture));
+    svtest::TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    std::filesystem::copy_file (fixture, file);
+    sv::db::MigrationReport report;
+    auto db = sv::db::openLibraryDatabase (file, &report);
+    REQUIRE (report.fromVersion == 7);
+    REQUIRE (report.toVersion == 8);
+    REQUIRE (report.backup);
+    // What the released library holds: a song project with two originals and a virtual sample.
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM collection_nodes") == 2);
+    REQUIRE (db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual'") == 1);
+    const std::string before = orgtest::dumpTables (*db);
+    const std::string linksBefore = rows (*db, "library_links");
+
+    orgtest::applyAsMigration9 (*db);
+    checkMigrated (*db);
+    checkUnchanged (*db, before, linksBefore);
+    CHECK (db->scalarText ("SELECT key_text FROM collection_nodes WHERE uuid = '22222222-2222-4222-8222-222222222222'") == "F minor");
+    CHECK (db->scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'original'") == 2);
+    // The Organiser reads the upgraded tree; the virtual sample keeps its single reference (D-09).
+    Organiser o (*db);
+    const auto top = o.children (std::nullopt);
+    ORG_REQUIRE_OK (top);
+    REQUIRE_FALSE (top->empty());
+    std::int64_t virtualId = db->scalarInt ("SELECT virtual_id FROM collection_items WHERE item_kind = 'virtual'");
+    CHECK (*o.virtualReferences (virtualId) == 1);
+    // The source fixture itself is never changed.
+    CHECK (sv::sha256Hex (orgtest::readText (fixture)) == fixtureHash);
+}
+
+TEST_CASE ("Migration 9 fails safe: a failure part-way rolls everything back, and a second application changes nothing", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    svtest::TempDir dir;
+    OrgDb t (false, 40, 5, base);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    {
+        Organiser o (*t.db);
+        NewNode gn; gn.kind = NodeKind::group; gn.name = "My projects";
+        const auto g = *o.create (gn);
+        NewNode fn; fn.name = "Kicks"; fn.parent = g;
+        const auto f = *o.create (fn);
+        ORG_REQUIRE_OK (o.addItems (f, { { ItemRef::Kind::sample, t.samples (3)[0] }, { ItemRef::Kind::sample, t.samples (3)[1] } }));
+        ORG_REQUIRE_OK (o.saveSearch ("Zebra", orgtest::textQuery ("zebra")));
+    }
+    auto snapshot = [&]
+    {
+        std::string out = orgtest::dumpTables (*t.db);
+        auto st = t.db->prepare ("SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master ORDER BY type, name");
+        while (st.step()) out += st.text (0) + "\n";
+        return out;
+    };
+    const auto before = snapshot();
+    const auto versionBefore = sv::db::schemaVersion (*t.db);
+
+    // The script with a failing statement at its end, applied as the runner applies a migration.
+    const auto sql = orgtest::proposedSql() + "\nINSERT INTO no_such_table VALUES (1);\n";
+    t.db->exec ("PRAGMA foreign_keys = OFF");
+    {
+        bool failed = false;
+        try
+        {
+            sv::db::Transaction tx (*t.db);
+            t.db->exec (sql);
+            tx.commit();
+        }
+        catch (const std::exception&) { failed = true; }
+        CHECK (failed);
+    }
+    t.db->exec ("PRAGMA foreign_keys = ON");
+    CHECK (sv::db::schemaVersion (*t.db) == versionBefore);
+    CHECK (snapshot() == before);
+    CHECK (t.db->checkIntegrity (false).ok);
+    CHECK_FALSE (probeCapabilities (*t.db).collectionKind);
+
+    // Applied once it succeeds; applied a second time it fails and changes nothing.
+    orgtest::applyAsMigration9 (*t.db);
+    CHECK (sv::db::schemaVersion (*t.db) == 9);
+    const auto migrated = snapshot();
+    CHECK_THROWS (orgtest::applyAsMigration9 (*t.db));
+    CHECK (snapshot() == migrated);
+    CHECK (sv::db::schemaVersion (*t.db) == 9);
+    CHECK (t.db->checkIntegrity (false).ok);
+}

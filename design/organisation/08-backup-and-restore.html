@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 08: organisation backup and restore</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .lay { display: grid; grid-template-columns: 820px 1fr; gap: 26px; }
+  .d { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .d header { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 700; }
+  .d header svg { width: 22px; height: 22px; color: var(--sel); }
+  .d .bd { padding: 14px 18px; }
+  .d footer { height: 58px; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-top: 1px solid var(--line); }
+  .d footer .r { margin-left: auto; display: flex; gap: 10px; }
+  .ok { color: #8FE3C9; font-weight: 700; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--well); border-radius: 8px; padding: 8px 12px; }
+  .stat b { font-size: 20px; display: block; }
+  .stat span { color: var(--ink2); font-size: 14.5px; }
+  table.m { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.m td { height: 34px; border-bottom: 1px solid #2B3038; padding: 0 8px; white-space: nowrap; }
+  table.m td.n { text-align: right; font-weight: 700; width: 70px; }
+  .bar { height: 10px; border-radius: 5px; background: var(--raised); overflow: hidden; display: flex; width: 220px; }
+  .bar i { display: block; height: 100%; min-width: 6px; border-radius: 5px; }
+  .miss { font-size: 14.5px; }
+  .miss td { height: 30px !important; }
+  .d.deny header svg { color: var(--coral); }
+</style>
+</head>
+<body>
+<div class="board" id="b"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const restore = `<div class="d">
+    <header>${ORG.icon("ui.restore")}Restore organisation<span style="font-weight:500;font-size:15px;color:var(--ink2)">— check before anything changes</span></header>
+    <div class="bd">
+      <div class="kv" style="grid-template-columns:120px 1fr;margin-bottom:12px"><span>File</span><span><b>Organisation 2026-12-01 21-40.svorg.json</b></span>
+        <span>Made</span><span>1 Dec 2026, 21:40 by Sonic Vault 0.2 · format organisation-backup 1.0</span>
+        <span>Integrity</span><span class="ok">✓ Verified — the file is complete and unchanged</span></div>
+      <div class="grid3" style="margin-bottom:12px">
+        <div class="stat"><b>4 groups · 23 folders</b><span>nested up to 4 levels</span></div>
+        <div class="stat"><b>3 collections</b><span>and 2 song, 1 pack project</span></div>
+        <div class="stat"><b>5 smart · 6 saved</b><span>smart folders · saved searches</span></div></div>
+      <div style="font-weight:700;margin:4px 0 6px">1,204 sample references</div>
+      <table class="m">
+        <tr><td><span class="bar"><i style="width:99.3%;background:var(--sel)"></i></span></td><td>Found by content (the same file, wherever it is now)</td><td class="n">1,196</td></tr>
+        <tr><td><span class="bar"><i style="width:0.4%;background:var(--sky)"></i></span></td><td>Found by library and path (not yet hashed when backed up)</td><td class="n">5</td></tr>
+        <tr><td><span class="bar"><i style="width:0.25%;background:var(--coral)"></i></span></td><td><b>Not found</b> — kept as pending, matched when they turn up</td><td class="n" style="color:#FFD3CB">3</td></tr></table>
+      <table class="m miss" style="margin:6px 0 12px;color:var(--ink2)">
+        <tr><td>${ORG.icon("ui.pending", "width:16px;height:16px;color:" + T.coral)}</td><td>Hoover_Stab_Rave_F_172.wav</td><td>Samples SSD › Stabs</td><td>in Rollers set</td></tr>
+        <tr><td>${ORG.icon("ui.pending", "width:16px;height:16px;color:" + T.coral)}</td><td>Vox_Chop_Dub_02.wav</td><td>Archive HDD › Vocals</td><td>in Dark Jungle Track 001 › Vocals</td></tr>
+        <tr><td>${ORG.icon("ui.pending", "width:16px;height:16px;color:" + T.coral)}</td><td>Kick_Layer_Hard_04.wav</td><td>Archive HDD › Kicks</td><td>in TG Jungle Vol. 1 › Kicks</td></tr></table>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+        <div class="radio on"><i></i><div><b>Replace my organisation</b><span>Your current organisation is backed up first, and ⌘Z undoes the restore.</span></div></div>
+        <div class="radio"><i></i><div><b>Add as a new group</b><span>“Restored 1 Dec 2026”, beside what you have now.</span></div></div></div>
+      <div class="safe">${ORG.icon("ui.lock")}<span>Restoring changes only Sonic Vault’s organisation: groups, folders, collections, smart folders, saved searches, colours, icons and order. It never moves, copies or deletes audio files.</span></div>
+    </div>
+    <footer><span class="btn">Save this report…</span><div class="r"><span class="btn">Cancel</span><span class="btn pri">Restore</span></div></footer></div>`;
+
+  const backup = `<div class="d" style="margin-bottom:18px">
+    <header>${ORG.icon("ui.restore")}Back up organisation</header>
+    <div class="bd"><div class="kv" style="grid-template-columns:150px 1fr"><span>Includes</span><span>groups, folders, collections, smart folders, saved searches, colours, icons and order</span>
+      <span>Your PNG icons</span><span><span class="check on"><i></i>Include them in the file</span> (3 icons, 41 kB)</span>
+      <span>Not included</span><span>audio files and analysis (they stay in your libraries and database)</span></div></div>
+    <footer><span class="note">One JSON file with a checksum.</span><div class="r"><span class="btn">Cancel</span><span class="btn pri">Save backup…</span></div></footer></div>`;
+  const deny = (title, text) => `<div class="d deny" style="margin-bottom:18px">
+    <header>${ORG.icon("ui.not-allowed")}${title}</header>
+    <div class="bd"><div class="denybox">${text}</div><p class="note" style="margin-top:10px">Nothing was changed.</p></div>
+    <footer><div class="r"><span class="btn">Choose another file…</span><span class="btn pri">OK</span></div></footer></div>`;
+
+  document.getElementById("b").innerHTML = `<h1>${ORG.mark}Organisation backup and restore <span style="font-weight:500;color:var(--ink2);font-size:18px">— contract C7, organisation-backup/1.0</span></h1>
+    <p class="lead">A restore is checked completely before it changes anything: the format version, the checksum, the structure, and every sample reference (matched by content first, then by library and path). Damaged files and files from a newer version are refused with the reason.</p>
+    <div class="lay"><div>${restore}</div><div>${backup}
+      ${deny("This backup can’t be restored", "<b>The file is damaged.</b> Its contents don’t match the checksum written when it was made, so it may be incomplete or edited.")}
+      ${deny("Made by a newer Sonic Vault", "<b>This backup uses organisation-backup 2.0.</b> This version of Sonic Vault reads 1.x. Update Sonic Vault, then restore it.")}
+    </div></div>`;
+});
+</script>
+</body>
+</html>

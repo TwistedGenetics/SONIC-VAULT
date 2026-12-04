@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 09: importing a PNG icon (checks and refusals)</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .lay { display: grid; grid-template-columns: 760px 1fr; gap: 26px; }
+  .d { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .d header { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 700; }
+  .d header svg { width: 22px; height: 22px; color: var(--sel); }
+  .d .bd { padding: 16px 18px; }
+  .d footer { height: 58px; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-top: 1px solid var(--line); }
+  .d footer .r { margin-left: auto; display: flex; gap: 10px; }
+  .sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 16px; }
+  .sizes > div { border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .sizes .rowx { height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; }
+  .big { display: flex; align-items: flex-end; gap: 18px; }
+  .chk { display: grid; grid-template-columns: 22px 1fr; gap: 8px 8px; font-size: 15px; align-items: center; }
+  .chk .y { color: var(--sel); font-weight: 800; }
+  .ref { display: grid; grid-template-columns: 26px 1fr; gap: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--coral); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .ref svg { width: 22px; height: 22px; color: var(--coral); }
+  .ref b { font-size: 16px; }
+  .ref span { grid-column: 2; color: var(--ink2); font-size: 14.5px; line-height: 1.4; }
+  .ref code, .chk code { font-family: inherit; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="board" id="b"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const img = (px, r) => `<img src="src/assets/user-cassette.png" style="width:${px}px;height:${px}px;border-radius:${r || 4}px" alt="">`;
+  const rowx = (bg, on) => `<div class="rowx" style="background:${bg};${on ? "box-shadow:inset 3px 0 0 var(--sel)" : ""}">${img(18)}<span>Warm-up set</span><span style="margin-left:auto;color:var(--ink3);font-size:14px">12</span></div>`;
+  const ok = `<div class="d">
+    <header>${ORG.icon("ui.image")}Import PNG icon<span style="font-weight:500;font-size:15px;color:var(--ink2)">— for “Warm-up set”</span></header>
+    <div class="bd">
+      <div class="big">${img(64, 10)}${img(32, 6)}${img(24, 5)}${img(18, 4)}<div style="margin-left:12px"><b style="font-size:17px">cassette.png</b><div class="note">64 × 64 px · RGBA · 0.4 kB</div></div></div>
+      <div class="sizes">
+        <div style="background:var(--panel);border:1px solid var(--line)"><span class="note">In the sidebar</span>${rowx("var(--panel)")}</div>
+        <div style="background:var(--panel);border:1px solid var(--line)"><span class="note">Selected</span>${rowx("var(--raised)", true)}</div>
+        <div style="background:var(--panel);border:1px solid var(--line)"><span class="note">Drop target</span><div class="rowx" style="background:var(--drop-fill);box-shadow:inset 0 0 0 2px var(--sel)">${img(18)}<span>Warm-up set</span></div></div></div>
+      <div style="font-weight:700;margin-bottom:8px">Checked</div>
+      <div class="chk">
+        <span class="y">✓</span><span>A real PNG (from the file’s contents, not its name)</span>
+        <span class="y">✓</span><span>16 to 1024 px on each side; file under 2 MB</span>
+        <span class="y">✓</span><span>Decoded completely: every chunk checksum and the image data are intact</span>
+        <span class="y">✓</span><span>Copied into Sonic Vault’s own data folder as <code style="color:var(--ink)">icons/3f9a…c21e.png</code>, never into a sample folder; the original can be moved or deleted</span></div>
+    </div>
+    <footer><span class="note">Square images look best. Transparent backgrounds are kept.</span><div class="r"><span class="btn">Cancel</span><span class="btn pri">Use icon</span></div></footer></div>`;
+  const ref = (title, text) => `<div class="ref">${ORG.icon("ui.not-allowed")}<b>${title}</b><span>${text}</span></div>`;
+  document.getElementById("b").innerHTML = `<h1>${ORG.mark}Your own icons <span style="font-weight:500;color:var(--ink2);font-size:18px">— PNG import: what is checked, and how a refusal reads</span></h1>
+    <p class="lead">Any PNG can become a group, folder or collection icon. Sonic Vault reads the file safely, keeps its own copy in its data folder, and refuses files it cannot use with a plain reason. Refusing never changes the file you chose.</p>
+    <div class="lay"><div>${ok}</div><div>
+      ${ref("Not a PNG file", "<code>vinyl.jpg</code> is a JPEG image. Icons must be PNG files: export it as PNG and try again.")}
+      ${ref("Image too large", "<code>logo.png</code> is 3000 × 3000 px. Icons can be up to 1024 × 1024 px.")}
+      ${ref("Image too small", "<code>dot.png</code> is 8 × 8 px. Icons need at least 16 × 16 px.")}
+      ${ref("File too big", "<code>artwork.png</code> is 4.6 MB. Icons can be up to 2 MB.")}
+      ${ref("The PNG is damaged", "<code>badge.png</code>: the image data fails its checksum, so it may be incomplete.")}
+      ${ref("Interlaced PNG", "<code>star.png</code> is interlaced, which icons don’t support yet. Save it again without interlacing.")}
+    </div></div>`;
+});
+</script>
+</body>
+</html>
