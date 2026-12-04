@@ -1,0 +1,1228 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": null,
+   "MKL_NUM_THREADS": null
+  },
+  "load_average_at_start": [
+   4.52685546875,
+   4.5107421875,
+   3.54736328125
+  ],
+  "started_utc": "2026-12-02T04:23:29Z",
+  "git_commit": "19eb732dac3f7865e177c18640637fa04d0fdb78",
+  "script": "eval_pitch_variants.py",
+  "per_family": 8,
+  "dev_seed": 301,
+  "test_seed": 302,
+  "cross_negatives": 3000,
+  "method": "pitch-variant/0.1-proto",
+  "rho_min": 0.9,
+  "min_shift_st": 0.5,
+  "max_shift_st": 12.5,
+  "load_average_at_end": [
+   4.14208984375,
+   4.13720703125,
+   3.73046875
+  ]
+ },
+ "kind": "pitch_variant",
+ "splits": {
+  "dev": {
+   "originals": 96,
+   "positives": 1152,
+   "negatives": 7848,
+   "negative_categories": {
+    "unshifted_copy": 288,
+    "same_family": 336,
+    "other_family": 4224,
+    "cross_variant": 3000
+   },
+   "items": 1536,
+   "generation_and_preparation_seconds": 57.0,
+   "verify_ms_per_pair": {
+    "positives": 38.3,
+    "negatives": 14.3
+   },
+   "negatives_with_a_kept_candidate": 0.0353
+  },
+  "test": {
+   "originals": 96,
+   "positives": 1152,
+   "negatives": 7848,
+   "negative_categories": {
+    "unshifted_copy": 288,
+    "same_family": 336,
+    "other_family": 4224,
+    "cross_variant": 3000
+   },
+   "items": 1536,
+   "generation_and_preparation_seconds": 51.5,
+   "verify_ms_per_pair": {
+    "positives": 32.0,
+    "negatives": 15.6
+   },
+   "negatives_with_a_kept_candidate": 0.0354
+  }
+ },
+ "candidate_generation_summary_vector_test": {
+  "pool_size": 1536,
+  "k": [
+   1,
+   5,
+   10,
+   20,
+   50
+  ],
+  "by_mode_and_shift": {
+   "keep_duration 1": {
+    "1": 0.0104,
+    "5": 0.5729,
+    "10": 0.8073,
+    "20": 0.9583,
+    "50": 0.9948
+   },
+   "keep_duration 12": {
+    "1": 0.0,
+    "5": 0.0104,
+    "10": 0.026,
+    "20": 0.0573,
+    "50": 0.1615
+   },
+   "keep_duration 2": {
+    "1": 0.0,
+    "5": 0.1667,
+    "10": 0.4427,
+    "20": 0.625,
+    "50": 0.875
+   },
+   "varispeed 1": {
+    "1": 0.0208,
+    "5": 0.6875,
+    "10": 0.8542,
+    "20": 0.9583,
+    "50": 0.9896
+   },
+   "varispeed 12": {
+    "1": 0.0,
+    "5": 0.0052,
+    "10": 0.0208,
+    "20": 0.0625,
+    "50": 0.1615
+   },
+   "varispeed 2": {
+    "1": 0.0,
+    "5": 0.2292,
+    "10": 0.5156,
+    "20": 0.6771,
+    "50": 0.8802
+   }
+  }
+ },
+ "operating_points": {
+  "dev_fpr_1pct": {
+   "dev": {
+    "threshold": 0.9043062200956938,
+    "tp": 931,
+    "fn": 221,
+    "fp": 78,
+    "tn": 7770,
+    "recall": 0.8082,
+    "fpr": 0.00994,
+    "precision_at_this_ratio": 0.9227,
+    "recall_by_mode_and_shift": {
+     "keep_duration 1": {
+      "rate": 0.8854,
+      "count": "170/192"
+     },
+     "keep_duration 12": {
+      "rate": 0.3021,
+      "count": "58/192"
+     },
+     "keep_duration 2": {
+      "rate": 0.7396,
+      "count": "142/192"
+     },
+     "varispeed 1": {
+      "rate": 1.0,
+      "count": "192/192"
+     },
+     "varispeed 12": {
+      "rate": 0.9375,
+      "count": "180/192"
+     },
+     "varispeed 2": {
+      "rate": 0.9844,
+      "count": "189/192"
+     }
+    },
+    "recall_by_family": {
+     "bass": {
+      "rate": 0.75,
+      "count": "72/96"
+     },
+     "clap": {
+      "rate": 0.6667,
+      "count": "64/96"
+     },
+     "fm": {
+      "rate": 0.9688,
+      "count": "93/96"
+     },
+     "hat": {
+      "rate": 0.6667,
+      "count": "64/96"
+     },
+     "kick": {
+      "rate": 0.8854,
+      "count": "85/96"
+     },
+     "loop": {
+      "rate": 0.6562,
+      "count": "63/96"
+     },
+     "pad": {
+      "rate": 0.875,
+      "count": "84/96"
+     },
+     "pluck": {
+      "rate": 1.0,
+      "count": "96/96"
+     },
+     "reese": {
+      "rate": 0.6667,
+      "count": "64/96"
+     },
+     "snare": {
+      "rate": 0.7812,
+      "count": "75/96"
+     },
+     "stab": {
+      "rate": 0.8438,
+      "count": "81/96"
+     },
+     "tone": {
+      "rate": 0.9375,
+      "count": "90/96"
+     }
+    },
+    "fpr_by_negative_category": {
+     "cross_variant": {
+      "rate": 0.009,
+      "count": "27/3000"
+     },
+     "other_family": {
+      "rate": 0.0026,
+      "count": "11/4224"
+     },
+     "same_family": {
+      "rate": 0.119,
+      "count": "40/336"
+     },
+     "unshifted_copy": {
+      "rate": 0.0,
+      "count": "0/288"
+     }
+    },
+    "fpr_by_negative_detail": {
+     "cross_variant:other_family": {
+      "rate": 0.0015,
+      "count": "4/2758"
+     },
+     "cross_variant:same_family": {
+      "rate": 0.095,
+      "count": "23/242"
+     },
+     "unshifted_copy:gain": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:resample": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:trim": {
+      "rate": 0.0,
+      "count": "0/96"
+     }
+    },
+    "true_positive_shift_error_cents": {
+     "median": 0.03,
+     "p95": 1.33,
+     "max": 644.65,
+     "over_50_cents": 5
+    },
+    "true_positive_mode": {
+     "varispeed -> varispeed": 561,
+     "keep_duration -> keep_duration": 370
+    },
+    "false_positives": [
+     [
+      1.0,
+      12.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      10.0,
+      "same_family",
+      "fm/fm"
+     ],
+     [
+      1.0,
+      9.0,
+      "cross_variant",
+      "other_family"
+     ],
+     [
+      1.0,
+      7.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      6.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      2.12,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      1.12,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      1.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -1.85,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -1.99,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -3.01,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -3.99,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -5.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -6.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -12.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      0.9994,
+      4.85,
+      "cross_variant",
+      "other_family"
+     ],
+     [
+      0.9994,
+      -6.85,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.9994,
+      -7.85,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.9993,
+      2.15,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.9992,
+      6.96,
+      "cross_variant",
+      "other_family"
+     ],
+     [
+      0.9992,
+      -2.12,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9992,
+      -2.96,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9985,
+      -0.85,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9982,
+      2.97,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.998,
+      -6.85,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.998,
+      -7.85,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.9977,
+      -7.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      0.9977,
+      -9.0,
+      "same_family",
+      "fm/fm"
+     ],
+     [
+      0.9969,
+      -6.0,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9968,
+      -9.78,
+      "other_family",
+      "pluck/fm"
+     ]
+    ]
+   },
+   "test": {
+    "threshold": 0.9043062200956938,
+    "tp": 941,
+    "fn": 211,
+    "fp": 91,
+    "tn": 7757,
+    "recall": 0.8168,
+    "fpr": 0.0116,
+    "precision_at_this_ratio": 0.9118,
+    "recall_by_mode_and_shift": {
+     "keep_duration 1": {
+      "rate": 0.901,
+      "count": "173/192"
+     },
+     "keep_duration 12": {
+      "rate": 0.3802,
+      "count": "73/192"
+     },
+     "keep_duration 2": {
+      "rate": 0.7344,
+      "count": "141/192"
+     },
+     "varispeed 1": {
+      "rate": 0.9844,
+      "count": "189/192"
+     },
+     "varispeed 12": {
+      "rate": 0.9219,
+      "count": "177/192"
+     },
+     "varispeed 2": {
+      "rate": 0.9792,
+      "count": "188/192"
+     }
+    },
+    "recall_by_family": {
+     "bass": {
+      "rate": 0.8125,
+      "count": "78/96"
+     },
+     "clap": {
+      "rate": 0.6562,
+      "count": "63/96"
+     },
+     "fm": {
+      "rate": 0.9688,
+      "count": "93/96"
+     },
+     "hat": {
+      "rate": 0.6667,
+      "count": "64/96"
+     },
+     "kick": {
+      "rate": 0.8958,
+      "count": "86/96"
+     },
+     "loop": {
+      "rate": 0.7188,
+      "count": "69/96"
+     },
+     "pad": {
+      "rate": 0.875,
+      "count": "84/96"
+     },
+     "pluck": {
+      "rate": 1.0,
+      "count": "96/96"
+     },
+     "reese": {
+      "rate": 0.6562,
+      "count": "63/96"
+     },
+     "snare": {
+      "rate": 0.8333,
+      "count": "80/96"
+     },
+     "stab": {
+      "rate": 0.8333,
+      "count": "80/96"
+     },
+     "tone": {
+      "rate": 0.8854,
+      "count": "85/96"
+     }
+    },
+    "fpr_by_negative_category": {
+     "cross_variant": {
+      "rate": 0.0107,
+      "count": "32/3000"
+     },
+     "other_family": {
+      "rate": 0.0017,
+      "count": "7/4224"
+     },
+     "same_family": {
+      "rate": 0.1518,
+      "count": "51/336"
+     },
+     "unshifted_copy": {
+      "rate": 0.0035,
+      "count": "1/288"
+     }
+    },
+    "fpr_by_negative_detail": {
+     "cross_variant:other_family": {
+      "rate": 0.0011,
+      "count": "3/2776"
+     },
+     "cross_variant:same_family": {
+      "rate": 0.1295,
+      "count": "29/224"
+     },
+     "unshifted_copy:gain": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:resample": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:trim": {
+      "rate": 0.0104,
+      "count": "1/96"
+     }
+    },
+    "true_positive_shift_error_cents": {
+     "median": 0.03,
+     "p95": 2.01,
+     "max": 920.51,
+     "over_50_cents": 7
+    },
+    "true_positive_mode": {
+     "varispeed -> varispeed": 554,
+     "keep_duration -> keep_duration": 387
+    },
+    "false_positives": [
+     [
+      1.0,
+      12.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      9.88,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      9.79,
+      "cross_variant",
+      "other_family"
+     ],
+     [
+      1.0,
+      9.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      9.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      3.0,
+      "same_family",
+      "fm/fm"
+     ],
+     [
+      1.0,
+      2.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      0.95,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      -0.85,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      -1.11,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      -2.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -2.0,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -8.0,
+      "same_family",
+      "fm/fm"
+     ],
+     [
+      1.0,
+      -8.0,
+      "same_family",
+      "fm/fm"
+     ],
+     [
+      1.0,
+      -9.88,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      1.0,
+      -9.96,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      1.0,
+      -10.0,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -10.79,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      1.0,
+      -11.88,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      1.0,
+      -11.9,
+      "other_family",
+      "pluck/fm"
+     ],
+     [
+      0.9989,
+      -0.85,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9988,
+      4.89,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      0.9988,
+      -11.0,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9986,
+      -1.95,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9985,
+      0.85,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9983,
+      -1.11,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9982,
+      -1.15,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      0.998,
+      2.11,
+      "cross_variant",
+      "same_family"
+     ],
+     [
+      0.9971,
+      -9.04,
+      "same_family",
+      "pluck/pluck"
+     ],
+     [
+      0.9965,
+      -11.0,
+      "same_family",
+      "fm/fm"
+     ]
+    ]
+   }
+  },
+  "dev_fpr_0.1pct": {
+   "dev": {
+    "threshold": 1.0000000000000002,
+    "tp": 26,
+    "fn": 1126,
+    "fp": 3,
+    "tn": 7845,
+    "recall": 0.0226,
+    "fpr": 0.00038,
+    "precision_at_this_ratio": 0.8966,
+    "recall_by_mode_and_shift": {
+     "keep_duration 1": {
+      "rate": 0.0104,
+      "count": "2/192"
+     },
+     "keep_duration 12": {
+      "rate": 0.0104,
+      "count": "2/192"
+     },
+     "keep_duration 2": {
+      "rate": 0.026,
+      "count": "5/192"
+     },
+     "varispeed 1": {
+      "rate": 0.0312,
+      "count": "6/192"
+     },
+     "varispeed 12": {
+      "rate": 0.0312,
+      "count": "6/192"
+     },
+     "varispeed 2": {
+      "rate": 0.026,
+      "count": "5/192"
+     }
+    },
+    "recall_by_family": {
+     "bass": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "clap": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "fm": {
+      "rate": 0.0417,
+      "count": "4/96"
+     },
+     "hat": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "kick": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "loop": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "pad": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "pluck": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "reese": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "snare": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "stab": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "tone": {
+      "rate": 0.2292,
+      "count": "22/96"
+     }
+    },
+    "fpr_by_negative_category": {
+     "cross_variant": {
+      "rate": 0.0003,
+      "count": "1/3000"
+     },
+     "other_family": {
+      "rate": 0.0,
+      "count": "0/4224"
+     },
+     "same_family": {
+      "rate": 0.006,
+      "count": "2/336"
+     },
+     "unshifted_copy": {
+      "rate": 0.0,
+      "count": "0/288"
+     }
+    },
+    "fpr_by_negative_detail": {
+     "cross_variant:other_family": {
+      "rate": 0.0004,
+      "count": "1/2758"
+     },
+     "cross_variant:same_family": {
+      "rate": 0.0,
+      "count": "0/242"
+     },
+     "unshifted_copy:gain": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:resample": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:trim": {
+      "rate": 0.0,
+      "count": "0/96"
+     }
+    },
+    "true_positive_shift_error_cents": {
+     "median": 0.01,
+     "p95": 0.49,
+     "max": 0.63,
+     "over_50_cents": 0
+    },
+    "true_positive_mode": {
+     "varispeed -> varispeed": 17,
+     "keep_duration -> keep_duration": 9
+    },
+    "false_positives": [
+     [
+      1.0,
+      9.0,
+      "cross_variant",
+      "other_family"
+     ],
+     [
+      1.0,
+      -3.01,
+      "same_family",
+      "tone/tone"
+     ],
+     [
+      1.0,
+      -6.0,
+      "same_family",
+      "tone/tone"
+     ]
+    ]
+   },
+   "test": {
+    "threshold": 1.0000000000000002,
+    "tp": 16,
+    "fn": 1136,
+    "fp": 1,
+    "tn": 7847,
+    "recall": 0.0139,
+    "fpr": 0.00013,
+    "precision_at_this_ratio": 0.9412,
+    "recall_by_mode_and_shift": {
+     "keep_duration 1": {
+      "rate": 0.0156,
+      "count": "3/192"
+     },
+     "keep_duration 12": {
+      "rate": 0.0,
+      "count": "0/192"
+     },
+     "keep_duration 2": {
+      "rate": 0.0208,
+      "count": "4/192"
+     },
+     "varispeed 1": {
+      "rate": 0.0208,
+      "count": "4/192"
+     },
+     "varispeed 12": {
+      "rate": 0.0,
+      "count": "0/192"
+     },
+     "varispeed 2": {
+      "rate": 0.026,
+      "count": "5/192"
+     }
+    },
+    "recall_by_family": {
+     "bass": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "clap": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "fm": {
+      "rate": 0.0417,
+      "count": "4/96"
+     },
+     "hat": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "kick": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "loop": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "pad": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "pluck": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "reese": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "snare": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "stab": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "tone": {
+      "rate": 0.125,
+      "count": "12/96"
+     }
+    },
+    "fpr_by_negative_category": {
+     "cross_variant": {
+      "rate": 0.0,
+      "count": "0/3000"
+     },
+     "other_family": {
+      "rate": 0.0,
+      "count": "0/4224"
+     },
+     "same_family": {
+      "rate": 0.003,
+      "count": "1/336"
+     },
+     "unshifted_copy": {
+      "rate": 0.0,
+      "count": "0/288"
+     }
+    },
+    "fpr_by_negative_detail": {
+     "cross_variant:other_family": {
+      "rate": 0.0,
+      "count": "0/2776"
+     },
+     "cross_variant:same_family": {
+      "rate": 0.0,
+      "count": "0/224"
+     },
+     "unshifted_copy:gain": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:resample": {
+      "rate": 0.0,
+      "count": "0/96"
+     },
+     "unshifted_copy:trim": {
+      "rate": 0.0,
+      "count": "0/96"
+     }
+    },
+    "true_positive_shift_error_cents": {
+     "median": 0.06,
+     "p95": 0.23,
+     "max": 0.28,
+     "over_50_cents": 0
+    },
+    "true_positive_mode": {
+     "varispeed -> varispeed": 9,
+     "keep_duration -> keep_duration": 7
+    },
+    "false_positives": [
+     [
+      1.0,
+      12.0,
+      "same_family",
+      "tone/tone"
+     ]
+    ]
+   }
+  }
+ },
+ "test_sweep": [
+  {
+   "threshold": 0.6,
+   "recall": 0.8941,
+   "fp": 132,
+   "fpr": 0.01682
+  },
+  {
+   "threshold": 0.62,
+   "recall": 0.8941,
+   "fp": 124,
+   "fpr": 0.0158
+  },
+  {
+   "threshold": 0.64,
+   "recall": 0.8932,
+   "fp": 123,
+   "fpr": 0.01567
+  },
+  {
+   "threshold": 0.66,
+   "recall": 0.8932,
+   "fp": 122,
+   "fpr": 0.01555
+  },
+  {
+   "threshold": 0.68,
+   "recall": 0.8932,
+   "fp": 121,
+   "fpr": 0.01542
+  },
+  {
+   "threshold": 0.7,
+   "recall": 0.8924,
+   "fp": 120,
+   "fpr": 0.01529
+  },
+  {
+   "threshold": 0.72,
+   "recall": 0.8924,
+   "fp": 120,
+   "fpr": 0.01529
+  },
+  {
+   "threshold": 0.74,
+   "recall": 0.8915,
+   "fp": 117,
+   "fpr": 0.01491
+  },
+  {
+   "threshold": 0.76,
+   "recall": 0.8906,
+   "fp": 115,
+   "fpr": 0.01465
+  },
+  {
+   "threshold": 0.78,
+   "recall": 0.8854,
+   "fp": 113,
+   "fpr": 0.0144
+  },
+  {
+   "threshold": 0.8,
+   "recall": 0.8785,
+   "fp": 111,
+   "fpr": 0.01414
+  },
+  {
+   "threshold": 0.82,
+   "recall": 0.8724,
+   "fp": 107,
+   "fpr": 0.01363
+  },
+  {
+   "threshold": 0.84,
+   "recall": 0.8663,
+   "fp": 103,
+   "fpr": 0.01312
+  },
+  {
+   "threshold": 0.86,
+   "recall": 0.8516,
+   "fp": 99,
+   "fpr": 0.01261
+  },
+  {
+   "threshold": 0.88,
+   "recall": 0.8368,
+   "fp": 97,
+   "fpr": 0.01236
+  },
+  {
+   "threshold": 0.9,
+   "recall": 0.822,
+   "fp": 91,
+   "fpr": 0.0116
+  },
+  {
+   "threshold": 0.92,
+   "recall": 0.7986,
+   "fp": 83,
+   "fpr": 0.01058
+  },
+  {
+   "threshold": 0.94,
+   "recall": 0.7656,
+   "fp": 74,
+   "fpr": 0.00943
+  },
+  {
+   "threshold": 0.96,
+   "recall": 0.7222,
+   "fp": 63,
+   "fpr": 0.00803
+  },
+  {
+   "threshold": 0.98,
+   "recall": 0.6649,
+   "fp": 50,
+   "fpr": 0.00637
+  }
+ ],
+ "near_duplicate_fingerprint_on_test_pitch_variants": {
+  "dev_fpr_1pct": {
+   "rate": 0.158,
+   "count": "182/1152"
+  },
+  "dev_fpr_0.1pct": {
+   "rate": 0.0382,
+   "count": "44/1152"
+  }
+ },
+ "near_duplicate_fingerprint_on_test_pitch_variants_unless_the_shift_explains_them_better": {
+  "dev_fpr_1pct": {
+   "rate": 0.0252,
+   "count": "29/1152"
+  },
+  "dev_fpr_0.1pct": {
+   "rate": 0.0095,
+   "count": "11/1152"
+  }
+ },
+ "near_duplicate_fingerprint_on_test_unshifted_copies": {
+  "dev_fpr_1pct": {
+   "rate": 0.9792,
+   "count": "282/288"
+  },
+  "dev_fpr_0.1pct": {
+   "rate": 0.8854,
+   "count": "255/288"
+  }
+ },
+ "total_seconds": 424.2,
+ "peak_rss_mib": 529.5
+}

@@ -1,0 +1,1413 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  },
+  "load_average_at_start": [
+   3.1455078125,
+   2.77099609375,
+   1.77099609375
+  ],
+  "started_utc": "2026-12-01T22:57:37Z",
+  "git_commit": "ac14fcb2b09a8de78f6534189741c485bbb9bd2a-dirty",
+  "script": "bench_index.py",
+  "args": {
+   "n": 1000000,
+   "dim": 512,
+   "uniform": false,
+   "queries": 500,
+   "bf_latency_queries": 30,
+   "nlist": 1024,
+   "pq_m": [
+    64,
+    32
+   ],
+   "nprobe": [
+    1,
+    4,
+    8,
+    16,
+    32,
+    64,
+    128
+   ],
+   "rerank": [
+    0,
+    100,
+    500
+   ],
+   "train": 100000,
+   "coarse_iters": 15,
+   "pq_iters": 15,
+   "bf32_max": 200000,
+   "seed": 7,
+   "out": null
+  },
+  "load_average_at_end": [
+   3.162109375,
+   3.4169921875,
+   2.7392578125
+  ]
+ },
+ "space": {
+  "dim": 512,
+  "n_clusters": 1000,
+  "zipf": 1.0,
+  "spread": [
+   0.8,
+   1.6
+  ],
+  "planted_fraction": 0.2,
+  "group_size": [
+   2,
+   5
+  ],
+  "variant_noise": [
+   0.1,
+   0.35
+  ],
+  "structured": true,
+  "seed": 20261201
+ },
+ "n": 1000000,
+ "dim": 512,
+ "rss_mib": {
+  "after_pass_A": {
+   "current": 683.0,
+   "peak": 683.0
+  },
+  "after_build": {
+   "current": 1473.6,
+   "peak": 1473.4
+  },
+  "after_bruteforce": {
+   "current": 1473.7,
+   "peak": 1473.4
+  },
+  "end": {
+   "current": 1473.9,
+   "peak": 1473.6
+  }
+ },
+ "generation_seconds": 47.66,
+ "methods": [
+  {
+   "method": "bruteforce_f16",
+   "params": {},
+   "latency": {
+    "n": 30,
+    "p50_ms": 1140.9,
+    "p95_ms": 1170.538,
+    "mean_ms": 1134.6
+   },
+   "memory_bytes": {
+    "vectors_f16": 1024000000,
+    "ids": 4000000
+   },
+   "memory_mib_total": 980.38,
+   "recall_at_10": 0.9992,
+   "planted_recall_at_10": 1.0,
+   "recall_source": "batched path"
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.38,
+    "p95_ms": 5.868,
+    "mean_ms": 2.038
+   },
+   "recall_at_10": 0.518,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 6.897,
+    "p95_ms": 12.893,
+    "mean_ms": 6.898
+   },
+   "recall_at_10": 0.7116,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 10.774,
+    "p95_ms": 20.984,
+    "mean_ms": 11.644
+   },
+   "recall_at_10": 0.8074,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 19.227,
+    "p95_ms": 39.949,
+    "mean_ms": 22.079
+   },
+   "recall_at_10": 0.8898,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 33.772,
+    "p95_ms": 71.993,
+    "mean_ms": 39.497
+   },
+   "recall_at_10": 0.9556,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 67.531,
+    "p95_ms": 122.896,
+    "mean_ms": 73.5
+   },
+   "recall_at_10": 0.9906,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_flat_f16",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 127.395,
+    "p95_ms": 166.449,
+    "mean_ms": 129.334
+   },
+   "recall_at_10": 0.996,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "vectors_f16": 1024000000
+   },
+   "memory_mib_total": 982.39
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.654,
+    "p95_ms": 4.688,
+    "mean_ms": 1.007
+   },
+   "recall_at_10": 0.1998,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.761,
+    "p95_ms": 4.715,
+    "mean_ms": 1.119
+   },
+   "recall_at_10": 0.4456,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.115,
+    "p95_ms": 5.196,
+    "mean_ms": 1.613
+   },
+   "recall_at_10": 0.513,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.695,
+    "p95_ms": 6.111,
+    "mean_ms": 2.234
+   },
+   "recall_at_10": 0.2334,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.821,
+    "p95_ms": 6.288,
+    "mean_ms": 2.414
+   },
+   "recall_at_10": 0.5524,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 2.239,
+    "p95_ms": 6.6,
+    "mean_ms": 2.887
+   },
+   "recall_at_10": 0.6848,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 2.896,
+    "p95_ms": 7.941,
+    "mean_ms": 3.677
+   },
+   "recall_at_10": 0.25,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 3.23,
+    "p95_ms": 7.973,
+    "mean_ms": 3.83
+   },
+   "recall_at_10": 0.6,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 3.573,
+    "p95_ms": 8.618,
+    "mean_ms": 4.29
+   },
+   "recall_at_10": 0.7604,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 6.373,
+    "p95_ms": 20.06,
+    "mean_ms": 8.345
+   },
+   "recall_at_10": 0.2594,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 6.743,
+    "p95_ms": 20.647,
+    "mean_ms": 8.445
+   },
+   "recall_at_10": 0.63,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 4.151,
+    "p95_ms": 13.692,
+    "mean_ms": 6.114
+   },
+   "recall_at_10": 0.821,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 9.984,
+    "p95_ms": 23.473,
+    "mean_ms": 11.859
+   },
+   "recall_at_10": 0.2636,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 10.405,
+    "p95_ms": 24.471,
+    "mean_ms": 12.117
+   },
+   "recall_at_10": 0.653,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 11.483,
+    "p95_ms": 26.712,
+    "mean_ms": 13.439
+   },
+   "recall_at_10": 0.8652,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 23.34,
+    "p95_ms": 43.593,
+    "mean_ms": 26.129
+   },
+   "recall_at_10": 0.2648,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 23.922,
+    "p95_ms": 42.617,
+    "mean_ms": 26.22
+   },
+   "recall_at_10": 0.6638,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 25.211,
+    "p95_ms": 45.402,
+    "mean_ms": 27.386
+   },
+   "recall_at_10": 0.8866,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 64,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 42.377,
+    "p95_ms": 58.774,
+    "mean_ms": 43.518
+   },
+   "recall_at_10": 0.2648,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 67.36
+  },
+  {
+   "method": "ivf_pq64_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 64,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 45.605,
+    "p95_ms": 64.821,
+    "mean_ms": 47.153
+   },
+   "recall_at_10": 0.6646,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq64_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 64,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 44.155,
+    "p95_ms": 64.41,
+    "mean_ms": 45.827
+   },
+   "recall_at_10": 0.8898,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 64000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1043.92
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.433,
+    "p95_ms": 0.719,
+    "mean_ms": 0.454
+   },
+   "recall_at_10": 0.1302,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.521,
+    "p95_ms": 0.937,
+    "mean_ms": 0.659
+   },
+   "recall_at_10": 0.3326,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 1,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.737,
+    "p95_ms": 0.996,
+    "mean_ms": 0.813
+   },
+   "recall_at_10": 0.478,
+   "planted_recall_at_10": 0.8447,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 0.92,
+    "p95_ms": 1.584,
+    "mean_ms": 0.951
+   },
+   "recall_at_10": 0.146,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.056,
+    "p95_ms": 2.136,
+    "mean_ms": 1.173
+   },
+   "recall_at_10": 0.3828,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 4,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.277,
+    "p95_ms": 1.857,
+    "mean_ms": 1.332
+   },
+   "recall_at_10": 0.582,
+   "planted_recall_at_10": 0.9795,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.244,
+    "p95_ms": 2.288,
+    "mean_ms": 1.351
+   },
+   "recall_at_10": 0.1492,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.335,
+    "p95_ms": 2.338,
+    "mean_ms": 1.417
+   },
+   "recall_at_10": 0.394,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 8,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 1.653,
+    "p95_ms": 2.857,
+    "mean_ms": 1.86
+   },
+   "recall_at_10": 0.6118,
+   "planted_recall_at_10": 0.9955,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 2.0,
+    "p95_ms": 4.95,
+    "mean_ms": 2.516
+   },
+   "recall_at_10": 0.1502,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 2.198,
+    "p95_ms": 5.102,
+    "mean_ms": 2.66
+   },
+   "recall_at_10": 0.4034,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 16,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 2.565,
+    "p95_ms": 6.081,
+    "mean_ms": 3.113
+   },
+   "recall_at_10": 0.6358,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 3.709,
+    "p95_ms": 10.199,
+    "mean_ms": 4.81
+   },
+   "recall_at_10": 0.1518,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 3.859,
+    "p95_ms": 10.759,
+    "mean_ms": 5.103
+   },
+   "recall_at_10": 0.4092,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 32,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 4.13,
+    "p95_ms": 11.107,
+    "mean_ms": 5.37
+   },
+   "recall_at_10": 0.6498,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 9.232,
+    "p95_ms": 17.312,
+    "mean_ms": 10.08
+   },
+   "recall_at_10": 0.1524,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 7.811,
+    "p95_ms": 15.259,
+    "mean_ms": 8.839
+   },
+   "recall_at_10": 0.412,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 64,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 10.063,
+    "p95_ms": 17.818,
+    "mean_ms": 10.826
+   },
+   "recall_at_10": 0.656,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 32,
+    "rerank": 0
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 18.583,
+    "p95_ms": 25.412,
+    "mean_ms": 19.182
+   },
+   "recall_at_10": 0.1524,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288
+   },
+   "memory_mib_total": 36.84
+  },
+  {
+   "method": "ivf_pq32_rerank100",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 32,
+    "rerank": 100
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 18.788,
+    "p95_ms": 24.458,
+    "mean_ms": 18.89
+   },
+   "recall_at_10": 0.4124,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  },
+  {
+   "method": "ivf_pq32_rerank500",
+   "params": {
+    "nlist": 1024,
+    "nprobe": 128,
+    "m": 32,
+    "rerank": 500
+   },
+   "latency": {
+    "n": 500,
+    "p50_ms": 19.485,
+    "p95_ms": 28.149,
+    "mean_ms": 20.254
+   },
+   "recall_at_10": 0.6574,
+   "planted_recall_at_10": 1.0,
+   "memory_bytes": {
+    "centroids": 2097152,
+    "offsets": 8200,
+    "ids": 4000000,
+    "codes": 32000000,
+    "codebooks": 524288,
+    "rerank_vectors_f16": 1024000000
+   },
+   "memory_mib_total": 1013.4
+  }
+ ],
+ "ground_truth_similarity": {
+  "rank_1": {
+   "mean": 0.6051,
+   "p5": 0.403,
+   "p95": 0.989
+  },
+  "rank_2": {
+   "mean": 0.5785,
+   "p5": 0.3917,
+   "p95": 0.9748
+  },
+  "rank_5": {
+   "mean": 0.4857,
+   "p5": 0.3797,
+   "p95": 0.6306
+  },
+  "rank_10": {
+   "mean": 0.4774,
+   "p5": 0.3705,
+   "p95": 0.6251
+  },
+  "rank_20": {
+   "mean": 0.47,
+   "p5": 0.36,
+   "p95": 0.6197
+  },
+  "rank_50": {
+   "mean": 0.4594,
+   "p5": 0.343,
+   "p95": 0.6103
+  },
+  "rank_100": {
+   "mean": 0.4497,
+   "p5": 0.3249,
+   "p95": 0.6021
+  }
+ },
+ "ground_truth_seconds": 8.44,
+ "build_seconds": {
+  "train_coarse": 12.06,
+  "train_pq64": 49.5,
+  "train_pq32": 33.52,
+  "assign": 10.34,
+  "encode_pq64": 39.22,
+  "encode_pq32": 20.74,
+  "layout": 0.25,
+  "fill_store": 2.11
+ },
+ "list_sizes": {
+  "nlist": 1024,
+  "min": 14,
+  "median": 666,
+  "max": 7011,
+  "empty": 0
+ },
+ "queries_with_planted_mates": 110,
+ "total_seconds": 653.6
+}

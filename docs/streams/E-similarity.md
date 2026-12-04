@@ -6,10 +6,174 @@
 Audio fingerprints; embedding-based similarity; similar-sounding sample discovery; near-duplicate detection; vector indexing; large-library scalability; one-million-sample catalogue performance; a future interactive similarity map.
 
 ## Rules specific to this stream
-Production integration waits for Stream D's embeddings (contract C2). Until then: synthetic vectors with planted neighbours, and fingerprints of generated audio. Near duplicates stay clearly separate from exact duplicates (F-32, R-21). Licences first (for example Chromaprint is LGPL: record and assess before any use).
+Production integration waits for Stream D's embeddings (contract C2). Until then: synthetic vectors with planted neighbours, and fingerprints of generated audio. Near duplicates stay clearly separate from exact duplicates (F-32, R-21). Licences first: record and assess every library before any use. For example, Chromaprint is **not** simply LGPL: its own code is MIT in 1.5.1, and its bundled resampler (`src/avresample`) is LGPL-2.1+. That comes from the Debian 1.5.1 copyright file, read offline; upstream's current terms are to verify. A built binary's licence also depends on its FFT backend ([LICENCES.md](../research/similarity/LICENCES.md) §2).
 
 ## Acceptance criteria (draft, for review)
 Architecture document; prototypes with recall@k against brute force, query latency and memory at 100k and 1M synthetic vectors (measured, with the machine stated); near-duplicate precision and recall on generated variants (gain, trim, resample, re-encode).
 
 ## Integration dependencies
 C2 from D; C1 PCM. Provides near-duplicate groups and similarity queries to B (smart folders) and the GUI later.
+
+## Status
+
+Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **provisional** sandbox measurements: a shared 2-core x86-64 VM, one core, generated data. The 1M figures come from one run each. Details: [RESULTS.md](../research/similarity/RESULTS.md).
+
+**First increment** (1 December 2026, `22c20bb`): architecture, licence survey, mock C2 spec, ADR drafts E1 and E2, and the Python prototypes.
+- **Near duplicates on generated audio,** TEST split, at the DEV 1 % FPR point: recall 0.958, against 0.818 for the baseline.
+- **Index benchmark** at 100k and 1M.
+- **Schema proposal,** since allocated migration 11.
+
+**Second increment** (2 December 2026):
+- **`sv_similarity` in C++** (`modules/sv_similarity/`, `tests/streams/similarity*`):
+  - the C2 adapter `C2.h`, mirroring the contract's shape;
+  - a float16 store with vectorised kernels;
+  - brute force; IVF-PQ with exact re-rank, delta list and tombstones;
+  - the fingerprint port with a streaming builder;
+  - star grouping, where your decisions win;
+  - the mock C2 provider;
+  - the four kinds (`Kinds.h`).
+- **Parity with Python.** The mock and float16 bytes are bit-exact. Brute-force neighbours are identical. IVF-PQ recall@10 is within 0.002. Fingerprint bits are identical.
+- **Tests.** 31/31, also under ASan + UBSan.
+- **C++ measurements:**
+  - 100k: IVF-PQ64 re-rank 500, nprobe 32: 1.31 ms p50, recall@10 0.956. Brute force float16: 29.0 ms.
+  - 1M: 1.74 ms p50 at 0.815, and 4.56 ms at 0.873, with 118 MiB resident.
+  - Incremental updates: add 0.6 µs, merge about 50 µs per item.
+  - Fingerprint: extraction 1.79 ms per audio second.
+- **Independent Review 01 items:**
+  - four distinct definitions (exact file, audio-identical, near duplicate, musically similar) in code, schema proposal and documents;
+  - the invariant "nothing is deleted or merged automatically", stated and tested;
+  - the 1M results marked provisional;
+  - the trade-off study ([TRADEOFFS.md](../research/similarity/TRADEOFFS.md));
+  - the reference-Mac benchmark plan ([REFERENCE-MAC-BENCHMARK-PLAN.md](../research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md));
+  - the similarity-map architecture ([SIMILARITY-MAP.md](../research/similarity/SIMILARITY-MAP.md)).
+
+**Third increment** (2 December 2026):
+- **`develop` merged.** `develop` (`35f3c33`) is merged in.
+- **C2 `embedding/1.1` adopted.** `C2.h` is aliases of `sv_contracts` and `sv::Result`. `inputHash` is split at the first `/`. The mock is keyed by the PCM hash, and its golden values are unchanged (tested).
+- **Chromaprint corrected** in this brief.
+- **IVF-PQ ids** are sorted arrays instead of a hash map. At 100k: −24 % index bytes, unchanged RSS, recall and latency. 1M was not rerun.
+- **IVF-PQ index files**, versioned and checksummed, refusing other vectors. At 100k: 8.75 MB, saved in 0.03 s, loaded in 0.05 s, 0 queries answered differently.
+- **Migration 11** gains embeddings per distinct audio (the lead's decision), with a guard against dropping data.
+- **Decoder-change carry-over** of your pair decisions: a design proposal.
+- **Tests:** C++ 35/35, also under ASan + UBSan; Python 37/37.
+
+**Fourth increment** (2 December 2026):
+- **Migration 11, carry-over columns.** `carried_from` and two `end_reason` values; the carry-over logic stays a proposal, as marked.
+- **Migration 11, E-106** after D's review:
+  - `inputHash` text;
+  - `AUTOINCREMENT` ids;
+  - a verified-model trigger, working in either order of 10 and 11;
+  - `feature_vectors` per audio, with rhythmic per sample.
+  - **Migration orders.** 7 → 11 and 8 → 11, with D's 10 before or after, are tested with D's real file (16 ok). Without it, the order test is skipped.
+- **Windows.** Unique temporary directories per test; readers closed first; `VectorFile` opens with share-delete; the replacement rule is documented and tested.
+- **IVF-Flat in C++** with exact scores, a delta list, tombstones, index files and Python parity. At 100k (one run): recall@10 0.963 / 0.979 / 0.986 at 2.3 / 4.5 / 8.7 ms (nprobe 16 / 32 / 64), against IVF-PQ's 0.942 / 0.956 / 0.963 at 1.0 / 1.3 / 1.8 ms. Heap 106 MB against 10.8 MB.
+- **Allocator heap counters** in the bench. The id index alone: hash map 45.85, sorted arrays 12.00 bytes per item (measured).
+- **Tests:** C++ 43/43, also under ASan + UBSan and with `ctest -j2`; Python 43 + 1 skipped (44/44 with D's file and develop's schema).
+
+**Fifth increment** (2 December 2026):
+- **`develop` merged** (`0e71759`, merge `d7a87c5`). The six parity tests carry the `print-on-pass` label, so CI prints their figures on every platform. They print only generated-data figures, never a path or file name.
+- **One shared component.** `detail::RowIds` and `detail::DeltaList` (`RowIds.h`) hold the row ids, tombstones, sorted live-id index and exact delta list for both IVF-PQ and IVF-Flat. Answers and files are unchanged at 100k (sandbox):
+  - both saved index files are byte-identical before and after;
+  - 0 of 1,000 queries' answers differ, for each index;
+  - recall, index bytes and heap are equal.
+  - Latency was not compared (one run each). Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §3.7.
+- **`export_embeddings.py`** for the reference-Mac benchmark, part B. It reads a copy, never the source, and nothing leaves the machine. It refuses any schema but 11, and has run on generated databases only. Its rules: [REFERENCE-MAC-BENCHMARK-PLAN.md](../research/similarity/REFERENCE-MAC-BENCHMARK-PLAN.md) §4.
+- **No 1M run,** as instructed.
+- **Tests:** C++ 45/45, also under ASan + UBSan with `halt_on_error=1` (0 reports); Python 50 + 1 skipped.
+- **Windows.** The PR run at `7f43594` passed every job, including Windows (the lead's report): the share-delete `VectorFile` and the per-test directories work there.
+
+**Sixth increment** (2 December 2026):
+- **B-13 pitch variants, Python prototype** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.7). It is reported as its own kind, "pitch variant", until decision 7. It makes pair suggestions only and never groups.
+- **Generated test set.** Originals repitched by ±1, ±2 and ±12 semitones, with and without time change, plus unrelated controls and unshifted copies. The protocol and seeds were committed before the run (DEV 301, TEST 302).
+- **Result at the DEV 1 % point:** TEST recall 0.817 at FPR 1.16 %.
+  - Varispeed 0.92 to 0.98.
+  - Duration kept: 0.90 (±1), 0.73 (±2), 0.38 (±12).
+  - The shift estimate's median error is 0.03 cents.
+  - There is no usable 0.1 % point: same-patch tonal notes match (L1 in another form).
+  - Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §4.
+- **Kinds.** The near-duplicate fingerprint alone would take 16 % of pitch variants as near duplicates; 2.5 % if a pair the shift explains better goes to the pitch-variant kind (proposed).
+- **Register rows** listed for the lead (method, format and tool versions).
+- **Nothing at 1M, nothing on owner data.**
+
+**Seventh increment** (2 December 2026):
+- **A pitch-invariant candidate source (A-11)**, `pitch-invariant-summary/0.1-proto` ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.7). It has 160 values: the Fourier magnitudes of the whole-file log spectrum, and a time-normalised envelope. The protocol was committed first, with fresh seeds 501 and 502.
+- **Recall.** Strict recall@10 of the original from its pitch variant rises from 0.41 / 0.46 (the current summary) to 0.85 / 0.83. At ±12 it rises from 0.02 to 0.05 up to 0.83 (varispeed) and 0.41 to 0.51 (duration kept).
+- **False candidates** per top 10 fall from about 6 to 1.7.
+- **End to end,** with the pitch-variant check: 0.38 / 0.41 rises to 0.76 / 0.74. Evidence: [RESULTS.md](../research/similarity/RESULTS.md) §4.1.
+- **L6.** Separately rendered other notes of a patch pass the pitch-variant check in 166 of 224 cases, all with equal durations and never as a varispeed repitch. Proposal ([ARCHITECTURE.md](../research/similarity/ARCHITECTURE.md) §4.8): "Repitched copy" when the durations scale with the shift, and otherwise a "Same sound, other note" hint in the inspector. Neither is ever grouped. Proposal only.
+- **Nothing at 1M, nothing on owner data.**
+
+**Eighth increment** (2 December 2026):
+- **The pitch-invariant vector in C++.** `pitchInvariantSummary()` in `sv_similarity` (`PitchInvariant.h`):
+  - it reads C1 PCM only, the first 11 s, in blocks;
+  - it uses the module's own FFT, moved to the internal `src/Fft.h`; no new dependency.
+- **Tolerances** were stated and committed before the first run ([RESULTS.md](../research/similarity/RESULTS.md) §4.2).
+- **Vector parity.** Vectors are bit-identical to Python's:
+  - on the 10 analytic fixtures (the worst intermediate difference is 1.3e-11 dB);
+  - on all 1,648 items of split 501.
+- **Index path.** Through `BruteForceIndex` on split 501, recall@10 is 0.8455:
+  - equal to a Python float16 replica (no query differs);
+  - 0.0017 below the published 0.8472; the largest cell difference is 0.016.
+- **Rounding noise.** The strict figure moves by about 1 % with rounding alone (float32 0.8472, float64 0.8368, float16 0.8455). The original competes with its own near-identical copies.
+- **Tests.** C++ 49/49, also under ASan + UBSan with `halt_on_error=1` (0 reports, the pool check too). Python 66 + 1 skipped.
+- **Nothing at 1M, nothing on owner data.**
+
+**Ninth increment** (2 December 2026):
+- **`develop` merged** (`4e23842`, merge `f534fa4`), including PR #9's sanitizer step. After the merge the suite passes under ASan + UBSan with `halt_on_error=1`, with 0 reports.
+- **The pitch-variant check in C++** (`PitchVariant.h`), from C1 PCM:
+  - shift candidates, the timbre gate, restoration, both hypotheses, "the shift must beat no shift" and the likely mode;
+  - suggestions of kind `pitch_variant` with no automatic action, never grouped;
+  - restoration by **r8brain** (in the tree, MIT; now a private dependency of `sv_similarity`), or by a SciPy-equivalent `polyphase` resampler for parity.
+- **Tolerances** were committed before the first run ([RESULTS.md](../research/similarity/RESULTS.md) §4.3).
+- **Fixture parity.** With `polyphase`, scores are equal to 2e-16; with `r8brain`, within 0.001.
+- **Split 501** (9,112 pairs, threshold 0.9043):
+
+  | | Recall | FPR |
+  |---|---|---|
+  | Python | 0.8116 | 0.01058 |
+  | C++ `polyphase` | 0.8108 (1 exact tie at 1.0 differs) | 0.01058 |
+  | C++ `r8brain` | 0.8082 | 0.01058 |
+
+  Other notes are accepted 89/112 in all three. All within tolerance. C++ verifies a pair in 2.3 ms; Python takes about 20 ms.
+- **Finding: exact ties.** "The shift must beat no shift" is decided by rounding when both scores are 1.0. Proposal: a margin in the next version.
+- **Related recall.** Beside the strict figure on split 501: strict spreads 0.8368 to 0.8472 with the arithmetic, related only 0.8568 to 0.8585. C++ equals the float16 replica in both. `eval_pitch_candidates.py` now reports it too.
+- **Tests.** C++ 54/54, also under ASan + UBSan (0 reports); the r8brain split check under both is identical, with 0 reports. Python 66 + 1 skipped.
+- **Nothing at 1M, nothing on owner data.**
+
+**Tenth increment** (2 December 2026, Review 02; `develop` `3ef2a95` merged):
+- **Labels.** "Identical file", "Same audio", "Near duplicate" and "Similar sound" are kept; the wording is with the owner. **"Repitched copy" and "Same sound, other note"** are separately identified relationships in C++ (`pitchRelation`). Never grouped, never any automatic action.
+- **The draft 95 % recall@10 target stays, and the provisional 1M results do not meet it** (IVF-PQ 0.815 to 0.882).
+- **HNSW, licences first.** Dependency-register proposals for USearch, hnswlib and FAISS: none fetched or approved (LICENCES.md §3.1). An own HNSW (`Hnsw.h`) was written for the study.
+- **Four indexes at 100k** (exact, IVF-Flat, IVF-PQ, HNSW): repeated runs, warm and cold loads with residency checked, persistence, rebuilds, incremental updates. Sandbox, loaded ([RESULTS.md](../research/similarity/RESULTS.md) §3.8).
+  - IVF-PQ is fastest and smallest (0.956 at 1.6 ms, 10 MiB).
+  - HNSW reaches 0.969 / 0.983 at 3.8 / 7.6 ms with 119 MiB, but needs about 10 min to build and 6 ms per insert.
+  - **No production choice from synthetic vectors.**
+- **Reference-Mac part A package** (`prototypes/similarity/reference-mac/`): one double-click, with a C++ vector generator. For the lead; the owner is not asked yet.
+- **Conservative decision carry-over (v2).** Carried over only on bit-identical-frame evidence; otherwise listed for review, never deleted. A rule prototype with 6 tests.
+- **Open search-performance gates** are listed in `docs/parallel/review-03/stream-E.md` §12.
+- **Tests.** C++ 58/58, also under ASan + UBSan with `halt_on_error=1` (0 reports). Python 72 + 1 skipped. Migration 11 passes with D's proposal in both orders, and with B, D and F applied together.
+- **Pushing.** From 12:35, Stream E pushes its own branch (the lead's process change).
+
+**Not done:**
+- HNSW or USearch;
+- real embeddings;
+- any reference-Mac figure;
+- B-13 beyond the prototypes: IVF search of the pitch-invariant vector, the tie margin (a new method version), real material;
+- a map prototype;
+- owner-judged sets;
+- the carry-over itself (design only);
+- the export of real embeddings (waits for D's model and the owner's permission).
+
+**Open findings:**
+- **L1.** Same-note tonal sounds are suggested as near duplicates.
+- **L2.** Short hats under AAC are missed at the strict point.
+- **L4.** Precision on real libraries is unknown.
+- **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
+- **Recall.** IVF-PQ recall@10 at 1M is 0.82 to 0.88 on the flat generated space, below the draft 0.95.
+- **Labels.** F-32's "similar" label collides with musically similar samples (owner decision); and whether pitch variants belong to "near duplicate" (decision 7).
+- **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash until the carry-over is adopted. Proposal: [DECODER-CHANGE-CARRY-OVER.md](../research/similarity/DECODER-CHANGE-CARRY-OVER.md).
+
+**Waiting on:**
+- Stream D: a model;
+- the lead: the scanner hook for carry-over (Stream A), register rows;
+- the owner: the decisions in ARCHITECTURE.md §13.
