@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 03: kit builder</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  .db { grid-template-columns: 440px 1fr 380px; }
+  h3.sec { white-space: nowrap; }
+  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .pad { height: 96px; border-radius: var(--radius); background: var(--raised); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; position: relative; }
+  .pad .n { font-size: 14px; color: var(--ink2); font-weight: 700; }
+  .pad .l { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pad .c { font-size: 14px; color: var(--ink2); margin-top: auto; }
+  .pad.on { background: var(--tileSelected); border: 2px solid var(--sel); }
+  .pad.empty { background: var(--well); border-style: dashed; }
+  .pad.empty .l { color: var(--ink3); font-weight: 600; }
+  .pad.bad { border-color: var(--coral); }
+  .pad .flag { position: absolute; right: 8px; top: 7px; font-size: 14px; font-weight: 800; }
+  .vel { position: relative; height: 150px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--well); padding: 10px 12px 28px 140px; }
+  .vel .lane { position: relative; height: 32px; margin-bottom: 6px; }
+  .vel .lane .name { position: absolute; left: -128px; width: 120px; top: 6px; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vel .bar { position: absolute; top: 0; height: 32px; border-radius: 6px; display: flex; align-items: center; padding: 0 8px; font-size: 14px; font-weight: 700; color: var(--selInk); white-space: nowrap; }
+  .vel .axis { position: absolute; left: 140px; right: 12px; bottom: 6px; display: flex; justify-content: space-between; font-size: 14px; color: var(--ink3); }
+  .rr { display: inline-flex; gap: 4px; }
+  .rr i { width: 22px; height: 22px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); font-style: normal; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
+  .rr i.on { background: var(--violet); color: #15132A; border-color: var(--violet); font-weight: 700; }
+  .issues { display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Kit builder">
+  <header class="dh"><span id="mk"></span><span class="title">Kit builder: Break Kit 01</span><span class="sub">in the pack project Night Drive Breaks · 13 pads in use · 22 layers · 21 samples</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="row" style="justify-content:space-between"><h3 class="sec">Pads</h3><span class="hint">drop samples on a pad to add layers</span></div>
+      <div class="pads" id="pads"></div>
+      <div class="row" style="gap:8px; flex-wrap:wrap"><span class="badge ok">✓ 12 pads ready</span><span class="badge err">1 pad with an error</span><span class="badge warn">2 warnings</span></div>
+    </div>
+    <div class="col">
+      <div class="row" style="gap:12px"><h3 class="sec">Pad 3: Snare</h3><span class="badge copy">note D1 (38)</span><span class="hint">plays at its own pitch: the note is also the root</span></div>
+      <div class="opt"><span class="lbl">Velocity layers</span>
+        <div class="vel">
+          <div class="lane"><span class="name">Snare Soft 01</span><span class="bar" style="left:0; width:39%; background:var(--sky)">1–49</span></div>
+          <div class="lane"><span class="name">Snare 01, 02, 03</span><span class="bar" style="left:39%; width:61%; background:var(--violet); color:#15132A">50–127 · round robin of 3</span></div>
+          <div class="lane"><span class="name">Snare Rim 01</span><span class="bar" style="left:78%; width:22%; background:var(--coral); color:#2A0E09">100–127</span></div>
+          <div class="axis"><span>1</span><span>32</span><span>64</span><span>96</span><span>127</span></div>
+        </div></div>
+      <table class="t">
+        <tr><th>Sample</th><th>Velocity</th><th>Round robin</th><th>Format</th></tr>
+        <tr><td>Snare Soft 01</td><td>1–49</td><td class="hint">—</td><td>44.1 kHz · 24-bit</td></tr>
+        <tr class="sel"><td>Snare 01</td><td>50–127</td><td><span class="rr"><i class="on">1</i><i>2</i><i>3</i></span></td><td>44.1 kHz · 24-bit</td></tr>
+        <tr><td>Snare 02</td><td>50–127</td><td><span class="rr"><i>1</i><i class="on">2</i><i>3</i></span></td><td>44.1 kHz · 24-bit</td></tr>
+        <tr><td>Snare 03</td><td>50–127</td><td><span class="rr"><i>1</i><i>2</i><i class="on">3</i></span></td><td>48 kHz · 24-bit</td></tr>
+        <tr><td>Snare Rim 01</td><td class="er">100–127</td><td class="hint">—</td><td>44.1 kHz · 16-bit</td></tr>
+      </table>
+      <div class="row" style="gap:8px; flex-wrap:wrap"><span class="btn small">Add layer…</span><span class="btn small">Split velocity evenly</span><span class="btn small">Make a round robin</span><span class="btn small">▶ Preview pad</span></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">Issues</h3>
+      <div class="issues">
+        <div class="find e"><span class="badge err">Error</span><span class="what">Pad 3: layers overlap</span><span></span>
+          <span class="why">Velocity 100–127 (Snare Rim 01) overlaps 50–127 (the round robin). Give the rim its own range, or make it a fourth step of the round robin.</span></div>
+        <div class="find w"><span class="badge warn">Warning</span><span class="what">Pad 9: a velocity gap</span><span></span>
+          <span class="why">Velocities 101–127 play nothing on Ride 01.</span></div>
+        <div class="find w"><span class="badge warn">Warning</span><span class="what">Pads 14–16 are empty</span><span></span>
+          <span class="why">They stay silent in the program.</span></div>
+      </div>
+      <div class="opt"><span class="lbl">Program</span><div class="seg"><span class="on">SFZ</span><span>Decent Sampler</span></div>
+        <span class="hint">Written beside the samples: Break Kit 01.sfz</span></div>
+      <div class="opt"><span class="lbl">Device kit formats</span>
+        <span class="check dis"><i></i>MPC drum program (.xpm): waits for reference files</span>
+        <span class="check dis"><i></i>Polyend, M8, Push: not written</span></div>
+      <div class="opt"><span class="lbl">Target limits</span><span class="sub">16 pads · 8 layers per pad <span class="badge untested" style="margin-left:6px">to verify</span></span></div>
+      <div class="box sum" style="margin-top:auto"><span>Samples exported</span><b>21</b><span>Used on two pads</span><b>1</b><span>Ready to export</span><b class="er">no: 1 error</b></div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Each sample is exported once, however many layers use it. Your source files are never changed.</span>
+    <div class="r"><span class="btn">Close</span><span class="btn">Previews…</span><span class="btn pri off">Export kit…</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>
+document.getElementById("mk").innerHTML = EX.mark;
+const pads = [["C1 36","Kick","2 layers"],["C#1 37","Side Stick","1 layer"],["D1 38","Snare","5 layers","on bad"],["D#1 39","Clap","3 layers"],
+  ["E1 40","Snare Ghost","1 layer"],["F1 41","Tom Low","1 layer"],["F#1 42","Hat Closed","3 layers · round robin"],["G1 43","Tom Mid","1 layer"],
+  ["G#1 44","Ride","1 layer","warn"],["A1 45","Tom High","1 layer"],["A#1 46","Hat Open","1 layer"],["B1 47","Crash","1 layer"],
+  ["C2 48","Hat Pedal","1 layer · also on pad 7"],["C#2 49","","empty","empty"],["D2 50","","empty","empty"],["D#2 51","","empty","empty"]];
+document.getElementById("pads").innerHTML = pads.map(([n,l,c,k]) => `<div class="pad ${k||""}"><span class="n">${n}</span><span class="l">${l||"Empty"}</span><span class="c">${c}</span>${k&&k.includes("bad")?'<span class="flag er">✕</span>':k==="warn"?'<span class="flag wn">!</span>':""}</div>`).join("");
+</script>
+</body>
+</html>

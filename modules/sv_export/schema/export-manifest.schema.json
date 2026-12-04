@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sonic-vault.invalid/schema/export-manifest/1.1.json",
+  "$comment": "Never fetched (.invalid, RFC 2606); every $ref is local. Written by sv_export (buildManifest). 1.1 (approved, E-107) adds to 1.0: settings.manifest, items[].source_format, items[].output_format, items[].source_pcm_hash, and programs[]. Hashes are bare hex here (C1: formats that store bare hex convert at the boundary).",
+  "title": "Sonic Vault export manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "job", "pack", "root", "settings", "items", "programs", "issues", "summary"],
+  "properties": {
+    "format": { "const": "export-manifest/1.1" },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "created_at", "app_version", "target"],
+      "properties": {
+        "id": { "type": "string", "description": "export_jobs.uuid" },
+        "created_at": { "type": "string" },
+        "app_version": { "type": "string" },
+        "target": { "enum": ["folder", "zip"] }
+      }
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "short_name", "manufacturer", "version", "description", "genre"],
+      "properties": {
+        "name": { "type": "string" }, "short_name": { "type": "string" }, "manufacturer": { "type": "string" },
+        "version": { "type": "string" }, "description": { "type": "string" }, "genre": { "type": "string" }
+      }
+    },
+    "root": { "type": "string", "minLength": 1, "description": "the pack folder's name (also the ZIP's top folder)" },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["naming", "template", "file_system", "charset", "hierarchy", "collisions", "note_naming", "manifest", "audio", "profile"],
+      "properties": {
+        "naming": { "type": "string" },
+        "template": { "type": "string" },
+        "file_system": { "enum": ["apfs", "hfs+", "exfat", "fat32", "ntfs", "ext4"] },
+        "charset": { "enum": ["unicode", "ascii"] },
+        "hierarchy": { "enum": ["tree", "flat", "sections"] },
+        "collisions": { "enum": ["suffix", "skip", "fail"] },
+        "note_naming": { "enum": ["C3", "C4"] },
+        "manifest": { "enum": ["inside", "beside", "none"], "description": "1.1" },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "container", "sample_rate", "bit_depth", "float", "channels", "dither"],
+          "properties": {
+            "mode": { "enum": ["keep", "convert"] },
+            "container": { "type": "string" },
+            "sample_rate": { "type": "number", "minimum": 0 },
+            "bit_depth": { "type": "integer", "minimum": 0 },
+            "float": { "type": "boolean" },
+            "channels": { "type": "integer", "minimum": 0 },
+            "dither": { "type": "string" }
+          }
+        },
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": { "id": { "type": "string" }, "version": { "type": "string" } }
+        }
+      }
+    },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "programs": {
+      "description": "1.1: program files written with the export (SFZ, Decent Sampler).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind", "zones", "output_bytes", "output_sha256", "notes"],
+        "properties": {
+          "path": { "type": "string" },
+          "kind": { "type": "string" },
+          "zones": { "type": "integer", "minimum": 0 },
+          "output_bytes": { "type": "integer", "minimum": 0 },
+          "output_sha256": { "$ref": "#/$defs/sha256" },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "code", "detail"],
+        "properties": {
+          "severity": { "enum": ["warning", "error"] },
+          "code": { "type": "string" },
+          "detail": { "type": "string" },
+          "item": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "done", "failed", "skipped"],
+      "properties": {
+        "items": { "type": "integer", "minimum": 0 }, "done": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }, "skipped": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "hex32orEmpty": { "type": "string", "pattern": "^([0-9a-f]{32})?$", "description": "xxh3-128 bare hex, or empty when unknown" },
+    "format": {
+      "type": "object",
+      "required": ["container", "sample_rate", "bit_depth", "float", "channels"],
+      "properties": {
+        "container": { "type": "string" },
+        "sample_rate": { "type": "number", "minimum": 0 },
+        "bit_depth": { "type": "integer", "minimum": 0 },
+        "float": { "type": "boolean" },
+        "channels": { "type": "integer", "minimum": 0 },
+        "frames": { "type": "integer", "minimum": 0 },
+        "dither": { "type": "string" }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "item_id", "name", "original_file", "method", "state", "source_format", "output_format",
+                   "source_content_hash", "source_pcm_hash", "recipe_hash"],
+      "properties": {
+        "path": { "type": "string", "description": "relative to the pack root, '/'-separated, NFC; empty for an item never placed" },
+        "kind": { "enum": ["original", "virtual"] },
+        "item_id": { "type": "integer" },
+        "name": { "type": "string" },
+        "original_file": { "type": "string" },
+        "method": { "enum": ["copy", "render"] },
+        "state": { "enum": ["pending", "done", "skipped", "failed", "cancelled"] },
+        "error": { "type": "string", "description": "sv_export / C1 / C4 / C6 error code" },
+        "detail": { "type": "string" },
+        "skip_reason": { "type": "string" },
+        "source_format": { "allOf": [ { "$ref": "#/$defs/format" }, { "required": ["frames"] } ], "description": "1.1" },
+        "output_format": { "allOf": [ { "$ref": "#/$defs/format" }, { "required": ["dither"] } ], "description": "1.1" },
+        "source_content_hash": { "$ref": "#/$defs/hex32orEmpty" },
+        "source_pcm_hash": { "$ref": "#/$defs/hex32orEmpty", "description": "1.1" },
+        "recipe_hash": { "type": "string" },
+        "output_bytes": { "type": "integer", "minimum": 0 },
+        "output_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        { "if": { "properties": { "state": { "const": "done" } } }, "then": { "required": ["output_bytes", "output_sha256"] } }
+      ]
+    }
+  }
+}

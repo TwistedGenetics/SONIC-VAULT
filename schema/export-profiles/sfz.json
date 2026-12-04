@@ -1,0 +1,120 @@
+{
+  "format": "export-profile/1.0",
+  "id": "sfz",
+  "version": "0.1",
+  "kind": "format",
+  "name": "SFZ instrument",
+  "devices": [
+    "sfizz",
+    "other SFZ players"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "sfz-spec",
+      "title": "SFZ format documentation (opcodes and headers)",
+      "publisher": "sfzformat.com",
+      "url": null,
+      "consulted": null
+    },
+    {
+      "id": "sfizz-docs",
+      "title": "sfizz documentation (supported file formats and opcodes)",
+      "publisher": "sfizz project",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "file.extension": {
+      "value": ".sfz",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfz-spec"
+    },
+    "file.encoding": {
+      "value": "plain text; UTF-8 support depends on the player",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfz-spec"
+    },
+    "file.headers": {
+      "value": [
+        "<control>",
+        "<global>",
+        "<master>",
+        "<group>",
+        "<region>"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfz-spec"
+    },
+    "file.opcodes_used": {
+      "value": [
+        "sample",
+        "default_path",
+        "lokey",
+        "hikey",
+        "pitch_keycenter",
+        "lovel",
+        "hivel",
+        "seq_length",
+        "seq_position",
+        "loop_mode",
+        "loop_start",
+        "loop_end",
+        "trigger"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfz-spec",
+      "note": "The writer will use only these until checked."
+    },
+    "file.sample_paths": {
+      "value": "relative to the .sfz file (or to default_path); forward slashes recommended",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfz-spec"
+    },
+    "audio.containers": {
+      "value": [
+        "wav",
+        "flac",
+        "ogg",
+        "aiff"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "sfizz-docs",
+      "note": "Depends on the player."
+    }
+  },
+  "export": {
+    "file_system": "apfs",
+    "charset": "unicode",
+    "hierarchy": "tree",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "keep",
+      "container": "wav",
+      "sample_rate": 0,
+      "bit_depth": 0,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "inside",
+    "program_formats": [
+      "sfz"
+    ]
+  },
+  "verification_plan": [
+    "Write an SFZ writer only after the opcodes above are checked; round-trip test by parsing the written file; load in sfizz.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+  ]
+}

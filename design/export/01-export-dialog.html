@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 01: the export dialog</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  .db { grid-template-columns: 440px 1fr 420px; }
+  .prof { display: flex; flex-direction: column; gap: 8px; }
+  .prof .field { height: 44px; font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Export">
+  <header class="dh"><span id="mk"></span><span class="title">Export Night Drive Breaks</span><span class="sub">38 items from 1 pack project: 30 originals, 8 virtual samples</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="opt prof"><span class="lbl">Target</span>
+        <div class="field">Polyend Tracker family <span class="hint">profile 0.2</span><span class="caret">▾</span></div>
+        <div class="row" style="gap:8px"><span class="badge untested">Untested on the device</span><span class="badge warn">10 facts to verify</span></div>
+        <div class="note"><b>Not yet checked on a Tracker.</b> The profile's rates, depths, channels and name rules come from documents and memory, not a test. Sonic Vault does not claim this export loads. The owner test kit is ready.</div>
+      </div>
+      <div class="opt"><span class="lbl">Destination</span><div class="row" style="gap:8px"><div class="field grow">/Volumes/TRACKER/Samples</div><span class="btn">Choose…</span></div></div>
+      <div class="opt"><span class="lbl">Package as</span><div class="seg"><span class="on">Folder</span><span>ZIP archive</span></div></div>
+      <div class="opt"><span class="lbl">Names</span><div class="field">FAT32 card, ASCII names <span class="hint">from the profile</span><span class="caret">▾</span></div>
+        <div class="row" style="gap:10px"><span class="sub">If two names clash</span><div class="seg"><span class="on">Add _2</span><span>Skip</span><span>Stop</span></div></div></div>
+      <div class="opt"><span class="lbl">Manifest</span><div class="seg"><span>Inside the pack</span><span class="on">Beside the pack</span><span>None</span></div>
+        <span class="hint">Device profiles keep it out of the sample folder.</span></div>
+    </div>
+    <div class="col">
+      <div class="opt"><span class="lbl">Audio</span><div class="radio"><span><i></i>Keep every file exactly as it is</span><span class="on"><i></i>Convert what the target does not take</span></div>
+        <span class="hint">Files that already fit are copied byte for byte, with their metadata.</span></div>
+      <div class="row" style="gap:22px; align-items:flex-start">
+        <div class="opt"><span class="lbl">Sample rate</span><div class="seg"><span>Keep</span><span class="on">44.1 kHz</span><span>48 kHz</span></div></div>
+        <div class="opt"><span class="lbl">Bit depth</span><div class="seg"><span>Keep</span><span class="on">16-bit</span><span>24-bit</span></div></div>
+      </div>
+      <div class="row" style="gap:22px; align-items:flex-start">
+        <div class="opt"><span class="lbl">Channels</span><div class="seg"><span class="on">Keep</span><span>Mono</span></div>
+          <span class="hint">Kept by default. Mono only if you choose it or a verified profile requires it.</span></div>
+        <div class="opt"><span class="lbl">Dither</span><div class="seg"><span class="on">When reducing (TPDF)</span><span>Off</span></div>
+          <span class="hint">Never added to unchanged copies.</span></div>
+      </div>
+      <div class="opt grow" style="min-height:0"><span class="lbl">What will be written</span>
+        <div class="box tree">
+          <div class="d">Night Drive Breaks/ <span class="m">folder on the card</span></div>
+          <div class="i1 d">Drums/ <span class="m">14 files</span></div>
+          <div class="i2">Kick 01.wav <span class="m">copied as it is</span></div>
+          <div class="i2">Snare 03.wav <span class="m">converted 48 → 44.1 kHz, 24 → 16-bit</span></div>
+          <div class="i2">Hat Closed 02.wav <span class="m">copied as it is</span></div>
+          <div class="i1 d">Bass/ <span class="m">9 files</span></div>
+          <div class="i2">Reese F#1.wav <span class="m">rendered from its recipe</span></div>
+          <div class="i2">Sub C1.wav <span class="m">copied as it is</span></div>
+          <div class="i1 d">Textures/ <span class="m">15 files</span></div>
+          <div class="d">Night Drive Breaks.sonic-vault-manifest.json <span class="m">beside the folder</span></div>
+        </div></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">Checks before anything is written</h3>
+      <div class="pf">
+        <span class="ok">✓</span><div><b>Destination can be used</b><span class="s">a folder on TRACKER (FAT32), not inside a library</span></div>
+        <span class="ok">✓</span><div><b>Space: 182 MB needed, 14.6 GB free</b><span class="s">the estimate plus 10 %</span></div>
+        <span class="ok">✓</span><div><b>Name case checked on the card</b><span class="s">it treats Kick and KICK as one name; a test file was written and removed</span></div>
+        <span class="ok">✓</span><div><b>No name clashes</b><span class="s">38 names, compared the way the card compares them</span></div>
+        <span class="ok">✓</span><div><b>Every path within the target's limits</b><span class="s">longest: 61 characters</span></div>
+        <span class="wn">!</span><div><b>Pack QA: 2 warnings</b><span class="s">1 loop without a tempo; clipping counted in 1 source</span></div>
+      </div>
+      <div class="box sum" style="margin-top:auto"><span>Files to write</span><b>38</b><span>Copied as they are</span><b>27</b><span>Converted</span><b>3</b><span>Rendered from recipes</span><b>8</b></div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Nothing is written until every check passes. Your source files are never changed.</span>
+    <div class="r"><span class="btn">Cancel</span><span class="btn">Previews…</span><span class="btn">Pack QA…</span><span class="btn pri">Export 38 files</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>document.getElementById("mk").innerHTML = EX.mark;</script>
+</body>
+</html>

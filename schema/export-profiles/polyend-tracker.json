@@ -1,0 +1,134 @@
+{
+  "format": "export-profile/1.0",
+  "id": "polyend-tracker",
+  "version": "0.2",
+  "kind": "device",
+  "name": "Polyend Tracker family",
+  "devices": [
+    "Polyend Tracker",
+    "Polyend Tracker+",
+    "Polyend Tracker Mini"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "tracker-manual",
+      "title": "Tracker / Tracker+ / Tracker Mini user manual (for the owner's firmware)",
+      "publisher": "Polyend",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual"
+    },
+    "audio.sample_rates": {
+      "value": [
+        44100
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "Plays at 44.1 kHz; whether other rates are converted on import is unknown."
+    },
+    "audio.bit_depths": {
+      "value": [
+        16
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "Whether 24-bit files are converted on import is unknown."
+    },
+    "audio.channels": {
+      "value": [
+        1
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "The original Tracker is expected to be mono (stereo summed); Tracker+ and Mini stereo support unknown."
+    },
+    "audio.max_length_seconds": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "Limited by sample memory per project."
+    },
+    "names.max_length": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "Display width limits visible names."
+    },
+    "names.charset": {
+      "value": "ascii",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual"
+    },
+    "storage.file_systems": {
+      "value": [
+        "fat32"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual",
+      "note": "microSD card."
+    },
+    "folders.layout": {
+      "value": "Free folder structure on the card; samples are browsed from folders and copied into the project when used.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual"
+    },
+    "programs.formats": {
+      "value": [
+        "pti (instrument, proprietary)"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "tracker-manual"
+    }
+  },
+  "export": {
+    "file_system": "fat32",
+    "charset": "ascii",
+    "spaces_to_underscores": false,
+    "hierarchy": "sections",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "convert",
+      "container": "wav",
+      "accepted_containers": [
+        "wav"
+      ],
+      "sample_rate": 44100,
+      "bit_depth": 16,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "beside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Owner decision: sum stereo to mono or keep stereo for this profile (architecture section 13, question 3).",
+    "Load a folder export from the SD card on the owner's Tracker; check names, length limits and playback.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible.",
+    "Check that the manifest beside the pack (<pack>.sonic-vault-manifest.json, next to the pack folder on the card) is ignored by the device and does not disturb its browser; if it does, set this profile's manifest to none."
+  ],
+  "notes": "0.2 (2 December 2026, Review 02 / E-115): the manifest is written beside the pack, outside the device's sample folder, instead of inside it. Channels stay as recorded (export.audio.channels 0) until the audio.channels fact is verified."
+}
