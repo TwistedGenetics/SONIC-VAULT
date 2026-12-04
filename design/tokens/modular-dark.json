@@ -12,7 +12,10 @@
     "warnBg": "#3B2A1A", "warnBorder": "#7A5626", "warnInk": "#FFE0B0",
     "badgeInk": "#2A0E09", "categoryInk": "#101317", "moduleHeaderInk": "#121418",
     "keyWhite": "#E9EDF3", "keyWhiteBorder": "#59606C", "keyBlack": "#15181C", "keyLabel": "#2A2E35",
-    "knobTrack": "#4C5462", "knobCap": "#262A31", "scrollThumb": "#434A56"
+    "knobTrack": "#4C5462", "knobCap": "#262A31", "scrollThumb": "#434A56",
+    "titleBar": "#202329", "titleBarBorder": "#15171B", "waveOutsideRegion": "#6E7682", "outsideShade": "#14161A8C",
+    "sliceTab": "#4A5361", "rulerBar": "#6A7382", "keyOutOfZone": "#9AA1AD", "sliceKeyWhite": "#CDEFEA", "sliceKeyBlack": "#1E4A45",
+    "primaryShortcut": "#164B44", "labelBackplate": "#1A1D22CC"
   },
   "categoryColour": { "bass": "amber", "drums": "sky", "loop": "sel", "instrument": "violet", "vocals": "coral", "fx": "gold" },
   "font": {

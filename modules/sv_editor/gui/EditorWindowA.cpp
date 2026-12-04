@@ -1,0 +1,1661 @@
+#include "EditorWindowA.h"
+#include "sv/dsp/Onsets.h"
+#include "sv/dsp/ZeroCrossing.h"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+namespace sv::editor::gui {
+
+namespace {
+
+// ------------------------------------------------------------------------------------------ reasons
+// Why a control is unavailable. Each names the decision or measurement it waits for.
+const std::string kStretch = "Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria "
+                             "(S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios "
+                             "(log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets "
+                             "proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.";
+const std::string kAkai = "Classic Akai is a character mode: it needs the S-5 vintage criteria (S5-CRITERIA.md V1-V6) measured and "
+                          "the documented algorithm or hardware recordings (F-10). An AKAIZER-like mode also waits for the owner's "
+                          "licence answer (S5-LICENCES.md).";
+const std::string kTimeRepitch = "A tempo change by speed is stage 5b in the recipe, which renderer 0.3.0 does not implement; "
+                                 "5a Repitch changes the speed.";
+const std::string kShift = "Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes "
+                           "(S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).";
+const std::string kVintage = "The vintage sampler stage is refused until it is measured (F-10). \"SP-1200 style\" is a "
+                             "hardware-inspired name; no hardware emulation is claimed (D-41).";
+const std::string kCompressor = "No compressor is implemented in renderer 0.3.0 (it needs a reviewer decision first, "
+                                "REFUSED-STAGES.md); a recipe can keep one only bypassed.";
+const std::string kDc = "DC removal (tg.dc-remove/1) is specified but not yet reviewed; renderer 0.3.0 refuses it unless "
+                        "proposed methods are enabled.";
+const std::string kSpectrogram = "The spectrogram view is not built in the window yet (its analysis, tg.spectrum/2, exists).";
+const std::string kSlicesToVirtual = "Where slice markers are stored is the lead's decision (D-40; proposal in "
+                                     "docs/research/editor/SLICE-STORAGE.md), and creating virtual samples needs the library "
+                                     "database (Stream B). Unavailable until both are settled.";
+const std::string kHost = "Not connected to the app yet: the app saves versions, renders to the store, exports and closes "
+                          "the window (integration).";
+
+juce::Colour rgba (int r, int g, int b, float a) { return juce::Colour ((juce::uint8) r, (juce::uint8) g, (juce::uint8) b, a); }
+
+std::string fmtInt (std::int64_t n)
+{
+    std::string d = std::to_string (n < 0 ? -n : n), out;
+    for (std::size_t i = 0; i < d.size(); ++i)
+    {
+        if (i > 0 && (d.size() - i) % 3 == 0) out += ',';
+        out += d[i];
+    }
+    return (n < 0 ? "-" : "") + out;
+}
+
+std::string fixed (double v, int places)
+{
+    char buf[64];
+    std::snprintf (buf, sizeof buf, "%.*f", places, v);
+    return buf;
+}
+
+std::string minus (std::string s) { return ! s.empty() && s[0] == '-' ? "\xe2\x88\x92" + s.substr (1) : s; }
+
+float lineHeight (float px) { const auto f = Theme::font (px); return f.getAscent() + f.getDescent(); }
+
+// The baseline of a line of `px` text centred in a box, as CSS centres a line box.
+float baselineIn (float top, float h, float px)
+{
+    const auto f = Theme::font (px);
+    return top + (h - (f.getAscent() + f.getDescent())) / 2 + f.getAscent();
+}
+
+float baseText (juce::Graphics& g, const std::string& s, float x, float baseline, float px, Weight w, juce::Colour c)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (Theme::font (px, w), juce::String::fromUTF8 (s.c_str()), x, baseline);
+    g.setColour (c);
+    ga.draw (g);
+    return measureText (s, px, w);
+}
+
+// "plain **bold** plain": the bold parts in their own weight and colour, on one baseline.
+float richWidth (const std::string& s, float px, Weight w, Weight bw, float bpx = 0)
+{
+    float x = 0;
+    bool bold = false;
+    std::size_t at = 0;
+    while (at <= s.size())
+    {
+        const auto next = s.find ("**", at);
+        const auto part = s.substr (at, next == std::string::npos ? std::string::npos : next - at);
+        x += measureText (part, bold && bpx > 0 ? bpx : px, bold ? bw : w);
+        if (next == std::string::npos) break;
+        bold = ! bold;
+        at = next + 2;
+    }
+    return x;
+}
+
+float rich (juce::Graphics& g, const std::string& s, float x, float baseline, float px, Weight w, juce::Colour c, Weight bw, juce::Colour bc, float bpx = 0)
+{
+    bool bold = false;
+    std::size_t at = 0;
+    while (at <= s.size())
+    {
+        const auto next = s.find ("**", at);
+        const auto part = s.substr (at, next == std::string::npos ? std::string::npos : next - at);
+        x += baseText (g, part, x, baseline, bold && bpx > 0 ? bpx : px, bold ? bw : w, bold ? bc : c);
+        if (next == std::string::npos) break;
+        bold = ! bold;
+        at = next + 2;
+    }
+    return x;
+}
+
+void lockIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    // SVE.LOCK: viewBox 24, rect 5 11 14 9 rx 2, path M8 11V8a4 4 0 0 1 8 0v3, stroke 2, round
+    const float k = r.getWidth() / 24.f;
+    auto P = [&] (float x, float y) { return juce::Point<float> (r.getX() + x * k, r.getY() + y * k); };
+    juce::Path p;
+    p.addRoundedRectangle (P (5, 11).x, P (5, 11).y, 14 * k, 9 * k, 2 * k);
+    p.startNewSubPath (P (8, 11)); p.lineTo (P (8, 8));
+    p.addCentredArc (P (12, 8).x, P (12, 8).y, 4 * k, 4 * k, 0, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+    p.lineTo (P (16, 11));
+    g.setColour (c);
+    g.strokePath (p, juce::PathStrokeType (2 * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void markIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    // SVE.MARK: viewBox 32 x 20; two crossing waves (stroke 2.4) and four ticks (stroke 1.4)
+    const float k = r.getWidth() / 32.f;
+    auto P = [&] (float x, float y) { return juce::Point<float> (r.getX() + x * k, r.getY() + y * k); };
+    juce::Path w;
+    w.startNewSubPath (P (1, 10)); w.cubicTo (P (6, 0), P (10, 0), P (16, 10)); w.cubicTo (P (22, 20), P (26, 20), P (31, 10));
+    w.startNewSubPath (P (1, 10)); w.cubicTo (P (6, 20), P (10, 20), P (16, 10)); w.cubicTo (P (22, 0), P (26, 0), P (31, 10));
+    g.setColour (c);
+    g.strokePath (w, juce::PathStrokeType (2.4f * k));
+    juce::Path t;
+    const std::array<float, 3> ticks[] = { { 6, 4.6f, 15.4f }, { 11, 3.4f, 16.6f }, { 21, 3.4f, 16.6f }, { 26, 4.6f, 15.4f } };
+    for (const auto& tk : ticks) { t.startNewSubPath (P (tk[0], tk[1])); t.lineTo (P (tk[0], tk[2])); }
+    g.strokePath (t, juce::PathStrokeType (1.4f * k));
+}
+
+// .val: well, 1 px line border, radius 7; hl: the accent border plus a 1 px inset ring
+void valueBox (juce::Graphics& g, juce::Rectangle<float> r, bool hl, juce::Colour accent)
+{
+    const auto& C = Theme::colours();
+    g.setColour (C.well);
+    g.fillRoundedRectangle (r, 7.f);
+    g.setColour (hl ? accent : C.line);
+    g.drawRoundedRectangle (r.reduced (hl ? 1.f : 0.5f), 7.f, hl ? 2.f : 1.f);
+}
+
+void dashedRoundRect (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour c, float width = 1.f)
+{
+    juce::Path border, dashed;
+    border.addRoundedRectangle (r.reduced (width / 2), radius);
+    const float dashes[] = { 3.f, 3.f };
+    juce::PathStrokeType (width).createDashedStroke (dashed, border, dashes, 2);
+    g.setColour (c);
+    g.fillPath (dashed);
+}
+
+// The status at the right of a stage or effect row: a 13 px dot and the word (14 px bold).
+void statusAt (juce::Graphics& g, float right, float cy, const std::string& word, bool filled, juce::Colour ink, juce::Colour dot)
+{
+    const float ww = measureText (word, 14, Weight::bold);
+    drawText (g, word, { right - ww - 1, cy - 10, ww + 1, 20 }, 14, Weight::bold, ink, juce::Justification::centredRight);
+    juce::Rectangle<float> d (right - ww - 6 - 13, cy - 6.5f, 13, 13);
+    g.setColour (dot);
+    if (filled) g.fillEllipse (d);
+    else g.drawEllipse (d.reduced (1.f), 2.f);
+}
+
+std::string actionName (const std::string& title)
+{
+    // "Fade out 60 ms" -> "Fade out", "Gain -1.5 dB" -> "Gain": the words before the first number or sign
+    std::string out;
+    std::size_t at = 0;
+    while (at < title.size())
+    {
+        auto sp = title.find (' ', at);
+        const auto word = title.substr (at, sp == std::string::npos ? std::string::npos : sp - at);
+        const unsigned char c0 = word.empty() ? 0 : (unsigned char) word[0];
+        if (std::isdigit (c0) || c0 == '+' || c0 == '-' || c0 == 0xE2) break;
+        out += (out.empty() ? "" : " ") + word;
+        if (sp == std::string::npos) break;
+        at = sp + 1;
+    }
+    return out.empty() ? title : out;
+}
+
+constexpr float kTitle = 36, kToolbar = 64;
+constexpr int kStageH = 33, kRackGap = 4, kModHead = 34;
+const char* const timeModes[] = { "Transparent", "Percussive", "Tonal", "Classic Akai", "Repitch", "Off" };
+
+} // namespace
+
+// ================================================================================================ sample inset
+void SampleInset::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    const auto box = getLocalBounds().toFloat();
+    g.setColour (C.well);
+    g.fillRoundedRectangle (box, 6.f);
+    g.setColour (C.line);
+    g.drawRoundedRectangle (box.reduced (0.5f), 6.f, 1.f);
+    if (! pcm || pcm->channels.empty()) return;
+    const auto r = box.reduced (1.f);
+    const std::int64_t first = marker - pre, n = pre + post;
+    const int lanes = (int) std::min<std::size_t> (2, pcm->channels.size());
+    float peak = 1e-6f;
+    for (int c = 0; c < lanes; ++c)
+        for (std::int64_t i = 0; i < n; ++i)
+        {
+            const auto f = first + i;
+            if (f >= 0 && f < pcm->frames()) peak = std::max (peak, std::abs (pcm->channels[(std::size_t) c][(std::size_t) f]));
+        }
+    const float k = 0.86f / peak, lh = r.getHeight() / lanes, step = r.getWidth() / (float) n;
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (r.toNearestInt());
+    for (int c = 0; c < lanes; ++c)
+    {
+        const float top = r.getY() + c * lh, cy = top + lh / 2, amp = lh / 2 - 6;
+        g.setColour (juce::Colours::white.withAlpha (0.18f));
+        g.fillRect (r.getX(), std::round (cy), r.getWidth(), 1.f);
+        if (c > 0) { g.setColour (juce::Colours::white.withAlpha (0.10f)); g.fillRect (r.getX(), std::round (top), r.getWidth(), 1.f); }
+        const juce::Colour col = c == 0 ? C.ink : C.sky;
+        juce::Path line;
+        std::vector<juce::Point<float>> pts;
+        for (std::int64_t i = 0; i < n; ++i)
+        {
+            const auto f = first + i;
+            if (f < 0 || f >= pcm->frames()) continue;
+            const juce::Point<float> p (r.getX() + step * ((float) i + 0.5f), cy - pcm->channels[(std::size_t) c][(std::size_t) f] * k * amp);
+            if (pts.empty()) line.startNewSubPath (p); else line.lineTo (p);
+            pts.push_back (p);
+        }
+        g.setColour (col);
+        g.strokePath (line, juce::PathStrokeType (1.6f));
+        for (auto p : pts) g.fillEllipse (p.x - 2.6f, p.y - 2.6f, 5.2f, 5.2f);
+    }
+    g.setColour (C.sel);   // the marker on the boundary before its frame
+    g.fillRect (std::round (r.getX() + step * (float) pre) - 1.5f, r.getY(), 3.f, r.getHeight());
+}
+
+// ================================================================================================ overview strip
+void OverviewStrip::setState (std::optional<std::pair<std::int64_t, std::int64_t>> r, double f, double t, std::optional<std::int64_t> p)
+{
+    region = r;
+    from = f;
+    to = t;
+    playhead = p;
+    repaint();
+}
+
+double OverviewStrip::frameAtX (float x) const
+{
+    return pcm ? (double) x / juce::jmax (1, getWidth()) * (double) pcm->frames() : 0.0;
+}
+
+void OverviewStrip::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    const float w = (float) getWidth(), h = (float) getHeight();
+    juce::Path clip;
+    clip.addRoundedRectangle (getLocalBounds().toFloat(), 6.f);
+    g.reduceClipRegion (clip);
+    g.fillAll (C.well);
+    if (! pcm || pcm->frames() == 0) return;
+    const double frames = (double) pcm->frames();
+    auto X = [&] (double f) { return (float) (f / frames * w); };
+    const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const int cols = (int) std::lround (w * scale);
+    const float px = 1.f / scale, cy = h / 2, amp = h / 2 - 3;
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.fillRect (0.f, std::round (cy), w, 1.f);
+    for (int c = 0; c < cols; ++c)
+    {
+        const double a = frames * c / cols, b = frames * (c + 1) / cols;
+        float lo = 1e9f, hi = -1e9f;
+        for (auto i = (std::int64_t) std::ceil (a); (double) i < b && i < pcm->frames(); ++i)
+            for (const auto& ch : pcm->channels) { lo = std::min (lo, ch[(std::size_t) i]); hi = std::max (hi, ch[(std::size_t) i]); }
+        if (lo > hi) continue;
+        const bool inside = ! region || (a >= (double) region->first && b <= (double) region->second);
+        g.setColour (inside ? C.waveTile : C.waveOutsideRegion);
+        g.fillRect (c * px, cy - hi * amp, px, std::max (px, (hi - lo) * amp));
+    }
+    if (region)
+    {
+        g.setColour (C.sel);
+        const float a = X ((double) region->first), b = X ((double) region->second);
+        g.drawRect (juce::Rectangle<float> (a, 0, b - a, h), 2.f);   // CSS strokeRect(a + 1, 1, ..) at 2 px covers a .. a + 2
+    }
+    if (to > from)
+    {
+        const float a = X (from), b = X (to);
+        g.setColour (rgba (20, 22, 26, 0.5f));
+        if (a > 0) g.fillRect (0.f, 0.f, a, h);
+        if (b < w) g.fillRect (b, 0.f, w - b, h);
+        g.setColour (C.ink);
+        g.drawRect (juce::Rectangle<float> (a, 0, b - a, h), 2.f);
+    }
+    if (playhead) { g.setColour (C.amber); g.fillRect (std::round (X ((double) *playhead)) - 1, 0.f, 2.f, h); }
+    if (! caption.empty())
+    {
+        // .cap: 14 px semibold, a backplate rgba(26,29,34,.82), padding 2 x 6, radius 4, at 8, 6
+        const float cw = measureText (caption, 14, Weight::semibold) + 12, ch = lineHeight (14) + 4;
+        juce::Rectangle<float> r (8, 6, cw, ch);
+        g.setColour (rgba (26, 29, 34, 0.82f));
+        g.fillRoundedRectangle (r, 4.f);
+        drawText (g, caption, r, 14, Weight::semibold, C.ink, juce::Justification::centred);
+    }
+}
+
+void OverviewStrip::mouseDown (const juce::MouseEvent& e)
+{
+    const double f = frameAtX (e.position.x), span = to - from;
+    grabOffset = f >= from && f <= to ? f - from : span / 2;
+    if (! (f >= from && f <= to)) mouseDrag (e);
+}
+
+void OverviewStrip::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! pcm) return;
+    const double span = to - from;
+    const double f = juce::jlimit (-span / 2, (double) pcm->frames() - span / 2, frameAtX (e.position.x) - grabOffset);
+    if (onViewMoved) onViewMoved (f);
+}
+
+// ================================================================================================ window
+const std::string& EditorWindowA::reason (const std::string& key)
+{
+    static const std::string none;
+    const std::pair<const char*, const std::string*> all[] = { { "stretch", &kStretch }, { "akai", &kAkai }, { "time-repitch", &kTimeRepitch }, { "shift", &kShift },
+                                                               { "vintage", &kVintage }, { "compressor", &kCompressor }, { "dc", &kDc }, { "spectrogram", &kSpectrogram },
+                                                               { "slices-to-virtual", &kSlicesToVirtual }, { "host", &kHost } };
+    for (auto [k, v] : all) if (key == k) return *v;
+    return none;
+}
+
+EditorWindowA::EditorWindowA()
+{
+    setWantsKeyboardFocus (true);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &render, &exportButton, &close, &leftClip, &rackClip, &nameField, &copyAs,
+                                                                        &saveVariation, &tile, &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
+                                                                        &sensitivity, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
+                                                                        &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples,
+                                                                        &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
+        addAndMakeVisible (c);
+    for (auto* c : { &leftClip, &rackClip }) c->setInterceptsMouseClicks (false, true);
+    leftClip.addAndMakeVisible (historyView);
+    leftClip.addAndMakeVisible (versions);
+    historyView.setViewedComponent (&history, false);
+    historyView.setScrollBarsShown (false, false, true, false);   // scrolls by wheel and drag; no bar is drawn (none in the mockup)
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &pitchHead, &timeHead, &effectsHead, &pitchMode, &transients })
+        rackClip.addAndMakeVisible (c);
+    history.setRowHeight (29);   // variant A: .left .hist li { min-height: 29px }
+    versions.setRowHeight (27);  //            .left .vers li { min-height: 27px }
+    ab.setStretch (true);
+    wave.setCornerRadii (0, 6);   // .main { border-radius: 0 0 6px 6px }
+
+    // name field: the .val.hl box is painted by the window; the editor inside it is transparent
+    nameField.setFont (Theme::font (16, Weight::semibold));
+    nameField.setIndents (10, 0);
+    nameField.setJustification (juce::Justification::centredLeft);
+    nameField.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    nameField.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    nameField.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+    nameField.setColour (juce::TextEditor::textColourId, Theme::colours().ink);
+    nameField.setColour (juce::CaretComponent::caretColourId, Theme::colours().sel);
+    nameField.setColour (juce::TextEditor::highlightColourId, Theme::colours().sel.withAlpha (0.4f));
+    nameField.onTextChange = [this] { model.variationName = nameField.getText().toStdString(); emit ({ "name", 0, 0, model.variationName }); };
+
+    // unavailable now, whatever the content
+    viewTabs.setUnavailable (1, kSpectrogram);
+    pitchMode.setUnavailable (1, kShift);
+    pitchMode.setUnavailable (2, kShift);
+    slicesToVirtual.setUnavailable (kSlicesToVirtual);
+    transients.setUnavailable (kStretch);
+    timeHead.setUnavailable (kStretch);
+    effectsHead.setHint ("drag to reorder \xc2\xb7 + Add");
+
+    // toolbar
+    undo.onClick = [this]
+    {
+        if (model.historyCurrent <= 0) return;
+        --model.historyCurrent;
+        emit ({ "undo" });
+        refresh();
+    };
+    redo.onClick = [this]
+    {
+        if (model.historyCurrent + 1 >= (int) model.history.size()) return;
+        ++model.historyCurrent;
+        emit ({ "redo" });
+        refresh();
+    };
+    save.onClick = [this] { emit ({ "save" }); };
+    render.onClick = [this] { emit ({ "render" }); };
+    exportButton.onClick = [this] { emit ({ "export" }); };
+    close.onClick = [this] { emit ({ "close" }); };
+    // left
+    history.onStepClicked = [this] (int i) { model.historyCurrent = i; emit ({ "history", i }); refresh(); };
+    versions.onVersionClicked = [this] (int i) { if (! hostConnected) return; model.openVersion = i; emit ({ "version", i }); refresh(); };
+    copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
+    saveVariation.onClick = [this] { emit ({ "save-variation", 0, 0, model.variationName }); };
+    tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
+    // centre
+    viewTabs.onChange = [this] (int i) { emit ({ "view-tab", i }); };
+    lanes.onChange = [this] (int i)
+    {
+        lanePcm.reset();
+        if (i > 0 && model.pcm && model.pcm->channels.size() == 2)
+        {
+            auto p = std::make_shared<render::SourcePcm>();
+            p->sampleRate = model.pcm->sampleRate;
+            const auto& L = model.pcm->channels[0];
+            const auto& R = model.pcm->channels[1];
+            if (i == 1)   // Mid, amplitude-preserving: (L + R) / 2 (DSP-SPECIFICATIONS §2)
+            {
+                std::vector<float> m (L.size());
+                for (std::size_t k = 0; k < m.size(); ++k) m[k] = (float) (((double) L[k] + (double) R[k]) * 0.5);
+                p->channels.push_back (std::move (m));
+            }
+            else p->channels.push_back (i == 2 ? L : R);
+            lanePcm = std::move (p);
+        }
+        emit ({ "lanes", i });
+        refresh();
+    };
+    snap.onChange = [this] (bool b) { emit ({ "snap", b ? 1 : 0 }); };
+    overview.onViewMoved = [this] (double f) { const double span = wave.viewEnd() - wave.viewStart(); wave.setView (f, f + span); };
+    wave.onViewChanged = [this]
+    {
+        model.viewFrom = wave.viewStart();
+        model.viewTo = wave.viewEnd();
+        overview.setState (std::make_pair (model.regionStart, model.regionEnd), model.viewFrom, model.viewTo, model.playhead);
+        repaint();
+    };
+    wave.onPlayheadSet = [this] (std::int64_t f) { model.playhead = f; overview.setState (std::make_pair (model.regionStart, model.regionEnd), model.viewFrom, model.viewTo, f); emit ({ "playhead", f }); };
+    wave.onRegionChanged = [this] (std::int64_t a, std::int64_t b) { setRegion (a, b); };
+    wave.snapFrame = [this] (std::int64_t f) { return snap.isOn() ? snapToZero (f) : f; };
+    sliceMethod.onChange = [this] (int) { detectSlices(); };
+    sensitivity.onChange = [this] (double v) { model.sensitivity = (int) std::lround (v * 100); if (sliceMethod.getSelected() == 0) detectSlices(); else repaint(); };
+    playSlice.onClick = [this] { emit ({ "play-slice", model.selectedSlice }); };
+    addSlice.onClick = [this]
+    {
+        if (! model.playhead) return;
+        auto f = *model.playhead;
+        if (snap.isOn() && model.pcm)
+        {
+            std::vector<const float*> ptr;
+            for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
+            f = dsp::snapBackToZeroCrossing ({ ptr.data(), (int) ptr.size(), model.pcm->frames() }, f, 1024);
+        }
+        if (f <= model.regionStart || f >= model.regionEnd || std::find (model.slices.begin(), model.slices.end(), f) != model.slices.end()) return;
+        model.slices.insert (std::upper_bound (model.slices.begin(), model.slices.end(), f), f);
+        const int i = (int) (std::find (model.slices.begin(), model.slices.end(), f) - model.slices.begin());
+        emit ({ "slice-add", f });
+        selectSlice (i);
+    };
+    removeSlice.onClick = [this]
+    {
+        if (model.selectedSlice <= 0 || model.selectedSlice >= (int) model.slices.size()) return;   // the first slice is the region start
+        const auto f = model.slices[(std::size_t) model.selectedSlice];
+        model.slices.erase (model.slices.begin() + model.selectedSlice);
+        if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
+        emit ({ "slice-remove", f });
+        selectSlice (std::min (model.selectedSlice, (int) model.slices.size() - 1));
+    };
+    auto span = [this] { return wave.viewEnd() - wave.viewStart(); };
+    scrollBack.onClick = [this, span] { wave.setView (wave.viewStart() - span() / 4, wave.viewEnd() - span() / 4); };
+    scrollFwd.onClick = [this, span] { wave.setView (wave.viewStart() + span() / 4, wave.viewEnd() + span() / 4); };
+    zoomOut.onClick = [this] { wave.zoomAround ((wave.viewStart() + wave.viewEnd()) / 2, 2.0); };
+    zoomIn.onClick = [this] { wave.zoomAround ((wave.viewStart() + wave.viewEnd()) / 2, 0.5); };
+    zoomFit.onClick = [this] { if (model.pcm) wave.setView (0, (double) model.pcm->frames()); };
+    zoomSelection.onClick = [this]
+    {
+        const int i = model.selectedSlice;
+        if (i >= 0 && i < (int) model.slices.size())
+            wave.setView ((double) model.slices[(std::size_t) i], (double) (i + 1 < (int) model.slices.size() ? model.slices[(std::size_t) i + 1] : model.regionEnd));
+        else wave.setView ((double) model.regionStart, (double) model.regionEnd);
+    };
+    zoomSamples.onClick = [this]   // one frame per logical pixel, around the playhead
+    {
+        const double c = model.playhead ? (double) *model.playhead : (wave.viewStart() + wave.viewEnd()) / 2, w = wave.getWidth();
+        wave.setView (c - w / 2, c + w / 2);
+    };
+    // rack
+    pitchHead.onStateChange = [this] (StageState s) { model.pitchOn = s == StageState::on; emit ({ "stage", model.pitchOn ? 1 : 0, 0, "5a" }); };
+    pitchMode.onChange = [this] (int i) { model.pitchMode = i; emit ({ "pitch-mode", i }); };
+    for (auto* h : { &pitchHead, &timeHead, &effectsHead })
+        h->onHeaderClicked = [this, h] (juce::Point<float> p)
+        {
+            if (h == &effectsHead && p.x > h->getWidth() - 10 - measureText ("+ Add", 14, Weight::bold) - 4)
+            {
+                juce::PopupMenu m;
+                m.addItem (1, "Equaliser (tg.eq.biquad/1)");
+                m.addItem (2, "Stereo width (tg.width/1)");
+                m.addSeparator();
+                m.addItem (3, "Compressor: not implemented", false);
+                m.addItem (4, "Vintage sampler: refused until measured (F-10)", false);
+                m.addItem (5, "Saturation, transient shaper: need a reviewer decision", false);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsHead), [this] (int r)
+                {
+                    if (r == 1) model.effects.push_back ({ "Equaliser", "flat", Theme::colours().violet, StageState::on, {} });
+                    if (r == 2) model.effects.push_back ({ "Stereo width", "100 %", Theme::colours().sky, StageState::on, {} });
+                    if (r == 1 || r == 2) { emit ({ "effect-add", 0, 0, model.effects.back().name }); refresh(); }
+                });
+                return;
+            }
+            const std::string name = h == &pitchHead ? "Pitch" : h == &timeHead ? "Time stretch" : "Effects";
+            setCollapsed (name, ! isCollapsed (name));
+        };
+    // dock
+    ab.onChange = [this] (int i) { model.audition = i; emit ({ "audition", i }); };
+    transport.onPlay = [this] (bool b) { emit ({ "play", b ? 1 : 0 }); };
+    transport.onStop = [this] { emit ({ "stop" }); };
+    transport.onLoop = [this] (bool b) { emit ({ "loop", b ? 1 : 0 }); };
+    transport.onFollow = [this] (bool b) { emit ({ "follow", b ? 1 : 0 }); };
+    keysPlay.onChange = [this] (int i) { emit ({ "keys-mode", i }); refresh(); };
+    noteNames.onChange = [this] (int i) { model.keys.c3is60 = i == 0; emit ({ "note-names", i }); refresh(); };
+    keyboard.onNoteOn = [this] (int n, float v) { model.keysOn = { n }; model.playingVelocity = (int) std::lround (v * 127); emit ({ "note-on", n, model.playingVelocity }); repaint(); };
+    keyboard.onNoteOff = [this] (int n) { emit ({ "note-off", n }); };
+    setHostConnected (false);
+}
+
+void EditorWindowA::setHostConnected (bool c)
+{
+    hostConnected = c;
+    applyAvailability();
+}
+
+void EditorWindowA::setContent (Content c)
+{
+    model = std::move (c);
+    lanePcm.reset();
+    overview.setSource (model.pcm);
+    wave.setSource (model.pcm);
+    inset.setSource (model.pcm);
+    if (model.viewTo > model.viewFrom) wave.setView (model.viewFrom, model.viewTo);
+    nameField.setText (juce::String::fromUTF8 (model.variationName.c_str()), false);
+    tile.setFileName (model.dragFileName);
+    sensitivity.setValue (model.sensitivity / 100.0);
+    pitchMode.setSelected (model.pitchMode);
+    transients.setOn (model.transients);
+    ab.setSelected (model.audition);
+    noteNames.setSelected (model.keys.c3is60 ? 0 : 1);
+    midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
+    pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
+    refresh();
+}
+
+std::string EditorWindowA::renderRefusal() const
+{
+    if (model.refusals.empty()) return {};
+    std::string s = "This recipe does not render in renderer 0.3.0: ";
+    for (std::size_t i = 0; i < model.refusals.size(); ++i) s += (i ? "; " : "") + model.refusals[i];
+    return s + ".";
+}
+
+void EditorWindowA::applyAvailability()
+{
+    const std::string refusal = renderRefusal();
+    save.setUnavailable (hostConnected ? "" : kHost);
+    close.setUnavailable (hostConnected ? "" : kHost);
+    saveVariation.setUnavailable (hostConnected ? "" : kHost);
+    render.setUnavailable (! refusal.empty() ? refusal : hostConnected ? "" : kHost);
+    exportButton.setUnavailable (! refusal.empty() ? refusal : hostConnected ? "" : kHost);
+    tile.setUnavailable (refusal);
+    ab.setUnavailable (0, refusal);
+    if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; }   // only the original can be heard
+    undo.setUnavailable (model.historyCurrent > 0 ? "" : "Nothing to undo.");
+    redo.setUnavailable (model.historyCurrent + 1 < (int) model.history.size() ? "" : "Nothing to redo.");
+}
+
+void EditorWindowA::refresh()
+{
+    const auto& h = model.history;
+    undo.setText ("\xe2\x86\xb6 Undo" + (model.historyCurrent > 0 && model.historyCurrent < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent].title) : std::string()));
+    redo.setText ("\xe2\x86\xb7 Redo" + (model.historyCurrent + 1 < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent + 1].title) : std::string()));
+    history.setSteps (h, model.historyCurrent);
+    versions.setVersions (model.versions, model.openVersion);
+    applyAvailability();
+
+    auto pcmShown = lanePcm ? lanePcm : model.pcm;
+    if (pcmShown != nullptr) wave.setSource (pcmShown);
+    WaveformView::Marks m;
+    m.region = std::make_pair (model.regionStart, model.regionEnd);
+    m.loop = model.loop;
+    m.fadeOut = model.fadeOut;
+    m.fadeOutLabel = model.fadeOutLabel;
+    m.slices = model.slices;
+    m.sliceEnd = model.regionEnd;
+    m.selectedSlice = model.selectedSlice;
+    m.playhead = model.playhead;
+    m.bpm = model.sourceBpm;
+    if (lanePcm) m.laneNames = { lanes.getSelected() == 1 ? "Mid" : lanes.getSelected() == 2 ? "L" : "R" };
+    wave.setMarks (m);
+    overview.setState (m.region, wave.viewStart(), wave.viewEnd(), model.playhead);
+    if (model.pcm)
+    {
+        const double secs = (double) model.pcm->frames() / model.pcm->sampleRate;
+        const double bars = model.sourceBpm > 0 ? secs * model.sourceBpm / 60.0 / 4.0 : 0;
+        overview.setCaption ("Overview \xc2\xb7 drag the frame to move \xc2\xb7 " + (bars > 0 ? fixed (bars, 0) + " bars \xc2\xb7 " : std::string()) + fixed (secs, 3)
+                             + " s \xc2\xb7 " + fixed (model.pcm->sampleRate / 1000.0, 1) + " kHz \xc2\xb7 " + (model.sourceFormat.empty() ? "" : model.sourceFormat + " ")
+                             + (model.pcm->channels.size() == 2 ? "stereo" : std::to_string (model.pcm->channels.size()) + " ch"));
+    }
+    if (model.selectedSlice >= 0 && model.selectedSlice < (int) model.slices.size()) inset.setMarker (model.slices[(std::size_t) model.selectedSlice]);
+    playSlice.setText ("\xe2\x96\xb6 Play slice " + std::to_string (model.selectedSlice + 1));
+    slicesToVirtual.setText ("Slices \xe2\x86\x92 " + std::to_string (model.slices.size()) + " virtual samples\xe2\x80\xa6");
+    removeSlice.setUnavailable (model.selectedSlice > 0 ? "" : "The first slice starts at the region start; move the Start marker instead.");
+    addSlice.setUnavailable (model.playhead && *model.playhead > model.regionStart && *model.playhead < model.regionEnd ? "" : "Set the playhead inside the region first.");
+
+    // time stretch: every mode but Off is unavailable; a recipe that asks for one shows it as refused
+    // pitch: a recipe asking for a shift mode shows it the same way (the segmented control draws it)
+    auto layout = model.keys;
+    if (keysPlay.getSelected() == 1) { layout.slices = std::make_pair (layout.root, (int) model.slices.size()); layout.zone.reset(); }
+    keyboard.setLayout (layout);
+    keyboard.setNotesOn (model.keysOn);
+    pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
+    layoutChildren();
+    repaint();
+}
+
+std::string EditorWindowA::regionBars (std::int64_t a, std::int64_t b) const
+{
+    if (model.sourceBpm <= 0 || ! model.pcm) return {};
+    // counted to the nearest sixteenth note: a region that ends a few frames after a bar line ends on that bar
+    const double bar = 4 * 60.0 / model.sourceBpm * model.pcm->sampleRate, tol = 1.0 / 16;
+    const int first = (int) std::floor ((double) a / bar + tol) + 1, last = std::max (first, (int) std::ceil ((double) b / bar - tol));
+    return first == last ? "bar " + std::to_string (first) : "bars " + std::to_string (first) + "\xe2\x80\x93" + std::to_string (last);
+}
+
+std::int64_t EditorWindowA::snapToZero (std::int64_t f) const
+{
+    if (! model.pcm) return f;
+    std::vector<const float*> ptr;
+    for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
+    const auto z = dsp::nearestZeroCrossing ({ ptr.data(), (int) ptr.size(), model.pcm->frames() }, f, 1024);
+    return z ? *z : f;
+}
+
+void EditorWindowA::setRegion (std::int64_t a, std::int64_t b)
+{
+    model.regionStart = a;
+    model.regionEnd = b;
+    if (! model.slices.empty()) model.slices[0] = a;
+    model.slices.erase (std::remove_if (model.slices.begin() + (model.slices.empty() ? 0 : 1), model.slices.end(),
+                                        [&] (std::int64_t s) { return s <= a || s >= b; }), model.slices.end());
+    if (model.selectedSlice >= (int) model.slices.size()) model.selectedSlice = (int) model.slices.size() - 1;
+    for (auto& s : model.stagesBefore)
+        if (s.number == "2") s.value = fmtInt (a) + " \xe2\x80\x93 " + fmtInt (b) + " \xc2\xb7 " + regionBars (a, b);
+    emit ({ "region", a, b });
+    refresh();
+}
+
+void EditorWindowA::selectSlice (int i)
+{
+    model.selectedSlice = i;
+    emit ({ "slice-select", i });
+    refresh();
+}
+
+void EditorWindowA::detectSlices()
+{
+    if (! model.pcm) return;
+    std::vector<std::int64_t> next { model.regionStart };
+    const auto len = model.regionEnd - model.regionStart;
+    const int method = sliceMethod.getSelected();
+    if (method == 0)   // tg.onset.flux/1 over the region, as EditSession::detectSlices
+    {
+        std::vector<const float*> ptr;
+        for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
+        const dsp::PlanarView v { ptr.data(), (int) ptr.size(), model.pcm->frames() };
+        dsp::OnsetParams params;
+        params.sensitivity = model.sensitivity / 100.0;
+        for (const auto& o : dsp::detectOnsets (v, model.pcm->sampleRate, params))
+            if (o.frame > model.regionStart && o.frame < model.regionEnd) next.push_back (o.frame);
+    }
+    else if (method == 1 && model.sourceBpm > 0)   // beat grid: eighth notes at the source tempo
+    {
+        const double step = 30.0 / model.sourceBpm * model.pcm->sampleRate;
+        for (int k = 1; (double) k * step < (double) len - 0.5; ++k) next.push_back (model.regionStart + (std::int64_t) std::llround (k * step));
+    }
+    else   // equal: as many slices as now, equal lengths
+    {
+        const int n = std::max<int> (1, (int) model.slices.size());
+        for (int k = 1; k < n; ++k) next.push_back (model.regionStart + (std::int64_t) std::llround ((double) len * k / n));
+    }
+    model.slices = std::move (next);
+    model.selectedSlice = std::min (std::max (0, model.selectedSlice), (int) model.slices.size() - 1);
+    if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
+    emit ({ "slices-detected", (std::int64_t) model.slices.size(), method });
+    refresh();
+}
+
+// ------------------------------------------------------------------------------------------ geometry
+float EditorWindowA::listHeight (const Geometry& g) const
+{
+    // the step list scrolls when the card is short: it keeps room for the versions block below it
+    if (isCollapsed ("History")) return 0;
+    const float versionsBlock = 8 + 1 + 7 + 20.1f + 4 + (isCollapsed ("Recipe versions") ? 0.f : (float) versions.preferredHeight()) + 12;
+    const float avail = g.history.getHeight() - (12 + 22.1f + 8) - versionsBlock;
+    return juce::jlimit (0.f, (float) history.preferredHeight(), std::floor (avail / 31) * 31 - 2);
+}
+
+EditorWindowA::Geometry EditorWindowA::geometry() const
+{
+    Geometry g;
+    const float W = (float) getWidth(), H = (float) getHeight(), L = (float) leftW, R = (float) rackW, D = (float) dockH;
+    const float y0 = kTitle + kToolbar;
+    g.titleBar = { 0, 0, W, kTitle };
+    g.toolbar = { 0, kTitle, W, kToolbar };
+    g.left = { 0, y0, L, H - y0 };
+    const float centreW = W - L - R - 4;
+    g.centre = { L + 2, y0, centreW, H - y0 - D - 2 };
+    g.rack = { W - R, y0, R, H - y0 };
+    g.dockTransport = { L + 2, H - D, 292, D };
+    g.dockKeys = { L + 2 + 294, H - D, centreW - 294, D };
+    // left column: the History card grows (flex 1); New variation keeps its height (422.4) unless collapsed
+    const float nvH = isCollapsed ("Save as new variation") ? 12 + 22.1f + 12 : 422.4f;
+    g.newVariation = { 0, H - nvH, L, nvH };
+    g.history = { 0, y0, L, H - nvH - 2 - y0 };
+    g.versionsHeader = { 14, y0 + 12 + 22.1f + 8 + listHeight (g) + 8, L - 28, 1 + 7 + 20.1f };
+    // centre column
+    g.cx = g.centre.getX() + 12;
+    g.cw = centreW - 24;
+    const float bottom = g.centre.getBottom();
+    g.whead = { g.centre.getX(), y0, centreW, 48 };
+    g.overview = { g.cx, y0 + 48, g.cw, 62 };
+    g.ruler = { g.cx, y0 + 116, g.cw, 30 };
+    g.main = { g.cx, y0 + 146, g.cw, juce::jmax (60.f, bottom - 222 - (y0 + 146)) };
+    g.strip = { g.centre.getX(), bottom - 222, centreW, 176 };
+    g.zbar = { g.centre.getX(), bottom - 46, centreW, 46 };
+    // the strip: the slicer keeps 620 px; the sample view takes up to 318 px of the rest, and below 180 px it is hidden
+    g.insetW = juce::jlimit (0.f, 318.f, g.cw - 12 - 620);
+    if (g.insetW < 180) g.insetW = 0;
+    g.sx = g.cx + (g.insetW > 0 ? g.insetW + 12 : 0);
+    g.sw = g.cx + g.cw - g.sx;
+    g.rx = g.rack.getX() + 12;
+    g.rw = R - 24;
+    return g;
+}
+
+std::vector<EditorWindowA::RackItem> EditorWindowA::rackLayout (const Geometry& g) const
+{
+    std::vector<RackItem> items;
+    float y = g.rack.getY() + 8 + 2 + 22.1f + 4 + kRackGap - rackScroll;   // padding 8; .h3 margin 2 0 4; gap 4
+    auto add = [&] (RackItem::Kind k, int i, float h) { items.push_back ({ k, i, { g.rx, y, g.rw, h } }); y += h + kRackGap; };
+    for (int i = 0; i < (int) model.stagesBefore.size(); ++i) add (RackItem::stage, i, kStageH);
+    add (RackItem::pitch, 0, isCollapsed ("Pitch") ? kModHead : kModHead + 140.5f);
+    add (RackItem::time, 0, isCollapsed ("Time stretch") ? kModHead : kModHead + 174.f);
+    const float fxBody = 8 + (float) model.effects.size() * 42 + (float) std::max<int> (0, (int) model.effects.size() - 1) * 5 + 8;
+    add (RackItem::effects, 0, isCollapsed ("Effects") ? kModHead : kModHead + fxBody);
+    for (int i = 0; i < (int) model.stagesAfter.size(); ++i) add (RackItem::stage, 100 + i, kStageH);
+    return items;
+}
+
+void EditorWindowA::resized() { layoutChildren(); }
+
+void EditorWindowA::layoutChildren()
+{
+    if (getWidth() <= 0) return;
+    const auto g = geometry();
+    auto at = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds (juce::Rectangle<float> (x, y, w, h).getSmallestIntegerContainer()); };
+    auto atR = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds ((int) std::lround (x), (int) std::lround (y), (int) std::lround (w), (int) std::lround (h)); };
+    // toolbar: buttons right-aligned, 14 px apart, padding 16; .btn height 38
+    // rows of buttons are laid out in exact (fractional) CSS widths; each edge is rounded on its own, so
+    // widths do not add up rounding errors along the row
+    auto edge = [] (juce::Component& c, float x0, float x1, float y, float h) { c.setBounds ((int) std::lround (x0), (int) std::lround (y), (int) std::lround (x1) - (int) std::lround (x0), (int) std::lround (h)); };
+    float x = g.toolbar.getRight() - 16;
+    for (auto* b : { &close, &exportButton, &render, &save, &redo, &undo })
+    {
+        const float w = b->preferredWidthExact();
+        edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
+        x -= w + 14;
+    }
+    // left
+    const bool histOpen = ! isCollapsed ("History"), versOpen = ! isCollapsed ("Recipe versions"), nvOpen = ! isCollapsed ("Save as new variation");
+    leftClip.setBounds (g.history.toNearestInt());
+    const auto lo = leftClip.getPosition().toFloat();
+    historyView.setVisible (histOpen);
+    history.setSize ((int) (g.left.getWidth() - 28), history.preferredHeight());
+    atR (historyView, 14 - lo.x, g.history.getY() + 12 + 22.1f + 8 - lo.y, g.left.getWidth() - 28, listHeight (g));
+    {
+        // keep the current step in view when the list scrolls
+        const int rowTop = history.current() * 31, rowBottom = rowTop + 29, top = historyView.getViewPositionY(), h = historyView.getHeight();
+        if (rowBottom > top + h) historyView.setViewPosition (0, rowBottom - h);
+        else if (rowTop < top) historyView.setViewPosition (0, rowTop);
+    }
+    versions.setVisible (versOpen);
+    atR (versions, 14 - lo.x, g.versionsHeader.getBottom() + 4 - lo.y, g.left.getWidth() - 28, (float) versions.preferredHeight());
+    const float nv = g.newVariation.getY(), lw = g.left.getWidth() - 28;
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &nameField, &copyAs, &saveVariation, &tile }) c->setVisible (nvOpen);
+    atR (nameField, 14, nv + 63.3f + 2, lw - 2, 30);
+    atR (copyAs, 14 + lw - 181.7f, nv + 166.5f, 181.7f, 34);
+    atR (saveVariation, 14, nv + 295.4f, lw, 38);
+    atR (tile, 14, nv + 342.4f, lw, 68);
+    // centre: .whead items 10 px apart from the left; the region text is painted at the right
+    atR (viewTabs, g.cx, g.whead.getY() + 7, (float) viewTabs.preferredWidth(), 34);
+    atR (lanes, (float) viewTabs.getRight() + 10, g.whead.getY() + 7, (float) lanes.preferredWidth(), 34);
+    atR (snap, (float) lanes.getRight() + 10, g.whead.getY() + 14, (float) snap.preferredWidth(), 20);
+    at (overview, g.overview.getX(), g.overview.getY(), g.overview.getWidth(), g.overview.getHeight());
+    atR (wave, g.main.getX(), g.main.getY(), g.main.getWidth(), g.main.getHeight());
+    const float sy = g.strip.getY() + 10, sx = g.sx, sw = g.sw;
+    inset.setVisible (g.insetW > 0);
+    atR (inset, g.cx, sy + 24.1f, g.insetW, 111.7f);
+    atR (sliceMethod, sx + measureText (std::to_string (model.slices.size()) + " slices", 17, Weight::bold) + 10, sy, (float) sliceMethod.preferredWidth(), 34);
+    {
+        const float sensX = (float) sliceMethod.getRight() + 10 + measureText ("Sensitivity", 15, Weight::regular) + 10;
+        float right = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
+        showLengthsNote = right - sensX >= 60;   // the note goes first when the slicer is narrow
+        if (! showLengthsNote) right = sx + sw - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
+        atR (sensitivity, sensX - 12, sy + 5, juce::jmax (40.f, right - sensX) + 24, 24);
+    }
+    float bx = sx;
+    for (auto* b : { &playSlice, &addSlice, &removeSlice })
+    {
+        edge (*b, bx, bx + b->preferredWidthExact(), sy + 116, 32);
+        bx += b->preferredWidthExact() + 8;
+    }
+    edge (slicesToVirtual, sx + sw - slicesToVirtual.preferredWidthExact(), sx + sw, sy + 116, 32);
+    // zoom bar: buttons 8 px apart, "Zoom" between the scroll and zoom buttons
+    {
+        float zx = g.cx;
+        const float zy = g.zbar.getY() + 1 + 6.5f;
+        for (auto* b : { &scrollBack, &scrollFwd })
+        {
+            edge (*b, zx, zx + b->preferredWidthExact(), zy, 32);
+            zx += b->preferredWidthExact() + 8;
+        }
+        zoomTextX = zx;
+        zx += measureText ("Zoom", 15, Weight::regular) + 8;
+        for (auto* b : { &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples })
+        {
+            edge (*b, zx, zx + b->preferredWidthExact(), zy, 32);
+            zx += b->preferredWidthExact() + 8;
+        }
+        zoomInfoX = zx;
+    }
+    // rack
+    rackClip.setBounds (g.rack.toNearestInt());
+    {
+        // the rack scrolls (wheel) when its stages do not fit
+        const float saved = rackScroll;
+        rackScroll = 0;
+        const auto all = rackLayout (g);
+        rackScroll = juce::jlimit (0.f, juce::jmax (0.f, all.back().bounds.getBottom() + 8 - g.rack.getBottom()), saved);
+    }
+    const auto ro = rackClip.getPosition().toFloat();
+    auto atRack = [&] (juce::Component& c, float x, float y, float w, float h) { atR (c, x - ro.x, y - ro.y, w, h); };
+    pitchHead.setVisible (false); timeHead.setVisible (false); effectsHead.setVisible (false); pitchMode.setVisible (false); transients.setVisible (false);
+    pitchHead.setCollapsed (isCollapsed ("Pitch")); timeHead.setCollapsed (isCollapsed ("Time stretch")); effectsHead.setCollapsed (isCollapsed ("Effects"));
+    for (const auto& it : rackLayout (g))
+    {
+        const auto r = it.bounds;
+        if (it.kind == RackItem::pitch)
+        {
+            pitchHead.setVisible (true);
+            atRack (pitchHead, r.getX(), r.getY(), r.getWidth(), kModHead);
+            pitchMode.setVisible (! isCollapsed ("Pitch"));
+            atRack (pitchMode, r.getX() + 10, r.getY() + kModHead + 8 + 55.5f + 7, r.getWidth() - 20, 34);
+        }
+        if (it.kind == RackItem::time)
+        {
+            timeHead.setVisible (true);
+            atRack (timeHead, r.getX(), r.getY(), r.getWidth(), kModHead);
+            transients.setVisible (! isCollapsed ("Time stretch"));
+            const float tw = (float) transients.preferredWidth();
+            atRack (transients, r.getRight() - 10 - tw, r.getY() + kModHead + 8 + 68 + 7 + 7, tw, 20);
+        }
+        if (it.kind == RackItem::effects)
+        {
+            effectsHead.setVisible (true);
+            atRack (effectsHead, r.getX(), r.getY(), r.getWidth(), kModHead);
+        }
+    }
+    // dock: transport (A/B, buttons, position) and keyboard (top row, info, keys)
+    const auto t = g.dockTransport, k = g.dockKeys;
+    atR (ab, t.getX() + 14, t.getY() + 12, t.getWidth() - 28, 38);
+    atR (transport, t.getX() + 14, t.getY() + 59, t.getWidth() - 28, 80);
+    const float kx = k.getX() + 14, kw = k.getWidth() - 28;
+    // in a narrow dock the "Keys play" label goes first, then the MIDI line, so the two controls never meet
+    showKeysLabel = measureText ("Keys play", 15, Weight::regular) + 12 + keysPlay.preferredWidth() + 12 + noteNames.preferredWidth() <= kw;
+    atR (keysPlay, kx + (showKeysLabel ? measureText ("Keys play", 15, Weight::regular) + 12 : 0.f), k.getY() + 8, (float) keysPlay.preferredWidth(), 34);
+    atR (noteNames, kx + kw - noteNames.preferredWidth(), k.getY() + 8, (float) noteNames.preferredWidth(), 34);
+    atR (midi, (float) keysPlay.getRight() + 12, k.getY() + 9 + 6, midi.preferredWidth() + 1, 20);
+    midi.setVisible (midi.getRight() <= noteNames.getX() - 12);   // hidden, not overlapped, when the dock is narrow
+    atR (keyboard, kx, k.getY() + 67.5f, kw, k.getHeight() - 67.5f - 10);
+    keyboard.setKeysTop (24);
+}
+
+juce::Rectangle<float> EditorWindowA::cellBounds (int i) const
+{
+    const auto g = geometry();
+    const float sx = g.sx, sw = g.sw, cw = (sw - 7 * 4) / 8;
+    const float y = g.strip.getY() + 10 + 34 + 8 + (float) (i / 8) * 35;
+    return { sx + (float) (i % 8) * (cw + 4), y, cw, 31 };
+}
+
+juce::Rectangle<float> EditorWindowA::stageBounds (const std::string& number) const
+{
+    for (const auto& it : rackLayout (geometry()))
+    {
+        if (it.kind != RackItem::stage) continue;
+        const auto& s = it.index >= 100 ? model.stagesAfter[(std::size_t) it.index - 100] : model.stagesBefore[(std::size_t) it.index];
+        if (s.number == number) return it.bounds;
+    }
+    return {};
+}
+
+juce::Rectangle<float> EditorWindowA::modeBounds (int mode) const
+{
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::time && ! isCollapsed ("Time stretch"))
+        {
+            const float cw = (it.bounds.getWidth() - 20 - 8) / 3;
+            return { it.bounds.getX() + 10 + (float) (mode % 3) * (cw + 4), it.bounds.getY() + kModHead + 8 + (float) (mode / 3) * 36, cw, 32 };
+        }
+    return {};
+}
+
+juce::Rectangle<float> EditorWindowA::effectBounds (int i) const
+{
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
+            return { it.bounds.getX() + 10, it.bounds.getY() + kModHead + 8 + (float) i * 47, it.bounds.getWidth() - 20, 42 };
+    return {};
+}
+
+juce::Rectangle<float> EditorWindowA::pitchBoxBounds (int which) const
+{
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::pitch && ! isCollapsed ("Pitch"))
+        {
+            const float bw = (it.bounds.getWidth() - 20 - 8) / 2;
+            return { it.bounds.getX() + 10 + (float) which * (bw + 8), it.bounds.getY() + kModHead + 8, bw, 55.5f };
+        }
+    return {};
+}
+
+juce::Rectangle<float> EditorWindowA::headerBounds (const std::string& section) const
+{
+    const auto g = geometry();
+    if (section == "History") return { 14, g.history.getY() + 12, g.left.getWidth() - 28, 22.1f };
+    if (section == "Recipe versions") return g.versionsHeader;
+    if (section == "Save as new variation") return { 14, g.newVariation.getY() + 12, g.left.getWidth() - 28, 22.1f };
+    return {};
+}
+
+bool EditorWindowA::isCollapsed (const std::string& s) const { return std::find (collapsed.begin(), collapsed.end(), s) != collapsed.end(); }
+
+void EditorWindowA::setCollapsed (const std::string& s, bool c)
+{
+    collapsed.erase (std::remove (collapsed.begin(), collapsed.end(), s), collapsed.end());
+    if (c) collapsed.push_back (s);
+    layoutChildren();
+    repaint();
+}
+
+void EditorWindowA::setPanelSizes (int l, int r, int d)
+{
+    leftW = juce::jlimit (240, 420, l);
+    rackW = juce::jlimit (360, 560, r);
+    dockH = juce::jlimit (156, 300, d);
+    // the centre keeps room for the slicer (620 px) and its 12 px margins
+    const int over = leftW + rackW + 4 + 24 + 620 - getWidth();
+    if (getWidth() > 0 && over > 0)
+    {
+        if (dragging == Divider::rack) rackW = juce::jmax (360, rackW - over);
+        else leftW = juce::jmax (240, leftW - over);
+    }
+    layoutChildren();
+    repaint();
+}
+
+UiButton* EditorWindowA::button (const std::string& t)
+{
+    for (auto* b : { &undo, &redo, &save, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
+                     &scrollBack, &scrollFwd, &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples })
+        if (b->getText().rfind (t, 0) == 0 || b->getText().find (t) != std::string::npos) return b;
+    return nullptr;
+}
+
+SegmentedControl* EditorWindowA::segmented (const std::string& first)
+{
+    const std::pair<SegmentedControl*, const char*> all[] = { { &viewTabs, "Waveform" }, { &lanes, "Stereo" }, { &sliceMethod, "Transients" }, { &pitchMode, "Repitch" },
+                                                              { &ab, "A \xc2\xb7 Processed" }, { &keysPlay, "Sample" }, { &noteNames, "C3 = 60" }, { &copyAs, "Independent" } };
+    for (auto [s, n] : all) if (first == n) return s;
+    return nullptr;
+}
+
+Toggle* EditorWindowA::toggle (const std::string& label)
+{
+    if (label == "Snap to zero crossings") return &snap;
+    if (label == "Transients") return &transients;
+    return nullptr;
+}
+
+std::vector<std::pair<std::string, std::string>> EditorWindowA::unavailable() const
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    auto addButton = [&] (const UiButton& b) { if (! b.isAvailable()) out.push_back ({ "button: " + b.getText(), b.unavailableReason() }); };
+    for (auto* b : { &undo, &redo, &save, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual })
+        addButton (*b);
+    auto addSeg = [&] (const SegmentedControl& s, const std::vector<std::string>& names, const std::string& where)
+    {
+        for (int i = 0; i < (int) names.size(); ++i)
+            if (! s.isAvailable (i)) out.push_back ({ where + ": " + names[(std::size_t) i], s.reasonFor (i) });
+    };
+    addSeg (viewTabs, { "Waveform", "Spectrogram" }, "view");
+    addSeg (pitchMode, { "Repitch", "Keep length", "Keep formants" }, "5a Pitch mode");
+    addSeg (ab, { "A \xc2\xb7 Processed", "B \xc2\xb7 Original" }, "audition");
+    if (! timeHead.unavailableReason().empty()) out.push_back ({ "5b Time stretch (stage)", timeHead.unavailableReason() });
+    for (int i = 0; i < 5; ++i) out.push_back ({ std::string ("5b Time stretch mode: ") + timeModes[i], i < 3 ? kStretch : i == 3 ? kAkai : kTimeRepitch });
+    out.push_back ({ "5b Tempo (from, to)", kStretch });
+    if (! transients.isAvailable()) out.push_back ({ "5b Transients", kStretch });
+    for (const auto& e : model.effects) if (! e.unavailable.empty()) out.push_back ({ "6 Effects: " + e.name, e.unavailable });
+    for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
+        for (const auto& s : *v) if (! s.unavailable.empty()) out.push_back ({ "stage " + s.number + " " + s.name, s.unavailable });
+    if (! tile.isAvailable()) out.push_back ({ "WAV drag tile", renderRefusal() });
+    return out;
+}
+
+// ------------------------------------------------------------------------------------------ painting
+void EditorWindowA::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    const auto geo = geometry();
+    g.fillAll (C.base);
+    paintTitleAndToolbar (g, geo);
+    paintLeft (g, geo);
+    paintCentre (g, geo);
+    paintRack (g, geo);
+    paintDock (g, geo);
+}
+
+void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo)
+{
+    const auto& C = Theme::colours();
+    // .titlebar: #202329, a 1 px #15171B line below; traffic lights 13 px, 8 apart, at 14, 11
+    g.setColour (juce::Colour (0xFF202329));
+    g.fillRect (geo.titleBar);
+    g.setColour (juce::Colour (0xFF15171B));
+    g.fillRect (geo.titleBar.withTop (geo.titleBar.getBottom() - 1));
+    const juce::Colour lights[] = { juce::Colour (0xFFFF5F57), juce::Colour (0xFFFEBC2E), juce::Colour (0xFF28C840) };
+    for (int i = 0; i < 3; ++i) { g.setColour (lights[i]); g.fillEllipse (14.f + i * 21.f, 11.f, 13.f, 13.f); }
+    {
+        const std::string t = "Sample Editor \xe2\x80\x94 **" + model.sampleName + "** " + model.titleDetail;
+        const float w = richWidth (t, 15, Weight::semibold, Weight::bold);
+        rich (g, t, geo.titleBar.getCentreX() - w / 2, baselineIn (0, kTitle - 1, 15), 15, Weight::semibold, C.ink2, Weight::bold, C.ink);
+    }
+    // .tb: panel, 2 px base line below; padding 0 16, gap 14
+    g.setColour (C.panel);
+    g.fillRect (geo.toolbar.withHeight (kToolbar - 2));
+    const float cy = geo.toolbar.getY() + (kToolbar - 2) / 2;
+    markIcon (g, { 16, cy - 10, 32, 20 }, C.sel);
+    float x = 16 + 32 + 14;
+    const float nameH = lineHeight (20), ofH = lineHeight (15), top = cy - (nameH + ofH) / 2;
+    // .ident (flex 0 1 auto, min-width 0) shrinks with an ellipsis before anything else; below 100 px the
+    // lock chip keeps only its icon (its words are the tooltip-free text of the chip, shown in full when there is room)
+    const std::string of = "Virtual sample of **" + model.sourceFile + "**";
+    const float identNatural = std::max (measureText (model.sampleName, 20, Weight::bold), richWidth (of, 15, Weight::regular, Weight::bold));
+    float lw = 11 + 17 + 7 + measureText (model.lockText, 15, Weight::semibold) + 11;
+    const float room = (float) undo.getX() - 14 - x;
+    float identW = std::min (identNatural, room - 14 - lw - 14);
+    const bool chipText = identW >= 100 || identW >= identNatural;
+    if (! chipText) { lw = 11 + 17 + 11; identW = std::min (identNatural, room - 14 - lw - 14); }
+    {
+        juce::Graphics::ScopedSaveState clipIdent (g);
+        g.reduceClipRegion (juce::Rectangle<float> (x, geo.toolbar.getY(), juce::jmax (0.f, identW), kToolbar).toNearestInt());
+        g.setColour (C.ink);
+        g.setFont (Theme::font (20, Weight::bold));
+        g.drawText (juce::String::fromUTF8 (model.sampleName.c_str()), juce::Rectangle<float> (x, top, identW, nameH), juce::Justification::centredLeft, true);
+        if (identW >= identNatural) rich (g, of, x, baselineIn (top + nameH, ofH, 15), 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+        else
+        {
+            g.setColour (C.ink2);
+            g.setFont (Theme::font (15));
+            g.drawText (juce::String::fromUTF8 (("Virtual sample of " + model.sourceFile).c_str()), juce::Rectangle<float> (x, top + nameH, identW, ofH), juce::Justification::centredLeft, true);
+        }
+    }
+    x += juce::jmax (0.f, identW) + 14;
+    // .lockchip: 30 px, radius 15, padding 0 11, gap 7, the lock icon 17 px, 15 px semibold
+    juce::Rectangle<float> chip (x, cy - 15, lw, 30);
+    g.setColour (C.chipCategoryBg);
+    g.fillRoundedRectangle (chip, 15.f);
+    lockIcon (g, { x + 11, cy - 8.5f, 17, 17 }, C.chipCategoryInk);
+    if (chipText) drawText (g, model.lockText, { x + 35, cy - 15, lw - 35, 30 }, 15, Weight::semibold, C.chipCategoryInk);
+}
+
+void EditorWindowA::paintLeft (juce::Graphics& g, const Geometry& geo)
+{
+    const auto& C = Theme::colours();
+    auto h3 = [&] (float top, float left, float right, const std::string& title, const std::string& r, bool isCollapsedNow, float px = 17)
+    {
+        const float base = baselineIn (top, 22.1f, 17);
+        float x = left;
+        if (isCollapsedNow)   // not in the mockup (nothing is collapsed there): a chevron marks a collapsed section
+        {
+            juce::Path chev;
+            chev.startNewSubPath (x + 1, base - 11); chev.lineTo (x + 6, base - 6); chev.lineTo (x + 1, base - 1);
+            g.setColour (C.ink2);
+            g.strokePath (chev, juce::PathStrokeType (2.f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+            x += 13;
+        }
+        baseText (g, title, x, base, px, Weight::bold, C.ink);
+        if (! r.empty()) baseText (g, r, right - measureText (r, 14, Weight::medium), base, 14, Weight::medium, C.ink2);
+    };
+    // History card (with the saved recipe versions)
+    g.setColour (C.panel);
+    g.fillRect (geo.history);
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (geo.history.toNearestInt());
+        h3 (geo.history.getY() + 12, 14, geo.history.getRight() - 14, "History", "one step per action", isCollapsed ("History"));
+        const auto vh = geo.versionsHeader;
+        g.setColour (C.line);
+        g.fillRect (vh.getX(), vh.getY(), vh.getWidth(), 1.f);
+        const float base = baselineIn (vh.getY() + 8, 20.1f, 15.5f);
+        float x = vh.getX();
+        if (isCollapsed ("Recipe versions"))
+        {
+            juce::Path chev;
+            chev.startNewSubPath (x + 1, base - 10); chev.lineTo (x + 6, base - 5); chev.lineTo (x + 1, base);
+            g.setColour (C.ink2);
+            g.strokePath (chev, juce::PathStrokeType (2.f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+            x += 13;
+        }
+        baseText (g, "Recipe versions", x, base, 15.5f, Weight::bold, C.ink);
+        const std::string r = "saved with \xe2\x8c\x98S";
+        baseText (g, r, vh.getRight() - measureText (r, 14, Weight::medium), base, 14, Weight::medium, C.ink2);
+    }
+    // New variation card
+    const auto nv = geo.newVariation;
+    g.setColour (C.panel);
+    g.fillRect (nv);
+    h3 (nv.getY() + 12, 14, nv.getRight() - 14, "Save as new variation", "", isCollapsed ("Save as new variation"));
+    if (isCollapsed ("Save as new variation")) return;
+    const float lw = nv.getWidth() - 28;
+    auto label = [&] (float y, const std::string& t) { drawText (g, t, { 14, y, lw, 18.2f }, 14, Weight::semibold, C.ink2); };
+    label (nv.getY() + 42.1f, "Name");
+    valueBox (g, { 14, nv.getY() + 63.3f, lw, 34 }, true, C.sel);
+    label (nv.getY() + 104.3f, "Into collection");
+    valueBox (g, { 14, nv.getY() + 125.5f, lw, 34 }, false, C.sel);
+    drawText (g, model.collection, { 24, nv.getY() + 125.5f, lw - 20, 34 }, 16, Weight::semibold, C.ink);
+    drawText (g, "Copy as", { 14, nv.getY() + 166.5f, 80, 34 }, 14, Weight::semibold, C.ink2);
+    // .src: the read-only note
+    juce::Rectangle<float> src (14, nv.getY() + 209.5f, lw, 7 + 18.85f + 7);
+    g.setColour (C.chipCategoryBg);
+    g.fillRoundedRectangle (src, 8.f);
+    lockIcon (g, { src.getX() + 9, src.getY() + 8, 17, 17 }, C.chipCategoryInk);
+    drawText (g, "Source stays read-only.", { src.getX() + 34, src.getY() + 7, lw - 43, 18.85f }, 14.5f, Weight::regular, C.chipCategoryInk);
+    // .ids: Recipe, Render key (13.5 px, ink3, the first 16 hex digits)
+    auto head16 = [] (const std::string& h)   // a hash: its first 16 hex digits in two groups; other text as it is
+    {
+        const bool hex = h.size() >= 16 && std::all_of (h.begin(), h.end(), [] (char c) { return std::isxdigit ((unsigned char) c) != 0; });
+        return hex ? h.substr (0, 8) + " " + h.substr (8, 8) + "\xe2\x80\xa6" : h;
+    };
+    const float colW = std::max (measureText ("Recipe", 13.5f, Weight::regular), measureText ("Render key", 13.5f, Weight::regular)) + 8;
+    const float idY = nv.getY() + 251.35f, rowH = lineHeight (13.5f);
+    drawText (g, "Recipe", { 14, idY, colW, rowH }, 13.5f, Weight::regular, C.ink3);
+    drawText (g, head16 (model.recipeId), { 14 + colW, idY, lw - colW, rowH }, 13.5f, Weight::regular, C.ink3);
+    drawText (g, "Render key", { 14, idY + rowH + 1, colW, rowH }, 13.5f, Weight::regular, C.ink3);
+    drawText (g, head16 (model.renderKey), { 14 + colW, idY + rowH + 1, lw - colW, rowH }, 13.5f, Weight::regular, C.ink3);
+}
+
+void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
+{
+    const auto& C = Theme::colours();
+    g.setColour (C.panel);
+    g.fillRect (geo.centre);
+    const int rate = model.pcm ? model.pcm->sampleRate : 44100;
+    auto sec = [&] (std::int64_t f) { return fixed ((double) f / rate, 3) + " s"; };
+    auto ms = [&] (std::int64_t f) { return std::to_string ((long long) std::llround ((double) f / rate * 1000)) + " ms"; };
+    // .whead .r: the region, right-aligned
+    {
+        // .r (margin-left auto, nowrap): shortened when the head row is narrow, never drawn over the toggle
+        const std::string tail = "**" + fmtInt (model.regionEnd - model.regionStart) + "** frames \xc2\xb7 **" + sec (model.regionEnd - model.regionStart) + "**";
+        const float room = geo.cx + geo.cw - ((float) snap.getRight() + 10);
+        for (const auto& t : { "Region **" + regionBars (model.regionStart, model.regionEnd) + "** \xc2\xb7 " + tail, tail })
+        {
+            const float w = richWidth (t, 15, Weight::regular, Weight::bold);
+            if (w > room) continue;
+            rich (g, t, geo.cx + geo.cw - w, baselineIn (geo.whead.getY(), 48, 15), 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+            break;
+        }
+    }
+    // .ruler: bars and beats at the source tempo; a bar line in #6A7382 with the bar number (15 px bold) and its
+    // time (13.5 px, ink3); beats as "2.2" (14 px, ink2); a 1 px line below
+    {
+        const auto r = geo.ruler;
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (r.toNearestInt());
+        g.setColour (C.line);
+        g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1.f);
+        if (model.sourceBpm > 0 && model.pcm)
+        {
+            const double from = wave.viewStart(), to = wave.viewEnd(), beat = 60.0 / model.sourceBpm * rate;
+            // beat labels need 40 px between beats; a bar's time needs room before the next label
+            const float beatPx = (float) (beat / (to - from)) * r.getWidth();
+            const bool beatLabels = beatPx >= 40;
+            const float room = beatLabels ? beatPx : 4 * beatPx;   // to the next label
+            for (auto b = (std::int64_t) std::ceil (from / beat); (double) b * beat < to; ++b)
+            {
+                const double f = (double) b * beat;
+                const auto bar = b / 4 + 1, bt = b % 4 + 1;
+                if (bt != 1 && ! beatLabels) continue;
+                const float x = r.getX() + (float) ((f - from) / (to - from)) * r.getWidth();
+                g.setColour (bt == 1 ? C.rulerBar : C.line);
+                g.fillRect (std::floor (x), r.getY(), 1.f, r.getHeight() - 1);
+                if (bt == 1)
+                {
+                    // measured in the mockup at 2x: bar and beat labels share one baseline, 5 px + the 14 px ascent
+                    const float base = r.getY() + 5 + Theme::font (14).getAscent();
+                    const float x2 = std::floor (x) + 6 + baseText (g, std::to_string (bar), std::floor (x) + 6, base, 15, Weight::bold, C.ink) + 6;
+                    const double t = f / rate;
+                    const int mm = (int) std::floor (t / 60);
+                    const double ss = t - mm * 60;
+                    const std::string time = std::to_string (mm) + ":" + (ss < 10 ? "0" : "") + fixed (ss, 3);
+                    if (x2 + measureText (time, 13.5f, Weight::medium) + 4 <= std::floor (x) + room)   // never into the next label
+                        baseText (g, time, x2, base, 13.5f, Weight::medium, C.ink3);
+                }
+                else baseText (g, std::to_string (bar) + "." + std::to_string (bt), std::floor (x) + 6, r.getY() + 5 + Theme::font (14).getAscent(), 14, Weight::regular, C.ink2);
+            }
+        }
+    }
+    // strip: the sample view (left) and the slicer
+    const float sy = geo.strip.getY() + 10, sx = geo.sx, sw = geo.sw;
+    const int sel = model.selectedSlice;
+    const bool hasSel = sel >= 0 && sel < (int) model.slices.size();
+    if (geo.insetW > 0)
+    {
+        juce::Graphics::ScopedSaveState clipInset (g);
+        g.reduceClipRegion (juce::Rectangle<float> (geo.cx, sy, geo.insetW, 160).toNearestInt());
+        const float base = baselineIn (sy, 20.1f, 15.5f);
+        const float x = geo.cx + baseText (g, "Sample view", geo.cx, base, 15.5f, Weight::bold, C.ink) + 8;
+        if (hasSel) baseText (g, "slice " + std::to_string (sel + 1) + " start \xc2\xb7 from PCM", x, base, 14, Weight::regular, C.ink2);
+        if (hasSel && model.pcm)
+        {
+            std::vector<const float*> ptr;
+            for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
+            const auto f = model.slices[(std::size_t) sel];
+            const bool zc = dsp::isZeroCrossing ({ ptr.data(), (int) ptr.size(), model.pcm->frames() }, f, dsp::Slope::any);
+            const std::string t = zc ? "Snapped to zero crossing at **frame " + fmtInt (f) + "**" : "Slice start at **frame " + fmtInt (f) + "** (not a zero crossing)";
+            rich (g, t, geo.cx, baselineIn (sy + 139.8f, 18.2f, 14), 14, Weight::regular, C.ink2, Weight::bold, C.sel);
+        }
+    }
+    {
+        const float base = baselineIn (sy, 34, 17);
+        baseText (g, std::to_string (model.slices.size()) + " slices", sx, base, 17, Weight::bold, C.ink);
+        const float x = (float) sliceMethod.getRight() + 10;
+        baseText (g, "Sensitivity", x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
+        baseText (g, std::to_string (model.sensitivity), (float) sensitivity.getRight() - 12 + 10, baselineIn (sy, 34, 15), 15, Weight::bold, C.ink);
+        const std::string l = "lengths in ms";
+        if (showLengthsNote) baseText (g, l, sx + sw - measureText (l, 14, Weight::regular), baselineIn (sy, 34, 15), 14, Weight::regular, C.ink2);
+    }
+    for (int i = 0; i < (int) model.slices.size() && i < 16; ++i)
+    {
+        // .cells span: raised, radius 6, padding 0 7; the number (14.5 px bold) on rgba(0,0,0,.3), the length right
+        const auto r = cellBounds (i);
+        const bool on = i == sel, playing = i == model.playingSlice;
+        g.setColour (on ? C.sel : C.raised);
+        g.fillRoundedRectangle (r, 6.f);
+        if (playing) { g.setColour (C.amber); g.drawRoundedRectangle (r.reduced (1.f), 5.f, 2.f); }
+        const std::string n = std::to_string (i + 1);
+        const float bw = std::max (24.f, measureText (n, 14.5f, Weight::bold) + 8), bh = lineHeight (14.5f) + 2;
+        juce::Rectangle<float> b (r.getX() + 7, r.getCentreY() - bh / 2, bw, bh);
+        g.setColour (juce::Colours::black.withAlpha (on ? 0.16f : 0.3f));
+        g.fillRoundedRectangle (b, 4.f);
+        drawText (g, n, b, 14.5f, Weight::bold, on ? C.selInk : C.ink, juce::Justification::centred);
+        const auto end = i + 1 < (int) model.slices.size() ? model.slices[(std::size_t) i + 1] : model.regionEnd;
+        const std::string len = std::to_string ((long long) std::llround ((double) (end - model.slices[(std::size_t) i]) / rate * 1000));
+        drawText (g, len, r.reduced (7, 0), 14.5f, on ? Weight::bold : Weight::regular, on ? C.selInk : C.ink2, juce::Justification::centredRight);
+    }
+    // .zbar: a 1 px line above; "Zoom", frames per pixel, the selection at the right
+    {
+        const auto z = geo.zbar;
+        g.setColour (C.line);
+        g.fillRect (z.getX(), z.getY(), z.getWidth(), 1.f);
+        const float base = baselineIn (z.getY() + 1, 45, 15);
+        baseText (g, "Zoom", zoomTextX, base, 15, Weight::regular, C.ink2);
+        // the frames per pixel and the selection; when they do not both fit, frames per pixel goes first
+        const long long fpp = std::llround ((wave.viewEnd() - wave.viewStart()) / juce::jmax (1, wave.getWidth()));
+        const std::string f = "\xc2\xb7 **" + fmtInt (fpp) + "** frames per pixel";
+        std::string t;
+        if (hasSel)
+        {
+            const auto a = model.slices[(std::size_t) sel], b = sel + 1 < (int) model.slices.size() ? model.slices[(std::size_t) sel + 1] : model.regionEnd;
+            t = "Selection **" + fmtInt (a) + " \xe2\x80\x93 " + fmtInt (b) + "** \xc2\xb7 slice " + std::to_string (sel + 1) + " \xc2\xb7 " + ms (b - a);
+        }
+        const float fw = richWidth (f, 15, Weight::regular, Weight::bold), tw = t.empty() ? 0.f : richWidth (t, 15, Weight::regular, Weight::bold);
+        const float right = geo.cx + geo.cw;
+        const bool showF = zoomInfoX + fw + (t.empty() ? 0.f : 16 + tw) <= right, showT = ! t.empty() && zoomInfoX + tw <= right;
+        if (showF) rich (g, f, zoomInfoX, base, 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+        if (showT) rich (g, t, right - tw, base, 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+    }
+}
+
+void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
+{
+    const auto& C = Theme::colours();
+    g.setColour (C.panel);
+    g.fillRect (geo.rack);
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (geo.rack.toNearestInt());
+    {
+        const float base = baselineIn (geo.rack.getY() + 10 - rackScroll, 22.1f, 17);
+        baseText (g, "Processing", geo.rx, base, 17, Weight::bold, C.ink);
+        const std::string r = "fixed order \xc2\xb7 effects reorder";
+        baseText (g, r, geo.rx + geo.rw - measureText (r, 14, Weight::medium), base, 14, Weight::medium, C.ink2);
+    }
+    auto stageRow = [&] (const StageRow& s, juce::Rectangle<float> r)
+    {
+        // .st: 33 px, radius 7, raised; a 5 px colour bar; badge, name (15.5 bold), value (15, ink2), status
+        // .st.off: transparent with a 1 px dashed line border. Unavailable (not in the mockup): dimmed, "Unavailable".
+        const bool unavailableNow = ! s.unavailable.empty();
+        if (unavailableNow) g.beginTransparencyLayer (0.62f);
+        if (s.on && ! unavailableNow) { g.setColour (C.raised); g.fillRoundedRectangle (r, 7.f); }
+        else dashedRoundRect (g, r, 7.f, C.line);
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            juce::Path p;
+            p.addRoundedRectangle (r, 7.f);
+            g.reduceClipRegion (p);
+            g.setColour (s.colour);
+            g.fillRect (r.withWidth (5));
+        }
+        float x = r.getX() + 5 + 9;
+        const float cy = r.getCentreY();
+        const float bw = std::max (26.f, measureText (s.number, 14, Weight::bold) + 10);
+        g.setColour (C.raised);
+        g.fillRoundedRectangle (x, cy - 11, bw, 22, 5.f);
+        drawText (g, s.number, { x, cy - 11, bw, 22 }, 14, Weight::bold, C.ink, juce::Justification::centred);
+        x += bw + 9;
+        const float base = baselineIn (r.getY(), r.getHeight(), 15.5f);
+        x += baseText (g, s.name, x, base, 15.5f, Weight::bold, C.ink) + 9;
+        const std::string word = unavailableNow ? "Unavailable" : s.on ? "On" : "Off";
+        const float statusW = measureText (word, 14, Weight::bold) + 6 + 13;
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.reduceClipRegion (juce::Rectangle<float> (x, r.getY(), r.getRight() - 10 - statusW - 9 - x, r.getHeight()).toNearestInt());
+            baseText (g, s.value, x, base, 15, Weight::regular, C.ink2);
+        }
+        statusAt (g, r.getRight() - 10, cy, word, s.on && ! unavailableNow, s.on && ! unavailableNow ? C.ink : C.ink2, s.on && ! unavailableNow ? C.sel : C.ink3);
+        if (unavailableNow) g.endTransparencyLayer();
+    };
+    for (const auto& it : rackLayout (geo))
+    {
+        const auto r = it.bounds;
+        if (it.kind == RackItem::stage)
+        {
+            stageRow (it.index >= 100 ? model.stagesAfter[(std::size_t) it.index - 100] : model.stagesBefore[(std::size_t) it.index], r);
+            continue;
+        }
+        // .mod: raised, radius 8; the header is a child component
+        g.setColour (C.raised);
+        g.fillRoundedRectangle (r, 8.f);
+        const float bx = r.getX() + 10, bw = r.getWidth() - 20, by = r.getY() + kModHead + 8;
+        if (it.kind == RackItem::pitch && ! isCollapsed ("Pitch"))
+        {
+            // .pv: two .big boxes (well, 1 px line, radius 7, padding 4 10): label 14 px, value 21 px bold; Semitones in gold
+            const std::string st = (model.semitones > 0 ? "+" : "") + minus (std::to_string (model.semitones)) + " st";
+            const std::string ct = minus (fixed (model.cents, 0)) + " ct";
+            for (int k = 0; k < 2; ++k)
+            {
+                const auto b = pitchBoxBounds (k);
+                g.setColour (C.well);
+                g.fillRoundedRectangle (b, 7.f);
+                g.setColour (k == 0 ? C.gold : C.line);
+                g.drawRoundedRectangle (b.reduced (0.5f), 7.f, 1.f);
+                drawText (g, k == 0 ? "Semitones" : "Cents", { b.getX() + 11, b.getY() + 5, b.getWidth() - 22, 18.2f }, 14, Weight::semibold, C.ink2);
+                drawText (g, k == 0 ? st : ct, { b.getX() + 11, b.getY() + 5 + 18.2f, b.getWidth() - 22, lineHeight (21) }, 21, Weight::bold, C.ink);
+            }
+            const double speed = std::pow (2.0, (model.semitones + model.cents / 100.0) / 12.0);
+            const std::string root = KeyboardView::noteName (model.keys.root, model.keys.c3is60);
+            rich (g, "Root **" + root + "** \xc2\xb7 MIDI " + std::to_string (model.keys.root) + " \xc2\xb7 " + model.rootSource + " \xc2\xb7 speed **\xc3\x97" + fixed (speed, 3) + "**",
+                  bx, baselineIn (by + 55.5f + 7 + 34 + 7, 21, 15), 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+        }
+        if (it.kind == RackItem::time && ! isCollapsed ("Time stretch"))
+        {
+            // .modes: 3 x 2 cells of 32 px (well, 1 px line, radius 6, 15 px semibold); the selected one in amber.
+            // Unavailable modes are dimmed; a recipe asking for one shows it in the warning colours.
+            for (int i = 0; i < 6; ++i)
+            {
+                const auto c = modeBounds (i);
+                const bool on = i == model.timeMode, available = i == 5;
+                juce::Colour bg = C.well, border = C.line, ink = C.ink2;
+                Weight w = Weight::semibold;
+                if (on && available) { bg = C.amber; border = C.amber; ink = C.moduleInk; w = Weight::bold; }
+                if (on && ! available) { bg = C.warnBg; border = C.warnBorder; ink = C.warnInk; w = Weight::bold; }
+                if (! on && ! available) ink = C.ink3.withAlpha (0.55f);
+                g.setColour (bg);
+                g.fillRoundedRectangle (c, 6.f);
+                g.setColour (border);
+                g.drawRoundedRectangle (c.reduced (0.5f), 6.f, 1.f);
+                drawText (g, timeModes[i], c, 15, w, ink, juce::Justification::centred);
+            }
+            // .bpm: Tempo, from -> to BPM (dimmed: stage 5b is refused), the Transients toggle at the right (a child)
+            const float rowY = by + 68 + 7;
+            g.beginTransparencyLayer (0.4f);
+            // the row is a flex row that overflows in the mockup: the two values (min-width 0) shrink by the
+            // overflow in proportion to their widths, their text right-aligned and running past the left padding
+            const std::string vals[2] = { fixed (model.tempoFrom, 1), fixed (model.tempoTo, 1) };
+            float vws[2] = { measureText (vals[0], 19, Weight::semibold) + 22, measureText (vals[1], 19, Weight::semibold) + 22 };
+            const float natural = measureText ("Tempo", 14, Weight::semibold) + vws[0] + measureText ("\xe2\x86\x92", 15, Weight::regular) + vws[1]
+                                  + measureText ("BPM", 15, Weight::regular) + (float) transients.preferredWidth() + 5 * 8;
+            if (const float over = natural - bw; over > 0)
+            {
+                const float sum = vws[0] + vws[1];
+                for (auto& v : vws) v -= over * v / sum;
+            }
+            float x = bx;
+            x += baseText (g, "Tempo", x, baselineIn (rowY, 34, 14), 14, Weight::semibold, C.ink2) + 8;
+            for (int k = 0; k < 2; ++k)
+            {
+                const std::string& v = vals[k];
+                const float vw = vws[k];
+                valueBox (g, { x, rowY, vw, 34 }, k == 1, C.sel);
+                drawText (g, v, { x, rowY, vw - 11, 34 }, 19, Weight::semibold, C.ink, juce::Justification::centredRight);
+                x += vw + 8;
+                if (k == 0) x += baseText (g, "\xe2\x86\x92", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink) + 8;
+            }
+            baseText (g, "BPM", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink);
+            g.endTransparencyLayer();
+            // .res: what the renderer does with this stage
+            const float ry = rowY + 34 + 7;
+            const bool requested = model.timeMode != 5;
+            rich (g, requested ? "**Not rendered:** renderer 0.3.0 refuses stage 5b" : "Off: renderer 0.3.0 has no stage 5b yet",
+                  bx, baselineIn (ry, 21, 15), 15, Weight::regular, C.ink2, Weight::bold, requested ? C.warnInk : C.ink);
+            baseText (g, "until S-5 passes (log-spectral distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
+        }
+        if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
+        {
+            for (int i = 0; i < (int) model.effects.size(); ++i)
+            {
+                // .fx: 42 px on the well, radius 7, padding 0 8, gap 8: grip, a 6 px colour bar, name and detail, status
+                const auto& e = model.effects[(std::size_t) i];
+                const auto r2 = effectBounds (i);
+                const bool unavailableNow = ! e.unavailable.empty();
+                const bool dim = e.state == StageState::bypassed || unavailableNow;
+                if (dim) g.beginTransparencyLayer (0.62f);
+                g.setColour (C.well);
+                g.fillRoundedRectangle (r2, 7.f);
+                float x = r2.getX() + 8;
+                // .grip "⋮⋮" (16 px, letter-spacing -2): measured in the mockup at 2x as two columns of three
+                // 2 px dots, 14 px apart, 5.4 px apart vertically, 28 px wide in all
+                g.setColour (C.ink3);
+                for (int col = 0; col < 2; ++col)
+                    for (int row = -1; row <= 1; ++row) g.fillRect (x + 7.f + col * 14.f, r2.getCentreY() - 1.85f + row * 5.4f, 2.f, 2.f);
+                x += 28 + 8;
+                g.setColour (e.colour);
+                g.fillRoundedRectangle (x, r2.getY() + 8, 6, r2.getHeight() - 16, 3.f);
+                x += 6 + 8;
+                const float th = lineHeight (15.5f) * 1.2f / 1.302f, dh = lineHeight (14) * 1.2f / 1.302f, ty = r2.getCentreY() - (th + dh) / 2;
+                drawText (g, e.name, { x, ty, r2.getRight() - x - 100, th }, 15.5f, Weight::bold, C.ink);
+                const std::string word = unavailableNow ? "Unavailable" : statusWord (e.state);
+                const float textW = r2.getRight() - 8 - (measureText (word, 14, Weight::bold) + 6 + 13) - 8 - x;
+                g.setColour (C.ink2);
+                g.setFont (Theme::font (14));
+                g.drawText (juce::String::fromUTF8 (e.detail.c_str()), juce::Rectangle<float> (x, ty + th, textW, dh), juce::Justification::centredLeft, true);
+                const bool on = e.state == StageState::on && ! unavailableNow;
+                statusAt (g, r2.getRight() - 8, r2.getCentreY(), word, on, C.ink, on ? C.sel : C.ink3);
+                if (dim) g.endTransparencyLayer();
+            }
+        }
+    }
+}
+
+void EditorWindowA::paintDock (juce::Graphics& g, const Geometry& geo)
+{
+    const auto& C = Theme::colours();
+    g.setColour (C.panel);
+    g.fillRect (geo.dockTransport);
+    g.fillRect (geo.dockKeys);
+    const auto k = geo.dockKeys;
+    const float kx = k.getX() + 14;
+    if (showKeysLabel) baseText (g, "Keys play", kx, baselineIn (k.getY() + 9, 32, 15), 15, Weight::regular, C.ink2);
+    // .info: Playing <note · vel> +n st · root C3 (MIDI 60, set by you) · zone C2–C4
+    if (! model.keysOn.empty())
+    {
+        juce::Graphics::ScopedSaveState clipInfo (g);
+        g.reduceClipRegion (k.reduced (14, 0).toNearestInt());
+        const float top = k.getY() + 9 + 32 + 3, base = baselineIn (top, lineHeight (15), 15);
+        float x = kx + baseText (g, "Playing ", kx, base, 15, Weight::regular, C.ink2);
+        const int n = model.keysOn.front();
+        const std::string note = KeyboardView::noteName (n, model.keys.c3is60) + " \xc2\xb7 vel " + std::to_string (model.playingVelocity);
+        const float nw = measureText (note, 15, Weight::bold) + 14;
+        g.setColour (C.sel);
+        g.fillRoundedRectangle (x, top - 1, nw, lineHeight (15) + 2, 5.f);
+        baseText (g, note, x + 7, base, 15, Weight::bold, C.selInk);
+        x += nw + measureText (" ", 15, Weight::regular);
+        const int iv = n - model.keys.root;
+        std::string t = (iv >= 0 ? "+" : "\xe2\x88\x92") + std::to_string (std::abs (iv)) + " st \xc2\xb7 root **" + KeyboardView::noteName (model.keys.root, model.keys.c3is60)
+                        + "** (MIDI " + std::to_string (model.keys.root) + ", " + model.rootSource + ")";
+        if (model.keys.zone)
+            t += " \xc2\xb7 zone **" + KeyboardView::noteName (model.keys.zone->first, model.keys.c3is60) + "\xe2\x80\x93" + KeyboardView::noteName (model.keys.zone->second, model.keys.c3is60) + "**";
+        rich (g, t, x, base, 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+    }
+}
+
+// ------------------------------------------------------------------------------------------ mouse
+EditorWindowA::Divider EditorWindowA::dividerAt (juce::Point<float> p) const
+{
+    const auto g = geometry();
+    if (p.y > g.left.getY() && std::abs (p.x - (g.left.getRight() + 1)) <= 4) return Divider::left;
+    if (p.y > g.rack.getY() && std::abs (p.x - (g.rack.getX() - 1)) <= 4) return Divider::rack;
+    if (p.x > g.centre.getX() && p.x < g.centre.getRight() && std::abs (p.y - (g.dockTransport.getY() - 1)) <= 4) return Divider::dock;
+    return Divider::none;
+}
+
+void EditorWindowA::mouseMove (const juce::MouseEvent& e)
+{
+    const auto d = dividerAt (e.position);
+    setMouseCursor (d == Divider::dock ? juce::MouseCursor::UpDownResizeCursor : d != Divider::none ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+}
+
+void EditorWindowA::mouseDown (const juce::MouseEvent& e)
+{
+    dragging = dividerAt (e.position);
+    dragStartSize = dragging == Divider::left ? leftW : dragging == Divider::rack ? rackW : dockH;
+    pitchDrag = -1;
+    effectDrag = -1;
+    for (int k = 0; k < 2; ++k)
+        if (pitchBoxBounds (k).contains (e.position)) { pitchDrag = k; pitchDragStart = k == 0 ? model.semitones : model.cents; }
+    for (int i = 0; i < (int) model.effects.size(); ++i)
+    {
+        const auto r = effectBounds (i);
+        if (r.contains (e.position) && e.position.x < r.getX() + 20) effectDrag = i;   // the grip
+    }
+}
+
+void EditorWindowA::mouseDrag (const juce::MouseEvent& e)
+{
+    const int dx = e.getDistanceFromDragStartX(), dy = e.getDistanceFromDragStartY();
+    if (dragging == Divider::left) { setPanelSizes (dragStartSize + dx, rackW, dockH); return; }
+    if (dragging == Divider::rack) { setPanelSizes (leftW, dragStartSize - dx, dockH); return; }
+    if (dragging == Divider::dock) { setPanelSizes (leftW, rackW, dragStartSize - dy); return; }
+    if (pitchDrag == 0) { model.semitones = juce::jlimit (-48, 48, (int) std::lround (pitchDragStart - dy / 8.0)); repaint(); }
+    if (pitchDrag == 1) { model.cents = juce::jlimit (-100.0, 100.0, std::round (pitchDragStart - dy / 2.0)); repaint(); }
+}
+
+void EditorWindowA::mouseUp (const juce::MouseEvent& e)
+{
+    const auto p = e.position;
+    if (dragging != Divider::none) { dragging = Divider::none; return; }
+    if (pitchDrag >= 0)
+    {
+        if ((pitchDrag == 0 ? (double) model.semitones : model.cents) != pitchDragStart) emit ({ "pitch", model.semitones, 0, fixed (model.cents, 0) });
+        pitchDrag = -1;
+        return;
+    }
+    if (effectDrag >= 0 && e.mouseWasDraggedSinceMouseDown())
+    {
+        for (int i = 0; i < (int) model.effects.size(); ++i)
+            if (i != effectDrag && effectBounds (i).expanded (0, 3).contains (p))
+            {
+                auto moved = model.effects[(std::size_t) effectDrag];
+                model.effects.erase (model.effects.begin() + effectDrag);
+                model.effects.insert (model.effects.begin() + i, moved);
+                emit ({ "effect-move", effectDrag, i });
+                break;
+            }
+        effectDrag = -1;
+        refresh();
+        return;
+    }
+    effectDrag = -1;
+    for (const auto* name : { "History", "Recipe versions", "Save as new variation" })
+        if (headerBounds (name).contains (p)) { setCollapsed (name, ! isCollapsed (name)); return; }
+    for (int i = 0; i < (int) model.slices.size() && i < 16; ++i)
+        if (cellBounds (i).contains (p)) { selectSlice (i); return; }
+    for (auto* v : { &model.stagesBefore, &model.stagesAfter })
+        for (auto& s : *v)
+            if (stageBounds (s.number).contains (p))
+            {
+                if (s.toggleable && s.unavailable.empty())
+                {
+                    s.on = ! s.on;
+                    emit ({ "stage", s.on ? 1 : 0, 0, s.number });
+                    repaint();
+                }
+                return;
+            }
+    for (int i = 0; i < 6; ++i)
+        if (modeBounds (i).contains (p))
+        {
+            if (i == 5) { model.timeMode = 5; emit ({ "time-mode", 5 }); repaint(); }
+            return;
+        }
+    for (int i = 0; i < (int) model.effects.size(); ++i)
+    {
+        const auto r = effectBounds (i);
+        if (! r.contains (p)) continue;
+        auto& fx = model.effects[(std::size_t) i];
+        if (p.x > r.getRight() - 120 && fx.unavailable.empty())
+        {
+            fx.state = fx.state == StageState::on ? StageState::bypassed : StageState::on;
+            emit ({ "effect", fx.state == StageState::on ? 1 : 0, 0, fx.name });
+            repaint();
+        }
+        return;
+    }
+    const auto g = geometry();
+    if (! isCollapsed ("Save as new variation") && juce::Rectangle<float> (14, g.newVariation.getY() + 125.5f, g.left.getWidth() - 28, 34).contains (p) && ! model.collections.empty())
+    {
+        juce::PopupMenu m;
+        for (int i = 0; i < (int) model.collections.size(); ++i) m.addItem (i + 1, juce::String::fromUTF8 (model.collections[(std::size_t) i].c_str()), true, model.collections[(std::size_t) i] == model.collection);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (juce::Rectangle<float> (14, g.newVariation.getY() + 125.5f, g.left.getWidth() - 28, 34).toNearestInt())),
+                         [this] (int r) { if (r > 0) { model.collection = model.collections[(std::size_t) r - 1]; emit ({ "collection", 0, 0, model.collection }); repaint(); } });
+    }
+}
+
+void EditorWindowA::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    for (int k = 0; k < 2; ++k)
+        if (pitchBoxBounds (k).contains (e.position))
+        {
+            if (k == 0) model.semitones = 0; else model.cents = 0;
+            emit ({ "pitch", model.semitones, 0, fixed (model.cents, 0) });
+            repaint();
+        }
+}
+
+void EditorWindowA::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& d)
+{
+    const auto p = e.getEventRelativeTo (this).position;
+    if (! geometry().rack.contains (p)) return;
+    rackScroll -= d.deltaY * 120;
+    layoutChildren();
+    repaint();
+}
+
+bool EditorWindowA::keyPressed (const juce::KeyPress& k)
+{
+    const auto cmd = juce::ModifierKeys::commandModifier;
+    if (k == juce::KeyPress ('z', cmd, 0)) { if (undo.isAvailable() && undo.onClick) undo.onClick(); return true; }
+    if (k == juce::KeyPress ('z', cmd | juce::ModifierKeys::shiftModifier, 0)) { if (redo.isAvailable() && redo.onClick) redo.onClick(); return true; }
+    if (k == juce::KeyPress ('s', cmd, 0)) { if (save.isAvailable() && save.onClick) save.onClick(); return true; }
+    if (k == juce::KeyPress ('r', cmd, 0)) { if (render.isAvailable() && render.onClick) render.onClick(); return true; }
+    return false;
+}
+
+std::string EditorWindowA::reasonAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < 5; ++i) if (modeBounds (i).contains (p)) return i < 3 ? kStretch : i == 3 ? kAkai : kTimeRepitch;
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::time && ! isCollapsed ("Time stretch") && juce::Rectangle<float> (it.bounds.getX(), it.bounds.getY() + kModHead + 8 + 68 + 7, it.bounds.getWidth(), 34 + 7 + 42).contains (p))
+            return kStretch;
+    for (int i = 0; i < (int) model.effects.size(); ++i)
+        if (effectBounds (i).contains (p)) return model.effects[(std::size_t) i].unavailable;
+    for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
+        for (const auto& s : *v)
+            if (stageBounds (s.number).contains (p)) return s.unavailable;
+    return {};
+}
+
+juce::String EditorWindowA::getTooltip() { return juce::String::fromUTF8 (reasonAt (getMouseXYRelative().toFloat()).c_str()); }
+
+} // namespace sv::editor::gui

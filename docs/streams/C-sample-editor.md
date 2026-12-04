@@ -29,3 +29,144 @@ High-resolution PCM waveform inspection; stereo and mono display; sample-accurat
 
 ## Integration dependencies
 Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache (C6) when it exists.
+
+## Status
+
+*2 December 2026, eighth increment, branch `phase-3/sample-editor`. Seventh increment (`f7ab037`) pushed
+(draft PR #5). Nothing is integrated into `develop` yet.*
+
+**This increment.**
+- **Develop merged** (PR #9: CI sanitizer checks, tags as labels). The whole suite ran under ASan and
+  UBSan with `halt_on_error=1`: no report.
+- **Refused stages listed** ([REFUSED-STAGES.md](../research/editor/REFUSED-STAGES.md)): for each doc 09
+  stage still refused, whether it can be built without a decision, and which decision it needs.
+  Finding: ping-pong loops get the forward loop crossfade.
+- **Two of the complete ones built**, each specified first and then implemented:
+  - **eq** (minimum phase, `tg.eq.biquad/1`, W3C Audio EQ Cookbook);
+  - **stereo width** (`tg.width/1`, without bass mono).
+  - Both are checked against independent references (analog prototypes and SciPy; exact integer
+    arithmetic; the mid/side form in long double). Two golden cases were added.
+  - Two targets were amended after the first measurement, and the change is disclosed in
+    [§10 and §11](../research/editor/DSP-SPECIFICATIONS.md).
+
+**Seventh increment.**
+- **Export conversion in `convert()`** ([DSP-SPECIFICATIONS §9](../research/editor/DSP-SPECIFICATIONS.md),
+  written and committed before implementing):
+  - sample-rate conversion between 44.1, 48 and 96 kHz in all six directions (r8brain, the repitch
+    settings);
+  - channel conversion C → 1 and 1 → 2 (proposed `tg.channels/1`, so only with proposed methods);
+  - word length and dither as before; everything else refused.
+  - All targets met at every rate pair. SciPy agrees on 320 outputs. `conversionKeyFor` stays exact.
+    Six conversion cases were added to the golden test.
+- **Loudness normalisation** `tg.loudness/1` (proposed; §4, defined before implementing): an own
+  BS.1770-4 meter in DetMath.
+  - It reads the EBU Tech 3341 signals 1–5 within ±0.1 LU, at 48 and 44.1 kHz.
+  - It agrees with an independent NumPy meter within 1.3 × 10⁻¹¹ LU. The NumPy meter was first
+    checked against BS.1770's published coefficients and the same EBU signals.
+  - Normalising, the true-peak ceiling and the refusals are tested. One golden case was added.
+  - Corrected a wrong value in the old §4 test plan.
+
+**Sixth increment.**
+- **S-5 harness has its own onset instrument** (completing E-103). `tg.eval.onset/1`, an energy-rise
+  detector in the test tree, replaces the product's `tg.onset.flux/1` in the harness. Its definition and
+  analytic tests were committed before measuring, and an independent NumPy implementation agrees
+  sample for sample. Re-measured: recall 1.0 at every ratio, so no onset figure fails; the guard is
+  unchanged. At ×2 WSOLA's attacks come 15 ms **early** (11 onsets for 7 bursts), which corrects the
+  earlier "late" ([S5-EVALUATION-PLAN §7](../research/editor/S5-EVALUATION-PLAN.md)). The S-5 test's
+  only failures are still the four LSD values (known failure).
+- **C4 render/1.2:** `FileRenderer::keyFor` and `conversionKeyFor` give the render's key before
+  rendering, reading no audio. `render()` and `convert()` take their keys from them, so the keys are
+  equal by construction. The golden test checks all 8 cases; another test checks that 25 cases give
+  the same key or error ([ARCHITECTURE §4](../research/editor/ARCHITECTURE.md)).
+- **Golden renders:** the two r8brain repitch cases now fail on any difference too (lead decision
+  after PR #5 run 46805947452: all 8 identical on Linux, macOS and Windows).
+- **Resampler group delay** measured (§6 (j)–(l)), targets committed first: zero to within
+  5 × 10⁻⁷ output sample at every frequency up into the transition band; SciPy agrees within
+  10⁻⁸ sample ([DSP-SPECIFICATIONS §6](../research/editor/DSP-SPECIFICATIONS.md)).
+
+**Fifth increment.**
+- **S-5 harness has its own spectral instrument** (lead decision E-103). `tg.eval.lsd/1` lives in the
+  test tree, shares no code with `sv_dsp`, and is checked against SciPy to 6e-15 dB.
+- **KNOWN FAILURE, kept failing:** the guard is back to 4.0 dB. With the new instrument the WSOLA
+  evaluation baseline measures 8.50 / 5.95 / 5.14 / 7.28 dB at ×0.5 / ×0.8 / ×1.25 / ×2, so the S-5
+  test fails at four ratios. It goes to the independent reviewer
+  ([S5-EVALUATION-PLAN §7](../research/editor/S5-EVALUATION-PLAN.md)).
+- **Resampler measured at 44.1, 48 and 96 kHz and across the transition band:**
+  - targets committed before measuring; all met;
+  - −3 dB point at 0.97997 × the lower Nyquist, at every rate and transposition;
+  - cross-checked with SciPy ([DSP-SPECIFICATIONS §6](../research/editor/DSP-SPECIFICATIONS.md)).
+- **Fixes from the first full-matrix run** (PR #5, run 46794862902 at `3de7216`; the golden renders
+  were already identical on macOS and Windows):
+  - **canonical number text is platform-independent.** macOS wrote 17 digits for subnormal values
+    (`5e-324` came out as `4.9406564584124654e-324`), because libc++'s stream extraction fails on
+    them. `parseDouble` and `canonicalNumber` now use exact integer arithmetic only, with no C or C++
+    library conversion. On Linux nothing changed: the 7,100 reference doubles, the corpus and example
+    recipe hashes and the golden renders and keys are byte identical before and after. A new test
+    names the subnormal cases explicitly;
+  - **ASCII-only test names.** The four resampling tests had "§" in their names, which ctest's filter
+    mangled on Windows, so they never ran there. All 49 names are now ASCII;
+  - **the golden test prints a per-case table** with the platform and compiler, and is tagged
+    `[print-on-pass]` (a ctest label through `ADD_TAGS_AS_LABELS`), so CI prints it on every platform.
+
+**Fourth increment.**
+- **Contracts adopted:**
+  - sv::Result and sv::Error;
+  - C1 `PcmSource`, with files opened through `sv::audio::PcmReader`; the file renderer reads only the
+    recipe's region;
+  - C4 render/1.1, including `convert()`.
+  - No rendered byte and no render-key digest changed.
+- **`tg.spectrum/2`:** correct low-frequency bands.
+
+**Done and tested.**
+- Architecture, Paula's Revenge review, ADR proposals P-1 to P-11
+  ([ARCHITECTURE.md](../research/editor/ARCHITECTURE.md),
+  [PAULAS-REVENGE-REVIEW.md](../research/editor/PAULAS-REVENGE-REVIEW.md),
+  [ADR-PROPOSALS.md](../research/editor/ADR-PROPOSALS.md)).
+- [DSP specifications](../research/editor/DSP-SPECIFICATIONS.md) for review: DC removal, channel
+  modes and mid/side, clipping, normalisation, quantisation, resampling quality, dither, and character
+  versus defect.
+- `sv_recipe` (`recipe/1.0.0`, `recipe-canonical/1`). New recipes pin `render_version` 0.3.0 and
+  resampler `r8brain.24/7.7`.
+- `sv_dsp`:
+  - deterministic maths, including a new `log`;
+  - fades `tg.fade/1`, zero crossings, onsets `tg.onset.flux/1`, loop crossfade `tg.loop-xfade/1`
+    (ported from Paula's Revenge);
+  - true peak `tg.truepeak/1`;
+  - spectrogram and spectrum `tg.spectrum/2`;
+  - PCM column peaks and the stretch adapter interface.
+- `sv_render` 0.3.0:
+  - stages 1, 2, 4, 5a repitch, 7, 8, 9 and 10 (peak and **true peak**);
+  - a true-peak reading on every render;
+  - TPDF dither;
+  - **proposed** DC removal (`tg.dc-remove/1`) and channel modes (`tg.channels/1`), refused unless
+    `RenderOptions::enableProposedMethods` is set, until ChatGPT reviews them;
+  - 0.3.0 renders every 0.1.0 and 0.2.0 recipe to the same bytes.
+- `sv_editor`: markers, crop, silence trim, reverse, loops and crossfade, fades, gain, normalise,
+  transpose, root note and capture, zero-crossing snap, slices and virtual slices, undo/redo with a
+  labelled history, and audition of the processed render.
+- Breakbeat slicing evaluation ([SLICING-EVALUATION.md](../research/editor/SLICING-EVALUATION.md)).
+- The S-5 harness, with the in-house WSOLA **evaluation baseline** (test tree only, not a product
+  choice). Results are in [S5-EVALUATION-PLAN.md §7](../research/editor/S5-EVALUATION-PLAN.md).
+- Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
+- [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
+
+**Tests.** `sv_tests_editor`, 64 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 63 pass
+in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
+Sanitizers report nothing.
+
+**Not done.**
+- Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
+- Effects other than eq (minimum phase) and stereo width (without bass mono): each needs a decision.
+- Loudness normalisation for more than two channels; its review (proposed).
+- The keyboard voice resampler (plan P-11).
+- Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
+- Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
+  96 kHz; formats other than WAV.
+- GUI code.
+
+**Limitations.**
+- The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
+  renderer reads regions only.
+- Repitched renders depend on the C library's `sin`, `cos` and `exp` (r8brain's filter design). They
+  were identical on all three CI platforms, and the golden test now fails on any difference.
+- Slicing and stretch measures use synthetic material only.
