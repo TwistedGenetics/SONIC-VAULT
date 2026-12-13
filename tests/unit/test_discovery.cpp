@@ -1049,7 +1049,7 @@ lib::Revalidation useAfterChange (MountedAliasCase& c, std::int64_t id, const ch
 }
 } // namespace
 
-TEST_CASE ("Alias targets moved on their volume while it stays mounted are found again at use, with no volume change (SV-R44, Review 02)", "[library][discovery][aliases]")
+TEST_CASE ("Alias targets moved on their volume while it stays mounted are found again at use, with no volume change (SV-R44, Review 02)", "[library][discovery][aliases][print-on-pass]")
 {
     MountedAliasCase c;
     const auto signature = sv::platform::mountedVolumesSignature();
@@ -1078,7 +1078,7 @@ TEST_CASE ("Alias targets moved on their volume while it stays mounted are found
     c.checkRescan();
 }
 
-TEST_CASE ("Alias targets renamed while their drive stays mounted are found again at use (SV-R44, Review 02)", "[library][discovery][aliases]")
+TEST_CASE ("Alias targets renamed while their drive stays mounted are found again at use (SV-R44, Review 02)", "[library][discovery][aliases][print-on-pass]")
 {
     MountedAliasCase c;
     c.aliases.moveTarget (c.elsewhere / "Breaks", c.elsewhere / "Breaks (renamed)");
@@ -1096,7 +1096,7 @@ TEST_CASE ("Alias targets renamed while their drive stays mounted are found agai
     c.checkRescan();
 }
 
-TEST_CASE ("Alias targets moved into a subfolder are found again at use; into their own library, they are not used (SV-R44, Review 02)", "[library][discovery][aliases]")
+TEST_CASE ("Alias targets moved into a subfolder are found again at use; into their own library, they are not used (SV-R44, Review 02)", "[library][discovery][aliases][print-on-pass]")
 {
     SECTION ("into a subfolder beside where they were")
     {
@@ -1130,7 +1130,7 @@ TEST_CASE ("Alias targets moved into a subfolder are found again at use; into th
     }
 }
 
-TEST_CASE ("An alias target replaced by a different file with the same name: found at the same path and marked changed, or reported broken; never missing (SV-R44, Review 02)", "[library][discovery][aliases]")
+TEST_CASE ("An alias target replaced by a different file with the same name: found at the same path and marked changed, or reported broken; never missing (SV-R44, Review 02)", "[library][discovery][aliases][print-on-pass]")
 {
     MountedAliasCase c;
     const auto kickSize = (std::int64_t) fs::file_size (c.elsewhere / "Kick.wav");
