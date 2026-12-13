@@ -29,7 +29,11 @@ public:
         method has no weights. */
     ModelId model() const override;
     std::string preprocessingVersion() const override { return preprocessing; }
+    /** The whole source: decoder copied from info (1.2), no region. */
     Result<Embedding> embed (const PcmInfo& info, const float* const* channels, std::int64_t frames) override;
+    /** A part of the source (1.2): `channels` point at source frame `start`; the embedding's region is
+        {start, frames}. invalid_input when start < 0, frames <= 0, or (info.frames > 0) start + frames > info.frames. */
+    Result<Embedding> embedRegion (const PcmInfo& info, const float* const* channels, std::int64_t start, std::int64_t frames);
 };
 
 } // namespace sv::ml::testing

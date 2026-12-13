@@ -160,7 +160,7 @@ Three separate quantities, never mixed:
   - Below it, the value goes to the review queue (F-01) or is withheld.
   - Thresholds come from risk–coverage curves on the reference set and need owner approval.
 
-## 6. Embeddings: contract C2 (`embedding/1.1`) as implemented
+## 6. Embeddings: contract C2 (`embedding/1.2`) as implemented
 
 - **The contract** is the lead-owned header `sv/contracts/Embedding.h` (`embedding/1.1`, develop `35f3c33`). It adopted this stream's 1.0 shape, including `preprocessingVersion()`. `sv/ml/Embedding.h` aliases its types and helpers, and `sv/ml/Result.h` aliases `sv::Result`, so sv_ml has no copies.
 - **Invariants**, checked by `contractViolation()` and by tests:
@@ -172,9 +172,11 @@ Three separate quantities, never mixed:
 - **Proposed rule (lead to approve).** The preprocessing version includes the execution provider and precision (for example `clap-48k-mono-10s/1+ort-coreml-fp16`), unless a measured equivalence for that model and pair of providers is recorded: cosine ≥ 0.999 at p99 on a fixed set of synthetic and reference clips. This keeps CPU and ANE vectors from being mixed by accident.
 - **Segments.** The C2 `embed()` returns the pooled whole-file vector (`embeddings.segment = -1`). Per-window or per-bar vectors (doc 07: loops store per-bar embeddings) need an `embedSegments()` addition: proposed for `embedding/1.1`, after Stream E says what it needs.
 - **Storage.** `embeddings.dtype` allows f16 and i8. Quantisation error against f32 is to be measured per model before f16 is used (recall at 10 in Stream E's benchmarks).
-- **Identity kept (Review 02).** Embedding identity stays the PCM hash, with preprocessing in `inputHash` and the model's name, version and weights hash in `ModelId`; vectors are comparable only inside one namespace (`comparable()`). Two additions are proposed to the lead for `embedding/1.2`; neither changes 1.1:
-  - **Decoder provenance.** `PcmInfo` names the PCM hash method but not the decoder that produced the PCM. A stored vector should record the decoder's name and version beside `inputHash` (in the evidence JSON of section 9). The identity does not change, since a different decoder output already gives a different `pcmHash`. What changes is that a `pcmHash` change can be traced to a decoder upgrade, which Stream E needs to keep user pair decisions across decoder versions (Review 02, E).
-  - **Region identity.** A vector of part of a file (a slice, a bar, a region the user marks) is identified by (`inputHash`, start frame, frame count), counted in source frames of the decoded PCM. The whole file has no region. Putting the region inside `inputHash` would break `inputHashSource()` (C1 matching) or `preprocessingOf()` (comparability), so it needs its own field: an optional `Region { startFrame, frameCount }` in `Embedding`, with `comparable()` unchanged. Regions of the same model and preprocessing then stay comparable with each other and with whole-file vectors.
+- **Identity and provenance (`embedding/1.2`, the lead's PR #13, after Review 02).** Embedding identity stays the PCM hash, with preprocessing in `inputHash` and the model's name, version and weights hash in `ModelId`; vectors are comparable only inside one namespace (`comparable()`, unchanged).
+  - **Decoder provenance.** `Embedding::decoder` copies C1's `PcmInfo::decoder`. It is recorded, not compared: a decoder change that alters the PCM already changes `pcmHash`.
+  - **Region identity.** `Embedding::region` (`{start, frames}` in source frames; absent for the whole source) is outside `inputHash`. The identity of an embedded input is (`inputHash`, region), compared by `sameInput()`.
+  - **In sv_ml.** The reference provider copies the decoder in `embed()` (whole source, no region) and has `embedRegion(info, channels, start, frames)`, which checks the region against the source and sets it. `contractViolation()` refuses a region with a negative start or no frames.
+  - **Storage** of the two fields goes into migration 10 through the lead.
 - **Reference provider.** `BandEnergyProvider` (32 log-band energies, level-invariant). It is deterministic bit for bit on one build and platform, and its errors are stable (`invalid_input`, `non_finite_input`, `silent_input`, `too_short`). It is for tests only and never stored. Stream E's own mock (hash-seeded vectors with planted neighbours) stays E's.
 
 ## 7. Classification and fusion (doc 07 hybrid, made concrete)

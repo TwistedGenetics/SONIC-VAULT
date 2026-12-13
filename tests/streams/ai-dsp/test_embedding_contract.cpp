@@ -1,4 +1,4 @@
-// Contract C2 (embedding/1.1, sv_contracts): sv_ml's aliases and helpers and the deterministic reference
+// Contract C2 (embedding/1.2, sv_contracts): sv_ml's aliases and helpers and the deterministic reference
 // provider. Stream D.
 // Synthetic signals only, generated here. These tests check the contract (shape, determinism,
 // provenance fields, errors) and coarse sanity of the reference provider; they make no accuracy claim.
@@ -26,7 +26,7 @@ const std::string fileB = "xxh3-128:ffeeddccbbaa99887766554433221100";
 
 PcmInfo info (int channels, double rate, std::int64_t frames, const std::string& pcmHash, const std::string& contentHash = fileA)
 {
-    return PcmInfo { .channels = channels, .sampleRate = rate, .frames = frames, .contentHash = contentHash, .pcmHash = pcmHash };
+    return PcmInfo { .channels = channels, .sampleRate = rate, .frames = frames, .contentHash = contentHash, .pcmHash = pcmHash, .decoder = {} };
 }
 
 std::vector<float> sine (double hz, double seconds, double rate, double amp = 0.5)
@@ -96,7 +96,7 @@ TEST_CASE ("C2 helpers: input hash, normalisation, cosine and comparability", "[
     STATIC_CHECK (std::is_same_v<sv::ml::PcmInfo, sv::contracts::PcmInfo>);
     STATIC_CHECK (std::is_same_v<sv::ml::Embedding, sv::contracts::Embedding>);
     STATIC_CHECK (std::is_same_v<sv::ml::EmbeddingProvider, sv::contracts::EmbeddingProvider>);
-    CHECK (std::string (embeddingContractVersion) == "embedding/1.1");
+    CHECK (std::string (embeddingContractVersion) == "embedding/1.2");   // the lead moved C2 to 1.2 (PR #13)
 
     // inputHash = "<pcmHash>/<preprocessing>", split at the FIRST '/': the preprocessing may contain '/'.
     const std::string prep = "clap-48k-mono-10s/1+ort-coreml-fp16";
@@ -121,7 +121,7 @@ TEST_CASE ("C2 helpers: input hash, normalisation, cosine and comparability", "[
     CHECK (std::isnan (cosine ({ 0, 0 }, { 1, 2 })));
 
     const ModelId m { "m", "1", std::string (64, 'a') };
-    Embedding a { m, { 1, 0 }, hashA + "/p/1" }, b { m, { 0, 1 }, hashB + "/p/1" };
+    Embedding a { m, { 1, 0 }, hashA + "/p/1", {}, std::nullopt }, b { m, { 0, 1 }, hashB + "/p/1", {}, std::nullopt };
     CHECK (comparable (a, b));                           // other audio, same model and preprocessing
     b.inputHash = hashB + "/p/2";
     CHECK_FALSE (comparable (a, b));                     // other preprocessing
@@ -135,7 +135,7 @@ TEST_CASE ("C2 helpers: input hash, normalisation, cosine and comparability", "[
 TEST_CASE ("C2 contract violations are detected", "[ai-dsp][embedding]")
 {
     const ModelId m { "m", "1", std::string (64, 'a') };
-    Embedding e { m, { 0.6f, 0.8f }, hashA + "/prep/1" };
+    Embedding e { m, { 0.6f, 0.8f }, hashA + "/prep/1", {}, std::nullopt };
     CHECK (contractViolation (e, 2).empty());
     CHECK_FALSE (contractViolation (e, 3).empty());                                   // dimension
     { auto x = e; x.values = { 0.6f, 0.9f };            CHECK_FALSE (contractViolation (x, 2).empty()); }   // norm
@@ -254,4 +254,52 @@ TEST_CASE ("The reference provider refuses invalid input with a stable code", "[
     CHECK (code (p.embed (info (1, 44100, n, hashA), bc, n)) == "non_finite_input");
     bad[1000] = std::numeric_limits<float>::infinity();
     CHECK (code (p.embed (info (1, 44100, n, hashA), bc, n)) == "non_finite_input");
+}
+
+TEST_CASE ("C2 1.2: the reference provider records the decoder and identifies regions", "[ai-dsp][embedding]")
+{
+    STATIC_CHECK (std::is_same_v<sv::ml::EmbeddingRegion, sv::contracts::EmbeddingRegion>);
+    CHECK (std::string (embeddingContractVersion) == "embedding/1.2");
+    BandEnergyProvider p;
+    const double rate = 44100;
+    const auto x = sine (220.0, 1.0, rate);
+    auto in = info (1, rate, (std::int64_t) x.size(), hashA);
+    in.decoder = "dr_wav/0.14.7";
+    const float* ch[1] = { x.data() };
+    const auto whole = p.embed (in, ch, (std::int64_t) x.size());
+    REQUIRE (whole.ok());
+    CHECK (whole->decoder == "dr_wav/0.14.7");               // decoder provenance copied from C1
+    CHECK_FALSE (whole->region.has_value());                 // the whole source
+    CHECK (contractViolation (*whole, p.dimension()).empty());
+
+    const float* firstHalf[1] = { x.data() };
+    const float* secondHalf[1] = { x.data() + 22050 };
+    const auto a = p.embedRegion (in, firstHalf, 0, 22050);
+    const auto b = p.embedRegion (in, secondHalf, 22050, 22050);
+    const auto a2 = p.embedRegion (in, firstHalf, 0, 22050);
+    REQUIRE (a.ok());
+    REQUIRE (b.ok());
+    REQUIRE (a2.ok());
+    CHECK (a->region == EmbeddingRegion { 0, 22050 });
+    CHECK (b->region == EmbeddingRegion { 22050, 22050 });
+    CHECK (a->decoder == "dr_wav/0.14.7");
+    CHECK (a->inputHash == whole->inputHash);                // the region is not part of inputHash
+    CHECK (sameInput (*a, *a2));
+    CHECK_FALSE (sameInput (*a, *b));
+    CHECK_FALSE (sameInput (*a, *whole));
+    CHECK (comparable (*a, *b));                             // comparability is model and preprocessing only
+    CHECK (contractViolation (*a, p.dimension()).empty());
+
+    // Regions outside the source, or empty, are refused; a contract check catches a malformed region.
+    auto code = [] (const Result<Embedding>& r) { return r.ok() ? std::string ("ok") : r.error().code; };
+    CHECK (code (p.embedRegion (in, firstHalf, -1, 100)) == "invalid_input");
+    CHECK (code (p.embedRegion (in, firstHalf, 0, 0)) == "invalid_input");
+    CHECK (code (p.embedRegion (in, secondHalf, 22051, 22050)) == "invalid_input");
+    auto bad = *a;
+    bad.region = EmbeddingRegion { 0, 0 };
+    CHECK_FALSE (contractViolation (bad, p.dimension()).empty());
+    // A 1.1-style source with no decoder gives an empty decoder (additive change).
+    const auto noDecoder = embedMono (p, x, rate);
+    REQUIRE (noDecoder.ok());
+    CHECK (noDecoder->decoder.empty());
 }

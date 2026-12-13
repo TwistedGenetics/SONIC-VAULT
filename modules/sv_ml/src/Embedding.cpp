@@ -59,6 +59,8 @@ std::string contractViolation (const Embedding& e, int dimension, double normTol
     if (std::abs (std::sqrt (sum) - 1.0) > normTolerance) return "not L2-normalised (norm " + std::to_string (std::sqrt (sum)) + ")";
     if (! sv::contracts::isHashText (inputHashSource (e.inputHash)) || preprocessingOf (e.inputHash).empty())
         return "inputHash is not <pcmHash>/<preprocessing version> (pcmHash: xxh3-128:<32 lower-case hex>)";
+    if (e.region && (e.region->start < 0 || e.region->frames <= 0))
+        return "region must have start >= 0 and frames > 0";
     return {};
 }
 

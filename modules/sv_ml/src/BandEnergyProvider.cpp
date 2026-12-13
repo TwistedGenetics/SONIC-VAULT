@@ -75,7 +75,19 @@ Result<Embedding> BandEnergyProvider::embed (const PcmInfo& info, const float* c
     e.model = model();
     e.values = std::move (values);
     e.inputHash = makeInputHash (info.pcmHash, preprocessing);   // the PCM's identity, never the file's bytes (C2 1.1)
+    e.decoder = info.decoder;                                     // decoder provenance (C2 1.2)
     return e;
+}
+
+Result<Embedding> BandEnergyProvider::embedRegion (const PcmInfo& info, const float* const* channels, std::int64_t start, std::int64_t frames)
+{
+    if (start < 0 || frames <= 0) return Result<Embedding>::failure ("invalid_input", "region needs start >= 0 and frames > 0");
+    if (info.frames > 0 && start > info.frames - frames)
+        return Result<Embedding>::failure ("invalid_input", "region [" + std::to_string (start) + ", " + std::to_string (start + frames)
+                                                            + ") is outside the source's " + std::to_string (info.frames) + " frames");
+    auto r = embed (info, channels, frames);
+    if (r.ok()) r.value().region = EmbeddingRegion { start, frames };
+    return r;
 }
 
 } // namespace sv::ml::testing
