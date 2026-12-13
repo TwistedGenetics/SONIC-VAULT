@@ -7,6 +7,7 @@ foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
 endforeach()
+list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/test_rehearsal_conformance.cpp")   # REHEARSAL ONLY, not committed
 add_executable(sv_tests_editor ${SV_EDITOR_TEST_SOURCES})
 set(SV_EDITOR_TEST_LIBS sv_recipe sv_core)
 foreach(sv_editor_lib sv_dsp sv_render sv_editor)
