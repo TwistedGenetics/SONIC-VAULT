@@ -32,15 +32,48 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, eighth increment, branch `phase-3/sample-editor`. Seventh increment (`f7ab037`) pushed
-(draft PR #5). Nothing is integrated into `develop` yet.*
+*2 December 2026, ninth increment (Review 02 items, editor GUI to variant A), branch
+`phase-3/sample-editor`, pushed by the stream from 12:35 (lead's process change). Nothing is integrated
+into `develop`. Review 03 evidence: [docs/parallel/review-03/stream-C.md](../parallel/review-03/stream-C.md).*
 
-**This increment.**
+**Ninth increment.**
+- **Develop merged** twice (3ef2a95: Review 02, D-34, D-35, E-115; 138e046: D-36 to D-42).
+- **Review 02 DSP items (E-115):**
+  - −0.3 dBFS default for Normalise (`EditSession::normaliseToDefaultPeak`); TPDF dither stays a
+    setting of the render, and the default for callers is "dither only when reducing to integer PCM, never
+    on a bit-perfect copy" (`exactAtWordLength`); a renderer-level default would change existing render
+    keys (renderer 0.4.0 question for the lead, §7);
+  - DC removal by region mean; the 5 Hz DC high-pass is a separate method with its frequency and phase
+    response stated (§1); mid/side convention stated (amplitude-preserving, §2); loudness refused below
+    400 ms (unchanged); the proposed-method gate kept; **ping-pong crossfades refused**
+    (`loop_crossfade_undefined`);
+  - **true peak** against an independent 64x FFT reference on EBU Tech 3341 signals 15–19, tones up to
+    0.49 fs, impulses, a step and noise: `tg.truepeak/1` over-reads by at most +0.019 dB and under-reads
+    noise by up to −0.256 dB; in Review 01's 0.29 dB noise case ours is −0.221 dB from the reference and
+    libebur128 −0.509 dB (its 49-tap Hann interpolator rolls off above 0.38 fs). No threshold changed;
+  - **S-5:** the instrument and the 4.0 dB guard unchanged, still failing; the four failures listed one by
+    one; criteria **preregistered before measuring any alternative**, transparent (T1–T11) and vintage
+    (V1–V6) apart ([S5-CRITERIA.md](../research/editor/S5-CRITERIA.md)); licence review continued
+    ([S5-LICENCES.md](../research/editor/S5-LICENCES.md));
+  - DSP-Lab (read-only, `beaf816`) is specification-only ("no measurements or certification yet"), so no
+    numerical validation could run through it; our independent Python references follow its rules.
+- **Editor GUI (D-34, D-42):** shared components in JUCE and the **variant A window**
+  (`modules/sv_editor/gui/EditorWindowA.*`), with side-by-side comparisons at 1680 x 1050 and
+  3360 x 2100 plus crops (`design/editor/comparisons/`), every deviation with its reason
+  ([GUI-DEVIATIONS.md](../research/editor/GUI-DEVIATIONS.md)). Controls without an engine feature are
+  shown unavailable with their reason. No screenshot baseline replaced.
+- **D-40 slice-marker storage proposed** (no migration): `schema/proposed/C-slice-markers.sql`,
+  [SLICE-STORAGE.md](../research/editor/SLICE-STORAGE.md), checked against 0001–0008.
+- **D-41 checked:** no UI text or document of this stream claims hardware emulation; "SP-1200 style" is
+  kept as a hardware-inspired name.
+- **Token proposal:** the P-2 colours added to `design/tokens/modular-dark.json` as a proposal commit.
+
+**Eighth increment.**
 - **Develop merged** (PR #9: CI sanitizer checks, tags as labels). The whole suite ran under ASan and
   UBSan with `halt_on_error=1`: no report.
 - **Refused stages listed** ([REFUSED-STAGES.md](../research/editor/REFUSED-STAGES.md)): for each doc 09
   stage still refused, whether it can be built without a decision, and which decision it needs.
-  Finding: ping-pong loops get the forward loop crossfade.
+  Finding: ping-pong loops get the forward loop crossfade (resolved in the ninth increment by refusal).
 - **Two of the complete ones built**, each specified first and then implemented:
   - **eq** (minimum phase, `tg.eq.biquad/1`, W3C Audio EQ Cookbook);
   - **stereo width** (`tg.width/1`, without bass mono).
@@ -159,10 +192,12 @@ Sanitizers report nothing.
 - Effects other than eq (minimum phase) and stereo width (without bass mono): each needs a decision.
 - Loudness normalisation for more than two channels; its review (proposed).
 - The keyboard voice resampler (plan P-11).
-- Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
+- Beat-grid and equal slicing in `EditSession` (the window computes them for display); the onset-curve
+  output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
   96 kHz; formats other than WAV.
-- GUI code.
+- The spectrogram view; the window opened from the app (integration with EditSession, audition and the
+  library); a macOS comparison of the GUI.
 
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
