@@ -1,6 +1,22 @@
-# Keeping your pair decisions when a decoder changes (conservative strategy, version 2)
+# Keeping your pair decisions when a decoder changes (version 3: a confirmed action, D-46)
 
-**Status.** Version 2 is the conservative strategy Review 02 asks for (item 6), building on E-104. Version 1 carried a decision over whenever a file's bytes were unchanged; version 2 carries a decision over only on audio-identical evidence.
+**Status.** Version 3 implements owner decision D-46 (2 December 2026): a confirmed **"Keep my earlier decisions"** action after decoder updates. Its requirements, as given:
+- verify original file identities and provenance;
+- keep a decision only where correspondence is reliably established;
+- flag ambiguous matches for manual review;
+- preview and undo;
+- an audit trail;
+- never delete, move or merge samples.
+
+**What changed from version 2.**
+- **Version 2's rule is kept as the test of "reliably established":** bit-identical decoded frames (§2, §3.2).
+- **Nothing is carried automatically any more.** Even proven keeps are listed in a preview and applied only on your confirmation, and they can be undone (§7).
+- **Status of the parts:**
+  - the engine is implemented in C++: `sv::similarity::keep` (`KeepDecisions.h`, rule `keep-decisions/0.1-proto`), tested in `test_keep_decisions.cpp`;
+  - the data model is proposed for migration 11 section 6, through the lead;
+  - there is no interface until a design is approved.
+
+**History.** Version 2 was the conservative strategy Review 02 asked for (item 6), building on E-104. Version 1 carried a decision over whenever a file's bytes were unchanged; version 2 carried a decision over only on audio-identical evidence.
 - **Implemented:** a prototype of the rule, `prototypes/similarity/carry_over.py`, with tests (`test_carry_over.py`, generated hashes only).
 - **Not implemented:** no scanner code, no schema migration.
 - **Owners.** The scanner hook belongs to Stream A, the rule to Stream E (`sv_similarity`), and the schema to the lead.
@@ -109,6 +125,37 @@ For each active decision `(A, B)` and each side:
 - the history chain complete after several decoder changes;
 - the step reads and writes no audio file and no sample row.
 
+## 7. Version 3: the confirmed action (D-46)
+
+**The three steps.** All are pure: no database, file or audio access in the engine.
+1. **Preview** (`keep::preview`). The decisions considered are those whose audio was decoded anew on at least one side.
+   - **keep:** only when every changed side is proven:
+     - **Identity.** The succession's sample still has the same file bytes and now has the succession's new audio hash. No two old audio hashes lead to one new hash.
+     - **Frames.** The evidence is `frames_identical`.
+     - **No split.** Each old hash leads to one new hash.
+     - **Still a pair.** The two sides are still different, and there is no active decision for the new pair already.
+   - **review:** everything else, with the first reason that applies, in this order:
+     `identity_unverified`, `decoder_split`, `earlier_decoding`, `source_changed`, `now_audio_identical`, `conflicting_decision` (including several decisions leading to one new pair), `already_decided`.
+   - The preview records a digest of everything it was computed from.
+2. **Apply** (`keep::apply`), only with your confirmation and only if the inputs still match the preview's digest. Otherwise it fails with `stale_preview`, and you preview again.
+   - **What it records.** For each kept decision, a new decision row on the new pair, with the same decision, suggestion, score and decision time, and `carried_from` pointing to the old row.
+   - **Nothing is ended.** The old decision keeps applying to any copy not yet re-decoded, for example on an offline drive.
+   - **Nothing is recorded for a review item.**
+3. **Undo** (`keep::undo`). It ends exactly the rows the run recorded that are still active, with `end_reason = 'undone'`. A row you have since withdrawn or replaced is left as it is, and listed.
+
+**Idempotent.** Previewing after applying lists nothing new, because a decision with an active row carried from it is skipped.
+
+**Audit trail** (migration 11 section 6, proposed):
+- **`decision_keep_runs`:** one row per action, with the rule version, the input digest, the preview, confirmation and undo times, and the counts. Its state moves only forward: previewed → applied → undone, or previewed → abandoned.
+- **`decision_keep_items`:** every decision in the preview, with its outcome, its reason, the evidence as JSON (succession ids, content hashes, hash methods, decoders), and the new decision row once applied.
+- **Never deleted or edited.** Both tables refuse deletion, and the evidence cannot be edited (triggers, tested in `test_schema_proposal.py`).
+
+**Provenance.** C1 and C2 1.2 (E-116) give each decision the decoder of each side when you decided (`decoder_lo`, `decoder_hi`, proposed). The scanner's successions record the old and new decoder and hash method.
+
+**Limitation.** A file decoded anew twice since your decision goes to review (`identity_unverified`). Its chain is never followed. Running the action after each update avoids this.
+
+**What the engine never does:** delete, move, merge or rename samples or files, or touch derived data. Embeddings, fingerprints and groups are recomputed, never carried.
+
 ## 6. Open questions
 
 **Engineering:**
@@ -116,4 +163,5 @@ For each active decision `(A, B)` and each side:
 2. Should successions be kept for good? They are history, and small.
 
 **Owner:**
-- whether a bulk "keep all my earlier decisions" action is wanted, given that it always needs a confirmation listing them.
+- ~~whether a bulk "keep all my earlier decisions" action is wanted~~: answered by D-46 (yes, confirmed, with preview and undo).
+- **Still open:** should a pure hash-method change (`frames_identical` on every side) still wait for your confirmation, as version 3 does, or apply on its own? Version 3 waits, being the more conservative.

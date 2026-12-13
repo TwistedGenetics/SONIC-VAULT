@@ -150,6 +150,71 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(self.con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_decoder_provenance_columns(self):
+        # C1/C2 1.2 (E-116): the decoder of each side is recorded with a decision and is never edited.
+        self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by, decided_at,"
+                         " decoder_lo, decoder_hi) VALUES (?, ?, 'not_duplicate', 'near-duplicate/0.1-proto', 't', 'dr_wav/0.14.7', 'dr_mp3/0.6.40')",
+                         (h(1), h(3)))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE near_duplicate_decisions SET decoder_lo = 'dr_wav/0.14.8'")
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2', end_reason = 'undone'")   # D-46 undo
+        self._model()
+        eid = self._embed(h(3))
+        self.assertEqual(self.con.execute("SELECT decoder, region_start, region_frames FROM embeddings WHERE id = ?", (eid,)).fetchone(),
+                         ("", -1, 0))
+        # A region of the same audio is another input (sameInput); the same region twice is refused.
+        ins = ("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, region_start, region_frames, decoder, dtype, vector,"
+               " created_at) VALUES (?, 1, 'mock-preproc-1', ?, ?, 'dr_wav/0.14.7', 'f16', x'0000', 't')")
+        self.con.execute(ins, (h(3), 0, 4410))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute(ins, (h(3), 0, 4410))
+        with self.assertRaises(sqlite3.IntegrityError):                  # the decoder is not part of the identity
+            self.con.execute(ins.replace("'dr_wav/0.14.7'", "'dr_wav/0.14.8'"), (h(3), 0, 4410))
+        for start, frames in ((-1, 10), (5, 0), (-2, 0)):                # a region needs start >= 0 and frames > 0
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.con.execute(ins, (h(3), start, frames))
+        self.assertEqual(sorted(self.con.execute("SELECT region_start, region_frames, decoder FROM embedding_samples WHERE sample_id = 3")),
+                         [(-1, 0, ""), (0, 4410, "dr_wav/0.14.7")])
+
+    def test_keep_decisions_audit_trail(self):
+        # D-46: a confirmed action with preview, undo and an audit trail that is never deleted or edited.
+        self._decide(h(1), h(3))
+        old = self.con.execute("SELECT id FROM near_duplicate_decisions").fetchone()[0]
+        self.con.execute("INSERT INTO decision_keep_runs (id, rule_version, input_digest, previewed_at, kept, to_review)"
+                         " VALUES (1, 'keep-decisions/0.1-proto', ?, 't1', 1, 0)", (h(9),))
+        item = ("INSERT INTO decision_keep_items (run_id, decision_id, outcome, reason, new_hash_lo, new_hash_hi, evidence)"
+                " VALUES (1, ?, ?, ?, ?, ?, '{}')")
+        with self.assertRaises(sqlite3.IntegrityError):                  # keep only with frames_identical evidence
+            self.con.execute(item, (old, "keep", "earlier_decoding", h(5), h(6)))
+        with self.assertRaises(sqlite3.IntegrityError):                  # a kept item names its new pair
+            self.con.execute(item, (old, "keep", "frames_identical", None, None))
+        with self.assertRaises(sqlite3.IntegrityError):                  # a review item records no new pair
+            self.con.execute(item, (old, "review", "decoder_split", h(5), h(6)))
+        self.con.execute(item, (old, "keep", "frames_identical", h(5), h(6)))
+        with self.assertRaises(sqlite3.IntegrityError):                  # a run moves only forward
+            self.con.execute("UPDATE decision_keep_runs SET state = 'undone', undone_at = 't3', confirmed_at = 't2'")
+        with self.assertRaises(sqlite3.IntegrityError):                  # applied needs the confirmation time
+            self.con.execute("UPDATE decision_keep_runs SET state = 'applied'")
+        self.con.execute("UPDATE decision_keep_runs SET state = 'applied', confirmed_at = 't2'")
+        self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at,"
+                         " carried_from) VALUES (?, ?, 'not_duplicate', 'near-duplicate/0.1-proto', 0.99, '2026-12-01T10:00:00Z', ?)", (h(5), h(6), old))
+        new = self.con.execute("SELECT max(id) FROM near_duplicate_decisions").fetchone()[0]
+        self.con.execute("UPDATE decision_keep_items SET new_decision_id = ?", (new,))
+        with self.assertRaises(sqlite3.IntegrityError):                  # linked once
+            self.con.execute("UPDATE decision_keep_items SET new_decision_id = ?", (old,))
+        with self.assertRaises(sqlite3.IntegrityError):                  # evidence is never edited
+            self.con.execute("UPDATE decision_keep_items SET evidence = '{\"x\": 1}'")
+        # Undo: the recorded decision ends with 'undone'; the old one was never ended.
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't3', end_reason = 'undone' WHERE id = ?", (new,))
+        self.con.execute("UPDATE decision_keep_runs SET state = 'undone', undone_at = 't3'")
+        with self.assertRaises(sqlite3.IntegrityError):                  # and never back
+            self.con.execute("UPDATE decision_keep_runs SET state = 'applied', undone_at = NULL")
+        for table in ("decision_keep_items", "decision_keep_runs"):
+            with self.assertRaises(sqlite3.IntegrityError):              # the audit trail is never deleted
+                self.con.execute(f"DELETE FROM {table}")
+        self.assertEqual(self.con.execute("SELECT end_reason FROM near_duplicate_decisions WHERE id = ?", (old,)).fetchone()[0], None)
+        self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_musically_similar_is_never_a_duplicate_kind(self):
         # Four kinds, three of them duplicates: "musically similar" has no duplicate_groups kind.
         for kind in ("similar", "musically_similar", "near_duplicate"):

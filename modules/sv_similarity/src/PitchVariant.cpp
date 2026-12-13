@@ -206,6 +206,17 @@ double PitchVariantMatch::effective() const
     return (std::abs (semitones) >= P::minShiftSemitones && score > unshifted) ? score : 0.0;
 }
 
+double PitchVariantMatch::effectiveV02() const
+{
+    // The same expression as pitch_variants.effective_v02, so both languages decide a margin alike.
+    return (std::abs (semitones) >= P::minShiftSemitones && score - unshifted >= PitchVariantParamsV02::tieMargin) ? score : 0.0;
+}
+
+const char* pitchVariantMethod (PitchVariantVersion v) noexcept
+{
+    return v == PitchVariantVersion::v02 ? PitchVariantParamsV02::method : PitchVariantParams::method;
+}
+
 PitchVariantMatch verifyPitchVariant (const PitchVariantItem& a, const PitchVariantItem& b)
 {
     if (a.restorer != b.restorer)
@@ -251,9 +262,9 @@ PitchVariantMatch verifyPitchVariant (const PitchVariantItem& a, const PitchVari
     return best;
 }
 
-PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold)
+PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold, PitchVariantVersion v)
 {
-    if (m.effective() < threshold || m.effective() <= 0.0)
+    if (m.effective (v) < threshold || m.effective (v) <= 0.0)
         return PitchRelation::none;
     return m.mode == "varispeed" ? PitchRelation::repitchedCopy : PitchRelation::sameSoundOtherNote;
 }
@@ -280,12 +291,13 @@ const char* pitchRelationId (PitchRelation r) noexcept
     return "none";
 }
 
-std::optional<PitchVariantSuggestion> pitchVariantSuggestion (const PitchVariantMatch& m, double threshold)
+std::optional<PitchVariantSuggestion> pitchVariantSuggestion (const PitchVariantMatch& m, double threshold, PitchVariantVersion v)
 {
-    if (m.effective() < threshold || m.effective() <= 0.0)
+    if (m.effective (v) < threshold || m.effective (v) <= 0.0)
         return std::nullopt;
     PitchVariantSuggestion s;
-    s.relation = pitchRelation (m, threshold);
+    s.methodVersion = pitchVariantMethod (v);
+    s.relation = pitchRelation (m, threshold, v);
     s.score = m.score;
     s.semitones = m.semitones;
     s.mode = m.mode;

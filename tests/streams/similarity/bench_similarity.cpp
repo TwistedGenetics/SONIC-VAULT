@@ -1438,6 +1438,73 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
     return 0;
 }
 
+// ---- hnswbuild: HNSW build and insert cost on its own (for profiling and before/after comparisons) ------
+
+int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["dir"].at (0);
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    const int dim = a.count ("dim") ? std::stoi (a["dim"].at (0)) : 512;
+    const int M = a.count ("m") ? std::stoi (a["m"].at (0)) : 16;
+    const int efc = a.count ("efc") ? std::stoi (a["efc"].at (0)) : 200;
+    VectorFile file (dir + "/vectors.f16", dim);
+    if (! file.ok() || file.rows() < n)
+        throw std::runtime_error ("vectors missing in " + dir);
+    std::vector<std::uint16_t> h (n * (std::size_t) dim);
+    file.readRows (0, n, h.data());
+    std::vector<float> rows (h.size());
+    halfToFloat (h.data(), rows.data(), h.size());
+    HnswIndex ix (dim, HnswParams { M, efc, 7 });
+    ix.reserve (n);
+    std::vector<double> us (n);
+    const auto t0 = Clock::now();
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const auto t1 = Clock::now();
+        ix.add ((ItemId) i, rows.data() + i * (std::size_t) dim);
+        us[i] = since (t1) * 1e6;
+    }
+    const double total = since (t0);
+    // Steady state: the last 10 % of inserts.
+    std::vector<double> tail (us.end() - (std::ptrdiff_t) (n / 10), us.end());
+    const auto l = stats (tail);
+    // Answers, for checking that a faster build gives the same graph: a digest of every query's top 10 at ef 128.
+    std::uint64_t digest = 1469598103934665603ull;
+    double rec = 0;
+    std::size_t nq = 0;
+    if (a.count ("queries"))
+    {
+        const auto qids = readAll<std::int64_t> (dir + "/query_ids.i64");
+        const auto qv = readAll<float> (dir + "/query_vectors.f32");
+        const auto truth = readAll<std::int64_t> (dir + "/truth_top10.i64");
+        for (std::size_t qi = 0; qi < qids.size(); ++qi)
+        {
+            if ((std::size_t) qids[qi] >= n) continue;
+            SearchParams sp;
+            sp.exclude = qids[qi];
+            sp.ef = 128;
+            const auto r = ix.search (qv.data() + qi * (std::size_t) dim, sp);
+            std::set<std::int64_t> t (truth.begin() + (std::ptrdiff_t) (qi * 10), truth.begin() + (std::ptrdiff_t) (qi * 10 + 10));
+            for (const auto& x : r)
+            {
+                rec += t.count (x.id) ? 0.1 : 0.0;
+                digest = (digest ^ (std::uint64_t) x.id) * 1099511628211ull;
+            }
+            ++nq;
+        }
+    }
+    char b[1024];
+    std::snprintf (b, sizeof b, "{\"environment\":%s,\"n\":%zu,\"dim\":%d,\"M\":%d,\"efConstruction\":%d,\"build_seconds\":%.2f,"
+                   "\"insert_us_last_10_percent\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},\"level0_links_per_node\":%.2f,\"max_level\":%d,"
+                   "\"memory_bytes\":%zu,\"queries\":%zu,\"recall_at_10_ef128\":%.4f,\"answers_digest\":\"%016llx\"}",
+                   environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, M, efc, total, l.p50, l.p95, l.mean,
+                   (double) ix.level0Links() / (double) n, ix.maxLevel(), ix.memoryBytes(), nq, nq ? rec / (double) nq : 0.0,
+                   (unsigned long long) digest);
+    std::ofstream (a["out"].at (0)) << b << "\n";
+    std::printf ("%s\n", b);
+    return 0;
+}
+
 int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
@@ -1479,7 +1546,17 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
         prepared[i] = *std::move (r);
     }
 
-    const double T = pairsDoc["totals"]["threshold"].asNumber();
+    // --version 0.2: pitch-variant/0.2-proto. Python's 0.2 verdict comes from its exported score, shift and
+    // unshifted score with the same expression as pitch_variants.effective_v02; --threshold gives 0.2's DEV point.
+    const auto version = a.count ("version") && a["version"].at (0) == "0.2" ? PitchVariantVersion::v02 : PitchVariantVersion::v01;
+    const double T = a.count ("threshold") ? std::stod (a["threshold"].at (0)) : pairsDoc["totals"]["threshold"].asNumber();
+    auto pyEffective = [&] (const sv::json::Value& p)
+    {
+        if (version == PitchVariantVersion::v01)
+            return p["effective"].asNumber();
+        const double sc = p["score"].asNumber(), un = p["unshifted"].asNumber(), st = p["semitones"].asNumber();
+        return (std::abs (st) >= PitchVariantParams::minShiftSemitones && sc - un >= PitchVariantParamsV02::tieMargin) ? sc : 0.0;
+    };
     struct Count { int n = 0, cpp = 0, py = 0; };
     std::map<std::string, Count> byCategory;
     int pos = 0, posCpp = 0, posPy = 0, neg = 0, negCpp = 0, negPy = 0, flips = 0, scoreOver = 0, modeDiff = 0;
@@ -1493,7 +1570,7 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
         const auto m = verifyPitchVariant (prepared[ia], prepared[ib]);
         verifySeconds += since (t0);
         const std::string cat = p["category"].asString();
-        const bool cppAcc = m.effective() >= T, pyAcc = p["effective"].asNumber() >= T;
+        const bool cppAcc = m.effective (version) >= T, pyAcc = pyEffective (p) >= T;
         const double d = std::abs (m.score - p["score"].asNumber());
         maxScoreDiff = std::max (maxScoreDiff, d);
         sumScoreDiff += d;
@@ -1530,7 +1607,7 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
                    "\"tolerance\":{\"recall\":%.3f,\"fpr\":%.3f,\"scores_within_0.005_except_0.1_percent\":\"%s\"},"
                    "\"pass\":{\"recall\":%s,\"fpr\":%s,\"scores\":%s}}",
                    environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), (int) pairsDoc["seed"].asNumber(),
-                   PitchVariantParams::method, which.c_str(), T, items.size(), npairs, recallCpp, recallPy, pos, fprCpp, fprPy, neg, cats.c_str(),
+                   pitchVariantMethod (version), which.c_str(), T, items.size(), npairs, recallCpp, recallPy, pos, fprCpp, fprPy, neg, cats.c_str(),
                    flips, modeDiff, maxScoreDiff, sumScoreDiff / npairs, scoreOver, 1000.0 * prepareSeconds / audioSeconds,
                    1000.0 * verifySeconds / npairs, recallTol, fprTol, polyphase ? "checked" : "not applied (r8brain)",
                    recallOk ? "true" : "false", fprOk ? "true" : "false", scoresOk ? "true" : "false");
@@ -1571,6 +1648,7 @@ int main (int argc, char** argv)
         if (mode == "pitchvar") return runPitchVariant (a);
         if (mode == "compare") return runCompare (a);
         if (mode == "generate") return runGenerate (a);
+        if (mode == "hnswbuild") return runHnswBuild (a);
     }
     catch (const std::exception& e)
     {

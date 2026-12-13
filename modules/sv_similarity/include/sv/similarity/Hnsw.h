@@ -71,7 +71,8 @@ private:
     };
     float scoreTo (const float* q, std::uint32_t node) const { return dotHalf (q, store.row (node), dim); }
     std::vector<Candidate> searchLayer (const float* q, std::uint32_t entry, int ef, int level) const;
-    std::vector<std::uint32_t> selectNeighbours (const std::vector<Candidate>& candidates, int m) const;
+    /** rows: the candidates' float rows in the same order, or nullptr to convert each from the store. */
+    std::vector<std::uint32_t> selectNeighbours (const std::vector<Candidate>& candidates, int m, const float* rows = nullptr) const;
     std::vector<std::uint32_t>& links (std::uint32_t node, int lv) { return lv == 0 ? links0[node] : upper[node][(std::size_t) lv - 1]; }
     const std::vector<std::uint32_t>& links (std::uint32_t node, int lv) const { return lv == 0 ? links0[node] : upper[node][(std::size_t) lv - 1]; }
     void shrink (std::uint32_t node, int level, int maxLinks);

@@ -147,6 +147,50 @@ TEST_CASE ("kernels: dot products match double precision", "[similarity][kernel]
     }
 }
 
+TEST_CASE ("kernels: the F16C path returns the portable kernels' bits, and dot over converted rows equals dotHalf", "[similarity][kernel]")
+{
+    // HNSW's neighbour selection relies on dot (q, halfToFloat (row)) == dotHalf (q, row), bit for bit, and
+    // the run-time F16C path on returning what the portable kernels return. Every half value converts the same.
+    INFO ("F16C path in use: " << (dotHalfUsesF16c() ? "yes" : "no"));
+    std::vector<std::uint16_t> all (65536);
+    for (std::size_t i = 0; i < all.size(); ++i)
+        all[i] = (std::uint16_t) i;
+    std::vector<float> a (all.size()), b (all.size());
+    halfToFloat (all.data(), a.data(), all.size());
+    halfToFloatPortable (all.data(), b.data(), all.size());
+    std::size_t differ = 0;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        const bool nan = std::isnan (b[i]);
+        if (nan ? ! std::isnan (a[i]) : std::memcmp (&a[i], &b[i], 4) != 0)
+            ++differ;                                  // a NaN may come back quiet: only NaN-ness is compared for NaNs
+    }
+    CHECK (differ == 0);
+    std::uint64_t state = 12345;
+    auto next = [&] { state = state * 6364136223846793005ull + 1442695040888963407ull; return (float) ((double) (state >> 11) * 0x1p-53 * 2.0 - 1.0); };
+    for (int dim : { 1, 7, 15, 16, 17, 31, 63, 64, 65, 100, 160, 511, 512, 513, 1024 })
+    {
+        for (int rep = 0; rep < 20; ++rep)
+        {
+            std::vector<float> q ((std::size_t) dim), v ((std::size_t) dim), vf ((std::size_t) dim);
+            std::vector<std::uint16_t> h ((std::size_t) dim);
+            for (int i = 0; i < dim; ++i)
+            {
+                q[(std::size_t) i] = next();
+                v[(std::size_t) i] = next();
+            }
+            floatToHalf (v.data(), h.data(), h.size());
+            halfToFloat (h.data(), vf.data(), h.size());
+            const float x = dotHalf (q.data(), h.data(), dim), y = dotHalfPortable (q.data(), h.data(), dim);
+            const float z = dot (q.data(), vf.data(), dim), w = dot (vf.data(), q.data(), dim);
+            INFO ("dim " << dim);
+            CHECK (std::memcmp (&x, &y, 4) == 0);
+            CHECK (std::memcmp (&x, &z, 4) == 0);
+            CHECK (std::memcmp (&z, &w, 4) == 0);      // symmetric: the same products in the same order
+        }
+    }
+}
+
 TEST_CASE ("vector store: save and load round trip; damaged files are rejected", "[similarity][store]")
 {
     svtest::TempDir tmp;

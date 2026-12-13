@@ -34,7 +34,9 @@ ALTER TABLE duplicate_groups ADD COLUMN representative_id INTEGER REFERENCES sam
 --    cannot widen a CHECK later without rebuilding the table (the lead's decision, 2 December 2026):
 --    carried_from names the decision a carried one came from; 'carried_over' ends a decision whose audio
 --    was re-decoded to new hashes; 'now_audio_identical' ends one whose two sides now decode to the same
---    audio. No code writes them until the carry-over logic is reviewed.
+--    audio. No code writes them until the carry-over logic is reviewed. 'undone' ends a decision that the
+--    "Keep my earlier decisions" action (section 6, D-46) recorded and you then undid. decoder_lo and
+--    decoder_hi record the decoder of each side's audio when you decided (C1 1.2, E-116).
 CREATE TABLE near_duplicate_decisions (
     id              INTEGER PRIMARY KEY,
     audio_hash_lo   BLOB    NOT NULL CHECK (length(audio_hash_lo) = 16),
@@ -44,8 +46,10 @@ CREATE TABLE near_duplicate_decisions (
     score           REAL,                 -- the score shown when you decided
     decided_at      TEXT    NOT NULL,
     ended_at        TEXT,
-    end_reason      TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced', 'carried_over', 'now_audio_identical')),
+    end_reason      TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced', 'carried_over', 'now_audio_identical', 'undone')),
     carried_from    INTEGER REFERENCES near_duplicate_decisions(id),   -- carry-over (proposal, not yet reviewed)
+    decoder_lo      TEXT,                 -- C1 1.2 PcmInfo::decoder of each side when you decided (provenance
+    decoder_hi      TEXT,                 -- for D-46's identity check); NULL = not recorded
     CHECK (audio_hash_lo < audio_hash_hi),
     CHECK ((ended_at IS NULL) = (end_reason IS NULL))
 );
@@ -58,7 +62,7 @@ BEGIN
     SELECT RAISE(ABORT, 'near-duplicate decisions are history: withdraw or replace, never delete');
 END;
 
-CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at, carried_from
+CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at, carried_from, decoder_lo, decoder_hi
 ON near_duplicate_decisions
 BEGIN
     SELECT RAISE(ABORT, 'a near-duplicate decision is not edited: record a new one');
@@ -79,7 +83,9 @@ JOIN sample_files b ON b.audio_hash = d.audio_hash_hi
 WHERE d.ended_at IS NULL;
 
 -- 3. Embeddings per distinct decoded audio, not per sample (the lead's decision, 2 December 2026; contract
---    C2 embedding/1.1, whose inputHash is the PCM hash). Audio-identical files (kind 'audio': same
+--    C2 embedding/1.1, whose inputHash is the PCM hash). C2 1.2 (E-116): an input is (inputHash, region),
+--    as sameInput() compares it, so the region is part of the row's identity; the decoder is recorded beside
+--    the vector and is not. Audio-identical files (kind 'audio': same
 --    sample_files.audio_hash) share one embedding, and the vector index holds one row per distinct audio:
 --    "Find Similar" results are expanded to the samples that share it when shown (the view below), so
 --    copies never fill a result list. The id of an embedding row is the vector index's item id.
@@ -99,10 +105,15 @@ CREATE TABLE embeddings (
     model_id              INTEGER NOT NULL REFERENCES ml_models(id),
     preprocessing_version TEXT    NOT NULL CHECK (length(preprocessing_version) > 0),   -- C2 preprocessingVersion()
     segment               INTEGER NOT NULL DEFAULT -1, -- -1 = whole file (pooled); >= 0 window/bar index
+    region_start          INTEGER NOT NULL DEFAULT -1, -- C2 1.2 EmbeddingRegion in source frames; -1 and 0 =
+    region_frames         INTEGER NOT NULL DEFAULT 0,  -- no region (the whole source). Part of the input's identity
+    decoder               TEXT    NOT NULL DEFAULT '', -- C2 1.2 Embedding::decoder (C1 PcmInfo::decoder): provenance,
+                                                       -- recorded, not part of the identity ('' = no file decoder)
     dtype                 TEXT    NOT NULL CHECK (dtype IN ('f16','f32','i8')),
     vector                BLOB    NOT NULL,
     created_at            TEXT    NOT NULL,
-    UNIQUE (audio_hash, model_id, preprocessing_version, segment)
+    CHECK ((region_start = -1 AND region_frames = 0) OR (region_start >= 0 AND region_frames > 0)),
+    UNIQUE (audio_hash, model_id, preprocessing_version, segment, region_start, region_frames)
 );
 CREATE INDEX idx_embeddings_model ON embeddings(model_id, preprocessing_version, segment);
 
@@ -125,7 +136,8 @@ END;
 -- pcmHash is C1 hash text, "xxh3-128:" + lower-case hex (SQLite's hex() is upper case; E-106 b).
 CREATE VIEW embedding_samples AS
 SELECT e.id AS embedding_id, s.id AS sample_id,
-       'xxh3-128:' || lower(hex(e.audio_hash)) || '/' || e.preprocessing_version AS input_hash
+       'xxh3-128:' || lower(hex(e.audio_hash)) || '/' || e.preprocessing_version AS input_hash,
+       e.region_start, e.region_frames, e.decoder
 FROM embeddings e
 JOIN sample_files s ON s.audio_hash = e.audio_hash;
 
@@ -154,6 +166,7 @@ CREATE TABLE feature_vectors (
     mode          TEXT    NOT NULL CHECK (mode IN ('spectral','transient','tonal','rhythmic','envelope','timbre','pitch_invariant')),
     algo_version  TEXT    NOT NULL CHECK (length(algo_version) > 0),
     segment       INTEGER NOT NULL DEFAULT -1,         -- -1 = whole file; >= 0 window/bar index
+    decoder       TEXT    NOT NULL DEFAULT '',         -- C1 1.2 PcmInfo::decoder of the input (provenance)
     vector        BLOB    NOT NULL,                    -- float16 array
     created_at    TEXT    NOT NULL,
     CHECK ((mode = 'rhythmic') = (sample_id IS NOT NULL))
@@ -173,3 +186,72 @@ SELECT f.id, s.id
 FROM feature_vectors f
 JOIN sample_files s ON s.id = f.sample_id AND s.audio_hash = f.audio_hash
 WHERE f.sample_id IS NOT NULL;
+
+-- 6. "Keep my earlier decisions" after a decoder update (owner decision D-46; docs/research/similarity/
+--    DECODER-CHANGE-CARRY-OVER.md version 3; engine sv::similarity::previewKeepDecisions). PROPOSAL through
+--    the lead for migration 11. A run is one confirmed action: it is previewed (every decision with its
+--    outcome and evidence), then applied only on your confirmation, and can be undone. A decision is kept
+--    only where the correspondence is proven (frames_identical: the old hash method over the new decode
+--    gives the old audio hash, for every changed side, with the file bytes unchanged); every other case is
+--    listed for manual review and nothing is recorded for it. The runs and items are the audit trail: never
+--    deleted, the evidence never edited, and a run moves only forward (previewed -> applied -> undone, or
+--    previewed -> abandoned). Applying records new near_duplicate_decisions rows (carried_from = the old
+--    one) and ends nothing; undoing ends exactly those rows with end_reason 'undone'. Nothing here touches
+--    sample_files, files or groups.
+CREATE TABLE decision_keep_runs (
+    id            INTEGER PRIMARY KEY,
+    rule_version  TEXT    NOT NULL,                                   -- e.g. keep-decisions/0.1-proto
+    input_digest  BLOB    NOT NULL CHECK (length(input_digest) = 16),  -- what the preview was computed from;
+                                                                      -- applying refuses a stale preview
+    previewed_at  TEXT    NOT NULL,
+    state         TEXT    NOT NULL DEFAULT 'previewed' CHECK (state IN ('previewed', 'applied', 'undone', 'abandoned')),
+    confirmed_at  TEXT,
+    undone_at     TEXT,
+    kept          INTEGER NOT NULL CHECK (kept >= 0),
+    to_review     INTEGER NOT NULL CHECK (to_review >= 0),
+    CHECK ((state IN ('applied', 'undone')) = (confirmed_at IS NOT NULL)),
+    CHECK ((state = 'undone') = (undone_at IS NOT NULL))
+);
+CREATE TABLE decision_keep_items (
+    run_id          INTEGER NOT NULL REFERENCES decision_keep_runs(id),
+    decision_id     INTEGER NOT NULL REFERENCES near_duplicate_decisions(id),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('keep', 'review')),
+    reason          TEXT    NOT NULL CHECK (reason IN ('frames_identical', 'earlier_decoding', 'decoder_split',
+                        'now_audio_identical', 'source_changed', 'identity_unverified', 'already_decided', 'conflicting_decision')),
+    new_hash_lo     BLOB    CHECK (new_hash_lo IS NULL OR length(new_hash_lo) = 16),
+    new_hash_hi     BLOB    CHECK (new_hash_hi IS NULL OR length(new_hash_hi) = 16),
+    evidence        TEXT    NOT NULL,     -- JSON: succession ids, content hashes, hash methods, decoders
+    new_decision_id INTEGER REFERENCES near_duplicate_decisions(id),   -- set once, when the run is applied
+    PRIMARY KEY (run_id, decision_id),
+    CHECK ((outcome = 'keep') = (reason = 'frames_identical')),
+    CHECK ((outcome = 'keep') = (new_hash_lo IS NOT NULL AND new_hash_hi IS NOT NULL)),
+    CHECK (outcome = 'keep' OR new_decision_id IS NULL)
+);
+CREATE INDEX idx_dki_new_decision ON decision_keep_items(new_decision_id) WHERE new_decision_id IS NOT NULL;
+
+CREATE TRIGGER trg_dkr_keep_history BEFORE DELETE ON decision_keep_runs
+BEGIN
+    SELECT RAISE(ABORT, 'keep-decision runs are an audit trail: never deleted');
+END;
+CREATE TRIGGER trg_dki_keep_history BEFORE DELETE ON decision_keep_items
+BEGIN
+    SELECT RAISE(ABORT, 'keep-decision items are an audit trail: never deleted');
+END;
+CREATE TRIGGER trg_dkr_immutable BEFORE UPDATE OF rule_version, input_digest, previewed_at, kept, to_review ON decision_keep_runs
+BEGIN
+    SELECT RAISE(ABORT, 'a keep-decision run is not edited');
+END;
+CREATE TRIGGER trg_dkr_forward BEFORE UPDATE OF state ON decision_keep_runs
+WHEN NOT ((OLD.state = 'previewed' AND NEW.state IN ('applied', 'abandoned')) OR (OLD.state = 'applied' AND NEW.state = 'undone'))
+BEGIN
+    SELECT RAISE(ABORT, 'a keep-decision run moves only forward: previewed -> applied -> undone, or previewed -> abandoned');
+END;
+CREATE TRIGGER trg_dki_immutable BEFORE UPDATE OF run_id, decision_id, outcome, reason, new_hash_lo, new_hash_hi, evidence ON decision_keep_items
+BEGIN
+    SELECT RAISE(ABORT, 'a keep-decision item is not edited');
+END;
+CREATE TRIGGER trg_dki_link_once BEFORE UPDATE OF new_decision_id ON decision_keep_items
+WHEN OLD.new_decision_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'a kept decision is linked once');
+END;

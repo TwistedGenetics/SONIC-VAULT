@@ -1,5 +1,5 @@
 #pragma once
-// Mock C2 embedding provider (embedding/1.1) for Stream E's tests (docs/research/similarity/
+// Mock C2 embedding provider (embedding/1.2) for Stream E's tests (docs/research/similarity/
 // MOCK-EMBEDDING-PROVIDER.md). Reproduces the Python reference (prototypes/similarity/mock_embedding.py)
 // bit for bit: integer arithmetic, IEEE double additions, multiplications, divisions and square roots in
 // a fixed order, no libm functions. The source file is compiled with floating-point contraction off.
@@ -48,7 +48,8 @@ public:
     int dimension() const override { return dim; }
     c2::ModelId model() const override;
     std::string preprocessingVersion() const override { return preprocessing; }
-    /** Uses only info.pcmHash (C2 1.1: inputHash = pcmHash + "/" + preprocessing); the PCM is not read. */
+    /** Uses only info.pcmHash (C2: inputHash = pcmHash + "/" + preprocessing); the PCM is not read. C2 1.2:
+        copies info.decoder into Embedding::decoder; the whole source is embedded (no region). */
     c2::Result<c2::Embedding> embed (const c2::PcmInfo& info, const float* const* channels, std::int64_t frames) override;
 
     /** The vector for a PCM hash, as hash text or bare hex (float32, unit). */

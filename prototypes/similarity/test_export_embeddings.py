@@ -62,6 +62,11 @@ def make_db(path: str, schema11: bool = True, version: int | None = None, wal: b
         blob = v.astype("<f2").tobytes() if i % 7 else v.astype("<f4").tobytes()   # some stored as f32
         con.execute("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, dtype, vector, created_at)"
                     " VALUES (?, 1, 'mock-preproc-1', ?, ?, 't')", (bytes.fromhex(hexhash(i)), "f16" if i % 7 else "f32", blob))
+    # C2 1.2: an embedding of a region of item 0 (another input of the same audio). The export takes whole
+    # sources only, so it must leave this row out (meta n stays N).
+    con.execute("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, region_start, region_frames, decoder, dtype,"
+                " vector, created_at) VALUES (?, 1, 'mock-preproc-1', 0, 4410, 'dr_wav/0.14.7', 'f16', ?, 't')",
+                (bytes.fromhex(hexhash(0)), p.vector(hexhash(1)).astype("<f2").tobytes()))
     con.commit()
     return con
 

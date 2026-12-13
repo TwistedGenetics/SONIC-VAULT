@@ -2,8 +2,14 @@
 #include "sv/core/Hash.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+
+#if (defined(__x86_64__) || defined(__i386__)) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#define SV_SIMILARITY_F16C_DISPATCH 1
+#endif
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -79,11 +85,13 @@ void floatToHalf (const float* in, std::uint16_t* out, std::size_t n) noexcept
         out[i] = f2h (in[i]);
 }
 
-void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept
+namespace {
+void halfToFloatGeneric (const std::uint16_t* in, float* out, std::size_t n) noexcept
 {
     for (std::size_t i = 0; i < n; ++i)
         out[i] = h2f (in[i]);
 }
+} // namespace
 
 // Every kernel puts element d in lane d % 16 and sums each lane in increasing d, then the lanes in order:
 // the result does not depend on whether, or how widely, the compiler vectorises.
@@ -103,7 +111,8 @@ float dot (const float* __restrict a, const float* __restrict b, int dim) noexce
     return s;
 }
 
-float dotHalf (const float* __restrict q, const std::uint16_t* __restrict row, int dim) noexcept
+namespace {
+float dotHalfGeneric (const float* __restrict q, const std::uint16_t* __restrict row, int dim) noexcept
 {
     // Converts 64 halves at a time into a local buffer (a simple loop that vectorises), then multiplies.
     constexpr int block = 64;
@@ -128,6 +137,81 @@ float dotHalf (const float* __restrict q, const std::uint16_t* __restrict row, i
         s += acc[j];
     return s;
 }
+} // namespace
+
+// ---- x86-64 with F16C: the same kernels with the hardware conversion, chosen at run time -----------------
+// The build targets baseline x86-64 (SSE2), whose half -> float conversion is the bit manipulation above, so
+// it dominated dotHalf. F16C (Intel Ivy Bridge and later, AMD Piledriver and later) converts exactly, as the
+// software does, for every finite value, infinity and quiet NaN (a signalling NaN comes back quiet; stored
+// vectors are finite). The F16C dot keeps the 16 lanes of the generic kernel, two AVX registers of 8, and
+// their summation order, with separate multiplies and adds (no FMA is enabled for it), so it returns the
+// same bits as dotHalfGeneric. The choice is made once, from the CPU's feature flags.
+#if SV_SIMILARITY_F16C_DISPATCH
+namespace {
+__attribute__ ((target ("avx,f16c"))) void halfToFloatF16c (const std::uint16_t* in, float* out, std::size_t n) noexcept
+{
+    std::size_t i = 0;
+    for (; i + 8 <= n; i += 8)
+        _mm256_storeu_ps (out + i, _mm256_cvtph_ps (_mm_loadu_si128 (reinterpret_cast<const __m128i*> (in + i))));
+    for (; i < n; ++i)
+        out[i] = h2f (in[i]);
+}
+
+__attribute__ ((target ("avx,f16c"))) float dotHalfF16c (const float* __restrict q, const std::uint16_t* __restrict row, int dim) noexcept
+{
+    __m256 lo = _mm256_setzero_ps(), hi = _mm256_setzero_ps();     // lanes 0-7 and 8-15
+    int d = 0;
+    for (; d + lanes <= dim; d += lanes)
+    {
+        const __m256 h0 = _mm256_cvtph_ps (_mm_loadu_si128 (reinterpret_cast<const __m128i*> (row + d)));
+        const __m256 h1 = _mm256_cvtph_ps (_mm_loadu_si128 (reinterpret_cast<const __m128i*> (row + d + 8)));
+        lo = _mm256_add_ps (lo, _mm256_mul_ps (_mm256_loadu_ps (q + d), h0));
+        hi = _mm256_add_ps (hi, _mm256_mul_ps (_mm256_loadu_ps (q + d + 8), h1));
+    }
+    float acc[lanes];
+    _mm256_storeu_ps (acc, lo);
+    _mm256_storeu_ps (acc + 8, hi);
+    for (int j = 0; d < dim; ++d, ++j)
+        acc[j] += q[d] * h2f (row[d]);
+    float s = 0.0f;
+    for (int j = 0; j < lanes; ++j)
+        s += acc[j];
+    return s;
+}
+
+bool hasF16c() noexcept
+{
+    static const bool yes = []
+    {
+        __builtin_cpu_init();
+        return __builtin_cpu_supports ("avx") && __builtin_cpu_supports ("f16c") && std::getenv ("SV_SIMILARITY_NO_F16C") == nullptr;
+    }();
+    return yes;
+}
+} // namespace
+
+void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept
+{
+    if (hasF16c())
+        halfToFloatF16c (in, out, n);
+    else
+        halfToFloatGeneric (in, out, n);
+}
+
+float dotHalf (const float* q, const std::uint16_t* row, int dim) noexcept
+{
+    return hasF16c() ? dotHalfF16c (q, row, dim) : dotHalfGeneric (q, row, dim);
+}
+
+bool dotHalfUsesF16c() noexcept { return hasF16c(); }
+#else
+void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept { halfToFloatGeneric (in, out, n); }
+float dotHalf (const float* q, const std::uint16_t* row, int dim) noexcept { return dotHalfGeneric (q, row, dim); }
+bool dotHalfUsesF16c() noexcept { return false; }
+#endif
+
+float dotHalfPortable (const float* q, const std::uint16_t* row, int dim) noexcept { return dotHalfGeneric (q, row, dim); }
+void halfToFloatPortable (const std::uint16_t* in, float* out, std::size_t n) noexcept { halfToFloatGeneric (in, out, n); }
 
 float squaredDistance (const float* __restrict a, const float* __restrict b, int dim) noexcept
 {

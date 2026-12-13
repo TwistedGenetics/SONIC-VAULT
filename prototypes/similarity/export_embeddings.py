@@ -120,7 +120,11 @@ def export(db: str, model: str, model_version: str, out: str, preprocessing: str
             model_id, state, weights = row
             if state != "verified":
                 raise Refused(f"model {model} {model_version} is in state {state!r}, not 'verified'")
-            preps = [r[0] for r in con.execute("SELECT DISTINCT preprocessing_version FROM embeddings WHERE model_id = ? AND segment = -1"
+            # Whole-source embeddings only: no segment and, with C2 1.2's region columns (migration 11 proposal),
+            # no region. A schema without the region columns has whole-file rows only.
+            cols = {r[1] for r in con.execute("PRAGMA table_info(embeddings)")}
+            whole = "segment = -1" + (" AND region_start = -1" if "region_start" in cols else "")
+            preps = [r[0] for r in con.execute(f"SELECT DISTINCT preprocessing_version FROM embeddings WHERE model_id = ? AND {whole}"
                                                " ORDER BY 1", (model_id,))]
             if preprocessing is None:
                 if len(preps) != 1:
@@ -128,14 +132,14 @@ def export(db: str, model: str, model_version: str, out: str, preprocessing: str
                 preprocessing = preps[0]
             elif preprocessing not in preps:
                 raise Refused(f"no embeddings with preprocessing {preprocessing!r} (present: {preps})")
-            n = con.execute("SELECT count(*) FROM embeddings WHERE model_id = ? AND preprocessing_version = ? AND segment = -1",
+            n = con.execute(f"SELECT count(*) FROM embeddings WHERE model_id = ? AND preprocessing_version = ? AND {whole}",
                             (model_id, preprocessing)).fetchone()[0]
             if n < 2:
                 raise Refused("fewer than two embeddings")
             os.makedirs(out, exist_ok=True)
             dim = None
             ids = np.empty(n, dtype="<i8")
-            cur = con.execute("SELECT id, dtype, vector FROM embeddings WHERE model_id = ? AND preprocessing_version = ? AND segment = -1"
+            cur = con.execute(f"SELECT id, dtype, vector FROM embeddings WHERE model_id = ? AND preprocessing_version = ? AND {whole}"
                               " ORDER BY id", (model_id, preprocessing))
             with open(os.path.join(out, "vectors.f16"), "wb") as vf:
                 for i, (eid, dtype, blob) in enumerate(cur):

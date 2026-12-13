@@ -109,26 +109,54 @@ std::vector<HnswIndex::Candidate> HnswIndex::searchLayer (const float* q, std::u
     return out;
 }
 
-std::vector<std::uint32_t> HnswIndex::selectNeighbours (const std::vector<Candidate>& candidates, int m) const
+// Build-time scratch, per thread (add() is the only writer; search() never uses it).
+namespace {
+struct BuildScratch
+{
+    std::vector<float> kept;       // float rows of the neighbours kept so far, one after another
+    std::vector<float> cand;       // float rows of shrink()'s candidates
+    std::vector<float> one;        // one candidate row
+    std::vector<std::uint32_t> keep;
+};
+thread_local BuildScratch scratch;
+} // namespace
+
+std::vector<std::uint32_t> HnswIndex::selectNeighbours (const std::vector<Candidate>& candidates, int m, const float* rows) const
 {
     // Heuristic (Algorithm 4): keep a candidate only if it is closer to the base than to every neighbour
     // already kept. Candidates come best first; scores are similarities to the base.
-    std::vector<std::uint32_t> keep;
-    std::vector<float> cv ((std::size_t) dim);
-    for (const auto& c : candidates)
+    // Each candidate's row is converted to float once (or given in `rows`, one per candidate), and the
+    // rows of the kept neighbours are kept converted, so the pairwise comparisons are float-float dots.
+    // dot (a, h2f (row)) gives the same bits as dotHalf (a, row): the same products in the same lane order
+    // (VectorStore.h), so the graph is the one the earlier version built.
+    const auto D = (std::size_t) dim;
+    auto& keep = scratch.keep;
+    keep.clear();
+    auto& kept = scratch.kept;
+    if (kept.size() < (std::size_t) m * D)
+        kept.resize ((std::size_t) m * D);
+    if (scratch.one.size() < D)
+        scratch.one.resize (D);
+    for (std::size_t ci = 0; ci < candidates.size(); ++ci)
     {
         if ((int) keep.size() >= m)
             break;
-        halfToFloat (store.row (c.node), cv.data(), (std::size_t) dim);
+        const auto& c = candidates[ci];
+        const float* cv = rows ? rows + ci * D : scratch.one.data();
+        if (! rows)
+            halfToFloat (store.row (c.node), scratch.one.data(), D);
         bool good = true;
-        for (std::uint32_t r : keep)
-            if (dotHalf (cv.data(), store.row (r), dim) > c.score)
+        for (std::size_t k = 0; k < keep.size(); ++k)
+            if (dot (cv, kept.data() + k * D, dim) > c.score)
             {
                 good = false;
                 break;
             }
         if (good)
+        {
+            std::copy (cv, cv + D, kept.data() + keep.size() * D);
             keep.push_back (c.node);
+        }
     }
     return keep;
 }
@@ -136,14 +164,34 @@ std::vector<std::uint32_t> HnswIndex::selectNeighbours (const std::vector<Candid
 void HnswIndex::shrink (std::uint32_t node, int lv, int maxLinks)
 {
     auto& l = links (node, lv);
-    std::vector<float> base ((std::size_t) dim);
-    halfToFloat (store.row (node), base.data(), (std::size_t) dim);
+    const auto D = (std::size_t) dim;
+    std::vector<float> base (D);
+    halfToFloat (store.row (node), base.data(), D);
+    auto& cand = scratch.cand;
+    if (cand.size() < l.size() * D)
+        cand.resize (l.size() * D);
     std::vector<Candidate> c;
     c.reserve (l.size());
-    for (std::uint32_t nb : l)
-        c.push_back ({ dotHalf (base.data(), store.row (nb), dim), nb });
-    std::sort (c.begin(), c.end(), [] (const Candidate& a, const Candidate& b) { return a.score > b.score || (a.score == b.score && a.node < b.node); });
-    l = selectNeighbours (c, maxLinks);
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        halfToFloat (store.row (l[i]), cand.data() + i * D, D);
+        c.push_back ({ dot (base.data(), cand.data() + i * D, dim), l[i] });   // = dotHalf (base, row), bit for bit
+    }
+    // Sort an index permutation, then the rows with it, so each candidate keeps its converted row.
+    std::vector<std::uint32_t> order (c.size());
+    for (std::uint32_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::sort (order.begin(), order.end(), [&] (std::uint32_t a, std::uint32_t b)
+               { return c[a].score > c[b].score || (c[a].score == c[b].score && c[a].node < c[b].node); });
+    std::vector<Candidate> sorted;
+    sorted.reserve (c.size());
+    std::vector<float> rows (c.size() * D);
+    for (std::size_t i = 0; i < order.size(); ++i)
+    {
+        sorted.push_back (c[order[i]]);
+        std::copy (cand.data() + order[i] * D, cand.data() + (order[i] + 1) * D, rows.data() + i * D);
+    }
+    l = selectNeighbours (sorted, maxLinks, rows.data());
 }
 
 void HnswIndex::add (ItemId id, const float* v)
@@ -156,6 +204,7 @@ void HnswIndex::add (ItemId id, const float* v)
     const int lvl = (int) std::floor (-std::log (u) * levelMult);
     level.push_back (lvl);
     links0.emplace_back();
+    links0.back().reserve ((std::size_t) (2 * p.M + 1));   // a full list plus the link that triggers a shrink
     upper.emplace_back ((std::size_t) lvl);
     removed.push_back (0);
     nodeOf.emplace (id, node);
