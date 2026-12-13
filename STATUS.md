@@ -2,8 +2,11 @@
 
 **Checkpoint:** session handover of 13 December 2026: [docs/parallel/HANDOVER-2026-12-13.md](docs/parallel/HANDOVER-2026-12-13.md). Resume from it.
 
+**Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
+
 ## Now
-- No development has run since 3 December (agents stopped by the spend limit). All work is preserved on GitHub: stream branches plus `handover/2026-12-13/{A..F,rehearsal}` (untested work in progress, backup only).
+- Development resumed 13 December 23:52 UTC: all six streams recovered from the handover branches into new worktrees; six new stream agents running (briefs and build environment in the session log). Each stream records progress in its Review 03 package.
+- Until then no development had run since 3 December (spend limit). The `handover/2026-12-13/{A..F,rehearsal}` branches stay as backup and are never merged as they are.
 - Next major milestone: integrated, stable macOS beta with Phases 2 to 6 for owner testing (D-49, D-50).
 
 ## Implemented, awaiting review (nothing here is accepted)
