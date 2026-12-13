@@ -56,8 +56,17 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void scrollTo (TreeItem::Kind kind, const std::string& label = {});
     int selectedRow = -1;
+    // Organisation sidebar (Stream B): the heading under the pointer shows its "+" (screenshots set it).
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void setHoverLabel (const std::string& label);
 private:
     int rowHeight (const TreeItem& t) const;
+    void paintOrganisation (juce::Graphics&);
+    float organisationTop() const;
+    void organisationClick (const juce::MouseEvent&);
+    void showAddMenu (const TreeItem& heading);
+    int hoverRow = -1;
     const TreeItem* itemAt (float y) const;
     void showLibraryMenu (std::int64_t libraryId);
     AppModel& model;

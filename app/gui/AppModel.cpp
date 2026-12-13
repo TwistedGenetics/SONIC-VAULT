@@ -6,6 +6,7 @@
 #include "sv/analysis/Features.h"
 #include "sv/db/Database.h"
 #include "sv/library/NameParser.h"
+#include "sv/search/SmartQuery.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -92,6 +93,20 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     db->exec ("PRAGMA wal_autocheckpoint = 0");
     // SV-R26 (round 6): interface writes get the lock ahead of background transactions.
     db->setInteractive();
+    // Stream B: organisation changes (collapse first) go through the Organiser and the F-06 journal;
+    // Edit > Undo takes the newest step of either kind, metadata edits included.
+    organiser = std::make_unique<virt::Organiser> (*db);
+    {
+        virt::UndoSession::OtherStack metadata;
+        metadata.canUndo = [this] { return ! undoStack.empty(); };
+        metadata.canRedo = [this] { return ! redoStack.empty(); };
+        metadata.undo = [this] { return metadataUndo(); };
+        metadata.redo = [this] { return metadataRedo(); };
+        metadata.undoLabel = [this] { return undoStack.empty() ? std::string() : undoStack.back().label; };
+        metadata.redoLabel = [this] { return redoStack.empty() ? std::string() : redoStack.back().label; };
+        metadata.clearRedo = [this] { redoStack.clear(); };
+        undoSession = std::make_unique<virt::UndoSession> (*organiser, std::move (metadata));
+    }
     // SV-R25 (round 6): scans left running by the previous session were interrupted.
     if (const int n = library::markInterruptedScans (*db); n > 0)
         log::info (std::to_string (n) + " scan(s) from the previous session were interrupted and are recorded as such");
@@ -406,6 +421,7 @@ const std::vector<TreeItem>& AppModel::tree()
     if (! treeDirty) return treeItems;
     treeDirty = false;
     treeItems.clear();
+    if (organisationUi) { buildOrganisationTree(); return treeItems; }
     const auto& th = theme();
     {
         // SV-R43: a permanent entry for searching every library at once, above everything else.
@@ -499,14 +515,166 @@ const std::vector<TreeItem>& AppModel::tree()
 
 void AppModel::toggleCollapsed (const TreeItem& item)
 {
-    if (item.kind == TreeItem::Kind::folder)
-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
-    else if (item.kind == TreeItem::Kind::library)
-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE library_id = ?1 AND rel_path = ''").bind (1, item.libraryId).exec();
-    else if (item.id > 0)
-        db->prepare ("UPDATE collection_nodes SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
+    if (organisationUi && item.kind == TreeItem::Kind::heading && item.id == -1)
+    {
+        // The Libraries heading folds the physical libraries away (interface state, not stored).
+        librariesHeadingCollapsed = ! librariesHeadingCollapsed;
+        treeDirty = true;
+        notify (onData);
+        return;
+    }
+    // One writer for collapsed state (Stream B): the Organiser, recorded in the undo history.
+    using Target = virt::Organiser::CollapseTarget;
+    Target target;
+    if (item.kind == TreeItem::Kind::folder) target = { Target::Kind::folder, item.id };
+    else if (item.kind == TreeItem::Kind::library) target = { Target::Kind::library, item.libraryId };
+    else if (item.id > 0) target = { Target::Kind::node, item.id };
+    else return;
+    auto r = undoSession->organisation ([&]
+    {
+        auto t = organiser->toggleCollapsed (target);
+        return t ? sv::Result<void>() : sv::Result<void> (t.error());
+    });
+    // A library not scanned yet has no root folder row: nothing to collapse, as in Phase 1.
+    if (! r && r.error().code != virt::errc::notFound)
+    {
+        editError = "Could not change the sidebar: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+    }
     treeDirty = true;
     notify (onData);
+}
+
+// ---- organisation sidebar (Stream B, D-34 screen 01) --------------------------------------------------
+// The tree of the approved screens: top-level groups are headings; a group inside a group is a row; every
+// node row has a disclosure slot, its icon (built-in, or the stored canonical PNG of a custom icon) in its
+// colour, and the number of samples it holds with everything inside it. Smart folders count with their
+// stored rules (SmartQuery, All or Any, D-38). The physical libraries follow under a Libraries heading.
+void AppModel::buildOrganisationTree()
+{
+    const auto& th = theme();
+    {
+        TreeItem all;
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = allSamplesCount();
+        treeItems.push_back (all);
+    }
+    struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon, iconSha; bool collapsed; };
+    std::vector<Node> nodes;
+    {
+        auto st = db->prepare ("SELECT n.id, n.parent_id, n.kind, n.name, n.colour, i.builtin_key, i.sha256, n.collapsed FROM collection_nodes n "
+                               "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
+        while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.optText (6), st.int32 (7) == 1 });
+    }
+    auto countFor = [&] (std::int64_t id)
+    {
+        auto st = db->prepare ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL "
+                               "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)");
+        st.bind (1, id);
+        return st.step() ? st.int64 (0) : 0;
+    };
+    std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
+    {
+        for (auto& n : nodes)
+        {
+            if (n.parent != parent) continue;
+            TreeItem t;
+            t.label = n.name; t.id = n.id; t.depth = depth; t.nodeKind = n.kind; t.collapsed = n.collapsed;
+            t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
+            if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
+            if (n.icon) t.iconKey = *n.icon;
+            if (n.iconSha && ! icons.empty()) t.customIcon = (icons / (*n.iconSha + ".png")).string();
+            int childDepth = depth + 1;
+            if (n.kind == "group")
+            {
+                t.kind = TreeItem::Kind::heading;
+                t.subgroup = parent.has_value();
+                if (! t.subgroup) childDepth = depth;          // a top-level group is a heading: its rows start at the left
+            }
+            else if (n.kind == "smart_folder")
+            {
+                t.kind = TreeItem::Kind::smart;
+                auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
+                sq.bind (1, n.id);
+                if (sq.step())
+                {
+                    const auto parsed = search::parseSmartQuery (sq.text (0));
+                    if (parsed.query)
+                    {
+                        t.relPath = parsed.query->text;
+                        const auto compiled = search::compile (*parsed.query, *db, *vocab);
+                        if (compiled.ok()) t.count = search::resultCount (*engineSearch, compiled);
+                    }
+                }
+            }
+            else
+            {
+                t.kind = TreeItem::Kind::collection;
+                t.count = countFor (n.id);
+            }
+            treeItems.push_back (t);
+            if (! n.collapsed) addChildren (n.id, childDepth);
+        }
+    };
+    addChildren (std::nullopt, 0);
+
+    TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
+    heading.collapsed = librariesHeadingCollapsed;
+    treeItems.push_back (heading);
+    if (librariesHeadingCollapsed) return;
+    for (auto& l : library::listLibraries (*db))
+    {
+        TreeItem li;
+        li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
+        li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
+        li.iconKey = "ui.libraries";
+        { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
+        auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
+        rootCollapsed.bind (1, l.id);
+        li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
+        li.hasChildren = true;
+        treeItems.push_back (li);
+        if (li.collapsed) continue;
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour,"
+                               " (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
+                               "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/')),"
+                               " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
+                               " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
+        st.bind (1, l.id);
+        std::string collapsedPrefix;
+        while (st.step())
+        {
+            const std::string rel = st.text (1);
+            if (! collapsedPrefix.empty() && startsWith (rel, collapsedPrefix)) continue;
+            collapsedPrefix.clear();
+            TreeItem f;
+            f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = st.int64 (6); f.hasChildren = st.int32 (7) == 1;
+            f.iconKey = "ui.folder";
+            if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
+            treeItems.push_back (f);
+            if (f.collapsed && f.hasChildren) collapsedPrefix = rel + "/";
+        }
+    }
+}
+
+std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt::NodeKind kind)
+{
+    virt::NewNode n;
+    n.kind = kind;
+    n.parent = virt::NodeId { parentGroup };
+    n.name = kind == virt::NodeKind::collection ? "New collection" : kind == virt::NodeKind::songProject ? "New song project"
+           : kind == virt::NodeKind::packProject ? "New sample pack project" : kind == virt::NodeKind::group ? "New group" : "New folder";
+    auto r = undoSession->organisation ([&]
+    {
+        auto created = organiser->create (n);
+        if (created) n.parent = *created;            // remember the new id
+        return created ? sv::Result<void>() : sv::Result<void> (created.error());
+    });
+    treeDirty = true;
+    notify (onData);
+    if (! r) return std::nullopt;
+    return n.parent->value;
 }
 
 // ---- details --------------------------------------------------------------------------------------
@@ -894,6 +1062,7 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
     undoStack.push_back (std::move (e));
     if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
     redoStack.clear();
+    undoSession->otherStepRecorded();
 }
 
 void AppModel::afterEdit (std::int64_t, bool labelsChanged)
@@ -960,30 +1129,84 @@ void AppModel::clearField (std::int64_t id, const std::string& field)
     afterEdit (id, true);
 }
 
-void AppModel::undo()
+bool AppModel::metadataUndo()
 {
-    if (undoStack.empty()) return;
+    if (undoStack.empty()) return false;
     auto e = undoStack.back();
     StallScope scope ("undo");
     try { library::restoreUserField (*db, e.sampleId, e.before, middleC4); }
-    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     undoStack.pop_back();
     redoStack.push_back (e);
     afterEdit (e.sampleId, true);
+    return true;
 }
 
-void AppModel::redo()
+bool AppModel::metadataRedo()
 {
-    if (redoStack.empty()) return;
+    if (redoStack.empty()) return false;
     auto e = redoStack.back();
     StallScope scope ("redo");
     try { library::restoreUserField (*db, e.sampleId, e.after, middleC4); }
-    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     redoStack.pop_back();
     undoStack.push_back (e);
     afterEdit (e.sampleId, true);
+    return true;
+}
+
+void AppModel::afterOrganisationChange()
+{
+    editError.clear();
+    treeDirty = true;
+    pages.clear();
+    notify (onData);
+    notify (onResults);
+}
+
+void AppModel::undo()
+{
+    if (! undoSession->nextUndoIsOrganisation()) { (void) undoSession->undo(); return; }   // metadata: errors reported by metadataUndo
+    StallScope scope ("undo organisation");
+    if (auto r = undoSession->undo(); ! r)
+    {
+        editError = "Could not undo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        treeDirty = true;
+        notify (onData);
+        return;
+    }
+    afterOrganisationChange();
+}
+
+void AppModel::redo()
+{
+    if (! undoSession->nextRedoIsOrganisation()) { (void) undoSession->redo(); return; }
+    StallScope scope ("redo organisation");
+    if (auto r = undoSession->redo(); ! r)
+    {
+        editError = "Could not redo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        return;
+    }
+    afterOrganisationChange();
+}
+
+void AppModel::undoEarlier()
+{
+    StallScope scope ("undo earlier organisation");
+    if (auto r = undoSession->undoEarlier(); ! r)
+    {
+        editError = "Could not undo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        return;
+    }
+    afterOrganisationChange();
 }
 
 void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict)
