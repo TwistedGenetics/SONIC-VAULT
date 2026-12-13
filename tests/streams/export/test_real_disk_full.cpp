@@ -10,28 +10,27 @@
 #endif
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstdio>
 #include <cstdlib>
+#include <fstream>
 
 using namespace svtest::exp;
 
 namespace {
 
-/** Appends to `file` until the volume refuses more, or `limit` bytes; returns the bytes written. */
+/** Appends to `file` until the volume refuses more, or `limit` bytes; returns the bytes written. A stream
+ *  (not fopen) so the path works on every platform; each chunk is flushed so a full volume shows at once. */
 std::uint64_t fill (const fs::path& file, std::uint64_t limit = ~std::uint64_t (0))
 {
-    std::FILE* f = std::fopen (file.c_str(), "ab");
-    if (f == nullptr) return 0;
-    std::vector<char> chunk (64 * 1024, 'x');
+    std::ofstream out (file, std::ios::binary | std::ios::app);
+    if (! out) return 0;
+    const std::vector<char> chunk (64 * 1024, 'x');
     std::uint64_t n = 0;
-    while (n < limit)
+    while (n < limit && out)
     {
-        const auto want = (std::size_t) std::min<std::uint64_t> (chunk.size(), limit - n);
-        const auto wrote = std::fwrite (chunk.data(), 1, want, f);
-        n += wrote;
-        if (wrote < want || std::fflush (f) != 0) break;   // the volume is full
+        const auto want = (std::streamsize) std::min<std::uint64_t> (chunk.size(), limit - n);
+        if (! out.write (chunk.data(), want) || ! out.flush()) break;   // the volume is full
+        n += (std::uint64_t) want;
     }
-    std::fclose (f);
     return n;
 }
 

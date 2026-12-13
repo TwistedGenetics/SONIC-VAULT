@@ -602,7 +602,11 @@ TEST_CASE ("previews: copies are their source, renders go to the cache area for 
             REQUIRE (pv->cacheEntry.has_value());
             const sv::contracts::PinOwner owner { sv::contracts::PinOwner::Kind::packProject, project };
             CHECK (std::count (pv->cacheEntry->pins.begin(), pv->cacheEntry->pins.end(), owner) == 1);
-            CHECK (sv::pathToUtf8 (pv->file).find (sv::pathToUtf8 (f.tmp.path / "Caches")) == 0);   // in the cache area, nowhere else
+            // In the cache area, nowhere else. Both sides resolved: the cache records its files under its
+            // resolved folder (macOS: /private/var/... for a temporary folder given as /var/...).
+            const auto rel = fs::weakly_canonical (pv->file).lexically_relative (fs::weakly_canonical (f.tmp.path / "Caches"));
+            INFO (sv::pathToUtf8 (pv->file) << " relative to the cache folder: " << sv::pathToUtf8 (rel));
+            CHECK ((! rel.empty() && *rel.begin() != ".."));
         }
     }
     REQUIRE (renders == 6);
