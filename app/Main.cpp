@@ -232,6 +232,14 @@ private:
         juce::MessageManager::callAsync ([this] { done (1); });
     }
     void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    /** True while the quit prompt's answer has not arrived (the modal callback is asynchronous: on a slow
+        machine, an ASan build or a loaded CI runner, it can come after the next timer tick); gives up after
+        10 s, and the step's checks then fail. */
+    bool awaitingAnswer()
+    {
+        if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
+        return true;
+    }
     std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
     /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
         arrives asynchronously, checked at the next step. */
@@ -283,17 +291,20 @@ private:
                 break;
             }
             case 12:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
             case 13:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
             case 14:
             {
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
                        "Save in the quit prompt saves the change as a new version, then lets the app quit");
                 quitAnswer = -1;
@@ -324,7 +335,7 @@ private:
     juce::File sourceFile;
     juce::MemoryBlock sourceBefore;
     bool played = false, closed = false;
-    int quitAnswer = -1;
+    int quitAnswer = -1, answerWaits = 0;
     double positionSeen = 0;
 };
 
