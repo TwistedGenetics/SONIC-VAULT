@@ -402,3 +402,86 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     CHECK (writeCollectionFile (o, project, libRoot / "x.svcollection", eo).error().code == errc::notAllowed);
     CHECK_FALSE (fs::exists (libRoot / "x.svcollection"));
 }
+
+TEST_CASE ("Portable collection: an archive whose root is marked as trashed imports visibly; nodes inside keep their state", "[organisation][svcollection]")
+{
+    // Found by libFuzzer (14 December 2026): the root's trashedAt was copied, so the import reported success
+    // while everything it added was in the trash.
+    svtest::TempDir dir;
+    OrgDb source (true);
+    Organiser so (*source.db);
+    const auto project = buildProject (so, source, dir.path / "icons-a");
+    CollectionExportOptions eo; eo.iconFolder = dir.path / "icons-a";
+    auto archive = exportCollection (so, project, eo);
+    ORG_REQUIRE_OK (archive);
+    std::string trashedChild;
+    auto edited = repack (*archive, [&] (auto& e)
+    {
+        std::string content;
+        for (auto& x : e)
+            if (x.name == "collection.json")
+            {
+                auto doc = *sv::json::parse (x.data);
+                auto out = sv::json::Value::object();
+                for (auto& [k, v] : doc.members())
+                {
+                    if (k != "nodes") { out.set (k, v); continue; }
+                    auto nodes = sv::json::Value::array();
+                    for (std::size_t i = 0; i < v.items().size(); ++i)
+                    {
+                        const auto& n = v.items()[i];
+                        auto copy = sv::json::Value::object();
+                        const bool mark = i == 0 || (i == 1 && n["parent"].isString());
+                        if (i == 1) trashedChild = n["name"].asString();
+                        for (auto& [nk, nv] : n.members()) copy.set (nk, nk == "trashedAt" && mark ? sv::json::Value ("2026-12-01T00:00:00Z") : nv);
+                        nodes.push (copy);
+                    }
+                    out.set (k, nodes);
+                }
+                x.data = sv::json::write (out);
+                content = x.data;
+            }
+        for (auto& x : e)
+            if (x.name == "manifest.json")
+            {
+                auto m = *sv::json::parse (x.data);
+                auto out = sv::json::Value::object();
+                for (auto& [k, v] : m.members())
+                {
+                    if (k != "files") { out.set (k, v); continue; }
+                    auto files = sv::json::Value::array();
+                    for (auto& f : v.items())
+                    {
+                        auto g = sv::json::Value::object();
+                        for (auto& [fk, fv] : f.members())
+                            g.set (fk, f["name"].asString() != "collection.json" ? fv
+                                       : fk == "bytes" ? sv::json::Value ((std::int64_t) content.size()) : fk == "sha256" ? sv::json::Value (sv::sha256Hex (content)) : fv);
+                        files.push (g);
+                    }
+                    out.set (k, files);
+                }
+                x.data = resealManifest (out);
+            }
+    });
+    auto vc = readCollection (edited);
+    ORG_REQUIRE_OK (vc);
+    OrgDb target (true);
+    Organiser to (*target.db);
+    auto plan = planCollectionImport (to, *vc);
+    ORG_REQUIRE_OK (plan);
+    CollectionImportOptions io;
+    io.acceptUnresolved = true;
+    io.iconFolder = dir.path / "icons-b";
+    auto report = importCollection (to, *plan, io);
+    ORG_REQUIRE_OK (report);
+    auto root = to.node (report->root);
+    ORG_REQUIRE_OK (root);                                       // visible, not in the trash
+    auto top = to.children (std::nullopt);
+    ORG_REQUIRE_OK (top);
+    CHECK (std::find (top->begin(), top->end(), report->root) != top->end());
+    REQUIRE_FALSE (trashedChild.empty());
+    auto kids = to.children (report->root);
+    ORG_REQUIRE_OK (kids);
+    for (auto k : *kids) CHECK (to.node (k)->name != trashedChild);   // the marked child stays in the trash
+    CHECK (target.db->scalarInt ("SELECT count(*) FROM collection_nodes WHERE trashed_at IS NOT NULL") == 1);
+}

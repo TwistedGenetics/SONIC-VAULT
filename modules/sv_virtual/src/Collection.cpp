@@ -736,7 +736,10 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
             if (n["tempoBpm"].isNumber()) ins.bind (10, n["tempoBpm"].asNumber()); else ins.bindNull (10);
             if (n["key"].isString()) ins.bind (11, n["key"].asString()); else ins.bindNull (11);
             ins.bind (12, now);
-            if (n["trashedAt"].isString()) ins.bind (13, n["trashedAt"].asString()); else ins.bindNull (13);
+            // The imported root is never put in the trash: an archive whose root says "trashed" would otherwise
+            // import invisibly while reporting success (found by libFuzzer, 14 December 2026). Nodes inside it
+            // keep the state they had in the archive.
+            if (n["trashedAt"].isString() && ! n["parent"].isNull()) ins.bind (13, n["trashedAt"].asString()); else ins.bindNull (13);
             ins.exec();
             const auto id = db.lastInsertId();
             rec.inserted ("collection_nodes", id);
