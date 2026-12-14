@@ -72,7 +72,8 @@
 | IVF-PQ64 (any re-rank), `/2`, 14 Dec | index 88.3 MiB; resident 119 MiB after the build; rows read from the vector file | ✓ | ✓ on structures; the page cache the re-rank uses (up to 977 MiB) not measured as the target defines it: ERROR |
 | IVF-Flat, `/2`, 14 Dec | **measured 1,007 MiB** in C++ (the rows are held in the lists) | ✗ | ✗ (1,056 MB > 1 GB) |
 | IVF-Flat | 982 MiB of arrays, measured in Python | ✗ | ✓ just under, if the float16 rows count once (C) |
-| HNSW, M 16, float16 | **measured 14 Dec: index 1,209 MiB, resident 1,251 MiB** (977 MiB of rows plus the graph) | ✗ | ✗ (1,251 MiB > 1 GB); with int8 rows (C: about 620 MiB) or rows read from the vector file, not measured |
+| HNSW, M 16, float16 | **measured 14 Dec: index 1,209 MiB, resident 1,251 MiB** (977 MiB of rows plus the graph) | ✗ | ✗ (1,251 MiB > 1 GB); with int8 rows (C: about 620 MiB), not measured |
+| HNSW, rows read from the mapped vector file (`c054ab2`) | **measured at 100k: index 23.6 MiB, heap 30.6 MiB** (in memory: 121.2 and 128.3 MiB), identical answers; at 1M C: about 0.27 GiB of heap plus up to 977 MiB of page cache | ✗ just above at 1M (C), page cache allowed | depends on whether page cache counts: ERROR until measured as the target defines it |
 | Exact float16 | C: 977 MiB, memory-mapped | ✗ unless page cache counts as reclaimable | ✓ just under (C) |
 
 **Peak memory** measured so far: IVF-PQ at 1M, 403 MiB during training (Review 01); HNSW at 1M, 1,251 MiB (14 Dec, the build's peak).

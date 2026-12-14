@@ -544,6 +544,22 @@ The 0.2 run (one run, `b5f4944`, `--keep-pruned`; result file `results/cpp_hnswb
 - **What that does and does not show.** On this synthetic, deliberately flat space, a setting now exists that clears 0.95 within the draft's per-query latency (p95 ≤ 50 ms) and structure memory (≤ 256 MiB). **The gate is not met:** it is defined on real embeddings and the reference Mac (E-AC5), neither of which exists yet; end-to-end latency with SQL filters and cold search are not measured; re-rank 2,000 reads 2,000 rows from the vector file per query (about 2 MB), whose cost depends on the page cache, uncontrolled here.
 - **Build:** IVF-PQ 305 s (training 185 s on 100,000 rows, assignment and encoding 120 s); IVF-Flat 179 s. **Memory:** IVF-PQ structures 88.3 MiB (resident 119 MiB after the build, 404 MiB at the training peak); IVF-Flat 1,007 MiB; the process peaked at 2,150 MiB with both indexes and their training in one process.
 
+### 3.10 HNSW with the rows read from the vector file, and what every result now records (14 December 2026)
+
+**What changed.** `HnswIndex::setExternalRows()` takes a `MappedVectorFile` (a read-only mapping of the float16 vector file), so the index keeps ids and the graph and reads the rows in place, instead of holding a second copy on the heap (`c054ab2`). Every `add()` checks its vector against the file's row bit for bit, so the graph is that of the in-memory index. From `0503833` on, every result file records its data set (`data`: generator or format, size, seed) and its kernel path (`environment.f16c`), and the program refuses to write one without them.
+
+**Run.** `sv_similarity_bench hnswbuild --dir v2-100k --n 100000 --queries --ef 64 128 256`, with and without `--mapped`, alternated, two runs each, in one 286-second slot (Linux cloud workspace, 2 vCPU, F16C, one thread; code `c054ab2`; data `sv-e-cpp-space/2`, 100,000 rows, seed 20261202, as each result file records). Result files `results/cpp_hnswbuild_100k_c054ab2-*.json`.
+
+| Rows | Runs | Index bytes | Resident after the build: anon (heap) / file (page cache) / total | Build | Recall@10 ef 64 / 128 / 256 | Query p50 at ef 128 | Answers digest |
+|---|---|---|---|---|---|---|---|
+| In memory | 2 | 121.2 MiB | 128.3 / 4.3 / 132.6 MiB | 68.5–73.6 s | 0.9410 / 0.9677 / 0.9827 | 0.50–0.59 ms | `805394b5aced280e` |
+| Mapped vector file | 2 | **23.6 MiB** | **30.6** / 102.0 / 132.6 MiB | 64.6–72.0 s | 0.9410 / 0.9677 / 0.9827 | 0.42–0.49 ms | `805394b5aced280e` |
+
+- **Identical answers** (the same digest and recall in all four runs), **97.7 MiB less heap**, exactly the 100,000 × 512 float16 rows. Those rows now occupy the page cache instead, which the system can reclaim under pressure; the total resident set is the same while the rows are cached.
+- **No measurable cost:** build and query times are within the runs' spread (the mapped runs were not slower).
+- **At 1M (computed, not measured this round, as instructed):** the heap would fall by about 977 MiB, from about 1.25 GiB to about 0.27 GiB (the graph and ids), with up to 977 MiB of reclaimable page cache. Against the draft budget (≤ 256 MiB of similarity structures, page cache allowed) that is still just above it; against the target (< 1 GB of additional engine memory) it depends on whether page cache counts. To be measured.
+- **Limits.** Windows reads the rows once instead of mapping them (the same answers, no saving) until a mapping is written there; the file must not change while it is mapped; a saved index still contains its rows (SVHN v1 unchanged).
+
 ## 4. Pitch variants (B-13 prototype) on generated audio
 
 **What is measured.** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](ARCHITECTURE.md) §4.7, `prototypes/similarity/pitch_variants.py`). It tests whether two files are the same recording at another pitch. The pairs are reported as their **own kind, "pitch variant"**, until the owner's decision 7 says whether they belong to "near duplicate". They are pair suggestions only, and nothing groups them.

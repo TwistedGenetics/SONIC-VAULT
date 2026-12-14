@@ -179,26 +179,31 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **macOS benchmarks: not run.** No workflow has a similarity benchmark job; the lead adds one step (`tools/ci/reference-mac-smoke.sh`, [README](../../prototypes/similarity/reference-mac/README.md)). Running on the owner's Mac needs his permission.
 - **Budgets.** Both sets are reported side by side ([BUDGETS-SIDE-BY-SIDE.md](../research/similarity/BUDGETS-SIDE-BY-SIDE.md)); which applies is the owner's decision. "Similar sound" depends on D's model choice (D-13).
 
+**Later on 14 December (light items, the lead's instruction; short jobs, 100k only):**
+- **Every result records its data set and kernel path** (`0503833`): `data` (format or generator, size, seed, distinct rows) read from the data directory, and `environment.f16c`; `sv_similarity_bench` refuses to write a result without them (ERROR, exit 3), and a mode with a data directory refuses to start without a data record; `sv-e-cpp-space/1` data is refused as defective. Tested (`test_bench_record.cpp`). Results committed earlier are not edited; RESULTS.md names their data.
+- **HNSW without a second copy of the rows** (`c054ab2`): `MappedVectorFile` (read-only mmap; Windows reads the rows once instead, for now) and `HnswIndex::setExternalRows()`; every add checks its vector against the file's row bit for bit, so the graph and answers are those of the in-memory index (tested; the saved files are byte-identical). Measured at 100k ([RESULTS.md](../research/similarity/RESULTS.md) §3.10; two runs each, one slot): index 121.2 → **23.6 MiB**, heap after the build 128.3 → **30.6 MiB** (the rows now in the reclaimable page cache), identical answers and recall, build and query times within noise.
+- **Migration.** Proposal 11 is migration 0011 on `integration/2026-12-14` (PR #15; the lead, 14 December). Register rows follow at integration.
+- **Tests:** `ctest -R similarity` 73/73 at `c054ab2` (workspace). CI: at `c054ab2` Build and test **49264877618 success** (macOS arm64, macOS TSan, Windows x64, Linux sanitizers, Linux GUI), Stream checks **49264867825 success**, Phase 0 **49264877534 success** (the one approved push).
+
 **Not done:**
-- HNSW or USearch;
-- real embeddings;
-- any reference-Mac figure;
-- B-13 beyond the prototypes: IVF search of the pitch-invariant vector, the tie margin (a new method version), real material;
-- a map prototype;
-- owner-judged sets;
-- the carry-over itself (design only);
+- real embeddings, and therefore every search-performance gate (recall ≥ 0.95 on real embeddings at 1M on the reference Mac, latency, memory);
+- any reference-Mac or macOS benchmark (no CI job yet; the owner's Mac needs his permission); 5M (reference Mac only);
+- a USearch, hnswlib or FAISS comparison (licences first; none fetched);
+- an arm64 half-precision conversion path (the F16C analogue);
+- B-13 beyond the prototypes: IVF search of the pitch-invariant vector, real material;
+- a map prototype; owner-judged sets;
+- the interface for the six classifications and for "Keep my earlier decisions" (designs to approve), and the scanner hook that feeds the latter (Stream A);
 - the export of real embeddings (waits for D's model and the owner's permission).
 
 **Open findings:**
 - **L1.** Same-note tonal sounds are suggested as near duplicates.
 - **L2.** Short hats under AAC are missed at the strict point.
 - **L4.** Precision on real libraries is unknown.
-- **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
-- **Recall.** IVF-PQ recall@10 at 1M is 0.82 to 0.88 on the flat generated space, below the draft 0.95.
-- **Labels.** F-32's "similar" label collides with musically similar samples (owner decision); and whether pitch variants belong to "near duplicate" (decision 7).
-- **Decoder changes.** A decoder change orphans pair decisions keyed by audio hash until the carry-over is adopted. Proposal: [DECODER-CHANGE-CARRY-OVER.md](../research/similarity/DECODER-CHANGE-CARRY-OVER.md).
+- **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio ("Same sound, other note" has a medium band only).
+- **Recall at 1M (generated vectors).** IVF-PQ64 with re-rank 500: 0.83 to 0.89; with re-rank 2,000: 0.96 to 0.97 (nprobe 64 to 128). Own HNSW: 0.88 (0.1) and 0.91 (0.2) at ef 512; 0.1 leaves 0.8 % of nodes unreachable.
+- **Decoder changes.** "Keep my earlier decisions" (D-46) is an engine and a proposed schema; until the scanner records successions, a decoder change orphans pair decisions keyed by audio hash.
 
 **Waiting on:**
-- Stream D: a model;
-- the lead: the scanner hook for carry-over (Stream A), register rows;
-- the owner: the decisions in ARCHITECTURE.md §13.
+- Stream D: the model choice (D-13), on which "Similar sound" and every recall and memory gate depend;
+- the lead: register rows (pitch-variant/0.2-proto, keep-decisions/0.1-proto, hnsw-f16-0.2-proto, sv-e-cpp-space/2), a macOS benchmark job, Stream A's scanner hook;
+- the owner: which budget set applies (D-47); permission for the reference-Mac benchmark; whether a pure hash-method change should still wait for confirmation.

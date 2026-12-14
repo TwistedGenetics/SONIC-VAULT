@@ -4,7 +4,7 @@
 
 ## 1. Reviewed commit
 
-**Current (14 December 2026): see §14.** Code head `b5f4944`, full matrix green (Build and test 49218077238, Stream checks 49218069119); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
+**Current (14 December 2026): see §14.** Code head `c054ab2`, full matrix green (Build and test 49264877618, Stream checks 49264867825); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
 
 **Record of 2 December:**
 - **Branch:** `phase-5/similarity`.
@@ -262,3 +262,11 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 **Owner questions:** which budget set applies (D-47); permission for the reference-Mac benchmark (part A, then part B on his library through the read-only exporter); whether a pure hash-method change should still wait for confirmation in "Keep my earlier decisions" (DECODER-CHANGE-CARRY-OVER.md §7).
 
 **Next:** record the data set in every result file; rerun the reference-Mac smoke on `/2` (its wrapper builds with cmake, so through the lead); an arm64 half-precision path (the F16C analogue) measured on the reference Mac; HNSW rows read from the vector file (memory); the scanner hook for D-46 (Stream A); real embeddings from D's chosen model (D-13), then part B on the reference Mac with the owner's permission.
+
+**Later on 14 December (the lead's light items; short jobs at 100k only).**
+- **Commits:** `0503833` every benchmark result records its data set (generator or format, size, seed) and kernel path (`environment.f16c`), and the program refuses to write one without them (missing data is ERROR; `sv-e-cpp-space/1` refused as defective); `c054ab2` HNSW reading its rows from a mapped vector file (`MappedVectorFile`, `setExternalRows`), the same graph, checked row by row; documents: this file, `stream-E.md`, RESULTS.md §3.10, the budgets.
+- **Migration:** proposal 11 is migration 0011 on `integration/2026-12-14` (PR #15, the lead).
+- **Tests (workspace):** `ctest -R similarity` **73/73** at `c054ab2`; ASan + UBSan (`halt_on_error=1`) **73/73, 0 report lines** at `c054ab2`.
+- **CI (the one approved push):** at `c054ab2` Build and test **49264877618 success** (macOS arm64, macOS TSan, Windows x64, Linux sanitizers, Linux GUI), Stream checks **49264867825 success**, Phase 0 **49264877534 success** (the one approved push).
+- **Measured at 100k (RESULTS.md §3.10):** HNSW index 121.2 → 23.6 MiB, heap 128.3 → 30.6 MiB, identical answers (one digest in all runs), no measurable time cost. Each result file records `data` and `environment.f16c`.
+
