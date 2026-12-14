@@ -87,8 +87,8 @@ Machine for everything below: the sandbox, a shared 2-core x86-64 VM running Lin
   - **The skipped test, run separately:** with `SV_D_PROPOSAL` set to D's proposal (from `origin/phase-4/ai-dsp` `29bf7e3`), `MigrationOrderTests` **passes**.
 - **Measurement programs**, run by hand:
   - `compare` at 100k, at `d513037`, about 60 minutes;
-  - `generate` at 20k: deterministic, with exact search finding recall@10 0.999 against its truth;
-  - `compare` at 20k with `--train` and `--build-repeats` (smoke).
+  - `generate` at 20k: deterministic (**INVALID figures, 14 Dec:** this was `sv-e-cpp-space/1` data, whose chunks repeated each other's rows; the recall it reported is not a result. Fixed in `b5f4944`; RESULTS.md §3.9);
+  - `compare` at 20k with `--train` and `--build-repeats` (smoke; on `/1` data, so its figures are INVALID; the smoke's structural checks stand).
 - **Earlier increments' parity runs** (split 501, through C1 and the index) are in RESULTS.md §4.2 and §4.3. They were not repeated here: their code did not change, apart from the pitch relationships, which the C++ tests cover.
 
 ## 7. Measurements (provisional: generated vectors, sandbox, not the reference Mac)
@@ -239,6 +239,8 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 - Proposal 11 (`schema/proposed/E-near-duplicates.sql`) is the **single definition of the `embeddings` table**, including C2 1.2 identity storage: `region_start INTEGER NOT NULL DEFAULT -1`, `region_frames INTEGER NOT NULL DEFAULT 0` in the UNIQUE identity with their CHECK, and `decoder TEXT NOT NULL DEFAULT ''`. D's proposal 10 does not touch `embeddings`.
 - Also in 11 this session: `decoder` on `feature_vectors`; `decoder_lo` and `decoder_hi` on pair decisions (never edited); end reason `undone`; the audit trail `decision_keep_runs` and `decision_keep_items` (D-46).
 - **11 requires 10** (`ml_models.state`); the chain is applied 9, 10, 11, 12. Tested on schema 8 (0002 to 0008) and after D's proposal 10 at `1e3d80d`, order 10 then 11: passes. The order 11 then 10 is no longer tested or claimed. The lead assigns 0011 at integration; nothing was added to `schema/migrations/` or `sv_db`.
+
+**INVALID results (defective data; the lead's requirement, 14 December).** Every run on `sv-e-cpp-space/1` data is INVALID and never quoted as a result: this session's HNSW 1M run (429 s in the slot) and IVF 1M run (575 s), six HNSW 100k runs, and the 2 December 20k smoke figures (§6). Reason: `/1` repeated its rows across chunks (1M held 45,196 distinct rows). Fixed in `b5f4944`. RESULTS.md §3.9 lists each one and what replaces it. Every figure below is from `/2` data (100k: 100,000 distinct rows; 1M: 1,000,000), or from generated audio for the pitch variants.
 
 **Measurements** (generated data only; never real-world accuracy; RESULTS.md §3.9 and §4.4):
 - **pitch-variant/0.2-proto on split 501:** C++ `polyphase` against Python: **0 of 9,112 verdicts differ** (0.1: 1, an exact tie); `r8brain` 5 differ; both within P2.

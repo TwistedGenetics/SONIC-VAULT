@@ -78,6 +78,8 @@ The script was checked as far as the sandbox allows:
 - smoke mode end to end on Linux (`SV_BUILD_DIR=build/local tools/ci/reference-mac-smoke.sh`): **PASS**. The macOS-only fields read "unknown" there, by design;
 - the failure path, with a build that fails: the exit status is 2 and the working files are removed.
 
+**14 December 2026: the Linux checks above ran on `sv-e-cpp-space/1` data,** whose chunks repeated each other's rows (RESULTS.md §3.9). Their figures are INVALID; the structural checks (files, JSON, exit status) stand. The generator is now `/2` (`b5f4944`), which refuses a set with copies; the smoke should be run once more on `/2` before the package is handed over.
+
 **It has not been run on a Mac.** The macOS-only parts are untested:
 - `sysctl` and `pmset` fields, `caffeinate`, `open`;
 - the `macos-arm64` build of `sv_similarity_bench`.
