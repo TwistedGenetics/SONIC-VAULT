@@ -79,6 +79,14 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   shown unbound); Beat grid takes the recipe's tempo, else the library's `bpm` attribute, and is refused
   without one (until now the window fell back to equal slicing without saying so). "Slices → N" is
   dimmed until a host that stores slices enables it (only the integrated app's, ADR-0031).
+- **Conversion from old source rates (14 December, evening; the lead's beta defect, DSP-SPECIFICATIONS
+  §9.1).** `convert()` takes any whole-Hz source rate from 8 to 192 kHz to an export rate (44.1, 48 or
+  96 kHz). Before this it changed rates only between those three, so Stream F's export of items from 8,
+  11.025, 22.05 or 32 kHz sources failed at another rate. The r8brain configuration, the keys and the
+  renderer version are unchanged; golden is 17 of 17 identical. Every §9 target was met for 33 new pairs
+  (from 8,000, 8,363, 11,025, 16,000, 22,050, 26,040, 32,000, 40,000, 88,200, 176,400 and 192,000 Hz to each
+  export rate), with SciPy's re-measurement agreeing. The numbers are in §9.1, reported against the
+  proposed criteria; D-16 is the owner's.
 - **Held keys (14 December, evening; the lead's follow-up 4, a89eaf8).** The keyboard lights every held key in
   the order pressed. Until now `playNote` set the held keys to the last one alone, so with the integrated app's
   polyphonic voices only one key was lit. The information line names the key pressed last of those still held,
@@ -329,8 +337,9 @@ checks and `--editor-selftest` 29 checks, all passing; CI run 49335908330, S-5 o
 - Real-time keyboard voices (P-11 step 2: polyphony, velocity, no wait on a note's first press): they
   need a per-voice rate and gain in Stream A's engine.
 - The onset-curve output.
-- Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
-  96 kHz; formats other than WAV.
+- Rate and channel changes in `render()` (only `convert()` has them); conversion targets other than
+  44.1, 48 and 96 kHz (Stream F's and the owner's question) and sources outside 8 to 192 kHz; formats
+  other than WAV.
 - The spectrogram view; a macOS comparison of the GUI; opening
   a chosen virtual sample from a collection (Stream B); Render to store and Export from the window
   (Stream F).

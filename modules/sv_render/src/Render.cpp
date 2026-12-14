@@ -503,9 +503,13 @@ Result<void> checkConversion (int sourceRate, int sourceChannels, double targetR
         auto exportRate = [] (double hz) { return std::find (std::begin (exportRates), std::end (exportRates), hz) != std::end (exportRates); };
         if (targetRate != std::floor (targetRate))
             return refuse ("a non-integer sample rate (" + std::to_string (targetRate) + " Hz) is not offered");
-        if (! exportRate ((double) sourceRate) || ! exportRate (targetRate))
+        if (! exportRate (targetRate))
             return refuse ("sample-rate conversion from " + std::to_string (sourceRate) + " Hz to " + std::to_string ((long long) targetRate)
-                           + " Hz is not offered: convert() changes rates only between 44100, 48000 and 96000 Hz (DSP-SPECIFICATIONS §9)");
+                           + " Hz is not offered: convert() converts only to 44100, 48000 or 96000 Hz (DSP-SPECIFICATIONS §9)");
+        if (sourceRate < minConvertSourceRate || sourceRate > maxConvertSourceRate)
+            return refuse ("sample-rate conversion from " + std::to_string (sourceRate) + " Hz to " + std::to_string ((long long) targetRate)
+                           + " Hz is not offered: convert() converts from source rates of " + std::to_string (minConvertSourceRate) + " to "
+                           + std::to_string (maxConvertSourceRate) + " Hz (DSP-SPECIFICATIONS §9.1)");
     }
     if (targetChannels != sourceChannels)
     {
