@@ -3,6 +3,7 @@
 // checks, encodings, the node-list validation and the matching of sample references.
 #include "sv/virtual/Backup.h"
 #include "sv/core/Json.h"
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <set>
@@ -35,6 +36,12 @@ struct Checker
     /** A C7 item reference: {"kind":"original",...} or {"kind":"virtual",...}. */
     bool reference (const json::Value& r, const std::string& what);
 };
+
+/** A JSON number as a 64-bit integer when it is whole and within +-2^53 (exactly representable), else
+    nothing. Casting a larger or non-finite double to an integer is undefined behaviour: found by libFuzzer
+    (UBSan float-cast-overflow) on 14 December 2026; every integer read from a backup or a portable
+    collection goes through here. */
+std::optional<std::int64_t> exactInteger (const json::Value& v);
 
 /** The original-sample reference written into backups (columns from c: content_hash, library uuid,
     rel_path, filename, size_bytes). */

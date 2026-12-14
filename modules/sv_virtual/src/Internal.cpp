@@ -256,6 +256,14 @@ bool Checker::text (const Value& v, const std::string& what, bool nullable)
     return false;
 }
 
+std::optional<std::int64_t> exactInteger (const Value& v)
+{
+    if (! v.isNumber()) return std::nullopt;
+    const double d = v.asNumber();
+    if (! std::isfinite (d) || d != std::floor (d) || std::fabs (d) > 9007199254740992.0) return std::nullopt;
+    return (std::int64_t) d;
+}
+
 bool Checker::number (const Value& v, const std::string& what, bool nullable)
 {
     if ((v.isNumber() && std::isfinite (v.asNumber())) || (nullable && v.isNull())) return true;

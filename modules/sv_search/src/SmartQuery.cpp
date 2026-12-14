@@ -72,7 +72,7 @@ SmartParse smartQueryFromJson (const json::Value& v)
         if (ver.asNumber() > smartQueryVersion)
         {
             r.newerVersion = true;
-            return bad ("the stored query was written by a newer version (query version " + std::to_string ((int) ver.asNumber())
+            return bad ("the stored query was written by a newer version (query version " + json::write (ver)
                         + "; this version reads " + std::to_string (smartQueryVersion) + ")");
         }
     }

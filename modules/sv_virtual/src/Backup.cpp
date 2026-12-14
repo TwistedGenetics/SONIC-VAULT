@@ -482,8 +482,8 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
             auto ins = db.prepare ("INSERT INTO icons (kind, builtin_key, sha256, width, height, original_name, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
             ins.bind (1, builtin ? "builtin" : "custom");
             if (builtin) ins.bind (2, key).bindNull (3); else ins.bindNull (2).bind (3, key);
-            if (ic["width"].isNumber()) ins.bind (4, (std::int64_t) ic["width"].asNumber()); else ins.bindNull (4);
-            if (ic["height"].isNumber()) ins.bind (5, (std::int64_t) ic["height"].asNumber()); else ins.bindNull (5);
+            if (auto w = exactInteger (ic["width"])) ins.bind (4, *w); else ins.bindNull (4);
+            if (auto h = exactInteger (ic["height"])) ins.bind (5, *h); else ins.bindNull (5);
             if (ic["originalName"].isString()) ins.bind (6, ic["originalName"].asString()); else ins.bindNull (6);
             ins.bind (7, now).exec();
             iconMap[ic["id"].asString()] = db.lastInsertId();

@@ -97,10 +97,10 @@ ItemMatch matchSource (db::Database& db, const Value& src)
             return m;
         }
     }
-    if (src["sizeBytes"].isNumber())
+    if (const auto size = exactInteger (src["sizeBytes"]))
     {
         auto cs = find (db, "s.filename = ?1 AND s.size_bytes = ?2",
-                        [&] (db::Statement& st) { st.bind (1, src["filename"].asString()).bind (2, (std::int64_t) src["sizeBytes"].asNumber()); });
+                        [&] (db::Statement& st) { st.bind (1, src["filename"].asString()).bind (2, *size); });
         if (cs.size() == 1)
         {
             m.ref = ItemRef { ItemRef::Kind::sample, cs.front().id };
@@ -703,8 +703,8 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
             auto ins = db.prepare ("INSERT INTO icons (kind, builtin_key, sha256, width, height, original_name, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
             ins.bind (1, builtin ? "builtin" : "custom");
             if (builtin) ins.bind (2, key).bindNull (3); else ins.bindNull (2).bind (3, key);
-            if (ic["width"].isNumber()) ins.bind (4, (std::int64_t) ic["width"].asNumber()); else ins.bindNull (4);
-            if (ic["height"].isNumber()) ins.bind (5, (std::int64_t) ic["height"].asNumber()); else ins.bindNull (5);
+            if (auto w = exactInteger (ic["width"])) ins.bind (4, *w); else ins.bindNull (4);
+            if (auto h = exactInteger (ic["height"])) ins.bind (5, *h); else ins.bindNull (5);
             if (ic["originalName"].isString()) ins.bind (6, ic["originalName"].asString()); else ins.bindNull (6);
             ins.bind (7, now).exec();
             iconMap[ic["id"].asString()] = db.lastInsertId();
@@ -806,7 +806,8 @@ Result<CollectionImportReport> importCollection (Organiser& o, const CollectionI
             const std::string yourRating = have && ! st.isNull (0) ? std::to_string (st.int64 (0)) : "";
             const std::string yourFavourite = have && st.int64 (1) != 0 ? "yes" : "no";
             const std::string yourNotes = have && ! st.isNull (2) ? st.text (2) : "";
-            const std::string theirRating = u["rating"].isNumber() ? std::to_string ((std::int64_t) u["rating"].asNumber()) : "";
+            const auto theirs = exactInteger (u["rating"]);
+            const std::string theirRating = theirs ? std::to_string (*theirs) : u["rating"].isNumber() ? json::write (u["rating"]) : "";
             const std::string theirFavourite = u["favourite"].asBool() ? "yes" : "no";
             const std::string theirNotes = u["notes"].isString() ? u["notes"].asString() : "";
             if (yourRating != theirRating) report.userMetadataDifferences.push_back ({ m.ref->id, "rating", yourRating, theirRating });

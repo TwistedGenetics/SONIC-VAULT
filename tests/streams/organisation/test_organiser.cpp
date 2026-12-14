@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Showcase.h"
@@ -528,6 +529,14 @@ TEST_CASE ("Organiser: a change set survives JSON and applies the same after the
     auto evil = *sv::json::parse (text);
     auto bad = sv::json::parse ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"sample_files\",\"rowid\":1,\"before\":null,\"after\":{}}]}");
     CHECK (ChangeSet::fromJson (*bad).error().code == errc::damaged);
+    // A row id beyond what a 64-bit integer holds exactly is refused, never cast (libFuzzer, 14 December 2026).
+    for (auto id : { "1e300", "9007199254740993e10", "-1" })
+    {
+        INFO (id);
+        auto huge = sv::json::parse (std::string ("{\"format\":\"sonic-vault/organisation-change\",\"version\":1,\"label\":\"x\",\"rows\":[{\"table\":\"collection_nodes\",\"rowid\":") + id + ",\"before\":null,\"after\":null}]}");
+        REQUIRE (huge);
+        CHECK_FALSE (ChangeSet::fromJson (*huge).ok());
+    }
     (void) evil;
 }
 
@@ -785,6 +794,14 @@ TEST_CASE ("D-38: smart folders match All or Any of their rules; Any is the unio
     CHECK (*sv::search::parseSmartQuery (anyJson).query == any);
     CHECK_FALSE (sv::search::parseSmartQuery ("{\"version\":2,\"match\":\"some\"}").query);
     CHECK (sv::search::parseSmartQuery ("{\"version\":3,\"match\":\"any\"}").newerVersion);
+    // A huge version number is reported as written, never cast to an integer (libFuzzer found the cast,
+    // a float-cast-overflow under clang's UBSan, on 14 December 2026).
+    {
+        const auto huge = sv::search::parseSmartQuery ("{\"version\":1e300}");
+        CHECK_FALSE (huge.query);
+        CHECK (huge.newerVersion);
+        CHECK_THAT (huge.error, Catch::Matchers::ContainsSubstring ("newer version"));
+    }
 
     // Each rule alone, as the search bar would run it, built by hand from the taxonomy (not through compile()).
     sv::search::Query scope;
