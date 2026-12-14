@@ -378,7 +378,7 @@ std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::
     int database = 0;                                   // the library database: the one the editor writes
     for (const auto& e : events) if (e.kind == Kind::writeLock && e.thread == editorThread) { database = e.database; break; }
     const LockTimingVfs::Event* longestHold = nullptr;
-    int longHolds = 0, checkpoints = 0, syncs = 0, otherDatabaseHolds = 0;
+    int longHolds = 0, checkpoints = 0, recoveries = 0, syncs = 0, otherDatabaseHolds = 0;
     double longestCheckpoint = 0, longestSync = 0;
     for (const auto& e : events)
     {
@@ -390,6 +390,7 @@ std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::
             if (! longestHold || e.ms > longestHold->ms) longestHold = &e;
         }
         if (e.kind == Kind::checkpoint) { ++checkpoints; longestCheckpoint = std::max (longestCheckpoint, e.ms); }
+        if (e.kind == Kind::recovery) ++recoveries;
         if (e.kind == Kind::sync) { ++syncs; longestSync = std::max (longestSync, e.ms); }
     }
     r << tag << "writes: " << writes.size() << "; wait p50 / p95 / p99 / max: " << nearestRank (waits, 0.5) << " / " << nearestRank (waits, 0.95)
@@ -402,7 +403,8 @@ std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::
       << nearestRank (holds, 0.99) << " / " << nearestRank (holds, 1.0) << " ms";
     if (longestHold) r << " (longest from " << longestHold->atMs << " ms, thread #" << longestHold->thread << ": " << holdText (*longestHold) << ")";
     r << "; holds of 100 ms or more: " << longHolds << " (write-lock holds on other database files, not counted: " << otherDatabaseHolds << ")\n";
-    r << tag << "checkpoints: " << checkpoints << ", longest " << longestCheckpoint << " ms; fsyncs: " << syncs << ", longest " << longestSync << " ms\n";
+    r << tag << "checkpoints: " << checkpoints << ", longest " << longestCheckpoint << " ms; fsyncs: " << syncs << ", longest " << longestSync
+      << " ms; WAL-index recoveries (when a connection opens): " << recoveries << "\n";
     // D-42: who ran them. A checkpoint run by the interface's connection is inside its COMMIT, so inside
     // the measured wait (the app's interface connection runs none: wal_autocheckpoint = 0). An fsync
     // while its thread holds the write lock (the WAL header, written again after a restart) delays every

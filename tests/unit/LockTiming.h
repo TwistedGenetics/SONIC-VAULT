@@ -120,7 +120,7 @@ inline thread_local ThreadIoTimes threadIoTimes;
 class LockTimingVfs
 {
 public:
-    enum class Kind { writeLock, checkpoint, sync, sleep };
+    enum class Kind { writeLock, checkpoint, recovery, sync, sleep };   // recovery: of the WAL index, when a connection opens
     /** For a write-lock hold, also what the holding thread did meanwhile: its own CPU time and its time in
         SQLite's file calls (read, write, fsync). A long hold with little of either: the thread waited for
         something else, or was not run. */
@@ -205,7 +205,7 @@ private:
         double cpuAtWrite, fileAtWrite, syncAtWrite, sleepAtWrite, runWaitAtWrite;   // the holder's totals when it took the write lock
         double processRunnableAtWrite;              // macOS: the process's runnable time then
         int writeThread, checkpointThread;
-        int database, unused;                       // sizeof is a multiple of 8: the real file after it is aligned
+        int database, checkpointIsRecovery;         // sizeof is a multiple of 8: the real file after it is aligned
     };
     static_assert (sizeof (ShimFile) % 8 == 0);
 
@@ -238,7 +238,7 @@ private:
         sf->cpuAtWrite = sf->fileAtWrite = sf->syncAtWrite = sf->sleepAtWrite = sf->runWaitAtWrite = sf->processRunnableAtWrite = 0;
         sf->base.pMethods = nullptr;
         sf->database = name ? s->databaseNumber (name) : 0;
-        sf->unused = 0;
+        sf->checkpointIsRecovery = 0;
         std::memset (sf->realFile, 0, (size_t) s->real->szOsFile);
         const int rc = s->real->xOpen (s->real, name, sf->realFile, flags, outFlags);
         if (sf->realFile->pMethods) sf->base.pMethods = &ioMethods();
@@ -283,8 +283,11 @@ private:
                     if (threadIoTimes.collectBusyTimes) threadIoTimes.busyAt.push_back (a);
                 }
             }
-            // Slot 1 exclusively: a checkpoint (or, with slots 1-7, a recovery of the WAL index).
-            if (covers (checkpointSlot) && rc == SQLITE_OK) { sf->checkpointSince = b; sf->checkpointThread = s->threadNumber(); }
+            // Slot 1 alone exclusively: a checkpoint (walCheckpoint, sqlite3WalCheckpoint). Slots 1 and 2
+            // together: a recovery of the WAL index (walIndexRecover), when a connection opens; told apart
+            // so a recovery is not counted as a checkpoint (D-42).
+            if (covers (checkpointSlot) && rc == SQLITE_OK)
+            { sf->checkpointSince = b; sf->checkpointThread = s->threadNumber(); sf->checkpointIsRecovery = n > 1 ? 1 : 0; }
         }
         else if (flags & SQLITE_SHM_UNLOCK)
         {
@@ -301,7 +304,8 @@ private:
             }
             if (covers (checkpointSlot) && sf->checkpointSince >= 0)
             {
-                s->record ({ Kind::checkpoint, sf->checkpointThread, sf->checkpointSince, b - sf->checkpointSince }, sf->database);
+                s->record ({ sf->checkpointIsRecovery ? Kind::recovery : Kind::checkpoint, sf->checkpointThread, sf->checkpointSince,
+                             b - sf->checkpointSince }, sf->database);
                 sf->checkpointSince = -1.0;
             }
         }
