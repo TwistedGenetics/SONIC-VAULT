@@ -357,6 +357,16 @@ public:
     void setVolume (float v) { volume = v; engine.setVolume (v); }
     float getVolume() const { return volume; }
     bool playing() const { return engine.isPlaying(); }
+    /** The sample editor (E-6): clips it makes on a worker (the processed render, or the original as
+        decoded) play on the same real-time engine, which only reads them (rule 3). */
+    double auditionDeviceRate() const { return engine.deviceRate(); }
+    bool canAudition() const { return audioAvailable(); }
+    void playEditorClip (engine::ClipPtr clip, bool loopIt)
+    {
+        if (! clip || ! audioAvailable()) return;
+        engine.play (std::move (clip), loopIt);
+        notify (onTransport);
+    }
     double positionSeconds() const;
     double lengthSeconds() const;
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }

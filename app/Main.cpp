@@ -5,6 +5,7 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/EditorHost.h"
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
@@ -13,6 +14,7 @@
 #include "sv/db/Database.h"
 #include "sv/platform/Platform.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <algorithm>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -658,6 +660,7 @@ public:
         content = std::make_unique<MainComponent> (model);
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
+        content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -673,6 +676,7 @@ public:
     }
     ~MainWindow() override
     {
+        editors.clear();
         health.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
@@ -708,6 +712,12 @@ public:
             juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
             redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
             m.addItem (redoItem);
+            m.addSeparator();
+            // E-6: the sample editor (variant A, D-36) on the selected sample
+            juce::PopupMenu::Item editItem (juce::String::fromUTF8 ("Open in Sample Editor"));
+            editItem.itemID = 95; editItem.isEnabled = model.selectedId().has_value();
+            editItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98" "E");
+            m.addItem (editItem);
         }
         else if (index == 2)
         {
@@ -772,6 +782,7 @@ public:
     void menuItemSelected (int id, int) override
     {
         if (id == 90) { model.undo(); return; }
+        if (id == 95) { openEditor(); return; }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
@@ -1004,11 +1015,45 @@ private:
         o.launchAsync();
     }
 
+    /** E-6: opens the sample editor on the selected sample (decoded off the message thread); a sample
+        already open is brought to the front instead. */
+    void openEditor()
+    {
+        const auto id = model.selectedId();
+        if (! id) return;
+        for (auto& e : editors)
+            if (e->sampleId() == *id) { e->toFront (true); return; }
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::openAsync (model, *id, [safe] (std::unique_ptr<EditorHost> host, std::string error)
+        {
+            if (safe == nullptr) return;
+            if (! host)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
+                                                        juce::String::fromUTF8 (error.c_str()));
+                return;
+            }
+            host->onClosed = [safe] (EditorHost* closed)
+            {
+                if (safe == nullptr) return;
+                // deleted after this callback returns (the window's own button or alert called it)
+                juce::MessageManager::callAsync ([safe, closed]
+                {
+                    if (safe == nullptr) return;
+                    auto& list = safe->editors;
+                    list.erase (std::remove_if (list.begin(), list.end(), [closed] (const auto& e) { return e.get() == closed; }), list.end());
+                });
+            };
+            safe->editors.push_back (std::move (host));
+        });
+    }
+
     AppModel& model;
     Settings& settings;
     std::unique_ptr<MainComponent> content;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
+    std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
 };
 
 } // namespace
