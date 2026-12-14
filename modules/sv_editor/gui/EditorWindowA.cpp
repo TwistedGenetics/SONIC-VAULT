@@ -424,6 +424,7 @@ EditorWindowA::EditorWindowA()
     copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
     saveVariation.onClick = [this] { emit ({ "save-variation", 0, 0, model.variationName }); };
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
+    tile.internalDrag = [this] { return tileDrag ? tileDrag (tile) : false; };
     // centre
     viewTabs.onChange = [this] (int i) { emit ({ "view-tab", i }); };
     lanes.onChange = [this] (int i)
