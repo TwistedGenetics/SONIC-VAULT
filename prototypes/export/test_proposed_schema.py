@@ -1,18 +1,56 @@
-"""Applies Stream F's proposed schema (schema/proposed/F-*.sql) on top of the current schema in a fresh
-database and checks its behaviour. Standard library only (sqlite3). Run:
+"""Checks Stream F's render-cache schema (schema/proposed/F-render-cache.sql) in a fresh database, in
+whichever of two states the repository is in:
+- proposed: no migration in schema/migrations/ creates cache_pins. The proposal is applied on top of
+  schema/sonic_vault.sql and every migration, as a stream branch has it.
+- built in: the lead has made it a migration (0012_render_cache at integration). That migration must be
+  the proposal byte for byte, and the same checks run on the database built by the migrations alone.
+Export renders are cached as 'preview_render' and held by pins (ADR-0028). Standard library only
+(sqlite3). Run:
     python3 -I -m unittest discover -s prototypes/export -p "test_*.py" -v
 """
+import re
 import sqlite3
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+PROPOSAL = ROOT / 'schema/proposed/F-render-cache.sql'
+EXPORT_RENDER_KIND = 'preview_render'   # ADR-0028: no kind of its own; pins hold it while it is needed
 
 
-def current_schema(con):
+def migration_files():
+    return sorted((ROOT / 'schema/migrations').glob('*.sql'))
+
+
+def built_in_render_cache():
+    """The migration in schema/migrations/ that creates cache_pins, or None while it is only proposed."""
+    found = [m for m in migration_files()
+             if re.search(r'\bCREATE\s+TABLE\s+cache_pins\b', m.read_text(encoding='utf-8'), re.IGNORECASE)]
+    if len(found) > 1:
+        raise AssertionError(f'more than one migration creates cache_pins: {[m.name for m in found]}')
+    return found[0] if found else None
+
+
+def build_database():
+    """A fresh database with the render-cache schema, and the objects just before and just after F's SQL
+    ran (so later migrations do not count as F's)."""
+    built_in = built_in_render_cache()
+    con = sqlite3.connect(':memory:')
+    con.execute('PRAGMA foreign_keys = ON')
     con.executescript((ROOT / 'schema/sonic_vault.sql').read_text(encoding='utf-8'))
-    for m in sorted((ROOT / 'schema/migrations').glob('*.sql')):
+    before = after = None
+    for m in migration_files():
+        if m == built_in:
+            before = objects(con)
         con.executescript(m.read_text(encoding='utf-8'))
+        if m == built_in:
+            after = objects(con)
+    if built_in is None:
+        before = objects(con)
+        con.executescript(PROPOSAL.read_text(encoding='utf-8'))
+        after = objects(con)
+    return con, built_in, before, after
 
 
 def objects(con):
@@ -20,17 +58,28 @@ def objects(con):
 
 
 class RenderCacheProposal(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        built_in = built_in_render_cache()
+        print(f'\nrender-cache schema: {"built in as " + built_in.name if built_in else "proposed, applied on top of " + migration_files()[-1].name}',
+              file=sys.stderr)
+
     def setUp(self):
-        self.con = sqlite3.connect(':memory:')
-        self.con.execute('PRAGMA foreign_keys = ON')
-        current_schema(self.con)
-        self.before = objects(self.con)
-        self.con.executescript((ROOT / 'schema/proposed/F-render-cache.sql').read_text(encoding='utf-8'))
+        self.con, self.built_in, self.before, self.after = build_database()
+
+    def test_the_built_in_migration_is_the_proposal_byte_for_byte(self):
+        if self.built_in is None:
+            # Proposed: the proposal itself was applied (setUp), and no migration carries any part of it.
+            for m in migration_files():
+                self.assertNotIn('cache_pins', m.read_text(encoding='utf-8'), f'{m.name} mentions cache_pins')
+        else:
+            self.assertEqual(self.built_in.read_bytes(), PROPOSAL.read_bytes(),
+                             f'{self.built_in.name} differs from {PROPOSAL.name}: the lead integrates the proposal unchanged')
 
     def tearDown(self):
         self.con.close()
 
-    def entry(self, key, kind='preview_render', pinned=0):
+    def entry(self, key, kind=EXPORT_RENDER_KIND, pinned=0):
         cur = self.con.execute(
             "INSERT INTO cache_entries (owner_kind, owner_id, kind, cache_key, rel_path, bytes, algo_version, pinned,"
             " created_at, last_used_at) VALUES ('virtual', 1, ?, ?, 'Renders/ab/x.wav', 1000, 'renderer/0', ?,"
@@ -45,10 +94,11 @@ class RenderCacheProposal(unittest.TestCase):
         return self.con.execute('SELECT pinned FROM cache_entries WHERE id = ?', (entry,)).fetchone()[0]
 
     def test_existing_objects_unchanged(self):
-        after = objects(self.con)
+        # ADR-0028: migration 12 adds objects only; cache_entries is not rebuilt. Compared just before and
+        # just after F's SQL, so a later migration's objects are not counted as F's.
         for key, sql in self.before.items():
-            self.assertEqual(after.get(key), sql, f'{key} changed')
-        added = sorted(k for k in after if k not in self.before)
+            self.assertEqual(self.after.get(key), sql, f'{key} changed')
+        added = sorted(k for k in self.after if k not in self.before)
         self.assertEqual(added, [('index', 'idx_cache_pins_owner'), ('table', 'cache_pins'),
                                  ('trigger', 'trg_cache_pins_clear'), ('trigger', 'trg_cache_pins_set')])
 
@@ -88,8 +138,11 @@ class RenderCacheProposal(unittest.TestCase):
     def test_lru_candidates_exclude_pinned(self):
         a, b = self.entry(b'\x05'), self.entry(b'\x06')
         self.pin(a, 'export_job', 'job-a')
-        rows = [r[0] for r in self.con.execute('SELECT id FROM cache_entries WHERE pinned = 0 ORDER BY last_used_at')]
-        self.assertEqual(rows, [b])
+        candidates = lambda: [r[0] for r in self.con.execute('SELECT id FROM cache_entries WHERE pinned = 0 ORDER BY last_used_at, id')]
+        self.assertEqual(candidates(), [b])
+        # ADR-0028: when the last pin goes, an export render is evictable like any preview render.
+        self.con.execute("DELETE FROM cache_pins WHERE owner_ref = 'job-a'")
+        self.assertEqual(candidates(), [a, b])
 
 
 if __name__ == '__main__':
