@@ -31,6 +31,11 @@
   #include <sys/resource.h>
   #include <time.h>
 #endif
+#if defined(__APPLE__)
+  #include <libproc.h>
+  #include <mach/mach_time.h>
+  #include <unistd.h>
+#endif
 
 namespace svtest {
 
@@ -81,6 +86,27 @@ inline double threadRunWaitMs()
 #endif
 }
 
+/** macOS only: how long the process's threads, added together, have been ready to run but not
+    running (ri_runnable_time of proc_pid_rusage, the kernel's per-thread runnable timers summed over
+    the task, in Mach absolute-time units), in milliseconds; -1 elsewhere. macOS gives no per-thread
+    figure, so this is the process-wide counterpart of threadRunWaitMs. */
+inline double processRunnableMs()
+{
+#if defined(__APPLE__)
+    rusage_info_v4 ri {};
+    if (proc_pid_rusage (getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*> (&ri)) != 0) return -1.0;
+    static const double msPerTick = []
+    {
+        mach_timebase_info_data_t tb {};
+        if (mach_timebase_info (&tb) != 0 || tb.denom == 0) return -1.0;
+        return (double) tb.numer / (double) tb.denom / 1.0e6;
+    }();
+    return msPerTick < 0 ? -1.0 : (double) ri.ri_runnable_time * msPerTick;
+#else
+    return -1.0;
+#endif
+}
+
 /** Per-thread totals the shim adds to as it forwards calls (each thread sees only its own). */
 struct ThreadIoTimes
 {
@@ -98,7 +124,8 @@ public:
     /** For a write-lock hold, also what the holding thread did meanwhile: its own CPU time and its time in
         SQLite's file calls (read, write, fsync). A long hold with little of either: the thread waited for
         something else, or was not run. */
-    struct Event { Kind kind; int thread; double atMs, ms; double cpuMs = -1, fileMs = 0, syncMs = 0, sleepMs = 0, runWaitMs = -1; int database = 0; };
+    struct Event { Kind kind; int thread; double atMs, ms; double cpuMs = -1, fileMs = 0, syncMs = 0, sleepMs = 0, runWaitMs = -1; int database = 0;
+                   double procRunnableMs = -1; };   // macOS: the process's threads runnable but not running meanwhile (all together)
 
     explicit LockTimingVfs (std::chrono::steady_clock::time_point origin_) : origin (origin_)
     {
@@ -176,6 +203,7 @@ private:
         LockTimingVfs* owner;
         double writeSince, checkpointSince;         // < 0: not held by this connection
         double cpuAtWrite, fileAtWrite, syncAtWrite, sleepAtWrite, runWaitAtWrite;   // the holder's totals when it took the write lock
+        double processRunnableAtWrite;              // macOS: the process's runnable time then
         int writeThread, checkpointThread;
         int database, unused;                       // sizeof is a multiple of 8: the real file after it is aligned
     };
@@ -207,7 +235,7 @@ private:
         sf->owner = s;
         sf->writeSince = sf->checkpointSince = -1.0;
         sf->writeThread = sf->checkpointThread = 0;
-        sf->cpuAtWrite = sf->fileAtWrite = sf->syncAtWrite = sf->sleepAtWrite = sf->runWaitAtWrite = 0;
+        sf->cpuAtWrite = sf->fileAtWrite = sf->syncAtWrite = sf->sleepAtWrite = sf->runWaitAtWrite = sf->processRunnableAtWrite = 0;
         sf->base.pMethods = nullptr;
         sf->database = name ? s->databaseNumber (name) : 0;
         sf->unused = 0;
@@ -247,6 +275,7 @@ private:
                     sf->syncAtWrite = threadIoTimes.syncMs;
                     sf->sleepAtWrite = threadIoTimes.sleepMs;
                     sf->runWaitAtWrite = threadRunWaitMs();
+                    sf->processRunnableAtWrite = processRunnableMs();
                 }
                 else if ((rc & 0xff) == SQLITE_BUSY)
                 {
@@ -261,12 +290,13 @@ private:
         {
             if (covers (writeSlot) && sf->writeSince >= 0)
             {
-                const double cpu = threadCpuMs(), runWait = threadRunWaitMs();
+                const double cpu = threadCpuMs(), runWait = threadRunWaitMs(), runnable = processRunnableMs();
                 s->record ({ Kind::writeLock, sf->writeThread, sf->writeSince, b - sf->writeSince,
                              cpu >= 0 && sf->cpuAtWrite >= 0 ? cpu - sf->cpuAtWrite : -1.0,
                              threadIoTimes.readMs + threadIoTimes.writeMs + threadIoTimes.syncMs - sf->fileAtWrite,
                              threadIoTimes.syncMs - sf->syncAtWrite, threadIoTimes.sleepMs - sf->sleepAtWrite,
-                             runWait >= 0 && sf->runWaitAtWrite >= 0 ? runWait - sf->runWaitAtWrite : -1.0 }, sf->database);
+                             runWait >= 0 && sf->runWaitAtWrite >= 0 ? runWait - sf->runWaitAtWrite : -1.0, 0,
+                             runnable >= 0 && sf->processRunnableAtWrite >= 0 ? runnable - sf->processRunnableAtWrite : -1.0 }, sf->database);
                 sf->writeSince = -1.0;
             }
             if (covers (checkpointSlot) && sf->checkpointSince >= 0)

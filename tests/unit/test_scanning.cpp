@@ -333,6 +333,7 @@ struct WriteSample
     double atMs = 0, ms = 0, beginMs = 0, updateMs = 0, commitMs = 0;   // atMs: from the test's start
     double cpuMs = 0;                                   // CPU time of the whole process meanwhile
     double threadCpuMs = 0, runWaitMs = -1;             // this thread's CPU, and (Linux) its wait for a processor
+    double procRunnableMs = -1;                         // (macOS) the process's threads runnable but not running, together
     double readMs = 0, writeMs = 0, syncMs = 0, sleepMs = 0;   // this thread, inside SQLite's file calls
     int busy = 0;                                       // failed attempts at the write lock (busy-handler calls)
     double firstBusyMs = -1, lastBusyMs = -1, longestBusyGapMs = 0;   // from the write's start
@@ -359,11 +360,13 @@ std::string holdText (const LockTimingVfs::Event& e)
     t.setf (std::ios::fixed); t.precision (1);
     t << "its CPU " << e.cpuMs << " ms, SQLite file calls " << e.fileMs << " ms (fsync " << e.syncMs << "), SQLite sleeps " << e.sleepMs << " ms";
     if (e.runWaitMs >= 0) t << ", waiting for a processor " << e.runWaitMs << " ms";
+    if (e.procRunnableMs >= 0) t << ", process threads runnable but not running " << e.procRunnableMs << " ms (all together)";
     return t.str();
 }
 
 std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::vector<Oversleep>& control,
-                             const std::vector<LockTimingVfs::Event>& events, int editorThread, double wallMs, double cpuMs)
+                             const std::vector<LockTimingVfs::Event>& events, int editorThread, double wallMs, double cpuMs,
+                             double runnableMs)
 {
     using Kind = LockTimingVfs::Kind;
     std::ostringstream r;
@@ -392,12 +395,51 @@ std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::
     r << tag << "writes: " << writes.size() << "; wait p50 / p95 / p99 / max: " << nearestRank (waits, 0.5) << " / " << nearestRank (waits, 0.95)
       << " / " << nearestRank (waits, 0.99) << " / " << nearestRank (waits, 1.0) << " ms (limit 250 ms, unchanged)\n";
     r << tag << "whole test: wall " << wallMs << " ms, process CPU " << cpuMs << " ms (" << std::setprecision (2) << (wallMs > 0 ? cpuMs / wallMs : 0.0)
-      << std::setprecision (1) << " threads busy on average); hardware threads: " << std::thread::hardware_concurrency() << "\n";
+      << std::setprecision (1) << " threads busy on average); hardware threads: " << std::thread::hardware_concurrency();
+    if (runnableMs >= 0) r << "; process threads runnable but not running " << runnableMs << " ms (all together)";
+    r << "\n";
     r << tag << "write lock held by background connections: " << holds.size() << " times, p50 / p99 / max " << nearestRank (holds, 0.5) << " / "
       << nearestRank (holds, 0.99) << " / " << nearestRank (holds, 1.0) << " ms";
     if (longestHold) r << " (longest from " << longestHold->atMs << " ms, thread #" << longestHold->thread << ": " << holdText (*longestHold) << ")";
     r << "; holds of 100 ms or more: " << longHolds << " (write-lock holds on other database files, not counted: " << otherDatabaseHolds << ")\n";
     r << tag << "checkpoints: " << checkpoints << ", longest " << longestCheckpoint << " ms; fsyncs: " << syncs << ", longest " << longestSync << " ms\n";
+    // D-42: who ran them. A checkpoint run by the interface's connection is inside its COMMIT, so inside
+    // the measured wait (the app's interface connection runs none: wal_autocheckpoint = 0). An fsync
+    // while its thread holds the write lock (the WAL header, written again after a restart) delays every
+    // write waiting for the lock.
+    {
+        int ckEditor = 0, ckBackground = 0, syncHeld = 0, syncHeldEditor = 0, writesWithCheckpoint = 0, writes100 = 0;
+        double ckEditorMax = 0, ckBackgroundMax = 0, syncHeldMax = 0, writeWithCheckpointMax = 0;
+        for (const auto& e : events)
+        {
+            if (e.database != database) continue;
+            if (e.kind == Kind::checkpoint)
+            {
+                if (e.thread == editorThread) { ++ckEditor; ckEditorMax = std::max (ckEditorMax, e.ms); }
+                else { ++ckBackground; ckBackgroundMax = std::max (ckBackgroundMax, e.ms); }
+            }
+            if (e.kind == Kind::sync)
+                for (const auto& h : events)
+                    if (h.kind == Kind::writeLock && h.thread == e.thread && h.database == database && e.atMs >= h.atMs && e.atMs + e.ms <= h.atMs + h.ms)
+                    {
+                        ++syncHeld; if (e.thread == editorThread) ++syncHeldEditor;
+                        syncHeldMax = std::max (syncHeldMax, e.ms);
+                        break;
+                    }
+        }
+        for (const auto& w : writes)
+        {
+            if (w.ms >= 100.0) ++writes100;
+            for (const auto& e : events)
+                if (e.kind == Kind::checkpoint && e.thread == editorThread && e.database == database && e.atMs >= w.atMs && e.atMs <= w.atMs + w.ms)
+                { ++writesWithCheckpoint; writeWithCheckpointMax = std::max (writeWithCheckpointMax, w.ms); break; }
+        }
+        r << tag << "checkpoints of the library database by the interface's connection: " << ckEditor << " (longest " << ckEditorMax
+          << " ms), by background connections: " << ckBackground << " (longest " << ckBackgroundMax << " ms); interface writes with a checkpoint in them: "
+          << writesWithCheckpoint << " (longest such write " << writeWithCheckpointMax << " ms)\n";
+        r << tag << "fsyncs while their thread held the write lock: " << syncHeld << " (by the interface " << syncHeldEditor << "), longest " << syncHeldMax
+          << " ms; interface writes of 100 ms or more: " << writes100 << "\n";
+    }
     r << tag << "control thread (5 ms sleeps): " << control.size() << " sleeps, woke late by p50 / p99 / max " << nearestRank (late, 0.5) << " / "
       << nearestRank (late, 0.99) << " / " << nearestRank (late, 1.0) << " ms\n";
     if (writes.empty()) return r.str();
@@ -447,6 +489,7 @@ std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::
         if (overlap (c.atMs, c.atMs + 5.0 + c.ms, w0, w1) > 0) { lateMax = std::max (lateMax, c.ms); lateTotal += c.ms; }
     r << tag << "  process CPU meanwhile " << w.cpuMs << " ms over " << w.ms << " ms (this thread " << w.threadCpuMs << " ms";
     if (w.runWaitMs >= 0) r << ", waiting for a processor " << w.runWaitMs << " ms";
+    if (w.procRunnableMs >= 0) r << "; process threads runnable but not running " << w.procRunnableMs << " ms, all together";
     r << "); control thread woke late by up to " << lateMax << " ms (total " << lateTotal << " ms) meanwhile\n";
     return r.str();
 }
@@ -478,7 +521,7 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     using Clock = std::chrono::steady_clock;
     const auto testStart = Clock::now();
     auto msFromStart = [&] (Clock::time_point t) { return std::chrono::duration<double, std::milli> (t - testStart).count(); };
-    const double cpuAtStart = processCpuMs();
+    const double cpuAtStart = processCpuMs(), runnableAtStart = processRunnableMs();
     LockTimingVfs vfs (testStart);                      // before the scanner and the editor open a connection
     sv::library::ScanOptions o;
     o.threads = 1;
@@ -509,7 +552,7 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
             const double r0 = io.readMs, wr0 = io.writeMs, s0 = io.syncMs, sl0 = io.sleepMs;
             const int b0 = io.writeLockBusy;
             io.busyAt.clear();
-            const double cpu0 = processCpuMs(), tcpu0 = threadCpuMs(), rw0 = threadRunWaitMs();
+            const double cpu0 = processCpuMs(), tcpu0 = threadCpuMs(), rw0 = threadRunWaitMs(), pr0 = processRunnableMs();
             const auto t0 = Clock::now();
             Clock::time_point t1, t2;
             {
@@ -524,6 +567,7 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
             w.cpuMs = processCpuMs() - cpu0;
             w.threadCpuMs = threadCpuMs() - tcpu0;
             if (rw0 >= 0) w.runWaitMs = threadRunWaitMs() - rw0;
+            if (pr0 >= 0) w.procRunnableMs = processRunnableMs() - pr0;
             w.atMs = msFromStart (t0);
             w.ms = msFromStart (t3) - w.atMs;
             w.beginMs = msFromStart (t1) - w.atMs; w.updateMs = msFromStart (t2) - msFromStart (t1); w.commitMs = msFromStart (t3) - msFromStart (t2);
@@ -545,10 +589,11 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     editor.join();
     controlThread.join();
     const double wallMs = msFromStart (Clock::now()), cpuMs = processCpuMs() - cpuAtStart;
+    const double runnableMs = runnableAtStart >= 0 ? processRunnableMs() - runnableAtStart : -1.0;
     double longestWaitMs = 0;
     for (const auto& w : samples) longestWaitMs = std::max (longestWaitMs, w.ms);
     const auto writes = samples.size();
-    const std::string report = writeWaitReport (samples, control, vfs.events(), editorThread, wallMs, cpuMs);
+    const std::string report = writeWaitReport (samples, control, vfs.events(), editorThread, wallMs, cpuMs, runnableMs);
     std::printf ("%s", report.c_str());
     std::fflush (stdout);
     REQUIRE (s.lastError().empty());
