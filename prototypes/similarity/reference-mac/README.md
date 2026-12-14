@@ -26,7 +26,7 @@
 | File | Contents |
 |---|---|
 | `machine.json` | Mac model identifier, chip, memory, logical CPUs, performance and efficiency cores, macOS version, power source, the checkout's git commit and whether the tree had local changes, CMake and compiler versions, free disk, start time. **No serial number, user name or host name** |
-| `generate-100000.json`, `generate-1000000.json` | How the vectors were made: generator `sv-e-cpp-space/1` (the clustered model of `prototypes/similarity/vectors.py`, ported to C++), size, seed, model parameters, ground-truth method (exact float32, each query excluding itself), and timing |
+| `generate-100000.json`, `generate-1000000.json` | How the vectors were made: generator `sv-e-cpp-space/2` (the clustered model of `prototypes/similarity/vectors.py`, ported to C++; `/1` repeated rows across chunks and must not be used), size, seed, the number of distinct rows (it must equal the size, or no file is written), model parameters, ground-truth method (exact float32, each query excluding itself), and timing |
 | `compare-100000.json`, `compare-1000000.json` | For **exact search, IVF-Flat, IVF-PQ and HNSW**, on the same vectors, queries and ground truth (see below) |
 | `log.txt` | Everything shown in the Terminal window |
 

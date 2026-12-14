@@ -32,7 +32,7 @@ check() {
     done
 }
 check machine.json '"git_commit" "smoke": true'
-check generate-20000.json '"sv-e-cpp-space/1" "sv-e-bench-vectors/1"'
+check generate-20000.json '"sv-e-cpp-space/2" "sv-e-bench-vectors/1"'
 check compare-20000.json '"exact_f16" "ivf_flat_f16" "ivf_pq64_rerank500" "hnsw_f16" "persistence" "incremental"'
 grep -q 'Finished' "$out/log.txt" || { echo "reference-mac-smoke: FAIL: the run did not finish"; fail=1; }
 if [ -d "$SMOKE_ROOT/data-$(basename "$out")" ]; then echo "reference-mac-smoke: FAIL: working files were left behind"; fail=1; fi

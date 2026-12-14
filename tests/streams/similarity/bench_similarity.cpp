@@ -32,6 +32,7 @@
 // --delta D builds on the first N - D vectors, then adds the last D one by one (exact delta list), searches,
 // merges, removes 1,000 items and searches again (incremental updates). One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
+#include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 #include "sv/similarity/Fingerprint.h"
 #include "sv/similarity/Hnsw.h"
@@ -863,7 +864,12 @@ double gaussian (SplitMix64& g)
 struct CppSpace
 {
     static constexpr std::size_t chunk = 10000;
-    static constexpr const char* version = "sv-e-cpp-space/1";
+    // /2 (14 December 2026): /1 seeded chunk c's stream at seed + golden * (c + 1). SplitMix64 itself adds that
+    // golden-ratio constant at every draw, so chunk c's stream was chunk 0's shifted by c draws; once the two
+    // parses fell into step they produced the same rows. /1 sets had 20,773 distinct rows in 100,000 and 45,196
+    // in 1,000,000 (up to 77 copies of a row): not a catalogue of that size. /2 starts each chunk's stream at a
+    // hashed state, and generate refuses to write a set whose rows are not all distinct.
+    static constexpr const char* version = "sv-e-cpp-space/2";
     int dim;
     std::uint64_t seed;
     int clusters = 1000;
@@ -905,7 +911,7 @@ struct CppSpace
     /** Rows [c * chunk, (c + 1) * chunk), float32 unit vectors. */
     std::vector<float> rowsOf (std::size_t c) const
     {
-        SplitMix64 g (seed + 0x9E3779B97F4A7C15ull * (c + 1));
+        SplitMix64 g (SplitMix64 (seed ^ 0x43485553504143ull ^ ((std::uint64_t) c * 0xD1B54A32D192ED03ull)).next());
         std::vector<float> x (chunk * (std::size_t) dim);
         std::vector<double> base ((std::size_t) dim);
         std::size_t i = 0;
@@ -964,7 +970,9 @@ int runGenerate (std::map<std::string, std::vector<std::string>>& a)
         qset.insert ((std::int64_t) (qg.next() % n));
     const std::vector<std::int64_t> qids (qset.begin(), qset.end());
     std::vector<float> qv (nq * (std::size_t) dim);
-    // Pass 1: write the rows as float16 and keep the query vectors (float32).
+    // Pass 1: write the rows as float16 and keep the query vectors (float32); hash every stored row.
+    std::vector<std::uint64_t> rowHashes;
+    rowHashes.reserve (n);
     {
         std::ofstream vf (dir + "/vectors.f16", std::ios::binary | std::ios::trunc);
         std::vector<std::uint16_t> h (CppSpace::chunk * (std::size_t) dim);
@@ -973,6 +981,13 @@ int runGenerate (std::map<std::string, std::vector<std::string>>& a)
         {
             const auto x = space.rowsOf (c);
             floatToHalf (x.data(), h.data(), x.size());
+            for (std::size_t r = 0; r < CppSpace::chunk; ++r)
+            {
+                const auto d = sv::xxh3_128 (h.data() + r * (std::size_t) dim, (std::size_t) dim * sizeof (std::uint16_t));
+                std::uint64_t k;
+                std::memcpy (&k, d.bytes.data(), sizeof k);
+                rowHashes.push_back (k);
+            }
             vf.write (reinterpret_cast<const char*> (h.data()), (std::streamsize) (h.size() * sizeof (std::uint16_t)));
             while (qi < nq && (std::size_t) qids[qi] < (c + 1) * CppSpace::chunk)
             {
@@ -983,6 +998,14 @@ int runGenerate (std::map<std::string, std::vector<std::string>>& a)
         if (! vf)
             throw std::runtime_error ("cannot write vectors.f16");
     }
+    // Every stored row must be distinct (a planted variant has noise, never an exact copy): a set with copies is
+    // not a catalogue of its size (sv-e-cpp-space/1's defect). 64 bits of xxh3-128 per row; a collision would
+    // only make the check stricter.
+    std::sort (rowHashes.begin(), rowHashes.end());
+    const auto distinct = (std::size_t) (std::unique (rowHashes.begin(), rowHashes.end()) - rowHashes.begin());
+    std::vector<std::uint64_t>().swap (rowHashes);
+    if (distinct != n)
+        throw std::runtime_error ("generated rows are not all distinct: " + std::to_string (distinct) + " of " + std::to_string (n));
     const double genS = since (t0);
     // Pass 2: exact float32 top 10 of every query over the float32 rows, each query excluding itself.
     const auto t1 = Clock::now();
@@ -1009,11 +1032,11 @@ int runGenerate (std::map<std::string, std::vector<std::string>>& a)
     std::ofstream (dir + "/truth_top10.i64", std::ios::binary).write (reinterpret_cast<const char*> (truth.data()), (std::streamsize) (truth.size() * 8));
     char b[1024];
     std::snprintf (b, sizeof b, "{\"format\":\"sv-e-bench-vectors/1\",\"generator\":\"%s\",\"environment\":%s,\"n\":%zu,\"dim\":%d,\"queries\":%zu,"
-                   "\"seed\":%llu,\"space\":{\"clusters\":1000,\"zipf\":1.0,\"spread\":[0.8,1.6],\"planted_fraction\":0.2,\"group_size\":[2,5],"
+                   "\"seed\":%llu,\"distinct_rows\":%zu,\"space\":{\"clusters\":1000,\"zipf\":1.0,\"spread\":[0.8,1.6],\"planted_fraction\":0.2,\"group_size\":[2,5],"
                    "\"variant_noise\":[0.1,0.35]},\"truth\":\"exact float32 inner product over the float32 rows, the query itself excluded, score desc then id asc\","
                    "\"seconds\":{\"generate\":%.1f,\"truth\":%.1f}}",
                    CppSpace::version, environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, nq,
-                   (unsigned long long) seed, genS, truthS);
+                   (unsigned long long) seed, distinct, genS, truthS);
     std::ofstream (dir + "/meta.json") << b << "\n";
     std::printf ("%s\n", b);
     return 0;
