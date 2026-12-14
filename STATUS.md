@@ -4,14 +4,14 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 17:52 UTC)
+## Now (14 December, 19:58 UTC)
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
   SV-R26 scripted use, DMG, opening existing libraries); macOS TSan and Linux ASan/UBSan clean in our code. Locally: 563/566; editor self-test
   29/29, integration 24/24. Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md); evidence:
   [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
-- **D-40 breakbeat slices integrated** (`a727640b`, run 9 under way): beat-grid, equal and transient slicing; markers stored per sample
+- **D-40 breakbeat slices integrated** (`a727640b`; **run 9, 49368937753: only the 3 intended failures on every job**, macOS app steps pass, test-build DMG): beat-grid, equal and transient slicing; markers stored per sample
   (migration 13, ADR-0031); "Slices → N virtual samples…" makes independent virtual samples (undoable, ADR-0032); moving a linked marker saves
   new slice versions. **In progress:** A, polyphonic keyboard voices with velocity (`integration-work/A-voices`). D's method work stays paused for
   the reviewer (key/0.6.0 coverage cost); E and F idle (blocked on owner decisions).

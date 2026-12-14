@@ -117,6 +117,16 @@ evidence self-test and organisation screenshots exit 0, 0 sanitizer reports. C's
 **Migration 13 (`e8620efb`, local, about 17:15 UTC):** `0013_slice_markers.sql` wired, byte-identical to C's proposal (ADR-0031, proposed). Pushed
 together with B's slice-marker writes and C's editor wiring (D-40), so that one CI run covers them.
 
+**Run 8 (`25813622`, run 49361011209): migration 13 and B's slice interface.** Linux ASan/UBSan 574/577 (no report in our code), Windows
+563/566, macOS 579/582 with every app step passing, Linux GUI passed; only the 3 intended failures. Its macOS TSan job was cancelled by run 9
+(same branch, superseding head). E's similarity integration test had assumed schema 12; fixed in `26515986` before this run.
+
+**Run 9 (`a727640b`, run 49368937753): D-40 breakbeat slices in the integrated app, clean apart from the 3 intended gating failures.** Linux
+ASan/UBSan 579/582, no sanitizer report in Sonic Vault code; Windows 568/571; macOS 584/587 with every app step passing (the editor self-test on
+macOS 43 checks, 0 failed); macOS TSan 581/584, no ThreadSanitizer warning; Linux GUI job passed. Locally (C, at the same tree): gui 579/582,
+`--editor-selftest` 43/43 and `--integration-selftest` 35/35, both clean under gui-asan. Test build: `SONIC-VAULT-macOS-test-build` of run
+49368937753 (7 MiB, kept until 2027-03-14); a CI test build, not an approved beta.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
