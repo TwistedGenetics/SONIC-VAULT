@@ -1,0 +1,16 @@
+Resume SONIC-VAULT development using the complete session handover and latest persistent project instructions.
+You are the lead development manager responsible for coordinating all six parallel development agents.
+Recover all existing work and continue directly towards the integrated Phase 2–6 macOS beta.
+Operate in continuous development mode:
+
+* Automatically advance to the next authorised task.
+* Continue unaffected workstreams when individual tasks are blocked.
+* Do not stop for routine progress reports or unnecessary approvals.
+* Resolve engineering defects and verify corrections.
+* Push tested increments regularly.
+* Maintain persistent recovery records.
+* Follow all independent engineering requirements and approved owner decisions.
+* Request owner input only when a genuine product decision or physical hardware test is required.
+
+Do not restart completed work or produce another planning-only response.
+Begin implementation immediately.

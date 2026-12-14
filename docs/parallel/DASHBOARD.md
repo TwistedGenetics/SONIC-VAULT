@@ -2,7 +2,17 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 2 December 2026, 12:35 (actual status, checked from the worktrees and processes).
+**Last update:** 13 December 2026, 23:55. **Read [HANDOVER-2026-12-13.md](HANDOVER-2026-12-13.md) first: it is the current state.**
+
+**Actual status: all six stream agents are stopped.** They were resumed on 3 December at 11:45 and stopped about twenty minutes later when the account's spend limit was reached. No development has run since. All work is preserved on GitHub: the stream branches as last pushed, and `handover/2026-12-13/{A,B,C,D,E,F,rehearsal}` holding every unpushed commit and uncommitted file (untested, backup only). Current commits, test results, blockers and next steps are in the handover. Decision D-50 recorded. Everything below this line is history from 2 and 3 December.
+
+Previous update: 3 December 2026, 11:50.
+
+**Interruption, reported explicitly:** the server process behind the development session stopped at about 14:25 on 2 December and ended all six stream agents mid-run, together with five running build and test commands (no results from those). Nothing ran for about 21 hours. Nothing was lost: every worktree and every commit is intact (unpushed local commits: A the develop merge, C 15 including the D-16 proposal, D 3 including the D-14 plan, key/0.5.0-proto and tempo/0.5.0-proto, E 6; uncommitted files kept in place). At 11:45 on 3 December all six agents were resumed from their saved state with instructions to re-run the killed builds and tests before pushing. The status below is from 2 December, 12:35, and is being refreshed as the agents report.
+
+**Resumption confirmed at 11:47 (3 December):** all six agents are working again (builds, test suites and validation runs observed running in every active worktree; F had already committed `900a898`). **Engineering direction D-49** recorded: priorities and the consolidated evidence package for the next review.
+
+Previous update: 2 December 2026, 12:35 (actual status, checked from the worktrees and processes).
 
 **Development had not stalled.** All six stream agents were running and committing (latest commits 12:13 to 12:28; A was running its ASan suite, B, C and E were editing files minutes earlier). What made it look stalled from GitHub: **stream agents commit locally and the lead pushes**, and between 11:13 and 12:27 the lead had pushed only Stream F. No usage limit, session timeout, server restart or resource limit interrupted this period. At 12:30 the lead pushed every stream's committed work (uncommitted files stay with the agent working on them; nothing was lost) and opened draft PR #12 for Stream A so its work gets the full CI matrix. **From now on the lead pushes each stream as soon as its agent commits a tested increment.**
 
