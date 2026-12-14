@@ -455,7 +455,11 @@ private:
         }
         else if (step == 2 && checkDone)
         {
-            // SV-R26: a data change asks for the interface counts; they are made on the worker.
+            // SV-R26: a data change asks for the interface counts; they are made on the worker. All samples, with
+            // the sixth selected: the refresh's result count and the selection's new place come from the worker too.
+            model->setQueryText ("");
+            model->select (std::min (5, (int) model->resultCount() - 1), false);
+            refreshSelected = model->selectedId();
             model->refresh (true);
             countsWaitStartMs = juce::Time::getMillisecondCounterHiRes();
             ++step;
@@ -503,6 +507,7 @@ private:
                     const auto results = engine.count (model->currentQuery());
                     if (model->resultCountsArrived() < 1) fail ("no result count arrived from the worker");
                     if (model->resultCount() != results) fail ("the browser shows " + std::to_string (model->resultCount()) + " results, counted directly " + std::to_string (results));
+                    if (results < 6 || ! refreshSelected || model->selectedId() != refreshSelected) fail ("the selected sample did not stay selected through the refresh");
                     std::fprintf (stderr, "interface counts: %d from the worker (and %d result counts), %d on the message thread; the Review badge (%lld), %d sidebar numbers and %lld results as counted directly\n",
                                   model->countsArrivedFromWorker(), model->resultCountsArrived(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
                                   (long long) results);
@@ -610,6 +615,7 @@ private:
     int step = 0, ticksAfterScan = 0;
     bool checkDone = false, synthetic = false, syntheticStarted = false;
     double countsWaitStartMs = 0;   // SV-R26: when the self-test asked for new interface counts
+    std::optional<std::int64_t> refreshSelected;   // SV-R26: the sample selected when it did
 };
 
 class PreferencesPanel final : public juce::Component
