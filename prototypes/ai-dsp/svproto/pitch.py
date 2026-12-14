@@ -58,6 +58,21 @@ Version 0.5.0-proto (the default; 0.1.0-proto to 0.4.0-proto stay selectable and
                               decision. Development (wide Reese, 7 to 13 saws, +/-26 to +/-45 cents, plain and low-passed):
                               explained 0.997 or more on the cluster centre; chords, detuned chords and dyads 0.874 at most;
                               white noise flatness 0.56. Development material only; never fresh10.
+
+Version 0.6.0-proto (the default; 0.1.0-proto to 0.5.0-proto stay selectable and unchanged):
+    root-note/0.6.0-proto     0.5.0 plus a harmonic-of-the-series check (finding F-D29: fresh10's wide Reese at MIDI 37,
+                              12 saws +/-40 cents, was reported as MIDI 56, its third harmonic, with gate ok: the tracker
+                              locked onto h = 3 of a smeared fundamental; its only voiced run was 0.06 s of the release).
+                              When a pitch is measured (gate ok or octave_ambiguous), and the whole analysed sound (the
+                              first MAX_SECONDS, as on the atonal gate) is one detuned harmonic series (as in 0.5.0: the centre of
+                              the detuned cluster at the lowest strong partial explains at least 0.95 within 60 cents, the
+                              flatness is below 0.05), and the measured pitch lies within 50 cents of h times that centre
+                              (h = 2 to 5) while explaining at least SERIES_HARMONIC_GAP (0.2) less, the measured pitch is a
+                              harmonic of the series and the candidates are those of the centre: for h = 3 or 5 the gate
+                              becomes 'series_harmonic' (no root, no pitch class); for h = 2 or 4 (an octave of the centre)
+                              it becomes 'octave_ambiguous' (no root; the pitch class, which is the centre's, stays). Development (fresh10 wide Reese, development material
+                              since 14 December): the failing case has ratio 2.98, explained 0.218 against 0.999; every case
+                              read correctly has ratio 1.00 and equal shares. Development material only; never fresh11.
 """
 from __future__ import annotations
 
@@ -75,11 +90,12 @@ OCT_V010, OCT_V020 = "octave-check/0.1.0-proto", "octave-check/0.2.0-proto"
 ROOT_V010, ROOT_V020, ROOT_V030 = "root-note/0.1.0-proto", "root-note/0.2.0-proto", "root-note/0.3.0-proto"
 ROOT_V040 = "root-note/0.4.0-proto"
 ROOT_V050 = "root-note/0.5.0-proto"
-TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V050
+ROOT_V060 = "root-note/0.6.0-proto"
+TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V060
 # root-note version -> the versions of the methods it uses
 ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020),
              ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020), ROOT_V040: (TRACK_V020, POLY_V020, OCT_V020),
-             ROOT_V050: (TRACK_V020, POLY_V020, OCT_V020)}
+             ROOT_V050: (TRACK_V020, POLY_V020, OCT_V020), ROOT_V060: (TRACK_V020, POLY_V020, OCT_V020)}
 TRACK_FMIN = {TRACK_V010: 30.0, TRACK_V020: 25.0}
 
 
@@ -416,6 +432,7 @@ FRAME_SECONDS = (W + math.ceil(ANALYSIS_SR / FMIN)) / ANALYSIS_SR   # one analys
 class RootResult:
     method: str
     gate: str                                 # ok | too_short | silent | atonal | not_single_pitch | octave_ambiguous
+                                              # | series_harmonic (0.6.0)
     root_midi: int | None = None
     cents: float | None = None                # settled pitch re the root note
     settled_hz: float | None = None
@@ -516,7 +533,7 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     runs = _runs(tr, active)
     if not runs:
         res = RootResult(version, "atonal")
-        if version == ROOT_V050:          # F-D27: candidates of one detuned series, as evidence
+        if version in (ROOT_V050, ROOT_V060):          # F-D27: candidates of one detuned series, as evidence
             _refused_candidates(res, x, sr)
         return res
     med = [float(np.median(tr.f0[r])) for r in runs]
@@ -538,7 +555,7 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     res.poly = polyphony(seg, sr, settled, poly_v)
     if res.poly.verdict != "single_pitch":
         res.gate = "not_single_pitch"
-        if version == ROOT_V050:          # F-D27: candidates of one detuned series, as evidence
+        if version in (ROOT_V050, ROOT_V060):          # F-D27: candidates of one detuned series, as evidence
             _refused_candidates(res, seg, sr)
         return res
     res.octave = octave_check(seg, sr, settled, oct_v)
@@ -557,8 +574,10 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     if res.gate == "ok":
         res.root_midi = int(round(midi))
         res.cents = 100.0 * (midi - res.root_midi)
-    if version in (ROOT_V040, ROOT_V050):
+    if version in (ROOT_V040, ROOT_V050, ROOT_V060):
         res.octave_candidates = octave_candidates(seg, sr, f)
+    if version == ROOT_V060:          # F-D29: a measured pitch that is a harmonic of one detuned series
+        _series_harmonic(res, x, sr, f)
     return res
 
 
@@ -568,6 +587,8 @@ SERIES_CLUSTER_CENTS = 120.0     # 0.5.0: the detuned cluster: partials up to 12
 SERIES_EXPLAINED_CENTS = 60.0    # 0.5.0: harmonics of the centre, within 60 cents (wider than the detunes seen)
 SERIES_MIN_EXPLAINED = 0.95
 SERIES_MAX_FLATNESS = 0.05       # 0.5.0: not noise-like
+SERIES_HARMONIC_CENTS = 50.0     # 0.6.0: the measured pitch within 50 cents of h times the series centre (h = 2..5) ...
+SERIES_HARMONIC_GAP = 0.2        # ... and explaining at least this much less than the centre
 
 
 def series_centre(P: Partials) -> float | None:
@@ -592,6 +613,34 @@ def spectral_flatness(seg: np.ndarray, sr: int) -> float:
     freqs, mags = spectral.spectrum(seg, sr, n_fft)
     p = mags[(freqs >= 20.0) & (freqs <= min(5000.0, 0.45 * sr))] ** 2 + 1e-30
     return float(np.exp(np.mean(np.log(p))) / np.mean(p))
+
+
+def _series_harmonic(res: RootResult, seg: np.ndarray, sr: int, f: float) -> bool:
+    """root-note/0.6.0-proto (F-D29): when the measured pitch f is a harmonic (h = 2..5) of the centre of one detuned
+    harmonic series over the whole analysed sound (seg: the first MAX_SECONDS, as on the atonal gate; the settled run
+    alone can be a short release in which the third harmonic dominates) and explains much less than it, f is not the
+    root: gate 'series_harmonic', no root and no pitch class, and the candidates of the centre. Returns True when it
+    applies."""
+    if res.gate not in ("ok", "octave_ambiguous"):
+        return False
+    P = partials(seg, sr)
+    fc = series_centre(P)
+    if fc is None or fc <= 0:
+        return False
+    h = int(round(f / fc))
+    if h < 2 or h > 5 or abs(1200.0 * math.log2(f / (h * fc))) > SERIES_HARMONIC_CENTS:
+        return False
+    ex_c, ex_f = explained(P, fc, SERIES_EXPLAINED_CENTS), explained(P, f, SERIES_EXPLAINED_CENTS)
+    flat = spectral_flatness(seg, sr)
+    if ex_c >= SERIES_MIN_EXPLAINED and flat < SERIES_MAX_FLATNESS and ex_f <= ex_c - SERIES_HARMONIC_GAP:
+        res.series_hz, res.series_explained, res.spectral_flatness = fc, ex_c, flat
+        res.octave_candidates = octave_candidates(seg, sr, fc)
+        if h in (2, 4):     # an octave of the centre: the pitch class stands, the octave does not
+            res.gate, res.root_midi, res.cents = "octave_ambiguous", None, None
+        else:               # the third or fifth harmonic: neither the note nor its pitch class is the root's
+            res.gate, res.root_midi, res.cents, res.pitch_class = "series_harmonic", None, None, None
+        return True
+    return False
 
 
 def _refused_candidates(res: RootResult, seg: np.ndarray, sr: int) -> bool:

@@ -89,6 +89,9 @@ VERSION_SETS = {
     # Session of 14 December 2026: tempo/0.6.0-proto (F-D22, the phrase-level seam test) and root-note/0.5.0-proto
     # (F-D27, candidates when refused); key stays 0.5.0. Judged once by fresh10.
     "0.6.0": {"key": K.V050, "tempo": T.V060, "root": P.ROOT_V050, "oct": P.OCT_V020},
+    # Later on 14 December 2026: key/0.6.0-proto (F-D24 scale ambiguity, F-D12 one chord), tempo/0.7.0-proto (F-D28, the
+    # grid phase of the hits) and root-note/0.6.0-proto (F-D29, a harmonic of one detuned series). Judged once by fresh11.
+    "0.7.0": {"key": K.V060, "tempo": T.V070, "root": P.ROOT_V060, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7", "fresh8", "fresh9", "fresh10", "fresh11")

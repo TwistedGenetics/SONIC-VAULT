@@ -398,3 +398,66 @@ class TestFindingsVersion060(unittest.TestCase):
             b = tempo.estimate_tempo(x, sr, version=tempo.V060)
             self.assertEqual((a.gate, a.bpm, a.snapped, a.loop_beats), (b.gate, b.bpm, b.snapped, b.loop_beats))
             self.assertIsNone(b.phrase_evidence)
+
+
+class TestFindingVersion070(unittest.TestCase):
+    """F-D28 (excerpts snapped to a wrong exact tempo): tempo/0.7.0-proto, the grid phase of the hits; 0.6.0 frozen.
+    Development draws only (seeds 72000+, development patterns); never fresh11."""
+
+    def excerpt(self, pat, bpm, nb, e, off, seed, sr=44100):
+        loop = s.jungle_break(bpm, 8, sr, pat, seed=seed)
+        x = loop[int(off * sr): int(off * sr) + int(nb * 60.0 / bpm * (1 + e) * sr)]
+        return x, sr
+
+    def test_excerpts_off_the_grid_lose_their_wrong_exact_snap(self):
+        found = 0
+        for k, (pat, bpm, nb, e, off) in enumerate((("jungle_a", 170.0, 8, -0.003, 0.61), ("rolled", 166.0, 16, -0.002, 0.43),
+                                                    ("kd9_b", 161.0, 16, 0.001, 0.52), ("ks8_b", 168.0, 8, 0.002, 0.71),
+                                                    ("jungle_b", 172.0, 16, -0.001, 0.35), ("break_c", 164.0, 16, 0.0005, 0.47))):
+            with self.subTest(pat=pat, off=off):
+                x, sr = self.excerpt(pat, bpm, nb, e, off, 72000 + k)
+                old = tempo.estimate_tempo(x, sr, version=tempo.V060)
+                new = tempo.estimate_tempo(x, sr, version=tempo.V070)
+                if new.gate == "ok" and new.snapped:
+                    # a snap 0.7.0 keeps is one 0.6.0 made too, and its hits are on the grid
+                    self.assertEqual((old.snapped, old.bpm), (True, new.bpm))
+                    self.assertLessEqual(abs(new.grid_phase), tempo.PHASE_TOLERANCE)
+                if old.gate == "ok" and old.snapped and abs(old.bpm - bpm) > 0.01 and not new.snapped:
+                    found += 1
+                    self.assertTrue(new.snap_vetoed)
+                    self.assertGreater(abs(new.grid_phase), tempo.PHASE_TOLERANCE)
+                    self.assertAlmostEqual(new.bpm, old.unsnapped_bpm, delta=1e-9)
+        self.assertGreater(found, 0)
+
+    def test_loops_keep_their_exact_snap(self):
+        for x, sr, bpm in ((s.jungle_break(172, 2, 44100, "jungle_a", seed=3), 44100, 172.0),
+                           (s.drum_loop(128, 4, 44100, "four_floor", seed=4), 44100, 128.0),
+                           (s.jungle_break(160, 4, 44100, "kdg9_a", seed=19525, kit=s.FRESH9_KITS[1]), 44100, 160.0),
+                           (s.jungle_break(165.5, 4, 48000, "st9_kd", seed=19534, kit=s.FRESH9_KITS[0]), 48000, 165.5)):
+            with self.subTest(bpm=bpm):
+                a = tempo.estimate_tempo(x, sr, version=tempo.V060)
+                b = tempo.estimate_tempo(x, sr, version=tempo.V070)
+                self.assertEqual((a.gate, a.bpm, a.snapped, a.loop_beats), (b.gate, b.bpm, b.snapped, b.loop_beats))
+                self.assertTrue(b.snapped)
+                self.assertFalse(b.snap_vetoed)
+                self.assertLessEqual(abs(b.grid_phase), tempo.PHASE_TOLERANCE)
+
+    def test_no_snap_is_added(self):
+        rng = np.random.default_rng(72100)
+        for k in range(12):
+            pat = ("jungle_a", "rolled", "kd9_b", "ks8_b", "halftime", "ht5_b")[k % 6]
+            bpm = float(rng.uniform(156, 175))
+            x, sr = self.excerpt(pat, bpm, int(rng.choice([8, 16])), float(rng.choice([-1, 1]) * rng.choice([0.001, 0.003, 0.008])),
+                                 0.0 if k % 3 == 0 else float(rng.uniform(0.05, 1.2)), 72100 + k)
+            with self.subTest(k=k):
+                a = tempo.estimate_tempo(x, sr, version=tempo.V060)
+                b = tempo.estimate_tempo(x, sr, version=tempo.V070)
+                if b.snapped:
+                    self.assertEqual((a.snapped, a.bpm), (True, b.bpm))
+                else:
+                    self.assertEqual(b.gate == "ok", a.gate == "ok" or (a.sparse_loop and b.snap_vetoed))
+
+    def test_default_and_frozen_versions(self):
+        self.assertEqual(tempo.METHOD_VERSION, tempo.V070)
+        r = tempo.estimate_tempo(s.jungle_break(172, 2, 44100, "jungle_a", seed=3), 44100, version=tempo.V060)
+        self.assertEqual((r.grid_phase, r.snap_vetoed), (None, False))

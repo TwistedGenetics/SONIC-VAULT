@@ -151,10 +151,11 @@ class TestFindingsVersion030(unittest.TestCase):
                 self.assertEqual((r.gate, r.root_midi), ("ok", 31))
 
     def test_versions_and_what_they_use(self):
-        # The default became root-note/0.4.0-proto in the seventh increment (Review 02) and root-note/0.5.0-proto on
-        # 14 December 2026 (F-D27); 0.3.0 and 0.4.0 stay selectable with the same components.
-        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V050)
-        for v in (pitch.ROOT_V030, pitch.ROOT_V040, pitch.ROOT_V050):
+        # The default became root-note/0.4.0-proto in the seventh increment (Review 02), root-note/0.5.0-proto on
+        # 14 December 2026 (F-D27) and root-note/0.6.0-proto later that day (F-D29); the earlier versions stay selectable
+        # with the same components.
+        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V060)
+        for v in (pitch.ROOT_V030, pitch.ROOT_V040, pitch.ROOT_V050, pitch.ROOT_V060):
             self.assertEqual(pitch.ROOT_USES[v], (pitch.TRACK_V020, pitch.POLY_V020, pitch.OCT_V020))
 
 
@@ -330,3 +331,37 @@ class TestFindingRootVersion050(unittest.TestCase):
                 self.assertEqual((a.gate, a.root_midi, a.pitch_class, a.octave_candidates),
                                  (b.gate, b.root_midi, b.pitch_class, b.octave_candidates))
                 self.assertIsNone(b.series_hz)
+
+
+class TestFindingRootVersion060(unittest.TestCase):
+    """F-D29: root-note/0.6.0-proto withdraws a measured pitch that is a harmonic of one detuned series; 0.5.0 frozen.
+    fresh10's designs (development material since its single run on 14 December 2026), other notes; never fresh11."""
+
+    def test_f_d29_third_harmonic_is_refused_with_the_centre_candidates(self):
+        sr = 44100
+        x = s.reese_release(s.midi_to_hz(37), 1.1, sr, 40, 12, 0.15)          # fresh10 ROOT10-WIDE-37-12saws-40c
+        old = pitch.root_note(x, sr, version=pitch.ROOT_V050)
+        new = pitch.root_note(x, sr, version=pitch.ROOT_V060)
+        self.assertEqual((old.gate, old.root_midi), ("ok", 56))                # 0.5.0 frozen: the third harmonic
+        self.assertEqual((new.gate, new.root_midi, new.pitch_class), ("series_harmonic", None, None))
+        self.assertEqual([c[0] for c in new.octave_candidates], [25, 37, 49])
+        self.assertAlmostEqual(new.series_hz, s.midi_to_hz(37), delta=s.midi_to_hz(37) * (2 ** (30 / 1200) - 1))
+
+    def test_an_octave_of_the_centre_keeps_the_pitch_class_only(self):
+        sr = 48000
+        x = s.reese_release(s.midi_to_hz(48), 1.1, sr, 40, 12, 0.15)
+        r = pitch.root_note(x, sr, version=pitch.ROOT_V060)
+        self.assertEqual((r.gate, r.root_midi, r.pitch_class), ("octave_ambiguous", None, 0))
+        self.assertEqual([c[0] for c in r.octave_candidates], [36, 48, 60])
+
+    def test_notes_read_correctly_are_unchanged(self):
+        for name, x, sr in (("saw-35", s.tone(s.midi_to_hz(35), 1.1, 48000, "saw"), 48000),
+                            ("square-45", s.tone(s.midi_to_hz(45), 1.1, 44100, "square"), 44100),
+                            ("reese-36-8saws-33c", s.reese_release(s.midi_to_hz(36), 1.1, 44100, 33, 8, 0.15), 44100),
+                            ("reese-37-12saws-40c-lp300", s.lowpass(s.reese_release(s.midi_to_hz(37), 1.1, 44100, 40, 12, 0.15), 44100, 300.0), 44100),
+                            ("808", s.glide(s.midi_to_hz(55), s.midi_to_hz(31), 1.4, 44100, 0.05), 44100)):
+            with self.subTest(name=name):
+                a = pitch.root_note(x, sr, version=pitch.ROOT_V050)
+                b = pitch.root_note(x, sr, version=pitch.ROOT_V060)
+                self.assertEqual((a.gate, a.root_midi, a.pitch_class, a.octave_candidates),
+                                 (b.gate, b.root_midi, b.pitch_class, b.octave_candidates))
