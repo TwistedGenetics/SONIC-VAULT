@@ -14,14 +14,13 @@ namespace {
 using W = editor::gui::EditorWindowA;
 
 // The editor's own drawing uses DM Sans like the rest of the app (embedded in the app, sv_embed_files).
+// They are released in the app's shutdown(), before JUCE (editor::gui::Theme::releaseFonts).
 void loadEditorFonts()
 {
-    static bool loaded = false;
-    if (loaded) return;
+    if (editor::gui::Theme::loadedFonts() == 4) return;
     const char* files[] = { "DMSans-Regular.ttf", "DMSans-Medium.ttf", "DMSans-SemiBold.ttf", "DMSans-Bold.ttf" };
     for (int i = 0; i < 4; ++i)
         if (const auto* f = embedded::gui::find (files[i])) editor::gui::Theme::loadFont (i, f->data, f->size);
-    loaded = true;
 }
 
 // "14 Dec 02:31" in local time, from the database's UTC ISO 8601 text.
