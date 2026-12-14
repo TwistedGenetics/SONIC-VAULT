@@ -12,7 +12,8 @@
     "warnBg": "#3B2A1A", "warnBorder": "#7A5626", "warnInk": "#FFE0B0",
     "badgeInk": "#2A0E09", "categoryInk": "#101317", "moduleHeaderInk": "#121418",
     "keyWhite": "#E9EDF3", "keyWhiteBorder": "#59606C", "keyBlack": "#15181C", "keyLabel": "#2A2E35",
-    "knobTrack": "#4C5462", "knobCap": "#262A31", "scrollThumb": "#434A56"
+    "knobTrack": "#4C5462", "knobCap": "#262A31", "scrollThumb": "#434A56",
+    "chipGenreBg": "#3A3358", "chipGenreInk": "#E2DCFF", "chipNoteBg": "#1F3A4E", "chipNoteInk": "#D2ECFF", "scrim": "#0A0C0F8C"
   },
   "categoryColour": { "bass": "amber", "drums": "sky", "loop": "sel", "instrument": "violet", "vocals": "coral", "fx": "gold" },
   "font": {

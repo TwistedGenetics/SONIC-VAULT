@@ -1,7 +1,7 @@
 # Proposal: collapse state through the Organiser, and one Edit > Undo (for the lead, at GUI integration)
 
 **From:** Stream B. **For:** the lead, applied with Stream A's agreement (`app/` is Stream A's code).
-**Status:** proposed; not applied. Nothing in `app/` was changed on Stream B's branch.
+**Status:** applied on Stream B's branch with the organisation GUI (owner authorisation D-42, 2 December 2026), without the patch's stray `.orig` hunks, and extended for D-39 (collapse stays out of the undo history; the self-test checks it). Committed on 14 December 2026; the record below is the proposal as it was written.
 **Patch:** [toggle-collapsed.patch](toggle-collapsed.patch) (`git apply`, paths from the repository root).
 
 ## The inconsistency (Independent Review 01; Stream B finding, 1 December)
