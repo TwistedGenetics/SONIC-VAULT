@@ -18,6 +18,9 @@
 //                       (exact search, IVF-Flat, IVF-PQ and HNSW on the same vectors, queries and truth: build
 //                        and rebuild times, heap, repeated query runs, persistence with warm and cold page cache,
 //                        incremental adds, merge and removals; Review 02 item 4. Cold cache: Linux only)
+//   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--queries] [--ef 64 128 256] --out FILE
+//                       (HNSW alone: build time, insert cost per item, peak memory, and recall@10 and latency per ef;
+//                        DIR from generate with exactly --n N, so its truth is over these rows)
 //   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain --out FILE
 //                       (the pitch-variant check on every pair of POOLDIR/pairs.json, items prepared from C1
 //                        PCM, compared with Python's results pair by pair; tolerances: RESULTS.md section 4.3, P2)
@@ -41,6 +44,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -50,6 +54,7 @@
 #include <sstream>
 #include <string>
 #include <random>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -182,7 +187,11 @@ std::string environment (const std::string& commit)
 #else
     const char* asan = "no";
 #endif
-    return "{\"machine\":\"sandbox VM (shared with other agents), NOT the reference Mac\",\"cpu\":\"" + cpuModel() + "\",\"compiler\":\"" + compiler
+    // SV_BENCH_MACHINE names the machine in the result (for example "Linux cloud workspace, 2 vCPU"); the
+    // default is the sandbox wording of the earlier increments.
+    const char* label = std::getenv ("SV_BENCH_MACHINE");
+    const std::string machine = label && *label ? std::string (label) + " (NOT the reference Mac)" : "sandbox VM (shared with other agents), NOT the reference Mac";
+    return "{\"machine\":\"" + machine + "\",\"logical_cpus\":" + std::to_string (std::thread::hardware_concurrency()) + ",\"cpu\":\"" + cpuModel() + "\",\"compiler\":\"" + compiler
          + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"threads\":1,\"load_average_at_start\":" + loadAverage() + ",\"git_commit\":\"" + commit + "\"}";
 }
 
@@ -1438,6 +1447,114 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
     return 0;
 }
 
+// ---- hnswbuild: HNSW build, insert cost and search on their own (before/after comparisons; 1M) -----------
+//
+// Rows are read from vectors.f16 in blocks and converted per insert, so the process holds the index (its
+// float16 rows and graph) and one block, not a second copy of the vectors (about 1 GiB less at 1M).
+// Insert cost: wall time of each add(), steady_clock, one thread. Search: every query with an id below n, at
+// each --ef (default 64 128 256), one query at a time, recall@10 against truth_top10.i64 (which must have been
+// computed for exactly these n rows: generate with --n n). answers_digest: FNV-1a over every query's ids at
+// ef 128, so two builds of one graph give the same digest.
+
+int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
+{
+    const std::string dir = a["dir"].at (0);
+    const auto n = (std::size_t) std::stoull (a["n"].at (0));
+    const int dim = a.count ("dim") ? std::stoi (a["dim"].at (0)) : 512;
+    const int M = a.count ("m") ? std::stoi (a["m"].at (0)) : 16;
+    const int efc = a.count ("efc") ? std::stoi (a["efc"].at (0)) : 200;
+    std::vector<int> efs;
+    for (const auto& s : a["ef"])
+        efs.push_back (std::stoi (s));
+    if (efs.empty())
+        efs = { 64, 128, 256 };
+    VectorFile file (dir + "/vectors.f16", dim);
+    if (! file.ok() || file.rows() < n)
+        throw std::runtime_error ("vectors missing in " + dir);
+    const std::string rssBefore = rssJson();
+    HnswIndex ix (dim, HnswParams { M, efc, 7 });
+    ix.reserve (n);
+    std::vector<double> us (n);
+    constexpr std::size_t block = 4096;
+    std::vector<std::uint16_t> h (block * (std::size_t) dim);
+    std::vector<float> row ((std::size_t) dim);
+    double readSeconds = 0;
+    const auto t0 = Clock::now();
+    for (std::size_t first = 0; first < n; first += block)
+    {
+        const std::size_t count = std::min (block, n - first);
+        const auto tr = Clock::now();
+        file.readRows (first, count, h.data());
+        readSeconds += since (tr);
+        for (std::size_t r = 0; r < count; ++r)
+        {
+            halfToFloat (h.data() + r * (std::size_t) dim, row.data(), (std::size_t) dim);
+            const auto t1 = Clock::now();
+            ix.add ((ItemId) (first + r), row.data());
+            us[first + r] = since (t1) * 1e6;
+        }
+    }
+    const double total = since (t0);
+    const std::string rssAfterBuild = rssJson();
+    // Steady state: the last 10 % of inserts; and every insert.
+    const auto tail = stats (std::vector<double> (us.end() - (std::ptrdiff_t) std::max<std::size_t> (1, n / 10), us.end()));
+    const auto all = stats (us);
+    std::string searches = "[";
+    std::uint64_t digest = 1469598103934665603ull;
+    std::size_t nq = 0;
+    if (a.count ("queries"))
+    {
+        const auto qids = readAll<std::int64_t> (dir + "/query_ids.i64");
+        const auto qv = readAll<float> (dir + "/query_vectors.f32");
+        const auto truth = readAll<std::int64_t> (dir + "/truth_top10.i64");
+        for (std::size_t e = 0; e < efs.size(); ++e)
+        {
+            double rec = 0;
+            std::vector<double> ms;
+            nq = 0;
+            for (std::size_t qi = 0; qi < qids.size(); ++qi)
+            {
+                if ((std::size_t) qids[qi] >= n) continue;
+                SearchParams sp;
+                sp.exclude = qids[qi];
+                sp.ef = efs[e];
+                const auto t2 = Clock::now();
+                const auto r = ix.search (qv.data() + qi * (std::size_t) dim, sp);
+                ms.push_back (since (t2) * 1e3);
+                std::set<std::int64_t> t (truth.begin() + (std::ptrdiff_t) (qi * 10), truth.begin() + (std::ptrdiff_t) (qi * 10 + 10));
+                for (const auto& x : r)
+                {
+                    rec += t.count (x.id) ? 0.1 : 0.0;
+                    if (efs[e] == 128)
+                        digest = (digest ^ (std::uint64_t) x.id) * 1099511628211ull;
+                }
+                ++nq;
+            }
+            char b[256];
+            std::snprintf (b, sizeof b, "%s{\"ef\":%d,\"recall_at_10\":%.4f,\"latency\":%s}", e ? "," : "", efs[e],
+                           nq ? rec / (double) nq : 0.0, latJson (stats (ms)).c_str());
+            searches += b;
+        }
+    }
+    searches += "]";
+    std::ostringstream o;
+    char b[2048];
+    std::snprintf (b, sizeof b, "{\"mode\":\"hnswbuild\",\"method\":\"%s\",\"environment\":%s,\"n\":%zu,\"dim\":%d,\"M\":%d,\"efConstruction\":%d,"
+                   "\"build_seconds\":%.2f,\"read_seconds_included\":%.2f,\"insert_us_last_10_percent\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},"
+                   "\"insert_us_all\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},\"level0_links_per_node\":%.2f,\"max_level\":%d,"
+                   "\"index_bytes\":%zu,\"queries\":%zu,",
+                   ix.method().c_str(), environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, M, efc, total, readSeconds,
+                   tail.p50, tail.p95, tail.mean, all.p50, all.p95, all.mean, (double) ix.level0Links() / (double) n, ix.maxLevel(),
+                   ix.memoryBytes(), nq);
+    o << b << "\"rss_before_build\":" << rssBefore << ",\"rss_after_build\":" << rssAfterBuild << ",\"rss_at_end\":" << rssJson()
+      << ",\"searches\":" << searches << ",\"answers_digest_ef128\":\"";
+    std::snprintf (b, sizeof b, "%016llx", (unsigned long long) digest);
+    o << b << "\"}";
+    std::ofstream (a["out"].at (0)) << o.str() << "\n";
+    std::printf ("%s\n", o.str().c_str());
+    return 0;
+}
+
 int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
@@ -1571,6 +1688,7 @@ int main (int argc, char** argv)
         if (mode == "pitchvar") return runPitchVariant (a);
         if (mode == "compare") return runCompare (a);
         if (mode == "generate") return runGenerate (a);
+        if (mode == "hnswbuild") return runHnswBuild (a);
     }
     catch (const std::exception& e)
     {
