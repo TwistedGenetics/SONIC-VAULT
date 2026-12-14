@@ -362,8 +362,10 @@ TEST_CASE ("Migration 9: organisation steps recorded before it (7 and 8) undo an
     const auto zebra = t.db->scalarInt ("SELECT id FROM saved_queries WHERE node_id IS NULL AND name = 'Zebra'");
     REQUIRE (zebra > 0);
     REQUIRE (o.saveSearch ("Alpha", orgtest::textQuery ("alpha")).ok());
-    ORG_REQUIRE_OK (o.moveSavedSearch (zebra, 0));
+    // (A NULL key sorts first, so Zebra is listed before Alpha; moving it after Alpha must give it a key.)
     CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key, id)") == "Zebra,Alpha");
+    ORG_REQUIRE_OK (o.moveSavedSearch (zebra, 1));
+    CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key, id)") == "Alpha,Zebra");
     CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE node_id IS NULL AND sort_key IS NULL") == 0);
 }
 
@@ -372,7 +374,7 @@ TEST_CASE ("Migration 9 keeps smart folders' rules (All, Any, Phase 1 words) and
     const int base = GENERATE (7, 8);
     CAPTURE (base);
     svtest::TempDir dir;
-    OrgDb t (false, 1500, 13, base);
+    OrgDb t (false, 3000, 11, base);       // the data of the D-38 test, where these rules have matches
     std::vector<NodeId> smart;
     NodeId group, folder;
     {
@@ -382,8 +384,8 @@ TEST_CASE ("Migration 9 keeps smart folders' rules (All, Any, Phase 1 words) and
         NewNode f; f.name = "Kicks"; f.parent = group;
         folder = *o.create (f);
         ORG_REQUIRE_OK (o.addItems (folder, { { ItemRef::Kind::sample, t.samples (1)[0] } }));
-        sv::search::SmartQuery all; all.categories = { "bass" }; all.bpmMin = 100; all.bpmMax = 200;
-        auto any = all; any.match = sv::search::SmartQuery::Match::any;
+        sv::search::SmartQuery all; all.categories = { "bass.reese" };
+        sv::search::SmartQuery any = all; any.bpmMin = 170; any.bpmMax = 176; any.match = sv::search::SmartQuery::Match::any;
         smart.push_back (*o.createSmartFolder ("All", group, all));
         smart.push_back (*o.createSmartFolder ("Any", group, any));
     }
@@ -416,7 +418,7 @@ TEST_CASE ("Migration 9 keeps smart folders' rules (All, Any, Phase 1 words) and
     if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
     const auto before = snapshot();
     REQUIRE_FALSE (before[0].second.empty());
-    REQUIRE (before[1].second.size() > before[0].second.size());     // Any is wider than All on this data
+    REQUIRE (before[1].second.size() > before[0].second.size());     // Any (Reese, or 170-176 BPM) is wider than All (Reese)
     REQUIRE_FALSE (before[2].second.empty());
     orgtest::applyAsMigration9 (*t.db);
     REQUIRE (sv::db::schemaVersion (*t.db) == 9);

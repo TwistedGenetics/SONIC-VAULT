@@ -333,7 +333,7 @@ Result<ChangeSet> ChangeSet::fromJson (const json::Value& v)
         rc.table = r["table"].asString();
         if (! isOrganisationTable (rc.table)) return bad ("table \"" + rc.table + "\" is not an organisation table");
         const double id = r["rowid"].asNumber();
-        if (id != std::floor (id) || id < 1) return bad ("bad rowid");
+        if (id != std::floor (id) || id < 1 || id > 9007199254740992.0) return bad ("bad rowid");   // never cast an out-of-range double
         rc.rowid = (std::int64_t) id;
         auto b = imageFromJson (r["before"]);
         auto a = imageFromJson (r["after"]);
@@ -582,7 +582,7 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             bool ok = (! tgt && ! cur) || (tgt && cur && (*s.expected ? [&] {
                 for (auto& col : changedColumns (*s.rc->before, *s.rc->after))
                 { const Cell* c = find (*cur, col); const Cell* e = find (*tgt, col); if (! c || ! e || ! (*c == *e)) return false; }
-                return true; }() : *cur == *tgt));
+                return true; }() : sameOnRecordedColumns (*cur, *tgt, {})));   // a column added by a later migration takes its default
             if (! ok) return conflict (describe (*s.rc) + " did not end as recorded");
         }
         std::set<std::string> touched;
