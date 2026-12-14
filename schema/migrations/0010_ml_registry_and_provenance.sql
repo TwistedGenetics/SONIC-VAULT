@@ -1,9 +1,13 @@
 -- PROPOSED by Stream D (phase-4/ai-dsp). NOT a migration yet: the lead has allocated it migration number 10
 -- (after Stream A's 0008 for SV-R44 and Stream B's 0009) and will merge the analysis_stages rebuild below with
--- other streams' stage needs. It touches only ml_models, two new ml_* tables and analysis_stages; applied
--- together with Stream B's proposal (B-organisation.sql at 1450e9b) and with Stream E's (E-near-duplicates.sql at
--- 483330c, migration 11) in either order, the result passes integrity_check and foreign_key_check
--- (prototypes/ai-dsp/test_schema_proposal.py, TestWithOtherProposals). Written to apply on top of
+-- other streams' stage needs. It touches only ml_models, two new ml_* tables and analysis_stages. With Stream B's
+-- proposal (B-organisation.sql at 1450e9b, migration 9) and Stream E's (E-near-duplicates.sql at 567fd3f, migration 11)
+-- in the assigned order 9, 10, 11 the result passes integrity_check and foreign_key_check
+-- (prototypes/ai-dsp/test_schema_proposal.py, TestWithOtherProposals).
+-- Dependency (the lead's decision of 14 December 2026): migration 11 depends on this one. Its trigger
+-- trg_embeddings_verified_model reads ml_models.state, added below, so 11 cannot be applied before 10 when a table
+-- rename in between (B's collection_nodes rebuild in 9) makes SQLite re-parse that trigger: the order 11, 9, 10 fails
+-- with "no such column: state" (tested); the other orders apply. The chain is applied in its numbered order. Written to apply on top of
 -- schema 1 plus migrations 0002-0007, the way sv_db applies migrations (foreign keys off, one
 -- transaction, then a foreign key check). Tested by prototypes/ai-dsp/test_schema_proposal.py.
 -- Design: docs/research/ai-dsp/ARCHITECTURE.md sections 4, 5, 8 and 9.
