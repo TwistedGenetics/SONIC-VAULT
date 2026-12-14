@@ -693,3 +693,18 @@ missing. Shown both ways on Linux in the integrated tree (`integration-work/C`, 
 - 49276560544 (stream checks): 254 of 255, S-5 only. 49276569871 (Phase 0): passed.
 - This branch's workflow has no macOS editor self-test step (it came with accb15f on `develop`), so the
   macOS proof is the next integration run after 78eeab2 is merged.
+
+**Afterwards (integration work for the lead, `integration-work/C` 6613f1c, not pushed; record in
+`docs/parallel/integration/GUI-2026-12-14.md` there):**
+- b644896 (`[skip ci]`, pushed by the fetch-and-ancestor procedure; not a CI push). The editor
+  self-test now waits for the quit prompt's answer. Under an ASan build of the integrated app, five
+  quit-prompt checks had read the state before the asynchronous answer arrived. The checks are unchanged,
+  and with the wait 17 of 17 pass under ASan and TSan.
+- The integrated app's sanitizer record (E-13), runs under ASan/UBSan and under TSan:
+  - the editor, evidence and integration self-tests;
+  - B's organisation screenshots;
+  - the Phase 1 screenshots run.
+
+  All exit 0, with 0 reports, ours or third-party.
+- Open, minor (C): on the macOS CI runner's smaller display the editor's content rendered at 1360 × 792,
+  below the 1360 × 824 minimum the gallery checks the layout at.
