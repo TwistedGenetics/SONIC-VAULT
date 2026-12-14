@@ -3,13 +3,19 @@
 ## Identity
 
 - **Branch:** `phase-6/export`.
-- **Head (14 December 2026):** code commit `5b56e39`, the last commit that changes test code. It makes
-  the schema test work with migration 12 proposed or built in (rehearsal 2). Before it come:
-  - `6cbfe3c`, which fixes the two test defects of `7e3a134`;
-  - the merge `515c341`, which changes no file;
-  - documents (`[skip ci]`).
+- **Head (14 December 2026, afternoon):** code commit `4572139`. It is the last of three commits that
+  carry out the lead's decisions after the integration tests:
+  - `491cc14` render cache subjects;
+  - `257eae9` ADR-0030 two-step rendering;
+  - `4572139` `sv_export_db`: the catalogue and the cache mirror.
 
-  See "Session of 14 December 2026" at the end. The product code is unchanged since `800d366`.
+  Earlier on the same day:
+  - `5b56e39` the schema test, proposed or built in;
+  - `6cbfe3c` the two test defects of `7e3a134`;
+  - the merge `515c341`, which changes no file.
+
+  See "Session of 14 December 2026" at the end. The product code changed in the three commits above; it
+  had been unchanged since `800d366`.
 - **Earlier reviewed code commit:** `800d366`. The commits after it, up to `7e3a134`, added only kits,
   mockups and documents:
   - `72471bd` P-6 and MC kits (test tool and procedures);
@@ -138,7 +144,9 @@ permitted in the sandbox.
 ## Migration compatibility
 
 - **No migration of its own.** Stream F changes no table. It writes `export_jobs` and `export_items`,
-  which exist since schema 1. The test inserts the rows into a database migrated by `sv_db` (schema 8
+  which exist since schema 1. Since `4572139`, through the cache mirror (`sv_export_db`), it also writes
+  `cache_entries` rows of kinds `preview_render` and `dragout_render` (schema 1) and, where migration 12 is
+  present, `cache_pins` rows. No other kind of row is touched. The test inserts the rows into a database migrated by `sv_db` (schema 8
   on this branch), so the real CHECK constraints judge them.
 - **Proposed for migration 12** (allocated by the lead, who owns migrations):
   `schema/proposed/F-render-cache.sql`.
@@ -437,16 +445,65 @@ Not run locally this session: the ASan and TSan builds, which CI runs, and the u
   - The schema test (proposed state on this branch) passed in each job.
   - "Stream checks" 49227325337 and "Phase 0 checks" 49227335507 passed too.
 
-**Open defects.** None known in Stream F's code or tests. The duplicated history above is a
-record defect only (low): it has no effect on content or on merging.
+**Integration tests for the lead (D-48; INTEGRATION-TESTS.md "Export" and "Contracts").**
+- Written on `integration-work/F` (`5e33bdd` tests, `ac0dbdf` results) and merged by the lead into
+  `integration/2026-12-14` (`2f4302c`).
+- Results: `docs/parallel/integration/EXPORT-CONTRACTS-2026-12-14.md` on that branch.
+- **Export end to end:** a pack project from B's collections, rendered by C's `FileRenderer` through
+  F's cache, written by F's exporter, checked by F's validator.
+  - Passed (391 assertions), on a fresh library and on the released schema 7 library migrated to 12.
+  - Every file and folder of the library hashed identically before and after (INV-01).
+- **C1, C2, C3, C4, C6 and C7 against their real providers:** passed. The guarantees that cannot run
+  against a real provider are listed there, with reasons.
+- **One real defect (test 397):** a virtual sample of a 48 kHz source could not be exported to a
+  44.1 kHz target. ADR-0030 fixes it (below).
+- The lead fixed a clang and MSVC narrowing error in one of those tests on the integration branch
+  (`a7928ec`).
+
+**The lead's decisions after them, carried out on this branch.**
+
+| Decision | Commit | Tests |
+|---|---|---|
+| ADR-0030: a virtual sample at another rate is rendered with `render()` at its own rate in 32-bit float, with no dither or word-length reduction, then through `convert()` for rate, word length and dither (dither last); both are C6 entries pinned for the job | `257eae9` | a C4 mock that, like C's renderer, refuses a rate change in `render()`: the 48 kHz virtual sample exports, both steps' settings are checked, the validator passes, a second export renders nothing. Mutation: with the two-step path off, `unsupported_settings` |
+| Render cache subjects: what each entry was rendered for, journaled and in the snapshot (optional fields of `render-cache-index/2`) | `491cc14` | kept across journal replay and the snapshot; the first subject is kept; `not_found` and `invalid_argument`. Mutation: an unjournaled subject is lost on reopen |
+| The cache index mapped onto `cache_entries` and `cache_pins`: the index is the authority, the mirror is one transaction, ADR-0028 kinds | `4572139` | on a library scanned by Phase 1, without `cache_pins` and with it: owners from subjects and keys, pins per owner, flags, release, eviction, unrelated rows untouched. Mutation: without the pin inserts, the test fails |
+| The catalogue adapter in `sv_export` (separate target `sv_export_db`) | `4572139` | originals and virtual samples described from the database; hashes equal the C1 reader's |
+
+**Runs for this increment** (Linux, GCC unless stated, at `4572139`):
+
+| Run | Result |
+|---|---|
+| `svtest.sh <F> libs -R '^export: '` | 107 tests: 105 passed, 0 failed, 2 skipped (read-only case as root; no small volume) |
+| `svtest.sh <F> libs` (every test) | 278 tests: 276 passed, 0 failed, 2 skipped (the same) |
+| `svbuild.sh <F> clang` (clang 18; the lead's check for narrowing), then `-R '^export: '` | build OK; 107 tests: 105 passed, 0 failed, 2 skipped |
+| Mutation checks (three mutations in one build, then restored and rebuilt) | the three new tests each failed for the intended reason |
+| C's real `FileRenderer`: a scratch merge of this branch into the integration head `a7928ec` (local branch `integration-work/F-adr30` in `/home/claude/sv-wt/int-F`, **not pushed**), `-R '^(integration|export): '` | 115 tests: 113 passed, 0 failed, 2 skipped. **Test 397 (the 48 kHz case) passes**, and so does the mirror test with migration 12 built in |
+
+**CI at `4572139`** (the first of the two pushes the lead approved; the second was not needed). Every
+job passed.
+- "Build and test" 49316944182:
+  - Windows x64: 270 tests passed, 4 skipped (as before).
+  - macOS arm64: 286 passed, 1 skipped.
+  - macOS TSan: 283 passed, 1 skipped, no ThreadSanitizer report.
+  - Linux x64 sanitizers: 278 of 278.
+  - Linux GUI: passed.
+  - The four new tests passed in every job: ADR-0030, cache mirror, database catalogue, cache
+    subjects.
+- "Stream checks" 49316926727 (Linux ASan/UBSan and the Python prototypes) and "Phase 0 checks"
+  49316944170: passed.
+
+**Open defects.** None known in Stream F's code or tests. Test 397's defect is fixed (ADR-0030) and
+confirmed with C's real renderer in a local scratch merge. The duplicated history above is a record
+defect only (low): it has no effect on content or on merging.
 
 **Blocked on the owner.**
 - The XPM writer: the MPC Live 3 procedure and its reference files.
 - The export GUI: the six screens and eight questions of 2 December.
 
 **Next.**
-- The render-key conformance run with C's `FileRenderer` (on the rehearsal).
+- The render-key conformance run with C's `FileRenderer`: done by the lead (`fb9f153`), and passed.
 - `sv_recipe` replacing the test-only recipe type, once it is on `develop`.
+- Pack-QA measurements (`ItemInfo.measured`) in `DatabaseCatalogue`.
+- When the app runs the cache mirror (after a job, at start-up): with the export GUI.
 - The XPM writer, after the reference files arrive.
 - The export GUI, after approval.
-- Migration 12, at integration.

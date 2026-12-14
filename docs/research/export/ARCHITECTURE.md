@@ -151,6 +151,18 @@ flowchart LR
     settings hash) reads its sources through the real C1 provider. A 1.1 provider (the contract's
     default keyFor and conversionKeyFor) is refused, never served; a faulty provider whose keys disagree
     with its renders is refused.
+- **A virtual sample at another rate (ADR-0030, lead, 14 December 2026).**
+  - When a virtual sample's output rate differs from its source's, it is rendered in two steps. Stream
+    C's renderer keeps the source's rate in `render()` and converts rates only in `convert()`.
+  - First, `render()` at the render's own rate (`sampleRate` 0, "as rendered") in 32-bit float, with no
+    dither, no word-length reduction and no channel change.
+  - Then that render is read back through C1 and passed through `convert()` for rate, word length,
+    channels and dither (dither last).
+  - Both are C6 entries under their own keys (the second keyed on the first render's PCM hash), both
+    pinned for the job or pack project.
+  - Everything else is still one `render()` or `convert()` call.
+  - Found by the integration test of 14 December (INTEGRATION-TESTS.md "Export"; test 397); a test with a
+    renderer that refuses rate changes in `render()`, as C's does, covers it on this branch.
 - **Determinism** is C4's guarantee: the same `RenderKey` gives a byte-identical file on the same build
   and platform. Export relies on it (INV-03: export equals `svault render` for the same recipe).
 - **Dither** is TPDF seeded by the recipe hash (doc 11 §2.3), so dithered renders are deterministic.
@@ -192,8 +204,24 @@ never remove a render a DAW project depends on.
   render file with no entry (removed at start-up) or an entry with no file (dropped at start-up).
 - **Pins.** Pins and LRU touches are not synced individually: export-job pins are dropped at start-up,
   and a crash loses only recency.
-- **Integration.** The index maps onto `cache_entries` and `cache_pins` (migration 12) through the lead's
-  adapter.
+- **Subjects.** Export and previews record which original or virtual sample each entry was rendered
+  for (`setSubject`, a journaled operation; the first subject recorded is kept). They are kept in the
+  snapshot with each entry's last-use time. These are optional fields of `render-cache-index/2`: an
+  index without them reads as before.
+- **Database mirror (`sv_export_db`, `CacheMirror.h`; agreed with the lead, 14 December 2026).**
+  - The index stays the authority. `mirrorRenderCache` makes `cache_entries` and, where migration 12
+    is present, `cache_pins` say the same, in one transaction, with nothing read from or written to
+    files inside it.
+  - Kinds follow ADR-0028: cache-area entries are `preview_render`, kept entries `dragout_render`.
+  - The owner is the recorded subject, or one found from the key: a conversion of an original by its
+    PCM hash; a render by its recipe hash and source PCM hash. An entry with neither is left out and
+    reported.
+  - A kept copy of a cached key has its own `cache_key`: SHA-256 of `"sv-render-cache/kept\n"` +
+    digest.
+  - Without `cache_pins` only the `pinned` flag is written. Rows of the two render kinds that the index
+    no longer holds are deleted; no other row is touched.
+  - When the app calls it (after a job, at start-up) belongs to the export GUI, which is not yet
+    approved.
 
 **Interface** (as first designed, before C6 was published; superseded by `sv/contracts/RenderCache.h`):
 
@@ -724,6 +752,13 @@ Proposed (`schema/proposed/F-render-cache.sql`, for the lead; allocated migratio
   as `preview_render`, held by `cache_pins` while an export job or pack project needs them, and
   evictable like any preview render once the last pin goes. There is no `export_render` kind, and
   migration 12 adds objects only (`cache_entries` is not rebuilt).
+- **The item catalogue over the database** (`sv_export_db`, `DatabaseCatalogue.h`, since 14 December
+  2026; previously the integration test's glue).
+  - Originals come from `sample_files`, with their path under the library's current root
+    (`sv_library`), their C1 hash texts, format and online state.
+  - Virtual samples come from `virtual_samples` and `recipes`: the source's description, with the
+    virtual sample's name and its recipe's SHA-256 hex.
+  - Phase 1 measurements for pack QA (`ItemInfo.measured`) are not mapped yet.
 - `export_items.output_hash` is a BLOB without a length check; the prototype stores SHA-256 (32 bytes).
 
 ## 12. Testing
