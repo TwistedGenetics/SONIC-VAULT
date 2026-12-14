@@ -28,6 +28,9 @@
 
 ## Outstanding
 - Open defects, medium: the D-42 macOS SV-R26 wait cause (a second occurrence of 740.8 ms on a hosted runner, recorded); KI-73 (fixed by ADR-0029 once accepted); F-D22 (2-bar loops), F-D28 (partly fixed), F-D30 (low); search gates unmet (generated data only; real embeddings need D-13).
+- Slice follow-ups (C's report, low to medium, next for C): undoing a marker save in the main window does not reload the editor's markers (a later
+  Save would store the old set again); stored markers outside the region that have no slice are dropped at the next Save; moving an unlinked
+  marker that ends a made slice does not version that slice.
 - Intended failures, not to be reclassified: C's S-5; D's key/0.3.0 F-D12 case and port report.
 
 ## Waiting on (owner)
