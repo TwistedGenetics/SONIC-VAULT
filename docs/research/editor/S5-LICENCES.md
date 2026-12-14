@@ -17,3 +17,27 @@ owner's licence decision and the lead's register entry (CLAUDE.md rule 6). Facts
 
 **Proposed order** once licences allow: Signalsmith Stretch, then Bungee open source, measured against
 S5-CRITERIA.md. Rubber Band and élastique only after the owner decides to buy a licence.
+
+## Re-check of 14 December 2026 (session of 14 December, Review 03)
+
+Checked again at the publishers where reachable; still nothing fetched, built or registered. Each row
+says what was read and how. The pages were read through the session's web-fetch tool, which serves a
+stored copy: the date in brackets is that copy's retrieval date as the tool reported it, not always
+14 December. "General knowledge" means not read at a source in this session and to be confirmed from
+the pinned files at import.
+
+| Candidate | What was read on 14 December | Finding |
+|---|---|---|
+| Signalsmith Stretch | the repository page (github.com/Signalsmith-Audio/signalsmith-stretch) [copy of 16 Nov 2026], its `LICENSE.txt` (raw file) [13 Dec 2026] and Signalsmith Linear's page [9 Oct 2026] | MIT, "Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd". The README says it uses the **Signalsmith Linear** library for FFTs: a second dependency to register. Linear's repository page states MIT; it is header-only C++11, with optional Accelerate (macOS, on by default in its CMake), IPP and PFFFT back ends, all optional. No release tag was visible on the page: the commit is pinned at import. No licence blocker. |
+| Bungee (open source) | the repository page at github.com/bungee-audio-stretch/bungee [copy of 28 Oct 2026] (Review 02 read github.com/kupix/bungee) | MPL-2.0 ("permissively licensed under the Mozilla Public License Version 2.0"). It names its own dependencies: **Eigen** (buffer and vector maths), **PFFFT** (FFT) and cxxopts (the command-line sample tool only). Their licences are not stated on the page; general knowledge: Eigen MPL-2.0 (build with `EIGEN_MPL2_ONLY`), PFFFT a BSD-style (FFTPACK) licence, cxxopts MIT, to be read from the pinned submodules. Every commit to `main` is tagged as a release, so a commit is pinned. Bungee Pro: commercial, no published terms (a quote). No licence blocker for the open-source edition. |
+| Rubber Band Library | breakfastquay.com/rubberband/license.html [13 Dec 2026] | Unchanged: GPL-2.0-or-later or a commercial licence from Breakfast Quay / Particular Programs Ltd ("no expiry date, no royalties"; price not on that page). GPL builds cannot be distributed through the macOS App Store. Excluded without the purchased licence (rule 6). |
+| élastique (zplane) | licensing.zplane.de/licensing [13 Dec 2026] (first online check) | Commercial, server, in-house and academic licence models; every product has a three-week evaluation period; fees depend on the model and the product and are quoted on request; no published indie option. Needs a quote and an agreement before any evaluation. |
+| SoundTouch | Debian's copyright file for the soundtouch package (metadata.ftp-master.debian.org, stable) [date not reported]; the publisher's own licence page could not be fetched | LGPL-2.1-or-later, copyright Olli Parviainen. LGPL is not on the excluded list, but static linking into a closed macOS app carries relinking obligations: owner decision before evaluation (unchanged in substance). |
+| AKAIZER | — | Still blocked on the owner's licence answer. |
+
+**Consequence for S-5.** Two candidates have no licence blocker: Signalsmith Stretch (with Signalsmith
+Linear) and Bungee open source (with Eigen and PFFFT). Measuring them under S5-CRITERIA.md needs their
+code in the test tree, which is a dependency: the lead registers the rows (dependency and licence
+registers, evaluation-only, test tree) before they are fetched. Requested in the stream's report of
+14 December. Until then no candidate has been measured, the S-5 test keeps failing on the WSOLA
+evaluation baseline, and the guard stays 4.0 dB.

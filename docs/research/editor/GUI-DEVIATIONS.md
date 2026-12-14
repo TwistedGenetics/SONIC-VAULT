@@ -88,8 +88,9 @@ that stage switched off.
 
 - **G-1 (engineering):** compare on macOS (CoreText) at 2x; the Linux renders cannot show CoreText's
   text.
-- **G-2 (engineering):** the window is built and checked in the gallery, not yet opened from the app
-  (integration with EditSession, audition and the library; no `app/` change from this stream).
+- **G-2 (engineering):** the window is bound to the engine since 14 December (`EditorBinding` and
+  `EditorController`, section 8); it is not yet opened from the app (the library, saving versions, the
+  audio engine for audition; no `app/` change from this stream).
 - **A-3 (appearance):** vector icons for ↶ ↷ ⌘ ⇧ ✕ → ✓ ▶ instead of fallback glyphs.
 
 ## 7. Engineering note: variant A and the engine
@@ -106,3 +107,22 @@ The owner chose A (D-36). For the engine it is also the best fit of the three:
 - What A shows that the engine cannot do yet is exactly the list in section 3 (S-5 for 5a shift modes and
   5b, F-10 for the vintage sampler, a reviewer decision for the compressor, review of
   `tg.dc-remove/1`, the spectrogram view, D-40 storage).
+
+## 8. The window bound to the engine (14 December 2026)
+
+`EditorBinding` (`modules/sv_editor/gui/EditorBinding.*`) connects the window to `EditorController`
+(`modules/sv_editor/include/sv/editor/EditorController.h`, no GUI code): every Event the window reports
+is applied to the `EditSession` as one labelled undo step, and the window then shows the engine's state.
+The window's drawing is unchanged: regenerated from the binding commit, all 37 comparison images in
+`design/editor/comparisons/` are byte-identical to the committed ones (gallery on Linux, 64 checks
+passing, 12 of them on the bound window). `window/window-bound@1x.png` shows the mockup's recipe as the
+engine shows it, before any edit, beside the mockup. What differs from the mockup there, and why:
+
+| # | Mockup | Bound window | Reason |
+|---|---|---|---|
+| B-1 | History of ten steps | One step, "Opened version 3"; Undo and Redo unavailable ("Nothing to undo.") | The history is the session's own (D-39: only edits are undo steps); a freshly opened recipe has none. The mockup's labels ("Pitch +3 st", "Normalise −0.3 dBFS") are the labels the controller writes. |
+| B-2 | 16 slices | 1 slice (the region start) until slices are detected or added | Slices are session state (D-40), not part of the recipe; storage is the `virtual_slices` proposal (E-1). Detecting with Transients makes them the session's slices (gallery check). |
+| B-3 | 5b Percussive in the warning colours | Transparent in the warning colours | Recipe 1.0 stores no percussive or tonal preset (P-9, A-6): the example recipe asks for a transparent stretch, which renderer 0.3.0 refuses (S-1). |
+| B-4 | Region "62,264 – 186,782 · bars 2–3"; Loop "forward · bar 3 · no crossfade" | Region "62,264 – 186,782"; Loop "forward · 124,544 – 186,782 · no crossfade", ellipsised to fit | Bars need the source tempo, which the recipe holds only inside a time stretch; the engine writes frames, which are exact. The window still adds bars to the region when a marker is dragged (D-5). |
+| B-5 | Vintage sampler "SP-1200 style · 12-bit · drive 0.30" | "SP-1200 style · drive 0.30" | Bit depth is not a parameter of the recipe's vintage sampler; the engine writes only what the recipe holds (D-41). |
+| B-6 | (a count of one is not drawn) | "1 slice", "Slices → 1 virtual sample…" | The window wrote "1 slices"; singular wording for a count of one (nothing changes at 16). |

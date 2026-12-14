@@ -41,7 +41,8 @@ database. The interface (in `app/`, not part of this increment) only calls them.
 | `sv_recipe` | the recipe model (doc 09), strict reading, validation (schema + semantic rules), canonical JSON, SHA-256 identity, schema versions | `sv_core` | audio, files, database, GUI |
 | `sv_dsp` | processing: deterministic maths for hashed paths, fade curves, zero-crossing search; later filters, resampler, stretch adapters, onset detection | `sv_core` | recipe, files, database, ML, GUI |
 | `sv_render` | the offline renderer: a pure core (`renderAudio`, `renderSource`, `checkSource`, `encodeWav`) and the contract `render/1.2` file-output adapter (`FileRenderer`: `render`, `convert`, `keyFor`, `conversionKeyFor`) | `sv_recipe`, `sv_dsp`, `sv_contracts`, `sv_core` | database, ML, GUI, decoders (sources come in through C1) |
-| `sv_editor` | the edit session (selection, markers, loops, snapping, edit history, edits mapped to recipe stages) and the audition adapter | `sv_recipe`, `sv_dsp`, `sv_render`, `sv_engine` | database, files, GUI |
+| `sv_editor` | the edit session (selection, markers, loops, snapping, edit history, edits mapped to recipe stages), the audition adapter, and the controller (`EditorController`: the window's commands applied to the session; the engine's view for the window) | `sv_recipe`, `sv_dsp`, `sv_render`, `sv_engine` | database, files, GUI |
+| `sv_editor_gui` (`modules/sv_editor/gui/`, JUCE, only where the app is built) | the shared components, the variant A window (`EditorWindowA`), and `EditorBinding`, which passes the window's Events to `EditorController` and shows its view | `sv_editor`, `sv_render`, JUCE | database, files |
 
 ```mermaid
 flowchart LR
@@ -52,7 +53,8 @@ flowchart LR
   audio[sv_audio_io] --> render
   render --> editor[sv_editor]
   engine[sv_engine] --> editor
-  editor --> app["app/ (GUI, later)"]
+  editor --> gui["sv_editor_gui: EditorWindowA + EditorBinding (JUCE)"]
+  gui --> app["app/ (opens the window; integration, E-6)"]
   db[(sv_db)] -. "recipes, virtual_samples, history (through the lead / Stream B)" .- app
 ```
 

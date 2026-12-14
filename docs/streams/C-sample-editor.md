@@ -32,15 +32,78 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*2 December 2026, eighth increment, branch `phase-3/sample-editor`. Seventh increment (`f7ab037`) pushed
-(draft PR #5). Nothing is integrated into `develop` yet.*
+*14 December 2026, tenth increment (session of 14 December: recovery, the window bound to the engine,
+the C4 interface documented, a Windows defect fixed, DSP-Lab validation), branch `phase-3/sample-editor`.
+Nothing is integrated into `develop`. Review 03 evidence, with the recovery record:
+[docs/parallel/review-03/stream-C.md](../parallel/review-03/stream-C.md).*
 
-**This increment.**
+**Tenth increment (14 December).**
+- **Recovered** the handover state (local head `0b02cba`, 15 commits, and the draft Review 03 file);
+  editor suite in three configurations (GCC 13.3, GCC ASan/UBSan, GCC TSan): 66 of 67, only the
+  intended S-5 failure, no sanitizer report; pushed (first CI push, run 49190494666).
+- **The variant A window works on the engine:** `EditorController` (sv_editor, no GUI code) applies the
+  window's commands to `EditSession` (one labelled undo step each; a drag is one step; stages without a
+  switch in the recipe restore their value; refused stages can only be switched off) and gives the
+  engine's view (history, rows, refusals, recipe id, render key); `EditorBinding` (gui) connects the
+  window to it. `EditSession` gained the effects chain, time stretch off, pitch mode, normalise
+  restore, slice replacement and gesture cancel. The window's drawing is unchanged: all 37 comparison
+  images regenerate byte-identical; `window-bound@1x.png` shows the engine's state beside the mockup
+  ([GUI-DEVIATIONS §8](../research/editor/GUI-DEVIATIONS.md)).
+- **C4 provider interface** documented for Stream F and the rehearsal (Review 03 package §4a) and
+  pinned by a compile-time and behavioural test through `contracts::Renderer&`.
+- **Defect fixed (high):** on Windows one of two concurrent renders of the same key failed (CI run
+  49190494666, test "renders are deterministic … across runs and threads"). The renderer now keeps a
+  file already in place under its key that holds exactly its bytes, and retries a rename that Windows
+  refuses; a concurrency test (8 threads × 4 rounds) and a blocked-destination test were added.
+  Confirmed on Windows (run 49197603845: 241 of 242, S-5 only). One of the new checks did not compile on
+  macOS (Catch2 cannot print libc++'s file time); fixed in 3c61516 (third CI push, approved by the lead).
+- **S-5:** the four failures unchanged (8.50 / 5.95 / 5.14 / 7.28 dB), SciPy agrees within 6.2e−15 dB;
+  licence re-check (S5-LICENCES.md, 14 December): Signalsmith Stretch (MIT, with Signalsmith Linear)
+  and Bungee (MPL-2.0, with Eigen and PFFFT) have no licence blocker; measuring them waits for the
+  lead's register rows.
+- **DSP-Lab numerical validation** (first run through DSP-Lab, M1 at `0195b44`, provisional):
+  65 of 65 lab self-tests; on 186 resampler outputs DSP-Lab and this repository agree on the D-16
+  resampling rows (worst 6.9e−9 cent, 1.3e−7 dB, THD+N ≤ −152.7 dB)
+  ([DSPLAB-VALIDATION.md](../research/editor/DSPLAB-VALIDATION.md)).
+
+**Ninth increment.**
+- **Develop merged** twice (3ef2a95: Review 02, D-34, D-35, E-115; 138e046: D-36 to D-42).
+- **Review 02 DSP items (E-115):**
+  - −0.3 dBFS default for Normalise (`EditSession::normaliseToDefaultPeak`); TPDF dither stays a
+    setting of the render, and the default for callers is "dither only when reducing to integer PCM, never
+    on a bit-perfect copy" (`exactAtWordLength`); a renderer-level default would change existing render
+    keys (renderer 0.4.0 question for the lead, §7);
+  - DC removal by region mean; the 5 Hz DC high-pass is a separate method with its frequency and phase
+    response stated (§1); mid/side convention stated (amplitude-preserving, §2); loudness refused below
+    400 ms (unchanged); the proposed-method gate kept; **ping-pong crossfades refused**
+    (`loop_crossfade_undefined`);
+  - **true peak** against an independent 64x FFT reference on EBU Tech 3341 signals 15–19, tones up to
+    0.49 fs, impulses, a step and noise: `tg.truepeak/1` over-reads by at most +0.019 dB and under-reads
+    noise by up to −0.256 dB; in Review 01's 0.29 dB noise case ours is −0.221 dB from the reference and
+    libebur128 −0.509 dB (its 49-tap Hann interpolator rolls off above 0.38 fs). No threshold changed;
+  - **S-5:** the instrument and the 4.0 dB guard unchanged, still failing; the four failures listed one by
+    one; criteria **preregistered before measuring any alternative**, transparent (T1–T11) and vintage
+    (V1–V6) apart ([S5-CRITERIA.md](../research/editor/S5-CRITERIA.md)); licence review continued
+    ([S5-LICENCES.md](../research/editor/S5-LICENCES.md));
+  - DSP-Lab (read-only, `beaf816`) is specification-only ("no measurements or certification yet"), so no
+    numerical validation could run through it; our independent Python references follow its rules.
+- **Editor GUI (D-34, D-42):** shared components in JUCE and the **variant A window**
+  (`modules/sv_editor/gui/EditorWindowA.*`), with side-by-side comparisons at 1680 x 1050 and
+  3360 x 2100 plus crops (`design/editor/comparisons/`), every deviation with its reason
+  ([GUI-DEVIATIONS.md](../research/editor/GUI-DEVIATIONS.md)). Controls without an engine feature are
+  shown unavailable with their reason. No screenshot baseline replaced.
+- **D-40 slice-marker storage proposed** (no migration): `schema/proposed/C-slice-markers.sql`,
+  [SLICE-STORAGE.md](../research/editor/SLICE-STORAGE.md), checked against 0001–0008.
+- **D-41 checked:** no UI text or document of this stream claims hardware emulation; "SP-1200 style" is
+  kept as a hardware-inspired name.
+- **Token proposal:** the P-2 colours added to `design/tokens/modular-dark.json` as a proposal commit.
+
+**Eighth increment.**
 - **Develop merged** (PR #9: CI sanitizer checks, tags as labels). The whole suite ran under ASan and
   UBSan with `halt_on_error=1`: no report.
 - **Refused stages listed** ([REFUSED-STAGES.md](../research/editor/REFUSED-STAGES.md)): for each doc 09
   stage still refused, whether it can be built without a decision, and which decision it needs.
-  Finding: ping-pong loops get the forward loop crossfade.
+  Finding: ping-pong loops get the forward loop crossfade (resolved in the ninth increment by refusal).
 - **Two of the complete ones built**, each specified first and then implemented:
   - **eq** (minimum phase, `tg.eq.biquad/1`, W3C Audio EQ Cookbook);
   - **stereo width** (`tg.width/1`, without bass mono).
@@ -150,19 +213,24 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 64 test cases. With GCC 13.3, clang 18.1.3 and GCC ASan/UBSan, 63 pass
-in each. One fails: the S-5 harness test, a known failure kept failing by the lead's decision.
-Sanitizers report nothing.
+**Tests.** `sv_tests_editor`, 79 test cases at bd779ce (14 December). With GCC 13.3, GCC ASan/UBSan and
+GCC ThreadSanitizer, 78 pass in each. One fails: the S-5 harness test, a known failure kept failing by
+the lead's decision. Sanitizers report nothing. (Clang 18.1.3, used until the ninth increment, cannot be
+built through the lead's shared build wrapper in this workspace; CI covers clang on macOS. Details in the
+Review 03 package, section 5.) The GUI gallery: 64 checks, all passing.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
 - Effects other than eq (minimum phase) and stereo width (without bass mono): each needs a decision.
 - Loudness normalisation for more than two channels; its review (proposed).
 - The keyboard voice resampler (plan P-11).
-- Beat-grid and equal slicing; per-slice overrides; the onset-curve output.
+- Beat-grid and equal slicing in `EditSession` (the window computes them for display); the onset-curve
+  output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
   96 kHz; formats other than WAV.
-- GUI code.
+- The spectrogram view; the window opened from the app (the library, saving versions, audition through
+  the audio engine; the window is bound to EditSession since the tenth increment); a macOS comparison of
+  the GUI.
 
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the
