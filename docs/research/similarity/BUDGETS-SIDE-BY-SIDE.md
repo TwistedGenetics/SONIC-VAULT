@@ -45,6 +45,8 @@
 | IVF-PQ64 rr500 nprobe 16–128, 1M | 2.6–13.9 ms (cache state not controlled) | ✓ | ✓ | ERROR (not controlled) |
 | HNSW ef 128, 100k | 9.5 ms | ✓ (at 100k) | ✓ | ERROR (cold load 0.58 s measured; cold query pass not measured) |
 | HNSW ef 128, 100k, C++ space `/2` (14 Dec, quiet slot) | 0.72–1.20 ms | ✓ (at 100k) | ✓ | ERROR (cold not measured) |
+| IVF-PQ64 re-rank 2000, nprobe 64 / 128, 1M, `/2` (14 Dec, quiet slot) | 10.2 / 12.9 ms | ✓ | ✓ | ERROR (cold not measured) |
+| IVF-Flat nprobe 64, 1M, `/2` (14 Dec) | 18.5 ms | ✓ | ✓ | ERROR (cold not measured) |
 | HNSW ef 64 / 128 / 256 / 512, 1M, `/2` (14 Dec) | 0.85 / 1.48 / 2.32 / 4.34 ms | ✓ on latency, but recall ✗ (§2.2) | ✓ on latency, recall ✗ | ERROR (cold not measured) |
 | End to end with SQL filters and rows | — | ERROR (draft 150 ms) | — | — |
 
@@ -54,17 +56,21 @@
 |---|---|---|---|
 | IVF-Flat nprobe 16 / 32 / 64 | 0.963 / 0.979 / 0.986 | 0.956 at nprobe 32 (Python) | ✓ at 100k; ✓ at 1M (Python only) |
 | IVF-PQ64 rr500 nprobe 16 / 32 / 64 | 0.942 / 0.956 / 0.963 | 0.815 / 0.855 / 0.873 (0.882 at 128) | ✓ at 100k (nprobe ≥ 32); **✗ at 1M** |
+| IVF-PQ64, C++ space `/2`, 1M (14 Dec): rr500 / rr1000 / rr2000 at nprobe 64 (and rr2000 at 128) | — | 0.883 / 0.933 / **0.962** (**0.969**) | **✓ at 1M with re-rank 2,000, nprobe ≥ 64** (generated vectors only) |
+| IVF-Flat, `/2`, 1M (14 Dec), nprobe 16 / 32 / 64 / 128 | — | 0.892 / 0.946 / **0.985** / **0.995** | ✓ at 1M from nprobe 64 (generated vectors only) |
 | HNSW ef 64 / 128 / 256 | 0.938 / 0.969 / 0.983 | ERROR | ✓ at 100k (ef ≥ 128); ERROR at 1M |
 | HNSW (0.1), C++ space `/2`, ef 64 / 128 / 256 (/ 512 at 1M) (14 Dec) | 0.941 / 0.968 / 0.983 | 0.628 / 0.735 / 0.817 / 0.882 | ✓ at 100k (ef ≥ 128); **✗ at 1M** (0.88 at ef 512) |
-| HNSW 0.2-proto (keepPrunedConnections), `/2`, ef 64 / 128 / 256 (14 Dec) | 0.943 / 0.972 / 0.987 | not measured (longer than the shared slot allows) | ✓ at 100k; ERROR at 1M |
+| HNSW 0.2-proto (keepPrunedConnections), `/2`, ef 64 / 128 / 256 (/ 512 at 1M) (14 Dec) | 0.943 / 0.972 / 0.987 | 0.690 / 0.783 / 0.858 / 0.913 | ✓ at 100k; **✗ at 1M** (0.91 at ef 512) |
 
-**The 1M results do not meet the 0.95 target** (IVF-PQ 0.815–0.882), on this deliberately flat generated space. That is said plainly, as Review 02 asks.
+**The 1M results of Review 01 do not meet the 0.95 target** (IVF-PQ re-rank 500: 0.815–0.882), on this deliberately flat generated space. **On 14 December, on the same space regenerated in C++ (`/2`), IVF-PQ64 with re-rank 2,000 reaches 0.962 to 0.969 (nprobe 64 to 128, p95 10 to 13 ms) and IVF-Flat 0.985 (nprobe 64).** This is generated data: the gate itself (real embeddings, reference Mac) stays open.
 
 ### 2.3 Memory at 1M
 
 | Index | Measured or computed | Draft ≤ 256 MiB of structures | Target < 1 GB of additional engine memory |
 |---|---|---|---|
 | IVF-PQ64 rr500 | 118 MiB resident, measured; the re-rank reads rows from the memory-mapped file | ✓ | ✓ (118 MiB plus page cache, which the target's measure may count: ERROR until measured as the target defines it) |
+| IVF-PQ64 (any re-rank), `/2`, 14 Dec | index 88.3 MiB; resident 119 MiB after the build; rows read from the vector file | ✓ | ✓ on structures; the page cache the re-rank uses (up to 977 MiB) not measured as the target defines it: ERROR |
+| IVF-Flat, `/2`, 14 Dec | **measured 1,007 MiB** in C++ (the rows are held in the lists) | ✗ | ✗ (1,056 MB > 1 GB) |
 | IVF-Flat | 982 MiB of arrays, measured in Python | ✗ | ✓ just under, if the float16 rows count once (C) |
 | HNSW, M 16, float16 | **measured 14 Dec: index 1,209 MiB, resident 1,251 MiB** (977 MiB of rows plus the graph) | ✗ | ✗ (1,251 MiB > 1 GB); with int8 rows (C: about 620 MiB) or rows read from the vector file, not measured |
 | Exact float16 | C: 977 MiB, memory-mapped | ✗ unless page cache counts as reclaimable | ✓ just under (C) |
@@ -77,8 +83,11 @@
 |---|---|---|---|---|
 | IVF-PQ64, 1M | 277 s (training on 100k, then encoding) | 0.6–1.3 µs to the delta list; merge ≈ 50–58 µs per item | 8.8 MB index file at 100k; ≈ 71 MiB at 1M (C) | ✓ ✓ |
 | IVF-Flat, 100k | 36 s | 1.7 µs, delta list; merge 68 µs per item | 1.8 MB plus the vector file | ✓ at 100k; 1M ERROR |
+| IVF-PQ64, 1M, `/2` (14 Dec) | 305 s (training 185 s) | not measured at 1M this time | index 88 MiB | ✓ build |
+| IVF-Flat, 1M, `/2` (14 Dec) | 179 s | not measured at 1M | 1,007 MiB in memory | ✓ build |
 | HNSW, 100k (14 Dec, RESULTS.md §3.9) | before 428–433 s; after (F16C) 68–85 s | before: mean 4.3 ms; after: mean 0.68–0.85 ms (portable kernels, Apple Silicon's path today: 3.3 ms) | 113 MB file at 100k (rows in the file) | after: ✓ insert at 100k on x86-64; portable ✗ |
 | HNSW, 1M (14 Dec) | **1,363 s (22.7 min)** | mean 1.36 ms; p50 of the last 10 % 1.67 ms | ≈ 1.2 GB file (C) | **✗ ✗** (build over 15 min; insert over 1 ms) |
+| HNSW 0.2-proto, 1M (14 Dec) | 1,637 s (27.3 min) | mean 1.64 ms | ≈ 1.2 GB (C; not savable in SVHN v1) | **✗ ✗** |
 
 **Indexing throughput.** It is the inverse of the build time: IVF-PQ at 1M ≈ 3,600 items per second including training; HNSW 1,200 to 1,500 items per second at 100k and 730 at 1M (14 Dec, one thread, F16C). Embedding throughput (the model) is Stream D's and is not measured.
 
