@@ -114,11 +114,14 @@ std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOp
 Result<void> checkSource (const contracts::PcmInfo& source, const recipe::Recipe& recipe, const RenderOptions& = {});
 
 // ---- export conversion (DSP-SPECIFICATIONS §9): used by convert() only --------------------------------
-/** The export rates: convert() changes the sample rate only between these (each pair measured, §9). */
+/** The export rates: convert() changes the sample rate only to these (§9). */
 inline constexpr int exportRates[] = { 44100, 48000, 96000 };
+/** The source rates convert() takes to an export rate (whole Hz, inclusive; §9.1): 8 kHz to 192 kHz. */
+inline constexpr int minConvertSourceRate = 8000, maxConvertSourceRate = 192000;
 /** Whether convert() turns sourceRate x sourceChannels into targetRate x targetChannels (resolved, so
-    never 0): unsupported_settings with the reason when not. No change at all always passes. Checks the
-    rate first, then the channels: C -> 1 (mono_sum) and 1 -> 2 (mono_to_stereo) only, and only with
+    never 0): unsupported_settings with the reason when not. No change at all always passes. A rate change
+    needs a whole-Hz export rate as the target and a source rate from minConvertSourceRate to
+    maxConvertSourceRate. Checks the rate first, then the channels: C -> 1 (mono_sum) and 1 -> 2 (mono_to_stereo) only, and only with
     proposed methods enabled (tg.channels/1 is not yet reviewed). */
 Result<void> checkConversion (int sourceRate, int sourceChannels, double targetRate, int targetChannels, const RenderOptions& = {});
 /** round-half-even(frames * targetRate / sourceRate), computed exactly in integers. */

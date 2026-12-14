@@ -1,4 +1,5 @@
-// Export conversion in convert() (DSP-SPECIFICATIONS.md §9, seventh increment), measured as §9 specifies,
+// Export conversion in convert() (DSP-SPECIFICATIONS.md §9, seventh increment; §9.1 source rates from 8 to
+// 192 kHz, 14 December 2026), measured as §9 specifies,
 // against analytic references, through the core's convertAudio (what convert() runs between reading and
 // encoding) and, for the byte-level checks, through FileRenderer::convert itself. The targets (Xa)-(Xj)
 // were committed before these measurements (f1c7265). With SV_CONVERT_DUMP=<dir> the float64 outputs
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <vector>
 
 using namespace sv::render;
 using namespace svtest::sinefit;
@@ -23,7 +25,15 @@ using namespace svtest::sinefit;
 namespace {
 
 struct Pair { int source, target; };
-constexpr std::array<Pair, 6> pairs { { { 44100, 48000 }, { 44100, 96000 }, { 48000, 44100 }, { 48000, 96000 }, { 96000, 44100 }, { 96000, 48000 } } };
+// §9: the six pairs between the export rates; §9.1: eleven other source rates (8 to 192 kHz, among them the
+// Amiga's 8,363 Hz, the SP-1200's 26,040 Hz and the S900's 40 kHz), each to the three export rates
+const std::vector<Pair> pairs = []
+{
+    std::vector<Pair> v { { 44100, 48000 }, { 44100, 96000 }, { 48000, 44100 }, { 48000, 96000 }, { 96000, 44100 }, { 96000, 48000 } };
+    for (int s : { 8000, 8363, 11025, 16000, 22050, 26040, 32000, 40000, 88200, 176400, 192000 })
+        for (int t : exportRates) v.push_back ({ s, t });
+    return v;
+}();
 
 std::string tag (const Pair& p) { return std::to_string (p.source) + "_" + std::to_string (p.target); }
 double lowerNyquist (const Pair& p) { return std::min (p.source, p.target) / 2.0; }
@@ -67,13 +77,47 @@ TEST_CASE ("conversion: output length, silence, channels, and keys (DSP-SPECIFIC
     // 96 -> 48 kHz at N = 1 and 147 and 48007 are exact ties (0.5, 73.5, 24003.5 -> 0, 74, 24004)
     struct Lengths { int source, target; std::array<std::int64_t, 6> out; };
     const std::array<std::int64_t, 6> ns { 1, 2, 147, 160, 44100, 48007 };
-    const std::array<Lengths, 6> lengths { {
+    const std::array<Lengths, 39> lengths { {
         { 44100, 48000, { 1, 2, 160, 174, 48000, 52253 } },
         { 44100, 96000, { 2, 4, 320, 348, 96000, 104505 } },
         { 48000, 44100, { 1, 2, 135, 147, 40517, 44106 } },
         { 48000, 96000, { 2, 4, 294, 320, 88200, 96014 } },
         { 96000, 44100, { 0, 1, 68, 74, 20258, 22053 } },
         { 96000, 48000, { 0, 1, 74, 80, 22050, 24004 } },
+        // §9.1, from Python's round(Fraction(N * target, source)) (14 December 2026)
+        { 8000, 44100, { 6, 11, 810, 882, 243101, 264639 } },
+        { 8000, 48000, { 6, 12, 882, 960, 264600, 288042 } },
+        { 8000, 96000, { 12, 24, 1764, 1920, 529200, 576084 } },
+        { 8363, 44100, { 5, 11, 775, 844, 232549, 253152 } },
+        { 8363, 48000, { 6, 11, 844, 918, 253115, 275539 } },
+        { 8363, 96000, { 11, 23, 1687, 1837, 506230, 551079 } },
+        { 11025, 44100, { 4, 8, 588, 640, 176400, 192028 } },
+        { 11025, 48000, { 4, 9, 640, 697, 192000, 209010 } },
+        { 11025, 96000, { 9, 17, 1280, 1393, 384000, 418020 } },
+        { 16000, 44100, { 3, 6, 405, 441, 121551, 132319 } },
+        { 16000, 48000, { 3, 6, 441, 480, 132300, 144021 } },
+        { 16000, 96000, { 6, 12, 882, 960, 264600, 288042 } },
+        { 22050, 44100, { 2, 4, 294, 320, 88200, 96014 } },
+        { 22050, 48000, { 2, 4, 320, 348, 96000, 104505 } },
+        { 22050, 96000, { 4, 9, 640, 697, 192000, 209010 } },
+        { 26040, 44100, { 2, 3, 249, 271, 74685, 81302 } },
+        { 26040, 48000, { 2, 4, 271, 295, 81290, 88492 } },
+        { 26040, 96000, { 4, 7, 542, 590, 162581, 176984 } },
+        { 32000, 44100, { 1, 3, 203, 220, 60775, 66160 } },
+        { 32000, 48000, { 2, 3, 220, 240, 66150, 72010 } },
+        { 32000, 96000, { 3, 6, 441, 480, 132300, 144021 } },
+        { 40000, 44100, { 1, 2, 162, 176, 48620, 52928 } },
+        { 40000, 48000, { 1, 2, 176, 192, 52920, 57608 } },
+        { 40000, 96000, { 2, 5, 353, 384, 105840, 115217 } },
+        { 88200, 44100, { 0, 1, 74, 80, 22050, 24004 } },
+        { 88200, 48000, { 1, 1, 80, 87, 24000, 26126 } },
+        { 88200, 96000, { 1, 2, 160, 174, 48000, 52253 } },
+        { 176400, 44100, { 0, 0, 37, 40, 11025, 12002 } },
+        { 176400, 48000, { 0, 1, 40, 44, 12000, 13063 } },
+        { 176400, 96000, { 1, 1, 80, 87, 24000, 26126 } },
+        { 192000, 44100, { 0, 0, 34, 37, 10129, 11027 } },
+        { 192000, 48000, { 0, 0, 37, 40, 11025, 12002 } },
+        { 192000, 96000, { 0, 1, 74, 80, 22050, 24004 } },
     } };
     for (const auto& l : lengths)
         for (std::size_t k = 0; k < ns.size(); ++k)
@@ -157,6 +201,30 @@ TEST_CASE ("conversion: output length, silence, channels, and keys (DSP-SPECIFIC
     CHECK (upAndRate->channels[0] == upAndRate->channels[1]);
     CHECK (upAndRate->channels[0] == rateOnly->channels[0]);
     CHECK (upAndRate->methods == std::vector<std::string> { "tg.channels/1", "r8brain.24/7.7" });
+}
+
+TEST_CASE ("conversion: source rates from 8 to 192 kHz to an export rate; others refused (DSP-SPECIFICATIONS 9.1)", "[editor][render][convert]")
+{
+    for (int source : { 8000, 8363, 11025, 22050, 26040, 32000, 40000, 88200, 176400, 192000 })
+        for (int target : exportRates)
+        {
+            INFO (source << " -> " << target);
+            CHECK (checkConversion (source, 2, target, 2).ok());
+        }
+    auto refused = [] (int source, double target, const std::string& says)
+    {
+        const auto r = checkConversion (source, 2, target, 2);
+        INFO (source << " -> " << target << ": " << (r ? std::string ("accepted") : r.error().message));
+        return ! r && r.error().code == "unsupported_settings" && r.error().message.find (says) != std::string::npos;
+    };
+    CHECK (refused (7999, 44100, "8000 to 192000 Hz"));     // below the range
+    CHECK (refused (192001, 48000, "8000 to 192000 Hz"));   // above it
+    CHECK (refused (4000, 96000, "8000 to 192000 Hz"));
+    CHECK (refused (32000, 22050, "only to 44100, 48000 or 96000 Hz"));   // the targets are still the export rates
+    CHECK (refused (44100, 88200, "only to 44100, 48000 or 96000 Hz"));
+    CHECK (refused (32000, 44100.5, "non-integer"));
+    CHECK (checkConversion (4000, 1, 4000, 1).ok());        // no change at all always passes, whatever the rate
+    CHECK (checkConversion (500000, 2, 500000, 2).ok());
 }
 
 TEST_CASE ("conversion: passband, frequency and phase at every export rate pair (DSP-SPECIFICATIONS 9 Xa Xd Xg)", "[editor][render][convert]")
@@ -247,7 +315,9 @@ TEST_CASE ("conversion: THD+N and the impulse position at every export rate pair
         worstThdn = std::max (worstThdn, thdn);
         dump ("cthdn_" + tag (p), "thdn", p.target, 1000.0, amp, thdn, 1.0, y);
 
-        std::vector<double> imp ((std::size_t) p.source, 0.0);
+        // the impulse at input frame 20,000 (§9 (Xe)): one second of input, or 40,000 frames when the rate is lower
+        // (8 to 16 kHz), so it lies well inside the input
+        std::vector<double> imp ((std::size_t) std::max (p.source, 40000), 0.0);
         const std::int64_t k = 20000;
         imp[(std::size_t) k] = 0.5;
         const auto z = convertMono (imp, p);
@@ -260,7 +330,7 @@ TEST_CASE ("conversion: THD+N and the impulse position at every export rate pair
         dump ("cimpulse_" + tag (p), "impulse", p.target, 0, 0.5, offset, (double) p.source / p.target, z);
         table << p.source << " -> " << p.target << ": THD+N " << thdn << " dB; impulse peak at " << peak << ", expected " << expected << " (offset " << offset << ")\n";
     }
-    for (int rate : { 44100, 48000, 96000 })   // the analysis floor: the same fit on the unprocessed float32 tone
+    for (int rate : { 8000, 8363, 11025, 16000, 22050, 26040, 32000, 40000, 44100, 48000, 88200, 96000, 176400, 192000 })   // the analysis floor: the same fit on the unprocessed float32 tone
     {
         const auto x = tone (1000.0, amp, rate);
         const auto fit = fitMiddle (x, 1000.0, rate);
