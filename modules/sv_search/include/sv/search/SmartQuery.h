@@ -95,5 +95,8 @@ std::vector<std::int64_t> allResultIds (Engine& engine, Query q);
 std::vector<std::int64_t> resultIds (Engine& engine, const CompiledSmartQuery& c);
 /** How many results resultIds gives (all: the engine's count, without fetching the rows). */
 std::int64_t resultCount (Engine& engine, const CompiledSmartQuery& c);
+/** The rows of resultIds, in the same order: what the browser lists for a smart folder that matches Any
+    (the search engine pages All queries itself). */
+std::vector<Row> resultRows (Engine& engine, const CompiledSmartQuery& c);
 
 } // namespace sv::search

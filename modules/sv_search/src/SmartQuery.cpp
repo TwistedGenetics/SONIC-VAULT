@@ -293,6 +293,28 @@ std::int64_t resultCount (Engine& engine, const CompiledSmartQuery& c)
     return (std::int64_t) resultIds (engine, c).size();
 }
 
+std::vector<Row> resultRows (Engine& engine, const CompiledSmartQuery& c)
+{
+    auto all = [&engine] (Query q)
+    {
+        const auto n = engine.count (q);
+        if (n <= 0) return std::vector<Row>();
+        q.offset = 0;
+        q.limit = (int) std::min<std::int64_t> (n, 1 << 30);
+        q.expectedMatches = n;
+        return engine.run (q);
+    };
+    if (c.match == SmartQuery::Match::all || c.anyOf.empty()) return all (c.query);
+    std::unordered_set<std::int64_t> matched;
+    for (auto& alt : c.anyOf)
+        for (auto id : allResultIds (engine, alt)) matched.insert (id);
+    std::vector<Row> out;
+    if (matched.empty()) return out;
+    for (auto& r : all (c.query))
+        if (matched.count (r.id) != 0) out.push_back (std::move (r));
+    return out;
+}
+
 std::vector<std::int64_t> allResultIds (Engine& engine, Query q)
 {
     const auto n = engine.count (q);

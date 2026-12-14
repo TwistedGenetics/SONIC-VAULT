@@ -826,6 +826,19 @@ TEST_CASE ("D-38: smart folders match All or Any of their rules; Any is the unio
     for (std::int64_t off = 0; off < (std::int64_t) anyIds.size(); off += 7)
         for (auto& r : *store->items (*anyNode, off, 7)) paged.push_back (r.id);
     CHECK (paged == anyIds);
+    // The browser lists the same samples in the same order (resultRows), for Any and for All.
+    {
+        const auto vocabulary = sv::library::Vocabulary::load (*t.db);
+        for (auto* q : { &sq, &any })
+        {
+            const auto compiled = sv::search::compile (*q, *t.db, vocabulary);
+            REQUIRE (compiled.ok());
+            std::vector<std::int64_t> listed;
+            for (auto& r : sv::search::resultRows (engine, compiled)) listed.push_back (r.id);
+            CHECK (listed == sv::search::resultIds (engine, compiled));
+            CHECK ((std::int64_t) listed.size() == sv::search::resultCount (engine, compiled));
+        }
+    }
     // The scope applies to every alternative: Any inside one library folder holds only that folder's samples.
     any.libraryUuid = t.db->scalarText ("SELECT uuid FROM libraries LIMIT 1");
     any.folderRelPath = t.db->scalarText ("SELECT f.rel_path FROM folders f WHERE f.rel_path <> '' ORDER BY f.id LIMIT 1");
