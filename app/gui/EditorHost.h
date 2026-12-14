@@ -77,6 +77,7 @@ private:
     void play (int slice = -1);          // the selected audition (A processed, B original), or one slice
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
+    void renderForSpectrogram();         // S-6: the processed side, rendered on a worker for the Spectrogram tab
     void activeWindowStatusChanged() override;
 
     // P-11: the keyboard
@@ -107,6 +108,7 @@ private:
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;
     std::shared_ptr<std::atomic<int>> renderGeneration = std::make_shared<std::atomic<int>> (0);
+    std::string spectrogramRendering;    // S-6: the recipe whose processed render is being made for the spectrogram
 
     // P-11: the audio the keys play (one at a time), the note clips made from it, and the note held
     std::shared_ptr<std::atomic<bool>> closing = std::make_shared<std::atomic<bool>> (false);

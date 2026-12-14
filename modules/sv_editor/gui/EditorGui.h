@@ -10,14 +10,18 @@
 // cache: each physical pixel column takes the exact min and max of the frames under it, and below one
 // frame per physical pixel each frame is drawn as a dot on the line through the frames. It uses the
 // context's physical pixel scale, so it is sharp at Retina 2x.
+#include "sv/editor/SpectrogramLanes.h"
 #include "sv/render/Render.h"
 #include "sv/waveform/Levels.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -119,6 +123,36 @@ public:
     const Marks& getMarks() const { return marks; }
     /** Rounded corners (variant A's main view: .main { border-radius: 0 0 6px 6px }). */
     void setCornerRadii (float top, float bottom) { radiusTop = top; radiusBottom = bottom; repaint(); }
+
+    // ---- S-6, the Spectrogram tab: tg.spectrum/2 lanes drawn instead of the waveform, under the same view,
+    //      marks, playhead and mouse, so the window's zoom, scroll and selection apply unchanged. Each lane is
+    //      computed from PCM by a job (the host's worker), cached per side, view and size class, and drawn
+    //      on a log frequency axis; until a lane is ready the last one drawn is shown in its place.
+    enum class Display { waveform, spectrogram };
+    void setDisplay (Display);
+    Display display() const { return shown; }
+    /** What the lanes show (the window's A/B choice): each lane a channel of the side's audio, or -1 for
+        (L + R) / 2. A side without audio draws the floor. */
+    void setSpectrogramSide (editor::SpectroSide side, std::vector<int> laneChannels);
+    const editor::SpectroSide& spectrogramSide() const { return spectroSide; }
+    /** Runs a lane's job off the message thread and posts its result back to it (the host's worker and
+        callAsync). Unset: at once, on the calling thread (the gallery, tests). */
+    std::function<void (std::function<void()>)> runSpectrogramJob, postToMessageThread;
+    /** Every lane of the current view and size is drawn from its own computation. */
+    bool spectrogramReady() const;
+    int spectrogramJobsInFlight() const { return (int) spectroInFlight.size(); }
+    /** The request made for lane i of the current view (tests). */
+    editor::SpectroRequest spectrogramRequest (int lane) const;
+    /** The lane drawn for lane i (possibly an earlier view's, until the current one is ready); null if none. */
+    const editor::SpectroLane* spectrogramLane (int lane) const;
+    /** The colour of a level on the map: the floor (the well) at or below spectroFloorDb, through the accent and
+        gold to the ink at 0 dB (design tokens; the luminance rises with the level). */
+    static juce::Colour spectrogramColour (float db);
+    /** The y of a frequency in a lane (top 0, height h) on its log axis from minHz to maxHz. */
+    static float spectrogramY (double hz, double minHz, double maxHz, float laneHeight);
+    /** The frequencies labelled on the axis of a lane of this height (Hz), and their labels' text. */
+    static std::vector<std::pair<double, std::string>> spectrogramLabels (float laneHeight, double maxHz);
+    static constexpr float spectrogramLabelPx = 15.0f;   // the design's largest ruler text (bar numbers)
     /** Snap applied to a dragged Start or End (e.g. to a zero crossing); identity when unset. */
     std::function<std::int64_t (std::int64_t)> snapFrame;
 
@@ -131,6 +165,11 @@ public:
 private:
     void paintLane (juce::Graphics&, int ch, juce::Rectangle<float> lane, float scale);
     void paintTags (juce::Graphics&);
+    void resized() override { requestSpectrogram(); }
+    void requestSpectrogram();
+    void paintSpectrogramLane (juce::Graphics&, int lane, juce::Rectangle<float> r);
+    struct SpectroImage { editor::SpectroLane lane; juce::Image image; };
+    void storeSpectrogram (const std::string& key, std::shared_ptr<const SpectroImage>);
     std::shared_ptr<const render::SourcePcm> pcm;
     std::shared_ptr<const waveform::Levels> levels;
     int levelChannel = 0;
@@ -140,6 +179,17 @@ private:
     double from = 0, to = 1;
     float radiusTop = 0, radiusBottom = 0;
     enum class Drag { none, start, end } drag = Drag::none;
+    // S-6
+    Display shown = Display::waveform;
+    editor::SpectroSide spectroSide;
+    std::vector<int> spectroChannels { -1 };
+    std::vector<editor::SpectroRequest> laneRequests;
+    std::vector<std::string> laneKeys;
+    std::vector<std::shared_ptr<const SpectroImage>> laneShown;
+    std::map<std::string, std::shared_ptr<const SpectroImage>> spectroCache;   // at most spectroCacheSize, oldest dropped first
+    std::deque<std::string> spectroOrder;
+    std::set<std::string> spectroInFlight;
+    static constexpr std::size_t spectroCacheSize = 16;
 };
 
 // ---------------------------------------------------------------------------------------------- knob

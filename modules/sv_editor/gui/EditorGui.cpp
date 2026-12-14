@@ -85,6 +85,7 @@ void WaveformView::setView (double f, double t)
     from = f;
     to = t;
     if (onViewChanged) onViewChanged();
+    requestSpectrogram();
     repaint();
 }
 
@@ -160,9 +161,14 @@ void WaveformView::paint (juce::Graphics& g)
         g.setColour (rgba (51, 185, 169, 0.22f));
         g.fillRect (a, 0.f, b - a, h);
     }
-    const int lanes = pcm ? (int) pcm->channels.size() : 1;
-    const float lh = h / (float) lanes;
-    for (int li = 0; li < lanes; ++li) paintLane (g, li, { 0.f, li * lh, w, lh }, scale);
+    const bool spectro = shown == Display::spectrogram;
+    const int lanes = spectro ? (int) spectroChannels.size() : pcm ? (int) pcm->channels.size() : 1;
+    const float lh = h / (float) std::max (1, lanes);
+    for (int li = 0; li < lanes; ++li)
+    {
+        if (spectro) paintSpectrogramLane (g, li, { 0.f, li * lh, w, lh });
+        else paintLane (g, li, { 0.f, li * lh, w, lh }, scale);
+    }
     // outside the region: darkened, region edges in ink
     if (marks.region)
     {
@@ -210,8 +216,11 @@ void WaveformView::paint (juce::Graphics& g)
             g.strokePath (curve, juce::PathStrokeType (2.f));
         }
     };
-    fade (marks.fadeIn, false);
-    fade (marks.fadeOut, true);
+    if (! spectro)   // the fade wedges describe the waveform's amplitude; the spectrogram shows the fades in its levels
+    {
+        fade (marks.fadeIn, false);
+        fade (marks.fadeOut, true);
+    }
     // slice lines
     for (std::size_t i = 0; i < sl.size(); ++i)
     {
@@ -283,6 +292,174 @@ void WaveformView::paintLane (juce::Graphics& g, int ch, juce::Rectangle<float> 
         const float xx = xAtFrame ((double) i), yy = cy - juce::jlimit (-1.f, 1.f, x[(std::size_t) i]) * amp;
         g.setColour (colourAt ((double) i, (double) i + 1));
         g.fillEllipse (xx - r, yy - r, 2 * r, 2 * r);
+    }
+}
+
+// ------------------------------------------------------------------------------------------ S-6 spectrogram
+void WaveformView::setDisplay (Display d)
+{
+    if (shown == d) return;
+    shown = d;
+    requestSpectrogram();
+    repaint();
+}
+
+void WaveformView::setSpectrogramSide (editor::SpectroSide side, std::vector<int> laneChannels)
+{
+    if (laneChannels.empty()) laneChannels = { -1 };
+    spectroSide = std::move (side);
+    spectroChannels = std::move (laneChannels);
+    laneShown.clear();   // another side or other lanes: nothing earlier stands in for them
+    requestSpectrogram();
+    repaint();
+}
+
+juce::Colour WaveformView::spectrogramColour (float db)
+{
+    // the map from the design's tokens: the well (floor), the accent teal, gold, then the ink at the top
+    const auto& C = Theme::colours();
+    const float u = editor::spectroUnit (db);
+    if (u <= 0.0f) return C.well;
+    struct Stop { float at; juce::Colour c; };
+    const Stop stops[] = { { 0.0f, C.well }, { 0.45f, C.sel.darker (0.6f) }, { 0.7f, C.sel }, { 0.88f, C.gold }, { 1.0f, C.ink } };
+    for (std::size_t i = 1; i < sizeof (stops) / sizeof (stops[0]); ++i)
+        if (u <= stops[i].at)
+            return stops[i - 1].c.interpolatedWith (stops[i].c, (u - stops[i - 1].at) / (stops[i].at - stops[i - 1].at));
+    return C.ink;
+}
+
+float WaveformView::spectrogramY (double hz, double minHz, double maxHz, float laneHeight)
+{
+    return laneHeight * (1.0f - (float) editor::spectroAxisPosition (hz, minHz, maxHz));
+}
+
+std::vector<std::pair<double, std::string>> WaveformView::spectrogramLabels (float laneHeight, double maxHz)
+{
+    // decades always; 2 and 5 between them when the lane has room for every label (24 px apart at least)
+    std::vector<std::pair<double, std::string>> all = { { 50, "50 Hz" }, { 100, "100 Hz" }, { 200, "200 Hz" }, { 500, "500 Hz" }, { 1000, "1 kHz" },
+                                                        { 2000, "2 kHz" }, { 5000, "5 kHz" }, { 10000, "10 kHz" }, { 20000, "20 kHz" } };
+    std::vector<std::pair<double, std::string>> out;
+    const double span = std::log (maxHz / 20.0);
+    const bool dense = span > 0 && laneHeight * std::log (2.0) / span >= 24.0 && laneHeight * std::log (2.5) / span >= 24.0;
+    for (const auto& [hz, text] : all)
+    {
+        if (hz >= maxHz * 0.97) continue;   // no label at the very top
+        const bool decade = hz == 100 || hz == 1000 || hz == 10000;
+        if (decade || dense) out.emplace_back (hz, text);
+    }
+    return out;
+}
+
+void WaveformView::requestSpectrogram()
+{
+    if (shown != Display::spectrogram || getWidth() <= 0 || getHeight() <= 0 || to <= from) return;
+    const int lanes = (int) spectroChannels.size();
+    laneRequests.assign ((std::size_t) lanes, {});
+    laneKeys.assign ((std::size_t) lanes, {});
+    laneShown.resize ((std::size_t) lanes);
+    const float lh = (float) getHeight() / (float) lanes;
+    for (int i = 0; i < lanes; ++i)
+    {
+        editor::SpectroRequest r;
+        r.viewStart = from;
+        r.viewEnd = to;
+        r.columns = editor::spectroSizeClass (getWidth(), 64, 2048);              // size classes: small resizes reuse a lane
+        r.bands = editor::spectroSizeClass ((int) std::lround (lh / 2), 32, 256);
+        r.channel = spectroChannels[(std::size_t) i];
+        const auto key = editor::spectroKey (spectroSide, r);
+        laneRequests[(std::size_t) i] = r;
+        laneKeys[(std::size_t) i] = key;
+        if (const auto hit = spectroCache.find (key); hit != spectroCache.end()) { laneShown[(std::size_t) i] = hit->second; continue; }
+        if (spectroInFlight.count (key) != 0) continue;
+        spectroInFlight.insert (key);
+        juce::Component::SafePointer<WaveformView> safe (this);
+        auto deliver = [safe, key] (std::shared_ptr<const SpectroImage> image) { if (safe != nullptr) safe->storeSpectrogram (key, std::move (image)); };
+        auto job = [side = spectroSide, r, deliver, post = postToMessageThread]
+        {
+            // off the message thread: the lane, then its image (a software image may be made on any thread)
+            auto lane = editor::computeSpectroLane (side, r);
+            juce::Image image (juce::Image::ARGB, std::max (1, lane.columns), std::max (1, lane.bands), true, juce::SoftwareImageType());
+            {
+                juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
+                for (int c = 0; c < lane.columns; ++c)
+                    for (int b = 0; b < lane.bands; ++b)
+                        px.setPixelColour (c, lane.bands - 1 - b, spectrogramColour (lane.db[(std::size_t) c * (std::size_t) lane.bands + (std::size_t) b]));
+            }
+            auto result = std::make_shared<const SpectroImage> (SpectroImage { std::move (lane), image });
+            if (post) post ([deliver, result] { deliver (result); });
+            else deliver (result);
+        };
+        if (runSpectrogramJob) runSpectrogramJob (std::move (job));
+        else job();
+    }
+}
+
+void WaveformView::storeSpectrogram (const std::string& key, std::shared_ptr<const SpectroImage> image)
+{
+    spectroInFlight.erase (key);
+    if (spectroCache.count (key) == 0)
+    {
+        spectroCache[key] = image;
+        spectroOrder.push_back (key);
+        while (spectroOrder.size() > spectroCacheSize) { spectroCache.erase (spectroOrder.front()); spectroOrder.pop_front(); }
+    }
+    for (std::size_t i = 0; i < laneKeys.size(); ++i)
+        if (laneKeys[i] == key) laneShown[i] = image;
+    repaint();
+}
+
+bool WaveformView::spectrogramReady() const
+{
+    if (shown != Display::spectrogram || laneKeys.empty()) return false;
+    for (std::size_t i = 0; i < laneKeys.size(); ++i)
+        if (i >= laneShown.size() || laneShown[i] == nullptr || spectroCache.count (laneKeys[i]) == 0 || spectroCache.at (laneKeys[i]) != laneShown[i]) return false;
+    return true;
+}
+
+editor::SpectroRequest WaveformView::spectrogramRequest (int lane) const
+{
+    return lane >= 0 && (std::size_t) lane < laneRequests.size() ? laneRequests[(std::size_t) lane] : editor::SpectroRequest {};
+}
+
+const editor::SpectroLane* WaveformView::spectrogramLane (int lane) const
+{
+    return lane >= 0 && (std::size_t) lane < laneShown.size() && laneShown[(std::size_t) lane] ? &laneShown[(std::size_t) lane]->lane : nullptr;
+}
+
+void WaveformView::paintSpectrogramLane (juce::Graphics& g, int li, juce::Rectangle<float> r)
+{
+    const auto& C = Theme::colours();
+    g.setColour (C.well);
+    g.fillRect (r);
+    const auto image = (std::size_t) li < laneShown.size() ? laneShown[(std::size_t) li] : nullptr;
+    if (image && image->lane.columns > 0 && image->lane.viewEnd > image->lane.viewStart)
+    {
+        // the lane's own view mapped onto the current one: exact when ready, stretched or shifted until then
+        const float x0 = xAtFrame (image->lane.viewStart), x1 = xAtFrame (image->lane.viewEnd);
+        juce::Graphics::ScopedSaveState keep (g);
+        g.reduceClipRegion (r.toNearestInt());
+        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+        g.drawImage (image->image, (int) std::floor (x0), (int) std::floor (r.getY()), std::max (1, (int) std::ceil (x1 - x0)), (int) std::ceil (r.getHeight()),
+                     0, 0, image->image.getWidth(), image->image.getHeight());
+    }
+    else if (spectroSide.pcm == nullptr)
+    {
+        // A · Processed while its render is being made (or when there is none): the floor and why
+        drawText (g, "Processed render not ready yet", r.reduced (12), spectrogramLabelPx, Weight::semibold, C.ink3, juce::Justification::centred);
+    }
+    if (li > 0) { g.setColour (juce::Colours::white.withAlpha (0.10f)); g.fillRect (0.f, std::round (r.getY()), r.getWidth(), 1.f); }
+    // the frequency axis on the right: faint lines and labels at the design's largest ruler size, on backplates
+    const double maxHz = spectroSide.pcm ? spectroSide.pcm->sampleRate / 2.0 : (pcm ? pcm->sampleRate / 2.0 : 22050.0);
+    for (const auto& [hz, label] : spectrogramLabels (r.getHeight(), maxHz))
+    {
+        const float y = r.getY() + spectrogramY (hz, 20.0, maxHz, r.getHeight());
+        g.setColour (juce::Colours::white.withAlpha (0.14f));
+        g.fillRect (0.f, std::round (y), r.getWidth(), 1.f);
+        const float tw = textWidth (label, spectrogramLabelPx, Weight::semibold) + 12, th = spectrogramLabelPx * 1.3f + 4;
+        juce::Rectangle<float> box (r.getRight() - 8 - tw, juce::jlimit (r.getY() + 2, r.getBottom() - th - 2, y - th / 2), tw, th);
+        g.setColour (C.labelBackplate);
+        g.fillRoundedRectangle (box, 4.f);
+        text (g, label, box, spectrogramLabelPx, Weight::semibold, C.ink, juce::Justification::centred);
     }
 }
 
