@@ -45,7 +45,6 @@ std::string clock (double seconds)
 // True on the editor's own branch and in the integrated app alike: the editor is not wired to these yet.
 const std::string kRender = "Render to store is not connected to the render store (C6, Stream F) in the editor yet.";
 const std::string kExport = "Export is not connected to the export screens in the editor yet; they are waiting for the owner's approval.";
-const std::string kTile = "Dragging a variation to a collection is not connected to the library organisation (Stream B) in the editor yet.";
 const std::string kNoCollection = "Not connected to collections yet";
 
 // Stream B's slice commands store recipes and versions through the editor's recipe store (ADR-0031: B writes,
@@ -83,22 +82,25 @@ std::string rootSourceText (recipe::RootSource s)
 EditorHost* EditorHost::midiTarget = nullptr;
 int EditorHost::nextKeyBase = 0;
 
-void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done)
+void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done,
+                            std::optional<std::int64_t> virtualId)
 {
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
     if (! info) { done (nullptr, info.error().message); return; }
     const auto alive = model.aliveFlag();
-    model.startWorker ([&model, alive, source = *info, ready = std::move (done)]
+    model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId]
     {
         // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
         auto decoded = editor::EditorDocument::decode (source);
-        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready]
+        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready, virtualId]
         {
             if (! alive->load()) return;   // the app is closing: nothing here may touch the model
             if (! decoded) { ready (nullptr, decoded.error().message); return; }
-            auto doc = editor::EditorDocument::open (model.database(), source, *decoded);
+            auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId);
             if (! doc) { ready (nullptr, doc.error().message); return; }
-            ready (std::make_unique<EditorHost> (model, std::move (*doc)), {});
+            auto host = std::make_unique<EditorHost> (model, std::move (*doc));
+            host->requestedVirtual = virtualId;
+            ready (std::move (host), {});
         });
     });
 }
@@ -113,8 +115,15 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     window.setHostConnected (true);
     window.setHostUnavailable ("render", kRender);
     window.setHostUnavailable ("export", kExport);
-    window.setHostUnavailable ("tile", kTile);
+    window.setHostUnavailable ("tile", "");   // doc 10: the tile adds the virtual sample to a sidebar folder or collection
     window.setHostUnavailable ("slices-to-virtual", "");   // D-40: this host stores slices (Stream B's commands)
+    // doc 10: the tile drags this window's virtual sample into the main window's sidebar (an in-app drag, which the
+    // sidebar's folders and collections accept); a drop comes back through MainWindow to addToOrganisation()
+    window.tileDrag = [this] (juce::Component& tile)
+    {
+        startDragging (tileDragDescription(), &tile, juce::ScaledImage(), true);   // true: into the main window
+        return true;
+    };
 
     W::Content c;
     const auto pcm = doc->pcm();
@@ -543,6 +552,42 @@ void EditorHost::pollMidi()
     if (shown == midiShown) return;
     midiShown = shown;
     window.setMidiInput (device, 0, { held > 0, held > 1, held > 2, held > 3 });
+}
+
+// ------------------------------------------------------------------------------------------ doc 10: the tile
+juce::var EditorHost::tileDragDescription() const
+{
+    juce::DynamicObject::Ptr d = new juce::DynamicObject();
+    d->setProperty ("sonicVaultEditorTile", (juce::int64) tileToken());
+    d->setProperty ("virtualId", (juce::int64) (doc->virtualSample() ? doc->virtualSample()->id : 0));
+    d->setProperty ("name", juce::String::fromUTF8 (doc->name().c_str()));
+    d->setProperty ("unsaved", unsaved() || ! doc->virtualSample());
+    return juce::var (d.get());
+}
+
+void EditorHost::addToOrganisation (std::int64_t node)
+{
+    if (auto why = model.writesBlocked()) { failed ("Could not add the virtual sample", *why); return; }   // SV-R26
+    juce::Component::SafePointer<EditorHost> safe (this);
+    auto add = [safe, node]
+    {
+        if (safe == nullptr || ! safe->doc->virtualSample()) return;
+        safe->model.addVirtualSamples (node, { safe->doc->virtualSample()->id });   // one organisation step; a refusal is in the status
+    };
+    if (doc->virtualSample() && ! unsaved()) { add(); return; }
+    // the folder or collection gets the saved virtual sample: nothing is saved without asking (rule 4)
+    const std::string name = doc->name();
+    const std::string text = doc->virtualSample()
+        ? "\xE2\x80\x9C" + name + "\xE2\x80\x9D has unsaved changes. The folder or collection gets the saved version, so it is saved first."
+        : "\xE2\x80\x9C" + name + "\xE2\x80\x9D is not saved yet. It is saved as a virtual sample first, then added.";
+    auto* w = new juce::AlertWindow ("Save before adding?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    w->addButton ("Save and Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, add] (int result)
+    {
+        if (safe == nullptr || result != 1) return;
+        safe->save ([add] (bool saved) { if (saved) add(); });   // as the window's Save: asks about moved slices first
+    }), true);
 }
 
 // ------------------------------------------------------------------------------------------ D-40: slices

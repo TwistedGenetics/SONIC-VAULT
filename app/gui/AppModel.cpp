@@ -4,7 +4,13 @@
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/analysis/Features.h"
+#include "sv/audio_io/PcmReader.h"
+#include "sv/contracts/Render.h"
 #include "sv/db/Database.h"
+#include "sv/editor/EditorDocument.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/render/Render.h"
+#include "sv/render/Renderer.h"
 #include "sv/library/NameParser.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/core/Json.h"
@@ -399,6 +405,13 @@ void AppModel::select (int index, bool audition)
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
     ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
+    if (! playProblem.empty() || ! playPending.empty())
+    {
+        playProblem.clear();        // a virtual sample's refusal or render is about the row chosen before
+        playPending.clear();
+        virtualAuditionGeneration->fetch_add (1);
+        notify (onStatus);
+    }
     notify (onSelection);
     if (audition) auditionSelected();
     // Prefetch neighbours so arrow-key browsing starts immediately.
@@ -2271,6 +2284,8 @@ void AppModel::pauseAnalysis (bool p)
 std::string AppModel::statusText() const
 {
     if (! editError.empty()) return editError;
+    if (! playProblem.empty()) return playProblem;
+    if (! playPending.empty()) return playPending;
     if (! organisationJobText.empty()) return organisationJobText;     // Stream B: a large undo or redo on the worker
     if (! scanner) return "Library up to date";
     const auto& p = scanner->progress();
@@ -2603,7 +2618,13 @@ void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
-    if (! r || r->id <= 0 || ! audioAvailable()) return;      // not a catalogue sample (screen 07): nothing to play
+    if (r && r->id < 0)
+    {
+        // a virtual sample of a saved order (doc 10): rendered on a worker, then played; a pending reference plays nothing
+        if (const auto v = selectedVirtualId(); v && audioAvailable()) auditionVirtual (*v);
+        return;
+    }
+    if (! r || r->id <= 0 || ! audioAvailable()) return;
     const auto id = r->id;
     // Closeout: an audition whose first block was rendered since the last poll is recorded now, not
     // lost when this request replaces it (fast browsing); one that never played is recorded as such.
@@ -2697,6 +2718,171 @@ void AppModel::auditionSelected()
 }
 
 void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
+
+// ------------------------------------------------------------------------- virtual samples (doc 10)
+std::optional<std::int64_t> AppModel::selectedVirtualId()
+{
+    const auto* r = row (selected);
+    const auto* m = manualRow (selected);
+    if (r && r->id < 0 && m && m->kind == ManualRow::Kind::virtualSample) return -r->id;
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> AppModel::virtualSampleSource (std::int64_t virtualId)
+{
+    auto v = editor::RecipeStore (*db).virtualSample (virtualId);
+    if (! v) return std::nullopt;
+    return v->sourceSampleId;
+}
+
+bool AppModel::addVirtualSamples (std::int64_t node, const std::vector<std::int64_t>& virtualIds)
+{
+    std::vector<virt::ItemRef> refs;
+    for (auto id : virtualIds) refs.push_back ({ virt::ItemRef::Kind::virtualSample, id });
+    return organise ("Could not add the virtual sample", [&]() -> sv::Result<void>
+    {
+        auto r = organiser->addItems (virt::NodeId { node }, refs);
+        if (! r) return r.error();
+        return {};
+    });
+}
+
+void AppModel::keepVirtualRender (const std::string& key, engine::ClipPtr clip)
+{
+    if (! clip) return;
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == key) { virtualRenders.splice (virtualRenders.begin(), virtualRenders, it); return; }
+    const std::size_t bytes = clip->samples.size() * sizeof (float);
+    if (bytes > virtualRenderBudget) return;
+    // the least recently used go first; the engine keeps its own reference to a clip that is sounding
+    while (! virtualRenders.empty() && virtualRenderBytes + bytes > virtualRenderBudget)
+    {
+        virtualRenderBytes -= virtualRenders.back().bytes;
+        virtualRenders.pop_back();
+    }
+    virtualRenders.push_front ({ key, std::move (clip), bytes });
+    virtualRenderBytes += bytes;
+}
+
+void AppModel::auditionVirtual (std::int64_t virtualId)
+{
+    StallScope stallScope ("start virtual sample audition");
+    // a catalogue audition waiting for its sound is replaced, as by another sample (the report counts it)
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a newer audition request before it played");
+    const int generation = virtualAuditionGeneration->fetch_add (1) + 1;
+    playProblem.clear();
+    playPending.clear();
+    auto refuse = [this] (const std::string& name, const std::string& why)
+    {
+        playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why;
+        notify (onStatus);
+    };
+    editor::RecipeStore store (*db);
+    auto v = store.virtualSample (virtualId);
+    if (! v) { refuse ("virtual sample " + std::to_string (virtualId), v.error().message); return; }
+    auto recipe = store.recipe (v->recipeId);
+    if (! recipe) { refuse (v->name, recipe.error().message); return; }
+    // a recipe this renderer refuses plays nothing, with the renderer's own reason
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, problems.front().message); return; }
+    // the source: its library online, its file there, and still the PCM the recipe was made from (the
+    // catalogue's PCM hash; the render verifies the decoded PCM again)
+    std::string libraryName, libraryState, status, audioHash;
+    bool enabled = true;
+    {
+        auto st = db->prepare ("SELECT l.name, l.state, l.enabled, s.status, lower(hex(s.audio_hash)) FROM sample_files s"
+                               " JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+        st.bind (1, v->sourceSampleId);
+        if (! st.step()) { refuse (v->name, "its source sample is no longer in the library"); return; }
+        libraryName = st.text (0); libraryState = st.text (1); enabled = st.int32 (2) != 0; status = st.text (3); audioHash = st.text (4);
+    }
+    if (libraryState == "offline" || ! enabled) { refuse (v->name, "its source is on " + libraryName + ", which is offline"); return; }
+    if (status == "missing") { refuse (v->name, "its source file is missing"); return; }
+    // the catalogue keeps the 16 bytes of the same hash (sv-pcm-f32le/1) that the recipe writes as "xxh3-128:<32 hex>"
+    if (audioHash.size() == 32 && recipe->source.audioHash.rfind ("xxh3-128:", 0) == 0 && recipe->source.audioHash.substr (9) != audioHash)
+    {
+        refuse (v->name, "its source file has changed since the virtual sample was made");
+        return;
+    }
+    const auto where = samplePath (v->sourceSampleId);
+    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
+    {
+        refuse (v->name, "its source file is not available (the target of the Finder alias or folder link it was found through is away)");
+        return;
+    }
+    // the render key (C4) from the recipe's own description of its source: no audio is read for a key
+    contracts::PcmInfo info;
+    info.channels = (int) recipe->source.channels;
+    info.sampleRate = (double) recipe->source.sampleRate;
+    info.frames = recipe->source.frames;
+    info.pcmHash = recipe->source.audioHash;
+    const render::FileRenderer renderer;
+    const auto key = renderer.keyFor (info, *recipe, render::RenderSettings {});
+    if (! key) { refuse (v->name, key.error().message); return; }
+    const double rate = engine.deviceRate();
+    const std::string cacheKey = contracts::renderKeyDigest (*key) + "@" + std::to_string ((long long) std::llround (rate));
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == cacheKey)
+        {
+            virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
+            engine.play (it->clip, loop);
+            notify (onTransport);
+            return;
+        }
+    playPending = "Rendering \xE2\x80\x9C" + v->name + "\xE2\x80\x9D\xE2\x80\xA6";
+    notify (onStatus);
+    // on a worker: the source decoded through C1 (unless it is the one decoded last), rendered by Stream C's
+    // renderer (which checks the PCM against the recipe) and resampled to the device rate; the audio thread
+    // only reads the clip (rule 3)
+    std::shared_ptr<const render::SourcePcm> decoded;
+    if (lastVirtualSource.pcm && lastVirtualSource.sampleId == v->sourceSampleId && lastVirtualSource.audioHash == recipe->source.audioHash)
+        decoded = lastVirtualSource.pcm;
+    const auto flag = alive;
+    const auto gen = virtualAuditionGeneration;
+    startWorker ([this, flag, gen, generation, virtualId, name = v->name, sourceId = v->sourceSampleId, file = where.path, decoded,
+                  rec = *recipe, rate, cacheKey]() mutable
+    {
+        struct Ticket { const std::atomic<int>* g; int n; } ticket { gen.get(), generation };
+        const render::CancelCheck stale { &ticket, [] (const void* t)
+        {
+            const auto* k = static_cast<const Ticket*> (t);
+            return k->g->load() != k->n;
+        } };
+        std::string error;
+        auto source = decoded;
+        if (! source)
+        {
+            if (auto reader = audio::PcmReader::open (file); ! reader) error = reader.error().message;
+            else if (auto all = render::readAll (**reader); ! all) error = all.error().message;
+            else source = std::make_shared<const render::SourcePcm> (*std::move (all));
+        }
+        const std::string hash = rec.source.audioHash;
+        engine::ClipPtr clip;
+        if (source && gen->load() == generation)
+        {
+            auto made = editor::EditorDocument::processedClip (source, std::move (rec), rate, -virtualId, stale);
+            if (made) clip = *made; else error = made.error().message;
+        }
+        juce::MessageManager::callAsync ([this, flag, gen, generation, virtualId, name, sourceId, source, hash, clip, error, cacheKey]
+        {
+            if (! flag->load()) return;   // the app is closing: nothing here may touch the model
+            if (source && source != lastVirtualSource.pcm)
+            {
+                std::size_t bytes = 0;
+                for (const auto& c : source->channels) bytes += c.size() * sizeof (float);
+                if (bytes <= virtualSourceBudget) lastVirtualSource = { sourceId, hash, source };
+            }
+            if (clip) { keepVirtualRender (cacheKey, clip); ++virtualRenderCount; }
+            if (gen->load() != generation) return;   // another row was chosen meanwhile
+            playPending.clear();
+            if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
+            notify (onStatus);
+            if (selectedVirtualId() != virtualId) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
 void AppModel::stop() { engine.stop(); notify (onTransport); }
 double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }
 double AppModel::lengthSeconds() const { return engine.deviceRate() > 0 ? (double) engine.lengthFrames() / engine.deviceRate() : 0; }

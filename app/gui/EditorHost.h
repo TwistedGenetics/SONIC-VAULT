@@ -46,13 +46,14 @@
 
 namespace sv::gui {
 
-class EditorHost final : public juce::DocumentWindow, private juce::Timer
+class EditorHost final : public juce::DocumentWindow, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     /** Opens the editor on a sample: its database row on this (message) thread, the audio decoded on a
         worker; `done` is called on the message thread with the window, or with the error. */
     static void openAsync (AppModel& model, std::int64_t sampleId,
-                           std::function<void (std::unique_ptr<EditorHost>, std::string error)> done);
+                           std::function<void (std::unique_ptr<EditorHost>, std::string error)> done,
+                           std::optional<std::int64_t> virtualId = std::nullopt);
 
     EditorHost (AppModel& model, std::unique_ptr<editor::EditorDocument> doc);
     ~EditorHost() override;
@@ -68,6 +69,20 @@ public:
     static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done);
 
     std::int64_t sampleId() const { return doc->source().sampleId; }
+    /** The virtual sample this window was asked to open (a virtual row of a saved order, doc 10), or nothing
+        when it was opened on an original (its newest virtual sample, or a new one). */
+    std::optional<std::int64_t> openedVirtualId() const { return requestedVirtual; }
+
+    // ---- doc 10 (integration-work/A-virtual): the tile dragged onto a sidebar folder or collection ----------
+    /** Identifies this window's tile drags (the sidebar hands drops back by it). */
+    std::int64_t tileToken() const { return keyBase; }
+    /** What the tile's drag carries (the sidebar reads it): { sonicVaultEditorTile: tileToken(), virtualId (0
+        before the first save), name, unsaved }. */
+    juce::var tileDragDescription() const;
+    /** Adds this window's virtual sample to folder or collection `node` as one organisation step (Edit > Undo
+        in the main window). With unsaved changes, or before the first save, it asks first ("Save before
+        adding?"); Save saves as the window's Save does, then adds. */
+    void addToOrganisation (std::int64_t node);
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
 
@@ -172,7 +187,8 @@ private:
     std::map<int, int> held;             // note -> velocity: the keys down (from the window's note-on and note-off)
     std::map<int, KeySound> waiting;     // held notes whose clip is being made (each plays when its clip is ready)
     std::vector<std::pair<int, double>> sounding;   // notes started on the engine and not released, oldest first, with their clip's seconds
-    const int keyBase;                   // this window's notes are engine keys keyBase + note (one voice per key)
+    const int keyBase;                   // this window's notes are engine keys keyBase + note (one voice per key); also the tile's token
+    std::optional<std::int64_t> requestedVirtual;   // openAsync's virtualId
     static int nextKeyBase;
     struct MidiPoll final : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } midiPoll;
     std::array<bool, 128> midiDown {};
