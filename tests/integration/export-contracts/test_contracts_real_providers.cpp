@@ -319,7 +319,7 @@ TEST_CASE ("C4 against the real provider (C's FileRenderer): keys before renderi
     CHECK (renderer.convert (src, flac, out, go).error().code == "unsupported_settings");
 
     // A recipe: keyFor equals the render's key.
-    const auto recipe = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", src.info().pcmHash, src.info().sampleRate,
+    const auto recipe = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", src.info().pcmHash, static_cast<std::int64_t> (src.info().sampleRate),
                                                    src.info().channels, src.info().frames });
     auto rk = asContract.keyFor (src.info(), recipe, s);
     REQUIRE (rk.ok());
