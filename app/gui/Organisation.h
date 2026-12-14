@@ -5,6 +5,9 @@
 #include "AppModel.h"
 #include "Theme.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/Backup.h"
+#include <filesystem>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
@@ -22,10 +25,277 @@ public:
     int idealWidth() const;
     bool remove = false;          // the rule row's remove button: a 34 px square with an × (screen 05)
     std::optional<juce::Colour> iconTint;   // the colour button shows the chosen colour
+    bool dangerStyle = false;               // `.btn.danger`: coral border and text on a dark red fill
 private:
     std::string icon;
     bool primaryStyle;
 };
+
+/** An in-window menu drawn as the approved screens draw menus (`.menu` in org.css: raised panel, 1 px line,
+    9 px corners, 32 px items with a 16 px icon and a right-aligned shortcut, the selection colour under
+    the pointer, separators, section labels, the one-click colour row, a note). In the window rather than
+    a separate menu window, so it is drawn exactly as specified and appears in screenshots. Screen 02 (the
+    context menu) and screen 06 (saved searches) use it. */
+class OrgMenu final : public juce::Component
+{
+public:
+    struct Item
+    {
+        enum class Kind { action, separator, label, colours, note };
+        Kind kind = Kind::action;
+        juce::String text, shortcut;
+        std::string icon;
+        bool enabled = true, submenu = false, danger = false;
+        std::function<void()> action;                       // an action, or (submenu) what opens the submenu
+        std::vector<std::optional<juce::Colour>> swatches;  // colours: nothing = "no colour"
+        int current = -1;                                   // colours: the swatch with the ring
+        std::function<void (int)> pick;                     // colours: a swatch chosen
+        std::function<void()> custom;                       // colours: "Custom…"
+    };
+    explicit OrgMenu (std::vector<Item> items, int width = 330);
+    /** Shows the menu over owner (covering it, so a click outside closes it) with its top-left at `at`,
+        kept inside the owner. */
+    static OrgMenu* show (juce::Component& owner, std::vector<Item> items, juce::Point<int> at, int width = 330);
+    void setHighlighted (int index) { highlighted = index; repaint(); }
+    /** Highlights the first action whose text starts with `text` (the items depend on the database's capabilities). */
+    void setHighlighted (const juce::String& text)
+    {
+        for (int i = 0; i < (int) items.size(); ++i)
+            if (items[(size_t) i].kind == Item::Kind::action && items[(size_t) i].text.startsWith (text)) { setHighlighted (i); return; }
+    }
+    juce::Rectangle<int> panel() const { return panelBounds; }
+    int itemTop (int index) const;
+    std::function<void()> onDismiss;
+    void close();
+
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    int itemHeight (const Item& item) const;
+    int indexAt (juce::Point<float> p) const;
+    int swatchAt (const Item& item, juce::Point<float> p, int top) const;
+    void activate (int index, juce::Point<float> p);
+    std::vector<Item> items;
+    int width;
+    juce::Point<int> origin;
+    juce::Rectangle<int> panelBounds;
+    int highlighted = -1;
+    bool closing = false;
+};
+
+/** A small dialogue in the approved dialogue style (`.dlg`: scrim, panel, 56 px header, 64 px footer):
+    a message, an optional text field, and Cancel with one primary (or destructive) action. Used for the
+    folder description and the delete confirmation of screen 02. */
+class OrgDialog final : public juce::Component
+{
+public:
+    struct Setup
+    {
+        juce::String title, message, confirm = "Save";
+        bool danger = false, textField = false, multiLine = false;
+        juce::String text;                     // the field's text
+        std::string icon = "ui.folder";
+        std::function<void (const juce::String&)> onConfirm;
+    };
+    static OrgDialog* show (juce::Component& owner, Setup setup);
+    explicit OrgDialog (Setup setup);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseUp (const juce::MouseEvent&) override {}
+    void close();
+private:
+    juce::Rectangle<int> box() const;
+    Setup setup;
+    juce::TextEditor field;
+    OrgButton cancel { "Cancel" }, confirm;
+};
+
+/** Screen 03: the colour and icon popover of a group, folder, collection, smart folder or project. Colour
+    swatches and a hex field; built-in icons in four tabs (Instruments, Categories, Genres, Interface) with
+    a word under each; "Your icons" (Sonic Vault's stored canonical copies) and Import PNG… (screen 09); a
+    real-size preview of the sidebar row; Remove icon and Done. Every choice applies at once as one undo
+    step; nothing about the audio changes. */
+class ColourIconPopover final : public juce::Component
+{
+public:
+    /** Opens the popover over owner beside `anchor` (the sidebar row, in owner coordinates). */
+    static ColourIconPopover* show (juce::Component& owner, AppModel& model, std::int64_t node, juce::Rectangle<int> anchor);
+    ColourIconPopover (AppModel& model, std::int64_t node);
+    ~ColourIconPopover() override;
+    void setTab (int tab) { this->tab = tab; repaint(); }
+    void setHoverIcon (const std::string& key) { hoverKey = key; repaint(); }
+    void close();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+private:
+    struct Cell { std::string key; juce::String word; juce::Rectangle<float> r; };
+    struct UserIcon { std::int64_t id; std::string sha; juce::Image image; juce::Rectangle<float> r; };
+    void reload();
+    void layoutCells();
+    void applyColour (std::optional<std::string> hex);
+    void applyIcon (std::optional<std::int64_t> iconId);
+    void importPng();
+    juce::Rectangle<int> panel() const { return panelBounds; }
+    AppModel& model;
+    std::int64_t node;
+    std::string kindWord, name;
+    std::optional<std::string> colour;
+    std::optional<virt::IconRef> icon;
+    std::int64_t count = -1;
+    int tab = 1;                                   // 0 instruments, 1 categories, 2 genres, 3 interface
+    std::string hoverKey;
+    std::vector<Cell> cells;
+    std::vector<UserIcon> userIcons;
+    std::vector<std::pair<std::optional<juce::Colour>, juce::Rectangle<float>>> swatches;
+    std::vector<juce::Rectangle<float>> tabRects;
+    juce::Rectangle<float> importRect;
+    juce::TextEditor hex;
+    OrgButton removeIcon { "Remove icon" }, done { "Done", {}, true };
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> panelBounds, anchorRow;
+};
+
+/** Screen 09: importing a PNG as an icon. Before anything is stored the file is checked completely and
+    shown at the sizes the app uses (sidebar row, selected row, drop target) with what was checked; Use icon
+    stores Sonic Vault's own canonical copy in its data folder (never in a sample folder) and applies it. A
+    refusal reads as drawn: a title and the reason, and the chosen file is never changed. */
+class IconImportDialog final : public juce::Component
+{
+public:
+    static IconImportDialog* show (juce::Component& owner, AppModel& model, std::int64_t node, const std::filesystem::path& file,
+                                   std::function<void()> onImported = {});
+    IconImportDialog (AppModel& model, std::int64_t node, std::filesystem::path file);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseUp (const juce::MouseEvent&) override {}
+    std::function<void()> onImported;
+private:
+    juce::Rectangle<int> box() const;
+    void close();
+    AppModel& model;
+    std::int64_t node;
+    std::filesystem::path file;
+    std::string nodeName, refusalTitle, refusalReason;
+    juce::Image preview;
+    int width = 0, height = 0;
+    std::size_t bytes = 0;
+    OrgButton cancel { "Cancel" }, use { "Use icon", {}, true };
+};
+
+/** Screen 04: what a drag in the sidebar shows (the row-level marks are drawn by the sidebar; the chip and
+    the explanation by DragOverlay, which may reach over the browser as drawn). */
+struct DragView
+{
+    enum class Mode { none, insert, into, deny };
+    Mode mode = Mode::none;
+    std::int64_t dragged = 0;                  // the organisation row being dragged (0: samples from the browser)
+    std::int64_t target = 0;                   // into / deny: the row under the pointer
+    float insertY = 0, insertX = 0;            // insert: the line, in sidebar coordinates
+    juce::Point<float> pointer;                // in the overlay's (main window's) coordinates
+    juce::String chip, tipTitle, tipText;
+    std::string chipIcon;
+    juce::Colour chipColour;
+    int badge = 0;                             // samples: how many
+};
+
+/** Draws screen 04's drag chip (raised, 32 px, the icon and name, a count badge for samples, a coral
+    border and no-entry icon when refused) and the explanation box (the reason in words) over the window. */
+class DragOverlay final : public juce::Component
+{
+public:
+    DragOverlay() { setInterceptsMouseClicks (false, false); }
+    void setView (const DragView& v) { view = v; repaint(); }
+    void paint (juce::Graphics&) override;
+private:
+    DragView view;
+};
+
+/** Screen 06: the saved searches panel under the search field. Save the current search by name (or as a
+    smart folder, screen 05); the saved searches in your order (drag to reorder; Rename and Delete on the
+    row under the pointer; choosing one runs it); recent searches of this session; what a saved search is. */
+class SavedSearchPanel final : public juce::Component
+{
+public:
+    static SavedSearchPanel* show (juce::Component& owner, AppModel& model, juce::Rectangle<int> searchBox);
+    SavedSearchPanel (AppModel& model, juce::Rectangle<int> panel);
+    void setHoverRow (int row) { hoverRow = row; repaint(); }
+    void close();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+private:
+    void reload();
+    int rowAt (juce::Point<float> p) const;
+    juce::Rectangle<float> rowRect (int i) const;
+    juce::Rectangle<float> recentRect (int i) const;
+    juce::Rectangle<float> renameRect (int i) const;
+    juce::Rectangle<float> deleteRect (int i) const;
+    static juce::String summary (const search::SmartQuery& q, const library::Vocabulary& vocab);
+    AppModel& model;
+    juce::Rectangle<int> panelBounds;
+    std::vector<virt::SavedSearch> saved;
+    std::vector<juce::String> recent;
+    int hoverRow = -1, dragFrom = -1, dragTo = -1;
+    juce::TextEditor name;
+    OrgButton save { "Save search", "ui.search", true }, saveSmart { juce::String::fromUTF8 ("Save as smart folder\xE2\x80\xA6"), "ui.smart" };
+    juce::String error;
+};
+
+/** Screen 08: backing up and restoring the organisation (contract C7). The backup dialogue says what is in
+    the file and saves one JSON file with a checksum. The restore dialogue checks the file completely before
+    anything changes and shows the report (format, integrity, contents, how every sample reference was
+    matched, what was not found); adding it as a new group is the default (owner decision D-37); replacing
+    asks for confirmation and always takes a safety backup first. Refusals (damaged, newer) read as drawn. */
+class OrganisationBackupDialog final : public juce::Component
+{
+public:
+    enum class Kind { backup, restore, refusal };
+    /** The backup dialogue. */
+    static OrganisationBackupDialog* showBackup (juce::Component& owner, AppModel& model);
+    /** Reads `file`, then shows the restore report or the refusal. */
+    static OrganisationBackupDialog* showRestore (juce::Component& owner, AppModel& model, const std::filesystem::path& file);
+    OrganisationBackupDialog (AppModel& model, Kind kind);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void close();
+private:
+    juce::Rectangle<int> box() const;
+    void chooseFile (bool restore);
+    void doRestore();
+    AppModel& model;
+    Kind kind;
+    std::filesystem::path file;
+    std::optional<virt::RestorePlan> plan;
+    juce::String refusalTitle, refusalLead, refusalText;
+    bool replace = false;              // D-37: adding as a new group is the default
+    bool embedIcons = true;
+    int customIcons = 0;
+    std::int64_t customIconBytes = 0;
+    juce::Rectangle<float> replaceBox, addBox, iconsBox;
+    OrgButton cancel { "Cancel" }, primary { "Save backup", {}, true }, secondary { juce::String::fromUTF8 ("Save this report\xE2\x80\xA6") };
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+/** "folder", "smart folder", "sample pack project", ... for menus and titles. */
+std::string kindWordOf (virt::NodeKind k);
+/** The approved one-click colours: none, teal, amber, coral, violet, sky, gold, green (screen 02), and
+    with `wide` also pink and light grey (screen 03). */
+std::vector<std::optional<juce::Colour>> organisationSwatches (bool wide);
 
 /** Live result of a smart folder's rules: the number of samples, how many are on offline libraries,
     and the first rows in the folder's order (screen 05's right-hand column). */

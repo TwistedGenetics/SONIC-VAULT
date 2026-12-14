@@ -13,11 +13,13 @@
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/search/SmartEvaluator.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/UndoSession.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <set>
 #include <array>
 #include <atomic>
 #include <filesystem>
@@ -208,11 +210,14 @@ public:
     explicit AppModel (Options);
     ~AppModel();
 
-    db::Database& database() { return *db; }
+    db::Database& database() { jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread()); return *db; }
     const library::Vocabulary& vocabulary() const { return *vocab; }
 
     // ---- browsing ------------------------------------------------------------------------------
     void setQueryText (const juce::String& text);
+    /** Screen 06: the searches of this session, newest first (kept in memory, at most 8). */
+    const std::vector<juce::String>& recentSearches() const { return recent; }
+    void noteRecentSearch (const juce::String& text);
     juce::String queryText() const { return text; }
     const std::vector<search::Chip>& chips() const { return parsed.chips; }
     void setSource (const Source& s);
@@ -227,6 +232,26 @@ public:
     void setView (View v) { view = v; notify (onResults); }
     View currentView() const { return view; }
     std::int64_t resultCount() const { return total; }
+    /** Screen 07 (and 01): a collection, or a folder or project without sub-folders, is listed in its saved
+        manual order when no search words narrow it. */
+    struct ManualOrder
+    {
+        std::int64_t node = 0;
+        bool collection = false;
+        std::vector<std::int64_t> itemIds;          // collection_items ids, parallel to the listed rows
+        int virtualItems = 0, pendingItems = 0;     // listed in the note under the rows, not as rows
+        std::vector<std::string> path;              // the containing nodes, top level first
+        std::string name, kindWord;
+    };
+    bool manualOrder() const { return manual.has_value() && manualView; }
+    const std::optional<ManualOrder>& manualInfo() const { return manual; }
+    /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
+    void setManualView (bool on) { manualView = on; runQuery(); }
+    bool manualViewOn() const { return manualView; }
+    /** Moves the row at `from` to index `to` in the saved order (one undo step). */
+    void moveManualItem (int from, int to);
+    /** A smart folder matching Any is being evaluated on a worker (SV-R26): the count is not known yet. */
+    bool resultsPending() const { return smartPending; }
     /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
     std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
@@ -256,12 +281,27 @@ public:
     /** Screen 05, editing: new rules, then a new name and place when they changed (one undo step each). */
     bool updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
                             const std::optional<std::string>& colour, std::string& error);
+    /** Runs one organisation change through the undo history (one step), then refreshes the sidebar and
+        the browser. A refusal is shown in the status line, prefixed with `what`; returns whether it was done. */
+    bool organise (const std::string& what, const std::function<sv::Result<void>()>& change);
+    /** The catalogue's sample at this absolute path (a file inside a registered library), if any. Screen 04:
+        files dragged from the browser or the Finder onto a folder become references to these samples. */
+    std::optional<std::int64_t> sampleIdForPath (const std::filesystem::path& file);
     /** "Open as search" (screen 05): lists what these rules give, without making a smart folder. */
     void showSmartQuery (const search::SmartQuery& q, const std::string& label);
     const std::filesystem::path& databaseFile() const { return opts.database; }
-    /** Runs a job on a worker thread; the application waits for it on exit. The job must open its own
-        database connection (never use database()). */
-    void startBackgroundJob (std::function<void()> job);
+    /** Runs a job on a worker thread with its own read-only connection to the library database, which it
+        is given: database() is for the message thread only (it asserts so). The application waits for the
+        job on exit, so a long job should stop early (search::QueryInterrupt). */
+    void startBackgroundJob (std::function<void (db::Database&)> job);
+    /** Screenshots and measurements only: sidebar counts and Any folders are made at once, on the calling thread. */
+    void setSynchronousCounts (bool on) { synchronousCounts = on; nodeCountsWanted = true; treeDirty = true; }
+    /** The organisation sidebar's counts (made on a worker; see nodeCounts). -1: not counted yet. */
+    struct SidebarCounts
+    {
+        std::map<std::int64_t, std::int64_t> nodes, libraries, folders;
+        std::int64_t all = -1;
+    };
     void rebuildTree() { treeDirty = true; }
 
     // ---- details and edits -------------------------------------------------------------------
@@ -436,6 +476,7 @@ private:
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
     juce::String text;
+    std::vector<juce::String> recent;
     search::ParsedQuery parsed;
     Source src;
     View view = View::grid;
@@ -445,13 +486,31 @@ private:
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
     bool organisationUi = true;
+    std::optional<ManualOrder> manual;
+    std::vector<search::Row> manualRows;
+    bool manualView = true;
+    bool buildManualOrder();
     /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
     std::optional<search::SmartQuery> transientSmart;
-    /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. */
+    /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. They are evaluated
+        on a worker (search::SmartEvaluator, SV-R26); until they arrive the browser shows "Counting…". */
     std::optional<search::CompiledSmartQuery> smartAny;
+    search::SmartQuery smartAnyQuery;
     std::vector<search::Row> smartRows;
-    /** Sidebar counts of smart folders: node id -> (definition, count), cleared when the data changes. */
-    std::map<std::int64_t, std::pair<std::string, std::int64_t>> smartCounts;
+    bool smartPending = false;
+    std::unique_ptr<search::SmartEvaluator> smartEvaluator;
+    void evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart);
+    std::optional<std::int64_t> smartAnyKeep;
+    bool smartAnyDirty = false;          // the data changed while an evaluation ran: evaluate again when it ends
+    /** The organisation sidebar's counts: every organisation node (items with everything inside; smart
+        folders by their rules, All or Any), All Samples, each library and each library folder (the
+        Phase 1 queries, unchanged). Made on a worker with its own connection (SV-R26, Stream A's review):
+        the sidebar shows the last counts until new ones arrive. One job at a time; changes meanwhile ask
+        for one more. The Phase 1 sidebar (organisation interface off) still counts as before. */
+    SidebarCounts nodeCounts;
+    bool nodeCountsWanted = true, nodeCountsRunning = false, synchronousCounts = false;
+    void clearSmartCounts() { nodeCountsWanted = true; }
+    void countNodesLater();
     bool librariesHeadingCollapsed = false;
     std::filesystem::path icons;
     void buildOrganisationTree();

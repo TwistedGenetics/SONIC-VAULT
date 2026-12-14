@@ -29,6 +29,9 @@ private:
     AppModel& model;
     juce::TextEditor search;
     juce::Rectangle<int> searchBox, scopeBox;
+public:
+    juce::Rectangle<int> searchArea() const { return searchBox; }
+private:
     juce::String statusLine, cpuLine, scopeText;
     std::int64_t reviewCount = 0;
 };
@@ -46,10 +49,25 @@ private:
     juce::Rectangle<float> button (int i) const;
 };
 
-class Sidebar final : public juce::Component, public juce::TooltipClient
+class Sidebar final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     explicit Sidebar (AppModel& m) : model (m) {}
+    ~Sidebar() override;
+    // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
+    // browser, which drags the original files out, or from the Finder) and become references.
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragMove (const juce::StringArray& files, int x, int y) override;
+    void fileDragExit (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    /** Screenshots: the feedback of dragging `node` (or, with nodes empty, these samples) to `at` (sidebar
+        coordinates), exactly as during a real drag. */
+    void previewNodeDrag (std::int64_t node, juce::Point<float> at, bool copy = false);
+    void previewSampleDrag (const std::vector<std::int64_t>& samples, const juce::String& firstName, juce::Point<float> at);
+    void endDragPreview();
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     /** Full names and locations for truncated rows (SV-R17). */
@@ -61,14 +79,46 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void setHoverLabel (const std::string& label);
+    /** Screen 02: the context menu of an organisation row (group, folder, collection, smart folder,
+        project), at `at` in the menu owner's coordinates (nothing: below the row). The row gets a focus
+        ring while the menu is open. Returns the menu (screenshots highlight an item). */
+    OrgMenu* showNodeMenu (std::int64_t node, std::optional<juce::Point<int>> at = {});
+    /** Screen 03: the colour and icon popover beside the row. */
+    ColourIconPopover* showColourIcon (std::int64_t node);
+    /** Inline rename of an organisation row (Return keeps, Escape cancels). */
+    void startRename (std::int64_t node);
+    /** The row of an organisation node in this component's coordinates (empty when not shown). */
+    juce::Rectangle<int> rowBounds (std::int64_t node) const;
+    std::int64_t contextNode = 0;      // the right-clicked row: drawn with a focus ring
 private:
     int rowHeight (const TreeItem& t) const;
     void paintOrganisation (juce::Graphics&);
     float organisationTop() const;
     void organisationClick (const juce::MouseEvent&);
     void showAddMenu (const TreeItem& heading);
-    void showNodeMenu (const TreeItem& item);
     void openSmartFolderEditor (SmartFolderEditor::Setup setup);
+    juce::Component* overlayOwner();
+    struct DropPlan
+    {
+        DragView::Mode mode = DragView::Mode::none;
+        std::optional<std::int64_t> parent;
+        std::optional<std::size_t> position;
+        std::int64_t target = 0;
+        float lineY = 0, lineX = 0;
+        juce::String title, hint;
+    };
+    DropPlan planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy);
+    DropPlan planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p);
+    void showDrag (const DropPlan& plan, juce::Point<float> at, const juce::String& chip, const std::string& icon, juce::Colour colour, int badge);
+    void timerCallback() override;
+    DragView drag;
+    std::unique_ptr<DragOverlay> overlay;
+    std::int64_t pressedNode = 0, hoverOpenNode = 0;
+    bool draggingNode = false;
+    std::vector<std::int64_t> fileDragSamples;
+    std::unique_ptr<juce::TextEditor> renameEditor;
+    std::int64_t renaming = 0;
+    void finishRename (bool commit);
     int hoverRow = -1;
     const TreeItem* itemAt (float y) const;
     void showLibraryMenu (std::int64_t libraryId);
@@ -105,6 +155,11 @@ private:
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
     bool dragStarted = false;
+    // Screen 07: the saved order of a collection or folder (drag by the handle, ⌥⌘↑/↓).
+    bool manualList() const;
+    void mouseUp (const juce::MouseEvent&) override;
+    int reorderFrom = -1, reorderTo = -1;
+    juce::Rectangle<float> orderBox;
 };
 
 class Rack final : public juce::Component

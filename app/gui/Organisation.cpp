@@ -11,6 +11,11 @@
 #include "sv/library/Library.h"
 #include "sv/library/NameParser.h"
 #include "sv/virtual/Organiser.h"
+#include <fstream>
+#include "sv/core/Hash.h"
+#include "sv/virtual/Png.h"
+#include "sv/virtual/Icons.h"
+#include "sv/virtual/Backup.h"
 #include <cmath>
 #include <map>
 #include <set>
@@ -24,6 +29,15 @@ constexpr int fieldW1 = 170, fieldW2 = 150, removeW = 34;
 const char* noteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 juce::String utf8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
+/** "14 Dec 2026, 05:07" (local time, as screen 08 shows it) from a stored ISO 8601 time; the text as
+    stored if it does not parse. */
+juce::String readableTime (const std::string& iso)
+{
+    const auto t = juce::Time::fromISO8601 (utf8 (iso));
+    if (t.toMilliseconds() == 0) return utf8 (iso);
+    return juce::String (t.getDayOfMonth()) + " " + t.getMonthName (true) + " " + juce::String (t.getYear()) + ", "
+         + juce::String (t.getHours()).paddedLeft ('0', 2) + ":" + juce::String (t.getMinutes()).paddedLeft ('0', 2);
+}
 
 juce::String number (double v)
 {
@@ -98,15 +112,15 @@ void OrgButton::paintButton (juce::Graphics& g, bool over, bool down)
     const auto& t = theme();
     auto r = getLocalBounds().toFloat().reduced (0.5f);
     const bool on = isEnabled();
-    juce::Colour fill = primaryStyle ? t.colour (C::sel) : t.colour (C::raised);
+    juce::Colour fill = primaryStyle ? t.colour (C::sel) : dangerStyle ? t.colour (C::dangerBg) : t.colour (C::raised);
     if (remove) fill = juce::Colours::transparentBlack;
     if (on && down) fill = primaryStyle ? fill.darker (0.15f) : t.colour (C::line);
     else if (on && over) fill = primaryStyle ? fill.brighter (0.08f) : remove ? t.colour (C::raised) : fill.brighter (0.06f);
     g.setColour (fill);
     g.fillRoundedRectangle (r, 7);
-    g.setColour (primaryStyle ? t.colour (C::sel) : t.colour (C::line));
+    g.setColour (primaryStyle ? t.colour (C::sel) : dangerStyle ? t.colour (C::coral) : t.colour (C::line));
     g.drawRoundedRectangle (r, 7, 1);
-    const auto ink = ! on ? t.colour (C::ink3) : primaryStyle ? t.colour (C::selInk) : t.colour (C::ink);
+    const auto ink = ! on ? t.colour (C::ink3) : primaryStyle ? t.colour (C::selInk) : dangerStyle ? t.colour (C::dangerInk) : t.colour (C::ink);
     if (remove)
     {
         // The mockup's "+" turned 45 degrees: a 16 px cross in ink2.
@@ -131,6 +145,329 @@ void OrgButton::paintButton (juce::Graphics& g, bool over, bool down)
     g.setColour (ink);
     g.setFont (f);
     g.drawText (getButtonText(), juce::Rectangle<float> (x, r.getY(), tw + 2, r.getHeight()), juce::Justification::centredLeft, false);
+}
+
+// ---- OrgMenu (screen 02, screen 06) -------------------------------------------------------------------
+// Metrics of `.menu` in design/organisation/src/org.css: 6 px padding, 32 px items with 10 px insets, a 16 px
+// icon and 10 px gap, shortcuts in ink3 at 14 px; separators 1 px with 6 px above and below; section labels
+// 14 px semibold ink3 (6 px above, 4 below); the colour row's 20 px dots 8 px apart (4 px above, 8 below);
+// a note at 14 px, 36 px in, 1.3 line height.
+namespace {
+constexpr int menuPad = 6, menuItemH = 32, menuSepH = 13, menuLabelH = 28, menuDotsH = 32, menuNoteLine = 18;
+}
+
+OrgMenu::OrgMenu (std::vector<Item> list, int w) : items (std::move (list)), width (w)
+{
+    setWantsKeyboardFocus (true);
+    for (std::size_t i = 0; i < items.size() && highlighted < 0; ++i) {}
+}
+
+int OrgMenu::itemHeight (const Item& item) const
+{
+    switch (item.kind)
+    {
+        case Item::Kind::separator: return menuSepH;
+        case Item::Kind::label: return menuLabelH;
+        case Item::Kind::colours: return menuDotsH;
+        case Item::Kind::note:
+        {
+            const int lines = juce::StringArray::fromLines (item.text).size();
+            return 2 + 6 + lines * menuNoteLine;
+        }
+        case Item::Kind::action: break;
+    }
+    return menuItemH;
+}
+
+int OrgMenu::itemTop (int index) const
+{
+    int y = panelBounds.getY() + 1 + menuPad;
+    for (int i = 0; i < index && i < (int) items.size(); ++i) y += itemHeight (items[(std::size_t) i]);
+    return y;
+}
+
+OrgMenu* OrgMenu::show (juce::Component& owner, std::vector<Item> items, juce::Point<int> at, int width)
+{
+    auto* m = new OrgMenu (std::move (items), width);
+    m->setBounds (owner.getLocalBounds());
+    int h = 2 + 2 * menuPad;
+    for (auto& it : m->items) h += m->itemHeight (it);
+    const int x = juce::jlimit (4, std::max (4, owner.getWidth() - width - 4), at.x);
+    const int y = juce::jlimit (4, std::max (4, owner.getHeight() - h - 4), at.y);
+    m->panelBounds = { x, y, width, h };
+    owner.addAndMakeVisible (m);
+    m->grabKeyboardFocus();
+    return m;
+}
+
+void OrgMenu::close()
+{
+    if (closing) return;
+    closing = true;
+    setVisible (false);
+    auto dismiss = onDismiss;
+    juce::Component::SafePointer<OrgMenu> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+    if (dismiss) dismiss();
+}
+
+void OrgMenu::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    const auto r = panelBounds.toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.55f), 36, { 0, 14 }).drawForRectangle (g, panelBounds);
+    g.setColour (t.colour (C::raised));
+    g.fillRoundedRectangle (r, 9);
+    g.setColour (t.colour (C::line));
+    g.drawRoundedRectangle (r.reduced (0.5f), 9, 1);
+    const float left = r.getX() + 1 + menuPad, right = r.getRight() - 1 - menuPad;
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& it = items[(std::size_t) i];
+        const float y = (float) itemTop (i), h = (float) itemHeight (it);
+        switch (it.kind)
+        {
+            case Item::Kind::separator:
+                g.setColour (t.colour (C::line));
+                g.fillRect (left + 4, y + 6, right - left - 8, 1.0f);
+                break;
+            case Item::Kind::label:
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.fontPx (14, Weight::semibold));
+                g.drawText (it.text, juce::Rectangle<float> (left + 10, y + 6, right - left - 20, h - 10), juce::Justification::centredLeft);
+                break;
+            case Item::Kind::colours:
+            {
+                float x = left + 10;
+                const float cy = y + 4 + 10;
+                for (int k = 0; k < (int) it.swatches.size(); ++k)
+                {
+                    const auto dot = juce::Rectangle<float> (x, cy - 10, 20, 20);
+                    if (k == it.current)
+                    {
+                        // `.cur`: a 2 px ring in the panel colour, then a 2 px ring in ink.
+                        g.setColour (t.colour (C::ink));
+                        g.fillEllipse (dot.expanded (4));
+                        g.setColour (t.colour (C::raised));
+                        g.fillEllipse (dot.expanded (2));
+                    }
+                    if (it.swatches[(std::size_t) k])
+                    {
+                        g.setColour (*it.swatches[(std::size_t) k]);
+                        g.fillEllipse (dot);
+                    }
+                    else
+                    {
+                        // "No colour": a ring with a diagonal line.
+                        g.setColour (t.colour (C::ink3));
+                        g.drawEllipse (dot.reduced (1), 2);
+                        g.drawLine (dot.getRight() - 4, dot.getY() + 4, dot.getX() + 4, dot.getBottom() - 4, 2);
+                    }
+                    x += 28;
+                }
+                if (it.custom)
+                {
+                    g.setColour (t.colour (C::ink2));
+                    g.setFont (t.fontPx (14));
+                    g.drawText (juce::String::fromUTF8 ("Custom\xE2\x80\xA6"), juce::Rectangle<float> (x - 8 + 4 + 8, cy - 10, 90, 20), juce::Justification::centredLeft);
+                }
+                break;
+            }
+            case Item::Kind::note:
+            {
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.fontPx (14));
+                float ly = y + 2;
+                for (auto& line : juce::StringArray::fromLines (it.text))
+                {
+                    g.drawText (line, juce::Rectangle<float> (left + 36, ly, right - left - 46, (float) menuNoteLine), juce::Justification::centredLeft);
+                    ly += (float) menuNoteLine;
+                }
+                break;
+            }
+            case Item::Kind::action:
+            {
+                const bool on = i == highlighted && it.enabled;
+                const auto row = juce::Rectangle<float> (left, y, right - left, h);
+                if (on)
+                {
+                    g.setColour (t.colour (C::sel));
+                    g.fillRoundedRectangle (row, 6);
+                }
+                const auto ink = ! it.enabled ? t.colour (C::ink3) : on ? t.colour (C::selInk) : it.danger ? t.colour (C::coral) : t.colour (C::ink);
+                if (! it.icon.empty())
+                    t.drawIcon (g, it.icon, { left + 10, y + (h - 16) / 2, 16, 16 }, on ? t.colour (C::selInk) : it.enabled ? t.colour (C::ink2) : t.colour (C::ink3));
+                g.setColour (ink);
+                g.setFont (t.fontPx (15));
+                g.drawText (it.text, juce::Rectangle<float> (left + 36, y, right - left - 46 - 60, h), juce::Justification::centredLeft, true);
+                const juce::String sc = it.submenu ? juce::String::fromUTF8 ("\xE2\x96\xB8") : it.shortcut;
+                if (sc.isNotEmpty())
+                {
+                    g.setColour (on ? t.colour (C::selInk) : t.colour (C::ink3));
+                    g.setFont (t.fontPx (14));
+                    g.drawText (sc, juce::Rectangle<float> (right - 10 - 70, y, 70, h), juce::Justification::centredRight);
+                }
+                break;
+            }
+        }
+    }
+}
+
+int OrgMenu::indexAt (juce::Point<float> p) const
+{
+    if (! panelBounds.toFloat().contains (p)) return -1;
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const int y = itemTop (i);
+        if (p.y >= (float) y && p.y < (float) (y + itemHeight (items[(std::size_t) i]))) return i;
+    }
+    return -1;
+}
+
+int OrgMenu::swatchAt (const Item& item, juce::Point<float> p, int top) const
+{
+    const float left = (float) panelBounds.getX() + 1 + menuPad + 10;
+    const float cy = (float) top + 4 + 10;
+    if (std::abs (p.y - cy) > 12) return -1;
+    for (int k = 0; k < (int) item.swatches.size(); ++k)
+        if (p.x >= left + (float) k * 28 - 3 && p.x <= left + (float) k * 28 + 23) return k;
+    if (item.custom && p.x > left + (float) item.swatches.size() * 28 && p.x < left + (float) item.swatches.size() * 28 + 90) return (int) item.swatches.size();
+    return -1;
+}
+
+void OrgMenu::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = indexAt (e.position);
+    const int h = i >= 0 && items[(std::size_t) i].kind == Item::Kind::action ? i : -1;
+    if (h != highlighted) { highlighted = h; repaint(); }
+}
+
+void OrgMenu::mouseExit (const juce::MouseEvent&) { if (highlighted != -1) { highlighted = -1; repaint(); } }
+
+void OrgMenu::activate (int i, juce::Point<float> p)
+{
+    if (i < 0 || i >= (int) items.size()) return;
+    auto& it = items[(std::size_t) i];
+    if (it.kind == Item::Kind::colours)
+    {
+        const int k = swatchAt (it, p, itemTop (i));
+        if (k < 0) return;
+        auto pick = it.pick; auto custom = it.custom;
+        const bool isCustom = k == (int) it.swatches.size();
+        close();
+        if (isCustom) { if (custom) custom(); }
+        else if (pick) pick (k);
+        return;
+    }
+    if (it.kind != Item::Kind::action || ! it.enabled || ! it.action) return;
+    auto action = it.action;
+    if (it.submenu) { action(); return; }           // the submenu decides when this menu closes
+    close();
+    action();
+}
+
+void OrgMenu::mouseUp (const juce::MouseEvent& e)
+{
+    if (! panelBounds.toFloat().contains (e.position)) { close(); return; }
+    activate (indexAt (e.position), e.position);
+}
+
+bool OrgMenu::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    auto step = [&] (int dir)
+    {
+        int i = highlighted;
+        for (int n = 0; n < (int) items.size(); ++n)
+        {
+            i = (i + dir + (int) items.size()) % (int) items.size();
+            if (items[(std::size_t) i].kind == Item::Kind::action && items[(std::size_t) i].enabled) { highlighted = i; repaint(); return; }
+        }
+    };
+    if (k == juce::KeyPress::downKey) { step (1); return true; }
+    if (k == juce::KeyPress::upKey) { step (-1); return true; }
+    if (k == juce::KeyPress::returnKey && highlighted >= 0) { activate (highlighted, {}); return true; }
+    return true;
+}
+
+// ---- OrgDialog -----------------------------------------------------------------------------------------
+OrgDialog::OrgDialog (Setup s) : setup (std::move (s)), confirm (setup.confirm, {}, ! setup.danger)
+{
+    setWantsKeyboardFocus (true);
+    if (setup.danger) confirm.dangerStyle = true;
+    if (setup.textField)
+    {
+        styleEditor (field);
+        field.setMultiLine (setup.multiLine, true);
+        field.setReturnKeyStartsNewLine (setup.multiLine);
+        if (setup.multiLine) field.setJustification (juce::Justification::topLeft);
+        field.setText (setup.text, false);
+        field.onReturnKey = [this] { if (! setup.multiLine && setup.onConfirm) { auto f = setup.onConfirm; auto text = field.getText(); close(); f (text); } };
+        addAndMakeVisible (field);
+    }
+    cancel.onClick = [this] { close(); };
+    confirm.onClick = [this] { auto f = setup.onConfirm; auto text = field.getText(); close(); if (f) f (text); };
+    addAndMakeVisible (cancel);
+    addAndMakeVisible (confirm);
+}
+
+OrgDialog* OrgDialog::show (juce::Component& owner, Setup setup)
+{
+    auto* d = new OrgDialog (std::move (setup));
+    d->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (d);
+    if (d->setup.textField) d->field.grabKeyboardFocus(); else d->grabKeyboardFocus();
+    return d;
+}
+
+void OrgDialog::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<OrgDialog> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+juce::Rectangle<int> OrgDialog::box() const
+{
+    const int h = 56 + 64 + 18 + 44 + (setup.textField ? (setup.multiLine ? 120 : 34) + 14 : 0) + 6;
+    return getLocalBounds().withSizeKeepingCentre (560, h);
+}
+
+void OrgDialog::resized()
+{
+    const auto b = box();
+    const int fy = b.getBottom() - 64 + 15;
+    confirm.setBounds (b.getRight() - 20 - confirm.idealWidth(), fy, confirm.idealWidth(), 34);
+    cancel.setBounds (confirm.getX() - 10 - cancel.idealWidth(), fy, cancel.idealWidth(), 34);
+    if (setup.textField) field.setBounds (b.getX() + 20, b.getY() + 56 + 18 + 44, b.getWidth() - 40, setup.multiLine ? 120 : 34);
+}
+
+void OrgDialog::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::scrim));
+    const auto b = box().toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.6f), 60, { 0, 24 }).drawForRectangle (g, box());
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (b, 12);
+    g.setColour (t.colour (C::line));
+    g.fillRect (b.getX(), b.getY() + 55, b.getWidth(), 1.0f);
+    g.fillRect (b.getX(), b.getBottom() - 64, b.getWidth(), 1.0f);
+    g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
+    t.drawIcon (g, setup.icon, { b.getX() + 20, b.getY() + 17, 22, 22 }, setup.danger ? t.colour (C::coral) : t.colour (C::sel));
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.fontPx (18, Weight::bold));
+    g.drawText (setup.title, juce::Rectangle<float> (b.getX() + 54, b.getY(), b.getWidth() - 74, 56), juce::Justification::centredLeft, true);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    g.drawFittedText (setup.message, juce::Rectangle<float> (b.getX() + 20, b.getY() + 56 + 14, b.getWidth() - 40, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+    if (setup.textField) drawFieldBox (g, field.getBounds().toFloat(), field.hasKeyboardFocus (true));
+}
+
+bool OrgDialog::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    return true;
 }
 
 // ---- preview -----------------------------------------------------------------------------------------
@@ -617,15 +954,20 @@ void SmartFolderEditor::refreshPreview()
     // SV-R26: counted on a worker with its own read-only connection; a newer change drops this result.
     auto gen = generation;
     juce::Component::SafePointer<SmartFolderEditor> self (this);
-    model.startBackgroundJob ([file = model.databaseFile(), q, gen, mine, self]
+    // A newer change or a closed editor stops this preview at once (QueryInterrupt), so nothing waits for it.
+    model.startBackgroundJob ([q, gen, mine, self] (db::Database& conn)
     {
         SmartPreview p;
         try
         {
-            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
-            p = computeSmartPreview (*conn, q);
+            search::QueryInterrupt interrupt (conn, [gen, mine] { return gen->load() != mine; });
+            p = computeSmartPreview (conn, q);
         }
-        catch (const std::exception& e) { p.problem = std::string ("the count could not be made (") + e.what() + ")"; }
+        catch (const std::exception& e)
+        {
+            if (gen->load() != mine) return;
+            p.problem = std::string ("the count could not be made (") + e.what() + ")";
+        }
         juce::MessageManager::callAsync ([p = std::move (p), gen, mine, self]() mutable
         {
             if (self == nullptr || gen->load() != mine) return;
@@ -983,6 +1325,1360 @@ void SmartFolderEditor::paint (juce::Graphics& g)
         g.drawFittedText (utf8 (error), juce::Rectangle<float> (ex, d.getBottom() - (float) footerH, (float) cancel.getX() - ex - 16, (float) footerH).toNearestInt(),
                           juce::Justification::centredLeft, 2, 1.0f);
     }
+}
+
+} // namespace sv::gui
+
+namespace sv::gui {
+
+// ---- screen 03: colour and icon ------------------------------------------------------------------------
+// Metrics of `.pop.pick` in design/organisation/03-colour-and-icon.html: 600 px wide, 18/20/16 px padding,
+// 12 px corners, an arrow at the row; 30 px colour squares 10 px apart; a 34 px tab control; 8 columns of
+// 64 px icon tiles 6 px apart; 64 px "Your icons" tiles; a 58 px preview strip; the buttons row.
+namespace {
+struct IconWord { const char* key; const char* word; };
+const IconWord categoryIcons[] = {
+    { "category.bass", "Bass" }, { "category.bass.sub", "Sub" }, { "category.drums", "Drums" }, { "category.drums.kick", "Kick" },
+    { "category.drums.snare", "Snare" }, { "category.drums.hihat", "Hi-hat" }, { "category.drums.cymbal", "Cymbal" }, { "category.drums.percussion", "Perc" },
+    { "category.instrument", "Keys" }, { "category.instrument.piano", "Piano" }, { "category.instrument.organ", "Organ" }, { "category.instrument.guitar", "Guitar" },
+    { "category.instrument.strings", "Strings" }, { "category.instrument.brass", "Brass" }, { "category.instrument.woodwind", "Wind" }, { "category.instrument.lead", "Synth" },
+    { "category.instrument.pad", "Pad" }, { "category.instrument.pluck", "Pluck" }, { "category.instrument.stab", "Stab" }, { "category.vocals", "Vocals" },
+    { "category.loop", "Loops" }, { "category.fx", "FX" }, { "category.fx.riser", "Riser" }, { "category.fx.impact", "Impact" } };
+const IconWord genreIcons[] = {
+    { "genre.jungle", "Jungle" }, { "genre.drum-bass", "Drum & bass" }, { "genre.breakbeat", "Breakbeat" }, { "genre.hardcore", "Hardcore" },
+    { "genre.uk-garage", "UK garage" }, { "genre.speed-garage", "Speed garage" }, { "genre.dubstep", "Dubstep" }, { "genre.bass-house", "Bass house" },
+    { "genre.deep-house", "Deep house" }, { "genre.tech-house", "Tech house" }, { "genre.techno", "Techno" }, { "genre.ambient", "Ambient" } };
+const IconWord interfaceIcons[] = {
+    { "ui.folder", "Folder" }, { "ui.group", "Group" }, { "ui.collection", "Collection" }, { "ui.smart", "Smart" },
+    { "ui.song-project", "Song" }, { "ui.pack-project", "Pack" }, { "ui.saved-search", "Search" }, { "ui.favourites", "Favourites" },
+    { "ui.libraries", "Libraries" }, { "ui.link", "Link" }, { "ui.lock", "Lock" }, { "ui.image", "Image" },
+    { "ui.colour", "Colour" }, { "ui.restore", "Restore" }, { "ui.pending", "Pending" }, { "ui.duplicates", "Duplicates" } };
+const char* tabNames[] = { "Instruments", "Categories", "Genres", "Interface" };
+constexpr int popW = 600, popH = 627;
+
+juce::String hexOf (juce::Colour c) { return "#" + c.toDisplayString (false).toUpperCase(); }
+
+void drawChevronDown (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour c)
+{
+    const float s = box.getWidth() / 24.0f;
+    juce::Path p;
+    p.startNewSubPath (box.getX() + 6 * s, box.getY() + 9 * s); p.lineTo (box.getX() + 12 * s, box.getY() + 15 * s); p.lineTo (box.getX() + 18 * s, box.getY() + 9 * s);
+    g.setColour (c);
+    g.strokePath (p, juce::PathStrokeType (2.4f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+} // namespace
+
+std::string kindWordOf (virt::NodeKind k)
+{
+    switch (k)
+    {
+        case virt::NodeKind::group: return "group";
+        case virt::NodeKind::folder: return "folder";
+        case virt::NodeKind::collection: return "collection";
+        case virt::NodeKind::smartFolder: return "smart folder";
+        case virt::NodeKind::songProject: return "song project";
+        case virt::NodeKind::packProject: return "sample pack project";
+    }
+    return "folder";
+}
+
+std::vector<std::optional<juce::Colour>> organisationSwatches (bool wide)
+{
+    const auto& t = theme();
+    std::vector<std::optional<juce::Colour>> v { std::nullopt, t.colour (C::sel), t.colour (C::amber), t.colour (C::coral), t.colour (C::violet),
+                                                 t.colour (C::sky), t.colour (C::gold), t.colour (C::swatchGreen) };
+    if (wide) { v.push_back (t.colour (C::swatchPink)); v.push_back (t.colour (C::ink2)); }
+    return v;
+}
+
+ColourIconPopover::ColourIconPopover (AppModel& m, std::int64_t n) : model (m), node (n)
+{
+    setWantsKeyboardFocus (true);
+    styleEditor (hex, true);
+    hex.setInputRestrictions (7, juce::String ("0123456789abcdefABCDEF") + "#");   // hex digits and the hash sign
+    hex.onReturnKey = [this]
+    {
+        auto text = hex.getText().trim().toUpperCase();
+        if (! text.startsWith ("#")) text = "#" + text;
+        if (text.length() == 7) applyColour (text.toStdString());
+    };
+    addAndMakeVisible (hex);
+    removeIcon.onClick = [this] { applyIcon (std::nullopt); };
+    done.onClick = [this] { close(); };
+    addAndMakeVisible (removeIcon);
+    addAndMakeVisible (done);
+    reload();
+}
+
+ColourIconPopover::~ColourIconPopover() = default;
+
+ColourIconPopover* ColourIconPopover::show (juce::Component& owner, AppModel& model, std::int64_t node, juce::Rectangle<int> anchor)
+{
+    auto* p = new ColourIconPopover (model, node);
+    p->anchorRow = anchor;
+    const int top = juce::jlimit (8, std::max (8, owner.getHeight() - popH - 8), anchor.getCentreY() - 189);
+    p->panelBounds = { anchor.getRight() + 12, top, popW, popH };
+    p->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (p);
+    p->grabKeyboardFocus();
+    return p;
+}
+
+void ColourIconPopover::reload()
+{
+    auto& o = model.organisation();
+    if (auto info = o.node (virt::NodeId { node }))
+    {
+        kindWord = kindWordOf (info->kind);
+        name = info->name;
+        colour = info->colour;
+        icon = info->icon;
+    }
+    for (auto& t : model.tree()) if (t.id == node && t.kind != TreeItem::Kind::folder && t.kind != TreeItem::Kind::library) count = t.count;
+    if (! hex.hasKeyboardFocus (true)) hex.setText (colour ? juce::String (*colour).toUpperCase() : juce::String(), false);
+    userIcons.clear();
+    auto st = model.database().prepare ("SELECT id, sha256 FROM icons WHERE kind = 'custom' AND sha256 IS NOT NULL ORDER BY id");
+    while (st.step())
+    {
+        UserIcon u { st.int64 (0), st.text (1), {}, {} };
+        if (! model.iconFolder().empty())
+            u.image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 ((model.iconFolder() / (u.sha + ".png")).string().c_str())));
+        if (u.image.isValid() && userIcons.size() < 5) userIcons.push_back (u);   // as many as fit beside Import PNG…
+    }
+    layoutCells();
+    repaint();
+}
+
+void ColourIconPopover::layoutCells()
+{
+    cells.clear();
+    const float x0 = (float) panelBounds.getX() + 20, y0 = (float) panelBounds.getY() + 18;
+    const float cw = (560.0f - 7 * 6.0f) / 8.0f;
+    auto add = [&] (const IconWord* list, std::size_t n)
+    {
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const int c = (int) (i % 8), r = (int) (i / 8);
+            cells.push_back ({ list[i].key, list[i].word, { x0 + (float) c * (cw + 6), y0 + 162 + (float) r * 70, cw, 64 } });
+        }
+    };
+    if (tab == 1) add (categoryIcons, std::size (categoryIcons));
+    else if (tab == 0) add (categoryIcons, 20);                  // the sound sources: the categories without Loops, FX, Riser, Impact
+    else if (tab == 2) add (genreIcons, std::size (genreIcons));
+    else add (interfaceIcons, std::size (interfaceIcons));
+    swatches.clear();
+    float x = x0;
+    for (auto& c : organisationSwatches (true)) { swatches.push_back ({ c, { x, y0 + 68, 30, 30 } }); x += 40; }
+    float ux = x0;
+    for (auto& u : userIcons) { u.r = { ux, y0 + 407, 64, 64 }; ux += 72; }
+    importRect = { ux + 4, y0 + 407, 127, 64 };
+}
+
+void ColourIconPopover::resized()
+{
+    const int x0 = panelBounds.getX() + 20, y0 = panelBounds.getY() + 18;
+    hex.setBounds (x0 + 10 * 40 - 10 + 6 + 52, y0 + 68, 120 - 52, 30);
+    done.setBounds (x0 + 560 - done.idealWidth(), y0 + 558, done.idealWidth(), 34);
+    removeIcon.setBounds (done.getX() - 10 - removeIcon.idealWidth(), y0 + 558, removeIcon.idealWidth(), 34);
+    layoutCells();
+}
+
+void ColourIconPopover::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<ColourIconPopover> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+void ColourIconPopover::applyColour (std::optional<std::string> value)
+{
+    model.organise ("Could not change the colour", [&] { return model.organisation().setColour (virt::NodeId { node }, value); });
+    reload();
+}
+
+void ColourIconPopover::applyIcon (std::optional<std::int64_t> iconId)
+{
+    model.organise ("Could not change the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, iconId); });
+    reload();
+}
+
+void ColourIconPopover::importPng()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Choose a PNG to use as an icon", juce::File(), "*.png");
+    juce::Component::SafePointer<ColourIconPopover> self (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self] (const juce::FileChooser& fc)
+    {
+        if (self == nullptr || fc.getResult() == juce::File()) return;
+        auto* owner = self->getParentComponent();
+        if (owner == nullptr) return;
+        IconImportDialog::show (*owner, self->model, self->node, fc.getResult().getFullPathName().toStdString(), [self] { if (self != nullptr) self->reload(); });
+    });
+}
+
+void ColourIconPopover::mouseMove (const juce::MouseEvent& e)
+{
+    std::string key;
+    for (auto& c : cells) if (c.r.contains (e.position)) key = c.key;
+    if (key != hoverKey) { hoverKey = key; repaint(); }
+}
+
+void ColourIconPopover::mouseUp (const juce::MouseEvent& e)
+{
+    if (! panelBounds.toFloat().contains (e.position)) { close(); return; }
+    for (std::size_t i = 0; i < swatches.size(); ++i)
+        if (swatches[i].second.contains (e.position))
+        {
+            applyColour (swatches[i].first ? std::optional<std::string> (hexOf (*swatches[i].first).toStdString()) : std::nullopt);
+            return;
+        }
+    for (int i = 0; i < (int) tabRects.size(); ++i)
+        if (tabRects[(std::size_t) i].contains (e.position)) { tab = i; layoutCells(); repaint(); return; }
+    for (auto& c : cells)
+        if (c.r.contains (e.position))
+        {
+            auto id = model.organisation().builtinIcon (c.key);
+            if (id) applyIcon (*id);
+            return;
+        }
+    for (auto& u : userIcons) if (u.r.contains (e.position)) { applyIcon (u.id); return; }
+    if (importRect.contains (e.position)) importPng();
+}
+
+bool ColourIconPopover::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    return false;
+}
+
+void ColourIconPopover::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    const auto p = panelBounds.toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.6f), 44, { 0, 18 }).drawForRectangle (g, panelBounds);
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (p, 12);
+    g.setColour (t.colour (C::line));
+    g.drawRoundedRectangle (p.reduced (0.5f), 12, 1);
+    {
+        // The arrow at the row: a 14 px square turned 45 degrees, its left and top edges outlined.
+        const float ay = (float) anchorRow.getCentreY();
+        juce::Path arrow;
+        arrow.startNewSubPath (p.getX() + 1, ay - 9);
+        arrow.lineTo (p.getX() - 8, ay);
+        arrow.lineTo (p.getX() + 1, ay + 9);
+        arrow.closeSubPath();
+        g.setColour (t.colour (C::panel));
+        g.fillPath (arrow);
+        g.setColour (t.colour (C::line));
+        g.drawLine (p.getX() + 1, ay - 9, p.getX() - 8, ay, 1);
+        g.drawLine (p.getX() - 8, ay, p.getX() + 1, ay + 9, 1);
+    }
+    const float x0 = p.getX() + 20, y0 = p.getY() + 18;
+    const auto accent = colour ? juce::Colour::fromString ("ff" + colour->substr (1)) : t.colour (C::ink2);
+    // Title.
+    t.drawIcon (g, "ui.colour", { x0, y0 + 2, 22, 22 }, t.colour (C::sel));
+    const auto tf = t.fontPx (18, Weight::bold);
+    g.setColour (t.colour (C::ink));
+    g.setFont (tf);
+    g.drawText ("Colour and icon", juce::Rectangle<float> (x0 + 32, y0, 300, 26), juce::Justification::centredLeft);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (15, Weight::medium));
+    g.drawText (juce::String::fromUTF8 ("\xE2\x80\x94 ") + utf8 (kindWord) + juce::String::fromUTF8 (" \xE2\x80\x9C") + utf8 (name) + juce::String::fromUTF8 ("\xE2\x80\x9D"),
+                juce::Rectangle<float> (x0 + 32 + textWidth (tf, "Colour and icon") + 10, y0, 380, 26), juce::Justification::centredLeft, true);
+    // Colour.
+    const auto lf = t.fontPx (14.5f, Weight::semibold);
+    g.setFont (lf);
+    g.setColour (t.colour (C::ink2));
+    g.drawText ("Colour", juce::Rectangle<float> (x0, y0 + 41, 200, 18), juce::Justification::centredLeft);
+    for (auto& [c, r] : swatches)
+    {
+        const bool current = c ? (colour && juce::String (*colour).equalsIgnoreCase (hexOf (*c))) : ! colour.has_value();
+        if (current)
+        {
+            g.setColour (t.colour (C::ink));
+            g.fillRoundedRectangle (r.expanded (4), 11);
+            g.setColour (t.colour (C::panel));
+            g.fillRoundedRectangle (r.expanded (2), 9.5f);
+        }
+        if (c) { g.setColour (*c); g.fillRoundedRectangle (r, 8); }
+        else
+        {
+            g.setColour (t.colour (C::ink3));
+            g.drawRoundedRectangle (r.reduced (1), 8, 2);
+            g.drawLine (r.getRight() - 4, r.getY() + 4, r.getX() + 4, r.getBottom() - 4, 2);
+        }
+    }
+    {
+        const auto frame = juce::Rectangle<float> ((float) hex.getX() - 52, (float) hex.getY() - 1, 120, 32);
+        drawFieldBox (g, frame, hex.hasKeyboardFocus (true));
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.fontPx (15));
+        g.drawText ("Hex", frame.withTrimmedLeft (10), juce::Justification::centredLeft);
+    }
+    // Built-in icons and the tabs.
+    g.setFont (lf);
+    g.setColour (t.colour (C::ink2));
+    g.drawText ("Built-in icons", juce::Rectangle<float> (x0, y0 + 116, 200, 34), juce::Justification::centredLeft);
+    {
+        const auto sf = t.fontPx (14.5f, Weight::semibold);
+        float total = 6;
+        for (auto* n : tabNames) total += textWidth (sf, n) + 24 + 2;
+        auto seg = juce::Rectangle<float> (x0 + 560 - total, y0 + 116, total, 34);
+        g.setColour (t.colour (C::well));
+        g.fillRoundedRectangle (seg, 8);
+        g.setColour (t.colour (C::line));
+        g.drawRoundedRectangle (seg.reduced (0.5f), 8, 1);
+        tabRects.clear();
+        float x = seg.getX() + 3;
+        for (int i = 0; i < 4; ++i)
+        {
+            const float w = textWidth (sf, tabNames[i]) + 24;
+            const auto r = juce::Rectangle<float> (x, seg.getY() + 3, w, seg.getHeight() - 6);
+            tabRects.push_back (r);
+            if (i == tab)
+            {
+                g.setColour (t.colour (C::raised));
+                g.fillRoundedRectangle (r, 6);
+                g.setColour (t.colour (C::sel));
+                g.fillRect (r.getX() + 4, r.getBottom() - 2, r.getWidth() - 8, 2.0f);
+            }
+            g.setColour (i == tab ? t.colour (C::ink) : t.colour (C::ink2));
+            g.setFont (sf);
+            g.drawText (tabNames[i], r, juce::Justification::centred);
+            x += w + 2;
+        }
+    }
+    for (auto& c : cells)
+    {
+        const bool current = icon && icon->kind == virt::IconRef::Kind::builtin && icon->key == c.key;
+        const bool hover = c.key == hoverKey && ! current;
+        g.setColour (current ? t.colour (C::safeBg) : hover ? t.colour (C::raised) : t.colour (C::well));
+        g.fillRoundedRectangle (c.r, 8);
+        if (current) { g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (c.r.reduced (0.5f), 8, 1); }
+        const auto ink = current || hover ? t.colour (C::ink) : t.colour (C::ink2);
+        t.drawIcon (g, c.key, { c.r.getCentreX() - 12, c.r.getY() + 10, 24, 24 }, ink);
+        g.setColour (ink);
+        g.setFont (t.fontPx (13.5f));
+        g.drawText (c.word, juce::Rectangle<float> (c.r.getX() + 2, c.r.getY() + 37, c.r.getWidth() - 4, 18), juce::Justification::centred, true);
+    }
+    // Your icons.
+    g.setFont (lf);
+    g.setColour (t.colour (C::ink2));
+    g.drawText ("Your icons", juce::Rectangle<float> (x0, y0 + 382, 120, 18), juce::Justification::centredLeft);
+    g.setColour (t.colour (C::ink3));
+    g.setFont (t.fontPx (14.5f, Weight::medium));
+    g.drawText (juce::String::fromUTF8 ("PNG \xC2\xB7 up to 1024 \xC3\x97 1024 px \xC2\xB7 2 MB"), juce::Rectangle<float> (x0 + textWidth (lf, "Your icons") + 8, y0 + 382, 400, 18), juce::Justification::centredLeft);
+    for (auto& u : userIcons)
+    {
+        const bool current = icon && icon->kind == virt::IconRef::Kind::custom && icon->id == u.id;
+        g.setColour (current ? t.colour (C::safeBg) : t.colour (C::well));
+        g.fillRoundedRectangle (u.r, 8);
+        if (current) { g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (u.r.reduced (0.5f), 8, 1); }
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (u.image, u.r.withSizeKeepingCentre (32, 32));
+    }
+    {
+        g.setColour (t.colour (C::raised));
+        g.fillRoundedRectangle (importRect, 7);
+        g.setColour (t.colour (C::line));
+        g.drawRoundedRectangle (importRect.reduced (0.5f), 7, 1);
+        t.drawIcon (g, "ui.plus", { importRect.getCentreX() - 8, importRect.getY() + 8, 16, 16 }, t.colour (C::ink));
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.fontPx (15, Weight::semibold));
+        g.drawText (juce::String::fromUTF8 ("Import PNG\xE2\x80\xA6"), juce::Rectangle<float> (importRect.getX(), importRect.getY() + 36, importRect.getWidth(), 22), juce::Justification::centred);
+    }
+    // Preview: the sidebar row at real size, and the icon large.
+    {
+        const auto strip = juce::Rectangle<float> (x0, y0 + 486, 560, 58);
+        g.setColour (t.colour (C::well));
+        g.fillRoundedRectangle (strip, 8);
+        g.setColour (t.colour (C::ink2));
+        g.setFont (lf);
+        g.drawText ("Preview", juce::Rectangle<float> (strip.getX() + 14, strip.getY(), 80, strip.getHeight()), juce::Justification::centredLeft);
+        const auto row = juce::Rectangle<float> (strip.getX() + 14 + textWidth (lf, "Preview") + 18, strip.getCentreY() - 14, 236, 28);
+        g.setColour (t.colour (C::panel));
+        g.fillRoundedRectangle (row, 6);
+        drawChevronDown (g, { row.getX() + 10, row.getCentreY() - 7, 14, 14 }, t.colour (C::ink3));
+        const auto iconBox = juce::Rectangle<float> (row.getX() + 10 + 14 + 7, row.getCentreY() - 9, 18, 18);
+        auto drawNodeIcon = [&] (juce::Rectangle<float> box)
+        {
+            if (icon && icon->kind == virt::IconRef::Kind::builtin) t.drawIcon (g, icon->key, box, accent);
+            else if (icon)
+            {
+                const auto image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 ((model.iconFolder() / (icon->key + ".png")).string().c_str())));
+                if (image.isValid()) g.drawImage (image, box);
+            }
+            else { g.setColour (accent); g.fillRoundedRectangle (box.withSizeKeepingCentre (box.getWidth() * 0.55f, box.getHeight() * 0.55f), 3); }
+        };
+        drawNodeIcon (iconBox);
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.fontPx (15));
+        g.drawText (utf8 (name), juce::Rectangle<float> (iconBox.getRight() + 7, row.getY(), 150, row.getHeight()), juce::Justification::centredLeft, true);
+        if (count >= 0)
+        {
+            g.setColour (t.colour (C::ink3));
+            g.setFont (t.fontPx (14));
+            g.drawText (juce::String (count), row.withTrimmedRight (10), juce::Justification::centredRight);
+        }
+        drawNodeIcon ({ row.getRight() + 16, strip.getCentreY() - 12, 24, 24 });   // as drawn: a little larger than the row's
+    }
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    g.drawText ("Only changes how the " + utf8 (kindWord) + " looks in Sonic Vault.", juce::Rectangle<float> (x0, y0 + 558, (float) removeIcon.getX() - x0 - 10, 34), juce::Justification::centredLeft, true);
+}
+
+// ---- screen 09: icon import ----------------------------------------------------------------------------
+IconImportDialog* IconImportDialog::show (juce::Component& owner, AppModel& model, std::int64_t node, const std::filesystem::path& file, std::function<void()> onImported)
+{
+    auto* d = new IconImportDialog (model, node, file);
+    d->onImported = std::move (onImported);
+    d->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (d);
+    d->grabKeyboardFocus();
+    return d;
+}
+
+IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem::path f) : model (m), node (n), file (std::move (f))
+{
+    setWantsKeyboardFocus (true);
+    if (auto info = model.organisation().node (virt::NodeId { node })) nodeName = info->name;
+    const auto fileName = file.filename().string();
+    const virt::png::Limits limits;
+    std::error_code ec;
+    bytes = (std::size_t) std::filesystem::file_size (file, ec);
+    auto refuse = [&] (const std::string& title, const std::string& reason) { refusalTitle = title; refusalReason = reason; };
+    if (ec) refuse ("The file cannot be read", fileName + " could not be opened.");
+    else if (bytes > limits.maxFileBytes)
+    {
+        char size[32];
+        std::snprintf (size, sizeof size, "%.1f MB", (double) bytes / (1024.0 * 1024.0));
+        refuse ("File too big", fileName + " is " + size + ". Icons can be up to 2 MB.");
+    }
+    else
+    {
+        std::ifstream in (file, std::ios::binary);
+        std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        auto canonical = virt::png::canonicalise (data, limits);
+        if (! canonical)
+        {
+            const auto& code = canonical.error().code;
+            const auto& message = canonical.error().message;
+            const std::string title = code == virt::errc::notPng ? "Not a PNG file"
+                                    : code == virt::errc::tooSmall ? "Image too small"
+                                    : code == virt::errc::tooLarge ? "Image too large"
+                                    : code == virt::errc::damaged ? "The PNG is damaged"
+                                    : message.find ("nterlac") != std::string::npos ? "Interlaced PNG" : "This PNG cannot be used";
+            // Screen 09's wording where the reason is known here; otherwise the checker's own message.
+            const bool jpeg = data.size() >= 3 && (unsigned char) data[0] == 0xFF && (unsigned char) data[1] == 0xD8 && (unsigned char) data[2] == 0xFF;
+            if (code == virt::errc::notPng)
+                refuse (title, fileName + (jpeg ? " is a JPEG image." : " is not a PNG image.") + " Icons must be PNG files: export it as PNG and try again.");
+            else if (title == "Interlaced PNG")
+                refuse (title, fileName + " is interlaced, which icons don\xE2\x80\x99t support yet. Save it again without interlacing.");
+            else
+                refuse (title, fileName + ": " + message);
+        }
+        else
+        {
+            // Only Sonic Vault's own canonical re-encoding is decoded by JUCE (docs/streams/B-libpng-review.md).
+            width = canonical->width;
+            height = canonical->height;
+            preview = juce::ImageFileFormat::loadFrom (canonical->png.data(), canonical->png.size());
+        }
+    }
+    cancel.onClick = [this] { close(); };
+    use.onClick = [this]
+    {
+        std::optional<std::int64_t> stored;
+        const bool ok = model.organise ("Could not import the icon", [&]() -> sv::Result<void>
+        {
+            auto imported = virt::importIcon (model.organisation(), file, model.iconFolder());
+            if (! imported) return imported.error();
+            stored = imported->iconId;
+            return {};
+        });
+        if (ok && stored) model.organise ("Could not use the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, stored); });
+        auto done = onImported;
+        close();
+        if (done) done();
+    };
+    use.setVisible (refusalTitle.empty());
+    if (! refusalTitle.empty()) cancel.setButtonText ("Close");
+    addChildComponent (use);
+    addAndMakeVisible (cancel);
+}
+
+void IconImportDialog::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<IconImportDialog> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+bool IconImportDialog::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    return true;
+}
+
+juce::Rectangle<int> IconImportDialog::box() const
+{
+    return getLocalBounds().withSizeKeepingCentre (760, refusalTitle.empty() ? 472 : 52 + 18 + 74 + 18 + 58);
+}
+
+void IconImportDialog::resized()
+{
+    const auto b = box();
+    const int fy = b.getBottom() - 58 + 12;
+    use.setBounds (b.getRight() - 18 - use.idealWidth(), fy, use.idealWidth(), 34);
+    cancel.setBounds ((use.isVisible() ? use.getX() : b.getRight() - 8) - 10 - cancel.idealWidth(), fy, cancel.idealWidth(), 34);
+}
+
+void IconImportDialog::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::scrim));
+    const auto b = box().toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.6f), 60, { 0, 24 }).drawForRectangle (g, box());
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (b, 12);
+    g.setColour (t.colour (C::line));
+    g.fillRect (b.getX(), b.getY() + 51, b.getWidth(), 1.0f);
+    g.fillRect (b.getX(), b.getBottom() - 58, b.getWidth(), 1.0f);
+    g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
+    const float x0 = b.getX() + 18;
+    t.drawIcon (g, "ui.image", { x0, b.getY() + 17, 18, 18 }, t.colour (C::sel));
+    const auto tf = t.fontPx (18, Weight::bold);
+    g.setColour (t.colour (C::ink));
+    g.setFont (tf);
+    g.drawText ("Import PNG icon", juce::Rectangle<float> (x0 + 30, b.getY(), 300, 52), juce::Justification::centredLeft);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (15, Weight::medium));
+    g.drawText (juce::String::fromUTF8 ("\xE2\x80\x94 for \xE2\x80\x9C") + utf8 (nodeName) + juce::String::fromUTF8 ("\xE2\x80\x9D"),
+                juce::Rectangle<float> (x0 + 30 + textWidth (tf, "Import PNG icon") + 12, b.getY(), 400, 52), juce::Justification::centredLeft);
+    const auto fileName = utf8 (file.filename().string());
+    if (! refusalTitle.empty())
+    {
+        // A refusal reads as drawn on screen 09: a coral bar, the no-entry icon, a title and the reason.
+        const auto card = juce::Rectangle<float> (x0, b.getY() + 52 + 18, b.getWidth() - 36, 74);
+        g.setColour (t.colour (C::panel).brighter (0.04f));
+        g.fillRoundedRectangle (card, 8);
+        g.setColour (t.colour (C::line));
+        g.drawRoundedRectangle (card.reduced (0.5f), 8, 1);
+        g.setColour (t.colour (C::coral));
+        g.fillRoundedRectangle (card.withWidth (3), 1.5f);
+        t.drawIcon (g, "ui.not-allowed", { card.getX() + 20, card.getY() + 14, 20, 20 }, t.colour (C::coral));
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.fontPx (16, Weight::semibold));
+        g.drawText (utf8 (refusalTitle), juce::Rectangle<float> (card.getX() + 56, card.getY() + 12, card.getWidth() - 70, 22), juce::Justification::centredLeft);
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.fontPx (14.5f));
+        g.drawFittedText (utf8 (refusalReason), juce::Rectangle<float> (card.getX() + 56, card.getY() + 36, card.getWidth() - 70, 32).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+        g.setColour (t.colour (C::ink2));
+        g.drawText ("Nothing was stored, and the file you chose was not changed.", juce::Rectangle<float> (x0, b.getBottom() - 58, 500, 58), juce::Justification::centredLeft);
+        return;
+    }
+    // The image at the sizes the app uses: 64, 32, 24 and 18 px, bottoms aligned.
+    const float base = b.getY() + 52 + 70;
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    float x = x0 + 4;
+    for (float s : { 58.0f, 30.0f, 24.0f, 18.0f })
+    {
+        g.drawImage (preview, juce::Rectangle<float> (x, base - s, s, s));
+        x += s + 20;
+    }
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.fontPx (16, Weight::semibold));
+    g.drawText (fileName, juce::Rectangle<float> (x0 + 223, b.getY() + 90, 400, 22), juce::Justification::centredLeft);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    char meta[96];
+    std::snprintf (meta, sizeof meta, "%d \xC3\x97 %d px \xC2\xB7 RGBA \xC2\xB7 %.1f kB", width, height, (double) bytes / 1024.0);
+    g.drawText (juce::String::fromUTF8 (meta), juce::Rectangle<float> (x0 + 223, b.getY() + 111, 400, 20), juce::Justification::centredLeft);
+    // In the sidebar, selected, and as a drop target.
+    const char* labels[] = { "In the sidebar", "Selected", "Drop target" };
+    const float bw = (b.getWidth() - 36 - 2 * 11) / 3;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto card = juce::Rectangle<float> (x0 + (float) i * (bw + 11), b.getY() + 144, bw, 84);
+        g.setColour (t.colour (C::line));
+        g.drawRoundedRectangle (card.reduced (0.5f), 8, 1);
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.fontPx (14.5f));
+        g.drawText (labels[i], juce::Rectangle<float> (card.getX() + 12, card.getY() + 12, bw - 24, 22), juce::Justification::centredLeft);
+        auto row = juce::Rectangle<float> (card.getX() + 12, card.getY() + 43, bw - 24, 28);
+        if (i == 1)
+        {
+            g.setColour (t.colour (C::raised));
+            g.fillRoundedRectangle (row, 4);
+            g.setColour (t.colour (C::sel));
+            g.fillRect (row.getX(), row.getY(), 3.0f, row.getHeight());
+        }
+        if (i == 2)
+        {
+            g.setColour (t.colour (C::dropFill));
+            g.fillRoundedRectangle (row, 6);
+            g.setColour (t.colour (C::sel));
+            g.drawRoundedRectangle (row.reduced (1), 6, 2);
+        }
+        g.drawImage (preview, juce::Rectangle<float> (row.getX() + 8, row.getCentreY() - 9, 18, 18));
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.fontPx (15));
+        g.drawText (utf8 (nodeName), juce::Rectangle<float> (row.getX() + 34, row.getY(), row.getWidth() - 70, row.getHeight()), juce::Justification::centredLeft, true);
+        if (i < 2)
+        {
+            std::int64_t n = -1;
+            for (auto& it : model.tree()) if (it.id == node && it.kind == TreeItem::Kind::collection) n = it.count;
+            if (n >= 0)
+            {
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.fontPx (14));
+                g.drawText (juce::String (n), row.withTrimmedRight (8), juce::Justification::centredRight);
+            }
+        }
+    }
+    // What was checked.
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.fontPx (15, Weight::bold));
+    g.drawText ("Checked", juce::Rectangle<float> (x0, b.getY() + 244, 200, 22), juce::Justification::centredLeft);
+    char sizeLine[96];
+    std::snprintf (sizeLine, sizeof sizeLine, "16 to 1024 px on each side; file under 2 MB");
+    std::string stored;
+    {
+        std::ifstream in (file, std::ios::binary);
+        std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        if (auto c = virt::png::canonicalise (data)) { const auto h = sv::sha256Hex (c->png); stored = h.substr (0, 4) + "\xE2\x80\xA6" + h.substr (h.size() - 4); }
+    }
+    const juce::String lines[] = {
+        juce::String::fromUTF8 ("A real PNG (from the file\xE2\x80\x99s contents, not its name)"),
+        juce::String (sizeLine),
+        "Decoded completely: every chunk checksum and the image data are intact",
+        juce::String::fromUTF8 (("Copied into Sonic Vault\xE2\x80\x99s own data folder as icons/" + stored + ".png, never into a sample folder; the original can be moved or deleted").c_str()) };
+    float ly = b.getY() + 272;
+    for (auto& line : lines)
+    {
+        juce::Path tick;
+        tick.startNewSubPath (x0 + 2, ly + 10); tick.lineTo (x0 + 6, ly + 14); tick.lineTo (x0 + 13, ly + 6);
+        g.setColour (t.colour (C::sel));
+        g.strokePath (tick, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.fontPx (14.5f));
+        const int h = textWidth (t.fontPx (14.5f), line) > b.getWidth() - 36 - 30 ? 40 : 20;
+        g.drawFittedText (line, juce::Rectangle<float> (x0 + 30, ly, b.getWidth() - 36 - 30, (float) h).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+        ly += (float) h + 8;
+    }
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    g.drawText ("Square images look best. Transparent backgrounds are kept.", juce::Rectangle<float> (x0, b.getBottom() - 58, 500, 58), juce::Justification::centredLeft);
+}
+
+} // namespace sv::gui
+
+namespace sv::gui {
+
+// ---- screen 04: the drag chip and the explanation --------------------------------------------------------
+void DragOverlay::paint (juce::Graphics& g)
+{
+    if (view.mode == DragView::Mode::none) return;
+    const auto& t = theme();
+    const bool deny = view.mode == DragView::Mode::deny;
+    // `.drag`: 32 px, padding 0 12 0 10, 8 px gaps, semibold 15 px, raised with a line border and a shadow.
+    const auto cf = t.fontPx (15, Weight::semibold);
+    const auto bf = t.fontPx (14, Weight::bold);
+    const juce::String badge = view.badge > 0 ? juce::String (view.badge) : juce::String();
+    const float badgeW = badge.isEmpty() ? 0.0f : textWidth (bf, badge) + 16 + 8;
+    const float w = 10 + 18 + 8 + textWidth (cf, view.chip) + badgeW + 12;
+    const auto chip = juce::Rectangle<float> (view.pointer.x + 6, view.pointer.y - 8, w, 32);
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.45f), 22, { 0, 8 }).drawForRectangle (g, chip.toNearestInt());
+    g.setColour (t.colour (C::raised));
+    g.fillRoundedRectangle (chip, 8);
+    g.setColour (deny ? t.colour (C::coral) : t.colour (C::line));
+    g.drawRoundedRectangle (chip.reduced (0.5f), 8, 1);
+    t.drawIcon (g, deny ? "ui.not-allowed" : view.chipIcon, { chip.getX() + 10, chip.getCentreY() - 9, 18, 18 }, deny ? t.colour (C::coral) : view.chipColour);
+    g.setColour (t.colour (C::ink));
+    g.setFont (cf);
+    g.drawText (view.chip, juce::Rectangle<float> (chip.getX() + 36, chip.getY(), textWidth (cf, view.chip) + 2, 32), juce::Justification::centredLeft);
+    if (badge.isNotEmpty())
+    {
+        const auto b = juce::Rectangle<float> (chip.getRight() - 12 - (badgeW - 8), chip.getCentreY() - 10, badgeW - 8, 20);
+        drawPill (g, b, badge, t.colour (C::sel), t.colour (C::selInk), bf);
+    }
+    if (view.tipTitle.isEmpty()) return;
+    // `.tip`: well, line border (coral when refused), 8 px corners, padding 8 12, 14.5 px, the first line bold.
+    const auto tf = t.fontPx (14.5f, Weight::bold), rf = t.fontPx (14.5f);
+    const float tipW = 300;
+    juce::AttributedString text;
+    text.append (view.tipTitle + "\n", tf, t.colour (C::ink));
+    text.append (view.tipText, rf, t.colour (C::ink2));
+    text.setWordWrap (juce::AttributedString::byWord);
+    text.setLineSpacing (2.5f);
+    juce::TextLayout layout;
+    layout.createLayout (text, tipW - 24);
+    const auto tip = juce::Rectangle<float> (view.pointer.x - 112, chip.getBottom() + 14, tipW, layout.getHeight() + 16);
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.4f), 18, { 0, 6 }).drawForRectangle (g, tip.toNearestInt());
+    g.setColour (t.colour (C::well));
+    g.fillRoundedRectangle (tip, 8);
+    g.setColour (deny ? t.colour (C::coral) : t.colour (C::line));
+    g.drawRoundedRectangle (tip.reduced (0.5f), 8, 1);
+    layout.draw (g, tip.reduced (12, 8));
+}
+
+} // namespace sv::gui
+
+namespace sv::gui {
+
+// ---- screen 06: saved searches -----------------------------------------------------------------------------
+// As drawn: a 758 px panel 6 px under the search field; "Save this search" with a name field and two buttons
+// in a well; 40 px rows with a handle, the saved-search icon in sky, the name (semibold) and a summary;
+// Rename and Delete on the row under the pointer; "Recent" with 32 px rows; the note at the bottom.
+namespace {
+constexpr int ssW = 758, ssRow = 40, ssRecent = 32;
+}
+
+SavedSearchPanel* SavedSearchPanel::show (juce::Component& owner, AppModel& model, juce::Rectangle<int> searchBox)
+{
+    const juce::Rectangle<int> panel (std::max (8, searchBox.getX() - 93), searchBox.getBottom() + 6, ssW, 0);
+    auto* p = new SavedSearchPanel (model, panel);
+    p->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (p);
+    p->name.grabKeyboardFocus();
+    return p;
+}
+
+SavedSearchPanel::SavedSearchPanel (AppModel& m, juce::Rectangle<int> panel) : model (m), panelBounds (panel)
+{
+    setWantsKeyboardFocus (true);
+    styleEditor (name, true);
+    name.setTextToShowWhenEmpty ("Name this search", theme().colour (C::ink3));
+    name.onReturnKey = [this] { save.triggerClick(); };
+    // A suggested name, as drawn ("rolling reese 170-176 F#" gives "Rolling Reese F#"): the typed words,
+    // capitalised, without the numbers and ranges the filters already show. Selected, so typing replaces it.
+    {
+        juce::StringArray words;
+        words.addTokens (model.queryText().trim(), " ", "\"");
+        juce::String suggestion;
+        for (auto w : words)
+        {
+            w = w.unquoted().trim();
+            if (w.isEmpty() || ! w.containsAnyOf ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")) continue;
+            suggestion << (suggestion.isEmpty() ? "" : " ") << w.substring (0, 1).toUpperCase() << w.substring (1);
+        }
+        name.setText (suggestion, false);
+        name.selectAll();
+    }
+    addAndMakeVisible (name);
+    save.onClick = [this]
+    {
+        const auto n = trim (name.getText().toStdString());
+        if (n.empty()) { error = "Give the search a name."; repaint(); return; }
+        const auto q = SmartFolderEditor::forNew (model, std::nullopt).query;
+        if (model.organise ("Could not save the search", [&]() -> sv::Result<void> { auto r = model.organisation().saveSearch (n, q); if (! r) return r.error(); return {}; }))
+        { name.setText ({}, false); error.clear(); reload(); }
+    };
+    saveSmart.onClick = [this]
+    {
+        auto setup = SmartFolderEditor::forNew (model, std::nullopt);
+        if (name.getText().trim().isNotEmpty()) setup.name = name.getText().trim().toStdString();
+        auto* owner = getParentComponent();
+        close();
+        if (owner != nullptr) SmartFolderEditor::show (*owner, model, setup);
+    };
+    addAndMakeVisible (save);
+    addAndMakeVisible (saveSmart);
+    reload();
+}
+
+void SavedSearchPanel::reload()
+{
+    saved.clear();
+    if (auto s = model.organisation().savedSearches()) saved = *s;
+    recent = model.recentSearches();
+    if (recent.size() > 5) recent.resize (5);
+    const int h = 18 + 22 + 6 + 58 + 18 + 22 + 6 + (int) saved.size() * ssRow + (recent.empty() ? 0 : 18 + 22 + 6 + (int) recent.size() * ssRecent) + 16 + 1 + 12 + 44 + 14;
+    panelBounds.setHeight (h);
+    resized();
+    repaint();
+}
+
+juce::Rectangle<float> SavedSearchPanel::rowRect (int i) const
+{
+    const float x = (float) panelBounds.getX() + 16, y = (float) panelBounds.getY() + 18 + 22 + 6 + 58 + 18 + 22 + 6;
+    return { x, y + (float) i * ssRow, (float) ssW - 32, (float) ssRow };
+}
+
+juce::Rectangle<float> SavedSearchPanel::recentRect (int i) const
+{
+    const auto last = rowRect ((int) saved.size());
+    return { last.getX(), last.getY() + 18 + 22 + 6 + (float) i * ssRecent, last.getWidth(), (float) ssRecent };
+}
+
+juce::Rectangle<float> SavedSearchPanel::deleteRect (int i) const { const auto r = rowRect (i); return { r.getRight() - 8 - 68, r.getCentreY() - 15, 68, 30 }; }
+juce::Rectangle<float> SavedSearchPanel::renameRect (int i) const { const auto d = deleteRect (i); return { d.getX() - 6 - 80, d.getY(), 80, 30 }; }
+
+int SavedSearchPanel::rowAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < (int) saved.size(); ++i) if (rowRect (i).contains (p)) return i;
+    return -1;
+}
+
+void SavedSearchPanel::resized()
+{
+    const int x = panelBounds.getX() + 16 + 10, y = panelBounds.getY() + 18 + 22 + 6 + 11;
+    const int sw = saveSmart.idealWidth(), bw = save.idealWidth();
+    saveSmart.setBounds (panelBounds.getRight() - 16 - 10 - sw, y, sw, 34);
+    save.setBounds (saveSmart.getX() - 10 - bw, y, bw, 34);
+    name.setBounds (x + 1, y + 1, save.getX() - 10 - x - 2, 32);
+}
+
+void SavedSearchPanel::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<SavedSearchPanel> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+juce::String SavedSearchPanel::summary (const search::SmartQuery& q, const library::Vocabulary& vocab)
+{
+    juce::StringArray parts;
+    auto words = juce::String::fromUTF8 (q.text.c_str()).trim();
+    for (auto& c : q.categories) if (auto term = vocab.bySlug ("category", c)) words += (words.isEmpty() ? "" : " ") + juce::String::fromUTF8 (term->name.c_str()).toLowerCase();
+    if (q.bpmMin || q.bpmMax) words += (words.isEmpty() ? "" : " ") + (q.bpmMin ? juce::String ((int) *q.bpmMin) : juce::String()) + juce::String::fromUTF8 ("\xE2\x80\x93") + (q.bpmMax ? juce::String ((int) *q.bpmMax) : juce::String());
+    if (words.isNotEmpty()) parts.add (words);
+    if (q.pitchClass) parts.add (juce::String ("note ") + noteNames[*q.pitchClass % 12]);
+    for (auto& gnr : q.genres) if (auto term = vocab.bySlug ("genre", gnr)) parts.add (juce::String::fromUTF8 (term->name.c_str()));
+    if (q.minRating) parts.add ("rating " + juce::String (*q.minRating) + "+");
+    if (q.favouritesOnly) parts.add ("favourites");
+    if (q.match == search::SmartQuery::Match::any) parts.add ("any rule");
+    return parts.joinIntoString (juce::String::fromUTF8 (" \xC2\xB7 "));
+}
+
+void SavedSearchPanel::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    const auto p = panelBounds.toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.55f), 36, { 0, 14 }).drawForRectangle (g, panelBounds);
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (p, 12);
+    g.setColour (t.colour (C::line));
+    g.drawRoundedRectangle (p.reduced (0.5f), 12, 1);
+    const float x0 = p.getX() + 16;
+    const auto lf = t.fontPx (14.5f, Weight::semibold);
+    auto label = [&] (const juce::String& text, float y, const juce::String& extra = {})
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (lf);
+        g.drawText (text, juce::Rectangle<float> (x0, y, 300, 22), juce::Justification::centredLeft);
+        if (extra.isNotEmpty())
+        {
+            g.setColour (t.colour (C::ink3));
+            g.setFont (t.fontPx (14.5f, Weight::medium));
+            g.drawText (extra, juce::Rectangle<float> (x0 + textWidth (lf, text) + 8, y, 400, 22), juce::Justification::centredLeft);
+        }
+    };
+    float y = p.getY() + 18;
+    label ("Save this search", y);
+    y += 22 + 6;
+    {
+        const auto well = juce::Rectangle<float> (x0, y, (float) ssW - 32, 58);
+        g.setColour (t.colour (C::well));
+        g.fillRoundedRectangle (well, 8);
+        g.setColour (t.colour (C::line));
+        g.drawRoundedRectangle (well.reduced (0.5f), 8, 1);
+        drawFieldBox (g, name.getBounds().toFloat().expanded (1), name.hasKeyboardFocus (true));
+        if (error.isNotEmpty())
+        {
+            g.setColour (t.colour (C::coral));
+            g.setFont (t.fontPx (13.5f));
+            g.drawText (error, juce::Rectangle<float> (x0 + 12, well.getBottom() - 2, 400, 16), juce::Justification::centredLeft);
+        }
+    }
+    y += 58 + 18;
+    label ("Saved searches", y, juce::String::fromUTF8 ("\xE2\x80\x94 drag to reorder"));
+    const auto& vocab = model.vocabulary();
+    for (int i = 0; i < (int) saved.size(); ++i)
+    {
+        const auto r = rowRect (i);
+        const bool hover = i == hoverRow && dragFrom < 0;
+        const bool dragged = i == dragFrom;
+        if (hover) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (r, 7); }
+        const float alpha = dragged ? 0.4f : 1.0f;
+        t.drawIcon (g, "ui.drag-handle", { r.getX() + 8, r.getCentreY() - 8, 16, 16 }, t.colour (C::ink3).withMultipliedAlpha (alpha));
+        t.drawIcon (g, "ui.saved-search", { r.getX() + 34, r.getCentreY() - 9, 18, 18 }, t.colour (C::sky).withMultipliedAlpha (alpha));
+        const auto nf = t.fontPx (15, Weight::semibold);
+        g.setColour (t.colour (C::ink).withMultipliedAlpha (alpha));
+        g.setFont (nf);
+        g.drawText (utf8 (saved[(std::size_t) i].name), juce::Rectangle<float> (r.getX() + 62, r.getY(), 190, r.getHeight()), juce::Justification::centredLeft, true);
+        g.setColour (t.colour (C::ink2).withMultipliedAlpha (alpha));
+        g.setFont (t.fontPx (14.5f));
+        const float sx = r.getX() + 262;
+        g.drawText (summary (saved[(std::size_t) i].query, vocab), juce::Rectangle<float> (sx, r.getY(), (hover ? renameRect (i).getX() - 8 : r.getRight() - 8) - sx, r.getHeight()), juce::Justification::centredLeft, true);
+        if (hover)
+        {
+            for (auto [rr, text] : { std::pair<juce::Rectangle<float>, const char*> { renameRect (i), "Rename" }, { deleteRect (i), "Delete" } })
+            {
+                g.setColour (t.colour (C::raised).brighter (0.05f));
+                g.fillRoundedRectangle (rr, 6);
+                g.setColour (t.colour (C::line));
+                g.drawRoundedRectangle (rr.reduced (0.5f), 6, 1);
+                g.setColour (t.colour (C::ink));
+                g.setFont (t.fontPx (15, Weight::semibold));
+                g.drawText (text, rr, juce::Justification::centred);
+            }
+        }
+    }
+    if (dragFrom >= 0 && dragTo >= 0)
+    {
+        const auto at = rowRect (std::min (dragTo, (int) saved.size() - 1));
+        const float ly = dragTo >= (int) saved.size() ? at.getBottom() : at.getY();
+        g.setColour (t.colour (C::sel));
+        g.fillRoundedRectangle (at.getX(), ly - 1.5f, at.getWidth(), 3.0f, 1.5f);
+    }
+    if (saved.empty())
+    {
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.fontPx (14.5f));
+        g.drawText ("No saved searches yet.", rowRect (0).withHeight (ssRow).withTrimmedLeft (10), juce::Justification::centredLeft);
+    }
+    if (! recent.empty())
+    {
+        const auto last = rowRect ((int) saved.size());
+        label ("Recent", last.getY() + 18);
+        for (int i = 0; i < (int) recent.size(); ++i)
+        {
+            const auto r = recentRect (i);
+            t.drawIcon (g, "ui.search", { r.getX() + 34, r.getCentreY() - 9, 18, 18 }, t.colour (C::ink2));
+            g.setColour (t.colour (C::ink));
+            g.setFont (t.fontPx (15));
+            g.drawText (recent[(std::size_t) i], r.withTrimmedLeft (62), juce::Justification::centredLeft, true);
+        }
+    }
+    const float ny = p.getBottom() - 14 - 44;
+    g.setColour (t.colour (C::line));
+    g.fillRect (x0, ny - 12, (float) ssW - 32, 1.0f);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    g.drawFittedText ("A saved search keeps the words and filters, not the results: it finds new samples as your libraries grow. Choosing one runs it here.",
+                      juce::Rectangle<float> (x0, ny, (float) ssW - 32, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+}
+
+void SavedSearchPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const int r = rowAt (e.position);
+    if (r != hoverRow) { hoverRow = r; repaint(); }
+}
+
+void SavedSearchPanel::mouseDown (const juce::MouseEvent& e)
+{
+    dragFrom = dragTo = -1;
+    const int r = rowAt (e.position);
+    if (r >= 0 && e.position.x < rowRect (r).getX() + 28) dragFrom = r;      // the handle
+}
+
+void SavedSearchPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragFrom < 0) return;
+    const auto first = rowRect (0);
+    dragTo = juce::jlimit (0, (int) saved.size(), (int) std::floor ((e.position.y - first.getY()) / (float) ssRow + 0.5f));
+    repaint();
+}
+
+void SavedSearchPanel::mouseUp (const juce::MouseEvent& e)
+{
+    if (dragFrom >= 0)
+    {
+        const int from = dragFrom, to = dragTo;
+        dragFrom = dragTo = -1;
+        if (to >= 0 && to != from && to != from + 1)
+        {
+            const auto id = saved[(std::size_t) from].id;
+            model.organise ("Could not reorder the saved searches", [&] { return model.organisation().moveSavedSearch (id, (std::size_t) (to > from ? to - 1 : to)); });
+            reload();
+        }
+        repaint();
+        return;
+    }
+    if (! panelBounds.toFloat().contains (e.position)) { close(); return; }
+    const int r = rowAt (e.position);
+    if (r >= 0)
+    {
+        const auto ss = saved[(std::size_t) r];
+        if (renameRect (r).contains (e.position))
+        {
+            OrgDialog::Setup s;
+            s.title = juce::String::fromUTF8 (("Rename \xE2\x80\x9C" + ss.name + "\xE2\x80\x9D").c_str());
+            s.message = "The saved search keeps its words and filters.";
+            s.textField = true;
+            s.text = utf8 (ss.name);
+            s.confirm = "Rename";
+            s.icon = "ui.saved-search";
+            juce::Component::SafePointer<SavedSearchPanel> self (this);
+            s.onConfirm = [self, id = ss.id] (const juce::String& text)
+            {
+                if (self == nullptr) return;
+                const auto n = trim (text.toStdString());
+                if (! n.empty()) self->model.organise ("Could not rename the search", [&] { return self->model.organisation().renameSavedSearch (id, n); });
+                self->reload();
+            };
+            if (auto* owner = getParentComponent()) OrgDialog::show (*owner, s);
+            return;
+        }
+        if (deleteRect (r).contains (e.position))
+        {
+            model.organise ("Could not delete the search", [&] { return model.organisation().deleteSavedSearch (ss.id); });   // Edit > Undo brings it back
+            reload();
+            return;
+        }
+        // Choosing one runs it here: words alone go into the search field; rules show as a smart query.
+        const bool wordsOnly = ss.query.categories.empty() && ss.query.genres.empty() && ! ss.query.bpmMin && ! ss.query.bpmMax && ! ss.query.pitchClass && ! ss.query.minRating
+                            && ! ss.query.favouritesOnly && ss.query.match == search::SmartQuery::Match::all;
+        close();
+        if (wordsOnly) model.setQueryText (utf8 (ss.query.text));
+        else model.showSmartQuery (ss.query, ss.name);
+        return;
+    }
+    for (int i = 0; i < (int) recent.size(); ++i)
+        if (recentRect (i).contains (e.position)) { const auto text = recent[(std::size_t) i]; close(); model.setQueryText (text); return; }
+}
+
+bool SavedSearchPanel::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    return false;
+}
+
+} // namespace sv::gui
+
+namespace sv::gui {
+
+// ---- screen 08: backup and restore -------------------------------------------------------------------------
+OrganisationBackupDialog* OrganisationBackupDialog::showBackup (juce::Component& owner, AppModel& model)
+{
+    auto* d = new OrganisationBackupDialog (model, Kind::backup);
+    d->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (d);
+    d->grabKeyboardFocus();
+    return d;
+}
+
+OrganisationBackupDialog* OrganisationBackupDialog::showRestore (juce::Component& owner, AppModel& model, const std::filesystem::path& file)
+{
+    auto* d = new OrganisationBackupDialog (model, Kind::restore);
+    d->file = file;
+    // The whole check happens before anything changes: format, version (newer refused first), integrity,
+    // structure, then every reference matched against this database.
+    auto backup = virt::readBackupFile (file);
+    if (! backup)
+    {
+        d->kind = Kind::refusal;
+        const bool newer = backup.error().code == virt::errc::newerVersion;
+        d->refusalTitle = newer ? "Made by a newer Sonic Vault" : juce::String::fromUTF8 ("This backup can\xE2\x80\x99t be restored");
+        d->refusalLead = newer ? "This backup is from a newer version." : (backup.error().code == virt::errc::damaged ? "The file is damaged." : "This is not an organisation backup.");
+        d->refusalText = utf8 (backup.error().message);
+    }
+    else if (auto p = virt::planRestore (model.organisation(), *backup)) d->plan = std::move (*p);
+    else
+    {
+        d->kind = Kind::refusal;
+        d->refusalTitle = juce::String::fromUTF8 ("This backup can\xE2\x80\x99t be restored");
+        d->refusalLead = "It could not be checked.";
+        d->refusalText = utf8 (p.error().message);
+    }
+    d->resized();
+    d->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (d);
+    d->grabKeyboardFocus();
+    return d;
+}
+
+OrganisationBackupDialog::OrganisationBackupDialog (AppModel& m, Kind k) : model (m), kind (k)
+{
+    setWantsKeyboardFocus (true);
+    auto st = model.database().prepare ("SELECT sha256 FROM icons WHERE kind = 'custom' AND sha256 IS NOT NULL");
+    while (st.step())
+    {
+        ++customIcons;
+        std::error_code ec;
+        const auto size = std::filesystem::file_size (model.iconFolder() / (st.text (0) + ".png"), ec);
+        if (! ec) customIconBytes += (std::int64_t) size;
+    }
+    cancel.onClick = [this] { close(); };
+    primary.onClick = [this]
+    {
+        if (kind == Kind::backup) chooseFile (false);
+        else if (kind == Kind::restore) doRestore();
+        else close();
+    };
+    secondary.onClick = [this]
+    {
+        if (kind == Kind::refusal) { chooseFile (true); return; }
+        // Save this report: the check as plain text, beside the backup.
+        if (! plan) return;
+        chooser = std::make_unique<juce::FileChooser> ("Save the restore report", juce::File (juce::String::fromUTF8 ((file.parent_path() / (file.stem().string() + " report.txt")).string().c_str())), "*.txt");
+        juce::Component::SafePointer<OrganisationBackupDialog> self (this);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [self] (const juce::FileChooser& fc)
+        {
+            if (self == nullptr || fc.getResult() == juce::File()) return;
+            const auto& p = *self->plan;
+            juce::String text;
+            text << "Organisation backup check\n" << juce::String::fromUTF8 (self->file.filename().string().c_str()) << "\n"
+                 << "Format organisation-backup " << juce::String (p.backup.summary.version) << ", made " << juce::String (p.backup.summary.createdAt) << " by " << juce::String (p.backup.summary.createdBy) << "\n"
+                 << "Integrity verified.\n" << (int) p.items.size() << " sample references: " << p.byContent << " found by content, " << p.byPath << " by library and path, " << p.unresolved << " not found.\n";
+            for (auto& it : p.items) if (it.how == virt::ItemMatch::How::unresolved) text << "Not found: " << juce::String::fromUTF8 (it.description.c_str()) << "\n";
+            fc.getResult().replaceWithText (text);
+        });
+    };
+    if (kind == Kind::restore) { primary.setButtonText ("Restore"); }
+    for (auto* b : { &cancel, &primary, &secondary }) addAndMakeVisible (b);
+}
+
+void OrganisationBackupDialog::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<OrganisationBackupDialog> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+void OrganisationBackupDialog::chooseFile (bool restore)
+{
+    const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M");
+    chooser = std::make_unique<juce::FileChooser> (restore ? "Choose an organisation backup" : "Save the organisation backup",
+                                                   restore ? juce::File() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Organisation " + stamp + ".svorg.json"),
+                                                   "*.svorg.json;*.json");
+    juce::Component::SafePointer<OrganisationBackupDialog> self (this);
+    const int flags = restore ? juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              : juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting;
+    chooser->launchAsync (flags, [self, restore] (const juce::FileChooser& fc)
+    {
+        if (self == nullptr || fc.getResult() == juce::File()) return;
+        const std::filesystem::path chosen = fc.getResult().getFullPathName().toStdString();
+        auto* owner = self->getParentComponent();
+        if (restore)
+        {
+            self->close();
+            if (owner != nullptr) OrganisationBackupDialog::showRestore (*owner, self->model, chosen);
+            return;
+        }
+        virt::BackupOptions bo;
+        bo.iconFolder = self->model.iconFolder();
+        bo.embedCustomIcons = self->embedIcons;
+        bo.createdBy = std::string ("Sonic Vault ") + SV_VERSION;
+        StallScope scope ("back up organisation");
+        if (auto r = virt::writeBackupFile (self->model.organisation(), chosen, bo); ! r)
+            self->model.organise ("Could not save the backup", [&] { return sv::Result<void> (r.error()); });
+        self->close();
+    });
+}
+
+void OrganisationBackupDialog::doRestore()
+{
+    if (! plan) return;
+    virt::RestoreOptions ro;
+    ro.mode = replace ? virt::RestoreMode::replace : virt::RestoreMode::addAsGroup;
+    ro.iconFolder = model.iconFolder();
+    ro.acceptUnresolved = true;              // the person has seen the list; with migration 9 they are kept as pending
+    if (replace)
+    {
+        // Replacing: the person chose it here, and a safety backup of the current organisation comes first.
+        ro.confirmReplace = true;
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S").toStdString();
+        ro.safetyBackup = model.databaseFile().parent_path() / "backups" / ("Organisation before restore " + stamp + ".svorg.json");
+        std::error_code ec;
+        std::filesystem::create_directories (ro.safetyBackup->parent_path(), ec);
+    }
+    StallScope scope ("restore organisation");
+    model.organise ("Could not restore the organisation", [&]() -> sv::Result<void> { auto r = virt::restore (model.organisation(), *plan, ro); if (! r) return r.error(); return {}; });
+    close();
+}
+
+juce::Rectangle<int> OrganisationBackupDialog::box() const
+{
+    if (kind == Kind::backup) return getLocalBounds().withSizeKeepingCentre (694, 242);
+    if (kind == Kind::refusal) return getLocalBounds().withSizeKeepingCentre (694, 234);
+    int notFound = 0;
+    if (plan) for (auto& it : plan->items) if (it.how == virt::ItemMatch::How::unresolved && notFound < 3) ++notFound;
+    return getLocalBounds().withSizeKeepingCentre (820, 698 - (3 - notFound) * 30);
+}
+
+void OrganisationBackupDialog::resized()
+{
+    const auto b = box();
+    const int fy = b.getBottom() - 58 + 12;
+    if (kind == Kind::refusal) { primary.setButtonText ("OK"); secondary.setButtonText (juce::String::fromUTF8 ("Choose another file\xE2\x80\xA6")); cancel.setVisible (false); }
+    if (kind == Kind::backup) secondary.setVisible (false);
+    const int pw = primary.idealWidth(), cw = cancel.idealWidth(), sw = secondary.idealWidth();
+    primary.setBounds (b.getRight() - 18 - pw, fy, pw, 34);
+    if (kind == Kind::refusal) secondary.setBounds (primary.getX() - 10 - sw, fy, sw, 34);
+    else
+    {
+        cancel.setBounds (primary.getX() - 10 - cw, fy, cw, 34);
+        secondary.setBounds (b.getX() + 18, fy, sw, 34);
+    }
+}
+
+bool OrganisationBackupDialog::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    return true;
+}
+
+void OrganisationBackupDialog::mouseUp (const juce::MouseEvent& e)
+{
+    if (replaceBox.contains (e.position)) { replace = true; repaint(); }
+    else if (addBox.contains (e.position)) { replace = false; repaint(); }
+    else if (iconsBox.contains (e.position)) { embedIcons = ! embedIcons; repaint(); }
+}
+
+void OrganisationBackupDialog::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::scrim));
+    const auto b = box().toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.6f), 60, { 0, 24 }).drawForRectangle (g, box());
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (b, 12);
+    g.setColour (t.colour (C::line));
+    g.fillRect (b.getX(), b.getY() + 51, b.getWidth(), 1.0f);
+    g.fillRect (b.getX(), b.getBottom() - 58, b.getWidth(), 1.0f);
+    g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
+    const float x0 = b.getX() + 18, w = b.getWidth() - 36;
+    const auto tf = t.fontPx (18, Weight::bold);
+    const juce::String title = kind == Kind::backup ? "Back up organisation" : kind == Kind::restore ? "Restore organisation" : refusalTitle;
+    t.drawIcon (g, kind == Kind::refusal ? "ui.not-allowed" : "ui.restore", { x0, b.getY() + 17, 18, 18 }, kind == Kind::refusal ? t.colour (C::coral) : t.colour (C::sel));
+    g.setColour (t.colour (C::ink));
+    g.setFont (tf);
+    g.drawText (title, juce::Rectangle<float> (x0 + 30, b.getY(), w - 30, 52), juce::Justification::centredLeft);
+    if (kind == Kind::restore)
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.fontPx (15, Weight::medium));
+        g.drawText (juce::String::fromUTF8 ("\xE2\x80\x94 check before anything changes"), juce::Rectangle<float> (x0 + 30 + textWidth (tf, title) + 12, b.getY(), 400, 52), juce::Justification::centredLeft);
+    }
+    auto kv = [&] (const juce::String& k, const juce::String& v, float y, juce::Colour colour, bool bold = false)
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.fontPx (15));
+        g.drawText (k, juce::Rectangle<float> (x0, y, 160, 29), juce::Justification::centredLeft);
+        g.setColour (colour);
+        g.setFont (t.fontPx (15, bold ? Weight::semibold : Weight::regular));
+        g.drawFittedText (v, juce::Rectangle<float> (x0 + 160, y, w - 160, 29).toNearestInt(), juce::Justification::centredLeft, 2, 1.0f);
+    };
+    if (kind == Kind::backup)
+    {
+        float y = b.getY() + 52 + 14;
+        kv ("Includes", "groups, folders, collections, smart folders, saved searches, colours, icons and order", y, t.colour (C::ink));
+        y += 42;
+        iconsBox = { x0 + 160, y + 5, 20, 20 };
+        g.setColour (embedIcons ? t.colour (C::sel) : t.colour (C::ink3));
+        if (embedIcons) g.fillRoundedRectangle (iconsBox.reduced (1), 4); else g.drawRoundedRectangle (iconsBox.reduced (1), 4, 2);
+        if (embedIcons)
+        {
+            juce::Path tick; tick.startNewSubPath (iconsBox.getX() + 5, iconsBox.getCentreY()); tick.lineTo (iconsBox.getX() + 9, iconsBox.getCentreY() + 4); tick.lineTo (iconsBox.getRight() - 4, iconsBox.getY() + 6);
+            g.setColour (t.colour (C::selInk)); g.strokePath (tick, juce::PathStrokeType (2.2f));
+        }
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (15));
+        g.drawText ("Your PNG icons", juce::Rectangle<float> (x0, y, 160, 29), juce::Justification::centredLeft);
+        g.setColour (t.colour (C::ink));
+        g.drawText ("Include them in the file (" + juce::String (customIcons) + (customIcons == 1 ? " icon, " : " icons, ") + juce::String ((int) std::lround ((double) customIconBytes / 1024.0)) + " kB)",
+                    juce::Rectangle<float> (x0 + 190, y, w - 190, 29), juce::Justification::centredLeft);
+        y += 30;
+        kv ("Not included", "audio files and analysis (they stay in your libraries and database)", y, t.colour (C::ink));
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawText ("One JSON file with a checksum.", juce::Rectangle<float> (x0, b.getBottom() - 58, 400, 58), juce::Justification::centredLeft);
+        return;
+    }
+    if (kind == Kind::refusal)
+    {
+        const auto box2 = juce::Rectangle<float> (x0, b.getY() + 52 + 14, w, 62);
+        g.setColour (t.colour (C::dangerBg)); g.fillRoundedRectangle (box2, 8);
+        g.setColour (t.colour (C::dangerBorder)); g.drawRoundedRectangle (box2.reduced (0.5f), 8, 1);
+        juce::AttributedString s;
+        s.append (refusalLead + " ", t.fontPx (14.5f, Weight::bold), t.colour (C::dangerInk));
+        s.append (refusalText, t.fontPx (14.5f), t.colour (C::dangerInk));
+        s.setWordWrap (juce::AttributedString::byWord);
+        s.draw (g, box2.reduced (12, 9));
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawText ("Nothing was changed.", juce::Rectangle<float> (x0, box2.getBottom() + 10, w, 22), juce::Justification::centredLeft);
+        return;
+    }
+    if (! plan) return;
+    const auto& sm = plan->backup.summary;
+    float y = b.getY() + 52 + 12;
+    kv ("File", utf8 (file.filename().string()), y, t.colour (C::ink), true); y += 29;
+    kv ("Made", readableTime (sm.createdAt) + " by " + utf8 (sm.createdBy) + juce::String::fromUTF8 (" \xC2\xB7 format organisation-backup ") + utf8 (sm.version), y, t.colour (C::ink)); y += 29;
+    kv ("Integrity", juce::String::fromUTF8 ("\xE2\x9C\x93 Verified \xE2\x80\x94 the file is complete and unchanged"), y, t.colour (C::sel), true); y += 29 + 8;
+    // Three cards: groups and folders, collections and projects, smart folders and saved searches.
+    const float cw = (w - 2 * 9) / 3;
+    const juce::String cards[3][2] = {
+        { juce::String (sm.groups) + (sm.groups == 1 ? " group" : " groups") + juce::String::fromUTF8 (" \xC2\xB7 ") + juce::String (sm.folders) + (sm.folders == 1 ? " folder" : " folders"), "nested up to " + juce::String (sm.deepest) + " levels" },
+        { juce::String (sm.collections) + (sm.collections == 1 ? " collection" : " collections"), "and " + juce::String (sm.songProjects) + " song, " + juce::String (sm.packProjects) + " pack project" + (sm.packProjects == 1 ? "" : "s") },
+        { juce::String (sm.smartFolders) + juce::String::fromUTF8 (" smart \xC2\xB7 ") + juce::String (sm.savedSearches) + " saved", juce::String::fromUTF8 ("smart folders \xC2\xB7 saved searches") } };
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto c = juce::Rectangle<float> (x0 + (float) i * (cw + 9), y, cw, 62);
+        g.setColour (t.colour (C::well)); g.fillRoundedRectangle (c, 8);
+        g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (20, Weight::bold));
+        g.drawText (cards[i][0], juce::Rectangle<float> (c.getX() + 12, c.getY() + 8, cw - 24, 26), juce::Justification::centredLeft, true);
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawText (cards[i][1], juce::Rectangle<float> (c.getX() + 12, c.getY() + 34, cw - 24, 20), juce::Justification::centredLeft, true);
+    }
+    y += 62 + 12;
+    const int refs = (int) plan->items.size();
+    g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15, Weight::semibold));
+    g.drawText (withThousands (refs) + " sample references", juce::Rectangle<float> (x0, y, w, 22), juce::Justification::centredLeft);
+    y += 22 + 8;
+    const std::tuple<int, juce::String, C, bool> bars[] = {
+        { plan->byContent, "Found by content (the same file, wherever it is now)", C::sel, false },
+        { plan->byPath + plan->changed + plan->otherLibrary, "Found by library and path (not yet hashed when backed up)", C::sky, false },
+        { plan->unresolved, juce::String::fromUTF8 ("Not found \xE2\x80\x94 kept as pending, matched when they turn up"), C::coral, true } };
+    for (auto& [n, text, colour, bold] : bars)
+    {
+        const auto track = juce::Rectangle<float> (x0 + 8, y + 12, 218, 9);
+        g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (track, 4.5f);
+        g.setColour (t.colour (colour)); g.fillRoundedRectangle (track.withWidth (std::max (6.0f, refs > 0 ? 218.0f * (float) n / (float) refs : 0.0f)), 4.5f);
+        g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15, bold ? Weight::semibold : Weight::regular));
+        g.drawText (text, juce::Rectangle<float> (x0 + 260, y, w - 300, 34), juce::Justification::centredLeft, true);
+        g.setFont (t.fontPx (15, Weight::semibold));
+        g.drawText (withThousands (n), juce::Rectangle<float> (b.getRight() - 18 - 80, y, 72, 34), juce::Justification::centredRight);
+        y += 34;
+    }
+    int listed = 0;
+    for (auto& it : plan->items)
+    {
+        if (it.how != virt::ItemMatch::How::unresolved || listed >= 3) continue;
+        ++listed;
+        t.drawIcon (g, "ui.pending", { x0 + 8, y + 7, 16, 16 }, t.colour (C::coral));
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawText (utf8 (it.description), juce::Rectangle<float> (x0 + 46, y, w - 60, 30), juce::Justification::centredLeft, true);
+        g.setColour (t.colour (C::line).withAlpha (0.5f)); g.fillRect (x0, y + 29, w, 1.0f);
+        y += 30;
+    }
+    y += 12;
+    // The choice: adding as a new group is first and chosen by default (D-37).
+    const float rw = (w - 10) / 2;
+    addBox = { x0, y, rw, 84 };
+    replaceBox = { x0 + rw + 10, y, rw, 84 };
+    auto option = [&] (juce::Rectangle<float> r, bool on, const juce::String& head, const juce::String& text)
+    {
+        g.setColour (on ? t.colour (C::safeBg) : t.colour (C::well)); g.fillRoundedRectangle (r, 8);
+        g.setColour (on ? t.colour (C::sel) : t.colour (C::line)); g.drawRoundedRectangle (r.reduced (0.5f), 8, 1);
+        const auto dot = juce::Rectangle<float> (r.getX() + 13, r.getY() + 13, 18, 18);
+        g.setColour (on ? t.colour (C::sel) : t.colour (C::ink3)); g.drawEllipse (dot.reduced (1), 2);
+        if (on) g.fillEllipse (dot.reduced (5));
+        g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15, Weight::semibold));
+        g.drawText (head, juce::Rectangle<float> (r.getX() + 41, r.getY() + 10, r.getWidth() - 50, 22), juce::Justification::centredLeft);
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawFittedText (text, juce::Rectangle<float> (r.getX() + 41, r.getY() + 32, r.getWidth() - 52, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+    };
+    option (addBox, ! replace, "Add as a new group", juce::String::fromUTF8 ("\xE2\x80\x9CRestored ") + juce::Time::getCurrentTime().formatted ("%e %b %Y").trim() + juce::String::fromUTF8 ("\xE2\x80\x9D, beside what you have now. Nothing you have changes."));
+    option (replaceBox, replace, "Replace my organisation", juce::String::fromUTF8 ("Your current organisation is backed up first, and \xE2\x8C\x98Z undoes the restore."));
+    y += 84 + 12;
+    const auto safe = juce::Rectangle<float> (x0, y, w, 62);
+    g.setColour (t.colour (C::safeBg)); g.fillRoundedRectangle (safe, 8);
+    g.setColour (t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
+    t.drawIcon (g, "ui.lock", { safe.getX() + 12, safe.getY() + 12, 18, 18 }, t.colour (C::sel));
+    g.setColour (t.colour (C::safeInk)); g.setFont (t.fontPx (14.5f));
+    g.drawFittedText (juce::String::fromUTF8 ("Restoring changes only Sonic Vault\xE2\x80\x99s organisation: groups, folders, collections, smart folders, saved searches, colours, icons and order. It never moves, copies or deletes audio files."),
+                      juce::Rectangle<float> (safe.getX() + 40, safe.getY() + 10, safe.getWidth() - 52, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+    if (replace) primary.setButtonText ("Replace and restore"); else primary.setButtonText ("Restore");
 }
 
 } // namespace sv::gui
