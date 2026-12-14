@@ -248,3 +248,40 @@ Every job passed except Windows. There, seven organisation tests failed: the PNG
   - `ctest --test-dir build/local -R "organisation|contracts"`: **54/54**.
   - ASan and UBSan with `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1` and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`: `ctest --test-dir build/asan -R "organisation|contracts"` gave **54/54**. ctest's `LastTest.log`, which includes passing tests, holds 0 sanitizer reports.
   - Not run: Windows and macOS (CI), the full Phase 1 suite.
+
+### Sixth increment (2 December 2026): Review 02 items, owner decisions D-37 to D-39, first GUI component
+- **Owner decisions in code:**
+  - **D-37:** restore adds a new group by default; replace needs `confirmReplace` and always a safety backup.
+  - **D-38:** smart folders match All or Any. `SmartQuery` version 2 is written only for Any; Any is the union of one engine query per rule, inside the scope.
+  - **D-39:** collapse and expand stay out of the undo history; the redo steps are kept.
+- **Review 02 engineering items (E-115):**
+  - **Undo storage bounded by bytes:** 64 MiB of change sets and 200 steps, the oldest dropped first. A step over 16 MiB is applied without an undo step, the older steps go with it, and `RestoreReport::undoable` says so. Such a restore stays recoverable from its safety backup.
+  - **Canonical PNG re-encoding of every stored icon** (import, restore, collection import). It is 8-bit RGBA with IHDR/IDAT/IEND only and is deterministic. tRNS is now honoured and checked.
+  - **Independent oracle for the conversion:** a pure-Python reader over 17 fixtures, 7 of them new with tRNS or 16-bit samples; Pillow agrees on 11 (the exceptions are stated in the script).
+  - **Custom icons in backups** were already embedded (C7) and are now restored canonically.
+  - **Imported ratings and notes** are never applied; the import report lists each difference with both values.
+  - **Duplicate sibling names:** `Organiser::label` gives the UUID identity, a "(n)" qualifier in sidebar order, and a qualified breadcrumb, for pickers, menus and search.
+  - **Flat collections, the 16-level limit and D-09 independent copies:** unchanged and tested.
+  - **libpng review:** [B-libpng-review.md](B-libpng-review.md).
+  - **Coverage-guided fuzzing** (`tests/streams/organisation/fuzz/`), and **migration 9 fail-safe tests** (rollback part-way, second application).
+- **GUI, D-34 and D-42** (components 1 and 2 of the plan):
+  - The organisation sidebar of screen 01 is drawn with the approved CSS metrics.
+  - Collapse goes through the Organiser: the `toggleCollapsed` proposal is applied without its stray `.orig` hunks, and its self-test now checks D-39.
+  - There is a screenshot mode, `--organisation`, and side-by-side comparisons in [design/organisation/compare/](../../design/organisation/compare/README.md), with a deviation list.
+  - The Phase 1 baselines are unchanged: the baseline renderings keep the Phase 1 sidebar, and 7 of 7 match exactly.
+- **Tests:** in the Review 03 evidence file `docs/parallel/review-03/stream-B.md`.
+
+### Seventh increment (14 December 2026): recovery, screen 05 with All/Any, libFuzzer, migration 9 completed
+Recovered from the handover branch `handover/2026-12-13/B` (`848d104`): the organisation GUI of the sixth increment was uncommitted and untested there. Pushed `5d678ba` and `a2330d8` (CI at `5d678ba`: all green). Full record, commands and counts: [Review 03 package](../parallel/review-03/stream-B.md) §7 and §13.
+- **GUI (D-34, D-42):**
+  - Screen 01 (sidebar) reviewed, built and tested; its comparison regenerated.
+  - **Screen 05, the smart folder editor, built** (`app/gui/Organisation.{h,cpp}`), with the **All/Any choice (D-38)** inside the heading's sentence ("Samples that match [all] of these rules"). Rules map to `SmartQuery`; the chips are the search bar's; the live count and preview run on a worker with a read-only connection (SV-R26). Opened from a group's "+" menu ("Smart folder…") and from a row's right-click ("Edit smart folder…", "New smart folder inside…").
+  - **Defect fixed:** the browser listed a smart folder by its words only, ignoring its structured rules and Any, so it could disagree with the folder's own count. It now lists exactly what the stored rules give (`search::resultRows`, tested against `resultIds`).
+  - Smart-folder counts in the sidebar are cached until the data changes, so folding a row no longer re-evaluates every smart folder (SV-R26).
+  - Five colour tokens added for the approved screens (genre and note chips, proposal 3; the dialogue scrim).
+  - Deviations from the approved screens, and the screens not built yet (02, 03, 04, 06, 07, 08, 09): [compare/README.md](../../design/organisation/compare/README.md).
+- **Fuzzing:** the portable-collection import harness (`harness_collection.cpp`, doc 15's "portable-collection import"); every harness now also builds and runs with **libFuzzer** (LLVM 18 compiler-rt, registered as a test tool), and the CMake option instruments the code under test (before, only the harness file was instrumented).
+- **Defect found by libFuzzer (first real libFuzzer run):** a JSON number too large for an integer was cast to one (undefined behaviour): a smart query's version in the refusal message (`SmartQuery.cpp`), icon width and height and a source's size and rating read from backups and portable collections, and a journal row id. Clang's UBSan reports it (float-cast-overflow); GCC's `-fsanitize=undefined`, used by the in-house driver and CI, does not include that check, which is why the input sat in the kept corpus unnoticed. Fixed with one exact-integer conversion (`exactInteger`, within ±2^53) and tested; what files are accepted did not change.
+- **Second libFuzzer finding:** a portable collection whose root node carried `trashedAt` imported successfully into the trash, so nothing appeared. The imported root is now always visible (`9bf8358`, regression test and named input).
+- **Corpus:** the 666-file generated corpus committed in `18abd0f` is out of git (local, gitignored); committed are 40 small seeds per harness (the smallest of the edge-minimal set) and named regression inputs, which every Linux build replays through the harnesses as ctest.
+- **Migration 9:** two more cases (undo across the migration; smart folders' definitions and results; kind rules on the migrated tree). **Defect found by them:** undoing a step recorded before migration 9 that created a saved search or smart folder was refused after it, because the row image had no `sort_key`; columns added by a later migration are no longer compared (`ChangeSet.cpp`).
