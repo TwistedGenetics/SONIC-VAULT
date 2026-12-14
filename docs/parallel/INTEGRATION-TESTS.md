@@ -139,9 +139,13 @@ Locally (C, same tree): gui 587/590, `--editor-selftest` 53/53, `--integration-s
 **Run 12 (`f7f66b83`, run 49400906840): export from any source rate (C), clean apart from the 3 intended gating failures.** Linux ASan/UBSan
 589/592, no report in our code; Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, no warning; Linux GUI passed.
 
-**Run 13 (`a28d83f0`, run 49409370350, started 22:31):** A's What Works text for the integrated build and the owner's test guide draft
+**Run 13 (`a28d83f0`, run 49409370350): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 589/592, no report in our code;
+Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, no warning; Linux GUI passed; completed by 23:25 UTC). A's What Works text for the integrated build and the owner's test guide draft
 (`docs/parallel/TESTING-THE-INTEGRATED-BUILD.md`). Locally (A): libs 585 passed, 2 skipped, 3 intended failures of 590; editor 53/53,
 integration 47/47, evidence exit 0, 0 sanitizer reports.
+
+**Run 14 (`04dfa964`, run 49419322945, started 23:26):** C's Spectrogram tab (S-6) merged with A's status work (Main.cpp auto-merged).
+Locally on the merged tree: gui suite 595/598, only the 3 intended failures.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks

@@ -4,7 +4,7 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 22:31 UTC)
+## Now (14 December, 23:26 UTC)
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
@@ -13,7 +13,7 @@
   [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
 - **D-40 breakbeat slices integrated** (`a727640b`; **run 9, 49368937753: only the 3 intended failures on every job**, macOS app steps pass, test-build DMG): beat-grid, equal and transient slicing; markers stored per sample
   (migration 13, ADR-0031); "Slices → N virtual samples…" makes independent virtual samples (undoable, ADR-0032); moving a linked marker saves
-  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 clean apart from the intended failures). Export from sources at any rate 8–192 kHz integrated (`f7f66b83`, run 12 under way). What Works text and owner test guide integrated (`a28d83f0`, run 13 under way). **In progress:** A, virtual samples usable in collections (browser rows, audition, ⌘E, tile drag); the Spectrogram tab (S-6) merged locally (`04dfa964`), its view design SG-1 to SG-8 awaiting the owner. D's method work stays paused for
+  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 clean apart from the intended failures). Export from sources at any rate 8–192 kHz integrated (`f7f66b83`, run 12 under way). What Works text and owner test guide integrated (`a28d83f0`, run 13 clean apart from the intended failures). **In progress:** A, virtual samples usable in collections (browser rows, audition, ⌘E, tile drag); the Spectrogram tab (S-6) merged (`04dfa964`, run 14 under way), its view design SG-1 to SG-8 awaiting the owner; C, editable fades, gain, EQ and width. D's method work stays paused for
   the reviewer (key/0.6.0 coverage cost); E and F idle (blocked on owner decisions).
 - Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
