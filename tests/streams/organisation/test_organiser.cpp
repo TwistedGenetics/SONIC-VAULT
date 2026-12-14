@@ -9,6 +9,9 @@
 #include "sv/virtual/CollectionStore.h"
 #include "sv/library/Library.h"
 #include "sv/search/SmartQuery.h"
+#include <future>
+#include <chrono>
+#include "sv/search/SmartEvaluator.h"
 #include <algorithm>
 #include <random>
 
@@ -1006,4 +1009,66 @@ TEST_CASE ("C3 1.1: count and paged items equal the full lists, for folders and 
     }
     CHECK (store->items (f, -1, 5).error().code == errc::invalidArgument);
     CHECK (store->count ({ 999999 }).error().code == errc::notFound);
+}
+
+// SV-R26: the interface never waits for a large scope. A smart folder that matches Any reads every row of
+// its scope; the evaluator does that on a worker with its own connection, so the call made on the
+// interface thread returns at once. The bound is the agreed long-interval criterion of the interface
+// (StallMonitor: intervals over 83 ms count as long), unchanged; nothing here sets a new limit.
+TEST_CASE ("SV-R26: a smart folder matching Any over a large scope is evaluated off the calling thread, with the same results", "[organisation][smart][any][ui]")
+{
+    svtest::TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        sv::db::seedTaxonomy (*db);
+        svault::generateRows (*db, 60000, 26);
+    }
+    auto db = sv::db::Database::open (file);
+    const auto vocab = sv::library::Vocabulary::load (*db);
+    sv::search::Engine engine (*db, vocab);
+    sv::search::SmartQuery any;
+    any.categories = { "bass.reese" };
+    any.bpmMin = 170; any.bpmMax = 176;
+    any.match = sv::search::SmartQuery::Match::any;
+    const auto compiled = sv::search::compile (any, *db, vocab);
+    REQUIRE (compiled.ok());
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto expected = sv::search::resultIds (engine, compiled);
+    const double syncMs = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+    REQUIRE (expected.size() > 1000);
+
+    std::promise<sv::search::SmartEvaluator::Result> delivered;
+    auto future = delivered.get_future();
+    double startMs = 0;
+    {
+        sv::search::SmartEvaluator evaluator (file);
+        const auto t1 = std::chrono::steady_clock::now();
+        const auto generation = evaluator.start (any, [&] (sv::search::SmartEvaluator::Result r) { delivered.set_value (std::move (r)); });
+        startMs = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t1).count();
+        CHECK (generation == evaluator.current());
+        REQUIRE (future.wait_for (std::chrono::seconds (300)) == std::future_status::ready);
+    }
+    const auto result = future.get();
+    WARN ("Any over 60,000 rows (" << expected.size() << " results): evaluated on the calling thread " << syncMs
+          << " ms; start() on the calling thread " << startMs << " ms; on the worker " << result.ms << " ms (sandbox, not a benchmark)");
+    CHECK (startMs < 83.0);
+    CHECK (result.problem.empty());
+    std::vector<std::int64_t> ids;
+    for (auto& r : result.rows) ids.push_back (r.id);
+    CHECK (ids == expected);
+
+    // A rule that cannot be applied here is reported, and nothing is listed (never wider than the rules).
+    std::promise<sv::search::SmartEvaluator::Result> refused;
+    auto refusedFuture = refused.get_future();
+    {
+        sv::search::SmartEvaluator evaluator (file);
+        auto bad = any;
+        bad.categories = { "no.such.category" };
+        evaluator.start (bad, [&] (sv::search::SmartEvaluator::Result r) { refused.set_value (std::move (r)); });
+        REQUIRE (refusedFuture.wait_for (std::chrono::seconds (60)) == std::future_status::ready);
+    }
+    const auto r2 = refusedFuture.get();
+    CHECK_FALSE (r2.problem.empty());
+    CHECK (r2.rows.empty());
 }

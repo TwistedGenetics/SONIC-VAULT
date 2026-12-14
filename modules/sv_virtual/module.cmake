@@ -10,4 +10,4 @@ sv_module(sv_virtual
 # Stream B's new files in sv_search (module ownership register: modules/sv_search/src/Smart*): stored
 # query definitions for smart folders and saved searches. Added to the existing sv_search target here so
 # the lead-owned modules/CMakeLists.txt does not change; the lead may move this line there at integration.
-target_sources(sv_search PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/sv_search/src/SmartQuery.cpp")
+target_sources(sv_search PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/sv_search/src/SmartQuery.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/sv_search/src/SmartEvaluator.cpp")
