@@ -23,6 +23,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <tuple>
 #include <cstdlib>
 #include <future>
@@ -792,6 +793,8 @@ private:
                 check (host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 2
                            && host->soundingNotes() == std::vector<int> { 64, 67 },
                        "a two-note MIDI chord (64 and 67) sounds as two voices of the app's engine at once");
+                check (c.keysOn == std::vector<int> { 64, 67 } && w.keyboardView().notesOn() == std::vector<int> { 64, 67 } && c.playingVelocity == 40,
+                       "both keys of the chord are lit; the information line names the last (67, velocity 40)");
                 const float loud = host->engineGain (64), soft = host->engineGain (67);
                 char db[64];
                 std::snprintf (db, sizeof db, "%.4f and %.4f (%.2f dB apart)", loud, soft, soft > 0 ? 20 * std::log10 ((double) loud / soft) : 0.0);
@@ -804,12 +807,40 @@ private:
                 if (waiting (! host->engineSounds (64) && model->editorNotesSounding() == 1)) { --step; break; }
                 check (! host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 1 && host->soundingNotes() == std::vector<int> { 67 },
                        "releasing one note of the chord releases its voice only; the other plays on");
+                check (c.keysOn == std::vector<int> { 67 } && w.keyboardView().notesOn() == std::vector<int> { 67 }, "the released key goes dark; the held one stays lit");
                 chordHigh = false;
                 break;
             case 18:
             {
-                if (waiting (model->editorNotesSounding() == 0 && host->soundingNote() == -1)) { --step; break; }
-                check (model->editorNotesSounding() == 0 && host->soundingNote() == -1, "releasing the chord's last note: no voice sounds");
+                if (rateTest == 0)
+                {
+                    if (waiting (model->editorNotesSounding() == 0 && host->soundingNote() == -1)) { --step; break; }
+                    check (model->editorNotesSounding() == 0 && host->soundingNote() == -1, "releasing the chord's last note: no voice sounds");
+                    // follow-up 5: the audio device's rate changes (44.1 to 48 kHz): the note clips are made again
+                    clipsBeforeRate = host->noteClipCount();
+                    host->keyDeviceRate = [] { return 48000.0; };
+                    expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 4 / 12.0));
+                    host->midiSource = [this] (int n) { return n == 64 && rateKey ? 100 : 0; };
+                    rateKey = true;
+                    rateTest = 1;
+                    --step;
+                    break;
+                }
+                if (rateTest == 1)
+                {
+                    if (waiting (host->engineSounds (64) && host->noteClipRates() == std::set<double> { 48000.0 })) { --step; break; }
+                    check (clipsBeforeRate >= 2 && host->noteClipRates() == std::set<double> { 48000.0 } && host->noteClipCount() == 1 && host->engineSounds (64)
+                               && std::abs (host->soundingSeconds() - expected) <= 2.0 / 48000.0,
+                           "after the device's rate changed to 48 kHz the " + std::to_string (clipsBeforeRate) + " clips made at 44.1 kHz are dropped; the key's clip is made again at 48 kHz ("
+                               + seconds (host->soundingSeconds()) + ", the render at 2^(4/12): " + seconds (expected) + ")");
+                    rateKey = false;
+                    rateTest = 2;
+                    --step;
+                    break;
+                }
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                host->keyDeviceRate = nullptr;   // the engine's own rate again: the 48 kHz clip is dropped at the next key
+                host->midiSource = [] (int) { return 0; };
                 const auto& r = host->document().controller().recipe();
                 event ({ "slice-add", r.region.startFrame + (r.region.endFrame - r.region.startFrame) / 3 });
                 const auto slices = host->document().controller().session().sliceRecipes();
@@ -832,7 +863,9 @@ private:
             case 20:
                 if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
                 check (host->soundingNote() == -1 && model->editorNotesSounding() == 0 && ! model->playing(), "releasing the slice key stops it");
-                check (host->noteClipCount() >= 3, "each note's clip is kept for the next press (" + std::to_string (host->noteClipCount()) + " clips)");
+                check (host->noteClipCount() >= 1 && host->noteClipRates() == std::set<double> { model->auditionDeviceRate() },
+                       "back at the engine's rate the clips kept are that rate's only (" + std::to_string (host->noteClipCount()) + " clip(s); "
+                           + std::to_string (clipsBeforeRate) + " were kept for the next press before the rate changed)");
                 w.setKeysPlaySlices (false);
                 event ({ "loop", 0 });
             {
@@ -910,7 +943,7 @@ private:
                     const auto end = i + 1 < starts.size() ? starts[i + 1] : r.region.endFrame;
                     exact = exact && i < starts.size() && q.int64 (0) == starts[i] && rec && rec->region.startFrame == starts[i] && rec->region.endFrame == end;
                     lineage = lineage && q.int64 (3) == slicedId;
-                    char suffix[8];
+                    char suffix[16];
                     std::snprintf (suffix, sizeof suffix, " S%02d", (int) i + 1);
                     named = named && q.text (2) == host->document().name() + suffix;
                     ++i;
@@ -930,6 +963,23 @@ private:
                 for (const auto& m : storedMarkers()) unlinked = unlinked && std::get<2> (m) == 0;
                 check (virtualCount() == virtualsBefore && unlinked && host->editorWindow().content().slicesToMake == 5,
                        "the library's Undo (\"" + label + "\") removes the five slices and their links; the editor offers five again");
+                {
+                    // follow-up 1: undoing and redoing the marker save in the library reloads the editor's markers, so a
+                    // later Save does not store the earlier set again
+                    auto& session = host->document().controller().session();
+                    const auto saveLabel = model->undoLabel();
+                    model->undo();
+                    host->refreshSliceLinks();
+                    const bool gone = storedMarkers().empty() && session.slices().empty() && ! host->unsaved();
+                    model->redo();
+                    host->refreshSliceLinks();
+                    const bool back = storedMarkers().size() == expectedMarkers.size() + 1 && session.slices() == expectedMarkers && ! host->unsaved();
+                    model->undo();
+                    host->refreshSliceLinks();
+                    const auto again = host->saveNow();
+                    check (gone && back && ! again && storedMarkers().empty() && session.slices().empty(),
+                           "the library's Undo and Redo of the marker save (\"" + saveLabel + "\") reload the editor's markers; a Save after the Undo stores none again");
+                }
                 // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
                 // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
                 event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
@@ -989,6 +1039,10 @@ private:
     int waits = 0, midiNote = -1;
     bool qwertyDown = false, chordLow = false, chordHigh = false;
     double expected = 0, other = 0;
+    // follow-up 5: the device rate
+    int rateTest = 0;
+    bool rateKey = false;
+    std::size_t clipsBeforeRate = 0;
     // D-40
     std::vector<std::int64_t> expectedMarkers;
     std::int64_t slicedId = 0, virtualsBefore = 0;
@@ -2443,6 +2497,83 @@ private:
                 check (virtuals() == virtualsBefore && h->editorWindow().content().slicesToMake == 4
                            && model->database().scalarInt ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + " AND slice_virtual_id IS NOT NULL") == 0,
                        "Command-Z in the main window undid making the slices (they and their links are gone); the editor offers four again");
+
+                // follow-ups 3, 2 and 1 (lead, 20:04): a made slice whose end marker changes, stored markers outside the
+                // region, and Undo and Redo of a marker save in the main window
+                {
+                    auto& session = h->document().controller().session();
+                    const std::string name = h->document().name();
+                    std::size_t remade = 0;
+                    const auto again = h->makeSlicesNow (remade);
+                    check (! again && remade == 4, "the four slices made again" + (again ? ": " + *again : std::string()));
+                    auto idOf = [&] (const std::string& slice) -> std::int64_t
+                    {
+                        auto q = model->database().prepare ("SELECT id FROM virtual_samples WHERE variation_of_id = ? AND name = ? ORDER BY id DESC LIMIT 1");
+                        q.bind (1, sliced);
+                        q.bind (2, slice);
+                        return q.step() ? q.int64 (0) : 0;
+                    };
+                    const auto s02 = idOf (name + " S02");
+                    auto versionsOf = [this] (std::int64_t id) { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)); };
+                    sv::editor::RecipeStore store (model->database());
+                    auto endOf = [&] (std::int64_t id) -> std::int64_t
+                    {
+                        auto q = model->database().prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?");
+                        q.bind (1, id);
+                        if (! q.step()) return -1;
+                        auto r = store.recipe (q.int64 (0));
+                        return r ? r->region.endFrame : -1;
+                    };
+                    auto stored = [this, sliced] (std::int64_t frame)
+                    {
+                        return model->database().scalarInt ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced)
+                                                            + " AND start_frame = " + std::to_string (frame)) == 1;
+                    };
+                    // 3: a marker without a slice added inside S02, then moved: S02's end changes each time
+                    const auto m0 = session.slices()[0], m1 = session.slices()[1];
+                    const auto x = (m0 + m1) / 2;
+                    const auto v0 = versionsOf (s02);
+                    const bool added = session.addSlice (x).ok();
+                    const auto namesAdded = h->movedSliceNames();
+                    const auto savedAdded = h->saveNow();
+                    check (added && namesAdded == std::vector<std::string> { name + " S02" } && ! savedAdded && versionsOf (s02) == v0 + 1 && endOf (s02) == x && stored (x),
+                           "a marker without a slice added inside S02 ends it earlier: Save makes a new version of S02 (its end at the new marker, to the frame)");
+                    const auto xi = (std::size_t) (std::find (session.slices().begin(), session.slices().end(), x) - session.slices().begin());
+                    const bool movedX = session.moveSlice (xi, x + 441).ok();
+                    const auto namesMoved = h->movedSliceNames();
+                    const auto savedMoved = h->saveNow();
+                    check (movedX && namesMoved == std::vector<std::string> { name + " S02" } && ! savedMoved && versionsOf (s02) == v0 + 2 && endOf (s02) == x + 441
+                               && stored (x + 441) && ! stored (x),
+                           "moving that marker (it has no slice, it ends S02) offers S02 again: a new version, its end at the moved marker");
+                    // 2: the region ends at the moved marker: it and the markers after it lie outside the region now
+                    const auto& r = h->document().controller().recipe();
+                    const auto end = x + 441;
+                    event (*h, { "region", r.region.startFrame, end });
+                    event (*h, { "region-done" });
+                    const auto outside = h->outsideMarkers (false).size(), outsideMade = h->outsideMarkers (true).size();
+                    event (*h, { "save" });   // the window's Save asks first
+                    auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                    check (outside == 1 && outsideMade == 2 && prompt != nullptr && prompt->getName() == "Keep markers outside the region?",
+                           "with the region ending at that marker, Save asks \"Keep markers outside the region?\" (1 without a slice; the 2 with slices stay anyway)");
+                    if (prompt != nullptr) prompt->exitModalState (0);   // Cancel: nothing saved now
+                    const auto kept = h->saveNow (true);
+                    check (! kept && stored (end) && stored (m1) && h->outsideMarkers (false).size() == 1,
+                           "Keep: the marker outside the region stays stored" + (kept ? ": " + *kept : std::string()));
+                    const auto removed = h->saveNow (false);
+                    check (! removed && ! stored (end) && stored (m1) && h->outsideMarkers (false).empty() && h->outsideMarkers (true).size() == 2,
+                           "Remove: it is removed; the markers outside the region that have slices stay" + (removed ? ": " + *removed : std::string()));
+                    // 1: Command-Z in the main window undoes that removal; the editor reads the markers again, so its next
+                    // Save keeps the marker; Command-Shift-Z redoes the removal and the editor follows
+                    check (press (*window, main.browser(), cmdZ, "main window (browser)") && stored (end), "Command-Z in the main window undoes the removal");
+                    h->refreshSliceLinks();
+                    const auto afterUndo = h->saveNow();
+                    check (! afterUndo && stored (end) && h->outsideMarkers (false).size() == 1,
+                           "the editor reads the restored marker; its next Save does not remove it again");
+                    const auto cmdShiftZ = juce::KeyPress ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+                    check (press (*window, main.browser(), cmdShiftZ, "main window (browser)") && ! stored (end), "Command-Shift-Z in the main window redoes the removal");
+                    h->refreshSliceLinks();
+                    check (h->outsideMarkers (false).empty() && ! h->unsaved(), "the editor follows the redo (the marker is gone there too)");
+                }
             }
         }
         finish();
