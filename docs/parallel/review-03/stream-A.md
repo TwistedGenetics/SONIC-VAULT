@@ -1,7 +1,8 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `6220142`** (push
-run 49293946743, all jobs green; the SV-R26 counts change and the exit rule, below). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `ae86f80`** (push
+run 49314961235, all jobs green; one non-gating macOS timing failure, recorded in round 3 below).
+Before it, `6220142` (run 49293946743, all green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
 record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
 
 ## Session of 14 December 2026 (recovery)
@@ -121,6 +122,109 @@ macOS 6.2 ms. Details: D-42 note §8.7.
    WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## Round 3: interface writes during an organisation job, and the refresh's result count on a worker (14 December 2026)
+
+At the lead's request (continuous mode). Two items:
+1. My Medium finding on B's second round: refuse every other interface write while an organisation
+   job runs.
+2. My open item 1: the browser's result count on a worker.
+
+### 1. No interface write waits for an organisation job (`integration-work/A`, `dca042a`)
+
+**Where it lives:** `integration-work/A`, on top of the integration head `2f4302c`. B's
+`OrganisationWorker` exists only there and on B's branch. A hook on this branch would be dead code
+that nothing could test. The guard sits next to B's own refusal, so the rule has one place.
+
+**What changed:**
+- `AppModel::writesBlocked()` (public) gives the reason while a job runs: a backup check, restore
+  or backup, or a large undo or redo. It names the large undo or redo when that is what runs.
+- B's `refuseWhileOrganisationJob` now uses that reason.
+
+Refused meanwhile, in addition to B's organisation edits and undo:
+- sidebar folds (`toggleCollapsed`);
+- new nodes, and new or changed smart folders;
+- every metadata edit (`recordEdit`): rating, favourite, numbers, texts, category, tags, notes,
+  reset and clear;
+- Library Health decisions;
+- adding, renaming, enabling, re-purposing, removing and moving a library (a move still runs its
+  check, which only reads);
+- retrying analysis;
+- C's editor: Save, Save as variation, and the save offered on close. The editor shows the reason
+  and stays open.
+
+The rule is B's, kept as it is: any running job blocks writes, including the read-only check and
+backup. A scan is not refused: its writes wait on its own thread.
+
+**Regression check:** the evidence self-test starts a backup (the job flag is set at once; its end
+arrives through the message loop, after the step). It then tries a rating and a library fold:
+neither may change the database. The model is then closed with the job running, which exercises the
+exit rule. Result: "writes during an organisation job: a rating and a fold refused (a backup check
+or restore is running. Wait for it to finish, or stop it.)".
+
+### 2. A refresh's result count on a worker (`e917f83`, `ae86f80`; merged as `f5f64f9`, `1867bcf`)
+
+`AppModel::startResultCount` makes the refresh's count of the browser's results, and the selected
+sample's place in them (`indexOf`), on a worker with its own read-only connection.
+- One count runs at a time, and a refresh while it runs asks for one more.
+- The browser keeps its rows and count until the new ones arrive. Then the pages are reloaded and
+  the selection moves with its sample, as before.
+- A new search or source (`runQuery`) still counts at once: it is the user's search, measured
+  under SV-R21. It drops a running count; its generation is advanced first, before B's early
+  returns.
+- If the user moved the selection meanwhile, only the count is taken. The rows and selection stay
+  as the user sees them until the next refresh.
+- Integration: B's manual-order and Any paths keep their own rows; only the engine's path uses the
+  worker.
+
+**"Counting…" not shown, a change from my proposal:** on this path the count is never unknown;
+the last one stays until the new one arrives, as the sidebar's numbers do. "Counting…" every 1.5 s
+during a scan would make the toolbar flicker, and would be a visible change to the approved design
+(rule 8). B's "Counting…" for Any folders is unchanged. The lead may overrule.
+
+**Measurement** (cloud workspace, GUI builds of 14:53, 214,388 rows, method as in the SV-R26
+section; message-thread time):
+
+| Tree | Sidebar | Refresh, before (of which the result count) | Refresh, after | Sidebar rebuild, before → after | Numbers shown after |
+|---|---|---|---|---|---|
+| `ae86f80` (schema 8) | Phase 1 | 257.8–266.8 ms (74.8–76.0 ms) | **2.6–2.9 ms** | 307.0–316.9 → 0.6–1.1 ms | 522–532 ms |
+| `1867bcf` (integration, schema 12) | organisation | 257.0–260.0 ms (71.5–78.0 ms) | **2.6–8.7 ms** | 0.3 → 0.2 ms | 243–263 ms |
+| `1867bcf` (integration, schema 12) | Phase 1 | 246.4–249.0 ms (71.1–74.2 ms) | **2.5–2.9 ms** | 293.6–300.0 → 0.9–1.3 ms | 502–525 ms |
+
+What remains of the refresh "after" is loading the selected sample's page (one page query). The
+user's own search (`runQuery`, SV-R21) is unchanged and still counts on the message thread: over all
+samples that is the same count as the "result count" column (71–78 ms here, not measured separately).
+The SV-R26 limits are unchanged.
+
+**Tests**
+
+| What | Tree | Result |
+|---|---|---|
+| Linux GUI job locally: screenshots, evidence self-test, baselines | `ae86f80` | rc 0. "interface counts: 3 from the worker (and 3 result counts), 0 on the message thread; the Review badge (0), 16 sidebar numbers and 12 results as counted directly". The selected sample stayed selected. **Baselines 7 of 7 PASS, mean 0.0** |
+| `gui_sanitizer_runs.sh` on the normal GUI build | `1867bcf` | All exit 0: editor self-test (17 ok), evidence self-test (with the line above, the write-guard line, and the collapse check), integration self-test (24 ok), B's organisation screenshots (25 files), Phase 1 screenshots |
+| Phase 1 baselines | `1867bcf` | **7 of 7 PASS, mean 0.0** |
+| Exit | both | No "still running" line and no "mutex lock failed" |
+| CI push 5 | `ae86f80` | **run 49314961235, all five jobs green.** Test step: macOS arm64 186 of 186; TSan 183 of 183; Windows 170 of 170 (and 6); Linux ASan+UBSan 178 of 178 (and 6). Linux GUI: baselines 7 of 7 PASS, mean 0.0, and the self-test line above. macOS: the same self-test line, baselines 7 of 7 PASS. No "mutex lock failed" or "still running" line. **One failure, reported (not gating by design):** macOS "Print evidence" step, see below |
+
+The libraries are unchanged in this round (`app/` only). The full libs suite of `6220142` (178 of
+178) and of `b9e808e` (543 of 546, the three intended gating failures) still applies.
+
+**A timing failure in run 49314961235 (macOS, not gating, reported).** The macOS job runs the
+print-on-pass tests a second time to print their evidence; that step does not gate, because the Test
+step reports failures. In that second run, the SV-R26 write test (`test_scanning.cpp:608`, "Interface
+writes during a scan wait only for the current short transaction") **failed:**
+- **The wait:** the slowest write waited 740.8 ms (limit 250 ms, unchanged). Its `BEGIN IMMEDIATE`
+  waited 740.7 ms while background thread #2 held the write lock for 739.4 ms. Of that, 681.2 ms
+  were in SQLite's file calls with no fsync, and that thread used 25.0 ms of CPU.
+- **The process:** it used 745.6 ms of CPU in 10.4 s (0.07 threads busy), with 2,258.5 ms of
+  runnable time not running during the wait. The control thread woke up to 193.3 ms late.
+
+The same test passed in the gating Test step of the same job (Test #159, 8.23 s). The libraries
+tested are byte-identical to push 4's, which passed both runs: this round changed only `app/`.
+This is the D-42 pattern on the hosted macOS runner: a background lock holder stalled in file I/O
+while the process was starved. It is the second recorded macOS wait over 250 ms, after D-42's
+1,092.92 ms. It is recorded as a failure, not explained away. It is not re-run here (CI budget).
+The KI-71 SQLite update and the stress workflow (D-42 §7) remain the lead's decisions.
 
 ## Integration merge of this branch and stream B's 184a0e2 (integration-work/A, 14 December 2026)
 
