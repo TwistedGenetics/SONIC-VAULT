@@ -41,6 +41,8 @@ struct SourceInfo
     std::int64_t sampleId = 0;
     std::filesystem::path file;          // the path to open it by (the app's SV-R44 resolution)
     std::string sampleUuid, fileName;    // sample_files.uuid, filename
+    std::optional<double> bpm;           // the library's tempo (sample_attributes 'bpm', known), for the beat grid
+    std::string bpmSource;               // its source: filename, dsp, user_confirmed, ...
 };
 
 class EditorDocument

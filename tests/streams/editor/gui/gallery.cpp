@@ -790,6 +790,27 @@ int main (int argc, char** argv)
         const bool off = ! inApp.button ("Render to store")->isAvailable() && inApp.button ("Render to store")->unavailableReason() == "not in this build";
         inApp.setHostUnavailable ("render", "");
         check (off && inApp.button ("Render to store")->isAvailable(), "in app: a host feature that is not there is unavailable with the host's reason, and available again without it");
+        // S-7 (D-40): unavailable with the storage reason until a host that stores slices clears it; then
+        // "Slices -> N" counts the slices without a virtual sample and reports N; none left: unavailable
+        {
+            auto* s7 = inApp.button ("Slices \xe2\x86\x92");
+            const bool dimmed = s7 != nullptr && ! s7->isAvailable() && s7->unavailableReason().find ("D-40") != std::string::npos;
+            std::vector<W::Event> got;
+            inApp.onEvent = [&] (const W::Event& e) { got.push_back (e); };
+            inApp.setHostUnavailable ("slices-to-virtual", "");
+            auto three = renders;
+            three.slicesToMake = 3;
+            inApp.setContent (three);
+            const bool open = s7->isAvailable() && s7->getText() == "Slices \xe2\x86\x92 3 virtual samples\xe2\x80\xa6";
+            s7->onClick();
+            const bool asked = got.size() == 1 && got[0].name == "slices-to-virtual" && got[0].a == 3;
+            three.slicesToMake = 0;
+            inApp.setContent (three);
+            const bool none = ! s7->isAvailable() && ! s7->unavailableReason().empty() && s7->getText() == "Slices \xe2\x86\x92 0 virtual samples\xe2\x80\xa6";
+            inApp.onEvent = nullptr;
+            check (dimmed && open && asked && none,
+                   "in app: Slices \xe2\x86\x92 N is unavailable until the host stores slices; then N counts the slices without a virtual sample, and none left is unavailable with the reason");
+        }
     }
 
     // ================================================================================== the window bound to the engine

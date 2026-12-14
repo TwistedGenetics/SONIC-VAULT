@@ -40,6 +40,37 @@ struct Snap
     dsp::Slope slope = dsp::Slope::any;
 };
 
+/** A slice marker (D-40, ADR-0031): where a slice starts in source frames, what placed it, and the
+    virtual sample made from its slice; one row of virtual_slices. Rule 4: detection never removes or
+    moves a marker placed by the user or one that has a slice. */
+struct SliceMarker
+{
+    std::int64_t frame = 0;
+    std::string detector = "user";             // "user", "beat_grid", "equal" or a method id ("tg.onset.flux/1")
+    std::optional<double> sensitivity;         // 0..1: the detection's setting, when detected
+    std::optional<double> strength;            // 0..1: an onset's strength
+    std::optional<std::int64_t> sliceId;       // virtual_samples.id of the slice made from it
+    /** Detection keeps it where it is: placed by the user, or it has a slice. */
+    bool kept() const { return detector == "user" || sliceId.has_value(); }
+    bool operator== (const SliceMarker&) const = default;
+};
+
+/** An automatic slicing (detectSlices, sliceBeatGrid, sliceEqual). */
+struct SliceDetection
+{
+    enum class Method { onsets, beatGrid, equal } method = Method::onsets;
+    dsp::OnsetParams onsets;                    // onsets: tg.onset.flux/1's settings
+    double bpm = 0;                             // beat grid: the tempo, from the region start
+    int perBeat = 2;                            // beat grid: slices per beat (2 = eighth notes)
+    int count = 1;                              // equal: the number of slices in the region
+    std::int64_t snapBack = 0;                  // move each new marker back to a zero crossing within this many frames
+    dsp::Slope slope = dsp::Slope::any;
+    /** New markers closer than this to a kept one are dropped (onsets: onsets.minGapMs instead). */
+    double keepApartMs = 30.0;
+    static constexpr const char* beatGridId = "beat_grid";
+    static constexpr const char* equalId = "equal";
+};
+
 struct EditResult
 {
     bool changed = false;                          // the recipe changed (a new state)
@@ -159,17 +190,49 @@ public:
     /** Slice starts in source frames, sorted, strictly inside the region (the region start is the
         first slice and is implicit). */
     const std::vector<std::int64_t>& slices() const { return slicePoints; }
-    /** Replaces the slices with the onsets found in the region (tg.onset.flux/1), each moved back to
-        a zero crossing within snapBack frames (0 = not moved). One undo step. Requires PCM. */
+    /** The same markers with what placed them and the slices made from them (slices()[i] = sliceMarkers()[i].frame). */
+    const std::vector<SliceMarker>& sliceMarkers() const { return markers; }
+
+    // Automatic slicing (D-40). Each replaces the markers it placed before, never one that is kept()
+    // (placed by the user, or with a slice: rule 4, ADR-0031); a new marker closer than keepApartMs to a
+    // kept one is dropped. One undo step each.
+    /** What `d` would leave, rule 4 applied, without changing anything; refusals in `why`. */
+    std::vector<SliceMarker> plannedSlices (const SliceDetection& d, EditResult& why) const;
+    EditResult applySlices (const SliceDetection& d, const std::string& label = "Detect Slices");
+    /** Onsets in the region (tg.onset.flux/1), each moved back to a zero crossing within snapBack frames
+        (0 = not moved). Requires PCM. */
     EditResult detectSlices (const dsp::OnsetParams& params = {}, std::int64_t snapBack = 0, dsp::Slope slope = dsp::Slope::any);
+    /** A marker every 60 / (bpm x perBeat) seconds from the region start (beat_grid), each at the nearest
+        frame to its exact position (no drift). Refused without a tempo (bpm <= 0). */
+    EditResult sliceBeatGrid (double bpm, int perBeat = 2, std::int64_t snapBack = 0, dsp::Slope slope = dsp::Slope::any);
+    /** `count` slices of equal length (equal): markers at the nearest frame to start + k x length / count;
+        the slices' lengths differ by one frame at most. */
+    EditResult sliceEqual (int count, std::int64_t snapBack = 0, dsp::Slope slope = dsp::Slope::any);
+
+    /** A marker placed by the user. */
     EditResult addSlice (std::int64_t sourceFrame, std::int64_t snapBack = 0);
+    /** Moves a marker; it becomes the user's (detection keeps it there). A marker with a slice keeps its
+        link: the slice is not rewritten (ADR-0031; a new version of it is offered by the host). */
     EditResult moveSlice (std::size_t index, std::int64_t sourceFrame, std::int64_t snapBack = 0);
+    /** Removes a marker; refused for one that has a slice (the slice would lose its marker). */
     EditResult removeSlice (std::size_t index);
+    /** Removes every marker without a slice. */
     EditResult clearSlices();
-    /** Replaces every slice at once (beat-grid or equal slicing computed by the interface, or a detection
-        made elsewhere): sorted, duplicates dropped, each strictly inside the region, or refused. One
-        undo step. */
-    EditResult replaceSlices (std::vector<std::int64_t> starts, const std::string& label = "Set Slices");
+    /** Replaces the markers that are not kept() by `starts` (placed by the user unless `detector` names a
+        detection), sorted, duplicates dropped, each strictly inside the region, or refused. */
+    EditResult replaceSlices (std::vector<std::int64_t> starts, const std::string& label = "Set Slices", const std::string& detector = "user");
+    /** The markers as saved with the sample (opening it): no undo step, the history is unchanged. Refused
+        unless each lies strictly inside the region, in order, without duplicates. */
+    EditResult loadSliceMarkers (std::vector<SliceMarker> saved);
+    /** The virtual sample made from each slice, as sliceRecipes() numbers them: [0] the region start's
+        slice, [i + 1] marker i's. */
+    std::vector<std::optional<std::int64_t>> sliceIds() const;
+    /** Records the slices made (or found linked in the library), numbered as sliceIds(): no undo step
+        (making slices is a library command, undone there). */
+    void setSliceIds (const std::vector<std::optional<std::int64_t>>& ids);
+    /** The markers differ from those last loaded or saved (frames, what placed them); not the links. */
+    bool slicesModified() const;
+    void markSlicesSaved();
     /** One recipe per slice of the current recipe: region [slice start, next slice start) (the last
         ends at the region end), loop off, fades shortened to fit; every other stage as the current
         recipe. Slices outside the current region are ignored. */
@@ -179,9 +242,10 @@ public:
     std::optional<std::int64_t> nearestZeroCrossing (std::int64_t sourceFrame, Snap snap) const;
 
 private:
-    struct Entry { std::string label; recipe::Recipe recipe; std::vector<std::int64_t> slices; };
+    struct Entry { std::string label; recipe::Recipe recipe; std::vector<SliceMarker> slices; };
     EditResult commit (recipe::Recipe next, const std::string& label, EditResult result = {});
-    EditResult commitSlices (std::vector<std::int64_t> next, const std::string& label, EditResult result = {});
+    EditResult commitSlices (std::vector<SliceMarker> next, const std::string& label, EditResult result = {});
+    void setMarkers (std::vector<SliceMarker> next);   // markers and slicePoints together
     std::int64_t snappedBack (std::int64_t frame, std::int64_t snapBack, dsp::Slope slope, EditResult& result) const;
     std::int64_t snapped (std::int64_t frame, Snap snap, EditResult& result) const;
     void fitFades (recipe::Recipe& r, EditResult& result) const;
@@ -194,7 +258,10 @@ private:
     std::vector<Entry> undoStack, redoStack;
     std::optional<Entry> gesture;   // state before the gesture, with its label
     Selection sel;
-    std::vector<std::int64_t> slicePoints;
+    std::vector<SliceMarker> markers;
+    std::vector<std::int64_t> slicePoints;   // markers' frames
+    std::optional<std::int64_t> startSlice;  // the virtual sample made from the region start's slice
+    std::vector<SliceMarker> savedMarkers;   // as last loaded or saved
 };
 
 } // namespace sv::editor
