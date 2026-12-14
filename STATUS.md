@@ -4,7 +4,7 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 22:33 UTC)
+## Now (14 December, 22:31 UTC)
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
