@@ -430,6 +430,29 @@ EditResult EditSession::setPeakNormalise (std::optional<double> targetDb)
     return commit (std::move (next), targetDb ? "Normalise" : "Remove Normalise");
 }
 
+EditResult EditSession::replaceRecipe (Recipe next, const std::string& label)
+{
+    EditResult res;
+    if (! (next.source == current.source))
+    {
+        res.errors.push_back ({ "/source", "the recipe is for another source" });
+        return res;
+    }
+    std::vector<std::int64_t> keep;
+    for (auto p : slicePoints) if (p > next.region.startFrame && p < next.region.endFrame) keep.push_back (p);
+    const bool slicesChange = keep != slicePoints;
+    const bool began = slicesChange && ! gesture;
+    if (began) beginGesture (label);   // the recipe and the slices change in one step
+    res = commit (std::move (next), label, std::move (res));
+    if (res.ok() && slicesChange)
+    {
+        slicePoints = std::move (keep);
+        res.changed = true;
+    }
+    if (began) endGesture();
+    return res;
+}
+
 EditResult EditSession::setNormalise (Normalise normalise)
 {
     Recipe next = current;

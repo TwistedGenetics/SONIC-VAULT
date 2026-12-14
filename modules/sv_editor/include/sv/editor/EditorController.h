@@ -112,6 +112,9 @@ public:
 
     Applied apply (const Command&);
     EditorView view() const;
+    /** Replaces the recipe with another of the same source (a saved version opened again): one undo
+        step labelled `label`. The remembered values of switched-off stages are forgotten. */
+    Applied openRecipe (recipe::Recipe r, const std::string& label);
 
     EditSession& session() { return edit; }
     const EditSession& session() const { return edit; }

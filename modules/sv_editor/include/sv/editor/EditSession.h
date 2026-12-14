@@ -136,6 +136,10 @@ public:
     static constexpr double defaultPeakNormaliseDb = -0.3;
     /** "Normalise" with the default target. */
     EditResult normaliseToDefaultPeak() { return setPeakNormalise (defaultPeakNormaliseDb); }
+    /** The whole recipe replaced by another of the same source (a saved version opened again): one undo
+        step. Refused when its source (sample, audio hash, rate, channels, frames) is not this one's.
+        Slices are kept where they lie inside the new region. */
+    EditResult replaceRecipe (recipe::Recipe next, const std::string& label = "Open Version");
     /** Stage 10 restored exactly as it was (any mode), e.g. switching a normalisation back on. */
     EditResult setNormalise (recipe::Normalise normalise);
     /** Stage 5b off: time.mode none and no other time member (a recipe that asked for a stretch, which

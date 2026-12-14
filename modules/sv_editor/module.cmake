@@ -4,7 +4,8 @@
 # the window (gui/, JUCE) and its binding to the controller are the sv_editor_gui library below.
 sv_module(sv_editor
   SOURCES sv_editor/src/EditSession.cpp sv_editor/src/Audition.cpp sv_editor/src/EditorController.cpp
-  DEPS sv_core sv_recipe sv_dsp sv_render sv_engine)
+          sv_editor/src/RecipeStore.cpp sv_editor/src/EditorDocument.cpp
+  DEPS sv_core sv_recipe sv_dsp sv_render sv_engine sv_db sv_audio_io)
 
 # The editor's shared GUI components (D-34): JUCE, built only where the JUCE application is built
 # (SV_BUILD_APP). An INTERFACE library, as JUCE's own modules are: the sources compile once, into the

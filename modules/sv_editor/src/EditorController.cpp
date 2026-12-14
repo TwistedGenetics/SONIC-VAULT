@@ -573,6 +573,19 @@ EditorView EditorController::view() const
     return v;
 }
 
+Applied EditorController::openRecipe (recipe::Recipe r, const std::string& stepLabel)
+{
+    gestureName.clear();
+    gestureDepth.reset();
+    auto a = applyEdit (label (stepLabel), [&] { return edit.replaceRecipe (std::move (r), stepLabel); });
+    if (a.kind == Applied::Kind::recipe)
+    {
+        savedRegion.reset(); savedPitch.reset(); savedLoop.reset(); savedFades.reset(); savedGain.reset(); savedNormalise.reset();
+        pitchBypassed = false;
+    }
+    return a;
+}
+
 Result<render::RenderedAudio> EditorController::renderForAudition (render::CancelCheck cancelled) const
 {
     return render::renderAudio (*source, edit.recipe(), options, cancelled);
