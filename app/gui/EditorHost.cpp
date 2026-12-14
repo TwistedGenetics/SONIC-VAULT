@@ -99,7 +99,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     setResizable (true, false);
     setResizeLimits (W::minimumWidth, W::minimumHeight - W::titleBarHeight, 16384, 16384);
     auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
-                    ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds
+                    ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
                     : juce::Rectangle<int> (0, 0, 1680, 1050);
     const int w = juce::jlimit (W::minimumWidth, juce::jmax (W::minimumWidth, area.getWidth()), 1680);
     const int h = juce::jlimit (W::minimumHeight - W::titleBarHeight, juce::jmax (W::minimumHeight - W::titleBarHeight, area.getHeight() - 40),
