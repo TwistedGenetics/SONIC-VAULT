@@ -122,6 +122,60 @@ macOS 6.2 ms. Details: D-42 note §8.7.
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
 
+## Ownership review of stream C's app/ changes and the B+C integration (14 December 2026)
+
+At the lead's request, as owner of `app/`.
+
+**Reviewed:**
+- `origin/phase-3/sample-editor` commits `8cf7e4a`, `1381d67`, `0527cd8`, `e4a1e1e` and `f1f7dd1` (head
+  `f71a304`). The `app/` files: `EditorHost.{h,cpp}` (new), `Main.cpp`, `MainComponent.{h,cpp}`,
+  `AppModel.h`, `app/CMakeLists.txt`. Plus the `sv_editor` code they call on the message thread.
+- `integration/2026-12-14` (`/home/claude/sv-wt/int3`): the union merge `40ecef5` and its head `bf3d4f9`.
+
+**Method:** source reading; C's PR run 49241288066; the int3 build logs. Nothing was built or run here,
+and no branch was changed.
+
+| # | Area | Finding | Severity |
+|---|---|---|---|
+| 1 | SV-R26 | **Opening the editor does work proportional to the source's length on the message thread.** `render::pcmHash` passes over the whole decoded PCM: in the `EditorController` constructor on every open, and in `EditorDocument::open` (`makeNeutral`) on a first open. That is two full passes, in the `callAsync` after the worker's decode. Fix: hash on the decode worker, which already holds the PCM, and pass the hash in | Medium |
+| 2 | SV-R26 / SV-R35 | **The editor's waveforms are drawn from the raw PCM on every paint, with no peaks cache.** `WaveformView::columnRange` (`EditorGui.cpp:89`) scans every frame in view. `OverviewStrip::paint` scans the whole source. A zoomed-out track, or any drag or zoom, means full scans on the message thread. Not measured. Phase 1's multiresolution waveform service (SV-R32) exists for this. Short samples are not affected | Medium (long files) |
+| 3 | SV-R26 | `showIdentity()` runs on every recipe change: one `RecipeStore` read and one `recipeHash` per saved version, on the message thread. Grows with the number of versions | Low |
+| 4 | SV-R26: database and disk | Save, Save as new variation and opening a version write through `EditorDocument` / `RecipeStore` on the interface's connection, like Phase 1's edits: short transactions, interactive, no automatic checkpoint (E-57, E-58; `7c22b24` is in int3). **No disk access on the message thread:** fonts come from memory; the source is decoded, and auditions rendered, on workers | — |
+| 5 | Rule 3 (audio thread) | **Holds.** Editor clips are made on workers, so their allocation is off the audio thread. `AppModel::playEditorClip` hands them to `AuditionEngine::play`, the same path as Phase 1's auditions (`AppModel.cpp` 1493, 1545). A replaced clip's last reference is dropped from the retire queue on the message thread (`Audition.cpp:32`). No code of C's runs on the audio thread. C's macOS ThreadSanitizer job (run 49241288066): 257 of 258, only S-5, no ThreadSanitizer warning in the log | — |
+| 6 | Thread lifetime | **Detached threads.** Both `openAsync` and `play` use detached `std::thread`s, which Phase 1 never does. `openAsync`'s callback captures `&model` and calls `model.database()` before anything checks that the window or model still exists. Phase 1's rule is background futures that exit waits for (`background`) and an `alive` flag checked in `callAsync`. In the integrated tree, B's `AppModel::startBackgroundJob` provides that. Renders stay cancellable through `renderGeneration` | Medium |
+| 7 | Phase 1 behaviour | **Kept.** ⌘E and menu item 95 are new and collide with nothing (Phase 1 uses 90, 91 and ⌘Z); nothing was removed. **New: quitting discards unsaved editor changes without a prompt.** `systemRequestedQuit()` calls `quit()` and `~MainWindow` clears the editors, while the editor's own close button asks first. Fix: on quit, run each modified editor's prompt first | Medium |
+| 8 | Baselines | **Untouched.** No diff in `tests/gui/baselines` (`8cf7e4a^..f71a304`). C's run 49241288066: 7 of 7 PASS, mean difference 0.0. That run's test jobs fail only on the intended S-5 test, on all three systems | — |
+| 9 | CI coverage | `--editor-selftest` (the editor run inside the app) is not run by CI; C says so and runs it by hand (10 of 10 at `0527cd8` and at `f1f7dd1`). Proposed: run it in the Linux GUI job beside the evidence self-test | Low |
+| 10 | D-42 | **Consistent.** No editor worker opens a database connection. The editor's database work uses the interface's connection | — |
+
+**The B+C integration.**
+- **`app/CMakeLists.txt`: the union is right.** `target_sources` has both `gui/Organisation.cpp` and
+  `gui/EditorHost.cpp`. The link line has B's `sv_virtual` and C's `sv_editor` and `sv_editor_gui`.
+  - One gap, B's and carried over, not made by the merge: `gui/Organisation.cpp` is missing from the macOS
+    `-Werror=unguarded-availability-new` list. C added `EditorHost.cpp` to it. Proposed: add Organisation.cpp
+    (SV-R01's macOS 13 guard). Low.
+- **`design/tokens/modular-dark.json`: the union is right.** Checked by script against the merge base and
+  both parents:
+  - merged = base + B's 5 (`chipGenreBg`, `chipGenreInk`, `chipNoteBg`, `chipNoteInk`, `scrim`) + C's 11
+    (`keyOutOfZone`, `labelBackplate`, `outsideShade`, `primaryShortcut`, `rulerBar`, `sliceKeyBlack`,
+    `sliceKeyWhite`, `sliceTab`, `titleBar`, `titleBarBorder`, `waveOutsideRegion`);
+  - no key in both, no duplicate key, nothing removed or changed.
+- **B's Organisation and C's EditorHost coexist** at `bf3d4f9`:
+  - `MainComponent.h` has both `sidebarView()` and `onOpenEditor`. In `MainComponent.cpp`, ⌘Z (B's one
+    Edit › Undo) and ⌘E are separate branches.
+  - `AppModel.h` has both sets: the organisation, `startBackgroundJob`, `setOrganisationSidebar`; and
+    `playEditorClip`, `auditionDeviceRate`, `canAudition`.
+  - `Main.cpp` dispatches B's `--organisation` screenshots and collapse self-test, and C's
+    `--editor-selftest`. Menu ids 90, 91 and 95 are distinct.
+  - The merged GUI build (`int3/build/local-gui.build.log`, 08:05 UTC, Linux GCC) compiled both files and
+    linked the app, with no warning in `app/`. There is no record of the app being run there.
+- **For the integrated build (Low):**
+  - C's unavailable-feature reasons say Stream B's organisation is "not in this build" ("No collections in
+    this build", the WAV-tile reason). That is no longer true once B is merged: wire the features or
+    change the text.
+  - With an editor window in front, check by running which window receives ⌘Z (the editor's own history,
+    or B's library-wide Edit › Undo) and ⌘E. Reading the code cannot settle it.
+
 ## Migration tests independent of later migrations (rehearsal 2, 14 December 2026)
 
 **At the lead's request.** Rehearsal 2 (`integration/rehearsal-2-migrations`, `e6da783`) wires 0009 to 0012
