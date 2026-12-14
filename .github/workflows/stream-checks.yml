@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update && sudo apt-get install -y ninja-build  # the unused Microsoft source failed with 403 (run 49189484628)
       - name: Configure (ASan + UBSan)
         run: cmake --preset linux-libs -DSV_SANITIZE=ON
       - name: Build
@@ -43,11 +43,12 @@ jobs:
       # Stream D's C++ ports must equal its Python methods. The parity test needs the CLI built above; a
       # branch that has the test but did not build the CLI is an error, never a skip (DSP-Lab rule).
       - uses: actions/setup-python@v5
-        if: hashFiles('prototypes/ai-dsp/test_port_parity.py') != ''
+        if: ${{ !cancelled() && hashFiles('prototypes/ai-dsp/test_port_parity.py') != '' }}
         with:
           python-version: '3.13'
+      # !cancelled(): parity must run even when the Test step fails on an intended gating failure (stream D, 14 Dec).
       - name: C++ and Python port parity (Stream D)
-        if: hashFiles('prototypes/ai-dsp/test_port_parity.py') != ''
+        if: ${{ !cancelled() && hashFiles('prototypes/ai-dsp/test_port_parity.py') != '' }}
         shell: bash
         run: |
           set -euo pipefail
