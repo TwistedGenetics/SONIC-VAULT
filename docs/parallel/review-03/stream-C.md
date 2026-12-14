@@ -9,9 +9,9 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 
 ## 1. Exact commit and source paths
 
-- Reviewed head: **f1f7dd1** (the last code push, the fifth CI push of the session; CI run 49241288066); this
-  file and the documents of the increment are committed after it with `[skip ci]`. Before it: 5848828
-  (run 49230063588) and 3c61516 (run 49199297685).
+- Reviewed head: **5a3b3ab** (the last code push, the sixth CI push of the session: Stream A's review
+  fixed; CI run 49254213457); this file and the documents are committed after it with `[skip ci]`. Before
+  it: f1f7dd1 (run 49241288066), 5848828 (run 49230063588) and 3c61516 (run 49199297685).
 - Base: `origin/develop` 8778ee1 (merged at b36593b: C1 pcm-access/1.2, C2 embedding/1.2, D-43 to D-48).
   Review 01 package head: 7b1aa9f.
 - Stream C's own paths:
@@ -25,7 +25,8 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 - Outside the stream's own paths, **for the lead's review** (14 December, at the lead's direction):
   - `app/` (E-6, the editor in the app): new `app/gui/EditorHost.*`; `Main.cpp` (Edit › Open in Sample
     Editor, ⌘E, and the `--editor-selftest` mode); `MainComponent` (⌘E); `AppModel.h` (three one-line
-    accessors for the audition engine); `app/CMakeLists.txt` (the two sources, `sv_editor` and
+    accessors for the audition engine; `startWorker` and `aliveFlag` for the editor's background jobs,
+    review 03); `app/CMakeLists.txt` (the two sources, `sv_editor` and
     `sv_editor_gui` linked).
   - `docs/registers/dependency-register.md` and `licence-register.md`: the evaluation-only S-5 rows the
     lead asked for (E-9).
@@ -36,7 +37,10 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 
 | Run | Workflow | Commit | Result |
 |---|---|---|---|
-| **49241288066** | Build and test (PR #5, full matrix) | **f1f7dd1** (reviewed code head) | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 260 of 261, macOS ThreadSanitizer 257 of 258 (no TSan report), Windows x64 244 of 245, Linux x64 ASan/UBSan 252 of 253 ("No sanitizer reports in Sonic Vault code"); Linux GUI build, screenshots, evidence self-test and baseline comparison passed; golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The theme check passes everywhere. Read by the stream from the job logs. |
+| **49254213457** | Build and test (PR #5, full matrix) | **5a3b3ab** (reviewed code head) | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 262 of 263, macOS ThreadSanitizer 259 of 260 (no TSan report), Windows x64 246 of 247, Linux x64 ASan/UBSan 254 of 255 (no sanitizer reports in Sonic Vault code); Linux GUI build, screenshots and evidence self-test passed; golden 17 of 17 on three platforms. Read by the stream from the job logs. |
+| 49254203671 | Stream checks (push) | 5a3b3ab | 254 of 255, S-5 only; Python prototypes passed. |
+| 49254213488 | Phase 0 checks | 5a3b3ab | passed. |
+| **49241288066** | Build and test (PR #5, full matrix) | f1f7dd1 | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 260 of 261, macOS ThreadSanitizer 257 of 258 (no TSan report), Windows x64 244 of 245, Linux x64 ASan/UBSan 252 of 253 ("No sanitizer reports in Sonic Vault code"); Linux GUI build, screenshots, evidence self-test and baseline comparison passed; golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The theme check passes everywhere. Read by the stream from the job logs. |
 | 49241279820 | Stream checks (push) | f1f7dd1 | Linux 252 of 253, S-5 only, no sanitizer reports in Sonic Vault code; Python prototypes passed. |
 | 49241288061 | Phase 0 checks | f1f7dd1 | passed. |
 | **49230063588** | Build and test (PR #5, full matrix) | 5848828 | **Two failures in every test job: the intended S-5 test and `gui_theme_has_no_literal_colours`** (a colour literal in the new `app/gui/EditorHost.cpp`; a real defect, fixed in f1f7dd1): macOS arm64 app + tests 259 of 261, macOS ThreadSanitizer 256 of 258 (no TSan report), Windows x64 243 of 245, Linux x64 ASan/UBSan 251 of 253 (sanitizer step: no reports in Sonic Vault code; the known third-party SQLite UBSan report, KI-71). Linux GUI build, screenshots, evidence self-test and baseline comparison passed (the app with the editor builds on Linux and macOS). Golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The macOS job's steps after the test step (screenshots, self-tests, DMG) did not run. Read by the stream from the job logs. |
@@ -246,6 +250,7 @@ and without TSan).
 | **High (fixed, confirmed)** | Concurrent renders of one key: one could fail on Windows (run 49190494666), breaking the determinism guarantee for the C6 store and previews. Fixed in bd779ce; the new 8-thread test passes on Linux (GCC, ASan/UBSan, TSan) and on Windows (run 49197603845, where the original test passes too). |
 | Major (resolved on this branch, awaiting the lead's review) | The window was not opened from the app: done in the eleventh increment (E-6, `app/` changes for the lead's review). |
 | Minor (fixed before push) | 8cf7e4a alone does not compile the app (JUCE 8's `userBounds` is a float rectangle); fixed in 1381d67, pushed together. |
+| Medium (Stream A's review, fixed, confirmed by CI 49254213457) | Opening hashed the source twice on the message thread; waveforms scanned every frame per paint; detached threads; quitting discarded unsaved editor changes (section "Stream A's ownership review"). |
 | Minor (found by CI, fixed, confirmed) | `EditorHost.cpp` used a colour literal, failing `gui_theme_has_no_literal_colours` (AP-04) in every job of run 49230063588; fixed in f1f7dd1 (the theme's colour); run 49241288066 passes it everywhere. |
 | Major (intended, kept) | S-5 test fails: the evaluation baseline exceeds the 4.0 dB guard at four ratios. No stretcher is shipped; the stage is refused. Neither measured candidate meets the criteria (section 3). |
 | Minor | `tg.truepeak/1` under-reads noise by up to 0.26 dB against the ideal reference (a 4x meter's limit; D-16 proposal question). |
@@ -549,9 +554,12 @@ failing; nothing is proposed for adoption.
 |---|---|---|
 | 4 (code, the first of the two approved) | 5109fc5 … 5848828 (f6f52b4..5848828, ten commits) | 49230063588 (full matrix): S-5 and **`gui_theme_has_no_literal_colours`** fail in every test job (a colour literal in `EditorHost.cpp`, found by CI: the local runs covered only `-R "^editor: "`); everything else passes: macOS 259 of 261, macOS TSan 256 of 258, Windows 243 of 245, Linux ASan/UBSan 251 of 253; Linux GUI job passed; golden 17 of 17 on three platforms. 49230054142 (stream checks) 251 of 253, the same two. 49230063654 (Phase 0) passed. |
 | 5 (code, the second approved; the lead asked for it first, for the integration run) | f1f7dd1 (the theme colour fix) | 49241288066 (full matrix): **only S-5 fails, in every job**: macOS 260 of 261, macOS TSan 257 of 258, Windows 244 of 245, Linux ASan/UBSan 252 of 253 (no sanitizer reports in Sonic Vault code); Linux GUI job passed; golden 17 of 17 on three platforms. 49241279820 (stream checks) 252 of 253, S-5 only. 49241288061 (Phase 0) passed. |
+| 6 (code, approved by the lead for Stream A's review) | 0ea9eba, df789f8, 5a3b3ab | 49254213457 (full matrix): only S-5 fails, in every job: macOS 262 of 263, macOS TSan 259 of 260, Windows 246 of 247, Linux ASan/UBSan 254 of 255; Linux GUI job passed; golden 17 of 17 on three platforms. 49254203671 (stream checks) 254 of 255. 49254213488 (Phase 0) passed. |
 | docs | this file and the documents above, `[skip ci]` | none (docs only) |
 
 **Open defects.**
+- Medium, fixed and confirmed by CI (run 49254213457): Stream A's review findings 1, 2, 6 and 7, and the
+  low ones (section "Stream A's ownership review" below).
 - Major (intended, kept): S-5 fails at four ratios; no candidate meets the criteria; no stretcher shipped.
 - Minor (fixed before push): 8cf7e4a alone did not compile the app (1381d67).
 - Minor, found by CI, fixed in f1f7dd1 and confirmed by CI (run 49241288066): a colour literal in
@@ -561,7 +569,80 @@ failing; nothing is proposed for adoption.
 - Limits, not defects: no macOS run of the editor in the app yet; the app is not built under TSan
   (E-13); the self-test is not in CI (E-12).
 
-**Next.** The lead: review the `app/` changes and the E-9 register rows (E-15); add the self-test to CI
-(E-12); E-13; D-16 to the owner. The owner: A-7, A-8 and the earlier questions. The stream: a macOS
+**Next.** The lead: the E-9 register rows (E-15; `app/` was reviewed by Stream A, and its findings are
+fixed below); add the self-test to CI (E-12); E-13; on the integration branch, `startWorker` may be
+replaced by B's `startBackgroundJob`; D-16 to the owner. The owner: A-7, A-8 and the earlier questions. The stream: a macOS
 comparison of the GUI (G-1) and the editor in the app on macOS once CI runs the self-test; T9's
 instrument if the lead wants S-5 continued (E-14); DSP-Lab M2's analyzers once accepted.
+
+### Stream A's ownership review of the editor in the app (14 December, after the fifth push)
+
+The lead passed on Stream A's review of C's `app/` changes (`docs/parallel/review-03/stream-A.md` on
+`phase-1/final-closeout` d002974, "Ownership review of stream C's app/ changes and the B+C
+integration"). Rule 3, the baselines and the merge with B hold. Four medium findings and two low ones
+were to be fixed for the integrated beta, each with a regression test where feasible; one more CI push
+approved (six in total).
+
+| Finding (A's #) | Fix | Regression test |
+|---|---|---|
+| 1. Opening hashed the whole source twice on the message thread (medium) | 0ea9eba: `EditorDocument::decode` returns a `DecodedSource` (PCM, PCM hash, waveform levels) made by `prepare()` on the decode worker; `open()` uses the given hash and computes none; `EditorController` takes a known hash | `editor document: the decode worker makes the PCM hash and the waveform levels; opening makes neither` (a marker hash given to `open()` is what the recipe and the controller carry) |
+| 2. Waveforms scanned every frame shown on each paint (medium, long files) | df789f8: a view of more than 524,288 frames that the levels resolve is drawn from Phase 1's waveform levels (waveform/2: `LevelBuilder` on the decode worker, `Levels::envelope` per column); a shorter view, or one zoomed in past the finest block, reads only the frames it shows (at most columns × finest block per lane, as ADR-0009 says a zoomed view must); short sources draw exactly as before | gallery: five checks on a minute of synthetic stereo (no PCM sample read zoomed out; the levels' columns hold every sample within a quantisation step and one finest block; the zoomed-in bound; the cost without levels) |
+| 6. Detached threads; the open callback used the model before any check (medium) | 5a3b3ab: decoding and audition renders run as the model's background jobs (`AppModel::startWorker`: the futures the app waits for on exit, as Phase 1's jobs); the open callback returns when the app is closing (`AppModel::aliveFlag`), the play callback when the window has gone | `editor: the app's sample editor starts no thread of its own` (source check; fails on the old code) |
+| 7. Quitting discarded unsaved editor changes (medium) | 5a3b3ab: Command-Q, the main window's close button and the system's quit go through `MainWindow::requestQuit`; each editor with unsaved changes asks "Save changes?" in turn (`EditorHost::askToSave`, `confirmQuit`); Cancel keeps the app open | `--editor-selftest`: Cancel (app stays, change unsaved), Don't Save (quits, nothing written), Save (a new version, then quits), nothing unsaved (no question) |
+| 3. `showIdentity()` read and hashed every saved version on each recipe change (low) | 0ea9eba, 5a3b3ab: versions carry their recipe hash (one join in `RecipeStore::versions`); the window compares strings | document test: each version's `recipeHash` equals the stored recipe's |
+| B+C, low: reasons said B's organisation was "not in this build" | 5a3b3ab: "… is not connected to … in the editor yet" (true on this branch and in the integrated app); also for F's render store and export screens; GUI-DEVIATIONS I-2, I-3 | — (text) |
+
+Also fixed while there (minor, found by the stream): every content update of the same source (each
+recipe change in the app) reset a chosen Mid, L or R lane to the stereo view while the lane control
+still showed the choice (df789f8).
+
+**Measured** (the message thread's cost on a long source; `sv_editor_gui_gallery --long 600` at the GUI
+code of 5a3b3ab, through `svrun.sh`, alone in the slot; cloud workspace, Linux x86-64, Intel Xeon
+2.1 GHz, 2 cores, GCC 13.3 RelWithDebInfo, JUCE's software renderer; a 600 s synthetic stereo source at
+44.1 kHz, 26,460,000 frames; the window at the in-app size 1680 x 1014 painted with
+`createComponentSnapshot` at 1x; median and minimum of 7 runs). "Before" is the same binary without
+levels, which is the earlier drawing code unchanged, and for opening the two hashes the earlier code
+made; it is not a build of the earlier commit.
+
+| Message-thread work | Before | After |
+|---|---|---|
+| Opening (passes over the source: two PCM hashes, then none) | 106.96 ms (min 105.80) | 0.04 ms (min 0.04) |
+| Window paint, zoomed out | 284.15 ms (min 281.22) | 24.37 ms (min 23.98) |
+| Window paint, a sixteenth of the source shown | 207.52 ms (min 206.38) | 28.60 ms (min 27.70) |
+| Window paint, zoomed in past the levels' detail (972,800 frames shown) | 206.07 ms (min 204.18) | 26.29 ms (min 25.39) |
+| PCM samples read by one paint, zoomed out (waveform / overview) | 52,920,000 / 52,920,000 | 0 / 0 |
+
+The decode worker's `prepare()` (hash and levels) took 300.91 ms for that source, off the message thread.
+About 24 ms of every paint is the rest of the window (text, rack, controls), not the waveform.
+
+**Limits that remain.** The Mid lane of a long source computes the mid signal and its levels once on
+the message thread when chosen, and L or R copy the channel (both one pass, on that click only). A
+zoomed-in view of a very long source still reads up to columns × finest block frames per lane per paint
+(for 600 s: at most 3.9 million samples); a finer level for the editor would be an ADR-0009 follow-up.
+Quitting while a long source is still decoding waits for the decode to finish (the job cannot be
+cancelled). The app is still not built under TSan (E-13).
+
+**Tests** (at 5a3b3ab, normal lane; the commands as in section 5):
+- whole local suite (`libs`, no filter) 254 of 255;
+- gui configuration (`-R "^editor: |gui_theme"`) 84 of 85;
+- GCC ASan/UBSan 83 of 84, 0 reports;
+- GCC TSan (CI's options) 83 of 84, no report;
+- clang 18.1.3 83 of 84.
+
+In each, the only failure is the intended S-5 test. Gallery 74 of 74 checks (5 new on the long
+source); the 39 comparison images regenerate byte-identical. `--editor-selftest` 17 of 17 under
+`xvfb-run` (7 new: the quit prompt three ways, nothing asked without changes). The new document test
+first failed on its own design (the marker hash was not in the `xxh3-128:` form the recipe validates);
+the marker was corrected, the check was not.
+
+**CI** (sixth push, approved by the lead; 5a3b3ab):
+- Run 49254213457 (full matrix): only the intended S-5 test fails, in every job.
+  - macOS arm64 app + tests 262 of 263;
+  - macOS ThreadSanitizer 259 of 260, no TSan report;
+  - Windows x64 246 of 247;
+  - Linux x64 ASan/UBSan 254 of 255.
+  - The Linux GUI build, screenshots (PASS, mean difference 0.0) and evidence self-test passed.
+  - Golden 17 of 17 on all three platforms.
+- 49254203671 (stream checks): 254 of 255, S-5 only, no sanitizer reports in Sonic Vault code; Python
+  prototypes passed.
+- 49254213488 (Phase 0): passed.

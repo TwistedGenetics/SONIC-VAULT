@@ -32,9 +32,23 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*14 December 2026, eleventh increment (the editor in the app, E-6; the S-5 candidates measured, E-9),
+*14 December 2026, twelfth increment (Stream A's review of the editor in the app fixed; before it: the
+editor in the app, E-6, and the S-5 candidates measured, E-9),
 branch `phase-3/sample-editor`. Nothing is integrated into `develop`. Review 03 evidence, with the
 recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/stream-C.md).*
+
+**Twelfth increment (14 December, Stream A's review of the editor in the app).**
+- Opening no longer passes over the source on the message thread: the decode worker makes the PCM hash
+  and Phase 1's waveform levels (waveform/2) once (`EditorDocument::DecodedSource`).
+- Long sources are drawn from those levels (ADR-0009): a paint of a 10-minute stereo source reads no
+  sample zoomed out, and at most columns × finest block per lane zoomed in. Message thread, measured at
+  the GUI code of 5a3b3ab: opening 107 ms → 0.04 ms; a zoomed-out window paint 284 ms → 24 ms (Review 03
+  package, section "Stream A's ownership review"). Short sources draw exactly as before.
+- No detached threads: decoding and auditions run as the model's background jobs, which the app waits
+  for on exit, and their callbacks check that the app and the window still exist.
+- Quitting asks about each editor's unsaved changes (Cancel keeps the app open).
+- Saved versions carry their recipe hash; the unavailable reasons are true in the integrated app too;
+  a chosen Mid, L or R lane is no longer reset by each recipe change.
 
 **Eleventh increment (14 December, continued).**
 - **The editor in the app (E-6, for the lead's review: `app/` is not this stream's path):** Edit › Open
