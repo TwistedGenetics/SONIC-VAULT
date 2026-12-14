@@ -40,6 +40,7 @@ sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/migrations/0010_ml_registry_and_provenance.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0011_near_duplicates.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0012_render_cache.sql"
+  "${PROJECT_SOURCE_DIR}/schema/migrations/0013_slice_markers.sql"
   "${PROJECT_SOURCE_DIR}/schema/taxonomy.json")
 
 set(SV_AUDIO_IO_SOURCES sv_audio_io/src/Readers.cpp sv_audio_io/src/Peaks.cpp sv_audio_io/src/PcmReader.cpp)

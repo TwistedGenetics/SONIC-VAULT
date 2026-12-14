@@ -47,8 +47,12 @@ def main() -> int:
     for f in files:
         con.executescript(f.read_text(encoding="utf-8"))
     version = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-    check("virtual_samples" in version and "recipes" in version, "the current schema (0001 + 0002..0008) applies")
-    con.executescript(proposal.read_text(encoding="utf-8"))
+    check("virtual_samples" in version and "recipes" in version, "the current schema (0001 + every numbered migration) applies")
+    wired = root / "schema/migrations/0013_slice_markers.sql"
+    if wired.exists():   # lead, integration: the proposal is migration 13 (ADR-0031); it must be the same bytes
+        check(wired.read_bytes() == proposal.read_bytes(), "migration 0013 is byte-identical to the proposal")
+    else:
+        con.executescript(proposal.read_text(encoding="utf-8"))
     check(con.execute("SELECT count(*) FROM sqlite_master WHERE name='virtual_slices'").fetchone()[0] == 1, "the proposal applies on top of it")
     check(con.execute("PRAGMA foreign_key_check").fetchall() == [], "foreign keys consistent")
 
