@@ -128,6 +128,17 @@ class TestSchemaProposal(unittest.TestCase):
         idx = {r[1] for r in self.db.execute("PRAGMA index_list(analysis_stages)")}
         self.assertIn("idx_stages_stage_version", idx)
 
+    def test_embeddings_left_to_migration_11(self):
+        # The lead's decision (14 December 2026): migration 11 (Stream E) is the single definition of embeddings,
+        # including the C2 1.2 identity columns; this proposal does not touch the table.
+        ref = sqlite3.connect(":memory:")
+        current_schema(ref)
+        before = ref.execute("SELECT sql FROM sqlite_master WHERE name = 'embeddings'").fetchone()
+        ref.close()
+        after = self.db.execute("SELECT sql FROM sqlite_master WHERE name = 'embeddings'").fetchone()
+        self.assertEqual(after, before)
+        self.assertNotIn("embeddings", "\n".join(s for s in _statements(open(PROPOSAL).read())))
+
     def test_user_protection_triggers_unchanged(self):
         names = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")}
         self.assertTrue({"trg_attr_protect_user", "trg_label_protect_user", "trg_recipes_immutable"} <= names)

@@ -10,6 +10,11 @@
 --
 -- Nothing here touches user values: no UPDATE of sample_attributes, sample_labels, assertions or
 -- user tables, and the user-protection triggers are unchanged.
+--
+-- embeddings: NOT touched here (the lead's decision, 14 December 2026). C2 1.2 identity columns live in
+-- migration 11's embeddings table, stream E: region_start, region_frames (part of the row's identity, as
+-- sameInput() compares it), decoder (provenance, not identity), with their CHECK. Migration 11 is the single
+-- definition of that table; the provider's tests use the C2 contract and mock storage, not schema-10 columns.
 
 -- 1. Model registry state (D-17: user-installed, checksummed, no automatic download).
 --    ml_models.licence (schema 1) stays as the weights licence summary; code and weights licences are
