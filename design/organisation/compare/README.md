@@ -1,6 +1,6 @@
 # Organisation GUI: implementation against the approved mockups (D-34, D-42)
 
-These are side-by-side comparisons for the owner's final implementation approval. **They are not screenshot baselines.** The approved Phase 1 baselines (`tests/gui/baselines/`) are unchanged. With the organisation GUI built in, the Linux renderings still match them exactly: 7 of 7 PASS, mean difference 0.0, checked locally on 2 December 2026 and again on 14 December 2026 with screen 05 built in (Review 03 package §7).
+These are side-by-side comparisons for the owner's final implementation approval. **They are not screenshot baselines.** The approved Phase 1 baselines (`tests/gui/baselines/`) are unchanged. With the organisation GUI built in, the Linux renderings still match them exactly: 7 of 7 PASS, mean difference 0.0, checked locally on 2 December 2026, on 14 December 2026 with screen 05 built in, and again on 14 December 2026 with all nine screens built in (Review 03 package §7).
 
 - `NN-name-1x.png`: the approved mockup (left) beside the implementation (right), both at 1600 × 1000.
 - `NN-name-2x.png`: the implementation rendered at 2x (3200 × 2000, Retina). The mockups exist at 1x only, so the mockup is enlarged smoothly and labelled as such.
@@ -9,6 +9,7 @@ These are side-by-side comparisons for the owner's final implementation approval
 **How they are made** (Linux, Xvfb, from the worktree): `xvfb-run -a design/organisation/compare/make_compare.sh BUILD_DIR WORKDIR`.
 - The script generates the showcase audio and the mockup's named breaks (copies of the generated Amen break), plus an "Archive HDD" library that is then taken offline.
 - It tops the catalogue up to the mockups' 214,388 samples with synthetic rows (no audio).
+- It applies the proposed migration 9 (`schema/proposed/B-organisation.sql`) to that scratch database only, the way the tests apply it (`OrgSupport.h` `applyProposed`), so the screens show what they show after integration: collections (02 "New collection inside", 07) and the user's order of saved searches (06). The application's own databases are not touched by this; migration 9 reaches them only when the lead integrates it.
 - It runs `SonicVault --screenshot … --organisation --seed-organisation` (the example organisation, `seedShowcaseOrganisation`, on that scratch database), then `compose.py`.
 
 **Sandbox build note.** The Linux build that made these captures compiled JUCE with `JUCE_USE_XRANDR=0`, `JUCE_USE_XINERAMA=0`, `JUCE_USE_XCURSOR=0`, `JUCE_ALSA=0` and `JUCE_JACK=0`, because those development headers are not installed in this sandbox. They affect monitor detection, cursors and audio devices, not drawing. CI builds with the headers.
@@ -30,9 +31,9 @@ These are side-by-side comparisons for the owner's final implementation approval
 | # | Where | Mockup | Implementation | Why | Status |
 |---|---|---|---|---|---|
 | 1 | Sidebar, smart folders | Breaks 165–180 BPM **655**, Bass in F# **1,384** | 22,606 and 5,136 | The counts come from the generated catalogue's real matches (synthetic rows), not from the mockup's illustrative numbers. The wider count also shortens "Breaks 165–180 BPM" to "Breaks 165–180 B…" | Example content; no code change |
-| 2 | Content area: breadcrumb, "Order: Manual", # column and drag handles, the note under the list | Drawn | Phase 1 list ("6 results in Breaks"), no handles | The collection view (component 8 of the plan) is not built yet | To be built |
-| 3 | Content area: row order | Folder order (Amen, Rolling, Ghost, Dusty, Think, Tight) | Alphabetical | Same: the Phase 1 browser sorts collections by name; component 8 shows the folder's manual order | To be built |
-| 4 | Content area: Archive HDD offline badge | Amber "Archive HDD offline" | Row dimmed, no badge | Same (component 8) | To be built |
+| 2 | Content area: breadcrumb, "Order: Manual", # column and drag handles, the note under the list | Drawn | As drawn; the Phase 1 view switcher stays to the right of "Order" | Built with screen 07 (14 December) | **Resolved**; the view switcher is a Phase 1 element |
+| 3 | Content area: row order | Folder order (Amen, Rolling, Ghost, Dusty, Think, Tight) | The folder's saved order | Built with screen 07 | **Resolved** |
+| 4 | Content area: Archive HDD offline badge | Amber "Archive HDD offline" after the length | The same amber tag after the length; where the list is too narrow for it, it takes the rating's place in that row (never drawn over it), and a long library name shortens to "Offline" | Built with screen 07; the Phase 1 list keeps its rating column | **Resolved** (placement minor) |
 | 5 | Content area: categories, lengths and ratings of the breaks | All "Breakbeat", varied lengths, star ratings | Two named "Snare" and "Ride" from their names; all 5.65 s; no ratings | Example content: the extra breaks are copies of one generated break, analysed from their names | Example content |
 | 6 | Inspector | Folder tab: Appearance, Contents, Description and the references note | Phase 1 sample inspector (Info tab) | The Folder and Collection inspector tabs (component 9) are not built yet | To be built |
 | 7 | Rail | Folder icon highlighted | Libraries icon highlighted | The Phase 1 rail does not follow a selected folder; this is Stream A's component, to be agreed with the lead | Open |
@@ -56,22 +57,94 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 3 | Preview column | 128 samples; 3 on Archive HDD; Reese_… files with F# notes | The showcase catalogue's real matches for the same rules | Example content: the count and rows are computed, not drawn | Example content |
 | 4 | "Put it in" | Group icon before "Smart folders" | Text only; nested places indented | JUCE's combo box draws text only; the icon would need a custom combo | Minor; open |
 | 5 | Name field | Text caret drawn | Focus ring drawn, no caret in the screenshot | An offscreen snapshot has no keyboard focus; in the application the caret shows | Screenshot only |
-| 6 | "Colour and icon…" | Opens the colour and icon popover (screen 03) | Opens an interim menu of the six token colours (no green, pink, custom colour or icons) | Screen 03 is not built yet | To be built (screen 03) |
+| 6 | "Colour and icon…" | Opens the colour and icon popover (screen 03) | Opens an interim menu of the six token colours (no green, pink, custom colour or icons) | Screen 03 is built (14 December), but it applies each choice at once to an existing node; a smart folder not yet made needs a "choose now, apply on Create" mode of the popover | Open (minor) |
 | 7 | Operator fields | Drop-downs | Drop-downs with one choice each (is, between, at least, match, in) | `SmartQuery` has one operator per rule; nothing else is offered rather than offering choices that do nothing | As designed by the stored format |
 | 8 | Editing an existing smart folder (not drawn) | — | Title "Edit smart folder", button "Save"; rules, name, place and colour are saved as up to four undo steps | The Organiser records each kind of change as its own step | Minor; open (one combined step would need an Organiser batch) |
 | 9 | Behind the dialogue | Screen 01's window | The implemented screen 01 window, with its deviations (above) | Shared | See screen 01 |
 | 10 | "Add rule from current search" | Drawn enabled (the search field is empty in the mockup) | Greyed out while the search field is empty, with a tooltip | A button that does nothing is not offered | Minor |
 
-## Screens not built yet (GUI plan components)
+## Screen 02: context menu (`02-context-menu-*.png`, implemented 14 December 2026)
 
-| Screen | Component | Status |
-|---|---|---|
-| 02 Context menu (colour row, rename, description, move to, duplicate, collapse everything inside, delete) | 4 | Not built. An interim right-click menu offers only the smart folder items (Edit smart folder…, New smart folder inside…); a group's "+" menu creates folders, collections, projects, groups and smart folders |
-| 03 Colour and icon popover | 5 | Not built (interim colour menu in screen 05) |
-| 04 Drag and drop feedback | 3 | Not built |
-| 06 Saved searches menu | 7 | Not built |
-| 07 Collection view (manual order, badges, pending items) | 8 | Not built (screen 01's deviations 2 to 4 and 6 depend on it) |
-| 08 Backup and restore dialogues | 10 | Not built (the engine, C7 and D-37 are done and tested) |
-| 09 Icon import | 5 | Not built (the engine is done and tested) |
+**Built (component 4):** the menu in the window as drawn (`.menu`): New folder / collection / smart folder inside (only what the row's kind may hold), Rename (inline in the row), the one-click colour row (no colour, teal, amber, coral, violet, sky, gold, green, Custom…), Icon…, Description…, Move to ▸ (allowed destinations only), Duplicate, Collapse everything inside (outside the undo history, D-39), Delete… with "Audio files are never deleted" in the menu. The right-clicked row has a focus ring. Smart folders also get Edit smart folder…; collections have no "inside" items. Every action is one undo step. Shortcuts ⇧⌘N, ⌘D and ⌥← work on the selected row.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | Rename shortcut ↩ | Shown | Shown; Return is not bound to rename | Return auditions the selected sample in the browser (Phase 1) | Minor; open |
+| 2 | Description…, Delete…, Move to ▸ | The menu items only | A small dialogue in the approved dialogue style; a confirmation for Delete; an in-window submenu for Move to | The approved screens do not draw what these items open | Minor additions |
+| 3 | Duplicate of a folder with virtual samples | — | Refused with the Organiser's reason while Stream C's recipe store is not linked (D-09: copies are independent) | D-09 | As decided |
+| 4 | Behind the menu | Screen 01 | Screen 01 with its deviations | Shared | See screen 01 |
+| 5 | "New collection inside" | Shown | Shown when the database has migration 9 (the comparison database carries the proposal); without it collections cannot be made and the item is left out | Collections need migration 9 | As designed |
+
+## Screen 03: colour and icon (`03-colour-and-icon-*.png`, implemented 14 December 2026)
+
+**Built (component 5):** the popover with its arrow at the row: ten colour squares (with the ring on the current one) and a hex field; built-in icons in four tabs with a word under each; "Your icons" (Sonic Vault's stored canonical copies) and Import PNG… (screen 09); the real-size preview of the sidebar row and the icon large; Remove icon and Done. Every choice applies at once as one undo step.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | Instruments tab | Not drawn (Categories shown) | The categories that are sound sources (the Categories set without Loops, FX, Riser, Impact) | The mockup draws only the Categories tab | Minor |
+| 2 | Your icons | Three examples | Up to five stored icons beside Import PNG… | Room in the row | Minor |
+| 3 | Interface tab | Not drawn | 16 interface icons with words | As 1 | Minor |
+| 4 | Your icons | Record, cassette, lightning | Record and cassette | Example content: the user icons stored in the scratch database | Example content |
+
+## Screen 04: drag and drop (`04-drag-and-drop-{reorder,into,samples,deny}-1x.png`, implemented 14 December 2026)
+
+**Built (component 3):** reordering and nesting by dragging a row (a teal insert line with a ring at the level it lands; the row fades in place), moving into a row (teal fill and outline; waiting 0.8 s on a closed row opens it; ⌥ copies), samples dropped from the browser or the Finder onto a folder or collection (a count badge; samples already there are skipped and said so), and refusals (coral outline, the no-entry icon and the reason in words). The drop planning uses the Organiser's kind rules and refuses cycles before release; Esc cancels. Every drop is one undo step.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | The whole screen | A specification board: four sidebar fragments and captions | Each moment in the real window, one capture each | The board is a specification, not a window | Layout of the board only |
+| 2 | Pointer | Arrow and no-entry pointer drawn | Not in the captures | The system draws the pointer | Screenshot only |
+| 3 | Samples from the browser | The app's chip over the sidebar | The browser drags the original files, as in Phase 1 (for DAWs); over the sidebar the chip, badge and explanation are drawn; elsewhere the system's drag image shows | Keeps Phase 1's drag to DAWs and the Finder | Minor |
+| 4 | ⌥ copy of a row | One step | Two undo steps (the duplicate, then its move) | The Organiser records each | Minor; open |
+| 5 | Samples badge and explanation | Badge 3, "Add 3 samples to Breaks", "1 is already there and is skipped" | Badge 3, "Add 2 samples to Breaks", the same second line | The heading says how many are added; the mockup's "3" counts the one that is skipped too | Minor wording |
+
+## Screen 06: saved searches (`06-saved-searches-*.png`, implemented 14 December 2026)
+
+**Built (component 7):** the panel under the search field: save the current search by name or as a smart folder (screen 05); the saved searches in your order (drag the handle; Rename and Delete on the row under the pointer; choosing one runs it); recent searches; the note.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | How it opens | Shown open | The magnifier at the left of the search field opens it | The mockup does not show how it opens | Minor; for the owner |
+| 2 | Recent | Three searches | This session's searches (kept in memory, at most eight shown as five) | No stored history of searches exists yet | Minor; open |
+| 3 | Summaries | Hand-written ("sub bass dark · under 2 s", "one-shots · not rated") | Written from the stored rules (words, categories, tempo, note, genre, rating, favourites); "under 2 s" and "not rated" have no rule in the stored format | Example content | Example content |
+| 4 | Where the panel opens | Under the search field, from its left edge | Under the search field, from its left edge, which starts further right because of the Phase 1 scope control | Screen 01 deviation 8 | See screen 01 |
+| 5 | The search field | "rolling" and three chips (Bass › Reese, Tempo 170–176, Note: F#) | The typed text and the chips the Phase 1 search bar makes from it ("Reese bass", "Tempo 170–176", "Note: F#") | The search bar is Stream A's Phase 1 component | Phase 1 element |
+| 6 | A row being dragged | "Garage organ stabs" lifted, with the insert line | Not captured (the order is shown at rest) | The capture shows the panel's resting state | Screenshot only |
+| 7 | Behind the panel | 128 Reese results | 0 results | Example content: the comparison catalogue has no rolling Reese in F# at 170–176 BPM | Example content |
+
+## Screen 07: collection (`07-collection-*.png`, implemented 14 December 2026)
+
+**Built (component 8, in part):** a collection, or a folder or project without sub-folders, is listed in its saved manual order when no search words narrow it: the title or breadcrumb, "Order: Manual" (or a sorted view that keeps the saved order), the # column and drag handles (drag by the handle, or ⌥⌘↑ / ↓), the amber "<library> offline" tag, and the note under the rows. Screen 01's deviations 2 to 4 are resolved by the same work.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | Linked virtual samples, "Not found after restore" rows | Listed as rows with badges | Counted in the note under the rows | The browser lists catalogue samples; virtual samples are Stream C's editor's, pending items are not samples yet | **Open** (needs a row type for both) |
+| 2 | Inspector "Collection" / "Folder" tab | Contents, warning, Duplicate, Colour and icon, the note | The inspector shows the selected sample | Component 9 not built | **Open** |
+| 3 | "Play in order" | A button | Not shown | Playing a list in order needs playlist playback in the engine (Phase 3) | Open |
+| 4 | Top bar | "Collections" tab active | "Browse" stays active; the view switcher stays | The Phase 1 tabs do not follow the source | Minor |
+| 5 | Dragging a row | Floating chip and line | The line only | Minor | Minor |
+| 6 | The rows | Samples SSD files, one on the offline Archive HDD | Synthetic catalogue rows (the showcase library has only 15 files), all on the offline "Synthetic" library, so each carries the tag (in the rating's place: the list is narrower than drawn because of the Phase 1 rating column and inspector) | Example content | Example content |
+| 7 | Title line | "Collection in My projects › Live sets · 18 samples" | Cut short ("… › Live se…") | The Phase 1 view switcher stays to the right of "Order" (screen 01 deviation 2) | Minor |
+
+## Screen 08: backup and restore (`08-backup-and-restore-*.png`, implemented 14 December 2026)
+
+**Built (component 10):** File > Back Up Organisation… (what is included, PNG icons optional with their count and size, one JSON file with a checksum) and File > Restore Organisation… (the check before anything changes: file, made by, integrity; groups and folders, collections and projects, smart folders and saved searches; how every reference was matched, with bars; the first references not found; the choice; the reassurance; Save this report…). Refusals of damaged and newer files read as drawn.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | The choice | "Replace my organisation" first and chosen | "Add as a new group" first and chosen; Replace reads "Replace and restore" and always takes a safety backup first | Owner decision D-37 (2 December 2026), after the mockups | **As decided by the owner** |
+| 2 | The whole screen | A board of three dialogues | Each dialogue in the window | The board is a specification | Layout of the board only |
+| 3 | Restore of a very large organisation | — | Runs on the interface thread (a 50,000-item restore took 1.6 s in the sandbox on 2 December) | Not yet moved to a worker | **Open** (SV-R26) |
+| 4 | Not found list | Three examples | The example backup matches everything | Example content | Example content |
+| 5 | "Made" | "1 Dec 2026, 21:40 by Sonic Vault 0.2" | The backup's own time and version, written the same way (local time) | Example content | Example content |
+
+## Screen 09: icon import (`09-icon-import-*.png`, implemented 14 December 2026)
+
+**Built (component 5):** after Import PNG… the file is checked completely before anything is stored and shown at the sizes the app uses (sidebar row, selected row, drop target) with what was checked; Use icon stores Sonic Vault's canonical copy in its data folder and applies it; a refusal shows its title and reason, and the chosen file is never changed.
+
+| # | Where | Mockup | Implementation | Why | Status |
+|---|---|---|---|---|---|
+| 1 | The whole screen | A board: the dialogue and six refusal cards | The dialogue in the window; a refusal in the same card style, one at a time | The board is a specification | Layout of the board only |
+| 2 | Refusal wording | Written per case | As drawn for "Not a PNG file" (JPEG recognised by its first bytes) and "Interlaced PNG", and for "File too big"; the size and damage cases give the decoder's reason after the file name | The decoder's messages carry the measured sizes | Minor |
 
 No major deviation was built; none is proposed in this increment.
