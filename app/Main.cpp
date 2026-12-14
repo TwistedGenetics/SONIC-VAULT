@@ -1196,6 +1196,35 @@ private:
                 std::fprintf (stderr, "health: %d names checked against the reports; %lld files, %lld duplicates, %lld quality warnings\n", checked,
                               (long long) counts[(size_t) HealthSection::overview], (long long) counts[(size_t) HealthSection::duplicates],
                               (long long) counts[(size_t) HealthSection::quality]);
+                // SV-R26 (stream A, 14 December 2026): while an organisation job runs on the worker, interface
+                // writes are refused (AppModel::writesBlocked), not left waiting for its write lock on the message
+                // thread. A backup is started (the flag is set at once; its end arrives through the message loop,
+                // after this step), then a rating and a library fold are tried: neither may change the database.
+                // Last in this step, so the job refuses nothing above; closing the model waits for it.
+                {
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "writes during an organisation job: %s\n", why.c_str()); rc = 1; };
+                    auto& base = model->database();
+                    const auto sample = base.scalarInt ("SELECT id FROM sample_files WHERE status <> 'trashed' ORDER BY id LIMIT 1");
+                    const auto lib = base.scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (sample));
+                    auto rating = [&] { return base.scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (sample) + "), 0)"); };
+                    auto folded = [&] { return base.scalarInt ("SELECT collapsed FROM folders WHERE library_id = " + std::to_string (lib) + " AND rel_path = ''"); };
+                    const auto ratingBefore = rating(), foldedBefore = folded();
+                    if (model->writesBlocked()) fail ("writes refused before any organisation job");
+                    model->backupLater (out / "writes-blocked-check.svbackup", {}, [] (sv::Result<void>) {});
+                    const auto why = model->writesBlocked();
+                    if (! why) fail ("no organisation job seen after a backup was started");
+                    model->setRating (sample, ratingBefore == 5 ? 4 : 5);
+                    TreeItem item;
+                    item.kind = TreeItem::Kind::library;
+                    item.libraryId = lib;
+                    item.id = lib;
+                    model->toggleCollapsed (item);
+                    if (rating() != ratingBefore) fail ("the rating was changed");
+                    if (folded() != foldedBefore) fail ("the library was folded");
+                    if (sample <= 0) fail ("no sample to try");
+                    else if (why && rating() == ratingBefore && folded() == foldedBefore)
+                        std::fprintf (stderr, "writes during an organisation job: a rating and a fold refused (%s)\n", why->c_str());
+                }
                 std::fputs (md.c_str(), stdout);
             }
             catch (const std::exception& e) { std::fprintf (stderr, "evidence self-test failed: %s\n", e.what()); rc = 1; }

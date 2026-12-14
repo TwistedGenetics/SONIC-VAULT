@@ -745,6 +745,7 @@ void AppModel::toggleCollapsed (const TreeItem& item)
         notify (onData);
         return;
     }
+    if (refuseWhileOrganisationJob ("Could not change the sidebar")) return;   // SV-R26 (writesBlocked)
     // One writer for collapsed state (Stream B): the Organiser, recorded in the undo history.
     using Target = virt::Organiser::CollapseTarget;
     Target target;
@@ -876,6 +877,7 @@ void AppModel::buildOrganisationTree()
 
 std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt::NodeKind kind)
 {
+    if (refuseWhileOrganisationJob ("Could not create it")) return std::nullopt;   // SV-R26 (writesBlocked)
     virt::NewNode n;
     n.kind = kind;
     n.parent = virt::NodeId { parentGroup };
@@ -897,6 +899,7 @@ std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name
                                                          const std::optional<std::string>& colour, std::string& error)
 {
     StallScope scope ("create smart folder");
+    if (auto why = writesBlocked()) { error = *why; return std::nullopt; }   // SV-R26
     std::optional<virt::NodeId> parentId;
     if (parent) parentId = virt::NodeId { *parent };
     std::optional<std::int64_t> created;
@@ -918,6 +921,7 @@ bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std:
                                   const std::optional<std::string>& colour, std::string& error)
 {
     StallScope scope ("save smart folder");
+    if (auto why = writesBlocked()) { error = *why; return false; }   // SV-R26
     const virt::NodeId node { id };
     auto current = organiser->node (node);
     if (! current) { error = current.error().message; return false; }
@@ -1607,6 +1611,7 @@ std::string fieldLabel (const std::string& f)
 void AppModel::recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change)
 {
     StallScope scope ("edit metadata");
+    if (refuseWhileOrganisationJob ("Could not save \u201c" + label + "\u201d")) return;   // SV-R26 (writesBlocked): nothing changed or recorded
     UndoEntry e;
     e.sampleId = id;
     e.label = label;
@@ -1738,10 +1743,18 @@ virt::OrganisationWorker& AppModel::organisationWorker()
     return *worker;
 }
 
+std::optional<std::string> AppModel::writesBlocked() const
+{
+    if (! organisationJob) return std::nullopt;
+    if (! organisationJobText.empty()) return organisationJobText + " Wait for it to finish.";   // a large undo or redo
+    return std::string ("a backup check or restore is running. Wait for it to finish, or stop it.");
+}
+
 bool AppModel::refuseWhileOrganisationJob (const std::string& what)
 {
-    if (! organisationJob) return false;
-    editError = what + ": a backup check or restore is running. Wait for it to finish, or stop it.";
+    const auto why = writesBlocked();
+    if (! why) return false;
+    editError = what + ": " + *why;
     notify (onStatus);
     return true;
 }
@@ -1949,6 +1962,7 @@ void AppModel::undoEarlier()
 
 void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict)
 {
+    if (refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
     const auto version = library::currentStageVersion (warning == "dc_offset" ? "dc" : warning == "truncated" ? "decode" : "clipping");
     db::Transaction t (*db);
     for (auto id : ids) library::acknowledgeWarning (*db, id, warning, verdict, version);
@@ -1958,6 +1972,7 @@ void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const 
 
 void AppModel::removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning)
 {
+    if (refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     for (auto id : ids) library::removeAcknowledgement (*db, id, warning);
     t.commit();
@@ -1974,6 +1989,7 @@ std::vector<library::Term> AppModel::categoryChoices() const
 // ---- scanning ----------------------------------------------------------------------------------------
 std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& purpose)
 {
+    if (refuseWhileOrganisationJob ("Could not add the library")) return 0;   // SV-R26 (writesBlocked)
     const auto id = library::registerLibrary (*db, folder);
     if (purpose != "samples") library::setLibraryPurpose (*db, id, purpose, middleC4);
     treeDirty = true;
@@ -1983,12 +1999,13 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
     return id;
 }
 
-void AppModel::renameLibrary (std::int64_t id, const std::string& name) { library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
-void AppModel::setLibraryEnabled (std::int64_t id, bool on) { library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::renameLibrary (std::int64_t id, const std::string& name) { if (refuseWhileOrganisationJob ("Could not rename the library")) return; library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::setLibraryEnabled (std::int64_t id, bool on) { if (refuseWhileOrganisationJob ("Could not change the library")) return; library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
 void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose)
 {
     // The library's content types become outdated; the scan's metadata pass reclassifies them with
     // progress instead of blocking the interface (SV-R22).
+    if (refuseWhileOrganisationJob ("Could not change the library")) return;   // SV-R26 (writesBlocked)
     library::setLibraryPurpose (*db, id, purpose, middleC4, false);
     if (scanRunning()) pendingScanReason = "library purpose changed";
     else rescan (false, id, "library purpose changed");
@@ -1999,6 +2016,7 @@ library::LibraryImpact AppModel::libraryImpact (std::int64_t id) { return librar
 void AppModel::removeLibrary (std::int64_t id)
 {
     if (scanner && scanner->running()) throw std::runtime_error ("wait for the scan to finish (or cancel it) before removing a library");
+    if (refuseWhileOrganisationJob ("Could not remove the library")) return;   // SV-R26 (writesBlocked)
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S").toStdString();
     library::removeLibrary (*db, id, opts.database.parent_path() / "backups" / ("before removing a library " + stamp + ".sqlite"));
     if (src.libraryId == id) src = Source();
@@ -2006,6 +2024,7 @@ void AppModel::removeLibrary (std::int64_t id)
 }
 library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
 {
+    if (apply && refuseWhileOrganisationJob ("Could not move the library")) return library::relocateLibrary (*db, id, root, false);   // the check only
     auto c = library::relocateLibrary (*db, id, root, apply);
     if (apply) { treeDirty = true; sidebarCountsWanted = true; startWatching(); rescan (false, 0, "library location changed"); }
     return c;
@@ -2023,6 +2042,7 @@ std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
 }
 void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
 {
+    if (refuseWhileOrganisationJob ("Could not retry the analysis")) return;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     auto st = db->prepare ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE id = ?1 AND status IN ('corrupt', 'unsupported', 'analysed')");
     for (auto id : ids) st.bind (1, id).exec();
@@ -2031,6 +2051,7 @@ void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
 }
 std::int64_t AppModel::retryAllFailed()
 {
+    if (refuseWhileOrganisationJob ("Could not retry the analysis")) return 0;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     const auto n = db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported')");
     // The failure is kept in the stage table until the retry replaces it; the file is queued.

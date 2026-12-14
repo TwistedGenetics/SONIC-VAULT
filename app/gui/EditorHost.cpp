@@ -151,6 +151,11 @@ void EditorHost::failed (const std::string& what, const std::string& why)
 
 void EditorHost::hostEvent (const W::Event& e)
 {
+    if ((e.name == "save" || e.name == "save-variation") && model.writesBlocked())
+    {
+        failed ("Could not save", *model.writesBlocked());   // SV-R26: an organisation job holds the library (AppModel::writesBlocked)
+        return;
+    }
     if (e.name == "save")
     {
         if (auto r = doc->save(); ! r) failed ("Could not save", r.error().message);
@@ -263,6 +268,7 @@ void EditorHost::askToSave (std::function<void (bool)> then)
         if (result == 0) { then (false); return; }   // Cancel
         if (result == 1 && safe != nullptr)
         {
+            if (auto why = safe->model.writesBlocked()) { safe->failed ("Could not save", *why); then (false); return; }   // SV-R26
             if (auto r = safe->doc->save(); ! r) { safe->failed ("Could not save", r.error().message); then (false); return; }
             safe->showIdentity();
         }

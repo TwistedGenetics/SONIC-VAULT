@@ -328,6 +328,13 @@ public:
     struct OrganisationJobProgress { std::atomic<int> stage { -1 }; std::atomic<std::size_t> done { 0 }, total { 0 }; };
     const OrganisationJobProgress& organisationJobProgress() const { return *jobProgress; }
     bool organisationJobRunning() const { return organisationJob; }
+    /** SV-R26 (stream A, 14 December 2026): while an organisation job runs on the worker (a backup check,
+        restore or backup, or a large undo or redo), the library is not changed from the interface. A
+        restore or large step holds the write lock for seconds in one transaction, and an interface write
+        would wait for it on the message thread (up to the 5 s busy timeout). So every interface write
+        (organisation, metadata, sidebar folds, libraries, Library Health decisions, the editor's Save) is
+        refused with this reason meanwhile. Nothing while no job runs. */
+    std::optional<std::string> writesBlocked() const;
     /** Reads, checks and matches a backup on the worker (its own read-only connection); `done` runs on
         the message thread, unless the model has gone. */
     void checkBackupLater (std::filesystem::path file, std::function<void (sv::Result<virt::RestorePlan>)> done);
