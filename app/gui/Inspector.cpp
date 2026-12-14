@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "Organisation.h"
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
@@ -590,30 +591,40 @@ private:
     std::vector<std::int64_t> categoryIds;
 };
 
-Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m))
+Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m))
 {
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (8);
     viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
     addAndMakeVisible (viewport);
+    addChildComponent (*nodeView);
 }
 
 Inspector::~Inspector() = default;
+
+// Stream B (component 9): with an organisation node shown, its tab comes first and Phase 1's four follow.
+int Inspector::tabCount() const { return nodeView->hasNode() ? 5 : 4; }
+juce::String Inspector::tabLabel (int i) const
+{
+    if (nodeView->hasNode()) return i == 0 ? nodeView->tabName() : juce::String (inspectorTabs[i - 1]);
+    return inspectorTabs[i];
+}
 
 juce::Rectangle<float> Inspector::tabArea (int i) const
 {
     const auto& t = theme();
     const auto f = t.font (F::body, Weight::medium);
     float x = t.size (S::inspectorPadding);
-    for (int k = 0; k < i; ++k) x += textWidth (f, inspectorTabs[k]) + 16;
-    return { x, 0, textWidth (f, inspectorTabs[i]), t.size (S::inspectorTabsHeight) };
+    for (int k = 0; k < i; ++k) x += textWidth (f, tabLabel (k)) + 16;
+    return { x, 0, textWidth (f, tabLabel (i)), t.size (S::inspectorTabsHeight) };
 }
 
 void Inspector::resized()
 {
     const auto& t = theme();
     viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
+    nodeView->setBounds (viewport.getBounds().withTrimmedRight (t.px (S::inspectorPadding) - 4));
     content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
     content->layout();
 }
@@ -622,6 +633,13 @@ void Inspector::updateFromModel()
 {
     content->setSample (model.selectedId());
     content->setTab (tab);
+    nodeView->update();
+    // A newly opened node shows its own tab first (screens 01 and 07); selecting samples keeps the tab.
+    const auto node = nodeView->hasNode() ? model.source().nodeId : 0;
+    if (node != shownNode) { shownNode = node; nodeTabOn = node > 0; }
+    if (! nodeView->hasNode()) nodeTabOn = false;
+    nodeView->setVisible (nodeTabOn);
+    viewport.setVisible (! nodeTabOn);
     resized();
     repaint();
 }
@@ -633,20 +651,28 @@ void Inspector::paint (juce::Graphics& g)
     const float th = t.size (S::inspectorTabsHeight);
     g.setColour (t.colour (C::line));
     g.fillRect (0.0f, th - 1, (float) getWidth(), 1.0f);
-    for (int i = 0; i < 4; ++i)
+    const int offset = nodeView->hasNode() ? 1 : 0;
+    for (int i = 0; i < tabCount(); ++i)
     {
         auto r = tabArea (i);
-        g.setColour (i == tab ? t.colour (C::ink) : t.colour (C::ink2));
+        const bool on = offset == 1 && i == 0 ? nodeTabOn : ! nodeTabOn && i - offset == tab;
+        g.setColour (on ? t.colour (C::ink) : t.colour (C::ink2));
         g.setFont (t.font (F::body, Weight::medium));
-        g.drawText (inspectorTabs[i], r, juce::Justification::centred);
-        if (i == tab) { g.setColour (t.colour (C::sel)); g.fillRect (r.getX(), th - 3, r.getWidth(), 3.0f); }
+        g.drawText (tabLabel (i), r, juce::Justification::centred);
+        if (on) { g.setColour (t.colour (C::sel)); g.fillRect (r.getX(), th - 3, r.getWidth(), 3.0f); }
     }
 }
 
 void Inspector::mouseUp (const juce::MouseEvent& e)
 {
-    for (int i = 0; i < 4; ++i)
-        if (tabArea (i).contains (e.position)) { setTab (i); return; }
+    const int offset = nodeView->hasNode() ? 1 : 0;
+    for (int i = 0; i < tabCount(); ++i)
+        if (tabArea (i).contains (e.position))
+        {
+            if (offset == 1 && i == 0) { nodeTabOn = true; updateFromModel(); return; }
+            setTab (i - offset);
+            return;
+        }
 }
 
 } // namespace sv::gui

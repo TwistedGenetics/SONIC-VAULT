@@ -14,6 +14,7 @@
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/Showcase.h"
 #include "sv/virtual/Backup.h"
+#include "sv/virtual/SortKey.h"
 #include "sv/platform/Platform.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <future>
@@ -243,6 +244,37 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     // Screen 07: the "Rollers set" collection in its saved order.
     {
         const auto rollers = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Rollers set' LIMIT 1");
+        const auto warmUpSet = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Warm-up set' LIMIT 1");
+        auto& d = model.database();
+        if (rollers > 0 && warmUpSet > 0 && model.organisation().capabilities().pendingItems)
+        {
+            // The screen's other rows, as example content in this scratch database: a virtual sample made from a
+            // Reese bass (Stream C's tables, filled as the organisation tests fill them), referenced here and in
+            // the Warm-up set ("Linked · in 2 places"), and a reference from a restored backup that matched no
+            // sample yet ("Not found after restore").
+            const auto source = d.scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Reese%' ORDER BY id LIMIT 1");
+            if (source > 0)
+            {
+                const std::string now = sv::nowIso();
+                d.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?1, '1.0.0', '0.1.0', '{\"stages\":[]}', ?2)")
+                    .bindBlob (1, std::string (32, '\x07').data(), 32).bind (2, now).exec();
+                const auto recipe = d.lastInsertId();
+                d.prepare ("INSERT INTO virtual_samples (uuid, source_sample_id, recipe_id, name, out_duration_ms, out_root_midi, rating, created_at, updated_at)"
+                           " VALUES (?1, ?2, ?3, 'Reese_Wide_Detuned_A_172', 3100, 45, 4, ?4, ?4)")
+                    .bind (1, sv::newUuid()).bind (2, source).bind (3, recipe).bind (4, now).exec();
+                const auto virtualId = d.lastInsertId();
+                sv::virt::Organiser org (d);
+                const sv::virt::ItemRef ref { sv::virt::ItemRef::Kind::virtualSample, virtualId };
+                (void) org.addItems (sv::virt::NodeId { rollers }, { ref }, 3);
+                (void) org.addItems (sv::virt::NodeId { warmUpSet }, { ref });
+            }
+            const auto last = d.scalarText ("SELECT COALESCE(max(sort_key), '') FROM collection_items WHERE node_id = " + std::to_string (rollers));
+            if (const auto key = sv::virt::sortkey::between (last, ""))
+                d.prepare ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at, last_checked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)")
+                    .bind (1, rollers).bind (2, *key)
+                    .bind (3, std::string ("{\"kind\":\"original\",\"library\":\"Samples SSD\",\"relPath\":\"Stabs/Hoover_Stab_Rave_F_172.wav\",\"filename\":\"Hoover_Stab_Rave_F_172.wav\"}"))
+                    .bind (4, std::string ("no sample with this content or path")).bind (5, sv::nowIso()).exec();
+        }
         if (rollers > 0)
         {
             Source s; s.kind = SourceKind::collection; s.nodeId = rollers; s.label = "Rollers set";

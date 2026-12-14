@@ -1510,7 +1510,15 @@ void Browser::paint (juce::Graphics& g)
         float x = pad;
         if (m->collection)
         {
-            t.drawIcon (g, "ui.collection", { x, th / 2 - 10, 20, 20 }, t.colour (C::amber));
+            // The collection's own icon in its colour (screen 07: the gold crate), the collection icon otherwise.
+            const auto accent = m->colour ? juce::Colour::fromString ("ff" + juce::String (m->colour->substr (1))) : t.colour (C::amber);
+            const juce::Rectangle<float> iconBox { x, th / 2 - 10, 20, 20 };
+            if (m->icon && m->icon->kind == virt::IconRef::Kind::custom)
+            {
+                const auto image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 ((model.iconFolder() / (m->icon->key + ".png")).string().c_str())));
+                if (image.isValid()) g.drawImage (image, iconBox); else t.drawIcon (g, "ui.collection", iconBox, accent);
+            }
+            else t.drawIcon (g, m->icon ? m->icon->key : std::string ("ui.collection"), iconBox, accent);
             x += 28;
             const auto tf = t.fontPx (20, Weight::bold);
             g.setColour (t.colour (C::ink));
@@ -1519,7 +1527,7 @@ void Browser::paint (juce::Graphics& g)
             x += textWidth (tf, juce::String::fromUTF8 (m->name.c_str())) + 12;
             juce::String where = "Collection";
             if (! m->path.empty()) { where += " in "; for (std::size_t i = 0; i < m->path.size(); ++i) where += (i ? sep : juce::String()) + juce::String::fromUTF8 (m->path[i].c_str()); }
-            const auto n = model.resultCount() + m->virtualItems + m->pendingItems;
+            const auto n = m->originals + m->virtualItems;          // samples; references not found are rows of their own
             where += juce::String::fromUTF8 (" \xC2\xB7 ") + juce::String (n) + (n == 1 ? " sample" : " samples");
             g.setColour (t.colour (C::ink2));
             g.setFont (t.fontPx (15));
@@ -1642,10 +1650,6 @@ void Browser::paint (juce::Graphics& g)
         const auto& m = model.manualInfo();
         juce::String note = m->collection ? juce::String::fromUTF8 ("Order is yours: drag rows, or press \xE2\x8C\xA5\xE2\x8C\x98\xE2\x86\x91 / \xE2\x86\x93. Sorting by a column shows a sorted view without changing the saved order.")
                                           : juce::String ("Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
-        if (m->pendingItems > 0)
-            note += " " + juce::String (m->pendingItems) + (m->pendingItems == 1 ? " sample from a restored backup was not found; it is kept and matched when its drive or file returns."
-                                                                                  : " samples from a restored backup were not found; they are kept and matched when their drive or files return.");
-        if (m->virtualItems > 0) note += " " + juce::String (m->virtualItems) + (m->virtualItems == 1 ? " virtual sample is listed in the editor." : " virtual samples are listed in the editor.");
         const auto last = itemBounds (n - 1);
         g.setColour (t.colour (C::ink2));
         g.setFont (t.fontPx (14.5f));
@@ -1774,7 +1778,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             }
             const auto top = row->categorySlug.substr (0, row->categorySlug.find ('.'));
             const float ic = model.currentView() == View::compact ? 14.0f : 18.0f;
-            if (! top.empty()) t.drawIcon (g, "category." + top, in.removeFromLeft (ic).withSizeKeepingCentre (ic, ic), catColour);
+            if (row->status == "pending") t.drawIcon (g, "ui.pending", in.removeFromLeft (ic).withSizeKeepingCentre (ic, ic), t.colour (C::ink3));
+            else if (! top.empty()) t.drawIcon (g, "category." + top, in.removeFromLeft (ic).withSizeKeepingCentre (ic, ic), catColour);
             else in.removeFromLeft (ic);
             in.removeFromLeft (10);
             const float w = r.getWidth();
@@ -1839,7 +1844,12 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 break;
             }
             const bool compact = model.currentView() == View::compact;
-            g.setColour (missing ? t.colour (C::ink3) : t.colour (C::ink));
+            // Screen 07: a reference from a restored backup that matched nothing yet is listed in its place,
+            // dimmed, with where it was and the coral tag; a virtual sample referenced from more than one
+            // place has the sky "Linked" tag (D-09).
+            const auto* kindOfRow = manualList() ? model.manualRow (index) : nullptr;
+            const bool pendingRow = kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::pending;
+            g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
             g.drawText (name, in.removeFromLeft (w * 0.40f - 38), juce::Justification::centredLeft, true);
             if (compact)
@@ -1848,50 +1858,72 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.drawText (cat + "   " + pitchOrTempo + "   " + dur, in, juce::Justification::centredLeft, true);
                 break;
             }
-            auto catArea = in.removeFromLeft (w * 0.18f);
-            const float pw = pillWidth (cat, pf, 8);
-            drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
-                      row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
-            g.setColour (t.colour (C::ink2));
-            g.setFont (t.font (F::secondary));
-            g.drawText (pitchOrTempo, in.removeFromLeft (w * 0.12f), juce::Justification::centredLeft, true);
-            g.drawText (dur, in.removeFromLeft (w * 0.10f), juce::Justification::centredLeft, true);
-            auto fav = in.removeFromRight (22);
-            drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
-            const auto starsArea = in.removeFromRight (90);
-            bool starsShown = true;
-            if (manualList() && ! row->libraryOnline)
+            if (pendingRow)
             {
-                // Screen 07: "<library> offline" as an amber tag (the row stays listed; the file is just away). It takes
-                // the room left between the length and the rating; where that is too narrow, the rating's place too
-                // (the screen draws no rating column; the inspector still shows it). Never drawn over anything: a long
-                // name falls back to "Offline", and then to the icon alone.
+                // Where it was, across the category, key and length columns, then the coral tag in the place of
+                // the rating (a reference has none): the tag first, so it is never cut; "Not found" when narrow.
+                const auto tf = t.fontPx (13.5f, Weight::bold);
+                juce::String label ("Not found after restore");
+                if (textWidth (tf, label) + 36 > in.getWidth() * 0.45f) label = "Not found";
+                const float tw = textWidth (tf, label) + 36;
+                const auto tagArea = in.removeFromRight (tw + 8);
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.font (F::secondary));
+                g.drawText (juce::String::fromUTF8 (kindOfRow->where.c_str()), in.withTrimmedRight (8), juce::Justification::centredLeft, true);
+                const auto box = juce::Rectangle<float> (tagArea.getX() + 4, r.getCentreY() - 12, tw, 24);
+                g.setColour (t.colour (C::dangerBg)); g.fillRoundedRectangle (box, 6);
+                g.setColour (t.colour (C::coral)); g.drawRoundedRectangle (box.reduced (0.5f), 6, 1);
+                t.drawIcon (g, "ui.pending", { box.getX() + 8, box.getCentreY() - 7, 14, 14 }, t.colour (C::dangerInk));
+                g.setColour (t.colour (C::dangerInk)); g.setFont (tf);
+                g.drawText (label, box.withTrimmedLeft (27), juce::Justification::centredLeft, true);
+                break;
+            }
+            else
+            {
+                auto catArea = in.removeFromLeft (w * 0.18f);
+                const float pw = pillWidth (cat, pf, 8);
+                drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                          row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
+                g.setColour (t.colour (C::ink2));
+                g.setFont (t.font (F::secondary));
+                g.drawText (pitchOrTempo, in.removeFromLeft (w * 0.12f), juce::Justification::centredLeft, true);
+                g.drawText (dur, in.removeFromLeft (w * 0.10f), juce::Justification::centredLeft, true);
+            }
+            auto fav = in.removeFromRight (22);
+            if (! pendingRow) drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
+            const auto starsArea = in.removeFromRight (90);
+            bool starsShown = ! pendingRow;
+            // A tag in the room left between the length and the rating; where that is too narrow, the rating's
+            // place too (the screen draws no rating column; the inspector still shows it). Never drawn over
+            // anything: a long text falls back to its short form, and then to the icon alone.
+            auto tag = [&] (const juce::String& full, const juce::String& shortForm, const char* icon, C fill, C border, C ink, bool filled)
+            {
                 const auto tf = t.fontPx (13.5f, Weight::bold);
                 auto fits = [&] (const juce::String& l, float room) { return (l.isEmpty() ? 30.0f : textWidth (tf, l) + 36) <= room; };
-                const auto full = juce::String::fromUTF8 (row->libraryName.c_str()) + " offline";
                 juce::String label = full;
                 auto area = in;
                 if (! fits (full, in.getWidth() - 12))
                 {
                     area = in.getUnion (starsArea);
                     starsShown = false;
-                    if (! fits (label, area.getWidth() - 12)) label = "Offline";
+                    if (! fits (label, area.getWidth() - 12)) label = shortForm;
                     if (! fits (label, area.getWidth() - 12)) label = {};
                 }
                 const float tw = label.isEmpty() ? 30.0f : textWidth (tf, label) + 36;
-                if (tw <= area.getWidth() - 12)
-                {
-                    const auto tag = juce::Rectangle<float> (area.getX() + 4, r.getCentreY() - 12, tw, 24);
-                    g.setColour (t.colour (C::warnBg));
-                    g.fillRoundedRectangle (tag, 6);
-                    g.setColour (t.colour (C::warnBorder));
-                    g.drawRoundedRectangle (tag.reduced (0.5f), 6, 1);
-                    t.drawIcon (g, "ui.missing", { tag.getX() + 8, tag.getCentreY() - 7, 14, 14 }, t.colour (C::warnInk));
-                    g.setColour (t.colour (C::warnInk));
-                    g.setFont (tf);
-                    if (label.isNotEmpty()) g.drawText (label, tag.withTrimmedLeft (27), juce::Justification::centredLeft, true);
-                }
-            }
+                if (tw > area.getWidth() - 12) return;
+                const auto box = juce::Rectangle<float> (area.getX() + 4, r.getCentreY() - 12, tw, 24);
+                if (filled) { g.setColour (t.colour (fill)); g.fillRoundedRectangle (box, 6); }
+                g.setColour (t.colour (border));
+                g.drawRoundedRectangle (box.reduced (0.5f), 6, 1);
+                t.drawIcon (g, icon, { box.getX() + 8, box.getCentreY() - 7, 14, 14 }, t.colour (ink));
+                g.setColour (t.colour (ink));
+                g.setFont (tf);
+                if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (27), juce::Justification::centredLeft, true);
+            };
+            if (manualList() && ! row->libraryOnline)
+                tag (juce::String::fromUTF8 (row->libraryName.c_str()) + " offline", "Offline", "ui.missing", C::warnBg, C::warnBorder, C::warnInk, true);
+            else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample && kindOfRow->links > 1)
+                tag (juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (kindOfRow->links) + " places", "Linked", "ui.link", C::panel, C::sky, C::sky, false);
             if (starsShown)
                 drawStars (g, starsArea.withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
             break;
@@ -1926,7 +1958,12 @@ void Browser::mouseDown (const juce::MouseEvent& e)
     {
         // A press on the handle (the first 28 px) drags the row within the saved order.
         const int i = indexAt (e.getPosition());
-        if (i >= 0 && e.position.x < content().getX() + 28) { reorderFrom = i; model.select (i, false); repaint(); return; }
+        if (i >= 0 && e.position.x < content().getX() + 28)
+        {
+            // A pending reference keeps the place it had in the backup: its handle does not move it.
+            if (auto* mr = model.manualRow (i); ! mr || mr->kind != AppModel::ManualRow::Kind::pending) reorderFrom = i;
+            model.select (i, false); repaint(); return;
+        }
     }
     for (int i = 0; i < 5; ++i)
         if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }
@@ -1938,7 +1975,7 @@ void Browser::mouseDown (const juce::MouseEvent& e)
 void Browser::showItemMenu (int index)
 {
     const auto* r = model.row (index);
-    if (! r) return;
+    if (! r || r->id <= 0) return;           // a virtual sample or pending reference (screen 07): no sample menu
     const auto id = r->id;
     static const char* types[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording" };
     static const char* names[] = { "One-shot", "Loop", "Break", "Multisample", "Track (reference music)", "DJ mix", "Long recording" };
@@ -1981,7 +2018,7 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     if (dragStarted || e.getDistanceFromDragStart() < 6) return;
     const int i = indexAt (e.getMouseDownPosition());
     if (i < 0) return;
-    if (auto* r = model.row (i))
+    if (auto* r = model.row (i); r && r->id > 0)
     {
         // SV-R44: the file itself (a Finder alias's target, never a path through the alias); a file whose
         // alias or link target is away is not offered (that drive is not asked).

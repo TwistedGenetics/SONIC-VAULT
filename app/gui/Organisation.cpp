@@ -2363,30 +2363,75 @@ OrganisationBackupDialog* OrganisationBackupDialog::showRestore (juce::Component
 {
     auto* d = new OrganisationBackupDialog (model, Kind::restore);
     d->file = file;
-    // The whole check happens before anything changes: format, version (newer refused first), integrity,
-    // structure, then every reference matched against this database.
-    auto backup = virt::readBackupFile (file);
-    if (! backup)
-    {
-        d->kind = Kind::refusal;
-        const bool newer = backup.error().code == virt::errc::newerVersion;
-        d->refusalTitle = newer ? "Made by a newer Sonic Vault" : juce::String::fromUTF8 ("This backup can\xE2\x80\x99t be restored");
-        d->refusalLead = newer ? "This backup is from a newer version." : (backup.error().code == virt::errc::damaged ? "The file is damaged." : "This is not an organisation backup.");
-        d->refusalText = utf8 (backup.error().message);
-    }
-    else if (auto p = virt::planRestore (model.organisation(), *backup)) d->plan = std::move (*p);
-    else
-    {
-        d->kind = Kind::refusal;
-        d->refusalTitle = juce::String::fromUTF8 ("This backup can\xE2\x80\x99t be restored");
-        d->refusalLead = "It could not be checked.";
-        d->refusalText = utf8 (p.error().message);
-    }
-    d->resized();
     d->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (d);
     d->grabKeyboardFocus();
+    // The whole check happens before anything changes: format, version (newer refused first), integrity,
+    // structure, then every reference matched against this database. On the organisation worker (SV-R26:
+    // about a second at 50,000 references); the dialogue shows its progress meanwhile.
+    d->checking = true;
+    d->updateButtons();
+    d->startTimerHz (20);
+    juce::Component::SafePointer<OrganisationBackupDialog> self (d);
+    model.checkBackupLater (file, [self] (sv::Result<virt::RestorePlan> r)
+    {
+        if (self == nullptr) return;
+        self->checking = false;
+        self->stopTimer();
+        if (r) self->plan = std::make_shared<const virt::RestorePlan> (std::move (*r));
+        else if (r.error().code == virt::errc::cancelled) { self->close(); return; }
+        else self->setRefusal (r.error());
+        self->updateButtons();
+        self->resized();
+        self->repaint();
+    });
     return d;
+}
+
+void OrganisationBackupDialog::setRefusal (const sv::Error& e)
+{
+    kind = Kind::refusal;
+    // Reading refuses with its own codes; matching (planRestore) fails only with a database error.
+    const bool newer = e.code == virt::errc::newerVersion;
+    refusalTitle = newer ? "Made by a newer Sonic Vault" : juce::String::fromUTF8 ("This backup can\xE2\x80\x99t be restored");
+    refusalLead = newer ? "This backup is from a newer version." : e.code == virt::errc::damaged ? "The file is damaged."
+                : e.code == virt::errc::database ? "It could not be checked." : "This is not an organisation backup.";
+    refusalText = utf8 (e.message);
+}
+
+juce::String OrganisationBackupDialog::progressText() const
+{
+    const auto& p = model.organisationJobProgress();
+    const auto done = (juce::int64) p.done.load(), total = (juce::int64) p.total.load();
+    auto count = [] (juce::int64 n) { return withThousands (n); };
+    if (checking) return total > 0 ? "Checking the backup: " + count (done) + " of " + count (total) + " sample references matched" : juce::String::fromUTF8 ("Checking the backup\xE2\x80\xA6");
+    if (stopping) return juce::String::fromUTF8 ("Stopping\xE2\x80\xA6");
+    switch (p.stage.load())
+    {
+        case 1 + (int) virt::RestoreProgress::Stage::safetyBackup: return juce::String::fromUTF8 ("Backing up the current organisation first\xE2\x80\xA6");
+        case 1 + (int) virt::RestoreProgress::Stage::icons:        return juce::String::fromUTF8 ("Storing the icons\xE2\x80\xA6");
+        case 1 + (int) virt::RestoreProgress::Stage::rows:         return "Restoring: " + count (done) + " of " + count (total) + " folders and references";
+        case 1 + (int) virt::RestoreProgress::Stage::undoStep:     return juce::String::fromUTF8 ("Recording the step for Undo\xE2\x80\xA6");
+        default:                                                   return juce::String::fromUTF8 ("Starting\xE2\x80\xA6");
+    }
+}
+
+void OrganisationBackupDialog::updateButtons()
+{
+    // While a check or a restore runs, Cancel stops it (a restore only until its undo step is being
+    // recorded) and nothing else can be started.
+    const bool recording = restoring && model.organisationJobProgress().stage.load() == 1 + (int) virt::RestoreProgress::Stage::undoStep;
+    cancel.setButtonText (busy() ? "Stop" : "Cancel");
+    cancel.setEnabled (! stopping && ! recording);
+    primary.setEnabled (! busy());
+    primary.setVisible (kind != Kind::restore || plan != nullptr);
+    secondary.setVisible (! busy() && kind != Kind::backup && (kind == Kind::refusal || plan != nullptr));
+}
+
+void OrganisationBackupDialog::timerCallback()
+{
+    updateButtons();
+    repaint();
 }
 
 OrganisationBackupDialog::OrganisationBackupDialog (AppModel& m, Kind k) : model (m), kind (k)
@@ -2400,7 +2445,11 @@ OrganisationBackupDialog::OrganisationBackupDialog (AppModel& m, Kind k) : model
         const auto size = std::filesystem::file_size (model.iconFolder() / (st.text (0) + ".png"), ec);
         if (! ec) customIconBytes += (std::int64_t) size;
     }
-    cancel.onClick = [this] { close(); };
+    cancel.onClick = [this]
+    {
+        if (busy()) { stopping = true; model.cancelOrganisationJob(); updateButtons(); repaint(); return; }
+        close();
+    };
     primary.onClick = [this]
     {
         if (kind == Kind::backup) chooseFile (false);
@@ -2461,10 +2510,17 @@ void OrganisationBackupDialog::chooseFile (bool restore)
         bo.iconFolder = self->model.iconFolder();
         bo.embedCustomIcons = self->embedIcons;
         bo.createdBy = std::string ("Sonic Vault ") + SV_VERSION;
-        StallScope scope ("back up organisation");
-        if (auto r = virt::writeBackupFile (self->model.organisation(), chosen, bo); ! r)
-            self->model.organise ("Could not save the backup", [&] { return sv::Result<void> (r.error()); });
-        self->close();
+        // Written on the organisation worker (SV-R26); the dialogue closes when the file is complete.
+        self->primary.setEnabled (false);
+        self->cancel.setEnabled (false);
+        self->notice = juce::String::fromUTF8 ("Saving the backup\xE2\x80\xA6");
+        self->repaint();
+        auto& model = self->model;
+        model.backupLater (chosen, bo, [self, &model] (sv::Result<void> r)
+        {
+            if (! r) model.organise ("Could not save the backup", [&] { return sv::Result<void> (r.error()); });
+            if (self != nullptr) self->close();
+        });
     });
 }
 
@@ -2484,15 +2540,33 @@ void OrganisationBackupDialog::doRestore()
         std::error_code ec;
         std::filesystem::create_directories (ro.safetyBackup->parent_path(), ec);
     }
-    StallScope scope ("restore organisation");
-    model.organise ("Could not restore the organisation", [&]() -> sv::Result<void> { auto r = virt::restore (model.organisation(), *plan, ro); if (! r) return r.error(); return {}; });
-    close();
+    // On the organisation worker (SV-R26: 1.6 s at 50,000 references in the benchmark), with progress in
+    // the footer and Stop; the dialogue closes when the restore has been kept.
+    restoring = true;
+    stopping = false;
+    notice.clear();
+    updateButtons();
+    startTimerHz (20);
+    juce::Component::SafePointer<OrganisationBackupDialog> self (this);
+    model.restoreLater (plan, ro, [self] (sv::Result<virt::RestoreReport> r)
+    {
+        if (self == nullptr) return;
+        self->restoring = false;
+        self->stopping = false;
+        self->stopTimer();
+        if (r) { self->close(); return; }
+        self->notice = r.error().code == virt::errc::cancelled ? juce::String ("Stopped. Nothing was changed.")
+                                                              : "The restore did not happen: " + utf8 (r.error().message);
+        self->updateButtons();
+        self->repaint();
+    });
 }
 
 juce::Rectangle<int> OrganisationBackupDialog::box() const
 {
     if (kind == Kind::backup) return getLocalBounds().withSizeKeepingCentre (694, 242);
     if (kind == Kind::refusal) return getLocalBounds().withSizeKeepingCentre (694, 234);
+    if (! plan) return getLocalBounds().withSizeKeepingCentre (694, 234);     // checking
     int notFound = 0;
     if (plan) for (auto& it : plan->items) if (it.how == virt::ItemMatch::How::unresolved && notFound < 3) ++notFound;
     return getLocalBounds().withSizeKeepingCentre (820, 698 - (3 - notFound) * 30);
@@ -2516,12 +2590,13 @@ void OrganisationBackupDialog::resized()
 
 bool OrganisationBackupDialog::keyPressed (const juce::KeyPress& k)
 {
-    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    if (k == juce::KeyPress::escapeKey) { if (cancel.isEnabled()) cancel.triggerClick(); return true; }
     return true;
 }
 
 void OrganisationBackupDialog::mouseUp (const juce::MouseEvent& e)
 {
+    if (busy()) return;
     if (replaceBox.contains (e.position)) { replace = true; repaint(); }
     else if (addBox.contains (e.position)) { replace = false; repaint(); }
     else if (iconsBox.contains (e.position)) { embedIcons = ! embedIcons; repaint(); }
@@ -2582,7 +2657,7 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
         y += 30;
         kv ("Not included", "audio files and analysis (they stay in your libraries and database)", y, t.colour (C::ink));
         g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
-        g.drawText ("One JSON file with a checksum.", juce::Rectangle<float> (x0, b.getBottom() - 58, 400, 58), juce::Justification::centredLeft);
+        g.drawText (notice.isNotEmpty() ? notice : juce::String ("One JSON file with a checksum."), juce::Rectangle<float> (x0, b.getBottom() - 58, 400, 58), juce::Justification::centredLeft);
         return;
     }
     if (kind == Kind::refusal)
@@ -2599,7 +2674,22 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
         g.drawText ("Nothing was changed.", juce::Rectangle<float> (x0, box2.getBottom() + 10, w, 22), juce::Justification::centredLeft);
         return;
     }
-    if (! plan) return;
+    if (! plan)
+    {
+        // Checking on the worker (SV-R26): what is being done, how far, and Stop.
+        g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15, Weight::semibold));
+        g.drawText (utf8 (file.filename().string()), juce::Rectangle<float> (x0, b.getY() + 52 + 14, w, 26), juce::Justification::centredLeft, true);
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+        g.drawText (progressText(), juce::Rectangle<float> (x0, b.getY() + 52 + 44, w, 24), juce::Justification::centredLeft, true);
+        const auto& p = model.organisationJobProgress();
+        const auto total = p.total.load(), done = std::min (p.done.load(), total);
+        const auto bar = juce::Rectangle<float> (x0, b.getY() + 52 + 78, w, 6);
+        g.setColour (t.colour (C::well)); g.fillRoundedRectangle (bar, 3);
+        if (total > 0) { g.setColour (t.colour (C::sel)); g.fillRoundedRectangle (bar.withWidth (w * (float) done / (float) total), 3); }
+        g.setColour (t.colour (C::ink3)); g.setFont (t.fontPx (14));
+        g.drawText ("Nothing changes until you choose Restore.", juce::Rectangle<float> (x0, b.getY() + 52 + 92, w, 24), juce::Justification::centredLeft, true);
+        return;
+    }
     const auto& sm = plan->backup.summary;
     float y = b.getY() + 52 + 12;
     kv ("File", utf8 (file.filename().string()), y, t.colour (C::ink), true); y += 29;
@@ -2679,6 +2769,305 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
     g.drawFittedText (juce::String::fromUTF8 ("Restoring changes only Sonic Vault\xE2\x80\x99s organisation: groups, folders, collections, smart folders, saved searches, colours, icons and order. It never moves, copies or deletes audio files."),
                       juce::Rectangle<float> (safe.getX() + 40, safe.getY() + 10, safe.getWidth() - 52, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
     if (replace) primary.setButtonText ("Replace and restore"); else primary.setButtonText ("Restore");
+    // The footer while the restore runs on the worker, or after it was stopped or failed (SV-R26).
+    if (restoring || notice.isNotEmpty())
+    {
+        const auto area = juce::Rectangle<float> (x0, b.getBottom() - 58, (float) cancel.getX() - x0 - 16, 58);
+        if (restoring)
+        {
+            const auto& p = model.organisationJobProgress();
+            const auto total = p.total.load(), done = std::min (p.done.load(), total);
+            const auto bar = juce::Rectangle<float> (area.getX(), area.getCentreY() + 8, std::min (area.getWidth(), 260.0f), 6);
+            g.setColour (t.colour (C::well)); g.fillRoundedRectangle (bar, 3);
+            if (total > 0) { g.setColour (t.colour (C::sel)); g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) done / (float) total), 3); }
+            g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14));
+            g.drawText (progressText(), area.withTrimmedBottom (22), juce::Justification::bottomLeft, true);
+        }
+        else
+        {
+            g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
+            g.drawFittedText (notice, area.toNearestInt(), juce::Justification::centredLeft, 2, 1.0f);
+        }
+    }
+}
+
+} // namespace sv::gui
+
+namespace sv::gui {
+
+// ---- component 9: the inspector's Folder / Collection tab (screens 01 and 07) ------------------------------
+// Metrics of `.insp` in design/organisation/src/org.css: 22 px title with a 26 px icon, the sub-line, boxes on
+// the well colour with 12 px padding and a 13 px heading, two-column key/value rows (150 px keys), the warning
+// box, the buttons row and the "safe" note.
+namespace {
+juce::String builtinIconWord (const std::string& key)
+{
+    for (auto& w : categoryIcons) if (key == w.key) return w.word;
+    for (auto& w : genreIcons) if (key == w.key) return w.word;
+    for (auto& w : interfaceIcons) if (key == w.key) return w.word;
+    return utf8 (key);
+}
+} // namespace
+
+NodeInspector::NodeInspector (AppModel& m) : model (m)
+{
+    duplicate.onClick = [this]
+    {
+        const virt::NodeId id { info.node };
+        model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (id); if (! r) return r.error(); return {}; });
+    };
+    colourIcon.onClick = [this] { if (onColourAndIcon && info.node > 0) onColourAndIcon (info.node); };
+    addChildComponent (duplicate);
+    addChildComponent (colourIcon);
+}
+
+juce::String NodeInspector::tabName() const
+{
+    return info.kind == virt::NodeKind::collection ? "Collection" : info.kind == virt::NodeKind::folder ? "Folder" : "Project";
+}
+
+void NodeInspector::update()
+{
+    info = {};
+    const auto& src = model.source();
+    if (! model.organisationSidebar() || src.kind != SourceKind::collection || src.nodeId <= 0) { repaint(); return; }
+    auto& o = model.organisation();
+    auto node = o.node (virt::NodeId { src.nodeId });
+    if (! node || ! virt::holdsItems (node->kind)) { repaint(); return; }
+    info.node = src.nodeId;
+    info.kind = node->kind;
+    info.name = utf8 (node->name);
+    if (node->description) info.description = utf8 (*node->description);
+    if (auto label = o.label (node->id))
+    {
+        juce::StringArray parts;
+        for (auto& p : label->path) parts.add (utf8 (p));
+        info.where = parts.joinIntoString (juce::String::fromUTF8 (" \xE2\x80\xBA "));
+    }
+    // Appearance: the colour by its name among the approved swatches, the icon by its word.
+    static const char* swatchNames[] = { "No colour", "Teal", "Amber", "Coral", "Violet", "Sky", "Gold", "Green", "Pink", "Grey" };
+    if (node->colour)
+    {
+        info.colour = juce::Colour::fromString ("ff" + juce::String (node->colour->substr (1)));
+        info.colourName = utf8 (*node->colour);
+        const auto swatches = organisationSwatches (true);
+        for (std::size_t i = 1; i < swatches.size(); ++i)
+            if (swatches[i] && swatches[i]->getARGB() == info.colour->getARGB()) info.colourName = swatchNames[i];
+    }
+    else info.colourName = "No colour";
+    if (node->icon)
+    {
+        if (node->icon->kind == virt::IconRef::Kind::builtin) { info.iconKey = node->icon->key; info.iconName = builtinIconWord (node->icon->key) + " (built-in)"; }
+        else { info.customIcon = (model.iconFolder() / (node->icon->key + ".png")).string(); info.iconName = "Your PNG icon"; }
+    }
+    else info.iconName = "None";
+    // Contents: one node's rows, by indexed queries.
+    auto& db = model.database();
+    auto count = [&] (const char* sql) { auto st = db.prepare (sql); st.bind (1, info.node); return st.step() ? st.int64 (0) : std::int64_t (0); };
+    info.originals = count ("SELECT count(*) FROM collection_items WHERE node_id = ?1 AND item_kind = 'original'");
+    info.virtuals = count ("SELECT count(*) FROM collection_items WHERE node_id = ?1 AND item_kind = 'virtual'");
+    info.subFolders = count ("SELECT count(*) FROM collection_nodes WHERE parent_id = ?1 AND trashed_at IS NULL");
+    if (o.capabilities().pendingItems) info.pending = count ("SELECT count(*) FROM collection_pending_items WHERE node_id = ?1");
+    {
+        auto st = db.prepare ("SELECT count(*), COALESCE(group_concat(DISTINCT l.name), '') FROM collection_items i JOIN sample_files s ON s.id = i.sample_id"
+                              " JOIN libraries l ON l.id = s.library_id WHERE i.node_id = ?1 AND l.state = 'offline'");
+        st.bind (1, info.node);
+        if (st.step()) { info.offline = st.int64 (0); info.offlineLibraries = utf8 (st.text (1)).replace (",", ", "); }
+    }
+    {
+        // Linked (D-09): virtual samples here that other folders reference too, and where.
+        auto st = db.prepare ("SELECT count(DISTINCT i.virtual_id), COALESCE(group_concat(DISTINCT n.name), '') FROM collection_items i"
+                              " JOIN collection_items j ON j.virtual_id = i.virtual_id AND j.node_id <> i.node_id"
+                              " JOIN collection_nodes n ON n.id = j.node_id WHERE i.node_id = ?1 AND i.item_kind = 'virtual'");
+        st.bind (1, info.node);
+        if (st.step()) { info.linked = st.int64 (0); info.linkedWith = utf8 (st.text (1)).replace (",", ", "); }
+    }
+    // Screen 07 draws the buttons for a collection; screen 01 draws none for a folder.
+    const bool collection = info.kind == virt::NodeKind::collection;
+    duplicate.setVisible (collection);
+    colourIcon.setVisible (collection);
+    resized();
+    repaint();
+}
+
+void NodeInspector::resized()
+{
+    // The buttons sit under the boxes (paint computes where; contentHeight is the layout's result).
+    repaint();
+}
+
+void NodeInspector::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    if (info.node <= 0) return;
+    const float w = (float) getWidth();
+    float y = 4;
+    // Title: the node's icon in its colour, and its name.
+    const auto accent = info.colour.value_or (t.colour (C::ink2));
+    const auto iconBox = juce::Rectangle<float> (0, y, 22, 22);              // `.insp h2 svg`: 22 px, 10 px gap
+    if (! info.customIcon.empty())
+    {
+        const auto image = juce::ImageCache::getFromFile (juce::File (utf8 (info.customIcon)));
+        if (image.isValid()) g.drawImage (image, iconBox);
+    }
+    else t.drawIcon (g, info.iconKey.empty() ? (info.kind == virt::NodeKind::collection ? std::string ("ui.collection") : std::string ("ui.folder")) : info.iconKey, iconBox, accent);
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.fontPx (18, Weight::bold));                                  // `.insp h2`: 18 px bold
+    g.drawText (info.name, juce::Rectangle<float> (32, y, w - 32, 22), juce::Justification::centredLeft, true);
+    y += 22 + 6;                                                              // `.sub` margin: 6 px above, 14 below
+    const bool collection = info.kind == virt::NodeKind::collection;
+    const juce::String sub = collection ? juce::String ("An ordered list of samples, like a crate. Collections have no sub-folders; use folders to nest.")
+                                        : utf8 (kindWordOf (info.kind)).substring (0, 1).toUpperCase() + utf8 (kindWordOf (info.kind)).substring (1)
+                                          + (info.where.isNotEmpty() ? " in " + info.where : juce::String());
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    juce::AttributedString subText;
+    subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
+    subText.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout subLayout;
+    subLayout.createLayout (subText, w);
+    subLayout.draw (g, { 0, y, w, subLayout.getHeight() });
+    y += subLayout.getHeight() + 14;
+    // A box with a heading and key/value rows.
+    // A box (`.box`: the well colour, 8 px corners, 12 px padding; `.box h4`: 14 px, ink3, 8 px below) with
+    // key/value rows (`.kv`: 112 px keys, 10 px column gap, 9 px row gap, 15 px text). `mark` draws a swatch
+    // (26 px, `.sw-big`) or an 18 px icon before a row's value; `tall` rows are 26 px high for the swatch.
+    auto box = [&] (const juce::String& heading, const std::vector<std::pair<juce::String, std::pair<juce::String, juce::Colour>>>& rows,
+                    std::function<float (juce::Rectangle<float>, int)> mark = {}, int tallRow = -1)
+    {
+        constexpr float pad = 12, headH = 18, rowH = 20, gapY = 9, keyW = 112, gapX = 10;
+        float h = pad + headH + 8 + pad - gapY;
+        for (int i = 0; i < (int) rows.size(); ++i) h += (i == tallRow ? 26.0f : rowH) + gapY;
+        const auto r = juce::Rectangle<float> (0, y, w, h);
+        g.setColour (t.colour (C::well)); g.fillRoundedRectangle (r, 8);
+        g.setColour (t.colour (C::ink3)); g.setFont (t.fontPx (14, Weight::semibold));
+        g.drawText (heading, juce::Rectangle<float> (pad, y + pad, w - 2 * pad, headH), juce::Justification::centredLeft);
+        float ry = y + pad + headH + 8;
+        const float vx = pad + keyW + gapX;
+        int i = 0;
+        for (auto& [k, v] : rows)
+        {
+            const float rh = i == tallRow ? 26.0f : rowH;
+            g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (15));
+            g.drawText (k, juce::Rectangle<float> (pad, ry, keyW, rh), juce::Justification::centredLeft);
+            const float indent = mark ? mark ({ vx, ry, rh, rh }, i) : 0.0f;
+            g.setColour (v.second); g.setFont (t.fontPx (15));
+            g.drawFittedText (v.first, juce::Rectangle<float> (vx + indent, ry, w - vx - pad - indent, rh).toNearestInt(), juce::Justification::centredLeft, 1, 0.9f);
+            ry += rh + gapY;
+            ++i;
+        }
+        y += h + 12;
+    };
+    const auto ink = t.colour (C::ink);
+    const juce::String samples = juce::String (info.originals) + (info.originals == 1 ? " original, " : " originals, ") + juce::String (info.virtuals) + " virtual";
+    if (! collection)
+    {
+        // Screen 01: Appearance (the colour square and the icon before their names), then Contents.
+        box ("Appearance", { { "Colour", { info.colourName, ink } }, { "Icon", { info.iconName, ink } } }, [&] (juce::Rectangle<float> r, int row) -> float
+        {
+            if (row == 0)
+            {
+                if (! info.colour) return 0;
+                g.setColour (*info.colour); g.fillRoundedRectangle (r, 7);       // `.sw-big`: 26 px, 7 px corners
+                return r.getWidth() + 10;
+            }
+            const auto icon = r.withSizeKeepingCentre (18, 18).withX (r.getX());
+            if (! info.customIcon.empty())
+            {
+                const auto image = juce::ImageCache::getFromFile (juce::File (utf8 (info.customIcon)));
+                if (! image.isValid()) return 0;
+                g.drawImage (image, icon);
+                return 26;
+            }
+            if (info.iconKey.empty()) return 0;
+            t.drawIcon (g, info.iconKey, icon, accent);
+            return 26;
+        }, info.colour ? 0 : -1);
+        std::vector<std::pair<juce::String, std::pair<juce::String, juce::Colour>>> rows { { "Samples", { samples, ink } } };
+        if (info.offline > 0) rows.push_back ({ "Offline", { juce::String (info.offline) + " (" + info.offlineLibraries + ")", ink } });
+        if (info.pending > 0) rows.push_back ({ "Not found", { juce::String (info.pending) + juce::String::fromUTF8 (" \xE2\x80\x94 kept, waiting to be matched"), t.colour (C::dangerInk) } });
+        rows.push_back ({ "Order", { info.subFolders == 0 ? juce::String ("Manual") : juce::String ("Each sub-folder in its own order"), ink } });
+        rows.push_back ({ "Sub-folders", { info.subFolders == 0 ? juce::String ("none") : juce::String (info.subFolders), ink } });
+        box ("Contents", rows);
+        if (info.description.isNotEmpty())
+        {
+            juce::AttributedString d;
+            d.append (info.description, t.fontPx (15), ink);
+            d.setWordWrap (juce::AttributedString::byWord);
+            juce::TextLayout l;
+            l.createLayout (d, w - 24);
+            const auto r = juce::Rectangle<float> (0, y, w, 12 + 18 + 8 + l.getHeight() + 12);
+            g.setColour (t.colour (C::well)); g.fillRoundedRectangle (r, 8);
+            g.setColour (t.colour (C::ink3)); g.setFont (t.fontPx (14, Weight::semibold));
+            g.drawText ("Description", juce::Rectangle<float> (12, y + 12, w - 24, 18), juce::Justification::centredLeft);
+            l.draw (g, { 12, y + 38, w - 24, l.getHeight() });
+            y += r.getHeight() + 12;
+        }
+    }
+    else
+    {
+        // Screen 07: Contents, the not-found warning, the buttons, the note.
+        std::vector<std::pair<juce::String, std::pair<juce::String, juce::Colour>>> rows { { "Samples", { samples, ink } } };
+        if (info.linked > 0) rows.push_back ({ "Linked", { juce::String (info.linked) + " shared with " + info.linkedWith, ink } });
+        if (info.offline > 0) rows.push_back ({ "Offline", { juce::String (info.offline) + " (" + info.offlineLibraries + ")", ink } });
+        if (info.pending > 0) rows.push_back ({ "Not found", { juce::String (info.pending) + juce::String::fromUTF8 (" \xE2\x80\x94 kept, waiting to be matched"), t.colour (C::dangerInk) } });
+        box ("Contents", rows);
+        findLink = {};
+        if (info.pending > 0)
+        {
+            juce::AttributedString warn;
+            warn.append (juce::String (info.pending) + (info.pending == 1 ? " sample from your backup was not found. " : " samples from your backup were not found. "),
+                         t.fontPx (14.5f, Weight::bold), t.colour (C::warnInk));
+            warn.append (juce::String (info.pending == 1 ? "It stays" : "They stay") + " in the list and " + (info.pending == 1 ? "is" : "are")
+                         + " matched automatically when " + (info.pending == 1 ? "its drive or file returns" : "their drive or files return") + " (by content, then by path). ",
+                         t.fontPx (14.5f), t.colour (C::warnInk));
+            warn.append (juce::String::fromUTF8 ("Find it\xE2\x80\xA6"), t.fontPx (14.5f, Weight::semibold), t.colour (C::warnInk));
+            warn.setWordWrap (juce::AttributedString::byWord);
+            juce::TextLayout l;
+            l.createLayout (warn, w - 24);
+            const auto r = juce::Rectangle<float> (0, y, w, l.getHeight() + 22);
+            g.setColour (t.colour (C::warnBg)); g.fillRoundedRectangle (r, 9);
+            g.setColour (t.colour (C::warnBorder)); g.drawRoundedRectangle (r.reduced (0.5f), 9, 1);
+            l.draw (g, r.reduced (12, 11));
+            // "Find it…" is the end of the last line: the click area is that line's right end.
+            const auto& last = l.getLine (l.getNumLines() - 1);
+            const auto lb = last.getLineBounds();
+            findLink = { r.getX() + 12 + lb.getRight() - 64, r.getY() + 11 + lb.getY(), 64, lb.getHeight() };
+            g.fillRect (findLink.getX(), findLink.getBottom() - 2, findLink.getWidth(), 1.0f);
+            y += r.getHeight() + 12;
+        }
+    }
+    // A collection's buttons (screen 07), then the note. Placed where the boxes end (known only here).
+    if (collection)
+    {
+        const int dw = duplicate.idealWidth(), cw = colourIcon.idealWidth();
+        if (duplicate.getY() != (int) y || duplicate.getWidth() != dw)
+        {
+            duplicate.setBounds (0, (int) y, dw, 34);
+            colourIcon.setBounds (dw + 8, (int) y, cw, 34);
+        }
+        y += 34 + 12;
+    }
+    const juce::String note = collection ? juce::String ("Removing a sample from a collection removes the reference only. The audio file is never touched.")
+                                         : juce::String ("Folders hold references. Moving, renaming, recolouring or deleting a folder never moves, renames or deletes your audio files.");
+    juce::AttributedString n;
+    n.append (note, t.fontPx (14.5f), t.colour (C::safeInk));
+    n.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout l;
+    l.createLayout (n, w - 52);
+    const auto safe = juce::Rectangle<float> (0, y, w, l.getHeight() + 20);     // `.safe`: 10 px 12 px padding
+    g.setColour (t.colour (C::safeBg)); g.fillRoundedRectangle (safe, 8);
+    g.setColour (t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
+    t.drawIcon (g, "ui.lock", { 12, y + 11, 18, 18 }, t.colour (C::sel));     // `.safe svg`: 18 px, 10 px gap
+    l.draw (g, { 40, y + 10, w - 52, l.getHeight() });
+}
+
+void NodeInspector::mouseUp (const juce::MouseEvent& e)
+{
+    // "Find it…": the first not-found reference in the list, selected (its row says where it was).
+    if (! findLink.isEmpty() && findLink.expanded (4).contains (e.position))
+        for (int i = 0; i < (int) model.resultCount(); ++i)
+            if (auto* r = model.manualRow (i); r && r->kind == AppModel::ManualRow::Kind::pending) { model.select (i, false); return; }
 }
 
 } // namespace sv::gui

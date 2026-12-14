@@ -259,13 +259,14 @@ private:
     anything changes and shows the report (format, integrity, contents, how every sample reference was
     matched, what was not found); adding it as a new group is the default (owner decision D-37); replacing
     asks for confirmation and always takes a safety backup first. Refusals (damaged, newer) read as drawn. */
-class OrganisationBackupDialog final : public juce::Component
+class OrganisationBackupDialog final : public juce::Component, private juce::Timer
 {
 public:
     enum class Kind { backup, restore, refusal };
     /** The backup dialogue. */
     static OrganisationBackupDialog* showBackup (juce::Component& owner, AppModel& model);
-    /** Reads `file`, then shows the restore report or the refusal. */
+    /** Reads and checks `file` on the organisation worker (SV-R26; "Checking the backup…" with progress
+        meanwhile), then shows the restore report or the refusal. */
     static OrganisationBackupDialog* showRestore (juce::Component& owner, AppModel& model, const std::filesystem::path& file);
     OrganisationBackupDialog (AppModel& model, Kind kind);
     void paint (juce::Graphics&) override;
@@ -273,14 +274,22 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void close();
+    /** A check or a restore is running on the worker (the footer shows its progress). */
+    bool busy() const { return checking || restoring; }
 private:
     juce::Rectangle<int> box() const;
     void chooseFile (bool restore);
     void doRestore();
+    void timerCallback() override;
+    void updateButtons();
+    void setRefusal (const sv::Error& e);
+    juce::String progressText() const;
     AppModel& model;
     Kind kind;
+    bool checking = false, restoring = false, stopping = false;
+    juce::String notice;               // under the report: "Stopped. Nothing was changed.", or a failure
     std::filesystem::path file;
-    std::optional<virt::RestorePlan> plan;
+    std::shared_ptr<const virt::RestorePlan> plan;      // shared with the worker, never copied (SV-R26)
     juce::String refusalTitle, refusalLead, refusalText;
     bool replace = false;              // D-37: adding as a new group is the default
     bool embedIcons = true;
@@ -289,6 +298,41 @@ private:
     juce::Rectangle<float> replaceBox, addBox, iconsBox;
     OrgButton cancel { "Cancel" }, primary { "Save backup", {}, true }, secondary { juce::String::fromUTF8 ("Save this report\xE2\x80\xA6") };
     std::unique_ptr<juce::FileChooser> chooser;
+};
+
+/** Component 9 (screens 01 and 07): the inspector's Folder / Collection / Project tab for the node the
+    browser shows: appearance, contents (originals, virtual and linked samples, offline and not-found
+    references, sub-folders), description, and for a collection the not-found warning and its buttons.
+    Counts are small indexed queries on the message thread (one node's rows). */
+class NodeInspector final : public juce::Component
+{
+public:
+    explicit NodeInspector (AppModel& model);
+    /** Reads the node the browser shows (nothing when the source is not an organisation node). */
+    void update();
+    bool hasNode() const { return info.node > 0; }
+    /** The tab's name: "Collection", "Folder" or "Project". */
+    juce::String tabName() const;
+    /** Opens the colour and icon popover for the node (the sidebar owns it; MainComponent connects it). */
+    std::function<void (std::int64_t node)> onColourAndIcon;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    struct Info
+    {
+        std::int64_t node = 0;
+        virt::NodeKind kind = virt::NodeKind::folder;
+        juce::String name, where, description, colourName, iconName;
+        std::optional<juce::Colour> colour;
+        std::string iconKey, customIcon;
+        std::int64_t originals = 0, virtuals = 0, linked = 0, offline = 0, pending = 0, subFolders = 0;
+        juce::String linkedWith, offlineLibraries;
+    } info;
+    AppModel& model;
+    OrgButton duplicate { "Duplicate collection" }, colourIcon { juce::String::fromUTF8 ("Colour and icon\xE2\x80\xA6") };
+    juce::Rectangle<float> findLink;
+    int contentHeight = 0;
 };
 
 /** "folder", "smart folder", "sample pack project", ... for menus and titles. */
