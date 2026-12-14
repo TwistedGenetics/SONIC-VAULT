@@ -1,7 +1,7 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `7c22b24`** (push
-run 49198780859, all jobs green). The docs commit after it changes only this report and the D-42 note. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `84c36dd`** (push
+run 49227710174, all jobs green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
 record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
 
 ## Session of 14 December 2026 (recovery)
@@ -121,6 +121,61 @@ macOS 6.2 ms. Details: D-42 note §8.7.
    WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## Migration tests independent of later migrations (rehearsal 2, 14 December 2026)
+
+**At the lead's request.** Rehearsal 2 (`integration/rehearsal-2-migrations`, `e6da783`) wires 0009 to 0012
+into `builtinMigrations()`. Two Stream A tests then failed because they assumed 8 is the newest schema:
+- #120 asserted `currentSchema() == 8`;
+- #121 built its "newer" library at 9, which became a valid schema.
+
+**The change (`tests/unit/test_upgrade.cpp` only).**
+- **#120.** It requires that migration 8 is built in, and that the newest is at least 8. It already applied
+  0008 by migrating to 8 explicitly and asserted exactly what 0008 adds.
+- **#121.**
+  - Each recovery first migrates to 8 explicitly and asserts exactly 0008's objects (a snapshot of
+    everything else unchanged). Then it opens the library as the app does and asserts the newest
+    built-in schema.
+  - The failing attempts still go through the app's open (all pending migrations in one transaction),
+    so "the file is unchanged" is still shown on the real path.
+  - The "newer" library is built at `builtinMigrations().back().version + 1`. The error is checked for
+    that version and this build's newest.
+- **New #122, the whole chain.** For every released schema (2 to 7), the app's open brings it to the
+  newest schema. It asserts:
+  - every built-in version is recorded;
+  - the backup was made first: `-vN-`, at schema N, and identical to the library as it was;
+  - `integrity_check` is `ok`;
+  - there are 0 foreign-key violations;
+  - your rows are unchanged, compared value by value in the columns every schema has: user metadata,
+    tags, your attributes and labels, collections and their items, virtual samples, recipes, saved
+    searches, libraries, folder colours and folding, content types you set (schema 3 and later), and
+    warning acknowledgements (schema 5 and later).
+
+  It names no version beyond the fixtures' own, so it holds as migrations are added.
+- **Nothing is weakened.** Every earlier assertion is kept or made exact. The one removed,
+  `currentSchema() == 8`, is replaced by explicit migration to 8.
+
+**Verified both ways** (sandbox, `libs` builds, `-R "0008|Every released schema|every released test build|A failed upgrade"`):
+
+| Tree | Newest schema | Result |
+|---|---|---|
+| `phase-1/final-closeout` with the change | 8 | 5 of 5 passed (#118, #119, #120, #121, #122) |
+| `/home/claude/sv-wt/int-mig-A` (`e6da783` plus this file) | 12 | the same 5 passed; every released schema reached 12 with the checks above |
+
+**Pushed:** `84c36dd` (CI push 3, approved by the lead). **Push run 49227710174: all jobs green.**
+- macOS 185 of 185;
+- macOS ThreadSanitizer 182 of 182;
+- Windows 169 of 169;
+- Linux sanitizers 177 of 177;
+- Linux GUI with the screenshot comparison.
+
+The pull-request run 49227717591 was cancelled (the same code). Sandbox full suite at `84c36dd`: 177 of
+177.
+
+**For the lead.** The same `-R` also matched Stream B's
+`tests/streams/organisation/test_schema.cpp:138`. Its `REQUIRE (builtinMigrations().back().version == 8)`
+fails with 0009 to 0012 wired (#447 here, #446 in the rehearsal log). That is B's file; the same change
+applies there (migrate to the version under test explicitly).
 
 ## Ownership review of stream B's app/ changes (14 December 2026)
 
