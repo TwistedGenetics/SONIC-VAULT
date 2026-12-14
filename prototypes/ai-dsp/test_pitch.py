@@ -151,9 +151,10 @@ class TestFindingsVersion030(unittest.TestCase):
                 self.assertEqual((r.gate, r.root_midi), ("ok", 31))
 
     def test_versions_and_what_they_use(self):
-        # The default became root-note/0.4.0-proto in the seventh increment (Review 02); 0.3.0 stays selectable.
-        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V040)
-        for v in (pitch.ROOT_V030, pitch.ROOT_V040):
+        # The default became root-note/0.4.0-proto in the seventh increment (Review 02) and root-note/0.5.0-proto on
+        # 14 December 2026 (F-D27); 0.3.0 and 0.4.0 stay selectable with the same components.
+        self.assertEqual(pitch.ROOT_VERSION, pitch.ROOT_V050)
+        for v in (pitch.ROOT_V030, pitch.ROOT_V040, pitch.ROOT_V050):
             self.assertEqual(pitch.ROOT_USES[v], (pitch.TRACK_V020, pitch.POLY_V020, pitch.OCT_V020))
 
 
@@ -283,3 +284,49 @@ class TestWrittenNoteWithCandidates(unittest.TestCase):
         # A consistent check keeps the 0.1.0 relations.
         ok = pitch.OctaveCheck(pitch.OCT_V020, "consistent", 0)
         self.assertEqual(pitch.compare_with_written(54.0, ok, 6, 3, candidates=cands)["relation"], "other_convention")
+
+
+class TestFindingRootVersion050(unittest.TestCase):
+    """F-D27: root-note/0.5.0-proto gives octave candidates when it refuses one detuned harmonic series; 0.4.0 frozen."""
+    sr = 48000
+
+    def reese(self, m, n, det, lp, sr):
+        x = s.reese_release(s.midi_to_hz(m), 0.95, sr, det, n, 0.1)
+        return s.lowpass(x, sr, float(lp)) if lp else x
+
+    def test_f_d27_refused_wide_reese_get_candidates(self):
+        # fresh9's five failing cases (development material since 14 December 2026).
+        for m, n, det, lp, sr in ((40, 11, 36, None, 44100), (45, 7, 26, 350, 48000), (45, 9, 30, 350, 44100),
+                                  (45, 11, 36, None, 48000), (45, 11, 36, 350, 48000)):
+            with self.subTest(m=m, n=n, lp=lp):
+                x = self.reese(m, n, det, lp, sr)
+                old = pitch.root_note(x, sr, version=pitch.ROOT_V040)
+                new = pitch.root_note(x, sr, version=pitch.ROOT_V050)
+                self.assertIn(old.gate, ("atonal", "not_single_pitch"))
+                self.assertEqual(old.octave_candidates, [])
+                self.assertEqual((new.gate, new.root_midi), (old.gate, None))       # still refused, no root
+                cands = [c[0] for c in new.octave_candidates]
+                self.assertEqual(cands, [m - 12, m, m + 12])
+                self.assertGreaterEqual(new.series_explained, pitch.SERIES_MIN_EXPLAINED)
+                self.assertLess(new.spectral_flatness, pitch.SERIES_MAX_FLATNESS)
+
+    def test_chords_and_noise_get_no_candidates(self):
+        sr = 44100
+        for name, x in (("noise", s.white_noise(1.0, sr, 66001)), ("minor chord", s.chord([45, 48, 52], 1.0, sr)),
+                        ("major chord, octave doubled", s.chord([36, 40, 43, 48], 1.2, sr)),
+                        ("detuned D-A-D", s.normalise(sum(s.reese_release(s.midi_to_hz(n), 1.0, sr, 17, 3, 0.2) for n in (38, 45, 50)))),
+                        ("fifth dyad", s.chord([38, 45], 1.0, sr))):
+            with self.subTest(name=name):
+                r = pitch.root_note(x, sr, version=pitch.ROOT_V050)
+                if r.gate in ("atonal", "not_single_pitch"):
+                    self.assertEqual(r.octave_candidates, [])
+
+    def test_decisions_and_candidates_as_040_when_a_pitch_is_found(self):
+        for m, n, det, lp in ((30, 9, 30, None), (25, 11, 36, None), (35, 11, 36, 350), (33, 5, 12, None)):
+            with self.subTest(m=m):
+                x = self.reese(m, n, det, lp, self.sr)
+                a = pitch.root_note(x, self.sr, version=pitch.ROOT_V040)
+                b = pitch.root_note(x, self.sr, version=pitch.ROOT_V050)
+                self.assertEqual((a.gate, a.root_midi, a.pitch_class, a.octave_candidates),
+                                 (b.gate, b.root_midi, b.pitch_class, b.octave_candidates))
+                self.assertIsNone(b.series_hz)

@@ -83,6 +83,9 @@ VERSION_SETS = {
     "0.4.0+key0.5.0": {"key": K.V050, "tempo": T.V042, "root": P.ROOT_V040, "oct": P.OCT_V020},
     # Engineering checkpoint: key/0.5.0-proto and tempo/0.5.0-proto (F-D8 pads; F-D22 two different bars).
     "0.5.0": {"key": K.V050, "tempo": T.V050, "root": P.ROOT_V040, "oct": P.OCT_V020},
+    # Session of 14 December 2026: tempo/0.6.0-proto (F-D22, the phrase-level seam test) and root-note/0.5.0-proto
+    # (F-D27, candidates when refused); key stays 0.5.0. Judged once by fresh10.
+    "0.6.0": {"key": K.V050, "tempo": T.V060, "root": P.ROOT_V050, "oct": P.OCT_V020},
 }
 CFG = dict(VERSION_SETS["0.3.0+tempo0.4.0"])
 MATRICES = ("original", "fresh", "dnb", "fresh3", "fresh4", "fresh5", "fresh6", "fresh7", "fresh8", "fresh9", "fresh10")

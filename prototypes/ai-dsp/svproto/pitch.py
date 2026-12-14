@@ -44,6 +44,20 @@ Version 0.4.0-proto (the default; 0.1.0-proto to 0.3.0-proto stay selectable and
                               (explained, which can only grow towards lower octaves) and the level of the partial
                               at that note's frequency in dB re the strongest partial (None when there is none).
                               The chosen root, the gates and every other field are those of 0.3.0.
+
+Version 0.5.0-proto (the default; 0.1.0-proto to 0.4.0-proto stay selectable and unchanged):
+    root-note/0.5.0-proto     0.4.0 plus octave candidates when the note is refused (finding F-D27: wide Reese basses
+                              refused as 'atonal', where the tracker finds no voiced run, or as 'not_single_pitch',
+                              where the detuning reads as inharmonic, had no candidates). On those two gates only, the
+                              candidates of 0.4.0 are given around the centre of the detuned cluster at the lowest strong
+                              partial (within 20 dB of the strongest, from 25 Hz; energy-weighted mean log-frequency of the
+                              partials within 120 cents above it), when the material is one detuned harmonic series: the
+                              partials within 60 cents of that centre's harmonics carry at least 0.95 of the partial
+                              energy, and the spectrum is not noise-like (flatness, 20 Hz to 5 kHz, below 0.05). The gate,
+                              the root (none) and every other field are those of 0.4.0: the candidates are evidence, not a
+                              decision. Development (wide Reese, 7 to 13 saws, +/-26 to +/-45 cents, plain and low-passed):
+                              explained 0.997 or more on the cluster centre; chords, detuned chords and dyads 0.874 at most;
+                              white noise flatness 0.56. Development material only; never fresh10.
 """
 from __future__ import annotations
 
@@ -60,10 +74,12 @@ POLY_V010, POLY_V020 = "polyphony/0.1.0-proto", "polyphony/0.2.0-proto"
 OCT_V010, OCT_V020 = "octave-check/0.1.0-proto", "octave-check/0.2.0-proto"
 ROOT_V010, ROOT_V020, ROOT_V030 = "root-note/0.1.0-proto", "root-note/0.2.0-proto", "root-note/0.3.0-proto"
 ROOT_V040 = "root-note/0.4.0-proto"
-TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V040
+ROOT_V050 = "root-note/0.5.0-proto"
+TRACK_VERSION, POLYPHONY_VERSION, OCTAVE_VERSION, ROOT_VERSION = TRACK_V020, POLY_V020, OCT_V020, ROOT_V050
 # root-note version -> the versions of the methods it uses
 ROOT_USES = {ROOT_V010: (TRACK_V010, POLY_V010, OCT_V010), ROOT_V020: (TRACK_V020, POLY_V020, OCT_V020),
-             ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020), ROOT_V040: (TRACK_V020, POLY_V020, OCT_V020)}
+             ROOT_V030: (TRACK_V020, POLY_V020, OCT_V020), ROOT_V040: (TRACK_V020, POLY_V020, OCT_V020),
+             ROOT_V050: (TRACK_V020, POLY_V020, OCT_V020)}
 TRACK_FMIN = {TRACK_V010: 30.0, TRACK_V020: 25.0}
 
 
@@ -414,6 +430,9 @@ class RootResult:
     runs: list = field(default_factory=list)  # [(start s, end s, median Hz), ...]
     harmonic_locks: list = field(default_factory=list)  # 0.3.0: indices of runs skipped as harmonic locks
     octave_candidates: list = field(default_factory=list)  # 0.4.0: [(MIDI, explained, partial dB or None), ...], low to high
+    series_hz: float | None = None           # 0.5.0, refused gates: centre of the detuned cluster at the lowest strong partial
+    series_explained: float | None = None    # 0.5.0, refused gates: partial energy within 60 cents of its harmonics
+    spectral_flatness: float | None = None   # 0.5.0, refused gates: of the analysed segment, 20 Hz to 5 kHz
 
 
 def _runs(tr: Track, active: np.ndarray):
@@ -496,7 +515,10 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     active = tr.rms_db >= (np.max(tr.rms_db) + ACTIVE_DB)
     runs = _runs(tr, active)
     if not runs:
-        return RootResult(version, "atonal")
+        res = RootResult(version, "atonal")
+        if version == ROOT_V050:          # F-D27: candidates of one detuned series, as evidence
+            _refused_candidates(res, x, sr)
+        return res
     med = [float(np.median(tr.f0[r])) for r in runs]
     energy = [float(np.sum(10.0 ** (tr.rms_db[r] / 10.0))) for r in runs]
     settled_i, locks = _settled_index(runs, med, energy, version)
@@ -516,6 +538,8 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     res.poly = polyphony(seg, sr, settled, poly_v)
     if res.poly.verdict != "single_pitch":
         res.gate = "not_single_pitch"
+        if version == ROOT_V050:          # F-D27: candidates of one detuned series, as evidence
+            _refused_candidates(res, seg, sr)
         return res
     res.octave = octave_check(seg, sr, settled, oct_v)
     f = settled
@@ -533,9 +557,57 @@ def root_note(x: np.ndarray, sr: int, correct_octave: bool = True, version: str 
     if res.gate == "ok":
         res.root_midi = int(round(midi))
         res.cents = 100.0 * (midi - res.root_midi)
-    if version == ROOT_V040:
+    if version in (ROOT_V040, ROOT_V050):
         res.octave_candidates = octave_candidates(seg, sr, f)
     return res
+
+
+SERIES_FLOOR_DB = -20.0          # 0.5.0: the lowest strong partial is within 20 dB of the strongest ...
+SERIES_FMIN = 25.0               # ... and at 25 Hz or above
+SERIES_CLUSTER_CENTS = 120.0     # 0.5.0: the detuned cluster: partials up to 120 cents above the lowest strong one
+SERIES_EXPLAINED_CENTS = 60.0    # 0.5.0: harmonics of the centre, within 60 cents (wider than the detunes seen)
+SERIES_MIN_EXPLAINED = 0.95
+SERIES_MAX_FLATNESS = 0.05       # 0.5.0: not noise-like
+
+
+def series_centre(P: Partials) -> float | None:
+    """root-note/0.5.0-proto: the energy-weighted mean log-frequency of the partials from the lowest strong partial to
+    SERIES_CLUSTER_CENTS above it; None without a strong partial."""
+    if not len(P.freqs):
+        return None
+    top = float(P.mags.max())
+    strong = (P.freqs >= SERIES_FMIN) & (P.mags >= top * 10.0 ** (SERIES_FLOOR_DB / 20.0))
+    if not np.any(strong):
+        return None
+    lo = float(P.freqs[strong].min())
+    cl = (P.freqs >= lo) & (P.freqs <= lo * 2.0 ** (SERIES_CLUSTER_CENTS / 1200.0))
+    w = P.mags[cl] ** 2
+    return float(np.exp(np.sum(w * np.log(P.freqs[cl])) / np.sum(w)))
+
+
+def spectral_flatness(seg: np.ndarray, sr: int) -> float:
+    """Geometric over arithmetic mean of the power spectrum from 20 Hz to min(5 kHz, 0.45 sr), on the spectrum that
+    partials() uses."""
+    n_fft = max(1 << 15, 1 << int(math.ceil(math.log2(len(seg) * 4))))
+    freqs, mags = spectral.spectrum(seg, sr, n_fft)
+    p = mags[(freqs >= 20.0) & (freqs <= min(5000.0, 0.45 * sr))] ** 2 + 1e-30
+    return float(np.exp(np.mean(np.log(p))) / np.mean(p))
+
+
+def _refused_candidates(res: RootResult, seg: np.ndarray, sr: int) -> bool:
+    """root-note/0.5.0-proto (F-D27): on a refused gate, the octave candidates of the detuned series' centre when the
+    material is one detuned harmonic series. Evidence only: the gate stays, no root is reported."""
+    P = partials(seg, sr)
+    fc = series_centre(P)
+    if fc is None:
+        return False
+    res.series_hz = fc
+    res.series_explained = explained(P, fc, SERIES_EXPLAINED_CENTS)
+    res.spectral_flatness = spectral_flatness(seg, sr)
+    if res.series_explained >= SERIES_MIN_EXPLAINED and res.spectral_flatness < SERIES_MAX_FLATNESS:
+        res.octave_candidates = octave_candidates(seg, sr, fc)
+        return True
+    return False
 
 
 def octave_candidates(seg: np.ndarray, sr: int, f: float) -> list:

@@ -346,3 +346,55 @@ class TestFindingsVersion050(unittest.TestCase):
             a = tempo.estimate_tempo(x, sr, version=tempo.V042)
             b = tempo.estimate_tempo(x, sr, version=tempo.V050)
             self.assertEqual((a.gate, a.bpm, a.snapped), (b.gate, b.bpm, b.snapped))
+
+
+class TestFindingsVersion060(unittest.TestCase):
+    """F-D22's remaining cases (loops whose two bars differ were not snapped): tempo/0.6.0-proto, the phrase-level seam
+    test; 0.5.0 frozen. The loops are fresh9's (development material since 14 December 2026)."""
+
+    def test_four_bar_loop_snaps_on_the_phrase_seam(self):
+        x = s.jungle_break(160, 4, 44100, "kdg9_a", seed=19525, kit=s.FRESH9_KITS[1])     # TEMPO9-SPARSE4-kdg9_a-160-kit1
+        old = tempo.estimate_tempo(x, 44100, version=tempo.V050)
+        new = tempo.estimate_tempo(x, 44100, version=tempo.V060)
+        self.assertEqual((old.gate, old.snapped), ("ok", False))
+        self.assertLess(old.seam_correlation, tempo.SEAM_MIN_CORRELATION)
+        self.assertEqual((new.gate, new.snapped, new.loop_beats, new.phrase_evidence), ("ok", True, 16, "phrase_seam"))
+        self.assertAlmostEqual(new.bpm, 160.0, delta=0.01)
+        self.assertGreaterEqual(new.phrase_seam, tempo.PHRASE_MIN_CORRELATION)
+
+    def test_one_phrase_loops_stay_as_050(self):
+        # A loop that is exactly one phrase (8 beats) has no earlier phrase boundary, and no rule of 0.6.0 applies to it:
+        # F-D22 stays open for it (fresh9's 2-bar loop kdg9_a at 163 BPM is still not snapped).
+        x = s.jungle_break(163, 2, 44100, "kdg9_a", seed=19512, kit=s.FRESH9_KITS[0])     # TEMPO9-SPARSE2-kdg9_a-163-kit0-44100
+        old = tempo.estimate_tempo(x, 44100, version=tempo.V050)
+        new = tempo.estimate_tempo(x, 44100, version=tempo.V060)
+        self.assertEqual((new.gate, new.bpm, new.snapped), (old.gate, old.bpm, old.snapped))
+        self.assertIsNone(new.phrase_evidence)
+        self.assertIsNone(new.phrase_seam)
+
+    def test_the_phrase_rule_gives_excerpts_no_wrong_exact_tempo(self):
+        # Cut from an 8-bar loop at the downbeat or elsewhere, a whole number of beats long within 0.3 to 1.5 %: a snap
+        # would report the wrong tempo as exact. The phrase rule must add no such snap. (The bar-level seam test of every
+        # version since 0.1.0 does snap one of these, jungle_a at -0.3 %: finding F-D28, open; 0.6.0 leaves it as 0.5.0.)
+        sr = 44100
+        for k, (pat, bpm, nb, e, off) in enumerate((("kdg9_a", 166.0, 8, 0.003, 0.0), ("kd9_a", 171.0, 8, -0.005, 0.0),
+                                                    ("ks8_b", 162.0, 16, 0.004, 0.0), ("jungle_a", 170.0, 8, -0.003, 0.61),
+                                                    ("halftime", 165.0, 16, 0.008, 1.1), ("kdg9_a", 159.0, 16, -0.012, 0.0))):
+            with self.subTest(pat=pat, e=e, off=off):
+                loop = s.jungle_break(bpm, 8, sr, pat, seed=68000 + k)
+                L = nb * 60.0 / bpm * (1 + e)
+                x = loop[int(off * sr): int(off * sr) + int(L * sr)]
+                r = tempo.estimate_tempo(x, sr, version=tempo.V060)
+                if r.gate == "ok" and r.snapped and abs(r.bpm - bpm) > 0.01:
+                    old = tempo.estimate_tempo(x, sr, version=tempo.V050)
+                    self.assertIsNone(r.phrase_evidence)
+                    self.assertEqual((old.gate, old.bpm, old.snapped), (r.gate, r.bpm, r.snapped))
+
+    def test_unchanged_where_the_bar_seam_holds(self):
+        sr = 44100
+        for x in (s.jungle_break(172, 2, sr, "jungle_a", seed=3), s.drum_loop(128, 4, sr, "four_floor", seed=4),
+                  s.jungle_break(165.5, 4, sr, "st9_kd", seed=19534, kit=s.FRESH9_KITS[0])):
+            a = tempo.estimate_tempo(x, sr, version=tempo.V050)
+            b = tempo.estimate_tempo(x, sr, version=tempo.V060)
+            self.assertEqual((a.gate, a.bpm, a.snapped, a.loop_beats), (b.gate, b.bpm, b.snapped, b.loop_beats))
+            self.assertIsNone(b.phrase_evidence)
