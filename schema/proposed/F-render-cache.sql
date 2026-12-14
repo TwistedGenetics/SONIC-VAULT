@@ -1,7 +1,10 @@
 -- Stream F proposal (D-29): pins of the rendered-audio cache per owner (contract C6, render-cache/1.0;
 -- docs/research/export/ARCHITECTURE.md section 4.2 and 11). NOT a migration: the lead assigns the number
--- at integration (docs/registers/migration-register.md). Written to apply on top of schema 7.
--- Tested by prototypes/export/test_proposed_schema.py (fresh database at schema 7, then this file).
+-- at integration (docs/registers/migration-register.md); planned as 0012, after B (0009), D (0010) and
+-- E (0011). Written to apply on top of the current schema, 8 (0008_library_links). It adds objects only
+-- and changes no existing one, so it does not depend on the order of the other streams' proposals.
+-- Tested by prototypes/export/test_proposed_schema.py (a fresh database with schema/sonic_vault.sql and
+-- every file in schema/migrations/, then this file).
 --
 -- Why: cache_entries.pinned is one flag, so two exports pinning the same render would release each
 -- other's pin. A row per owner keeps pins independent; the flag stays as the fast "any pin" test used by
