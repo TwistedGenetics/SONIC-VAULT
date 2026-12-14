@@ -304,6 +304,15 @@ public:
     void rescanLibrary (std::int64_t id, bool full);
     void cancelScan();
     std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
+    /** The libraries as the interface shows them, without touching the disk (SV-R26, Stream A, 14 December
+        2026): `online` is the last disk check's, made on a worker (checkLibrariesLater) at each sidebar
+        rebuild; before the first, the recorded state. A sleeping or slow drive never holds up the interface. */
+    std::vector<library::LibraryRow> libraries() const;
+    /** For the self-test: disk checks of the libraries' roots that arrived from the worker, whether one is
+        running or asked for, and how long the last one took there. */
+    int libraryChecksArrived() const { return libraryCheckRuns; }
+    bool libraryCheckBusy() const { return libraryCheckRunning || libraryCheckWanted; }
+    double lastLibraryCheckMs() const { return libraryCheckMs; }
     /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
     void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
     /** Every file that could not be decoded or was not analysed is tried again (SV-R14). Returns how many. */
@@ -395,6 +404,11 @@ private:
     void runQuery();
     void loadPage (int page);
     void startWatching();
+    std::map<std::int64_t, bool> libraryOnline;     // SV-R26: the last disk check (libraries())
+    bool libraryCheckWanted = true, libraryCheckRunning = false;
+    int libraryCheckRuns = 0;
+    double libraryCheckMs = 0;
+    void checkLibrariesLater();
 
     Options opts;
     std::int64_t scanLibraryId = 0;

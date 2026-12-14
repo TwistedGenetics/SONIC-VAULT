@@ -189,7 +189,7 @@ AppModel::~AppModel()
 void AppModel::startWatching()
 {
     std::vector<fs::path> roots;
-    for (auto& l : library::listLibraries (*db)) if (l.online) roots.push_back (l.root);
+    for (auto& l : libraries()) if (l.online) roots.push_back (l.root);   // SV-R26: the last check, no disk here
     if (roots.empty()) { watcher.reset(); return; }
     // SV-R25: only notifications a scan could act on are kept (hidden files, files the scanner never
     // reads and attribute-only changes are counted and dropped here, on the watcher's thread).
@@ -527,7 +527,7 @@ void AppModel::applyCounts (search::InterfaceCounts c)
 std::string AppModel::resultSummary() const
 {
     std::vector<std::string> online, offline;
-    for (auto& l : library::listLibraries (*db)) (l.online ? online : offline).push_back (l.name);
+    for (auto& l : libraries()) (l.online ? online : offline).push_back (l.name);
     std::string s;
     auto join = [] (const std::vector<std::string>& v)
     {
@@ -657,7 +657,9 @@ const std::vector<TreeItem>& AppModel::tree()
     // Physical libraries and their folders.
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     treeItems.push_back (heading);
-    for (auto& l : library::listLibraries (*db))
+    libraryCheckWanted = true;                 // SV-R26: the roots checked on disk again, on the worker
+    checkLibrariesLater();
+    for (auto& l : libraries())
     {
         TreeItem li;
         li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
@@ -1255,8 +1257,78 @@ void AppModel::rescanLibrary (std::int64_t id, bool full)
 void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
 std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
 {
-    for (auto& l : library::listLibraries (*db)) if (l.id == id) return l;
+    for (auto& l : libraries()) if (l.id == id) return l;
     return std::nullopt;
+}
+
+std::vector<library::LibraryRow> AppModel::libraries() const
+{
+    auto rows = library::listLibraries (*db, false);
+    for (auto& l : rows)
+        if (const auto it = libraryOnline.find (l.id); it != libraryOnline.end()) l.online = it->second;
+    return rows;
+}
+
+// SV-R26 (Stream A, 14 December 2026): whether each library's root is reachable is asked of the disk on a
+// worker with its own read-only connection; a sleeping, slow or stale drive (an external disk spinning up,
+// a network share gone) took the message thread with it before. One check at a time; a sidebar rebuild
+// meanwhile asks for one more. Between libraries it stops once the model is closing; one root's check in
+// progress is waited for on exit (the exit rule). A change of state redraws the sidebar and watches the
+// libraries now reachable.
+void AppModel::checkLibrariesLater()
+{
+    if (! libraryCheckWanted || libraryCheckRunning) return;
+    libraryCheckWanted = false;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread, as Phase 1 did in the sidebar rebuild.
+        StallScope scope ("check library roots");
+        for (const auto& l : library::listLibraries (*db, false)) libraryOnline[l.id] = library::rootOnline (l.root);
+        return;
+    }
+    libraryCheckRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, file = opts.database]
+    {
+        std::map<std::int64_t, bool> online;
+        bool ok = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            for (const auto& l : library::listLibraries (*conn, false))
+            {
+                if (! flag->load()) { ok = false; break; }
+                online[l.id] = library::rootOnline (l.root);
+            }
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("library check failed: ") + e.what());
+        }
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        juce::MessageManager::callAsync ([this, flag, ok, ms, online = std::move (online)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("library states arrived");
+            libraryCheckRunning = false;
+            if (ok)
+            {
+                ++libraryCheckRuns;
+                libraryCheckMs = ms;
+                if (online != libraryOnline)
+                {
+                    libraryOnline = std::move (online);
+                    treeDirty = true;
+                    startWatching();
+                    notify (onData);
+                    notify (onStatus);
+                }
+            }
+            checkLibrariesLater();             // a rebuild asked again meanwhile
+        });
+    }));
 }
 void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
 {
