@@ -4,7 +4,6 @@
 #include "sv/recipe/RecipeIO.h"
 #include <cmath>
 #include <cstdio>
-#include <thread>
 
 SV_DECLARE_EMBEDDED (gui)
 
@@ -42,9 +41,11 @@ std::string clock (double seconds)
     return buf;
 }
 
-const std::string kRender = "Render to store arrives with the export integration (the render store, C6, from Stream F); not in this build.";
-const std::string kExport = "Export opens the export screens, which are waiting for the owner's approval; not in this build.";
-const std::string kTile = "Dragging a variation to a collection arrives with the library organisation (Stream B); not in this build.";
+// True on the editor's own branch and in the integrated app alike: the editor is not wired to these yet.
+const std::string kRender = "Render to store is not connected to the render store (C6, Stream F) in the editor yet.";
+const std::string kExport = "Export is not connected to the export screens in the editor yet; they are waiting for the owner's approval.";
+const std::string kTile = "Dragging a variation to a collection is not connected to the library organisation (Stream B) in the editor yet.";
+const std::string kNoCollection = "Not connected to collections yet";
 
 } // namespace
 
@@ -52,17 +53,20 @@ void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::functio
 {
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
     if (! info) { done (nullptr, info.error().message); return; }
-    std::thread ([&model, source = *info, ready = std::move (done)]
+    const auto alive = model.aliveFlag();
+    model.startWorker ([&model, alive, source = *info, ready = std::move (done)]
     {
-        auto pcm = editor::EditorDocument::decode (source);   // the whole source, off the message thread
-        juce::MessageManager::callAsync ([&model, source, pcm, ready]
+        // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
+        auto decoded = editor::EditorDocument::decode (source);
+        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready]
         {
-            if (! pcm) { ready (nullptr, pcm.error().message); return; }
-            auto doc = editor::EditorDocument::open (model.database(), source, *pcm);
+            if (! alive->load()) return;   // the app is closing: nothing here may touch the model
+            if (! decoded) { ready (nullptr, decoded.error().message); return; }
+            auto doc = editor::EditorDocument::open (model.database(), source, *decoded);
             if (! doc) { ready (nullptr, doc.error().message); return; }
             ready (std::make_unique<EditorHost> (model, std::move (*doc)), {});
         });
-    }).detach();
+    });
 }
 
 EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
@@ -79,11 +83,12 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     W::Content c;
     const auto pcm = doc->pcm();
     c.pcm = pcm;
+    c.levels = doc->levels();
     c.viewFrom = 0;
     c.viewTo = (double) pcm->frames();
     c.sourceFile = doc->source().fileName;
     c.variationName = doc->name() + "_Alt";
-    c.collection = "No collections in this build";   // Stream B's organisation
+    c.collection = kNoCollection;   // Stream B's organisation
     c.midiDevice = "none";
     c.midiActivity = { false, false, false, false };
     c.keysOn.clear();
@@ -127,12 +132,11 @@ void EditorHost::showIdentity()
     c.dragFileName = doc->name() + ".wav";
     c.versions.clear();
     const auto& vs = doc->versions();
-    const auto current = doc->controller().session().recipeHash();
+    const auto current = doc->controller().session().recipeHash();   // one hash, of the current recipe
     c.openVersion = -1;
     for (std::size_t i = 0; i < vs.size(); ++i)
     {
-        auto stored = editor::RecipeStore (model.database()).recipe (vs[i].recipeId);
-        const bool isCurrent = stored && recipe::recipeHash (*stored) == current;
+        const bool isCurrent = vs[i].recipeHash == current;   // each version carries its hash: no reads here
         if (isCurrent && c.openVersion < 0) c.openVersion = (int) i;
         c.versions.push_back ({ "v" + std::to_string (vs[i].seq), whenText (vs[i].savedAt), isCurrent ? "open" : "load" });
     }
@@ -197,7 +201,7 @@ void EditorHost::play (int slice)
     const int generation = renderGeneration->fetch_add (1) + 1;
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
-    std::thread ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
+    model.startWorker ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
         std::string error;
@@ -223,7 +227,7 @@ void EditorHost::play (int slice)
             safe->model.playEditorClip (clip, safe->loopOn);
             safe->startTimerHz (30);
         });
-    }).detach();
+    });
 }
 
 void EditorHost::timerCallback()
@@ -239,24 +243,46 @@ void EditorHost::timerCallback()
 
 void EditorHost::closeButtonPressed()
 {
-    if (! doc->modified())
+    juce::Component::SafePointer<EditorHost> safe (this);
+    askToSave ([safe] (bool proceed)
     {
-        if (onClosed) onClosed (this);
-        return;
-    }
+        if (proceed && safe != nullptr && safe->onClosed) safe->onClosed (safe.getComponent());
+    });
+}
+
+void EditorHost::askToSave (std::function<void (bool)> then)
+{
+    if (! doc->modified()) { then (true); return; }
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 ((doc->name() + " has changes that are not saved.").c_str()),
                                      juce::MessageBoxIconType::QuestionIcon, this);
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Don't Save", 2);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then] (int result)
     {
-        if (safe == nullptr || result == 0) return;
-        if (result == 1)
-            if (auto r = safe->doc->save(); ! r) { safe->failed ("Could not save", r.error().message); return; }
-        if (safe->onClosed) safe->onClosed (safe.getComponent());
+        if (result == 0) { then (false); return; }   // Cancel
+        if (result == 1 && safe != nullptr)
+        {
+            if (auto r = safe->doc->save(); ! r) { safe->failed ("Could not save", r.error().message); then (false); return; }
+            safe->showIdentity();
+        }
+        then (true);
     }), true);
+}
+
+void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool)> done)
+{
+    while (! editors.empty() && (editors.front() == nullptr || ! editors.front()->doc->modified())) editors.erase (editors.begin());
+    if (editors.empty()) { done (true); return; }
+    auto* next = editors.front().getComponent();
+    editors.erase (editors.begin());
+    next->toFront (true);
+    next->askToSave ([editors, done] (bool proceed)
+    {
+        if (! proceed) { done (false); return; }
+        confirmQuit (editors, done);
+    });
 }
 
 } // namespace sv::gui

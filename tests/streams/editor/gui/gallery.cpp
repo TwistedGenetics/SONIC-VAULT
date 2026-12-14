@@ -5,17 +5,21 @@
 // (checkRenderable), so what the window shows as refused is what renderer 0.3.0 refuses.
 //
 //   sv_editor_gui_gallery OUTDIR AMEN_WAV        (AMEN_WAV: design/editor/tools/gen_editor_data.py --wav)
+//   sv_editor_gui_gallery --long SECONDS          (review 03: a long synthetic source, its checks and the
+//                                                 message-thread times of opening and painting it)
 //
 // Exit status: 0 when every check passes, 1 otherwise (missing input is an error, never a pass).
 #include "EditorGui.h"
 #include "EditorWindowA.h"
 #include "EditorBinding.h"
 #include "sv/editor/EditorController.h"
+#include "sv/editor/EditorDocument.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/render/Render.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -90,12 +94,176 @@ juce::MouseEvent mouse (juce::Component& c, juce::Point<float> p)
     return { source, p, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &c, &c, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1, false };
 }
 
+// ================================================================================ long sources (review 03)
+// Stream A's review of the editor in the app (findings 1 and 2): opening hashed the whole source twice on
+// the message thread, and every paint scanned every frame shown. A deterministic synthetic stereo source
+// (a 110 Hz tone, noise and a burst every half second) at 44.1 kHz.
+std::shared_ptr<const sv::render::SourcePcm> syntheticLong (double seconds)
+{
+    auto p = std::make_shared<sv::render::SourcePcm>();
+    p->sampleRate = 44100;
+    const auto n = (std::int64_t) std::llround (seconds * 44100);
+    p->channels.assign (2, std::vector<float> ((std::size_t) n));
+    std::uint32_t s = 12345;
+    for (std::int64_t i = 0; i < n; ++i)
+    {
+        s = s * 1664525u + 1013904223u;
+        const double t = (double) i / 44100.0;
+        const float noise = ((float) (s >> 8) / 16777216.0f - 0.5f) * 0.05f;
+        const float burst = (float) (std::exp (-std::fmod (t, 0.5) * 30.0) * (((s >> 5) & 1) != 0 ? 0.8 : -0.7));
+        const float tone = (float) (0.2 * std::sin (2 * 3.14159265358979323846 * 110.0 * t));
+        p->channels[0][(std::size_t) i] = tone + noise + 0.5f * burst;
+        p->channels[1][(std::size_t) i] = -0.8f * tone + noise + 0.4f * burst;
+    }
+    return p;
+}
+
+double msSince (std::chrono::steady_clock::time_point t0)
+{
+    return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+}
+
+/** Checks of a long source in the window (always); with `timings`, the message-thread times too, printed
+    (median and minimum of 7 runs; a report, never a pass mark). */
+void longSource (double seconds, bool timings)
+{
+    using W = EditorWindowA;
+    using clock = std::chrono::steady_clock;
+    auto pcm = syntheticLong (seconds);
+    const auto frames = pcm->frames();
+    auto t0 = clock::now();
+    const auto decoded = sv::editor::EditorDocument::prepare (pcm);   // the decode worker's part
+    const double prepareMs = msSince (t0);
+    check (decoded.levels && decoded.levels->frames == frames && decoded.pcmHash == sv::render::pcmHash (*pcm),
+           "long source: prepare() gives the PCM hash and the waveform levels (on the decode worker)");
+    const auto B = decoded.levels->levels[0].blockFrames;
+
+    auto content = [&] (bool withLevels)
+    {
+        W::Content c;
+        c.sampleName = "Long_Source";
+        c.sourceFile = "Long_Source.wav";
+        c.pcm = pcm;
+        if (withLevels) c.levels = decoded.levels;
+        c.regionStart = 0;
+        c.regionEnd = frames;
+        c.viewFrom = 0;
+        c.viewTo = (double) frames;
+        c.position = "0:00.000";
+        return c;
+    };
+    W win, plain;
+    for (auto* w : { &win, &plain })
+    {
+        w->setDrawsTitleBar (false);
+        w->setHostConnected (true);
+        w->setSize (1680, 1050 - W::titleBarHeight);
+    }
+    win.setContent (content (true));
+    plain.setContent (content (false));
+    auto paint = [] (W& w) { auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f); return img.getWidth(); };
+    paint (win);
+    paint (plain);
+    auto& wave = win.waveform();
+    const int cols = wave.getWidth();
+    std::printf ("long source: %.0f s stereo, %lld frames; levels' finest block %lld frames; waveform %d columns\n", seconds,
+                 (long long) frames, (long long) B, cols);
+    std::printf ("long source, zoomed out: samples read by a paint with levels: waveform %lld, overview %lld; without: waveform %lld, overview %lld\n",
+                 (long long) wave.lastPaintSamplesRead(), (long long) win.overviewStrip().lastPaintSamplesRead(),
+                 (long long) plain.waveform().lastPaintSamplesRead(), (long long) plain.overviewStrip().lastPaintSamplesRead());
+    check (wave.drawsFromLevels (cols) && wave.lastPaintSamplesRead() == 0 && win.overviewStrip().lastPaintSamplesRead() == 0,
+           "long source, zoomed out: a paint of the waveform and the overview reads no PCM sample (levels)");
+    check (plain.waveform().lastPaintSamplesRead() >= 2 * frames && plain.overviewStrip().lastPaintSamplesRead() >= 2 * frames,
+           "long source without levels: the same paint reads every frame of both channels twice (the cost before)");
+    {
+        // the levels' columns hold the PCM's: every sample inside, within one quantisation step of the samples
+        // of the column widened by one finest block on each side
+        const float step = decoded.levels->fullScale / 32767.0f;
+        bool inside = true, tight = true;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int c = 0; c < cols; c += 7)
+            {
+                auto [lo, hi] = wave.columnRange (ch, c, cols);
+                const double a = (double) frames * c / cols, b = (double) frames * (c + 1) / cols;
+                const auto i0 = (std::int64_t) std::ceil (a), i1 = std::min (frames, (std::int64_t) std::ceil (b));
+                float l = 1e9f, h = -1e9f, wl = 1e9f, wh = -1e9f;
+                for (auto i = i0; i < i1; ++i) { l = std::min (l, pcm->channels[(std::size_t) ch][(std::size_t) i]); h = std::max (h, pcm->channels[(std::size_t) ch][(std::size_t) i]); }
+                for (auto i = std::max<std::int64_t> (0, i0 - B); i < std::min (frames, i1 + B); ++i)
+                {
+                    wl = std::min (wl, pcm->channels[(std::size_t) ch][(std::size_t) i]);
+                    wh = std::max (wh, pcm->channels[(std::size_t) ch][(std::size_t) i]);
+                }
+                inside = inside && lo <= l && hi >= h;
+                tight = tight && lo >= wl - step && hi <= wh + step;
+            }
+        check (inside && tight, "long source: each column from the levels holds every sample of the column, within a quantisation step and one finest block");
+    }
+    // zoomed in past what the levels resolve: the view's own frames are read, at most columns x finest block per lane
+    const double span = (double) cols * (double) B / 2;
+    wave.setView ((double) frames / 3, (double) frames / 3 + span);
+    plain.waveform().setView ((double) frames / 3, (double) frames / 3 + span);
+    paint (win);
+    std::printf ("long source, a view of %.0f frames (below the levels' detail): samples read %lld, bound %lld\n", span,
+                 (long long) wave.lastPaintSamplesRead(), (long long) (2 * (std::int64_t) cols * B));
+    check (! wave.drawsFromLevels (cols) && wave.lastPaintSamplesRead() <= 2 * (std::int64_t) cols * B + 4 && win.overviewStrip().lastPaintSamplesRead() == 0,
+           "long source, zoomed in past the levels' detail: a paint reads only the frames shown (at most columns x finest block per lane)");
+    if (! timings) return;
+
+    auto median = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v[v.size() / 2]; };
+    auto timePaints = [&] (W& w)
+    {
+        std::vector<double> t;
+        for (int i = 0; i < 7; ++i) { const auto s = clock::now(); paint (w); t.push_back (msSince (s)); }
+        return std::make_pair (median (t), *std::min_element (t.begin(), t.end()));
+    };
+    auto report = [] (const char* what, std::pair<double, double> before, std::pair<double, double> after)
+    {
+        std::printf ("timing: %-58s before %9.2f ms (min %9.2f)   after %9.2f ms (min %9.2f)\n", what, before.first, before.second, after.first, after.second);
+    };
+    // opening: before, the neutral recipe and the controller each hashed the source on the message thread
+    std::vector<double> hashT, ctlBefore, ctlAfter;
+    const auto neutral = sv::recipe::makeNeutral ({ "00000000-0000-7000-8000-000000000000", decoded.pcmHash, pcm->sampleRate, 2, frames });
+    for (int i = 0; i < 7; ++i)
+    {
+        auto s = clock::now();
+        const auto h = sv::render::pcmHash (*pcm);
+        hashT.push_back (msSince (s));
+        s = clock::now();
+        { sv::editor::EditorController ctl (neutral, pcm); }
+        ctlBefore.push_back (msSince (s) + hashT.back());   // + the neutral recipe's own pass, as open() did
+        s = clock::now();
+        { sv::editor::EditorController ctl (neutral, pcm, {}, h); }
+        ctlAfter.push_back (msSince (s));
+    }
+    std::printf ("timing: decode worker's prepare() (hash + levels, not on the message thread): %.2f ms\n", prepareMs);
+    report ("opening: message-thread passes over the source (2 hashes / 0)", { median (ctlBefore), *std::min_element (ctlBefore.begin(), ctlBefore.end()) },
+            { median (ctlAfter), *std::min_element (ctlAfter.begin(), ctlAfter.end()) });
+    win.waveform().setView (0, (double) frames);
+    plain.waveform().setView (0, (double) frames);
+    report ("window paint, zoomed out (1680 x 1014)", timePaints (plain), timePaints (win));
+    const double mid = (double) frames / 16;
+    win.waveform().setView ((double) frames / 3, (double) frames / 3 + mid);
+    plain.waveform().setView ((double) frames / 3, (double) frames / 3 + mid);
+    report ("window paint, a sixteenth of the source shown", timePaints (plain), timePaints (win));
+    win.waveform().setView ((double) frames / 3, (double) frames / 3 + span);
+    plain.waveform().setView ((double) frames / 3, (double) frames / 3 + span);
+    report ("window paint, zoomed in past the levels' detail", timePaints (plain), timePaints (win));
+}
+
 } // namespace
+
 
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    if (argc < 3) { std::fprintf (stderr, "usage: sv_editor_gui_gallery OUTDIR AMEN_WAV\n"); return 2; }
+    if (argc >= 3 && std::strcmp (argv[1], "--long") == 0)
+    {
+        check (Theme::loadFonts (juce::File (SV_SOURCE_DIR).getChildFile ("resources/fonts")), "DM Sans loaded from resources/fonts");
+        longSource (std::atof (argv[2]), true);
+        std::printf ("%d check(s) failed\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc < 3) { std::fprintf (stderr, "usage: sv_editor_gui_gallery OUTDIR AMEN_WAV | --long SECONDS\n"); return 2; }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
     out.createDirectory();
     check (Theme::loadFonts (juce::File (SV_SOURCE_DIR).getChildFile ("resources/fonts")), "DM Sans loaded from resources/fonts");
@@ -695,6 +863,8 @@ int main (int argc, char** argv)
         juce::FileOutputStream o2 (out.getChildFile ("window-collapsed@1x.png"));
         if (o2.openedOk()) { o2.setPosition (0); o2.truncate(); juce::PNGImageFormat().writeImageToStream (img2, o2); }
     }
+
+    longSource (60.0, false);   // review 03: a minute of stereo, drawn from its levels
 
     std::printf ("%d check(s) failed\n", failures);
     return failures == 0 ? 0 : 1;

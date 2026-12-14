@@ -11,6 +11,7 @@
 // frame per physical pixel each frame is drawn as a dot on the line through the frames. It uses the
 // context's physical pixel scale, so it is sharp at Retina 2x.
 #include "sv/render/Render.h"
+#include "sv/waveform/Levels.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <cmath>
@@ -78,7 +79,14 @@ public:
         std::string fadeOutLabel = "Fade out";
         std::vector<std::string> laneNames;   // empty: "L", "R" for two channels, none for one
     };
-    void setSource (std::shared_ptr<const render::SourcePcm> pcm);
+    /** The audio drawn, and its waveform levels (waveform/2, SV-R32) when there are any: lane `i` is the
+        levels' channel firstLevelChannel + i. A view of more than directFramesBudget frames is drawn
+        from the levels when they resolve it (Levels::detailAvailable), so a paint costs no pass over a
+        long source; a shorter view, or one the levels cannot resolve, reads the PCM it shows. */
+    void setSource (std::shared_ptr<const render::SourcePcm> pcm, std::shared_ptr<const waveform::Levels> levels = {}, int firstLevelChannel = 0);
+    static constexpr std::int64_t directFramesBudget = 524288;
+    /** PCM samples read by the last paint (review 03: a paint of a long source reads none from the PCM). */
+    std::int64_t lastPaintSamplesRead() const { return samplesRead; }
     void setMarks (Marks m) { marks = std::move (m); repaint(); }
     /** The visible frames [from, to), any real numbers (sub-frame zoom is allowed). */
     void setView (double from, double to);
@@ -91,8 +99,12 @@ public:
     double xAtFrameExact (double f) const { return (f - from) / (to - from) * getWidth(); }
     float xAtFrame (double f) const { return (float) xAtFrameExact (f); }
     double frameAtXExact (double x) const { return from + (to - from) * x / (double) juce::jmax (1, getWidth()); }
-    /** Min and max of channel `ch` over physical column `c` of `columns` (exact, from PCM). */
+    /** Min and max of channel `ch` over physical column `c` of `columns`: exact from the PCM, or from
+        the levels when the view is drawn from them (every sample inside, within a quantisation step;
+        the column's edges within one finest block). */
     std::pair<float, float> columnRange (int ch, int c, int columns) const;
+    /** True when a view with `columns` columns is drawn from the levels. */
+    bool drawsFromLevels (int columns) const;
 
     std::function<void (std::int64_t)> onPlayheadSet;                          // click
     std::function<void (std::int64_t start, std::int64_t end)> onRegionChanged; // drag Start or End
@@ -114,6 +126,10 @@ private:
     void paintLane (juce::Graphics&, int ch, juce::Rectangle<float> lane, float scale);
     void paintTags (juce::Graphics&);
     std::shared_ptr<const render::SourcePcm> pcm;
+    std::shared_ptr<const waveform::Levels> levels;
+    int levelChannel = 0;
+    mutable std::int64_t samplesRead = 0;
+    mutable std::vector<waveform::Levels::Column> scratch;
     Marks marks;
     double from = 0, to = 1;
     float radiusTop = 0, radiusBottom = 0;

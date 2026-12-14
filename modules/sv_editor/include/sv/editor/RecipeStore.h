@@ -34,6 +34,7 @@ struct RecipeVersion
 {
     std::int64_t seq = 0, recipeId = 0;
     std::string savedAt, note;
+    std::string recipeHash;              // recipes.hash as hex (recipe::recipeHash of the stored recipe)
 };
 
 class RecipeStore

@@ -267,6 +267,7 @@ void OverviewStrip::paint (juce::Graphics& g)
     clip.addRoundedRectangle (getLocalBounds().toFloat(), 6.f);
     g.reduceClipRegion (clip);
     g.fillAll (C.well);
+    samplesRead = 0;
     if (! pcm || pcm->frames() == 0) return;
     const double frames = (double) pcm->frames();
     auto X = [&] (double f) { return (float) (f / frames * w); };
@@ -275,12 +276,28 @@ void OverviewStrip::paint (juce::Graphics& g)
     const float px = 1.f / scale, cy = h / 2, amp = h / 2 - 3;
     g.setColour (juce::Colours::white.withAlpha (0.10f));
     g.fillRect (0.f, std::round (cy), w, 1.f);
+    // a long source is drawn from its levels (all channels together), a short one from the PCM
+    const bool fromLevels = levels && levels->frames == pcm->frames() && pcm->frames() > WaveformView::directFramesBudget
+                            && cols > 0 && levels->detailAvailable (frames / cols);
     for (int c = 0; c < cols; ++c)
     {
         const double a = frames * c / cols, b = frames * (c + 1) / cols;
         float lo = 1e9f, hi = -1e9f;
-        for (auto i = (std::int64_t) std::ceil (a); (double) i < b && i < pcm->frames(); ++i)
-            for (const auto& ch : pcm->channels) { lo = std::min (lo, ch[(std::size_t) i]); hi = std::max (hi, ch[(std::size_t) i]); }
+        if (fromLevels)
+        {
+            const auto i0 = (std::int64_t) std::ceil (a), i1 = std::min (pcm->frames(), (std::int64_t) std::ceil (b));
+            if (i1 > i0)
+            {
+                levels->envelope (i0, i1, 1, -1, scratch);
+                if (! scratch.empty() && ! scratch[0].empty) { lo = scratch[0].min; hi = scratch[0].max; }
+            }
+        }
+        else
+            for (auto i = (std::int64_t) std::ceil (a); (double) i < b && i < pcm->frames(); ++i)
+            {
+                for (const auto& ch : pcm->channels) { lo = std::min (lo, ch[(std::size_t) i]); hi = std::max (hi, ch[(std::size_t) i]); }
+                samplesRead += (std::int64_t) pcm->channels.size();
+            }
         if (lo > hi) continue;
         const bool inside = ! region || (a >= (double) region->first && b <= (double) region->second);
         g.setColour (inside ? C.waveTile : C.waveOutsideRegion);
@@ -410,22 +427,7 @@ EditorWindowA::EditorWindowA()
     viewTabs.onChange = [this] (int i) { emit ({ "view-tab", i }); };
     lanes.onChange = [this] (int i)
     {
-        lanePcm.reset();
-        if (i > 0 && model.pcm && model.pcm->channels.size() == 2)
-        {
-            auto p = std::make_shared<render::SourcePcm>();
-            p->sampleRate = model.pcm->sampleRate;
-            const auto& L = model.pcm->channels[0];
-            const auto& R = model.pcm->channels[1];
-            if (i == 1)   // Mid, amplitude-preserving: (L + R) / 2 (DSP-SPECIFICATIONS §2)
-            {
-                std::vector<float> m (L.size());
-                for (std::size_t k = 0; k < m.size(); ++k) m[k] = (float) (((double) L[k] + (double) R[k]) * 0.5);
-                p->channels.push_back (std::move (m));
-            }
-            else p->channels.push_back (i == 2 ? L : R);
-            lanePcm = std::move (p);
-        }
+        showLanes (i);
         emit ({ "lanes", i });
         refresh();
     };
@@ -533,12 +535,48 @@ void EditorWindowA::setHostConnected (bool c)
     applyAvailability();
 }
 
+void EditorWindowA::showLanes (int i)
+{
+    lanePcm.reset();
+    laneLevels.reset();
+    laneLevelChannel = 0;
+    if (i > 0 && model.pcm && model.pcm->channels.size() == 2)
+    {
+        auto p = std::make_shared<render::SourcePcm>();
+        p->sampleRate = model.pcm->sampleRate;
+        const auto& L = model.pcm->channels[0];
+        const auto& R = model.pcm->channels[1];
+        if (i == 1)   // Mid, amplitude-preserving: (L + R) / 2 (DSP-SPECIFICATIONS §2)
+        {
+            std::vector<float> m (L.size());
+            for (std::size_t k = 0; k < m.size(); ++k) m[k] = (float) (((double) L[k] + (double) R[k]) * 0.5);
+            // a long source's Mid lane gets its own levels, made once here, so its paints read no PCM
+            if (model.levels && (std::int64_t) m.size() > WaveformView::directFramesBudget)
+            {
+                waveform::LevelBuilder builder (1, p->sampleRate);
+                builder.add (m.data(), (std::int64_t) m.size());
+                laneLevels = std::make_shared<const waveform::Levels> (builder.finish());
+            }
+            p->channels.push_back (std::move (m));
+        }
+        else
+        {
+            p->channels.push_back (i == 2 ? L : R);
+            laneLevels = model.levels;   // the source's levels, channel 0 (L) or 1 (R)
+            laneLevelChannel = i == 2 ? 0 : 1;
+        }
+        lanePcm = std::move (p);
+    }
+}
+
 void EditorWindowA::setContent (Content c)
 {
+    // the same source keeps the lane shown (Mid, L or R); another source starts from its own channels
+    const bool sameSource = c.pcm == model.pcm && c.levels == model.levels;
     model = std::move (c);
-    lanePcm.reset();
-    overview.setSource (model.pcm);
-    wave.setSource (model.pcm);
+    if (! sameSource) showLanes (lanes.getSelected());
+    overview.setSource (model.pcm, model.levels);
+    wave.setSource (model.pcm, model.levels);
     inset.setSource (model.pcm);
     if (model.viewTo > model.viewFrom) wave.setView (model.viewFrom, model.viewTo);
     nameField.setText (juce::String::fromUTF8 (model.variationName.c_str()), false);
@@ -613,8 +651,8 @@ void EditorWindowA::refresh()
     versions.setVersions (model.versions, model.openVersion);
     applyAvailability();
 
-    auto pcmShown = lanePcm ? lanePcm : model.pcm;
-    if (pcmShown != nullptr) wave.setSource (pcmShown);
+    if (lanePcm) wave.setSource (lanePcm, laneLevels, laneLevelChannel);
+    else if (model.pcm) wave.setSource (model.pcm, model.levels);
     WaveformView::Marks m;
     m.region = std::make_pair (model.regionStart, model.regionEnd);
     m.loop = model.loop;
