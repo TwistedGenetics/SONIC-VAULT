@@ -21,6 +21,7 @@
 #include <future>
 #include <chrono>
 #include <fstream>
+#include <cstdlib>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -1636,6 +1637,22 @@ private:
 
 } // namespace
 
+/** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
+    typeface the app made must be released in shutdown(), while JUCE is still up. Registered with atexit
+    when the app starts, so it runs after JUCE has shut down and before the statics made earlier (the editor's
+    faces) are destroyed. A face still held then would be destroyed with the statics, after JUCE's CoreText
+    registry, which macOS turns into an abort; Linux would pass silently, so this check makes it fail on every
+    system. */
+static void checkNothingOutlivesJuce()
+{
+    if (const int held = sv::editor::gui::Theme::loadedFonts(); held != 0)
+    {
+        std::fprintf (stderr, "exit order: %d editor typeface(s) still held after JUCE shut down (release them in shutdown())\n", held);
+        std::fflush (stdout);
+        std::_Exit (70);
+    }
+}
+
 class SonicVaultApplication final : public juce::JUCEApplication
 {
 public:
@@ -1645,6 +1662,7 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        std::atexit (checkNothingOutlivesJuce);
         auto args = juce::StringArray::fromTokens (commandLine, true);
         for (auto& a : args) a = a.unquoted();
         if (args.contains ("--build-info") || args.contains ("--check-database"))
@@ -1719,6 +1737,7 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel.reset();
         Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
+        sv::editor::gui::Theme::releaseFonts();   // the sample editor's too (macOS aborted on exit without this)
     }
     void systemRequestedQuit() override
     {
