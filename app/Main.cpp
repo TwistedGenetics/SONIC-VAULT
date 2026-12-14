@@ -733,6 +733,34 @@ private:
                 break;
             case 11:
             {
+                if (spectroPhase == 1)
+                {
+                    // S-6: the Spectrogram tab in the integrated app, A · Processed (Reverse on): the host renders the
+                    // processed side on a worker, the lanes are computed on workers and posted back
+                    auto& wv = w.waveform();
+                    if (waiting (wv.spectrogramReady() && wv.spectrogramSide().key == "processed " + c.recipeId)) { --step; break; }
+                    const int lanes = c.pcm && c.pcm->channels.size() >= 2 ? 2 : 1;   // L and R, or the one channel
+                    bool lit = true, all = true;
+                    for (int lane = 0; lane < lanes; ++lane)
+                    {
+                        const auto* l = wv.spectrogramLane (lane);
+                        all = all && l != nullptr;
+                        bool any = false;
+                        if (l) for (float d : l->db) any = any || d > sv::editor::spectroFloorDb;
+                        lit = lit && any;
+                    }
+                    check (w.showsSpectrogram() && wv.spectrogramReady() && wv.spectrogramSide().key == "processed " + c.recipeId && wv.spectrogramSide().reversed
+                               && all && wv.spectrogramLane (lanes) == nullptr && lit,
+                           "the Spectrogram tab shows the processed render (A, Reverse on) in " + std::to_string (lanes)
+                               + " lane(s), rendered and analysed off the message thread");
+                    const auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f);
+                    juce::FileOutputStream f (juce::File (juce::String ((out / "editor-spectrogram-in-app.png").string())));
+                    if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
+                    w.segmented ("Waveform")->setSelected (0, true);
+                    spectroPhase = 2;
+                }
+                else if (spectroPhase == 0)
+                {
                 check (played && positionSeen > 0, "Play renders the processed sample and the app's audio engine plays it (simulated device), at "
                                                        + std::to_string (positionSeen) + " s");
                 event ({ "stop" });
@@ -742,6 +770,11 @@ private:
                 if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
                 check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
                                                                                        + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                w.segmented ("Waveform")->setSelected (1, true);   // S-6: the Spectrogram tab, checked at the next ticks
+                spectroPhase = 1;
+                --step;
+                break;
+                }
                 // P-11, the keyboard (Loop on: a held note sounds until it is released, however short the sample)
                 event ({ "loop", 1 });
                 check (c.keys.root == 60 && c.rootSource == "default" && c.keys.zone == std::make_pair (48, 72),
@@ -1039,6 +1072,8 @@ private:
     int waits = 0, midiNote = -1;
     bool qwertyDown = false, chordLow = false, chordHigh = false;
     double expected = 0, other = 0;
+    // S-6
+    int spectroPhase = 0;
     // follow-up 5: the device rate
     int rateTest = 0;
     bool rateKey = false;
