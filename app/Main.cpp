@@ -182,6 +182,115 @@ int runScreenshots (const juce::StringArray& args)
     return ok ? 0 : 1;
 }
 
+/** E-6: the sample editor inside the app, run for real (as CI's other self-tests, under a virtual display
+    on Linux): the app's model on a library database with simulated audio output, the editor opened on a
+    sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
+    checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
+    window rendered to OUTDIR, closed.
+    SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
+class EditorSelfTest final : private juce::Timer
+{
+public:
+    EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--editor-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        const auto name = args.contains ("--select") ? argValue (args, "--select").toStdString() : std::string ("Amen_Break");
+        if (! model->selectBySubstring (name) || ! model->selectedId()) { fail ("no sample matching " + name); return; }
+        sampleId = *model->selectedId();
+        before = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
+        sourceFile = juce::File (juce::String (model->absolutePath (sampleId).string()));
+        sourceFile.loadFileAsData (sourceBefore);
+        std::fprintf (stdout, "editor self-test: sample %lld, %lld saved recipe versions before\n", (long long) sampleId, (long long) before);
+        EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
+        {
+            if (! h) { fail ("the editor did not open: " + error); return; }
+            host = std::move (h);
+            startTimer (100);
+        });
+    }
+    ~EditorSelfTest() override { stopTimer(); host.reset(); model.reset(); }
+
+private:
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "editor self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    void timerCallback() override
+    {
+        auto& w = host->editorWindow();
+        const auto& c = w.content();
+        switch (step++)
+        {
+            case 0:
+                check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
+                check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
+                check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
+                event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
+                check (host->document().controller().recipe().region.reverse && c.history.size() == 2, "Reverse reverses the recipe: one undo step");
+                event ({ "save" });
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history") == before + 1
+                           && model->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE source_sample_id = " + std::to_string (sampleId)) >= 1,
+                       "Save writes the virtual sample and its version to the library database");
+                check (! host->document().modified() && c.versions.size() >= 1, "after Save the window lists the saved version");
+                event ({ "play", 1 });   // A · Processed: rendered on a worker, played by the app's engine
+                break;
+            case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+                if (model->playing()) { played = true; positionSeen = std::max (positionSeen, model->positionSeconds()); }
+                break;
+            case 11:
+            {
+                check (played && positionSeen > 0, "Play renders the processed sample and the app's audio engine plays it (simulated device), at "
+                                                       + std::to_string (positionSeen) + " s");
+                event ({ "stop" });
+                fs::create_directories (out);
+                const auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream f (juce::File (juce::String ((out / "editor-in-app.png").string())));
+                if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
+                check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
+                                                                                       + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                host->onClosed = [this] (EditorHost*) { closed = true; };
+                host->closeButtonPressed();
+                host->onClosed = nullptr;
+                check (closed, "Close with nothing unsaved closes at once");
+                juce::MemoryBlock sourceAfter;
+                check (sourceBefore.getSize() > 0 && sourceFile.loadFileAsData (sourceAfter) && sourceAfter == sourceBefore,
+                       "the source file is byte-identical after opening, editing, saving and playing (rule 1)");
+                stopTimer();
+                std::fprintf (stdout, "%d check(s) failed\n", failures);
+                const int rc = failures == 0 ? 0 : 1;
+                juce::MessageManager::callAsync ([this, rc] { done (rc); });
+                break;
+            }
+            default: break;
+        }
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<EditorHost> host;
+    std::function<void (int)> done;
+    std::int64_t sampleId = 0, before = 0;
+    int step = 0, failures = 0;
+    juce::File sourceFile;
+    juce::MemoryBlock sourceBefore;
+    bool played = false, closed = false;
+    double positionSeen = 0;
+};
+
 /** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
     while it runs (a selection deep in a long list, searches, view changes, Library Health, building
     the report), then the interface measurements. Reports; never fails on timing.
@@ -1089,6 +1198,11 @@ public:
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--editor-selftest"))   // E-6
+        {
+            editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--screenshot"))
         {
             int rc = 1;
@@ -1128,6 +1242,7 @@ public:
     {
         selfTest.reset();
         interactionTest.reset();
+        editorTest.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
@@ -1144,6 +1259,7 @@ private:
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
+    std::unique_ptr<EditorSelfTest> editorTest;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)
