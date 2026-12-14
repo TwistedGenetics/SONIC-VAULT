@@ -9,9 +9,10 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 
 ## 1. Exact commit and source paths
 
-- Reviewed head: **5a3b3ab** (the last code push, the sixth CI push of the session: Stream A's review
-  fixed; CI run 49254213457); this file and the documents are committed after it with `[skip ci]`. Before
-  it: f1f7dd1 (run 49241288066), 5848828 (run 49230063588) and 3c61516 (run 49199297685).
+- Reviewed head: **78eeab2** (the last code push, the seventh CI push of the session: the macOS exit
+  abort fixed; CI run 49276569857); this file and the documents are committed after it with `[skip ci]`.
+  Before it: 5a3b3ab (run 49254213457), f1f7dd1 (run 49241288066), 5848828 (run 49230063588) and 3c61516
+  (run 49199297685).
 - Base: `origin/develop` 8778ee1 (merged at b36593b: C1 pcm-access/1.2, C2 embedding/1.2, D-43 to D-48).
   Review 01 package head: 7b1aa9f.
 - Stream C's own paths:
@@ -37,7 +38,10 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 
 | Run | Workflow | Commit | Result |
 |---|---|---|---|
-| **49254213457** | Build and test (PR #5, full matrix) | **5a3b3ab** (reviewed code head) | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 262 of 263, macOS ThreadSanitizer 259 of 260 (no TSan report), Windows x64 246 of 247, Linux x64 ASan/UBSan 254 of 255 (no sanitizer reports in Sonic Vault code); Linux GUI build, screenshots and evidence self-test passed; golden 17 of 17 on three platforms. Read by the stream from the job logs. |
+| **49276569857** | Build and test (PR #5, full matrix) | **78eeab2** (reviewed code head) | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 262 of 263, macOS ThreadSanitizer 259 of 260 (no TSan report), Windows x64 246 of 247, Linux x64 ASan/UBSan 254 of 255 (no sanitizer reports in Sonic Vault code); Linux GUI build and screenshots passed; golden 17 of 17 on three platforms. |
+| 49276560544 | Stream checks (push) | 78eeab2 | 254 of 255, S-5 only. |
+| 49276569871 | Phase 0 checks | 78eeab2 | passed. |
+| **49254213457** | Build and test (PR #5, full matrix) | 5a3b3ab | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 262 of 263, macOS ThreadSanitizer 259 of 260 (no TSan report), Windows x64 246 of 247, Linux x64 ASan/UBSan 254 of 255 (no sanitizer reports in Sonic Vault code); Linux GUI build, screenshots and evidence self-test passed; golden 17 of 17 on three platforms. Read by the stream from the job logs. |
 | 49254203671 | Stream checks (push) | 5a3b3ab | 254 of 255, S-5 only; Python prototypes passed. |
 | 49254213488 | Phase 0 checks | 5a3b3ab | passed. |
 | **49241288066** | Build and test (PR #5, full matrix) | f1f7dd1 | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 260 of 261, macOS ThreadSanitizer 257 of 258 (no TSan report), Windows x64 244 of 245, Linux x64 ASan/UBSan 252 of 253 ("No sanitizer reports in Sonic Vault code"); Linux GUI build, screenshots, evidence self-test and baseline comparison passed; golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The theme check passes everywhere. Read by the stream from the job logs. |
@@ -646,3 +650,46 @@ the marker was corrected, the check was not.
 - 49254203671 (stream checks): 254 of 255, S-5 only, no sanitizer reports in Sonic Vault code; Python
   prototypes passed.
 - 49254213488 (Phase 0): passed.
+
+### The macOS exit abort after the editor (integration CI run 49264623351)
+
+**Found by the integration's CI.** Run 49264623351 was the first to run the app-level steps on macOS
+(accb15f). The editor self-test printed all its checks "ok", then the app aborted on exit:
+`libc++abi: terminating due to uncaught exception of type std::__1::system_error: mutex lock failed:
+Invalid argument`, "Abort trap: 6". The evidence and interaction self-tests in the same job exited normally.
+
+**Cause (Stream C's; severity high: any user who opened an editor and quit saw the abort on macOS).** The
+editor GUI kept its four DM Sans faces in a file-scope static (`juce::Typeface::Ptr faces[4]`,
+`EditorGui.cpp`), loaded from memory when an editor opens (since e4a1e1e) and never released. They were
+therefore destroyed with the program's statics after JUCE had shut down. On macOS `~CoreTextTypeface`
+removes itself from JUCE's CoreText registry, a function-local static holding a `std::mutex`
+(`juce_Fonts_mac.mm`). That registry is constructed after `faces`, so it is destroyed before them, and its
+mutex no longer locks. Linux passes silently: FreeType's destructor asks for its list with
+`getInstanceWithoutCreating()`, which is null after JUCE's shutdown. The lead's other hypothesis (the
+model's background futures waited for after its members) was checked: no worker was running at that exit,
+and none of the editor's jobs touches the waveform service or the organiser. A hardens that order separately.
+
+**Fix (78eeab2, the seventh CI push, approved).**
+- `editor::gui::Theme::releaseFonts()` and `loadedFonts()`.
+- The app's `shutdown()` releases the faces next to the app Theme's resources; the gallery does so
+  before its JUCE initialiser ends; `EditorHost` reloads them only when they are not held.
+
+**Regression check.** At start-up the app registers `checkNothingOutlivesJuce` with `atexit`. It runs after
+JUCE has shut down and before the editor's statics are destroyed. If any editor typeface is still held, it
+prints the reason and exits 70. That makes the editor self-test fail on Linux too when the release is
+missing. Shown both ways on Linux in the integrated tree (`integration-work/C`, GCC `gui`, under
+`xvfb-run`, through `svrun.sh`):
+- with the check and without the release: the self-test's 17 checks pass, then "exit order: 4 editor
+  typeface(s) still held after JUCE shut down", exit status 70;
+- with the release: exit status 0.
+
+**Tests and CI at 78eeab2** (the seventh push):
+- Locally, high lane (lead): the whole gui-configuration suite 254 of 255, S-5 only; the gallery 74 of 74,
+  exit 0; `--editor-selftest` 17 of 17, exit 0.
+- CI run 49276569857 (full matrix): only the intended S-5 test fails, in every job. macOS arm64 app +
+  tests 262 of 263, macOS ThreadSanitizer 259 of 260 (no TSan report), Windows x64 246 of 247, Linux x64
+  ASan/UBSan 254 of 255 (no sanitizer reports in Sonic Vault code). The Linux GUI job and its screenshots
+  passed, and golden is 17 of 17 on three platforms.
+- 49276560544 (stream checks): 254 of 255, S-5 only. 49276569871 (Phase 0): passed.
+- This branch's workflow has no macOS editor self-test step (it came with accb15f on `develop`), so the
+  macOS proof is the next integration run after 78eeab2 is merged.
