@@ -391,7 +391,6 @@ EditorWindowA::EditorWindowA()
     nameField.onTextChange = [this] { model.variationName = nameField.getText().toStdString(); emit ({ "name", 0, 0, model.variationName }); };
 
     // unavailable now, whatever the content
-    viewTabs.setUnavailable (1, kSpectrogram);
     pitchMode.setUnavailable (1, kShift);
     pitchMode.setUnavailable (2, kShift);
     hostReasons["slices-to-virtual"] = kSlicesToVirtual;   // until a host that stores slices clears it (D-40)
@@ -426,12 +425,18 @@ EditorWindowA::EditorWindowA()
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
     tile.internalDrag = [this] { return tileDrag ? tileDrag (tile) : false; };
     // centre
-    viewTabs.onChange = [this] (int i) { emit ({ "view-tab", i }); };
+    viewTabs.onChange = [this] (int i)
+    {
+        wave.setDisplay (i == 1 ? WaveformView::Display::spectrogram : WaveformView::Display::waveform);
+        updateSpectrogramSide();
+        emit ({ "view-tab", i });
+    };
     lanes.onChange = [this] (int i)
     {
         showLanes (i);
         emit ({ "lanes", i });
         refresh();
+        updateSpectrogramSide();
     };
     snap.onChange = [this] (bool b) { emit ({ "snap", b ? 1 : 0 }); };
     overview.onViewMoved = [this] (double f) { const double span = wave.viewEnd() - wave.viewStart(); wave.setView (f, f + span); };
@@ -525,7 +530,7 @@ EditorWindowA::EditorWindowA()
             setCollapsed (name, ! isCollapsed (name));
         };
     // dock
-    ab.onChange = [this] (int i) { model.audition = i; emit ({ "audition", i }); };
+    ab.onChange = [this] (int i) { model.audition = i; updateSpectrogramSide(); emit ({ "audition", i }); };
     transport.onPlay = [this] (bool b) { emit ({ "play", b ? 1 : 0 }); };
     transport.onStop = [this] { emit ({ "stop" }); };
     transport.onLoop = [this] (bool b) { emit ({ "loop", b ? 1 : 0 }); };
@@ -597,6 +602,62 @@ void EditorWindowA::setContent (Content c)
     midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
     pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
     refresh();
+    updateSpectrogramSide();
+}
+
+void EditorWindowA::setProcessedAudio (std::shared_ptr<const render::SourcePcm> pcm, std::string recipeId, std::int64_t regionStart, std::int64_t regionEnd,
+                                       double ratio, bool reversed)
+{
+    processedPcm = std::move (pcm);
+    processedRecipe = std::move (recipeId);
+    processedRegionStart = regionStart;
+    processedRegionEnd = regionEnd;
+    processedRatio = ratio > 0 ? ratio : 1.0;
+    processedReversed = reversed;
+    updateSpectrogramSide();
+}
+
+void EditorWindowA::setSpectrogramJobs (std::function<void (std::function<void()>)> run, std::function<void (std::function<void()>)> post)
+{
+    wave.runSpectrogramJob = std::move (run);
+    wave.postToMessageThread = std::move (post);
+}
+
+void EditorWindowA::updateSpectrogramSide()
+{
+    if (! model.pcm) return;
+    const int n = (int) model.pcm->channels.size(), lane = lanes.getSelected();
+    std::vector<int> channels { 0 };
+    if (n >= 2) channels = lane == 1 ? std::vector<int> { -1 } : lane == 2 ? std::vector<int> { 0 } : lane == 3 ? std::vector<int> { 1 } : std::vector<int> { 0, 1 };
+    editor::SpectroSide side;
+    if (model.audition == 0)
+    {
+        // A · Processed: the host's render of this very recipe, mapped onto the source timeline
+        side.identity = false;
+        if (processedPcm && processedRecipe == model.recipeId && ! model.recipeId.empty())
+        {
+            side.pcm = processedPcm;
+            side.key = "processed " + processedRecipe;
+            side.regionStart = processedRegionStart;
+            side.regionEnd = processedRegionEnd;
+            side.ratio = processedRatio;
+            side.reversed = processedReversed;
+            if (processedPcm->channels.size() < 2) channels = { 0 };   // a mono render: one lane
+        }
+        else side.key = "processed (not rendered) " + model.recipeId;
+    }
+    else
+    {
+        side.pcm = model.pcm;
+        side.key = "original " + std::to_string ((std::uintptr_t) model.pcm.get()) + "/" + std::to_string (model.pcm->frames());
+    }
+    const bool wanted = model.audition == 0 && side.pcm == nullptr && showsSpectrogram();
+    if (side.key != wave.spectrogramSide().key || channels != spectroLaneChannels)
+    {
+        spectroLaneChannels = channels;
+        wave.setSpectrogramSide (std::move (side), channels);
+    }
+    if (wanted && onProcessedAudioWanted) onProcessedAudioWanted();
 }
 
 std::string EditorWindowA::renderRefusal() const

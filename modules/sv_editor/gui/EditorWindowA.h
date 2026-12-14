@@ -230,6 +230,19 @@ public:
     void setKeysPlaySlices (bool slices) { keysPlay.setSelected (slices ? 1 : 0, true); }
     /** The computer keyboard's lowest note (the A key): the root's C until Z or X moves it. */
     int qwertyBase() const;
+    // ---- S-6: the Spectrogram tab (Waveform | Spectrogram) shows tg.spectrum/2 lanes in the waveform's place,
+    //      with its view, marks and mouse; the side follows A · Processed / B · Original, the lanes the lane
+    //      control (Stereo: L and R, Mid, L, R).
+    /** The processed render for the A side, made by the host on a worker: its audio, the recipe it was rendered
+        from (content().recipeId; a render of another recipe is not shown) and how it maps onto the source
+        timeline (the region, the repitch ratio, reversed or not). */
+    void setProcessedAudio (std::shared_ptr<const render::SourcePcm> pcm, std::string recipeId, std::int64_t regionStart, std::int64_t regionEnd,
+                            double ratio, bool reversed);
+    /** Asked when the Spectrogram tab shows A · Processed and there is no render of the current recipe. */
+    std::function<void()> onProcessedAudioWanted;
+    /** The spectrogram lanes' jobs (WaveformView::runSpectrogramJob and postToMessageThread). */
+    void setSpectrogramJobs (std::function<void (std::function<void()>)> run, std::function<void (std::function<void()>)> post);
+    bool showsSpectrogram() const { return viewTabs.getSelected() == 1; }
     /** The MIDI line alone (device, channel: 0 = every channel, the activity dots), as the host polls it. */
     void setMidiInput (std::string device, int channel, std::vector<bool> activity);
     /** Whether a key is still held (the computer keyboard's note-off); tests replace it. */
@@ -250,6 +263,7 @@ private:
     std::vector<RackItem> rackLayout (const Geometry&) const;
     void layoutChildren();
     void refresh();                    // content -> child components and derived text
+    void updateSpectrogramSide();      // S-6: the side (A or B) and the lanes the spectrogram shows
     void emit (Event e) const { if (onEvent) onEvent (e); }
     void paintTitleAndToolbar (juce::Graphics&, const Geometry&);
     void paintLeft (juce::Graphics&, const Geometry&);
@@ -320,6 +334,13 @@ private:
     KeyboardView keyboard;
     std::map<int, int> qwertyHeld;                      // computer-keyboard key code -> the note it plays
     std::map<int, int> heldVelocity;                    // held note -> its velocity (the information line)
+    // S-6: the processed render for the spectrogram's A side, and the lanes shown
+    std::shared_ptr<const render::SourcePcm> processedPcm;
+    std::string processedRecipe;
+    std::int64_t processedRegionStart = 0, processedRegionEnd = 0;
+    double processedRatio = 1;
+    bool processedReversed = false;
+    std::vector<int> spectroLaneChannels;
     int qwertyOctave = 0;                               // Z and X: octaves from the root's C
     std::shared_ptr<const render::SourcePcm> lanePcm;   // Mid (amplitude-preserving (L + R) / 2), L or R alone
     std::shared_ptr<const waveform::Levels> laneLevels; // the lane's levels: the source's for L and R, built for Mid

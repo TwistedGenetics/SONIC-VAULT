@@ -575,10 +575,10 @@ int main (int argc, char** argv)
     for (const auto& [what, why] : win.unavailable()) std::printf ("  - %s: %s\n", what.c_str(), why.c_str());
     {
         auto has = [&] (const std::string& what) { for (const auto& u : win.unavailable()) if (u.first.find (what) != std::string::npos) return true; return false; };
-        check (has ("Spectrogram") && has ("Keep length") && has ("Keep formants") && has ("Transparent") && has ("Percussive") && has ("Tonal")
+        check (! has ("Spectrogram") && has ("Keep length") && has ("Keep formants") && has ("Transparent") && has ("Percussive") && has ("Tonal")
                    && has ("Classic Akai") && has ("Vintage sampler") && has ("Compressor") && has ("DC removal") && has ("virtual samples")
                    && has ("Render to store") && has ("Export") && has ("A \xc2\xb7 Processed") && has ("WAV drag tile"),
-               "window: every control without an engine feature is listed as unavailable, with its reason");
+               "window: every control without an engine feature is listed as unavailable, with its reason (the Spectrogram tab is built: S-6, 14 December)");
         bool reasons = true;
         for (const auto& u : win.unavailable()) reasons = reasons && ! u.second.empty();
         check (reasons, "window: no unavailable control is without a reason");
@@ -832,6 +832,98 @@ int main (int argc, char** argv)
             inApp.onEvent = nullptr;
             check (dimmed && open && asked && none,
                    "in app: Slices \xe2\x86\x92 N is unavailable until the host stores slices; then N counts the slices without a virtual sample, and none left is unavailable with the reason");
+        }
+        // S-6: the Spectrogram tab. Lanes from PCM in the waveform's place, under its view and marks; the side the
+        // A/B choice selects; the lanes the lane control selects; the frequency axis at the design's largest ruler size
+        {
+            const auto& C = Theme::colours();
+            auto& wv = inApp.waveform();
+            auto* tabs = inApp.segmented ("Waveform");
+            auto three = renders;
+            three.slicesToMake = -1;
+            three.audition = 1;   // B · Original
+            inApp.setContent (three);
+            inApp.segmented ("A \xc2\xb7 Processed")->setSelected (1, true);
+            const bool available = tabs != nullptr && tabs->isAvailable (1);
+            tabs->setSelected (1, true);
+            const bool shown = inApp.showsSpectrogram() && wv.display() == WaveformView::Display::spectrogram;
+            const auto* l0 = wv.spectrogramLane (0);
+            const auto* l1 = wv.spectrogramLane (1);
+            const auto r0 = wv.spectrogramRequest (0), r1 = wv.spectrogramRequest (1);
+            check (available && shown && wv.spectrogramReady() && l0 && l1 && r0.channel == 0 && r1.channel == 1
+                       && r0.viewStart == wv.viewStart() && r0.viewEnd == wv.viewEnd() && r0.columns == 1024 && wv.spectrogramSide().key.rfind ("original", 0) == 0,
+                   "spectrogram: the tab is available and shows two lanes (L, R) of the original over the waveform's view, 1024 columns");
+            bool lit = false;
+            for (float d : l0->db) lit = lit || d > sv::editor::spectroFloorDb;
+            check (lit, "spectrogram: the break's lanes are above the floor somewhere");
+            // it follows the zoom and the scroll
+            wv.zoomAround ((wv.viewStart() + wv.viewEnd()) / 2, 0.5);
+            const auto z = wv.spectrogramRequest (0);
+            const bool zoomed = z.viewStart == wv.viewStart() && z.viewEnd == wv.viewEnd() && wv.spectrogramReady() && wv.spectrogramLane (0)->viewStart == wv.viewStart();
+            wv.setView (wv.viewStart() + 1000, wv.viewEnd() + 1000);
+            check (zoomed && wv.spectrogramRequest (0).viewStart == wv.viewStart() && wv.spectrogramReady(), "spectrogram: it follows the waveform's zoom and scroll");
+            save (inApp, out, "window-spectrogram");
+            check (overlaps (inApp).empty(), "spectrogram: no layout fault with the tab shown");
+            // the lane control: Mid is one lane of (L + R) / 2, L one lane of channel 0
+            inApp.segmented ("Stereo")->setSelected (1, true);
+            const bool mid = wv.spectrogramRequest (0).channel == -1 && wv.spectrogramLane (1) == nullptr && wv.spectrogramReady();
+            inApp.segmented ("Stereo")->setSelected (2, true);
+            const bool left = wv.spectrogramRequest (0).channel == 0 && wv.spectrogramReady();
+            inApp.segmented ("Stereo")->setSelected (0, true);
+            check (mid && left, "spectrogram: Mid shows one lane of (L + R) / 2, L one lane of the left channel");
+            // A · Processed: asks the host for the render of this recipe; shows it once given, never another recipe's
+            int asked = 0;
+            inApp.onProcessedAudioWanted = [&asked] { ++asked; };
+            inApp.segmented ("A \xc2\xb7 Processed")->setSelected (0, true);
+            const bool waiting = asked >= 1 && wv.spectrogramSide().pcm == nullptr;
+            inApp.setProcessedAudio (pcm, "another recipe", 0, pcm->frames(), 1.0, false);
+            const bool refusedOther = wv.spectrogramSide().pcm == nullptr;
+            inApp.setProcessedAudio (pcm, inApp.content().recipeId, 0, pcm->frames(), 1.0, false);
+            const bool processed = wv.spectrogramSide().key.rfind ("processed", 0) == 0 && wv.spectrogramSide().pcm == pcm && wv.spectrogramReady();
+            inApp.onProcessedAudioWanted = nullptr;
+            check (waiting && refusedOther && processed,
+                   "spectrogram: A \xc2\xb7 Processed asks the host for the current recipe's render and shows it; a render of another recipe is not shown");
+            inApp.segmented ("A \xc2\xb7 Processed")->setSelected (1, true);
+            tabs->setSelected (0, true);
+            check (wv.display() == WaveformView::Display::waveform, "spectrogram: Waveform shows the waveform again");
+            // the colour map: the floor is the well, the top the ink, and the luminance never falls as the level rises
+            bool rising = true;
+            float previous = -1;
+            for (int d = -100; d <= 0; ++d)
+            {
+                const auto c = WaveformView::spectrogramColour ((float) d);
+                const float y = 0.2126f * c.getFloatRed() + 0.7152f * c.getFloatGreen() + 0.0722f * c.getFloatBlue();
+                rising = rising && y >= previous - 1e-4f;
+                previous = y;
+            }
+            check (WaveformView::spectrogramColour (-200.0f) == C.well && WaveformView::spectrogramColour (sv::editor::spectroFloorDb) == C.well
+                       && WaveformView::spectrogramColour (0.0f) == C.ink && rising,
+                   "spectrogram: the colour map runs from the well (the floor) to the ink (0 dB), its luminance rising");
+            // the axis: decades always, at 15 px (the design's largest ruler text), on the log scale
+            const auto labels = WaveformView::spectrogramLabels (180.0f, 22050.0);
+            bool decades = false;
+            for (const auto& lb : labels) decades = decades || lb.second == "1 kHz";
+            const float y1k = WaveformView::spectrogramY (1000.0, 20.0, 22050.0, 180.0f), y100 = WaveformView::spectrogramY (100.0, 20.0, 22050.0, 180.0f);
+            check (decades && WaveformView::spectrogramLabelPx >= 15.0f && y1k < y100
+                       && std::abs ((y100 - y1k) - 180.0f * (float) (std::log (10.0) / std::log (22050.0 / 20.0))) < 0.01f,
+                   "spectrogram: the frequency axis is logarithmic and labelled at decades in 15 px text");
+            // silence draws the floor colour: a silent source's lane, snapshot pixels away from the axis lines
+            auto silent = std::make_shared<sv::render::SourcePcm>();
+            silent->sampleRate = 44100;
+            silent->channels.assign (1, std::vector<float> (44100, 0.0f));
+            WaveformView quiet;
+            quiet.setSize (600, 200);
+            quiet.setSource (silent);
+            sv::editor::SpectroSide side;
+            side.pcm = silent;
+            side.key = "original silent";
+            quiet.setSpectrogramSide (side, { 0 });
+            quiet.setDisplay (WaveformView::Display::spectrogram);
+            const auto img = quiet.createComponentSnapshot (quiet.getLocalBounds(), true, 1.0f);
+            const int yq = (int) WaveformView::spectrogramY (300.0, 20.0, 22050.0, 200.0f);
+            bool floorEverywhere = true;
+            for (int x = 10; x < 450; x += 7) floorEverywhere = floorEverywhere && img.getPixelAt (x, yq) == C.well;
+            check (quiet.spectrogramReady() && floorEverywhere, "spectrogram: silence draws the floor colour (the well)");
         }
     }
 
