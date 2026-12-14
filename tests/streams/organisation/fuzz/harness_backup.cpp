@@ -71,10 +71,14 @@ World& world()
         sv::db::migrate (*x.db, fs::temp_directory_path());
         sv::db::seedTaxonomy (*x.db);
         // The proposed migration 9, as the organisation tests apply it: collections and pending items.
-        const auto sql = readFile (fs::path (SV_SOURCE_DIR) / "schema" / "proposed" / "B-organisation.sql");
-        x.db->exec ("PRAGMA foreign_keys = OFF");
-        x.db->exec (sql);
-        x.db->exec ("PRAGMA foreign_keys = ON");
+        // After integration the runner has applied it as 0009 already (schema 9 or later): not again.
+        if (sv::db::schemaVersion (*x.db) < 9)
+        {
+            const auto sql = readFile (fs::path (SV_SOURCE_DIR) / "schema" / "proposed" / "B-organisation.sql");
+            x.db->exec ("PRAGMA foreign_keys = OFF");
+            x.db->exec (sql);
+            x.db->exec ("PRAGMA foreign_keys = ON");
+        }
         svault::generateRows (*x.db, 60, 7);
         x.organiser = std::make_unique<Organiser> (*x.db);
         x.icons = fs::temp_directory_path() / ("sv-fuzz-icons-" + std::to_string ((long long) ::getpid()));

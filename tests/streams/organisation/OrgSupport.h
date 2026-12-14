@@ -8,6 +8,7 @@
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
 #include "sv/search/SmartQuery.h"
+#include <algorithm>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -39,9 +40,44 @@ inline std::string proposedSql() { return readText (svtest::sourceDir() / "schem
 
 inline sv::search::SmartQuery textQuery (std::string text) { sv::search::SmartQuery q; q.text = std::move (text); return q; }
 
+// ---- Migration 9: the proposal on this branch, the built-in 0009 after integration -----------------------
+// On stream B's branch the build's newest migration is 0008 and the helpers apply the proposal themselves.
+// At integration the lead copies the proposal to schema/migrations/0009_organisation.sql and registers it
+// in sv_db (rehearsal 2 wired 0009 to 0012). The helpers then never apply the proposal a second time: a
+// database at 9 or later already has it, and an older one is taken to exactly 9 by the real runner,
+// after checking that the built-in 0009 is the proposal byte for byte. The tests run both ways.
+
+/** This build's migration 9, or nothing while it is only the proposal. */
+inline const sv::db::Migration* builtinMigration9()
+{
+    for (auto& m : sv::db::builtinMigrations()) if (m.version == 9) return &m;
+    return nullptr;
+}
+inline bool migration9BuiltIn() { return builtinMigration9() != nullptr; }
+
+/** After integration: the built-in 0009 must be schema/proposed/B-organisation.sql, byte for byte. */
+inline void requireBuiltinIsProposal()
+{
+    const auto* m = builtinMigration9();
+    if (! m) return;
+    const auto sql = proposedSql();
+    if (sql.empty()) throw std::runtime_error ("schema/proposed/B-organisation.sql not found");
+    if (m->name != "0009_organisation" || m->sql != sql)
+        throw std::runtime_error ("the built-in migration 9 (" + m->name + ") is not schema/proposed/B-organisation.sql byte for byte");
+}
+
+/** The real runner from the database's version to exactly 9 (after integration only). */
+inline void migrateTo9 (sv::db::Database& db)
+{
+    requireBuiltinIsProposal();
+    svtest::TempDir backups;                        // the runner backs up an existing database first
+    const auto report = sv::db::migrate (db, backups.path, 9);
+    if (report.toVersion != 9) throw std::runtime_error ("the runner did not take the database to schema 9");
+}
+
 /** The schema versions the proposed migration is tested on: 7 (the current released schema) and every
     later built-in migration of this build (8 once Stream A's 0008 is on develop), so the proposal is
-    shown to apply on top of each. */
+    shown to apply on top of each. After integration this includes 9 and later, where it is already in. */
 inline std::vector<int> baseVersions()
 {
     std::vector<int> v;
@@ -49,9 +85,24 @@ inline std::vector<int> baseVersions()
     return v;
 }
 
-/** Applies the proposed migration the way sv::db::migrate applies a numbered one. */
+/** The base versions before migration 9 (7 and 8): where applying it changes something. */
+inline std::vector<int> basesBefore9()
+{
+    std::vector<int> v;
+    for (auto b : baseVersions()) if (b < 9) v.push_back (b);
+    return v;
+}
+
+/** Applies the proposed migration the way sv::db::migrate applies a numbered one. After integration:
+    nothing on a database at 9 or later (0009 is in), the real runner to 9 on an older one. */
 inline void applyProposed (sv::db::Database& db)
 {
+    if (migration9BuiltIn())
+    {
+        requireBuiltinIsProposal();
+        if (sv::db::schemaVersion (db) < 9) migrateTo9 (db);
+        return;
+    }
     const auto sql = proposedSql();
     if (sql.empty()) throw std::runtime_error ("schema/proposed/B-organisation.sql not found");
     db.exec ("PRAGMA foreign_keys = OFF");
@@ -69,9 +120,18 @@ inline void applyProposed (sv::db::Database& db)
 /** Applies the proposal exactly as sv::db::migrate applies a numbered migration, recorded as version 9
     ("0009_organisation", with the script's SHA-256), so schemaVersion() is 9 afterwards. A build
     without migration 9 then refuses to open the database (newer than the build), as it should; tests
-    that reopen a database through openLibraryDatabase use applyProposed instead. */
+    that reopen a database through openLibraryDatabase use applyProposed instead. After integration it is
+    the real runner from schema 8 to exactly 9 (the same script, so the same checksum), and it refuses a
+    database that is not at 8. */
 inline void applyAsMigration9 (sv::db::Database& db)
 {
+    if (migration9BuiltIn())
+    {
+        const int from = sv::db::schemaVersion (db);
+        if (from != 8) throw std::runtime_error ("migration 9 applies to a schema-8 database; this one is at " + std::to_string (from));
+        migrateTo9 (db);
+        return;
+    }
     const auto sql = proposedSql();
     if (sql.empty()) throw std::runtime_error ("schema/proposed/B-organisation.sql not found");
     db.exec ("PRAGMA foreign_keys = OFF");
@@ -89,7 +149,9 @@ inline void applyAsMigration9 (sv::db::Database& db)
 }
 
 /** A database at the current schema (7), with the taxonomy, optionally the proposed migration, and
-    `rows` synthetic analysed samples (names, labels, tempo, notes, content hashes; no audio files). */
+    `rows` synthetic analysed samples (names, labels, tempo, notes, content hashes; no audio files).
+    After integration "without the proposal" is a database at schema 8 at most (the fallbacks of a
+    database before migration 9 stay tested), and "with" is the newest schema, as the application has. */
 struct OrgDb
 {
     std::unique_ptr<sv::db::Database> db;
@@ -97,6 +159,7 @@ struct OrgDb
     explicit OrgDb (bool proposed, int rows = 120, unsigned seed = 7, int baseVersion = 1 << 30)
     {
         db = sv::db::Database::openInMemory();
+        if (! proposed && migration9BuiltIn()) baseVersion = std::min (baseVersion, 8);
         sv::db::migrate (*db, std::filesystem::temp_directory_path(), baseVersion);
         sv::db::seedTaxonomy (*db);
         if (proposed) applyProposed (*db);

@@ -13,6 +13,8 @@ using orgtest::OrgDb;
 
 // The proposed migration (schema/proposed/B-organisation.sql), applied on top of schema 7 the way the
 // migration runner applies a numbered migration: foreign keys off, one transaction, foreign_key_check.
+// After integration (0009 built in) the real runner applies it, and the later schemas are checked to
+// carry it (OrgSupport.h: the tests run both ways).
 TEST_CASE ("Proposed schema B-organisation applies to a fresh database at every base schema from 7", "[organisation][schema]")
 {
     const int base = GENERATE (from_range (orgtest::baseVersions()));
@@ -36,7 +38,8 @@ TEST_CASE ("Proposed schema B-organisation applies to a fresh database at every 
 
 TEST_CASE ("Proposed schema B-organisation keeps every existing organisation row unchanged, at every base schema from 7", "[organisation][schema]")
 {
-    const int base = GENERATE (from_range (orgtest::baseVersions()));
+    // Rows made before the migration: every base before 9 (7 and 8, both before and after integration).
+    const int base = GENERATE (from_range (orgtest::basesBefore9()));
     CAPTURE (base);
     OrgDb t (false, 50, 7, base);
     REQUIRE (sv::db::schemaVersion (*t.db) == base);
@@ -127,6 +130,13 @@ void checkMigrated (sv::db::Database& db)
     CHECK (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
     CHECK (db.scalarText ("SELECT group_concat(version, ',') FROM (SELECT version FROM schema_migrations ORDER BY version)") == "1,2,3,4,5,6,7,8,9");
     CHECK (db.scalarText ("SELECT checksum FROM schema_migrations WHERE version = 9") == sv::sha256Hex (orgtest::proposedSql()));
+    CHECK (db.scalarText ("SELECT name FROM schema_migrations WHERE version = 9") == "0009_organisation");
+    if (const auto* m = orgtest::builtinMigration9())
+    {
+        // After integration: the built-in 0009 is the proposal, byte for byte.
+        CHECK (m->name == "0009_organisation");
+        CHECK (m->sql == orgtest::proposedSql());
+    }
     const auto caps = probeCapabilities (db);
     CHECK (caps.collectionKind);
     CHECK (caps.savedSearchOrder);
@@ -138,7 +148,9 @@ TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a num
 {
     const int base = GENERATE (7, 8);
     CAPTURE (base);
-    REQUIRE (sv::db::builtinMigrations().back().version == 8);     // this branch's build: 0008 is the newest built-in migration
+    // On this branch's build 0008 is the newest built-in migration; after integration 0009 and later are.
+    const int latest = sv::db::builtinMigrations().back().version;
+    REQUIRE ((orgtest::migration9BuiltIn() ? latest >= 9 : latest == 8));
     svtest::TempDir dir;
     OrgDb t (false, 60, 7, base);
     REQUIRE (sv::db::schemaVersion (*t.db) == base);
@@ -163,7 +175,7 @@ TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a num
     if (base == 7)
     {
         // The real runner takes the database from 7 to 8 first, with its backup.
-        const auto report = sv::db::migrate (*t.db, dir.path);
+        const auto report = sv::db::migrate (*t.db, dir.path, 8);
         REQUIRE (report.fromVersion == 7);
         REQUIRE (report.toVersion == 8);
     }
@@ -183,8 +195,24 @@ TEST_CASE ("Migration 9: 7->9 (through the real 0008) and 8->9, applied as a num
     NewNode c; c.kind = NodeKind::collection; c.name = "Crate";
     ORG_REQUIRE_OK (o.create (c));
     CHECK (o.children (std::nullopt)->size() == 2);
-    // A build without migration 9 refuses the migrated database instead of opening it.
-    CHECK_THROWS_WITH (sv::db::migrate (*t.db, dir.path), Catch::Matchers::ContainsSubstring ("newer than this build"));
+    if (! orgtest::migration9BuiltIn())
+    {
+        // A build without migration 9 refuses the migrated database instead of opening it.
+        CHECK_THROWS_WITH (sv::db::migrate (*t.db, dir.path), Catch::Matchers::ContainsSubstring ("newer than this build"));
+    }
+    else
+    {
+        // After integration the runner takes the database on from 9 to the newest schema, and the
+        // organisation rows and 0008's rows stay exactly as they were.
+        const std::string organisationAt9 = orgtest::dumpTables (*t.db);
+        const auto onward = sv::db::migrate (*t.db, dir.path);
+        CHECK (onward.fromVersion == 9);
+        CHECK (onward.toVersion == latest);
+        CHECK (orgtest::dumpTables (*t.db) == organisationAt9);
+        CHECK (rows (*t.db, "library_links") == linksBefore);
+        CHECK (t.db->checkIntegrity (false).ok);
+        CHECK (t.db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    }
 }
 
 TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8 by the real runner, then 9, keeping every organisation row", "[organisation][schema][migration9]")
@@ -196,7 +224,16 @@ TEST_CASE ("Migration 9 on the released schema-7 library (library-532f7f9): 7->8
     const auto file = dir.path / "library.sqlite";
     std::filesystem::copy_file (fixture, file);
     sv::db::MigrationReport report;
-    auto db = sv::db::openLibraryDatabase (file, &report);
+    std::unique_ptr<sv::db::Database> db;
+    if (! orgtest::migration9BuiltIn())
+        db = sv::db::openLibraryDatabase (file, &report);
+    else
+    {
+        // After integration openLibraryDatabase goes on to the newest schema: the same steps, stopped at 8.
+        db = sv::db::Database::open (file);
+        report = sv::db::migrate (*db, file.parent_path() / "backups", 8);
+        sv::db::seedTaxonomy (*db);
+    }
     REQUIRE (report.fromVersion == 7);
     REQUIRE (report.toVersion == 8);
     REQUIRE (report.backup);
@@ -228,7 +265,7 @@ TEST_CASE ("Migration 9 fails safe: a failure part-way rolls everything back, an
     CAPTURE (base);
     svtest::TempDir dir;
     OrgDb t (false, 40, 5, base);
-    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path, 8).toVersion == 8);
     {
         Organiser o (*t.db);
         NewNode gn; gn.kind = NodeKind::group; gn.name = "My projects";
@@ -268,12 +305,49 @@ TEST_CASE ("Migration 9 fails safe: a failure part-way rolls everything back, an
     CHECK (t.db->checkIntegrity (false).ok);
     CHECK_FALSE (probeCapabilities (*t.db).collectionKind);
 
+    if (orgtest::migration9BuiltIn())
+    {
+        // After integration, the real runner failing inside 0009 (before it is recorded) rolls back
+        // the whole upgrade too.
+        struct HookGuard { ~HookGuard() { sv::db::setMigrationHookForTests ({}); } } guard;
+        sv::db::setMigrationHookForTests ([] (int version) { if (version == 9) throw std::runtime_error ("injected failure inside migration 9"); });
+        CHECK_THROWS (sv::db::migrate (*t.db, dir.path, 9));
+        sv::db::setMigrationHookForTests ({});
+        CHECK (sv::db::schemaVersion (*t.db) == versionBefore);
+        CHECK (snapshot() == before);
+        CHECK (t.db->checkIntegrity (false).ok);
+    }
+
     // Applied once it succeeds; applied a second time it fails and changes nothing.
     orgtest::applyAsMigration9 (*t.db);
     CHECK (sv::db::schemaVersion (*t.db) == 9);
     const auto migrated = snapshot();
     CHECK_THROWS (orgtest::applyAsMigration9 (*t.db));
     CHECK (snapshot() == migrated);
+    // The script itself, run a second time as the runner runs one (both before and after integration).
+    t.db->exec ("PRAGMA foreign_keys = OFF");
+    {
+        bool failed = false;
+        try
+        {
+            sv::db::Transaction tx (*t.db);
+            t.db->exec (orgtest::proposedSql());
+            tx.commit();
+        }
+        catch (const std::exception&) { failed = true; }
+        CHECK (failed);
+    }
+    t.db->exec ("PRAGMA foreign_keys = ON");
+    CHECK (snapshot() == migrated);
+    if (orgtest::migration9BuiltIn())
+    {
+        // ...and the runner asked for 9 again has nothing to do.
+        const auto again = sv::db::migrate (*t.db, dir.path, 9);
+        CHECK (again.fromVersion == 9);
+        CHECK (again.toVersion == 9);
+        CHECK_FALSE (again.backup);
+        CHECK (snapshot() == migrated);
+    }
     CHECK (sv::db::schemaVersion (*t.db) == 9);
     CHECK (t.db->checkIntegrity (false).ok);
 }
@@ -326,7 +400,7 @@ TEST_CASE ("Migration 9: organisation steps recorded before it (7 and 8) undo an
     }
     const std::string after = organisationRows (*t.db);
     REQUIRE (after != before);
-    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path, 8).toVersion == 8);
     orgtest::applyAsMigration9 (*t.db);
     REQUIRE (sv::db::schemaVersion (*t.db) == 9);
     CHECK (organisationRows (*t.db) == after);
@@ -415,7 +489,7 @@ TEST_CASE ("Migration 9 keeps smart folders' rules (All, Any, Phase 1 words) and
     for (auto n : smart) definitions.push_back (t.db->scalarText ("SELECT query_json FROM saved_queries WHERE node_id = " + std::to_string (n.value)));
     // This branch's search engine reads 0008's library_links, so on a schema-7 database the results are
     // taken after the real runner's 7->8, just before migration 9.
-    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path, 8).toVersion == 8);
     const auto before = snapshot();
     REQUIRE_FALSE (before[0].second.empty());
     REQUIRE (before[1].second.size() > before[0].second.size());     // Any (Reese, or 170-176 BPM) is wider than All (Reese)
