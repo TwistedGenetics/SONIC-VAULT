@@ -159,6 +159,14 @@ EditorController::EditorController (Recipe initial, std::shared_ptr<const render
     info.pcmHash = knownHash.empty() ? render::pcmHash (*source) : std::move (knownHash);
 }
 
+std::optional<double> EditorController::beatGridTempo() const
+{
+    const auto& t = edit.recipe().time.sourceBpm;
+    if (t && *t > 0) return *t;
+    if (sourceTempo && *sourceTempo > 0) return sourceTempo;
+    return std::nullopt;
+}
+
 Applied EditorController::applyEdit (const std::string& stepLabel, const std::function<EditResult()>& fn)
 {
     const std::string before = canonicalJson (edit.recipe());
@@ -377,12 +385,43 @@ Applied EditorController::applyCommand (const Command& c)
     }
     if (c.name == "slices-detected")
     {
-        std::vector<std::int64_t> starts;
-        for (auto f : c.frames) if (f > r.region.startFrame && f < r.region.endFrame) starts.push_back (f);
+        // the engine slices (D-40; rule 4: markers the user placed and markers with slices stay): b is the
+        // window's method (0 Transients, 1 Beat grid, 2 Equal), a the window's slice count (Equal keeps it),
+        // text the sensitivity 0..100 (Transients). The window's own frames are not used.
         static const char* methods[] = { "transients", "beat grid", "equal" };
-        const std::string how = c.b >= 0 && c.b < 3 ? methods[c.b] : "";
-        const auto count = starts.size() + 1;
-        return applyEdit (label ("Detect " + std::to_string (count) + " slices", how), [&] { return edit.replaceSlices (starts, "Detect Slices"); });
+        if (c.b < 0 || c.b > 2) return refused ("unknown slicing method " + std::to_string (c.b));
+        SliceDetection d;
+        if (c.b == 0)
+        {
+            d.method = SliceDetection::Method::onsets;
+            if (! c.text.empty())
+            {
+                try { d.onsets.sensitivity = std::clamp (std::stod (c.text) / 100.0, 0.0, 1.0); }
+                catch (const std::exception&) { return refused ("sensitivity \"" + c.text + "\" is not a number"); }
+            }
+        }
+        else if (c.b == 1)
+        {
+            d.method = SliceDetection::Method::beatGrid;
+            const auto bpm = beatGridTempo();
+            if (! bpm) return refused ("the beat grid needs the sample's tempo: the library has none for it and the recipe sets none");
+            d.bpm = *bpm;
+        }
+        else
+        {
+            d.method = SliceDetection::Method::equal;
+            d.count = (int) std::clamp<std::int64_t> (c.a, 1, 4096);
+        }
+        EditResult why;
+        const auto planned = edit.plannedSlices (d, why);
+        if (! why.ok())
+        {
+            Applied x;
+            x.kind = Applied::Kind::refused;
+            for (const auto& e : why.errors) x.errors.push_back (e.message);
+            return x;
+        }
+        return applyEdit (label ("Detect " + std::to_string (planned.size() + 1) + " slices", methods[c.b]), [&] { return edit.applySlices (d); });
     }
     if (c.name == "stage") return stage (c.text, c.a != 0);
     if (c.name == "pitch")
@@ -444,7 +483,7 @@ Applied EditorController::applyCommand (const Command& c)
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
     for (const char* v : viewOnly) if (c.name == v) return kind (Applied::Kind::view);
     static const char* hostOnly[] = { "save", "render", "export", "close", "version", "save-variation", "audition", "play", "stop", "loop",
-                                      "note-on", "note-off", "play-slice", "copy-as", "name", "collection" };
+                                      "note-on", "note-off", "play-slice", "copy-as", "name", "collection", "slices-to-virtual" };
     for (const char* h : hostOnly) if (c.name == h) return kind (Applied::Kind::host);
     return a;
 }
@@ -477,6 +516,7 @@ EditorView EditorController::view() const
     v.regionEnd = r.region.endFrame;
     v.slices.push_back (r.region.startFrame);
     for (auto s : edit.slices()) if (s > r.region.startFrame && s < r.region.endFrame) v.slices.push_back (s);
+    v.sourceBpm = beatGridTempo().value_or (0.0);
     if (r.loop.enabled && r.loop.startFrame && r.loop.endFrame) v.loop = std::make_pair (*r.loop.startFrame, *r.loop.endFrame);
     const std::int64_t outN = render::outputFrames (r);
     auto span = [&] (std::int64_t a, std::int64_t b) -> std::optional<std::pair<std::int64_t, std::int64_t>>

@@ -43,6 +43,7 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     c.regionStart = v.regionStart;
     c.regionEnd = v.regionEnd;
     c.slices = v.slices;
+    if (v.sourceBpm > 0) c.sourceBpm = v.sourceBpm;   // the ruler and the beat grid (a window without one keeps its own)
     if (c.selectedSlice >= (int) c.slices.size()) c.selectedSlice = (int) c.slices.size() - 1;
     if (c.selectedSlice < 0 && ! c.slices.empty()) c.selectedSlice = 0;   // a slice is always selected (the mockup's)
     if (c.playingSlice >= (int) c.slices.size()) c.playingSlice = -1;

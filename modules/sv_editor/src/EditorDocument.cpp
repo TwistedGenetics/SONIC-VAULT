@@ -18,7 +18,16 @@ Result<SourceInfo> EditorDocument::sourceInfo (db::Database& database, std::int6
         auto s = database.prepare ("SELECT uuid, filename FROM sample_files WHERE id = ?");
         s.bind (1, sampleId);
         if (! s.step()) return Error { "not_found", "no sample " + std::to_string (sampleId) };
-        return SourceInfo { sampleId, std::move (file), s.text (0), s.text (1) };
+        SourceInfo info { sampleId, std::move (file), s.text (0), s.text (1), std::nullopt, {} };
+        // the library's tempo for the beat grid (D-40): the sample's known bpm attribute, with its source
+        auto t = database.prepare ("SELECT value_num, source FROM sample_attributes WHERE sample_id = ? AND attr_key = 'bpm' AND value_state = 'known'");
+        t.bind (1, sampleId);
+        if (t.step() && ! t.isNull (0) && t.real (0) > 0)
+        {
+            info.bpm = t.real (0);
+            info.bpmSource = t.text (1);
+        }
+        return info;
     }
     catch (const std::exception& e) { return Error { "database_error", e.what() }; }
 }
@@ -92,6 +101,7 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
                                          "(rate, channels or length differ); relink or accept the changed source first" };
     }
     if (auto ok = doc->reloadVersions(); ! ok) return ok.error();
+    doc->ctl->setSourceTempo (doc->src.bpm);   // the beat grid's tempo when the recipe sets none
     doc->ctl->setOpenedLabel (doc->current ? "Opened version " + std::to_string (doc->saved.empty() ? 1 : doc->saved.front().seq)
                                            : std::string ("New virtual sample"));
     return doc;
