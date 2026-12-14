@@ -79,6 +79,20 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   shown unbound); Beat grid takes the recipe's tempo, else the library's `bpm` attribute, and is refused
   without one (until now the window fell back to equal slicing without saying so). "Slices → N" is
   dimmed until a host that stores slices enables it (only the integrated app's, ADR-0031).
+- **The Spectrogram tab (S-6, 14 December, evening; the lead's item of 21:50; f572a3c).** The tab is
+  available. Its lanes of `tg.spectrum/2` replace the waveform under the same view, marks, playhead and mouse.
+  - The lanes are computed from PCM (C1, or the processed render) on the app's workers and cached per side,
+    analysis version, view and size class.
+  - They follow A and B (A on the source timeline) and the lane control.
+  - The colour map runs from the well to the ink, built from design tokens.
+  - The log frequency axis is labelled at 15 px.
+  - The mockup draws the tab but not the view, so the view is listed for the owner in GUI-DEVIATIONS §5b
+    (SG-1 to SG-8).
+  - Checks:
+    - `test_spectrogram_lanes.cpp`, 6 analytic cases: sines in their band and row; a chirp along its line;
+      silence; channels and Mid; the processed side; keys and work;
+    - the gallery, 11 checks;
+    - in the integrated app, `--editor-selftest` switches to the tab.
 - **Conversion from old source rates (14 December, evening; the lead's beta defect, DSP-SPECIFICATIONS
   §9.1).** `convert()` takes any whole-Hz source rate from 8 to 192 kHz to an export rate (44.1, 48 or
   96 kHz). Before this it changed rates only between those three, so Stream F's export of items from 8,
