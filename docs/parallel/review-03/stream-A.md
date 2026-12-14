@@ -122,6 +122,82 @@ macOS 6.2 ms. Details: D-42 note §8.7.
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
 
+## Integration merge of this branch and stream B's 184a0e2 (integration-work/A, 14 December 2026)
+
+At the lead's request, in `/home/claude/sv-wt/int-A` from the integration head `33a54f6`. **Not pushed.**
+- `182f6d0` merges `8b3f863` (this branch).
+- `b9e808e` merges B's `184a0e2`.
+
+They were built and tested once, together, on the tree of `b9e808e`.
+
+**Conflicts and how each was resolved**
+
+| Where | Resolution |
+|---|---|
+| `AppModel.h` | B's manual-order and Any declarations are kept. `TeardownCheck` stays the last member |
+| `AppModel::refresh` | B's manual, Any and engine branches are kept. The sidebar counts are asked of the worker |
+| `AppModel::toggleCollapsed` | **B's Organiser stays the single writer of collapsed state, with undo.** Folding a library asks for new Phase 1 counts; so does `afterOrganisationChange`, which covers an undone fold and changed collections |
+| `Main.cpp` | C's `EditorSelfTest` and `IntegrationSelfTest` and B's organisation screenshots are kept, and `InterfaceMeasurement` is added beside them. The Phase 1 screenshots set both `setOrganisationSidebar(false)` and `setCountsOnCallingThread(true)` |
+| `AppModel.h`, second merge | B's `setSynchronousCounts` is kept with my addition (below), and B's screen-08 API is kept |
+
+**Behaviour I chose** (for the lead's review):
+1. **One counter per sidebar.** With the organisation sidebar on (the application), its numbers come
+   from B's `countNodesLater`. My worker then counts only the Review badge, so the Phase 1 sidebar
+   counts are not made twice. With the Phase 1 sidebar (the baselines), my worker counts it as on this
+   branch.
+2. `allSamplesCount` (the scope menu) takes B's count when the organisation sidebar is on.
+3. B's `setSynchronousCounts(on)` also makes the Review count on the calling thread. B's screenshots
+   and measure-any therefore keep the badge and their "before".
+4. The evidence self-test always compares the Review badge. It compares the sidebar rows only when
+   the Phase 1 sidebar is shown; with B's sidebar it says that its numbers are B's.
+5. **Exit rule:** `~AppModel` also stops and waits for B's `SmartEvaluator` and `OrganisationWorker`
+   before anything is torn down. `TeardownCheck` counts a running organisation job.
+6. `--measure-interface` measures the application's organisation sidebar by default. It takes
+   `--phase1-sidebar` for the Phase 1 one.
+
+**Verified** on the tree of `b9e808e`: cloud workspace, high lane, GUI build of 14:19. The libs suite
+used the same tree.
+
+| What | Result |
+|---|---|
+| Full libs suite | **543 of 546 passed.** The 3 failures are the intended gating ones (INTEGRATION-TESTS.md): key/0.3.0 F-D12 (D), `ai_dsp_port_validation_report` (D) and S-5 (C). They fail the same way at the earlier integration heads |
+| `tools/integration/gui_sanitizer_runs.sh asan` on the normal GUI build, so there is no sanitizer | All exit 0: the editor self-test (17 ok, 0 failed), the evidence self-test, the integration self-test (24 ok, 0 failed), B's organisation screenshots (25 files) and the Phase 1 screenshots |
+| Phase 1 baselines (`make_screenshots.sh`, `compare_screenshots.py`) | **7 of 7 PASS, mean 0.0** |
+| Exit | No "still running" line and no "mutex lock failed" in any output |
+
+**Measurement** at 214,388 rows (schema 12), by the method of the SV-R26 section below:
+
+| Sidebar | Refresh, before | of which the Review count | Refresh, after | Sidebar rebuild, before | Sidebar rebuild, after | Numbers shown after |
+|---|---|---|---|---|---|---|
+| Organisation (the application) | 260.2–265.4 ms | 182.5–188.6 ms | 74.6–82.5 ms | 0.3 ms (B's counts on B's worker) | 0.2 ms | 282–304 ms (the Review count only) |
+| Phase 1 (the baselines) | 255.7–261.0 ms | 179.7–184.3 ms | 75.7–77.2 ms | 298.7–302.1 ms | 0.3 ms | 583–592 ms |
+
+The worker's own time is 475–493 ms. Open item 1 of the SV-R26 section below (the browser's own count, 75–83 ms) is
+unchanged.
+
+## Ownership review of stream B's second round: c3dfafa0 and 91231721 (14 December 2026)
+
+At the lead's request, as owner of `app/`. **Reviewed:** `origin/phase-2/library-organisation` at
+`184a0e2`:
+- `c3dfafa0`: Inspector node tab (component 9), AppModel (screen 08 on the organisation worker, screen
+  07's virtual and pending rows, guards for non-catalogue rows), MainComponent, Panels, Organisation,
+  and the screenshot driver;
+- `91231721`: `virt::OrganisationWorker` and `UndoSession`, read for how the app calls them.
+
+**Method:** source reading, and the merge into `integration-work/A` (below), built and tested there.
+B's CI run 49295087344 is green (lead). B's branch was not changed.
+
+| # | Area | Finding | Severity |
+|---|---|---|---|
+| 1 | SV-R26: interface writes while an organisation job runs | A restore, or the undo or redo of a step over 256 KiB, runs on the worker as one write transaction (seconds at 50,000 references). Organisation edits and undo are refused meanwhile (`refuseWhileOrganisationJob`). The interface's other writes are not: a fold in the sidebar (`toggleCollapsed`, through the Organiser), metadata edits from the inspector (`recordEdit`: rating, favourite, fields), adding a library. Such a write waits on the message thread for the worker's lock, up to the 5 s busy timeout, then fails. The yield to interface writers (E-57) acts only before a background transaction starts. Fix: refuse them with the same message while `organisationJob`. `toggleCollapsed` is B's rule (an organisation edit with undo); `recordEdit` is mine. I propose to do both in my next increment unless B prefers to take the fold | Medium |
+| 2 | Exit rule | B's worker-side callbacks touch only the shared `jobProgress` and post through `callAsync`, checked against `alive`. **Consistent.** In the integration merge, `~AppModel` now also stops and waits for `worker` (cancel, then join, by its destructor) and `smartEvaluator` before anything is torn down. `TeardownCheck` counts a running organisation job | — |
+| 3 | Non-catalogue rows (negative ids) | **Guarded:** `selectedId()` (so audition, the inspector's edits and the shortcuts), prefetch, waveforms, the sample menu and the drag out of the browser. The browser's heart and stars are drawn only; edits go through the inspector's `selectedId()`. No Phase 1 path takes `row(i)->id` unguarded | — |
+| 4 | SV-R26: screen 07's rows | `buildManualOrder` now prepares one query per virtual item (`virtualRow`) and reads every pending reference, on the message thread, at every refresh while a collection is shown. Bounded by the collection, not the catalogue. Extends finding 3 of my review of B's hooks since `f936edf` (below) | Low |
+| 5 | SV-R26: the inspector's node tab | `NodeInspector::update` runs five indexed queries for the shown node at every `onData` (also every 1.5 s during a scan, and when the worker's counts arrive). Bounded by one node | Low |
+| 6 | Phase 1 inspector | **Kept.** Without an organisation node there are four tabs, as before. `setTab` keeps Phase 1's indices. The node tab comes first only while a node is the source | — |
+| 7 | Screenshot driver | It writes screen 07's example rows (a recipe, a virtual sample and a pending reference) into the database it is given. They are written only when the seeded nodes "Warm-up set" and "Rollers set" exist, so in practice only in a scratch showcase | Low (note) |
+| 8 | Baselines | No change under `tests/gui/baselines`. In the merge they are checked again (below) | — |
+
 ## SV-R26: the Review badge and the Phase 1 sidebar counts off the message thread (14 December 2026)
 
 At the lead's request (D-49 priority 1, SV-R26), as owner of `app/`. Stream B had measured, on a

@@ -252,6 +252,8 @@ void AppModel::setSource (const Source& s)
 void AppModel::runQuery()
 {
     StallScope stallScope ("search");
+    ++queryGeneration;              // SV-R26: a result count still running is for the old query
+    resultCountWanted = false;      // this source and search are counted here, at once (SV-R21)
     smartAny.reset();
     smartRows.clear();
     smartPending = false;
@@ -396,6 +398,7 @@ void AppModel::select (int index, bool audition)
     if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
+    ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
     notify (onSelection);
     if (audition) auditionSelected();
     // Prefetch neighbours so arrow-key browsing starts immediately.
@@ -416,33 +419,38 @@ bool AppModel::selectBySubstring (const std::string& fragment)
 void AppModel::refresh (bool keepSelection)
 {
     StallScope stallScope ("refresh results");
-    const auto id = selectedId();
-    pages.clear();
-    clearSmartCounts();
     treeDirty = true;
     sidebarCountsWanted = true;      // SV-R26: the sidebar's numbers again, on the worker (startCounts)
+    clearSmartCounts();
     if (manual)
     {
+        const auto id = selectedId();
+        pages.clear();
         buildManualOrder();
         total = (std::int64_t) manualRows.size();
         if (keepSelection && id)
             for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == *id) { selected = (int) i; break; }
+        if (selected >= total) selected = (int) total - 1;
     }
     else if (smartAny)
+    {
+        const auto id = selectedId();
+        pages.clear();
         evaluateSmartAny (keepSelection ? id : std::nullopt, false);    // the current rows stay listed until the new ones arrive
+        if (selected >= total) selected = (int) total - 1;
+    }
     else
     {
-        total = engineSearch->count (parsed.query);
-        parsed.query.expectedMatches = total;
-        // SV-R26: one query finds where the selected sample now is (it used to page through up to
-        // 4,000 rows, 20 queries, whenever the selection was not near the top).
-        if (keepSelection && id)
-            if (auto i = engineSearch->indexOf (parsed.query, *id)) selected = (int) *i;
+        // SV-R26 (Stream A, 14 December 2026): the result count, and where the selected sample now is, are made
+        // on the worker (startResultCount); the browser keeps its rows and count until they arrive. On the
+        // message thread they took 75-83 ms over 214,388 rows, at every refresh (every 1.5 s during a scan).
+        resultCountWanted = true;
+        resultKeepSelection = resultKeepSelection || keepSelection;
     }
-    if (selected >= total) selected = (int) total - 1;
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
     const double nowS = StallMonitor::nowMs() / 1000.0;
     if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
+    startResultCount();
     startCounts();
     notify (onResults);
     notify (onData);
@@ -552,6 +560,86 @@ AppModel::TeardownCheck::~TeardownCheck()
         log::warning ("exit: " + std::to_string (n) + " background job(s) still running while the interface model is destroyed");
         jassertfalse;
     }
+}
+
+// SV-R26 (Stream A, 14 December 2026): a refresh's count of the browser's results, and the selected sample's
+// new place in them (one indexOf query), on a worker with its own read-only connection, as the interface
+// counts are. One at a time; a refresh meanwhile asks for one more. A new search or source (runQuery) makes
+// its own count at once and drops this one (queryGeneration). If the user moved the selection meanwhile,
+// only the count is taken: the rows and the selection stay as the user sees them until the next refresh.
+void AppModel::startResultCount()
+{
+    if (! resultCountWanted) return;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread, as Phase 1 did in refresh.
+        StallScope scope ("count results");
+        resultCountWanted = false;
+        ++inlineCountRuns;
+        const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+        resultKeepSelection = false;
+        const auto n = engineSearch->count (parsed.query);
+        std::optional<std::int64_t> at;
+        if (keep)
+        {
+            auto q = parsed.query;
+            q.expectedMatches = n;
+            at = engineSearch->indexOf (q, *keep);
+        }
+        applyResultCount (n, at, true);
+        return;
+    }
+    if (resultCountRunning) return;            // counted again when the running count ends
+    const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+    resultCountWanted = resultKeepSelection = false;
+    resultCountRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, keep, query = parsed.query, generation = queryGeneration,
+                                                           serial = selectionSerial, file = opts.database]() mutable
+    {
+        std::int64_t n = -1;
+        std::optional<std::int64_t> at;
+        bool ok = true;
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            const auto vocabulary = library::Vocabulary::load (*conn);
+            search::Engine engine (*conn, vocabulary);
+            n = engine.count (query);
+            query.expectedMatches = n;
+            if (keep && flag->load()) at = engine.indexOf (query, *keep);
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("result count failed: ") + e.what());
+        }
+        juce::MessageManager::callAsync ([this, flag, ok, n, at, generation, serial]
+        {
+            if (! flag->load()) return;
+            StallScope scope ("result count arrived");
+            resultCountRunning = false;
+            if (ok && generation == queryGeneration)
+            {
+                ++resultCountRuns;
+                applyResultCount (n, at, serial == selectionSerial);
+            }
+            startResultCount();                // a refresh came meanwhile: count once more
+        });
+    }));
+}
+
+void AppModel::applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged)
+{
+    total = count;
+    parsed.query.expectedMatches = count;
+    if (selectionUnchanged)
+    {
+        pages.clear();                         // the rows as they are now
+        if (selectedAt) selected = (int) *selectedAt;
+    }
+    if (selected >= total) selected = (int) total - 1;
+    notify (onResults);
 }
 
 void AppModel::applyCounts (search::InterfaceCounts c)

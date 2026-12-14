@@ -752,10 +752,11 @@ private:
 
 /** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that
     follows it, over a large catalogue, with the interface counts (the Review badge, the sidebar's numbers)
-    made where Phase 1 made them ("before": the Review count in the refresh, the sidebar's in its rebuild,
-    on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
-    stall monitor's scopes: "count review queue", "count sidebar", and "interface counts arrived" (the
-    worker's counts applied on the message thread; an "after" round ends only when they have arrived).
+    made where Phase 1 made them ("before": the result count and the Review count in the refresh, the
+    sidebar's in its rebuild, on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
+    stall monitor's scopes: "count results", "count review queue", "count sidebar", and the arrivals
+    ("interface counts arrived", "result count arrived": the worker's counts applied on the message
+    thread; an "after" round ends only when they have arrived).
     Then the worker's own time for the same counts, on its own read-only connection. Not a gate:
     measurements for the record (commit, machine and catalogue named by whoever runs it).
     SonicVault --measure-interface --db FILE --peaks FILE [--rounds N] [--phase1-sidebar] */
@@ -783,8 +784,8 @@ public:
                      (long long) d.scalarInt ("SELECT count(*) FROM sample_files"), (long long) d.scalarInt ("SELECT count(*) FROM folders"),
                      (long long) d.scalarInt ("SELECT count(*) FROM libraries"), (long long) d.scalarInt ("SELECT count(*) FROM folders WHERE rel_path = '' AND collapsed = 1"),
                      (long long) d.scalarInt ("SELECT count(*) FROM collection_nodes"));
-        std::printf ("%-22s %5s %11s %11s | %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
-                     "review count", "sidebar count", "counts arrived", "numbers shown at");
+        std::printf ("%-22s %5s %11s %11s | %12s %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
+                     "result count", "review count", "sidebar count", "counts arrived", "numbers shown at");
         model->setCountsOnCallingThread (true);
         (void) model->tree();
         for (int r = 1; r <= rounds; ++r)
@@ -825,8 +826,9 @@ private:
     }
     void report (const char* where, int r, double shownAtMs) const
     {
-        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
-                     inScope ("count review queue"), inScope ("count sidebar"), inScope ("interface counts arrived"));
+        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
+                     inScope ("count results"), inScope ("count review queue"), inScope ("count sidebar"),
+                     inScope ("interface counts arrived") + inScope ("result count arrived"));
         if (shownAtMs < 0) std::printf ("%16s\n", "at once");
         else std::printf ("%13.1f ms\n", shownAtMs);
         std::fflush (stdout);
@@ -1072,9 +1074,20 @@ private:
                         if (t.count != want) fail ("\"" + t.label + "\" shows " + std::to_string (t.count) + ", counted directly " + std::to_string (want));
                     }
                     if (phase1Sidebar && compared < 2) fail ("fewer than two sidebar rows to compare");
-                    std::fprintf (stderr, "interface counts: %d from the worker, %d on the message thread; the Review badge (%lld) and %d sidebar numbers as counted directly%s\n",
-                                  model->countsArrivedFromWorker(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
-                                  phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
+                    // The browser's result count of the refresh: from the worker, and the count of the current query
+                    // (the engine's path; a manual order or an Any smart folder lists its own rows, stream B).
+                    const bool enginePath = model->source().kind != SourceKind::collection && model->source().kind != SourceKind::smart;
+                    std::int64_t results = -1;
+                    if (enginePath)
+                    {
+                        sv::search::Engine engine (model->database(), model->vocabulary());
+                        results = engine.count (model->currentQuery());
+                        if (model->resultCountsArrived() < 1) fail ("no result count arrived from the worker");
+                        if (model->resultCount() != results) fail ("the browser shows " + std::to_string (model->resultCount()) + " results, counted directly " + std::to_string (results));
+                    }
+                    std::fprintf (stderr, "interface counts: %d from the worker (and %d result counts), %d on the message thread; the Review badge (%lld), %d sidebar numbers and %lld results as counted directly%s\n",
+                                  model->countsArrivedFromWorker(), model->resultCountsArrived(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
+                                  (long long) results, phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
                 }
                 if (synthetic)
                     for (auto& r : model->syntheticBenchmark().results)
