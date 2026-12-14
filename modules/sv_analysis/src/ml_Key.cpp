@@ -23,6 +23,8 @@ constexpr double openingDb = -10.0, seriesFmin = 25.0, seriesFloorDb = -40.0, se
 constexpr double seriesTolCents = 30.0, seriesExplained = 0.9, seriesSameCents = 50.0;
 // key/0.4.0
 constexpr double bassFrameDb = -20.0, leadingToneMin = 0.15, pairBassRatio = 3.0;
+// key/0.6.0: scale ambiguity (F-D24) and one chord (F-D12)
+constexpr double scaleUsedLevel = 0.2, chordStayRatio = 0.2;
 // key/0.5.0 scale fit (F-D24, F-D25): the major scale; the natural minor scale plus its raised 7th.
 constexpr int majorScale[7] = { 0, 2, 4, 5, 7, 9, 11 };
 constexpr int minorScale[8] = { 0, 2, 3, 5, 7, 8, 10, 11 };
@@ -153,9 +155,11 @@ std::string KeyResult::name() const
 KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile, KeyMethod method)
 {
     KeyResult res;
-    const bool v050 = method == KeyMethod::v050;
+    const bool v060 = method == KeyMethod::v060;
+    const bool v050 = method == KeyMethod::v050 || v060;           // 0.6.0 includes every 0.5.0 rule
     const bool v04x = method == KeyMethod::v040 || v050;           // 0.5.0 includes every 0.4.0 rule
-    res.method = method == KeyMethod::v030 ? keyVersion : method == KeyMethod::v040 ? keyVersion040 : v050 ? keyVersion050 : keyVersion020;
+    res.method = method == KeyMethod::v030 ? keyVersion : method == KeyMethod::v040 ? keyVersion040
+               : v060 ? keyVersion060 : v050 ? keyVersion050 : keyVersion020;
     if (mono == nullptr || frames <= 0 || ! (sampleRate > 0) || (double) frames < minSeconds * sampleRate) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
     for (std::int64_t i = 0; i < frames; ++i) x[(std::size_t) i] = (double) mono[i];
@@ -227,6 +231,17 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
             change = std::max (change, 1.0 - d);
         }
     res.harmonicChange = change;
+    // 0.6.0: each loud segment relative to its strongest pitch class (raw chroma, not the unit vectors above).
+    std::vector<std::array<double, 12>> relSegs;
+    if (v060)
+        for (std::size_t i : loud)
+        {
+            const double m = *std::max_element (segs[i].begin(), segs[i].end());
+            if (! (m > 0)) continue;
+            auto v = segs[i];
+            for (auto& e : v) e /= m;
+            relSegs.push_back (v);
+        }
 
     // correlate_profiles: 24 rotations (np.roll), best first (stable sort).
     const double* major = profile == KeyProfile::krumhansl ? kkMajor : tMajor;
@@ -271,6 +286,26 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         pool.clear();
         for (const auto& k : cands)
             if (fit[k.tonic][k.minor ? 1 : 0]) pool.push_back (k);
+        if (v060 && ! relSegs.empty())
+        {
+            // F-D24, F-D12: the relative pairs whose scale holds every used pitch class (presence: the largest share of a
+            // loud segment's strongest pitch class).
+            std::array<double, 12> presence {};
+            for (const auto& v : relSegs)
+                for (int k = 0; k < 12; ++k) presence[(std::size_t) k] = std::max (presence[(std::size_t) k], v[(std::size_t) k]);
+            for (int M = 0; M < 12; ++M)
+            {
+                const int m = (M + 9) % 12;
+                bool in[12] = {};
+                for (int d : minorScale) in[(m + d) % 12] = true;      // holds the relative major's scale
+                double out = -INFINITY;
+                for (int q = 0; q < 12; ++q)
+                    if (! in[q]) out = std::max (out, presence[(std::size_t) q]);
+                if (out < scaleUsedLevel) res.scalePairs.push_back ({ M, m, out });
+            }
+            std::stable_sort (res.scalePairs.begin(), res.scalePairs.end(),
+                              [] (const ScalePair& a, const ScalePair& b) { return a.outside < b.outside; });
+        }
     }
     const KeyCandidate best = pool[0];
     res.score = best.r;
@@ -300,6 +335,20 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         res.singleSeries = ! lows.empty() && allSeries
                            && 1200.0 * std::log2 (*std::max_element (lows.begin(), lows.end()) / *std::min_element (lows.begin(), lows.end())) <= seriesSameCents;
         isStatic = isStatic || *res.singleSeries;
+    }
+    if (v060)
+    {
+        // F-D12: one chord, whose beating moves the chroma but none of its tones leaves: every used pitch class stays at
+        // 0.2 of its own largest share in every loud full segment.
+        bool one = relSegs.size() >= 2;
+        for (int k = 0; k < 12 && one; ++k)
+        {
+            double hi = 0, lo = INFINITY;
+            for (const auto& v : relSegs) { hi = std::max (hi, v[(std::size_t) k]); lo = std::min (lo, v[(std::size_t) k]); }
+            if (hi >= scaleUsedLevel && lo < chordStayRatio * hi) one = false;
+        }
+        res.oneChord = one;
+        isStatic = isStatic || one;
     }
     if (v04x)
     {
@@ -390,6 +439,7 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     if (harmonicRatio < minHarmonicRatio) res.gate = "percussive";
     else if (entropy >= entropyAtonal || best.r < minCorrelation) res.gate = "atonal";
     else if (isStatic) res.gate = "static_harmony";
+    else if (res.scalePairs.size() > 1) res.gate = "scale_ambiguous";
     else if (*res.margin < ambiguousMargin) res.gate = "ambiguous";
     else if (pairAmbiguous) res.gate = "relative_ambiguous";
     else res.gate = "ok";

@@ -44,6 +44,12 @@
 // loops whose two bars differ got a tempo but no snap): when the bar-level seam correlation is below 0.7, a loop of 16
 // beats or more (two phrases of two bars) is still snapped when its seam correlates at least 0.98 with the boundary one
 // phrase earlier ("phrase_seam"); the loop-length evidence rule accepts it too. A loop of exactly one phrase is as 0.5.0.
+// tempo/0.7.0 (port of tempo/0.7.0-proto; selectable, not the default, E-116; judged once by fresh11) adds a grid-phase check
+// on every snap (F-D28: excerpts cut near a whole number of beats were snapped to a wrong exact tempo): a tempo b is snapped
+// (loop-length snap, loop-length evidence or sparse-loop test) only when the circular mean of the hits' sub-frame times
+// (parabolic peaks of the onset envelope; hits after the first 30 ms) modulo the 16th-note step 15 / b, taken relative to
+// the onset latency of -15 ms, lies within 20 ms (gridPhase); otherwise the snap is refused (snapVetoed). With fewer than
+// 4 such hits there is no check. A loop trimmed to its grid passes; an excerpt cut at an arbitrary point mostly does not.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -59,8 +65,9 @@ inline constexpr const char* tempoVersion041 = "tempo/0.4.1";   // port of tempo
 inline constexpr const char* tempoVersion042 = "tempo/0.4.2";   // port of tempo/0.4.2-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion050 = "tempo/0.5.0";   // port of tempo/0.5.0-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion060 = "tempo/0.6.0";   // port of tempo/0.6.0-proto, selectable (not the default, E-116)
+inline constexpr const char* tempoVersion070 = "tempo/0.7.0";   // port of tempo/0.7.0-proto, selectable (not the default, E-116)
 
-enum class TempoMethod { v020, v031, v040, v041, v042, v050, v060 };
+enum class TempoMethod { v020, v031, v040, v041, v042, v050, v060, v070 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -87,6 +94,8 @@ struct TempoResult
     std::optional<double> percussiveShare; // 0.5.0: computed with fewer than 8 onsets; below 0.02 is not rhythmic
     std::string phraseEvidence;            // 0.6.0: "phrase_seam" when the snap rests on it
     std::optional<double> phraseSeam;      // 0.6.0: seam correlation one phrase earlier (16 beats or more)
+    std::optional<double> gridPhase;       // 0.7.0: the hits' grid phase (s) re the onset latency, for the last snap tested
+    bool snapVetoed = false;               // 0.7.0: a snap was refused because the hits are off its grid
 };
 
 struct TempoSettings

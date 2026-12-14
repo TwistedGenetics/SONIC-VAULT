@@ -1,8 +1,11 @@
-"""Parity of the C++ ports (tempo/0.2.0, 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.5.0 and 0.6.0; key/0.2.0, 0.3.0, 0.4.0 and 0.5.0;
-octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0; root-note/0.3.0, 0.4.0 and 0.5.0; written-compare/0.1.0 and 0.2.0, in
+"""Parity of the C++ ports (tempo/0.2.0, 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.6.0 and 0.7.0; key/0.2.0, 0.3.0, 0.4.0, 0.5.0 and 0.6.0;
+octave-check/0.2.0, pitch-track/0.2.0, polyphony/0.2.0; root-note/0.3.0, 0.4.0, 0.5.0 and 0.6.0; written-compare/0.1.0 and 0.2.0, in
 modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
-    python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick]
+    python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out DIR [--quick] [--part tempo|key|rest]
+
+--part runs one family only (tempo; key; octave check, root note, written comparison and polyphony), so that the full
+run can be queued in parts of about ten minutes each on the shared build slot; the parts together are the full run.
 
 Each fixture is generated here, quantised to float32 (what C1 delivers), written as raw little-endian float32
 for the C++ runner, and given as the same float32 values (in float64) to the Python reference. Parity is the
@@ -40,6 +43,14 @@ tempo050_fixtures and key050_fixtures, come from development matrices' designs o
 (The tempo/0.6.0 and root-note/0.5.0 tolerances were written later on 14 December 2026, before their first parity run.
 tempo060_fixtures and root050_fixtures come from development material only: fresh7 and fresh9, which are development
 material, and generated chords and noise; never fresh10.)
+    key/0.6.0: as key/0.5.0; one chord exact; scale pairs (tonics, in order)     exact
+      their outside presence                                                      |difference| <= 1e-9
+    root-note/0.6.0: as root-note/0.5.0 (the series fields also when a measured pitch is a series harmonic)
+    tempo/0.7.0: as tempo/0.6.0; snap vetoed exact; grid phase (s)               |difference| <= 1e-9
+(The key/0.6.0, root-note/0.6.0 and tempo/0.7.0 tolerances were written on 14 December 2026, before their first parity
+run. key060_fixtures, root060_fixtures and tempo070_fixtures come from development material only: fresh10's designs
+(development material since its single run), the stress null's construction with other seeds, other parameters, and
+generated chords; never fresh11.)
 A missing value on one side only is FAIL; a crash of the runner is ERROR.
 """
 from __future__ import annotations
@@ -202,6 +213,23 @@ def tempo060_fixtures(quick):
     return out
 
 
+def tempo070_fixtures(quick):
+    """Material for tempo/0.7.0 (the grid phase of the hits): excerpts of looped patterns cut a little away from a whole
+    number of beats, at the downbeat and between steps (the stress null's construction, seeds 72300+), and loops."""
+    out = [("loop-kd10_a-167-2bar", S.jungle_break(167, 2, 44100, "kd10_a", seed=72300, kit=S.FRESH10_KITS[0]), 44100)]
+    cuts = ((("jungle_a", 170.0, 8, -0.003, 0.61), ("rolled", 166.0, 16, -0.002, 0.43)) if quick else
+            (("jungle_a", 170.0, 8, -0.003, 0.61), ("rolled", 166.0, 16, -0.002, 0.43), ("kd9_b", 161.0, 16, 0.001, 0.52),
+             ("ks8_b", 168.0, 8, 0.002, 0.0), ("break_c", 164.0, 16, 0.0005, 0.47), ("ht5_d", 172.0, 16, -0.002, 0.0)))
+    for k, (pat, bpm, nb, e, off) in enumerate(cuts):
+        loop = S.jungle_break(bpm, 8, 44100, pat, seed=72310 + k)
+        out.append((f"excerpt-{pat}-{bpm:g}-{nb}beats{e:+g}-off{off:g}",
+                    loop[int(off * 44100): int(off * 44100) + int(nb * 60.0 / bpm * (1 + e) * 44100)], 44100))
+    if not quick:
+        out += [("loop-st10_kd-159-4bar-48k", S.jungle_break(159, 4, 48000, "st10_kd", seed=72320, kit=S.FRESH10_KITS[1]), 48000),
+                ("loop-jungle_b-171", S.jungle_break(171, 2, 44100, "jungle_b", seed=72321), 44100)]
+    return out
+
+
 def root050_fixtures(quick):
     """Material for root-note/0.5.0 (candidates when refused): wide Reese basses refused as atonal or not_single_pitch
     (fresh7's and fresh9's designs, development material, other parameters), and refused chords and noise."""
@@ -253,6 +281,43 @@ def key050_fixtures(quick):
     if not quick:
         out += [("reese-31-6saws-35c-48k", S.reese(S.midi_to_hz(31), 3.0, 48000, detune_cents=35, n_saws=6), 48000),
                 ("reese-release-40-7saws-25c", S.reese_release(S.midi_to_hz(40), 2.7, 48000, 25, 7, 0.45), 48000)]
+    return out
+
+
+def key060_fixtures(quick):
+    """Material for key/0.6.0 (scale ambiguity; one chord), from fresh10's designs (development material since its run),
+    other tonics and seeds: loops whose chords use five or six pitch classes, loops that use seven, and detuned chords."""
+    out = []
+    loops = (("III-III-VII-i", [(3, "maj"), (3, "maj"), (10, "maj"), (0, "min")]),
+             ("I-V-I-V", [(0, "maj"), (7, "maj"), (0, "maj"), (7, "maj")]),
+             ("ii-ii-V-I", [(2, "min"), (2, "min"), (7, "maj"), (0, "maj")]),
+             ("i-VI-iv-V", [(0, "min"), (8, "maj"), (5, "min"), (7, "maj")]))
+    for t in ((4,) if quick else (4, 11)):
+        for k, (name, chords) in enumerate(loops[:2] if quick else loops):
+            ch = [((t + i) % 12, q) for i, q in chords]
+            timbre, cs, sr = (("saw", 1.05, 48000), ("triangle", 0.7, 44100), ("square", 0.8, 48000))[(k + t) % 3]
+            out.append((f"{name}-{K.PITCH_CLASS_NAMES[t]}-{timbre}", S.progression_chords(ch, sr, 64200 + 10 * t + k, chord_seconds=cs,
+                                                                                         timbre=timbre, bass=timbre != "saw"), sr))
+    chords = ((45, "maj7"), (51, "min")) if quick else ((45, "maj7"), (51, "min"), (40, "sus4"), (47, "dom7"))
+    for root, kind in chords:
+        out.append((f"detuned-chord-{root}-{kind}", S.normalise(sum(S.reese_release(S.midi_to_hz(n), 3.4, 48000, 13, 4, 0.25)
+                                                                    for n in S.chord_voicing(root, kind))), 48000))
+    return out
+
+
+def root060_fixtures(quick):
+    """Material for root-note/0.6.0 (a measured pitch that is a harmonic of one detuned series), from fresh10's designs
+    (development material since its run) with other notes and parameters: wide Reese basses read as their third harmonic
+    or an octave, and clean tones that must keep their root."""
+    out = [("reese-37-12saws-40c", S.reese_release(S.midi_to_hz(37), 1.1, 44100, 40, 12, 0.15), 44100),
+           ("saw-35", S.tone(S.midi_to_hz(35), 1.1, 48000, "saw"), 48000)]
+    if not quick:
+        out += [("reese-43-8saws-33c", S.reese_release(S.midi_to_hz(43), 1.1, 44100, 33, 8, 0.15), 44100),
+                ("reese-48-12saws-40c-48k", S.reese_release(S.midi_to_hz(48), 1.1, 48000, 40, 12, 0.15), 48000),
+                ("reese-36-12saws-40c", S.reese_release(S.midi_to_hz(36), 1.1, 44100, 40, 12, 0.15), 44100),
+                ("reese-37-8saws-33c-lp300", S.lowpass(S.reese_release(S.midi_to_hz(37), 1.1, 44100, 33, 8, 0.15), 44100, 300.0), 44100),
+                ("square-45", S.tone(S.midi_to_hz(45), 1.1, 44100, "square"), 44100),
+                ("808-glide-31", S.glide(S.midi_to_hz(55), S.midi_to_hz(31), 1.4, 44100, 0.05), 44100)]
     return out
 
 
@@ -393,7 +458,7 @@ def _cmp_octave(cmp, prefix, c, p):
     cmp.close("sub_octave_db", c["sub_octave_db"], (p.evidence or {}).get("sub_octave_db"), TOL_FINE)
 
 
-def run(cli, quick=False, out=None, command=""):
+def run(cli, quick=False, out=None, command="", parts=("tempo", "key", "rest")):
     repo = os.path.abspath(os.path.join(HERE, "..", ".."))
     rep = V.Report("Parity of the C++ ports with the Python references (synthetic fixtures)" + (" - quick" if quick else ""),
                    command, V.environment(repo), limitations=[
@@ -427,32 +492,40 @@ def run(cli, quick=False, out=None, command=""):
         # Later on 14 December 2026: every tempo fixture again with tempo/0.6.0, plus its own.
         tempo_sets += [(name, x, sr, "0.6.0") for name, x, sr in tempo_fixtures(quick) + tempo031_fixtures(quick) + tempo040_fixtures(quick)
                        + tempo041_fixtures(quick) + tempo050_fixtures(quick) + tempo060_fixtures(quick)]
+        # Later on 14 December 2026: every tempo fixture again with tempo/0.7.0, plus its own.
+        tempo_sets += [(name, x, sr, "0.7.0") for name, x, sr in tempo_fixtures(quick) + tempo031_fixtures(quick) + tempo040_fixtures(quick)
+                       + tempo041_fixtures(quick) + tempo050_fixtures(quick) + tempo060_fixtures(quick) + tempo070_fixtures(quick)]
+        if "tempo" not in parts:
+            tempo_sets = []
         for name, x, sr, v in tempo_sets:
             x32 = np.asarray(x, dtype=np.float32)
-            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40', '0.4.1': '41', '0.4.2': '42', '0.5.0': '50', '0.6.0': '60'}[v] }-{name}"
+            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40', '0.4.1': '41', '0.4.2': '42', '0.5.0': '50', '0.6.0': '60', '0.7.0': '70'}[v] }-{name}"
             method = f"tempo/{v} vs tempo/{v}-proto"
             try:
                 c = _run_cli(cli, "tempo", x32, sr, tmp, v)
                 p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040, "0.4.1": T.V041,
-                                                                          "0.4.2": T.V042, "0.5.0": T.V050, "0.6.0": T.V060}[v])
+                                                                          "0.4.2": T.V042, "0.5.0": T.V050, "0.6.0": T.V060, "0.7.0": T.V070}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 if v != "0.2.0":
                     cmp.exact("half_beat", c["half_beat"], bool(p.half_beat))
                     cmp.exact("loop_evidence", c["loop_evidence"], bool(p.loop_evidence))
                     cmp.close("gate_bpm", c["gate_bpm"], p.gate_bpm, TOL_BPM)
-                if v in ("0.4.1", "0.4.2", "0.5.0", "0.6.0"):
+                if v in ("0.4.1", "0.4.2", "0.5.0", "0.6.0", "0.7.0"):
                     cmp.exact("hits", c["hits"], p.hits)
                     cmp.exact("candidates", len(c["candidates"]), len(p.candidates))
                     for (cb, cs), (pb, ps) in zip(c["candidates"], p.candidates):
                         cmp.close("candidate_bpm (3 decimals)", cb, float(pb), 5e-4)
                         cmp.close("candidate_salience (4 decimals)", _num(cs), None if ps is None else float(ps), 5e-5)
-                if v in ("0.5.0", "0.6.0"):
+                if v in ("0.5.0", "0.6.0", "0.7.0"):
                     cmp.close("percussive_share", c["percussive_share"], p.percussive_share, TOL_SCORE)
-                if v == "0.6.0":
+                if v in ("0.6.0", "0.7.0"):
                     cmp.exact("phrase_evidence", c["phrase_evidence"], p.phrase_evidence)
                     cmp.close("phrase_seam", c["phrase_seam"], p.phrase_seam, TOL_SCORE)
-                if v in ("0.4.0", "0.4.1", "0.4.2", "0.5.0", "0.6.0"):
+                if v == "0.7.0":
+                    cmp.exact("snap_vetoed", c["snap_vetoed"], bool(p.snap_vetoed))
+                    cmp.close("grid_phase", c["grid_phase"], p.grid_phase, TOL_SCORE)
+                if v in ("0.4.0", "0.4.1", "0.4.2", "0.5.0", "0.6.0", "0.7.0"):
                     cmp.exact("sparse_loop", c["sparse_loop"], bool(p.sparse_loop))
                     cmp.close("grid_alignment", c["grid_alignment"], p.grid_alignment, TOL_SCORE)
                     cmp.close("bar_repeat", c["bar_repeat"], p.bar_repeat, TOL_SCORE)
@@ -476,13 +549,19 @@ def run(cli, quick=False, out=None, command=""):
         # 14 December 2026: every key fixture again with key/0.5.0, plus its own.
         key_sets += [(name, x, sr, "0.5.0") for name, x, sr in key_fixtures(quick) + key030_fixtures(quick) + key040_fixtures(quick)
                      + key050_fixtures(quick)]
+        # Later on 14 December 2026: every key fixture again with key/0.6.0, plus its own.
+        key_sets += [(name, x, sr, "0.6.0") for name, x, sr in key_fixtures(quick) + key030_fixtures(quick) + key040_fixtures(quick)
+                     + key050_fixtures(quick) + key060_fixtures(quick)]
+        if "key" not in parts:
+            key_sets = []
         for name, x, sr, v in key_sets:
             x32 = np.asarray(x, dtype=np.float32)
             method = f"key/{v} vs key/{v}-proto"
-            tid = f"PARITY-KEY{ {'0.2.0': '', '0.3.0': '3', '0.4.0': '4', '0.5.0': '5'}[v] }-{name}"
+            tid = f"PARITY-KEY{ {'0.2.0': '', '0.3.0': '3', '0.4.0': '4', '0.5.0': '5', '0.6.0': '6'}[v] }-{name}"
             try:
                 c = _run_cli(cli, "key", x32, sr, tmp, v)
-                p = K.detect_key(x32.astype(np.float64), sr, version={"0.2.0": K.V020, "0.3.0": K.V030, "0.4.0": K.V040, "0.5.0": K.V050}[v])
+                p = K.detect_key(x32.astype(np.float64), sr, version={"0.2.0": K.V020, "0.3.0": K.V030, "0.4.0": K.V040, "0.5.0": K.V050,
+                                                                      "0.6.0": K.V060}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 cmp.exact("gate", c["gate"], p.gate)
@@ -497,7 +576,12 @@ def run(cli, quick=False, out=None, command=""):
                     cmp.exact("opening_bass", c["opening_bass"], p.opening_bass)
                     cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
                     cmp.exact("single_series", c["single_series"], p.single_series)
-                if v in ("0.4.0", "0.5.0"):
+                if v == "0.6.0":
+                    cmp.exact("one_chord", c["one_chord"], p.one_chord)
+                    cmp.exact("scale_pairs", [(a, b) for a, b, _ in c["scale_pairs"]], [(a, b) for a, b, _ in p.scale_pairs])
+                    for (_, _, co), (_, _, po) in zip(c["scale_pairs"], p.scale_pairs):
+                        cmp.close("scale_pair_outside", co, float(po), TOL_SCORE)
+                if v in ("0.4.0", "0.5.0", "0.6.0"):
                     cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
                     cmp.exact("single_series", c["single_series"], p.single_series)
                     cmp.exact("relative_pair", [(t, m) for t, m, _ in c["relative_pair"]], [(t, m) for t, m, _ in p.relative_pair])
@@ -511,7 +595,7 @@ def run(cli, quick=False, out=None, command=""):
             except Exception as exc:
                 record(tid, method, name, sr, exc, None, None)
 
-        for name, x, sr, g in octave_fixtures(quick):
+        for name, x, sr, g in (octave_fixtures(quick) if "rest" in parts else []):
             x32 = np.asarray(x, dtype=np.float32)
             try:
                 c = _run_cli(cli, "octave", x32, sr, tmp, repr(float(g)))
@@ -536,19 +620,24 @@ def run(cli, quick=False, out=None, command=""):
         # Later on 14 December 2026: every root fixture again with root-note/0.5.0, plus its own.
         root_sets += [(name, x, sr, False, "0.5.0") for name, x, sr, _ in root_fixtures(quick)]
         root_sets += [(name, x, sr, False, "0.5.0") for name, x, sr in root050_fixtures(quick)]
+        # Later on 14 December 2026: every root fixture again with root-note/0.6.0, plus its own.
+        root_sets += [(name, x, sr, False, "0.6.0") for name, x, sr, _ in root_fixtures(quick)]
+        root_sets += [(name, x, sr, False, "0.6.0") for name, x, sr in root050_fixtures(quick) + root060_fixtures(quick)]
+        if "rest" not in parts:
+            root_sets = []
         for name, x, sr, with_track, rv in root_sets:
             x32 = np.asarray(x, dtype=np.float32)
             xd = x32.astype(np.float64)
-            rtag = {"0.3.0": "ROOT", "0.4.0": "ROOT4", "0.5.0": "ROOT5"}[rv]
+            rtag = {"0.3.0": "ROOT", "0.4.0": "ROOT4", "0.5.0": "ROOT5", "0.6.0": "ROOT6"}[rv]
             try:
                 c = _run_cli(cli, "root", x32, sr, tmp, rv)
-                p = P.root_note(xd, sr, version={"0.3.0": P.ROOT_V030, "0.4.0": P.ROOT_V040, "0.5.0": P.ROOT_V050}[rv])
+                p = P.root_note(xd, sr, version={"0.3.0": P.ROOT_V030, "0.4.0": P.ROOT_V040, "0.5.0": P.ROOT_V050, "0.6.0": P.ROOT_V060}[rv])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
-                if rv in ("0.4.0", "0.5.0"):
+                if rv in ("0.4.0", "0.5.0", "0.6.0"):
                     cmp.exact("octave_candidates", [list(t) for t in c["octave_candidates"]],
                               [[int(m), float(e), None if d is None else float(d)] for m, e, d in p.octave_candidates])
-                if rv == "0.5.0":
+                if rv in ("0.5.0", "0.6.0"):
                     cmp.close("series_hz", c["series_hz"], p.series_hz, TOL_FINE)
                     cmp.close("series_explained", c["series_explained"], p.series_explained, TOL_SCORE)
                     cmp.close("spectral_flatness", c["spectral_flatness"], p.spectral_flatness, TOL_SCORE)
@@ -596,7 +685,7 @@ def run(cli, quick=False, out=None, command=""):
             except Exception as exc:
                 record(f"PARITY-{rtag}-{name}", f"root-note/{rv} vs root-note/{rv}-proto", name, sr, exc, None, None)
 
-        for name, x, sr, cases in written_fixtures(quick):
+        for name, x, sr, cases in (written_fixtures(quick) if "rest" in parts else []):
             x32 = np.asarray(x, dtype=np.float32)
             xd = x32.astype(np.float64)
             p = P.root_note(xd, sr, version=P.ROOT_V040)
@@ -623,7 +712,7 @@ def run(cli, quick=False, out=None, command=""):
                 except Exception as exc:
                     record(tid, "written-compare/0.1.0 and 0.2.0 vs -proto", name, sr, exc, None, None)
 
-        for name, x, sr, f0 in poly_fixtures(quick):
+        for name, x, sr, f0 in (poly_fixtures(quick) if "rest" in parts else []):
             x32 = np.asarray(x, dtype=np.float32)
             try:
                 c = _run_cli(cli, "poly", x32, sr, tmp, repr(float(f0)))
@@ -671,9 +760,10 @@ def main():
     ap.add_argument("--cli", required=True, help="path of the built sv_ai_dsp_cli")
     ap.add_argument("--out")
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--part", choices=("tempo", "key", "rest"), help="one family only (default: all)")
     a = ap.parse_args()
     cmd = "python " + " ".join(shlex.quote(x) for x in [os.path.relpath(sys.argv[0])] + sys.argv[1:])
-    rep = run(a.cli, a.quick, a.out, cmd)
+    rep = run(a.cli, a.quick, a.out, cmd, parts=(a.part,) if a.part else ("tempo", "key", "rest"))
     print(rep.counts(), rep.summaries["parity"])
     for r in rep.records:
         if r.verdict != "PASS":

@@ -1,6 +1,6 @@
 #pragma once
-// Musical key detection: C++ port of the Python references key/0.3.0-proto (the default), key/0.2.0-proto, key/0.4.0-proto
-// and key/0.5.0-proto
+// Musical key detection: C++ port of the Python references key/0.3.0-proto (the default), key/0.2.0-proto, key/0.4.0-proto,
+// key/0.5.0-proto and key/0.6.0-proto
 // (prototypes/ai-dsp/svproto/key.py). Stream D, phase-4/ai-dsp. Not yet a registered production method (writes nothing). Validation
 // and parity: docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -36,6 +36,14 @@
 //                   best of them by the profile and its relative form the pair, decided as in 0.4.0 whatever the
 //                   relative's correlation; the margin is the pair's lead over the best other narrowed key (1.0 when
 //                   there is none), and the atonal gate uses the chosen key's correlation.
+// key/0.6.0 (port of key/0.6.0-proto; selectable, not the default, E-116; judged once by fresh11) adds two rules to 0.5.0
+// (findings F-D24 and F-D12):
+//   scale ambiguity a pitch class is used when, in at least one loud full segment, it reaches 0.2 of that segment's
+//                   strongest pitch class; when the used pitch classes lie in the scales (natural minor plus raised 7th,
+//                   which holds the relative major's) of two or more relative pairs, the gate is scale_ambiguous: no
+//                   key; scalePairs holds the pairs with the strongest presence outside each one's scale;
+//   one chord       the harmony is also static when every used pitch class stays, in every loud full segment, at 0.2 or
+//                   more of its own largest share (oneChord).
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -48,17 +56,19 @@ inline constexpr const char* keyVersion = "key/0.3.0";      // port of key/0.3.0
 inline constexpr const char* keyVersion020 = "key/0.2.0";   // port of key/0.2.0-proto, kept selectable
 inline constexpr const char* keyVersion040 = "key/0.4.0";   // port of key/0.4.0-proto, selectable (KeyMethod::v040)
 inline constexpr const char* keyVersion050 = "key/0.5.0";   // port of key/0.5.0-proto, selectable (KeyMethod::v050)
+inline constexpr const char* keyVersion060 = "key/0.6.0";   // port of key/0.6.0-proto, selectable (KeyMethod::v060)
 
 enum class KeyProfile { krumhansl, temperley };
-enum class KeyMethod { v020, v030, v040, v050 };
+enum class KeyMethod { v020, v030, v040, v050, v060 };
 
 struct KeyCandidate { int tonic = 0; bool minor = false; double r = 0; };
+struct ScalePair { int majorTonic = 0; int minorTonic = 0; double outside = 0; };   // 0.6.0: strongest presence outside
 
 struct KeyResult
 {
     std::string method = keyVersion;
     std::string gate;                       // ok | too_short | silent | percussive | atonal | static_harmony | ambiguous
-                                            // | relative_ambiguous (0.4.0)
+                                            // | relative_ambiguous (0.4.0) | scale_ambiguous (0.6.0)
     std::optional<int> tonic;               // pitch class, C = 0 (only when gate == ok)
     std::optional<bool> minor;
     std::optional<double> score, margin;    // best correlation; best minus second (raw)
@@ -70,6 +80,8 @@ struct KeyResult
     std::optional<bool> singleSeries;       // 0.3.0: every loud segment is one harmonic series
     std::vector<KeyCandidate> relativePair; // 0.4.0: the major and the minor key (in that order) when relative_ambiguous
     std::optional<std::array<double, 12>> bassChroma; // 0.4.0: share of counted frames whose lowest strong note has each pitch class
+    std::vector<ScalePair> scalePairs;      // 0.6.0: the relative pairs whose scale holds every used pitch class, least first
+    std::optional<bool> oneChord;           // 0.6.0: the chord tones sound in every loud full segment
     std::string name() const;               // "F# minor", or empty
 };
 
