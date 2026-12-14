@@ -16,7 +16,9 @@
     "chipGenreBg": "#3A3358", "chipGenreInk": "#E2DCFF", "chipNoteBg": "#1F3A4E", "chipNoteInk": "#D2ECFF", "scrim": "#0A0C0F8C",
     "titleBar": "#202329", "titleBarBorder": "#15171B", "waveOutsideRegion": "#6E7682", "outsideShade": "#14161A8C",
     "sliceTab": "#4A5361", "rulerBar": "#6A7382", "keyOutOfZone": "#9AA1AD", "sliceKeyWhite": "#CDEFEA", "sliceKeyBlack": "#1E4A45",
-    "primaryShortcut": "#164B44", "labelBackplate": "#1A1D22CC"
+    "primaryShortcut": "#164B44", "labelBackplate": "#1A1D22CC",
+    "dangerBg": "#3B2422", "dangerBorder": "#8A4A40", "dangerInk": "#FFD3CB", "safeBg": "#1E3532", "safeBorder": "#2E6B63", "safeInk": "#CFF5EE",
+    "swatchGreen": "#8FD694", "swatchPink": "#E58FC8", "dropFill": "#33B9A933", "denyFill": "#F2806F29"
   },
   "categoryColour": { "bass": "amber", "drums": "sky", "loop": "sel", "instrument": "violet", "vocals": "coral", "fx": "gold" },
   "font": {

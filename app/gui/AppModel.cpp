@@ -224,6 +224,15 @@ void AppModel::setQueryText (const juce::String& t)
     runQuery();
 }
 
+void AppModel::noteRecentSearch (const juce::String& t)
+{
+    const auto clean = t.trim();
+    if (clean.isEmpty()) return;
+    recent.erase (std::remove (recent.begin(), recent.end(), clean), recent.end());
+    recent.insert (recent.begin(), clean);
+    if (recent.size() > 8) recent.resize (8);
+}
+
 void AppModel::setSource (const Source& s)
 {
     src = s;
@@ -235,12 +244,27 @@ void AppModel::runQuery()
     StallScope stallScope ("search");
     smartAny.reset();
     smartRows.clear();
+    smartPending = false;
+    manual.reset();
+    manualRows.clear();
+    if (smartEvaluator) smartEvaluator->cancel();
     parsed = search::parseQueryText (*vocab, text.toStdString());
     auto& q = parsed.query;
     switch (src.kind)
     {
         case SourceKind::folder:     q.libraryId = src.libraryId; q.folderRelPath = src.relPath; break;
-        case SourceKind::collection: q.collectionNodeId = src.nodeId; break;
+        case SourceKind::collection:
+            q.collectionNodeId = src.nodeId;
+            if (organisationUi && text.trim().isEmpty() && buildManualOrder())
+            {
+                pages.clear();
+                total = (std::int64_t) manualRows.size();
+                selected = total > 0 ? 0 : -1;
+                notify (onResults);
+                notify (onSelection);
+                return;
+            }
+            break;
         case SourceKind::smart:
         {
             // Stream B (D-38): a smart folder lists exactly what its stored rules give, All or Any, as its
@@ -278,11 +302,14 @@ void AppModel::runQuery()
             if (compiled.match == search::SmartQuery::Match::any && ! compiled.anyOf.empty())
             {
                 // Any: the union of one search per rule, listed in the scope's order (search::resultRows).
+                // Evaluated on a worker (SV-R26: on a large scope it reads every row); the browser shows
+                // "Counting…" until the rows arrive.
                 smartAny = std::move (compiled);
-                smartRows = search::resultRows (*engineSearch, *smartAny);
+                smartAnyQuery = sq;
                 pages.clear();
-                total = (std::int64_t) smartRows.size();
-                selected = total > 0 ? 0 : -1;
+                total = 0;
+                selected = -1;
+                evaluateSmartAny (std::nullopt, true);
                 notify (onResults);
                 notify (onSelection);
                 return;
@@ -312,6 +339,13 @@ void AppModel::runQuery()
 
 void AppModel::loadPage (int page)
 {
+    if (manual)
+    {
+        const auto from = std::min (manualRows.size(), (std::size_t) page * (std::size_t) pageSize);
+        const auto to = std::min (manualRows.size(), from + (std::size_t) pageSize);
+        pages[page] = std::vector<search::Row> (manualRows.begin() + (std::ptrdiff_t) from, manualRows.begin() + (std::ptrdiff_t) to);
+        return;
+    }
     if (smartAny)
     {
         const auto from = std::min (smartRows.size(), (std::size_t) page * (std::size_t) pageSize);
@@ -372,15 +406,17 @@ void AppModel::refresh (bool keepSelection)
     StallScope stallScope ("refresh results");
     const auto id = selectedId();
     pages.clear();
-    smartCounts.clear();
+    clearSmartCounts();
     treeDirty = true;
-    if (smartAny)
+    if (manual)
     {
-        smartRows = search::resultRows (*engineSearch, *smartAny);
-        total = (std::int64_t) smartRows.size();
+        buildManualOrder();
+        total = (std::int64_t) manualRows.size();
         if (keepSelection && id)
-            for (std::size_t i = 0; i < smartRows.size(); ++i) if (smartRows[i].id == *id) { selected = (int) i; break; }
+            for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == *id) { selected = (int) i; break; }
     }
+    else if (smartAny)
+        evaluateSmartAny (keepSelection ? id : std::nullopt, false);    // the current rows stay listed until the new ones arrive
     else
     {
         total = engineSearch->count (parsed.query);
@@ -618,7 +654,8 @@ void AppModel::buildOrganisationTree()
     const auto& th = theme();
     {
         TreeItem all;
-        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = allSamplesCount();
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries";
+        all.count = -1;                       // from the worker, with the other counts (set below)
         treeItems.push_back (all);
     }
     struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon, iconSha; bool collapsed; };
@@ -628,13 +665,10 @@ void AppModel::buildOrganisationTree()
                                "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
         while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.optText (6), st.int32 (7) == 1 });
     }
-    auto countFor = [&] (std::int64_t id)
-    {
-        auto st = db->prepare ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL "
-                               "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)");
-        st.bind (1, id);
-        return st.step() ? st.int64 (0) : 0;
-    };
+    // Counts come from the worker (countNodesLater); until the first arrive, rows show none.
+    if (nodeCountsWanted) countNodesLater();
+    treeItems.front().count = nodeCounts.all;
+    auto countOf = [&] (std::int64_t id) { auto c = nodeCounts.nodes.find (id); return c == nodeCounts.nodes.end() ? std::int64_t (-1) : c->second; };
     std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
     {
         for (auto& n : nodes)
@@ -660,28 +694,13 @@ void AppModel::buildOrganisationTree()
                 auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
                 sq.bind (1, n.id);
                 if (sq.step())
-                {
-                    const std::string json = sq.text (0);
-                    const auto parsed = search::parseSmartQuery (json);
-                    if (parsed.query)
-                    {
-                        t.relPath = parsed.query->text;
-                        // Counted once per definition and kept until the data changes (refresh, edits), so
-                        // folding a row does not evaluate every smart folder again (SV-R26).
-                        if (auto c = smartCounts.find (n.id); c != smartCounts.end() && c->second.first == json) t.count = c->second.second;
-                        else
-                        {
-                            StallScope countScope ("count smart folder");
-                            const auto compiled = search::compile (*parsed.query, *db, *vocab);
-                            if (compiled.ok()) { t.count = search::resultCount (*engineSearch, compiled); smartCounts[n.id] = { json, t.count }; }
-                        }
-                    }
-                }
+                    if (const auto parsed = search::parseSmartQuery (sq.text (0)); parsed.query) t.relPath = parsed.query->text;
+                t.count = countOf (n.id);
             }
             else
             {
                 t.kind = TreeItem::Kind::collection;
-                t.count = countFor (n.id);
+                t.count = countOf (n.id);
             }
             treeItems.push_back (t);
             if (! n.collapsed) addChildren (n.id, childDepth);
@@ -699,16 +718,15 @@ void AppModel::buildOrganisationTree()
         li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
         li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
         li.iconKey = "ui.libraries";
-        { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
+        if (nodeCounts.all >= 0) { auto c = nodeCounts.libraries.find (l.id); li.count = c == nodeCounts.libraries.end() ? 0 : c->second; }
         auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
         rootCollapsed.bind (1, l.id);
         li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
         li.hasChildren = true;
         treeItems.push_back (li);
         if (li.collapsed) continue;
-        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour,"
-                               " (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
-                               "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/')),"
+        // The folder rows; their counts (everything inside) come from the worker with the others.
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour, 0,"
                                " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
                                " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
         st.bind (1, l.id);
@@ -720,7 +738,8 @@ void AppModel::buildOrganisationTree()
             collapsedPrefix.clear();
             TreeItem f;
             f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
-            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = st.int64 (6); f.hasChildren = st.int32 (7) == 1;
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.hasChildren = st.int32 (7) == 1;
+            if (auto c = nodeCounts.folders.find (f.id); c != nodeCounts.folders.end()) f.count = c->second;
             f.iconKey = "ui.folder";
             if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
             treeItems.push_back (f);
@@ -789,6 +808,89 @@ bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std:
     return ok;
 }
 
+bool AppModel::organise (const std::string& what, const std::function<sv::Result<void>()>& change)
+{
+    StallScope scope ("organisation change");
+    auto r = undoSession->organisation (change);
+    if (! r)
+    {
+        editError = what + ": " + r.error().message;
+        log::error (editError);
+        treeDirty = true;
+        notify (onStatus);
+        notify (onData);
+        return false;
+    }
+    afterOrganisationChange();
+    return true;
+}
+
+bool AppModel::buildManualOrder()
+{
+    // Only a node whose own items are what it shows: a collection, or a folder or project without
+    // sub-folders (one with sub-folders lists everything inside it, as before).
+    StallScope scope ("list in manual order");
+    const virt::NodeId node { src.nodeId };
+    auto info = organiser->node (node);
+    if (! info || ! virt::holdsItems (info->kind)) return false;
+    if (info->kind != virt::NodeKind::collection)
+        if (auto kids = organiser->children (node); ! kids || ! kids->empty()) return false;
+    auto items = organiser->items (node);
+    if (! items) return false;
+    ManualOrder m;
+    m.node = src.nodeId;
+    m.collection = info->kind == virt::NodeKind::collection;
+    m.name = info->name;
+    m.kindWord = info->kind == virt::NodeKind::collection ? "Collection" : info->kind == virt::NodeKind::folder ? "Folder" : "Project";
+    if (auto label = organiser->label (node)) m.path = label->path;
+    if (auto pending = organiser->pendingItems (node)) m.pendingItems = (int) pending->size();
+    // The rows as the search engine gives them (every column the browser shows), put in the saved order.
+    search::Query q;
+    q.collectionNodeId = src.nodeId;
+    q.music = search::Query::Music::include;
+    q.limit = 1 << 20;
+    std::map<std::int64_t, search::Row> byId;
+    for (auto& r : engineSearch->run (q)) byId.emplace (r.id, std::move (r));
+    manualRows.clear();
+    for (auto& it : *items)
+    {
+        if (it.ref.kind != virt::ItemRef::Kind::sample) { ++m.virtualItems; continue; }
+        auto f = byId.find (it.ref.id);
+        if (f == byId.end()) continue;
+        manualRows.push_back (f->second);
+        m.itemIds.push_back (it.itemId);
+    }
+    manual = std::move (m);
+    return true;
+}
+
+void AppModel::moveManualItem (int from, int to)
+{
+    if (! manual || from < 0 || from >= (int) manual->itemIds.size() || to < 0 || from == to) return;
+    const auto item = manual->itemIds[(std::size_t) from];
+    const auto node = virt::NodeId { manual->node };
+    const auto keep = manualRows[(std::size_t) from].id;
+    // Position: the index among the other items (the moved one left out), as the Organiser counts.
+    const std::size_t position = (std::size_t) std::min (to, (int) manual->itemIds.size() - 1);
+    organise ("Could not change the order", [&] { return organiser->moveItems ({ item }, node, position); });
+    for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == keep) { selected = (int) i; break; }
+    notify (onSelection);
+}
+
+std::optional<std::int64_t> AppModel::sampleIdForPath (const std::filesystem::path& file)
+{
+    const auto target = file.lexically_normal().generic_string();
+    for (auto& l : library::listLibraries (*db))
+    {
+        const auto root = l.root.lexically_normal().generic_string();
+        if (root.empty() || target.size() <= root.size() + 1 || target.compare (0, root.size(), root) != 0 || target[root.size()] != '/') continue;
+        auto st = db->prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND rel_path = ?2 AND status <> 'trashed'");
+        st.bind (1, l.id).bind (2, target.substr (root.size() + 1));
+        if (st.step()) return st.int64 (0);
+    }
+    return std::nullopt;
+}
+
 void AppModel::showSmartQuery (const search::SmartQuery& q, const std::string& label)
 {
     transientSmart = q;
@@ -799,9 +901,133 @@ void AppModel::showSmartQuery (const search::SmartQuery& q, const std::string& l
     setSource (s);
 }
 
-void AppModel::startBackgroundJob (std::function<void()> job)
+void AppModel::startBackgroundJob (std::function<void (db::Database&)> job)
 {
-    background.push_back (std::async (std::launch::async, std::move (job)));
+    background.push_back (std::async (std::launch::async, [job = std::move (job), file = opts.database]
+    {
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            job (*conn);
+        }
+        catch (const std::exception& e) { log::warning (std::string ("background job: ") + e.what()); }
+    }));
+}
+
+void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart)
+{
+    if (synchronousCounts)
+    {
+        StallScope scope ("smart folder rows (screenshots and measurements)");
+        smartRows = search::resultRows (*engineSearch, *smartAny);
+        smartPending = false;
+        total = (std::int64_t) smartRows.size();
+        selected = total > 0 ? 0 : -1;
+        return;
+    }
+    if (! smartEvaluator) smartEvaluator = std::make_unique<search::SmartEvaluator> (opts.database);
+    // A new folder or new rules supersede what is running. A data change (every 1.5 s during a scan, an
+    // edit) does not restart a running evaluation: one more follows when it ends, so the worker never
+    // queues up behind a scan and the rows shown are at most one evaluation old.
+    if (! restart && smartPending) { smartAnyDirty = true; smartAnyKeep = keepSelected; return; }
+    smartAnyDirty = false;
+    smartPending = true;
+    const auto flag = alive;
+    smartEvaluator->start (smartAnyQuery, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
+    {
+        // On the worker: hand the rows to the message thread; a newer evaluation or a closed model drops them.
+        juce::MessageManager::callAsync ([this, flag, keepSelected, r = std::move (r)]() mutable
+        {
+            if (! flag->load() || ! smartAny || ! smartEvaluator || r.generation != smartEvaluator->current()) return;
+            StallScope scope ("smart folder rows arrived");
+            smartPending = false;
+            if (! r.problem.empty())
+            {
+                editError = "The smart folder \u201c" + src.label + "\u201d cannot be shown: " + r.problem;
+                log::error (editError);
+                notify (onStatus);
+            }
+            smartRows = std::move (r.rows);
+            pages.clear();
+            total = (std::int64_t) smartRows.size();
+            selected = total > 0 ? 0 : -1;
+            if (keepSelected)
+                for (std::size_t i = 0; i < smartRows.size(); ++i) if (smartRows[i].id == *keepSelected) { selected = (int) i; break; }
+            notify (onResults);
+            notify (onSelection);
+            if (smartAnyDirty) evaluateSmartAny (smartAnyKeep ? smartAnyKeep : selectedId(), true);
+        });
+    });
+}
+
+namespace {
+// Every organisation node's count: items with everything inside (one recursive query), and each smart
+// folder by its rules (search::resultCount: the engine's count for All, the union for Any). Then All
+// Samples, each library and each folder, with the Phase 1 sidebar's queries (AppModel::allSamplesCount
+// and buildTree), so the numbers are the same as there.
+AppModel::SidebarCounts computeNodeCounts (db::Database& conn, const std::function<bool()>& stop)
+{
+    AppModel::SidebarCounts out;
+    auto st = conn.prepare ("WITH RECURSIVE tree(root, id) AS (SELECT id, id FROM collection_nodes WHERE trashed_at IS NULL AND kind <> 'smart_folder'"
+                            " UNION ALL SELECT tree.root, c.id FROM collection_nodes c JOIN tree ON c.parent_id = tree.id WHERE c.trashed_at IS NULL)"
+                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id GROUP BY tree.root");
+    while (st.step()) out.nodes[st.int64 (0)] = st.int64 (1);
+    const auto vocabulary = library::Vocabulary::load (conn);
+    search::Engine engine (conn, vocabulary);
+    auto smart = conn.prepare ("SELECT n.id, q.query_json FROM collection_nodes n JOIN saved_queries q ON q.node_id = n.id WHERE n.kind = 'smart_folder' AND n.trashed_at IS NULL");
+    while (smart.step())
+    {
+        if (stop()) return out;
+        const auto parsed = search::parseSmartQuery (smart.text (1));
+        if (! parsed.query) continue;
+        const auto compiled = search::compile (*parsed.query, conn, vocabulary);
+        if (compiled.ok()) out.nodes[smart.int64 (0)] = search::resultCount (engine, compiled);
+    }
+    if (stop()) return out;
+    out.all = conn.scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.enabled = 1 AND s.status <> 'trashed'");
+    auto libs = conn.prepare ("SELECT library_id, count(*) FROM sample_files WHERE status <> 'trashed' GROUP BY library_id");
+    while (libs.step()) out.libraries[libs.int64 (0)] = libs.int64 (1);
+    if (stop()) return out;
+    auto folders = conn.prepare ("SELECT f.id, (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
+                                 "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/'))"
+                                 " FROM folders f WHERE f.rel_path <> ''");
+    while (folders.step()) out.folders[folders.int64 (0)] = folders.int64 (1);
+    return out;
+}
+} // namespace
+
+void AppModel::countNodesLater()
+{
+    nodeCountsWanted = false;
+    if (synchronousCounts)
+    {
+        StallScope scope ("count sidebar (screenshots and measurements)");
+        nodeCounts = computeNodeCounts (*db, [] { return false; });
+        return;
+    }
+    if (nodeCountsRunning) { nodeCountsWanted = true; return; }     // one at a time: counted again when this one ends
+    nodeCountsRunning = true;
+    const auto flag = alive;
+    startBackgroundJob ([this, flag] (db::Database& conn)
+    {
+        SidebarCounts counts;
+        bool ok = true;
+        try
+        {
+            search::QueryInterrupt interrupt (conn, [flag] { return ! flag->load(); });   // closing: stop at once
+            counts = computeNodeCounts (conn, [flag] { return ! flag->load(); });
+        }
+        catch (const std::exception& e) { ok = false; if (flag->load()) log::warning (std::string ("sidebar counts failed: ") + e.what()); }
+        juce::MessageManager::callAsync ([this, flag, ok, counts = std::move (counts)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("sidebar counts arrived");
+            nodeCountsRunning = false;
+            if (ok) nodeCounts = std::move (counts);
+            treeDirty = true;                    // rebuilt with the new counts; asks again if the data changed meanwhile
+            notify (onData);
+        });
+    });
 }
 
 // ---- details --------------------------------------------------------------------------------------
@@ -1197,9 +1423,10 @@ void AppModel::afterEdit (std::int64_t, bool labelsChanged)
     pages.clear();
     // A rating, favourite or category can change what a smart folder holds: recount, and list an Any
     // folder again (its rows are kept in memory).
-    smartCounts.clear();
+    clearSmartCounts();
     treeDirty = true;
-    if (smartAny) { smartRows = search::resultRows (*engineSearch, *smartAny); total = (std::int64_t) smartRows.size(); if (selected >= total) selected = (int) total - 1; }
+    if (smartAny) evaluateSmartAny (selectedId(), false);
+    if (manual) { buildManualOrder(); total = (std::int64_t) manualRows.size(); if (selected >= total) selected = (int) total - 1; }
     if (labelsChanged) updateReviewCount();
     notify (onResults);
     notify (onSelection);
@@ -1293,7 +1520,7 @@ void AppModel::afterOrganisationChange()
 {
     editError.clear();
     treeDirty = true;
-    smartCounts.clear();
+    clearSmartCounts();
     pages.clear();
     notify (onData);
     // A collection's items or a smart folder's rules may have changed: list the source again.

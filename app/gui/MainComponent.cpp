@@ -237,6 +237,30 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
         onOpenEditor();   // E-6: the sample editor on the selected sample
         return true;
     }
+    // Screen 02's shortcuts for the selected organisation row: ⇧⌘N new folder inside, ⌘D duplicate,
+    // ⌥← collapse everything inside (outside the undo history, D-39).
+    if (model.organisationSidebar() && model.source().nodeId > 0)
+    {
+        const virt::NodeId node { model.source().nodeId };
+        const auto mods = k.getModifiers();
+        if ((k.getKeyCode() == 'N' || k.getKeyCode() == 'n') && mods.isCommandDown() && mods.isShiftDown())
+        {
+            if (auto info = model.organisation().node (node); info && virt::childAllowed (info->kind, virt::NodeKind::folder)) model.createNode (node.value, virt::NodeKind::folder);
+            return true;
+        }
+        if ((k.getKeyCode() == 'D' || k.getKeyCode() == 'd') && mods.isCommandDown() && ! mods.isShiftDown())
+        {
+            model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (node); if (! r) return r.error(); return {}; });
+            return true;
+        }
+        if (k.getKeyCode() == juce::KeyPress::leftKey && mods.isAltDown())
+        {
+            (void) model.organisation().setCollapsedRecursive (node, true);
+            model.rebuildTree();
+            sidebar.repaint();
+            return true;
+        }
+    }
     return browserPanel.keyPressed (k);
 }
 
