@@ -26,21 +26,44 @@ if(TARGET sv_virtual)
   target_include_directories(sv_fuzz_organisation PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/organisation")
   catch_discover_tests(sv_tests_organisation DISCOVERY_MODE PRE_TEST TEST_PREFIX "organisation: " ADD_TAGS_AS_LABELS PROPERTIES TIMEOUT 600)
 
-  # Coverage-guided fuzzing with libFuzzer (Review 02, E-115): off by default; needs clang with compiler-rt.
-  # cmake -DSV_ORG_LIBFUZZER=ON -DCMAKE_CXX_COMPILER=clang++ ... ; then e.g.
+  # The fuzz harnesses as ordinary tests (Linux: the harnesses use ELF weak symbols): every committed seed
+  # (fuzz/seeds, minimised by run.sh) and named regression input (fuzz/regressions, inputs that once failed)
+  # is replayed through its harness, whose invariants abort on any failure.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(h png backup collection)
+      add_executable(sv_fuzz_replay_${h} ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/harness_${h}.cpp ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/replay.cpp)
+      target_link_libraries(sv_fuzz_replay_${h} PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_contracts sv_synthetic)
+      target_compile_definitions(sv_fuzz_replay_${h} PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+      target_include_directories(sv_fuzz_replay_${h} PRIVATE "${PROJECT_SOURCE_DIR}/tools/svault" "${PROJECT_SOURCE_DIR}/modules/sv_virtual/src")
+      add_test(NAME "organisation: fuzz seeds and regression inputs replay through the ${h} harness"
+               COMMAND sv_fuzz_replay_${h} ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/seeds/${h} ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/regressions/${h})
+      set_tests_properties("organisation: fuzz seeds and regression inputs replay through the ${h} harness" PROPERTIES LABELS "organisation;fuzz-replay" TIMEOUT 600)
+    endforeach()
+  endif()
+
+  # Coverage-guided fuzzing with libFuzzer (Review 02, E-115; doc 15: portable-collection import): off by
+  # default; needs clang with compiler-rt (Ubuntu: libclang-rt-18-dev). For example
+  #   cmake -DSV_ORG_LIBFUZZER=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ...
   #   sv_fuzz_png -max_total_time=600 tests/streams/organisation/fuzz/corpus/png tests/streams/organisation/fixtures/png
-  # Where no libFuzzer runtime exists (this sandbox), tests/streams/organisation/fuzz/run.sh drives the same
-  # harnesses with an in-house coverage-guided loop.
+  # The code under test is compiled into each harness with the fuzzer's coverage instrumentation (and
+  # ASan/UBSan); the rest links from the uninstrumented libraries, whose copies of those files the
+  # linker then leaves out. tests/streams/organisation/fuzz/run.sh builds the same harnesses without CMake,
+  # with libFuzzer ("libfuzzer") or, where no libFuzzer runtime exists, with an in-house driver.
   option(SV_ORG_LIBFUZZER "Build Stream B's libFuzzer harnesses (clang)" OFF)
   if(SV_ORG_LIBFUZZER)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
       message(FATAL_ERROR "SV_ORG_LIBFUZZER needs clang (-fsanitize=fuzzer)")
     endif()
-    foreach(h png backup)
-      add_executable(sv_fuzz_${h} ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/harness_${h}.cpp)
-      target_compile_options(sv_fuzz_${h} PRIVATE -fsanitize=fuzzer,address,undefined)
+    set(_org ${PROJECT_SOURCE_DIR}/modules/sv_virtual/src)
+    set(_fuzz_src_png ${_org}/Png.cpp)
+    set(_fuzz_src_backup ${_org}/Png.cpp ${_org}/Backup.cpp ${_org}/Internal.cpp ${_org}/Icons.cpp ${_org}/ChangeSet.cpp
+        ${PROJECT_SOURCE_DIR}/modules/sv_search/src/SmartQuery.cpp)
+    set(_fuzz_src_collection ${_fuzz_src_backup} ${_org}/Collection.cpp ${_org}/Zip.cpp)
+    foreach(h png backup collection)
+      add_executable(sv_fuzz_${h} ${CMAKE_CURRENT_LIST_DIR}/organisation/fuzz/harness_${h}.cpp ${_fuzz_src_${h}})
+      target_compile_options(sv_fuzz_${h} PRIVATE -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
       target_link_options(sv_fuzz_${h} PRIVATE -fsanitize=fuzzer,address,undefined)
-      target_link_libraries(sv_fuzz_${h} PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_synthetic)
+      target_link_libraries(sv_fuzz_${h} PRIVATE sv_virtual sv_search sv_library sv_db sv_core sv_contracts sv_synthetic)
       target_compile_definitions(sv_fuzz_${h} PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
       target_include_directories(sv_fuzz_${h} PRIVATE "${PROJECT_SOURCE_DIR}/tools/svault" "${PROJECT_SOURCE_DIR}/modules/sv_virtual/src")
     endforeach()

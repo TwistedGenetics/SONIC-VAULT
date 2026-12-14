@@ -4,6 +4,7 @@
 // Invariants beyond "no sanitizer report": anything decode() accepts has consistent sizes; canonicalise()
 // of an accepted file gives the same RGBA pixels, only IHDR/IDAT/IEND, and is idempotent.
 #include "sv/virtual/Png.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,9 @@
 #include <vector>
 
 using namespace sv::virt;
+
+extern "C" std::size_t LLVMFuzzerMutate (std::uint8_t* data, std::size_t size, std::size_t maxSize) __attribute__ ((weak));
+extern "C" void SvFuzzFixup (std::vector<std::uint8_t>& d);
 
 namespace {
 [[noreturn]] void broken (const char* what)
@@ -66,4 +70,18 @@ extern "C" void SvFuzzFixup (std::vector<std::uint8_t>& d)
         for (int k = 0; k < 4; ++k) d[pos + 8 + len + (std::size_t) k] = (std::uint8_t) ((crc >> (24 - 8 * k)) & 0xFF);
         pos += 12 + len;
     }
+}
+
+// Under libFuzzer, which never calls SvFuzzFixup: libFuzzer's own mutation, then the CRC repair half of the
+// time, as the in-house driver does. The driver has no LLVMFuzzerMutate; there this returns 0 and the
+// driver mutates the input itself.
+extern "C" std::size_t LLVMFuzzerCustomMutator (std::uint8_t* data, std::size_t size, std::size_t maxSize, unsigned int seed)
+{
+    if (! LLVMFuzzerMutate) return 0;
+    const auto n = LLVMFuzzerMutate (data, size, maxSize);
+    if (seed % 2 == 0) return n;
+    std::vector<std::uint8_t> d (data, data + n);
+    SvFuzzFixup (d);
+    std::copy (d.begin(), d.end(), data);
+    return d.size();
 }

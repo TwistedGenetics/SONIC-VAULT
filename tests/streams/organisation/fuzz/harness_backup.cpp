@@ -28,6 +28,8 @@ using namespace sv::virt;
 namespace fs = std::filesystem;
 namespace json = sv::json;
 
+extern "C" std::size_t LLVMFuzzerMutate (std::uint8_t* data, std::size_t size, std::size_t maxSize) __attribute__ ((weak));
+
 namespace {
 [[noreturn]] void broken (const std::string& what)
 {
@@ -180,7 +182,7 @@ extern "C" int LLVMFuzzerTestOneInput (const std::uint8_t* data, std::size_t siz
         if (! report->undoable) broken ("a small restore was not undoable");
         auto u = w.organiser->undo();
         if (! u) broken ("undo of a restore failed: " + u.error().message);
-        w.organiser->clearRedo();
+        (void) w.organiser->clearRedo();
     }
     if (w.dump() != w.base) broken ("the organisation changed");
     return 0;
@@ -189,8 +191,12 @@ extern "C" int LLVMFuzzerTestOneInput (const std::uint8_t* data, std::size_t siz
 extern "C" std::size_t LLVMFuzzerCustomMutator (std::uint8_t* data, std::size_t size, std::size_t maxSize, unsigned int seed)
 {
     std::mt19937 g (seed);
+    // Not JSON (or one time in four): libFuzzer's own byte mutations; the in-house driver, which has no
+    // LLVMFuzzerMutate, mutates bytes itself when this returns 0.
+    auto fallback = [&]() -> std::size_t { return LLVMFuzzerMutate ? LLVMFuzzerMutate (data, size, maxSize) : 0; };
+    if (g() % 4 == 0) return fallback();
     auto doc = json::parse (std::string_view (reinterpret_cast<const char*> (data), size));
-    if (! doc || ! doc->isObject()) return 0;     // nothing structured to do: the driver mutates bytes instead
+    if (! doc || ! doc->isObject()) return fallback();
     std::vector<std::string> strings;
     collectStrings (*doc, strings);
     int target = (int) (g() % countValues (*doc));
@@ -203,7 +209,7 @@ extern "C" std::size_t LLVMFuzzerCustomMutator (std::uint8_t* data, std::size_t 
         mutated.set (sv::contracts::backupIntegrityMember, std::move (integrity));
     }
     const auto out = json::write (mutated);
-    if (out.size() > maxSize) return 0;
+    if (out.size() > maxSize) return fallback();
     std::memcpy (data, out.data(), out.size());
     return out.size();
 }
@@ -224,4 +230,11 @@ extern "C" int SvFuzzWriteSeeds (const char* dir)
         ++n;
     }
     return n;
+}
+
+// Under libFuzzer: SV_FUZZ_WRITE_SEEDS=DIR writes the seeds before fuzzing starts.
+extern "C" int LLVMFuzzerInitialize (int*, char***)
+{
+    if (const char* dir = std::getenv ("SV_FUZZ_WRITE_SEEDS")) { fs::create_directories (dir); std::printf ("wrote %d seeds to %s\n", SvFuzzWriteSeeds (dir), dir); }
+    return 0;
 }
