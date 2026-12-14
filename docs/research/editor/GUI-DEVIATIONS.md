@@ -126,3 +126,30 @@ engine shows it, before any edit, beside the mockup. What differs from the mocku
 | B-4 | Region "62,264 – 186,782 · bars 2–3"; Loop "forward · bar 3 · no crossfade" | Region "62,264 – 186,782"; Loop "forward · 124,544 – 186,782 · no crossfade", ellipsised to fit | Bars need the source tempo, which the recipe holds only inside a time stretch; the engine writes frames, which are exact. The window still adds bars to the region when a marker is dragged (D-5). |
 | B-5 | Vintage sampler "SP-1200 style · 12-bit · drive 0.30" | "SP-1200 style · drive 0.30" | Bit depth is not a parameter of the recipe's vintage sampler; the engine writes only what the recipe holds (D-41). |
 | B-6 | (a count of one is not drawn) | "1 slice", "Slices → 1 virtual sample…" | The window wrote "1 slices"; singular wording for a count of one (nothing changes at 16). |
+
+## 9. The editor inside the app (E-6, 14 December 2026)
+
+The variant A window opens from the app: **Edit › Open in Sample Editor** (⌘E) on the browser's selected
+sample (`app/gui/EditorHost.*`). The approved designs show the editor as its own window and do not draw
+how it is opened; a menu command with a shortcut is the app's existing pattern (Library Health, Edit ›
+Undo). It opens the original's newest virtual sample, or a new one when there is none; Stream B's
+collections will open a specific virtual sample. Saving writes the library database (doc 10 §2:
+`recipes`, `virtual_samples`, `virtual_recipe_history`); auditioning plays the processed render or the
+original on the app's audio engine.
+
+| # | Mockup | In the app | Reason |
+|---|---|---|---|
+| I-1 | The window draws a title bar with traffic lights and "Sample Editor — name (detail)" | The system's title bar (macOS) carries the traffic lights and that title; the window draws no title bar of its own and everything below moves up by 36 px | The mockup's title bar is a macOS title bar; drawing a second one would duplicate it. The gallery checks that the window without its title bar is the same drawing, 36 px higher: no pixel more than one level apart in any channel and at most 100 pixels apart at all. This was first written as exact equality; the first run found 10 of 1,703,520 pixels one level apart (antialiased edges drawn 36 px higher round differently), so the check was changed to the tolerance above, before the run recorded in the Review 03 package (at 0d73e22: 10 of 1,703,520 pixels apart, by one level at most; all 69 gallery checks pass). Side by side: `window/window-in-app@1x.png` (the mockup below its title bar beside the window, 1680 x 1014). The minimum size becomes 1360 x 824 inside the system frame. |
+| I-2 | Render to store, Export…, the WAV drag tile available | Unavailable, with the reason | The render store (C6) and the export screens are Stream F's (the export screens await the owner's approval); dragging a variation to a collection is Stream B's organisation. Not pretended (D-42). |
+| I-3 | "Into collection" with a collection | "No collections in this build" | The organisation (Stream B) is not in this branch; the variation is saved without a collection. |
+| I-4 | Recipe versions: "open", "compare" | "open" for the version equal to the session's recipe, "load" for the others | There is no compare view; a version is loaded into the session as one undo step ("Open version 2"). |
+| I-5 | MIDI line "Keystation 49 · ch 1", the keyboard plays notes | MIDI line "none"; keys report notes but play nothing | Playing the sample from the keyboard needs the voice resampler (plan P-11), not built; MIDI input is not routed to the editor yet. |
+| I-6 | Title detail "(virtual sample, version 3)" | "(new virtual sample, not saved)" until the first Save, then "(virtual sample, version N)"; " — Edited" in the system title while there are unsaved changes | The window's state is the database's. |
+
+**Gallery change disclosed (14 December).** The layout-fault walk ("no two components overlap and none
+leaves the window") is documented to count a viewport as one component (L-4: what it holds is clipped to
+it and may be scrolled); it went inside the History viewport instead. That had never mattered until the
+in-app minimum size (1360 x 824), where the History list is scrolled so the current step stays in view
+and its top lies above the viewport (14, −18 in window coordinates), which the walk reported as outside
+the window. The walk now stops at a `juce::Viewport` as documented; the viewport itself is still checked
+against every other component and the window. No other check changed.

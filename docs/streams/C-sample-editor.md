@@ -32,10 +32,40 @@ Phase 1 PCM access (C1). Provides C4 (to F and audition). Uses F's render cache 
 
 ## Status
 
-*14 December 2026, tenth increment (session of 14 December: recovery, the window bound to the engine,
-the C4 interface documented, a Windows defect fixed, DSP-Lab validation), branch `phase-3/sample-editor`.
-Nothing is integrated into `develop`. Review 03 evidence, with the recovery record:
-[docs/parallel/review-03/stream-C.md](../parallel/review-03/stream-C.md).*
+*14 December 2026, eleventh increment (the editor in the app, E-6; the S-5 candidates measured, E-9),
+branch `phase-3/sample-editor`. Nothing is integrated into `develop`. Review 03 evidence, with the
+recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/stream-C.md).*
+
+**Eleventh increment (14 December, continued).**
+- **The editor in the app (E-6, for the lead's review: `app/` is not this stream's path):** Edit › Open
+  in Sample Editor (⌘E) on the browser's selected sample opens the variant A window in its own window
+  (`app/gui/EditorHost.*`), with the system title bar as the mockup's (GUI-DEVIATIONS I-1). The original
+  is read from the library database and decoded through C1 on a worker; the editor opens its newest
+  virtual sample or a new one. Save, Save as new variation and opening a saved version write the
+  library's `recipes` (insert only), `virtual_samples` and `virtual_recipe_history` (`RecipeStore`,
+  `EditorDocument` in `sv_editor`; no schema change). A · Processed, B · Original and Play slice are
+  rendered on a worker and played by the app's `AuditionEngine`; the audio thread only reads the clips.
+  Render to store, Export, the WAV tile and collections are unavailable with their reasons (Streams F
+  and B); the keyboard plays nothing yet (P-11).
+- **Checked:** `test_editor_document.cpp` (3 cases: save, versions, reopen exactly, a variation, a
+  changed source refused, recipes immutable, the source's bytes unchanged; the engine on its own audio
+  thread with the real-time hooks while the message thread hands it clips, also under ThreadSanitizer);
+  the gallery's in-app checks (the window without its own title bar is the same drawing 36 px higher,
+  at 1680 x 1014 and at the in-app minimum 1360 x 824); and the app itself under a virtual display,
+  `SonicVault --editor-selftest` (10 checks, all passing, at 0527cd8 under `xvfb-run`: opened through the app's path on the selected sample, Reverse as one undo step, Save in the library database, Play through the app's audio engine on the simulated device, Close, the source byte-identical).
+- **S-5 candidates measured (E-9; evaluation only, never linked into the app):** Signalsmith Stretch
+  1.4.0 and Bungee 2.4.43 Basic, fetched at pinned commits behind `SV_S5_CANDIDATES` (off by default),
+  through the unchanged harness and criteria (`sv_s5_eval`). **Neither meets the transparent criteria:**
+  each fails at least one of T1 to T8 and T10 in all 16 conditions (attack softening T6 and pre-echo T7
+  almost everywhere; Signalsmith's pitch T2 in five, Bungee's onsets T3/T4 in several; LSD above 4 dB at
+  ±12 semitones), while both keep the length exactly, are deterministic with fixed settings and read
+  about 1 to 2.5 dB LSD when stretching (WSOLA 5.1 to 8.6). T9 and T11 are not measured (ERROR).
+  Synthetic material only. The S-5 test keeps failing; no candidate is proposed for adoption
+  (S5-EVALUATION-PLAN.md §8).
+- **Found by CI and fixed:** a colour literal in `app/gui/EditorHost.cpp` failed the repository's theme
+  check (AP-04) in every job of run 49230063588; fixed in f1f7dd1. Run 49241288066 at f1f7dd1: only the
+  intended S-5 test fails, in every job (macOS 260 of 261, macOS TSan 257 of 258, Windows 244 of 245,
+  Linux ASan/UBSan 252 of 253), the Linux GUI job passes and golden is 17 of 17 on three platforms.
 
 **Tenth increment (14 December).**
 - **Recovered** the handover state (local head `0b02cba`, 15 commits, and the draft Review 03 file);
@@ -213,11 +243,11 @@ Nothing is integrated into `develop`. Review 03 evidence, with the recovery reco
 - Golden render hashes per platform (`test_golden.cpp`, `data/render_golden.json`) for the CI matrix.
 - [What the D-31 mockups need from the engine](../research/editor/MOCKUP-ENGINE-GAPS.md).
 
-**Tests.** `sv_tests_editor`, 79 test cases at bd779ce (14 December). With GCC 13.3, GCC ASan/UBSan and
-GCC ThreadSanitizer, 78 pass in each. One fails: the S-5 harness test, a known failure kept failing by
-the lead's decision. Sanitizers report nothing. (Clang 18.1.3, used until the ninth increment, cannot be
-built through the lead's shared build wrapper in this workspace; CI covers clang on macOS. Details in the
-Review 03 package, section 5.) The GUI gallery: 64 checks, all passing.
+**Tests.** `sv_tests_editor`, 82 test cases at 5848828 and f1f7dd1 (14 December). With GCC 13.3, GCC ASan/UBSan,
+GCC ThreadSanitizer and clang 18.1.3 (the lead's new `clang` kind), 81 pass in each. One fails: the S-5
+harness test, a known failure kept failing by the lead's decision (8.50 / 5.95 / 5.14 / 7.28 dB).
+Sanitizers report nothing. The GUI gallery: 69 checks, all passing; the app's `--editor-selftest`:
+10 checks, all passing. Exact commands and commits: Review 03 package, section 5.
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
@@ -228,9 +258,9 @@ Review 03 package, section 5.) The GUI gallery: 64 checks, all passing.
   output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
   96 kHz; formats other than WAV.
-- The spectrogram view; the window opened from the app (the library, saving versions, audition through
-  the audio engine; the window is bound to EditSession since the tenth increment); a macOS comparison of
-  the GUI.
+- The spectrogram view; a macOS comparison of the GUI; the keyboard playing the sample (P-11); opening
+  a chosen virtual sample from a collection (Stream B); Render to store and Export from the window
+  (Stream F).
 
 **Limitations.**
 - The editor's session still holds the whole source in memory (`readAll`), which its tools need; the

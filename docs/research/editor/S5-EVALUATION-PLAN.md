@@ -1,6 +1,7 @@
 # Spike S-5: stretcher and pitch-shifter evaluation plan (D-11)
 
-Status: **plan, nothing evaluated yet.** Owner decision D-11: evaluate before choosing; include the
+Status: **plan; the evaluation baseline (§7) and two candidates (§8, 14 December 2026) measured; nothing
+chosen.** Owner decision D-11: evaluate before choosing; include the
 classic Akai modes; judge character modes by their own criteria. ADR-0004 names Signalsmith Stretch as
 the provisional default. The adapter interface is `modules/sv_dsp/include/sv/dsp/Stretcher.h`.
 
@@ -241,4 +242,102 @@ Formant preservation, stereo coherence and speed are not measured yet (plan §4)
 sanity bounds (the LSD guard's history is given above). None of these are acceptance criteria.
 
 **Next:** when the owner approves candidates (§1), each goes behind the adapter in its own test-only
-target and through the same harness, then the listening tests (§5).
+target and through the same harness, then the listening tests (§5). (Done for Signalsmith Stretch and
+Bungee on 14 December, after the lead's E-9 decision: §8.)
+
+## 8. Candidates measured (14 December 2026, lead decision E-9)
+
+**What and how.** The lead approved Signalsmith Stretch (MIT, with Signalsmith Linear) and Bungee
+(MPL-2.0, with Eigen and PFFFT) as **evaluation-only test dependencies** (registered in
+`docs/registers/`: S-5 measurement only, not linked into the app or any shipped target). They are fetched
+at pinned commits by `tests/streams/editor.cmake` only with `-DSV_S5_CANDIDATES=ON` (off by default, so
+CI and every normal build never fetch them): Signalsmith Stretch `a670068` (1.4.0), Signalsmith Linear
+`de55e6a` (0.6.4), Bungee `f52feaf` (v2.4.43, the open-source edition "Basic") with its submodules Eigen
+`c29c800` (compiled with `EIGEN_MPL2_ONLY`) and PFFFT `02fe771`. The vendors' own CMake files are not run;
+our targets compile their sources (PFFFT without `-ffast-math`). Each candidate sits behind the stretcher
+adapter (`eval/CandidateAdapters.h`) with the library's defaults (Signalsmith `presetDefault()` and its
+whole-buffer `exact()`; Bungee's grain loop as its command line runs it), in float.
+
+The tool `sv_s5_eval` (`eval/s5_candidates.cpp`) measures T1 to T8 and T10 of
+[S5-CRITERIA.md](S5-CRITERIA.md) (committed 2 December, unchanged) at the time ratios ×0.5, ×0.8,
+×1.25, ×2 (`evaluate()`, the harness of §7) and the pitch shifts −12, −7, +7, +12 semitones with the
+length kept (`evaluateShift()`, defined and committed in 0de34b0 before any candidate was measured),
+each at 44.1 and 48 kHz: 16 conditions per candidate. The WSOLA evaluation baseline is measured beside
+them (it refuses pitch shifts). **T9** (stereo coherence) needs `tg.eval.stereo/1`, which is not defined
+yet, and **T11** is the owner's listening test: both are **ERROR (not measured)** for every candidate.
+
+**Environment.** Cloud workspace, Linux x86-64 (kernel 6.18), Intel Xeon 2.1 GHz, 2 cores; clang 18.1.3,
+RelWithDebInfo (`svbuild.sh … clang -DSV_S5_CANDIDATES=ON`); run in the shared slot (`svrun.sh`).
+Material is synthetic (§7); none of it is music, and nothing here is a statement about musical quality.
+
+**Run 1** (04:46 UTC, the code of 8dfae09; output verbatim in
+[S5-CANDIDATES-run1.txt](S5-CANDIDATES-run1.txt)). Reading it found two places where the run did not
+do what the criteria say. Neither changes a threshold, a condition or the material:
+1. **T2's instrument.** The criterion measures pitch with the four-parameter sine fit; the harness's
+   `evaluate()` estimates frequency from zero crossings (the S-5 test's measure since the third
+   increment). Run 2 reports T2 from the IEEE 1057 four-parameter fit over the middle 80 % of the tone's
+   output (`SineFit.h`: the resampling tests' fit, committed in the seventh increment and checked against
+   SciPy by `check_resampling.py`), with the zero-crossing value beside it. The S-5 test keeps its own
+   measure, unchanged.
+2. **Deterministic settings.** The criteria render "with deterministic settings". Signalsmith's default
+   constructor seeds its random engine from `std::random_device`; the library uses it to randomise
+   phases when the time factor exceeds 2. Run 1 read T10 "differs" at ×2, 44.1 kHz. Run 2 uses the
+   library's seeded constructor (seed 1), as any product use would have to (renders are pure functions,
+   rule 2). T10 now also compares the tone's output, not only the bursts and the tones over noise.
+
+In run 1 every condition of both candidates already failed at least one criterion other than T2 and
+T10 (16 of 16 for each, re-derived from the TSV), so neither correction could change the verdict;
+run 2 is the record.
+
+**Run 2** (06:28 UTC, the code of 5848828; output verbatim in
+[S5-CANDIDATES-run2.txt](S5-CANDIDATES-run2.txt)). Conditions failing each criterion, of 16 per candidate:
+
+| Criterion | Signalsmith Stretch 1.4.0 | Bungee 2.4.43 Basic | WSOLA baseline (8 time conditions; refuses pitch shifts) |
+|---|---|---|---|
+| T1 length exactly 0 | 0 | 0 | 0 |
+| T2 pitch within ±1 cent (fit) | 5 (pitch shifts −12, −7, +7 st at 44.1 kHz; −12, +12 st at 48 kHz) | 0 (largest 0.003 cent) | 0 |
+| T3 onset recall ≥ 0.95 | 4 (lowest 0.43) | 7 (lowest 0.29) | 0 |
+| T4 onset timing ≤ 5 / 10 ms | 3 | 10 | 2 |
+| T5 at most 1 extra onset | 4 | 4 | 2 |
+| T6 attack out/in ≤ 2.0 | **16** (2.50 to 12.56) | 14 (1.33 to 8.25) | 2 |
+| T7 pre-echo ≤ −20 dB | 12 (−21.1 to −10.5 dB over all) | 13 (−21.4 to −11.5 dB over all) | 4 |
+| T8 LSD < 4.0 dB | 4 (time 1.00 to 2.49 dB; pitch 0.90 to 8.03 dB) | 2 (time 0.85 to 2.41 dB; pitch 1.35 to 5.80 dB) | 8 (5.14 to 8.64 dB) |
+| T9 stereo coherence | ERROR (not measured) | ERROR | ERROR |
+| T10 identical bytes, twice | 0 | 0 | 0 |
+| T11 listening | ERROR (owner's test) | ERROR | ERROR |
+| **Conditions failing at least one** | **16 of 16** | **16 of 16** | 8 of 8 processed (8 refused) |
+
+Every failure, condition by condition, is in the run's output; none is averaged away.
+
+**Verdict.** **Neither candidate meets the transparent criteria.** Each fails at least one of T1 to T8
+and T10 in every one of its 16 conditions, and fails at least one criterion other than T2 and T10 in
+every condition. T9 and T11 are not measured. What the numbers say, on this synthetic material only:
+- Both keep the length exactly (T1) and are deterministic with fixed settings (T10).
+- Both read far lower log-spectral distance than the WSOLA baseline when stretching (about 1 to 2.5 dB
+  against 5.1 to 8.6 dB), but both exceed 4.0 dB at ±12 semitones (Signalsmith 4.25 to 8.03 dB, Bungee
+  5.51 to 5.80 dB at +12).
+- Both soften attacks (T6) almost everywhere and leave energy before the onset (T7, mostly −11 to
+  −20 dB against the −20 dB criterion); Bungee also loses or moves onsets in several conditions (T3,
+  T4) and both add onsets at ×2 (T5).
+- Signalsmith's pitch shifts miss ±1 cent in five of eight conditions. In four of them the fit and the
+  zero-crossing estimate disagree by 7 to 36 cents (for example −12 st at 48 kHz: fit +42.65, zero
+  crossings +6.56 cents): the shifted tone is not one steady sinusoid there (two components or
+  modulation), so the size of those figures is not a pitch error that can be read off; the verdict is
+  the same under both estimates in every condition. The outputs were not examined further.
+- Changes between the runs (compared value by value from the two TSV files): only Signalsmith's ×2 at
+  44.1 kHz changed, the condition run 1 found non-deterministic. With the fixed seed it is
+  deterministic and reads onset recall 0.86 (1.00 with run 1's seed: a further T3 failure), median onset
+  error 1.88 ms (1.61), attack 10.79 ms (9.86), pre-echo −15.9 dB (−15.8) and LSD 2.49 dB (2.49). Every
+  other measured value is identical in both runs; T2 differs only by its instrument.
+
+**Independent re-derivation.** The verdicts were derived a second time from the tool's raw TSV output
+(every measured value) by a separate Python script applying the thresholds of S5-CRITERIA.md; the counts per
+criterion and candidate agree with the tool's own table in both runs.
+
+**What is not concluded.** Only the library defaults were measured. Other settings exist (Signalsmith's
+`presetCheaper()` and custom block and interval sizes; Bungee's commercial "Pro" edition), but choosing
+settings after seeing these results would be tuning to the test: a further run needs its settings
+written down first and the lead's agreement. T9 needs `tg.eval.stereo/1` defined and committed first;
+T11 is the owner's. Material is synthetic only. **The S-5 test stays failing** (the WSOLA baseline,
+§7); no candidate is proposed for adoption, which would need an ADR and the owner's decision.
+

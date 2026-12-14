@@ -9,8 +9,9 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
 
 ## 1. Exact commit and source paths
 
-- Reviewed head: **3c61516** (the last code push of this increment; CI run 49199297685); this file and
-  the documents of the session are committed after it with `[skip ci]`.
+- Reviewed head: **f1f7dd1** (the last code push, the fifth CI push of the session; CI run 49241288066); this
+  file and the documents of the increment are committed after it with `[skip ci]`. Before it: 5848828
+  (run 49230063588) and 3c61516 (run 49199297685).
 - Base: `origin/develop` 8778ee1 (merged at b36593b: C1 pcm-access/1.2, C2 embedding/1.2, D-43 to D-48).
   Review 01 package head: 7b1aa9f.
 - Stream C's own paths:
@@ -21,14 +22,27 @@ file and every commit before it). Pull request into `develop`: #5 (draft). Nothi
     (the P-2 proposal commit afa1d10 only);
   - `docs/research/editor/`, `docs/streams/C-sample-editor.md`, `schema/proposed/C-slice-markers.sql`,
     this file.
-- Not touched by the stream: shared CMake, CI, registers, `schema/migrations/`, `modules/sv_db`, `app/`,
-  Phase 1 code, Paula's Revenge, DSP-Lab.
+- Outside the stream's own paths, **for the lead's review** (14 December, at the lead's direction):
+  - `app/` (E-6, the editor in the app): new `app/gui/EditorHost.*`; `Main.cpp` (Edit › Open in Sample
+    Editor, ⌘E, and the `--editor-selftest` mode); `MainComponent` (⌘E); `AppModel.h` (three one-line
+    accessors for the audition engine); `app/CMakeLists.txt` (the two sources, `sv_editor` and
+    `sv_editor_gui` linked).
+  - `docs/registers/dependency-register.md` and `licence-register.md`: the evaluation-only S-5 rows the
+    lead asked for (E-9).
+- Not touched by the stream: shared top-level CMake, CI, `schema/`, `modules/sv_db`, Phase 1 code,
+  Paula's Revenge, DSP-Lab, TG-Development.
 
 ## 2. CI runs
 
 | Run | Workflow | Commit | Result |
 |---|---|---|---|
-| **49199297685** | Build and test (PR #5, full matrix) | **3c61516** (reviewed code head) | Only the intended S-5 test fails, in every job: macOS arm64 app + tests 257 of 258; macOS ThreadSanitizer 254 of 255, no TSan report; Windows x64 241 of 242; Linux x64 ASan/UBSan 249 of 250, sanitizer-report step passed; Linux GUI build and screenshot regression passed. Golden table 17 of 17 renders, keys and keys-before-rendering identical on macos-arm64, windows-x86_64, linux-x86_64. Read by the stream from the job logs. |
+| **49241288066** | Build and test (PR #5, full matrix) | **f1f7dd1** (reviewed code head) | **Only the intended S-5 test fails, in every job:** macOS arm64 app + tests 260 of 261, macOS ThreadSanitizer 257 of 258 (no TSan report), Windows x64 244 of 245, Linux x64 ASan/UBSan 252 of 253 ("No sanitizer reports in Sonic Vault code"); Linux GUI build, screenshots, evidence self-test and baseline comparison passed; golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The theme check passes everywhere. Read by the stream from the job logs. |
+| 49241279820 | Stream checks (push) | f1f7dd1 | Linux 252 of 253, S-5 only, no sanitizer reports in Sonic Vault code; Python prototypes passed. |
+| 49241288061 | Phase 0 checks | f1f7dd1 | passed. |
+| **49230063588** | Build and test (PR #5, full matrix) | 5848828 | **Two failures in every test job: the intended S-5 test and `gui_theme_has_no_literal_colours`** (a colour literal in the new `app/gui/EditorHost.cpp`; a real defect, fixed in f1f7dd1): macOS arm64 app + tests 259 of 261, macOS ThreadSanitizer 256 of 258 (no TSan report), Windows x64 243 of 245, Linux x64 ASan/UBSan 251 of 253 (sanitizer step: no reports in Sonic Vault code; the known third-party SQLite UBSan report, KI-71). Linux GUI build, screenshots, evidence self-test and baseline comparison passed (the app with the editor builds on Linux and macOS). Golden 17 of 17 on macos-arm64, windows-x86_64, linux-x86_64. The macOS job's steps after the test step (screenshots, self-tests, DMG) did not run. Read by the stream from the job logs. |
+| 49230054142 | Stream checks (push) | 5848828 | 251 of 253: S-5 and the same theme-literal check. |
+| 49230063654 | Phase 0 checks | 5848828 | passed. |
+| **49199297685** | Build and test (PR #5, full matrix) | **3c61516** (previous reviewed code head) | Only the intended S-5 test fails, in every job: macOS arm64 app + tests 257 of 258; macOS ThreadSanitizer 254 of 255, no TSan report; Windows x64 241 of 242; Linux x64 ASan/UBSan 249 of 250, sanitizer-report step passed; Linux GUI build and screenshot regression passed. Golden table 17 of 17 renders, keys and keys-before-rendering identical on macos-arm64, windows-x86_64, linux-x86_64. Read by the stream from the job logs. |
 | 49199293112 | Stream checks (push) | 3c61516 | 249 of 250, S-5 only; sanitizer-report step passed. |
 | 49197603845 | Build and test (PR #5, full matrix) | 46cb610 | Windows 241 of 242, S-5 only (the concurrent-render fix confirmed); Linux GUI passed; both macOS jobs failed to build (a test check Catch2 cannot print on libc++; fixed in 3c61516); Linux sanitizer job cancelled by the next push. |
 | **49190494666** | Build and test (PR #5, full matrix) | 0b02cba | macOS arm64 app + tests: 245 of 246; macOS ThreadSanitizer: 242 of 243; Linux x64 with ASan/UBSan: 237 of 238; Linux GUI build and screenshot regression: passed. In those jobs the one failure is the intended S-5 test. **Windows x64: 228 of 230**: the S-5 test and **"renders are deterministic: same key, same bytes, across runs and threads"** (`threaded[1]` empty: one of two concurrent renders of one key failed), a real defect, fixed in bd779ce (section 5b). Golden table: 17 of 17 renders, 17 of 17 keys and 17 of 17 keys given before rendering identical on macos-arm64, windows-x86_64 and linux-x86_64. Read by the stream (and the lead) from the job logs. |
@@ -56,7 +70,9 @@ Earlier PR #5 matrix runs for reference: 46805947452 (at 0fc99e0) and 4679486290
   | x2 | 7.28 | 4.0 |
 
   The instrument and the guard are unchanged (E-103, Review 02). Criteria for any alternative were
-  preregistered before measuring one (S5-CRITERIA.md); no alternative has been measured.
+  preregistered before measuring one (S5-CRITERIA.md). On 14 December two candidates were measured
+  against them (E-9, evaluation only): **neither meets them** (each fails in all 16 conditions; T9 and
+  T11 not measured), so the test stays failing (S5-EVALUATION-PLAN.md §8).
 - **Real failure found by CI, fixed:** `editor: renders are deterministic: same key, same bytes, across
   runs and threads` failed once on Windows (run 49190494666 at 0b02cba; passed at 3000b09 and 46b276d).
   Fixed in product code (bd779ce); the test's demand is unchanged. Confirmed on Windows in run
@@ -64,11 +80,22 @@ Earlier PR #5 matrix runs for reference: 46805947452 (at 0fc99e0) and 4679486290
 - **Found by CI, fixed (test only):** the new check "a render already in place is not rewritten" did not
   compile on macOS (run 49197603845; libc++'s file time cannot be printed by Catch2). Fixed in 3c61516
   (the same equality, checked as a bool).
+- **Found by CI, fixed (product code):** `gui_theme_has_no_literal_colours` failed in every job of run
+  49230063588 at 5848828: the new `app/gui/EditorHost.cpp` passed a colour literal to its window. Fixed
+  in f1f7dd1 (the editor theme's colour); the check is unchanged; run 49241288066 confirms it.
 - **Exclusions:** none by this stream. (CI's macOS TSan job excludes three Stream A tests by name; not
   this stream's.)
 - **Skips:** none. No editor test is tagged hidden, may-fail or skipped.
 - **Not in ctest:** the GUI gallery (`sv_editor_gui_gallery`) needs `SV_BUILD_APP=ON` and the mockup's
-  audio, so it is run by hand (section 5). On macOS CI the app preset builds it (compile only).
+  audio, so it is run by hand (section 5). On macOS CI the app preset builds it (compile only). The
+  app's `--editor-selftest` (E-6) is run by hand under `xvfb-run` here; CI does not run it yet (a
+  workflow step is the lead's, section 10, E-12).
+- **Changed after their first run (disclosed):** two of the gallery's new in-app checks (e4a1e1e) failed
+  on their first run and were changed in 0d73e22: exact pixel equality became "at most one level apart,
+  at most 100 pixels" (10 pixels differed by one level), and the layout walk now stops at a viewport as
+  its comment always said (GUI-DEVIATIONS.md, I-1 and the note after §9). The S-5 evaluation tool's T2
+  now uses the criterion's instrument and Signalsmith a fixed seed (5848828; S5-EVALUATION-PLAN.md §8).
+  No unit-test expectation and no S-5 guard changed.
 
 ## 4. Contract and format versions
 
@@ -80,7 +107,9 @@ Earlier PR #5 matrix runs for reference: 46805947452 (at 0fc99e0) and 4679486290
 | Recipe schema / canonical form | recipe 1.0.0 / recipe-canonical/1 (unchanged) |
 | Renderer | 0.3.0 (unchanged: no golden output or key changed; see E-7 for the ping-pong refusal) |
 | Methods used | tg.fade/1, tg.loop-xfade/1, tg.onset.flux/1, tg.truepeak/1, tg.spectrum/2, tg.eq.biquad/1, tg.width/1, tg.tpdf/1; proposed: tg.dc-remove/1, tg.channels/1, tg.loudness/1 |
-| Evaluation instruments (test tree only) | tg.eval.lsd/1, tg.eval.onset/1 |
+| Evaluation instruments (test tree only) | tg.eval.lsd/1, tg.eval.onset/1; T2 of the S-5 criteria with the IEEE 1057 four-parameter fit (`SineFit.h`, the resampling tests' fit) |
+| S-5 candidates (evaluation only, `-DSV_S5_CANDIDATES=ON`, off by default) | Signalsmith Stretch 1.4.0 (`a670068`) with Signalsmith Linear 0.6.4 (`de55e6a`); Bungee v2.4.43 Basic (`f52feaf`) with Eigen (`c29c800`) and PFFFT (`02fe771`) |
+| Library tables written by the editor (doc 10 §2; no schema change) | `recipes` (insert only, immutable), `virtual_samples`, `virtual_recipe_history` |
 
 ## 4a. FileRenderer: the C4 provider's interface (for Stream F and the integration rehearsal)
 
@@ -150,9 +179,9 @@ signature below would be a contract change, which is the lead's (render/1.3); th
 
 Session of 14 December 2026, worktree `/home/claude/sv-wt/C`, cloud workspace (Linux x86-64, 2 cores,
 system SQLite 3.45; CI uses the pinned 3.50.4). Builds only with the lead's
-`/home/claude/lead/svbuild.sh <worktree> <libs|asan|tsan|gui>` and tests only with
+`/home/claude/lead/svbuild.sh <worktree> <libs|asan|tsan|gui|clang>` and tests only with
 `/home/claude/lead/svtest.sh <worktree> <kind> -R "^editor: "` (one shared FIFO slot for all streams).
-GCC 13.3 for every configuration (see the clang note below).
+GCC 13.3 for `libs`, `asan`, `tsan` and `gui`; clang 18.1.3 for `clang` (the lead's new kind, E-10).
 
 | Commit | Configuration | Command | Result |
 |---|---|---|---|
@@ -171,9 +200,20 @@ GCC 13.3 for every configuration (see the clang note below).
 | bd779ce | GCC TSan (CI's options) | the same | 78 of 79, S-5 only; no TSan report |
 | 1acbf72 (GUI binding committed) | GCC `gui` | gallery as above | 64 checks, 0 failed; the 37 comparison images again byte-identical; `window-bound@1x.png` written |
 | 3c61516 (macOS test-compile fix) | GCC `libs` | `svtest.sh … libs -R "^editor: "` | 78 of 79, S-5 only (the changed test passes) |
+| 8cf7e4a plus the audio-thread document test (committed as 9b26df3) | clang 18.1.3 (`clang`); GCC `libs`; GCC ASan + UBSan; GCC TSan (CI's options) | `svtest.sh … <kind> -R "^editor: "` | 81 of 82 in each (3 document cases added); S-5 only; 0 sanitizer reports; no TSan report |
+| 8dfae09 code (evaluation files unchanged to 8cf7e4a) | clang `-DSV_S5_CANDIDATES=ON` | `svrun.sh … sv_s5_eval --tsv` (run 1) | rc 0; S5-CANDIDATES-run1.txt (two departures from the criteria found, section 3) |
+| **5848828** | clang `-DSV_S5_CANDIDATES=ON` | `svrun.sh … sv_s5_eval --tsv` (run 2) | rc 0; S5-CANDIDATES-run2.txt: no candidate meets the criteria; verdicts re-derived from the TSV by a separate script (the same counts) |
+| **5848828** | GCC `libs` | `svtest.sh … libs -R "^editor: "` | **81 of 82**, S-5 only (8.50 / 5.95 / 5.14 / 7.28 dB, unchanged) |
+| **5848828** | GCC ASan + UBSan | the same | **81 of 82**, S-5 only; `LastTest.log`: 0 sanitizer reports |
+| **5848828** | GCC TSan (CI's options) | the same | **81 of 82**, S-5 only; no TSan report (the document test drives the engine on its own audio thread) |
+| **5848828** | clang 18.1.3 | the same | **81 of 82**, S-5 only |
+| **f1f7dd1** | GCC `libs`, whole suite | `svtest.sh … libs` (no filter) | **252 of 253**, S-5 only; the theme check passes |
+| **f1f7dd1** (the theme fix) | GCC `gui`, high-priority lane (lead) | `svtest.sh … gui -R "gui_theme_has_no_literal_colours\|^editor: "`; `--editor-selftest` again | 82 of 83: the theme check passes, S-5 the only failure; self-test 10 of 10 |
+| 0d73e22 (= 5848828 for the GUI) | GCC `gui` (JUCE) | `sv_editor_gui_gallery OUT Amen_Break_Chopped_170.wav` (by hand, as before) | **69 checks, 0 failed** (5 in-app checks added; "10 pixels differ … by at most 1 level"); `gui_compare.py --window`: the 38 existing images byte-identical, `window-in-app@1x.png` new |
+| 0527cd8 (= 5848828 for the app) | GCC `gui`, `xvfb-run -a -s "-screen 0 1920x1200x24"` | `svault gen-showcase`, `add-library`, `scan --threads 2`, `seed-showcase`; `SonicVault --editor-selftest OUT --db … --peaks … --select Amen_Break` | **10 checks, 0 failed**: opened on the selected sample (title "Sample Editor — Amen_Break_Chopped_170 (new virtual sample, not saved)"), Reverse one undo step, Save wrote `virtual_samples` and `virtual_recipe_history`, Play rendered and played by the app's engine (position 0.95 s on the simulated device), window rendered 1680 x 1014, Close, source byte-identical |
 
-**Clang 18.1.3** (the third configuration of earlier increments) could not be built through the lead's
-wrapper: it has no clang kind, and clang under the `tsan` kind
+**Clang 18.1.3**, until the lead added the `clang` kind (E-10, the rows above), could not be built
+through the lead's wrapper: it had no clang kind, and clang under the `tsan` kind
 (`svbuild.sh … tsan -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`) fails to link `sv_tests`:
 the shared `tests/unit/test_main.cpp` defines the global `operator new` and `delete` (the real-time
 allocation hooks), and clang links its ThreadSanitizer runtime statically on Linux, which defines them
@@ -190,11 +230,11 @@ and without TSan).
 | Renderer 0.3.0: region, reverse, repitch, loop and crossfade, fades, gain, peak and true-peak normalise, eq, stereo width, dither, export conversion | complete, tested against independent references; golden identical on three platforms |
 | Proposed methods (DC removal, channel modes, loudness normalise) | implemented and measured; refused by default until reviewed |
 | Edit session: markers, crop, loops, fades, pitch, slices, undo/redo, audition clip | complete, tested |
-| Variant A window and shared components | built to the mockup; 64 gallery checks; comparisons at 1x and 2x (regenerated byte-identical on 14 December); resizing, collapsing, minimum size |
+| Variant A window and shared components | built to the mockup; 69 gallery checks (64 until the in-app checks of 14 December); comparisons at 1x and 2x (regenerated byte-identical on 14 December); resizing, collapsing, minimum size |
 | Window bound to the engine (`EditorController` + `EditorBinding`) | **done (14 December):** every window command applied to `EditSession` as one labelled undo step; the window shows the engine's history, rows, refusals, recipe id and render key; tested headless (10 cases) and in the gallery (12 checks) |
-| Window opened from the app; library, saved versions, audition through the audio engine | **not done** (E-6; `renderForAudition()` and `makeAuditionClip` exist; no `app/` change from this stream) |
+| Window opened from the app; library, saved versions, audition through the audio engine | **done (14 December, E-6), for the lead's review:** Edit › Open in Sample Editor (⌘E) on the browser's selected sample opens the variant A window in its own app window (`app/gui/EditorHost.*`) with the system title bar as the mockup's; the original decoded on a worker (C1); its newest virtual sample or a new one; Save, Save as new variation and opening a saved version, written to `recipes`, `virtual_samples` and `virtual_recipe_history` (`RecipeStore`, `EditorDocument`; no schema change); A · Processed, B · Original and Play slice rendered on a worker and played by the app's `AuditionEngine`, which only reads the clips on the audio thread; a save prompt on close. Render to store, Export, the WAV tile and collections are unavailable with their reasons (Streams F and B); the keyboard plays nothing yet (P-11). Deviations GUI-DEVIATIONS §9. |
 | Spectrogram view | **not built** (analysis exists) |
-| Time stretch, pitch shift keeping length | **not built** (S-5 open; honest failure kept) |
+| Time stretch, pitch shift keeping length | **not built** (S-5 open; honest failure kept). Candidates measured 14 December (E-9): none meets the criteria (section 3) |
 | Vintage sampler, compressor, other effects | **not built** (F-10, reviewer decisions) |
 | Slices to virtual samples | session side complete (`sliceRecipes`); storage proposed only (D-40, lead) |
 
@@ -204,8 +244,10 @@ and without TSan).
 |---|---|
 | Critical | none known |
 | **High (fixed, confirmed)** | Concurrent renders of one key: one could fail on Windows (run 49190494666), breaking the determinism guarantee for the C6 store and previews. Fixed in bd779ce; the new 8-thread test passes on Linux (GCC, ASan/UBSan, TSan) and on Windows (run 49197603845, where the original test passes too). |
-| Major | The window is not yet opened from the app (library, saved versions, audio engine): integration work, section 10 E-6. It is bound to the engine (`EditSession`) since 14 December. |
-| Major (intended, kept) | S-5 test fails: the evaluation baseline exceeds the 4.0 dB guard at four ratios. No stretcher is shipped; the stage is refused. |
+| Major (resolved on this branch, awaiting the lead's review) | The window was not opened from the app: done in the eleventh increment (E-6, `app/` changes for the lead's review). |
+| Minor (fixed before push) | 8cf7e4a alone does not compile the app (JUCE 8's `userBounds` is a float rectangle); fixed in 1381d67, pushed together. |
+| Minor (found by CI, fixed, confirmed) | `EditorHost.cpp` used a colour literal, failing `gui_theme_has_no_literal_colours` (AP-04) in every job of run 49230063588; fixed in f1f7dd1 (the theme's colour); run 49241288066 passes it everywhere. |
+| Major (intended, kept) | S-5 test fails: the evaluation baseline exceeds the 4.0 dB guard at four ratios. No stretcher is shipped; the stage is refused. Neither measured candidate meets the criteria (section 3). |
 | Minor | `tg.truepeak/1` under-reads noise by up to 0.26 dB against the ideal reference (a 4x meter's limit; D-16 proposal question). |
 | Minor | E-7: a ping-pong loop with a crossfade rendered before and is now refused, without a renderer-version change. |
 | Minor | GUI compared on Linux only; fallback-font symbol glyphs; child components up to 0.5 px from CSS positions (GUI-DEVIATIONS R-1 to R-3). |
@@ -221,6 +263,10 @@ and without TSan).
 built with the binding, all 37 images are byte-identical to the committed ones; new
 `window/window-bound@1x.png` (the mockup beside the window bound to the engine, showing the mockup's
 recipe as the engine shows it; its differences are GUI-DEVIATIONS §8, B-1 to B-6).
+14 December, E-6: `window/window-in-app@1x.png`, the mockup below its 36 px title bar beside the window
+as the app shows it under the system title bar (1680 x 1014; GUI-DEVIATIONS §9, I-1 to I-6); regenerated
+at 0d73e22, the other 38 images byte-identical. The real app window from the self-test
+(`editor-in-app.png`, the showcase library's sample) was looked at and is not committed.
 
 ## 5d. Integration readiness (the stream's plain view; not an approval)
 
@@ -228,9 +274,12 @@ recipe as the engine shows it; its differences are GUI-DEVIATIONS §8, B-1 to B-
   `sv_editor` (session, audition, controller) and their tests; the GUI library `sv_editor_gui` (window and
   binding) as a self-contained component (it builds on macOS in CI and changes nothing in the app until
   something links it).
-- **Not ready, and why:** the editor as a user-facing feature (the window is not opened from the app);
-  time stretch and pitch shift (S-5); vintage and other effects; slice storage (lead decision); a macOS
-  visual comparison.
+- **Ready for the lead's review (outside the stream's paths):** the editor in the app (E-6): `app/`
+  changes listed in section 1; it opens, saves to the library and auditions through the app's engine,
+  checked by `--editor-selftest` under a virtual display on Linux.
+- **Not ready, and why:** time stretch and pitch shift (S-5: no candidate meets the criteria); vintage
+  and other effects; slice storage (lead decision); a macOS visual comparison and a macOS run of the
+  self-test; the keyboard playing the sample (P-11).
 - **Carried into integration as it is:** the S-5 test fails on purpose and must stay failing; an
   integration CI needs to expect exactly that one failure rather than exclude or relabel it.
 
@@ -247,8 +296,14 @@ recipe as the engine shows it; its differences are GUI-DEVIATIONS §8, B-1 to B-
 
 ## 7. Limitations
 
-- **GUI:** built and checked in the gallery on Linux (JUCE software renderer, FreeType); not yet opened
-  from the app (integration) and not yet compared on macOS (CoreText). The window reports actions as
+- **GUI:** built and checked in the gallery on Linux (JUCE software renderer, FreeType); opened from the
+  app and run there under a virtual display on Linux only (`--editor-selftest`); not yet compared or run
+  on macOS (CoreText, the native title bar).
+- **Rule 3 in the app:** the audio thread's part is checked at the engine (`AuditionEngine` driven on
+  its own thread with the real-time hooks while another thread hands it clips, and under GCC TSan); the
+  app's only addition is `AppModel::playEditorClip`, the same `engine.play` call the browser's playback
+  uses. The app itself is not built with TSan (the wrapper's `tsan` kind and CI's TSan job build no
+  app). The window reports actions as
   events; `EditorBinding` applies them to the session through `EditorController` (14 December).
   Deviations: `docs/research/editor/GUI-DEVIATIONS.md`.
 - **Not built (shown unavailable in the GUI):** pitch shift keeping the length or formants and time
@@ -280,17 +335,24 @@ Each can be checked without trusting the stream's reports:
    DSP-SPECIFICATIONS §4 (over-read ≤ +0.019 dB, noise under-read ≥ −0.256 dB).
 4. A ping-pong loop with a crossfade is refused with `loop_crossfade_undefined`; Normalise defaults to
    −0.3 dBFS; `exactAtWordLength` is true for a bit-perfect copy and the caller then asks for no dither.
-5. `sv_editor_gui_gallery OUT AMEN_WAV` exits 0 with 64 passing checks (12 on the window bound to the
-   engine), and the images it writes match `design/editor/comparisons/` byte for byte when regenerated
-   with `gui_compare.py --window` on Linux (plus `window-bound@1x.png`).
+5. `sv_editor_gui_gallery OUT AMEN_WAV` exits 0 with 69 passing checks (12 on the window bound to the
+   engine, 5 on the window in the app), and the images it writes match `design/editor/comparisons/` byte
+   for byte when regenerated with `gui_compare.py --window` on Linux.
 6. Every control listed by `EditorWindowA::unavailable()` has a non-empty reason and does nothing when
    clicked; the example recipe's two refusals are the renderer's own `checkRenderable` messages.
-7. No layout fault (overlap or out-of-window component) at 1680 x 1050 and at 1360 x 860.
+7. No layout fault (overlap or out-of-window component) at 1680 x 1050 and at 1360 x 860, and in the app
+   at 1680 x 1014 and 1360 x 824.
 8. `check_slice_storage.py` passes on a fresh checkout.
 9. `ctest -R "editor: controller"` passes in every configuration: every window command is one undo step,
    a drag is one step, a refused edit leaves no state and no step, host commands never change the recipe.
 10. `editor: render/1.2: renders of one key at the same time …` passes on Windows (the defect of run
     49190494666).
+11. `SonicVault --editor-selftest OUT --db LIB --peaks PEAKS --select Amen_Break` on the showcase
+    library (`svault gen-showcase`, `add-library`, `scan`, `seed-showcase`) exits 0 with 10 passing
+    checks under a virtual display, and the sample file is byte-identical afterwards.
+12. `ctest -R "editor: document"` passes in every configuration including ThreadSanitizer.
+13. `sv_s5_eval` built with `-DSV_S5_CANDIDATES=ON` reproduces S5-CANDIDATES-run2.txt (every value
+    is deterministic) and no shipped target links a candidate (`SV_S5_CANDIDATES` is off by default).
 
 ## 9. Changes since Review 01 (7b1aa9f)
 
@@ -310,6 +372,8 @@ Each can be checked without trusting the stream's reports:
   engine (`EditorController`, `EditorBinding`, `EditSession` additions); the C4 provider interface
   documented and pinned by a test; the Windows concurrent-render defect fixed; S-5 licence re-check;
   DSP-Lab numerical validation (first run through DSP-Lab).
+- Eleventh (14 December, continued): the editor in the app (E-6); the S-5 candidates measured (E-9).
+  Changed after a first run: two gallery checks and the S-5 tool's T2 instrument and seed (section 3).
 - Test expectations changed after measurement in the tenth increment: **none**. One gallery check and one
   unit test were extended, not weakened: the gallery's region-drag check now also requires the new
   "region-done" event (the window reports a drag's end), and the determinism test now reports a failed
@@ -332,23 +396,33 @@ Each can be checked without trusting the stream's reports:
   licence blocker; Rubber Band and élastique need purchases; AKAIZER blocked).
 - E-5: The compressor, filter (`tg.svf/1`) and other effects need specifications and decisions before
   they are built (REFUSED-STAGES.md).
-- E-6: Integration of the window into the app (EditSession, audition, library events) and a macOS
-  comparison run.
+- E-6: **Done on this branch (14 December), for the lead's review**, since it changes `app/` (section 1).
+  Still open: a macOS comparison and a macOS run of the self-test.
 - E-7: Review 02 asked for ping-pong crossfades to be refused, and they now are
   (`loop_crossfade_undefined`). Before, such a recipe rendered with the forward-loop crossfade (the
   REFUSED-STAGES.md finding), so a recipe that rendered under 0.3.0 is now refused under 0.3.0. No
   golden case covered it. Keep 0.3.0 (the earlier output was a defect), or bump the renderer version?
 
-- E-8: CI budget: the tenth increment used three CI pushes (0b02cba; 46cb610; 3c61516, the third
-  approved by the lead for the macOS test fix); a further push needs the lead's approval.
-- E-9: S-5 candidates: register Signalsmith Stretch (MIT) with Signalsmith Linear (MIT), and Bungee
-  (MPL-2.0) with Eigen (MPL-2.0) and PFFFT (BSD-style), as evaluation-only test dependencies, so the
-  preregistered S5-CRITERIA can be measured (S5-LICENCES.md, re-check of 14 December).
-- E-10: `svbuild.sh` has no clang kind, and clang's static TSan runtime cannot link the shared
-  `tests/unit/test_main.cpp` hooks on Linux; add a plain clang kind if a local clang run is wanted.
+- E-8: CI budget: three pushes in the tenth increment (the third approved), and two more approved on
+  14 December (five in all); the eleventh increment uses them as recorded in the session section.
+- E-9: **Approved and done:** registered as evaluation-only, pinned, off by default; measured (section 3).
+- E-10: **Done by the lead** (`clang`, `clang-asan` kinds); the editor suite runs under `clang`.
 - E-11: The brief's `git pull --rebase` flattens an unpushed merge of `develop` (found on C's branch,
   reported to the lead 14 December; C's branch was restored to 0b02cba before any push; the brief now
   says fetch, ancestor check, `--rebase=merges`).
+- E-12: Add the app's `--editor-selftest` to CI (the macOS app job and the Linux GUI job, after the
+  screenshots, on the showcase library they already build: one step each, no new job). CI is the
+  lead's.
+- E-13: Rule 3 in the app under TSan: neither the wrapper's `tsan` kind nor CI's TSan job builds the
+  app. A TSan build of the app running `--editor-selftest` would cover the app's audio glue too.
+- E-14: S-5 next steps (no candidate meets the criteria): define `tg.eval.stereo/1` for T9 before any
+  use; whether to measure other settings of the two candidates (written down first, then one run); the
+  remaining candidates are the owner's licence decisions (SoundTouch LGPL, élastique commercial,
+  Rubber Band commercial, AKAIZER terms). Any adoption needs an ADR and the owner's decision. Note for
+  the ADR register: ADR-0004 names Signalsmith Stretch as the provisional default; on these
+  measurements it does not meet the preregistered criteria.
+- E-15: Review of the `app/` changes (E-6) and the shared files touched for E-9 (registers), which are
+  outside Stream C's paths.
 
 **Appearance and workflow (owner):**
 - A-1: The word for a stage that cannot run: "Unavailable" with a hollow dot (P-4 has On, Off, Bypassed).
@@ -360,11 +434,18 @@ Each can be checked without trusting the stream's reports:
 - A-5: Slices made into virtual samples: their names (proposed `<name>_s01` …) and which collection they
   go into.
 - A-6: Recipe 1.1 (P-9) for the percussive and tonal presets, so the mockup's Percussive can be stored.
+- A-7: How the editor is opened. The approved designs show the window, not how it opens; it is
+  Edit › Open in Sample Editor (⌘E) on the browser's selection (the app's menu pattern). Add a
+  double-click or a context-menu item, and which?
+- A-8: S-5: neither Signalsmith Stretch nor Bungee (open-source edition) meets the transparent criteria
+  on synthetic material. Whether to buy an evaluation licence of a commercial stretcher (élastique,
+  Rubber Band) or approve SoundTouch (LGPL) for evaluation; and when to run the listening test (T11).
 
 ## Session of 14 December 2026
 
 Recovery record (AGENT-BRIEF, D-50). Head of this evidence: the docs commit that adds this section;
-the last code commit before it is **3c61516** (third push, approved by the lead).
+the last code commit before it is **5848828** (fourth push; the first part of this section ends at
+3c61516, the third push, and the continuation below covers 5109fc5 to 5848828).
 
 **Recovered.** Worktree `/home/claude/sv-wt/C` on `phase-3/sample-editor` at the handover's local head
 `0b02cba` (15 commits beyond the pushed `46b276d`: the merge of `develop` 8778ee1 at b36593b and the
@@ -416,3 +497,71 @@ the D-16 resampling targets. The clang configuration could not be built through 
 **Next.** The lead: register rows for the S-5 candidates (E-9) so they can be measured; D-16 to the owner (the proposal, with DSPLAB-VALIDATION.md); E-1 to E-11. The
 stream: measure the S-5 candidates once registered; the window into the app when the integration branch
 exists (E-6); a macOS comparison of the GUI (G-1); DSP-Lab M2's analyzers once accepted.
+
+### Continued after the first report (lead's list of 14 December: E-6, then S-5, then this record)
+
+Lead decisions received: E-10 done (`svbuild.sh` has `clang` and `clang-asan`); E-9 approved as
+evaluation-only test dependencies (registered on this branch, pinned, behind an option that is off by
+default; adoption is a separate ADR and the owner's decision); two more CI pushes, batched.
+
+**Commits** (local order; code first, then this file `[skip ci]`):
+- 5109fc5 E-6 engine: `EditorDocument` and `RecipeStore` (saved virtual samples and versions in the
+  library database; no schema change); `EditSession::replaceRecipe`, `EditorController::openRecipe`;
+  3 tests.
+- 0de34b0 S-5 harness: `evaluateShift()` (pitch shift keeping the length), defined before any candidate
+  was measured.
+- 8dfae09 S-5 candidates, evaluation only: `SV_S5_CANDIDATES` (off), pinned FetchContent, adapters,
+  `sv_s5_eval`; register rows (E-9).
+- e4a1e1e Editor GUI for the app window: no own title bar under the system's; host features unavailable
+  with the host's reason; fonts from memory; gallery in-app checks.
+- 8cf7e4a E-6 app: `EditorHost`, Edit › Open in Sample Editor (⌘E), audition through the app's engine.
+  **This commit alone does not compile the app** (JUCE 8's `userBounds` is a float rectangle); fixed
+  in 1381d67 before any push.
+- 9b26df3 E-6 test: the engine on its own audio thread while the message thread hands it clips.
+- 1381d67 EditorHost: the display's user bounds as integers (the 8cf7e4a compile error).
+- 0527cd8 E-6: `SonicVault --editor-selftest` (the editor run inside the app; 10 checks).
+- 0d73e22 Editor gallery: the two in-app checks changed after their first run (disclosed);
+  `window-in-app@1x.png`.
+- 5848828 S-5 evaluation: T2 by the criterion's four-parameter fit; Signalsmith seeded; T10 over every
+  output.
+- f1f7dd1 EditorHost: the window's background from the editor theme (the colour literal CI found in run
+  49230063588).
+- the docs commit (`[skip ci]`): this file, `C-sample-editor.md` (eleventh increment),
+  `S5-EVALUATION-PLAN.md` §8 with `S5-CANDIDATES-run1.txt` and `-run2.txt`, `GUI-DEVIATIONS.md` §9.
+
+**Tests** (section 5 has the commands): at 5848828 the editor suite 81 of 82 with GCC, GCC ASan/UBSan
+(0 reports) and GCC TSan (no report) and clang 18.1.3; the only failure is the S-5 test with its four unchanged
+values. At f1f7dd1 the whole local suite (`libs`, no filter) 252 of 253, S-5 only, and the gui
+configuration's editor tests plus the theme check 82 of 83, S-5 only. The gallery 69 of 69 checks; the
+38 existing comparison images byte-identical. The app's `--editor-selftest` 10 of 10 under `xvfb-run`
+(at 0527cd8 and again at f1f7dd1).
+
+**S-5** (S5-EVALUATION-PLAN.md §8): Signalsmith Stretch 1.4.0 and Bungee 2.4.43 Basic measured against
+the unchanged criteria in 16 conditions each; **neither meets them** (16 of 16 conditions fail for each;
+T9 and T11 ERROR, not measured). Run 1 found that T2 used the harness's zero-crossing estimate instead of
+the criterion's four-parameter fit and that Signalsmith's default constructor is not deterministic; both
+corrected (5848828) and run 2 recorded; the verdict did not depend on either. The S-5 test stays
+failing; nothing is proposed for adoption.
+
+**Pushed.**
+
+| Push | Commits | CI |
+|---|---|---|
+| 4 (code, the first of the two approved) | 5109fc5 … 5848828 (f6f52b4..5848828, ten commits) | 49230063588 (full matrix): S-5 and **`gui_theme_has_no_literal_colours`** fail in every test job (a colour literal in `EditorHost.cpp`, found by CI: the local runs covered only `-R "^editor: "`); everything else passes: macOS 259 of 261, macOS TSan 256 of 258, Windows 243 of 245, Linux ASan/UBSan 251 of 253; Linux GUI job passed; golden 17 of 17 on three platforms. 49230054142 (stream checks) 251 of 253, the same two. 49230063654 (Phase 0) passed. |
+| 5 (code, the second approved; the lead asked for it first, for the integration run) | f1f7dd1 (the theme colour fix) | 49241288066 (full matrix): **only S-5 fails, in every job**: macOS 260 of 261, macOS TSan 257 of 258, Windows 244 of 245, Linux ASan/UBSan 252 of 253 (no sanitizer reports in Sonic Vault code); Linux GUI job passed; golden 17 of 17 on three platforms. 49241279820 (stream checks) 252 of 253, S-5 only. 49241288061 (Phase 0) passed. |
+| docs | this file and the documents above, `[skip ci]` | none (docs only) |
+
+**Open defects.**
+- Major (intended, kept): S-5 fails at four ratios; no candidate meets the criteria; no stretcher shipped.
+- Minor (fixed before push): 8cf7e4a alone did not compile the app (1381d67).
+- Minor, found by CI, fixed in f1f7dd1 and confirmed by CI (run 49241288066): a colour literal in
+  `EditorHost.cpp` failed the repository's theme check (AP-04) in every job of run 49230063588. Lesson recorded: before a code push the stream
+  now runs the whole local suite, not only the editor tests.
+- Minor: as section 5b (true-peak noise under-read, E-7, Linux-only GUI comparison, keyboard labels).
+- Limits, not defects: no macOS run of the editor in the app yet; the app is not built under TSan
+  (E-13); the self-test is not in CI (E-12).
+
+**Next.** The lead: review the `app/` changes and the E-9 register rows (E-15); add the self-test to CI
+(E-12); E-13; D-16 to the owner. The owner: A-7, A-8 and the earlier questions. The stream: a macOS
+comparison of the GUI (G-1) and the editor in the app on macOS once CI runs the self-test; T9's
+instrument if the lead wants S-5 continued (E-14); DSP-Lab M2's analyzers once accepted.
