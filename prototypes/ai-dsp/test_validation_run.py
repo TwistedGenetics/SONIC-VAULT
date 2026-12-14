@@ -117,6 +117,30 @@ class TestValidationRun(unittest.TestCase):
                   "TEMPO9-DENSE", "TEMPO9-NULL", "TEMPO9-PAD", "TEMPO9-THREEHITS", "ROOT9-WIDE", "ROOT9-CLEAN"):
             self.assertIn(g, groups)
 
+    def test_quick_fresh10_structure_only_uses_stubs(self):
+        # fresh10 judges the revision after set 0.5.0 (rule 13). Structure only: run() replaces every method by a
+        # checking stub, so no real method sees a fresh10 stimulus, and the report says so.
+        rep = run_validation.run(quick=True, matrix="fresh10", version="0.5.0", structure_only=True, command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [(r.test_id, r.reason) for r in rep.records if r.verdict == "ERROR"])
+        self.assertEqual({r.method for r in rep.records}, {"stub"})
+        self.assertIn("STRUCTURE ONLY", rep.title)
+        self.assertIn("structure_only", rep.env)
+        self.assertTrue(rep.env["stimulus_fingerprint"].startswith("sha256:"))
+        ids = [r.test_id for r in rep.records]
+        self.assertEqual(len(ids), len(set(ids)))
+        groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
+        for g in ("KEY10-NONTONIC", "KEY10-VAMP", "KEY10-I", "KEY10-CONTROL", "KEY10-SINGLE", "TEMPO10-SPARSE2", "TEMPO10-SPARSE4",
+                  "TEMPO10-STRAIGHT", "TEMPO10-DENSE", "TEMPO10-NULL", "TEMPO10-PAD", "TEMPO10-THREEHITS", "ROOT10-WIDE", "ROOT10-CLEAN"):
+            self.assertIn(g, groups)
+
+    def test_fresh10_is_refused_for_the_sets_it_does_not_judge(self):
+        # Every version set that existed at fresh10's commit is refused before any stimulus is made.
+        self.assertTrue(set(run_validation.FRESH10_NOT_FOR) <= set(run_validation.VERSION_SETS))
+        self.assertIn("0.5.0", run_validation.FRESH10_NOT_FOR)
+        for version in run_validation.FRESH10_NOT_FOR:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                run_validation.run(quick=True, matrix="fresh10", version=version)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))
