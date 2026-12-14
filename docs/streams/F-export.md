@@ -225,3 +225,116 @@ After merging `develop` at `3ef2a95` (Review 02, D-35, E-115). Evidence for Revi
   is `docs/streams/F-mockup-approval-package.md`. There is no GUI code.
 - From now on the stream pushes its own branch after each tested, committed increment (the lead's rule,
   12:35).
+
+### Session of 14 December 2026 (recovery after the handover of 13 December)
+
+Recovered from the record (HANDOVER-2026-12-13 §2, §4 and §5; D-50), not from memory. No development
+took place from 3 to 13 December. Nothing was redone, and no test or criterion was changed.
+
+**Recovered**
+- The agent's last local head `900a898`: 14 commits after the pushed `7e3a134`, including the merge of
+  `develop` at `84ceed0` (C1 `pcm-access/1.2`, C2 `embedding/1.2`, PR #11's small volume in Linux CI).
+- The three uncommitted files of `handover/2026-12-13/F` (`7297847`), restored as working changes,
+  reviewed and tested before commit.
+
+**The two CI defects at `7e3a134`** (PR #8 run 46882559631; the Linux jobs passed). Fixed in the tests in
+`6cbfe3c`; product code unchanged.
+- **Windows x64.** `test_real_disk_full.cpp` did not compile (MSVC C2664): `fopen` was given
+  `path::c_str()`, which is `wchar_t*` on Windows. The filler now writes through `std::ofstream` opened
+  with the path.
+- **macOS arm64 and macOS TSan.** One test failed in each (1 of 281 and 1 of 278): `previews: copies are
+  their source ...` at `test_rendering.cpp:605`.
+  - Cause: the cache records its files under its resolved folder (`/private/var/...`). The test compared
+    them, by string prefix, with the temporary folder as given (`/var/...`).
+  - Fix: both sides are resolved, and the preview's path relative to the cache folder must not leave it.
+- In the same run, the real disk-full test ran on macOS for the first time, on its own hdiutil disk
+  image, and passed on both macOS jobs.
+
+**Tests** (development workspace: Linux x86-64, GCC, RelWithDebInfo libraries build through the lead's
+`svbuild.sh` and `svtest.sh`; system SQLite 3.45; run as root)
+
+| Commit | Command | Result |
+|---|---|---|
+| `4c287b7` (tree of `6cbfe3c`) | `svtest.sh <F> libs -R "^export: "` | 103 tests: 101 passed, 0 failed, 2 skipped (the read-only case as root; the real-volume case without `SV_TEST_SMALL_VOLUME`) |
+| `4c287b7` (tree of `6cbfe3c`) | the same, with a real 4 MB tmpfs as `SV_TEST_SMALL_VOLUME` and `TMPDIR` reached through a link (the macOS `/var` case, emulated; only the passing direction was run, not the old check) | 103 tests: 102 passed, 0 failed, 1 skipped (the read-only case as root). The real-volume test (the changed filler) and the previews test passed; the volume and the temporary folder were left empty |
+| `4c287b7` (tree of `6cbfe3c`) | `svtest.sh <F> libs` (every test of the build) with the 4 MB tmpfs as `SV_TEST_SMALL_VOLUME` | 274 tests: 273 passed, 0 failed, 1 skipped (the read-only case as root) |
+
+Python 3 sqlite3 3.53.1 ran the chain check below; the schema proposal's own test is in the export runs above.
+
+**Also this session**
+- **Verification index for the owner** finished: `docs/research/export/verification/README.md`.
+  - Each device's status: all untested, and no results received.
+  - The facts to verify per profile: MPC 15, Polyend 10, M8 10, Push 3 7, P-6 8, MC 9.
+  - The commit of each kit, and what each device's results unblock.
+  - No samples of the owner's are used, and nothing is installed on his computers.
+- **Schema proposal kept current** (`82fd2cd`, a comment only). `schema/proposed/F-render-cache.sql` now
+  says it applies on schema 8, not 7. Its test already applies every migration present.
+  - A chain check, not committed: Python's sqlite3 3.53.1, in memory. Schema 8, then the B, D, E and C
+    proposals (from their pushed heads, and again from their handover branches), then F's.
+  - Result: every step applied, integrity ok, 0 foreign-key violations, no shared object names.
+- **Render-key conformance** (INTEGRATION-TESTS, "Rendering"): F's side is ready, and the dependency is
+  recorded below.
+
+**Render-key conformance: F's side and the dependency on Stream C**
+- `tests/streams/export/RenderKeyConformance.h` (`checkRenderKeys`) is header-only and provider-neutral.
+  It needs only `sv/contracts/Render.h` and `sv/core/Util.h`, so C's test target can include it as it
+  is. The rehearsal's uncommitted test does exactly that (`handover/2026-12-13/rehearsal`, `28d0e91`).
+- The C4 and C6 contract headers are identical on F (`6cbfe3c`), C (`46b276d` and `d6ae522`) and
+  `develop` (`5f76010`).
+- C's `FileRenderer` at `46b276d` implements `keyFor` and `conversionKeyFor`. It names its file
+  `<digest>.<format>` from its resolved, lower-case settings, as C4 requires. This was read in the
+  source, not run.
+- **Needs:** C's `FileRenderer` and `sv_recipe` in one build with F's header, on the rehearsal or the
+  integration branch. The run is the lead's rehearsal step.
+- **Pass condition:** `checkRenderKeys` reports no problem over C's 17 golden cases on all three
+  platforms. The 17 are 11 recipe renders and 6 conversions; the 4 proposed ones need
+  `enableProposedMethods`.
+- **After that:** replace F's test-only `sv::recipe::Recipe` stand-in (`test_rendering.cpp:27`) with
+  `sv_recipe`, once it is on `develop`. Until then, `sv_tests_export` must not link `sv_recipe`: two
+  definitions of the type in one program would break the one-definition rule.
+
+**Blocked on the owner (not built)**
+- **The MPC XPM writer.** It needs the MPC Live 3 procedure run and the "MPC reference files" folder
+  (reference `.xpm` files).
+- **The export GUI.** The six screens and the eight questions of 2 December
+  (`docs/streams/F-mockup-approval-package.md`) are not approved.
+
+**Pushed and CI**
+- **Pushes** (two CI-triggering pushes, the session's budget):
+  - `6cbfe3c`: the code commit at the tip. Its "Stream checks" run 49189149101 was cancelled by the
+    next push (same tree). The PR's "Build and test" did not start: see the history note below.
+  - `515c341`: a merge that changes no file (the history note below).
+- **CI at `515c341`** (tree `81621bd`, the tree tested locally). Every job passed.
+  - "Build and test" run 49189425402 (pull request #8, built on its merge with `develop`):
+    - **Windows x64:** 266 tests passed, 4 skipped. The skips are the report-target link test (skipped
+      on Windows by design), the read-only case (POSIX only), the real-volume case (no volume on Windows)
+      and the jsonschema ctest. **The build defect is gone.**
+    - **macOS arm64:** 282 tests passed, 1 skipped (jsonschema). The previews test and the real-volume
+      test (on its own disk image) passed. **The previews defect is gone.**
+    - **macOS TSan:** 279 tests passed, 1 skipped (jsonschema), no ThreadSanitizer report. The
+      workflow's three Phase 1 timing exclusions are unchanged.
+    - **Linux x64 sanitizers:** 274 of 274 passed. The real-volume test ran in Linux CI for the first
+      time, on PR #11's 4 MB tmpfs, and passed. The read-only case ran (unprivileged) and passed.
+    - **Linux GUI build and screenshot regression:** passed.
+  - "Stream checks" run 49189421886 (Linux ASan/UBSan with every stream test, and the Python
+    prototypes): passed.
+  - "Phase 0 checks" run 49189425417: passed.
+- **History note (lead informed; recorded in the lead's session log).** Before the first push,
+  `git pull --rebase` linearised the branch. The merge `900a898` was dropped, and `develop`'s 11
+  commits up to `84ceed0` were copied onto the branch with new ids (`a75f20f` to `3de2629`). Nothing
+  was lost, and the content is unchanged: the tree of `6cbfe3c` is the tree tested locally as
+  `4c287b7`.
+  - The copies made PR #8 conflict with `develop` (in `DASHBOARD.md` and `decision-register.md`), so
+    GitHub ran no pull-request workflow on `6cbfe3c`.
+  - `515c341` merges `84ceed0` again, with no file changed. The merge base with `develop` is `84ceed0`
+    again, PR #8 is mergeable, and a dry merge of current `develop` is clean.
+  - The 11 copies stay in the branch's history: no force-push (rule 11, the lead's instruction).
+  - From now on: `git fetch`; push directly when the remote is an ancestor, otherwise use
+    `git pull --rebase=merges` (the brief as updated by the lead).
+
+**Next**
+- The render-key conformance run with C's `FileRenderer`, on the rehearsal (the lead's step).
+- `sv_recipe` replacing the test-only recipe type, once it is on `develop`.
+- The XPM writer, after the MPC reference files arrive.
+- The export GUI, after the owner's approval.
+- Migration 12, at integration (the lead).
