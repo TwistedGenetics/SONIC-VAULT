@@ -106,6 +106,17 @@ current. macOS TSan (completed by 16:23 UTC): 560/563, only the intended failure
 17/17 and integration self-test 24/24 (normal build). **Test build:** artifact `SONIC-VAULT-macOS-test-build` (ad-hoc signed DMG, 7 MiB) of run
 49322740843, kept until 2027-03-14. It is a CI test build, not an approved beta; installing it on the owner's Mac is the owner's decision (rule 12).
 
+**Run 7 (`a68194ec`, run 49342101090): clean apart from the 3 intended gating failures.** It adds to run 6 A's library disk checks off the
+interface thread (`integration-work/A` `39dc49f`) and C's P-11 keyboard playback in the editor (`integration-work/C-p11` `601ee009`: on-screen keys,
+computer keyboard and MIDI play the processed render at the note's rate through the app's engine; monophonic, velocity not applied, GUI-DEVIATIONS
+K-1 to K-7). Results: Linux ASan/UBSan 563/566, no sanitizer report in Sonic Vault code (the KI-71 UBSan lines inside SQLite's own source are
+listed, as before; ADR-0029 removes them); Windows 552/555; macOS 568/571 with **every macOS app step passing**; macOS TSan 565/568, no
+ThreadSanitizer warning; Linux GUI job passed. Locally at `a68194ec` (by 17:23 UTC): 563/566; editor self-test 29/29, integration self-test 24/24,
+evidence self-test and organisation screenshots exit 0, 0 sanitizer reports. C's docs followed as `fccd879` (`[skip ci]`).
+
+**Migration 13 (`e8620efb`, local, about 17:15 UTC):** `0013_slice_markers.sql` wired, byte-identical to C's proposal (ADR-0031, proposed). Pushed
+together with B's slice-marker writes and C's editor wiring (D-40), so that one CI run covers them.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
