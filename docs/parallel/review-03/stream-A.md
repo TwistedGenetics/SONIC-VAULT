@@ -1,8 +1,8 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `ae86f80`** (push
-run 49314961235, all jobs green; one non-gating macOS timing failure, recorded in round 3 below).
-Before it, `6220142` (run 49293946743, all green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `86e906c`** (push
+run 49330994091, all jobs green; round 4 below). Before it, `ae86f80` (run 49314961235, all jobs green; one
+non-gating macOS timing failure, recorded in round 3) and `6220142` (run 49293946743, all green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
 record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
 
 ## Session of 14 December 2026 (recovery)
@@ -122,6 +122,61 @@ macOS 6.2 ms. Details: D-42 note §8.7.
    WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## Round 4: the libraries' disk checks on a worker (14 December 2026)
+
+At the lead's request; this is the open Medium-Low item recorded earlier in this file. The owner's libraries
+are on external drives. `library::listLibraries` checked every library's root (`fs::is_directory`)
+on the calling thread. The interface called it on the message thread at each sidebar rebuild and for
+the result summary, a library's details and file watching. On the integration branch, B's
+organisation sidebar, the drag from the Finder (on every mouse move) and the smart folder editor
+called it too. A sleeping, slow or stale drive therefore stalled the interface.
+
+**Code: `86e906c`** (CI push 6), merged into `integration-work/A` as `39dc49f`, on the integration
+head `90ca30d`.
+- **sv_library:**
+  - `listLibraries (db, checkDisk = true)`: without the disk, `online` is the recorded state (not
+    'offline', kept by `refreshVolumeStates`), and nothing on disk is touched.
+  - `rootOnline (root)` is the disk check.
+  - `setRootCheckDelayForTests` simulates a slow drive.
+- **AppModel:**
+  - `libraries()` lists them without the disk, with `online` from the last check.
+  - `checkLibrariesLater` makes that check on a worker with its own read-only connection, at each
+    sidebar rebuild (Phase 1 or organisation).
+  - Same pattern as the counts: one check at a time, and a rebuild meanwhile asks for one more.
+    The result arrives through `callAsync`, checked against `alive`.
+  - **Exit rule:** it stops between libraries once `alive` is false, and the root check in
+    progress is waited for (`background`, `TeardownCheck`). A drive that blocks a single `stat`
+    therefore holds up quitting by that one check. I preferred this to abandoning a thread that
+    could post after shutdown.
+  - A change of state redraws the sidebar and watches the reachable libraries again.
+  - Screenshots and measurements check on the calling thread, as Phase 1 did.
+- **Integration (`39dc49f`):**
+  - B's organisation sidebar and `sampleIdForPath` use `libraries()`. This also closes Low
+    finding 5 of my review of B's hooks: a Finder drag no longer checks every root on each mouse
+    move.
+  - The smart folder editor uses `model.libraries()`.
+  - Its preview names offline libraries by the recorded state, as its rows do.
+- **Left as it is:** `evidenceFolder()` (Save report, a user action) still resolves each root with
+  `weakly_canonical`. It is the check that never writes the report inside a library (rule 1); a
+  sleeping drive can delay that one action.
+
+**Tests**
+
+| What | Tree | Result |
+|---|---|---|
+| New unit test [library][volumes] (#41) | `86e906c` libs | **Passed** (1.26 s). With a 300 ms delay per root, listing without the disk takes under 150 ms and gives the recorded state. The disk check takes the delay for two roots and sees a removed root as offline |
+| Full libs suite | `86e906c` | **179 of 179 passed** |
+| Full libs suite | `39dc49f` (integration) | **559 of 562 passed.** The 3 failures are the intended gating ones (key/0.3.0 F-D12 and `ai_dsp_port_validation_report` (D), S-5 (C)) |
+| Evidence self-test, slow drive (1.5 s per root) | `86e906c` | "the sidebar, the summary and 1 libraries' details took **1.8 ms** on the message thread; the roots' check took 1505.4 ms on the worker". Limit 83 ms, unchanged |
+| Same | `39dc49f` (organisation sidebar) | **2.3 ms** on the message thread; the check took 1511.5 ms on the worker |
+| Linux GUI job locally | `86e906c` | screenshots rc 0, self-test rc 0, **baselines 7 of 7 PASS, mean 0.0**, no exit warning |
+| `gui_sanitizer_runs.sh` on the normal GUI build, and the baselines | `39dc49f` | All exit 0: editor (17 ok), evidence (counts, slow drive, write-guard lines), integration (24 ok), B's organisation screenshots (25), Phase 1 screenshots. **Baselines 7 of 7 PASS.** No exit warning or abort |
+| Measurement, 214,388 rows | both | Unchanged from round 3: refresh after 2.5–6.8 ms, sidebar after 0.2–2.0 ms |
+| CI push 6 | `86e906c` | **run 49330994091, all five jobs green**, the print steps too. macOS arm64 187 of 187 (and 11 of 11); TSan 184 of 184; Windows 171 of 171 (and 6); Linux ASan+UBSan 179 of 179 (and 6). Slow drive on CI: Linux 0.3 ms, macOS 0.4 and 0.7 ms on the message thread (the check 1,501–1,537 ms on the worker). Baselines 7 of 7 PASS on Linux and on macOS. No "mutex lock failed" or "still running" line |
+
+The "before" was not measured with the delay. By construction each of those calls checked every root
+on the message thread, so each waited 1.5 s per library with this delay.
 
 ## Round 3: interface writes during an organisation job, and the refresh's result count on a worker (14 December 2026)
 
@@ -403,7 +458,7 @@ changed.
 | 8 | Baselines | **Untouched.** No diff in `tests/gui/baselines` (`6c473ae^..8d22e50`). B's run 49244901420: 7 of 7 PASS, mean 0.0; collapse self-test passed; all five jobs green | — |
 | 9 | Tokens and build | `8d5991e` adds ten colour tokens (`dangerBg`, `dangerBorder`, `dangerInk`, `safeBg`, `safeBorder`, `safeInk`, `swatchGreen`, `swatchPink`, `dropFill`, `denyFill`). None changed, and none overlaps C's eleven. `8d22e50` adds `gui/Organisation.cpp` to the macOS `-Werror=unguarded-availability-new` list: my integration finding is closed (CI evidence comes with the next integration run, as B says) | — |
 
-**Open, in Phase 1 code (mine), found in this review.** `library::listLibraries` decides "online" with an
+**Open, in Phase 1 code (mine), found in this review** (resolved in round 4, `86e906c`). `library::listLibraries` decides "online" with an
 `fs::is_directory` on each library root. It is called on the message thread by:
 - the Phase 1 sidebar rebuild;
 - `resultSummary`;
