@@ -42,19 +42,25 @@ jobs:
       - name: Configure
         run: cmake --preset macos-arm64
       - name: Build
+        id: build
         run: cmake --build --preset macos-arm64 --parallel
       - name: Test
         run: ctest --preset macos-arm64 --parallel 3 --output-junit "${{ github.workspace }}/test-results-macos.xml"
+      # Steps after Test run whenever the build succeeded (14 Dec, lead): on branches with intended gating failures
+      # (C's S-5, D's key case and report) they were skipped, so no macOS app evidence was produced. The job still
+      # fails when Test fails.
       - name: Print evidence from tests labelled print-on-pass (output shown even when they pass)
         if: always()
         shell: bash
         run: ctest --preset macos-arm64 -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
       - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           tools/ci/check_macos_compat.sh \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             build/macos-arm64/tools/svault/svault build/macos-arm64/tests/sv_tests build/macos-arm64/tests/sv_dsp_report
       - name: Benchmarks (CI virtual machine; the reference-Mac figures are measured separately)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           SV_COMMIT: ${{ github.sha }}
           SV_RUNNER: github-macos-latest
@@ -69,27 +75,31 @@ jobs:
         if: always()
         run: find build -name 'sqlite-amalgamation-*.zip' -exec shasum -a 256 {} \; || true
       - name: GUI screenshots
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           tools/gui/make_screenshots.sh build/macos-arm64/tools/svault/svault \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             "$RUNNER_TEMP/showcase" build/macos-arm64/screenshots
       - name: Render the proposed visual refinements (for the owner's comparison; not baselines)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           "$APP" --screenshot build/macos-arm64/screenshots/proposed --db "$RUNNER_TEMP/showcase/data/library.sqlite" \
             --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --select Amen_Break --proposed-refinements
           echo "=====PNG proposed-main-grid.png"; base64 -i build/macos-arm64/screenshots/proposed/main-grid.png | fold -w 4000; echo "=====END"
       - name: Evidence report self-test (scan, searches, performance check, report)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           "$APP" --evidence-selftest build/macos-arm64/evidence --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" --with-100k
       - name: Sample editor self-test in the app (E-6; on a copy of the showcase data)
-        if: hashFiles('app/gui/EditorHost.cpp') != ''
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/EditorHost.cpp') != '') }}
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/editor-data"
           "$APP" --editor-selftest build/macos-arm64/editor-selftest --db "$RUNNER_TEMP/editor-data/library.sqlite" --peaks "$RUNNER_TEMP/editor-data/peaks.sqlite"
       - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           SV=build/macos-arm64/tools/svault/svault
@@ -99,6 +109,7 @@ jobs:
           "$SV" --db "$W/data/library.sqlite" scan > /dev/null
           "$APP" --interaction-selftest build/macos-arm64/interaction --db "$W/data/library.sqlite" --peaks "$W/data/peaks.sqlite"
       - name: Package the test build (DMG, ad-hoc signed) and run the app from it
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
           tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
@@ -109,24 +120,27 @@ jobs:
             --db "$RUNNER_TEMP/showcase/data/library.sqlite" --peaks "$RUNNER_TEMP/showcase/data/peaks.sqlite" > /dev/null
           hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
       - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
       - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
-        if: contains(github.event.head_commit.message, '[print-dmg]')
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (contains(github.event.head_commit.message, '[print-dmg]')) }}
         run: |
           f=$(ls build/macos-arm64/dist/*.dmg)
           echo "=====DMG $(basename "$f") $(shasum -a 256 "$f" | cut -d' ' -f1)"; base64 -i "$f" | fold -w 8000; echo "=====END"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: SONIC-VAULT-macOS-test-build
           path: build/macos-arm64/dist/*.dmg
           if-no-files-found: error
       - name: Print renderings for baseline review (only while no macOS baselines exist)
-        if: hashFiles('tests/gui/baselines/macos/*.png') == ''
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('tests/gui/baselines/macos/*.png') == '') }}
         run: |
           for f in build/macos-arm64/screenshots/*.png; do
             echo "=====PNG $(basename "$f")"; base64 -i "$f" | fold -w 4000; echo "=====END"
           done
       - name: Compare with baselines
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: ${{ hashFiles('tests/gui/baselines/macos/*.png') == '' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
