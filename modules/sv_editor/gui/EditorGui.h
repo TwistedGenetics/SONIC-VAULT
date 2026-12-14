@@ -52,6 +52,12 @@ public:
     static bool loadFonts (const juce::File& folder);
     /** One face from memory (the app embeds the fonts): weight 0 regular, 1 medium, 2 semibold, 3 bold. */
     static void loadFont (int weight, const void* data, std::size_t size);
+    /** Drops the faces. Call before JUCE shuts down (the app's shutdown(), the gallery's end): a typeface
+        destroyed with the program's statics, after JUCE, locks JUCE's CoreText registry, which is already
+        destroyed by then, and macOS aborts ("mutex lock failed: Invalid argument"). */
+    static void releaseFonts();
+    /** How many faces are held (0 after releaseFonts()). */
+    static int loadedFonts();
     static const Colours& colours();
     /** A font whose em size is `px` CSS pixels (P-1 sizes are given in px). */
     static juce::Font font (float px, Weight w = Weight::regular);

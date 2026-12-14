@@ -260,6 +260,7 @@ int main (int argc, char** argv)
     {
         check (Theme::loadFonts (juce::File (SV_SOURCE_DIR).getChildFile ("resources/fonts")), "DM Sans loaded from resources/fonts");
         longSource (std::atof (argv[2]), true);
+        Theme::releaseFonts();
         std::printf ("%d check(s) failed\n", failures);
         return failures == 0 ? 0 : 1;
     }
@@ -866,6 +867,7 @@ int main (int argc, char** argv)
 
     longSource (60.0, false);   // review 03: a minute of stereo, drawn from its levels
 
+    Theme::releaseFonts();   // before JUCE shuts down (ScopedJuceInitialiser_GUI): not with the statics
     std::printf ("%d check(s) failed\n", failures);
     return failures == 0 ? 0 : 1;
 }
