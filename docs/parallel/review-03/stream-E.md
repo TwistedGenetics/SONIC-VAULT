@@ -225,6 +225,7 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 - `7fccb17` `hnswbuild` benchmark mode; `00f86ea` F16C kernels (same bits) and no FP contraction in `VectorStore.cpp`; `4161590` HNSW neighbour selection on converted rows (the same graph);
 - `50fec56` the six classifications (D-43 to D-45) and `pitch-variant/0.2-proto` in C++, with the 0.2 evaluation; `978c7d8` "Keep my earlier decisions" (D-46); `1adbdef` C2 `embedding/1.2` and its storage in proposal 11; `567fd3f` the keep-decisions fix;
 - `8b987a8` proposal 11 requires 10; `2ea6ec1` HNSW level-0 graph statistics and the `keepPrunedConnections` study option (`ann-index/hnsw-f16-0.2-proto`, off by default, not saved in SVHN v1); `b5f4944` generator `sv-e-cpp-space/2`.
+- Documents and results, `[skip ci]`: `bd3690b` (benchmarks and records), `7d41d92` (the INVALID record of `/1` results), and the commit carrying this version (IVF and HNSW 0.2 at 1M on `/2`).
 
 **Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3; system SQLite 3.45):
 - `svtest.sh E libs -R similarity`: at `567fd3f`'s code **68/68** (the first run, before the fix, 67/68); **70/70 at `b5f4944`** (two new HNSW tests);
@@ -246,8 +247,8 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 - **pitch-variant/0.2-proto on split 501:** C++ `polyphase` against Python: **0 of 9,112 verdicts differ** (0.1: 1, an exact tie); `r8brain` 5 differ; both within P2.
 - **HNSW insert optimisation (100k, `/2`, quiet slot):** build 428–433 s before (`7fccb17`), 68–85 s after (`b5f4944`, the 0.1 code of `4161590`); insert p50 over the last 10 % 5.7–6.2 → 0.9–1.25 ms; mean 4.3 → 0.68–0.85 ms; the same answers (one digest for every 0.1 run). On x86-64 the gain is F16C; the neighbour-selection change gives 24 % on the portable kernels (326 s), the path Apple Silicon takes.
 - **HNSW 0.1 at 1M (`/2`):** recall@10 0.628 / 0.735 / 0.817 / 0.882 at ef 64 / 128 / 256 / 512, p95 0.85–4.34 ms; build 1,363 s; insert mean 1.36 ms; resident 1,251 MiB; 7,910 of 1,000,000 nodes unreachable at level 0. **0.95 not met.**
-- **HNSW 0.2-proto (keepPrunedConnections), 100k:** 0.9715 at ef 128 against 0.9677; 99,999 reachable against 99,974. Not measured at 1M (its build is longer than the shared slot's 15-minute guideline; with the lead).
-- **IVF-PQ and IVF-Flat at 1M on `/2`:** queued in the shared slot when this was committed (the figures follow in a later commit; until then the 1M IVF figures are Review 01's, on the Python space).
+- **HNSW 0.2-proto (keepPrunedConnections):** 100k: 0.9715 at ef 128 against 0.9677, 99,999 reachable against 99,974. 1M (one 27-minute slot approved by the lead): 0.690 / 0.783 / 0.858 / 0.913 at ef 64 to 512, 256 unreachable against 7,910, build 1,637 s. Not adopted; below 0.95.
+- **IVF-PQ and IVF-Flat at 1M on `/2`:** IVF-PQ64 with re-rank 2,000 reaches **0.962 at nprobe 64 (p95 10.2 ms) and 0.969 at nprobe 128 (p95 12.9 ms)** with 88 MiB of structures, and IVF-Flat 0.985 at nprobe 64 (p95 18.5 ms, 1,007 MiB); re-rank 500 gives 0.826 to 0.888, as in Review 01. Generated data only: the gate stays open.
 - **5M: not feasible here** (4.9 GiB of vectors alone; 7 GB shared by six streams). Reference Mac only.
 
 **Budgets (D-47).** Both sets are reported side by side ([BUDGETS-SIDE-BY-SIDE.md](../../research/similarity/BUDGETS-SIDE-BY-SIDE.md)); neither is relaxed. **Which set applies is an owner question.** "Similar sound" and every recall and memory gate depend on Stream D's model choice (D-13).
@@ -260,4 +261,4 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 
 **Owner questions:** which budget set applies (D-47); permission for the reference-Mac benchmark (part A, then part B on his library through the read-only exporter); whether a pure hash-method change should still wait for confirmation in "Keep my earlier decisions" (DECODER-CHANGE-CARRY-OVER.md §7).
 
-**Next:** the IVF run at 1M if still queued; HNSW 0.2 at 1M if the lead grants a longer slot; an arm64 half-precision path (the F16C analogue) measured on the reference Mac; HNSW rows read from the vector file (memory); the scanner hook for D-46 (Stream A); real embeddings from D's chosen model (D-13), then part B on the reference Mac with the owner's permission.
+**Next:** record the data set in every result file; rerun the reference-Mac smoke on `/2` (its wrapper builds with cmake, so through the lead); an arm64 half-precision path (the F16C analogue) measured on the reference Mac; HNSW rows read from the vector file (memory); the scanner hook for D-46 (Stream A); real embeddings from D's chosen model (D-13), then part B on the reference Mac with the owner's permission.

@@ -504,19 +504,45 @@ Index memory is the allocator-measured heap; the computed bytes agree within 2 %
 
 **HNSW at 1,000,000 (0.1, M 16, efConstruction 200), one run, `b5f4944`, `/2` data.** Result file `results/cpp_hnswbuild_1m_v01.json`.
 
-| ef | Recall@10 | p50 ms | p95 ms |
-|---|---|---|---|
-| 64 | 0.6277 | 0.59 | 0.85 |
-| 128 | 0.7354 | 1.03 | 1.48 |
-| 256 | 0.8174 | 1.74 | 2.32 |
-| 512 | 0.8816 | 2.87 | 4.34 |
+| ef | 0.1: Recall@10 | p50 ms | p95 ms | 0.2-proto (keepPrunedConnections): Recall@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|
+| 64 | 0.6277 | 0.59 | 0.85 | 0.6896 | 0.68 | 0.98 |
+| 128 | 0.7354 | 1.03 | 1.48 | 0.7834 | 1.15 | 1.68 |
+| 256 | 0.8174 | 1.74 | 2.32 | 0.8579 | 1.85 | 2.67 |
+| 512 | 0.8816 | 2.87 | 4.34 | 0.9131 | 3.05 | 4.77 |
+
+The 0.2 run (one run, `b5f4944`, `--keep-pruned`; result file `results/cpp_hnswbuild_1m_v02.json`; one 27-minute slot approved by the lead): build 1,637 s, insert mean 1.64 ms, resident 1,247 MiB, 23.7 level-0 links per node; **999,744 nodes reachable (256 not), 252 without an incoming link**, against 0.1's 7,910 and 7,690.
 
 - **Build** 1,363 s (22.7 min), one thread; **insert** mean 1.36 ms over all inserts, p50 1.67 ms over the last 10 %.
 - **Memory:** index 1,209 MiB (float16 rows 977 MiB plus the graph), resident 1,251 MiB at the end; 19.8 level-0 links per node.
-- **Connectivity:** 992,090 of 1,000,000 nodes are reachable at level 0 from the entry point; **7,910 can never be returned** by any search, and 7,690 have no incoming link. 0.2 (keepPrunedConnections) nearly closes this at 100k (above); at 1M it is not measured (its build alone is longer than the shared slot's 15-minute guideline; with the lead).
-- **Against the 0.95 target:** not met (0.88 at ef 512). This is the same picture as IVF-PQ on the Python space at 1M (§2: 0.82 to 0.89): on this deliberately flat space the 10th and 100th neighbours are close in cosine, so every approximate index loses neighbours, and more of them as N grows.
+- **Connectivity (0.1):** 992,090 of 1,000,000 nodes are reachable at level 0 from the entry point; **7,910 can never be returned** by any search, and 7,690 have no incoming link. 0.2 leaves 256 unreachable.
+- **Against the 0.95 target:** not met by either (0.1: 0.88, 0.2: 0.91 at ef 512). 0.2 gains 3 to 6 points of recall at every ef for 6 to 15 % more query time (p50) and a 20 % longer build; neither is adopted. This is the same picture as IVF-PQ on the Python space at 1M (§2: 0.82 to 0.89): on this deliberately flat space the 10th and 100th neighbours are close in cosine, so every approximate index loses neighbours, and more of them as N grows.
 
-**IVF-PQ and IVF-Flat at 1M on `/2`:** queued in the shared slot when this was committed (the figures follow in a later commit; until then the 1M IVF figures are Review 01's, on the Python space).
+**IVF-PQ and IVF-Flat at 1,000,000, one run, `b5f4944`, `/2` data** (`sv_similarity_bench index --nlist 1024 --m 64 --train 100000 --external --flat`; 603 s in the slot; result file `results/cpp_index_v2_1000000.json`). The re-rank and IVF-PQ read the float16 rows from the vector file (`--external`). Recall@10 at or above 0.95 is in bold.
+
+| Index (nlist 1,024) | nprobe | Re-rank | Recall@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|
+| IVF-PQ64 | 16 | 500 | 0.8256 | 2.14 | 3.57 |
+| IVF-PQ64 | 16 | 1000 | 0.8644 | 2.84 | 4.42 |
+| IVF-PQ64 | 16 | 2000 | 0.8825 | 4.31 | 6.49 |
+| IVF-PQ64 | 32 | 500 | 0.8589 | 2.88 | 4.88 |
+| IVF-PQ64 | 32 | 1000 | 0.9037 | 3.38 | 5.29 |
+| IVF-PQ64 | 32 | 2000 | 0.9290 | 4.84 | 7.41 |
+| IVF-PQ64 | 64 | 500 | 0.8830 | 4.30 | 6.72 |
+| IVF-PQ64 | 64 | 1000 | 0.9331 | 5.09 | 7.91 |
+| IVF-PQ64 | 64 | 2000 | **0.9615** | 6.86 | 10.20 |
+| IVF-PQ64 | 128 | 500 | 0.8883 | 7.74 | 10.25 |
+| IVF-PQ64 | 128 | 1000 | 0.9393 | 8.34 | 11.28 |
+| IVF-PQ64 | 128 | 2000 | **0.9689** | 9.90 | 12.90 |
+| IVF-Flat, float16 | 16 | — (exact scores) | 0.8923 | 2.84 | 5.70 |
+| IVF-Flat, float16 | 32 | — (exact scores) | 0.9457 | 5.47 | 10.17 |
+| IVF-Flat, float16 | 64 | — (exact scores) | **0.9854** | 10.60 | 18.53 |
+| IVF-Flat, float16 | 128 | — (exact scores) | **0.9948** | 20.80 | 28.32 |
+
+- **Consistent with Review 01** where the settings overlap (IVF-PQ64, re-rank 500, on the Python space, §2): nprobe 16 0.8256 against 0.821, nprobe 64 0.8830 against 0.887. Another check that `/2` is the same space.
+- **Work towards 0.95 at 1M:** on generated vectors, **IVF-PQ64 with an exact re-rank of 2,000 reaches 0.9615 at nprobe 64 (p95 10.2 ms) and 0.9689 at nprobe 128 (p95 12.9 ms)**, with 88.3 MiB of index structures (the rows stay in the vector file). IVF-Flat reaches 0.9854 at nprobe 64 (p95 18.5 ms) but holds 1,007 MiB. Own HNSW 0.1 stays below (0.88 at ef 512).
+- **What that does and does not show.** On this synthetic, deliberately flat space, a setting now exists that clears 0.95 within the draft's per-query latency (p95 ≤ 50 ms) and structure memory (≤ 256 MiB). **The gate is not met:** it is defined on real embeddings and the reference Mac (E-AC5), neither of which exists yet; end-to-end latency with SQL filters and cold search are not measured; re-rank 2,000 reads 2,000 rows from the vector file per query (about 2 MB), whose cost depends on the page cache, uncontrolled here.
+- **Build:** IVF-PQ 305 s (training 185 s on 100,000 rows, assignment and encoding 120 s); IVF-Flat 179 s. **Memory:** IVF-PQ structures 88.3 MiB (resident 119 MiB after the build, 404 MiB at the training peak); IVF-Flat 1,007 MiB; the process peaked at 2,150 MiB with both indexes and their training in one process.
 
 ## 4. Pitch variants (B-13 prototype) on generated audio
 
