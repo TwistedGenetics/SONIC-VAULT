@@ -10,6 +10,7 @@
 #include "sv/editor/RecipeStore.h"
 #include "sv/recipe/RecipeIO.h"
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -61,7 +62,7 @@ TEST_CASE ("editor document: open an original, save a virtual sample and version
     CHECK (info->fileName == "Amen_170.wav");
     auto pcm = EditorDocument::decode (*info);
     REQUIRE (pcm);
-    CHECK ((*pcm)->frames() == 44100);
+    CHECK (pcm->pcm->frames() == 44100);
     auto doc = EditorDocument::open (*lib.db, *info, *pcm);
     REQUIRE (doc);
     auto& d = **doc;
@@ -95,6 +96,11 @@ TEST_CASE ("editor document: open an original, save a virtual sample and version
     REQUIRE (d.versions().size() == 2);
     CHECK (d.versions()[0].seq == 2);
     CHECK (d.versions()[0].note == "pitched");
+    // each version carries its recipe's hash, so the window marks the open one without reading or
+    // hashing the stored recipes (review 03, stream A finding 3)
+    CHECK (d.versions()[0].recipeHash == hash2);
+    CHECK (d.versions()[1].recipeHash == hash1);
+    CHECK (v2->recipeHash == hash2);
     CHECK (lib.db->scalarInt ("SELECT count(*) FROM recipes") == 2);
     CHECK (lib.db->scalarInt ("SELECT count(*) FROM virtual_recipe_history") == 2);
     // saving the same recipe again writes nothing
@@ -139,6 +145,50 @@ TEST_CASE ("editor document: open an original, save a virtual sample and version
     CHECK (svtest::editor::fileSha256 (lib.wav) == before);   // the source was only read (rule 1)
 }
 
+TEST_CASE ("editor document: the decode worker makes the PCM hash and the waveform levels; opening makes neither", "[editor][document]")
+{
+    // review 03, stream A finding 1: opening hashed the whole source twice on the message thread
+    Library lib;
+    auto info = EditorDocument::sourceInfo (*lib.db, 7, lib.wav);
+    REQUIRE (info);
+    auto src = EditorDocument::decode (*info);
+    REQUIRE (src);
+    REQUIRE (src->pcm);
+    CHECK (src->pcmHash == rd::pcmHash (*src->pcm));
+    REQUIRE (src->levels);
+    CHECK (src->levels->frames == src->pcm->frames());
+    CHECK (src->levels->channels == 2);
+    // the levels hold the source's envelope: every sample inside its column, within one quantisation step
+    std::vector<sv::waveform::Levels::Column> cols;
+    src->levels->envelope (0, src->pcm->frames(), 64, 0, cols);
+    const float step = src->levels->fullScale / 32767.0f;
+    bool inside = true;
+    for (int c = 0; c < 64; ++c)
+    {
+        const auto a = src->pcm->frames() * c / 64, b = src->pcm->frames() * (c + 1) / 64;
+        float lo = 1e9f, hi = -1e9f;
+        for (auto i = a; i < b; ++i) { lo = std::min (lo, src->pcm->channels[0][(std::size_t) i]); hi = std::max (hi, src->pcm->channels[0][(std::size_t) i]); }
+        inside = inside && ! cols[(std::size_t) c].empty && cols[(std::size_t) c].min <= lo && cols[(std::size_t) c].max >= hi
+                 && lo - cols[(std::size_t) c].min <= step && cols[(std::size_t) c].max - hi <= step;
+    }
+    CHECK (inside);
+
+    // open() takes the hash it is given and computes none: given a marker, the new recipe's source and
+    // the controller's C4 info carry the marker (a pass over the audio would have given the real hash)
+    auto marked = *src;
+    marked.pcmHash = "xxh3-128:0123456789abcdef0123456789abcdef";
+    auto doc = EditorDocument::open (*lib.db, *info, marked);
+    REQUIRE (doc);
+    CHECK ((*doc)->controller().recipe().source.audioHash == "xxh3-128:0123456789abcdef0123456789abcdef");
+    CHECK ((*doc)->controller().pcmInfo().pcmHash == "xxh3-128:0123456789abcdef0123456789abcdef");
+    CHECK ((*doc)->controller().view().refusals.empty());
+    CHECK ((*doc)->levels() == src->levels);
+    // a decoded source without its hash is refused rather than hashed here
+    auto bare = *src;
+    bare.pcmHash.clear();
+    CHECK (EditorDocument::open (*lib.db, *info, bare).error().code == "invalid_argument");
+}
+
 TEST_CASE ("editor document: a changed source is refused; the store refuses invalid recipes and keeps recipes immutable", "[editor][document]")
 {
     Library lib;
@@ -150,9 +200,9 @@ TEST_CASE ("editor document: a changed source is refused; the store refuses inva
     REQUIRE (doc);
     REQUIRE ((*doc)->save());
     // the file is now shorter than the audio the virtual sample was made from
-    auto shorter = std::make_shared<rd::SourcePcm> (**pcm);
+    auto shorter = std::make_shared<rd::SourcePcm> (*pcm->pcm);
     for (auto& c : shorter->channels) c.resize (30000);
-    auto refused = EditorDocument::open (*lib.db, *info, shorter);
+    auto refused = EditorDocument::open (*lib.db, *info, EditorDocument::prepare (shorter));
     REQUIRE_FALSE (refused);
     CHECK (refused.error().code == "source_changed");
     CHECK (EditorDocument::sourceInfo (*lib.db, 99, lib.wav).error().code == "not_found");

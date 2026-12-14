@@ -4,8 +4,10 @@
 // the editing controller, the saved versions, and audition clips for the audio engine. No GUI code;
 // the app's window (app/gui/EditorHost) shows it through EditorBinding.
 //
-// Threads: decode() reads and decodes the whole source and runs on a worker; everything else runs on
-// the message thread, on the interface's database connection. Audition clips are made on a worker
+// Threads: decode() reads and decodes the whole source and runs on a worker, which also makes what
+// would otherwise cost a pass over the whole source on the message thread: its PCM hash (the recipe's
+// source identity) and its waveform levels (waveform/2, SV-R32, for drawing long sources). Everything
+// else runs on the message thread, on the interface's database connection. Audition clips are made on a worker
 // from copies (processedClip() takes the recipe by value; the PCM is immutable and shared), then handed
 // to the real-time engine, which only reads them (rule 3).
 //
@@ -13,6 +15,7 @@
 #include "sv/editor/EditorController.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/engine/Audition.h"
+#include "sv/waveform/Levels.h"
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -22,6 +25,15 @@
 namespace sv::db { class Database; }
 
 namespace sv::editor {
+
+/** A source as the decode worker leaves it: the PCM, its PCM hash (render::pcmHash) and its waveform
+    levels, each made once, off the message thread. */
+struct DecodedSource
+{
+    std::shared_ptr<const render::SourcePcm> pcm;
+    std::string pcmHash;
+    std::shared_ptr<const waveform::Levels> levels;
+};
 
 /** The original a document is made from, read from the database (message thread). */
 struct SourceInfo
@@ -36,13 +48,16 @@ class EditorDocument
 public:
     /** The original's uuid and file name from the database; `file` is where to read it. */
     static Result<SourceInfo> sourceInfo (db::Database&, std::int64_t sampleId, std::filesystem::path file);
-    /** Decodes the whole source through C1 (worker thread). Errors: the reader's (missing, unreadable,
-        unsupported) and source_too_long. */
-    static Result<std::shared_ptr<const render::SourcePcm>> decode (const SourceInfo&);
+    /** Decodes the whole source through C1 and prepares it (worker thread). Errors: the reader's
+        (missing, unreadable, unsupported) and source_too_long. */
+    static Result<DecodedSource> decode (const SourceInfo&);
+    /** The PCM hash and the waveform levels of a decoded source: two passes over it (worker thread). */
+    static DecodedSource prepare (std::shared_ptr<const render::SourcePcm>);
 
     /** Opens a virtual sample of the source: `virtualId`, else the newest one made from it, else a new one
-        (a neutral recipe, saved at the first Save). Message thread. */
-    static Result<std::unique_ptr<EditorDocument>> open (db::Database&, SourceInfo, std::shared_ptr<const render::SourcePcm>,
+        (a neutral recipe, saved at the first Save). Message thread: no pass over the audio here (the hash
+        is the decoded source's). */
+    static Result<std::unique_ptr<EditorDocument>> open (db::Database&, SourceInfo, DecodedSource,
                                                          std::optional<std::int64_t> virtualId = std::nullopt);
 
     EditorController& controller() { return *ctl; }
@@ -73,6 +88,8 @@ public:
     /** The original as decoded (B · Original), as an audition clip at deviceRate (worker thread). */
     static engine::ClipPtr originalClip (const render::SourcePcm& pcm, double deviceRate, std::int64_t clipId);
     std::shared_ptr<const render::SourcePcm> pcm() const { return ctl->pcm(); }
+    /** The source's waveform levels (made by prepare()); null when the document was opened without. */
+    std::shared_ptr<const waveform::Levels> levels() const { return waveLevels; }
 
 private:
     EditorDocument (db::Database& d, SourceInfo s) : store (d), src (std::move (s)) {}
@@ -82,6 +99,7 @@ private:
     std::unique_ptr<EditorController> ctl;
     std::optional<VirtualSampleRecord> current;
     std::vector<RecipeVersion> saved;
+    std::shared_ptr<const waveform::Levels> waveLevels;
 };
 
 } // namespace sv::editor

@@ -1,4 +1,5 @@
 #include "sv/editor/RecipeStore.h"
+#include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include "sv/recipe/RecipeIO.h"
@@ -123,6 +124,8 @@ Result<RecipeVersion> RecipeStore::save (std::int64_t virtualId, const recipe::R
         last.bind (1, virtualId);
         RecipeVersion prev;
         if (last.step()) prev = { last.int64 (0), last.int64 (1), last.text (2), last.text (3) };
+        const auto hash = recipe::recipeHash (r);
+        prev.recipeHash = hash;
         if (current->recipeId == *recipeId && prev.recipeId == *recipeId) return prev;   // nothing changed
         const std::string now = nowIso();
         auto up = db.prepare ("UPDATE virtual_samples SET recipe_id = ?, out_duration_ms = ?, out_root_midi = ?, out_bpm = ?, out_channels = ?, "
@@ -130,7 +133,7 @@ Result<RecipeVersion> RecipeStore::save (std::int64_t virtualId, const recipe::R
         up.bind (1, *recipeId).bind (2, outDurationMs (r)).bindOpt (3, outRoot (r)).bindOpt (4, outBpm (r)).bind (5, render::channelsOut (r))
           .bind (6, now).bind (7, virtualId);
         up.exec();
-        RecipeVersion v { prev.seq + 1, *recipeId, now, note };
+        RecipeVersion v { prev.seq + 1, *recipeId, now, note, hash };
         auto hist = db.prepare ("INSERT INTO virtual_recipe_history (virtual_id, seq, recipe_id, saved_at, note) VALUES (?, ?, ?, ?, ?)");
         hist.bind (1, virtualId).bind (2, v.seq).bind (3, *recipeId).bind (4, now);
         if (note.empty()) hist.bindNull (5); else hist.bind (5, note);
@@ -157,10 +160,15 @@ Result<std::vector<RecipeVersion>> RecipeStore::versions (std::int64_t virtualId
 {
     try
     {
-        auto s = db.prepare ("SELECT seq, recipe_id, saved_at, coalesce(note, '') FROM virtual_recipe_history WHERE virtual_id = ? ORDER BY seq DESC");
+        auto s = db.prepare ("SELECT h.seq, h.recipe_id, h.saved_at, coalesce(h.note, ''), r.hash FROM virtual_recipe_history h "
+                             "JOIN recipes r ON r.id = h.recipe_id WHERE h.virtual_id = ? ORDER BY h.seq DESC");
         s.bind (1, virtualId);
         std::vector<RecipeVersion> out;
-        while (s.step()) out.push_back ({ s.int64 (0), s.int64 (1), s.text (2), s.text (3) });
+        while (s.step())
+        {
+            const auto h = s.blob (4);
+            out.push_back ({ s.int64 (0), s.int64 (1), s.text (2), s.text (3), toHex (h.data(), h.size()) });
+        }
         return out;
     }
     catch (const std::exception& e) { return dbError (e); }

@@ -4,6 +4,8 @@
 #include "sv/db/Database.h"
 #include "sv/editor/Audition.h"
 #include "sv/recipe/RecipeIO.h"
+#include <algorithm>
+#include <cmath>
 #include <exception>
 #include <stdexcept>
 
@@ -21,20 +23,46 @@ Result<SourceInfo> EditorDocument::sourceInfo (db::Database& database, std::int6
     catch (const std::exception& e) { return Error { "database_error", e.what() }; }
 }
 
-Result<std::shared_ptr<const render::SourcePcm>> EditorDocument::decode (const SourceInfo& info)
+Result<DecodedSource> EditorDocument::decode (const SourceInfo& info)
 {
     auto reader = audio::PcmReader::open (info.file);
     if (! reader) return reader.error();
     auto pcm = render::readAll (**reader);
     if (! pcm) return pcm.error();
-    return std::shared_ptr<const render::SourcePcm> (std::make_shared<render::SourcePcm> (*std::move (pcm)));
+    return prepare (std::make_shared<render::SourcePcm> (*std::move (pcm)));
 }
 
-Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& database, SourceInfo info, std::shared_ptr<const render::SourcePcm> pcm,
+DecodedSource EditorDocument::prepare (std::shared_ptr<const render::SourcePcm> pcm)
+{
+    DecodedSource d;
+    if (! pcm) return d;
+    d.pcmHash = render::pcmHash (*pcm);
+    // Phase 1's waveform levels (waveform/2), built in one pass with LevelBuilder from the PCM the editor
+    // holds (the waveform service would decode the file again); interleaved in short chunks
+    const int channels = (int) pcm->channels.size();
+    waveform::LevelBuilder builder (channels, pcm->sampleRate);
+    constexpr std::int64_t chunk = 4096;
+    std::vector<float> frames ((std::size_t) (chunk * std::max (1, channels)));
+    for (std::int64_t at = 0; at < pcm->frames(); at += chunk)
+    {
+        const auto n = std::min (chunk, pcm->frames() - at);
+        for (std::int64_t i = 0; i < n; ++i)
+            for (int c = 0; c < channels; ++c) frames[(std::size_t) (i * channels + c)] = pcm->channels[(std::size_t) c][(std::size_t) (at + i)];
+        builder.add (frames.data(), n);
+    }
+    d.levels = std::make_shared<const waveform::Levels> (builder.finish());
+    d.pcm = std::move (pcm);
+    return d;
+}
+
+Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& database, SourceInfo info, DecodedSource decoded,
                                                               std::optional<std::int64_t> virtualId)
 {
+    auto pcm = decoded.pcm;
     if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
+    if (decoded.pcmHash.empty()) return Error { "invalid_argument", "the decoded source has no PCM hash (EditorDocument::prepare)" };
     std::unique_ptr<EditorDocument> doc (new EditorDocument (database, std::move (info)));
+    doc->waveLevels = decoded.levels;
     if (! virtualId)
     {
         auto existing = doc->store.virtualSamplesOf (doc->src.sampleId);
@@ -53,10 +81,10 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
         doc->current = *v;
     }
     else
-        r = recipe::makeNeutral ({ doc->src.sampleUuid, render::pcmHash (*pcm), pcm->sampleRate, (std::int64_t) pcm->channels.size(), pcm->frames() });
+        r = recipe::makeNeutral ({ doc->src.sampleUuid, decoded.pcmHash, pcm->sampleRate, (std::int64_t) pcm->channels.size(), pcm->frames() });
     try
     {
-        doc->ctl = std::make_unique<EditorController> (std::move (r), pcm);
+        doc->ctl = std::make_unique<EditorController> (std::move (r), pcm, render::RenderOptions {}, decoded.pcmHash);
     }
     catch (const std::invalid_argument&)
     {

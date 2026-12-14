@@ -107,8 +107,11 @@ class EditorController
 {
 public:
     /** `pcm` is the source as decoded (C1); it must match the recipe's source (rate, channels, frames),
-        or EditSession throws. Its PCM hash is computed once here and checked against the recipe's. */
-    EditorController (recipe::Recipe initial, std::shared_ptr<const render::SourcePcm> pcm, render::RenderOptions options = {});
+        or EditSession throws. `pcmHash` is its PCM hash when the caller has it (EditorDocument hashes on
+        the decode worker); empty: it is computed here, a pass over the whole source. It is checked
+        against the recipe's. */
+    EditorController (recipe::Recipe initial, std::shared_ptr<const render::SourcePcm> pcm, render::RenderOptions options = {},
+                      std::string pcmHash = {});
 
     Applied apply (const Command&);
     EditorView view() const;

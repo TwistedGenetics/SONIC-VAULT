@@ -149,14 +149,14 @@ std::string groupedNumber (std::int64_t v)
     return (neg ? kMinus : "") + out;
 }
 
-EditorController::EditorController (Recipe initial, std::shared_ptr<const render::SourcePcm> pcm, render::RenderOptions o)
+EditorController::EditorController (Recipe initial, std::shared_ptr<const render::SourcePcm> pcm, render::RenderOptions o, std::string knownHash)
     : edit (std::move (initial), pcm), source (std::move (pcm)), options (o)
 {
     if (! source) throw std::invalid_argument ("EditorController: the source PCM is required");
     info.channels = (int) source->channels.size();
     info.sampleRate = source->sampleRate;
     info.frames = source->frames();
-    info.pcmHash = render::pcmHash (*source);
+    info.pcmHash = knownHash.empty() ? render::pcmHash (*source) : std::move (knownHash);
 }
 
 Applied EditorController::applyEdit (const std::string& stepLabel, const std::function<EditResult()>& fn)
