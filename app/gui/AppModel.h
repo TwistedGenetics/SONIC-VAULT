@@ -11,6 +11,7 @@
 #include "sv/library/SamplePaths.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
+#include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/search/SmartEvaluator.h"
@@ -252,7 +253,8 @@ public:
     void moveManualItem (int from, int to);
     /** A smart folder matching Any is being evaluated on a worker (SV-R26): the count is not known yet. */
     bool resultsPending() const { return smartPending; }
-    /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
+    /** Samples in the Review queue (as the Review list shows them), counted when data changes, on a
+        worker (SV-R26): the last count until a new one arrives; -1 before the first. */
     std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
     int selectedIndex() const { return selected; }
@@ -267,7 +269,7 @@ public:
     void toggleCollapsed (const TreeItem& item);
     /** The organisation sidebar of the approved screens (D-34, screen 01): on in the application; off for
         the Phase 1 screenshot baselines, which stay as approved until the owner approves new ones. */
-    void setOrganisationSidebar (bool on) { organisationUi = on; treeDirty = true; }
+    void setOrganisationSidebar (bool on) { organisationUi = on; treeDirty = true; sidebarCountsWanted = true; }
     bool organisationSidebar() const { return organisationUi; }
     /** Where custom icons are stored (<icons>/<sha256>.png, Sonic Vault's canonical re-encodings). */
     void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = true; }
@@ -295,7 +297,7 @@ public:
         job on exit, so a long job should stop early (search::QueryInterrupt). */
     void startBackgroundJob (std::function<void (db::Database&)> job);
     /** Screenshots and measurements only: sidebar counts and Any folders are made at once, on the calling thread. */
-    void setSynchronousCounts (bool on) { synchronousCounts = on; nodeCountsWanted = true; treeDirty = true; }
+    void setSynchronousCounts (bool on) { synchronousCounts = on; nodeCountsWanted = true; treeDirty = true; setCountsOnCallingThread (on); }   // and the Review badge's (stream A)
     /** The organisation sidebar's counts (made on a worker; see nodeCounts). -1: not counted yet. */
     struct SidebarCounts
     {
@@ -303,6 +305,16 @@ public:
         std::int64_t all = -1;
     };
     void rebuildTree() { treeDirty = true; }
+    /** SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are counted on a
+        worker with its own read-only connection; the interface shows the last counts until new ones
+        arrive. One count runs at a time; data that changes meanwhile is counted again when it ends; closing
+        stops it. Screenshots and measurements only: counted at once, on the calling thread. */
+    void setCountsOnCallingThread (bool on) { countsInline = on; sidebarCountsWanted = reviewCountWanted = true; treeDirty = true; }
+    /** For the self-test: counts made on the message thread (only allowed with setCountsOnCallingThread),
+        counts that arrived from the worker, and whether one is running or asked for. */
+    int countsMadeOnMessageThread() const { return inlineCountRuns; }
+    int countsArrivedFromWorker() const { return workerCountRuns; }
+    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted; }
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
@@ -484,9 +496,15 @@ private:
     std::atomic<bool> simulatedRunning { false };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
     std::string lastStatusText;
-    std::int64_t reviewTotal = 0;
+    std::int64_t reviewTotal = -1;
     double lastReviewCount = 0;
     void updateReviewCount();
+    /** SV-R26: the last counts the worker made (the sidebar shows these; see setCountsOnCallingThread). */
+    search::InterfaceCounts shownCounts;
+    bool sidebarCountsWanted = true, reviewCountWanted = true, countsRunning = false, countsInline = false;
+    int inlineCountRuns = 0, workerCountRuns = 0;
+    void startCounts (bool inSidebarRebuild = false);
+    void applyCounts (search::InterfaceCounts c);
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
@@ -619,6 +637,15 @@ private:
     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
     void afterEdit (std::int64_t id, bool labelsChanged);
     void recordFinishedScan();
+
+    /** Exit rule (lead, 14 December 2026): ~AppModel waits for every background job (`background`, the change
+        and volume checks, the performance check) before it tears anything down. */
+    void waitForBackgroundJobs();
+    int backgroundJobsRunning() const;
+    /** Declared last, so destroyed first among the members: logs (and asserts in debug builds) if any background
+        job is still running when the members start to go. */
+    struct TeardownCheck { const AppModel& model; ~TeardownCheck(); };
+    TeardownCheck teardownCheck { *this };
 };
 
 } // namespace sv::gui

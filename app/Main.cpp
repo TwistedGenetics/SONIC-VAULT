@@ -25,6 +25,8 @@
 #include <chrono>
 #include <fstream>
 #include <cstdlib>
+#include <functional>
+#include <map>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -419,6 +421,7 @@ int runScreenshots (const juce::StringArray& args)
     o.autoUpdate = false;
     AppModel model (o);
     model.setOrganisationSidebar (false);   // the approved Phase 1 baselines (D-34: unchanged until approval)
+    model.setCountsOnCallingThread (true);   // SV-R26: the app counts on a worker; a screenshot needs the numbers now
     MainComponent main (model);
     main.setSize (1600, 1000);
     const float scale = argValue (args, "--scale", "1").getFloatValue();
@@ -715,6 +718,135 @@ private:
     double positionSeen = 0;
 };
 
+/** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that
+    follows it, over a large catalogue, with the interface counts (the Review badge, the sidebar's numbers)
+    made where Phase 1 made them ("before": the Review count in the refresh, the sidebar's in its rebuild,
+    on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
+    stall monitor's scopes: "count review queue", "count sidebar", and "interface counts arrived" (the
+    worker's counts applied on the message thread; an "after" round ends only when they have arrived).
+    Then the worker's own time for the same counts, on its own read-only connection. Not a gate:
+    measurements for the record (commit, machine and catalogue named by whoever runs it).
+    SonicVault --measure-interface --db FILE --peaks FILE [--rounds N] [--phase1-sidebar] */
+class InterfaceMeasurement final : private juce::Timer
+{
+public:
+    InterfaceMeasurement (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        file = o.database;
+        rounds = juce::jmax (1, argValue (args, "--rounds", "3").getIntValue());
+        model = std::make_unique<AppModel> (o);
+        // The application's sidebar is stream B's organisation sidebar (its numbers from its own worker);
+        // --phase1-sidebar measures the Phase 1 sidebar of the baselines instead.
+        const bool phase1 = args.contains ("--phase1-sidebar");
+        model->setOrganisationSidebar (! phase1);
+        std::printf ("sidebar: %s\n", phase1 ? "Phase 1 (the baselines)" : "organisation (stream B; the application's)");
+        auto& d = model->database();
+        std::printf ("catalogue: %lld sample rows, %lld folders, %lld libraries (%lld folded in the sidebar), %lld organisation nodes\n",
+                     (long long) d.scalarInt ("SELECT count(*) FROM sample_files"), (long long) d.scalarInt ("SELECT count(*) FROM folders"),
+                     (long long) d.scalarInt ("SELECT count(*) FROM libraries"), (long long) d.scalarInt ("SELECT count(*) FROM folders WHERE rel_path = '' AND collapsed = 1"),
+                     (long long) d.scalarInt ("SELECT count(*) FROM collection_nodes"));
+        std::printf ("%-22s %5s %11s %11s | %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
+                     "review count", "sidebar count", "counts arrived", "numbers shown at");
+        model->setCountsOnCallingThread (true);
+        (void) model->tree();
+        for (int r = 1; r <= rounds; ++r)
+        {
+            snapshot();
+            timeRound();
+            report ("on the message thread", r, -1.0);
+        }
+        model->setCountsOnCallingThread (false);
+        (void) model->tree();                  // starts the worker; the first round waits for it
+        waitStart = now();
+        startTimer (5);
+    }
+    ~InterfaceMeasurement() override { stopTimer(); model.reset(); }
+
+private:
+    static double now() { return juce::Time::getMillisecondCounterHiRes(); }
+    void snapshot()
+    {
+        before.clear();
+        for (const auto& t : StallMonitor::get().totals()) before[t.name] = t.totalMs;
+    }
+    double inScope (const std::string& name) const
+    {
+        for (const auto& t : StallMonitor::get().totals())
+            if (t.name == name) return t.totalMs - (before.count (name) ? before.at (name) : 0.0);
+        return 0.0;
+    }
+    void timeRound()
+    {
+        const double t0 = now();
+        model->refresh (true);
+        const double t1 = now();
+        (void) model->tree();
+        refreshMs = t1 - t0;
+        sidebarMs = now() - t1;
+        roundStart = t0;
+    }
+    void report (const char* where, int r, double shownAtMs) const
+    {
+        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
+                     inScope ("count review queue"), inScope ("count sidebar"), inScope ("interface counts arrived"));
+        if (shownAtMs < 0) std::printf ("%16s\n", "at once");
+        else std::printf ("%13.1f ms\n", shownAtMs);
+        std::fflush (stdout);
+    }
+    void timerCallback() override
+    {
+        if (model->countsBusy())
+        {
+            if (now() - waitStart > 120000.0)
+            {
+                stopTimer();
+                std::printf ("the worker's counts had not arrived 120 s after the refresh\n");
+                done (1);
+            }
+            return;
+        }
+        if (round > 0) report ("on the worker (after)", round, now() - roundStart);
+        if (round == rounds)
+        {
+            stopTimer();
+            try
+            {
+                auto conn = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                for (int r = 1; r <= rounds; ++r)
+                {
+                    sv::search::InterfaceCounts c;
+                    const double t0 = now();
+                    c = sv::search::countForInterface (*conn, true, true);
+                    std::printf ("worker's own time, round %d: %.1f ms (Review %lld, All Samples %lld, %zu libraries, %zu folders counted)\n", r, now() - t0,
+                                 (long long) c.review, (long long) c.all, c.libraries.size(), c.folders.size());
+                }
+                std::printf ("interface counts: %d made on the message thread (before), %d arrived from the worker (after)\n",
+                             model->countsMadeOnMessageThread(), model->countsArrivedFromWorker());
+                done (0);
+            }
+            catch (const std::exception& e) { std::printf ("measurement failed: %s\n", e.what()); done (1); }
+            return;
+        }
+        ++round;
+        snapshot();
+        timeRound();
+        waitStart = now();
+    }
+
+    std::function<void (int)> done;
+    std::unique_ptr<AppModel> model;
+    std::string file;
+    std::map<std::string, double> before;
+    int rounds = 3, round = 0;
+    double refreshMs = 0, sidebarMs = 0, roundStart = 0, waitStart = 0;
+};
+
 /** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
     while it runs (a selection deep in a long list, searches, view changes, Library Health, building
     the report), then the interface measurements. Reports; never fails on timing.
@@ -861,6 +993,14 @@ private:
         }
         else if (step == 2 && checkDone)
         {
+            // SV-R26: a data change asks for the interface counts; they are made on the worker.
+            model->refresh (true);
+            countsWaitStartMs = juce::Time::getMillisecondCounterHiRes();
+            ++step;
+        }
+        else if (step == 3 && model->countsBusy() && juce::Time::getMillisecondCounterHiRes() - countsWaitStartMs < 20000.0) {}
+        else if (step == 3)
+        {
             stopTimer();
             int rc = 0;
             try
@@ -872,6 +1012,38 @@ private:
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
                 for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                // SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are made on
+                // the worker, never on the message thread, and they are the counts made directly.
+                {
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "interface counts: %s\n", why.c_str()); rc = 1; };
+                    if (model->countsBusy()) fail ("still counting 20 s after a data change");
+                    if (model->countsMadeOnMessageThread() != 0) fail (std::to_string (model->countsMadeOnMessageThread()) + " count(s) made on the message thread");
+                    if (model->countsArrivedFromWorker() < 1) fail ("no count arrived from the worker");
+                    const auto direct = sv::search::countForInterface (model->database(), true, true);
+                    if (model->reviewCount() != direct.review) fail ("Review " + std::to_string (model->reviewCount()) + ", counted directly " + std::to_string (direct.review));
+                    // The organisation sidebar (stream B, the application's) makes its numbers on its own worker
+                    // (countNodesLater); the rows compared here are the Phase 1 sidebar's.
+                    const bool phase1Sidebar = ! model->organisationSidebar();
+                    int compared = 0;
+                    if (phase1Sidebar)
+                    for (const auto& t : model->tree())
+                    {
+                        std::int64_t want = t.count;
+                        auto at = [&] (const std::map<std::int64_t, std::int64_t>& m, std::int64_t k, std::int64_t absent) { const auto it = m.find (k); return it == m.end() ? absent : it->second; };
+                        if (t.kind == TreeItem::Kind::all) want = direct.all;
+                        else if (t.kind == TreeItem::Kind::library) want = at (direct.libraries, t.libraryId, -1);
+                        else if (t.kind == TreeItem::Kind::folder) want = at (direct.folders, t.id, -1);
+                        else if (t.kind == TreeItem::Kind::smart) want = at (direct.smartFolders, t.id, -1);
+                        else if (t.kind == TreeItem::Kind::collection) { const auto c = at (direct.collections, t.id, 0); want = c > 0 ? c : -1; }
+                        else continue;
+                        ++compared;
+                        if (t.count != want) fail ("\"" + t.label + "\" shows " + std::to_string (t.count) + ", counted directly " + std::to_string (want));
+                    }
+                    if (phase1Sidebar && compared < 2) fail ("fewer than two sidebar rows to compare");
+                    std::fprintf (stderr, "interface counts: %d from the worker, %d on the message thread; the Review badge (%lld) and %d sidebar numbers as counted directly%s\n",
+                                  model->countsArrivedFromWorker(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
+                                  phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
+                }
                 if (synthetic)
                     for (auto& r : model->syntheticBenchmark().results)
                         if (! r.correct || ! r.expected)
@@ -1004,6 +1176,7 @@ private:
     std::function<void (int)> done;
     int step = 0, ticksAfterScan = 0;
     bool checkDone = false, synthetic = false, syntheticStarted = false;
+    double countsWaitStartMs = 0;   // SV-R26: when the self-test asked for new interface counts
 };
 
 class PreferencesPanel final : public juce::Component
@@ -1940,6 +2113,12 @@ public:
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--measure-interface"))   // SV-R26 (Stream A): message-thread time, before and after
+        {
+            try { measurement = std::make_unique<InterfaceMeasurement> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); }); }
+            catch (const std::exception& e) { std::fprintf (stderr, "measurement failed: %s\n", e.what()); setApplicationReturnValue (1); quit(); }
+            return;
+        }
         if (args.contains ("--screenshot"))
         {
             int rc = 1;
@@ -1982,6 +2161,7 @@ public:
         interactionTest.reset();
         editorTest.reset();
         integrationTest.reset();
+        measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
@@ -2005,6 +2185,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
+    std::unique_ptr<InterfaceMeasurement> measurement;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)

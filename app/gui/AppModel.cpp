@@ -135,7 +135,8 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     library::refreshVolumeStates (*db);
     parsed = search::parseQueryText (*vocab, "");
     runQuery();
-    updateReviewCount();
+    // SV-R26: the Review badge and the sidebar's numbers are counted on a worker, started by the first
+    // sidebar rebuild or refresh (reviewCountWanted and sidebarCountsWanted start true).
 
     if (opts.audio)
     {
@@ -182,8 +183,16 @@ AppModel::AppModel (Options o) : opts (std::move (o))
 AppModel::~AppModel()
 {
     alive->store (false);
+    // Exit rule (lead, 14 December 2026): every background job is waited for here, before anything is torn
+    // down, so no job can reach a destroyed member. Jobs that check `alive` stop at their next check (the
+    // interface counts between queries, the performance checks between runs); Library Health and the report
+    // finish their one pass. The scan is asked to stop first, so it does not hold up a job that writes.
+    // TeardownCheck verifies it again when the members are destroyed.
+    if (scanner) scanner->cancel();
+    smartEvaluator.reset();   // stream B's Any evaluations: interrupted and waited for (its destructor)
+    waitForBackgroundJobs();
+    jassert (backgroundJobsRunning() == 0);
     waveforms.reset();   // stops its workers before anything they could call back into goes
-    if (perfThread.joinable()) perfThread.join();
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
     watcher.reset();
@@ -408,6 +417,7 @@ void AppModel::refresh (bool keepSelection)
     pages.clear();
     clearSmartCounts();
     treeDirty = true;
+    sidebarCountsWanted = true;      // SV-R26: the sidebar's numbers again, on the worker (startCounts)
     if (manual)
     {
         buildManualOrder();
@@ -429,7 +439,8 @@ void AppModel::refresh (bool keepSelection)
     if (selected >= total) selected = (int) total - 1;
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
     const double nowS = StallMonitor::nowMs() / 1000.0;
-    if (! scanRunning() || nowS - lastReviewCount > 10.0) { updateReviewCount(); lastReviewCount = nowS; }
+    if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
+    startCounts();
     notify (onResults);
     notify (onData);
 }
@@ -438,10 +449,116 @@ void AppModel::updateReviewCount()
 {
     // SV-R28: the badge counts exactly what the Review list shows (music is not reviewed for
     // instrument categories), and it is counted when the data changes, not on every status tick.
-    StallScope scope ("count review queue");
-    search::Query q;
-    q.needsReview = true;
-    reviewTotal = engineSearch->count (q);
+    // SV-R26 (Stream A, 14 December 2026): on the worker (startCounts); over 214,388 rows it took
+    // 184-250 ms on the message thread, on every refresh.
+    reviewCountWanted = true;
+    startCounts();
+}
+
+// SV-R26 (Stream A, 14 December 2026): the counts the interface shows (search::countForInterface: the
+// Review badge, All Samples, each collection and smart folder, each library and folder) are made on a
+// worker with its own read-only connection, as Stream B's organisation sidebar counts are. One count runs
+// at a time. Data that changes while it runs (every 1.5 s during a scan, an edit) does not restart it: one
+// more count follows when it ends, so the worker never falls behind a scan and the numbers shown are at
+// most one count old. Closing the model stops it between queries; the application waits for it on exit.
+void AppModel::startCounts (bool inSidebarRebuild)
+{
+    // Integration: the application's sidebar is stream B's organisation sidebar, which makes its own numbers
+    // on its own worker (countNodesLater); the Phase 1 sidebar's are counted only while it is shown.
+    if (organisationUi) sidebarCountsWanted = false;
+    if (! sidebarCountsWanted && ! reviewCountWanted) return;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread (the numbers must be in the image),
+        // where Phase 1 made them: the Review count in the refresh, the sidebar's in its rebuild (the
+        // "before" of --measure-interface).
+        if (reviewCountWanted)
+        {
+            StallScope scope ("count review queue");
+            reviewCountWanted = false;
+            ++inlineCountRuns;
+            applyCounts (search::countForInterface (*db, false, true));
+        }
+        if (sidebarCountsWanted && inSidebarRebuild)
+        {
+            StallScope scope ("count sidebar");
+            sidebarCountsWanted = false;
+            ++inlineCountRuns;
+            shownCounts = search::countForInterface (*db, true, false);   // inside tree(), which draws them
+        }
+        return;
+    }
+    if (countsRunning) return;                 // counted again when the running count ends
+    const bool sidebar = sidebarCountsWanted, review = reviewCountWanted;
+    sidebarCountsWanted = reviewCountWanted = false;
+    countsRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, sidebar, review, file = opts.database]
+    {
+        search::InterfaceCounts counts;
+        bool ok = true;
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            counts = search::countForInterface (*conn, sidebar, review, [flag] { return ! flag->load(); });
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("interface counts failed: ") + e.what());
+        }
+        // Only the message thread touches the model; a closed model drops the counts.
+        juce::MessageManager::callAsync ([this, flag, ok, counts = std::move (counts)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("interface counts arrived");
+            countsRunning = false;
+            if (ok) { ++workerCountRuns; applyCounts (std::move (counts)); }
+            startCounts();                     // the data changed meanwhile: count once more
+        });
+    }));
+}
+
+void AppModel::waitForBackgroundJobs()
+{
+    for (auto& f : background)
+        if (f.valid()) f.wait();
+    if (changeCheck.valid()) changeCheck.wait();
+    if (volumeCheck.valid()) volumeCheck.wait();
+    if (perfThread.joinable()) perfThread.join();
+}
+
+int AppModel::backgroundJobsRunning() const
+{
+    auto running = [] (const auto& f) { return f.valid() && f.wait_for (std::chrono::seconds (0)) != std::future_status::ready; };
+    int n = 0;
+    for (const auto& f : background)
+        if (running (f)) ++n;
+    if (running (changeCheck)) ++n;
+    if (running (volumeCheck)) ++n;
+    if (perfThread.joinable()) ++n;
+    return n;
+}
+
+AppModel::TeardownCheck::~TeardownCheck()
+{
+    // The last member, so the first destroyed: no other member has gone yet.
+    if (const int n = model.backgroundJobsRunning(); n > 0)
+    {
+        log::warning ("exit: " + std::to_string (n) + " background job(s) still running while the interface model is destroyed");
+        jassertfalse;
+    }
+}
+
+void AppModel::applyCounts (search::InterfaceCounts c)
+{
+    if (c.reviewCounted) reviewTotal = c.review;
+    if (c.sidebarCounted)
+    {
+        shownCounts = std::move (c);           // (its review part is not used: reviewTotal is the badge's)
+        treeDirty = true;                      // drawn again with the new numbers (no new count is asked for)
+    }
+    notify (onData);                           // the sidebar, and the Review badge at the next status update
 }
 
 std::string AppModel::resultSummary() const
@@ -464,6 +581,9 @@ std::string AppModel::resultSummary() const
 // ---- search scope (SV-R43) ---------------------------------------------------------------------------
 std::int64_t AppModel::allSamplesCount()
 {
+    // SV-R26: the worker's last count once there is one (the scope menu's "(N files)"); counted here only before.
+    if (organisationUi && nodeCounts.all >= 0) return nodeCounts.all;   // stream B's sidebar counts, same query
+    if (shownCounts.sidebarCounted) return shownCounts.all;
     return db->scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.enabled = 1 AND s.status <> 'trashed'");
 }
 
@@ -517,16 +637,24 @@ const std::vector<TreeItem>& AppModel::tree()
 {
     StallScope stallScope ("rebuild sidebar");
     if (! treeDirty) return treeItems;
+    if (countsInline) startCounts (true);      // screenshots and measurements only (see startCounts)
     treeDirty = false;
     treeItems.clear();
-    if (organisationUi) { buildOrganisationTree(); return treeItems; }
+    if (organisationUi) { buildOrganisationTree(); startCounts(); return treeItems; }   // startCounts: the Review badge
     const auto& th = theme();
     {
         // SV-R43: a permanent entry for searching every library at once, above everything else.
         TreeItem all;
-        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = allSamplesCount();
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = shownCounts.all;
         treeItems.push_back (all);
     }
+    // SV-R26: the numbers are the worker's last counts (startCounts); -1 shows none until they arrive.
+    const bool counted = shownCounts.sidebarCounted;
+    auto countIn = [] (const std::map<std::int64_t, std::int64_t>& m, std::int64_t key, std::int64_t absent)
+    {
+        const auto it = m.find (key);
+        return it == m.end() ? absent : it->second;
+    };
 
     // Collection groups and their nodes (groups render as headings, like "My projects").
     struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon; bool collapsed; };
@@ -536,13 +664,6 @@ const std::vector<TreeItem>& AppModel::tree()
                                "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
         while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.int32 (6) == 1 });
     }
-    auto countFor = [&] (std::int64_t id)
-    {
-        auto st = db->prepare ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL "
-                               "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)");
-        st.bind (1, id);
-        return st.step() ? st.int64 (0) : 0;
-    };
     std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
     {
         for (auto& n : nodes)
@@ -554,7 +675,7 @@ const std::vector<TreeItem>& AppModel::tree()
             if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
             if (n.icon) t.iconKey = *n.icon;
             t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
-            if (t.kind == TreeItem::Kind::collection) { const auto c = countFor (n.id); if (c > 0) t.count = c; }
+            if (t.kind == TreeItem::Kind::collection) { const auto c = countIn (shownCounts.collections, n.id, 0); if (c > 0) t.count = c; }
             if (t.kind == TreeItem::Kind::smart)
             {
                 auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
@@ -563,7 +684,7 @@ const std::vector<TreeItem>& AppModel::tree()
                     if (auto j = json::parse (sq.text (0)))
                     {
                         t.relPath = (*j)["text"].asString();
-                        t.count = engineSearch->count (search::parseQueryText (*vocab, t.relPath).query);
+                        t.count = countIn (shownCounts.smartFolders, n.id, -1);
                     }
             }
             treeItems.push_back (t);
@@ -580,7 +701,7 @@ const std::vector<TreeItem>& AppModel::tree()
         TreeItem li;
         li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
         li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
-        { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
+        li.count = counted ? countIn (shownCounts.libraries, l.id, -1) : -1;   // -1: added since the last count
         auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
         rootCollapsed.bind (1, l.id);
         li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
@@ -588,9 +709,7 @@ const std::vector<TreeItem>& AppModel::tree()
         treeItems.push_back (li);
         if (li.collapsed) continue;
         // Folders, depth-first, skipping descendants of collapsed folders; counts include subfolders.
-        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour,"
-                               " (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
-                               "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/')),"
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour, 0,"
                                " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
                                " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
         st.bind (1, l.id);
@@ -602,12 +721,13 @@ const std::vector<TreeItem>& AppModel::tree()
             collapsedPrefix.clear();
             TreeItem f;
             f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
-            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = st.int64 (6); f.hasChildren = st.int32 (7) == 1;
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = counted ? countIn (shownCounts.folders, f.id, -1) : -1; f.hasChildren = st.int32 (7) == 1;
             if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
             treeItems.push_back (f);
             if (f.collapsed && f.hasChildren) collapsedPrefix = rel + "/";
         }
     }
+    startCounts();                             // SV-R26: new numbers when the data changed
     return treeItems;
 }
 
@@ -640,6 +760,8 @@ void AppModel::toggleCollapsed (const TreeItem& item)
         log::error (editError);
         notify (onStatus);
     }
+    // SV-R26 (Stream A): the Phase 1 sidebar does not count a folded library's folders; expanded, it does.
+    if (item.kind == TreeItem::Kind::library) sidebarCountsWanted = true;
     treeDirty = true;
     notify (onData);
 }
@@ -1520,6 +1642,7 @@ void AppModel::afterOrganisationChange()
 {
     editError.clear();
     treeDirty = true;
+    sidebarCountsWanted = true;      // SV-R26: the Phase 1 sidebar's numbers (a collection, an undone fold) on the worker
     clearSmartCounts();
     pages.clear();
     notify (onData);
@@ -1601,6 +1724,7 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
     const auto id = library::registerLibrary (*db, folder);
     if (purpose != "samples") library::setLibraryPurpose (*db, id, purpose, middleC4);
     treeDirty = true;
+    sidebarCountsWanted = true;
     startWatching();
     rescan (false, 0, "library added");
     return id;
@@ -1630,7 +1754,7 @@ void AppModel::removeLibrary (std::int64_t id)
 library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
 {
     auto c = library::relocateLibrary (*db, id, root, apply);
-    if (apply) { treeDirty = true; startWatching(); rescan (false, 0, "library location changed"); }
+    if (apply) { treeDirty = true; sidebarCountsWanted = true; startWatching(); rescan (false, 0, "library location changed"); }
     return c;
 }
 void AppModel::rescanLibrary (std::int64_t id, bool full)
