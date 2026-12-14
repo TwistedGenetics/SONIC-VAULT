@@ -52,7 +52,7 @@ them; the gallery checks every one has a reason).
 | S-3 | 6 Vintage sampler | row dimmed, "Unavailable", detail ellipsised to make room ("SP-1200 style · 12-bit · driv…") | Refused until measured (F-10); "SP-1200 style" stays as a hardware-inspired name, no emulation claimed (D-41). |
 | S-4 | 6 Compressor | "Unavailable" instead of "Bypassed" | Not implemented; it stays in the recipe bypassed (which renders) but cannot be switched on. |
 | S-5 | 3 DC removal | "Unavailable" instead of "Off", dimmed | `tg.dc-remove/1` is proposed and not yet reviewed. |
-| S-6 | Spectrogram tab | dimmed | The view is not built in the window yet (the analysis `tg.spectrum/2` exists). |
+| S-6 | Spectrogram tab | available since 14 December (f572a3c); the view itself is not drawn in the approved mockup, see "The Spectrogram tab" below | Until then the tab was dimmed: the view was not built (its analysis, `tg.spectrum/2`, existed). |
 | S-7 | "Slices → 16 virtual samples…" | dimmed in the gallery and on this branch; available in the integrated app, where N counts the slices without a virtual sample yet (0: dimmed, with the reason) | Storage was the lead's decision (D-40; ADR-0031, 14 December: migration 13, Stream B writes). The window leaves it dimmed until its host stores slices (`setHostUnavailable ("slices-to-virtual", "")`), which only the integrated app's host does. |
 | S-8 | Render to store, Export…, A · Processed, WAV tile | dimmed; **B · Original** selected | The example recipe does not render in renderer 0.3.0; the tooltip quotes `checkRenderable`. They become available for a recipe that renders. |
 | S-9 | (no host) Save, Close, Save as new variation | dimmed when the app is not connected | The window reports actions as events; the app integration saves and closes. In the comparison the gallery acts as the host, so they are available. |
@@ -83,6 +83,25 @@ that stage switched off.
 | MIDI input line | Gaps of 7 px between "MIDI in", the device, "· ch 1" and the activity bars | `.midi` is inline-flex: spaces at the edges of its text runs collapse (corrected in this increment). |
 | Effect grip | Drawn as two columns of three 2 px dots, 14 px apart, measured from the mockup at 2x | "⋮⋮" with letter-spacing −2 is a fallback-font glyph; drawing it keeps the measured shape. |
 | Everything else | Within R-1 to R-3 | — |
+
+## 5b. The Spectrogram tab (S-6, 14 December 2026; for the owner's approval)
+
+The approved variant A mockup draws the tab ("Waveform | Spectrogram"), not the view it opens. The view is
+built in the mockup's own language, from the design tokens, and every choice the mockup leaves open is listed
+here for approval. It replaces the waveform in the same place and keeps everything around it: the ruler, the
+overview, the region and loop, the slices, the playhead, the tags and the mouse (zoom, scroll, selection and
+playhead act as on the waveform).
+
+| # | Not drawn in the mockup | Built | Why |
+|---|---|---|---|
+| SG-1 | the view | Lanes of `tg.spectrum/2` in the waveform's place, under its view and marks | The tab is in the approved design; its analysis exists. |
+| SG-2 | the colour map | From the floor (the well, at −100 dB and below) through the accent teal (darkened, then itself) and gold to the ink at 0 dB (a full-scale sine); the luminance rises with the level | The design tokens; a silent part is exactly the background. |
+| SG-3 | the frequency axis | Logarithmic, 20 Hz to the Nyquist frequency; labels on the right at the decades (100 Hz, 1 kHz, 10 kHz), and at 50, 200, 500, 2 k, 5 k, 20 kHz when every label has 24 px; 15 px semibold ink on the label backplates, with faint lines across | 15 px is the design's largest ruler text (the bar numbers); the owner prefers big, high-contrast text. Right, because the lane names (L, R) are on the left. |
+| SG-4 | stereo and mono | The lanes follow the lane control: Stereo shows L and R; Mid shows (L + R) / 2; L and R show one channel; a mono source shows one lane | As the waveform. |
+| SG-5 | A · Processed and B · Original | B shows the original as decoded. A shows the processed render, laid out on the source timeline: outside the region it is the floor (there is no processed audio there), reversed regions are mirrored, and repitched audio shows its transposed frequencies where the waveform shows that moment. While A's render is being made, the lane says "Processed render not ready yet" | The window's A/B choice; one timeline for both. |
+| SG-6 | fades | The fade wedges and curves are not drawn over the spectrogram | They describe the waveform's amplitude; the spectrogram shows the fades in its levels. |
+| SG-7 | resolution | One analysis frame per column, FFT sizes 2,048 to 8,192 (the method allows up to 32,768): low, narrow bands are less resolved than `tg.spectrum/2`'s default. Columns and bands in size classes (powers of two: 64 to 2,048 columns, 32 to 256 bands per lane) | Bounded work per lane (at most columns × 3 FFTs) so a view is ready quickly. |
+| SG-8 | while a view is being computed | The lane drawn last stands in, stretched or shifted to the current view, until the new one is ready | The lanes are computed on the app's workers, never on the message thread. |
 
 ## 6. Open items
 
