@@ -40,3 +40,4 @@ Numbers reserved by the lead for the ADR drafts in the streams' first-increment 
 | 0026 | (title from Stream F; ADR to write) | F, 3 of 4 | Proposed — reserved |
 | 0027 | (title from Stream F; ADR to write) | F, 4 of 4 | Proposed — reserved |
 | 0028 | Export renders in the render cache: kind `preview_render`, held by pins | Lead (schema owner), on F's migration 12 request, 14 Dec | Proposed — written ([ADR-0028](ADR-0028-export-renders-in-the-render-cache.md)) |
+| 0029 | Pin SQLite 3.55.0 (WAL-reset fix KI-73, KI-71) | Lead, on stream A's proposal, 14 Dec | Proposed — written ([ADR-0029](ADR-0029-sqlite-3.55.0.md)); branch `lead/sqlite-3.55.0` |
