@@ -81,6 +81,7 @@ std::string rootSourceText (recipe::RootSource s)
 } // namespace
 
 EditorHost* EditorHost::midiTarget = nullptr;
+int EditorHost::nextKeyBase = 0;
 
 void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done)
 {
@@ -103,7 +104,8 @@ void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::functio
 }
 
 EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
-    : juce::DocumentWindow ("Sample Editor", editor::gui::Theme::colours().base, juce::DocumentWindow::allButtons), model (m), doc (std::move (d))
+    : juce::DocumentWindow ("Sample Editor", editor::gui::Theme::colours().base, juce::DocumentWindow::allButtons), model (m), doc (std::move (d)),
+      keyBase ((nextKeyBase++ % 1000000) * 128)   // P-11: each window its own engine keys, so one window's note-off never releases another's
 {
     loadEditorFonts();
     setUsingNativeTitleBar (true);
@@ -164,6 +166,7 @@ EditorHost::~EditorHost()
     closing->store (true);             // key renders still running stop early
     stopTimer();
     renderGeneration->fetch_add (1);   // renders still running are no longer wanted
+    releaseKeys();                     // P-11: this window's notes fade out
     if (playingClipId != 0 && model.playing()) model.stop();
     binding.reset();
     clearContentComponent();
@@ -229,11 +232,11 @@ void EditorHost::hostEvent (const W::Event& e)
     }
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") audition = (int) e.a;
-    else if (e.name == "play") { if (e.a != 0) play(); else { sounding = -1; model.stop(); } }
+    else if (e.name == "play") { if (e.a != 0) play(); else { releaseKeys(); model.stop(); } }
     else if (e.name == "play-slice") play ((int) e.a);
-    else if (e.name == "stop") { renderGeneration->fetch_add (1); wanted = sounding = -1; model.stop(); }
+    else if (e.name == "stop") { renderGeneration->fetch_add (1); releaseKeys(); model.stop(); }
     else if (e.name == "loop") { loopOn = e.a != 0; model.setLoop (loopOn); }
-    else if (e.name == "note-on") noteOn ((int) e.a);
+    else if (e.name == "note-on") noteOn ((int) e.a, (int) e.b);
     else if (e.name == "note-off") noteOff ((int) e.a);
     // name, copy-as and collection stay in the window until the organisation (Stream B) takes them
 }
@@ -253,7 +256,7 @@ void EditorHost::play (int slice)
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = -(doc->source().sampleId * 4 + (processed ? 1 : 2));
     const int generation = renderGeneration->fetch_add (1) + 1;
-    wanted = sounding = -1;              // Play replaces a note from the keys
+    releaseKeys();                       // Play replaces the notes from the keys
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
     model.startWorker ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
@@ -296,7 +299,6 @@ void EditorHost::timerCallback()
         if (! startSeen && ++startWaitTicks < 30) return;
         stopTimer();
         playingClipId = 0;
-        sounding = -1;
         return;
     }
     startSeen = true;
@@ -327,8 +329,9 @@ void EditorHost::showKeys (W::Content& c) const
     c.keys.zone = editor::defaultZone (root);
 }
 
-void EditorHost::noteOn (int note)
+void EditorHost::noteOn (int note, int velocity)
 {
+    held[note] = std::clamp (velocity, 1, 127);   // the window reports 1..127
     if (! model.canAudition())
     {
         // said once per window: a keyboard player would otherwise get a message for every key
@@ -362,18 +365,39 @@ void EditorHost::noteOn (int note)
         s.ratio = plan.ratio;
     }
     s.clipKey = s.audioKey + " @" + std::to_string (plan.kind == editor::KeyPlan::Kind::slice ? 0 : plan.semitones);
-    wanted = note;
-    wantedSound = s;
-    if (const auto it = noteClips.find (s.clipKey); it != noteClips.end()) startNote (note, it->second.second);
-    else requestClip (s);
+    if (const auto it = noteClips.find (s.clipKey); it != noteClips.end()) { waiting.erase (note); startNote (note, it->second.second); }
+    else { waiting[note] = s; requestClip (s); }
 }
 
 void EditorHost::noteOff (int note)
 {
-    if (wanted == note) wanted = -1;
-    if (sounding != note) return;   // another key took over (the engine plays one sound)
-    sounding = -1;
-    if (model.playing()) model.stop();
+    held.erase (note);
+    waiting.erase (note);   // a key released before its clip was ready plays nothing
+    const auto it = std::find_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; });
+    if (it == sounding.end()) return;
+    sounding.erase (it);
+    model.releaseEditorNote (keyBase + note);   // its voice fades out (5 ms); the other notes play on
+}
+
+void EditorHost::releaseKeys()
+{
+    waiting.clear();
+    for (const auto& n : sounding) model.releaseEditorNote (keyBase + n.first);
+    sounding.clear();
+}
+
+std::vector<int> EditorHost::soundingNotes() const
+{
+    std::vector<int> out;
+    for (const auto& n : sounding) out.push_back (n.first);
+    return out;
+}
+
+void EditorHost::startWaiting (const std::string& clipKey, const engine::ClipPtr& clip)
+{
+    std::vector<int> ready;
+    for (const auto& [note, sound] : waiting) if (sound.clipKey == clipKey) ready.push_back (note);
+    for (const int note : ready) { waiting.erase (note); startNote (note, clip); }
 }
 
 void EditorHost::requestClip (const KeySound& s)
@@ -394,12 +418,12 @@ void EditorHost::requestClip (const KeySound& s)
                 if (safe == nullptr) return;
                 safe->clipsInFlight.erase (s.clipKey);
                 safe->keepClip (s.clipKey, s.audioKey, clip);
-                if (safe->wanted >= 0 && safe->wantedSound.clipKey == s.clipKey) safe->startNote (safe->wanted, clip);
+                safe->startWaiting (s.clipKey, clip);
             });
         });
         return;
     }
-    if (audioInFlight == s.audioKey) return;   // the audio is being made: the wanted note's clip follows it
+    if (audioInFlight == s.audioKey) return;   // the audio is being made: the waiting notes' clips follow it
     audioInFlight = s.audioKey;
     clipsInFlight.insert (s.clipKey);
     model.startWorker ([safe, s, pcm = doc->pcm(), rate, clipId, closing = closing]
@@ -430,14 +454,22 @@ void EditorHost::requestClip (const KeySound& s)
             if (h.audioInFlight == s.audioKey) h.audioInFlight.clear();
             if (audio == nullptr)
             {
-                if (h.wanted >= 0 && h.wantedSound.audioKey == s.audioKey) { h.wanted = -1; h.failed ("Could not play the key", error); }
+                std::vector<int> lost;
+                for (const auto& [note, sound] : h.waiting) if (sound.audioKey == s.audioKey) lost.push_back (note);
+                for (const int note : lost) h.waiting.erase (note);
+                if (! lost.empty()) h.failed ("Could not play the key", error);
                 return;
             }
             if (h.audioInFlight.empty()) { h.keyAudio = audio; h.keyAudioKey = s.audioKey; }   // unless a newer one is coming
             if (clip != nullptr) h.keepClip (s.clipKey, s.audioKey, clip);
-            if (h.wanted < 0) return;
-            if (const auto it = h.noteClips.find (h.wantedSound.clipKey); it != h.noteClips.end()) h.startNote (h.wanted, it->second.second);
-            else h.requestClip (h.wantedSound);   // another key was pressed meanwhile: its resampling
+            // every note still waiting: its clip if made, otherwise its resampling (keys pressed meanwhile)
+            const auto notes = h.waiting;
+            for (const auto& [note, sound] : notes)
+            {
+                if (h.waiting.count (note) == 0) continue;
+                if (const auto it = h.noteClips.find (sound.clipKey); it != h.noteClips.end()) { h.waiting.erase (note); h.startNote (note, it->second.second); }
+                else h.requestClip (sound);
+            }
         });
     });
 }
@@ -462,16 +494,15 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 {
     if (clip == nullptr) return;
     // a key released before its clip was ready plays nothing
-    const auto& on = window.content().keysOn;
-    if (std::find (on.begin(), on.end(), note) == on.end()) { if (wanted == note) wanted = -1; return; }
+    const auto down = held.find (note);
+    if (down == held.end()) return;
     renderGeneration->fetch_add (1);   // a Play still rendering does not start over the note
-    sounding = note;
-    playingClipId = clip->sampleId;
-    playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-    model.playEditorClip (std::move (clip), loopOn);
-    startSeen = false;
-    startWaitTicks = 0;
-    startTimerHz (30);
+    if (model.playing()) model.stop(); // a key takes over from Play (or the browser's preview), as before the voices
+    const double seconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
+    // the note's voice, at its velocity (a note already sounding on this key is faded out by the engine)
+    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), loopOn)) return;
+    sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; }), sounding.end());
+    sounding.emplace_back (note, seconds);
 }
 
 void EditorHost::pollMidi()

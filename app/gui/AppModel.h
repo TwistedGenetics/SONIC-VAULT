@@ -523,6 +523,18 @@ public:
         engine.play (std::move (clip), loopIt);
         notify (onTransport);
     }
+    /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the
+        single sound above (which these never stop or replace): `key` is the caller's (one voice per key),
+        `gain` linear (AuditionEngine::velocityGain). False when there is no output or the clip is refused. */
+    bool playEditorNote (int key, engine::ClipPtr clip, float gain, bool loopIt)
+    {
+        return clip && audioAvailable() && engine.noteOn (key, std::move (clip), gain, loopIt);
+    }
+    void releaseEditorNote (int key) { engine.noteOff (key); }
+    /** The engine's note voices sounding (fades included), whether `key` is held there, and its gain. */
+    int editorNotesSounding() const { return engine.notesSounding(); }
+    bool editorNoteSounding (int key) const { return engine.noteSounding (key); }
+    float editorNoteGain (int key) const { return engine.noteGain (key); }
     double positionSeconds() const;
     double lengthSeconds() const;
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }

@@ -602,7 +602,9 @@ int runScreenshots (const juce::StringArray& args)
     sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
     checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
     window rendered to OUTDIR; the keyboard (P-11: a computer key, a MIDI note, a slice key; each note's
-    clip length checked against the render at the note's rate, released notes stop); slices (D-40: detected
+    clip length checked against the render at the note's rate, released notes stop; each note's engine gain
+    against its velocity's; a two-note MIDI chord at velocities 127 and 40 sounding as two voices, one
+    released while the other plays on: K-1, K-2); slices (D-40: detected
     with the user's marker kept, undone and redone, saved through Stream B, read again on reopening, made
     into virtual samples whose regions are their markers' to the frame, made twice without duplicates, undone
     in the library); then the quit confirmation with an unsaved change, answered Cancel, Don't Save and Save
@@ -751,32 +753,63 @@ private:
                 break;
             }
             case 12:
-                if (waiting (host->soundingNote() == 64 && model->playing())) { --step; break; }
-                check (host->soundingNote() == 64 && model->playing() && lengthMatches (expected),
+                if (waiting (host->soundingNote() == 64 && host->engineSounds (64))) { --step; break; }
+                check (host->soundingNote() == 64 && host->engineSounds (64) && lengthMatches (expected),
                        "the key plays the processed render at +4 semitones through the app's engine: " + seconds (host->soundingSeconds())
                            + " (the render at 2^(4/12): " + seconds (expected) + ")");
+                check (c.playingVelocity == 100 && host->engineGain (64) == sv::engine::AuditionEngine::velocityGain (100),
+                       "the computer key plays at velocity 100: the engine voice's gain is (100/127)^2 = " + std::to_string (host->engineGain (64)));
                 qwertyDown = false;
                 w.keyStateChanged (false);
                 check (c.keysOn.empty() && host->soundingNote() == -1, "releasing the key releases the note");
                 break;
             case 13:
-                if (waiting (! model->playing())) { --step; break; }
-                check (! model->playing(), "a released note stops sounding");
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                check (model->editorNotesSounding() == 0 && ! model->playing(), "a released note stops sounding");
                 expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 7 / 12.0));
                 midiNote = 67;
                 host->midiSource = [this] (int n) { return n == midiNote ? 90 : 0; };   // the app's MIDI note state, replaced
                 break;
             case 14:
-                if (waiting (host->soundingNote() == 67 && model->playing())) { --step; break; }
-                check (host->soundingNote() == 67 && c.keysOn == std::vector<int> { 67 } && c.playingVelocity == 90 && lengthMatches (expected),
+                if (waiting (host->soundingNote() == 67 && host->engineSounds (67))) { --step; break; }
+                check (host->soundingNote() == 67 && host->engineSounds (67) && c.keysOn == std::vector<int> { 67 } && c.playingVelocity == 90 && lengthMatches (expected),
                        "a MIDI note (67, velocity 90, polled) plays the render at +7 semitones: " + seconds (host->soundingSeconds())
                            + " (expected " + seconds (expected) + ")");
+                check (host->engineGain (67) == sv::engine::AuditionEngine::velocityGain (90),
+                       "the MIDI note plays at its velocity: the engine voice's gain is (90/127)^2 = " + std::to_string (host->engineGain (67)));
                 midiNote = -1;
                 break;
             case 15:
+                if (waiting (host->soundingNote() == -1 && model->editorNotesSounding() == 0)) { --step; break; }
+                check (host->soundingNote() == -1 && c.keysOn.empty() && model->editorNotesSounding() == 0 && ! model->playing(), "the MIDI note-off stops the note");
+                // K-1, K-2 (integration-work/A-voices): a two-note MIDI chord at two velocities; both clips are made already
+                host->midiSource = [this] (int n) { return n == 64 && chordLow ? 127 : n == 67 && chordHigh ? 40 : 0; };
+                chordLow = chordHigh = true;
+                break;
+            case 16:
             {
-                if (waiting (host->soundingNote() == -1 && ! model->playing())) { --step; break; }
-                check (host->soundingNote() == -1 && c.keysOn.empty() && ! model->playing(), "the MIDI note-off stops the note");
+                if (waiting (host->engineSounds (64) && host->engineSounds (67))) { --step; break; }
+                check (host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 2
+                           && host->soundingNotes() == std::vector<int> { 64, 67 },
+                       "a two-note MIDI chord (64 and 67) sounds as two voices of the app's engine at once");
+                const float loud = host->engineGain (64), soft = host->engineGain (67);
+                char db[64];
+                std::snprintf (db, sizeof db, "%.4f and %.4f (%.2f dB apart)", loud, soft, soft > 0 ? 20 * std::log10 ((double) loud / soft) : 0.0);
+                check (loud == sv::engine::AuditionEngine::velocityGain (127) && soft == sv::engine::AuditionEngine::velocityGain (40) && loud > soft,
+                       std::string ("each note of the chord plays at its own velocity (127 and 40): engine gains ") + db);
+                chordLow = false;   // 64 released, 67 held
+                break;
+            }
+            case 17:
+                if (waiting (! host->engineSounds (64) && model->editorNotesSounding() == 1)) { --step; break; }
+                check (! host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 1 && host->soundingNotes() == std::vector<int> { 67 },
+                       "releasing one note of the chord releases its voice only; the other plays on");
+                chordHigh = false;
+                break;
+            case 18:
+            {
+                if (waiting (model->editorNotesSounding() == 0 && host->soundingNote() == -1)) { --step; break; }
+                check (model->editorNotesSounding() == 0 && host->soundingNote() == -1, "releasing the chord's last note: no voice sounds");
                 const auto& r = host->document().controller().recipe();
                 event ({ "slice-add", r.region.startFrame + (r.region.endFrame - r.region.startFrame) / 3 });
                 const auto slices = host->document().controller().session().sliceRecipes();
@@ -788,17 +821,17 @@ private:
                 check (w.keysPlaySlices() && c.keysOn == std::vector<int> { 61 }, "Keys play Slices: the W key presses the key above the root");
                 break;
             }
-            case 16:
-                if (waiting (host->soundingNote() == 61 && model->playing())) { --step; break; }
-                check (host->soundingNote() == 61 && lengthMatches (expected) && ! lengthMatches (other),
+            case 19:
+                if (waiting (host->soundingNote() == 61 && host->engineSounds (61))) { --step; break; }
+                check (host->soundingNote() == 61 && host->engineSounds (61) && lengthMatches (expected) && ! lengthMatches (other),
                        "the key above the root plays the second slice: " + seconds (host->soundingSeconds()) + " (slice 2 " + seconds (expected)
                            + ", slice 1 " + seconds (other) + ")");
                 qwertyDown = false;
                 w.keyStateChanged (false);
                 break;
-            case 17:
-                if (waiting (! model->playing())) { --step; break; }
-                check (host->soundingNote() == -1 && ! model->playing(), "releasing the slice key stops it");
+            case 20:
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                check (host->soundingNote() == -1 && model->editorNotesSounding() == 0 && ! model->playing(), "releasing the slice key stops it");
                 check (host->noteClipCount() >= 3, "each note's clip is kept for the next press (" + std::to_string (host->noteClipCount()) + " clips)");
                 w.setKeysPlaySlices (false);
                 event ({ "loop", 0 });
@@ -841,7 +874,7 @@ private:
                 });
                 break;
             }
-            case 18:
+            case 21:
             {
                 auto& session = host->document().controller().session();
                 check (host->document().virtualSample() && host->document().virtualSample()->id == slicedId && session.slices() == expectedMarkers
@@ -857,7 +890,7 @@ private:
                 if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
                 break;
             }
-            case 19:
+            case 22:
             {
                 if (waiting (virtualCount() == virtualsBefore + 5)) { --step; break; }
                 check (virtualCount() == virtualsBefore + 5, "Make Slices made five virtual samples");
@@ -903,19 +936,19 @@ private:
                 askQuit ("Cancel", 0);
                 break;
             }
-            case 20:
+            case 23:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
-            case 21:
+            case 24:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
-            case 22:
+            case 25:
             {
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
@@ -954,7 +987,7 @@ private:
     double positionSeen = 0;
     // P-11
     int waits = 0, midiNote = -1;
-    bool qwertyDown = false;
+    bool qwertyDown = false, chordLow = false, chordHigh = false;
     double expected = 0, other = 0;
     // D-40
     std::vector<std::int64_t> expectedMarkers;
