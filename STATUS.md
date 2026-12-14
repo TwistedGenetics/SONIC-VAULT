@@ -4,7 +4,7 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 20:52 UTC)
+## Now (14 December, 21:35 UTC)
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
@@ -13,7 +13,7 @@
   [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
 - **D-40 breakbeat slices integrated** (`a727640b`; **run 9, 49368937753: only the 3 intended failures on every job**, macOS app steps pass, test-build DMG): beat-grid, equal and transient slicing; markers stored per sample
   (migration 13, ADR-0031); "Slices → N virtual samples…" makes independent virtual samples (undoable, ADR-0032); moving a linked marker saves
-  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 under way). D's method work stays paused for
+  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 clean apart from the intended failures). **In progress:** C, export from sources at any sample rate (`convert()` accepts only 44.1/48/96 kHz today). D's method work stays paused for
   the reviewer (key/0.6.0 coverage cost); E and F idle (blocked on owner decisions).
 - Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
@@ -28,7 +28,7 @@
 
 ## Outstanding
 - Open defects, medium: the D-42 macOS SV-R26 wait cause (a second occurrence of 740.8 ms on a hosted runner, recorded); KI-73 (fixed by ADR-0029 once accepted); F-D22 (2-bar loops), F-D28 (partly fixed), F-D30 (low); search gates unmet (generated data only; real embeddings need D-13).
-- Slice follow-ups fixed by C (`40f51982`, run 11). Still limited: an editor with its own unsaved marker edits overwrites markers changed underneath it in the library at its next Save.
+- Export defect (medium, in progress): a virtual sample whose source is not 44.1, 48 or 96 kHz cannot be exported at a different rate. Slice follow-ups fixed by C (`40f51982`, run 11). Still limited: an editor with its own unsaved marker edits overwrites markers changed underneath it in the library at its next Save.
 - Intended failures, not to be reclassified: C's S-5; D's key/0.3.0 F-D12 case and port report.
 
 ## Waiting on (owner)

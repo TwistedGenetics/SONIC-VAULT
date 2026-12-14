@@ -131,7 +131,8 @@ macOS 43 checks, 0 failed); macOS TSan 581/584, no ThreadSanitizer warning; Linu
 Linux ASan/UBSan 587/590, no sanitizer report in Sonic Vault code; Windows 576/579; macOS 592/595 with every app step passing; macOS TSan
 589/592, no ThreadSanitizer warning (the engine's new note voices included); Linux GUI job passed.
 
-**Run 11 (`40f51982`, run 49389626253, started 20:51):** C's follow-ups (marker reload after a library undo, markers outside the region kept or
+**Run 11 (`40f51982`, run 49389626253): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 587/590, no report in our code;
+Windows 576/579; macOS 592/595 with every app step passing; macOS TSan 589/592, no warning; Linux GUI passed; completed by 21:34 UTC). C's follow-ups (marker reload after a library undo, markers outside the region kept or
 removed only on request, slice versions when any bounding marker changes, every held key lit, note clips remade on a device rate change).
 Locally (C, same tree): gui 587/590, `--editor-selftest` 53/53, `--integration-selftest` 47/47, both clean under gui-asan.
 
