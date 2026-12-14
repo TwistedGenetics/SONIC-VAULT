@@ -1671,18 +1671,28 @@ private:
 };
 
 // What this test build does and does not do (§21: implemented functionality and placeholders must be
-// clearly distinguished). Keep in step with docs/phase-1/TESTING-ON-YOUR-MAC.md.
+// clearly distinguished). The integrated build (integration/2026-12-14): Phase 1 plus Stream B's organisation
+// and Stream C's sample editor, which the app links; the similarity, AI and export engines are not linked.
+// Each new "works" line is backed by a test or a self-test check; the Phase 1 lines keep the wording of the
+// accepted Phase 1 build, and the few with no automated test are named in the integration-work/A-status record. Keep in
+// step with docs/parallel/TESTING-THE-INTEGRATED-BUILD.md (and docs/phase-1/TESTING-ON-YOUR-MAC.md for
+// the Phase 1 lines). Plain ASCII: juce::String reads a const char* as ASCII.
 const char* const buildStatusText =
-    "WORKS IN THIS BUILD (Phase 1)\n\n"
+    "THIS BUILD\n\n"
+    "A test build of the integration branch: Phase 1 with the library organisation and the sample editor added. "
+    "It is not an approved beta. This list says what you can use and what is only shown.\n\n"
+    "WORKS IN THIS BUILD\n\n"
+    "Library (as in Phase 1)\n"
     "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
     "- Background scanning: format, peak, RMS, loudness, true peak, silence, clipping and pitch; tempo and root note from "
     "names, folders and embedded chunks. Pause, resume, rescans of new and changed files, missing and offline drives.\n"
-    "- Sidebar: libraries and folders, groups, collections and smart folders that already exist, favourites, duplicates, missing files.\n"
     "- Browser: list, compact, waveforms, grid and cards views, with keyboard navigation.\n"
     "- Search: words, categories, tempo ranges (165-180, around 170) and notes (F#).\n"
     "- Audition: click or use the arrow keys; Space plays and stops; loop and volume.\n"
     "- Inspector: evidence and measurements; edit category, content type, root note, tempo, key, rating, favourite, tags "
     "and notes. Your edits survive rescans. The Analysis tab says which method measured each value and whether it is current.\n"
+    "- Favourites, duplicates and missing files: the icons in the rail at the far left. The Review tab lists samples with "
+    "conflicting or weak evidence.\n"
     "- Updates after a new version: names, folders and content types are reclassified without decoding (with progress), "
     "and only measurements whose method changed are redone.\n"
     "- Drag a sample out of the browser (not yet tested in DAWs; please report what happens).\n"
@@ -1697,13 +1707,51 @@ const char* const buildStatusText =
     "or use the View menu. Sizes, window position, view and volume are remembered.\n"
     "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
     "  Help > Export Health and Engineering Report.\n\n"
+    "Organisation (the sidebar)\n"
+    "- The sidebar shows All Samples, your groups with their folders, collections, song and sample pack projects and "
+    "smart folders, then your libraries and their folders.\n"
+    "- Make groups, folders, collections, projects and smart folders with the + beside a group. Right-click a row to "
+    "rename it, give it a colour, an icon (built in, or a PNG of your own) or a description, duplicate, move or delete it.\n"
+    "- Drag rows to reorder or nest them (Option copies). Drag samples from the browser or the Finder onto a folder or collection.\n"
+    "- Smart folders: rules (category, tempo, root note, genre, rating, words, where) matching all or any of them, with a live count and preview.\n"
+    "- Saved searches: the magnifier at the left of the search field.\n"
+    "- Every organisation change is one step of Edit > Undo and Redo. Organising never changes, moves or copies your audio files.\n"
+    "- File > Back Up Organisation and Restore Organisation. A restore is added as a new group unless you choose to replace.\n\n"
+    "Sample editor\n"
+    "- Edit > Open in Sample Editor (Cmd-E) opens the selected sample in its own window. Edits are recipes: "
+    "the original file is never changed.\n"
+    "- Crop (drag the region markers), reverse, transpose by speed (pitch and length change together) and normalise "
+    "to -0.3 dBFS. Each edit is one step of the editor's own history: Cmd-Z in the editor undoes only the editor's edits.\n"
+    "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
+    "makes a separate edited sample.\n"
+    "- Play the processed result (A) or the original (B), with loop.\n"
+    "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
+    "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice; "
+    "Edit > Undo in the main window takes them away again.\n"
+    "- Keyboard: the on-screen keys, the computer keyboard (A W S E D F T G Y H U J K O L P ; with Z and X for the octave) "
+    "and MIDI (to the editor window used last) play the sample transposed from its root note, or its slices "
+    "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
+    "and for the on-screen keys by where you press (lower is louder).\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
-    "- Collections tab: creating and editing collections, copy, move and linked references (Phase 2).\n"
-    "- Pack Builder tab (Phase 6).\n"
-    "- Module rack: processing modules, sample editor and rendering (Phase 3).\n"
-    "- On-screen keyboard and MIDI playback (Phase 3). MIDI input activity is already shown.\n"
-    "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
-    "- Named saved layouts, density settings and column reordering (Phase 2).\n";
+    "- Collections tab and Pack Builder tab (top of the window): only a message, and the Collections tab's message is out of "
+    "date. Collections, folders and projects are made and used in the sidebar.\n"
+    "- Export and pack building: no export screens yet; they wait for your decisions on the export designs. In the editor, "
+    "Render to store, Export, the WAV drag tile and the collection field are unavailable, with their reasons.\n"
+    "- Edited versions and slices are kept in your library but are not listed in the browser or the sidebar yet; "
+    "the editor reopens a sample's newest edited version. The inspector's Recipe tab still says they arrive in Phase 3.\n"
+    "- Sharing a collection as a file (portable collections) is not in the window yet.\n"
+    "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
+    "Classic Akai and the vintage sampler: unavailable until measured; no hardware emulation is claimed.\n"
+    "- Editor effects: an equaliser or stereo width can be added, but not adjusted yet. Compressor, saturation, filter, "
+    "transient shaper and the other effects are not implemented. Fades and gain cannot be set in the editor window yet. "
+    "DC removal and the spectrogram view are unavailable.\n"
+    "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
+    "and the playable zone is fixed at an octave each way.\n"
+    "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
+    "keyboard playback are in the sample editor window.\n"
+    "- Find Similar Sounds (the Similar tab) and AI classification, including automatic musical key detection: "
+    "not connected to the app in this build.\n"
+    "- Named saved layouts, density settings and column reordering.\n";
 
 /** --build-info: what this executable is, for checking a packaged app against its commit. */
 int printBuildInfo()
