@@ -103,6 +103,32 @@ playhead act as on the waveform).
 | SG-7 | resolution | One analysis frame per column, FFT sizes 2,048 to 8,192 (the method allows up to 32,768): low, narrow bands are less resolved than `tg.spectrum/2`'s default. Columns and bands in size classes (powers of two: 64 to 2,048 columns, 32 to 256 bands per lane) | Bounded work per lane (at most columns × 3 FFTs) so a view is ready quickly. |
 | SG-8 | while a view is being computed | The lane drawn last stands in, stretched or shifted to the current view, until the new one is ready | The lanes are computed on the app's workers, never on the message thread. |
 
+## 5c. The parameter bodies (PB, 14 December 2026; for the owner's approval)
+
+The approved variant A mockup shows the values of the fades, the gain and the effects in their rows (stage 8
+"out 60 ms · 2,646 fr · eq. power", stage 9 "0.0 dB", the Filter's "High-pass 40 Hz · 12 dB/oct"), but it does
+not show how to change them. Until now the window could only switch these stages on and off. The bodies
+below are the smallest way to set the values that fits the mockup's own language. Nothing new is drawn until
+one is opened, so the comparison images and the screenshot baselines are unchanged. The gallery writes two
+images of them for review, `window-params-fades` and `window-params-refused` (1x and 2x; these are not
+baselines).
+
+| # | Not drawn in the mockup | Built | Why |
+|---|---|---|---|
+| PB-1 | how a value is reached | A click on the Fades or Gain row's name or value opens a body under the row. The row's status (the right 120 px, as on an effect) still switches the stage on and off. A click on an equaliser's or a stereo width's name (not its grip or status) opens one under the effect. Another click closes it, and the rack scrolls to show it | The rows are where the mockup shows the values. The module bodies (Pitch, Time stretch) already open below a header |
+| PB-2 | the body | Under a stage row: a raised card with the stage's 5 px colour bar (as `.st`). Under an effect, inside the Effects module: a 1 px line with the effect's colour bar. The rows after it move down | The rack's own shapes |
+| PB-3 | the values | `.big` boxes, as Pitch's Semitones and Cents (label 14 px semibold, value 21 px bold), for the fade lengths, the gain and the width. `.val` boxes (16 px semibold) for the tension and the bands | The owner prefers big, high-contrast text, and these are the mockup's largest value sizes |
+| PB-4 | changing a value | Drag up or down; the value is set once, on release (one undo step). Or click and type: Enter sets the value, Escape cancels. Drag steps: fade lengths on a square-root scale of milliseconds (fine near zero), gain and band gain 0.1 dB a pixel, width 1 % a pixel, frequency an octave every 48 px, Q a factor of two every 80 px, tension 0.01 a pixel. These steps belong to the drag only. A typed value is stored as typed (a fade length in whole output frames, the schema's integer). Lengths may be typed in ms (the default), s or fr; frequencies in Hz or kHz ("2.5k") | The Pitch boxes already drag; typing gives exact values |
+| PB-5 | the fade curves | Draft 1's chooser (`editor-3a-v1`): five icons (Linear, Equal power, S-curve, Exponential, Logarithmic), one row for the fade-in and one for the fade-out. Each icon is drawn from its `tg.fade/1` curve (falling for the fade-out), not from the draft's freehand paths. Tension (−1 to +1) sits beside each row and is unavailable unless the curve is exponential or logarithmic | Variant A has no curve control, and draft 1's is the only one drawn |
+| PB-6 | the equaliser's bands | One row per band: the kind (a menu of Peak, Low shelf, High shelf, High-pass and Low-pass), the frequency, the gain, the Q, and − to remove the band. The gain is unavailable for a high- or low-pass band, which has none in `tg.eq.biquad/1`. "+ Add band" (`.addfx`) adds the recipe's default band (peak, 1 kHz, 0 dB, Q 0.707), up to 8 bands. The effect is named "Filter" while it is a single pass band and "Equaliser" otherwise, as before | |
+| PB-7 | stereo width | The width in %, from 0 (mono) through 100 % (unchanged) to 200 % (double the side). Bass mono is not offered | Renderer 0.3.0 refuses bass mono (current scope) |
+| PB-8 | the ranges | The recipe schema's, as validation checks them (`ParameterRanges.h`): gain −96 to +48 dB; band frequency 10 Hz to 30 kHz, and below half the sample rate (the renderer's rule); band gain ±36 dB; Q 0.05 to 40; width 0 to 2; tension −1 to +1; a fade from 0 to the rendered length (the renderer's rule). A drag stops at these limits. A typed value outside them is refused, with validation's or the renderer's reason. A test reads the schema file and checks validation at each bound | The editor adds no limits of its own |
+| PB-9 | refusals | Shown over the top of the waveform as "Refused: reason", in the warning chip's colours, 15 px semibold. The message stays until the recipe changes or 10 s pass. Text that is not a value for its box is refused the same way, and nothing is sent | Until now a refused edit showed nothing in the app, because `EditorHost` did not connect `EditorBinding::onRefused`. It does now |
+| PB-10 | the fade-in on the waveform | Drawn as the fade-out is (the wedge and its curve) | The mockup's example has no fade-in |
+
+Switching Fades or Gain on when nothing can be restored is refused with what to do ("set a fade first: click the
+Fades row to set its lengths").
+
 ## 6. Open items
 
 - **G-1 (engineering):** compare on macOS (CoreText) at 2x; the Linux renders cannot show CoreText's
