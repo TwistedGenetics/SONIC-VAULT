@@ -1023,10 +1023,12 @@ void SliderBar::paint (juce::Graphics& g)
 void SliderBar::mouseDown (const juce::MouseEvent& e) { setValue ((e.position.x - 12) / juce::jmax (1.f, getWidth() - 24.f), true); }
 void SliderBar::mouseDrag (const juce::MouseEvent& e) { setValue ((e.position.x - 12) / juce::jmax (1.f, getWidth() - 24.f), true); }
 
+namespace { std::string midiChannelText (int ch) { return ch > 0 ? "\xc2\xb7 ch " + std::to_string (ch) : std::string ("\xc2\xb7 all ch"); } }
+
 float MidiInputLine::preferredWidth() const
 {
     return 17 + textWidth ("MIDI in", 15, Weight::regular) + 7 + textWidth (dev, 15, Weight::bold) + 7
-           + textWidth ("\xc2\xb7 ch " + std::to_string (ch), 15, Weight::regular) + 7 + 10.f * (float) act.size() - 3;
+           + textWidth (midiChannelText (ch), 15, Weight::regular) + 7 + 10.f * (float) act.size() - 3;
 }
 
 void MidiInputLine::paint (juce::Graphics& g)
@@ -1048,7 +1050,7 @@ void MidiInputLine::paint (juce::Graphics& g)
     x += 7;
     put (dev, Weight::bold, C.ink);
     x += 7;
-    put ("\xc2\xb7 ch " + std::to_string (ch), Weight::regular, C.ink2);
+    put (midiChannelText (ch), Weight::regular, C.ink2);
     x += 7;
     for (bool a : act)   // activity: 7 x 15 bars, radius 2, gap 3
     {

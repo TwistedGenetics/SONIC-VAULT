@@ -5,6 +5,7 @@
 sv_module(sv_editor
   SOURCES sv_editor/src/EditSession.cpp sv_editor/src/Audition.cpp sv_editor/src/EditorController.cpp
           sv_editor/src/RecipeStore.cpp sv_editor/src/EditorDocument.cpp
+          sv_editor/src/KeyboardAudition.cpp
   DEPS sv_core sv_recipe sv_dsp sv_render sv_engine sv_db sv_audio_io sv_waveform)
 
 # The editor's shared GUI components (D-34): JUCE, built only where the JUCE application is built

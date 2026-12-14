@@ -519,10 +519,12 @@ public:
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }
     double cpuPercent() const;
 
-    // ---- MIDI activity (display only in Phase 1) ----------------------------------------------
+    // ---- MIDI activity (display only in the main window; the sample editor's keys play from it, P-11)
     juce::String midiDeviceName() const;
     std::array<float, 8> midiActivity() const;
     bool noteHeld (int midi) const { return midi >= 0 && midi < 128 && notes[(size_t) midi].load() > 0; }
+    /** The velocity of a held MIDI note (1..127), 0 when it is not held: the sample editor's keyboard (P-11). */
+    int noteVelocity (int midi) const { return midi >= 0 && midi < 128 ? notes[(size_t) midi].load() : 0; }
 
     // ---- preferences -------------------------------------------------------------------------
     bool c4IsMiddleC() const { return middleC4; }
