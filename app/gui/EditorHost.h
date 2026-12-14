@@ -19,8 +19,12 @@
 // Sample: the processed render at 2^((note - root)/12)) or its slices (Keys play Slices: root + i plays
 // slice i). Each note's clip is made on a worker (the render once, then r8brain resampling per note,
 // sv/editor/KeyboardAudition.h), kept in a bounded cache and played by the app's AuditionEngine, which only
-// reads it: a key press allocates nothing on the audio thread (rule 3). The engine plays one sound at a
-// time, so the keyboard is monophonic: the last note pressed sounds.
+// reads it: a key press allocates nothing on the audio thread (rule 3). The keys play on the engine's note
+// voices (integration-work/A-voices, removing K-1 and K-2): several notes sound together (up to
+// AuditionEngine::maxNotes; one voice per key, so a slice key retriggers its own slice), each at its
+// velocity through AuditionEngine::velocityGain (MIDI's, or what the window reports for the on-screen and
+// computer keys), released with a 5 ms fade. A key still takes over from Play, as before; Play and Stop
+// release the keys.
 //
 // Threads: decoding and audition renders run as the model's background jobs (AppModel::startWorker),
 // which the app waits for on exit; their results come back through callAsync and are dropped when the
@@ -70,9 +74,14 @@ public:
     /** P-11: a MIDI note's velocity (0 = not held), polled every 10 ms while this editor takes MIDI (the
         editor window active last). The app's MIDI input (any channel) unless a test replaces it. */
     std::function<int (int note)> midiSource;
-    /** The note sounding from the keyboard (-1 = none) and the length in seconds of its clip, for tests. */
-    int soundingNote() const { return sounding; }
-    double soundingSeconds() const { return sounding >= 0 ? playingSeconds : 0; }
+    /** The note started last from the keyboard and not released (-1 = none) and the length in seconds of its
+        clip, for tests; soundingNotes() lists every such note, in the order they started. */
+    int soundingNote() const { return sounding.empty() ? -1 : sounding.back().first; }
+    double soundingSeconds() const { return sounding.empty() ? 0 : sounding.back().second; }
+    std::vector<int> soundingNotes() const;
+    /** The app's engine holds a voice for this window's `note` (not released), and its gain (for tests). */
+    bool engineSounds (int note) const { return model.editorNoteSounding (keyBase + note); }
+    float engineGain (int note) const { return model.editorNoteGain (keyBase + note); }
     /** Note clips made so far (P-11), kept within keyClipBudget bytes. */
     std::size_t noteClipCount() const { return noteClips.size(); }
     static constexpr std::size_t keyClipBudget = 256u << 20;
@@ -111,9 +120,11 @@ private:
         recipe::Recipe recipe;            // otherwise: the recipe rendered (the current one, or a slice's)
     };
     void showKeys (editor::gui::EditorWindowA::Content&) const;   // root, zone and where the root came from
-    void noteOn (int note);
+    void noteOn (int note, int velocity);
     void noteOff (int note);
-    void requestClip (const KeySound&);   // the wanted note's clip, made on a worker
+    void releaseKeys();                   // Play, Stop and closing: every note of this window released
+    void requestClip (const KeySound&);   // a waiting note's clip, made on a worker
+    void startWaiting (const std::string& clipKey, const engine::ClipPtr&);   // the notes waiting for that clip
     void startNote (int note, engine::ClipPtr);
     void keepClip (const std::string& clipKey, const std::string& audioKey, engine::ClipPtr);
     void pollMidi();
@@ -138,16 +149,18 @@ private:
     int startWaitTicks = 0;
     std::shared_ptr<std::atomic<int>> renderGeneration = std::make_shared<std::atomic<int>> (0);
 
-    // P-11: the audio the keys play (one at a time), the note clips made from it, and the note held
+    // P-11: the audio the keys play, the note clips made from it, and the notes held
     std::shared_ptr<std::atomic<bool>> closing = std::make_shared<std::atomic<bool>> (false);
     std::shared_ptr<const render::RenderedAudio> keyAudio;
     std::string keyAudioKey, audioInFlight;
     std::map<std::string, std::pair<std::string, engine::ClipPtr>> noteClips;   // clip key -> (audio key, clip)
     std::size_t noteClipBytes = 0;
     std::set<std::string> clipsInFlight;
-    int wanted = -1;                     // the note held last (its clip plays when ready)
-    KeySound wantedSound;
-    int sounding = -1;                   // the note whose clip the engine plays
+    std::map<int, int> held;             // note -> velocity: the keys down (from the window's note-on and note-off)
+    std::map<int, KeySound> waiting;     // held notes whose clip is being made (each plays when its clip is ready)
+    std::vector<std::pair<int, double>> sounding;   // notes started on the engine and not released, oldest first, with their clip's seconds
+    const int keyBase;                   // this window's notes are engine keys keyBase + note (one voice per key)
+    static int nextKeyBase;
     struct MidiPoll final : juce::Timer { std::function<void()> tick; void timerCallback() override { tick(); } } midiPoll;
     std::array<bool, 128> midiDown {};
     std::string midiShown;
