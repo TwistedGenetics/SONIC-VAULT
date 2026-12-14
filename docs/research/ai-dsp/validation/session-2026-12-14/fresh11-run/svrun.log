@@ -1,0 +1,12 @@
+[svrun] 11:32:27 waiting for slot (fresh11)
+[svrun] 12:41:27 running (fresh11)
+stimulus fingerprint: sha256:5900186068afcce234927f511282844c14c81cfa1d8c7e57be4121ec486062e6 over 697 method calls
+start 2026-12-14T12:42:12Z
+end 2026-12-14T12:47:17Z exit 1
+self-check {'PASS': 693, 'FAIL': 18, 'SKIP': 0, 'ERROR': 0}
+characterisation {'PASS': 0, 'FAIL': 16, 'SKIP': 0, 'ERROR': 0}
+key {'SCALE-AMBIG': 'right 0, pair 0, refused 216, wrong 0', 'VAMP': 'right 0, pair 0, refused 144, wrong 0', 'I-iii': 'right 66, pair 0, refused 6, wrong 0', 'CONTROL': 'right 68, pair 0, refused 4, wrong 0', 'SINGLE-NOTE': 'refused 20, wrong 0', 'SINGLE-CHORD': 'refused 8, wrong 0', 'seconds': 284.6}
+tempo {'SPARSE2': '13/20', 'SPARSE4': '6/8', 'STRAIGHT': '6/6', 'DENSE': '6/6', 'EXCERPT': '32/40', 'NULL': '10/11', 'PAD': '11/11', 'THREEHITS': '8/8', 'seconds': 13.7}
+pitch {'WIDE': '15/15', 'WIDE-CANDIDATES': '15/15', 'WIDE-LP': '15/15', 'WIDE-LP-CANDIDATES': '15/15', 'CLEAN': '9/9', 'seconds': 4.9}
+NOT PASSED: TEMPO11-SPARSE2-kd11_a-170.5-kit2-48000 170.5 170.780875629525 FAIL |error| 0.280876 > 0.01
+[svrun] rc=0 in 350s (fresh11)
