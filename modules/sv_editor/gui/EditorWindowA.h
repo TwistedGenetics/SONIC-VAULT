@@ -45,7 +45,15 @@ private:
 class OverviewStrip : public juce::Component
 {
 public:
-    void setSource (std::shared_ptr<const render::SourcePcm> p) { pcm = std::move (p); repaint(); }
+    /** The whole source, drawn from its waveform levels when it is longer than
+        WaveformView::directFramesBudget frames (no pass over a long source per paint). */
+    void setSource (std::shared_ptr<const render::SourcePcm> p, std::shared_ptr<const waveform::Levels> l = {})
+    {
+        pcm = std::move (p);
+        levels = std::move (l);
+        repaint();
+    }
+    std::int64_t lastPaintSamplesRead() const { return samplesRead; }
     void setState (std::optional<std::pair<std::int64_t, std::int64_t>> region, double viewFrom, double viewTo, std::optional<std::int64_t> playhead);
     void setCaption (std::string c) { caption = std::move (c); repaint(); }
     /** The view was dragged (or a click centred it there): its new first frame. */
@@ -56,6 +64,9 @@ public:
 private:
     double frameAtX (float x) const;
     std::shared_ptr<const render::SourcePcm> pcm;
+    std::shared_ptr<const waveform::Levels> levels;
+    std::int64_t samplesRead = 0;
+    std::vector<waveform::Levels::Column> scratch;
     std::optional<std::pair<std::int64_t, std::int64_t>> region;
     std::optional<std::int64_t> playhead;
     double from = 0, to = 0, grabOffset = 0;
@@ -95,6 +106,7 @@ public:
         std::vector<std::string> collections;
         // audio and marks (source frames)
         std::shared_ptr<const render::SourcePcm> pcm;
+        std::shared_ptr<const waveform::Levels> levels;   // pcm's waveform levels (EditorDocument::prepare), if any
         std::int64_t regionStart = 0, regionEnd = 0;
         std::vector<std::int64_t> slices;            // slice starts; the first is the region start
         int selectedSlice = -1, playingSlice = -1;
@@ -168,6 +180,7 @@ public:
     std::vector<std::pair<std::string, std::string>> unavailable() const;
 
     WaveformView& waveform() { return wave; }
+    OverviewStrip& overviewStrip() { return overview; }
     SampleInset& sampleView() { return inset; }
     KeyboardView& keyboardView() { return keyboard; }
     Transport& transportView() { return transport; }
@@ -285,6 +298,9 @@ private:
     MidiInputLine midi;
     KeyboardView keyboard;
     std::shared_ptr<const render::SourcePcm> lanePcm;   // Mid (amplitude-preserving (L + R) / 2), L or R alone
+    std::shared_ptr<const waveform::Levels> laneLevels; // the lane's levels: the source's for L and R, built for Mid
+    int laneLevelChannel = 0;
+    void showLanes (int selected);                      // Stereo (0), Mid, L, R
 };
 
 } // namespace sv::editor::gui

@@ -61,9 +61,11 @@ juce::Font Theme::font (float px, Weight w)
 const char* statusWord (StageState s) { return s == StageState::on ? "On" : s == StageState::off ? "Off" : "Bypassed"; }
 
 // ================================================================================================ waveform
-void WaveformView::setSource (std::shared_ptr<const render::SourcePcm> p)
+void WaveformView::setSource (std::shared_ptr<const render::SourcePcm> p, std::shared_ptr<const waveform::Levels> l, int firstLevelChannel)
 {
     pcm = std::move (p);
+    levels = std::move (l);
+    levelChannel = firstLevelChannel;
     if (pcm && to <= from) setView (0, (double) pcm->frames());
     repaint();
 }
@@ -86,6 +88,13 @@ void WaveformView::zoomAround (double frame, double factor)
     setView (frame - t * span, frame - t * span + span);
 }
 
+bool WaveformView::drawsFromLevels (int columns) const
+{
+    if (! levels || ! pcm || columns <= 0 || levels->frames != pcm->frames()) return false;
+    const double span = to - from;
+    return span > (double) directFramesBudget && levels->detailAvailable (span / columns);
+}
+
 std::pair<float, float> WaveformView::columnRange (int ch, int c, int columns) const
 {
     if (! pcm || ch >= (int) pcm->channels.size()) return { 0.f, 0.f };
@@ -97,6 +106,13 @@ std::pair<float, float> WaveformView::columnRange (int ch, int c, int columns) c
     i0 = juce::jmax<std::int64_t> (0, i0);
     i1 = juce::jmin<std::int64_t> ((std::int64_t) x.size(), i1);
     if (i1 <= i0) return { 0.f, 0.f };
+    if (drawsFromLevels (columns))
+    {
+        levels->envelope (i0, i1, 1, levelChannel + ch, scratch);
+        if (scratch.empty() || scratch[0].empty) return { 0.f, 0.f };
+        return { scratch[0].min, scratch[0].max };
+    }
+    samplesRead += i1 - i0;
     float lo = x[(std::size_t) i0], hi = lo;
     for (auto i = i0 + 1; i < i1; ++i) { lo = std::min (lo, x[(std::size_t) i]); hi = std::max (hi, x[(std::size_t) i]); }
     return { lo, hi };
@@ -114,6 +130,7 @@ void WaveformView::paint (juce::Graphics& g)
         g.reduceClipRegion (clip);
     }
     g.fillAll (C.well);
+    samplesRead = 0;
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     // beat and bar grid
     if (marks.bpm > 0 && pcm)
@@ -242,6 +259,7 @@ void WaveformView::paintLane (juce::Graphics& g, int ch, juce::Rectangle<float> 
     const auto& x = pcm->channels[(std::size_t) ch];
     const auto i0 = juce::jmax<std::int64_t> (0, (std::int64_t) std::floor (from) - 1);
     const auto i1 = juce::jmin<std::int64_t> ((std::int64_t) x.size() - 1, (std::int64_t) std::ceil (to) + 1);
+    samplesRead += juce::jmax<std::int64_t> (0, i1 - i0 + 1);
     juce::Path line;
     for (auto i = i0; i <= i1; ++i)
     {
