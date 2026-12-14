@@ -23,6 +23,10 @@ target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
 # tests only when ctest runs, so a set_tests_properties by name would stop the configure step.
 catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST ADD_TAGS_AS_LABELS TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+# Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
+add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
+         COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
+set_tests_properties("editor: the app's sample editor starts no thread of its own (background jobs the app waits for)" PROPERTIES LABELS "editor")
 
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved

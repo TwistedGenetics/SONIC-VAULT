@@ -360,6 +360,11 @@ public:
     /** The sample editor (E-6): clips it makes on a worker (the processed render, or the original as
         decoded) play on the same real-time engine, which only reads them (rule 3). */
     double auditionDeviceRate() const { return engine.deviceRate(); }
+    /** E-6 (the sample editor's decoding and audition renders): runs `job` on a worker thread, as the
+        other background jobs; the app waits for it on exit, so a job should stop early when asked.
+        What it posts back to the message thread checks aliveFlag() before using the model. */
+    void startWorker (std::function<void()> job) { background.push_back (std::async (std::launch::async, std::move (job))); }
+    std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
     void playEditorClip (engine::ClipPtr clip, bool loopIt)
     {

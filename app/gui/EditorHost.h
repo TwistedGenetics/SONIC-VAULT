@@ -7,8 +7,12 @@
 // by the app's AuditionEngine, which only reads clips: rule 3).
 //
 // What the app does not offer here yet is shown unavailable with its reason, not pretended: Render to
-// store and Export (Stream F's render store and the export screens, not approved yet), the WAV drag tile
-// and "Into collection" (Stream B's organisation), playing the keyboard (the voice resampler, P-11).
+// store and Export (not connected to Stream F's render store and export screens), the WAV drag tile and
+// "Into collection" (not connected to Stream B's organisation), playing the keyboard (P-11).
+//
+// Threads: decoding and audition renders run as the model's background jobs (AppModel::startWorker),
+// which the app waits for on exit; their results come back through callAsync and are dropped when the
+// app is closing (AppModel::aliveFlag) or the window has gone (SafePointer).
 #include "AppModel.h"
 #include "EditorBinding.h"
 #include "EditorWindowA.h"
@@ -35,6 +39,12 @@ public:
     /** Asks to save first when there are unsaved changes; then closes (onClosed). */
     void closeButtonPressed() override;
     std::function<void (EditorHost*)> onClosed;
+    /** With unsaved changes, asks "Save changes?": `then (true)` after Save (saved) or Don't Save,
+        `then (false)` after Cancel or a failed save. Without, `then (true)` at once. */
+    void askToSave (std::function<void (bool proceed)> then);
+    /** Before quitting: asks each editor with unsaved changes in turn (askToSave); `done (true)` when every
+        one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). */
+    static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done);
 
     std::int64_t sampleId() const { return doc->source().sampleId; }
     editor::gui::EditorWindowA& editorWindow() { return window; }

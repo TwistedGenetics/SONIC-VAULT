@@ -186,7 +186,8 @@ int runScreenshots (const juce::StringArray& args)
     on Linux): the app's model on a library database with simulated audio output, the editor opened on a
     sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
     checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
-    window rendered to OUTDIR, closed.
+    window rendered to OUTDIR; then the quit confirmation with an unsaved change, answered Cancel, Don't
+    Save and Save in turn (review 03, stream A finding 7); closed; the source file unchanged.
     SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
 class EditorSelfTest final : private juce::Timer
 {
@@ -230,6 +231,17 @@ private:
         juce::MessageManager::callAsync ([this] { done (1); });
     }
     void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
+    /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
+        arrives asynchronously, checked at the next step. */
+    void askQuit (const std::string& button, int result)
+    {
+        quitAnswer = -1;
+        EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+        auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        check (prompt != nullptr && prompt->getName() == "Save changes?", "quitting with an unsaved change asks \"Save changes?\" (answered " + button + ")");
+        if (prompt != nullptr) prompt->exitModalState (result);
+    }
     void timerCallback() override
     {
         auto& w = host->editorWindow();
@@ -263,6 +275,29 @@ private:
                 if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
                 check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
                                                                                        + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
+                // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
+                event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
+                askQuit ("Cancel", 0);
+                break;
+            }
+            case 12:
+                check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
+                       "Cancel in the quit prompt keeps the app open and the change unsaved");
+                askQuit ("Don't Save", 2);
+                break;
+            case 13:
+                check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
+                       "Don't Save in the quit prompt lets the app quit and writes nothing");
+                askQuit ("Save", 1);
+                break;
+            case 14:
+            {
+                check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
+                       "Save in the quit prompt saves the change as a new version, then lets the app quit");
+                quitAnswer = -1;
+                EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+                check (quitAnswer == 1 && juce::Component::getCurrentlyModalComponent() == nullptr, "with nothing unsaved, quitting asks nothing");
                 host->onClosed = [this] (EditorHost*) { closed = true; };
                 host->closeButtonPressed();
                 host->onClosed = nullptr;
@@ -288,6 +323,7 @@ private:
     juce::File sourceFile;
     juce::MemoryBlock sourceBefore;
     bool played = false, closed = false;
+    int quitAnswer = -1;
     double positionSeen = 0;
 };
 
@@ -801,6 +837,22 @@ public:
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
+    /** Quit (Command-Q, the window's close button, the system): first each sample editor with unsaved
+        changes asks whether to save them; Cancel in any of them keeps the app open (rule 4). */
+    void requestQuit()
+    {
+        if (quitRequested) return;   // a prompt is already up
+        std::vector<juce::Component::SafePointer<EditorHost>> open;
+        for (auto& e : editors) open.emplace_back (e.get());
+        quitRequested = true;
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::confirmQuit (std::move (open), [safe] (bool quit)
+        {
+            if (safe != nullptr) safe->quitRequested = false;
+            if (quit) juce::JUCEApplication::quit();
+        });
+    }
+
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
@@ -1163,6 +1215,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
     std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
+    bool quitRequested = false;
 };
 
 } // namespace
@@ -1250,7 +1303,11 @@ public:
         lookAndFeel.reset();
         Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
     }
-    void systemRequestedQuit() override { quit(); }
+    void systemRequestedQuit() override
+    {
+        if (window) window->requestQuit();   // unsaved editor changes are asked about first
+        else quit();
+    }
 
 private:
     std::unique_ptr<ModularLookAndFeel> lookAndFeel;
