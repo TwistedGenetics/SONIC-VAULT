@@ -4,6 +4,9 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Organiser.h"
+#include "sv/virtual/CollectionStore.h"
+#include "sv/library/NameParser.h"
+#include "sv/search/SmartQuery.h"
 
 using namespace sv::virt;
 using orgtest::OrgDb;
@@ -272,5 +275,170 @@ TEST_CASE ("Migration 9 fails safe: a failure part-way rolls everything back, an
     CHECK_THROWS (orgtest::applyAsMigration9 (*t.db));
     CHECK (snapshot() == migrated);
     CHECK (sv::db::schemaVersion (*t.db) == 9);
+    CHECK (t.db->checkIntegrity (false).ok);
+}
+
+namespace {
+// The organisation as the person sees it, independent of columns a migration adds: nodes, items and
+// saved searches (name, node, definition), in id order.
+std::string organisationRows (sv::db::Database& db)
+{
+    std::string out;
+    for (auto sql : { "SELECT id || '|' || uuid || '|' || COALESCE(parent_id, '') || '|' || kind || '|' || name || '|' || COALESCE(colour, '') || '|' || COALESCE(icon_id, '')"
+                      " || '|' || collapsed || '|' || sort_key || '|' || COALESCE(trashed_at, '') FROM collection_nodes ORDER BY id",
+                      "SELECT id || '|' || node_id || '|' || item_kind || '|' || COALESCE(sample_id, '') || '|' || COALESCE(virtual_id, '') || '|' || sort_key FROM collection_items ORDER BY id",
+                      "SELECT id || '|' || COALESCE(node_id, '') || '|' || name || '|' || query_json FROM saved_queries ORDER BY id" })
+    {
+        auto st = db.prepare (sql);
+        while (st.step()) out += st.text (0) + "\n";
+        out += "--\n";
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE ("Migration 9: organisation steps recorded before it (7 and 8) undo and redo after it, exactly", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    svtest::TempDir dir;
+    OrgDb t (false, 60, 9, base);
+    REQUIRE (sv::db::schemaVersion (*t.db) == base);
+    const std::string before = organisationRows (*t.db);
+    std::size_t steps = 0;
+    {
+        Organiser o (*t.db);
+        NewNode g; g.kind = NodeKind::group; g.name = "My projects";
+        const auto group = *o.create (g); ++steps;
+        NewNode f; f.name = "Kicks"; f.parent = group;
+        const auto kicks = *o.create (f); ++steps;
+        std::vector<ItemRef> refs;
+        for (auto id : t.samples (4)) refs.push_back ({ ItemRef::Kind::sample, id });
+        auto added = o.addItems (kicks, refs); ++steps;
+        ORG_REQUIRE_OK (added);
+        REQUIRE (added->added.size() == 4);
+        REQUIRE (o.saveSearch ("Zebra", orgtest::textQuery ("zebra")).ok()); ++steps;
+        sv::search::SmartQuery any; any.text = "reese"; any.bpmMin = 170; any.bpmMax = 176; any.match = sv::search::SmartQuery::Match::any;
+        ORG_REQUIRE_OK (o.createSmartFolder ("Reese or 170-176", group, any)); ++steps;
+        ORG_REQUIRE_OK (o.setColour (kicks, std::string ("#33B9A9"))); ++steps;
+        ORG_REQUIRE_OK (o.rename (kicks, "Kicks 2")); ++steps;
+        ORG_REQUIRE_OK (o.moveItems ({ added->added[3] }, kicks, 0)); ++steps;     // reorder: the last item first
+    }
+    const std::string after = organisationRows (*t.db);
+    REQUIRE (after != before);
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    orgtest::applyAsMigration9 (*t.db);
+    REQUIRE (sv::db::schemaVersion (*t.db) == 9);
+    CHECK (organisationRows (*t.db) == after);
+
+    // A new Organiser (a later session) finds every step and can take each one back, then forward again.
+    Organiser o (*t.db);
+    REQUIRE (o.undoCount() == steps);
+    std::size_t undone = 0;
+    while (o.canUndo())
+    {
+        INFO ("undo " << undone << ": " << o.undoLabel());
+        auto r = o.undo();
+        ORG_REQUIRE_OK (r);
+        ++undone;
+    }
+    CHECK (undone == steps);
+    CHECK (organisationRows (*t.db) == before);
+    std::size_t redone = 0;
+    while (o.canRedo())
+    {
+        INFO ("redo " << redone << ": " << o.redoLabel());
+        auto r = o.redo();
+        ORG_REQUIRE_OK (r);
+        ++redone;
+    }
+    CHECK (redone == steps);
+    CHECK (organisationRows (*t.db) == after);
+    CHECK (t.db->checkIntegrity (false).ok);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    // The saved search recorded before the migration comes back without an order key (the step never
+    // had one; columns a migration adds are not part of a recorded step). It is listed, and ordering it
+    // gives it a key.
+    const auto zebra = t.db->scalarInt ("SELECT id FROM saved_queries WHERE node_id IS NULL AND name = 'Zebra'");
+    REQUIRE (zebra > 0);
+    REQUIRE (o.saveSearch ("Alpha", orgtest::textQuery ("alpha")).ok());
+    ORG_REQUIRE_OK (o.moveSavedSearch (zebra, 0));
+    CHECK (t.db->scalarText ("SELECT group_concat(name, ',') FROM (SELECT name FROM saved_queries WHERE node_id IS NULL ORDER BY sort_key, id)") == "Zebra,Alpha");
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE node_id IS NULL AND sort_key IS NULL") == 0);
+}
+
+TEST_CASE ("Migration 9 keeps smart folders' rules (All, Any, Phase 1 words) and their results; its kind rules hold on the migrated tree", "[organisation][schema][migration9]")
+{
+    const int base = GENERATE (7, 8);
+    CAPTURE (base);
+    svtest::TempDir dir;
+    OrgDb t (false, 1500, 13, base);
+    std::vector<NodeId> smart;
+    NodeId group, folder;
+    {
+        Organiser o (*t.db);
+        NewNode g; g.kind = NodeKind::group; g.name = "Smart folders";
+        group = *o.create (g);
+        NewNode f; f.name = "Kicks"; f.parent = group;
+        folder = *o.create (f);
+        ORG_REQUIRE_OK (o.addItems (folder, { { ItemRef::Kind::sample, t.samples (1)[0] } }));
+        sv::search::SmartQuery all; all.categories = { "bass" }; all.bpmMin = 100; all.bpmMax = 200;
+        auto any = all; any.match = sv::search::SmartQuery::Match::any;
+        smart.push_back (*o.createSmartFolder ("All", group, all));
+        smart.push_back (*o.createSmartFolder ("Any", group, any));
+    }
+    // A Phase 1 smart folder: the words only, stored without a version, as Phase 1 wrote it.
+    t.db->prepare ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, collapsed, sort_key, created_at, updated_at) VALUES ('p1-smart', ?1, 'smart_folder', 'Breaks', 0, 'z', 'now', 'now')")
+        .bind (1, group.value).exec();
+    const NodeId phase1 { t.db->lastInsertId() };
+    t.db->prepare ("INSERT INTO saved_queries (node_id, name, query_json, created_at, updated_at) VALUES (?1, 'Breaks', '{\"text\":\"bass\"}', 'now', 'now')").bind (1, phase1.value).exec();
+    smart.push_back (phase1);
+
+    auto snapshot = [&]
+    {
+        const auto vocab = sv::library::Vocabulary::load (*t.db);
+        auto store = makeDatabaseStore (*t.db, vocab);
+        std::vector<std::pair<std::string, std::vector<std::int64_t>>> out;
+        for (auto n : smart)
+        {
+            std::vector<std::int64_t> ids;
+            auto items = store->items (n);
+            ORG_REQUIRE_OK (items);
+            for (auto& r : *items) ids.push_back (r.id);
+            out.push_back ({ t.db->scalarText ("SELECT query_json FROM saved_queries WHERE node_id = " + std::to_string (n.value)), ids });
+        }
+        return out;
+    };
+    std::vector<std::string> definitions;
+    for (auto n : smart) definitions.push_back (t.db->scalarText ("SELECT query_json FROM saved_queries WHERE node_id = " + std::to_string (n.value)));
+    // This branch's search engine reads 0008's library_links, so on a schema-7 database the results are
+    // taken after the real runner's 7->8, just before migration 9.
+    if (base == 7) REQUIRE (sv::db::migrate (*t.db, dir.path).toVersion == 8);
+    const auto before = snapshot();
+    REQUIRE_FALSE (before[0].second.empty());
+    REQUIRE (before[1].second.size() > before[0].second.size());     // Any is wider than All on this data
+    REQUIRE_FALSE (before[2].second.empty());
+    orgtest::applyAsMigration9 (*t.db);
+    REQUIRE (sv::db::schemaVersion (*t.db) == 9);
+    const auto after = snapshot();
+    for (std::size_t i = 0; i < smart.size(); ++i)
+    {
+        INFO (i);
+        CHECK (after[i].first == definitions[i]);           // the stored definition, byte for byte, since the base schema
+        CHECK (after[i].second == before[i].second);        // the same samples in the same order
+    }
+    Organiser o (*t.db);
+    CHECK (o.smartQuery (smart[1])->match == sv::search::SmartQuery::Match::any);
+    CHECK (o.smartQuery (smart[2])->text == "bass");
+
+    // The migration's kind rules hold on rows that existed before it, whoever writes them.
+    const auto sample = std::to_string (t.samples (2)[1]);
+    CHECK_THROWS (t.db->exec ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (" + std::to_string (group.value) + ", 'original', " + sample + ", 'm', 'now')"));
+    CHECK_THROWS (t.db->exec ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) VALUES (" + std::to_string (smart[0].value) + ", 'original', " + sample + ", 'm', 'now')"));
+    CHECK_THROWS (t.db->exec ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, collapsed, sort_key, created_at, updated_at) VALUES ('x', " + std::to_string (smart[2].value) + ", 'folder', 'x', 0, 'm', 'now', 'now')"));
+    CHECK_THROWS (t.db->exec ("UPDATE collection_nodes SET parent_id = id WHERE id = " + std::to_string (folder.value)));
+    CHECK_THROWS (t.db->exec ("UPDATE collection_items SET node_id = " + std::to_string (group.value) + " WHERE node_id = " + std::to_string (folder.value)));
+    // ...and refusals change nothing.
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_items WHERE node_id = " + std::to_string (folder.value)) == 1);
     CHECK (t.db->checkIntegrity (false).ok);
 }

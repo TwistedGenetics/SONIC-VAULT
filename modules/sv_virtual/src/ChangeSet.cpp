@@ -357,14 +357,24 @@ struct Step
     const std::optional<RowImage>* expected;
 };
 
-bool sameIgnoring (const RowImage& a, const RowImage& b, std::string_view ignored)
+// A row image holds every column its table had when the step was recorded (RowReader reads them all). A
+// column the row has now but the image lacks was added by a later migration (for example migration 9's
+// saved_queries.sort_key): it is not part of what the step recorded, so it is not compared. A column the
+// image has but the row lacks means the table lost a column: never the same.
+bool hasRecordedColumns (const RowImage& current, const RowImage& recorded)
 {
-    if (a.size() != b.size()) return false;
-    for (std::size_t i = 0; i < a.size(); ++i)
+    for (auto& [col, cell] : recorded)
+        if (! find (current, col)) return false;
+    return true;
+}
+
+bool sameOnRecordedColumns (const RowImage& current, const RowImage& recorded, std::string_view ignored)
+{
+    for (auto& [col, cell] : recorded)
     {
-        if (a[i].first != b[i].first) return false;
-        if (a[i].first == ignored) continue;
-        if (! (a[i].second == b[i].second)) return false;
+        if (col == ignored) continue;
+        const Cell* c = find (current, col);
+        if (! c || ! (*c == cell)) return false;
     }
     return true;
 }
@@ -439,7 +449,7 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             if (! cur) return conflict (describe (*s.rc) + " no longer exists");
             if (tgt)
             {
-                if (cur->size() != exp->size()) return conflict ("the columns of " + s.rc->table + " changed");
+                if (! hasRecordedColumns (*cur, *exp)) return conflict ("the columns of " + s.rc->table + " changed");
                 for (auto& col : changedColumns (s.rc->before ? *s.rc->before : RowImage {}, s.rc->after ? *s.rc->after : RowImage {}))
                 {
                     const Cell* c = find (*cur, col);
@@ -447,7 +457,8 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
                     if (! c || ! e || ! (*c == *e)) return conflict (describe (*s.rc) + " was changed since (" + col + ")");
                 }
             }
-            else if (! sameIgnoring (*cur, *exp, "collapsed")) return conflict (describe (*s.rc) + " was changed since");
+            else if (! hasRecordedColumns (*cur, *exp)) return conflict ("the columns of " + s.rc->table + " changed");
+            else if (! sameOnRecordedColumns (*cur, *exp, "collapsed")) return conflict (describe (*s.rc) + " was changed since");
         }
         // 2. Nothing outside the change set may depend on a row it deletes.
         for (auto& s : steps)
