@@ -168,7 +168,7 @@ never remove a render a DAW project depends on.
 | Location | the app's cache folder, `Renders/<2 hex>/<key>.wav` | user-visible, configurable, default `~/Music/Sonic Vault/Rendered/` (doc 10 §3) |
 | Bound | size budget (proposal: 2 GB default, user-set), LRU eviction | none: kept until the user deletes them, with a warning (D-10) |
 | Pins | an export job (for its duration), a pack project (optional, so re-exports are fast) | not evictable at all |
-| `cache_entries.kind` | `preview_render` today; `export_render` proposed (section 11) | `dragout_render` |
+| `cache_entries.kind` | `preview_render`, held by pins while needed (ADR-0028; no `export_render`) | `dragout_render` |
 | Deleting it | always safe: removes only files under the cache's `Renders/` folder | explicit command listing every file and where it was dragged (B-04) |
 
 **Prototype** (`sv/export/RenderCache.h`). Since the third increment it implements contract C6
@@ -720,8 +720,10 @@ operations inside a library).
 Proposed (`schema/proposed/F-render-cache.sql`, for the lead; allocated migration 12 at integration):
 - `cache_pins` (cache entry, owner kind `export_job`/`pack_project`, owner reference, created time), so
   pins are counted per owner and released independently.
-- Open question for the lead: `cache_entries.kind` has no `export_render`; adding it means rebuilding the
-  table (SQLite cannot alter a CHECK constraint). Alternative: record export renders as `preview_render`.
+- Cache kind, decided by the lead in ADR-0028 (proposed, 14 December 2026): export renders are recorded
+  as `preview_render`, held by `cache_pins` while an export job or pack project needs them, and
+  evictable like any preview render once the last pin goes. There is no `export_render` kind, and
+  migration 12 adds objects only (`cache_entries` is not rebuilt).
 - `export_items.output_hash` is a BLOB without a length check; the prototype stores SHA-256 (32 bytes).
 
 ## 12. Testing
@@ -757,7 +759,7 @@ Proposed (`schema/proposed/F-render-cache.sql`, for the lead; allocated migratio
 3. **Stereo to mono** default for hardware profiles: sum or left (owner).
 4. **Manifest inside the pack by default** (owner): yes for folders and ZIPs; profiles for devices may put
    it beside the pack.
-5. **`export_render` cache kind** (lead): rebuild `cache_entries` or reuse `preview_render`.
+5. **`export_render` cache kind**: settled by ADR-0028 (lead, proposed): `preview_render`, held by pins.
 6. **A shared `Result` type**: settled. `sv::Result` is adopted; `sv::exp::Result` is gone.
 7. **Hardware priorities** (owner): which profiles to verify first (proposal: MPC folder and XPM drum
    program, then Polyend Tracker, then SFZ).

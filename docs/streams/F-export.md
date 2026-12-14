@@ -338,3 +338,44 @@ Python 3 sqlite3 3.53.1 ran the chain check below; the schema proposal's own tes
 - The XPM writer, after the MPC reference files arrive.
 - The export GUI, after the owner's approval.
 - Migration 12, at integration (the lead).
+
+**Rehearsal 2 (14 December, the lead's request): the schema test, proposed or built in**
+- **Problem.** Rehearsal 2 (`integration/rehearsal-2-migrations`, `e6da783`) builds F's proposal into
+  `sv_db` as `0012_render_cache`. "export: profiles and proposed schema (python)" then failed: it
+  applied the proposal a second time ("table cache_pins already exists").
+- **Fix** (`5b56e39`, `prototypes/export/test_proposed_schema.py` only). Nothing in the test was
+  weakened.
+  - **Proposed:** no migration creates `cache_pins`. The proposal is applied on top of every migration,
+    as before, and no migration may mention `cache_pins`.
+  - **Built in:** the migration that creates `cache_pins` must be the proposal byte for byte. Every
+    check runs on the database built by the migrations alone. "Adds objects only" is judged just
+    before and just after that migration.
+  - Two migrations creating `cache_pins` is an error. The test prints the state it ran in.
+  - ADR-0028: the LRU test now also checks that a `preview_render` entry becomes evictable when its
+    last pin goes.
+- **Runs** (both with `svtest.sh ... -R "^export: "`):
+  - F at `5b56e39` (proposed, "applied on top of 0008_library_links.sql"): 103 tests, 101 passed,
+    0 failed, 2 skipped (root; no volume). The schema test's 7 tests passed.
+  - `/home/claude/sv-wt/int-mig-F` (`e6da783` with this test file copied in, built with
+    `svbuild.sh`; "built in as 0012_render_cache.sql"): 103 tests, 101 passed, 0 failed, 2 skipped.
+    All 7 schema tests passed, including the byte-for-byte check.
+- **Sensitivity checks** (scratch copies outside the repository, Python 3 `unittest` run directly, not
+  committed). Each result was as intended:
+  - a 0012 differing by one byte: the byte test fails;
+  - a 0012 without the drag-out exception: the byte test and the drag-out test fail, so the behaviour
+    checks run on the built-in SQL;
+  - two migrations creating `cache_pins`: the suite errors;
+  - an unrelated later migration 0013: everything passes, and its objects are not counted as F's.
+- **ADR-0028** (export renders are `preview_render`, held by pins): F's code already conforms.
+  `sv_export` writes no `cache_entries` row, because C6 keeps its own index, and nothing uses
+  `export_render`. The documents are updated: ARCHITECTURE §4.2, §11 and §13, and this file.
+  - The proposal's header comment still calls the cache kind "a decision for the lead". It is left
+    unchanged so that it stays byte-identical to 0012; the lead may update both together.
+- **CI at `5b56e39`** (the one push the lead approved; every job passed). "Build and test" 49227335682 ran:
+  - Windows x64: 266 tests passed, 4 skipped (as before).
+  - macOS arm64: 282 passed, 1 skipped.
+  - macOS TSan: 279 passed, 1 skipped.
+  - Linux x64 sanitizers: 274 of 274.
+  - Linux GUI: passed.
+  - The schema test (proposed state on this branch) passed in each job.
+  - "Stream checks" 49227325337 and "Phase 0 checks" 49227335507 passed too.

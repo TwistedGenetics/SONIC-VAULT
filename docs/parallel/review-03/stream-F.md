@@ -3,9 +3,13 @@
 ## Identity
 
 - **Branch:** `phase-6/export`.
-- **Head (14 December 2026):** code commit `6cbfe3c`, the last commit that changes test code. It fixes
-  the two test defects of `7e3a134`; see "Session of 14 December 2026" at the end. The commits after it
-  are the merge `515c341`, which changes no file, and documents only (`[skip ci]`). The product code is unchanged since `800d366`.
+- **Head (14 December 2026):** code commit `5b56e39`, the last commit that changes test code. It makes
+  the schema test work with migration 12 proposed or built in (rehearsal 2). Before it come:
+  - `6cbfe3c`, which fixes the two test defects of `7e3a134`;
+  - the merge `515c341`, which changes no file;
+  - documents (`[skip ci]`).
+
+  See "Session of 14 December 2026" at the end. The product code is unchanged since `800d366`.
 - **Earlier reviewed code commit:** `800d366`. The commits after it, up to `7e3a134`, added only kits,
   mockups and documents:
   - `72471bd` P-6 and MC kits (test tool and procedures);
@@ -145,8 +149,10 @@ permitted in the sandbox.
     not on `develop`. A one-off check on 14 December (in memory, not committed) applied schema 8, then
     the B, D, E and C proposals, then F's. All applied, with integrity ok, 0 foreign-key violations and
     no shared names. Details are in the session section below.
-- **Open for the lead:** `cache_entries.kind` has no `export_render`. Adding it means rebuilding the
-  table. The alternative is to record export renders as `preview_render`.
+- **Cache kind, decided** (ADR-0028, the lead, proposed 14 December): export renders are
+  `preview_render`, held by pins; there is no `export_render`. F's code already conforms: `sv_export`
+  writes no `cache_entries` row (C6 keeps its own index), and the schema test pins `preview_render`
+  entries and checks that they become evictable when the last pin goes.
 
 ## Review 02 items for F: status and evidence
 
@@ -274,8 +280,9 @@ Green CI alone is not acceptance. Each criterion below can be checked by someone
 ## Open questions
 
 **Engineering (lead or reviewer):**
-1. Migration 12: integrate `cache_pins` from `schema/proposed/F-render-cache.sql`, and decide
-   `cache_entries.kind` for export renders (a new `export_render` kind needs a table rebuild).
+1. Migration 12: integrate `cache_pins` from `schema/proposed/F-render-cache.sql`. The cache kind is
+   decided by ADR-0028 (`preview_render`). The schema test checks the built-in 0012 byte for byte
+   against the proposal once it exists (rehearsal 2).
 2. The catalogue adapter for `ItemInfo.measured` (the `sample_features` columns listed in
    ARCHITECTURE §10).
 3. When Stream C's FileRenderer lands: run `checkRenderKeys` over its golden set, and replace the
@@ -388,6 +395,47 @@ Not run locally this session: the ASan and TSan builds, which CI runs, and the u
   - The 11 copies stay in the branch's history: no force-push (rule 11, the lead's instruction).
   - From now on: `git fetch`; push directly when the remote is an ancestor, otherwise use
     `git pull --rebase=merges` (the brief as updated by the lead).
+
+**Rehearsal 2 (14 December, the lead's request): the schema test, proposed or built in**
+- **Problem.** Rehearsal 2 (`integration/rehearsal-2-migrations`, `e6da783`) builds F's proposal into
+  `sv_db` as `0012_render_cache`. "export: profiles and proposed schema (python)" then failed: it
+  applied the proposal a second time ("table cache_pins already exists").
+- **Fix** (`5b56e39`, `prototypes/export/test_proposed_schema.py` only). Nothing in the test was
+  weakened.
+  - **Proposed:** no migration creates `cache_pins`. The proposal is applied on top of every migration,
+    as before, and no migration may mention `cache_pins`.
+  - **Built in:** the migration that creates `cache_pins` must be the proposal byte for byte. Every
+    check runs on the database built by the migrations alone. "Adds objects only" is judged just
+    before and just after that migration.
+  - Two migrations creating `cache_pins` is an error. The test prints the state it ran in.
+  - ADR-0028: the LRU test now also checks that a `preview_render` entry becomes evictable when its
+    last pin goes.
+- **Runs** (both with `svtest.sh ... -R "^export: "`):
+  - F at `5b56e39` (proposed, "applied on top of 0008_library_links.sql"): 103 tests, 101 passed,
+    0 failed, 2 skipped (root; no volume). The schema test's 7 tests passed.
+  - `/home/claude/sv-wt/int-mig-F` (`e6da783` with this test file copied in, built with
+    `svbuild.sh`; "built in as 0012_render_cache.sql"): 103 tests, 101 passed, 0 failed, 2 skipped.
+    All 7 schema tests passed, including the byte-for-byte check.
+- **Sensitivity checks** (scratch copies outside the repository, Python 3 `unittest` run directly, not
+  committed). Each result was as intended:
+  - a 0012 differing by one byte: the byte test fails;
+  - a 0012 without the drag-out exception: the byte test and the drag-out test fail, so the behaviour
+    checks run on the built-in SQL;
+  - two migrations creating `cache_pins`: the suite errors;
+  - an unrelated later migration 0013: everything passes, and its objects are not counted as F's.
+- **ADR-0028** (export renders are `preview_render`, held by pins): F's code already conforms.
+  `sv_export` writes no `cache_entries` row, because C6 keeps its own index, and nothing uses
+  `export_render`. The documents are updated: ARCHITECTURE §4.2, §11 and §13, and this file.
+  - The proposal's header comment still calls the cache kind "a decision for the lead". It is left
+    unchanged so that it stays byte-identical to 0012; the lead may update both together.
+- **CI at `5b56e39`** (the one push the lead approved; every job passed). "Build and test" 49227335682 ran:
+  - Windows x64: 266 tests passed, 4 skipped (as before).
+  - macOS arm64: 282 passed, 1 skipped.
+  - macOS TSan: 279 passed, 1 skipped.
+  - Linux x64 sanitizers: 274 of 274.
+  - Linux GUI: passed.
+  - The schema test (proposed state on this branch) passed in each job.
+  - "Stream checks" 49227325337 and "Phase 0 checks" 49227335507 passed too.
 
 **Open defects.** None known in Stream F's code or tests. The duplicated history above is a
 record defect only (low): it has no effect on content or on merging.
