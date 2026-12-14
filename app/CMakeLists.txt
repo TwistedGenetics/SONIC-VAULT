@@ -9,7 +9,7 @@ juce_add_gui_app(SonicVaultApp
   DOCUMENT_BROWSER_ENABLED FALSE)
 
 target_sources(SonicVaultApp PRIVATE
-  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp)
+  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp)
 if(APPLE)
   target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
 else()
@@ -60,7 +60,7 @@ if(SV_LINUX_DEV_GUI)
 endif()
 
 target_link_libraries(SonicVaultApp PRIVATE
-  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform
+  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 

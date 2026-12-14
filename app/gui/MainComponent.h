@@ -32,6 +32,7 @@ public:
     Browser& browser() { return browserPanel; }
     Inspector& inspector() { return inspectorPanel; }
     TopBar& topBar() { return top; }
+    Sidebar& sidebarView() { return sidebar; }
     void refreshAll();
 
     enum class Panel { sidebar, inspector, rack };

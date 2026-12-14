@@ -1,4 +1,5 @@
 #include "Panels.h"
+#include "MainComponent.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -268,11 +269,14 @@ void Rail::mouseUp (const juce::MouseEvent& e)
 int Sidebar::rowHeight (const TreeItem& t) const
 {
     const auto& th = theme();
+    if (model.organisationSidebar() && t.kind == TreeItem::Kind::heading)
+        return t.subgroup ? th.px (S::treeRowHeight) : th.px (S::treeRowHeight) + 2 + 6;   // screen 01: 30 px headings, 6 px above
     return t.kind == TreeItem::Kind::heading ? th.px (S::treeHeadingHeight) + 6 : th.px (S::treeRowHeight);
 }
 
 void Sidebar::paint (juce::Graphics& g)
 {
+    if (model.organisationSidebar()) { paintOrganisation (g); return; }
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     const auto& items = model.tree();
@@ -368,6 +372,7 @@ void Sidebar::paint (juce::Graphics& g)
 
 void Sidebar::mouseUp (const juce::MouseEvent& e)
 {
+    if (model.organisationSidebar()) { organisationClick (e); return; }
     if (e.mods.isPopupMenu())
     {
         if (const auto* it = itemAt (e.position.y); it && it->kind == TreeItem::Kind::library) showLibraryMenu (it->libraryId);
@@ -404,10 +409,261 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
     }
 }
 
+// ---- organisation sidebar (Stream B, D-34 screen 01) ---------------------------------------------------
+// Metrics of the approved screen (design/organisation/src/org.css, .tree): headings 30 px high with 6 px
+// above, text at 14 px; rows 28 px high, indented 6 + 18 per level, a 14 px disclosure slot, 7 px gaps, an
+// 18 px icon slot, the name, and the count right-aligned 12 px from the edge; the selected row is raised
+// with a 3 px bar in the selection colour.
+namespace {
+constexpr float rowPad = 6.0f, rowStep = 18.0f, slot = 14.0f, gapX = 7.0f, iconSlot = 18.0f, rightPad = 12.0f;
+
+void drawChevron (juce::Graphics& g, juce::Rectangle<float> box, bool open, float stroke)
+{
+    // The mockup's chevrons: "M9 6l6 6-6 6" (right) and "M6 9l6 6 6-6" (down) in a 24-unit box.
+    const float s = box.getWidth() / 24.0f;
+    juce::Path p;
+    if (open) { p.startNewSubPath (box.getX() + 6 * s, box.getY() + 9 * s); p.lineTo (box.getX() + 12 * s, box.getY() + 15 * s); p.lineTo (box.getX() + 18 * s, box.getY() + 9 * s); }
+    else { p.startNewSubPath (box.getX() + 9 * s, box.getY() + 6 * s); p.lineTo (box.getX() + 15 * s, box.getY() + 12 * s); p.lineTo (box.getX() + 9 * s, box.getY() + 18 * s); }
+    g.strokePath (p, juce::PathStrokeType (stroke * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// Where a heading's "+" goes: like the mockup's flex row (name, "+", chevron, 6 px gaps), where the "+" and
+// the chevron both take margin-left: auto, so the "+" sits halfway into the free space.
+float plusX (float width, float textW)
+{
+    const float free = (width - 14.0f - rightPad) - textW - 16.0f - 16.0f - 12.0f;
+    return 14.0f + textW + 6.0f + std::max (0.0f, free / 2.0f);
+}
+
+juce::String withThousands (std::int64_t n)
+{
+    auto s = juce::String (n);
+    for (int k = s.length() - 3; k > 0; k -= 3) s = s.substring (0, k) + "," + s.substring (k);
+    return s;
+}
+} // namespace
+
+// The first row of the organisation sidebar: 2 px above the Phase 1 tree top, measured against screen 01
+// (the "All Samples" text at y 76-89 in the mockup).
+float Sidebar::organisationTop() const { return theme().size (S::treeTop) - 2.0f - scroll; }
+
+void Sidebar::paintOrganisation (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::panel));
+    const auto& items = model.tree();
+    const auto& src = model.source();
+    float y = organisationTop();
+    const float w = (float) getWidth();
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& it = items[(size_t) i];
+        const float h = (float) rowHeight (it);
+        if (y + h < 0) { y += h; continue; }
+        if (y > (float) getHeight()) break;
+        if (it.kind == TreeItem::Kind::heading && ! it.subgroup)
+        {
+            const auto r = juce::Rectangle<float> (0, y + 6, w, h - 6);
+            g.setColour (t.colour (C::ink3));
+            const auto font = t.font (F::secondary, Weight::semibold);
+            g.setFont (font);
+            const juce::String label = juce::String::fromUTF8 (it.label.c_str());
+            g.drawText (label, r.withTrimmedLeft (14).withTrimmedRight (40), juce::Justification::centredLeft, true);
+            if (i == hoverRow && it.id > 0)
+                t.drawIcon (g, "ui.plus", { plusX (w, textWidth (font, label)), r.getCentreY() - 8, 16, 16 }, t.colour (C::ink3));
+            drawChevron (g, { w - rightPad - 16, r.getCentreY() - 8, 16, 16 }, ! it.collapsed, 2.0f);
+            y += h;
+            continue;
+        }
+        const auto r = juce::Rectangle<float> (0, y, w, h);
+        const bool selected = (it.kind == TreeItem::Kind::all && src.kind == SourceKind::all)
+                           || (it.kind == TreeItem::Kind::folder && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath == it.relPath)
+                           || (it.kind == TreeItem::Kind::library && src.kind == SourceKind::folder && src.libraryId == it.libraryId && src.relPath.empty())
+                           || (it.kind == TreeItem::Kind::collection && src.kind == SourceKind::collection && src.nodeId == it.id)
+                           || (it.kind == TreeItem::Kind::smart && src.kind == SourceKind::smart && src.nodeId == it.id);
+        if (selected)
+        {
+            g.setColour (t.colour (C::raised));
+            g.fillRect (r);
+            g.setColour (t.colour (C::sel));
+            g.fillRect (r.getX(), r.getY(), 3.0f, r.getHeight());
+        }
+        const float pad = rowPad + (float) it.depth * rowStep;
+        float x = pad;
+        if (it.hasChildren)
+        {
+            g.setColour (t.colour (C::ink3));
+            drawChevron (g, { x, r.getCentreY() - slot / 2, slot, slot }, ! it.collapsed, 2.4f);
+        }
+        x += slot + gapX;
+        const auto iconArea = juce::Rectangle<float> (x, r.getCentreY() - iconSlot / 2, iconSlot, iconSlot);
+        if (! it.customIcon.empty())
+        {
+            // Only Sonic Vault's stored canonical re-encoding is ever decoded here (B-libpng-review.md).
+            const auto image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 (it.customIcon.c_str())));
+            if (image.isValid())
+            {
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.drawImage (image, iconArea);
+            }
+        }
+        else if (! it.iconKey.empty())
+            t.drawIcon (g, it.iconKey, iconArea, it.colour.value_or (t.colour (C::ink2)));
+        else if (it.colour)
+        {
+            g.setColour (*it.colour);
+            g.fillRoundedRectangle (iconArea.withSizeKeepingCentre (10, 10), 3.0f);
+        }
+        x += iconSlot + gapX;
+        const juce::String count = it.count >= 0 ? withThousands (it.count) : juce::String();
+        const auto countFont = t.font (F::secondary);
+        const float countWidth = count.isEmpty() ? 0.0f : textWidth (countFont, count) + 8;
+        g.setColour (it.offline ? t.colour (C::ink3) : it.subgroup ? t.colour (C::ink2) : t.colour (C::ink));
+        g.setFont (it.subgroup ? t.font (F::body, Weight::semibold) : t.font (F::body));
+        g.drawText (juce::String::fromUTF8 (it.label.c_str()) + (it.offline ? " (offline)" : ""),
+                    juce::Rectangle<float> (x, r.getY(), w - x - rightPad - countWidth, h), juce::Justification::centredLeft, true);
+        if (count.isNotEmpty())
+        {
+            g.setColour (t.colour (C::ink3));
+            g.setFont (countFont);
+            g.drawText (count, juce::Rectangle<float> (w - rightPad - countWidth, r.getY(), countWidth, h), juce::Justification::centredRight);
+        }
+        y += h;
+    }
+}
+
+void Sidebar::organisationClick (const juce::MouseEvent& e)
+{
+    const auto& t = theme();
+    const auto& items = model.tree();
+    float y = organisationTop();
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& it = items[(size_t) i];
+        const float h = (float) rowHeight (it);
+        if (e.position.y < y || e.position.y >= y + h) { y += h; continue; }
+        if (e.mods.isPopupMenu())
+        {
+            if (it.kind == TreeItem::Kind::library) showLibraryMenu (it.libraryId);
+            else if (it.kind == TreeItem::Kind::heading && it.id > 0) showAddMenu (it);
+            else if (it.id > 0) showNodeMenu (it);
+            return;
+        }
+        if (it.kind == TreeItem::Kind::heading && ! it.subgroup)
+        {
+            // "+" (right of the name, where it is drawn) adds inside the group; anywhere else folds the group.
+            const juce::String label = juce::String::fromUTF8 (it.label.c_str());
+            const float px = plusX ((float) getWidth(), textWidth (t.font (F::secondary, Weight::semibold), label));
+            if (it.id > 0 && e.position.x >= px - 4 && e.position.x <= px + 20) { showAddMenu (it); return; }
+            model.toggleCollapsed (it);
+            repaint();
+            return;
+        }
+        const float pad = rowPad + (float) it.depth * rowStep;
+        const bool onDisclosure = it.hasChildren && e.position.x >= pad - 4 && e.position.x < pad + slot + 3;
+        if (onDisclosure || it.subgroup || (it.kind == TreeItem::Kind::library && e.getNumberOfClicks() == 2)) { model.toggleCollapsed (it); repaint(); return; }
+        Source s;
+        switch (it.kind)
+        {
+            case TreeItem::Kind::all: model.setSource (Source()); repaint(); return;
+            case TreeItem::Kind::library: s.kind = SourceKind::folder; s.libraryId = it.libraryId; break;
+            case TreeItem::Kind::folder: s.kind = SourceKind::folder; s.libraryId = it.libraryId; s.relPath = it.relPath; break;
+            case TreeItem::Kind::collection: s.kind = SourceKind::collection; s.nodeId = it.id; break;
+            case TreeItem::Kind::smart: s.kind = SourceKind::smart; s.nodeId = it.id; s.smartText = it.relPath; break;
+            default: return;
+        }
+        s.label = it.label;
+        model.setSource (model.source() == s ? Source() : s);
+        repaint();
+        return;
+    }
+}
+
+void Sidebar::showAddMenu (const TreeItem& heading)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String::fromUTF8 (("New in \xE2\x80\x9C" + heading.label + "\xE2\x80\x9D").c_str()));
+    m.addItem (1, "Folder");
+    m.addItem (2, "Collection", model.organisation().capabilities().collectionKind);
+    m.addItem (3, "Song project");
+    m.addItem (4, "Sample pack project");
+    m.addItem (5, "Group");
+    m.addItem (6, juce::String::fromUTF8 ("Smart folder\xE2\x80\xA6"));
+    const auto id = heading.id;
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this, id] (int r)
+    {
+        if (r <= 0) return;
+        if (r == 6) { openSmartFolderEditor (SmartFolderEditor::forNew (model, id)); return; }
+        const virt::NodeKind kinds[] = { virt::NodeKind::folder, virt::NodeKind::collection, virt::NodeKind::songProject, virt::NodeKind::packProject, virt::NodeKind::group };
+        if (auto created = model.createNode (id, kinds[r - 1]))
+        {
+            Source s;
+            s.kind = SourceKind::collection;
+            s.nodeId = *created;
+            if (r != 5) model.setSource (s);
+        }
+        repaint();
+    });
+}
+
+// Interim right-click menu of an organisation row, until the context menu of screen 02 is built: the smart
+// folder editor (screen 05) for a smart folder, and a new smart folder inside the places that can hold one.
+void Sidebar::showNodeMenu (const TreeItem& item)
+{
+    juce::PopupMenu m;
+    const auto id = item.id;
+    const bool smart = item.kind == TreeItem::Kind::smart;
+    const bool holds = item.nodeKind == "group" || item.nodeKind == "folder" || item.nodeKind == "song_project";
+    if (smart) m.addItem (1, juce::String::fromUTF8 ("Edit smart folder\xE2\x80\xA6"));
+    if (holds) m.addItem (2, juce::String::fromUTF8 ("New smart folder inside\xE2\x80\xA6"));
+    if (m.getNumItems() == 0) return;
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this, id] (int r)
+    {
+        if (r == 1) { if (auto s = SmartFolderEditor::forExisting (model, id)) openSmartFolderEditor (*s); }
+        else if (r == 2) openSmartFolderEditor (SmartFolderEditor::forNew (model, id));
+    });
+}
+
+void Sidebar::openSmartFolderEditor (SmartFolderEditor::Setup setup)
+{
+    juce::Component* owner = findParentComponentOfClass<MainComponent>();
+    if (owner == nullptr) owner = getTopLevelComponent();
+    if (owner != nullptr) SmartFolderEditor::show (*owner, model, std::move (setup));
+}
+
+void Sidebar::mouseMove (const juce::MouseEvent& e)
+{
+    if (! model.organisationSidebar()) return;
+    const auto& items = model.tree();
+    float y = organisationTop();
+    int row = -1;
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const float h = (float) rowHeight (items[(size_t) i]);
+        if (e.position.y >= y && e.position.y < y + h) { row = i; break; }
+        y += h;
+    }
+    if (row != hoverRow) { hoverRow = row; repaint(); }
+}
+
+void Sidebar::mouseExit (const juce::MouseEvent&)
+{
+    if (hoverRow != -1) { hoverRow = -1; repaint(); }
+}
+
+void Sidebar::setHoverLabel (const std::string& label)
+{
+    const auto& items = model.tree();
+    hoverRow = -1;
+    for (int i = 0; i < (int) items.size(); ++i)
+        if (items[(size_t) i].label == label) { hoverRow = i; break; }
+    repaint();
+}
+
 const TreeItem* Sidebar::itemAt (float py) const
 {
     const auto& t = theme();
-    float y = t.size (S::treeTop) - scroll;
+    float y = model.organisationSidebar() ? organisationTop() : t.size (S::treeTop) - scroll;
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
         const float h = (float) rowHeight (it);

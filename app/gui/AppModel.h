@@ -12,6 +12,9 @@
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
 #include "sv/search/Search.h"
+#include "sv/search/SmartQuery.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/UndoSession.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -139,6 +142,10 @@ struct TreeItem
     std::int64_t count = -1;
     std::optional<juce::Colour> colour;
     bool collapsed = false, hasChildren = false, offline = false;
+    // Organisation sidebar (Stream B, screen 01): a group inside a group is a row, not a heading; a custom
+    // icon is drawn from Sonic Vault's stored canonical PNG (never the person's original file).
+    bool subgroup = false;
+    std::string customIcon;
 };
 
 enum class SourceKind { all, folder, collection, smart, favourites, duplicates, missing, review };
@@ -233,6 +240,28 @@ public:
     // ---- sidebar ---------------------------------------------------------------------------------
     const std::vector<TreeItem>& tree();
     void toggleCollapsed (const TreeItem& item);
+    /** The organisation sidebar of the approved screens (D-34, screen 01): on in the application; off for
+        the Phase 1 screenshot baselines, which stay as approved until the owner approves new ones. */
+    void setOrganisationSidebar (bool on) { organisationUi = on; treeDirty = true; }
+    bool organisationSidebar() const { return organisationUi; }
+    /** Where custom icons are stored (<icons>/<sha256>.png, Sonic Vault's canonical re-encodings). */
+    void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = true; }
+    const std::filesystem::path& iconFolder() const { return icons; }
+    /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
+    std::optional<std::int64_t> createNode (std::int64_t parentGroup, virt::NodeKind kind);
+    /** Screen 05 (D-38): a new smart folder with these rules (one undo step; a colour is a second step).
+        Returns its id, or nothing with the Organiser's reason in `error`. */
+    std::optional<std::int64_t> createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                                                   const std::optional<std::string>& colour, std::string& error);
+    /** Screen 05, editing: new rules, then a new name and place when they changed (one undo step each). */
+    bool updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                            const std::optional<std::string>& colour, std::string& error);
+    /** "Open as search" (screen 05): lists what these rules give, without making a smart folder. */
+    void showSmartQuery (const search::SmartQuery& q, const std::string& label);
+    const std::filesystem::path& databaseFile() const { return opts.database; }
+    /** Runs a job on a worker thread; the application waits for it on exit. The job must open its own
+        database connection (never use database()). */
+    void startBackgroundJob (std::function<void()> job);
     void rebuildTree() { treeDirty = true; }
 
     // ---- details and edits -------------------------------------------------------------------
@@ -261,13 +290,21 @@ public:
     void resetField (std::int64_t id, const std::string& field);
     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
     void clearField (std::int64_t id, const std::string& field);
-    /** Session undo of metadata edits (SV-R24). The persistent undo journal is F-06 (Phase 2). */
-    bool canUndo() const { return ! undoStack.empty(); }
-    bool canRedo() const { return ! redoStack.empty(); }
-    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
-    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    /** One Edit > Undo for metadata edits (SV-R24, kept for the session) and organisation steps (F-06
+        journal), newest first. Only this session's steps: `while (canUndo()) undo();` never reaches
+        organisation changes from earlier sessions (design/organisation/proposals/toggle-collapsed.md). */
+    bool canUndo() const { return undoSession->canUndo(); }
+    bool canRedo() const { return undoSession->canRedo(); }
+    std::string undoLabel() const { return undoSession->undoLabel(); }
+    std::string redoLabel() const { return undoSession->redoLabel(); }
     void undo();
     void redo();
+    /** Organisation steps from earlier sessions (journal), offered separately (Edit menu, GUI work). */
+    bool canUndoEarlier() const { return undoSession->canUndoEarlier(); }
+    std::string undoEarlierLabel() const { return undoSession->undoEarlierLabel(); }
+    void undoEarlier();
+    /** The organisation model (Stream B): every organisation change, collapse included, goes through it. */
+    virt::Organiser& organisation() { return *organiser; }
     /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
     void acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict);
     void removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning);
@@ -407,6 +444,17 @@ private:
     int selected = -1;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
+    bool organisationUi = true;
+    /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
+    std::optional<search::SmartQuery> transientSmart;
+    /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. */
+    std::optional<search::CompiledSmartQuery> smartAny;
+    std::vector<search::Row> smartRows;
+    /** Sidebar counts of smart folders: node id -> (definition, count), cleared when the data changes. */
+    std::map<std::int64_t, std::pair<std::string, std::int64_t>> smartCounts;
+    bool librariesHeadingCollapsed = false;
+    std::filesystem::path icons;
+    void buildOrganisationTree();
     std::unique_ptr<waveform::Service> waveforms;
     std::shared_ptr<std::atomic<bool>> waveformRepaintPending = std::make_shared<std::atomic<bool>> (false);
     std::map<std::int64_t, std::filesystem::path> waveformPaths;   // sample id -> path, for requests (cleared with results)
@@ -487,6 +535,12 @@ private:
     std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
     struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
     std::vector<UndoEntry> undoStack, redoStack;
+    /** Phase 1's metadata undo and redo, now called through undoSession; false when nothing was applied. */
+    bool metadataUndo();
+    bool metadataRedo();
+    void afterOrganisationChange();
+    std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it
+    std::unique_ptr<virt::UndoSession> undoSession;
     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
     void afterEdit (std::int64_t id, bool labelsChanged);
