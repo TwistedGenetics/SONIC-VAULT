@@ -16,8 +16,11 @@
 #include "sv/virtual/Showcase.h"
 #include "sv/virtual/Backup.h"
 #include "sv/platform/Platform.h"
+#include "sv/library/NameParser.h"
+#include "sv/search/SmartQuery.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
+#include <cstdlib>
 #include <future>
 #include <chrono>
 #include <fstream>
@@ -605,6 +608,14 @@ private:
         juce::MessageManager::callAsync ([this] { done (1); });
     }
     void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    /** True while the quit prompt's answer has not arrived (the modal callback is asynchronous: on a slow
+        machine, an ASan build or a loaded CI runner, it can come after the next timer tick); gives up after
+        10 s, and the step's checks then fail. */
+    bool awaitingAnswer()
+    {
+        if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
+        return true;
+    }
     std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
     /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
         arrives asynchronously, checked at the next step. */
@@ -656,17 +667,20 @@ private:
                 break;
             }
             case 12:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
             case 13:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
             case 14:
             {
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
                        "Save in the quit prompt saves the change as a new version, then lets the app quit");
                 quitAnswer = -1;
@@ -697,7 +711,7 @@ private:
     juce::File sourceFile;
     juce::MemoryBlock sourceBefore;
     bool played = false, closed = false;
-    int quitAnswer = -1;
+    int quitAnswer = -1, answerWaits = 0;
     double positionSeen = 0;
 };
 
@@ -1241,6 +1255,15 @@ public:
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
+    /** Integration self-test (D-48, integration-work/C): the open sample editors and the window's content. */
+    std::vector<EditorHost*> openEditors() const
+    {
+        std::vector<EditorHost*> v;
+        for (auto& e : editors) v.push_back (e.get());
+        return v;
+    }
+    MainComponent& mainContent() { return *content; }
+
     /** Quit (Command-Q, the window's close button, the system): first each sample editor with unsaved
         changes asks whether to save them; Cancel in any of them keeps the app open (rule 4). */
     void requestQuit()
@@ -1635,6 +1658,226 @@ private:
     bool quitRequested = false;
 };
 
+
+/** Integration (D-48, INTEGRATION-TESTS.md "Organisation and editor GUI"; integration-work/C): the real main
+    window (Stream B's organisation sidebar) and the sample editor (Stream C) opened from it with Command-E,
+    on a library whose Amen break sits in a B collection and a B smart folder. Checks that saving an editor
+    version neither moves the sample nor changes its collection membership or the smart folder's results,
+    and that undo stays per window: Command-E and Command-Z go to the window that has the keyboard focus, as
+    the system's key window does (the menu's shortcuts are display text only; JUCE sets menu key
+    equivalents only for command-manager items). Keys are delivered through each window's own peer after
+    focusing a component in it. Renders both windows to OUTDIR.
+    SonicVault --integration-selftest OUTDIR --db FILE --peaks FILE */
+class IntegrationSelfTest final : private juce::Timer
+{
+public:
+    IntegrationSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--integration-selftest").toStdString();
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
+        amen = *model->selectedId();
+        // the organisation the sample sits in (Stream B's model): a collection holding it and a smart folder whose
+        // rules match it, in a group of their own (made through the Organiser, before the test's own steps)
+        auto& org = model->organisation();
+        check (org.capabilities().collectionKind, "the integrated schema has collections (migration 9)");
+        sv::virt::NewNode g;
+        g.kind = sv::virt::NodeKind::group;
+        g.name = "Integration";
+        auto group = org.create (g);
+        if (! group) { fail ("group: " + group.error().message); return; }
+        sv::virt::NewNode c;
+        c.kind = sv::virt::NodeKind::collection;
+        c.name = "Integration set";
+        c.parent = *group;
+        auto coll = org.create (c);
+        if (! coll) { fail ("collection: " + coll.error().message); return; }
+        collection = *coll;
+        if (auto added = org.addItems (collection, { sv::virt::ItemRef { sv::virt::ItemRef::Kind::sample, amen } }); ! added)
+        { fail ("add: " + added.error().message); return; }
+        smartQuery.text = "amen";
+        auto smart = org.createSmartFolder ("Amen breaks", *group, smartQuery);
+        if (! smart) { fail ("smart folder: " + smart.error().message); return; }
+        smartFolder = *smart;
+        model->rebuildTree();
+        Source s;
+        s.kind = SourceKind::collection;
+        s.nodeId = collection.value;
+        s.label = "Integration set";
+        model->setSource (s);
+        model->selectBySubstring ("Amen_Break");
+        before = snapshotState();
+        check (before.collectionItems.size() == 1 && before.membership.size() >= 1 && std::find (before.smartResults.begin(), before.smartResults.end(), amen) != before.smartResults.end(),
+               "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        startTimer (100);
+    }
+    ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    struct State
+    {
+        std::string sampleRow;                     // library, folder, path, name, size, modification time
+        juce::MemoryBlock bytes;
+        std::vector<std::string> collectionItems;  // the collection's items: id, kind, sample, order key
+        std::vector<std::int64_t> membership;      // every node holding the original
+        std::vector<std::int64_t> smartResults;    // the smart folder's results, in order
+    };
+    State snapshotState()
+    {
+        State st;
+        auto& db = model->database();
+        auto r = db.prepare ("SELECT library_id, folder_id, rel_path, filename, size_bytes, mtime_ns FROM sample_files WHERE id = ?");
+        r.bind (1, amen);
+        if (r.step()) st.sampleRow = std::to_string (r.int64 (0)) + "|" + std::to_string (r.int64 (1)) + "|" + r.text (2) + "|" + r.text (3) + "|"
+                                     + std::to_string (r.int64 (4)) + "|" + std::to_string (r.int64 (5));
+        juce::File (juce::String (model->absolutePath (amen).string())).loadFileAsData (st.bytes);
+        if (auto items = model->organisation().items (collection))
+            for (const auto& it : *items)
+                st.collectionItems.push_back (std::to_string (it.itemId) + ":" + std::to_string ((int) it.ref.kind) + ":" + std::to_string (it.ref.id) + ":" + it.sortKey);
+        auto m = db.prepare ("SELECT node_id FROM collection_items WHERE item_kind = 'original' AND sample_id = ? ORDER BY node_id");
+        m.bind (1, amen);
+        while (m.step()) st.membership.push_back (m.int64 (0));
+        const auto vocab = sv::library::Vocabulary::load (db);
+        sv::search::Engine engine (db, vocab);
+        const auto compiled = sv::search::compile (smartQuery, db, vocab);
+        if (compiled.ok()) st.smartResults = sv::search::resultIds (engine, compiled);
+        return st;
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "integration self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    /** A key pressed while `focus` (inside `win`) has the keyboard focus: delivered by that window's peer. */
+    bool press (juce::Component& win, juce::Component& focus, juce::KeyPress key, const std::string& where)
+    {
+        focus.grabKeyboardFocus();
+        auto* f = juce::Component::getCurrentlyFocusedComponent();
+        check (f != nullptr && (f == &win || win.isParentOf (f)), "the keyboard focus is in the " + where);
+        auto* peer = win.getPeer();
+        return peer != nullptr && peer->handleKeyPress (key);
+    }
+    EditorHost* editor() { auto v = window->openEditors(); return v.empty() ? nullptr : v.front(); }
+    void event (EditorHost& h, sv::editor::gui::EditorWindowA::Event e) { if (h.editorWindow().onEvent) h.editorWindow().onEvent (e); }
+    std::string collectionName()
+    {
+        auto n = model->organisation().node (collection);
+        return n ? n->name : std::string ("?");
+    }
+    void snap (juce::Component& c, const std::string& name)
+    {
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        if (f.openedOk()) juce::PNGImageFormat().writeImageToStream (img, f);
+    }
+
+    void timerCallback() override
+    {
+        const auto cmdE = juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0);
+        const auto cmdZ = juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0);
+        auto& main = window->mainContent();
+        if (step == 0)
+        {
+            // Command-E in the main window (the browser has the focus, as at start-up) opens the editor
+            check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E in the main window is handled there");
+            step = 1;
+            return;
+        }
+        if (editor() == nullptr && ++waits < 100) return;   // decoding on a worker (up to 10 s)
+        stopTimer();
+        {
+            {
+                auto* h = editor();
+                check (h != nullptr && h->sampleId() == amen, "Command-E opened the sample editor on the selected sample (the collection's Amen break)");
+                if (h == nullptr) { finish(); return; }
+                const auto versions = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
+                event (*h, { "stage", 1, 0, "4" });   // Reverse
+                event (*h, { "save" });
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history") == versions + 1 && ! h->document().modified(),
+                       "Save in the editor wrote a version of the virtual sample");
+                const auto after = snapshotState();
+                check (! after.sampleRow.empty() && after.sampleRow == before.sampleRow && after.bytes == before.bytes,
+                       "saving a version did not move, rename or write the sample (its row and its bytes are unchanged)");
+                check (after.collectionItems == before.collectionItems && after.membership == before.membership,
+                       "saving a version did not change the collection's items or the sample's membership in any folder or collection");
+                check (after.smartResults == before.smartResults,
+                       "saving a version did not change the smart folder's results (" + std::to_string (after.smartResults.size()) + " samples)");
+                const auto virtualId = h->document().virtualSample() ? h->document().virtualSample()->id : 0;
+                check (model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND virtual_id = " + std::to_string (virtualId)) == 0,
+                       "the saved virtual sample was not put into any collection by the editor");
+                snap (*window, "integration-main.png");
+                snap (*h, "integration-editor.png");
+                // one step in each window: an organisation step in the main window, an edit in the editor
+                renamedFrom = collectionName();
+                check (model->organise ("Rename", [this] { return model->organisation().rename (collection, "Integration set (renamed)"); })
+                           && collectionName() == "Integration set (renamed)",
+                       "an organisation step in the main window (rename the collection; Edit > Undo: " + model->undoLabel() + ")");
+                event (*h, { "stage", 0, 0, "4" });   // Reverse off
+                editorSteps = (int) h->editorWindow().content().history.size();
+                editorCurrent = h->editorWindow().content().historyCurrent;
+                organisationUndo = model->undoLabel();
+                // Command-Z in the editor undoes the editor's step only
+                check (press (*h, h->editorWindow(), cmdZ, "editor window"), "Command-Z in the editor window is handled there");
+                check (h->document().controller().recipe().region.reverse && h->editorWindow().content().historyCurrent == editorCurrent - 1,
+                       "Command-Z in the editor undid the editor's own last step (Reverse off)");
+                check (collectionName() == "Integration set (renamed)" && model->undoLabel() == organisationUndo,
+                       "Command-Z in the editor left the organisation step alone (the collection keeps its new name)");
+                editorCurrent = h->editorWindow().content().historyCurrent;
+                // Command-Z in the main window undoes the organisation step only
+                check (press (*window, main.browser(), cmdZ, "main window (browser)"), "Command-Z in the main window is handled there");
+                check (collectionName() == renamedFrom, "Command-Z in the main window undid the organisation step (the rename)");
+                check (h->editorWindow().content().historyCurrent == editorCurrent && h->document().controller().recipe().region.reverse,
+                       "Command-Z in the main window left the editor's history alone");
+                // Command-E in the editor opens nothing; in the main window it brings the open editor forward
+                const bool used = press (*h, h->editorWindow(), cmdE, "editor window");
+                check (! used && window->openEditors().size() == 1, "Command-E in the editor window does nothing (no second editor, not passed to the main window)");
+                check (press (*window, main.browser(), cmdE, "main window (browser)") && window->openEditors().size() == 1,
+                       "Command-E in the main window on a sample already open brings its editor forward (no second editor)");
+                // after the editor's undo its recipe is the saved one again: nothing unsaved, nothing to ask on quit
+                check (! h->document().modified(), "after the editor's undo nothing is unsaved (the saved recipe again)");
+            }
+        }
+        finish();
+    }
+    void finish()
+    {
+        stopTimer();
+        std::fprintf (stdout, "%d check(s) failed\n", failures);
+        const int rc = failures == 0 ? 0 : 1;
+        juce::MessageManager::callAsync ([this, rc] { done (rc); });
+    }
+
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::function<void (int)> done;
+    std::int64_t amen = 0;
+    sv::virt::NodeId collection, smartFolder;
+    sv::search::SmartQuery smartQuery;
+    State before;
+    std::string renamedFrom, organisationUndo;
+    int step = 0, waits = 0, failures = 0, editorSteps = 0, editorCurrent = 0;
+};
+
 } // namespace
 
 /** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
@@ -1685,6 +1928,11 @@ public:
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--integration-selftest"))   // D-48, integration-work/C
+        {
+            integrationTest = std::make_unique<IntegrationSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -1731,6 +1979,7 @@ public:
         selfTest.reset();
         interactionTest.reset();
         editorTest.reset();
+        integrationTest.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
@@ -1753,6 +2002,7 @@ private:
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<EditorSelfTest> editorTest;
+    std::unique_ptr<IntegrationSelfTest> integrationTest;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)
