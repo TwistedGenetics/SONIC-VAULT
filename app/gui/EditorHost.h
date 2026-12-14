@@ -115,8 +115,12 @@ public:
         (true) or are removed. Returns the reason it could not, or nothing. */
     std::optional<std::string> saveNow (bool keepOutside = true);
     /** "Slices -> N virtual samples", without asking: saves first when needed, then makes the slices that do
-        not exist yet. Returns the reason it could not, or nothing; `made` is how many it made. */
-    std::optional<std::string> makeSlicesNow (std::size_t& made);
+        not exist yet. Returns the reason it could not, or nothing; `made` is how many it made. With `into`
+        (a folder or collection, doc 10), the slices made are then added there as one more organisation step. */
+    std::optional<std::string> makeSlicesNow (std::size_t& made, std::optional<std::int64_t> into = std::nullopt);
+    /** The folders, collections and projects the "Make slices?" question offers ("Put them in"), in sidebar
+        order, each with its place: (node, "Group › Collection"). */
+    std::vector<std::pair<std::int64_t, std::string>> slicePlaces() const;
     /** The stored markers read again from the library (after Edit > Undo or Redo in the main window; also when
         this window becomes active, and before Save): the markers themselves when they changed there and the
         editor has no marker changes of its own, otherwise only the links. */

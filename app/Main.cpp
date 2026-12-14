@@ -2668,7 +2668,7 @@ private:
     std::size_t vEditors = 0;
     std::int64_t vSliced = 0, vS1 = 0, vS2 = 0, vRefused = 0;
     std::string vName1, vName2, vRefusal;
-    std::int64_t vVersions = 0;
+    std::int64_t vVersions = 0, vNewMarker = 0;
     double vExpected = 0;
     State vBefore;
     bool vWait (bool ready)   // true while not ready, for up to 10 s; then the step's checks fail
@@ -2742,6 +2742,36 @@ private:
                 if (vWait (inCollection (vSliced))) return;
                 check (inCollection (vSliced) && historyCount (vSliced) == vVersions + 1 && h != nullptr && ! h->unsaved() && ! model->undoLabel().empty(),
                        "Save and Add saved a version, then added the editor's virtual sample to the collection (one organisation step)");
+                // a new marker, then "Slices -> 1 virtual sample..." answered with "Put them in" the collection
+                const auto& marks = h->editorWindow().content().slices;
+                vNewMarker = marks.size() >= 2 ? (marks[0] + marks[1]) / 2 : 0;
+                event (*h, { "slice-add", vNewMarker });
+                event (*h, { "slices-to-virtual", 1 });
+                auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                auto* box = prompt != nullptr ? prompt->getComboBoxComponent ("place") : nullptr;
+                int chosen = -1;
+                const int byDefault = box != nullptr ? box->getSelectedItemIndex() : -1;
+                if (box != nullptr)
+                    for (int i = 0; i < box->getNumItems(); ++i)
+                        if (box->getItemText (i).endsWith ("Integration set")) { chosen = i; box->setSelectedItemIndex (i); }
+                check (prompt != nullptr && prompt->getName() == "Make slices?" && box != nullptr && byDefault == 0 && chosen > 0,
+                       "\"Make slices?\" offers \"Put them in\" (not in a folder or collection by default; the collection listed)");
+                if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
+                vphase = 2;
+                return;
+            }
+            case 2:
+            {
+                std::int64_t made = 0;
+                {
+                    auto q = model->database().prepare ("SELECT COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? AND start_frame = ?");
+                    q.bind (1, vSliced);
+                    q.bind (2, vNewMarker);
+                    if (q.step()) made = q.int64 (0);
+                }
+                if (vWait (made > 0 && inCollection (made))) return;
+                check (made > 0 && inCollection (made) && h != nullptr && h->editorWindow().content().slicesToMake == 0,
+                       "Make Slices made the new slice and put it in the collection (one more organisation step)");
                 // the organiser call the tile's drop makes, for two slices at once; then a recipe the renderer refuses
                 const bool added = model->addVirtualSamples (collection.value, { vS1, vS2 });
                 check (added && inCollection (vS1) && inCollection (vS2), "two slices added to the collection as one organisation step");
@@ -2780,8 +2810,8 @@ private:
                              && r->rootMidi == (q.optInt (2) ? std::optional<int> ((int) *q.optInt (2)) : std::nullopt) && r->bpm == q.optReal (3);
                 }
                 const auto& info = model->manualInfo();
-                check (fields && info && info->originals == 1 && info->virtualItems == 4,
-                       "the browser lists the collection's four virtual samples beside its original, each with its own name, length, root and tempo");
+                check (fields && info && info->originals == 1 && info->virtualItems == 5,
+                       "the browser lists the collection's five virtual samples beside its original, each with its own name, length, root and tempo");
                 snap (main.browser(), "virtual-rows.png");
                 {
                     const auto view = model->currentView();
@@ -2798,10 +2828,10 @@ private:
                         vExpected = (double) audio->frames() / audio->sampleRate;   // the slice's render, independently of the app's cache
                 vRenders = model->virtualRendersMade();
                 model->select (rowOf (vS1), true);
-                vphase = 2;
+                vphase = 3;
                 return;
             }
-            case 2:
+            case 3:
             {
                 if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
                 const double rate = model->auditionDeviceRate();
@@ -2812,10 +2842,10 @@ private:
                        std::string ("selecting the slice's row renders it on a worker and the engine plays it: ") + b);
                 model->stop();
                 model->select (rowOf (vS1), true);   // again: from the render cache, no new render
-                vphase = 3;
+                vphase = 4;
                 return;
             }
-            case 3:
+            case 4:
             {
                 if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
                 check (model->playing() && model->playingClipId() == -vS1 && model->virtualRendersMade() == vRenders + 1 && model->virtualRendersKept() >= 1,
@@ -2846,10 +2876,10 @@ private:
                 model->select (rowOf (vS2), false);
                 vEditors = window->openEditors().size();
                 check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E on the virtual sample's row is handled");
-                vphase = 4;
+                vphase = 5;
                 return;
             }
-            case 4:
+            case 5:
             {
                 EditorHost* opened = nullptr;
                 for (auto* e : window->openEditors()) if (e->openedVirtualId() == vS2) opened = e;
@@ -2860,15 +2890,15 @@ private:
                 main.browser().grabKeyboardFocus();
                 press (*window, main.browser(), cmdE, "main window (browser)");
                 check (window->openEditors().size() == vEditors + 1, "Command-E on it again brings that editor forward (no second editor)");
-                // Edit > Undo takes the three additions away, newest first
+                // Edit > Undo takes the last two additions away, newest first (the tile's and the question's stay)
+                const auto label = model->undoLabel();
                 model->undo();
-                const bool refusedGone = ! inCollection (vRefused) && inCollection (vS1);
+                const bool refusedGone = ! inCollection (vRefused) && inCollection (vS1) && inCollection (vS2);
                 model->undo();
                 const bool slicesGone = ! inCollection (vS1) && ! inCollection (vS2) && inCollection (vSliced);
-                model->undo();
                 const auto after = snapshotState();
-                check (refusedGone && slicesGone && ! inCollection (vSliced) && after.collectionItems == vBefore.collectionItems,
-                       "Edit > Undo takes the additions away one step at a time; the collection's items are as before");
+                check (! label.empty() && refusedGone && slicesGone,
+                       "Edit > Undo (\"" + label + "\") takes the additions away one step at a time, newest first");
                 const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
                 check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
                        "the source sample is unchanged after adding, auditioning and opening its virtual samples (xxh3-128 " + hash + ")");

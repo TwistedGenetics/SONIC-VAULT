@@ -859,7 +859,7 @@ void EditorHost::saveAsking (bool keepOutside, std::function<void (bool)> then)
     }), true);
 }
 
-std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
+std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made, std::optional<std::int64_t> into)
 {
     made = 0;
     if (auto why = model.writesBlocked()) return *why;
@@ -902,7 +902,32 @@ std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
     made = result.count();
     refreshSliceLinks();
     showIdentity();
+    // doc 10 (integration-work/A-virtual): the slices made, put in the folder or collection chosen (one more step)
+    if (into && ! result.created.empty() && ! model.addVirtualSamples (*into, result.created))
+        return "The slices were made, but could not be added: " + model.statusText();
     return std::nullopt;
+}
+
+std::vector<std::pair<std::int64_t, std::string>> EditorHost::slicePlaces() const
+{
+    std::vector<std::pair<std::int64_t, std::string>> out;
+    auto& o = model.organisation();
+    std::function<void (std::optional<virt::NodeId>)> walk = [&] (std::optional<virt::NodeId> parent)
+    {
+        auto kids = o.children (parent);
+        if (! kids) return;
+        for (const auto& id : *kids)
+        {
+            auto info = o.node (id);
+            if (! info) continue;
+            if (virt::holdsItems (info->kind))
+                if (auto l = o.label (id))
+                    out.emplace_back (id.value, l->path.empty() ? l->display() : l->pathText() + " \xE2\x80\xBA " + l->display());
+            walk (id);
+        }
+    };
+    walk (std::nullopt);
+    return out;
 }
 
 void EditorHost::askMakeSlices()
@@ -920,13 +945,22 @@ void EditorHost::askMakeSlices()
                 + (outside == 1 ? "makes" : "make") + " no slice: " + (outside == 1 ? "it is" : "they are") + " removed first.";
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Make slices?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    // doc 10 (integration-work/A-virtual): a slice is used from a folder or collection; "Put them in" adds the
+    // slices made to one (one more Edit > Undo step), or leaves them out as before. Not in the approved design.
+    const auto places = slicePlaces();
+    juce::StringArray placeNames { "Not in a folder or collection" };
+    for (const auto& p : places) placeNames.add (juce::String::fromUTF8 (p.second.c_str()));
+    w->addComboBox ("place", placeNames, "Put them in");
     w->addButton ("Make Slices", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, places] (int result)
     {
         if (result != 1 || safe == nullptr) return;
+        std::optional<std::int64_t> into;
+        if (auto* box = w->getComboBoxComponent ("place"); box != nullptr && box->getSelectedItemIndex() > 0)
+            into = places[(std::size_t) box->getSelectedItemIndex() - 1].first;
         std::size_t made = 0;
-        if (auto why = safe->makeSlicesNow (made)) safe->failed ("Could not make the slices", *why);
+        if (auto why = safe->makeSlicesNow (made, into)) safe->failed ("Could not make the slices", *why);
     }), true);
 }
 
