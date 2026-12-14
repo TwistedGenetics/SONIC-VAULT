@@ -107,6 +107,13 @@ def window(mock: Path, rend: Path, out: Path) -> int:
             side_by_side(m, Image.open(bound).convert("RGB"), "variant A window bound to the engine, 1680 x 1050").save(
                 out / "window-bound@1x.png", optimize=True)
             print("wrote window-bound@1x.png")
+        # the window inside the app (E-6): the system title bar replaces the mockup's 36 px title bar, so the
+        # mockup below its title bar is compared with the window drawn without one (GUI-DEVIATIONS I-1)
+        in_app = rend / "window-in-app@1x.png"
+        if in_app.exists():
+            side_by_side(m.crop((0, 36, m.width, m.height)), Image.open(in_app).convert("RGB"),
+                         "variant A window inside the app (below the system title bar), 1680 x 1014").save(out / "window-in-app@1x.png", optimize=True)
+            print("wrote window-in-app@1x.png")
     return missing
 
 

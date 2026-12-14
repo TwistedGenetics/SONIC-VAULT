@@ -25,6 +25,11 @@ no baseline is replaced (D-34, D-42).
   (history, slices, rows and texts from `EditSession` and the renderer). Its differences from the mockup
   are GUI-DEVIATIONS.md §8 (B-1 to B-6). The other 37 images were regenerated from the binding commit and
   are byte-identical.
+- `window/window-in-app@1x.png` (14 December 2026, E-6): the window as the app shows it, under the
+  system's title bar: the mockup below its own 36 px title bar beside the window drawn without one
+  (1680 x 1014 each side; GUI-DEVIATIONS.md §9, I-1). The gallery checks that this drawing is the
+  window's, 36 px higher (at most one level apart in any channel; 10 pixels of 1,703,520 differ by one
+  level). The other 38 images were regenerated at the same time and are byte-identical.
 - **Real state:** controls whose engine feature is not built or is refused are drawn unavailable
   (dimmed, with their reason as a tooltip), so they differ from the mockup on purpose (D-42).
 - **Deviations and their reasons:** listed in `docs/research/editor/GUI-DEVIATIONS.md`.
