@@ -32,15 +32,15 @@ Implementation evidence, not independent verification (D-29).
 | 49203112347 | Phase 0 checks | `5d678ba` | **success** |
 | 49203112331 | Build and test (macOS arm64 app and tests, macOS ThreadSanitizer, Linux sanitizers, Linux GUI screenshots, Windows x64) | `5d678ba` | **success** |
 | 49203105540 | Stream checks | `5d678ba` | **success** |
-| 49206224479 | Build and test | `a2330d8` | in progress when this file was written (§13) |
-| 49206218824 | Stream checks | `a2330d8` | in progress when this file was written |
-| 49206224470 | Phase 0 checks | `a2330d8` | in progress when this file was written |
+| 49206224479 | Build and test (all platforms, Linux GUI screenshots) | `a2330d8` | **success** |
+| 49206218824 | Stream checks | `a2330d8` | **success** |
+| 49206224470 | Phase 0 checks | `a2330d8` | **success** |
 
 CI-triggering pushes this session: **2 of 2** (`18abd0f..5d678ba`, `5d678ba..a2330d8`). This file is pushed with `[skip ci]`.
 
 ## 4. Failures, exclusions and skips
 
-- **Failing tests at `5d678ba` and `a2330d8`:** none locally (§7); CI at `5d678ba` all green. Intermediate commit `14da2c8` alone fails the new migration-9 undo case (its redo side is fixed in `692a60c`); CI runs the tip only.
+- **Failing tests at `5d678ba` and `a2330d8`:** none locally (§7); CI all green at both. Intermediate commit `14da2c8` alone fails the new migration-9 undo case (its redo side is fixed in `692a60c`); CI runs the tip only.
 - **Exclusions and skips:** none added. The libFuzzer targets are opt-in (`SV_ORG_LIBFUZZER`, clang) and not built by CI. Not run here: macOS, Windows (CI), ThreadSanitizer.
 - **Screenshot baselines:** unchanged (7 of 7 PASS locally, mean difference 0.0).
 
@@ -169,6 +169,6 @@ No major deviation was built. Phase 1 baselines unchanged.
 
 **Open defects:** §10 (none high; the unbuilt screens and Any-folder browsing on the interface thread are medium).
 
-**Next:** the remaining screens in the plan's order (02 context menu, 03/09 colour, icon and import, 04 drag and drop, 07 collection view with the folder inspector, 06 saved searches, 08 backup and restore); move Any-folder evaluation off the interface thread; check CI at `a2330d8` (runs listed in §3).
+**Next:** the remaining screens in the plan's order (02 context menu, 03/09 colour, icon and import, 04 drag and drop, 07 collection view with the folder inspector, 06 saved searches, 08 backup and restore); move Any-folder evaluation off the interface thread.
 
 **Environment note:** `libclang-rt-18-dev` was installed in the shared workspace (with 21 patch-level system library upgrades, §12).
