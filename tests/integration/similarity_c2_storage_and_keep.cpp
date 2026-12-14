@@ -169,7 +169,9 @@ TEST_CASE ("similarity integration: D's C2 1.2 embeddings keep their identity th
 {
     TempDir tmp;
     auto db = sv::db::openLibraryDatabase (tmp.path / "library.sqlite");
-    REQUIRE (sv::db::schemaVersion (*db) == 12);
+    // lead, migration 13: a fresh library is at the newest built-in schema, which includes 0010 and 0011
+    REQUIRE (sv::db::schemaVersion (*db) == sv::db::builtinMigrations().back().version);
+    REQUIRE (sv::db::schemaVersion (*db) >= 11);
 
     sv::ml::testing::BandEnergyProvider provider;
     const auto model = provider.model();
@@ -323,7 +325,9 @@ TEST_CASE ("similarity integration: pair decisions survive a decoder change only
 {
     TempDir tmp;
     auto db = sv::db::openLibraryDatabase (tmp.path / "library.sqlite");
-    REQUIRE (sv::db::schemaVersion (*db) == 12);
+    // lead, migration 13: a fresh library is at the newest built-in schema, which includes 0010 and 0011
+    REQUIRE (sv::db::schemaVersion (*db) == sv::db::builtinMigrations().back().version);
+    REQUIRE (sv::db::schemaVersion (*db) >= 11);
 
     const std::int64_t frames = sampleRate / 2;
     const auto tone = synth (0, frames), bass = synth (2, frames);
