@@ -2,6 +2,8 @@
 
 **Branch:** `phase-4/ai-dsp`. Pull request into `develop`: #6. This package was written by the stream on 2 December 2026, after Review 02 (D-35, E-115).
 
+**Updated 14 December 2026:** see [Session of 14 December 2026](#session-of-14-december-2026) at the end (code head `b73a371`). Sections 1 to 12 describe the package of 2 December.
+
 ## 1. Exact commits
 
 - **Reviewed head:** `8cbad37`. It holds all code, records and docs of this increment. This file is committed on top of it, and that commit changes nothing else.
@@ -210,3 +212,81 @@ These test the stream's claims, not product readiness: there are no product thre
 - **How a relative-pair key is shown and filtered:** for example "A minor or C major", and whether a pair answers a key search for either key. This is a workflow question.
 - **F-D8:** pads with regular chord changes. Review 02's rule (no confident tempo without adequate rhythmic evidence) points to refusing them. The stream asks whether the owner treats that as settled.
 - **Whether four or five equal hits should get a tempo.** The policy names three; fresh7 reports four and five as getting one.
+
+## Session of 14 December 2026
+
+Recovery session after HANDOVER-2026-12-13 (D-49 priority 3, D-50). **Head of this package:** the commit that adds this
+section; the code head is `b73a371`.
+
+### Recovered
+- `handover/2026-12-13/D` (`0000133`): the six uncommitted files of the C2 `embedding/1.2` adoption, restored as working
+  changes on `1e3d80d`. Reviewed, finished (stale 1.1 comments, ARCHITECTURE.md §6), tested and committed as `7f2513b`.
+- The branch history, unshallowed (278 commits back to `719f527`), for the fresh9 check.
+
+### Decisions recorded here
+- **Lead, 14 December 2026 (schema owner):** proposal 10 does **not** touch `embeddings`. Migration 11 (Stream E) is the
+  single definition of that table, including the C2 1.2 identity storage (`region_start`, `region_frames`, `decoder`, the
+  CHECK) as in E's handover version. Proposal 10 records the requirement in a comment; D's provider tests use the contract
+  and mock storage. Reason: E's migration 11 drops and recreates the table, so columns added by 10 would be lost (10 then 11)
+  or collide (11 then 10). Commit `9ca79af`, with `test_embeddings_left_to_migration_11`.
+- **fresh9 declared used** (rule 13, HANDOVER §6): [record](../../research/ai-dsp/validation/session-2026-12-14/fresh9-verification.md), `a3c0437`.
+
+### Commits
+| Commit | What | CI |
+|---|---|---|
+| `a3c0437` | fresh9 verification record; declared used | docs, `[skip ci]` |
+| `bc48eff` | fresh10 generator, seeds and roles; refusal on existing sets; `--structure-only` | code |
+| `9ca79af` | proposal 10 leaves `embeddings` to migration 11 | code |
+| `b61f5c6` | fresh9 run once as development material (records) | docs, `[skip ci]` |
+| `7f2513b` | C2 `embedding/1.2` adoption | code |
+| `b73a371` | C++ ports key/0.5.0, tempo/0.4.2, tempo/0.5.0; parity harness; Catch2 cases | code |
+| (the commit adding this section) | parity record; VALIDATION.md, PORT-VALIDATION.md, stream doc, this section | docs, `[skip ci]` |
+
+### Tests run
+- **Python prototypes** (`python -m unittest discover -s prototypes/ai-dsp -p 'test_*.py'`, the tree that became `bc48eff` and `9ca79af`): **115 OK, 2 skipped** (parity without the CLI). Again at `b73a371` in a clean clone with `SV_AI_DSP_CLI` set: **115 OK, none skipped** (222.7 s), parity and the bound references included.
+- **Schema proposal** (`test_schema_proposal`, at `9ca79af`): 9 OK, including 10/11 in both orders and 9/10/11 in every order (B at `1450e9b`, E at `483330c`).
+- **C++** (`svbuild.sh D libs`, `svtest.sh D libs -R <the 33 D case names>|ai_dsp_port_validation_report`; GCC RelWithDebInfo, system SQLite 3.45): 35 tests matched (one is the contracts suite's C2 case). Before the correction: 32 pass; 3 fail: the two intended gating failures and the new key/0.5.0 case (its premise, corrected before commit `b73a371`). After the correction (`svtest.sh D libs -R "^key/0.5.0|^tempo/0.4.2|^C2 "`): 6 of 6 pass. So at `b73a371`: 33 of 35 pass, the 2 failures are the intended ones.
+- **Analytic report:** 463 PASS, 2 FAIL, 0 ERROR of 465 gating rows (the KEY3 and KEY4 MIDI 29 rows, F-D12), unchanged; characterisation 32 / 4 of 36.
+- **Parity:** quick 218/218 (64 of the new versions); full, at `b73a371`, clean clone: **1,075 of 1,075** (295 new: key/0.5.0 111, tempo/0.4.2 92, tempo/0.5.0 92), [record](../../research/ai-dsp/validation/port/parity.md).
+- **fresh10 structure check** (stubs only): 611 records, 0 ERROR, fingerprint `sha256:d68ef39e…` over 581 calls, twice.
+- **fresh9 development run** (`9ca79af`, clean clone): gating 301 / 213 → 493 / 21, 0 ERROR.
+- **Not run locally:** ASan, UBSan and TSan builds (shared build queue); CI's Linux job runs the stream tests with sanitizers.
+
+### Pushed and CI
+- **Push 1 (CI), 01:47 UTC:** `1e3d80d..b73a371` (six commits, two of them `[skip ci]`), after `git fetch` and the ancestor
+  check (fast-forward, no rebase).
+- **Runs at `b73a371`:** Phase 0 checks `49193871869` **success**; Stream checks `49193861218` (Python prototypes **success**;
+  Linux x64 all stream tests with sanitizers 203 / 205); Build and test `49193871878` (Linux GUI and screenshot regression
+  **success**; Linux x64 with sanitizers 203 / 205; macOS arm64 211 / 213; macOS arm64 ThreadSanitizer 208 / 210; Windows
+  x64 195 / 197).
+- **Every failing job fails on exactly the two intended gating tests** (the key/0.3.0 MIDI 29 Catch2 case and
+  `ai_dsp_port_validation_report`, whose only gating FAILs are the KEY3 and KEY4 rows, 463 / 465 on every platform). This is
+  the same pattern as at `1e3d80d` (HANDOVER §5).
+- **Sanitizers:** "No sanitizer reports in Sonic Vault code" on both Linux jobs; the SQLite UBSan reports (KI-71) are listed
+  as before. No ThreadSanitizer report on macOS.
+- **Gap, for the lead:** the CI step "C++ and Python port parity (Stream D)" in `stream-checks.yml` has no `if: always()`, so
+  it is skipped whenever the ctest step fails, which the intended gating failures make permanent. Parity under the sanitizer
+  build has therefore not run in CI since the gating rows were restored; locally it ran in the normal build only (1,075 / 1,075).
+- **Push 2 (no CI):** this docs commit, `[skip ci]`.
+
+### Open defects (severity as in HANDOVER §5)
+- **Medium, open:** F-D22 (sparse loops with two different bars: not snapped, seam correlation 0.24–0.66 < 0.7; two at 7:8 and 2:3); F-D27 (refused wide Reese, no octave candidates).
+- **Medium, fixed on development evidence only:** F-D12, F-D24, F-D25 (key/0.5.0) and F-D8 (tempo/0.5.0). Not confirmed on untouched data: set 0.5.0 has none; fresh10 judges the next revision.
+- **Intended gating failures, unchanged:** the Catch2 key/0.3.0 MIDI 29 case and `ai_dsp_port_validation_report` (KEY3 and KEY4 rows).
+- **For the reviewer:** four and five equal hits get a tempo (E-116). **Owner:** F-D17, relative-pair display and search, D-14.
+
+### Owner questions (not blocking; work continues)
+1. **D-14 reference-set plan** (`bb69597`, [plan](../../research/ai-dsp/D-14-REFERENCE-SET-PLAN.md) §9): approve or change the
+   stratification targets (500 items, §3); agree that the manifest and all results stay on the Mac and only aggregate reports
+   by opaque id are shared, if the owner chooses; the source-kind field and the rule that commercial items never train a
+   shipped model; when to start, and whether to label in the Phase 1 Review tab before F-01 exists. Nothing runs on the
+   owner's computer until the owner says so.
+2. **Tempo range (F-D17):** the reported octave is 88–176 BPM, so 175.9996 BPM is reported as 88. Which range should a
+   tempo be reported in (for example 85–175, 90–180, or per category, such as 160–180 for drum and bass)?
+3. **Relative-pair keys:** key/0.4.0 and 0.5.0 report loop-symmetric material as a pair (fresh9: 36 of 72 controls). How is
+   it shown (for example "A minor or C major") and does a pair answer a key search for either key?
+
+### Next
+1. The next revision (key, tempo with a phrase-level seam test for F-D22, root-note with candidates when refused for F-D27), developed on development material, fresh9 included.
+2. fresh10 run once on that revision, recorded with its commit; C++ ports of it with parity.
+3. D-13 on the reference Mac and D-14, both waiting for the owner.

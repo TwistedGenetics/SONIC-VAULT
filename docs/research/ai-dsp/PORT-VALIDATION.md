@@ -1,4 +1,4 @@
-# Validation of the C++ ports: tempo, key, octave check, root note and written-note comparison (defaults tempo/0.4.0, key/0.3.0, root-note/0.3.0; selectable tempo/0.4.1, key/0.4.0, root-note/0.4.0, written-compare/0.2.0)
+# Validation of the C++ ports: tempo, key, octave check, root note and written-note comparison (defaults tempo/0.4.0, key/0.3.0, root-note/0.3.0; selectable tempo/0.4.1, 0.4.2 and 0.5.0, key/0.4.0 and 0.5.0, root-note/0.4.0, written-compare/0.2.0)
 
 **What was ported.** The Python reference methods `tempo/0.2.0-proto`, `key/0.2.0-proto` and `octave-check/0.2.0-proto` were ported to C++ as `tempo/0.2.0`, `key/0.2.0` and `octave-check/0.2.0`, in `modules/sv_analysis/src/ml_*` and `include/sv/analysis/ml_*`.
 - **Build.** They compile into `sv_analysis` through `modules/sv_ml/module.cmake` (`target_sources`), so the lead's `modules/CMakeLists.txt` is unchanged.
@@ -228,6 +228,31 @@ One earlier comment claim was wrong and is corrected: the design's passband ripp
 **Roles.** The new report rows' roles were set before the first run; none changed afterwards.
 
 **Not ported:** `tempo/0.4.2-proto`. Its fresh validation showed no effect (VALIDATION.md, eighth increment).
+
+## Session of 14 December 2026: key/0.5.0, tempo/0.4.2 and tempo/0.5.0
+
+**What was ported** (`b73a371`). Each is selectable; **the defaults are unchanged** (`key/0.3.0`, `tempo/0.4.0`, `root-note/0.3.0`, E-116). The set 0.5.0 has no untouched validation (fresh9 was declared used; fresh10 judges the next revision), so these ports are offered for parity and review, not for adoption.
+- **`key/0.5.0`** (`KeyMethod::v050`): full 0.5 s segments only in the harmonic-change and single-series tests (F-D12); the scale fit (major; natural minor plus the raised 7th) narrows the keys before the profile chooses, with their relative keys; the pair is decided as in 0.4.0 whatever the relative's correlation; the margin is the pair's lead over the best other narrowed key (1.0 below the best when there is none); the atonal gate reads the chosen key's correlation. Sums over pitch classes run in index order, as the reference's `sum()`.
+- **`tempo/0.4.2`** (`TempoMethod::v042`): `hitFlags` (per onset) replaces `countHits`; the sparse-loop grid alignment is computed over the hits only.
+- **`tempo/0.5.0`** (`TempoMethod::v050`): with fewer than 8 onsets, `percussiveShare` (median-filtering HPSS, 2048-point Hann, hop 512 at 22.05 kHz; kernels 17 and 81) below 0.02 is not rhythmic (F-D8); the sparse-loop test also accepts an alignment of at least 0.95 over at least 6 hits whatever the bar repetition (F-D22).
+- **`ml_Spectral`:** `hpssPercussiveMask`, sharing the two median filters with `hpssHarmonicMask` (whose arithmetic is unchanged).
+- **CLI:** `key ... 0.5.0`, `tempo ... 0.4.2|0.5.0`, and `percussive_share` in the tempo output.
+
+**Tolerances** for the new versions are in `port_parity.py`'s docstring, written before the first parity run: as tempo/0.4.1 and key/0.4.0, and the percussive share within 1e-9. New fixtures (`tempo050_fixtures`, `key050_fixtures`) come from development matrices' designs (fresh3, fresh6 to fresh8), never from fresh9 or fresh10.
+
+**Results**
+
+| Check | Result |
+|---|---|
+| Parity, full (at `b73a371`, clean clone, CLI built from the same sources; 445.7 s) | **1,075 of 1,075 fixtures agree** ([record](validation/port/parity.md)): 295 new, key/0.5.0 on every key fixture plus its own (111), tempo/0.4.2 and 0.5.0 on every tempo fixture plus their own (92 each). The percussive share agrees within 1.7e-16; rounded fields within half their last digit, as before |
+| Parity, quick (exploratory, before the commit) | 218 of 218, of them 64 fixtures of the new versions |
+| Catch2, ctest (local build `libs`, GCC RelWithDebInfo) | 35 tests: 33 pass after one correction, 2 fail as intended (below) |
+| Analytic report | **463 PASS, 2 FAIL, 0 ERROR of 465 gating rows**, unchanged (no new rows); characterisation 32 PASS, 4 FAIL of 36 |
+
+- **Intended failures, unchanged:** the Catch2 case "key/0.3.0: the opening bass ... one detuned note has none" (MIDI 29) and `ai_dsp_port_validation_report` (the KEY3 and KEY4 single-note rows). They stay gating: key/0.3.0 and key/0.4.0 still read that note as F major.
+- **One new test was corrected before its first commit.** It asserted that key/0.5.0 refuses the MIDI 29 and 33 Reese notes as `static_harmony`; both C++ and the Python reference refuse them as `atonal` (the atonal gate, which reads the scale-fit key's correlation, comes first). The policy is "no key", so the test now checks no key, no tonic and a single series, which pass.
+- **New test cases:** "key/0.5.0: full segments only ..." (Reese MIDI 29 and 33: no key and one series; natural-minor loops: the key or the pair holding it; a major progression keeps its key; the default stays key/0.3.0) and "tempo/0.4.2 and 0.5.0: ..." (pads: no tempo and, on the low-onset path, a percussive share below 0.02; four and five equal hits: share at least 0.02; a sparse loop that 0.4.0 accepts stays accepted; random hits are never a sparse loop; the default stays tempo/0.4.0).
+- **Not run locally:** ASan, UBSan and TSan builds (the shared workspace's build queue); the CI Linux job runs the stream tests with sanitizers.
 
 ## Reproduce
 

@@ -629,3 +629,48 @@ Every number below comes from generated material with the truth taken from the g
 | F-D12 single notes | Open, known failures (gating) | C++ report: the KEY3 and the new KEY4 row for MIDI 29 | As before |
 
 Synthetic material only. These counts describe generated stimuli, not real libraries.
+
+# Engineering checkpoint (2 December 2026) and the session of 14 December 2026: fresh9, set 0.5.0, fresh10
+
+Every number below comes from generated material with the truth taken from the generator. None of it is evidence of musical accuracy on real material, and none of it is an untouched validation of set 0.5.0.
+
+## Order of work
+
+1. **fresh9** (`9247633`, 2 December): generator, seeds and roles for F-D12, F-D24, F-D25, F-D22, F-D8 and F-D27, committed before the versions it was to judge. fresh8 became development material.
+2. **`key/0.5.0-proto`** (`c5a2b24`) and **`tempo/0.5.0-proto`** (`0f201dd`), developed on development matrices (fresh8's captured evidence for key; fresh4 to fresh8 for tempo). Set `0.5.0` = key/0.5.0, tempo/0.5.0, root-note/0.4.0, octave-check/0.2.0, frozen as committed.
+   - key/0.5.0: full 0.5 s segments only in the harmonic-change and single-series tests (F-D12); the scale fit before the profile chooses (F-D24, F-D25).
+   - tempo/0.5.0: with fewer than 8 onsets, a percussive energy share below 0.02 is not rhythmic (F-D8); a loop length whose alignment over at least 6 hits reaches 0.95 needs no bar repetition (F-D22).
+3. **fresh9 verification** (14 December, `a3c0437`): **declared used.** Real methods (key/0.3.0, tempo/0.4.0, root-note/0.3.0, through `run()`'s default set) had processed its 25-record quick subset at least three times, two commit messages misdescribe what ran on it, and the workspace where the 0.5.0 versions were written is gone. Record: [fresh9-verification.md](validation/session-2026-12-14/fresh9-verification.md).
+4. **fresh10** (`bc48eff`): committed before any later method version. It judges the **next** revision; `run()` refuses it with real methods on every set that exists at its commit (`FRESH10_NOT_FOR`). 611 records, seeds from 21000, stimulus fingerprint `sha256:d68ef39e…` over 581 calls (stub check only).
+5. **fresh9 run once as development material** (`b61f5c6`, at `9ca79af`), set `0.4.0+tempo0.4.2` against set `0.5.0`: [record](validation/session-2026-12-14/fresh9-development-run.md).
+
+## fresh9, development evidence
+
+| Group (finding) | 0.4.0 + tempo 0.4.2 | 0.5.0 |
+|---|---|---|
+| Non-tonic chord held longer (F-D24) | 142 of 216 wrong | 0 wrong (188 right, 28 refused) |
+| I–iii loops (F-D25) | 37 of 72 wrong | 0 wrong (71 right, 1 refused) |
+| Controls | 5 of 72 wrong | 0 wrong (36 right, 36 relative pair) |
+| Single notes, detuned chords (F-D12) | 3 of 24 got a key | 0 of 24 |
+| Pads, sustained chord (F-D8) | 4 of 9 got a tempo | 0 of 9 |
+| Sparse loops whose bars differ (F-D22) | 17 of 28 not exact | 16 of 28 not exact |
+| Wide Reese octave candidates (F-D27) | 5 of 30 missing | 5 of 30 missing (root-note/0.4.0 in both) |
+| Straight, dense, null, three hits | all pass | all pass |
+| Four and five equal hits (E-116, characterisation) | 8 of 8 get a tempo | unchanged |
+
+Gating: 301 PASS / 213 FAIL → 493 / 21, 0 ERROR; 192 verdicts from FAIL to PASS, none the other way.
+
+## Findings after the session of 14 December
+
+| Finding | Status | Evidence | Next |
+|---|---|---|---|
+| F-D12 single notes get a key | **Fixed in key/0.5.0 on development evidence**; the C++ gating rows for 0.3.0 and 0.4.0 stay failing | fresh9: 0/24 | fresh10 with the next revision |
+| F-D24 keys outside the pair | **Fixed in key/0.5.0 on development evidence** | fresh9: 0/216 wrong; fresh8's remaining case (i–VII–i–VII vamps) is not in fresh9 | fresh10 has vamps |
+| F-D25 a wrong relative pair | **Fixed in key/0.5.0 on development evidence** | fresh9: 0/72 | fresh10 |
+| F-D8 pads get a tempo | **Fixed in tempo/0.5.0 on development evidence** | fresh9: 0/9 | fresh10 |
+| F-D22 sparse loops | **Open; cause moved to the snap stage** | fresh9: 14 loops within 0.038–0.285 BPM but unsnapped (seam correlation 0.24–0.66 < 0.7 when the two bars differ); 2 at 7:8 and 2:3 | A seam test over the whole phrase (two bars) for sparse loops, with its own null check |
+| F-D27 no candidates for a refused wide Reese | **Open** | fresh9: 5/30 (11-saw ±36 cents atonal; low-passed MIDI 45 not single pitch) | A root-note revision that reports octave candidates from the partials when it refuses |
+| Four and five equal hits | For the reviewer (E-116) | fresh9: 8/8 get a tempo | Reviewer decision |
+| F-D17 range edge | Owner | unchanged | Owner's range |
+
+Synthetic material only. These counts describe generated stimuli, not real libraries.

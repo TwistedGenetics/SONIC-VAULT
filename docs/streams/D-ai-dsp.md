@@ -239,3 +239,22 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - **Owner:** F-D17, and how relative pairs are shown and searched.
 
 **Pending on the lead's PR #13:** the provider copies `PcmInfo::decoder` and sets the region (`embedding/1.2`) once that PR merges.
+
+**Checkpoint, 2 December 2026 (after the ninth increment).** `9247633` to `1e3d80d`, pushed: fresh9 committed before `key/0.5.0-proto` and `tempo/0.5.0-proto`; the D-14 reference-set plan and local-only tooling (`bb69597`); the fresh9 structure test switched to stub methods (`1e3d80d`). The session then stopped (HANDOVER-2026-12-13).
+
+**Session of 14 December 2026 (recovery, D-49 priority 3).** Commits `a3c0437` to the docs commit of this session.
+
+**Delivered**
+- **C2 `embedding/1.2` adopted** (`7f2513b`), recovered from `handover/2026-12-13/D`: the reference provider copies `PcmInfo::decoder`, has `embedRegion()`, and `contractViolation()` checks regions. Storage: **migration 11's `embeddings` table only** (the lead's decision, 14 December); proposal 10 records the requirement and does not touch the table (`9ca79af`).
+- **fresh9 verified and declared used** (`a3c0437`): no fresh9 result exists anywhere, but real methods (key/0.3.0, tempo/0.4.0, root-note/0.3.0) had processed its 25-record quick subset at least three times, and the record about it is inaccurate in two places. Set 0.5.0 therefore has **no untouched validation**.
+- **fresh10** (`bc48eff`): 611 records, committed before any later method version; it judges the next revision and `run()` refuses it on every set that exists now.
+- **fresh9 run once as development material** (`b61f5c6`): set 0.5.0 removes every wrong key (F-D24 142 → 0 of 216, F-D25 37 → 0 of 72, F-D12 3 → 0 of 24) and every pad tempo (F-D8 4 → 0 of 9) on that material. Development evidence on a partly exposed synthetic set, not an untouched validation and not real-world accuracy.
+- **C++ ports** `key/0.5.0`, `tempo/0.4.2`, `tempo/0.5.0` (`b73a371`), selectable; defaults unchanged (E-116).
+
+**Open**
+- **F-D22:** sparse loops whose two bars differ now get a tempo but are not snapped (seam correlation 0.24–0.66 < 0.7); two at 7:8 and 2:3.
+- **F-D27:** refused wide Reese basses have no octave candidates (no root-note revision yet).
+- **F-D12 (gating, intended):** the C++ key/0.3.0 and key/0.4.0 single-note rows still fail.
+- **For the reviewer:** four and five equal hits (E-116). **Owner:** F-D17, relative-pair display and search, the D-14 plan.
+
+**Next:** the next revision (key, tempo, root-note) on development material including fresh9; then fresh10 run once on it; its C++ ports.
