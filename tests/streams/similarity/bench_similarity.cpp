@@ -21,7 +21,7 @@
 //   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--queries] [--ef 64 128 256] --out FILE
 //                       (HNSW alone: build time, insert cost per item, peak memory, and recall@10 and latency per ef;
 //                        DIR from generate with exactly --n N, so its truth is over these rows)
-//   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain --out FILE
+//   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain [--version 0.2 --threshold T] --out FILE
 //                       (the pitch-variant check on every pair of POOLDIR/pairs.json, items prepared from C1
 //                        PCM, compared with Python's results pair by pair; tolerances: RESULTS.md section 4.3, P2)
 // --flat also builds IVF-Flat on the same data and lists and runs it at the same nprobe values.
@@ -1596,7 +1596,17 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
         prepared[i] = *std::move (r);
     }
 
-    const double T = pairsDoc["totals"]["threshold"].asNumber();
+    // --version 0.2: pitch-variant/0.2-proto. Python's 0.2 verdict comes from its exported score, shift and
+    // unshifted score with the same expression as pitch_variants.effective_v02; --threshold gives 0.2's DEV point.
+    const auto version = a.count ("version") && a["version"].at (0) == "0.2" ? PitchVariantVersion::v02 : PitchVariantVersion::v01;
+    const double T = a.count ("threshold") ? std::stod (a["threshold"].at (0)) : pairsDoc["totals"]["threshold"].asNumber();
+    auto pyEffective = [&] (const sv::json::Value& p)
+    {
+        if (version == PitchVariantVersion::v01)
+            return p["effective"].asNumber();
+        const double sc = p["score"].asNumber(), un = p["unshifted"].asNumber(), st = p["semitones"].asNumber();
+        return (std::abs (st) >= PitchVariantParams::minShiftSemitones && sc - un >= PitchVariantParamsV02::tieMargin) ? sc : 0.0;
+    };
     struct Count { int n = 0, cpp = 0, py = 0; };
     std::map<std::string, Count> byCategory;
     int pos = 0, posCpp = 0, posPy = 0, neg = 0, negCpp = 0, negPy = 0, flips = 0, scoreOver = 0, modeDiff = 0;
@@ -1610,7 +1620,7 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
         const auto m = verifyPitchVariant (prepared[ia], prepared[ib]);
         verifySeconds += since (t0);
         const std::string cat = p["category"].asString();
-        const bool cppAcc = m.effective() >= T, pyAcc = p["effective"].asNumber() >= T;
+        const bool cppAcc = m.effective (version) >= T, pyAcc = pyEffective (p) >= T;
         const double d = std::abs (m.score - p["score"].asNumber());
         maxScoreDiff = std::max (maxScoreDiff, d);
         sumScoreDiff += d;
@@ -1647,7 +1657,7 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
                    "\"tolerance\":{\"recall\":%.3f,\"fpr\":%.3f,\"scores_within_0.005_except_0.1_percent\":\"%s\"},"
                    "\"pass\":{\"recall\":%s,\"fpr\":%s,\"scores\":%s}}",
                    environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), (int) pairsDoc["seed"].asNumber(),
-                   PitchVariantParams::method, which.c_str(), T, items.size(), npairs, recallCpp, recallPy, pos, fprCpp, fprPy, neg, cats.c_str(),
+                   pitchVariantMethod (version), which.c_str(), T, items.size(), npairs, recallCpp, recallPy, pos, fprCpp, fprPy, neg, cats.c_str(),
                    flips, modeDiff, maxScoreDiff, sumScoreDiff / npairs, scoreOver, 1000.0 * prepareSeconds / audioSeconds,
                    1000.0 * verifySeconds / npairs, recallTol, fprTol, polyphase ? "checked" : "not applied (r8brain)",
                    recallOk ? "true" : "false", fprOk ? "true" : "false", scoresOk ? "true" : "false");

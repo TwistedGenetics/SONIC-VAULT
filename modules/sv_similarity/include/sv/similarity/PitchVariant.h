@@ -51,6 +51,19 @@ struct PitchVariantParams
     static constexpr std::int64_t restoreMaxDenominator = 1000;
 };
 
+/** pitch-variant/0.2-proto (E-113): the 0.1 verification unchanged; only "the shift must beat no shift" needs
+    a margin, score - unshifted >= tieMargin, instead of the strict comparison that rounding decides when both
+    scores are 1.0. The margin was chosen on the design seeds only (prototypes/similarity/pitch_variants.py).
+    0.1 stays frozen and is the default everywhere a version is not named. */
+struct PitchVariantParamsV02
+{
+    static constexpr const char* method = "pitch-variant/0.2-proto";
+    static constexpr double tieMargin = 0.001;
+};
+
+enum class PitchVariantVersion { v01, v02 };
+const char* pitchVariantMethod (PitchVariantVersion v) noexcept;
+
 /** How b is resampled by the implied ratio. polyphase: the module's resamplePoly (the same design as
     scipy.signal.resample_poly) at limitDenominatorReal(11025 r / 22050, 1000), the Python reference's
     arithmetic, for parity. r8brain: r8brain-free-src's CDSPResampler24 at the exact ratio, the product's
@@ -98,6 +111,9 @@ struct PitchVariantMatch
     /** The score as a pitch variant: 0 unless a shift of at least 0.5 semitone was verified and explains
         the pair better than no shift. */
     double effective() const;
+    /** pitch-variant/0.2-proto: as effective(), with score - unshifted >= PitchVariantParamsV02::tieMargin. */
+    double effectiveV02() const;
+    double effective (PitchVariantVersion v) const { return v == PitchVariantVersion::v02 ? effectiveV02() : effective(); }
 };
 
 /** Both items must have been prepared with the same Restorer (throws std::invalid_argument otherwise). */
@@ -114,7 +130,7 @@ PitchVariantMatch verifyPitchVariant (const PitchVariantItem& a, const PitchVari
 enum class PitchRelation { none, repitchedCopy, sameSoundOtherNote };
 
 /** none below the threshold (m.effective() < threshold); otherwise by the likely mode, as above. */
-PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold);
+PitchRelation pitchRelation (const PitchVariantMatch& m, double threshold, PitchVariantVersion v = PitchVariantVersion::v01);
 /** "Repitched copy", "Same sound, other note", or "" for none (proposed wording, with the owner). */
 const char* pitchRelationLabel (PitchRelation r) noexcept;
 /** "repitched_copy", "same_sound_other_note" or "none": the stable identifier for storage and tests. */
@@ -124,8 +140,9 @@ const char* pitchRelationId (PitchRelation r) noexcept;
 struct PitchVariantSuggestion
 {
     static constexpr const char* kind = PitchVariantParams::kind;
-    static constexpr const char* method = PitchVariantParams::method;
+    static constexpr const char* method = PitchVariantParams::method;   // the default version (0.1)
     static constexpr bool automaticAction = false;
+    const char* methodVersion = PitchVariantParams::method;            // the version that made this suggestion
     PitchRelation relation = PitchRelation::none;
     double score = 0.0;
     double semitones = 0.0;
@@ -134,7 +151,8 @@ struct PitchVariantSuggestion
 };
 
 /** The suggestion when m.effective() >= threshold, otherwise nothing. */
-std::optional<PitchVariantSuggestion> pitchVariantSuggestion (const PitchVariantMatch& m, double threshold);
+std::optional<PitchVariantSuggestion> pitchVariantSuggestion (const PitchVariantMatch& m, double threshold,
+                                                             PitchVariantVersion v = PitchVariantVersion::v01);
 
 // ---- building blocks, exposed for the parity tests ---------------------------------------------------
 namespace pitchvar {
