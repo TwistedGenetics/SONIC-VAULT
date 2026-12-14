@@ -388,6 +388,8 @@ public:
     void setKeysTop (float y) { keysTop = y; repaint(); }
     void setLayout (Layout l) { layout = l; repaint(); }
     void setNotesOn (std::vector<int> notes) { on = std::move (notes); repaint(); }
+    /** The keys drawn as held (every one held, in the order pressed). */
+    const std::vector<int>& notesOn() const { return on; }
     std::function<void (int note, float velocity)> onNoteOn;
     std::function<void (int note)> onNoteOff;
     /** The MIDI note under a point, or -1. */

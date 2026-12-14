@@ -84,21 +84,30 @@ public:
     float engineGain (int note) const { return model.editorNoteGain (keyBase + note); }
     /** Note clips made so far (P-11), kept within keyClipBudget bytes. */
     std::size_t noteClipCount() const { return noteClips.size(); }
+    /** The audio device's rate the note clips are made for: the app's engine's, unless a test replaces it.
+        When it changes, the clips kept are dropped and made again at the new rate as their keys are played. */
+    std::function<double()> keyDeviceRate;
+    /** The rates of the note clips kept (one rate: the device's). */
+    std::set<double> noteClipRates() const;
     static constexpr std::size_t keyClipBudget = 256u << 20;
 
     // ---- D-40: slices ------------------------------------------------------------------------------
     /** Unsaved changes: the recipe, or the slice markers. */
     bool unsaved() const;
-    /** Saves the recipe (when changed) and the slice markers, with new versions of the slices whose markers
-        moved, without asking (the window's Save asks first when there are such slices). Returns the
-        reason it could not, or nothing. */
-    std::optional<std::string> saveNow();
+    /** Saves the recipe (when changed) and the slice markers, with new versions of the made slices whose
+        markers changed, without asking (the window's Save asks first about those and about stored markers
+        outside the region). keepOutside: stored markers outside the region without a slice stay stored
+        (true) or are removed. Returns the reason it could not, or nothing. */
+    std::optional<std::string> saveNow (bool keepOutside = true);
     /** "Slices -> N virtual samples", without asking: saves first when needed, then makes the slices that do
         not exist yet. Returns the reason it could not, or nothing; `made` is how many it made. */
     std::optional<std::string> makeSlicesNow (std::size_t& made);
-    /** The links between markers and slices read again from the library (after Edit > Undo in the main window;
-        also when this window becomes active). */
+    /** The stored markers read again from the library (after Edit > Undo or Redo in the main window; also when
+        this window becomes active, and before Save): the markers themselves when they changed there and the
+        editor has no marker changes of its own, otherwise only the links. */
     void refreshSliceLinks();
+    /** Stored markers that the region no longer holds, with or without a slice. */
+    std::vector<virt::SliceMarker> outsideMarkers (bool withSlices) const;
     /** The slices whose markers moved since they were made (the names), for the window's question. */
     std::vector<std::string> movedSliceNames() const;
 
@@ -127,13 +136,16 @@ private:
     void startWaiting (const std::string& clipKey, const engine::ClipPtr&);   // the notes waiting for that clip
     void startNote (int note, engine::ClipPtr);
     void keepClip (const std::string& clipKey, const std::string& audioKey, engine::ClipPtr);
+    double keyRate() const { return keyDeviceRate ? keyDeviceRate() : model.auditionDeviceRate(); }
+    void checkClipRate();                 // the device rate changed: the clips kept are dropped
     void pollMidi();
 
     // D-40
     void loadSlices();                    // the stored markers into the session (opening)
-    void save (std::function<void (bool saved)> then);   // asks about moved slices first, then saveNow
+    void save (std::function<void (bool saved)> then);   // asks about outside markers, then saveAsking
+    void saveAsking (bool keepOutside, std::function<void (bool saved)> then);   // asks about changed slices, then saveNow
     void askMakeSlices();
-    std::vector<virt::SliceMarker> markersToStore() const;
+    std::vector<virt::SliceMarker> markersToStore (bool keepOutside) const;
     std::vector<virt::SliceVersion> movedSlices (std::vector<std::string>* names = nullptr) const;
     bool storesMarkers() const;           // the sample has markers here or in the library
 
@@ -155,6 +167,7 @@ private:
     std::string keyAudioKey, audioInFlight;
     std::map<std::string, std::pair<std::string, engine::ClipPtr>> noteClips;   // clip key -> (audio key, clip)
     std::size_t noteClipBytes = 0;
+    double clipCacheRate = 0;            // the device rate the kept clips were made for
     std::set<std::string> clipsInFlight;
     std::map<int, int> held;             // note -> velocity: the keys down (from the window's note-on and note-off)
     std::map<int, KeySound> waiting;     // held notes whose clip is being made (each plays when its clip is ready)
@@ -166,7 +179,7 @@ private:
     std::string midiShown;
     bool noOutputSaid = false;
     std::optional<virt::SliceMarker> storedStart;    // the stored marker at the region start
-    std::vector<virt::SliceMarker> storedOutside;    // stored markers outside the region that have slices (kept)
+    std::vector<virt::SliceMarker> lastStored;       // the library's markers as last read or saved here
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 

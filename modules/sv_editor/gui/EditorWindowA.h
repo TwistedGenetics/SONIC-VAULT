@@ -317,6 +317,7 @@ private:
     MidiInputLine midi;
     KeyboardView keyboard;
     std::map<int, int> qwertyHeld;                      // computer-keyboard key code -> the note it plays
+    std::map<int, int> heldVelocity;                    // held note -> its velocity (the information line)
     int qwertyOctave = 0;                               // Z and X: octaves from the root's C
     std::shared_ptr<const render::SourcePcm> lanePcm;   // Mid (amplitude-preserving (L + R) / 2), L or R alone
     std::shared_ptr<const waveform::Levels> laneLevels; // the lane's levels: the source's for L and R, built for Mid

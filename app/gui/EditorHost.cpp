@@ -339,6 +339,7 @@ void EditorHost::noteOn (int note, int velocity)
         noOutputSaid = true;
         return;
     }
+    checkClipRate();   // the device's rate changed: the clips are made again at the new one
     const auto& c = window.content();
     const bool slicesMode = window.keysPlaySlices();
     std::vector<recipe::Recipe> slices;
@@ -403,7 +404,7 @@ void EditorHost::startWaiting (const std::string& clipKey, const engine::ClipPtr
 void EditorHost::requestClip (const KeySound& s)
 {
     if (clipsInFlight.count (s.clipKey) != 0) return;   // being made: it plays when ready if still wanted
-    const double rate = model.auditionDeviceRate();
+    const double rate = keyRate();
     const std::int64_t clipId = -(doc->source().sampleId * 4 + 3);
     juce::Component::SafePointer<EditorHost> safe (this);
     if (keyAudio != nullptr && keyAudioKey == s.audioKey)
@@ -417,6 +418,7 @@ void EditorHost::requestClip (const KeySound& s)
             {
                 if (safe == nullptr) return;
                 safe->clipsInFlight.erase (s.clipKey);
+                if (clip != nullptr && clip->sampleRate != safe->keyRate()) { safe->requestClip (s); return; }   // made for an earlier device rate
                 safe->keepClip (s.clipKey, s.audioKey, clip);
                 safe->startWaiting (s.clipKey, clip);
             });
@@ -474,9 +476,26 @@ void EditorHost::requestClip (const KeySound& s)
     });
 }
 
+void EditorHost::checkClipRate()
+{
+    const double rate = keyRate();
+    if (rate == clipCacheRate) return;
+    noteClips.clear();   // made for another device rate: each is made again when its key is played
+    noteClipBytes = 0;
+    clipCacheRate = rate;
+}
+
+std::set<double> EditorHost::noteClipRates() const
+{
+    std::set<double> rates;
+    for (const auto& e : noteClips) rates.insert (e.second.second->sampleRate);
+    return rates;
+}
+
 void EditorHost::keepClip (const std::string& clipKey, const std::string& audioKey, engine::ClipPtr clip)
 {
-    if (clip == nullptr || noteClips.count (clipKey) != 0) return;
+    checkClipRate();
+    if (clip == nullptr || clip->sampleRate != clipCacheRate || noteClips.count (clipKey) != 0) return;   // a clip for an earlier rate is not kept
     const std::size_t bytes = clip->samples.size() * sizeof (float);
     // within the budget: clips of other audio (an earlier recipe, the other A/B side) go first
     while (! noteClips.empty() && noteClipBytes + bytes > keyClipBudget)
@@ -529,13 +548,26 @@ void EditorHost::pollMidi()
 // ------------------------------------------------------------------------------------------ D-40: slices
 bool EditorHost::unsaved() const { return doc->modified() || doc->controller().session().slicesModified(); }
 
+namespace {
+bool sameStored (const std::vector<virt::SliceMarker>& a, const std::vector<virt::SliceMarker>& b)
+{
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (a[i].startFrame != b[i].startFrame || a[i].detector != b[i].detector || a[i].sensitivity != b[i].sensitivity
+            || a[i].strength != b[i].strength || a[i].sliceVirtualId != b[i].sliceVirtualId)
+            return false;
+    return true;
+}
+} // namespace
+
 void EditorHost::loadSlices()
 {
     storedStart.reset();
-    storedOutside.clear();
+    lastStored.clear();
     if (! doc->virtualSample()) return;   // a new virtual sample: nothing stored yet
     auto stored = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
     if (! stored) { failed ("Could not read the slice markers", stored.error().message); return; }
+    lastStored = *stored;
     auto& session = doc->controller().session();
     const auto& r = session.recipe();
     std::vector<editor::SliceMarker> inner;
@@ -548,7 +580,7 @@ void EditorHost::loadSlices()
             inner.push_back ({ m.startFrame, m.detector, m.sensitivity, m.strength, m.sliceVirtualId });
             ids.push_back (m.sliceVirtualId);
         }
-        else if (m.sliceVirtualId) storedOutside.push_back (m);   // outside the region with a slice: kept as it is
+        // outside the region: stored as they are (outsideMarkers), not shown
     }
     if (auto ok = session.loadSliceMarkers (std::move (inner)); ! ok.ok())
     {
@@ -564,6 +596,23 @@ void EditorHost::refreshSliceLinks()
     auto stored = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
     if (! stored) return;
     auto& session = doc->controller().session();
+    if (! sameStored (*stored, lastStored) && ! session.slicesModified())
+    {
+        // the library's markers changed under the editor (Edit > Undo or Redo of a marker save in the main
+        // window): the editor reads them again, so a later Save does not store the earlier set back
+        loadSlices();
+        binding->refresh();
+        showIdentity();
+        return;
+    }
+    // with marker changes of its own the editor keeps them (its next Save stores them) and takes the links
+    lastStored = *stored;
+    if (storedStart)
+    {
+        const auto frame = storedStart->startFrame;
+        storedStart.reset();
+        for (const auto& m : *stored) if (m.startFrame == frame) storedStart = m;
+    }
     auto linkAt = [&] (std::int64_t frame) -> std::optional<std::int64_t>
     {
         for (const auto& m : *stored) if (m.startFrame == frame) return m.sliceVirtualId;
@@ -576,12 +625,41 @@ void EditorHost::refreshSliceLinks()
     showIdentity();
 }
 
-bool EditorHost::storesMarkers() const
+std::vector<virt::SliceMarker> EditorHost::outsideMarkers (bool withSlices) const
 {
-    return ! doc->controller().session().sliceMarkers().empty() || storedStart.has_value() || ! storedOutside.empty();
+    // markers the region no longer holds, with or without a slice: stored ones, and the editor's own that a
+    // Start or End moved past in this session (the session keeps them; they make no slice). The stored marker
+    // of the region start as it was read follows the region start and is not one of them.
+    const auto& session = doc->controller().session();
+    const auto& r = session.recipe();
+    auto outside = [&] (std::int64_t f)
+    {
+        return (f < r.region.startFrame || f >= r.region.endFrame) && ! (storedStart && storedStart->startFrame == f);
+    };
+    std::map<std::int64_t, virt::SliceMarker> byFrame;
+    for (const auto& m : lastStored) if (outside (m.startFrame)) byFrame[m.startFrame] = m;
+    for (const auto& m : session.sliceMarkers())
+        if (outside (m.frame) && byFrame.count (m.frame) == 0)
+        {
+            virt::SliceMarker v;
+            v.startFrame = m.frame;
+            v.detector = m.detector;
+            v.sensitivity = m.sensitivity;
+            v.strength = m.strength;
+            v.sliceVirtualId = m.sliceId;
+            byFrame[m.frame] = v;
+        }
+    std::vector<virt::SliceMarker> out;
+    for (const auto& [frame, m] : byFrame) if (m.sliceVirtualId.has_value() == withSlices) out.push_back (m);
+    return out;
 }
 
-std::vector<virt::SliceMarker> EditorHost::markersToStore() const
+bool EditorHost::storesMarkers() const
+{
+    return ! doc->controller().session().sliceMarkers().empty() || ! lastStored.empty();
+}
+
+std::vector<virt::SliceMarker> EditorHost::markersToStore (bool keepOutside) const
 {
     const auto& session = doc->controller().session();
     std::vector<virt::SliceMarker> out;
@@ -596,6 +674,7 @@ std::vector<virt::SliceMarker> EditorHost::markersToStore() const
     out.push_back (start);
     for (const auto& m : session.sliceMarkers())
     {
+        if (m.frame <= start.startFrame || m.frame >= session.recipe().region.endFrame) continue;   // outside: below
         virt::SliceMarker v;
         v.startFrame = m.frame;
         v.detector = m.detector;
@@ -603,14 +682,17 @@ std::vector<virt::SliceMarker> EditorHost::markersToStore() const
         v.strength = m.strength;
         out.push_back (std::move (v));
     }
-    for (const auto& m : storedOutside) out.push_back (m);
+    for (const auto& m : outsideMarkers (true)) out.push_back (m);   // with a slice: always kept (ADR-0031)
+    if (keepOutside)
+        for (const auto& m : outsideMarkers (false)) out.push_back (m);   // without: kept unless the user removes them
     return out;
 }
 
 std::vector<virt::SliceVersion> EditorHost::movedSlices (std::vector<std::string>* names) const
 {
-    // a slice whose marker is no longer where it was when stored: a new version of it (ADR-0031), and of the
-    // slice before it when that one has a slice too (its end moved with the marker)
+    // a made slice whose region in the editor is no longer its stored recipe's: its own marker moved, or the
+    // marker ending it (with a slice or not) moved, was added or was removed. Saving makes a new version of it
+    // (ADR-0031), never a rewrite.
     std::vector<virt::SliceVersion> out;
     if (! doc->virtualSample()) return out;
     auto stored = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
@@ -618,33 +700,20 @@ std::vector<virt::SliceVersion> EditorHost::movedSlices (std::vector<std::string
     const auto& session = doc->controller().session();
     const auto ids = session.sliceIds();
     const auto recipes = session.sliceRecipes();
-    auto storedFrame = [&] (std::int64_t sliceId) -> std::optional<std::int64_t>
-    {
-        for (const auto& m : *stored) if (m.sliceVirtualId == sliceId) return m.startFrame;
-        return std::nullopt;
-    };
-    std::vector<bool> taken (ids.size(), false);
-    auto add = [&] (std::size_t i)
-    {
-        if (i >= ids.size() || i >= recipes.size() || taken[i] || ! ids[i]) return;
-        const auto at = storedFrame (*ids[i]);
-        if (! at) return;
-        taken[i] = true;
-        out.push_back ({ *at, recipes[i] });
-        if (names != nullptr)
-        {
-            auto q = model.database().prepare ("SELECT name FROM virtual_samples WHERE id = ?");
-            q.bind (1, *ids[i]);
-            names->push_back (q.step() ? q.text (0) : "virtual sample " + std::to_string (*ids[i]));
-        }
-    };
+    editor::RecipeStore store (model.database());
     for (std::size_t i = 0; i < ids.size() && i < recipes.size(); ++i)
     {
         if (! ids[i]) continue;
-        const auto at = storedFrame (*ids[i]);
-        if (! at || *at == recipes[i].region.startFrame) continue;
-        if (i > 0) add (i - 1);
-        add (i);
+        std::optional<std::int64_t> at;
+        for (const auto& m : *stored) if (m.sliceVirtualId == ids[i]) at = m.startFrame;
+        if (! at) continue;
+        auto q = model.database().prepare ("SELECT recipe_id, name FROM virtual_samples WHERE id = ?");
+        q.bind (1, *ids[i]);
+        if (! q.step()) continue;
+        const auto current = store.recipe (q.int64 (0));
+        if (current && current->region.startFrame == recipes[i].region.startFrame && current->region.endFrame == recipes[i].region.endFrame) continue;
+        out.push_back ({ *at, recipes[i] });
+        if (names != nullptr) names->push_back (q.text (1));
     }
     return out;
 }
@@ -656,7 +725,7 @@ std::vector<std::string> EditorHost::movedSliceNames() const
     return names;
 }
 
-std::optional<std::string> EditorHost::saveNow()
+std::optional<std::string> EditorHost::saveNow (bool keepOutside)
 {
     if (auto why = model.writesBlocked()) return *why;   // SV-R26
     const auto versions = movedSlices();
@@ -683,7 +752,7 @@ std::optional<std::string> EditorHost::saveNow()
         if (! versions.empty()
             && ! run ("Save slice versions", [&] { return virt::saveSliceVersions (model.organisation(), guard, store, vid, versions, "slice marker moved in the editor"); }))
             return why;
-        if (! run ("Save slice markers", [&] { return virt::saveSliceMarkers (model.organisation(), guard, vid, markersToStore()); }))
+        if (! run ("Save slice markers", [&] { return virt::saveSliceMarkers (model.organisation(), guard, vid, markersToStore (keepOutside)); }))
             return why;
     }
     session.markSlicesSaved();
@@ -695,20 +764,45 @@ std::optional<std::string> EditorHost::saveNow()
 
 void EditorHost::save (std::function<void (bool)> then)
 {
+    refreshSliceLinks();   // the library's markers as they are now (Edit > Undo or Redo in the main window)
+    const auto outside = outsideMarkers (false);
+    if (outside.empty()) { saveAsking (true, then); return; }
+    // rule 4: stored markers that the region no longer holds are not dropped without asking
+    const auto n = outside.size();
+    juce::Component::SafePointer<EditorHost> safe (this);
+    auto* w = new juce::AlertWindow ("Keep markers outside the region?",
+                                     juce::String::fromUTF8 ((std::to_string (n) + (n == 1 ? " slice marker" : " slice markers") + " of " + doc->name()
+                                                              + (n == 1 ? " lies" : " lie") + " outside its region now, so "
+                                                              + (n == 1 ? "it makes" : "they make") + " no slice. Keep "
+                                                              + (n == 1 ? "it" : "them") + " stored with the sample, or remove "
+                                                              + (n == 1 ? "it" : "them") + "?").c_str()),
+                                     juce::MessageBoxIconType::QuestionIcon, this);
+    w->addButton ("Keep Them", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Remove Them", 2);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then] (int result)
+    {
+        if (result == 0 || safe == nullptr) { then (false); return; }
+        safe->saveAsking (result == 1, then);
+    }), true);
+}
+
+void EditorHost::saveAsking (bool keepOutside, std::function<void (bool)> then)
+{
     std::vector<std::string> names;
     const auto moved = movedSlices (&names);
-    auto finish = [this, then]
+    auto finish = [this, then, keepOutside]
     {
-        if (auto why = saveNow()) { failed ("Could not save", *why); then (false); return; }
+        if (auto why = saveNow (keepOutside)) { failed ("Could not save", *why); then (false); return; }
         then (true);
     };
     if (moved.empty()) { finish(); return; }
-    // moving a marker that has a slice never rewrites the slice: Save offers a new version of it (ADR-0031)
+    // a made slice whose markers changed is never rewritten: Save offers a new version of it (ADR-0031)
     std::string list;
     for (std::size_t i = 0; i < names.size(); ++i) list += (i == 0 ? "" : ", ") + names[i];
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Save new versions of slices?",
-                                     juce::String::fromUTF8 (("The markers of slices made before have moved: " + list + ". Saving makes a new version of "
+                                     juce::String::fromUTF8 (("The markers of slices made before have changed: " + list + ". Saving makes a new version of "
                                                               + (names.size() == 1 ? "that slice" : "each of them") + "; the earlier versions stay.").c_str()),
                                      juce::MessageBoxIconType::QuestionIcon, this);
     w->addButton ("Save New Versions", 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -725,10 +819,12 @@ std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
     made = 0;
     if (auto why = model.writesBlocked()) return *why;
     // the markers must be stored before slices are made from them (Slices.h: makeSlices matches each recipe
-    // to its stored marker); saving also stores the region start's marker
-    if (unsaved() || ! doc->virtualSample() || ! storedStart)
+    // to its stored marker, and refuses a marker without one); saving also stores the region start's marker.
+    // Stored markers outside the region make no slice: they are removed first (the question says so).
+    refreshSliceLinks();
+    if (unsaved() || ! doc->virtualSample() || ! storedStart || ! outsideMarkers (false).empty())
     {
-        if (auto why = saveNow()) return why;
+        if (auto why = saveNow (false)) return why;
         if (! storedStart)
         {
             const auto vid = doc->virtualSample()->id;
@@ -736,7 +832,7 @@ std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
             std::string why;
             const bool done = model.organise ("Save slice markers", [&]() -> Result<void>
             {
-                auto r = virt::saveSliceMarkers (model.organisation(), guard, vid, markersToStore());
+                auto r = virt::saveSliceMarkers (model.organisation(), guard, vid, markersToStore (false));
                 if (! r) why = r.error().message;
                 return r;
             });
@@ -773,7 +869,10 @@ void EditorHost::askMakeSlices()
     std::string text = "Make " + std::to_string (n) + (n == 1 ? " virtual sample" : " virtual samples") + " from the slices of " + doc->name()
                        + "? Each is made from the same source with its own recipe, named \xe2\x80\x9c" + doc->name() + " S01\xe2\x80\x9d and on (a provisional name).";
     if (unsaved() || ! doc->virtualSample()) text += " " + doc->name() + " and its slice markers are saved first.";
-    if (! moved.empty()) text += " Slices whose markers moved get a new version.";
+    if (! moved.empty()) text += " Slices whose markers changed get a new version.";
+    if (const auto outside = outsideMarkers (false).size(); outside > 0)
+        text += " " + std::to_string (outside) + (outside == 1 ? " stored marker lies" : " stored markers lie") + " outside the region and "
+                + (outside == 1 ? "makes" : "make") + " no slice: " + (outside == 1 ? "it is" : "they are") + " removed first.";
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Make slices?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
     w->addButton ("Make Slices", 1, juce::KeyPress (juce::KeyPress::returnKey));

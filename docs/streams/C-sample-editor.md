@@ -79,6 +79,31 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   shown unbound); Beat grid takes the recipe's tempo, else the library's `bpm` attribute, and is refused
   without one (until now the window fell back to equal slicing without saying so). "Slices → N" is
   dimmed until a host that stores slices enables it (only the integrated app's, ADR-0031).
+- **Held keys (14 December, evening; the lead's follow-up 4, a89eaf8).** The keyboard lights every held key in
+  the order pressed. Until now `playNote` set the held keys to the last one alone, so with the integrated app's
+  polyphonic voices only one key was lit. The information line names the key pressed last of those still held,
+  with its velocity. On this branch the engine still plays one sound (K-1 here). The gallery has 2 more
+  checks (84). Follow-ups 1, 2, 3 and 5 are app changes and are on `integration-work/C-followups` only.
+- **Follow-ups of 14 December, evening (lead's list of 20:04; `integration-work/C-followups`).**
+  1. Edit > Undo or Redo of a marker save in the main window: the editor reads the library's markers again,
+     whenever its window becomes active and before Save. If it has no marker changes of its own it takes them,
+     so a later Save does not store the earlier set again.
+  2. Stored markers outside the region without a slice are no longer dropped at Save without asking. Save
+     asks "Keep markers outside the region?" (Keep Them, Remove Them, Cancel). "Make slices?" says that they
+     are removed first, because no slice can be made from them.
+  3. Any made slice whose region in the editor no longer matches its stored recipe gets a new version at
+     Save, after the question: its own marker moved, or the marker ending it moved, was added or was removed,
+     with a slice or not.
+  4. Every held key is lit (a89eaf8, also on `phase-3/sample-editor`). The information line names the last
+     key held, with its velocity.
+  5. A change of the audio device's rate drops the note clips kept; each is made again at the new rate when
+     its key is next played.
+
+  App changes: `EditorHost` only (no `AppModel` or `sv_virtual` change). Checks: the gallery has 2 more
+  (held keys). `--editor-selftest` has 4 more (both chord keys lit, one released; 44.1 to 48 kHz; the
+  library's Undo, Redo and Undo of the marker save with a Save after). `--integration-selftest` has 12 more
+  (S02 versioned when a marker without a slice is added inside it and then moved; "Keep markers outside the
+  region?", Keep and Remove; Command-Z and Command-Shift-Z of the removal followed by the editor).
 - **Checked (D-40 slicing):** `test_slice_detectors.cpp` (5 cases, analytic: equal slicing to the frame and
   its slices within one frame of each other; a one-minute 170 BPM grid at 44.1 kHz without drift; 120 BPM
   at 48 kHz every 12,000 frames; rule 4 with the user's marker and a marker with a slice, through beat grid,

@@ -162,8 +162,12 @@ changes the recipe. What differs from the mockup or from the plan:
 | K-3 | Root "C3 (MIDI 60, set by you)", zone C2–C4 | Root: the recipe's, with where it came from (set by you, detected, from the file, from the file name); without one, MIDI 60 shown as "default". Zone: an octave each way from the root, fixed | The mockup draws no root or zone control and no editor control sets a recipe's root yet. Notes outside the zone play nothing, and the information line says so ("outside the zone C2–C4: nothing plays"). |
 | K-4 | Keys play Slices | As the plan; the information line names the slice ("slice 2 of 16 · from root C3", or "no slice on this key") instead of the transpose and zone | A slice key plays the slice as it is, not transposed, so "+n st" and the zone would be false. The mockup draws only Sample mode. |
 | K-5 | (not drawn) the computer keyboard | A W S E D F T G Y H U J K O L P ; play the 17 semitones from the root's C; Z and X move it an octave; a key's auto-repeat plays nothing more; keys with ⌘, Ctrl or Option stay shortcuts; the window losing the focus releases held keys | The mockup draws no computer-keyboard mapping; this is the common DAW layout. |
-| K-6 | (plan P-11 step 2) real-time voices at the note's rate, no render per key press | The first press of a note waits for its clip (the render once per recipe, then that note's resampling); later presses of it play at once. The wait is not measured yet | The plan allows "r8brain-backed pre-computation"; the engine has no per-voice rate (K-1). No latency figure is claimed (rule 5). |
+| K-6 | (plan P-11 step 2) real-time voices at the note's rate, no render per key press | The first press of a note waits for its clip (the render once per recipe, then that note's resampling); later presses of it play at once. When the audio device's rate changes, the clips kept are dropped and each is made again at the new rate when its key is next played (follow-up 5, 14 December). The wait is not measured yet | The plan allows "r8brain-backed pre-computation"; the clips are made at the device's rate. No latency figure is claimed (rule 5). |
 | K-7 | MIDI in | Polled every 10 ms from the app's note state (Stream A's MIDI input, which keeps each note's velocity and no queue): a note shorter than about 10 ms, or played twice within one poll, can be missed. MIDI goes to the editor window active last | The app's MIDI input has no event queue; adding one is a change to Stream A's `AppModel` beyond the one accessor added (`noteVelocity`). |
+
+**Held keys (follow-up 4, 14 December, a89eaf8).** The on-screen keyboard lights every held key. Until then
+only the last key was lit, although the voices play them all. The information line names the key
+pressed last of those still held, with that key's velocity.
 
 **Slices in the integrated app (D-40, ADR-0031; `integration-work/C-slices`, 14 December 2026).** The
 markers are stored with the sample and the slices made through Stream B's commands
@@ -175,17 +179,14 @@ and the editor's own Undo covers its marker edits before they are saved. The app
 |---|---|---|---|
 | V-1 | "Slices → 16 virtual samples…" (every slice) | "Slices → N virtual samples…" where N counts the slices that have no virtual sample yet. With none left it is dimmed, with the reason. | Making slices twice must not duplicate them (ADR-0031 decision 5). |
 | V-2 | (not drawn) what the click does | A question, "Make slices?". It says how many, that each is made from the same source with its own recipe, the provisional name ("<name> S01" and on), and that the sample and its markers are saved first when they have unsaved changes. Buttons: Make Slices, Cancel. | The mockup's "…" implies a dialogue; none is drawn. The names are Stream B's provisional default, open for the owner. |
-| V-3 | (not drawn) moving a marker that has a slice | Save first asks "Save new versions of slices?", naming the slices. It then saves a new version of each moved marker's slice and of the slice before it, whose end moved; the earlier versions stay. Cancel saves nothing. | ADR-0031 decision 4: a slice is never rewritten. |
+| V-3 | (not drawn) changing the markers of slices made before | Save first asks "Save new versions of slices?" and names each made slice whose region in the editor no longer matches its stored recipe. That happens when its own marker moved, or when the marker that ends it moved, was added or was removed, with or without a slice of its own (follow-up 3, 14 December). Save New Versions saves a new version of each; the earlier versions stay. Cancel saves nothing. | ADR-0031 decision 4: a slice is never rewritten. |
 | V-4 | (not drawn) | Unsaved marker changes count as unsaved changes: the system title shows " — Edited", and quitting asks "Save changes?". | The markers are saved with the sample. |
-| V-5 | (not drawn) | The editor reads the marker-to-slice links again whenever its window becomes active. | Edit > Undo in the main window can remove slices made from the editor. |
+| V-5 | (not drawn) | The editor reads the stored markers again whenever its window becomes active, and before Save. If they changed in the library (Edit > Undo or Redo of a marker save in the main window) and the editor has no marker changes of its own, it takes the library's markers; otherwise it keeps its own and takes the links (follow-up 1, 14 December). | Edit > Undo in the main window can remove slices or undo a marker save; a later Save must not store the earlier set again. |
+| V-6 | (not drawn) stored markers that the region no longer holds | Save first asks "Keep markers outside the region?" when stored markers, or the editor's own, lie outside the region and have no slice. The question counts them. Keep Them stores them as they are; Remove Them removes them; Cancel saves nothing. Markers with a slice are always kept. "Make slices?" says that such markers are removed first, because no slice can be made from them (follow-up 2, 14 December). | Rule 4: markers are not dropped without asking. Until 14 December the editor dropped them at Save without saying so. |
 
 Not done, or limited:
-- Undoing a marker save in the main window does not reload the editor's markers. The editor keeps its own
-  markers, and the next Save stores them again.
-- Moving a marker that has no slice, but ends a slice that was made, does not make a new version of that
-  slice. The slice is independent (D-40) and keeps its own recipe.
-- Stored markers outside the current region are kept when they have slices. Those without slices are
-  dropped at the next Save, as the editor drops markers outside a new region.
+- When the editor has marker changes of its own and the library's markers change under it, the editor
+  keeps its own. Its next Save stores them over the library's.
 - The editor stores the whole marker set (`saveSliceMarkers`). Rule 4 is applied in the editor's session,
   so Stream B's `replaceDetectedMarkers` is not used.
 

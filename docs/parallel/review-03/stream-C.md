@@ -818,3 +818,26 @@ in the lead's report.
 
 **(b, c) Storing markers and making slices, on `integration-work/C-slices` only.** Stream B's
 `sv/virtual/Slices.h` is needed there. The record is in GUI-DEVIATIONS V-1 to V-5 and the lead's report.
+
+### Follow-ups of 14 December, evening (lead's list of 20:04)
+
+**On this branch.** a89eaf8, follow-up 4: every held key is lit, and the information line names the last key
+held, with its velocity.
+- Locally, gui whole suite 263 of 264, gallery 84 of 84, `--editor-selftest` 29 of 29.
+- CI 49381370510, by job:
+
+  | Job | Result |
+  |---|---|
+  | Linux ASan/UBSan | 263 of 264 |
+  | macOS ThreadSanitizer | 268 of 269, no report |
+  | macOS arm64 | 271 of 272; editor self-test 0 failed |
+  | Linux GUI | passed; editor self-test 0 failed |
+  | Windows x64 | 254 of 256 |
+
+  S-5 fails in every job. On Windows, Stream A's timing test SV-R03 "Edits stay responsive while scanning,
+  cancelling and backing up concurrently" also failed, on the runner's timing (p99 296 ms against 250, worst
+  1,198 ms against 1,000). That test does not use the editor's module, and it was not run again.
+- Stream checks 49381355401: 263 of 264, S-5 only.
+
+**On `integration-work/C-followups`.** Follow-ups 1, 2, 3 and 5 are app changes. The record is in the lead's
+report and GUI-DEVIATIONS on that branch.
