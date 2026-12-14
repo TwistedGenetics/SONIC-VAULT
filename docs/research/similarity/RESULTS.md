@@ -1,6 +1,6 @@
 # Stream E prototype results (sandbox measurements)
 
-**Status:** first to tenth increments, for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
+**Status:** first to tenth increments and the session of 14 December 2026 (§3.9, §4.4), for review by ChatGPT (independent reviewer) and the owner. Python prototypes (§1, §2, and pitch variants in §4) and the C++ module `sv_similarity` (§3). Nothing here is integrated or ships.
 
 > **Provisional.** Every figure here is provisional, and the **1M figures most of all** (Independent Review 01):
 > - they come from generated vectors and generated audio, not real embeddings or recordings;
@@ -462,6 +462,52 @@ Index memory is the allocator-measured heap; the computed bytes agree within 2 %
 - **HNSW's cost is building.** About 10 minutes for 100k here, and 6 ms per insert, above the draft 1 ms incremental budget. Its graph gives up no recall on incremental inserts, which IVF does at merge time (0.960 to 0.949 for IVF-PQ).
 - **Nothing here chooses the production index.** Review 02: it is not chosen from synthetic vectors. Not measured: 1M (the sandbox's memory guideline), the reference Mac, and real embeddings.
 
+### 3.9 HNSW build cost before and after, and the first 1M runs of every index (14 December 2026)
+
+**Machine and method, for every figure in this section.**
+- **Machine:** Linux cloud workspace, 2 vCPU (Intel Xeon @ 2.10 GHz, a different host from the earlier increments' 2.30 GHz VM), 8,023 MiB shared by six streams, GCC 13.3, `RelWithDebInfo`, one thread.
+- **Isolation:** every run went through the lead's first-come, first-served slot (`svrun.sh`), which gives one job the CPUs at a time: no compile or test of another stream ran alongside. Each run refused to start with less than 3 GB of memory available, and ran under a 4 GB address-space limit.
+- **Program:** `sv_similarity_bench hnswbuild` (HNSW alone: per-insert wall time, the last 10 % of inserts as the steady state, resident memory, level-0 connectivity, recall@10 and latency per ef over 1,000 queries, and a digest of every answer at ef 128) and `sv_similarity_bench index` (IVF-PQ and IVF-Flat). Result files: `results/cpp_hnswbuild_*.json` and `results/cpp_index_v2_1000000.json`.
+- **Data:** `sv-e-cpp-space/2` sets made by `generate` (100,000 and 1,000,000 rows, 1,000 queries, exact float32 truth, every row distinct, checked).
+
+**Finding first: the C++ generator `sv-e-cpp-space/1` repeated its rows.** It seeded chunk c's SplitMix64 stream at `seed + golden × (c + 1)`, and SplitMix64 adds that same constant at every draw, so chunk c's stream was chunk 0's shifted by c draws. Once two parses fell into step they produced the same rows. Counted on the `/1` sets made this session: 100,000 rows held **20,773** distinct rows (up to 10 copies of one), and 1,000,000 held **45,196** (up to 77 copies).
+- **How it showed:** the first 1M runs on `/1` gave IVF-PQ recall@10 0.99 (exact copies are easy to find) and own-HNSW 0.42 to 0.51 with a query time that did not grow with ef (the neighbour heuristic prunes identical candidates, so the graph falls apart). The median query's nearest neighbour had cosine 1.000, which the model cannot produce.
+- **What it affects:** only those runs (not reported here as figures) and the reference-Mac package, which uses this generator and has never run. The Python generator (`vectors.py`, an independent stream per chunk) is not affected, so §2 (Review 01's 1M) and §3.8 (the 100k comparison, on the Python vectors) stand.
+- **The fix (`b5f4944`):** `/2` starts each chunk's stream at a hashed state, and `generate` hashes every stored row and refuses to write a set whose rows are not all distinct (`distinct_rows` in `meta.json`). Same model and parameters.
+
+**HNSW insert cost at 100k, before and after (the handover's optimisation as a benchmark).** HNSW M 16, efConstruction 200, the same 100,000 `/2` vectors and 1,000 queries for every run, one run after another in one slot. Result files `results/cpp_hnswbuild_100k_*.json`.
+
+| Variant | Code | Kernels | Runs | Build (s) | Insert p50, last 10 % (ms) | Insert mean, all (ms) | Recall@10 at ef 64 / 128 / 256 | Query p50 at ef 128 (ms) | Answers digest at ef 128 |
+|---|---|---|---|---|---|---|---|---|---|
+| Before (portable kernels) | `7fccb17` | portable | 2 | 427.8 to 432.5 | 5.66 to 6.20 | 4.28 to 4.32 | 0.9410 / 0.9677 / 0.9827 | 3.38 to 3.67 | `805394b5aced280e` |
+| F16C kernels only | `00f86ea` | F16C | 2 | 68.0 to 84.5 | 0.89 to 1.19 | 0.68 to 0.84 | 0.9410 / 0.9677 / 0.9827 | 0.49 to 0.79 | `805394b5aced280e` |
+| After: F16C + neighbour selection | `b5f4944 (= 4161590 for 0.1)` | F16C | 3 | 75.6 to 85.4 | 1.04 to 1.25 | 0.76 to 0.85 | 0.9410 / 0.9677 / 0.9827 | 0.58 to 0.86 | `805394b5aced280e` |
+| After, F16C switched off | `b5f4944, SV_SIMILARITY_NO_F16C=1` | portable | 1 | 325.7 | 4.50 | 3.26 | 0.9410 / 0.9677 / 0.9827 | 2.80 | `805394b5aced280e` |
+| 0.2-proto (keepPrunedConnections) | `b5f4944, --keep-pruned` | F16C | 1 | 90.0 | 1.12 | 0.90 | 0.9434 / 0.9715 / 0.9872 | 0.53 | `a2beb48df644e904` |
+
+- **The same graph.** Every 0.1 run gives the same answer digest, the same recall at every ef and 21.96 level-0 links per node. Neither optimisation changes a comparison: F16C converts exactly as the portable code does, and `dot` over converted rows equals `dotHalf` bit for bit (tested).
+- **What made the build faster on x86-64: the F16C kernels.** 5 to 6 times (428 to 433 s → 68 to 85 s); insert p50 over the last 10 % from 5.7 to 6.2 ms down to 0.9 to 1.25 ms. Neighbour selection on converted rows (`4161590`) adds nothing measurable on top of F16C here (the same range).
+- **Where the neighbour-selection change counts: the portable kernels**, which are what Apple Silicon runs today (F16C is x86-64 only). With F16C switched off, the build falls from 428 to 433 s to 326 s and insert p50 from 5.7 to 6.2 ms to 4.5 ms (one run). An arm64 half-precision conversion path (NEON `fcvt`) is the analogue of F16C and is not written: that is the next step for the reference Mac, measured there.
+- **Noise.** Identical binaries on identical data differ by up to 17 s in build time (68.0 against 84.5 s) even with the CPUs to themselves; figures are ranges, not single values.
+- **Against the draft insert budget (≤ 1 ms amortised):** F16C builds amortise 0.68 to 0.85 ms per insert at 100k (✓ at 100k, this machine); the portable path 3.3 to 4.3 ms (✗). At 1M see below.
+- **0.2-proto (keepPrunedConnections), one run:** recall@10 0.9434 / 0.9715 / 0.9872 against 0.1's 0.9410 / 0.9677 / 0.9827; at level 0, 99,999 of 100,000 nodes are reachable and only the entry point lacks an incoming link, against 99,974 reachable and 26 without in 0.1; build 90 s (within 0.1's range). A candidate, not adopted.
+
+**HNSW at 1,000,000 (0.1, M 16, efConstruction 200), one run, `b5f4944`, `/2` data.** Result file `results/cpp_hnswbuild_1m_v01.json`.
+
+| ef | Recall@10 | p50 ms | p95 ms |
+|---|---|---|---|
+| 64 | 0.6277 | 0.59 | 0.85 |
+| 128 | 0.7354 | 1.03 | 1.48 |
+| 256 | 0.8174 | 1.74 | 2.32 |
+| 512 | 0.8816 | 2.87 | 4.34 |
+
+- **Build** 1,363 s (22.7 min), one thread; **insert** mean 1.36 ms over all inserts, p50 1.67 ms over the last 10 %.
+- **Memory:** index 1,209 MiB (float16 rows 977 MiB plus the graph), resident 1,251 MiB at the end; 19.8 level-0 links per node.
+- **Connectivity:** 992,090 of 1,000,000 nodes are reachable at level 0 from the entry point; **7,910 can never be returned** by any search, and 7,690 have no incoming link. 0.2 (keepPrunedConnections) nearly closes this at 100k (above); at 1M it is not measured (its build alone is longer than the shared slot's 15-minute guideline; with the lead).
+- **Against the 0.95 target:** not met (0.88 at ef 512). This is the same picture as IVF-PQ on the Python space at 1M (§2: 0.82 to 0.89): on this deliberately flat space the 10th and 100th neighbours are close in cosine, so every approximate index loses neighbours, and more of them as N grows.
+
+**IVF-PQ and IVF-Flat at 1M on `/2`:** queued in the shared slot when this was committed (the figures follow in a later commit; until then the 1M IVF figures are Review 01's, on the Python space).
+
 ## 4. Pitch variants (B-13 prototype) on generated audio
 
 **What is measured.** `pitch-variant/0.1-proto` ([ARCHITECTURE.md](ARCHITECTURE.md) §4.7, `prototypes/similarity/pitch_variants.py`). It tests whether two files are the same recording at another pitch. The pairs are reported as their **own kind, "pitch variant"**, until the owner's decision 7 says whether they belong to "near duplicate". They are pair suggestions only, and nothing groups them.
@@ -708,6 +754,55 @@ Both pass P2.
 
 Related recall removes most of the rounding noise: float32 and float64 agree exactly, and float16 storage moves 2 queries. C++ equals the float16 replica in both measures. T1 and T2 pass again on this run.
 
+### 4.4 pitch-variant/0.2-proto (E-113 tie margin) and thresholds per classification (D-43 to D-45)
+
+**What 0.2 changes.** Only "the shift must beat no shift": `score - unshifted >= 0.001` instead of `score > unshifted`, which rounding decided when both scores were 1.0 (§4.3). The margin was chosen on the design seeds 398 and 399 only, before any 0.2 DEV or TEST run (`pitch_variants.py` records how). 0.1 stays frozen.
+
+**Protocol, committed before the run** (`eval_pitch_variants_v02.py`, at `5be083e`): the DEV 301 and TEST 302 splits of §4 (1,152 positives and 7,848 negatives each); each pair verified once and judged by both versions; 0.1 must reproduce its frozen run; thresholds per classification at the DEV 1 % and 0.1 % points.
+
+**Run.** Sandbox VM (2 logical CPUs, shared, load 4.7 at the start), Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1, one BLAS thread; 2 December 14:05 UTC, 396 s, peak RSS 543 MiB. Result file: `results/pitch_variants_v02.json`. Its `git_commit` reads `5be083e-dirty`: the modules it imports are those of `5be083e`, and the uncommitted files then were not among them.
+
+**Regression check of 0.1:** PASS, no difference from its frozen run.
+
+| At the DEV 1 % point (threshold 0.9043, the same for both) | DEV recall | DEV FPR | TEST recall | TEST FPR |
+|---|---|---|---|---|
+| 0.1 | 0.8082 (931/1,152) | 0.994 % (78/7,848) | 0.8168 (941/1,152) | 1.160 % (91/7,848) |
+| 0.2 | 0.8064 (929/1,152) | 0.994 % (78/7,848) | 0.8151 (939/1,152) | 1.147 % (90/7,848) |
+
+At the DEV 0.1 % point both versions need a score above 1.0 (threshold 1.0000000000000002): TEST recall 0.0139 (0.1) and 0.0130 (0.2). There is no usable 0.1 % point for the pitch-variant score as a whole (L1, L6).
+
+**Where 0.1 and 0.2 disagree:** 3 pairs per split, all accepted by 0.1 only: one same-family negative, one duration-kept positive and one varispeed positive. On TEST the duration-kept one is an exact tie (margin below 1e-9); on DEV none is.
+
+**Thresholds per classification (0.2).** Each classification is judged on its own positives (the variants of its mode) against all 7,848 negatives:
+
+| Classification | DEV point | Threshold | TEST recall | TEST FPR | Of which same-family |
+|---|---|---|---|---|---|
+| Repitched copy (varispeed) | 1 % | does not bind: below 1 % at any score | 0.9653 (556/576) | 0.27 % (21/7,848) | 10/336 |
+| Repitched copy | 0.1 % | **0.5964** | 0.9653 (556/576): ±1 189/192, ±2 190/192, ±12 177/192 | 0.23 % (18/7,848) | 10/336 |
+| Same sound, other note (duration kept) | 1 % | **0.9043** | 0.6701 (386/576): ±1 172/192, ±2 141/192, ±12 73/192 | 1.08 % (85/7,848) | 47/336 |
+| Same sound, other note | 0.1 % | none: same-family tonal sounds score 1.0 | — | — | — |
+
+No positive of either mode was named the other classification (0/576 each way). These are the provisional thresholds in `ClassificationThresholds` ([CLASSIFICATIONS.md](CLASSIFICATIONS.md) §2): generated audio, never real-world accuracy.
+
+**The C++ port of 0.2 on split 501** (P2 of §4.3, unchanged tolerances; 14 December 2026).
+- **Method.** The pool regenerated with `export_pitch_pool.py --seed 501 --per-family 8 --pairs` reproduced §4.3's Python figures exactly (recall 0.8116, FPR 0.01058, 89 other notes; strict recall@10 0.8472, related 0.8585), so the inputs are bit-identical. Then `sv_similarity_bench pitchvar --version 0.2 --threshold 0.9043062200956938` with each restorer: Python's 0.2 verdict is computed from its exported score, shift and unshifted score with the expression of `effective_v02`.
+- **Machine.** Linux cloud workspace, 2 vCPU (Intel Xeon @ 2.10 GHz), GCC 13.3, one thread, run through the shared FIFO slot with nothing else running; code at `1adbdef`.
+- **Result files.** `results/cpp_pitch_variant_v02_pool501_polyphase.json` and `…_r8brain.json`.
+
+| At 0.9043, pitch-variant/0.2-proto | Python | C++ `polyphase` | C++ `r8brain` |
+|---|---|---|---|
+| Recall (1,152 pitch variants) | 0.8090 (932) | 0.8090 (932) | 0.8064 (929) |
+| FPR (7,848 negatives) | 0.01058 (83) | 0.01058 (83) | 0.01058 (83) |
+| Other notes accepted (L6, 112) | 88 | 88 | 88 |
+| Pairs with a different verdict | — | **0** | 5 (0.1: 6) |
+| Largest score difference | — | 4.4e-16 | 0.83 (another candidate wins, as in 0.1) |
+| Pairs with a score more than 0.005 away | — | 0 | 37 (mean difference 2.6e-4) |
+
+- **The margin does what it was for.** With 0.1, `polyphase` differed from Python on one pair, an exact tie at 1.0 decided by rounding (§4.3). With 0.2 no pair differs.
+- **Both pass P2** (recall within 0.005 and 0.01, FPR within 0.001 and 0.002, scores as stated).
+- **What 0.2 costs here:** 3 positives (935 → 932) and one other note (89 → 88) on split 501; the negatives accepted are the same 83.
+- **Cost:** preparing an item 5.1 ms per second of audio, verifying a pair 3.4 ms (§4.3: 4.1 to 4.2 ms and 2.3 ms on the earlier VM, whose CPU was a Xeon @ 2.30 GHz; not the same machine, so not a regression measurement).
+
 ## 5. Not measured (missing data, not passes)
 
 - **Any reference-Mac (Apple Silicon) figure.** The plan is [REFERENCE-MAC-BENCHMARK-PLAN.md](REFERENCE-MAC-BENCHMARK-PLAN.md); the C++ bench builds on macOS, but nothing has been run there.
@@ -715,8 +810,8 @@ Related recall removes most of the rounding noise: float32 and float64 agree exa
 - **Repeat runs.** Every figure comes from one run.
 - **Quantiser drift** after the library changes (§3.3).
 - **Real embeddings.** No recall on real embeddings: no model is installed. This waits for Stream D (contract C2).
-- **HNSW libraries.** No measurement of USearch, hnswlib or FAISS: none is installed, and none is added before the licence and register steps (LICENCES.md §3.1). An own HNSW was measured at 100k (§3.8); not at 1M.
-- **The four-index comparison at 1M,** and any comparison on a quiet machine or on the reference Mac. The package for part A is ready (`prototypes/similarity/reference-mac/`).
+- **HNSW libraries.** No measurement of USearch, hnswlib or FAISS: none is installed, and none is added before the licence and register steps (LICENCES.md §3.1). An own HNSW was measured at 100k (§3.8) and, on 14 December, at 1M (§3.9).
+- **The four-index comparison at 1M in one run** (HNSW and IVF at 1M were run separately on 14 December, §3.9), exact search at 1M in C++, and anything on the reference Mac. The package for part A is ready (`prototypes/similarity/reference-mac/`).
 - **Candidate recall at a million items.** Candidate recall for near duplicates at 1M was not measured.
 - **Fingerprint storage on the owner's catalogue.** It can be computed without touching audio; see ARCHITECTURE.md §4.5.
 - **Precision on real libraries.** No owner-judged near-duplicate set exists yet.

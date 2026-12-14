@@ -28,7 +28,7 @@ The Phase 5 exit criterion is separate: similarity recall@10 on **owner-judged**
 ## 3. Part A: now, generated vectors only
 
 **Packaged in the tenth increment** (Review 02 item 5), for the lead to hand over when the time comes: `prototypes/similarity/reference-mac/Run Similarity Benchmark.command`, one double-click, with a README listing exactly what it records.
-- **No Python.** The vectors come from `sv_similarity_bench generate` (`sv-e-cpp-space/1`, the model of `vectors.py` ported to C++).
+- **No Python.** The vectors come from `sv_similarity_bench generate` (`sv-e-cpp-space/2`, the model of `vectors.py` ported to C++).
 - **What it runs.** `compare` at 100,000 and, with at least 12 GB of memory, 1,000,000 vectors: exact search, IVF-Flat, IVF-PQ and HNSW, with repeated runs, persistence, rebuilds and incremental updates.
 - **No administrator rights.** It never asks for them, so cold-cache figures are not measured on macOS.
 
@@ -53,6 +53,25 @@ The manual steps below remain the reference for an engineer.
 - `sv_similarity_bench fingerprint --out …`
 
 **Expected value.** A first measurement of the C++ kernels on Apple Silicon: the brute-force latency against N, which gives the breakpoint, and IVF-PQ latency. The recall figures still describe the synthetic space only.
+
+### 3.1 A 5,000,000-vector stage (D-47), on the reference Mac only
+
+**Why here and not in the cloud workspace.** The reviewer's targets (D-47) ask for 5M. At 512 dimensions the float16 vectors alone are 4.9 GiB (computed), and an HNSW graph over them adds about 0.6 GiB. The Linux cloud workspace has 7 GB of memory shared by six streams, so **5M is not run there**, and no 5M figure will come from it ([BUDGETS-SIDE-BY-SIDE.md](BUDGETS-SIDE-BY-SIDE.md) §3).
+
+**Conditions.** It is not in the package yet. It is added only after the 1M stage has run on the reference Mac once, so that its duration is estimated from a measurement rather than guessed. It runs only with at least 32 GB of memory and 40 GB of free disk:
+- vectors 4.9 GiB;
+- IVF-PQ codes about 0.35 GiB;
+- HNSW graph about 0.6 GiB;
+- working files and the exact ground truth (every query scored against all 5M rows, in blocks).
+
+**What it records** (IVF-PQ64 and HNSW, the independent checkpoint's focus, D-48):
+- recall@10 against an exact float32 truth;
+- warm p95 (and cold p95 only where the page cache can be dropped without administrator rights, which macOS does not allow: otherwise ERROR, as for 1M);
+- peak resident memory and index bytes;
+- build time and per-insert cost;
+- file sizes.
+
+The owner's permission is needed before anything runs on his Mac (D-48 to D-50, rule 12).
 
 ## 4. Part B: real embeddings (after Stream D's model, C2 `embedding/1.1`)
 

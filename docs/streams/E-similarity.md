@@ -154,6 +154,28 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Tests.** C++ 58/58, also under ASan + UBSan with `halt_on_error=1` (0 reports). Python 72 + 1 skipped. Migration 11 passes with D's proposal in both orders, and with B, D and F applied together.
 - **Pushing.** From 12:35, Stream E pushes its own branch (the lead's process change).
 
+**Session of 14 December 2026 (recovery after the handover of 13 December, D-50):**
+- **Recovered.** The worktree was recreated at `5be083e` with the 31 handover files of `handover/2026-12-13/E` (`d378bfc`) restored as untested working changes; `develop` `5f76010` was merged (`761e14b`, documents and one CI tool only).
+- **Reviewed, finished and split into reviewable commits** (pushed together, CI-tested at `567fd3f`):
+  - `7fccb17` `hnswbuild` benchmark mode: build, insert cost, ef sweep, peak memory, answer digest; rows streamed from the file (it held two copies of the vectors, about 3 GB at 1M);
+  - `00f86ea` float16 kernels with F16C on x86-64 (same bits, tested over all 65,536 halves) and no FP contraction in `VectorStore.cpp` (arm64 gives x86-64's exact scores);
+  - `4161590` HNSW insert: neighbour selection on converted rows, the same graph;
+  - `50fec56` the six classifications (D-43 to D-45) and `pitch-variant/0.2-proto` in C++, with the 0.2 evaluation;
+  - `978c7d8` "Keep my earlier decisions" (D-46): engine, audit trail in proposal 11; hardened so a preview whose items do not match its inputs is refused;
+  - `1adbdef` C2 `embedding/1.2` adopted, with its storage in proposal 11 (the single definition of the `embeddings` table, the lead's decision);
+  - `567fd3f` **defect found by the first test run:** both sides of a decision decoding alike was reported as `identity_unverified` instead of `now_audio_identical` (review either way; nothing was kept wrongly);
+  - `8b987a8` proposal 11 **requires** proposal 10 (the lead's finding: the trigger reads `ml_models.state`; the chain is 9, 10, 11, 12); the order test applies 10 then 11 only;
+  - `2ea6ec1` HNSW level-0 graph statistics, and `keepPrunedConnections` as a study option (`ann-index/hnsw-f16-0.2-proto`, off by default, not saved in SVHN v1);
+  - `b5f4944` **defect found while checking an implausible 1M result:** the C++ generator `sv-e-cpp-space/1` repeated its rows across chunks (1M held 45,196 distinct rows). `/2` fixes the seeding and refuses a set with copies. The Python generator and every earlier published figure are unaffected; the reference-Mac package (never run) now uses `/2`.
+- **Tests.** Workspace (Linux, 2 vCPU, GCC 13.3): `ctest -R similarity` 68/68 at `567fd3f` (the first run, before the fix, 67/68) and **70/70 at `b5f4944`**; ASan + UBSan with `halt_on_error=1` 68/68, 0 report lines (at `567fd3f`'s code); Python 76 run, 75 passed, 1 skipped, and with D's proposal 10 (`1e3d80d`) the order test (10 then 11) passes.
+- **CI:** at `567fd3f` Build and test 49196195551, Stream checks 49196189700 and Phase 0 49196195544, all **success**; at `b5f4944` Build and test **49218077238**, Stream checks **49218069119** and Phase 0 **49218077256**, all **success** (macOS arm64, macOS TSan, Windows, Linux sanitizers, Linux GUI). Two CI pushes, the session's budget.
+- **pitch-variant/0.2-proto in C++ on split 501:** with `polyphase` 0 of 9,112 verdicts differ from Python (0.1 had one, an exact tie); with `r8brain` 5 differ; both within tolerance ([RESULTS.md](../research/similarity/RESULTS.md) §4.4).
+- **HNSW insert optimisation, as a benchmark** (100k, `/2` data, quiet shared slot, [RESULTS.md](../research/similarity/RESULTS.md) §3.9): build 428–433 s before, 68–85 s after; insert p50 (last 10 %) 5.7–6.2 ms → 0.9–1.25 ms; identical answers. The gain on x86-64 is the F16C kernels; the neighbour-selection change gives 24 % on the portable kernels Apple Silicon runs (326 s).
+- **1M, own HNSW (0.1):** recall@10 0.628 / 0.735 / 0.817 / 0.882 at ef 64 / 128 / 256 / 512 (p95 0.85 to 4.34 ms); build 1,363 s; resident 1,251 MiB; 7,910 nodes unreachable at level 0. **0.95 not met.** IVF-PQ and IVF-Flat at 1M on `/2`: queued in the shared slot when this was committed (the figures follow in a later commit; until then the 1M IVF figures are Review 01's, on the Python space). **5M is not feasible in this workspace** (4.9 GiB of vectors alone, 7 GB shared by six streams): reference Mac only.
+- **All search-performance gates stay open** (real embeddings, reference Mac).
+- **macOS benchmarks: not run.** No workflow has a similarity benchmark job; the lead adds one step (`tools/ci/reference-mac-smoke.sh`, [README](../../prototypes/similarity/reference-mac/README.md)). Running on the owner's Mac needs his permission.
+- **Budgets.** Both sets are reported side by side ([BUDGETS-SIDE-BY-SIDE.md](../research/similarity/BUDGETS-SIDE-BY-SIDE.md)); which applies is the owner's decision. "Similar sound" depends on D's model choice (D-13).
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
