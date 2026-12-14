@@ -688,6 +688,34 @@ int main (int argc, char** argv)
             check (kb.getLayout().slices && kb.getLayout().slices->second == (int) win.content().slices.size(), "window: Keys play Slices maps one key per slice");
             win.segmented ("Sample")->setSelected (0, true);
         }
+        // P-11: the computer keyboard plays the same notes (A is the root's C; Z and X move it an octave);
+        // a key's auto-repeat plays nothing more; a release, or the window losing focus, ends the note
+        {
+            bool down = true;
+            win.keyIsDown = [&down] (int) { return down; };
+            events.clear();
+            win.keyPressed (juce::KeyPress ('d'));
+            check (events.size() == 1 && events.back().name == "note-on" && events.back().a == 64 && events.back().b == 100
+                       && win.content().keysOn == std::vector<int> { 64 },
+                   "window: the computer keyboard's D plays E3 (MIDI 64): A is the root's C");
+            win.keyPressed (juce::KeyPress ('d'));
+            check (events.size() == 1, "window: a held key's auto-repeat plays nothing more");
+            down = false;
+            win.keyStateChanged (false);
+            check (events.back().name == "note-off" && events.back().a == 64 && win.content().keysOn.empty(), "window: releasing the key reports note-off");
+            win.keyPressed (juce::KeyPress ('x'));
+            down = true;
+            win.keyPressed (juce::KeyPress ('a'));
+            check (events.back().name == "note-on" && events.back().a == 72 && win.qwertyBase() == 72, "window: X raises the computer keyboard an octave");
+            win.focusLost (juce::Component::focusChangedDirectly);
+            check (events.back().name == "note-off" && events.back().a == 72 && win.content().keysOn.empty(), "window: losing the focus releases a held key");
+            win.keyPressed (juce::KeyPress ('z'));
+            events.clear();
+            win.keyPressed (juce::KeyPress ('d', juce::ModifierKeys::altModifier, 0));
+            win.keyPressed (juce::KeyPress ('q'));
+            check (win.qwertyBase() == 60 && events.empty(), "window: Z lowers it again; a key with Option, or outside the row, plays nothing");
+            win.keyIsDown = [] (int k) { return juce::KeyPress::isKeyCurrentlyDown (k); };
+        }
         // slice detection reruns on the PCM (tg.onset.flux/1) when the method or the sensitivity changes
         win.segmented ("Transients")->setSelected (2, true);
         check (events.back().name == "slices-detected" && win.content().slices.size() == 16, "window: Equal keeps the count and divides the region equally");
@@ -746,6 +774,15 @@ int main (int argc, char** argv)
         small.setHostConnected (true);
         small.setContent (wc);
         check (overlaps (small).empty(), "in app: no layout fault at the minimum size without the title bar (1360 x 824)");
+        // the macOS CI runner's screen gave the in-app editor 1360 x 792, below the minimum height (the window
+        // cannot be made smaller than the screen): its layout is checked there too
+        W runner;
+        runner.setDrawsTitleBar (false);
+        runner.setSize (W::minimumWidth, 792);
+        runner.setHostConnected (true);
+        runner.setContent (wc);
+        const auto runnerFaults = overlaps (runner);
+        check (runnerFaults.empty(), "in app: no layout fault at the macOS runner's 1360 x 792 (below the minimum height)");
         auto renders = wc;
         renders.refusals.clear();   // a recipe that renders: only the host can make Render to store unavailable
         inApp.setContent (renders);

@@ -1,6 +1,7 @@
 #include "EditorWindowA.h"
 #include "sv/dsp/Onsets.h"
 #include "sv/dsp/ZeroCrossing.h"
+#include "sv/editor/KeyboardAudition.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -524,8 +525,8 @@ EditorWindowA::EditorWindowA()
     transport.onFollow = [this] (bool b) { emit ({ "follow", b ? 1 : 0 }); };
     keysPlay.onChange = [this] (int i) { emit ({ "keys-mode", i }); refresh(); };
     noteNames.onChange = [this] (int i) { model.keys.c3is60 = i == 0; emit ({ "note-names", i }); refresh(); };
-    keyboard.onNoteOn = [this] (int n, float v) { model.keysOn = { n }; model.playingVelocity = (int) std::lround (v * 127); emit ({ "note-on", n, model.playingVelocity }); repaint(); };
-    keyboard.onNoteOff = [this] (int n) { emit ({ "note-off", n }); };
+    keyboard.onNoteOn = [this] (int n, float v) { playNote (n, juce::jlimit (1, 127, (int) std::lround (v * 127))); };
+    keyboard.onNoteOff = [this] (int n) { releaseNote (n); };
     setHostConnected (false);
 }
 
@@ -1567,8 +1568,18 @@ void EditorWindowA::paintDock (juce::Graphics& g, const Geometry& geo)
         const int iv = n - model.keys.root;
         std::string t = (iv >= 0 ? "+" : "\xe2\x88\x92") + std::to_string (std::abs (iv)) + " st \xc2\xb7 root **" + KeyboardView::noteName (model.keys.root, model.keys.c3is60)
                         + "** (MIDI " + std::to_string (model.keys.root) + ", " + model.rootSource + ")";
-        if (model.keys.zone)
-            t += " \xc2\xb7 zone **" + KeyboardView::noteName (model.keys.zone->first, model.keys.c3is60) + "\xe2\x80\x93" + KeyboardView::noteName (model.keys.zone->second, model.keys.c3is60) + "**";
+        // Keys play Slices (P-11): the key plays a slice as it is, not transposed
+        if (keysPlaySlices())
+            t = iv >= 0 && iv < (int) model.slices.size() ? "slice **" + std::to_string (iv + 1) + "** of " + std::to_string (model.slices.size()) + " \xc2\xb7 from root **"
+                                                                + KeyboardView::noteName (model.keys.root, model.keys.c3is60) + "**"
+                                                          : std::string ("no slice on this key");
+        else if (model.keys.zone)
+        {
+            const std::string zone = "zone **" + KeyboardView::noteName (model.keys.zone->first, model.keys.c3is60) + "\xe2\x80\x93"
+                                     + KeyboardView::noteName (model.keys.zone->second, model.keys.c3is60) + "**";
+            if (n < model.keys.zone->first || n > model.keys.zone->second) t = "outside the " + zone + ": nothing plays";
+            else t += " \xc2\xb7 " + zone;
+        }
         rich (g, t, x, base, 15, Weight::regular, C.ink2, Weight::bold, C.ink);
     }
 }
@@ -1712,7 +1723,84 @@ bool EditorWindowA::keyPressed (const juce::KeyPress& k)
     if (k == juce::KeyPress ('z', cmd | juce::ModifierKeys::shiftModifier, 0)) { if (redo.isAvailable() && redo.onClick) redo.onClick(); return true; }
     if (k == juce::KeyPress ('s', cmd, 0)) { if (save.isAvailable() && save.onClick) save.onClick(); return true; }
     if (k == juce::KeyPress ('r', cmd, 0)) { if (render.isAvailable() && render.onClick) render.onClick(); return true; }
+    // P-11: the computer keyboard plays notes (no modifier: Command, Control and Option keys stay shortcuts)
+    const auto mods = k.getModifiers();
+    if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
+    {
+        if (const int step = qwertyOctaveStep (k.getKeyCode()); step != 0)
+        {
+            const int base = qwertyBase() + 12 * step;
+            if (base >= 0 && base <= 120) qwertyOctave += step;
+            return true;
+        }
+        if (const int n = qwertyNote (k.getKeyCode(), qwertyBase()); n >= 0)
+        {
+            if (qwertyHeld.count (k.getKeyCode()) == 0)   // the key's auto-repeat plays nothing more
+            {
+                qwertyHeld[k.getKeyCode()] = n;
+                playNote (n, 100);
+            }
+            return true;
+        }
+    }
     return false;
+}
+
+bool EditorWindowA::keyStateChanged (bool)
+{
+    for (auto it = qwertyHeld.begin(); it != qwertyHeld.end();)
+        if (! keyIsDown (it->first))
+        {
+            const int n = it->second;
+            it = qwertyHeld.erase (it);
+            releaseNote (n);
+        }
+        else ++it;
+    return false;
+}
+
+void EditorWindowA::focusLost (FocusChangeType)
+{
+    // a key released while the window had no focus never reaches it: no note may stay on
+    while (! qwertyHeld.empty())
+    {
+        const int n = qwertyHeld.begin()->second;
+        qwertyHeld.erase (qwertyHeld.begin());
+        releaseNote (n);
+    }
+}
+
+int EditorWindowA::qwertyBase() const { return juce::jlimit (0, 120, (model.keys.root / 12) * 12 + 12 * qwertyOctave); }
+
+void EditorWindowA::playNote (int note, int velocity)
+{
+    if (note < 0 || note > 127) return;
+    model.keysOn = { note };
+    model.playingVelocity = juce::jlimit (1, 127, velocity);
+    keyboard.setNotesOn (model.keysOn);
+    emit ({ "note-on", note, model.playingVelocity });
+    repaint();
+}
+
+void EditorWindowA::setMidiInput (std::string device, int channel, std::vector<bool> activity)
+{
+    model.midiDevice = std::move (device);
+    model.midiChannel = channel;
+    model.midiActivity = std::move (activity);
+    midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
+    layoutChildren();
+}
+
+void EditorWindowA::releaseNote (int note)
+{
+    const auto at = std::find (model.keysOn.begin(), model.keysOn.end(), note);
+    if (at != model.keysOn.end())
+    {
+        model.keysOn.erase (at);
+        keyboard.setNotesOn (model.keysOn);
+        repaint();
+    }
+    emit ({ "note-off", note });
 }
 
 std::string EditorWindowA::reasonAt (juce::Point<float> p) const

@@ -409,6 +409,7 @@ private:
 class MidiInputLine : public juce::Component
 {
 public:
+    /** channel 0: every channel ("all ch"). */
     void setState (std::string device, int channel, std::vector<bool> activity) { dev = std::move (device); ch = channel; act = std::move (activity); repaint(); }
     float preferredWidth() const;
     void paint (juce::Graphics&) override;
