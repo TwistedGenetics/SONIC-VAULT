@@ -14,6 +14,7 @@
 // The index is persisted through a snapshot written atomically plus an append-only journal of
 // checksummed, sequence-numbered operations (render-cache-index/2); at integration it maps onto
 // cache_entries and cache_pins (migration 12). On open the index is reconciled with the disk.
+#include "sv/contracts/Collections.h"
 #include "sv/contracts/RenderCache.h"
 #include "sv/export/Errors.h"
 
@@ -66,6 +67,17 @@ struct OpenReport
     std::vector<std::filesystem::path> ignored;              // unexpected entries left alone (links, foreign files)
 };
 
+/** An entry as the index holds it: the C6 view, what the render belongs to in the library, and its
+ *  times. Read by the database mirror (CacheMirror.h; cache_entries, cache_pins). */
+struct IndexedEntry
+{
+    contracts::CacheEntry entry;
+    /** The original (sample_files.id) or virtual sample (virtual_samples.id) the render was made for,
+     *  as export and previews record it (setSubject); absent for renders made otherwise. */
+    std::optional<contracts::ItemRef> subject;
+    std::string createdAt, lastUsedAt;   // ISO 8601 UTC; lastUsedAt as last persisted or used since open
+};
+
 struct CacheStats
 {
     std::size_t cacheEntries = 0, keptEntries = 0, pinnedEntries = 0;
@@ -96,6 +108,12 @@ public:
 
     // ---- beyond the contract (Stream F) ----
     CacheStats stats() const;
+    /** Records what the entry for `key` (in either area) was rendered for, in the journal. The first
+     *  subject recorded is kept: one render can serve several items with the same source and recipe.
+     *  Errors: not_found (no entry for the key), io_error. */
+    Result<void> setSubject (const RenderKey&, const contracts::ItemRef& subject);
+    /** Every entry of both areas, by area and id. */
+    std::vector<IndexedEntry> indexed() const;
     /** Writes the snapshot (with LRU positions) and truncates the journal. */
     Result<void> compact();
     const RenderCacheConfig& config() const { return cfg_; }

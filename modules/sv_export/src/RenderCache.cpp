@@ -144,9 +144,30 @@ struct Record
     std::uint64_t bytes = 0;
     std::string outputSha256;
     std::string createdAt;
+    std::string lastUsedAt;            // wall-clock time of the last use the index knows (persisted in the snapshot)
     std::uint64_t lastUse = 0;         // logical clock (LRU order)
     std::set<PinOwner> pins;
+    std::optional<contracts::ItemRef> subject;   // what it was rendered for (setSubject); journaled
 };
+
+const char* subjectKindName (contracts::ItemRef::Kind k) { return k == contracts::ItemRef::Kind::virtualSample ? "virtual" : "original"; }
+
+std::optional<contracts::ItemRef> subjectFromJson (const json::Value& v)
+{
+    const auto& kind = v["kind"].asString();
+    if (kind != "original" && kind != "virtual") return std::nullopt;
+    const auto id = (std::int64_t) v["id"].asNumber (-1);
+    if (id <= 0) return std::nullopt;
+    return contracts::ItemRef { kind == "virtual" ? contracts::ItemRef::Kind::virtualSample : contracts::ItemRef::Kind::sample, id };
+}
+
+json::Value subjectJson (const contracts::ItemRef& s)
+{
+    json::Value v = json::Value::object();
+    v.set ("kind", std::string (subjectKindName (s.kind)));
+    v.set ("id", s.id);
+    return v;
+}
 
 CacheEntry toEntry (const Record& r)
 {
@@ -180,7 +201,7 @@ struct RenderCache::Impl
         if (kind == "put")
         {
             Record e;
-            if (it != entries.end()) e.pins = it->second.pins;
+            if (it != entries.end()) { e.pins = it->second.pins; e.subject = it->second.subject; }
             e.id = id;
             e.key = keyFromJson (op["key"]);
             e.area = area;
@@ -189,8 +210,13 @@ struct RenderCache::Impl
             e.bytes = (std::uint64_t) op["bytes"].asNumber();
             e.outputSha256 = op["sha256"].asString();
             e.createdAt = op["created"].asString();
+            e.lastUsedAt = e.createdAt;
             e.lastUse = ++clock;
             entries[k (area, id)] = std::move (e);
+        }
+        else if (kind == "subject")
+        {
+            if (it != entries.end() && ! it->second.subject) it->second.subject = subjectFromJson (op["subject"]);
         }
         else if (kind == "drop")
         {
@@ -306,6 +332,8 @@ struct RenderCache::Impl
             v.set ("sha256", e.outputSha256);
             v.set ("created", e.createdAt);
             v.set ("last_use", (std::int64_t) e.lastUse);
+            v.set ("last_used_at", e.lastUsedAt);
+            if (e.subject) v.set ("subject", subjectJson (*e.subject));
             json::Value pins = json::Value::array();
             for (const auto& p : e.pins)
             {
@@ -340,7 +368,7 @@ struct RenderCache::Impl
         return journal ? Result<void> {} : fail (errc::ioError, "reopen render cache journal");
     }
 
-    void touch (Record& e) { e.lastUse = ++clock; }
+    void touch (Record& e) { e.lastUse = ++clock; e.lastUsedAt = nowIso(); }
 
     EvictionReport enforce (bool everything)
     {
@@ -399,6 +427,8 @@ struct RenderCache::Impl
                     e.outputSha256 = v["sha256"].asString();
                     e.createdAt = v["created"].asString();
                     e.lastUse = (std::uint64_t) v["last_use"].asNumber();
+                    e.lastUsedAt = v["last_used_at"].asString().empty() ? e.createdAt : v["last_used_at"].asString();
+                    e.subject = subjectFromJson (v["subject"]);
                     for (const auto& p : v["pins"].items())
                     {
                         PinOwner o;
@@ -772,6 +802,34 @@ CacheStats RenderCache::stats() const
         if (! e.pins.empty()) { ++s.pinnedEntries; s.pinnedBytes += e.bytes; }
     }
     return s;
+}
+
+Result<void> RenderCache::setSubject (const RenderKey& key, const contracts::ItemRef& subject)
+{
+    if (subject.id <= 0) return fail (errc::invalidArgument, "a subject needs a positive id");
+    std::lock_guard lk (d_->m);
+    const std::string id = contracts::renderKeyDigest (key);
+    bool found = false;
+    for (auto area : { CacheArea::cache, CacheArea::kept })
+    {
+        auto it = d_->entries.find (Impl::k (area, id));
+        if (it == d_->entries.end()) continue;
+        found = true;
+        if (it->second.subject) continue;   // the first subject recorded is kept
+        auto v = Impl::op ("subject", area, id);
+        v.set ("subject", subjectJson (subject));
+        if (auto s = d_->append (std::move (v), false); ! s.ok()) return s;
+    }
+    return found ? Result<void> {} : fail (errc::notFound, "no render cache entry for this key");
+}
+
+std::vector<IndexedEntry> RenderCache::indexed() const
+{
+    std::lock_guard lk (d_->m);
+    std::vector<IndexedEntry> out;
+    out.reserve (d_->entries.size());
+    for (const auto& [key, e] : d_->entries) out.push_back ({ toEntry (e), e.subject, e.createdAt, e.lastUsedAt });
+    return out;
 }
 
 Result<void> RenderCache::compact()
