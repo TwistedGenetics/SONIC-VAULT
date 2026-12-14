@@ -1,6 +1,9 @@
 # D-42: the macOS SV-R26 write wait of 1,092.92 ms (KI-66): investigation note
 
-Stream A, 2 December 2026. **Status: open. The cause is not established yet.** This note gives the
+Stream A, 2 December 2026; **updated 14 December 2026 (section 8)**. **Status: the cause of the one
+1,092.92 ms wait cannot be established from its run, which recorded only that figure. Section 8 gives
+what the code and the first macOS run with the diagnostics establish, and the one defect of ours found
+(the tests' interface connection ran checkpoints the app's never runs), with its fix.** This note gives the
 evidence so far, what it rules out and what it does not, the diagnostics now in the test, and the CI
 stress run prepared to separate the four candidates D-42 names. The 250 ms limit is unchanged and
 nothing is excluded or suppressed.
@@ -191,3 +194,149 @@ minutes at 10 times and Windows at 2 times Linux, so about 400 billed minutes. T
   limit and the gating stay.** Proposal: the failure stays a failure. Its printed evidence classifies
   it as KI-66 without guesswork. The product responsiveness acceptance stays on the reference Mac
   (A-02). No automatic retry is proposed, because a retry would hide a real regression.
+
+## 8. 14 December 2026: what the code and the first macOS diagnostics establish
+
+### 8.1 What the failed run can and cannot say
+
+- **What the log of attempt 1 records.**
+  - "1092.92 ms over 320 writes".
+  - Four of the test's five assertions passed, including `interactiveYieldStats().count > 0`: background
+    transactions did hold back.
+- **Why it cannot say more.**
+  - The run was at `e9515ab`, before the diagnostics (`df8b517`).
+  - Until `971992f`, no macOS run of SV-R26 had printed them. `build.yml`'s step that prints
+    `[print-on-pass]` tests reached this branch only with the merge of `develop` first pushed in
+    `971992f`. At `a73906d`, SV-R26 passed on macOS but printed nothing.
+
+**So the cause of that one wait cannot be read from any record.** What follows narrows it down from the
+code and from the first macOS run with the diagnostics.
+
+### 8.2 Everything that can be inside the measured interval (code reading)
+
+The interval runs from `BEGIN IMMEDIATE` to the end of `COMMIT` on the test's interface connection.
+Read for it:
+- `modules/sv_db/src/Database.cpp` and `modules/sv_library/src/Scanner.cpp`;
+- SQLite 3.50.4's `wal.c`, `pager.c`, `os_unix.c` and `main.c`, from SQLite's Git mirror, tag
+  `version-3.50.4`.
+
+| What | Whose | Bounded by |
+|---|---|---|
+| Waiting for a background transaction that holds the write lock. Kinds: a discovery flush (at most 200 changes or 50 ms of them), an analysis batch (at most 16 files), missing-file updates (at most 500), scan-job updates | Ours (its work) and the platform's (its file calls, its thread's scheduling) | rows, not time (§6) |
+| The interface's busy handler: one attempt, then a 1 ms sleep, repeated | ours | the platform's wake-up latency |
+| A background writer restarting the WAL: it writes and syncs the WAL header inside its transaction, under the write lock (`wal.c`, `syncHeader`, with `synchronous = NORMAL`) | SQLite | one small fsync per WAL cycle |
+| **An automatic checkpoint inside the interface's own `COMMIT`.** SQLite's WAL hook runs one after any commit that leaves the WAL at 1,000 frames or more: an fsync of the WAL, its pages copied into the database file, an fsync of that | **ours: the tests' interface connection is not configured as the app's (8.3)** | nothing: as long as the disk takes |
+| The interface restarting the WAL itself, when it writes first after a complete checkpoint (the header fsync) | SQLite | one small fsync |
+| Reader retries in `walTryBeginRead` (SQLite's own sleeps) | SQLite | recorded as "SQLite sleeps"; none seen |
+| The process not being run (OS scheduling, the virtual machine paused) | platform | nothing |
+
+**Ruled out by the source:**
+- **Whole-second sleeps.** SQLite built without `nanosleep` or `usleep` sleeps in whole seconds, both in
+  its default busy handler and in `unixSleep`. That is a classic cause of waits of about 1 s.
+  - 3.50.4 uses `nanosleep` unless `HAVE_NANOSLEEP=0` (`os_unix.c` 6849, `main.c` 1713). Our build does
+    not set that.
+  - Both our connections replace SQLite's busy handler with 1 ms sleeps (`Database.cpp`).
+- **`F_FULLFSYNC` on macOS.** SQLite uses it only with `PRAGMA fullfsync`, `PRAGMA checkpoint_fullfsync`
+  or `SQLITE_DEFAULT_CKPTFULLFSYNC` (`os_unix.c` `full_fsync`; `main.c` 3419; `pager.c` 3631). None is
+  set, so checkpoints and WAL-header syncs use plain `fsync()`.
+
+### 8.3 The defect found: the tests' interface connection runs checkpoints, the app's never does
+
+- **The app.** `AppModel.cpp` sets `PRAGMA wal_autocheckpoint = 0` on the interface's connection, then
+  calls `setInteractive()`. This dates from round 6 (`d4a1f8f`): "a commit on this (the interface's)
+  connection must not run a WAL checkpoint, which copies pages into the database file and can take tens
+  of milliseconds".
+- **The tests.** SV-R26 (`test_scanning.cpp`, "as the interface's connection is") and SV-R03
+  (`test_library.cpp`, "as the app marks it") call only `setInteractive()`. Their interface connection
+  keeps SQLite's automatic checkpoint at 1,000 frames.
+- **The consequence.** In a run where an interface commit is the one that takes the WAL to 1,000 frames
+  (or comes after a checkpoint that could not finish), the interface's write contains a whole
+  checkpoint: two fsyncs and the page copy. In WAL mode with `synchronous = NORMAL`, nothing else can
+  bring an fsync of that size into an interface write.
+- **How long a checkpoint takes on the hosted runners.** In run 49189484628 they were run by background
+  connections:
+  - macOS: longest 26.6 ms, with an fsync of 24.7 ms;
+  - Windows: 79.5 ms, with an fsync of 68.2 ms;
+  - Linux (sanitizer job): 2.3 ms.
+- **How often the interface runs one.** In run 49189484628 it ran none, on any of the three systems.
+  The sandbox count is in 8.7.
+- **What this does not show.** That attempt 1 was this. This is the only mechanism found by which the
+  interface's own write makes file-system syncs the size of a checkpoint, and the only one the app does
+  not have.
+
+### 8.4 The macOS baseline
+
+Run 49189484628, job "macOS arm64 (app + tests)", print step, `971992f`. The run passed; the limit is
+unchanged.
+
+| | |
+|---|---|
+| Machine | hosted macOS arm64 virtual machine, 3 logical CPUs |
+| Writes; wait p50 / p95 / p99 / max | 344; 0.1 / 9.2 / 24.8 / **61.4 ms** |
+| Slowest write | `BEGIN IMMEDIATE` 61.3 ms. The write lock was held by one background analysis transaction for 49.7 ms: **its CPU 14.8 ms**, SQLite file calls 0.2 ms, the process's threads runnable but not running 75.5 ms (summed over threads). The interface then took the lock 11.6 ms after it was released: its 1 ms busy-handler sleeps came back up to **18.0 ms** apart |
+| Longest background hold of the run | 68.9 ms: **CPU 2.0 ms, SQLite file calls 67.9 ms**, no fsync |
+| Checkpoints of the library | 2, by background connections, longest 26.6 ms; none in an interface write |
+| fsyncs under the write lock | 3 (WAL headers), longest 0.3 ms; none by the interface |
+| Control thread (5 ms sleeps) | woke late by p50 **17.6** / p99 43.0 / max 59.4 ms (Linux: 0.1 / 0.4 / 3.1) |
+| Whole test | wall 9,232 ms; process CPU 436.6 ms (0.05 of a processor on average); **the process's threads runnable but not running: 1,024.5 ms in total** |
+
+**What it shows:**
+- On the hosted Mac, a write's wait is dominated by the platform, not by our CPU. Inside the holder's
+  transaction, the platform's file-call latency was up to 67.9 ms for ordinary reads and writes. Wake-ups
+  were 17.6 ms late at the median. Threads of an almost idle process often waited to be run.
+- Our CPU inside a transaction was at most 14.8 ms.
+- The failed run's 1,092.92 ms is about 18 times this run's slowest write. Under this reading, it needs a
+  stall of about a second in the platform's file calls or in running the process's threads, possibly
+  inside a checkpoint the interface ran (8.3).
+- Each of these is now printed separately: the interface's own checkpoints, file calls and fsyncs; the
+  holder's CPU and file calls; the process's runnable time; the control thread. So the next such failure
+  on macOS classifies itself.
+
+### 8.5 Windows and Linux in the same run (KI-66)
+
+- **Windows.**
+  - Slowest write 32.0 ms. It waited for a hold of 22.8 ms: CPU 15.6 ms and a WAL-header fsync of 3.6 ms.
+  - Background checkpoints took up to **79.5 ms** (fsync 68.2 ms): the longest file-system operations
+    recorded.
+  - 5 ms sleeps woke 10.6 ms late (the system timer's resolution).
+- **Linux (ASan + UBSan).** Slowest write 64.7 ms, waiting for a hold of 68.4 ms that was entirely CPU (a
+  sanitized build). The control thread was on time.
+- **SV-R03 (KI-66's Windows failures) has no diagnostics.** Its interface connection also ran
+  checkpoints, and on Windows those were the longest operations seen. Whether that explains any of the
+  four Windows SV-R03 failures is not established. The fix removes the path. Later runs will show
+  whether the failures stop; four in 59 runs gives no quick answer.
+
+### 8.6 The fix (in `sv_db`, the lead's module, put forward in PR #12 for the lead's review)
+
+- **The change.** `Database::setInteractive()` also sets `PRAGMA wal_autocheckpoint = 0`, so every
+  interface connection gets the same configuration from one place: the app's and the tests'. The app's
+  behaviour is unchanged; it already set the pragma, and its now redundant line is left as it is.
+- **Regression test** (`test_db.cpp`): after 1,200 one-page commits on an interface connection, at least
+  1,200 frames are still in the WAL. The same commits on a background connection leave fewer than 1,000:
+  that is the control in the same test.
+- **What stays the same.** The SV-R26 check, its 250 ms limit and the interval it measures. What changes
+  is that SV-R26's and SV-R03's interface connections now have the app's configuration. That corrects
+  what the tests exercise; it relaxes nothing. **The reviewer is asked to confirm this reading.**
+- **Residual exposure, unchanged.** An interface write can still contain one WAL-header fsync, when it is
+  the first write after a complete checkpoint. It still waits for whatever the holder's file calls take.
+- **SQLite's WAL-reset race** involves concurrent checkpoints and WAL restarts by several connections
+  (KI-71 proposal, §3). With this fix the interface's connection no longer checkpoints, so one fewer
+  connection checkpoints. Only the SQLite update removes the race.
+
+### 8.7 Sandbox measurements and the fix's CI run
+
+To be completed with increment 2 (see Review 03, stream A).
+
+### 8.8 What is established
+
+| Statement | Evidence | Confidence |
+|---|---|---|
+| The cause of attempt 1's 1,092.92 ms wait | not recorded in that run | **not established** |
+| Whole-second sleeps and `F_FULLFSYNC` are not involved | SQLite 3.50.4 source; our build flags | High |
+| The tests' interface connection could run checkpoints inside its writes; the app's cannot | `AppModel.cpp`, `test_scanning.cpp`, `test_library.cpp`; SQLite's WAL hook | High (code) |
+| On hosted macOS, a write's wait is mostly platform latency (file calls, wake-ups, runnable threads not run); our CPU per transaction is under 15 ms | one passing run, 49189484628 | Medium: one run |
+| A wait of about 1 s on macOS needs a platform stall of about 1 s | 8.4 | Medium: inference from one baseline |
+
+- **The stress workflow (§7)** remains the way to catch a recurrence on purpose. Its branch was not
+  recovered and would have to be recreated from §7; whether to run it is the lead's decision.
+- **Without it,** every push of this branch now prints the diagnostics on all three systems.

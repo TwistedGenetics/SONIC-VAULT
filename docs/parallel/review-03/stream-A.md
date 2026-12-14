@@ -1,5 +1,102 @@
 # Stream A: Review 03
 
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested head: `971992f`** (run
+49189484628). The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
+
+## Session of 14 December 2026 (recovery)
+
+### Recovered
+- From the handover (`handover/2026-12-13/A` at `5ffe994`):
+  - the local head `5a99f3b`, a clean merge of `develop` `7477ae0` into `a73906d` (no conflict
+    resolution; no Stream A code in it);
+  - one uncommitted file, `tests/unit/test_discovery.cpp`. It adds `[print-on-pass]` to the four
+    mounted-alias cases, so CI prints their `[SV-R44 mounted]` lines. Reviewed and completed unchanged.
+- **Not recovered.** Two local proposal branches of 2 December were never pushed and are not in the
+  handover:
+  - `stream-a/ki71-sqlite-3.54.1-proposal` (`0d9ef94`);
+  - `stream-a/ki66-stress` (`a13c3ec`).
+
+  Their content is described in the KI-71 note §5 and the D-42 note §7. The KI-71 proposal is now a
+  document with the exact change (below). The stress workflow can be recreated from D-42 §7 if the lead
+  wants it.
+
+### Tested in the sandbox
+Linux x64, 2 cores shared with five other streams, system SQLite 3.45.1, `libs` build.
+
+| Commit (code) | Command | Result |
+|---|---|---|
+| `971992f` | `svtest.sh A libs` (full suite) | **175 of 175 passed**, 67 s |
+| `971992f` | SV-R26 in that run | slowest write 24.2 ms (limit 250, unchanged); the library's checkpoint run by a background connection (6.9 ms) |
+| `971992f` | `[aliases]` in that run | `[SV-R44 mounted]` lines as in §6 |
+
+KI-71 was reproduced outside the suite with GCC 13.3.0: see the KI-71 proposal, §7.
+
+### Pushed
+| Commit | What | CI |
+|---|---|---|
+| `df9388c` | SV-R44: the four mounted-alias tests print in CI (`[print-on-pass]`) | run 49189484628 |
+| `971992f` | D-42: SV-R26 diagnostics name who ran each checkpoint, fsyncs under the write lock, and (macOS) the process's runnable time | run 49189484628 |
+| `[skip ci]` docs | testing guide §20 completed; KI-71 upstream fix proposal; this section | none (docs) |
+
+The merge of `develop` (`5a99f3b`) went out with `971992f`. That also brought `build.yml`'s print step
+for `[print-on-pass]` tests to this branch, so this is the first macOS run of SV-R26 that printed its
+diagnostics.
+
+### CI: run 49189484628 (push, `971992f`)
+The pull-request run 49189488210 was cancelled by the lead (the same code). It is not counted.
+
+| Job | Result |
+|---|---|
+| macOS arm64 (app + tests) | **183 of 183 passed**; print step 11 of 11 |
+| macOS arm64 ThreadSanitizer | **180 of 180 passed** |
+| Windows x64 | **167 of 167 passed**; print step 6 of 6 |
+| Linux x64 (sanitizers) | **175 of 175 passed**; "No sanitizer reports in Sonic Vault code"; KI-71 listed (third party), as before |
+| Linux GUI build and screenshot regression | **failed before building.** `apt-get update` got HTTP 403 from `packages.microsoft.com` (the runner image's Microsoft repository; "no longer signed"). Nothing of ours ran. Stream F's run 49189425402, 35 s earlier, passed the same job, so it is intermittent. Not re-run; the next push runs the job again |
+
+**Review 03 criterion 1 (SV-R44 with real Finder aliases, macOS):** all four mounted cases passed on
+macOS with real aliases. Their lines:
+- moved, renamed and moved-into-a-subfolder targets: found again;
+- a folder moved into its own library: `target_broken`, with the reason;
+- **a target replaced by a different file or folder of the same name: "available", "changed since
+  scanned: yes", found at the same path and marked changed, not broken and not missing.**
+
+That is the outcome the test leaves open (§6.2), now seen on macOS.
+
+**SV-R26 diagnostics, first record on each system** (print step; all passed; limit 250 ms unchanged):
+
+| | macOS arm64 | Windows x64 | Linux (ASan+UBSan) |
+|---|---|---|---|
+| Writes; slowest | 344; 61.4 ms | 391; 32.0 ms | 390; 64.7 ms |
+| The hold the slowest write waited for | 49.7 ms: CPU 14.8, file calls 0.2 | 22.8 ms: CPU 15.6, fsync 3.6 | 68.4 ms: CPU 68.4 |
+| Longest background hold | 68.9 ms: CPU 2.0, **file calls 67.9 (no fsync)** | 28.6 ms | 68.4 ms |
+| Checkpoints of the library (all by background connections) | 2, longest 26.6 ms | 2, longest **79.5 ms** (fsync 68.2) | 2, longest 2.3 ms |
+| Checkpoints inside an interface write | 0 | 0 | 0 |
+| 5 ms sleeps woke late, p50 / max | **17.6 / 59.4 ms** | 10.6 / 11.5 ms | 0.1 / 0.2 ms |
+| Process runnable but not running | **1,024.5 ms over the 9.2 s test** (CPU use 0.05 of a processor) | n/a | per thread: 0.0 ms in the slowest write |
+
+What this establishes is in the D-42 note, section 8.
+
+### Open defects
+- **D-42 (High, lead's classification).** The 1,092.92 ms macOS wait: its cause cannot be read from its
+  run (D-42 §8). One defect of ours is found: the SV-R03 and SV-R26 tests' interface connection ran
+  automatic checkpoints, which the app's never does. Its fix is the next increment.
+- **KI-71 (Medium).** Reproduced and shown fixed upstream. The SQLite update is the lead's decision
+  (proposal).
+- **New: SQLite WAL-reset race in the pinned 3.50.4.** Proposed severity high impact, low likelihood.
+  The same SQLite update fixes it (proposal §3).
+- **KI-69 (Medium).** Unchanged: the file watcher does not watch alias targets.
+- **CI infrastructure.** The intermittent apt 403 on the Linux GUI job, in a shared CI file. Proposed to
+  the lead: remove the unused Microsoft apt source before `apt-get update`.
+
+### Next
+1. Increment 2: the D-42 fix (`setInteractive()` turns off automatic checkpoints; a regression test),
+   then one CI push.
+2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
+   not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## Record of 2 December 2026
+
 **Branch** `phase-1/final-closeout`. **Reviewed code head: `610323f`**; the commit after it changes
 only this report.
 
