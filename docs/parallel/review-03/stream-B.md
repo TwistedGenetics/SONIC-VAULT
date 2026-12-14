@@ -235,3 +235,20 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 **Next:** screen 07's virtual and pending rows and the Collection/Folder inspector tab (component 9); restore on a worker; the smart folder editor's colour button through the popover.
 
 **Workspace note:** the build queue was long this session (over an hour per job in the ordinary lane at times); the lead's high lane was used only for the integration item and this branch's check of it.
+
+## 15. Session of 14 December 2026, integration item: slice markers and slices (D-40, ADR-0031)
+
+**Asked by the lead:** implement in `sv_virtual` the slice-marker and slice commands Stream C's editor calls (ADR-0031: B writes, C calls), on `integration-work/B-slices` (worktree `int-B`, from the lead's `e8620efb`: `integration/2026-12-14` with migration 13 wired). Interface: `modules/sv_virtual/include/sv/virtual/Slices.h`, sent to Stream C. Full record: stream doc, "Ninth increment".
+
+**Commits** (on top of `e8620efb`):
+| Commit | What |
+|---|---|
+| `9ef35ca9` | change sets record WITHOUT ROWID groups (`virtual_slices`, `virtual_recipe_history`), created recipes and new slice versions; version 2 records |
+| `16cc456e` | `Slices.h`/`Slices.cpp`: load, save, replace detected, make slices, save slice versions; write guard; recipe-store adapter |
+| `8b298b51` | 11 test cases (`[slices]`) through the real migration chain and C's real `RecipeStore` |
+
+**Tested:** stream doc, ninth increment (libs, ASan/UBSan, full libs suite). This branch has no CI of its own; the lead runs CI through the integration branch.
+
+**Open for the owner:** the provisional default slice names; a moved marker becoming `user`; the 4,096-marker bound (stream doc).
+
+**Next (outside this item):** the app wiring of the editor's "Slices → N virtual samples…" command (Stream A's `app/`, with C).

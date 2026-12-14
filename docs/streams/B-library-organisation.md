@@ -296,3 +296,65 @@ Recovered from the handover branch `handover/2026-12-13/B` (`848d104`): the orga
 - **Screens built:** 02 context menu, 03 colour and icon, 04 drag and drop, 06 saved searches, 07 collection order (in part), 08 backup and restore, 09 icon import. Comparisons and deviations: [compare/README.md](../../design/organisation/compare/README.md); the comparison database now carries the migration-9 proposal (scratch only). Open: screen 07's virtual and pending rows and the Collection/Folder inspector tab (component 9); restore on a worker; the editor's colour button (screen 05 deviation 6).
 - **Migration-9 tests both ways (the lead's integration item, `ab75328`):** with 0009 built in (rehearsal 2), the helpers never apply the proposal again, check the built-in script is the proposal byte for byte, and use the real runner to reach exactly 9; "without the proposal" is schema 8. Verified on this branch and on the rehearsal tree (Review 03 package §6, §7).
 - Ten more colour tokens from the approved screens (danger and safe boxes, two swatches, drop and refusal fills; `8d5991e`).
+
+### Ninth increment (14 December 2026, integration item): slice markers and slices (D-40, ADR-0031)
+Branch `integration-work/B-slices` (worktree `int-B`), created by the lead at `e8620efb` (the integration branch `integration/2026-12-14` with migration 13 wired). Authorised by the lead for the integrated beta. Owner decision D-40: "breakbeat slices become independent, non-destructive virtual samples". ADR-0031: `sv_virtual` owns every write to `virtual_slices`; Stream C's editor calls this interface and never writes the database itself.
+- **Interface:** `modules/sv_virtual/include/sv/virtual/Slices.h` (`16cc456e`), sent to Stream C as soon as the signatures were fixed.
+  - `struct SliceMarker` (startFrame, detector, sensitivity, strength; read only: seq, sliceVirtualId).
+  - `sliceMarkers (db, virtualId)`: the markers in seq order.
+  - `saveSliceMarkers (organiser, guard, virtualId, markers)`: the editor's whole set; seq renumbered in source order.
+  - `replaceDetectedMarkers (organiser, guard, virtualId, detected)`: returns removed, added, kept and skipped.
+  - `makeSlices (organiser, guard, store, virtualId, sliceRecipes)`: returns the new ids and the count.
+  - `saveSliceVersions (organiser, guard, store, virtualId, versions, note)`: moves a marker that has a slice.
+  - `WriteGuard` and `refuseWhileRunning (OrganisationWorker&)`.
+  - `SliceRecipeStore`, the adapter around C's `editor::RecipeStore` (`create`, `save`).
+- **Rules, as implemented:**
+  - Each write is one transaction and one organisation undo step in the Organiser journal, so Edit > Undo reaches it through `UndoSession::organisation` (`AppModel::organise` in the app). An unchanged set records nothing.
+  - A marker that has a slice cannot be moved or removed by `saveSliceMarkers` (not_allowed). Its detector may change; its link is kept by frame.
+  - Moving it is `saveSliceVersions`. The marker moves to the recipe's start and becomes a `user` marker (no sensitivity or strength). The recipe is saved as a new version of the slice: a new recipe row when its hash is new, and a `virtual_recipe_history` row. Several slices can be saved in one step, for example the moved slice and the previous one, whose end moved. This item was optional in the brief; it fitted cleanly, so it is done.
+  - Rule 4: replacing the automatic markers (`tg.onset.flux/<n>`, `beat_grid`, `equal`) keeps every `user` marker and every marker that has a slice. A detected marker at a kept marker's frame is skipped.
+  - `makeSlices` matches each recipe to its marker by `recipe.region.startFrame`, so the editor passes `EditSession::sliceRecipes()` as it is. For each marker without a slice it calls C's `RecipeStore::create` (content-addressed recipe, the derived `out_*` columns computed by C's code, history seq 1), with the same source sample and `variation_of_id` = the sliced sample, then links the marker. Markers that have a slice are skipped, so making slices twice makes no duplicates (count 0, no step).
+  - What the store wrote is checked: one new virtual sample, with the right source, lineage, name and recipe hash, its first version, at most one new recipe, and the sliced sample unchanged. Anything else is refused (conflict) and rolled back.
+  - Also refused: a sliced sample in Recently deleted (not_allowed), a database before migration 13 (schema_unsupported), and invalid markers (invalid_argument: negative or repeated frames, unknown detectors, values outside 0..1, more than 4,096 markers).
+  - SV-R26: every write takes a `WriteGuard`; the app passes `AppModel::writesBlocked`. While it gives a reason, the write is refused (not_allowed) and nothing changes. Reading is never refused.
+- **Undo of these steps** (`9ef35ca9`). The change set now also records:
+  - groups: every row of `virtual_slices` or `virtual_recipe_history` (both WITHOUT ROWID) that belongs to one virtual sample, before and after, replaced as a whole when applied;
+  - `recipes` rows the step created;
+  - a virtual sample's new recipe version (only `recipe_id`, the `out_*` columns and `updated_at`).
+
+  The rules are checked when a record is read and when it is applied (`checkTableRules`): history rows are only appended, group rows belong to their virtual sample, recipes only appear as created. Deleting a row is still refused while anything outside the step refers to it. Records holding any of this are written as version 2, so an older build refuses them (newer_version) instead of applying part of them. Every other organisation step keeps its version-1 text byte for byte.
+- **Dependencies.**
+  - `sv_virtual` now links `sv_recipe`, C's headless module that depends on `sv_core` only, for the recipe type.
+  - It does not link `sv_editor`: the editor calls `sv_virtual`, so a link back would be a cycle. The store is passed in, as `VirtualSampleCopier` is for D-09.
+  - `sv_tests_organisation` links `sv_editor`, so the tests use C's real `RecipeStore`.
+  - No third-party dependency; no register row.
+  - Nothing in `schema/`, `modules/sv_db/`, `app/`, other streams' modules or baselines changed.
+- **Open for the owner (provisional, no approved design):**
+  1. Default slice names: `"<sliced name> S01"`, `"S02"`, … (1-based, two digits, more past 99), numbered by the marker's position when the slice is made. A slice made later, after markers were inserted before existing ones, can repeat an earlier slice's name; names are not unique in `virtual_samples`.
+  2. A marker moved with its slice becomes a `user` marker.
+  3. A limit of 4,096 markers per sample. This is a design bound to keep one undo step far below the 16 MiB step limit, not a measurement.
+- **Not done here (for the app; `app/` is Stream A's):**
+  - The editor's "Slices → N virtual samples…" command and marker saving call these functions through `AppModel::organise` with `model.organisation()`, the `RecipeStore` adapter and `writesBlocked` as the guard.
+  - The editor stores a marker at the region start, because there is one slice per marker.
+  - Sent to Stream C with the adapter code.
+- **ADR draft for the lead (number and file):** "Organisation undo records WITHOUT ROWID rows per virtual sample (groups), created recipes and new recipe versions; records holding them are version 2." This extends draft 1 (undo by row images) for D-40.
+- **Tests** (sandbox, x86_64 Linux, GCC 13.3.0, system SQLite 3.45; builds and runs through the lead's `svbuild.sh`/`svtest.sh` on the shared slot; code at `8b298b51`):
+  - `sv_tests_organisation` has 11 new cases tagged `[slices]` (`8b298b51`), 438 assertions in all, all through the real `sv_db` migration chain to schema 13 and C's real `RecipeStore`. They cover:
+    - detector ids, each accepted one also passing migration 13's CHECK, and default names;
+    - saving: source order, every refusal changing nothing, an unchanged set recording nothing, linked markers staying put;
+    - replacing detected markers (rule 4);
+    - making slices: the fields, the recipe hash, derived columns as C derives them, the first version; twice makes no duplicates; a later marker gets only its own slice;
+    - undo and redo of all four commands restoring the exact rows (ids included), twice over, and through `UndoSession`;
+    - undo refused, changing nothing, when a slice got a new version, was put in a folder, auditioned, renamed, or a marker was added since;
+    - deleting a slice keeps its marker and clears the link (and making slices then remakes only it); deleting the sliced sample deletes its markers and keeps the slices;
+    - refusals: Recently deleted, schema 12, and five kinds of misbehaving store;
+    - change records keeping to the table rules (version 2);
+    - the SV-R26 guard refusing every write while a real `OrganisationWorker` job runs, and allowing them after;
+    - INV-01: the SHA-256 of every file of a scanned library of generated WAVs is unchanged after every command, undo, redo and deleting the sliced sample.
+  - libs: `svtest.sh … libs -R organisation` **84/84** passed (the 11 `[slices]` cases included); the existing organisation tests are unchanged and pass.
+  - ASan and UBSan (`asan` build; `ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1`, `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`): `-R "organisation|contracts"` gave **85/85**, with 0 sanitizer reports in ctest's `LastTest.log`.
+  - TSan was not run: no threading was added; the guard test uses the existing worker.
+  - The whole libs suite (`svtest.sh … libs`), once at the end: **572 of 577** passed. The 5 failures:
+    - the three intended ones: `key/0.3.0`, the editor S-5 harness, `ai_dsp_port_validation_report`;
+    - two `integration similarity` cases (`tests/integration/similarity_c2_storage_and_keep.cpp:172` and `:326`), which `REQUIRE (schemaVersion (*db) == 12)` on a freshly opened library. With migration 13 wired at the base commit `e8620efb`, the newest schema is 13. This is a defect of the base, reported to the lead; the test is the lead's, was not changed, and this diff touches neither it nor `schema/` nor `sv_db`. It was not rerun at `e8620efb` itself.
+  - Not run: macOS and Windows (CI, through the lead's integration branch), the GUI build (no `app/` change).
