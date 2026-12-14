@@ -23,6 +23,9 @@ constexpr double openingDb = -10.0, seriesFmin = 25.0, seriesFloorDb = -40.0, se
 constexpr double seriesTolCents = 30.0, seriesExplained = 0.9, seriesSameCents = 50.0;
 // key/0.4.0
 constexpr double bassFrameDb = -20.0, leadingToneMin = 0.15, pairBassRatio = 3.0;
+// key/0.5.0 scale fit (F-D24, F-D25): the major scale; the natural minor scale plus its raised 7th.
+constexpr int majorScale[7] = { 0, 2, 4, 5, 7, 9, 11 };
+constexpr int minorScale[8] = { 0, 2, 3, 5, 7, 8, 10, 11 };
 const char* const pcNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 // Krumhansl & Kessler (1982) and Temperley (2007) profiles, tonic first (values as in the reference; to be
@@ -150,7 +153,9 @@ std::string KeyResult::name() const
 KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, KeyProfile profile, KeyMethod method)
 {
     KeyResult res;
-    res.method = method == KeyMethod::v030 ? keyVersion : method == KeyMethod::v040 ? keyVersion040 : keyVersion020;
+    const bool v050 = method == KeyMethod::v050;
+    const bool v04x = method == KeyMethod::v040 || v050;           // 0.5.0 includes every 0.4.0 rule
+    res.method = method == KeyMethod::v030 ? keyVersion : method == KeyMethod::v040 ? keyVersion040 : v050 ? keyVersion050 : keyVersion020;
     if (mono == nullptr || frames <= 0 || ! (sampleRate > 0) || (double) frames < minSeconds * sampleRate) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
     for (std::int64_t i = 0; i < frames; ++i) x[(std::size_t) i] = (double) mono[i];
@@ -183,11 +188,16 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         if (v > 0) { const double p = v / total; entropy -= p * std::log (p); }
     entropy /= std::log (12.0);
 
-    // Harmonic change between 0.5 s segments with at least 10 % of the loudest segment's chroma.
+    // Harmonic change between 0.5 s segments with at least 10 % of the loudest segment's chroma. 0.5.0 (F-D12): full
+    // segments only; the file's partial last segment (its release) is left out, unless no segment is full.
     const auto per = (std::size_t) std::max (1L, std::lround (segmentSeconds * analysisRate / (double) hop));
+    std::vector<std::size_t> starts;
+    for (std::size_t i = 0; i < cf.size(); i += per)
+        if (! v050 || i + per <= cf.size()) starts.push_back (i);
+    if (starts.empty()) starts.push_back (0);
     std::vector<std::array<double, 12>> segs;
     std::vector<double> mags;
-    for (std::size_t i = 0; i < cf.size(); i += per)
+    for (std::size_t i : starts)
     {
         std::array<double, 12> v {};
         for (std::size_t t = i; t < std::min (cf.size(), i + per); ++t)
@@ -233,13 +243,43 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
     const double cmax = *std::max_element (c.begin(), c.end());
     for (int k = 0; k < 12; ++k) res.chroma[(std::size_t) k] = c[(std::size_t) k] / cmax;
     res.candidates.assign (cands.begin(), cands.begin() + 5);
-    res.score = cands[0].r;
-    res.margin = cands[0].r - cands[1].r;
-    res.tonic = cands[0].tonic;
-    res.minor = cands[0].minor;
+    // 0.5.0 scale fit (F-D24, F-D25): the keys whose scale leaves the least chroma energy outside it, with their
+    // relative keys; the profile chooses among them. Sums run in pitch-class order, as the reference's sum().
+    std::vector<KeyCandidate> pool = cands;
+    if (v050)
+    {
+        auto outside = [&] (const KeyCandidate& k)
+        {
+            bool in[12] = {};
+            if (k.minor) for (int d : minorScale) in[(k.tonic + d) % 12] = true;
+            else for (int d : majorScale) in[(k.tonic + d) % 12] = true;
+            double o = 0;
+            for (int q = 0; q < 12; ++q)
+                if (! in[q]) o += c[(std::size_t) q];
+            return o / total;
+        };
+        double least = INFINITY;
+        for (const auto& k : cands) least = std::min (least, outside (k));
+        bool fit[12][2] = {};
+        for (const auto& k : cands)
+            if (outside (k) <= least)
+            {
+                fit[k.tonic][k.minor ? 1 : 0] = true;
+                if (k.minor) fit[(k.tonic + 3) % 12][0] = true;    // the relative major
+                else fit[(k.tonic + 9) % 12][1] = true;            // the relative minor
+            }
+        pool.clear();
+        for (const auto& k : cands)
+            if (fit[k.tonic][k.minor ? 1 : 0]) pool.push_back (k);
+    }
+    const KeyCandidate best = pool[0];
+    res.score = best.r;
+    res.margin = best.r - (v050 ? (pool.size() > 1 ? pool[1].r : best.r - 1.0) : cands[1].r);
+    res.tonic = best.tonic;
+    res.minor = best.minor;
     bool isStatic = change < staticDistance;
     bool pairAmbiguous = false;
-    if (method == KeyMethod::v030 || method == KeyMethod::v040)
+    if (method == KeyMethod::v030 || v04x)
     {
         res.tonicEvidence = "profile";
         // Single harmonic series in every loud segment, on one lowest partial (F-D12). Segment spectra are the
@@ -248,7 +288,7 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         bool allSeries = true;
         for (std::size_t i : loud)
         {
-            const std::size_t t0 = i * per, t1 = std::min (s.frames, (i + 1) * per);
+            const std::size_t t0 = starts[i], t1 = std::min (s.frames, starts[i] + per);
             std::vector<double> row (s.bins, 0.0);
             for (std::size_t t = t0; t < t1; ++t)
                 for (std::size_t k = 0; k < s.bins; ++k) row[k] += s.at (t, k);
@@ -261,7 +301,7 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
                            && 1200.0 * std::log2 (*std::max_element (lows.begin(), lows.end()) / *std::min_element (lows.begin(), lows.end())) <= seriesSameCents;
         isStatic = isStatic || *res.singleSeries;
     }
-    if (method == KeyMethod::v040)
+    if (v04x)
     {
         // Bass histogram: the lowest strong note of every frame within 20 dB of the loudest frame.
         std::vector<double> e (s.frames), sq (s.bins);
@@ -282,18 +322,26 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         if (bassTotal > 0)
             for (auto& v : bass) v /= bassTotal;
         res.bassChroma = bass;
-        const KeyCandidate best = cands[0];
         const int mTonic = best.minor ? best.tonic : (best.tonic + 9) % 12;
         const int majTonic = best.minor ? (best.tonic + 3) % 12 : best.tonic;
         const auto relIt = std::find_if (cands.begin(), cands.end(), [&] (const KeyCandidate& k)
                                          { return best.minor ? (k.tonic == majTonic && ! k.minor) : (k.tonic == mTonic && k.minor); });
-        if (relIt->r >= minCorrelation)
+        // 0.5.0: the relative key belongs to the scale-fit keys, so the pair is decided whatever its correlation.
+        if (relIt->r >= minCorrelation || v050)
         {
             const KeyCandidate rel = *relIt;
             const KeyCandidate minorK = best.minor ? best : rel, majorK = best.minor ? rel : best;
             double others = -INFINITY;
-            for (auto it = cands.begin() + 1; it != cands.end(); ++it)
-                if (it != relIt) others = std::max (others, it->r);
+            if (v050)       // the pair's lead over the best other scale-fit key (best - 1 when there is none)
+            {
+                bool any = false;
+                for (const auto& k : pool)
+                    if (! ((k.tonic == mTonic && k.minor) || (k.tonic == majTonic && ! k.minor))) { others = std::max (others, k.r); any = true; }
+                if (! any) others = best.r - 1.0;
+            }
+            else
+                for (auto it = cands.begin() + 1; it != cands.end(); ++it)
+                    if (it != relIt) others = std::max (others, it->r);
             res.margin = best.r - others;
             std::optional<KeyCandidate> chosen;
             if (res.chroma[(std::size_t) ((mTonic + 11) % 12)] >= leadingToneMin) { chosen = minorK; res.tonicEvidence = "leading_tone"; }
@@ -340,7 +388,7 @@ KeyResult detectKey (const float* mono, std::int64_t frames, double sampleRate, 
         }
     }
     if (harmonicRatio < minHarmonicRatio) res.gate = "percussive";
-    else if (entropy >= entropyAtonal || cands[0].r < minCorrelation) res.gate = "atonal";
+    else if (entropy >= entropyAtonal || best.r < minCorrelation) res.gate = "atonal";
     else if (isStatic) res.gate = "static_harmony";
     else if (*res.margin < ambiguousMargin) res.gate = "ambiguous";
     else if (pairAmbiguous) res.gate = "relative_ambiguous";

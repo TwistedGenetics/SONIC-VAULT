@@ -1,5 +1,6 @@
 #pragma once
-// Musical key detection: C++ port of the Python references key/0.3.0-proto (the default) and key/0.2.0-proto
+// Musical key detection: C++ port of the Python references key/0.3.0-proto (the default), key/0.2.0-proto, key/0.4.0-proto
+// and key/0.5.0-proto
 // (prototypes/ai-dsp/svproto/key.py). Stream D, phase-4/ai-dsp. Not yet a registered production method (writes nothing). Validation
 // and parity: docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -26,6 +27,15 @@
 // key's raised 7th (>= 0.15 of the strongest chroma value: "leading_tone") or by one tonic being the lowest strong
 // note of frames within 20 dB of the loudest at least 3 times as often as the other ("bass"); otherwise the gate
 // is relative_ambiguous and relativePair holds both keys. The margin is then the pair's lead over every other key.
+// key/0.5.0 (port of key/0.5.0-proto; selectable, not the default, E-116; it has no untouched validation, since fresh9
+// was declared used on 14 December 2026) adds two corrections to 0.4.0:
+//   full segments   (F-D12) the harmonic-change and single-series tests use only full 0.5 s segments; the partial last
+//                   segment (a release tail) is left out unless no segment is full;
+//   scale fit       (F-D24, F-D25) before the profile chooses, the keys are narrowed to those whose scale (major; natural
+//                   minor plus the raised 7th) leaves the least chroma energy outside it, with their relative keys; the
+//                   best of them by the profile and its relative form the pair, decided as in 0.4.0 whatever the
+//                   relative's correlation; the margin is the pair's lead over the best other narrowed key (1.0 when
+//                   there is none), and the atonal gate uses the chosen key's correlation.
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -37,9 +47,10 @@ namespace sv::analysis::ml {
 inline constexpr const char* keyVersion = "key/0.3.0";      // port of key/0.3.0-proto (the default)
 inline constexpr const char* keyVersion020 = "key/0.2.0";   // port of key/0.2.0-proto, kept selectable
 inline constexpr const char* keyVersion040 = "key/0.4.0";   // port of key/0.4.0-proto, selectable (KeyMethod::v040)
+inline constexpr const char* keyVersion050 = "key/0.5.0";   // port of key/0.5.0-proto, selectable (KeyMethod::v050)
 
 enum class KeyProfile { krumhansl, temperley };
-enum class KeyMethod { v020, v030, v040 };
+enum class KeyMethod { v020, v030, v040, v050 };
 
 struct KeyCandidate { int tonic = 0; bool minor = false; double r = 0; };
 

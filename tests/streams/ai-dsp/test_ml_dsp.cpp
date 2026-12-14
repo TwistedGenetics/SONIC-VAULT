@@ -443,3 +443,99 @@ TEST_CASE ("written-compare/0.1.0 and 0.2.0: the decision table and the candidat
     CHECK (compareWithWritten (54.0, &amb, 6, 3, true, &absent).relation == "octave_undetermined");
     CHECK (compareWithWritten (54.0, &ok, 6, 3, true, &present).relation == "other_convention");
 }
+
+TEST_CASE ("key/0.5.0: full segments only, so the MIDI 29 Reese has one series; loops as 0.4.0; the default is unchanged", "[ai-dsp][dsp-port]")
+{
+    // F-D12: the Reese note that key/0.3.0 and 0.4.0 read as F major (the gating known failure above): its partial last
+    // segment, the release, broke the single series. key/0.5.0 compares full 0.5 s segments only, so the series holds.
+    // The policy is "no key": 0.5.0 refuses these notes as atonal (its atonal gate reads the scale-fit key's correlation,
+    // and comes before static_harmony), as the Python reference does (parity fixture reese-29-5saws-20c).
+    for (int midi : { 29, 33 })
+    {
+        const auto reese = syn::detunedSaws (syn::midiHz (midi), 3.0, 44100, 20, 5);
+        const auto r = detectKey (reese.data(), (std::int64_t) reese.size(), 44100, KeyProfile::krumhansl, KeyMethod::v050);
+        INFO ("Reese MIDI " << midi << ": gate " << r.gate << (r.gate == "ok" ? ", key " + r.name() : std::string()));
+        CHECK (r.method == std::string (keyVersion050));
+        CHECK (r.gate != "ok");
+        CHECK (r.gate != "relative_ambiguous");
+        CHECK (! r.tonic.has_value());
+        CHECK (r.singleSeries == true);
+    }
+    for (int tonic : { 2, 9 })
+    {
+        INFO ("tonic " << tonic);
+        // A natural-minor loop: not a wrong key (the minor key, or the relative pair holding it), as 0.4.0.
+        const auto a = syn::chordLoop ({ { tonic, true }, { (tonic + 8) % 12, false }, { (tonic + 3) % 12, false }, { (tonic + 10) % 12, false } }, 44100, false);
+        const auto r = detectKey (a.data(), (std::int64_t) a.size(), 44100, KeyProfile::krumhansl, KeyMethod::v050);
+        const bool right = r.gate == "ok" && r.tonic == tonic && r.minor == true;
+        const bool pair = r.gate == "relative_ambiguous" && r.relativePair.size() == 2
+                          && r.relativePair[1].tonic == tonic && r.relativePair[1].minor && r.relativePair[0].tonic == (tonic + 3) % 12 && ! r.relativePair[0].minor;
+        CHECK ((right || pair));
+        CHECK (r.bassChroma.has_value());
+        CHECK (detectKey (a.data(), (std::int64_t) a.size(), 44100).method == std::string (keyVersion));   // default key/0.3.0 (E-116)
+    }
+    // Two different major keys stay apart: a plain I-IV-V-I progression keeps its key.
+    const auto major = syn::progression (5, false, 44100, false);
+    const auto m = detectKey (major.data(), (std::int64_t) major.size(), 44100, KeyProfile::krumhansl, KeyMethod::v050);
+    CHECK (m.singleSeries == false);
+    CHECK (((m.gate == "ok" && m.tonic == 5 && m.minor == false)
+            || (m.gate == "relative_ambiguous" && m.relativePair.size() == 2 && m.relativePair[0].tonic == 5)));
+}
+
+TEST_CASE ("tempo/0.4.2 and 0.5.0: pads get no tempo, even hits keep their percussive evidence, sparse loops and the null", "[ai-dsp][dsp-port]")
+{
+    TempoSettings v042, v050;
+    v042.method = TempoMethod::v042;
+    v050.method = TempoMethod::v050;
+    // F-D8: a pad (chords every 0.7 s, no drums) is not rhythmic under 0.5.0; its percussive share is computed and low.
+    for (int tonic : { 0, 7 })
+        for (bool minor : { false, true })
+        {
+            const auto pad = syn::progression (tonic, minor, 44100, tonic == 7);
+            const auto r = estimateTempo (pad.data(), (std::int64_t) pad.size(), 44100, v050);
+            INFO ("pad tonic " << tonic << (minor ? " minor" : " major") << ": onsets " << r.onsets << ", gate " << r.gate);
+            CHECK (r.method == std::string (tempoVersion050));
+            CHECK (r.gate != "ok");
+            if (r.onsets >= 4 && r.onsets < 8 && r.hits && *r.hits >= 4)
+            {
+                REQUIRE (r.percussiveShare.has_value());
+                CHECK (*r.percussiveShare < 0.02);
+            }
+        }
+    // Equal drum hits carry percussive energy: the pad rule does not refuse them (E-116 leaves four and five hits to the
+    // reviewer; this checks only that the new rule is not what decides).
+    for (int count : { 4, 5 })
+        for (int which : { 0, 1 })
+        {
+            const auto x = syn::evenHits (count, 0.42, 44100, which, false, 90 + (std::uint32_t) which);
+            const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v050);
+            INFO (count << " hits, voice " << which << ": onsets " << r.onsets << ", gate " << r.gate);
+            if (r.onsets >= 4 && r.onsets < 8 && r.hits && *r.hits >= 4)
+            {
+                REQUIRE (r.percussiveShare.has_value());
+                CHECK (*r.percussiveShare >= 0.02);
+            }
+        }
+    // A sparse loop that 0.4.0 accepts stays accepted (0.4.2 aligns over the hits; 0.5.0 adds a rule, removes none).
+    const auto loop = syn::drumLoop (171, 4, 44100, 6, 903);
+    for (const auto* st : { &v042, &v050 })
+    {
+        const auto r = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100, *st);
+        INFO (r.method);
+        REQUIRE (r.gate == "ok");
+        CHECK (r.snapped);
+        CHECK (std::abs (*r.bpm - 171.0) <= 0.01);
+        CHECK (r.hits.has_value());
+    }
+    // The null: random hits are never a sparse loop, under either version.
+    for (int k = 0; k < 4; ++k)
+    {
+        const auto x = syn::randomHits (3.0 + 0.5 * k, 44100, 10 + 4 * k, 950u + (std::uint32_t) k);
+        CHECK_FALSE (estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v042).sparseLoop);
+        CHECK_FALSE (estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v050).sparseLoop);
+    }
+    // The default stays tempo/0.4.0 (E-116) and computes neither new field.
+    const auto d = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100);
+    CHECK (d.method == std::string (tempoVersion));
+    CHECK (! d.percussiveShare.has_value());
+}

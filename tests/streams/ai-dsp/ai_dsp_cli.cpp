@@ -1,7 +1,7 @@
 // Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
 // Stream D. Reads raw little-endian float32 mono and prints one JSON object. Tests and tools only.
-//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1]   (default 0.4.0)
-//   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0|0.4.0]   (default 0.3.0)
+//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1|0.4.2|0.5.0]   (default 0.4.0)
+//   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0|0.4.0|0.5.0]   (default 0.3.0)
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
 //   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
@@ -83,6 +83,8 @@ int main (int argc, char** argv)
         if (argc >= 5 && std::string (argv[4]) == "0.2.0") settings.method = TempoMethod::v020;
         if (argc >= 5 && std::string (argv[4]) == "0.3.1") settings.method = TempoMethod::v031;
         if (argc >= 5 && std::string (argv[4]) == "0.4.1") settings.method = TempoMethod::v041;
+        if (argc >= 5 && std::string (argv[4]) == "0.4.2") settings.method = TempoMethod::v042;
+        if (argc >= 5 && std::string (argv[4]) == "0.5.0") settings.method = TempoMethod::v050;
         const auto r = estimateTempo (x.data(), n, rate, settings);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
@@ -91,17 +93,18 @@ int main (int argc, char** argv)
         std::printf ("{\"method\": %s, \"gate\": %s, \"bpm\": %s, \"score\": %s, \"family_score\": %s, \"snapped\": %s, "
                      "\"loop_beats\": %d, \"unsnapped_bpm\": %s, \"seam_correlation\": %s, \"onsets\": %d, \"candidates\": %s, "
                      "\"half_beat\": %s, \"loop_evidence\": %s, \"gate_bpm\": %s, \"sparse_loop\": %s, \"grid_alignment\": %s, \"bar_repeat\": %s, "
-                     "\"hits\": %s}\n",
+                     "\"hits\": %s, \"percussive_share\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), opt (r.bpm).c_str(), opt (r.score).c_str(), opt (r.familyScore).c_str(),
                      r.snapped ? "true" : "false", r.loopBeats, opt (r.unsnappedBpm).c_str(), opt (r.seamCorrelation).c_str(), r.onsets, c.c_str(),
                      r.halfBeat ? "true" : "false", r.loopEvidence ? "true" : "false", opt (r.gateBpm).c_str(),
-                     r.sparseLoop ? "true" : "false", opt (r.gridAlignment).c_str(), opt (r.barRepeat).c_str(), optInt (r.hits).c_str());
+                     r.sparseLoop ? "true" : "false", opt (r.gridAlignment).c_str(), opt (r.barRepeat).c_str(), optInt (r.hits).c_str(),
+                     opt (r.percussiveShare).c_str());
     }
     else if (mode == "key")
     {
         const std::string kv = argc >= 5 ? std::string (argv[4]) : std::string ("0.3.0");
         const auto r = detectKey (x.data(), n, rate, KeyProfile::krumhansl,
-                                  kv == "0.2.0" ? KeyMethod::v020 : kv == "0.4.0" ? KeyMethod::v040 : KeyMethod::v030);
+                                  kv == "0.2.0" ? KeyMethod::v020 : kv == "0.4.0" ? KeyMethod::v040 : kv == "0.5.0" ? KeyMethod::v050 : KeyMethod::v030);
         std::string pair = "[";
         for (std::size_t i = 0; i < r.relativePair.size(); ++i)
             pair += (i ? ", [" : "[") + std::to_string (r.relativePair[i].tonic) + ", " + str (r.relativePair[i].minor ? "minor" : "major") + ", " + num (r.relativePair[i].r) + "]";

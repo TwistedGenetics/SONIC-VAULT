@@ -66,6 +66,9 @@ std::vector<double> resampleTo (const std::vector<double>& x, double sampleRate,
     timeKernel frames, P = median over freqKernel bins, both with 'nearest' edges. Same shape as s.mag. */
 std::vector<double> hpssHarmonicMask (const Spectrogram& s, int timeKernel, int freqKernel);
 
+/** The percussive mask P^2 / (H^2 + P^2 + 1e-30) of the same separation (tempo/0.5.0). */
+std::vector<double> hpssPercussiveMask (const Spectrogram& s, int timeKernel, int freqKernel);
+
 /** NumPy percentile with linear interpolation. */
 double percentileLinear (std::vector<double> v, double q);
 

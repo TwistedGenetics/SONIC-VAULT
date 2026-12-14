@@ -30,7 +30,8 @@ double medianNp (std::vector<double> v)
     return n % 2 ? v[n / 2] : (0. + v[n / 2 - 1] + v[n / 2]) / 2.0;
 }
 
-int countHits (const std::vector<double>& x, double sampleRate, const std::vector<std::size_t>& pk)
+// hit_flags (0.4.1): for every onset, whether it is an attack.
+std::vector<bool> hitFlags (const std::vector<double>& x, double sampleRate, const std::vector<std::size_t>& pk)
 {
     const auto n = (std::ptrdiff_t) x.size();
     std::vector<double> d (x.size(), 0.0);
@@ -47,7 +48,7 @@ int countHits (const std::vector<double>& x, double sampleRate, const std::vecto
     {
         return b > a ? medianNp (std::vector<double> (d.begin() + a, d.begin() + b)) : 0.0;
     };
-    int hits = 0;
+    std::vector<bool> flags;
     for (std::size_t p : pk)
     {
         const auto i = std::max<std::ptrdiff_t> (0, (std::ptrdiff_t) std::nearbyint (frameTime ((double) p) * sampleRate));
@@ -56,13 +57,18 @@ int countHits (const std::vector<double>& x, double sampleRate, const std::vecto
         const auto postA = std::min (i, n), postB = std::min (i + postN, n);   // x[i:i + postN]
         const double ePre = meanSquare (preA, preB), ePost = meanSquare (postA, postB);
         const double mPre = median (preA, preB), mPost = median (postA, postB);
-        if (ePost > ePre || mPost > hitHfRatio * mPre) ++hits;
+        flags.push_back (ePost > ePre || mPost > hitHfRatio * mPre);
     }
-    return hits;
+    return flags;
 }
 
 // tempo/0.4.0 sparse-loop test.
 constexpr double sparseMinAlignment = 0.75, sparseGridTolerance = 0.015, sparseMinBarRepeat = 0.17;
+// tempo/0.5.0: a loop length whose alignment over at least 6 hits reaches 0.95 needs no bar repetition (F-D22); with
+// fewer than 8 onsets, material whose percussive energy share is below 0.02 is not rhythmic (F-D8).
+constexpr double sparseStrongAlignment = 0.95, minPercussive = 0.02;
+constexpr int sparseStrongMinHits = 6;
+constexpr std::size_t hpssFft = 2048, hpssHop = 512;
 
 // _grid_alignment: the largest share of onset times within the tolerance of a grid of the period, over 48 phases.
 double gridAlignment (const std::vector<double>& times, double period)
@@ -81,14 +87,17 @@ double gridAlignment (const std::vector<double>& times, double period)
 
 struct LoopCandidate { double bpm; int n; double alignment, barRepeat; };
 
-// _loop_candidates: every whole-beat loop length inside the preferred octave, with its two pieces of evidence. The
+// _loop_candidates: every whole-beat loop length inside the preferred octave, with its two pieces of evidence. aligned
+// (0.4.2): the onsets whose times enter the grid alignment (the hits); empty for every onset. The
 // circular autocorrelation is needed at one (fractional) lag only, so its two neighbouring integer lags are summed
 // directly: r[k] = sum_i e[i] e[(i + k) mod N] / sum_i e[i]^2, with r[N] = 1 appended as the reference does.
-std::vector<LoopCandidate> loopCandidates (const std::vector<double>& env, const std::vector<std::size_t>& pk, double duration, double lo)
+std::vector<LoopCandidate> loopCandidates (const std::vector<double>& env, const std::vector<std::size_t>& pk, double duration, double lo,
+                                           const std::vector<bool>& aligned = {})
 {
     std::vector<LoopCandidate> out;
     std::vector<double> times;
-    for (auto p : pk) times.push_back (frameTime ((double) p));
+    for (std::size_t i = 0; i < pk.size(); ++i)
+        if (aligned.empty() || aligned[i]) times.push_back (frameTime ((double) pk[i]));
     const auto j0 = (std::ptrdiff_t) std::nearbyint (timeFrame (0.0)), j1 = (std::ptrdiff_t) std::nearbyint (timeFrame (duration));
     const auto begin = std::clamp<std::ptrdiff_t> (j0, 0, (std::ptrdiff_t) env.size()), end = std::clamp<std::ptrdiff_t> (j1, begin, (std::ptrdiff_t) env.size());
     std::vector<double> e (env.begin() + begin, env.begin() + end);
@@ -120,6 +129,24 @@ std::vector<LoopCandidate> loopCandidates (const std::vector<double>& env, const
         out.push_back ({ b, n, gridAlignment (times, 15.0 / b), rep });
     }
     return out;
+}
+
+// percussive_share (0.5.0): energy of the percussive part of a median-filtering HPSS (2048-point Hann, hop 512, at
+// 22.05 kHz; kernels 17 frames and 81 bins) over the total; 0 for no energy.
+double percussiveShare (const std::vector<double>& x, double sampleRate)
+{
+    const auto y = resampleTo (x, sampleRate, analysisRate);
+    const Spectrogram s = stftMagnitude (y, hpssFft, hpssHop);
+    const auto mask = hpssPercussiveMask (s, 17, 81);
+    std::vector<double> all (s.mag.size()), perc (s.mag.size());
+    for (std::size_t i = 0; i < s.mag.size(); ++i)
+    {
+        all[i] = s.mag[i] * s.mag[i];
+        const double v = s.mag[i] * mask[i];
+        perc[i] = v * v;
+    }
+    const double total = npSum (all.data(), all.size());
+    return total > 0 ? npSum (perc.data(), perc.size()) / total : 0.0;
 }
 
 // _acf: mean-removed, biased (no division by the overlap count), normalised to lag 0.
@@ -262,10 +289,13 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
-    const bool v041 = st.method == TempoMethod::v041;
+    const bool v050 = st.method == TempoMethod::v050;
+    const bool v042 = st.method == TempoMethod::v042 || v050;       // 0.5.0 includes every 0.4.2 rule
+    const bool v041 = st.method == TempoMethod::v041 || v042;       // 0.4.2 includes every 0.4.1 rule
     const bool v040 = st.method == TempoMethod::v040 || v041;       // 0.4.1 includes every 0.4.0 rule
     const bool v031 = st.method == TempoMethod::v031 || v040;       // 0.4.0 includes every 0.3.1 rule
-    res.method = v041 ? tempoVersion041 : v040 ? tempoVersion : v031 ? tempoVersion031 : tempoVersion020;
+    res.method = v050 ? tempoVersion050 : v042 ? tempoVersion042 : v041 ? tempoVersion041 : v040 ? tempoVersion
+               : v031 ? tempoVersion031 : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
     std::vector<double> x ((std::size_t) frames);
@@ -277,10 +307,17 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     const auto pk = findPeaks (env, top > 0 ? 0.3 * top : 1.0, (std::size_t) std::max (1, (int) (0.05 * fps)));
     res.onsets = (int) pk.size();
     if (res.onsets < minOnsets) { res.gate = "not_rhythmic"; return res; }
+    std::vector<bool> flags;
     if (v041)
     {
-        res.hits = countHits (x, sampleRate, pk);
+        flags = hitFlags (x, sampleRate, pk);
+        res.hits = (int) std::count (flags.begin(), flags.end(), true);
         if (*res.hits < minOnsets) { res.gate = "not_rhythmic"; return res; }    // three hits (or fewer) are not a tempo
+    }
+    if (v050 && res.onsets < familyMinOnsets)
+    {
+        res.percussiveShare = percussiveShare (x, sampleRate);
+        if (*res.percussiveShare < minPercussive) { res.gate = "not_rhythmic"; return res; }   // a pad's chord changes (F-D8)
     }
 
     const auto r = autocorrelation (env);
@@ -343,9 +380,10 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
         res.bpm.reset();
         if (v040 && st.snap && res.onsets >= familyMinOnsets)
         {
-            const auto cands = loopCandidates (env, pk, duration, lo);
+            const auto cands = loopCandidates (env, pk, duration, lo, v042 ? flags : std::vector<bool> {});   // 0.4.2: over the hits
             for (const auto& c : cands)
-                if (c.alignment >= sparseMinAlignment && c.barRepeat >= sparseMinBarRepeat)
+                if ((c.alignment >= sparseMinAlignment && c.barRepeat >= sparseMinBarRepeat)
+                    || (v050 && *res.hits >= sparseStrongMinHits && c.alignment >= sparseStrongAlignment))
                 {
                     res.gate = "ok";
                     res.bpm = c.bpm;

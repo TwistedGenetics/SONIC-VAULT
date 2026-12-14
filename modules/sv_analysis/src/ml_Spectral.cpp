@@ -249,10 +249,14 @@ std::vector<double> resampleTo (const std::vector<double>& x, double sampleRate,
     return resamplePoly (x, targetRate, sr);
 }
 
-std::vector<double> hpssHarmonicMask (const Spectrogram& s, int timeKernel, int freqKernel)
+namespace {
+// The two median filters of median-filtering HPSS: H over timeKernel frames, P over freqKernel bins, 'nearest' edges.
+void hpssMedians (const Spectrogram& s, int timeKernel, int freqKernel, std::vector<double>& H, std::vector<double>& P)
 {
     const std::size_t T = s.frames, K = s.bins;
-    std::vector<double> H (T * K), P (T * K), buf;
+    H.assign (T * K, 0.0);
+    P.assign (T * K, 0.0);
+    std::vector<double> buf;
     const int ht = timeKernel / 2, hf = freqKernel / 2;
     buf.reserve ((std::size_t) std::max (timeKernel, freqKernel));
     auto clampIdx = [] (long i, long n) { return (std::size_t) std::clamp (i, 0L, n - 1); };
@@ -272,11 +276,31 @@ std::vector<double> hpssHarmonicMask (const Spectrogram& s, int timeKernel, int 
             std::nth_element (buf.begin(), buf.begin() + hf, buf.end());
             P[t * K + k] = buf[(std::size_t) hf];
         }
-    std::vector<double> mask (T * K);
-    for (std::size_t i = 0; i < T * K; ++i)
+}
+} // namespace
+
+std::vector<double> hpssHarmonicMask (const Spectrogram& s, int timeKernel, int freqKernel)
+{
+    std::vector<double> H, P;
+    hpssMedians (s, timeKernel, freqKernel, H, P);
+    std::vector<double> mask (H.size());
+    for (std::size_t i = 0; i < H.size(); ++i)
     {
         const double h2 = H[i] * H[i], p2 = P[i] * P[i];
         mask[i] = h2 / (h2 + p2 + 1e-30);
+    }
+    return mask;
+}
+
+std::vector<double> hpssPercussiveMask (const Spectrogram& s, int timeKernel, int freqKernel)
+{
+    std::vector<double> H, P;
+    hpssMedians (s, timeKernel, freqKernel, H, P);
+    std::vector<double> mask (H.size());
+    for (std::size_t i = 0; i < H.size(); ++i)
+    {
+        const double h2 = H[i] * H[i], p2 = P[i] * P[i];
+        mask[i] = p2 / (h2 + p2 + 1e-30);
     }
     return mask;
 }

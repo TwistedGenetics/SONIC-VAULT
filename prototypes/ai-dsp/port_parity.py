@@ -1,4 +1,4 @@
-"""Parity of the C++ ports (tempo/0.2.0, 0.3.1, 0.4.0 and 0.4.1; key/0.2.0, 0.3.0 and 0.4.0; octave-check/0.2.0,
+"""Parity of the C++ ports (tempo/0.2.0, 0.3.1, 0.4.0, 0.4.1, 0.4.2 and 0.5.0; key/0.2.0, 0.3.0, 0.4.0 and 0.5.0; octave-check/0.2.0,
 pitch-track/0.2.0, polyphony/0.2.0; root-note/0.3.0 and 0.4.0; written-compare/0.1.0 and 0.2.0, in
 modules/sv_analysis/src/ml_*) with the Python references (the same versions, -proto).
 
@@ -30,6 +30,10 @@ Tolerances (stated before the run):
     root-note/0.4.0: octave candidates exact (both sides round as Python's round)
     written-compare 0.1.0 and 0.2.0: relation and measured note exact; evidence (dB) exact
 (The 0.4.x tolerances were added in the eighth increment, before its first parity run.)
+    tempo/0.4.2 and 0.5.0: as tempo/0.4.1; percussive share (0.5.0)            |difference| <= 1e-9
+    key/0.5.0: as key/0.4.0
+(The 0.4.2 and 0.5.0 tolerances were added on 14 December 2026, before their first parity run. Their own fixtures,
+tempo050_fixtures and key050_fixtures, come from development matrices' designs only, never from fresh9 or fresh10.)
 A missing value on one side only is FAIL; a crash of the runner is ERROR.
 """
 from __future__ import annotations
@@ -174,6 +178,44 @@ def tempo041_fixtures(quick):
                 ("five-kicks-48k", np.concatenate([S.kick(48000, seed=62003)] * 5 + [np.zeros(2 * 48000)]), 48000),
                 ("fresh6-ks_b-174", S.jungle_break(174, 2, sr, "ks_b", seed=16012, kit=S.FRESH6_KITS[0]), sr),
                 ("dnb-halftime-87-4bar", S.jungle_break(87, 4, sr, "halftime", seed=62004), sr)]
+    return out
+
+
+def tempo050_fixtures(quick):
+    """Material for tempo/0.4.2 and 0.5.0 (alignment over the hits; pads; two different bars), from development matrices'
+    designs only (fresh6 to fresh8): pads with regular chord changes and a sustained chord (F-D8), low-onset rhythmic
+    hits that keep their tempo, and sparse 2-bar loops whose bars differ (F-D22)."""
+    out = [("pad-A-minor-0.6s-saw", S.progression_varied(9, "minor", 44100, 64001, chord_seconds=0.6, timbre="saw"), 44100),
+           ("fresh8-ksg8_a-168.5", S.jungle_break(168.5, 2, 44100, "ksg8_a", seed=64002, kit=S.FRESH8_KITS[0]), 44100)]
+    if not quick:
+        out += [("pad-E-major-0.9s-square-48k", S.progression_varied(4, "major", 48000, 64003, chord_seconds=0.9, timbre="square"), 48000),
+                ("pad-D-minor-0.5s-triangle", S.progression_varied(2, "minor", 44100, 64004, chord_seconds=0.5, timbre="triangle"), 44100),
+                ("sustained-chord", S.chord([48, 55, 60, 64], 4.0, 44100), 44100),
+                ("four-kicks-0.45s", np.concatenate([np.pad(S.kick(44100, seed=64005), (0, int(0.05 * 44100)))] * 4 + [np.zeros(2 * 44100)]), 44100),
+                ("five-snares-48k", np.concatenate([np.pad(S.snare(48000, seed=64006), (0, int(0.15 * 48000)))] * 5 + [np.zeros(2 * 48000)]), 48000),
+                ("six-kicks", np.concatenate([S.kick(44100, seed=64007)] * 6 + [np.zeros(2 * 44100)]), 44100),
+                ("fresh8-ks8_b-171", S.jungle_break(171, 2, 48000, "ks8_b", seed=64008, kit=S.FRESH8_KITS[1]), 48000),
+                ("fresh8-ks1h8_a-163-4bar", S.jungle_break(163, 4, 44100, "ks1h8_a", seed=64009, kit=S.FRESH8_KITS[2]), 44100)]
+    return out
+
+
+def key050_fixtures(quick):
+    """Material for key/0.5.0 (full segments; scale fit), from development matrices' designs only (fresh3, fresh8): loops
+    with a non-tonic chord held longer and a vamp, I-iii loops, single Reese notes with release tails and a wide detuned
+    Reese."""
+    out = []
+    loops = (("i-VII-VII-VI", [(0, "min"), (10, "maj"), (10, "maj"), (8, "maj")]),
+             ("I-IV-IV-V", [(0, "maj"), (5, "maj"), (5, "maj"), (7, "maj")]),
+             ("I-iii-vi-IV", [(0, "maj"), (4, "min"), (9, "min"), (5, "maj")]),
+             ("i-VII-i-VII", [(0, "min"), (10, "maj"), (0, "min"), (10, "maj")]))
+    for t in ((5,) if quick else (1, 5, 8)):
+        for name, chords in (loops[:1] if quick else loops):
+            ch = [((t + i) % 12, q) for i, q in chords]
+            out.append((f"{name}-{K.PITCH_CLASS_NAMES[t]}", S.progression_chords(ch, 44100, 64100 + t, chord_seconds=0.5, timbre="square"), 44100))
+    out.append(("reese-release-29-5saws-20c", S.reese_release(S.midi_to_hz(29), 2.9, 44100, 20, 5, 0.3), 44100))
+    if not quick:
+        out += [("reese-31-6saws-35c-48k", S.reese(S.midi_to_hz(31), 3.0, 48000, detune_cents=35, n_saws=6), 48000),
+                ("reese-release-40-7saws-25c", S.reese_release(S.midi_to_hz(40), 2.7, 48000, 25, 7, 0.45), 48000)]
     return out
 
 
@@ -342,26 +384,32 @@ def run(cli, quick=False, out=None, command=""):
         # Eighth increment: every tempo fixture again with tempo/0.4.1, plus its own.
         tempo_sets += [(name, x, sr, "0.4.1") for name, x, sr in tempo_fixtures(quick) + tempo031_fixtures(quick)
                        + tempo040_fixtures(quick) + tempo041_fixtures(quick)]
+        # 14 December 2026: every tempo fixture again with tempo/0.4.2 and 0.5.0, plus their own.
+        tempo_sets += [(name, x, sr, v) for name, x, sr in tempo_fixtures(quick) + tempo031_fixtures(quick) + tempo040_fixtures(quick)
+                       + tempo041_fixtures(quick) + tempo050_fixtures(quick) for v in ("0.4.2", "0.5.0")]
         for name, x, sr, v in tempo_sets:
             x32 = np.asarray(x, dtype=np.float32)
-            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40', '0.4.1': '41'}[v] }-{name}"
+            tid = f"PARITY-TEMPO{ {'0.2.0': '', '0.3.1': '31', '0.4.0': '40', '0.4.1': '41', '0.4.2': '42', '0.5.0': '50'}[v] }-{name}"
             method = f"tempo/{v} vs tempo/{v}-proto"
             try:
                 c = _run_cli(cli, "tempo", x32, sr, tmp, v)
-                p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040, "0.4.1": T.V041}[v])
+                p = T.estimate_tempo(x32.astype(np.float64), sr, version={"0.2.0": T.V020, "0.3.1": T.V031, "0.4.0": T.V040, "0.4.1": T.V041,
+                                                                          "0.4.2": T.V042, "0.5.0": T.V050}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 if v != "0.2.0":
                     cmp.exact("half_beat", c["half_beat"], bool(p.half_beat))
                     cmp.exact("loop_evidence", c["loop_evidence"], bool(p.loop_evidence))
                     cmp.close("gate_bpm", c["gate_bpm"], p.gate_bpm, TOL_BPM)
-                if v == "0.4.1":
+                if v in ("0.4.1", "0.4.2", "0.5.0"):
                     cmp.exact("hits", c["hits"], p.hits)
                     cmp.exact("candidates", len(c["candidates"]), len(p.candidates))
                     for (cb, cs), (pb, ps) in zip(c["candidates"], p.candidates):
                         cmp.close("candidate_bpm (3 decimals)", cb, float(pb), 5e-4)
                         cmp.close("candidate_salience (4 decimals)", _num(cs), None if ps is None else float(ps), 5e-5)
-                if v in ("0.4.0", "0.4.1"):
+                if v == "0.5.0":
+                    cmp.close("percussive_share", c["percussive_share"], p.percussive_share, TOL_SCORE)
+                if v in ("0.4.0", "0.4.1", "0.4.2", "0.5.0"):
                     cmp.exact("sparse_loop", c["sparse_loop"], bool(p.sparse_loop))
                     cmp.close("grid_alignment", c["grid_alignment"], p.grid_alignment, TOL_SCORE)
                     cmp.close("bar_repeat", c["bar_repeat"], p.bar_repeat, TOL_SCORE)
@@ -382,13 +430,16 @@ def run(cli, quick=False, out=None, command=""):
         key_sets += [(name, x, sr, "0.3.0") for name, x, sr in key030_fixtures(quick)]
         # Eighth increment: every key fixture again with key/0.4.0, plus its own.
         key_sets += [(name, x, sr, "0.4.0") for name, x, sr in key_fixtures(quick) + key030_fixtures(quick) + key040_fixtures(quick)]
+        # 14 December 2026: every key fixture again with key/0.5.0, plus its own.
+        key_sets += [(name, x, sr, "0.5.0") for name, x, sr in key_fixtures(quick) + key030_fixtures(quick) + key040_fixtures(quick)
+                     + key050_fixtures(quick)]
         for name, x, sr, v in key_sets:
             x32 = np.asarray(x, dtype=np.float32)
             method = f"key/{v} vs key/{v}-proto"
-            tid = f"PARITY-KEY{ {'0.2.0': '', '0.3.0': '3', '0.4.0': '4'}[v] }-{name}"
+            tid = f"PARITY-KEY{ {'0.2.0': '', '0.3.0': '3', '0.4.0': '4', '0.5.0': '5'}[v] }-{name}"
             try:
                 c = _run_cli(cli, "key", x32, sr, tmp, v)
-                p = K.detect_key(x32.astype(np.float64), sr, version={"0.2.0": K.V020, "0.3.0": K.V030, "0.4.0": K.V040}[v])
+                p = K.detect_key(x32.astype(np.float64), sr, version={"0.2.0": K.V020, "0.3.0": K.V030, "0.4.0": K.V040, "0.5.0": K.V050}[v])
                 cmp = Comparison()
                 cmp.exact("method", c["method"], p.method.replace("-proto", ""))
                 cmp.exact("gate", c["gate"], p.gate)
@@ -403,7 +454,7 @@ def run(cli, quick=False, out=None, command=""):
                     cmp.exact("opening_bass", c["opening_bass"], p.opening_bass)
                     cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
                     cmp.exact("single_series", c["single_series"], p.single_series)
-                if v == "0.4.0":
+                if v in ("0.4.0", "0.5.0"):
                     cmp.exact("tonic_evidence", c["tonic_evidence"], p.tonic_evidence)
                     cmp.exact("single_series", c["single_series"], p.single_series)
                     cmp.exact("relative_pair", [(t, m) for t, m, _ in c["relative_pair"]], [(t, m) for t, m, _ in p.relative_pair])

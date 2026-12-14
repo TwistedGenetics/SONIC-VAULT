@@ -1,6 +1,6 @@
 #pragma once
-// Tempo (BPM) estimation: C++ port of the Python references tempo/0.4.0-proto (the default), tempo/0.3.1-proto and
-// tempo/0.2.0-proto (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
+// Tempo (BPM) estimation: C++ port of the Python references tempo/0.4.0-proto (the default), tempo/0.3.1-proto,
+// tempo/0.2.0-proto, tempo/0.4.1-proto, tempo/0.4.2-proto and tempo/0.5.0-proto (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
 // not called by the scanner; its version names the reference it ports. Validation and parity:
 // docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -33,6 +33,13 @@
 // the Review 02 policy "no stable BPM from three equally spaced hits": fewer than 4 hits (onsets across which the
 // mean square rises, 30 ms before against 50 ms after, or the median absolute first difference more than doubles)
 // is not rhythmic; and a tempo snapped to the loop length carries the candidates of the snapped tempo.
+// tempo/0.4.2 (port of tempo/0.4.2-proto; selectable, not the default, E-116): the sparse-loop test's grid alignment is
+// computed over the hits only (F-D22: onsets that are the ends of decaying samples sit off the grid).
+// tempo/0.5.0 (port of tempo/0.5.0-proto; selectable, not the default, E-116; no untouched validation, since fresh9 was
+// declared used on 14 December 2026) adds: with fewer than 8 onsets, material whose percussive energy share (median-
+// filtering HPSS, 2048-point Hann, hop 512, at 22.05 kHz) is below 0.02 is not rhythmic (F-D8: a pad's chord changes are
+// not a tempo); and the sparse-loop test also accepts a loop length whose alignment over at least 6 hits reaches 0.95,
+// whatever its bar repetition (F-D22: two different bars).
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -45,8 +52,10 @@ inline constexpr const char* tempoVersion = "tempo/0.4.0";      // port of tempo
 inline constexpr const char* tempoVersion031 = "tempo/0.3.1";   // port of tempo/0.3.1-proto, kept selectable
 inline constexpr const char* tempoVersion020 = "tempo/0.2.0";   // port of tempo/0.2.0-proto, kept selectable
 inline constexpr const char* tempoVersion041 = "tempo/0.4.1";   // port of tempo/0.4.1-proto, selectable (not the default, E-116)
+inline constexpr const char* tempoVersion042 = "tempo/0.4.2";   // port of tempo/0.4.2-proto, selectable (not the default, E-116)
+inline constexpr const char* tempoVersion050 = "tempo/0.5.0";   // port of tempo/0.5.0-proto, selectable (not the default, E-116)
 
-enum class TempoMethod { v020, v031, v040, v041 };
+enum class TempoMethod { v020, v031, v040, v041, v042, v050 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -70,6 +79,7 @@ struct TempoResult
     std::optional<double> gridAlignment;   // 0.4.0: evidence of the sparse-loop test
     std::optional<double> barRepeat;       // 0.4.0: evidence of the sparse-loop test
     std::optional<int> hits;               // 0.4.1: onsets that are attacks; fewer than 4 is not rhythmic
+    std::optional<double> percussiveShare; // 0.5.0: computed with fewer than 8 onsets; below 0.02 is not rhythmic
 };
 
 struct TempoSettings
