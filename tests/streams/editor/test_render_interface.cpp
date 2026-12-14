@@ -202,7 +202,10 @@ TEST_CASE ("render/1.2: a render already in place under its key is kept; a desti
     REQUIRE (second);
     CHECK (second->file == first->file);
     CHECK (second->outputSha256 == first->outputSha256);
-    CHECK (std::filesystem::last_write_time (first->file) == old);
+    // compared outside Catch2's decomposition: libc++'s file_time_type counts in __int128, which Catch2
+    // cannot print (macOS build of run 49197603845)
+    const bool notRewritten = std::filesystem::last_write_time (first->file) == old;
+    CHECK (notRewritten);
     std::size_t entries = 0;
     for (const auto& e : std::filesystem::directory_iterator (tmp.path)) { (void) e; ++entries; }
     CHECK (entries == 1);
