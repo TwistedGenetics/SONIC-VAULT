@@ -141,6 +141,28 @@ class TestValidationRun(unittest.TestCase):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 run_validation.run(quick=True, matrix="fresh10", version=version)
 
+    def test_quick_fresh11_structure_only_uses_stubs(self):
+        # fresh11 judges the revision after set 0.6.0 (rule 13). Structure only, with checking stubs.
+        rep = run_validation.run(quick=True, matrix="fresh11", version="0.6.0", structure_only=True, command="unittest")
+        self.assertEqual(rep.counts()["ERROR"], 0, [(r.test_id, r.reason) for r in rep.records if r.verdict == "ERROR"])
+        self.assertEqual({r.method for r in rep.records}, {"stub"})
+        self.assertIn("STRUCTURE ONLY", rep.title)
+        ids = [r.test_id for r in rep.records]
+        self.assertEqual(len(ids), len(set(ids)))
+        groups = {"-".join(r.test_id.split("-")[:2]) for r in rep.records}
+        for g in ("KEY11-SCALE", "KEY11-VAMP", "KEY11-I", "KEY11-CONTROL", "KEY11-SINGLE", "TEMPO11-SPARSE2", "TEMPO11-SPARSE4",
+                  "TEMPO11-STRAIGHT", "TEMPO11-DENSE", "TEMPO11-EXCERPT", "TEMPO11-NULL", "TEMPO11-PAD", "TEMPO11-THREEHITS",
+                  "ROOT11-WIDE", "ROOT11-CLEAN"):
+            self.assertIn(g, groups)
+
+    def test_fresh11_is_refused_for_the_sets_it_does_not_judge(self):
+        self.assertTrue(set(run_validation.FRESH11_NOT_FOR) <= set(run_validation.VERSION_SETS))
+        self.assertTrue(set(run_validation.FRESH10_NOT_FOR) < set(run_validation.FRESH11_NOT_FOR))
+        self.assertIn("0.6.0", run_validation.FRESH11_NOT_FOR)
+        for version in run_validation.FRESH11_NOT_FOR:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                run_validation.run(quick=True, matrix="fresh11", version=version)
+
     def test_reproduce_detects_a_change(self):
         rep = v.Report("t", "c", {})
         rep.add(v.Record("X-1", "m/0.1.0-proto", "s", {}, "r", 1, 2.0, "u", "t", "FAIL"))

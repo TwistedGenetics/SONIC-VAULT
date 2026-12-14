@@ -459,6 +459,21 @@ FRESH10_KITS = (
     {"kick": {"f_start": 176.0, "f_end": 55.0, "decay": 0.22}, "snare": {"tone_hz": 184.0, "noise_decay": 0.095}, "hat": {"decay": 0.013}},
     {"kick": {"f_start": 131.0, "f_end": 43.0, "decay": 0.41}, "snare": {"tone_hz": 207.0, "noise_decay": 0.082}, "hat": {"decay": 0.025}},
 )
+# fresh11 matrix (14 December 2026, after fresh10 was run once): sparse 2-bar patterns whose two bars differ (F-D22),
+# straight and dense patterns, and kits that no earlier matrix used. For validation only, never for development.
+FRESH11_PATTERNS = {
+    "kd11_a": ((0, 5, 16, 22, 27), (8, 24), (), (), ()),
+    "kd11_b": ((0, 13, 16, 18, 29), (8, 24), (), (), ()),
+    "kdg11_a": ((0, 9, 16, 19, 25), (8, 24), (6, 30), (), ()),
+    "kd1h11_a": ((0, 7, 16, 21), (8, 24), (), (2, 18), ()),
+    "st11_kd": ((0, 6, 16, 26), (4, 12, 20, 28), (), (), ()),
+    "dn11_a": ((0, 3, 10, 16, 19, 27), (4, 12, 20, 28), (7, 13, 15, 23, 29), tuple(range(0, 32, 2)), (14,)),
+}
+FRESH11_KITS = (
+    {"kick": {"f_start": 161.0, "f_end": 50.0, "decay": 0.29}, "snare": {"tone_hz": 194.0, "noise_decay": 0.088}, "hat": {"decay": 0.016}},
+    {"kick": {"f_start": 143.0, "f_end": 45.0, "decay": 0.36}, "snare": {"tone_hz": 231.0, "noise_decay": 0.062}, "hat": {"decay": 0.021}},
+    {"kick": {"f_start": 189.0, "f_end": 57.0, "decay": 0.24}, "snare": {"tone_hz": 176.0, "noise_decay": 0.112}, "hat": {"decay": 0.012}},
+)
 
 def reese_release(f0: float, seconds: float, sr: int, detune_cents: float, n_saws: int, release: float) -> np.ndarray:
     """reese() with a release of `release` seconds at its end (fresh9, F-D12: a single note's release tail)."""
@@ -483,7 +498,7 @@ def jungle_break(bpm: float, bars: int, sr: int, pattern: str = "jungle_a", seed
         raise ValueError("bars must be even (2-bar patterns)")
     kicks, snares, ghosts, hats, opens = (JUNGLE_PATTERNS.get(pattern) or FRESH4_PATTERNS.get(pattern) or FRESH5_PATTERNS.get(pattern)
                                           or FRESH6_PATTERNS.get(pattern) or FRESH8_PATTERNS.get(pattern) or FRESH9_PATTERNS.get(pattern)
-                                          or FRESH10_PATTERNS[pattern])
+                                          or FRESH10_PATTERNS.get(pattern) or FRESH11_PATTERNS[pattern])
     beat = 60.0 / bpm
     step = beat / 4.0
     n = int(round(bars * 4 * beat * sr))

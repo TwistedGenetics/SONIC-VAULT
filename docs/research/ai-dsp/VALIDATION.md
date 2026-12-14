@@ -731,3 +731,58 @@ real-world musical accuracy.
 | F-D29 (new) | **Open**, medium | fresh10: a wide Reese (12 saws ±40 cents, MIDI 37) reported as MIDI 56, gate ok | Octave-and-fifth check in the root-note decision; candidates that include sub-harmonics |
 
 The next revision needs new untouched material (fresh11), committed before it.
+
+## Order of work (set 0.7.0)
+1. fresh11 committed (`4f54120`) before any work on this revision; `run()` refuses it on every set that existed then.
+2. `key/0.6.0-proto` (F-D24 scale ambiguity, F-D12 one chord), `tempo/0.7.0-proto` (F-D28, the hits' grid phase) and `root-note/0.6.0-proto` (F-D29, a harmonic of one detuned series), developed on the original, fresh and dnb matrices, fresh3 to fresh10, the stress null and generated draws (`e2fd3c5`; [development record](validation/session-2026-12-14/revision-0.7.0-development.md)). Rejected on development evidence: a grid-regression tempo check (no separation) and a first one-chord rule (it refused 26 scale melodies).
+3. Set `0.7.0` frozen (`dfc30d8`).
+4. fresh11 run once on set `0.7.0` ([records](validation/session-2026-12-14/fresh11-run/)).
+
+## Development evidence (set 0.6.0 -> 0.7.0)
+- fresh10 (development since its run): 508 -> 592 of 595 gating rows; the 3 left are one-phrase sparse loops (F-D22).
+- fresh8: 462 -> 488 of 489 (the i-VII-i-VII vamps of F-D24 now refused as `scale_ambiguous`).
+- Stress null: wrong exact tempos 63 -> 39 of 200; loops exact 107 -> 107 of 120, none wrong.
+- **Cost, recorded:** key/0.6.0 refuses 216 right keys on the development key records (2,514). Two exact-key records of the fresh matrix move from PASS to FAIL (I-IV-V-I with weak dominant third and fifth). The method's policy is no key rather than a wrong key.
+
+## fresh11, run once
+
+The run: `SV_PRIORITY=high svrun.sh fresh11` with [run-fresh11.sh](validation/session-2026-12-14/fresh11-run/run-fresh11.sh) at `dfc30d8`, in a clean clone.
+- The stub-only fingerprint check matched first; then one real run, 12:42:12–12:47:17 UTC, exit 1 (raw records `16d6128`).
+- Environment: Linux x86-64, Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1.
+- **Gating: 693 PASS, 18 FAIL, 0 ERROR of 711.** Characterisation (four and five equal hits, reported only, E-116): 16 of 16 get a tempo.
+- fresh11 is used from now on.
+
+| Group (finding) | Result | What it says about set 0.7.0 |
+|---|---|---|
+| KEY11-SCALE-AMBIG, loops whose chords fit two scales (F-D24) | **0 / 216 wrong** (215 `scale_ambiguous`, 1 `atonal`) | Fixed, by refusal |
+| KEY11-VAMP, two-chord vamps (F-D24) | **0 / 144 wrong** (all `scale_ambiguous`) | Fixed, by refusal |
+| KEY11-I-iii (F-D25) | 0 / 72 wrong: 66 right, 6 refused | Holds |
+| KEY11-CONTROL | 0 / 72 wrong: 68 right, 4 refused | Holds; the refusals are the coverage cost |
+| KEY11-SINGLE, notes and detuned chords (F-D12) | **28 / 28 refused** (8 chords) | Fixed |
+| ROOT11-WIDE and WIDE-LP (F-D27, F-D29) | **30 / 30** no wrong root (10 right, 2 pitch class only, 18 refused), candidates 30 / 30 | Holds; no wrong root. The new series-harmonic rule did not fire on this material |
+| ROOT11-CLEAN | 9 / 9 | Holds |
+| TEMPO11-EXCERPT, near-whole-beat excerpts (F-D28) | **8 / 40 wrong exact** | **Partly fixed, as declared**: 5 of the 8 start on a beat (offset 0); 3 do not (offsets 0.11, 0.81 and 1.18 s) |
+| TEMPO11-SPARSE4, 4-bar loops whose bars differ (F-D22) | 6 / 8 exact | Two kd11_b loops: phrase seam 0.85 and 0.76, below 0.98 (diagnosis below) |
+| TEMPO11-SPARSE2, one-phrase loops (F-D22) | 13 / 20 | Open as declared: 5 unsnapped within 0.28 BPM, 2 refused |
+| TEMPO11-NULL, random hits and noise | **10 / 11** | **New finding F-D30**: random hits (7 onsets, all hits) got 92.86 BPM, unsnapped; they passed the rhythm gate at its edge (recorded family salience 0.2013, threshold 0.2) |
+| TEMPO11-PAD, STRAIGHT, DENSE, THREEHITS | 11/11, 6/6, 6/6, 8/8 | Hold |
+
+**Diagnosis after the run** (fresh11 used; nothing tuned for set 0.7.0).
+- The eight SPARSE4 loops and twenty SPARSE2 loops were run again with tempo/0.6.0 and 0.7.0 ([diag11.py](validation/session-2026-12-14/fresh11-run/diag11.py), [output](validation/session-2026-12-14/fresh11-run/diag11.txt), 5 s). No snap differs between the two versions.
+- The grid-phase check vetoed none of them; each phase lay within 2 ms of the reference.
+- The two failures are 0.6.0's: the phrase seam of kd11_b's loops is 0.85 and 0.76.
+
+These are synthetic results. They show where the methods fail on material they were not developed on. They are not
+real-world musical accuracy.
+
+## Findings after fresh11
+
+| Finding | Status | Evidence | Next |
+|---|---|---|---|
+| F-D24 | **Fixed on untouched data, by refusal** | fresh11 0/360 wrong | Coverage: 216 right keys refused on development material, 10 on fresh11 |
+| F-D12 | **Fixed on untouched data** | fresh11 8/8 detuned chords refused | |
+| F-D29 | No wrong root on untouched data | fresh11 30/30; the rule did not fire there | A failing case on new material would test it |
+| F-D28 | **Partly fixed** | Null 63 -> 39 / 200; fresh11 8/40 wrong exact | Excerpts that start on a beat need a length-error measure |
+| F-D22 | Open for one-phrase loops and for 4-bar loops whose phrase seam is below 0.98 | fresh11 13/20, 6/8 | |
+| F-D30 (new, low) | **Open** | fresh11 random hits got 92.86 BPM (unsnapped) at the gate's edge | The rhythm gate's margin for few onsets |
+| F-D17 | Owner | | |

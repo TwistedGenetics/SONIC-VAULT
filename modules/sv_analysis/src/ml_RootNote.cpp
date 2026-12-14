@@ -344,13 +344,39 @@ void refusedCandidates (RootNoteResult& res, const std::vector<double>& seg, dou
     res.spectralFlatness = spectralFlatness (seg, sr);
     if (*res.seriesExplained >= 0.95 && *res.spectralFlatness < 0.05) res.octaveCandidates = candidatesFor (P, fc);
 }
+
+// _series_harmonic (0.6.0, F-D29): a measured pitch f that is harmonic h = 2..5 of the centre of one detuned harmonic series
+// over the whole analysed sound, and explains at least 0.2 less than that centre, is not the root.
+void seriesHarmonic (RootNoteResult& res, const std::vector<double>& whole, double sr, double f)
+{
+    if (res.gate != "ok" && res.gate != "octave_ambiguous") return;
+    const Partials P = partialsOf (whole, sr);
+    const double fc = seriesCentre (P);
+    if (! (fc > 0)) return;
+    const int h = roundHalfEven (f / fc);
+    if (h < 2 || h > 5 || std::abs (1200.0 * std::log2 (f / (h * fc))) > 50.0) return;
+    const double exC = explainedBy (P, fc, 60.0), exF = explainedBy (P, f, 60.0);
+    const double flat = spectralFlatness (whole, sr);
+    if (exC >= 0.95 && flat < 0.05 && exF <= exC - 0.2)
+    {
+        res.seriesHz = fc;
+        res.seriesExplained = exC;
+        res.spectralFlatness = flat;
+        res.octaveCandidates = candidatesFor (P, fc);
+        res.rootMidi.reset();
+        res.cents.reset();
+        if (h == 2 || h == 4) res.gate = "octave_ambiguous";     // an octave of the centre: the pitch class stands
+        else { res.gate = "series_harmonic"; res.pitchClass.reset(); }
+    }
+}
 } // namespace
 
 RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double sampleRate, bool correctOctave, RootNoteMethod method)
 {
     RootNoteResult res;
-    const bool v050 = method == RootNoteMethod::v050;
-    res.method = v050 ? rootNoteVersion050 : method == RootNoteMethod::v040 ? rootNoteVersion040 : rootNoteVersion;
+    const bool v060 = method == RootNoteMethod::v060;
+    const bool v050 = method == RootNoteMethod::v050 || v060;          // 0.6.0 includes every 0.5.0 rule
+    res.method = v060 ? rootNoteVersion060 : v050 ? rootNoteVersion050 : method == RootNoteMethod::v040 ? rootNoteVersion040 : rootNoteVersion;
     const double frameSeconds = (W + std::ceil ((double) analysisRate / trackFmin)) / analysisRate;
     double peak = 0;
     for (std::int64_t i = 0; input != nullptr && i < frames; ++i) peak = std::max (peak, std::abs ((double) input[i]));
@@ -467,6 +493,7 @@ RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double
     }
     if (method == RootNoteMethod::v040 || v050)
         res.octaveCandidates = candidatesFor (partialsOf (seg, sampleRate), f);
+    if (v060) seriesHarmonic (res, toDouble (input, (std::size_t) n), sampleRate, f);   // F-D29
     return res;
 }
 

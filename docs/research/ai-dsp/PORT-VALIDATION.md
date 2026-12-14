@@ -272,6 +272,43 @@ One earlier comment claim was wrong and is corrected: the design's passband ripp
 | Analytic report | 463 PASS, 2 FAIL, 0 ERROR of 465 gating rows, unchanged |
 | Python prototypes with the CLI | 123 OK, none skipped |
 
+## Session of 14 December 2026, third list: key/0.6.0, root-note/0.6.0, tempo/0.7.0
+
+**What was ported**: set 0.7.0's new versions, after its single fresh11 run. All are selectable; **the defaults are
+unchanged** (E-116).
+- **`key/0.6.0`** (`KeyMethod::v060`). Each loud full segment's chroma is taken relative to its strongest pitch class.
+  - `scalePairs`: the relative pairs whose scale (natural minor plus raised 7th) holds every pitch class that reaches
+    0.2 somewhere. Two or more give the gate `scale_ambiguous`.
+  - `oneChord`: every such pitch class stays at 0.2 of its own maximum in every segment. This makes the harmony static.
+- **`root-note/0.6.0`** (`RootNoteMethod::v060`): `seriesHarmonic` on the whole analysed sound.
+  - When the measured pitch is h = 2 to 5 times the series centre (within 50 cents) and explains 0.2 less, the root is
+    withdrawn and the candidates become the centre's.
+  - h = 3 or 5 gives `series_harmonic` (no pitch class); h = 2 or 4 gives `octave_ambiguous`.
+- **`tempo/0.7.0`** (`TempoMethod::v070`): `hitTimes` (parabolic peaks of the onset envelope) and `gridPhase`.
+  - Every snap path (loop-length snap, loop-length evidence, sparse-loop test) needs the hits' phase within 20 ms of
+    the -15 ms latency.
+  - Otherwise `snapVetoed`. With fewer than 4 hits after 30 ms there is no check.
+- **CLI:** `key ... 0.6.0` (`scale_pairs`, `one_chord`), `root ... 0.6.0`, `tempo ... 0.7.0` (`grid_phase`,
+  `snap_vetoed`).
+- **Parity harness:** `--part tempo|key|rest`, so the full run can be queued in parts of about ten minutes.
+
+**Tolerances** (in `port_parity.py`'s docstring, written before the first run):
+- key/0.6.0: as 0.5.0; one chord and the scale pairs' tonics exact; their outside presence within 1e-9.
+- root-note/0.6.0: as 0.5.0.
+- tempo/0.7.0: as 0.6.0; snap vetoed exact; grid phase within 1e-9 s.
+
+New fixtures (`key060_fixtures`, `root060_fixtures`, `tempo070_fixtures`) come from development material only (fresh10's
+designs and the stress null's construction, with other seeds), never from fresh11.
+
+**Results** (at `4a5d487`):
+
+| Check | Result |
+|---|---|
+| Parity, full, in three parts (clean clone; CLI built from the same sources; 278.6 + 309.3 + 94.5 s) | **1,563 of 1,563 fixtures agree**: [tempo](validation/port/parity-tempo.md) 661, [key](validation/port/parity-key.md) 456, [rest](validation/port/parity-rest.md) 446. 314 are new: key/0.6.0 123, root-note/0.6.0 84 and tempo/0.7.0 107. Grid phase within 4.0e-16 s; scale-pair presence within 4.7e-16; series centre within 8.5e-14 Hz. The fixture that read MIDI 56 in root-note/0.5.0 is `series_harmonic` on both sides. The earlier full record ([parity.md](validation/port/parity.md), 1,249 at `29b988c`) is kept |
+| Catch2 and ctest (local build `libs`, `svtest.sh D libs -R` on D's case names) | 31 tests matched: 29 pass, 2 fail as intended (the key/0.3.0 MIDI 29 case; the report's KEY3 and KEY4 rows). The three new cases (key/0.6.0, root-note/0.6.0, tempo/0.7.0) pass |
+| Analytic report | 463 PASS, 2 FAIL, 0 ERROR of 465 gating rows, unchanged; no rows were added for the new versions (their Catch2 cases and parity cover them) |
+| Python prototypes with the CLI (clean clone) | 136 OK, none skipped |
+
 ## Reproduce
 
 ```sh
@@ -279,6 +316,7 @@ tools/dev/locked-build.sh cmake --build build/local -j2 --target sv_tests_ai_dsp
 ./build/local/tests/sv_tests_ai_dsp "[dsp-port]"
 ./build/local/tests/sv_ai_dsp_report                                   # exit 1 on any FAIL or ERROR
 python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --out /tmp/parity
+python prototypes/ai-dsp/port_parity.py --cli build/local/tests/sv_ai_dsp_cli --part tempo --out /tmp/parity-tempo   # or key, rest: the same run in parts
 python prototypes/ai-dsp/reference_bounds.py --cli build/local/tests/sv_ai_dsp_cli --out /tmp/bounds
 SV_AI_DSP_CLI=build/local/tests/sv_ai_dsp_cli python -m unittest discover -s prototypes/ai-dsp -p 'test_port*.py'
 ```

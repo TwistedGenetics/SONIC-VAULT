@@ -206,3 +206,52 @@ class TestFindingsKeyVersion050(unittest.TestCase):
         x = s.progression_chords([(9, "min"), (5, "maj"), (0, "maj"), (7, "maj")], sr, 8509, timbre="saw")
         r = key.detect_key(x, sr, version=key.V050)
         self.assertEqual((r.gate, [(t, m) for t, m, _ in r.relative_pair]), ("relative_ambiguous", [(0, "major"), (9, "minor")]))
+
+
+class TestFindingsKeyVersion060(unittest.TestCase):
+    """F-D24 (chords that fit two scales) and F-D12 (detuned chords): key/0.6.0-proto; 0.5.0 frozen. fresh10's designs,
+    development material since its single run on 14 December 2026, at other tonics and seeds; never fresh11."""
+
+    deg = staticmethod(lambda t, ch: [((t + i) % 12, q) for i, q in ch])
+
+    def test_f_d24_loops_that_fit_two_scales_get_no_key(self):
+        for t, mode, chords, timbre, cs, sr, bass in (
+                (2, "minor", [(3, "maj"), (3, "maj"), (10, "maj"), (0, "min")], "saw", 1.05, 48000, False),       # III-III-VII-i
+                (9, "major", [(0, "maj"), (7, "maj"), (0, "maj"), (7, "maj")], "square", 0.8, 48000, True),       # I-V-I-V
+                (6, "major", [(0, "maj"), (7, "maj"), (0, "maj"), (7, "maj")], "triangle", 0.7, 44100, True)):
+            with self.subTest(t=t, chords=chords, timbre=timbre):
+                x = s.progression_chords(self.deg(t, chords), sr, 71000 + t, chord_seconds=cs, timbre=timbre, bass=bass)
+                old = key.detect_key(x, sr, version=key.V050)
+                new = key.detect_key(x, sr, version=key.V060)
+                self.assertEqual(old.gate, "ok")
+                self.assertNotEqual((old.tonic, old.mode), (t, mode))           # 0.5.0 frozen: a wrong key
+                # no key; the scale ambiguity holds whichever refusal comes first (a vamp whose segments all hold both
+                # chords can also pass the one-chord test: static_harmony)
+                self.assertIn(new.gate, ("scale_ambiguous", "static_harmony"))
+                self.assertIsNone(new.tonic)
+                self.assertGreaterEqual(len(new.scale_pairs), 2)
+                self.assertIn((t if mode == "major" else (t + 3) % 12), [M for M, _, _ in new.scale_pairs])
+
+    def test_f_d12_detuned_chords_are_one_chord(self):
+        for root, kind in ((45, "maj7"), (40, "sus4"), (51, "min")):
+            with self.subTest(kind=kind):
+                x = s.normalise(sum(s.reese_release(s.midi_to_hz(n), 3.4, 48000, 13, 4, 0.25) for n in s.chord_voicing(root, kind)))
+                r = key.detect_key(x, 48000, version=key.V060)
+                self.assertNotIn(r.gate, ("ok", "relative_ambiguous"))
+                self.assertTrue(r.one_chord)
+
+    def test_seven_pitch_class_loops_keep_their_key(self):
+        for x, sr, want in ((s.progression(0, "major", 44100), 44100, (0, "major")), (s.progression(9, "minor", 44100), 44100, (9, "minor")),
+                            (s.progression_chords(self.deg(5, [(2, "min"), (2, "min"), (7, "maj"), (0, "maj")]), 48000, 71100,
+                                                  chord_seconds=1.05, timbre="saw", bass=False), 48000, (5, "major"))):
+            r = key.detect_key(x, sr, version=key.V060)
+            self.assertEqual((r.gate, r.tonic, r.mode), ("ok",) + want)
+            self.assertEqual(len(r.scale_pairs), 1)
+            self.assertFalse(r.one_chord)
+
+    def test_default_and_frozen_versions(self):
+        # The default became key/0.6.0-proto on 14 December 2026; 0.5.0 stays selectable and unchanged.
+        self.assertEqual(key.METHOD_VERSION, key.V060)
+        self.assertIn(key.V050, key.VERSIONS)
+        r = key.detect_key(s.progression(0, "major", 44100), 44100, version=key.V050)
+        self.assertEqual((r.scale_pairs, r.one_chord), ([], None))

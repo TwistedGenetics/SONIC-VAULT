@@ -1,0 +1,11 @@
+# Output of diag11.py (14 December 2026, ~12:50 UTC, after the single run; working tree at 16d6128 plus uncommitted C++).
+# Linux x86-64, Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1; 5.4 s. Only SPARSE4 rows and rows whose snap differs are printed.
+SPARSE4-kd11_a-157.5       0.6.0 ok 157.5 snapped True seam 0.7300299378284456 phrase None | 0.7.0 snapped True vetoed False phase -0.0018207793051263149
+SPARSE4-kd11_a-164.5       0.6.0 ok 164.49980960670183 snapped True seam 0.8433616811250118 phrase None | 0.7.0 snapped True vetoed False phase -0.0015931562688295507
+SPARSE4-kd11_b-157.5       0.6.0 ok 157.49416912646367 snapped False seam 0.5787384487612695 phrase 0.8510594147608804 | 0.7.0 snapped False vetoed False phase None
+SPARSE4-kd11_b-164.5       0.6.0 ok 164.4853850842008 snapped False seam 0.6407520542926898 phrase 0.7638267514799426 | 0.7.0 snapped False vetoed False phase None
+SPARSE4-kdg11_a-157.5      0.6.0 ok 157.5 snapped True seam 0.6457878816790822 phrase 0.9999968389019582 | 0.7.0 snapped True vetoed False phase -0.0005180668895942088
+SPARSE4-kdg11_a-164.5      0.6.0 ok 164.49980960670183 snapped True seam 0.6207257276665125 phrase 0.9960210146058958 | 0.7.0 snapped True vetoed False phase -0.0006538121409066326
+SPARSE4-kd1h11_a-157.5     0.6.0 ok 157.5 snapped True seam 0.8927538427883216 phrase None | 0.7.0 snapped True vetoed False phase -0.0011493156714970103
+SPARSE4-kd1h11_a-164.5     0.6.0 ok 164.49980960670183 snapped True seam 0.9718526631035068 phrase None | 0.7.0 snapped True vetoed False phase -0.000790802808311921
+done

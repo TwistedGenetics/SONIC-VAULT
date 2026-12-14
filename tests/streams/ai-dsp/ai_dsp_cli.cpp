@@ -1,11 +1,11 @@
 // Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
 // Stream D. Reads raw little-endian float32 mono and prints one JSON object. Tests and tools only.
-//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1|0.4.2|0.5.0|0.6.0]   (default 0.4.0)
-//   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0|0.4.0|0.5.0]   (default 0.3.0)
+//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1|0.4.2|0.5.0|0.6.0|0.7.0]   (default 0.4.0)
+//   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0|0.4.0|0.5.0|0.6.0]   (default 0.3.0)
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
 //   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
-//   sv_ai_dsp_cli root   <file.f32> <sample rate> [0.3.0|0.4.0|0.5.0]   (default 0.3.0)
+//   sv_ai_dsp_cli root   <file.f32> <sample rate> [0.3.0|0.4.0|0.5.0|0.6.0]   (default 0.3.0)
 //   sv_ai_dsp_cli written <file.f32> <sample rate> <written pc> <written octave|none> <c3|c4>
 //                        (root-note/0.4.0, then written-compare/0.1.0 and 0.2.0 on its measurement)
 //   sv_ai_dsp_cli resample <file.f32> <sample rate>   (to 22.05 kHz, the analysis rate; for reference_bounds.py)
@@ -86,6 +86,7 @@ int main (int argc, char** argv)
         if (argc >= 5 && std::string (argv[4]) == "0.4.2") settings.method = TempoMethod::v042;
         if (argc >= 5 && std::string (argv[4]) == "0.5.0") settings.method = TempoMethod::v050;
         if (argc >= 5 && std::string (argv[4]) == "0.6.0") settings.method = TempoMethod::v060;
+        if (argc >= 5 && std::string (argv[4]) == "0.7.0") settings.method = TempoMethod::v070;
         const auto r = estimateTempo (x.data(), n, rate, settings);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
@@ -94,19 +95,20 @@ int main (int argc, char** argv)
         std::printf ("{\"method\": %s, \"gate\": %s, \"bpm\": %s, \"score\": %s, \"family_score\": %s, \"snapped\": %s, "
                      "\"loop_beats\": %d, \"unsnapped_bpm\": %s, \"seam_correlation\": %s, \"onsets\": %d, \"candidates\": %s, "
                      "\"half_beat\": %s, \"loop_evidence\": %s, \"gate_bpm\": %s, \"sparse_loop\": %s, \"grid_alignment\": %s, \"bar_repeat\": %s, "
-                     "\"hits\": %s, \"percussive_share\": %s, \"phrase_evidence\": %s, \"phrase_seam\": %s}\n",
+                     "\"hits\": %s, \"percussive_share\": %s, \"phrase_evidence\": %s, \"phrase_seam\": %s, \"grid_phase\": %s, \"snap_vetoed\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), opt (r.bpm).c_str(), opt (r.score).c_str(), opt (r.familyScore).c_str(),
                      r.snapped ? "true" : "false", r.loopBeats, opt (r.unsnappedBpm).c_str(), opt (r.seamCorrelation).c_str(), r.onsets, c.c_str(),
                      r.halfBeat ? "true" : "false", r.loopEvidence ? "true" : "false", opt (r.gateBpm).c_str(),
                      r.sparseLoop ? "true" : "false", opt (r.gridAlignment).c_str(), opt (r.barRepeat).c_str(), optInt (r.hits).c_str(),
                      opt (r.percussiveShare).c_str(), r.phraseEvidence.empty() ? "null" : str (r.phraseEvidence).c_str(),
-                     opt (r.phraseSeam).c_str());
+                     opt (r.phraseSeam).c_str(), opt (r.gridPhase).c_str(), r.snapVetoed ? "true" : "false");
     }
     else if (mode == "key")
     {
         const std::string kv = argc >= 5 ? std::string (argv[4]) : std::string ("0.3.0");
         const auto r = detectKey (x.data(), n, rate, KeyProfile::krumhansl,
-                                  kv == "0.2.0" ? KeyMethod::v020 : kv == "0.4.0" ? KeyMethod::v040 : kv == "0.5.0" ? KeyMethod::v050 : KeyMethod::v030);
+                                  kv == "0.2.0" ? KeyMethod::v020 : kv == "0.4.0" ? KeyMethod::v040 : kv == "0.5.0" ? KeyMethod::v050
+                                  : kv == "0.6.0" ? KeyMethod::v060 : KeyMethod::v030);
         std::string pair = "[";
         for (std::size_t i = 0; i < r.relativePair.size(); ++i)
             pair += (i ? ", [" : "[") + std::to_string (r.relativePair[i].tonic) + ", " + str (r.relativePair[i].minor ? "minor" : "major") + ", " + num (r.relativePair[i].r) + "]";
@@ -117,13 +119,19 @@ int main (int argc, char** argv)
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
             c += (i ? ", [" : "[") + std::to_string (r.candidates[i].tonic) + ", " + str (r.candidates[i].minor ? "minor" : "major") + ", " + num (r.candidates[i].r) + "]";
         c += "]";
+        std::string sp = "[";
+        for (std::size_t i = 0; i < r.scalePairs.size(); ++i)
+            sp += (i ? ", [" : "[") + std::to_string (r.scalePairs[i].majorTonic) + ", " + std::to_string (r.scalePairs[i].minorTonic) + ", "
+                  + num (r.scalePairs[i].outside) + "]";
+        sp += "]";
         std::printf ("{\"method\": %s, \"gate\": %s, \"name\": %s, \"score\": %s, \"margin\": %s, \"tuning_cents\": %s, "
                      "\"harmonic_ratio\": %s, \"harmonic_change\": %s, \"candidates\": %s, \"opening_bass\": %s, \"tonic_evidence\": %s, "
-                     "\"single_series\": %s, \"relative_pair\": %s, \"bass_chroma\": %s}\n",
+                     "\"single_series\": %s, \"relative_pair\": %s, \"bass_chroma\": %s, \"scale_pairs\": %s, \"one_chord\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), r.tonic ? str (r.name()).c_str() : "null", opt (r.score).c_str(), opt (r.margin).c_str(),
                      opt (r.tuningCents).c_str(), opt (r.harmonicRatio).c_str(), opt (r.harmonicChange).c_str(), c.c_str(),
                      optInt (r.openingBass).c_str(), r.tonicEvidence.empty() ? "null" : str (r.tonicEvidence).c_str(),
-                     r.singleSeries ? (*r.singleSeries ? "true" : "false") : "null", pair.c_str(), bass.c_str());
+                     r.singleSeries ? (*r.singleSeries ? "true" : "false") : "null", pair.c_str(), bass.c_str(), sp.c_str(),
+                     r.oneChord ? (*r.oneChord ? "true" : "false") : "null");
     }
     else if (mode == "octave" && argc >= 5)
         std::printf ("%s\n", octaveJson (checkOctave (x.data(), n, rate, std::strtod (argv[4], nullptr))).c_str());
@@ -139,7 +147,8 @@ int main (int argc, char** argv)
     {
         const std::string rv = argc >= 5 ? std::string (argv[4]) : std::string ("0.3.0");
         const auto r = estimateRootNote (x.data(), n, rate, true,
-                                         rv == "0.4.0" ? RootNoteMethod::v040 : rv == "0.5.0" ? RootNoteMethod::v050 : RootNoteMethod::v030);
+                                         rv == "0.4.0" ? RootNoteMethod::v040 : rv == "0.5.0" ? RootNoteMethod::v050
+                                         : rv == "0.6.0" ? RootNoteMethod::v060 : RootNoteMethod::v030);
         std::string oc = "[";
         for (std::size_t i = 0; i < r.octaveCandidates.size(); ++i)
             oc += (i ? ", [" : "[") + std::to_string (r.octaveCandidates[i].midi) + ", " + num (r.octaveCandidates[i].explained) + ", "

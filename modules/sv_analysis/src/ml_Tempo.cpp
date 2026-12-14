@@ -15,6 +15,7 @@ constexpr double minPeriodicity = 0.2, snapTolerance = 0.015, seamMinCorrelation
 constexpr int kMultiples = 8, minOnsets = 4, familyMinOnsets = 8;
 constexpr int loopBeats[] = { 8, 16, 32, 64 };
 constexpr double fps = (double) analysisRate / (double) hop;   // 172.265625, exact
+constexpr double pi = 3.14159265358979323846;
 
 double timeFrame (double t) { return (t * analysisRate + (double) nFft / 2) / (double) hop; }
 double frameTime (double j) { return (j * (double) hop - (double) nFft / 2) / analysisRate; }
@@ -72,6 +73,49 @@ constexpr int sparseStrongMinHits = 6;
 // phrases or more snaps when its seam correlates at least 0.98 with the boundary one phrase earlier.
 constexpr int phraseBars = 2;
 constexpr double phraseMinCorrelation = 0.98;
+// tempo/0.7.0: the grid phase of the hits (F-D28)
+constexpr double phaseReference = -0.015, phaseTolerance = 0.020, phaseSkipSeconds = 0.03;
+constexpr std::size_t phaseMinHits = 4;
+
+// hit_times (0.7.0): frame times of the hits, refined by parabolic interpolation of the onset envelope at each peak.
+std::vector<double> hitTimes (const std::vector<double>& env, const std::vector<std::size_t>& pk, const std::vector<bool>& flags)
+{
+    std::vector<double> out;
+    for (std::size_t i = 0; i < pk.size(); ++i)
+    {
+        if (! flags[i]) continue;
+        const std::size_t p = pk[i];
+        double j = (double) p;
+        if (p > 0 && p + 1 < env.size())
+        {
+            const double a = env[p - 1], b = env[p], c = env[p + 1];
+            const double d = a - 2.0 * b + c;
+            if (d != 0.0) j += 0.5 * (a - c) / d;
+        }
+        out.push_back (frameTime (j));
+    }
+    return out;
+}
+
+// grid_phase (0.7.0): circular mean of the hit times after 30 ms, re the latency, modulo the 16th-note step of bpm (s).
+std::optional<double> gridPhase (const std::vector<double>& times, double bpm)
+{
+    std::vector<double> t;
+    for (double v : times)
+        if (v > phaseSkipSeconds) t.push_back (v - phaseReference);
+    if (t.size() < phaseMinHits) return std::nullopt;
+    const double step = 15.0 / bpm;
+    double re = 0, im = 0;
+    for (double v : t)
+    {
+        const double a = 2.0 * pi * v / step;
+        re += std::cos (a);
+        im += std::sin (a);
+    }
+    re /= (double) t.size();
+    im /= (double) t.size();
+    return std::atan2 (im, re) / (2.0 * pi) * step;
+}
 constexpr std::size_t hpssFft = 2048, hpssHop = 512;
 
 // _grid_alignment: the largest share of onset times within the tolerance of a grid of the period, over 48 phases.
@@ -293,13 +337,14 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
-    const bool v060 = st.method == TempoMethod::v060;
+    const bool v070 = st.method == TempoMethod::v070;
+    const bool v060 = st.method == TempoMethod::v060 || v070;       // 0.7.0 includes every 0.6.0 rule
     const bool v050 = st.method == TempoMethod::v050 || v060;       // 0.6.0 includes every 0.5.0 rule
     const bool v042 = st.method == TempoMethod::v042 || v050;       // 0.5.0 includes every 0.4.2 rule
     const bool v041 = st.method == TempoMethod::v041 || v042;       // 0.4.2 includes every 0.4.1 rule
     const bool v040 = st.method == TempoMethod::v040 || v041;       // 0.4.1 includes every 0.4.0 rule
     const bool v031 = st.method == TempoMethod::v031 || v040;       // 0.4.0 includes every 0.3.1 rule
-    res.method = v060 ? tempoVersion060 : v050 ? tempoVersion050 : v042 ? tempoVersion042 : v041 ? tempoVersion041 : v040 ? tempoVersion
+    res.method = v070 ? tempoVersion070 : v060 ? tempoVersion060 : v050 ? tempoVersion050 : v042 ? tempoVersion042 : v041 ? tempoVersion041 : v040 ? tempoVersion
                : v031 ? tempoVersion031 : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
@@ -326,6 +371,15 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
     }
 
     const auto r = autocorrelation (env);
+    // 0.7.0 (F-D28): a snap to b needs the hits on b's grid, counted from the file's start.
+    const std::vector<double> times = v070 ? hitTimes (env, pk, flags) : std::vector<double> {};
+    auto onGrid = [&] (double b)
+    {
+        if (! v070) return true;
+        res.gridPhase = gridPhase (times, b);
+        if (res.gridPhase && std::abs (*res.gridPhase) > phaseTolerance) { res.snapVetoed = true; return false; }
+        return true;
+    };
     // np.arange(lo, 2 lo, 0.05): length ceil(lo / 0.05), values lo + i * ((lo + 0.05) - lo).
     const double lo = st.preferredLo, hi = 2.0 * st.preferredLo;
     const bool half = v031 && 4.0 * 60.0 * fps / lo > maxLagFraction * (double) (r.size() - 1);
@@ -390,6 +444,7 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 if ((c.alignment >= sparseMinAlignment && c.barRepeat >= sparseMinBarRepeat)
                     || (v050 && *res.hits >= sparseStrongMinHits && c.alignment >= sparseStrongAlignment))
                 {
+                    if (! onGrid (c.bpm)) break;            // 0.7.0: the first passing candidate is refused, no other is tried
                     res.gate = "ok";
                     res.bpm = c.bpm;
                     res.snapped = true;
@@ -431,7 +486,9 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 res.phraseSeam = seamCorrelation (x, sampleRate, bestBpm, bestN, phraseBars);
                 if (*res.phraseSeam >= phraseMinCorrelation) res.phraseEvidence = "phrase_seam";
             }
-            if (c >= seamMinCorrelation || ! res.phraseEvidence.empty())
+            if ((c >= seamMinCorrelation || ! res.phraseEvidence.empty()) && ! onGrid (bestBpm))
+                res.phraseEvidence.clear();
+            else if (c >= seamMinCorrelation || ! res.phraseEvidence.empty())
             {
                 res.unsnappedBpm = bpm;
                 res.bpm = bestBpm;
@@ -460,7 +517,7 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 if (v060 && seam < seamMinCorrelation && n >= 2 * 4 * phraseBars)
                     phraseSeam = seamCorrelation (x, sampleRate, b, n, phraseBars);
                 const bool phraseOk = phraseSeam && *phraseSeam >= phraseMinCorrelation;
-                if ((seam >= seamMinCorrelation || phraseOk) && familyOf (b) >= familyOf (bpm))
+                if ((seam >= seamMinCorrelation || phraseOk) && familyOf (b) >= familyOf (bpm) && onGrid (b))
                 {
                     if (phraseOk) { res.phraseEvidence = "phrase_seam"; res.phraseSeam = phraseSeam; }
                     res.unsnappedBpm = bpm;

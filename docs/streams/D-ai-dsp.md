@@ -277,3 +277,18 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
   - F-D29 (new): a wide Reese at MIDI 37 reported as MIDI 56 (gate ok);
   - F-D28 (new): the bar-level seam snaps near-whole-beat excerpts to a wrong exact tempo (63 of 200 on a stress null, every version);
   - F-D12 gating rows for key/0.3.0 and 0.4.0 in C++ (intended).
+
+**Session of 14 December 2026, continued (lead's third list).**
+- **fresh11** (`4f54120`) committed before any method change.
+- **Set 0.7.0** (`e2fd3c5`), developed on development material only (fresh10 included since its run):
+  - `key/0.6.0-proto`: `scale_ambiguous` when the used pitch classes fit two relative pairs' scales (F-D24), and a one-chord test (F-D12);
+  - `tempo/0.7.0-proto`: a snap needs the hits on the loop's grid counted from the file start (F-D28, partly);
+  - `root-note/0.6.0-proto`: a measured pitch that is a harmonic of one detuned series is withdrawn (F-D29).
+  - Cost recorded: key/0.6.0 refuses 216 right keys on development material and moves two exact-key records of the fresh matrix to FAIL (refusals); for the reviewer.
+- **Frozen** (`dfc30d8`); **fresh11 run once** (`16d6128`): gating **693 PASS, 18 FAIL, 0 ERROR of 711** (synthetic, not real-world accuracy).
+  - Fixed on untouched data: F-D24 (0/360 wrong, by refusal), F-D12 (8/8 detuned chords refused).
+  - Partly: F-D28 (8/40 excerpts snapped wrong, 5 of them cut at a beat).
+  - Open: F-D22 (2-bar 13/20, 4-bar 6/8).
+  - New: F-D30, random hits at the rhythm gate's edge got a tempo (unsnapped).
+- **C++ ports** `key/0.6.0`, `root-note/0.6.0`, `tempo/0.7.0` (`4a5d487`), selectable, defaults unchanged: parity 1,563/1,563 (314 new); Catch2: the three new cases pass, only the two intended gating failures remain.
+- **Open:** F-D22 (one-phrase loops; 4-bar loops whose phrase seam is below 0.98), F-D28 (excerpts cut at a beat), F-D30, F-D12 gating rows for key/0.3.0 and 0.4.0 in C++ (intended), F-D17 (owner).

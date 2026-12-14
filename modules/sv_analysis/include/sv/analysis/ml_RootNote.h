@@ -21,7 +21,7 @@
 //                     octave stack or a weak fundamental; the settled f0 refined from its harmonic partials at the
 //                     input rate (used within 30 cents).
 // Gates: ok, too_short (under 86.4 ms), silent (peak below 1e-4), atonal (no stable run), not_single_pitch,
-// octave_ambiguous (pitch class only). Only the first 4 s are analysed. Runs in the analysis worker (allocates).
+// octave_ambiguous (pitch class only), series_harmonic (0.6.0: a harmonic of one detuned series; no pitch class). Only the first 4 s are analysed. Runs in the analysis worker (allocates).
 #include "sv/analysis/ml_OctaveCheck.h"
 #include <cstdint>
 #include <optional>
@@ -35,6 +35,7 @@ inline constexpr const char* polyphonyVersion = "polyphony/0.2.0";      // port 
 inline constexpr const char* rootNoteVersion = "root-note/0.3.0";       // port of root-note/0.3.0-proto (the default)
 inline constexpr const char* rootNoteVersion040 = "root-note/0.4.0";    // port of root-note/0.4.0-proto, selectable (E-116)
 inline constexpr const char* rootNoteVersion050 = "root-note/0.5.0";    // port of root-note/0.5.0-proto, selectable (E-116)
+inline constexpr const char* rootNoteVersion060 = "root-note/0.6.0";    // port of root-note/0.6.0-proto, selectable (E-116)
 
 /** root-note/0.4.0 adds the Review 02 policy "preserve alternative octave candidates": whenever a pitch is found
     (gate ok or octave_ambiguous), the reported note and the notes an octave below and above, each with the share
@@ -44,8 +45,13 @@ inline constexpr const char* rootNoteVersion050 = "root-note/0.5.0";    // port 
     root-note/0.5.0 adds candidates when the note is refused (F-D27): on the gates atonal and not_single_pitch only, the
     candidates of the centre of the detuned cluster at the lowest strong partial, when the material is one detuned
     harmonic series (at least 0.95 of the partial energy within 60 cents of that centre's harmonics) and not noise-like
-    (spectral flatness below 0.05). The gate stays and no root is reported. */
-enum class RootNoteMethod { v030, v040, v050 };
+    (spectral flatness below 0.05). The gate stays and no root is reported.
+    root-note/0.6.0 adds a harmonic-of-the-series check (F-D29): when a pitch f is measured (gate ok or octave_ambiguous)
+    and the whole analysed sound (the first 4 s) is one detuned harmonic series as above, with centre fc, and f lies within
+    50 cents of h x fc (h = 2 to 5, h = round(f / fc)) while f's harmonics explain at least 0.2 less of the partial energy
+    than fc's, f is a harmonic of the series: the candidates become those of fc, the root is withdrawn, and the gate
+    becomes octave_ambiguous for h = 2 or 4 (the pitch class stays) or series_harmonic for h = 3 or 5 (no pitch class). */
+enum class RootNoteMethod { v030, v040, v050, v060 };
 struct OctaveCandidate { int midi = 0; double explained = 0; std::optional<double> partialDb; };
 
 struct PitchTrack
@@ -86,7 +92,7 @@ struct RootNoteResult
     std::vector<PitchRun> runs;
     std::vector<int> harmonicLocks;                    // indices of runs skipped as harmonic locks
     std::vector<OctaveCandidate> octaveCandidates;     // 0.4.0: low to high; empty without a pitch (0.5.0: see above)
-    std::optional<double> seriesHz;                    // 0.5.0, refused gates: centre of the detuned cluster
+    std::optional<double> seriesHz;                    // 0.5.0, refused gates (0.6.0: and series harmonics): centre of the detuned cluster
     std::optional<double> seriesExplained;             // 0.5.0, refused gates: energy within 60 cents of its harmonics
     std::optional<double> spectralFlatness;            // 0.5.0, refused gates: of the analysed segment
 };

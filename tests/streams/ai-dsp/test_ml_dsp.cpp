@@ -624,3 +624,125 @@ TEST_CASE ("root-note/0.5.0: a refused wide Reese gets octave candidates; chords
     const auto dflt = estimateRootNote (chord.data(), (std::int64_t) chord.size(), 44100);
     CHECK (dflt.method == std::string (rootNoteVersion));
 }
+
+TEST_CASE ("key/0.6.0: chords that fit two scales and one detuned chord get no key; seven-note progressions keep theirs", "[ai-dsp][dsp-port]")
+{
+    // F-D24: a I-V-I-V vamp uses five pitch classes, which lie in the scales of two relative pairs (the tonic's and the
+    // dominant's): no key (scale_ambiguous, or static_harmony when its segments all hold both chords).
+    for (int tonic : { 2, 7 })
+    {
+        const auto v = syn::chordLoop ({ { tonic, false }, { (tonic + 7) % 12, false }, { tonic, false }, { (tonic + 7) % 12, false } }, 44100, false);
+        const auto r = detectKey (v.data(), (std::int64_t) v.size(), 44100, KeyProfile::krumhansl, KeyMethod::v060);
+        INFO ("I-V-I-V on " << tonic << ": gate " << r.gate << ", scale pairs " << r.scalePairs.size());
+        CHECK (r.method == std::string (keyVersion060));
+        CHECK (r.gate != "ok");
+        CHECK (r.gate != "relative_ambiguous");
+        CHECK_FALSE (r.tonic.has_value());
+        CHECK (r.scalePairs.size() >= 2);
+    }
+    // A plain I-IV-V-I progression uses seven pitch classes: one pair's scale holds them, and the key is kept.
+    for (int tonic : { 0, 5 })
+    {
+        const auto p = syn::progression (tonic, false, 44100, false);
+        const auto r = detectKey (p.data(), (std::int64_t) p.size(), 44100, KeyProfile::krumhansl, KeyMethod::v060);
+        INFO ("I-IV-V-I on " << tonic << ": gate " << r.gate);
+        CHECK (r.scalePairs.size() == 1);
+        CHECK (r.oneChord == false);
+        CHECK (((r.gate == "ok" && r.tonic == tonic && r.minor == false)
+                || (r.gate == "relative_ambiguous" && r.relativePair.size() == 2 && r.relativePair[0].tonic == tonic)));
+    }
+    // F-D12: one detuned chord (four notes, four saws each, +/-13 cents): no key.
+    const auto chord = syn::mix ({ syn::detunedSaws (syn::midiHz (43), 3.4, 48000, 13, 4), syn::detunedSaws (syn::midiHz (47), 3.4, 48000, 13, 4),
+                                   syn::detunedSaws (syn::midiHz (50), 3.4, 48000, 13, 4), syn::detunedSaws (syn::midiHz (54), 3.4, 48000, 13, 4) });
+    const auto c = detectKey (chord.data(), (std::int64_t) chord.size(), 48000, KeyProfile::krumhansl, KeyMethod::v060);
+    INFO ("detuned G maj7: gate " << c.gate);
+    CHECK (c.gate != "ok");
+    CHECK (c.gate != "relative_ambiguous");
+    // key/0.5.0 is unchanged: no scale pairs, no one-chord test; the default stays key/0.3.0 (E-116).
+    const auto p = syn::progression (0, false, 44100, false);
+    const auto o = detectKey (p.data(), (std::int64_t) p.size(), 44100, KeyProfile::krumhansl, KeyMethod::v050);
+    CHECK (o.scalePairs.empty());
+    CHECK_FALSE (o.oneChord.has_value());
+    CHECK (detectKey (p.data(), (std::int64_t) p.size(), 44100).method == std::string (keyVersion));
+}
+
+TEST_CASE ("root-note/0.6.0: a measured pitch that is a harmonic of one detuned series is withdrawn; clean tones are unchanged", "[ai-dsp][dsp-port]")
+{
+    // F-D29. Wide detuned saws: whatever is measured, 0.6.0 never reports a root or pitch class other than the note's.
+    // A withdrawn third or fifth harmonic is series_harmonic with the candidates of the series' centre.
+    for (int midi : { 37, 43, 48 })
+        for (auto [nSaws, cents] : { std::pair<int, double> { 12, 40.0 }, std::pair<int, double> { 8, 33.0 } })
+        {
+            const auto x = syn::detunedSaws (syn::midiHz (midi), 1.1, 44100, cents, nSaws);
+            const auto b = estimateRootNote (x.data(), (std::int64_t) x.size(), 44100, true, RootNoteMethod::v060);
+            INFO ("MIDI " << midi << ", " << nSaws << " saws: gate " << b.gate << ", root " << (b.rootMidi ? *b.rootMidi : -1));
+            CHECK (b.method == std::string (rootNoteVersion060));
+            if (b.gate == "ok") CHECK (b.rootMidi == midi);
+            if (b.gate == "octave_ambiguous") CHECK (b.pitchClass == midi % 12);
+            if (b.gate == "series_harmonic")
+            {
+                CHECK_FALSE (b.rootMidi.has_value());
+                CHECK_FALSE (b.pitchClass.has_value());
+                REQUIRE (b.octaveCandidates.size() == 3);
+                CHECK (b.octaveCandidates[1].midi == midi);
+            }
+        }
+    for (int midi : { 35, 45 })
+    {
+        const auto x = syn::additive (syn::midiHz (midi), 1.1, 48000, syn::sawAmps (30));
+        const auto a = estimateRootNote (x.data(), (std::int64_t) x.size(), 48000, true, RootNoteMethod::v050);
+        const auto b = estimateRootNote (x.data(), (std::int64_t) x.size(), 48000, true, RootNoteMethod::v060);
+        CHECK (a.gate == b.gate);
+        CHECK (a.rootMidi == b.rootMidi);
+        CHECK (b.rootMidi == midi);
+    }
+}
+
+TEST_CASE ("tempo/0.7.0: loops keep their exact snap; excerpts cut off the grid lose a wrong one; no snap is added", "[ai-dsp][dsp-port]")
+{
+    TempoSettings v060, v070;
+    v060.method = TempoMethod::v060;
+    v070.method = TempoMethod::v070;
+    // Loops trimmed to their grid: as 0.6.0, and the hits are on the grid.
+    for (int pattern : { 0, 1, 2 })
+        for (double bpm : { 128.0, 165.0, 172.0 })
+        {
+            const auto x = syn::drumLoop (bpm, 2, 44100, pattern, 300u + (std::uint32_t) pattern);
+            const auto a = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v060);
+            const auto b = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v070);
+            INFO ("pattern " << pattern << ", " << bpm << " BPM: 0.6.0 snapped " << a.snapped << ", 0.7.0 snapped " << b.snapped);
+            CHECK (b.method == std::string (tempoVersion070));
+            CHECK (a.gate == b.gate);
+            CHECK (a.snapped == b.snapped);
+            CHECK (a.bpm == b.bpm);
+            CHECK_FALSE (b.snapVetoed);
+            if (b.snapped) { REQUIRE (b.gridPhase.has_value()); CHECK (std::abs (*b.gridPhase) <= 0.020); }
+        }
+    // Excerpts of an 8-bar loop starting half a 16th note into a step, cut 0.1 to 0.3 % away from a whole number of beats:
+    // a snap would be a wrong exact tempo (F-D28). 0.7.0 only ever removes a snap, and removes the wrong ones it sees.
+    int removed = 0;
+    for (int pattern : { 1, 2, 0 })
+        for (double e : { 0.001, 0.002, -0.003 })
+        {
+            const double bpm = 165.0, step = 15.0 / bpm;
+            const auto loop = syn::drumLoop (bpm, 8, 44100, pattern, 400u + (std::uint32_t) pattern);
+            const auto off = (std::size_t) std::llround ((5.5 * step) * 44100);
+            const auto len = (std::size_t) std::llround (16 * 60.0 / bpm * (1 + e) * 44100);
+            const std::vector<float> x (loop.begin() + (std::ptrdiff_t) off, loop.begin() + (std::ptrdiff_t) (off + len));
+            const auto a = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v060);
+            const auto b = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v070);
+            INFO ("pattern " << pattern << ", e " << e << ": 0.6.0 snapped " << a.snapped << ", 0.7.0 snapped " << b.snapped << " vetoed " << b.snapVetoed);
+            if (b.snapped) { CHECK (a.snapped); CHECK (a.bpm == b.bpm); }
+            if (a.snapped && ! b.snapped)
+            {
+                ++removed;
+                CHECK (b.snapVetoed);
+                REQUIRE (b.gridPhase.has_value());
+                CHECK (std::abs (*b.gridPhase) > 0.020);
+                CHECK (b.bpm == a.unsnappedBpm);
+            }
+        }
+    CHECK (removed > 0);
+    const auto loop = syn::drumLoop (165.0, 2, 44100, 1, 300u);
+    CHECK (estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100).method == std::string (tempoVersion));   // default 0.4.0 (E-116)
+}
