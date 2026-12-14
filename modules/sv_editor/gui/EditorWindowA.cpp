@@ -9,6 +9,7 @@
 namespace sv::editor::gui {
 
 namespace {
+std::string sliceCount (std::size_t n) { return std::to_string (n) + (n == 1 ? " slice" : " slices"); }
 
 // ------------------------------------------------------------------------------------------ reasons
 // Why a control is unavailable. Each names the decision or measurement it waits for.
@@ -439,6 +440,7 @@ EditorWindowA::EditorWindowA()
     };
     wave.onPlayheadSet = [this] (std::int64_t f) { model.playhead = f; overview.setState (std::make_pair (model.regionStart, model.regionEnd), model.viewFrom, model.viewTo, f); emit ({ "playhead", f }); };
     wave.onRegionChanged = [this] (std::int64_t a, std::int64_t b) { setRegion (a, b); };
+    wave.onRegionDragEnded = [this] { emit ({ "region-done" }); };
     wave.snapFrame = [this] (std::int64_t f) { return snap.isOn() ? snapToZero (f) : f; };
     sliceMethod.onChange = [this] (int) { detectSlices(); };
     sensitivity.onChange = [this] (double v) { model.sensitivity = (int) std::lround (v * 100); if (sliceMethod.getSelected() == 0) detectSlices(); else repaint(); };
@@ -608,7 +610,7 @@ void EditorWindowA::refresh()
     }
     if (model.selectedSlice >= 0 && model.selectedSlice < (int) model.slices.size()) inset.setMarker (model.slices[(std::size_t) model.selectedSlice]);
     playSlice.setText ("\xe2\x96\xb6 Play slice " + std::to_string (model.selectedSlice + 1));
-    slicesToVirtual.setText ("Slices \xe2\x86\x92 " + std::to_string (model.slices.size()) + " virtual samples\xe2\x80\xa6");
+    slicesToVirtual.setText ("Slices \xe2\x86\x92 " + std::to_string (model.slices.size()) + (model.slices.size() == 1 ? " virtual sample\xe2\x80\xa6" : " virtual samples\xe2\x80\xa6"));
     removeSlice.setUnavailable (model.selectedSlice > 0 ? "" : "The first slice starts at the region start; move the Start marker instead.");
     addSlice.setUnavailable (model.playhead && *model.playhead > model.regionStart && *model.playhead < model.regionEnd ? "" : "Set the playhead inside the region first.");
 
@@ -806,7 +808,7 @@ void EditorWindowA::layoutChildren()
     const float sy = g.strip.getY() + 10, sx = g.sx, sw = g.sw;
     inset.setVisible (g.insetW > 0);
     atR (inset, g.cx, sy + 24.1f, g.insetW, 111.7f);
-    atR (sliceMethod, sx + measureText (std::to_string (model.slices.size()) + " slices", 17, Weight::bold) + 10, sy, (float) sliceMethod.preferredWidth(), 34);
+    atR (sliceMethod, sx + measureText (sliceCount (model.slices.size()), 17, Weight::bold) + 10, sy, (float) sliceMethod.preferredWidth(), 34);
     {
         const float sensX = (float) sliceMethod.getRight() + 10 + measureText ("Sensitivity", 15, Weight::regular) + 10;
         float right = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
@@ -1249,7 +1251,7 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
     }
     {
         const float base = baselineIn (sy, 34, 17);
-        baseText (g, std::to_string (model.slices.size()) + " slices", sx, base, 17, Weight::bold, C.ink);
+        baseText (g, sliceCount (model.slices.size()), sx, base, 17, Weight::bold, C.ink);
         const float x = (float) sliceMethod.getRight() + 10;
         baseText (g, "Sensitivity", x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
         baseText (g, std::to_string (model.sensitivity), (float) sensitivity.getRight() - 12 + 10, baselineIn (sy, 34, 15), 15, Weight::bold, C.ink);
@@ -1597,7 +1599,7 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
         if (p.x > r.getRight() - 120 && fx.unavailable.empty())
         {
             fx.state = fx.state == StageState::on ? StageState::bypassed : StageState::on;
-            emit ({ "effect", fx.state == StageState::on ? 1 : 0, 0, fx.name });
+            emit ({ "effect", fx.state == StageState::on ? 1 : 0, i, fx.name });
             repaint();
         }
         return;

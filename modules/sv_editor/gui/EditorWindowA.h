@@ -17,6 +17,8 @@
 // The window does not edit recipes itself: every action is reported as an Event for the host to apply
 // (EditSession, audition, the library); state that belongs to the view (zoom, selection, collapsed
 // sections, panel sizes) is kept here. Text that the host computes (positions, durations) is content.
+// EditorBinding (EditorBinding.h) is that host for the engine: it applies the Events to an
+// EditorController (sv_editor) and puts the engine's state back into the window.
 #include "EditorGui.h"
 
 namespace sv::editor::gui {
@@ -123,9 +125,11 @@ public:
         std::vector<int> keysOn;
     };
     /** Every action, for the host to apply. name: undo, redo, save, render, export, close, save-variation,
-        history (a = step), version (a = index), region (a, b), playhead (a), slice-select (a), slice-add (a),
-        slice-remove (a), slices-detected (a = count), stage (text = number, a = on), pitch (a = semitones,
-        text = cents), pitch-mode (a), time-mode (a), effect (text = name, a = state), effect-move (a -> b),
+        history (a = step), version (a = index), region (a, b; every step of a drag), region-done (the drag
+        ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slices-detected
+        (a = count, b = method; the starts are content().slices), stage (text = number, a = on), pitch
+        (a = semitones, text = cents), pitch-mode (a), time-mode (a), effect (b = index, text = name,
+        a = on), effect-move (a -> b),
         effect-add (text), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
         x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a), copy-as (a),
         collection (text), name (text). */

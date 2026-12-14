@@ -9,6 +9,8 @@
 // Exit status: 0 when every check passes, 1 otherwise (missing input is an error, never a pass).
 #include "EditorGui.h"
 #include "EditorWindowA.h"
+#include "EditorBinding.h"
+#include "sv/editor/EditorController.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/dsp/ZeroCrossing.h"
@@ -497,8 +499,9 @@ int main (int argc, char** argv)
             std::vector<const float*> ptr { pcm->channels[0].data(), pcm->channels[1].data() };
             const auto start = win.content().regionStart;
             check (start != rs && sv::dsp::isZeroCrossing ({ ptr.data(), 2, pcm->frames() }, start, sv::dsp::Slope::any)
-                       && events.back().name == "region" && win.content().slices.front() == start,
-                   "window: dragging Start with Snap on lands on a zero crossing; the first slice follows");
+                       && events.size() >= 2 && events[events.size() - 2].name == "region" && events.back().name == "region-done"
+                       && win.content().slices.front() == start,
+                   "window: dragging Start with Snap on lands on a zero crossing; the first slice follows; the drag's end is reported");
         }
         // the keyboard plays notes; Slices mode numbers the slice keys
         {
@@ -527,6 +530,91 @@ int main (int argc, char** argv)
         check (! unhosted.button ("Save")->isAvailable() && unhosted.button ("Save")->unavailableReason() == W::reason ("host"),
                "window: without the app, Save is unavailable and says why");
     }
+    // ================================================================================== the window bound to the engine
+    // EditorBinding applies the window's Events to an EditorController (EditSession, the renderer's checks) and
+    // shows the engine's state: history, rows, refusals and the render key come from the engine, not from wc.
+    {
+        sv::editor::EditorController ctl (*parsed.recipe, pcm);
+        ctl.setOpenedLabel ("Opened version 3");
+        W bound;
+        bound.setSize (1680, 1050);
+        bound.setHostConnected (true);
+        W::Content host = wc;   // the host's texts (name, file, versions, collections) and the view
+        host.history.clear();
+        host.slices.clear();
+        host.selectedSlice = host.playingSlice = -1;
+        bound.setContent (host);
+        EditorBinding binding (bound, ctl);
+        std::vector<W::Event> hostEvents;
+        std::vector<std::string> refusedWhy;
+        binding.onHostEvent = [&] (const W::Event& e) { hostEvents.push_back (e); };
+        binding.onRefused = [&] (const std::vector<std::string>& why) { refusedWhy = why; };
+        auto click = [&] (juce::Point<float> p) { auto e = mouse (bound, p); bound.mouseDown (e); bound.mouseUp (e); };
+        const auto& bc = bound.content();
+        bound.transportView().setPosition (wc.position, wc.positionDetail);
+        save (bound, out, "window-bound");   // the engine's state of the mockup's recipe, before any edit
+        check (bc.history.size() == 1 && bc.history[0].title == "Opened version 3" && bc.refusals.size() == 2 && bc.renderKey == "none (does not render)"
+                   && bc.recipeId == sv::recipe::recipeHash (*parsed.recipe) && bc.regionStart == rs && bc.regionEnd == re && bc.semitones == 3,
+               "bound: the window shows the engine's state (one history step, the renderer's two refusals, no render key, region, pitch)");
+        check (bc.effects.size() == 3 && bc.effects[1].name == "Vintage sampler" && bc.effects[1].unavailable == W::reason ("vintage")
+                   && bc.effects[2].state == StageState::bypassed && bc.stagesBefore[2].unavailable == W::reason ("dc"),
+               "bound: effect and stage rows come from the recipe, with the window's reasons for what is refused");
+        click (bound.modeBounds (5).getCentre());
+        check (ctl.recipe().time.mode == sv::recipe::TimeMode::none && bc.refusals.size() == 1 && bc.history.size() == 2
+                   && bc.history[1].title == "Time stretch off" && bc.historyCurrent == 1 && bc.timeMode == 5,
+               "bound: Off in Time stretch removes the stretch from the recipe: one undo step, one refusal left");
+        click (bound.stageBounds ("4").getCentre());
+        check (ctl.recipe().region.reverse && bc.stagesBefore[4].on && bc.history.back().title == "Reverse", "bound: the Reverse row reverses the recipe");
+        bound.button ("Undo")->onClick();
+        check (! ctl.recipe().region.reverse && ! bc.stagesBefore[4].on && bc.historyCurrent == 1 && bc.history.back().detail == "redo",
+               "bound: Undo restores the recipe and the row; the undone step is shown as redo");
+        bound.button ("Redo")->onClick();
+        check (ctl.recipe().region.reverse && bc.historyCurrent == 2, "bound: Redo applies it again");
+        click (bound.stageBounds ("4").getCentre());
+        // a drag of Start is one undo step, wherever it passes
+        {
+            const auto depth = ctl.session().undoDepth();
+            auto& wv = bound.waveform();
+            const float sx = wv.xAtFrame ((double) rs);
+            wv.mouseDown (mouse (wv, { sx, 200.f }));
+            for (float dx : { 12.f, 25.f, 37.f })
+            {
+                juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { sx + dx, 200.f }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &wv, &wv,
+                                       juce::Time::getCurrentTime(), { sx, 200.f }, juce::Time::getCurrentTime(), 1, false);
+                wv.mouseDrag (drag);
+            }
+            wv.mouseUp (mouse (wv, { sx + 37.f, 200.f }));
+            check (ctl.session().undoDepth() == depth + 1 && ctl.recipe().region.startFrame == bc.regionStart && bc.regionStart > rs
+                       && bc.history.back().title.rfind ("Region ", 0) == 0,
+                   "bound: a drag of Start is one undo step in the recipe, ending where the drag ended");
+        }
+        // the pitch box drag transposes the recipe
+        {
+            const auto b = bound.pitchBoxBounds (0).getCentre();
+            bound.mouseDown (mouse (bound, b));
+            juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y - 16 }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &bound, &bound,
+                                   juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
+            bound.mouseDrag (drag);
+            bound.mouseUp (drag);
+            check (ctl.recipe().pitch.transposeSemitones == 5 && bc.semitones == 5 && bc.history.back().title == "Pitch +5 st",
+                   "bound: dragging the Semitones box transposes the recipe (+5 st)");
+        }
+        // Transients detects slices; they become the session's slices (virtual slices)
+        bound.segmented ("Transients")->setSelected (2, true);   // Equal with one slice: nothing to change
+        bound.segmented ("Transients")->setSelected (0, true);
+        check (bc.slices.size() >= 2 && ctl.session().slices().size() + 1 == bc.slices.size() && ctl.session().sliceRecipes().size() == bc.slices.size(),
+               "bound: detected slices are the session's slices, one recipe per slice");
+        // a refused stage cannot be switched on; host commands go to the host and leave the recipe alone
+        const auto hash = ctl.session().recipeHash();
+        auto fx = bound.effectBounds (1);
+        click ({ fx.getRight() - 30, fx.getCentreY() });
+        check (ctl.session().recipeHash() == hash && bc.effects[1].state == StageState::on, "bound: the refused vintage sampler cannot be switched");
+        hostEvents.clear();
+        bound.button ("Save")->onClick();
+        check (hostEvents.size() == 1 && hostEvents[0].name == "save" && ctl.session().recipeHash() == hash, "bound: Save goes to the host; the recipe is unchanged");
+        check (overlaps (bound).empty(), "bound: no layout fault after the edits");
+    }
+
     // the same content again for the size variants: the minimum size (1360 x 860) and with modules collapsed
     {
         W small;

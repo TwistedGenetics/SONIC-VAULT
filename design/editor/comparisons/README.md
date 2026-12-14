@@ -20,6 +20,11 @@ no baseline is replaced (D-34, D-42).
   `window-difference@1x.png` (|mockup − implementation| x 4), and two renders of the implementation
   alone: `window-minimum@1x.png` (1360 x 860, the smallest supported size) and
   `window-collapsed@1x.png` (Pitch, Effects and Recipe versions collapsed).
+- `window/window-bound@1x.png` (14 December 2026): the mockup beside the window **bound to the engine**
+  (`EditorBinding` + `EditorController`): the mockup's recipe as the engine shows it before any edit
+  (history, slices, rows and texts from `EditSession` and the renderer). Its differences from the mockup
+  are GUI-DEVIATIONS.md §8 (B-1 to B-6). The other 37 images were regenerated from the binding commit and
+  are byte-identical.
 - **Real state:** controls whose engine feature is not built or is refused are drawn unavailable
   (dimmed, with their reason as a tooltip), so they differ from the mockup on purpose (D-42).
 - **Deviations and their reasons:** listed in `docs/research/editor/GUI-DEVIATIONS.md`.

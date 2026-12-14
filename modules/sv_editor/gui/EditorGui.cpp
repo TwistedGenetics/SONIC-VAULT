@@ -335,7 +335,9 @@ void WaveformView::mouseUp (const juce::MouseEvent& e)
         if (onPlayheadSet) onPlayheadSet (f);
         repaint();
     }
+    const bool ended = drag != Drag::none;   // a press on Start or End: the gesture ends here
     drag = Drag::none;
+    if (ended && onRegionDragEnded) onRegionDragEnded();
 }
 
 void WaveformView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& d)

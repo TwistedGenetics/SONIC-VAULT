@@ -94,6 +94,7 @@ public:
 
     std::function<void (std::int64_t)> onPlayheadSet;                          // click
     std::function<void (std::int64_t start, std::int64_t end)> onRegionChanged; // drag Start or End
+    std::function<void()> onRegionDragEnded;                                     // the drag of Start or End ended
     std::function<void()> onViewChanged;                                       // zoom or scroll
     const Marks& getMarks() const { return marks; }
     /** Rounded corners (variant A's main view: .main { border-radius: 0 0 6px 6px }). */

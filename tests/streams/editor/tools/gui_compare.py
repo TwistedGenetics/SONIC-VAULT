@@ -100,6 +100,13 @@ def window(mock: Path, rend: Path, out: Path) -> int:
         diff = Image.eval(ImageChops.difference(m, im), lambda v: min(255, v * 4))
         diff.save(out / "window-difference@1x.png", optimize=True)
         print("wrote window-difference@1x.png")
+        # the window bound to the engine (EditorBinding + EditorController): the mockup's recipe as the
+        # engine shows it, before any edit (GUI-DEVIATIONS section 8)
+        bound = rend / "window-bound@1x.png"
+        if bound.exists():
+            side_by_side(m, Image.open(bound).convert("RGB"), "variant A window bound to the engine, 1680 x 1050").save(
+                out / "window-bound@1x.png", optimize=True)
+            print("wrote window-bound@1x.png")
     return missing
 
 
