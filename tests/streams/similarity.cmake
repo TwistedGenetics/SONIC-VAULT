@@ -12,6 +12,7 @@ if(TARGET sv_similarity)
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_invariant.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_variant.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_hnsw.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_keep_decisions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_classification.cpp)
   target_link_libraries(sv_tests_similarity PRIVATE sv_similarity sv_core Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_similarity PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
