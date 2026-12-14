@@ -1,4 +1,5 @@
 #include "sv/export/Rendering.h"
+#include "sv/export/RenderCache.h"
 
 namespace sv::exp {
 
@@ -48,21 +49,72 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     if (pcm.pcmHash != p.info.sourcePcmHash)
         return fail (errc::sourceChanged, "the source's PCM hash " + pcm.pcmHash + " differs from the catalogue's " + p.info.sourcePcmHash);
     const auto settings = renderSettingsFor (outputFormatFor (p, target));
+    auto* store = dynamic_cast<RenderCache*> (&cache);   // F's own store also records what each render is for
+    auto remember = [&] (const contracts::RenderKey& k)
+    {
+        // The subject maps the entry onto cache_entries (owner_kind, owner_id) in the database mirror. It is
+        // bookkeeping: an export never fails because it could not be recorded.
+        if (store) (void) store->setSubject (k, p.info.ref);
+    };
+    const std::string expectedRecipe = isVirtual ? p.info.recipeHash : std::string (contracts::conversionOnlyRecipeHash);
+    auto checkKey = [&] (const contracts::RenderKey& k, const std::string& pcmHash, const std::string& recipeHash) -> Result<void>
+    {
+        if (k.sourcePcmHash != pcmHash || k.recipeHash != recipeHash)
+            return fail (errc::renderMismatch, "the renderer's key names another source or recipe (" + k.sourcePcmHash + ", " + k.recipeHash
+                                               + ") than this item's (" + pcmHash + ", " + recipeHash + ")");
+        return {};
+    };
+
+    // ADR-0030: a virtual sample whose output rate is not its source's is rendered in two steps through C4:
+    // render() at the render's own rate in 32-bit float, without dither or word-length reduction, then that
+    // render through convert() for rate, word length and dither (dither last). Both are C6 entries pinned
+    // for `owner`, each under its own key. Everything else is one render() or convert() call, as before.
+    const bool twoStep = isVirtual && settings.sampleRate > 0 && settings.sampleRate != (double) pcm.sampleRate;
+    contracts::RenderSettings first = settings;
+    if (twoStep)
+    {
+        first.sampleRate = 0;          // as rendered: the source's rate (C4)
+        first.channels = 0;            // as rendered: the recipe's channels; any channel change is convert()'s
+        first.floatOutput = true;
+        first.bitDepth = 32;
+        first.ditherMode = "none";
+    }
     // The key from the renderer (C4 1.2), never formed here. A 1.1 renderer answers unsupported_operation,
     // and that is this item's error.
-    auto key = isVirtual ? renderer.keyFor (pcm, *recipe, settings) : renderer.conversionKeyFor (pcm, settings);
+    auto key = isVirtual ? renderer.keyFor (pcm, *recipe, first) : renderer.conversionKeyFor (pcm, first);
     if (! key) return key.error();
-    const std::string expectedRecipe = isVirtual ? p.info.recipeHash : std::string (contracts::conversionOnlyRecipeHash);
-    if (key->sourcePcmHash != pcm.pcmHash || key->recipeHash != expectedRecipe)
-        return fail (errc::renderMismatch, "the renderer's key names another source or recipe (" + key->sourcePcmHash + ", " + key->recipeHash
-                                           + ") than this item's (" + pcm.pcmHash + ", " + expectedRecipe + ")");
+    if (auto ok = checkKey (*key, pcm.pcmHash, expectedRecipe); ! ok) return ok.error();
     // On a miss C6 calls this, and checks that the render's key is the one looked up (render_mismatch).
-    return cache.acquire (*key, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
+    auto entry = cache.acquire (*key, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
     {
         if (renders) ++*renders;
-        return isVirtual ? renderer.render (*source, *recipe, settings, dir, cancel)
-                         : renderer.convert (*source, settings, dir, cancel);
+        return isVirtual ? renderer.render (*source, *recipe, first, dir, cancel)
+                         : renderer.convert (*source, first, dir, cancel);
     });
+    if (! entry) return entry;
+    remember (*key);
+    if (! twoStep) return entry;
+
+    // The second step reads the first render through C1, like any source; it stays pinned for `owner`, so
+    // it cannot be evicted meanwhile. Its PCM hash is what the conversion is keyed on.
+    ItemInfo rendered = p.info;
+    rendered.sourcePath = entry->file;
+    rendered.container = "wav";
+    auto openedRender = openPcm (rendered);
+    if (! openedRender) return openedRender.error();
+    const std::unique_ptr<contracts::PcmSource> firstPcm = std::move (*openedRender);
+    const auto& firstInfo = firstPcm->info();
+    auto key2 = renderer.conversionKeyFor (firstInfo, settings);
+    if (! key2) return key2.error();
+    if (auto ok = checkKey (*key2, firstInfo.pcmHash, contracts::conversionOnlyRecipeHash); ! ok) return ok.error();
+    auto converted = cache.acquire (*key2, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
+    {
+        if (renders) ++*renders;
+        return renderer.convert (*firstPcm, settings, dir, cancel);
+    });
+    if (! converted) return converted;
+    remember (*key2);
+    return converted;
 }
 
 Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem& p)

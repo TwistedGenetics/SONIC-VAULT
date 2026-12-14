@@ -36,7 +36,14 @@ using RecipeLookup = std::function<const recipe::Recipe* (const ItemInfo&)>;
 /** A `render` item through C4 into the C6 cache area, pinned for `owner`: the source opened through C1 and
  *  checked against the catalogue, the key from the renderer first, then the lookup (and the render on a
  *  miss). Shared by export (RenderingItemSource) and previews (PreviewService). `renders` counts the
- *  renders actually made, if given. Errors as RenderingItemSource::open. */
+ *  renders actually made (both steps of a two-step render), if given. Errors as RenderingItemSource::open.
+ *
+ *  ADR-0030: a virtual sample whose output rate differs from its source's is rendered in two steps:
+ *  render() at the render's own rate in 32-bit float, with no dither and no word-length reduction; then
+ *  that render, read back through `openPcm` (with sourcePath set to the cached file), through convert()
+ *  for rate, word length and dither. Both entries are pinned for `owner` under their own keys.
+ *  When `cache` is Stream F's RenderCache, each entry's subject (the item's ItemRef) is recorded for the
+ *  database mirror (CacheMirror.h). */
 Result<contracts::CacheEntry> renderToCache (const PlannedItem&, const AudioTarget&, contracts::RenderCache&, contracts::Renderer&,
                                              const PcmOpener&, const RecipeLookup&, const contracts::PinOwner&,
                                              const contracts::CancelToken&, std::atomic<int>* renders = nullptr);
