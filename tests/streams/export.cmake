@@ -17,11 +17,13 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_destination_case.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_destination_paths.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_real_disk_full.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_kit.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_kit.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_database.cpp)
 # Linked by the tests only; sv_export uses none of them: sv_db (persistence rows are checked against the real schema),
 # sv_audio_io (the real C1 provider, PcmReader, gives the fixtures' PCM hashes and the C4 mock's sources) and
 # sv_platform (the shared tests/unit/TestSupport.h includes its header since develop f1a4571).
-target_link_libraries(sv_tests_export PRIVATE sv_export sv_core sv_db sv_audio_io sv_platform Catch2::Catch2 sv_build_flags)
+# sv_export_db and sv_library: the catalogue and the cache mirror run on a library scanned by Phase 1 (test_database.cpp).
+target_link_libraries(sv_tests_export PRIVATE sv_export sv_export_db sv_core sv_db sv_library sv_audio_io sv_platform Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_export PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_export PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
 
