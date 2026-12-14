@@ -1,6 +1,6 @@
 #pragma once
 // Tempo (BPM) estimation: C++ port of the Python references tempo/0.4.0-proto (the default), tempo/0.3.1-proto,
-// tempo/0.2.0-proto, tempo/0.4.1-proto, tempo/0.4.2-proto and tempo/0.5.0-proto (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
+// tempo/0.2.0-proto, tempo/0.4.1-proto, tempo/0.4.2-proto, tempo/0.5.0-proto and tempo/0.6.0-proto (prototypes/ai-dsp/svproto/tempo.py). Stream D, phase-4/ai-dsp. Not yet a registered production method: it writes nothing and is
 // not called by the scanner; its version names the reference it ports. Validation and parity:
 // docs/research/ai-dsp/PORT-VALIDATION.md.
 //
@@ -40,6 +40,10 @@
 // filtering HPSS, 2048-point Hann, hop 512, at 22.05 kHz) is below 0.02 is not rhythmic (F-D8: a pad's chord changes are
 // not a tempo); and the sparse-loop test also accepts a loop length whose alignment over at least 6 hits reaches 0.95,
 // whatever its bar repetition (F-D22: two different bars).
+// tempo/0.6.0 (port of tempo/0.6.0-proto; selectable, not the default, E-116) adds the phrase-level seam test (F-D22:
+// loops whose two bars differ got a tempo but no snap): when the bar-level seam correlation is below 0.7, a loop of 16
+// beats or more (two phrases of two bars) is still snapped when its seam correlates at least 0.98 with the boundary one
+// phrase earlier ("phrase_seam"); the loop-length evidence rule accepts it too. A loop of exactly one phrase is as 0.5.0.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -54,8 +58,9 @@ inline constexpr const char* tempoVersion020 = "tempo/0.2.0";   // port of tempo
 inline constexpr const char* tempoVersion041 = "tempo/0.4.1";   // port of tempo/0.4.1-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion042 = "tempo/0.4.2";   // port of tempo/0.4.2-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion050 = "tempo/0.5.0";   // port of tempo/0.5.0-proto, selectable (not the default, E-116)
+inline constexpr const char* tempoVersion060 = "tempo/0.6.0";   // port of tempo/0.6.0-proto, selectable (not the default, E-116)
 
-enum class TempoMethod { v020, v031, v040, v041, v042, v050 };
+enum class TempoMethod { v020, v031, v040, v041, v042, v050, v060 };
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
@@ -80,6 +85,8 @@ struct TempoResult
     std::optional<double> barRepeat;       // 0.4.0: evidence of the sparse-loop test
     std::optional<int> hits;               // 0.4.1: onsets that are attacks; fewer than 4 is not rhythmic
     std::optional<double> percussiveShare; // 0.5.0: computed with fewer than 8 onsets; below 0.02 is not rhythmic
+    std::string phraseEvidence;            // 0.6.0: "phrase_seam" when the snap rests on it
+    std::optional<double> phraseSeam;      // 0.6.0: seam correlation one phrase earlier (16 beats or more)
 };
 
 struct TempoSettings

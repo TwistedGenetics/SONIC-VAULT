@@ -68,6 +68,10 @@ constexpr double sparseMinAlignment = 0.75, sparseGridTolerance = 0.015, sparseM
 // fewer than 8 onsets, material whose percussive energy share is below 0.02 is not rhythmic (F-D8).
 constexpr double sparseStrongAlignment = 0.95, minPercussive = 0.02;
 constexpr int sparseStrongMinHits = 6;
+// tempo/0.6.0: the phrase-level seam test (F-D22, loops whose two bars differ). A phrase is two bars; a loop of two
+// phrases or more snaps when its seam correlates at least 0.98 with the boundary one phrase earlier.
+constexpr int phraseBars = 2;
+constexpr double phraseMinCorrelation = 0.98;
 constexpr std::size_t hpssFft = 2048, hpssHop = 512;
 
 // _grid_alignment: the largest share of onset times within the tolerance of a grid of the period, over 48 phases.
@@ -231,7 +235,7 @@ double pearson (const std::vector<double>& a, const std::vector<double>& b)
 }
 
 // seam_correlation: onset strength of the file played twice, across the seam versus one bar earlier.
-double seamCorrelation (const std::vector<double>& x, double sampleRate, double bpm, int nBeats)
+double seamCorrelation (const std::vector<double>& x, double sampleRate, double bpm, int nBeats, int barsBack = 1)
 {
     if (nBeats < 8) return NAN;
     const double duration = (double) x.size() / sampleRate;
@@ -240,7 +244,7 @@ double seamCorrelation (const std::vector<double>& x, double sampleRate, double 
     twice.insert (twice.end(), x.begin(), x.end());
     const auto env = onsetStrength (twice, sampleRate);
     const double a = timeFrame (duration - 0.5 * beat), b = timeFrame (duration + beat);
-    const double shift = bar * analysisRate / (double) hop;
+    const double shift = ((double) barsBack * bar) * analysisRate / (double) hop;   // barsBack = 1: bar * rate / hop
     // np.arange(a, b, 1.0): length ceil(b - a), values a + i * ((a + 1) - a).
     const auto count = (std::size_t) std::ceil (b - a);
     const double delta = (a + 1.0) - a;
@@ -289,12 +293,13 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
-    const bool v050 = st.method == TempoMethod::v050;
+    const bool v060 = st.method == TempoMethod::v060;
+    const bool v050 = st.method == TempoMethod::v050 || v060;       // 0.6.0 includes every 0.5.0 rule
     const bool v042 = st.method == TempoMethod::v042 || v050;       // 0.5.0 includes every 0.4.2 rule
     const bool v041 = st.method == TempoMethod::v041 || v042;       // 0.4.2 includes every 0.4.1 rule
     const bool v040 = st.method == TempoMethod::v040 || v041;       // 0.4.1 includes every 0.4.0 rule
     const bool v031 = st.method == TempoMethod::v031 || v040;       // 0.4.0 includes every 0.3.1 rule
-    res.method = v050 ? tempoVersion050 : v042 ? tempoVersion042 : v041 ? tempoVersion041 : v040 ? tempoVersion
+    res.method = v060 ? tempoVersion060 : v050 ? tempoVersion050 : v042 ? tempoVersion042 : v041 ? tempoVersion041 : v040 ? tempoVersion
                : v031 ? tempoVersion031 : tempoVersion020;
     const double duration = frames > 0 && sampleRate > 0 ? (double) frames / sampleRate : 0.0;
     if (duration < minSeconds || mono == nullptr) { res.gate = "too_short"; return res; }
@@ -421,7 +426,12 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
         {
             const double c = seamCorrelation (x, sampleRate, bestBpm, bestN);
             res.seamCorrelation = c;
-            if (c >= seamMinCorrelation)
+            if (v060 && c < seamMinCorrelation && bestN >= 2 * 4 * phraseBars)   // F-D22: the phrase-level seam test
+            {
+                res.phraseSeam = seamCorrelation (x, sampleRate, bestBpm, bestN, phraseBars);
+                if (*res.phraseSeam >= phraseMinCorrelation) res.phraseEvidence = "phrase_seam";
+            }
+            if (c >= seamMinCorrelation || ! res.phraseEvidence.empty())
             {
                 res.unsnappedBpm = bpm;
                 res.bpm = bestBpm;
@@ -446,8 +456,13 @@ TempoResult estimateTempo (const float* mono, std::int64_t frames, double sample
                 const double b = 60.0 * n / duration;
                 if (! (lo <= b && b < hi)) continue;
                 const double seam = seamCorrelation (x, sampleRate, b, n);
-                if (seam >= seamMinCorrelation && familyOf (b) >= familyOf (bpm))
+                std::optional<double> phraseSeam;          // 0.6.0: a loop of two phrases or more
+                if (v060 && seam < seamMinCorrelation && n >= 2 * 4 * phraseBars)
+                    phraseSeam = seamCorrelation (x, sampleRate, b, n, phraseBars);
+                const bool phraseOk = phraseSeam && *phraseSeam >= phraseMinCorrelation;
+                if ((seam >= seamMinCorrelation || phraseOk) && familyOf (b) >= familyOf (bpm))
                 {
+                    if (phraseOk) { res.phraseEvidence = "phrase_seam"; res.phraseSeam = phraseSeam; }
                     res.unsnappedBpm = bpm;
                     res.seamCorrelation = seam;
                     res.bpm = b;

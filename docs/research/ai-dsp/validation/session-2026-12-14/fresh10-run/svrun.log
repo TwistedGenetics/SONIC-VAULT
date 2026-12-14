@@ -1,0 +1,12 @@
+[svrun] 06:10:54 waiting for slot (fresh10)
+[svrun] 06:24:04 running (fresh10)
+stimulus fingerprint: sha256:d68ef39e5a2f7988a16b6a9b0b7a4d3ff7ea281cc02af2181e9e3fdb44037551 over 581 method calls
+start 2026-12-14T06:24:38Z
+end 2026-12-14T06:28:25Z exit 1
+self-check {'PASS': 508, 'FAIL': 87, 'SKIP': 0, 'ERROR': 0}
+characterisation {'PASS': 2, 'FAIL': 14, 'SKIP': 0, 'ERROR': 0}
+key {'NONTONIC-HELD': 'right 167, pair 0, refused 6, wrong 43', 'VAMP': 'right 36, pair 0, refused 0, wrong 36', 'I-iii': 'right 36, pair 36, refused 0, wrong 0', 'CONTROL': 'right 72, pair 0, refused 0, wrong 0', 'SINGLE': 'refused 21, wrong 3', 'seconds': 213.7}
+tempo {'SPARSE2': '17/20', 'SPARSE4': '8/8', 'STRAIGHT': '6/6', 'DENSE': '6/6', 'NULL': '11/11', 'PAD': '11/11', 'THREEHITS': '8/8', 'seconds': 8.5}
+pitch {'WIDE': '14/15', 'WIDE-CANDIDATES': '14/15', 'WIDE-LP': '15/15', 'WIDE-LP-CANDIDATES': '15/15', 'CLEAN': '9/9', 'seconds': 3.7}
+NOT PASSED: KEY10-NONTONIC-HELD-C-minor-III-III-VII-i-saw C minor A# major FAIL tonic evidence bass, top [(3, 'major', 0.8721), (7, 'minor', 0.792)]
+[svrun] rc=0 in 261s (fresh10)

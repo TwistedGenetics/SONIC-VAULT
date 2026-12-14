@@ -145,11 +145,11 @@ class TestSchemaProposal(unittest.TestCase):
 
 
 # Other streams' proposals that are allocated migration numbers next to this one (migration register): Stream B's
-# (9) and Stream E's (11), at the commits Stream D reviewed. Each is read from this tree when the lead has
+# (9) and Stream E's (11), at the commits Stream D reviewed (E re-pinned to 567fd3f on 14 December 2026: C2 1.2 columns). Each is read from this tree when the lead has
 # integrated it (schema/proposed/ or schema/migrations/), otherwise from the pinned commit with `git show`.
 # A shallow clone without those commits skips these tests with the reason, unless SV_REQUIRE_OTHER_PROPOSALS=1
 # makes a missing proposal a failure.
-OTHER_PROPOSALS = {"B": ("B-organisation.sql", "1450e9b", 9), "E": ("E-near-duplicates.sql", "483330c", 11)}
+OTHER_PROPOSALS = {"B": ("B-organisation.sql", "1450e9b", 9), "E": ("E-near-duplicates.sql", "567fd3f", 11)}
 
 
 def other_proposal(key):
@@ -214,10 +214,27 @@ class TestWithOtherProposals(unittest.TestCase):
                 db.close()
 
     def test_9_10_and_11_in_every_order(self):
+        # The lead's decision of 14 December 2026: the chain is numbered and applied in order (9 B, 10 D, 11 E), and 11
+        # depends on 10 (E's trigger trg_embeddings_verified_model reads ml_models.state, added here). Every permutation
+        # is still applied. The assigned order applies with integrity ok and no foreign-key violation; 11 before both 9
+        # and 10 fails exactly where B's table rename makes SQLite re-parse that trigger; the other four apply.
         self.need("B", "E")
         for order in itertools.permutations("BDE"):
             with self.subTest(order=order):
-                self.apply(order).close()
+                if order == ("E", "B", "D"):
+                    with self.assertRaises(sqlite3.OperationalError) as ctx:
+                        self.apply(order)
+                    self.assertEqual(str(ctx.exception), "error in trigger trg_embeddings_verified_model: no such column: state")
+                else:
+                    self.apply(order).close()
+
+    def test_the_assigned_order_9_10_11(self):
+        self.need("B", "E")
+        db = self.apply(("B", "D", "E"))          # apply() checks integrity_check == ok and no foreign-key violation
+        cols = lambda t: {r[1] for r in db.execute(f"PRAGMA table_info({t})")}
+        self.assertTrue({"region_start", "region_frames", "decoder"} <= cols("embeddings"))   # C2 1.2 storage, in 11 only
+        self.assertIn("state", cols("ml_models"))
+        db.close()
 
 
 if __name__ == "__main__":

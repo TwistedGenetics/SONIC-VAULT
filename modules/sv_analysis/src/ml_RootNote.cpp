@@ -315,10 +315,42 @@ double pyRoundDigits (double x, int digits)
     return std::strtod (b, nullptr);
 }
 
+namespace {
+// octave_candidates (0.4.0): the note of f and the notes an octave below and above, low to high, rounded as the reference.
+std::vector<OctaveCandidate> candidatesFor (const Partials& P, double f)
+{
+    std::vector<OctaveCandidate> out;
+    const int m0 = roundHalfEven (69.0 + 12.0 * std::log2 (f / 440.0));
+    for (int k : { -1, 0, 1 })
+    {
+        const double fc = std::ldexp (f, k);
+        const double lvl = nearMagnitude (P, fc);
+        out.push_back ({ m0 + 12 * k, pyRoundDigits (explainedBy (P, fc), 4),
+                         lvl > 0 ? std::optional<double> (pyRoundDigits (20.0 * std::log10 (lvl), 2)) : std::nullopt });
+    }
+    return out;
+}
+
+// _refused_candidates (0.5.0, F-D27): on a refused gate, the candidates of the detuned series' centre when the material is
+// one detuned harmonic series (>= 0.95 of the partial energy within 60 cents of the centre's harmonics) and not noise-like
+// (flatness < 0.05). Evidence only: the gate stays and no root is reported.
+void refusedCandidates (RootNoteResult& res, const std::vector<double>& seg, double sr)
+{
+    const Partials P = partialsOf (seg, sr);
+    const double fc = seriesCentre (P);
+    if (! (fc > 0)) return;
+    res.seriesHz = fc;
+    res.seriesExplained = explainedBy (P, fc, 60.0);
+    res.spectralFlatness = spectralFlatness (seg, sr);
+    if (*res.seriesExplained >= 0.95 && *res.spectralFlatness < 0.05) res.octaveCandidates = candidatesFor (P, fc);
+}
+} // namespace
+
 RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double sampleRate, bool correctOctave, RootNoteMethod method)
 {
     RootNoteResult res;
-    res.method = method == RootNoteMethod::v040 ? rootNoteVersion040 : rootNoteVersion;
+    const bool v050 = method == RootNoteMethod::v050;
+    res.method = v050 ? rootNoteVersion050 : method == RootNoteMethod::v040 ? rootNoteVersion040 : rootNoteVersion;
     const double frameSeconds = (W + std::ceil ((double) analysisRate / trackFmin)) / analysisRate;
     double peak = 0;
     for (std::int64_t i = 0; input != nullptr && i < frames; ++i) peak = std::max (peak, std::abs ((double) input[i]));
@@ -352,7 +384,12 @@ RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double
     std::vector<std::vector<std::size_t>> runs;
     for (auto& r : all)
         if ((double) r.size() * hopSeconds >= minRunSeconds) runs.push_back (std::move (r));
-    if (runs.empty()) { res.gate = "atonal"; return res; }
+    if (runs.empty())
+    {
+        res.gate = "atonal";
+        if (v050) refusedCandidates (res, toDouble (input, (std::size_t) n), sampleRate);   // F-D27
+        return res;
+    }
 
     std::vector<double> med, energy;
     for (const auto& r : runs)
@@ -403,7 +440,12 @@ RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double
     const auto b = std::min<std::int64_t> (n, (std::int64_t) ((tr.times[runs[settledI].back()] + halfSpan) * sampleRate));
     const auto seg = toDouble (input + a, (std::size_t) std::max<std::int64_t> (0, b - a));
     res.poly = polyphonyOf (seg, sampleRate, settled);
-    if (res.poly->verdict != "single_pitch") { res.gate = "not_single_pitch"; return res; }
+    if (res.poly->verdict != "single_pitch")
+    {
+        res.gate = "not_single_pitch";
+        if (v050) refusedCandidates (res, seg, sampleRate);                                   // F-D27
+        return res;
+    }
     res.octave = checkOctave (input + a, b - a, sampleRate, settled);
     double f = settled;
     if (res.octave->verdict == "ambiguous" || res.octave->verdict == "weak_fundamental") res.gate = "octave_ambiguous";
@@ -423,18 +465,8 @@ RootNoteResult estimateRootNote (const float* input, std::int64_t frames, double
         res.rootMidi = rounded;
         res.cents = 100.0 * (midi - rounded);
     }
-    if (method == RootNoteMethod::v040)
-    {
-        // octave_candidates (0.4.0): the note of f and the notes an octave below and above, low to high.
-        const Partials P = partialsOf (seg, sampleRate);
-        for (int k : { -1, 0, 1 })
-        {
-            const double fc = std::ldexp (f, k);
-            const double lvl = nearMagnitude (P, fc);
-            res.octaveCandidates.push_back ({ rounded + 12 * k, pyRoundDigits (explainedBy (P, fc), 4),
-                                              lvl > 0 ? std::optional<double> (pyRoundDigits (20.0 * std::log10 (lvl), 2)) : std::nullopt });
-        }
-    }
+    if (method == RootNoteMethod::v040 || v050)
+        res.octaveCandidates = candidatesFor (partialsOf (seg, sampleRate), f);
     return res;
 }
 

@@ -1,11 +1,11 @@
 // Command-line runner of the C++ DSP ports for the Python parity harness (prototypes/ai-dsp/port_parity.py).
 // Stream D. Reads raw little-endian float32 mono and prints one JSON object. Tests and tools only.
-//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1|0.4.2|0.5.0]   (default 0.4.0)
+//   sv_ai_dsp_cli tempo  <file.f32> <sample rate> [0.2.0|0.3.1|0.4.0|0.4.1|0.4.2|0.5.0|0.6.0]   (default 0.4.0)
 //   sv_ai_dsp_cli key    <file.f32> <sample rate> [0.2.0|0.3.0|0.4.0|0.5.0]   (default 0.3.0)
 //   sv_ai_dsp_cli octave <file.f32> <sample rate> <f0 Hz>
 //   sv_ai_dsp_cli track  <file.f32> <sample rate>
 //   sv_ai_dsp_cli poly   <file.f32> <sample rate> <f0 Hz>
-//   sv_ai_dsp_cli root   <file.f32> <sample rate> [0.3.0|0.4.0]   (default 0.3.0)
+//   sv_ai_dsp_cli root   <file.f32> <sample rate> [0.3.0|0.4.0|0.5.0]   (default 0.3.0)
 //   sv_ai_dsp_cli written <file.f32> <sample rate> <written pc> <written octave|none> <c3|c4>
 //                        (root-note/0.4.0, then written-compare/0.1.0 and 0.2.0 on its measurement)
 //   sv_ai_dsp_cli resample <file.f32> <sample rate>   (to 22.05 kHz, the analysis rate; for reference_bounds.py)
@@ -85,6 +85,7 @@ int main (int argc, char** argv)
         if (argc >= 5 && std::string (argv[4]) == "0.4.1") settings.method = TempoMethod::v041;
         if (argc >= 5 && std::string (argv[4]) == "0.4.2") settings.method = TempoMethod::v042;
         if (argc >= 5 && std::string (argv[4]) == "0.5.0") settings.method = TempoMethod::v050;
+        if (argc >= 5 && std::string (argv[4]) == "0.6.0") settings.method = TempoMethod::v060;
         const auto r = estimateTempo (x.data(), n, rate, settings);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
@@ -93,12 +94,13 @@ int main (int argc, char** argv)
         std::printf ("{\"method\": %s, \"gate\": %s, \"bpm\": %s, \"score\": %s, \"family_score\": %s, \"snapped\": %s, "
                      "\"loop_beats\": %d, \"unsnapped_bpm\": %s, \"seam_correlation\": %s, \"onsets\": %d, \"candidates\": %s, "
                      "\"half_beat\": %s, \"loop_evidence\": %s, \"gate_bpm\": %s, \"sparse_loop\": %s, \"grid_alignment\": %s, \"bar_repeat\": %s, "
-                     "\"hits\": %s, \"percussive_share\": %s}\n",
+                     "\"hits\": %s, \"percussive_share\": %s, \"phrase_evidence\": %s, \"phrase_seam\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), opt (r.bpm).c_str(), opt (r.score).c_str(), opt (r.familyScore).c_str(),
                      r.snapped ? "true" : "false", r.loopBeats, opt (r.unsnappedBpm).c_str(), opt (r.seamCorrelation).c_str(), r.onsets, c.c_str(),
                      r.halfBeat ? "true" : "false", r.loopEvidence ? "true" : "false", opt (r.gateBpm).c_str(),
                      r.sparseLoop ? "true" : "false", opt (r.gridAlignment).c_str(), opt (r.barRepeat).c_str(), optInt (r.hits).c_str(),
-                     opt (r.percussiveShare).c_str());
+                     opt (r.percussiveShare).c_str(), r.phraseEvidence.empty() ? "null" : str (r.phraseEvidence).c_str(),
+                     opt (r.phraseSeam).c_str());
     }
     else if (mode == "key")
     {
@@ -135,8 +137,9 @@ int main (int argc, char** argv)
     }
     else if (mode == "root")
     {
-        const bool v040 = argc >= 5 && std::string (argv[4]) == "0.4.0";
-        const auto r = estimateRootNote (x.data(), n, rate, true, v040 ? RootNoteMethod::v040 : RootNoteMethod::v030);
+        const std::string rv = argc >= 5 ? std::string (argv[4]) : std::string ("0.3.0");
+        const auto r = estimateRootNote (x.data(), n, rate, true,
+                                         rv == "0.4.0" ? RootNoteMethod::v040 : rv == "0.5.0" ? RootNoteMethod::v050 : RootNoteMethod::v030);
         std::string oc = "[";
         for (std::size_t i = 0; i < r.octaveCandidates.size(); ++i)
             oc += (i ? ", [" : "[") + std::to_string (r.octaveCandidates[i].midi) + ", " + num (r.octaveCandidates[i].explained) + ", "
@@ -148,11 +151,13 @@ int main (int argc, char** argv)
         for (std::size_t i = 0; i < r.harmonicLocks.size(); ++i) locks += (i ? ", " : "") + std::to_string (r.harmonicLocks[i]);
         std::printf ("{\"method\": %s, \"gate\": %s, \"root_midi\": %s, \"cents\": %s, \"settled_hz\": %s, \"main_hz\": %s, "
                      "\"attack_hz\": %s, \"glide_cents\": %s, \"pitch_class\": %s, \"score\": %s, \"octave_corrected\": %d, "
-                     "\"octave\": %s, \"poly\": %s, \"runs\": %s], \"harmonic_locks\": %s], \"octave_candidates\": %s}\n",
+                     "\"octave\": %s, \"poly\": %s, \"runs\": %s], \"harmonic_locks\": %s], \"octave_candidates\": %s, "
+                     "\"series_hz\": %s, \"series_explained\": %s, \"spectral_flatness\": %s}\n",
                      str (r.method).c_str(), str (r.gate).c_str(), optInt (r.rootMidi).c_str(), opt (r.cents).c_str(), opt (r.settledHz).c_str(),
                      opt (r.mainHz).c_str(), opt (r.attackHz).c_str(), opt (r.glideCents).c_str(), optInt (r.pitchClass).c_str(), opt (r.score).c_str(),
                      r.octaveCorrected, r.octave ? octaveJson (*r.octave).c_str() : "null", r.poly ? polyJson (*r.poly).c_str() : "null",
-                     runs.c_str(), locks.c_str(), oc.c_str());
+                     runs.c_str(), locks.c_str(), oc.c_str(), opt (r.seriesHz).c_str(), opt (r.seriesExplained).c_str(),
+                     opt (r.spectralFlatness).c_str());
     }
     else if (mode == "written" && argc >= 7)
     {

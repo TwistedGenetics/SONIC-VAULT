@@ -1,4 +1,4 @@
-"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.5.0-proto (Stream D).
+"""Tempo (BPM) prototype, method versions tempo/0.1.0-proto to tempo/0.6.0-proto (Stream D).
 
 Method:
   1. Resample to 22.05 kHz; prepend N_FFT zeros; magnitude STFT (1024-point Hann, hop 128: 172.3 frames per
@@ -112,6 +112,21 @@ Versions:
                        alignment over the hits is at least SPARSE_STRONG_ALIGNMENT (0.95) with at least 6 hits,
                        whatever its bar repetition. On the null set (437 eligible files) the largest alignment over
                        the hits is 0.90; none reaches 0.95.
+  tempo/0.6.0-proto  0.5.0 plus a phrase-level seam test (session of 14 December 2026; F-D22's remaining cases, found on
+                     fresh9 once it was development material: 2- and 4-bar loops whose two bars differ got a tempo within
+                     0.04-0.29 BPM but were not snapped, because the seam was compared with the bar line one bar earlier,
+                     whose content differs). When that bar-level seam correlation is below 0.7, a loop of at least two
+                     phrases (16 or more beats; a phrase is PHRASE_BARS = 2 bars) is still snapped when its seam
+                     correlates at least PHRASE_MIN_CORRELATION = 0.98 with the boundary one phrase earlier
+                     (seam_correlation(..., bars_back=2)): the phrase boundary repeats exactly. The loop-length evidence
+                     rule (0.3.0) accepts that phrase seam too. Threshold, on development material: loops whose content
+                     repeats 0.98 or more (fresh9's six 4-bar loops 0.98-1.00); excerpts of looped patterns cut to within
+                     0.05-1.5 % of a whole number of beats (a new null of 200, seeds 67100-67299) 0.971 at most. A first
+                     draft with 0.7 and a grid rule for one-phrase (8-beat) loops added 17 wrong exact tempos on that
+                     null; at 0.98 without the grid rule it adds none (loops exact 101 -> 104 of 120). A loop that is
+                     exactly one phrase has no earlier phrase boundary, and its measured tempo (within 0.17 % on
+                     fresh9) cannot tell it from an excerpt cut 0.2 % long, so it stays as in 0.5.0 (F-D22 open there).
+                     Development material only (original, fresh, dnb, fresh3 to fresh9, generated sets); never fresh10.
 Policies kept by every version (Review 02, recorded per version in docs/research/ai-dsp/VALIDATION.md):
   - half-time and double-time alternatives: candidates always holds T/2, T and 2T with their salience (for the
     estimate when the gate refuses). Up to 0.4.0, a tempo snapped to the loop length kept the candidates of the
@@ -137,11 +152,13 @@ V040 = "tempo/0.4.0-proto"
 V041 = "tempo/0.4.1-proto"
 V042 = "tempo/0.4.2-proto"
 V050 = "tempo/0.5.0-proto"
-VERSIONS = (V010, V020, V030, V031, V040, V041, V042, V050)
-METHOD_VERSION = V050          # the latest; 0.1.0 to 0.4.2 stay selectable and unchanged
-V04X = (V040, V041, V042, V050)   # the 0.4 rules (sparse loops, the low-onset gate at gate_bpm)
-V041X = (V041, V042, V050)        # the 0.4.1 rules (hits; alternatives of the snapped tempo)
-V042X = (V042, V050)              # the 0.4.2 rule (alignment over the hits)
+V060 = "tempo/0.6.0-proto"
+VERSIONS = (V010, V020, V030, V031, V040, V041, V042, V050, V060)
+METHOD_VERSION = V060          # the latest; 0.1.0 to 0.5.0 stay selectable and unchanged
+V04X = (V040, V041, V042, V050, V060)   # the 0.4 rules (sparse loops, the low-onset gate at gate_bpm)
+V041X = (V041, V042, V050, V060)        # the 0.4.1 rules (hits; alternatives of the snapped tempo)
+V042X = (V042, V050, V060)              # the 0.4.2 rule (alignment over the hits)
+V050X = (V050, V060)                    # the 0.5.0 rules (percussive share; strong alignment)
 
 ANALYSIS_SR = 22050
 N_FFT = 1024
@@ -168,6 +185,8 @@ HIT_HF_RATIO = 2.0
 MIN_PERCUSSIVE = 0.02           # 0.5.0-proto: low-onset material needs at least this percussive energy share (F-D8)
 SPARSE_STRONG_ALIGNMENT = 0.95  # 0.5.0-proto: alignment over the hits that needs no bar repetition (F-D22)
 SPARSE_STRONG_MIN_HITS = 6
+PHRASE_BARS = 2                 # 0.6.0-proto: a phrase is two bars (F-D22: loops whose two bars differ)
+PHRASE_MIN_CORRELATION = 0.98   # 0.6.0-proto: the seam against the boundary one phrase earlier (16 beats or more)
 
 
 @dataclass
@@ -191,6 +210,8 @@ class TempoResult:
     loop_evidence: bool = False              # 0.3.0: the BPM comes from a seamless loop length, not the ACF peak
     hits: int | None = None                  # 0.4.1: onsets that are attacks (energy rises across them)
     percussive_share: float | None = None    # 0.5.0: computed on the low-onset path (fewer than 8 onsets)
+    phrase_evidence: str | None = None       # 0.6.0: "phrase_seam" when the snap rests on it
+    phrase_seam: float | None = None         # 0.6.0: seam correlation one phrase earlier (16 beats or more)
 
 
 def onset_strength(x: np.ndarray, sr: int):
@@ -218,10 +239,10 @@ def time_frame(t: float) -> float:
     return (t * ANALYSIS_SR + N_FFT / 2) / HOP
 
 
-def seam_correlation(x: np.ndarray, sr: int, bpm: float, n_beats: int) -> float:
+def seam_correlation(x: np.ndarray, sr: int, bpm: float, n_beats: int, bars_back: int = 1) -> float:
     """Pearson correlation between the onset strength across the seam of the file played twice and across
-    the bar line one bar earlier (window: half a beat before to one beat after). A trimmed loop scores
-    close to 1. Needs at least two bars."""
+    the bar line bars_back bars earlier (window: half a beat before to one beat after). A trimmed loop scores
+    close to 1. Needs at least two bars. bars_back = 2 (0.6.0-proto) compares with the boundary one phrase earlier."""
     duration = len(x) / sr
     bar = 4 * 60.0 / bpm
     if n_beats < 8:
@@ -231,7 +252,7 @@ def seam_correlation(x: np.ndarray, sr: int, bpm: float, n_beats: int) -> float:
     a = time_frame(duration - 0.5 * beat)
     b = time_frame(duration + beat)
     seam = np.array([_interp(env, j) for j in np.arange(a, b, 1.0)])
-    prev = np.array([_interp(env, j - bar * ANALYSIS_SR / HOP) for j in np.arange(a, b, 1.0)])
+    prev = np.array([_interp(env, j - bars_back * bar * ANALYSIS_SR / HOP) for j in np.arange(a, b, 1.0)])
     if seam.std() == 0 or prev.std() == 0:
         return 0.0
     return float(np.corrcoef(seam, prev)[0, 1])
@@ -396,7 +417,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
     hits = sum(flags) if flags is not None else None
     if hits is not None and hits < MIN_ONSETS:           # 0.4.1: three hits (or fewer) are not a tempo
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets, hits=hits)
-    perc = percussive_share(x, sr) if version == V050 and onsets < FAMILY_MIN_ONSETS else None
+    perc = percussive_share(x, sr) if version in V050X and onsets < FAMILY_MIN_ONSETS else None
     if perc is not None and perc < MIN_PERCUSSIVE:       # 0.5.0: a pad's chord changes are not a tempo (F-D8)
         return TempoResult(METHOD, "not_rhythmic", onsets=onsets, hits=hits, percussive_share=perc)
     r = _acf(env)
@@ -439,7 +460,7 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
         res.gate, res.bpm = "not_rhythmic", None
         if version in V04X and snap and onsets >= FAMILY_MIN_ONSETS:
             aligned = flags if version in V042X else None     # 0.4.2: the grid alignment over the hits (F-D22)
-            hit = _sparse_loop(env, pk, duration, preferred_lo, aligned, hits if version == V050 else None)
+            hit = _sparse_loop(env, pk, duration, preferred_lo, aligned, hits if version in V050X else None)
             if hit is not None:
                 b, n, al, rep = hit
                 res.gate, res.bpm, res.snapped, res.loop_beats, res.sparse_loop = "ok", b, True, n, True
@@ -459,7 +480,12 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
                 best = (rel, n, b)
         if best is not None:
             res.seam_correlation = seam_correlation(x, sr, best[2], best[1])
-            if res.seam_correlation >= SEAM_MIN_CORRELATION:
+            if version == V060 and res.seam_correlation < SEAM_MIN_CORRELATION and best[1] >= 2 * 4 * PHRASE_BARS:
+                # F-D22: the phrase-level seam test (a loop of two phrases or more)
+                res.phrase_seam = seam_correlation(x, sr, best[2], best[1], bars_back=PHRASE_BARS)
+                if res.phrase_seam >= PHRASE_MIN_CORRELATION:
+                    res.phrase_evidence = "phrase_seam"
+            if res.seam_correlation >= SEAM_MIN_CORRELATION or res.phrase_evidence is not None:
                 res.unsnapped_bpm = bpm
                 res.bpm, res.snapped, res.loop_beats = best[2], True, best[1]
                 if version in V041X:     # the alternatives are those of the reported (snapped) tempo
@@ -473,7 +499,13 @@ def estimate_tempo(x: np.ndarray, sr: int, preferred_lo: float = PREFERRED_LO, s
                 if not preferred_lo <= b < 2.0 * preferred_lo:
                     continue
                 seam = seam_correlation(x, sr, b, n)
-                if seam >= SEAM_MIN_CORRELATION and family_of(b) >= family_of(bpm):
+                phrase_seam = None             # 0.6.0: the phrase seam of a loop of two phrases or more
+                if version == V060 and seam < SEAM_MIN_CORRELATION and n >= 2 * 4 * PHRASE_BARS:
+                    phrase_seam = seam_correlation(x, sr, b, n, bars_back=PHRASE_BARS)
+                phrase_ok = phrase_seam is not None and phrase_seam >= PHRASE_MIN_CORRELATION
+                if (seam >= SEAM_MIN_CORRELATION or phrase_ok) and family_of(b) >= family_of(bpm):
+                    if phrase_ok:
+                        res.phrase_evidence, res.phrase_seam = "phrase_seam", phrase_seam
                     res.unsnapped_bpm, res.seam_correlation = bpm, seam
                     res.bpm, res.snapped, res.loop_beats, res.loop_evidence = b, True, n, True
                     res.score = salience(r, fps, b)

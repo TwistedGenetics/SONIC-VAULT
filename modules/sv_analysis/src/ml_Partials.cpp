@@ -42,18 +42,68 @@ double nearMagnitude (const Partials& P, double target)
     return any ? m : 0.0;
 }
 
-double explainedBy (const Partials& P, double f0)
+namespace {
+double explainedWith (const Partials& P, double f0, double factor)
 {
     if (P.f.empty() || f0 <= 0) return 0.0;
     std::vector<double> e (P.f.size()), eOk;
     for (std::size_t i = 0; i < P.f.size(); ++i)
     {
         const double h = std::max (std::nearbyint (P.f[i] / f0), 1.0);
-        const double tol = std::max (h * f0 * centsFactor30(), 0.75 * P.resolutionHz);
+        const double tol = std::max (h * f0 * factor, 0.75 * P.resolutionHz);
         e[i] = P.a[i] * P.a[i];
         if (std::abs (P.f[i] - h * f0) <= tol) eOk.push_back (e[i]);
     }
     return npSum (eOk.data(), eOk.size()) / npSum (e.data(), e.size());
+}
+} // namespace
+
+double explainedBy (const Partials& P, double f0) { return explainedWith (P, f0, centsFactor30()); }
+
+double explainedBy (const Partials& P, double f0, double cents)
+{
+    return explainedWith (P, f0, std::pow (2.0, cents / 1200.0) - 1.0);
+}
+
+double spectralFlatness (const std::vector<double>& seg, double sr)
+{
+    const std::size_t n = seg.size();
+    const std::size_t nfft = std::max<std::size_t> (std::size_t (1) << 15, std::size_t (1) << (std::size_t) std::ceil (std::log2 ((double) n * 4)));
+    const auto w = hann (n);
+    std::vector<double> xw (n);
+    for (std::size_t i = 0; i < n; ++i) xw[i] = seg[i] * w[i];
+    const auto mag = rfftMagnitude (xw, nfft);
+    const double binHz = rfftBinHz (nfft, sr), hi = std::min (5000.0, 0.45 * sr);
+    std::vector<double> p, lp;
+    for (std::size_t k = 0; k < mag.size(); ++k)
+    {
+        const double f = (double) k * binHz;
+        if (f >= 20.0 && f <= hi) { p.push_back (mag[k] * mag[k] + 1e-30); lp.push_back (std::log (p.back())); }
+    }
+    if (p.empty()) return 0.0;
+    const double meanLog = npSum (lp.data(), lp.size()) / (double) lp.size();
+    return std::exp (meanLog) / (npSum (p.data(), p.size()) / (double) p.size());
+}
+
+double seriesCentre (const Partials& P)
+{
+    if (P.f.empty()) return -1.0;
+    double top = 0;
+    for (double a : P.a) top = std::max (top, a);
+    const double thr = top * std::pow (10.0, -20.0 / 20.0);
+    double lo = -1.0;
+    for (std::size_t i = 0; i < P.f.size(); ++i)
+        if (P.f[i] >= 25.0 && P.a[i] >= thr && (lo < 0 || P.f[i] < lo)) lo = P.f[i];
+    if (lo < 0) return -1.0;
+    const double hi = lo * std::pow (2.0, 120.0 / 1200.0);
+    std::vector<double> w, wl;
+    for (std::size_t i = 0; i < P.f.size(); ++i)
+        if (P.f[i] >= lo && P.f[i] <= hi)
+        {
+            w.push_back (P.a[i] * P.a[i]);
+            wl.push_back (w.back() * std::log (P.f[i]));
+        }
+    return std::exp (npSum (wl.data(), wl.size()) / npSum (w.data(), w.size()));
 }
 
 } // namespace sv::analysis::ml

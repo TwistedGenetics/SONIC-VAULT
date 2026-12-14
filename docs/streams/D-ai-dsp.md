@@ -258,3 +258,22 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
 - **For the reviewer:** four and five equal hits (E-116). **Owner:** F-D17, relative-pair display and search, the D-14 plan.
 
 **Next:** the next revision (key, tempo, root-note) on development material including fresh9; then fresh10 run once on it; its C++ ports.
+
+**Session of 14 December 2026, continued (lead's second list).**
+- **Merged `develop` (`bca66e5`)** with a merge commit (`9ac29bd`): CI parity steps now run under `!cancelled()`.
+- **Schema:** E re-pinned to `567fd3f`; migration 11 depends on 10 (the lead's decision, option a; `6bfebda`).
+- **Set 0.6.0** (`6fe58f7`), developed on development material only:
+  - `tempo/0.6.0-proto`: the phrase-level seam test (F-D22, loops of two phrases or more);
+  - `root-note/0.5.0-proto`: octave candidates when the note is refused (F-D27);
+  - key unchanged (0.5.0).
+- **Frozen** (`24ea638`); **fresh10 run once** on it (`c01ab8b`): gating 508 PASS, 87 FAIL, 0 ERROR of 595 (synthetic, not real-world accuracy).
+  - Fixed on untouched data: F-D22 for 4-bar loops (8/8), F-D8 (11/11), F-D25 (0/72 wrong), F-D27 for refused notes (29/30).
+  - Not fixed: F-D24 (79/288 wrong); F-D12 for detuned chords (3/4).
+  - New: F-D29, a wide Reese read as its third harmonic with gate ok.
+- **C++ ports** `tempo/0.6.0`, `root-note/0.5.0` (`29b988c`), selectable, defaults unchanged: parity 1,249/1,249; Catch2 35/37 with only the two intended gating failures.
+- **Open:**
+  - F-D24 (fresh10 79/288 wrong) and F-D12 for detuned chords;
+  - F-D22 for one-phrase (8-beat) loops and two metrical-level cases;
+  - F-D29 (new): a wide Reese at MIDI 37 reported as MIDI 56 (gate ok);
+  - F-D28 (new): the bar-level seam snaps near-whole-beat excerpts to a wrong exact tempo (63 of 200 on a stress null, every version);
+  - F-D12 gating rows for key/0.3.0 and 0.4.0 in C++ (intended).

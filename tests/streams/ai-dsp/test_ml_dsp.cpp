@@ -539,3 +539,88 @@ TEST_CASE ("tempo/0.4.2 and 0.5.0: pads get no tempo, even hits keep their percu
     CHECK (d.method == std::string (tempoVersion));
     CHECK (! d.percussiveShare.has_value());
 }
+
+TEST_CASE ("tempo/0.6.0: loops whose two bars differ snap; excerpts and random hits get no phrase snap; the default is unchanged", "[ai-dsp][dsp-port]")
+{
+    TempoSettings v050, v060;
+    v050.method = TempoMethod::v050;
+    v060.method = TempoMethod::v060;
+    // A 4-bar loop A B A B whose two bars differ (sparse patterns 6 and 7, kick and snare only): 0.6.0 reports the exact
+    // tempo, by the bar seam if it holds and otherwise by the phrase seam (F-D22). Whatever 0.5.0 snaps, 0.6.0 snaps alike.
+    for (double bpm : { 160.0, 168.0, 173.0 })
+    {
+        const auto a = syn::drumLoop (bpm, 1, 44100, 6, 1201), b = syn::drumLoop (bpm, 1, 44100, 7, 1202);
+        std::vector<float> x;
+        for (int rep = 0; rep < 2; ++rep) { x.insert (x.end(), a.begin(), a.end()); x.insert (x.end(), b.begin(), b.end()); }
+        const auto o = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v050);
+        const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v060);
+        INFO (bpm << " BPM: 0.5.0 gate " << o.gate << " snapped " << o.snapped << ", 0.6.0 gate " << r.gate << " evidence '" << r.phraseEvidence << "'");
+        CHECK (r.method == std::string (tempoVersion060));
+        REQUIRE (r.gate == "ok");
+        CHECK (r.snapped);
+        CHECK (std::abs (*r.bpm - bpm) <= 0.01);
+        if (o.gate == "ok" && o.snapped) CHECK (*o.bpm == *r.bpm);
+        if (! r.phraseEvidence.empty()) CHECK (r.phraseEvidence == "phrase_seam");
+    }
+    // An excerpt of a loop (not a whole number of beats) and random hits: no phrase snap.
+    const auto loop = syn::drumLoop (140, 8, 44100, 2, 21);
+    const std::vector<float> excerpt (loop.begin() + 13000, loop.begin() + 13000 + 5 * 44100);
+    const auto e = estimateTempo (excerpt.data(), (std::int64_t) excerpt.size(), 44100, v060);
+    CHECK_FALSE (e.snapped);
+    CHECK (e.phraseEvidence.empty());
+    for (int k = 0; k < 4; ++k)
+    {
+        const auto x = syn::randomHits (3.0 + 0.5 * k, 44100, 10 + 4 * k, 950u + (std::uint32_t) k);
+        const auto r = estimateTempo (x.data(), (std::int64_t) x.size(), 44100, v060);
+        CHECK_FALSE (r.sparseLoop);
+        CHECK (r.phraseEvidence.empty());
+    }
+    const auto d = estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100);
+    CHECK (d.method == std::string (tempoVersion));
+    CHECK (d.phraseEvidence.empty());
+}
+
+TEST_CASE ("root-note/0.5.0: a refused wide Reese gets octave candidates; chords and noise get none; decisions as 0.4.0", "[ai-dsp][dsp-port]")
+{
+    // F-D27. Wide detuned saws: whatever the gate, the root is that of 0.4.0; on a refused gate the candidates hold the note
+    // and its octaves, and the series evidence is recorded.
+    for (int midi : { 33, 40, 45 })
+        for (int nSaws : { 9, 11 })
+        {
+            const auto x = syn::detunedSaws (syn::midiHz (midi), 1.0, 48000, 36, nSaws);
+            const auto a = estimateRootNote (x.data(), (std::int64_t) x.size(), 48000, true, RootNoteMethod::v040);
+            const auto b = estimateRootNote (x.data(), (std::int64_t) x.size(), 48000, true, RootNoteMethod::v050);
+            INFO ("MIDI " << midi << ", " << nSaws << " saws: gate " << b.gate);
+            CHECK (b.method == std::string (rootNoteVersion050));
+            CHECK (a.gate == b.gate);
+            CHECK (a.rootMidi == b.rootMidi);
+            if (b.gate == "atonal" || b.gate == "not_single_pitch")
+            {
+                CHECK_FALSE (b.rootMidi.has_value());
+                REQUIRE (b.octaveCandidates.size() == 3);
+                CHECK (b.octaveCandidates[0].midi == midi - 12);
+                CHECK (b.octaveCandidates[1].midi == midi);
+                CHECK (b.octaveCandidates[2].midi == midi + 12);
+                CHECK (*b.seriesExplained >= 0.95);
+                CHECK (*b.spectralFlatness < 0.05);
+            }
+            else
+            {
+                REQUIRE (a.octaveCandidates.size() == b.octaveCandidates.size());
+                for (std::size_t i = 0; i < a.octaveCandidates.size(); ++i) CHECK (a.octaveCandidates[i].midi == b.octaveCandidates[i].midi);
+                CHECK_FALSE (b.seriesHz.has_value());
+            }
+        }
+    // Chords (three and four notes) and noise: refused without candidates.
+    const auto chord = syn::mix ({ syn::detunedSaws (syn::midiHz (45), 1.0, 44100, 0, 1), syn::detunedSaws (syn::midiHz (48), 1.0, 44100, 0, 1),
+                                   syn::detunedSaws (syn::midiHz (52), 1.0, 44100, 0, 1) });
+    const auto nz = syn::noise (1.0, 44100, 7);
+    for (const auto* x : { &chord, &nz })
+    {
+        const auto r = estimateRootNote (x->data(), (std::int64_t) x->size(), 44100, true, RootNoteMethod::v050);
+        INFO ("gate " << r.gate);
+        if (r.gate == "atonal" || r.gate == "not_single_pitch") CHECK (r.octaveCandidates.empty());
+    }
+    const auto dflt = estimateRootNote (chord.data(), (std::int64_t) chord.size(), 44100);
+    CHECK (dflt.method == std::string (rootNoteVersion));
+}
