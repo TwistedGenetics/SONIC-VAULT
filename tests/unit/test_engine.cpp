@@ -1,15 +1,20 @@
 // Audition engine: real-time safety (no allocation, free or lock inside process()), click-free
 // switching, stop fades, loop seams, volume ramps; and the resampler's accuracy against an analytic
-// sine (independent reference).
+// sine (independent reference). The keyboard's note voices (P-11, K-1/K-2): chords as the analytic sum
+// of their clips, the velocity curve, release and steal fades, and the real-time hooks.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "TestSupport.h"
 #include "sv/engine/Audition.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <map>
 #include <cmath>
+#include <mutex>
 #include <thread>
 
 using namespace svtest;
@@ -729,4 +734,405 @@ TEST_CASE ("Repeated cancellation and loading, every source rate, and shutdown d
         INFO ("loader destroyed after " << ms << " ms");
         CHECK (ms < 2000.0);
     }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Note voices: the sample editor's keyboard (P-11; GUI-DEVIATIONS K-1 polyphony, K-2 velocity). The
+// expected output is computed here from the clips' own samples and the stated curve, independently of
+// the engine's mixing code.
+
+static ClipPtr makeStereoClip (std::int64_t id, const std::vector<float>& l, const std::vector<float>& r, double rate)
+{
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = id; c->sampleRate = rate; c->channels = 2;
+    c->samples.resize (l.size() * 2);
+    for (std::size_t i = 0; i < l.size(); ++i) { c->samples[2 * i] = l[i]; c->samples[2 * i + 1] = r[i]; }
+    return c;
+}
+
+/** Frame i of channel ch of a clip (a mono clip feeds both outputs), 0 past its end. */
+static double clipAt (const AudioClip& c, std::int64_t i, int ch)
+{
+    if (i < 0 || i >= c.frames()) return 0;
+    return c.samples[(std::size_t) (i * c.channels + (c.channels > 1 ? ch : 0))];
+}
+
+TEST_CASE ("Note velocity curve: square law, gain = (v / 127)^2 (K-2, provisional)", "[engine][notes]")
+{
+    using E = sv::engine::AuditionEngine;
+    CHECK (E::velocityGain (127) == 1.0f);
+    CHECK (E::velocityGain (0) == 0.0f);
+    CHECK (E::velocityGain (-3) == 0.0f);
+    CHECK (E::velocityGain (200) == 1.0f);
+    float previous = 0;
+    for (int v = 1; v <= 127; ++v)
+    {
+        const double expected = ((double) v / 127.0) * ((double) v / 127.0);
+        INFO ("velocity " << v);
+        CHECK (std::abs ((double) E::velocityGain (v) - expected) <= 1e-7);
+        CHECK (E::velocityGain (v) > previous);   // strictly increasing
+        previous = E::velocityGain (v);
+    }
+    // the levels the header states, in dB
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (100)), Catch::Matchers::WithinAbs (-4.15, 0.01));
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (64)), Catch::Matchers::WithinAbs (-11.91, 0.01));
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (1)), Catch::Matchers::WithinAbs (-84.15, 0.01));
+}
+
+TEST_CASE ("Note voices: a chord sounds as the sum of its clips, each at its velocity's gain (K-1, K-2)", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    using E = sv::engine::AuditionEngine;
+    // three notes as the keyboard makes them: a stereo clip whose channels differ, two mono clips; lengths differ
+    const auto a = makeStereoClip (1, sine (220, 0.5, 0.25, 48000), sine (330, 0.25, 0.25, 48000), 48000);
+    const auto b = makeClip (2, sine (277.18, 0.6, 0.2, 48000), 48000);
+    const auto c = makeClip (3, sine (329.63, 0.7, 0.1, 48000), 48000);
+    const int va = 127, vb = 100, vc = 50;
+    REQUIRE (e.noteOn (60, a, E::velocityGain (va)));
+    REQUIRE (e.noteOn (64, b, E::velocityGain (vb)));
+    REQUIRE (e.noteOn (67, c, E::velocityGain (vc)));
+    const auto first = render (e, 256);
+    CHECK (e.notesSounding() == 3);
+    CHECK (e.noteSounding (60));
+    CHECK (e.noteSounding (64));
+    CHECK (e.noteSounding (67));
+    CHECK_FALSE (e.noteSounding (62));
+    CHECK (e.noteGain (64) == E::velocityGain (vb));
+    CHECK (e.noteGain (67) == E::velocityGain (vc));
+    CHECK_FALSE (e.isPlaying());                 // the single sound's state is not the keyboard's
+    auto out = first;
+    const auto rest = render (e, 14000 - 256);
+    out.l.insert (out.l.end(), rest.l.begin(), rest.l.end());
+    out.r.insert (out.r.end(), rest.r.begin(), rest.r.end());
+    double worst = 0;
+    for (std::int64_t i = 0; i < 14000; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const double expected = clipAt (*a, i, ch) * E::velocityGain (va) + clipAt (*b, i, ch) * E::velocityGain (vb)
+                                    + clipAt (*c, i, ch) * E::velocityGain (vc);
+            const double got = ch == 0 ? out.l[(std::size_t) i] : out.r[(std::size_t) i];
+            worst = std::max (worst, std::abs (got - expected));
+        }
+    INFO ("largest difference from the analytic sum over 14,000 frames, both channels: " << worst);
+    CHECK (worst <= 1e-6);
+    // one-shot clips end on their own: c after 4,800 frames, b after 9,600, a after 12,000
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesStarted() == 3);
+    CHECK (e.notesStolen() == 0);
+    CHECK (e.notesCut() == 0);
+    e.collectGarbage();
+    CHECK (a.use_count() == 1);                  // the engine's references came back and were dropped off the audio thread
+    CHECK (b.use_count() == 1);
+    CHECK (c.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: each velocity scales its note by the curve, sample for sample", "[engine][notes]")
+{
+    using E = sv::engine::AuditionEngine;
+    const auto tone = sine (440, 0.9, 0.05, 48000);
+    for (int v : { 1, 32, 64, 96, 100, 127 })
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        REQUIRE (e.noteOn (60, makeClip (1, tone, 48000), E::velocityGain (v)));
+        const auto out = render (e, 2400);
+        double worst = 0;
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            worst = std::max (worst, std::abs ((double) out.l[i] - (double) tone[i] * (double) E::velocityGain (v)));
+        INFO ("velocity " << v << ": largest difference " << worst);
+        CHECK (worst <= 1e-7);
+        e.collectGarbage();
+    }
+}
+
+TEST_CASE ("Note voices: a released note fades over 5 ms to exact silence while the others play on", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    using E = sv::engine::AuditionEngine;
+    CHECK (E::noteFadeMs == 5.0);
+    const auto held = makeClip (1, std::vector<float> (48000, 0.5f), 48000);       // constant: a step would show at once
+    const auto other = makeClip (2, sine (200, 0.25, 1.0, 48000), 48000);
+    REQUIRE (e.noteOn (60, held, 1.0f));
+    REQUIRE (e.noteOn (64, other, 1.0f));
+    render (e, 512);
+    e.noteOff (60);
+    const auto out = render (e, 1024);
+    // the released note's part: the output less the other note, which plays on untouched
+    std::vector<float> part (out.l.size());
+    for (std::size_t i = 0; i < part.size(); ++i) part[i] = (float) (out.l[i] - clipAt (*other, (std::int64_t) i + 512, 0));
+    CHECK_THAT (part[0], Catch::Matchers::WithinAbs (0.5, 1e-3));      // the fade starts from the note's level
+    CHECK (maxStep (part) <= 0.5 * (1.5707963 / 240) + 1e-5);           // a smooth ramp, no step (240 frames = 5 ms)
+    for (std::size_t i = 241; i < part.size(); ++i) REQUIRE (std::abs (part[i]) <= 1e-7);
+    for (std::size_t i = 241; i < out.l.size(); ++i) REQUIRE (out.l[i] == (float) clipAt (*other, (std::int64_t) i + 512, 0));
+    CHECK_FALSE (e.noteSounding (60));
+    CHECK (e.noteSounding (64));
+    CHECK (e.notesSounding() == 1);
+    e.noteOff (64);
+    const auto end = render (e, 512);
+    for (std::size_t i = 241; i < end.l.size(); ++i) { REQUIRE (end.l[i] == 0.0f); REQUIRE (end.r[i] == 0.0f); }
+    CHECK (e.notesSounding() == 0);
+    e.collectGarbage();
+    CHECK (held.use_count() == 1);
+    CHECK (other.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: a retriggered key and a stolen voice fade out without a click; the oldest is stolen", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    using E = sv::engine::AuditionEngine;
+    REQUIRE (E::maxNotes == 16);
+    REQUIRE (E::noteSlots == 32);
+    // the oldest note is a constant 0.5 (cutting it would step by 0.5); the others are sines from zero
+    const auto oldest = makeClip (100, std::vector<float> (48000, 0.5f), 48000);
+    std::vector<ClipPtr> sines;
+    for (int k = 0; k < E::maxNotes; ++k) sines.push_back (makeClip (k + 1, sine (150 + 10 * k, 0.02, 1.0, 48000), 48000));
+    REQUIRE (e.noteOn (0, oldest, 1.0f));
+    render (e, 128);
+    for (int k = 1; k < E::maxNotes; ++k) REQUIRE (e.noteOn (k, sines[(std::size_t) k - 1], 1.0f));   // 16 held
+    render (e, 256);
+    CHECK (e.notesSounding() == 16);
+    const auto before = render (e, 128);
+    REQUIRE (e.noteOn (16, sines[15], 1.0f));                  // the 17th: steals note 0, the oldest
+    auto out = render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesCut() == 0);
+    CHECK (e.notesSounding() == 17);                           // the stolen voice still fading in its own slot
+    CHECK_FALSE (e.noteSounding (0));
+    CHECK (e.noteSounding (16));
+    const auto more = render (e, 512);
+    CHECK (e.notesSounding() == 16);
+    std::vector<float> all (before.l);
+    all.insert (all.end(), out.l.begin(), out.l.end());
+    all.insert (all.end(), more.l.begin(), more.l.end());
+    // the largest natural step of the 16 sines plus the fade's: a hard cut would step by 0.5
+    double bound = 0.5 * (1.5707963 / 240);
+    for (int k = 0; k < E::maxNotes; ++k) bound += 0.02 * 2 * pi * (150 + 10 * k) / 48000;
+    INFO ("largest step " << maxStep (all) << ", bound " << bound);
+    CHECK (maxStep (all) <= bound + 1e-6);
+    // after the fade only the 16 sines remain: notes 1..15 started at frame 128, note 16 at frame 512
+    double worst = 0;
+    for (std::size_t i = 241; i < out.l.size() + more.l.size(); ++i)
+    {
+        const std::int64_t t = 512 + (std::int64_t) i;         // engine frame
+        double expected = clipAt (*sines[15], t - 512, 0);
+        for (int k = 1; k < E::maxNotes; ++k) expected += clipAt (*sines[(std::size_t) k - 1], t - 128, 0);
+        const double got = i < out.l.size() ? out.l[i] : more.l[i - out.l.size()];
+        worst = std::max (worst, std::abs (got - expected));
+    }
+    INFO ("after the steal: largest difference from the 16 sines " << worst);
+    CHECK (worst <= 1e-6);
+
+    // retriggering a held key: its voice fades out and the new one starts; nothing is stolen
+    const auto retrigger = makeClip (200, std::vector<float> (48000, 0.25f), 48000);
+    REQUIRE (e.noteOn (5, retrigger, 1.0f));
+    render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesSounding() == 17);                           // key 5's old voice fading, its new one held
+    CHECK (e.noteSounding (5));
+    render (e, 256);
+    CHECK (e.notesSounding() == 16);
+    e.allNotesOff();
+    render (e, 512);
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesCut() == 0);
+    e.collectGarbage();
+    CHECK (oldest.use_count() == 1);
+    CHECK (retrigger.use_count() == 1);
+    for (const auto& s : sines) CHECK (s.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: when every slot is fading, the quietest fading voice is cut and counted", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    using E = sv::engine::AuditionEngine;
+    const auto clip = makeClip (1, sine (100, 0.1, 0.5, 48000), 48000);
+    for (int k = 0; k < E::maxNotes; ++k) REQUIRE (e.noteOn (k, clip, 1.0f));
+    render (e, 128);
+    for (int k = 0; k < E::maxNotes; ++k) e.noteOff (k);          // 16 fading
+    for (int k = 0; k < E::maxNotes; ++k) REQUIRE (e.noteOn (100 + k, clip, 1.0f));   // 16 held: all 32 slots busy
+    REQUIRE (e.noteOn (200, clip, 1.0f));                         // steals the oldest held; no slot left: one cut
+    render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesCut() == 1);
+    CHECK (e.notesSounding() == E::noteSlots);
+    CHECK (e.noteSounding (200));
+    render (e, 512);
+    CHECK (e.notesSounding() == E::maxNotes);
+    e.allNotesOff();
+    render (e, 512);
+    e.collectGarbage();
+    CHECK (clip.use_count() == 1);
+}
+
+TEST_CASE ("Note voices and the single sound are independent; incomplete clips are refused", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    const auto note = makeClip (1, std::vector<float> (48000, 0.25f), 48000);
+    const auto single = makeClip (2, std::vector<float> (48000, 0.125f), 48000);
+    REQUIRE (e.noteOn (60, note, 1.0f));
+    e.play (single, false);
+    auto out = render (e, 256);
+    CHECK (out.l[100] == 0.375f);                          // both sound: their sum
+    CHECK (e.isPlaying());
+    CHECK (e.playingSampleId() == 2);
+    e.stop();                                              // stops the single sound only
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.25f);
+    CHECK_FALSE (e.isPlaying());
+    CHECK (e.noteSounding (60));
+    e.play (single, false);                                // play() does not fade the notes
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.375f);
+    e.allNotesOff();                                       // releases the notes only
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.125f);
+    CHECK (e.isPlaying());
+    CHECK (e.notesSounding() == 0);
+    // the master volume applies to the notes too
+    REQUIRE (e.noteOn (61, note, 1.0f));
+    e.setVolume (0.5f);
+    render (e, 256);
+    out = render (e, 256);
+    CHECK (out.l[100] == 0.1875f);
+    e.allNotesOff();
+    e.stop();
+    render (e, 512);
+    // refused: no clip, an empty clip, a clip still loading
+    CHECK_FALSE (e.noteOn (62, nullptr, 1.0f));
+    CHECK_FALSE (e.noteOn (62, makeClip (3, {}, 48000), 1.0f));
+    auto loading = makeClip (4, std::vector<float> (4800, 0.1f), 48000);
+    std::const_pointer_cast<AudioClip> (loading)->readyFrames.store (100);
+    CHECK_FALSE (e.noteOn (62, loading, 1.0f));
+    render (e, 256);
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesStarted() == 2);
+    // a note-off for a key that is not sounding does nothing
+    e.noteOff (99);
+    render (e, 256);
+    e.collectGarbage();
+    CHECK (note.use_count() == 1);
+    CHECK (single.use_count() == 1);
+    CHECK (loading.use_count() == 1);
+}
+
+TEST_CASE ("Note voices start, play, are stolen and are released with no allocation, free, lock or I/O on the audio thread (rule 3)", "[engine][rt][notes]")
+{
+    // First: the hooks are live in this binary (each kind is counted inside a real-time scope).
+    sv::rt::resetViolations();
+    {
+        sv::rt::RealtimeScope rt;
+        void* p = ::operator new (64);
+        static void* volatile sink;
+        sink = p;
+        (void) sink;
+        ::operator delete (p);
+    }
+    REQUIRE (sv::rt::violations().allocations.load() >= 1);
+    REQUIRE (sv::rt::violations().frees.load() >= 1);
+    if (sv::rt::blockingInstrumented())
+    {
+        std::mutex m;
+        std::FILE* f = nullptr;
+        {
+            sv::rt::RealtimeScope rt;
+            m.lock();
+            m.unlock();
+            f = std::fopen ("/dev/null", "rb");
+        }
+        if (f != nullptr) std::fclose (f);
+        REQUIRE (sv::rt::violations().locks.load() >= 1);
+        REQUIRE (sv::rt::violations().io.load() >= 1);
+    }
+    sv::rt::resetViolations();
+
+    using E = sv::engine::AuditionEngine;
+    E e;
+    e.prepare (48000, 256);
+    std::atomic<bool> stopAudio { false };
+    std::atomic<int> blocks { 0 }, mostSounding { 0 };
+    std::atomic<std::uint64_t> allocations { 0 }, frees { 0 }, locks { 0 }, blocking { 0 }, io { 0 };
+    std::thread audio ([&]
+    {
+        std::vector<float> l (256), r (256);
+        float* out[] = { l.data(), r.data() };
+        sv::rt::resetViolations();
+        while (! stopAudio.load())
+        {
+            {
+                sv::rt::RealtimeScope scope;
+                e.process (out, 2, 256);
+            }
+            mostSounding.store (std::max (mostSounding.load(), e.notesSounding()));
+            blocks.fetch_add (1);
+            std::this_thread::sleep_for (std::chrono::microseconds (500));
+        }
+        allocations = sv::rt::violations().allocations.load();
+        frees = sv::rt::violations().frees.load();
+        locks = sv::rt::violations().locks.load();
+        blocking = sv::rt::violations().blocking.load();
+        io = sv::rt::violations().io.load();
+    });
+    auto waitBlocks = [&] (int n)
+    {
+        const int until = blocks.load() + n;
+        for (int i = 0; i < 20000 && blocks.load() < until; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    };
+    // The message thread (this one) makes each note's clip and drops its own reference after noteOn, so the
+    // engine holds the last one: if the audio thread ever released a voice's clip itself, that free would count.
+    int accepted = 0, offered = 0;
+    auto note = [&] (int key, double hz, int velocity)
+    {
+        ++offered;
+        auto clip = makeClip (1000 + key, sine (hz, 0.2, 0.15, 48000), 48000);
+        if (e.noteOn (key, std::move (clip), E::velocityGain (velocity), key % 3 == 0)) ++accepted;
+    };
+    waitBlocks (2);
+    for (int round = 0; round < 6; ++round)
+    {
+        for (int k = 0; k < 4; ++k) note (60 + 4 * k, 220.0 * std::pow (2.0, k / 3.0), 40 + 20 * k);   // a four-note chord
+        waitBlocks (3);
+        note (64, 300, 90);                                           // a retriggered key
+        for (int k = 0; k < 14; ++k) note (30 + k, 100.0 + 20 * k, 100);   // more than maxNotes: steals
+        e.play (makeClip (5000 + round, sine (500, 0.1, 0.05, 48000), 48000), round % 2 == 0);   // the single sound alongside
+        waitBlocks (3);
+        e.collectGarbage();
+        for (int k = 0; k < 4; ++k) e.noteOff (60 + 4 * k);           // released
+        waitBlocks (2);
+        e.stop();
+        e.allNotesOff();
+        waitBlocks (4);
+        e.collectGarbage();
+    }
+    waitBlocks (4);
+    stopAudio = true;
+    audio.join();
+    e.collectGarbage();
+    INFO ("blocks " << blocks.load() << ", notes offered " << offered << ", started " << e.notesStarted() << ", stolen " << e.notesStolen()
+          << ", cut " << e.notesCut() << ", most sounding at once " << mostSounding.load());
+    std::printf ("note voices under the real-time hooks: %d audio blocks, %d notes offered, %llu started, %llu stolen, %llu cut, "
+                 "at most %d sounding at once; on the audio thread: %llu allocations, %llu frees, %llu locks, %llu waits, %llu file I/O "
+                 "(locks, waits and I/O intercepted: %s)\n",
+                 blocks.load(), offered, (unsigned long long) e.notesStarted(), (unsigned long long) e.notesStolen(),
+                 (unsigned long long) e.notesCut(), mostSounding.load(), (unsigned long long) allocations.load(),
+                 (unsigned long long) frees.load(), (unsigned long long) locks.load(), (unsigned long long) blocking.load(),
+                 (unsigned long long) io.load(), sv::rt::blockingInstrumented() ? "yes" : "no");
+    CHECK (accepted == offered);
+    CHECK (e.notesStarted() == (std::uint64_t) accepted);
+    CHECK (e.notesStolen() >= 1);
+    CHECK (mostSounding.load() >= 3);
+    CHECK (e.notesSounding() == 0);
+    CHECK (allocations.load() == 0);
+    CHECK (frees.load() == 0);
+    if (sv::rt::blockingInstrumented())
+    {
+        CHECK (locks.load() == 0);
+        CHECK (blocking.load() == 0);
+        CHECK (io.load() == 0);
+    }
+    else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
 }
