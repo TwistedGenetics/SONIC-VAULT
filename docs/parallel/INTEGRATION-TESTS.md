@@ -40,6 +40,31 @@ with `baseVersions()` (about 40) and F's proposed-schema test (1). No product fa
 those tests independent of later built-in migrations, with checks unchanged. D's order test documents that 11 needs 10 (lead
 decision, 14 Dec).
 
+## Integration branch `integration/2026-12-14` (14 December 2026; PR #15, draft, CI only, not merged)
+
+Built from `develop` `c9e6276` and the pushed stream heads after the streams made their tests robust to later migrations:
+A `d239a72`, B `ab75328`, C `5848828` + `f1f7dd1`, D `ec9d13d`, E `7d41d92`, F `b92d891`, then migrations 0009–0012
+(`f49a59b`); head `bf3d4f9`.
+- **Merge:** two conflicts, both between B and C in the app (`app/CMakeLists.txt`; `design/tokens/modular-dark.json`),
+  resolved by union (`40ecef5`). Stream A reviewed the resolution: correct, with B's 5 and C's 11 tokens and nothing dropped (`d002974`).
+- **Local (Linux, 2 vCPU):** 531 of 535 pass; failures are the 3 intended ones plus `gui_theme_has_no_literal_colours`, which
+  C fixed in `f1f7dd1` (merged as `bf3d4f9`). The GUI build compiles both streams' app code (962 s).
+- **CI, run 49241676959 at `bf3d4f9`:** every test job fails only the 3 intended gating tests (S-5; key/0.3.0 F-D12;
+  `ai_dsp_port_validation_report`).
+
+| Job | Result |
+|---|---|
+| Linux x64, ASan + UBSan | 532 of 535; "No sanitizer reports in Sonic Vault code"; KI-71 third-party warning (SQLite 3.50.4; ADR-0029 pending) |
+| Linux GUI and screenshot regression | pass (Phase 1 baselines unchanged) |
+| Windows x64 | 521 of 524 |
+| macOS arm64 (app + tests) | 537 of 540 |
+| macOS arm64 ThreadSanitizer | 534 of 537, no ThreadSanitizer report |
+
+- **Migrations:** every released schema, 2 to 7 (the owner's library is at 7), migrates to 12 through the app
+  (A's whole-chain test; B's 7→9 and 8→9; F's byte-identity check of 0012).
+- **Not yet covered:** the render-key conformance run (C's renderer through F's check) and the editor self-test in CI (step
+  added to `build.yml` on develop for the next run). Running the integrated app on macOS (owner's Mac) needs the owner.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
