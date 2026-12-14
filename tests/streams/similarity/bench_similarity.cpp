@@ -18,7 +18,7 @@
 //                       (exact search, IVF-Flat, IVF-PQ and HNSW on the same vectors, queries and truth: build
 //                        and rebuild times, heap, repeated query runs, persistence with warm and cold page cache,
 //                        incremental adds, merge and removals; Review 02 item 4. Cold cache: Linux only)
-//   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--keep-pruned] [--queries] [--ef 64 128 256] --out FILE
+//   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--keep-pruned] [--mapped] [--queries] [--ef 64 128 256] --out FILE
 //                       (HNSW alone: build time, insert cost per item, peak memory, and recall@10 and latency per ef;
 //                        DIR from generate with exactly --n N, so its truth is over these rows)
 //   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain [--version 0.2 --threshold T] --out FILE
@@ -114,7 +114,9 @@ std::string procStatus (const char* key)
     return "null";
 }
 
-std::string rssJson() { return "{\"current_mib\":" + procStatus ("VmRSS:") + ",\"peak_mib\":" + procStatus ("VmHWM:") + "}"; }
+// anon: heap and other private memory; file: pages of mapped files (the page cache, reclaimable). Linux only.
+std::string rssJson() { return "{\"current_mib\":" + procStatus ("VmRSS:") + ",\"peak_mib\":" + procStatus ("VmHWM:") + ",\"anon_mib\":" + procStatus ("RssAnon:")
+                               + ",\"file_mib\":" + procStatus ("RssFile:") + "}"; }
 
 std::string cpuModel()
 {
@@ -1531,6 +1533,15 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
         throw std::runtime_error ("vectors missing in " + dir);
     const std::string rssBefore = rssJson();
     HnswIndex ix (dim, HnswParams { M, efc, 7, a.count ("keep-pruned") > 0 });
+    // --mapped: the index uses the rows of vectors.f16 in place (a read-only mapping) instead of a copy.
+    std::shared_ptr<const MappedVectorFile> mappedRows;
+    if (a.count ("mapped"))
+    {
+        mappedRows = std::make_shared<const MappedVectorFile> (dir + "/vectors.f16", dim);
+        if (! mappedRows->ok())
+            throw std::runtime_error ("cannot map " + dir + "/vectors.f16");
+        ix.setExternalRows (mappedRows);
+    }
     ix.reserve (n);
     std::vector<double> us (n);
     constexpr std::size_t block = 4096;
@@ -1599,10 +1610,12 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
     std::ostringstream o;
     char b[2048];
     std::snprintf (b, sizeof b, "{\"mode\":\"hnswbuild\",\"method\":\"%s\",\"environment\":%s,\"n\":%zu,\"dim\":%d,\"M\":%d,\"efConstruction\":%d,"
-                   "\"build_seconds\":%.2f,\"read_seconds_included\":%.2f,\"insert_us_last_10_percent\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},"
+                   "\"rows\":\"%s\",\"build_seconds\":%.2f,\"read_seconds_included\":%.2f,\"insert_us_last_10_percent\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},"
                    "\"insert_us_all\":{\"p50\":%.1f,\"p95\":%.1f,\"mean\":%.1f},\"level0_links_per_node\":%.2f,\"max_level\":%d,"
                    "\"index_bytes\":%zu,\"queries\":%zu,",
-                   ix.method().c_str(), environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, M, efc, total, readSeconds,
+                   ix.method().c_str(), environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, M, efc,
+                   mappedRows ? (mappedRows->mapped() ? "mapped vector file" : "external, read into memory (no mapping on this platform)") : "in memory",
+                   total, readSeconds,
                    tail.p50, tail.p95, tail.mean, all.p50, all.p95, all.mean, (double) ix.level0Links() / (double) n, ix.maxLevel(),
                    ix.memoryBytes(), nq);
     o << b << "\"level0_graph\":{\"nodes\":" << graph.nodes << ",\"reachable_from_entry\":" << graph.reachableFromEntry

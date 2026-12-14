@@ -55,9 +55,22 @@ HnswIndex::HnswIndex (int dimension, HnswParams params)
     levelMult = 1.0 / std::log ((double) p.M);
 }
 
+void HnswIndex::setExternalRows (std::shared_ptr<const MappedVectorFile> rows)
+{
+    if (count() != 0)
+        throw std::invalid_argument ("HnswIndex: external rows are set on an empty index only");
+    if (! rows || ! rows->ok() || rows->dimension() != dim)
+        throw std::invalid_argument ("HnswIndex: external rows missing or of another dimension");
+    ext = std::move (rows);
+    store = VectorStore (dim);                         // no in-memory rows (frees any reserved capacity)
+}
+
 void HnswIndex::reserve (std::size_t n)
 {
-    store.reserve (n);
+    if (ext)
+        extIds.reserve (n);
+    else
+        store.reserve (n);
     level.reserve (n);
     links0.reserve (n);
     upper.reserve (n);
@@ -73,7 +86,7 @@ std::vector<HnswIndex::Candidate> HnswIndex::searchLayer (const float* q, std::u
     auto bestFirst = [&] (const Candidate& a, const Candidate& b) { return better (b, a); };        // priority_queue: top = best
     std::priority_queue<Candidate, std::vector<Candidate>, decltype (bestFirst)> todo (bestFirst);
     std::priority_queue<Candidate, std::vector<Candidate>, decltype (worseFirst)> best (worseFirst);
-    visited.begin (store.rows());
+    visited.begin (count());
     visited.test_and_set (start);
     const Candidate s { scoreTo (q, start), start };
     todo.push (s);
@@ -144,7 +157,7 @@ std::vector<std::uint32_t> HnswIndex::selectNeighbours (const std::vector<Candid
         const auto& c = candidates[ci];
         const float* cv = rows ? rows + ci * D : scratch.one.data();
         if (! rows)
-            halfToFloat (store.row (c.node), scratch.one.data(), D);
+            halfToFloat (rowOf (c.node), scratch.one.data(), D);
         bool good = true;
         for (std::size_t k = 0; k < keep.size(); ++k)
             if (dot (cv, kept.data() + k * D, dim) > c.score)
@@ -177,7 +190,7 @@ void HnswIndex::shrink (std::uint32_t node, int lv, int maxLinks)
     auto& l = links (node, lv);
     const auto D = (std::size_t) dim;
     std::vector<float> base (D);
-    halfToFloat (store.row (node), base.data(), D);
+    halfToFloat (rowOf (node), base.data(), D);
     auto& cand = scratch.cand;
     if (cand.size() < l.size() * D)
         cand.resize (l.size() * D);
@@ -185,7 +198,7 @@ void HnswIndex::shrink (std::uint32_t node, int lv, int maxLinks)
     c.reserve (l.size());
     for (std::size_t i = 0; i < l.size(); ++i)
     {
-        halfToFloat (store.row (l[i]), cand.data() + i * D, D);
+        halfToFloat (rowOf (l[i]), cand.data() + i * D, D);
         c.push_back ({ dot (base.data(), cand.data() + i * D, dim), l[i] });   // = dotHalf (base, row), bit for bit
     }
     // Sort an index permutation, then the rows with it, so each candidate keeps its converted row.
@@ -209,8 +222,20 @@ void HnswIndex::add (ItemId id, const float* v)
 {
     if (nodeOf.count (id))
         throw std::invalid_argument ("HnswIndex: duplicate item id " + std::to_string (id));
-    const auto node = (std::uint32_t) store.rows();
-    store.append (id, v);
+    const auto node = (std::uint32_t) count();
+    if (ext)
+    {
+        if (node >= ext->rows())
+            throw std::invalid_argument ("HnswIndex: the external rows end before node " + std::to_string (node));
+        thread_local std::vector<std::uint16_t> h;
+        h.resize ((std::size_t) dim);
+        floatToHalf (v, h.data(), (std::size_t) dim);
+        if (std::memcmp (h.data(), ext->row (node), (std::size_t) dim * sizeof (std::uint16_t)) != 0)
+            throw std::invalid_argument ("HnswIndex: item " + std::to_string (id) + " is not row " + std::to_string (node) + " of the external rows");
+        extIds.push_back (id);
+    }
+    else
+        store.append (id, v);
     const double u = ((double) (rng.next() >> 11) + 1.0) * 0x1p-53;       // (0, 1]
     const int lvl = (int) std::floor (-std::log (u) * levelMult);
     level.push_back (lvl);
@@ -306,15 +331,15 @@ std::vector<Neighbour> HnswIndex::search (const float* query, const SearchParams
         TopK top ((std::size_t) params.k);
         for (const auto& c : W)
         {
-            const ItemId id = store.id (c.node);
+            const ItemId id = idOf (c.node);
             if (removed[c.node] || id == params.exclude)
                 continue;
             top.offer (id, c.score);
         }
         auto r = top.sorted();
-        if ((int) r.size() >= params.k || (std::size_t) ef >= store.rows())
+        if ((int) r.size() >= params.k || (std::size_t) ef >= count())
             return r;
-        ef = (int) std::min<std::size_t> ((std::size_t) ef * 2, store.rows());
+        ef = (int) std::min<std::size_t> ((std::size_t) ef * 2, count());
     }
 }
 
@@ -357,7 +382,7 @@ HnswIndex::GraphStats HnswIndex::graphStats() const
 
 std::size_t HnswIndex::memoryBytes() const
 {
-    std::size_t b = store.memoryBytes() + level.capacity() * sizeof (int) + removed.capacity();
+    std::size_t b = store.memoryBytes() + extIds.capacity() * sizeof (ItemId) + level.capacity() * sizeof (int) + removed.capacity();
     b += links0.capacity() * sizeof (std::vector<std::uint32_t>) + upper.capacity() * sizeof (upper[0]);
     for (const auto& l : links0)
         b += l.capacity() * sizeof (std::uint32_t);
@@ -383,10 +408,10 @@ sv::Result<std::uint64_t> HnswIndex::save (const std::filesystem::path& file) co
     w.put ((std::uint32_t) p.efConstruction);
     w.put ((std::uint64_t) p.seed);
     w.put ((std::uint64_t) rng.state);
-    w.put ((std::uint64_t) store.rows());
+    w.put ((std::uint64_t) count());
     w.put ((std::int32_t) topLevel);
     w.put ((std::uint32_t) entry);
-    w.putArray (store.ids());
+    w.putArray (ext ? extIds : store.ids());
     w.putArray (removed);
     std::vector<std::int32_t> lv (level.begin(), level.end());
     w.putArray (lv);
@@ -397,8 +422,8 @@ sv::Result<std::uint64_t> HnswIndex::save (const std::filesystem::path& file) co
             w.put ((std::uint32_t) x.size());
             w.putArray (x);
         }
-    for (std::size_t r = 0; r < store.rows(); ++r)
-        w.putBytes (store.row (r), (std::size_t) dim * sizeof (std::uint16_t));
+    for (std::size_t r = 0; r < count(); ++r)
+        w.putBytes (rowOf ((std::uint32_t) r), (std::size_t) dim * sizeof (std::uint16_t));
     const auto sum = xxh3_128 (w.buf.data(), w.buf.size());
     w.putBytes (sum.bytes.data(), digestBytes);
     std::ofstream out (file, std::ios::binary | std::ios::trunc);

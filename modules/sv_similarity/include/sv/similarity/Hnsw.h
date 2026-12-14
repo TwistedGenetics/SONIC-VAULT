@@ -48,7 +48,7 @@ public:
     HnswIndex (int dimension, HnswParams params);
 
     int dimension() const override { return dim; }
-    std::size_t size() const override { return store.rows() - removedCount; }
+    std::size_t size() const override { return count() - removedCount; }
     void add (ItemId id, const float* unitVector) override;          // throws std::invalid_argument on a duplicate id
     bool remove (ItemId id) override;
     void mergeDelta() override {}
@@ -56,6 +56,13 @@ public:
     std::size_t memoryBytes() const override;
     std::string method() const override { return p.keepPrunedConnections ? "ann-index/hnsw-f16-0.2-proto" : "ann-index/hnsw-f16-0.1-proto"; }
     void reserve (std::size_t n);
+    /** Rows from a mapped vector file instead of an in-memory copy (14 December 2026): row r of the file must be
+        the r-th vector added; each add() checks that its vector converts to exactly that row, bit for bit, and
+        throws std::invalid_argument otherwise, so the graph and every answer are those of an in-memory index.
+        Only on an empty index (throws otherwise). memoryBytes() then excludes the rows; save() still writes them
+        into the file (SVHN v1 unchanged), and a loaded index holds them in memory. */
+    void setExternalRows (std::shared_ptr<const MappedVectorFile> rows);
+    bool externalRows() const { return ext != nullptr; }
 
     const HnswParams& params() const { return p; }
     int maxLevel() const { return topLevel; }
@@ -84,7 +91,10 @@ private:
         float score;
         std::uint32_t node;
     };
-    float scoreTo (const float* q, std::uint32_t node) const { return dotHalf (q, store.row (node), dim); }
+    const std::uint16_t* rowOf (std::uint32_t node) const { return ext ? ext->row (node) : store.row (node); }
+    std::size_t count() const { return ext ? extIds.size() : store.rows(); }
+    ItemId idOf (std::uint32_t node) const { return ext ? extIds[node] : store.id (node); }
+    float scoreTo (const float* q, std::uint32_t node) const { return dotHalf (q, rowOf (node), dim); }
     std::vector<Candidate> searchLayer (const float* q, std::uint32_t entry, int ef, int level) const;
     /** rows: the candidates' float rows in the same order, or nullptr to convert each from the store. */
     std::vector<std::uint32_t> selectNeighbours (const std::vector<Candidate>& candidates, int m, const float* rows = nullptr) const;
@@ -96,7 +106,9 @@ private:
     HnswParams p;
     double levelMult;
     SplitMix64 rng;
-    VectorStore store;                                     // row r = node r
+    VectorStore store;                                     // row r = node r (empty when the rows are external)
+    std::shared_ptr<const MappedVectorFile> ext;           // external rows, or null
+    std::vector<ItemId> extIds;                            // node -> id when the rows are external
     std::vector<int> level;
     std::vector<std::vector<std::uint32_t>> links0;
     std::vector<std::vector<std::vector<std::uint32_t>>> upper;

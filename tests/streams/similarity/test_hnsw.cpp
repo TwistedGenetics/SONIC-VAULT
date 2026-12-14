@@ -6,6 +6,10 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <memory>
+#include <string>
 #include <fstream>
 #include <set>
 
@@ -248,4 +252,76 @@ TEST_CASE ("HNSW: keepPrunedConnections is a separate method version, off by def
     CHECK (r.error().code == "unsupported");
     CHECK_FALSE (std::filesystem::exists (tmp.path ("on.svhn")));
     CHECK (off.save (tmp.path ("off.svhn")).ok());
+}
+
+TEST_CASE ("HNSW: rows from a mapped vector file give the same graph and answers without a second copy", "[similarity][hnsw]")
+{
+    svtest::TempDir tmp;
+    const int dim = 32;
+    const std::size_t n = 2000;
+    const auto x = clustered (n, dim, 17);
+    std::vector<std::uint16_t> h (x.size());
+    floatToHalf (x.data(), h.data(), h.size());
+    {
+        std::ofstream f (tmp.path ("rows.f16"), std::ios::binary);
+        f.write (reinterpret_cast<const char*> (h.data()), (std::streamsize) (h.size() * sizeof (std::uint16_t)));
+    }
+    auto file = std::make_shared<const MappedVectorFile> (tmp.path ("rows.f16"), dim);
+    REQUIRE (file->ok());
+    CHECK (file->rows() == n);
+#if ! defined(_WIN32)
+    CHECK (file->mapped());
+#endif
+    std::vector<std::uint16_t> one ((std::size_t) dim);
+    file->readRow (5, one.data());
+    CHECK (std::memcmp (one.data(), h.data() + 5 * dim, (std::size_t) dim * 2) == 0);
+
+    HnswIndex inMemory (dim, { 12, 100, 5 });
+    HnswIndex external (dim, { 12, 100, 5 });
+    external.setExternalRows (file);
+    CHECK (external.externalRows());
+    std::vector<float> row ((std::size_t) dim);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        halfToFloat (h.data() + i * dim, row.data(), (std::size_t) dim);     // what a caller would read from the file
+        inMemory.add ((ItemId) (100 + i), row.data());
+        external.add ((ItemId) (100 + i), row.data());
+    }
+    CHECK (external.size() == n);
+    CHECK (external.level0Links() == inMemory.level0Links());
+    // No second copy: the external index holds ids and the graph only.
+    CHECK (inMemory.memoryBytes() - external.memoryBytes() >= n * (std::size_t) dim * 2);
+    SearchParams sp;
+    sp.ef = 64;
+    for (std::size_t q = 0; q < n; q += 37)
+    {
+        sp.exclude = (ItemId) (100 + q);
+        const auto a = inMemory.search (x.data() + q * dim, sp), b = external.search (x.data() + q * dim, sp);
+        REQUIRE (a.size() == b.size());
+        for (std::size_t j = 0; j < a.size(); ++j)
+            CHECK ((a[j].id == b[j].id && a[j].score == b[j].score));
+    }
+    // The saved file is the same SVHN v1 file, rows included, and loads with in-memory rows.
+    REQUIRE (inMemory.save (tmp.path ("a.svhn")).ok());
+    REQUIRE (external.save (tmp.path ("b.svhn")).ok());
+    std::ifstream fa (tmp.path ("a.svhn"), std::ios::binary), fb (tmp.path ("b.svhn"), std::ios::binary);
+    const std::string sa ((std::istreambuf_iterator<char> (fa)), std::istreambuf_iterator<char>());
+    const std::string sb ((std::istreambuf_iterator<char> (fb)), std::istreambuf_iterator<char>());
+    CHECK (sa == sb);
+    // Refusals: a vector that is not its row, rows beyond the file, and external rows on a non-empty index.
+    HnswIndex wrong (dim, { 12, 100, 5 });
+    wrong.setExternalRows (file);
+    halfToFloat (h.data() + 1 * dim, row.data(), (std::size_t) dim);
+    CHECK_THROWS_AS (wrong.add (0, row.data()), std::invalid_argument);        // row 1 offered as node 0
+    CHECK (wrong.size() == 0);
+    CHECK_THROWS_AS (inMemory.setExternalRows (file), std::invalid_argument);
+    CHECK_THROWS_AS (external.add (99999, row.data()), std::invalid_argument); // the file has no row n
+    CHECK_THROWS_AS (HnswIndex (16, {}).setExternalRows (file), std::invalid_argument);   // another dimension
+    // A damaged file (not a whole number of rows) is not ok.
+    {
+        std::ofstream f (tmp.path ("short.f16"), std::ios::binary);
+        f.write (reinterpret_cast<const char*> (h.data()), 63);
+    }
+    CHECK_FALSE (MappedVectorFile (tmp.path ("short.f16"), dim).ok());
+    CHECK_FALSE (MappedVectorFile (tmp.path ("missing.f16"), dim).ok());
 }

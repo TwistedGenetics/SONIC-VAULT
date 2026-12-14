@@ -98,6 +98,34 @@ private:
     FILE_SHARE_READ | FILE_SHARE_DELETE, so a delete is allowed while it is open. FILE_SHARE_WRITE is not
     given: nobody may write to a file while a reader holds it. A path is never reused for other contents
     while a reader may hold it. Tested in test_vector_store.cpp. */
+/** A float16 vector file (the VectorFile layout) mapped into memory read-only, so an index can use its rows in
+    place instead of holding a second copy: the rows then live in the page cache, which the system can reclaim,
+    not on the heap. POSIX: mmap. Where mapping is not written (Windows, for now) the rows are read into memory
+    once and mapped() is false: the same rows and answers, without the memory saving. The file must not be
+    changed or truncated while it is mapped. */
+class MappedVectorFile final : public RowSource
+{
+public:
+    MappedVectorFile (const std::filesystem::path& file, int dimension);
+    ~MappedVectorFile() override;
+    MappedVectorFile (const MappedVectorFile&) = delete;
+    MappedVectorFile& operator= (const MappedVectorFile&) = delete;
+    /** False for a missing or empty file, or one whose size is not a whole number of rows. */
+    bool ok() const { return base != nullptr; }
+    bool mapped() const { return isMapped; }
+    int dimension() const override { return dim; }
+    std::size_t rows() const override { return nrows; }
+    const std::uint16_t* row (std::size_t r) const { return base + r * (std::size_t) dim; }
+    void readRow (std::size_t r, std::uint16_t* out) const override;
+
+private:
+    int dim;
+    std::size_t nrows = 0, bytes = 0;
+    const std::uint16_t* base = nullptr;
+    bool isMapped = false;
+    std::vector<std::uint16_t> copy;     // where nothing is mapped
+};
+
 class VectorFile final : public RowSource
 {
 public:

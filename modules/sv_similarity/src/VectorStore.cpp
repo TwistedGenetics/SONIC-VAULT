@@ -15,6 +15,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -266,6 +267,50 @@ void VectorStore::appendHalf (ItemId id, const std::uint16_t* h)
 {
     data.insert (data.end(), h, h + dim);
     ids_.push_back (id);
+}
+
+MappedVectorFile::MappedVectorFile (const std::filesystem::path& file, int dimension) : dim (dimension)
+{
+    std::error_code ec;
+    const auto size = (std::size_t) std::filesystem::file_size (file, ec);
+    const std::size_t rowBytes = (std::size_t) (dim > 0 ? dim : 1) * sizeof (std::uint16_t);
+    if (ec || dim <= 0 || size == 0 || size % rowBytes != 0)
+        return;
+#if defined(_WIN32)
+    copy.resize (size / sizeof (std::uint16_t));
+    std::ifstream in (file, std::ios::binary);
+    if (! in.read (reinterpret_cast<char*> (copy.data()), (std::streamsize) size))
+    {
+        copy.clear();
+        return;
+    }
+    base = copy.data();
+#else
+    const int fd = ::open (file.c_str(), O_RDONLY);
+    if (fd < 0)
+        return;
+    void* m = ::mmap (nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
+    ::close (fd);                                  // the mapping keeps the file
+    if (m == MAP_FAILED)
+        return;
+    base = static_cast<const std::uint16_t*> (m);
+    isMapped = true;
+#endif
+    bytes = size;
+    nrows = size / rowBytes;
+}
+
+MappedVectorFile::~MappedVectorFile()
+{
+#if ! defined(_WIN32)
+    if (isMapped)
+        ::munmap (const_cast<std::uint16_t*> (base), bytes);
+#endif
+}
+
+void MappedVectorFile::readRow (std::size_t r, std::uint16_t* out) const
+{
+    std::memcpy (out, row (r), (std::size_t) dim * sizeof (std::uint16_t));
 }
 
 void VectorStore::clear()
