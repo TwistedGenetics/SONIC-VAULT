@@ -145,7 +145,8 @@ Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, 
 integration 47/47, evidence exit 0, 0 sanitizer reports.
 
 **Run 14 (`04dfa964`, run 49419322945, started 23:26):** C's Spectrogram tab (S-6) merged with A's status work (Main.cpp auto-merged).
-Locally on the merged tree: gui suite 595/598, only the 3 intended failures.
+Locally on the merged tree: gui suite 595/598, only the 3 intended failures; `--editor-selftest` 54/54, `--integration-selftest` 47/47, evidence
+self-test exit 0, 0 sanitizer reports (23:45 UTC).
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
