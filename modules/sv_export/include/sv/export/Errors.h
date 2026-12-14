@@ -41,6 +41,7 @@ inline constexpr const char* zipLimit = "zip_limit";                            
 inline constexpr const char* invalidProfile = "invalid_profile";
 inline constexpr const char* invalidConfiguration = "invalid_configuration";    // render cache folders overlap
 inline constexpr const char* notFound = "not_found";                            // also C3's and C6's not_found
+inline constexpr const char* invalidArgument = "invalid_argument";              // also C3's invalid_argument
 inline constexpr const char* renderMismatch = "render_mismatch";                // C6: result key, location or hash differ
 inline constexpr const char* insideLibrary = "inside_library";                  // C6: an area folder inside a library
 inline constexpr const char* recipeUnavailable = "recipe_unavailable";          // no recipe for a virtual sample

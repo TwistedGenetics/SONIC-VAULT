@@ -442,6 +442,49 @@ TEST_CASE ("render cache: the index survives restarts and crashes", "[export][ca
     d.checkUntouched();
 }
 
+TEST_CASE ("render cache: what each render is for (its subject) is journaled, kept across restarts, and listed", "[export][cache][subject]")
+{
+    Dirs d;
+    auto cfg = d.config();
+    cfg.compactOnClose = false;   // the first reopen replays the journal
+    const ItemRef virt { ItemRef::Kind::virtualSample, 11 }, original { ItemRef::Kind::sample, 7 };
+    {
+        auto rc = d.open (cfg);
+        REQUIRE (rc->acquire (keyN (1), CacheArea::cache, pack, writer (keyN (1), 300)).ok());
+        REQUIRE (rc->acquire (keyN (2), CacheArea::kept, pack, writer (keyN (2), 300)).ok());
+        REQUIRE (rc->acquire (keyN (3), CacheArea::cache, job1, writer (keyN (3), 300)).ok());
+        CHECK (rc->setSubject (keyN (1), virt).ok());
+        CHECK (rc->setSubject (keyN (1), original).ok());                 // the first subject recorded is kept
+        CHECK (rc->setSubject (keyN (2), original).ok());
+        CHECK (rc->setSubject (keyN (9), original).error().code == errc::notFound);
+        CHECK (rc->setSubject (keyN (3), ItemRef { ItemRef::Kind::sample, 0 }).error().code == errc::invalidArgument);
+    }
+    auto check = [&] (RenderCache& rc)
+    {
+        const auto all = rc.indexed();
+        REQUIRE (all.size() == 3);
+        for (const auto& e : all)
+        {
+            INFO (e.entry.id);
+            CHECK_FALSE (e.createdAt.empty());
+            CHECK_FALSE (e.lastUsedAt.empty());
+            if (e.entry.id == sv::contracts::renderKeyDigest (keyN (1))) CHECK (e.subject == virt);
+            else if (e.entry.id == sv::contracts::renderKeyDigest (keyN (2))) { CHECK (e.subject == original); CHECK (e.entry.area == CacheArea::kept); }
+            else CHECK_FALSE (e.subject.has_value());
+        }
+    };
+    {
+        OpenReport rep;
+        auto rc = d.open (cfg, &rep);                                     // journal replay
+        CHECK_FALSE (rep.journalDamaged);
+        check (*rc);
+        REQUIRE (rc->compact().ok());
+    }
+    auto rc = d.open (cfg);                                               // from the snapshot
+    check (*rc);
+    d.checkUntouched();
+}
+
 TEST_CASE ("render cache: concurrent requests for one key render once", "[export][cache][concurrency]")
 {
     Dirs d;

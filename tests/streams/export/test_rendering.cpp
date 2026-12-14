@@ -11,7 +11,10 @@
 #include "sv/core/Json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <atomic>
+#include <optional>
+#include <vector>
 #include <cstdlib>
 #include <map>
 
@@ -45,12 +48,18 @@ public:
     std::string version = "mock-renderer/1.2";
     std::string keyVersion;        // non-empty: a faulty provider whose keys name this version, unlike its renders
     std::string keyRecipe;         // non-empty: a faulty provider whose keyFor names this recipe hash
+    /** As Stream C's FileRenderer: render() and keyFor() keep the source's rate and refuse another one
+     *  (unsupported_settings); rate conversion is convert()'s (ADR-0030). */
+    bool renderKeepsRate = false;
+    std::vector<sv::contracts::RenderSettings> renderCalls, convertCalls;   // the settings of every render() and convert()
+    std::vector<std::string> convertSources;                                  // the PCM hash of each convert()'s source
 
     sv::Result<sv::contracts::RenderKey> keyFor (const sv::contracts::PcmInfo& in, const sv::recipe::Recipe& recipe,
                                                  const sv::contracts::RenderSettings& s) const override
     {
         ++keyRequests;
         if (in.pcmHash != recipe.sourcePcmHash) return fail ("source_mismatch", "the source is not the recipe's source");
+        if (auto refused = rateRefused (in, s)) return *refused;
         return keyOf (in, keyRecipe.empty() ? recipe.hash : keyRecipe, s, keyVersion.empty() ? version : keyVersion);
     }
     sv::Result<sv::contracts::RenderKey> conversionKeyFor (const sv::contracts::PcmInfo& in, const sv::contracts::RenderSettings& s) const override
@@ -63,17 +72,28 @@ public:
                                                     const sv::contracts::CancelToken& cancel) override
     {
         ++renders;
+        renderCalls.push_back (s);
         if (source.info().pcmHash != recipe.sourcePcmHash) return fail ("source_mismatch", "the source is not the recipe's source");
+        if (auto refused = rateRefused (source.info(), s)) return *refused;
         return write (source, recipe.hash, s, dir, cancel);
     }
     sv::Result<sv::contracts::RenderResult> convert (const sv::contracts::PcmSource& source, const sv::contracts::RenderSettings& s,
                                                      const fs::path& dir, const sv::contracts::CancelToken& cancel) override
     {
         ++converts;
+        convertCalls.push_back (s);
+        convertSources.push_back (source.info().pcmHash);
         return write (source, sv::contracts::conversionOnlyRecipeHash, s, dir, cancel);
     }
 
 private:
+    std::optional<sv::Error> rateRefused (const sv::contracts::PcmInfo& in, const sv::contracts::RenderSettings& s) const
+    {
+        if (renderKeepsRate && s.sampleRate > 0 && s.sampleRate != (double) in.sampleRate)
+            return sv::Error { "unsupported_settings", "sample-rate conversion to " + std::to_string (s.sampleRate) + " Hz is not in this renderer (the render is "
+                                                       + std::to_string (in.sampleRate) + " Hz)" };
+        return std::nullopt;
+    }
     /** Settings resolved against the source ("as rendered" becomes the source's value), then hashed. */
     static std::string settingsHash (const sv::contracts::PcmInfo& in, const sv::contracts::RenderSettings& s)
     {
@@ -408,6 +428,90 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
         CHECK (mismatches == 4);   // the 44.1k kick, the 48k break, the 44.1k float and the 88.2k sub: refused by C6
         CHECK (f.cache->stats().cacheEntries == entriesBefore);   // nothing stored under a key it does not match
     }
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("ADR-0030: a virtual sample exported at another rate is rendered at its own rate in float, then converted", "[export][rendering][adr-0030]")
+{
+    // A renderer like Stream C's: render() keeps the source's rate; only convert() changes it. A virtual
+    // sample of the 48 kHz break in a pack converted to 44.1 kHz 16-bit is rendered at 48 kHz in 32-bit
+    // float without dither, and that render is converted (rate, word length, dither last). Both are cache
+    // entries pinned for the job, under their own keys, recorded as the virtual sample's.
+    Fixture f;
+    MockRenderer renderer;
+    renderer.renderKeepsRate = true;
+    auto sections = f.tree.children (f.root);
+    REQUIRE (sections.ok());
+    const auto drums = sections->front();
+    f.tree.addItem (drums, f.cat.add (makeVirtual (11, "Break variation", f.cat.at ({ ItemRef::Kind::sample, 2 }))));
+    f.recipes[11] = { f.cat.at ({ ItemRef::Kind::virtualSample, 11 }).recipeHash, f.cat.at ({ ItemRef::Kind::virtualSample, 11 }).sourcePcmHash };
+    auto fsys = makeRealExportFs();
+    AudioTarget target;
+    target.mode = AudioTarget::Mode::convert;
+    target.sampleRate = 44100;
+    target.bitDepth = 16;
+    const auto plan = f.plan (target);
+    const std::string job = "0190c2a1-7e00-7000-8000-00000000ad30";
+    auto src = f.source (*fsys, renderer, target, job);
+    const auto rep = runExport (plan, f.request (f.out, TargetKind::folder, job), *fsys, *src);
+    INFO (itemErrors (rep));
+    REQUIRE (rep.state == JobState::completed);
+    CHECK (rep.count (ItemState::done) == 8);
+
+    // Step one: render() at the render's own rate (0 = as rendered), 32-bit float, no dither.
+    std::size_t firstSteps = 0;
+    for (const auto& s : renderer.renderCalls)
+        if (s.sampleRate == 0 && s.floatOutput && s.bitDepth == 32 && s.ditherMode == "none") ++firstSteps;
+    CHECK (firstSteps == 1);
+    for (const auto& s : renderer.renderCalls) CHECK ((s.sampleRate == 0 || s.sampleRate == 44100));   // no render() asked to change a rate
+    // Two cache entries are the virtual sample's: the float render and its conversion.
+    std::vector<IndexedEntry> mine;
+    for (const auto& e : f.cache->indexed())
+        if (e.subject == ItemRef { ItemRef::Kind::virtualSample, 11 }) mine.push_back (e);
+    REQUIRE (mine.size() == 2);
+    const auto firstRender = std::find_if (mine.begin(), mine.end(), [] (const IndexedEntry& e) { return e.entry.key.recipeHash != sv::contracts::conversionOnlyRecipeHash; });
+    REQUIRE (firstRender != mine.end());
+    const auto firstPcm = pcmHashOf (firstRender->entry.file);
+    CHECK (firstRender->entry.key.recipeHash == f.cat.at ({ ItemRef::Kind::virtualSample, 11 }).recipeHash);
+    // Step two: convert() of that render to 44.1 kHz 16-bit, with dither.
+    std::size_t secondSteps = 0;
+    for (std::size_t i = 0; i < renderer.convertCalls.size(); ++i)
+        if (renderer.convertSources[i] == firstPcm)
+        {
+            ++secondSteps;
+            CHECK (renderer.convertCalls[i].sampleRate == 44100);
+            CHECK (renderer.convertCalls[i].bitDepth == 16);
+            CHECK_FALSE (renderer.convertCalls[i].floatOutput);
+            CHECK (renderer.convertCalls[i].ditherMode == "tpdf");
+        }
+    CHECK (secondSteps == 1);
+    auto m = sv::json::parse (rep.manifestJson);
+    REQUIRE (m.has_value());
+    bool seen = false;
+    for (const auto& item : (*m)["items"].items())
+        if (item["name"].asString() == "Break variation")
+        {
+            seen = true;
+            CHECK (item["method"].asString() == "render");
+            CHECK (item["output_format"]["sample_rate"].asNumber() == 44100);
+            CHECK (item["output_format"]["bit_depth"].asNumber() == 16);
+        }
+    CHECK (seen);
+    const int rc = validate (rep.target, f.sourceMap);
+    if (rc == -1) WARN ("python3 was not found when configuring; the independent readers did not run");
+    else CHECK (rc == 0);
+
+    // The same pack again: both steps come from the cache.
+    src->releasePins();
+    const int rendersBefore = renderer.renders, convertsBefore = renderer.converts;
+    fs::create_directories (f.out / "again");
+    const std::string job2 = "0190c2a1-7e00-7000-8000-00000000ad31";
+    auto src2 = f.source (*fsys, renderer, target, job2);
+    const auto rep2 = runExport (plan, f.request (f.out / "again", TargetKind::folder, job2), *fsys, *src2);
+    INFO (itemErrors (rep2));
+    REQUIRE (rep2.state == JobState::completed);
+    CHECK (renderer.renders == rendersBefore);
+    CHECK (renderer.converts == convertsBefore);
     CHECK (snapshot (f.lib) == f.before);
 }
 

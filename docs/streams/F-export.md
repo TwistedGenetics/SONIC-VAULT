@@ -379,3 +379,51 @@ Python 3 sqlite3 3.53.1 ran the chain check below; the schema proposal's own tes
   - Linux GUI: passed.
   - The schema test (proposed state on this branch) passed in each job.
   - "Stream checks" 49227325337 and "Phase 0 checks" 49227335507 passed too.
+
+**Integration tests for the lead (14 December, D-48; INTEGRATION-TESTS.md "Export" and "Contracts")**
+- Written on `integration-work/F` and merged by the lead into `integration/2026-12-14` (`2f4302c`).
+  Results: `docs/parallel/integration/EXPORT-CONTRACTS-2026-12-14.md` on that branch.
+- Export end to end with every stream's real module: passed, on a fresh library and on the released
+  schema 7 library migrated to 12. INV-01 hashes were identical.
+- C1, C2, C3, C4, C6 and C7 against their real providers: passed.
+- One real defect, test 397: a virtual sample of a 48 kHz source could not be exported to a 44.1 kHz
+  target. ADR-0030 below fixes it.
+
+**Lead's decisions after them, done here**
+- **ADR-0030 (two-step render)** (`257eae9`).
+  - A virtual sample whose output rate is not its source's is rendered through C4 in two steps:
+    `render()` at its own rate in 32-bit float, with no dither or word-length reduction; then that
+    render through `convert()` for rate, word length, channels and dither.
+  - Both are C6 entries, pinned for the job.
+  - Tested with a mock that, like C's renderer, refuses a rate change in `render()`. Mutation check:
+    with the two-step path disabled, the test fails with `unsupported_settings`.
+- **Render cache subjects** (`491cc14`).
+  - Export and previews record which original or virtual sample each entry is for (journaled, and kept
+    in the snapshot), plus each entry's last-use time.
+  - Optional fields of `render-cache-index/2`. Mutation check: an unjournaled subject is lost on
+    reopen, and the test fails.
+- **`sv_export_db`** (`4572139`), a separate target, so `sv_export` stays headless.
+  - `DatabaseCatalogue`: the item catalogue over `sample_files` and `virtual_samples`, moved from test
+    glue.
+  - `mirrorRenderCache`: `cache_entries` and, where migration 12 is present, `cache_pins`, made equal
+    to the index (ADR-0028 kinds), with the index the authority.
+  - Tested on a library scanned by Phase 1, without `cache_pins` and with it. Mutation check: without
+    the pin inserts, the test fails.
+- **Not done:**
+  - pack-QA measurements in the catalogue (to follow);
+  - when the app runs the mirror (it belongs to the export GUI, not approved);
+  - the integration branch's glue catalogue can now be replaced by `DatabaseCatalogue` (the lead's
+    branch).
+
+**CI at `4572139`** (the first of the two pushes the lead approved; the second was not needed). Every
+job passed.
+- "Build and test" 49316944182:
+  - Windows x64: 270 tests passed, 4 skipped (as before).
+  - macOS arm64: 286 passed, 1 skipped.
+  - macOS TSan: 283 passed, 1 skipped, no ThreadSanitizer report.
+  - Linux x64 sanitizers: 278 of 278.
+  - Linux GUI: passed.
+  - The four new tests passed in every job: ADR-0030, cache mirror, database catalogue, cache
+    subjects.
+- "Stream checks" 49316926727 (Linux ASan/UBSan and the Python prototypes) and "Phase 0 checks"
+  49316944170: passed.
