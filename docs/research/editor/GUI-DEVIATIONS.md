@@ -143,8 +143,27 @@ original on the app's audio engine.
 | I-2 | Render to store, Export…, the WAV drag tile available | Unavailable, with the reason ("… is not connected to … in the editor yet") | The render store (C6) and the export screens are Stream F's (the export screens await the owner's approval); dragging a variation to a collection is Stream B's organisation. Not pretended (D-42). The reasons say "not connected in the editor yet" rather than "not in this build" (review 03, stream A): true on this branch and in the integrated app, where B's and F's code is present but not wired to the editor. |
 | I-3 | "Into collection" with a collection | "Not connected to collections yet" | The editor is not wired to Stream B's collections (B's organisation is not on this branch; in the integrated app it is, but not connected to the editor). The variation is saved without a collection. Until review 03 the text said "No collections in this build", which is false in the integrated app. |
 | I-4 | Recipe versions: "open", "compare" | "open" for the version equal to the session's recipe, "load" for the others | There is no compare view; a version is loaded into the session as one undo step ("Open version 2"). |
-| I-5 | MIDI line "Keystation 49 · ch 1", the keyboard plays notes | MIDI line "none"; keys report notes but play nothing | Playing the sample from the keyboard needs the voice resampler (plan P-11), not built; MIDI input is not routed to the editor yet. |
+| I-5 | MIDI line "Keystation 49 · ch 1", the keyboard plays notes | The keys play (P-11, below). MIDI line: the app's MIDI input device (the first one open; "none" without one) and "all ch"; the four dots light one for each MIDI note held, up to four | The app takes notes from every channel of its MIDI input and has no channel setting, so "ch 1" would be false. The mockup does not say what its dots measure; here they count held notes. Until 14 December (P-11) the line said "none" and the keys played nothing. |
 | I-6 | Title detail "(virtual sample, version 3)" | "(new virtual sample, not saved)" until the first Save, then "(virtual sample, version N)"; " — Edited" in the system title while there are unsaved changes | The window's state is the database's. |
+
+**The keyboard (P-11, 14 December 2026).** The on-screen keys, the computer keyboard and MIDI play the
+sample through the app's `AuditionEngine`. Keys play Sample: a note in the zone plays the processed
+render (A · Processed; B · Original, or a recipe that does not render, plays the original) at rate
+2^((note − root)/12). Keys play Slices: key root + i plays slice i, as it is. Each note's clip is made
+on a worker (the render once per recipe, then r8brain resampling per note, the engine's own
+conversion), kept in a cache of at most 256 MB and played by the engine, which only reads it (rule 3:
+`test_editor_keyboard.cpp` with the real-time hooks, also under ThreadSanitizer). A played note never
+changes the recipe. What differs from the mockup or from the plan:
+
+| # | Mockup or plan | In the app | Reason |
+|---|---|---|---|
+| K-1 | A keyboard (several notes at once) | Monophonic: the last key pressed sounds (the previous one is cross-faded out over 5 ms); releasing it stops it | The app's `AuditionEngine` (Stream A) plays one sound at a time and has no per-voice rate. Polyphony needs its voices and a per-voice rate (P-11 step 4, owner Stream A / lead). |
+| K-2 | "Playing E3 · vel 96" | The velocity is shown, not applied: every note plays at the render's level | The engine has no per-voice gain. |
+| K-3 | Root "C3 (MIDI 60, set by you)", zone C2–C4 | Root: the recipe's, with where it came from (set by you, detected, from the file, from the file name); without one, MIDI 60 shown as "default". Zone: an octave each way from the root, fixed | The mockup draws no root or zone control and no editor control sets a recipe's root yet. Notes outside the zone play nothing, and the information line says so ("outside the zone C2–C4: nothing plays"). |
+| K-4 | Keys play Slices | As the plan; the information line names the slice ("slice 2 of 16 · from root C3", or "no slice on this key") instead of the transpose and zone | A slice key plays the slice as it is, not transposed, so "+n st" and the zone would be false. The mockup draws only Sample mode. |
+| K-5 | (not drawn) the computer keyboard | A W S E D F T G Y H U J K O L P ; play the 17 semitones from the root's C; Z and X move it an octave; a key's auto-repeat plays nothing more; keys with ⌘, Ctrl or Option stay shortcuts; the window losing the focus releases held keys | The mockup draws no computer-keyboard mapping; this is the common DAW layout. |
+| K-6 | (plan P-11 step 2) real-time voices at the note's rate, no render per key press | The first press of a note waits for its clip (the render once per recipe, then that note's resampling); later presses of it play at once. The wait is not measured yet | The plan allows "r8brain-backed pre-computation"; the engine has no per-voice rate (K-1). No latency figure is claimed (rule 5). |
+| K-7 | MIDI in | Polled every 10 ms from the app's note state (Stream A's MIDI input, which keeps each note's velocity and no queue): a note shorter than about 10 ms, or played twice within one poll, can be missed. MIDI goes to the editor window active last | The app's MIDI input has no event queue; adding one is a change to Stream A's `AppModel` beyond the one accessor added (`noteVelocity`). |
 
 **Gallery change disclosed (14 December).** The layout-fault walk ("no two components overlap and none
 leaves the window") is documented to count a viewport as one component (L-4: what it holds is clipped to
@@ -153,3 +172,8 @@ in-app minimum size (1360 x 824), where the History list is scrolled so the curr
 and its top lies above the viewport (14, −18 in window coordinates), which the walk reported as outside
 the window. The walk now stops at a `juce::Viewport` as documented; the viewport itself is still checked
 against every other component and the window. No other check changed.
+
+**The macOS runner's size (14 December).** On the macOS CI runner the in-app editor's content was
+1360 x 792, below the in-app minimum height (824): the window cannot be larger than the runner's screen.
+The gallery now also checks the layout at 1360 x 792 without the title bar: no layout fault (no two
+components overlap, none leaves the window). This is a layout check, not a visual comparison.

@@ -708,3 +708,66 @@ missing. Shown both ways on Linux in the integrated tree (`integration-work/C`, 
   All exit 0, with 0 reports, ours or third-party.
 - Open, minor (C): on the macOS CI runner's smaller display the editor's content rendered at 1360 × 792,
   below the 1360 × 824 minimum the gallery checks the layout at.
+
+### P-11, keyboard playback in the editor (lead's request, 14 December; the eighth CI push)
+
+**What.** 3f9022b. The on-screen keys, the computer keyboard and MIDI play the sample through the app's
+`AuditionEngine`, per the approved variant A design and P-11:
+- Keys play Sample: a note inside the zone plays the processed render (A · Processed; B · Original, or a
+  recipe that does not render, plays the original) at rate 2^((note − root)/12).
+- Keys play Slices: key root + i plays slice i.
+- Each note's clip is made on a worker and kept in a cache of at most 256 MB. The render is made once per
+  recipe; each note is then that render resampled with r8brain (P-11's "r8brain-backed
+  pre-computation").
+- The audio thread only reads the clips (rule 3).
+- `sv/editor/KeyboardAudition.h` holds the headless part. `EditorHost` holds the clips and MIDI.
+  `EditorWindowA` holds the three note sources and the information line.
+- `AppModel` gains one accessor, `noteVelocity` (Stream A's file, next to `noteHeld`).
+
+**Deviations, recorded** (GUI-DEVIATIONS I-5 and K-1 to K-7; no approved design changed):
+- Monophonic, and velocity is shown but not applied. The engine is unchanged: it has no per-voice rate
+  or gain.
+- The root is the recipe's, or MIDI 60 shown as "default". The zone is the root ± 12.
+- The computer-keyboard layout is not drawn in the mockup.
+- The first press of a note waits for its clip. This wait is not measured.
+- MIDI is polled every 10 ms from the app's note state (any channel; the line says "all ch").
+- The information line names the slice in Slices mode, and says when a key is outside the zone.
+
+**Found and fixed on the way.** The transport timer took "not playing yet" for the end of a clip just
+started: the engine takes a new clip at its next audio block. In the self-test's first run this made the
+slice key's note lose its key, and 2 of 29 checks failed. The timer now waits until the engine has been
+seen playing (up to a second). The next three runs passed 29 of 29.
+
+**Tests at 3f9022b** (GCC 13.3, `svbuild.sh`/`svtest.sh`/`svrun.sh`, normal lane):
+- `test_editor_keyboard.cpp`, 4 cases:
+  - which sound a key plays;
+  - the computer keyboard;
+  - each note clip's frequency (four-parameter fit, within 0.01 cent) and length (within one frame), analytic;
+  - 7 note clips × 3 rounds played by the engine on its own audio thread with the real-time hooks: no
+    allocation or free, and no lock or I/O where the test build intercepts them (Linux). The test first
+    shows that the hooks count an allocation in this binary.
+- Locally:
+  - the whole gui-configuration suite 258 of 259, and the libs suite 258 of 259;
+  - the editor tests under tsan and under asan 87 of 88;
+  - in every run only S-5 fails (the intended failure), with no ThreadSanitizer or AddressSanitizer report.
+- The gallery: 81 of 81. New checks:
+  - the computer keyboard (6 checks);
+  - the layout at the macOS runner's 1360 × 792: no fault. This closes the minor finding.
+- `--editor-selftest` under `xvfb-run`: 29 of 29. 12 checks are new:
+  - a computer key (+4 st), a MIDI note (67, velocity 90, +7 st) and a slice key (slice 2), each through
+    the app's engine;
+  - each clip's length equals the render's at the note's rate, within two device frames (4.4844 s, 3.7709 s
+    and 3.7667 s against slice 1's 1.8833 s);
+  - releases stop the note.
+- CI 49335908330 (the eighth push): only S-5 fails, in every job:
+  - Windows x64 250 of 251;
+  - Linux x64 ASan/UBSan 258 of 259 (one UBSan line inside SQLite's own source, third-party);
+  - macOS arm64 266 of 267;
+  - macOS ThreadSanitizer 263 of 264, with no TSan report;
+  - the Linux GUI job passed, and its editor self-test ran 29 checks with 0 failed.
+
+  Stream checks 49335893888: 258 of 259, S-5 only. Phase 0 checks 49335916711: passed.
+
+**Into the integration** (`integration-work/C-p11`, from `origin/integration/2026-12-14` at 90ca30d; not
+pushed): `phase-3/sample-editor` merged. Main.cpp's conflict was the self-test's step numbers only. Results
+in the lead's report.

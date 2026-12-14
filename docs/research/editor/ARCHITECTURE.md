@@ -260,7 +260,9 @@ samples; for heavy future stages (stretch, oversampled effects) the plan is: ren
 first, or play a cached preview render (C6), and keep the real-time graph only for parameters being
 dragged, with the difference measured and documented (doc 11 §4).
 
-**Keyboard and MIDI audition** (plan, [P-11](ADR-PROPOSALS.md)): the processed render is made once,
+**Keyboard and MIDI audition** ([P-11](ADR-PROPOSALS.md); built for the beta on 14 December 2026
+without real-time voices: each note's clip is the render resampled with r8brain on a worker and cached,
+played by the unchanged, monophonic engine; see P-11's status). The plan: the processed render is made once,
 and each note plays it at rate `2^((note − root)/12)` through `sv_engine`'s real-time voices
 (pre-allocated; no render and no allocation per key press). Modes that keep the length are rendered
 per note on a worker and cached by render key. A played note reaches the recipe only through "capture

@@ -168,3 +168,12 @@ Replace the last clause of §4.5 with:
 4. Session API sketch: `KeyboardPlan keyboardNote (int midi) const` returning
    `{ renderKey, playbackRate, needsRender }`; the engine side is `AuditionEngine::play (clip, loop,
    startFrame)` plus a per-voice rate (to add in `sv_engine`, owner Stream A / lead).
+
+**Status (14 December 2026, for the beta; the lead's request).** Built without the per-voice rate:
+the render is made once per recipe on a worker, and each note's clip is that render resampled with
+r8brain at the note's rate (the "r8brain-backed pre-computation" of step 2), made on a worker when the
+note is first pressed and cached (256 MB). The engine is unchanged, so the keyboard is monophonic and
+velocity is not applied; "Keep length" modes do not render yet (renderer 0.3.0), so step 3 does not
+arise. `sv/editor/KeyboardAudition.h` (`planKey`, `noteClip`, the computer keyboard),
+`app/gui/EditorHost.cpp` (the clips, MIDI), GUI-DEVIATIONS I-5 and K-1 to K-7. The session API of
+step 4 was not needed: the host plans the key from the recipe's root and the window's mode.
