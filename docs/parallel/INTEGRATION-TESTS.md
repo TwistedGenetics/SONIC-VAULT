@@ -127,6 +127,14 @@ macOS 43 checks, 0 failed); macOS TSan 581/584, no ThreadSanitizer warning; Linu
 `--editor-selftest` 43/43 and `--integration-selftest` 35/35, both clean under gui-asan. Test build: `SONIC-VAULT-macOS-test-build` of run
 49368937753 (7 MiB, kept until 2027-03-14); a CI test build, not an approved beta.
 
+**Run 10 (`357b47c6`, run 49380060874): polyphonic keyboard voices with velocity (A), clean apart from the 3 intended gating failures.**
+Linux ASan/UBSan 587/590, no sanitizer report in Sonic Vault code; Windows 576/579; macOS 592/595 with every app step passing; macOS TSan
+589/592, no ThreadSanitizer warning (the engine's new note voices included); Linux GUI job passed.
+
+**Run 11 (`40f51982`, run 49389626253, started 20:51):** C's follow-ups (marker reload after a library undo, markers outside the region kept or
+removed only on request, slice versions when any bounding marker changes, every held key lit, note clips remade on a device rate change).
+Locally (C, same tree): gui 587/590, `--editor-selftest` 53/53, `--integration-selftest` 47/47, both clean under gui-asan.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
