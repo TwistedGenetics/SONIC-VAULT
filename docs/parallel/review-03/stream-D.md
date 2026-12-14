@@ -360,3 +360,79 @@ section; the code head is `b73a371`.
     before; no ThreadSanitizer report.
 - **Docs push (no CI):** this commit, `[skip ci]`. CI budget: both approved CI pushes are accounted for (`b73a371` earlier
   and `29b988c`).
+
+### Continuation, 14 December 2026 (the lead's third list)
+
+**Commits**
+| Commit | What |
+|---|---|
+| `4f54120` | fresh11 matrix (generator, seeds, roles), committed before any method change; `run()` refuses it on all 12 sets that existed then |
+| `e2fd3c5` | `key/0.6.0-proto` (F-D24, F-D12), `tempo/0.7.0-proto` (F-D28, partly), `root-note/0.6.0-proto` (F-D29); set `0.7.0`; development record; register rows |
+| `dfc30d8` | set `0.7.0` frozen for its single fresh11 run `[skip ci]` |
+| `16d6128` | fresh11 run once: raw records, unedited `[skip ci]` |
+| `4a5d487` | C++ ports `key/0.6.0`, `root-note/0.6.0`, `tempo/0.7.0`; parity fixtures and parts; Catch2 cases |
+| (this commit) | parity record, VALIDATION.md, PORT-VALIDATION.md, stream doc, this section `[skip ci]` |
+
+**Development of set 0.7.0, honestly** ([record](../../research/ai-dsp/validation/session-2026-12-14/revision-0.7.0-development.md))
+- **Rejected on development evidence:**
+  - a grid-regression tempo check: it did not separate loops from the null's excerpts (study2);
+  - a first one-chord rule: it refused 24 scale melodies of the original matrix and 2 of the fresh matrix.
+- **Accepted cost (key/0.6.0).** On 2,514 development key records it removes 210 wrong keys and refuses 216 right ones,
+  mostly loops of five or six pitch classes.
+  - Two fresh-matrix exact-key records move from PASS to FAIL (KEYF-PROG G# major square and G major saw: refusals).
+  - The used-level 0.2 was chosen because 0.16 would leave one of fresh10's wrong keys, and the method's policy is no key
+    rather than a wrong key. **For the reviewer.**
+- **Stress null (tempo/0.7.0):** wrong exact tempos 63 → 39 of 200; loops exact 107 → 107 of 120. No snap can be added.
+- **Final development run** (original, fresh, dnb, after the freeze, as a confirmation): exactly the two predicted
+  changes. Unit tests 105 OK.
+
+**fresh11, run once on the frozen set** (`16d6128`; svrun "fresh11", high lane, 12:42:12–12:47:17 UTC; stub fingerprint
+matched first)
+- Gating: **693 PASS, 18 FAIL, 0 ERROR of 711.** Synthetic evidence, not real-world accuracy. fresh11 is used.
+- **Key:** no wrong key anywhere.
+  - Scale-ambiguous loops and vamps (F-D24): 0/360 wrong, all refused.
+  - I-iii (F-D25): 66 right, 6 refused. Controls: 68 right, 4 refused.
+  - Single notes and detuned chords (F-D12): 28/28 refused.
+- **Root:** 30/30 wide Reese without a wrong root, candidates 30/30, clean tones 9/9. The series-harmonic rule (F-D29)
+  did not fire on this material.
+- **Tempo:**
+  - Excerpts (F-D28): 8/40 wrong exact. Five of them start on a beat, the case declared open.
+  - 4-bar loops (F-D22): 6/8. The two failures have phrase seams of 0.85 and 0.76, below 0.98. After the run,
+    tempo/0.6.0 and 0.7.0 make the same snaps on all 28 sparse loops: the new check vetoed none.
+  - 2-bar loops: 13/20 (F-D22, one phrase, open).
+  - Random hits: 10/11. **New finding F-D30, low:** 7 hits at the gate's edge got 92.86 BPM, unsnapped.
+  - Pads 11/11, three hits 8/8, straight 6/6, dense 6/6.
+
+**Findings**
+| Finding | Status |
+|---|---|
+| F-D24, F-D12 | Fixed on untouched data, by refusal (coverage cost recorded) |
+| F-D29 | No wrong root on untouched data; not exercised there |
+| F-D28 | Partly fixed |
+| F-D22 | Open for one-phrase loops and some 4-bar loops |
+| F-D30 | New, open |
+| F-D17 | Owner |
+
+**Tests and CI**
+- Development runs and studies were queued through svrun. Each was about 10 minutes or less after the lead's rule; one
+  study (study4, 35 min) ran before the rule was given.
+- Python, affected modules (final code): 105 OK. Full suite with the CLI, clean clone at `4a5d487`: 136 OK, none
+  skipped.
+- C++ at `4a5d487` (`svtest.sh D libs -R` on D's case names): 31 matched, 29 pass. The 2 failures are the intended
+  gating ones. The three new cases (key/0.6.0, root-note/0.6.0, tempo/0.7.0) pass. Analytic report 463/465, unchanged.
+- Parity at `4a5d487`, clean clone, in three parts (`--part`): **1,563/1,563** (314 new: key/0.6.0 123, root-note/0.6.0
+  84, tempo/0.7.0 107).
+- **Shared queue incident.** From about 13:14 to 13:47 UTC the shared slot was blocked by an orphaned Xvfb that held
+  the build lock (fd 9). It was found with lsof and reported. The lead stopped it and changed the wrappers to close
+  fd 9 for every job.
+- **Push (CI 1 of the 2 approved):** `042fcbf..4a5d487`, fast-forward after the ancestor check.
+- **CI at `4a5d487`:**
+  - Phase 0 checks `49311451854` **success**;
+  - Stream checks `49311434956`: Python prototypes **success**; Linux x64 all stream tests with sanitizers 208/210,
+    parity step `test_quick_fixtures_agree` OK;
+  - Build and test `49311451958`: Linux GUI and screenshot regression **success**; Linux x64 with sanitizers 208/210;
+    macOS arm64 216/218; macOS arm64 ThreadSanitizer 213/215; Windows x64 200/202.
+  - **Every failing job fails on exactly the two intended gating tests.** The analytic report is 463/465 on every
+    platform (the KEY3 and KEY4 rows). "No sanitizer reports in Sonic Vault code" on both Linux jobs; KI-71 is listed
+    as before; no ThreadSanitizer report.
+- **Docs push (no CI):** this commit, `[skip ci]`. One approved CI push remains unused.

@@ -137,8 +137,17 @@ Tables are in `before-after-first-run/`. Tempo and root-note were final in this 
 - **Offline, fresh3 to fresh10:** the final one-chord rule differs from the draft in exactly one record.
   `KEY8-VII-HEAVY-C#-i-VII-i-VII-square` goes from `scale_ambiguous` to `static_harmony`: a refusal either way, same
   verdict. fresh3 to fresh10 were therefore not run again.
-- The original, fresh and dnb matrices and the unit tests were run again with the final code; results follow in the
-  continuation below.
+- **Final run** of the original, fresh and dnb matrices with the final code (`e2fd3c5`; svrun "d-dev4-1", 12:55:09-12:58:59
+  UTC; tables in `before-after-final/`):
+
+  | Matrix | Gating PASS / FAIL, 0.6.0 → 0.7.0 | Verdicts changed |
+  |---|---|---|
+  | original | 1,748 / 1 → 1,748 / 1 | 0 (the scale melodies keep their keys) |
+  | fresh | 1,781 / 8 → 1,779 / 10 | 2 PASS → FAIL, the two KEYF-PROG refusals predicted by the offline evaluation |
+  | dnb | 705 / 5 → 705 / 5 | 0 |
+
+  This run was made after the freeze (`dfc30d8`) and the fresh11 run, as a confirmation. The shared queue held it for
+  1 h 53 min; it changed nothing that the offline evaluation had not predicted.
 
 ## Findings after the revision (development evidence only; fresh11 judges)
 
