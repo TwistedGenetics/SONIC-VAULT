@@ -138,6 +138,11 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
     binding->onRecipeChanged = [this] { showIdentity(); };
     showIdentity();
+    // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
+    // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
+    window.setSpectrogramJobs ([this] (std::function<void()> job) { model.startWorker (std::move (job)); },
+                               [alive = model.aliveFlag()] (std::function<void()> f) { juce::MessageManager::callAsync ([alive, f] { if (alive->load()) f(); }); });
+    window.onProcessedAudioWanted = [this] { renderForSpectrogram(); };
 
     setContentNonOwned (&window, false);
     setResizable (true, false);
@@ -286,6 +291,35 @@ void EditorHost::play (int slice)
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
+        });
+    });
+}
+
+void EditorHost::renderForSpectrogram()
+{
+    const auto hash = doc->controller().session().recipeHash();
+    if (hash == spectrogramRendering || ! window.content().refusals.empty()) return;   // already on its way, or no render to make
+    spectrogramRendering = hash;
+    const auto& r = doc->controller().recipe();
+    juce::Component::SafePointer<EditorHost> safe (this);
+    const auto alive = model.aliveFlag();
+    model.startWorker ([safe, alive, hash, rec = r, pcm = doc->pcm(), closing = closing]
+    {
+        const render::CancelCheck stop { closing.get(), [] (const void* f) { return static_cast<const std::atomic<bool>*> (f)->load(); } };
+        auto made = render::renderAudio (*pcm, rec, {}, stop);
+        std::shared_ptr<render::SourcePcm> out;
+        if (made)
+        {
+            out = std::make_shared<render::SourcePcm>();
+            out->sampleRate = made->sampleRate;
+            for (const auto& c : made->channels) out->channels.emplace_back (c.begin(), c.end());   // float, as the analysis reads it
+        }
+        juce::MessageManager::callAsync ([safe, alive, hash, rec, out]
+        {
+            if (! alive->load() || safe == nullptr) return;
+            if (safe->spectrogramRendering == hash) safe->spectrogramRendering.clear();
+            if (out == nullptr) return;   // refused or cancelled: the tab keeps saying it is not ready
+            safe->window.setProcessedAudio (out, hash, rec.region.startFrame, rec.region.endFrame, render::pitchRatio (rec), rec.region.reverse);
         });
     });
 }
