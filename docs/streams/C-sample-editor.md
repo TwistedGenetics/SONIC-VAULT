@@ -79,6 +79,11 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   shown unbound); Beat grid takes the recipe's tempo, else the library's `bpm` attribute, and is refused
   without one (until now the window fell back to equal slicing without saying so). "Slices → N" is
   dimmed until a host that stores slices enables it (only the integrated app's, ADR-0031).
+- **Held keys (14 December, evening; the lead's follow-up 4, a89eaf8).** The keyboard lights every held key in
+  the order pressed. Until now `playNote` set the held keys to the last one alone, so with the integrated app's
+  polyphonic voices only one key was lit. The information line names the key pressed last of those still held,
+  with its velocity. On this branch the engine still plays one sound (K-1 here). The gallery has 2 more
+  checks (84). Follow-ups 1, 2, 3 and 5 are app changes and are on `integration-work/C-followups` only.
 - **Checked (D-40 slicing):** `test_slice_detectors.cpp` (5 cases, analytic: equal slicing to the frame and
   its slices within one frame of each other; a one-minute 170 BPM grid at 44.1 kHz without drift; 120 BPM
   at 48 kHz every 12,000 frames; rule 4 with the user's marker and a marker with a slice, through beat grid,
