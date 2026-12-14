@@ -4,7 +4,7 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, about 09:30 UTC)
+## Now (14 December, 09:18 UTC)
 - Development resumed 13 December 23:52 UTC: all six streams were recovered from the handover branches; six stream agents are working (session log). The `handover/2026-12-13/*` branches stay as backup and are never merged as they are.
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus all six streams plus migrations 0009–0012. **CI run 49241676959 is green apart from the 3 intended gating failures** on Linux (ASan/UBSan), Windows, macOS and macOS TSan; the GUI and screenshot job passes. Every released schema, 2 to 7, migrates to 12. Render-key conformance (F's check over C's renderer) passes locally (`fb9f153`, not pushed yet). Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md).
 - Next major milestone: the integrated, stable macOS beta with Phases 2 to 6 for owner testing (D-49, D-50). Nothing merges into `develop`, a beta or `main` without the owner.
