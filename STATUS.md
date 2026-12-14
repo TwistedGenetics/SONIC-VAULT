@@ -4,10 +4,17 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 09:18 UTC)
-- Development resumed 13 December 23:52 UTC: all six streams were recovered from the handover branches; six stream agents are working (session log). The `handover/2026-12-13/*` branches stay as backup and are never merged as they are.
-- **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus all six streams plus migrations 0009–0012. **CI run 49241676959 is green apart from the 3 intended gating failures** on Linux (ASan/UBSan), Windows, macOS and macOS TSan; the GUI and screenshot job passes. Every released schema, 2 to 7, migrates to 12. Render-key conformance (F's check over C's renderer) passes locally (`fb9f153`, not pushed yet). Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md).
-- Next major milestone: the integrated, stable macOS beta with Phases 2 to 6 for owner testing (D-49, D-50). Nothing merges into `develop`, a beta or `main` without the owner.
+## Now (14 December, 15:46 UTC)
+- **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged) at `90ca30d`: `develop` plus the final heads of all six
+  streams this session, migrations 0009–0012, and the D-48 integration tests (rendering, contracts against real providers, export end to end,
+  similarity, organisation and editor GUI). **Local: 558/561, only the 3 intended gating failures.** App self-tests: editor 17/17,
+  integration 24/24, evidence OK. Run 5 (49314025403): only those failures plus the since-fixed export-rate defect; every macOS app step passes
+  (screenshots, evidence and editor self-tests, SV-R26 scripted use, DMG, opening existing libraries). Run 6 for `90ca30d` is under way.
+  Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md); evidence: [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
+- Streams A–F have finished this session's rounds (each Review 03 package carries a "Session of 14 December 2026" section). A (library disk checks
+  off the interface thread) and C (keyboard playback P-11) are on one more item each. D's method work is paused for the reviewer (the
+  key/0.6.0 coverage cost).
+- Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
 ## Implemented this session (evidence in each stream's Review 03 package; nothing here is accepted)
 - A: SV-R44 tests print in CI; D-42 `sv_db` fix (`7c22b24`, lead-approved); KI-71 upstream proposal; whole-chain migration test; ownership reviews of B and C.
@@ -18,18 +25,15 @@
 - F: the Windows and macOS test defects fixed (CI green); schema test works with 0012 built in.
 - Lead: ADR-0028 (export renders cached as `preview_render`); ADR-0029 (SQLite 3.55.0, PR #14, CI green, **awaiting owner or reviewer acceptance**); CI hardening; migrations 0009–0012 assigned.
 
-## Outstanding (in progress)
-- C: the four medium findings from A's review (hashing and waveform scans on the message thread, detached threads, unsaved editor changes lost on quit); then the next integration CI run.
-- A: Phase 1 Review badge count (about 190 ms) and sidebar rebuild (about 400 ms) off the interface thread.
-- B: restore of a large organisation off the interface thread; the inspector tab (component 9); screen 07 rows.
-- D: fresh11 committed, then the next revision (F-D24, F-D12 chords, F-D22 2-bar, F-D28, F-D29); fresh11 run once.
-- E: data set recorded in result files; HNSW memory. The search gates stay open; "Similar sound" waits on D-13.
-- Intended failures, not to be reclassified: C's S-5; D's gating key case and port report.
+## Outstanding
+- Open defects, medium: the D-42 macOS SV-R26 wait cause (a second occurrence of 740.8 ms on a hosted runner, recorded); KI-73 (fixed by ADR-0029 once accepted); F-D22 (2-bar loops), F-D28 (partly fixed), F-D30 (low); search gates unmet (generated data only; real embeddings need D-13).
+- Intended failures, not to be reclassified: C's S-5; D's key/0.3.0 F-D12 case and port report.
 
 ## Waiting on (owner)
-- **Decisions:** ADR-0029 SQLite 3.55.0 pin (PR #14; fixes the WAL-reset corruption bug KI-73 and KI-71). Export screens and eight questions (F). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 acceptance criteria and its three questions: true-peak under-read, the 16-bit dither default, the T11 listening tests (C). S-5: approve a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7). Screen 05 All/Any placement and the Any wording; screen 06 saved searches from the magnifier; screen 08 restore choices (B). The D-47 budget set and "Keep my earlier decisions" for a pure hash change (E). D-13 model choice ("Similar sound").
-- **Hardware and files:** SV-R44 runtime test (testing guide §20, ready) and SV-R38 notes (§19) on the Mac. Permission to run the similarity benchmark on the Mac. MPC Live 3 `.xpm` reference files and device procedures.
-- The text of the 13 December independent review.
+- **Repository visibility:** `TwistedGenetics/SONIC-VAULT` is **public** (checked 15:40 UTC). The recorded instruction (30 November) is private and closed-source. Only the owner can change it. Note: on a public repository Actions minutes are free; once it is private, macOS minutes are billed at a premium (this session ran 38 "Build and test" runs).
+- **Decisions:** ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
+- **Hardware and files:** SV-R44 runtime test (testing guide §20, ready) and SV-R38 notes (§19) on the Mac. Permission for the similarity benchmark on the Mac. MPC Live 3 `.xpm` files and device procedures.
+- The text of the 13 December independent review (not in the repository; D-48 is followed as the latest on record).
 
 ## Decided (latest; all in docs/registers/decision-register.md)
 - D-34 to D-42 GUI approvals, editor variant A. D-43 to D-47 similarity. D-48 checkpoint. D-49 direction. D-50 handover.
