@@ -3,6 +3,7 @@
 // golden values are those of the first increment: adopting 1.1 (PCM-hash identity, hash text) must not
 // change them.
 #include <catch2/catch_test_macros.hpp>
+#include "sv/similarity/EmbeddingCatalog.h"
 #include "sv/similarity/MockEmbedding.h"
 #include "sv/similarity/VectorIndex.h"
 
@@ -122,4 +123,52 @@ TEST_CASE ("mock: planted neighbours, families, versions and failures", "[simila
     CHECK (p.embed (info, ch, 4).error().code == "invalid_input");
     info.pcmHash.clear();
     CHECK (p.embed (info, ch, 4).error().code == "invalid_input");
+}
+
+TEST_CASE ("mock and catalogue: C2 1.2 decoder provenance and input identity by sameInput", "[similarity][mock][c2]")
+{
+    CHECK (std::string (c2::contractVersion) == "embedding/1.2");
+    auto p = provider();
+    c2::PcmInfo info;
+    info.pcmHash = std::string ("xxh3-128:") + A;
+    info.decoder = "dr_wav/0.14.7";
+    const float silence[4] = {};
+    const float* ch[1] = { silence };
+    const auto e1 = p.embed (info, ch, 4).value();
+    CHECK (e1.decoder == "dr_wav/0.14.7");                         // recorded beside the vector
+    CHECK_FALSE (e1.region.has_value());                           // the mock embeds the whole source
+    info.decoder = "dr_wav/0.14.8";                                  // a decoder update with the same PCM
+    const auto e1b = p.embed (info, ch, 4).value();
+    CHECK (c2::sameInput (e1, e1b));                                 // the decoder is recorded, not compared
+    CHECK (e1.values == e1b.values);
+
+    EmbeddingCatalog cat (p.model(), p.preprocessingVersion());
+    const auto a1 = cat.admit (e1).value();
+    CHECK (a1.added);
+    const auto a2 = cat.admit (e1b).value();                         // the same input: one item, first decoder kept
+    CHECK_FALSE (a2.added);
+    CHECK (a2.id == a1.id);
+    CHECK (a2.decoderDiffers);
+    CHECK (cat.entry (a1.id)->decoder == "dr_wav/0.14.7");
+    // A region of the same source is another input; the same region again is the same input.
+    auto r = e1;
+    r.region = c2::EmbeddingRegion { 44100, 22050 };
+    const auto a3 = cat.admit (r).value();
+    CHECK (a3.added);
+    CHECK (a3.id != a1.id);
+    CHECK (cat.find (r) == a3.id);
+    CHECK (cat.find (e1) == a1.id);
+    CHECK (cat.itemsOfPcm (info.pcmHash) == std::vector<ItemId> { a1.id, a3.id });
+    // Another PCM hash: another item. Another model version: refused, never mixed into this catalogue.
+    info.pcmHash = std::string ("xxh3-128:") + B;
+    CHECK (cat.admit (p.embed (info, ch, 4).value()).value().added);
+    CHECK (cat.size() == 3);
+    auto p2 = provider ("2.0");
+    CHECK (cat.admit (p2.embed (info, ch, 4).value()).error().code == "not_comparable");
+    auto bad = e1;
+    bad.region = c2::EmbeddingRegion { 0, 0 };
+    CHECK (cat.admit (bad).error().code == "invalid_input");
+    bad.region.reset();
+    bad.inputHash = "nohash/" + std::string (mock::preprocessing);
+    CHECK (cat.admit (bad).error().code == "invalid_input");
 }

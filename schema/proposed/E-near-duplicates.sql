@@ -35,7 +35,8 @@ ALTER TABLE duplicate_groups ADD COLUMN representative_id INTEGER REFERENCES sam
 --    carried_from names the decision a carried one came from; 'carried_over' ends a decision whose audio
 --    was re-decoded to new hashes; 'now_audio_identical' ends one whose two sides now decode to the same
 --    audio. No code writes them until the carry-over logic is reviewed. 'undone' ends a decision that the
---    "Keep my earlier decisions" action (section 6, D-46) recorded and you then undid.
+--    "Keep my earlier decisions" action (section 6, D-46) recorded and you then undid. decoder_lo and
+--    decoder_hi record the decoder of each side's audio when you decided (C1 1.2, E-116).
 CREATE TABLE near_duplicate_decisions (
     id              INTEGER PRIMARY KEY,
     audio_hash_lo   BLOB    NOT NULL CHECK (length(audio_hash_lo) = 16),
@@ -47,6 +48,8 @@ CREATE TABLE near_duplicate_decisions (
     ended_at        TEXT,
     end_reason      TEXT    CHECK (end_reason IS NULL OR end_reason IN ('withdrawn', 'replaced', 'carried_over', 'now_audio_identical', 'undone')),
     carried_from    INTEGER REFERENCES near_duplicate_decisions(id),   -- carry-over (proposal, not yet reviewed)
+    decoder_lo      TEXT,                 -- C1 1.2 PcmInfo::decoder of each side when you decided (provenance
+    decoder_hi      TEXT,                 -- for D-46's identity check); NULL = not recorded
     CHECK (audio_hash_lo < audio_hash_hi),
     CHECK ((ended_at IS NULL) = (end_reason IS NULL))
 );
@@ -59,7 +62,7 @@ BEGIN
     SELECT RAISE(ABORT, 'near-duplicate decisions are history: withdraw or replace, never delete');
 END;
 
-CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at, carried_from
+CREATE TRIGGER trg_ndd_immutable BEFORE UPDATE OF audio_hash_lo, audio_hash_hi, decision, suggested_by, score, decided_at, carried_from, decoder_lo, decoder_hi
 ON near_duplicate_decisions
 BEGIN
     SELECT RAISE(ABORT, 'a near-duplicate decision is not edited: record a new one');
@@ -80,7 +83,9 @@ JOIN sample_files b ON b.audio_hash = d.audio_hash_hi
 WHERE d.ended_at IS NULL;
 
 -- 3. Embeddings per distinct decoded audio, not per sample (the lead's decision, 2 December 2026; contract
---    C2 embedding/1.1, whose inputHash is the PCM hash). Audio-identical files (kind 'audio': same
+--    C2 embedding/1.1, whose inputHash is the PCM hash). C2 1.2 (E-116): an input is (inputHash, region),
+--    as sameInput() compares it, so the region is part of the row's identity; the decoder is recorded beside
+--    the vector and is not. Audio-identical files (kind 'audio': same
 --    sample_files.audio_hash) share one embedding, and the vector index holds one row per distinct audio:
 --    "Find Similar" results are expanded to the samples that share it when shown (the view below), so
 --    copies never fill a result list. The id of an embedding row is the vector index's item id.
@@ -100,10 +105,15 @@ CREATE TABLE embeddings (
     model_id              INTEGER NOT NULL REFERENCES ml_models(id),
     preprocessing_version TEXT    NOT NULL CHECK (length(preprocessing_version) > 0),   -- C2 preprocessingVersion()
     segment               INTEGER NOT NULL DEFAULT -1, -- -1 = whole file (pooled); >= 0 window/bar index
+    region_start          INTEGER NOT NULL DEFAULT -1, -- C2 1.2 EmbeddingRegion in source frames; -1 and 0 =
+    region_frames         INTEGER NOT NULL DEFAULT 0,  -- no region (the whole source). Part of the input's identity
+    decoder               TEXT    NOT NULL DEFAULT '', -- C2 1.2 Embedding::decoder (C1 PcmInfo::decoder): provenance,
+                                                       -- recorded, not part of the identity ('' = no file decoder)
     dtype                 TEXT    NOT NULL CHECK (dtype IN ('f16','f32','i8')),
     vector                BLOB    NOT NULL,
     created_at            TEXT    NOT NULL,
-    UNIQUE (audio_hash, model_id, preprocessing_version, segment)
+    CHECK ((region_start = -1 AND region_frames = 0) OR (region_start >= 0 AND region_frames > 0)),
+    UNIQUE (audio_hash, model_id, preprocessing_version, segment, region_start, region_frames)
 );
 CREATE INDEX idx_embeddings_model ON embeddings(model_id, preprocessing_version, segment);
 
@@ -126,7 +136,8 @@ END;
 -- pcmHash is C1 hash text, "xxh3-128:" + lower-case hex (SQLite's hex() is upper case; E-106 b).
 CREATE VIEW embedding_samples AS
 SELECT e.id AS embedding_id, s.id AS sample_id,
-       'xxh3-128:' || lower(hex(e.audio_hash)) || '/' || e.preprocessing_version AS input_hash
+       'xxh3-128:' || lower(hex(e.audio_hash)) || '/' || e.preprocessing_version AS input_hash,
+       e.region_start, e.region_frames, e.decoder
 FROM embeddings e
 JOIN sample_files s ON s.audio_hash = e.audio_hash;
 
@@ -155,6 +166,7 @@ CREATE TABLE feature_vectors (
     mode          TEXT    NOT NULL CHECK (mode IN ('spectral','transient','tonal','rhythmic','envelope','timbre','pitch_invariant')),
     algo_version  TEXT    NOT NULL CHECK (length(algo_version) > 0),
     segment       INTEGER NOT NULL DEFAULT -1,         -- -1 = whole file; >= 0 window/bar index
+    decoder       TEXT    NOT NULL DEFAULT '',         -- C1 1.2 PcmInfo::decoder of the input (provenance)
     vector        BLOB    NOT NULL,                    -- float16 array
     created_at    TEXT    NOT NULL,
     CHECK ((mode = 'rhythmic') = (sample_id IS NOT NULL))

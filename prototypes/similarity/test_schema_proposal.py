@@ -150,6 +150,32 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(self.con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertEqual(self.con.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_decoder_provenance_columns(self):
+        # C1/C2 1.2 (E-116): the decoder of each side is recorded with a decision and is never edited.
+        self.con.execute("INSERT INTO near_duplicate_decisions (audio_hash_lo, audio_hash_hi, decision, suggested_by, decided_at,"
+                         " decoder_lo, decoder_hi) VALUES (?, ?, 'not_duplicate', 'near-duplicate/0.1-proto', 't', 'dr_wav/0.14.7', 'dr_mp3/0.6.40')",
+                         (h(1), h(3)))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE near_duplicate_decisions SET decoder_lo = 'dr_wav/0.14.8'")
+        self.con.execute("UPDATE near_duplicate_decisions SET ended_at = 't2', end_reason = 'undone'")   # D-46 undo
+        self._model()
+        eid = self._embed(h(3))
+        self.assertEqual(self.con.execute("SELECT decoder, region_start, region_frames FROM embeddings WHERE id = ?", (eid,)).fetchone(),
+                         ("", -1, 0))
+        # A region of the same audio is another input (sameInput); the same region twice is refused.
+        ins = ("INSERT INTO embeddings (audio_hash, model_id, preprocessing_version, region_start, region_frames, decoder, dtype, vector,"
+               " created_at) VALUES (?, 1, 'mock-preproc-1', ?, ?, 'dr_wav/0.14.7', 'f16', x'0000', 't')")
+        self.con.execute(ins, (h(3), 0, 4410))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute(ins, (h(3), 0, 4410))
+        with self.assertRaises(sqlite3.IntegrityError):                  # the decoder is not part of the identity
+            self.con.execute(ins.replace("'dr_wav/0.14.7'", "'dr_wav/0.14.8'"), (h(3), 0, 4410))
+        for start, frames in ((-1, 10), (5, 0), (-2, 0)):                # a region needs start >= 0 and frames > 0
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.con.execute(ins, (h(3), start, frames))
+        self.assertEqual(sorted(self.con.execute("SELECT region_start, region_frames, decoder FROM embedding_samples WHERE sample_id = 3")),
+                         [(-1, 0, ""), (0, 4410, "dr_wav/0.14.7")])
+
     def test_keep_decisions_audit_trail(self):
         # D-46: a confirmed action with preview, undo and an audit trail that is never deleted or edited.
         self._decide(h(1), h(3))

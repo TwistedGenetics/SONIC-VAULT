@@ -16,6 +16,7 @@ sv_module(sv_similarity
           sv_similarity/src/PitchVariant.cpp
           sv_similarity/src/NearDuplicates.cpp
           sv_similarity/src/Kinds.cpp
+          sv_similarity/src/EmbeddingCatalog.cpp
           sv_similarity/src/KeepDecisions.cpp
           sv_similarity/src/Classification.cpp
   DEPS sv_core sv_contracts

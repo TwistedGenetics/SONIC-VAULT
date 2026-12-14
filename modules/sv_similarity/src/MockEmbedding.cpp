@@ -136,7 +136,9 @@ c2::Result<c2::Embedding> MockEmbeddingProvider::embed (const c2::PcmInfo& info,
     auto v = vector (info.pcmHash);
     if (! v)
         return v.error();
-    return c2::Embedding { model(), std::move (v).value(), c2::makeInputHash (info.pcmHash, preprocessing) };
+    // C2 1.2: the decoder that produced the input is recorded (C1 1.2 PcmInfo::decoder); the mock embeds
+    // the whole source, so there is no region.
+    return c2::Embedding { model(), std::move (v).value(), c2::makeInputHash (info.pcmHash, preprocessing), info.decoder, std::nullopt };
 }
 
 } // namespace sv::similarity::mock
