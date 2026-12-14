@@ -752,10 +752,11 @@ private:
 
 /** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that
     follows it, over a large catalogue, with the interface counts (the Review badge, the sidebar's numbers)
-    made where Phase 1 made them ("before": the Review count in the refresh, the sidebar's in its rebuild,
-    on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
-    stall monitor's scopes: "count review queue", "count sidebar", and "interface counts arrived" (the
-    worker's counts applied on the message thread; an "after" round ends only when they have arrived).
+    made where Phase 1 made them ("before": the result count and the Review count in the refresh, the
+    sidebar's in its rebuild, on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
+    stall monitor's scopes: "count results", "count review queue", "count sidebar", and the arrivals
+    ("interface counts arrived", "result count arrived": the worker's counts applied on the message
+    thread; an "after" round ends only when they have arrived).
     Then the worker's own time for the same counts, on its own read-only connection. Not a gate:
     measurements for the record (commit, machine and catalogue named by whoever runs it).
     SonicVault --measure-interface --db FILE --peaks FILE [--rounds N] [--phase1-sidebar] */
@@ -783,8 +784,8 @@ public:
                      (long long) d.scalarInt ("SELECT count(*) FROM sample_files"), (long long) d.scalarInt ("SELECT count(*) FROM folders"),
                      (long long) d.scalarInt ("SELECT count(*) FROM libraries"), (long long) d.scalarInt ("SELECT count(*) FROM folders WHERE rel_path = '' AND collapsed = 1"),
                      (long long) d.scalarInt ("SELECT count(*) FROM collection_nodes"));
-        std::printf ("%-22s %5s %11s %11s | %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
-                     "review count", "sidebar count", "counts arrived", "numbers shown at");
+        std::printf ("%-22s %5s %11s %11s | %12s %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
+                     "result count", "review count", "sidebar count", "counts arrived", "numbers shown at");
         model->setCountsOnCallingThread (true);
         (void) model->tree();
         for (int r = 1; r <= rounds; ++r)
@@ -825,8 +826,9 @@ private:
     }
     void report (const char* where, int r, double shownAtMs) const
     {
-        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
-                     inScope ("count review queue"), inScope ("count sidebar"), inScope ("interface counts arrived"));
+        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
+                     inScope ("count results"), inScope ("count review queue"), inScope ("count sidebar"),
+                     inScope ("interface counts arrived") + inScope ("result count arrived"));
         if (shownAtMs < 0) std::printf ("%16s\n", "at once");
         else std::printf ("%13.1f ms\n", shownAtMs);
         std::fflush (stdout);
@@ -1025,7 +1027,11 @@ private:
         }
         else if (step == 2 && checkDone)
         {
-            // SV-R26: a data change asks for the interface counts; they are made on the worker.
+            // SV-R26: a data change asks for the interface counts; they are made on the worker. All samples, with
+            // the sixth selected: the refresh's result count and the selection's new place come from the worker too.
+            model->setQueryText ("");
+            model->select (std::min (5, (int) model->resultCount() - 1), false);
+            refreshSelected = model->selectedId();
             model->refresh (true);
             countsWaitStartMs = juce::Time::getMillisecondCounterHiRes();
             ++step;
@@ -1072,9 +1078,21 @@ private:
                         if (t.count != want) fail ("\"" + t.label + "\" shows " + std::to_string (t.count) + ", counted directly " + std::to_string (want));
                     }
                     if (phase1Sidebar && compared < 2) fail ("fewer than two sidebar rows to compare");
-                    std::fprintf (stderr, "interface counts: %d from the worker, %d on the message thread; the Review badge (%lld) and %d sidebar numbers as counted directly%s\n",
-                                  model->countsArrivedFromWorker(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
-                                  phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
+                    // The browser's result count of the refresh: from the worker, and the count of the current query
+                    // (the engine's path; a manual order or an Any smart folder lists its own rows, stream B).
+                    const bool enginePath = model->source().kind != SourceKind::collection && model->source().kind != SourceKind::smart;
+                    std::int64_t results = -1;
+                    if (enginePath)
+                    {
+                        sv::search::Engine engine (model->database(), model->vocabulary());
+                        results = engine.count (model->currentQuery());
+                        if (model->resultCountsArrived() < 1) fail ("no result count arrived from the worker");
+                        if (model->resultCount() != results) fail ("the browser shows " + std::to_string (model->resultCount()) + " results, counted directly " + std::to_string (results));
+                        if (results < 6 || ! refreshSelected || model->selectedId() != refreshSelected) fail ("the selected sample did not stay selected through the refresh");
+                    }
+                    std::fprintf (stderr, "interface counts: %d from the worker (and %d result counts), %d on the message thread; the Review badge (%lld), %d sidebar numbers and %lld results as counted directly%s\n",
+                                  model->countsArrivedFromWorker(), model->resultCountsArrived(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
+                                  (long long) results, phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
                 }
                 if (synthetic)
                     for (auto& r : model->syntheticBenchmark().results)
@@ -1196,6 +1214,35 @@ private:
                 std::fprintf (stderr, "health: %d names checked against the reports; %lld files, %lld duplicates, %lld quality warnings\n", checked,
                               (long long) counts[(size_t) HealthSection::overview], (long long) counts[(size_t) HealthSection::duplicates],
                               (long long) counts[(size_t) HealthSection::quality]);
+                // SV-R26 (stream A, 14 December 2026): while an organisation job runs on the worker, interface
+                // writes are refused (AppModel::writesBlocked), not left waiting for its write lock on the message
+                // thread. A backup is started (the flag is set at once; its end arrives through the message loop,
+                // after this step), then a rating and a library fold are tried: neither may change the database.
+                // Last in this step, so the job refuses nothing above; closing the model waits for it.
+                {
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "writes during an organisation job: %s\n", why.c_str()); rc = 1; };
+                    auto& base = model->database();
+                    const auto sample = base.scalarInt ("SELECT id FROM sample_files WHERE status <> 'trashed' ORDER BY id LIMIT 1");
+                    const auto lib = base.scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (sample));
+                    auto rating = [&] { return base.scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (sample) + "), 0)"); };
+                    auto folded = [&] { return base.scalarInt ("SELECT collapsed FROM folders WHERE library_id = " + std::to_string (lib) + " AND rel_path = ''"); };
+                    const auto ratingBefore = rating(), foldedBefore = folded();
+                    if (model->writesBlocked()) fail ("writes refused before any organisation job");
+                    model->backupLater (out / "writes-blocked-check.svbackup", {}, [] (sv::Result<void>) {});
+                    const auto why = model->writesBlocked();
+                    if (! why) fail ("no organisation job seen after a backup was started");
+                    model->setRating (sample, ratingBefore == 5 ? 4 : 5);
+                    TreeItem item;
+                    item.kind = TreeItem::Kind::library;
+                    item.libraryId = lib;
+                    item.id = lib;
+                    model->toggleCollapsed (item);
+                    if (rating() != ratingBefore) fail ("the rating was changed");
+                    if (folded() != foldedBefore) fail ("the library was folded");
+                    if (sample <= 0) fail ("no sample to try");
+                    else if (why && rating() == ratingBefore && folded() == foldedBefore)
+                        std::fprintf (stderr, "writes during an organisation job: a rating and a fold refused (%s)\n", why->c_str());
+                }
                 std::fputs (md.c_str(), stdout);
             }
             catch (const std::exception& e) { std::fprintf (stderr, "evidence self-test failed: %s\n", e.what()); rc = 1; }
@@ -1209,6 +1256,7 @@ private:
     int step = 0, ticksAfterScan = 0;
     bool checkDone = false, synthetic = false, syntheticStarted = false;
     double countsWaitStartMs = 0;   // SV-R26: when the self-test asked for new interface counts
+    std::optional<std::int64_t> refreshSelected;   // SV-R26: the sample selected when it did
 };
 
 class PreferencesPanel final : public juce::Component
