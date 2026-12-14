@@ -4,16 +4,17 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 15:46 UTC)
-- **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged) at `90ca30d`: `develop` plus the final heads of all six
-  streams this session, migrations 0009–0012, and the D-48 integration tests (rendering, contracts against real providers, export end to end,
-  similarity, organisation and editor GUI). **Local: 558/561, only the 3 intended gating failures.** App self-tests: editor 17/17,
-  integration 24/24, evidence OK. Run 5 (49314025403): only those failures plus the since-fixed export-rate defect; every macOS app step passes
-  (screenshots, evidence and editor self-tests, SV-R26 scripted use, DMG, opening existing libraries). Run 6 for `90ca30d` is under way.
-  Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md); evidence: [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
-- Streams A–F have finished this session's rounds (each Review 03 package carries a "Session of 14 December 2026" section). A (library disk checks
-  off the interface thread) and C (keyboard playback P-11) are on one more item each. D's method work is paused for the reviewer (the
-  key/0.6.0 coverage cost).
+## Now (14 December, 17:52 UTC)
+- **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
+  migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
+  `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
+  SV-R26 scripted use, DMG, opening existing libraries); macOS TSan and Linux ASan/UBSan clean in our code. Locally: 563/566; editor self-test
+  29/29, integration 24/24. Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md); evidence:
+  [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
+- **In progress: D-40 breakbeat slices** ("Slices → N virtual samples…"). ADR-0031 (proposed): C's `virtual_slices` table as migration 13
+  (wired locally at `e8620efb`, byte-identical). B writes markers and slices in `sv_virtual` (`integration-work/B-slices`); C adds beat-grid and
+  equal slicing and enables the command (`integration-work/C-slices`). D's method work stays paused for the reviewer (key/0.6.0 coverage cost);
+  E and F idle (blocked on owner decisions).
 - Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
 ## Implemented this session (evidence in each stream's Review 03 package; nothing here is accepted)
@@ -31,7 +32,7 @@
 
 ## Waiting on (owner)
 - **Repository visibility:** `TwistedGenetics/SONIC-VAULT` is **public** (checked about 15:45 UTC). The recorded instruction (30 November) is private and closed-source. Only the owner can change it. Note: on a public repository Actions minutes are free; once it is private, macOS minutes are billed at a premium (this session ran 38 "Build and test" runs).
-- **Decisions:** ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
+- **Decisions:** ADR-0031 slice storage (proposed; implemented on the integration branch). ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
 - **Hardware and files:** SV-R44 runtime test (testing guide §20, ready) and SV-R38 notes (§19) on the Mac. Permission for the similarity benchmark on the Mac. MPC Live 3 `.xpm` files and device procedures.
 - The text of the 13 December independent review (not in the repository; D-48 is followed as the latest on record).
 
