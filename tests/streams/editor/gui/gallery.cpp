@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <set>
 #include <typeinfo>
 
 using namespace sv::editor::gui;
@@ -714,6 +715,27 @@ int main (int argc, char** argv)
             win.keyPressed (juce::KeyPress ('d', juce::ModifierKeys::altModifier, 0));
             win.keyPressed (juce::KeyPress ('q'));
             check (win.qwertyBase() == 60 && events.empty(), "window: Z lowers it again; a key with Option, or outside the row, plays nothing");
+            // every held key is lit (the integrated app plays them together); the information line names the
+            // one pressed last of those still held, with its velocity
+            std::set<int> downKeys;
+            win.keyIsDown = [&downKeys] (int k) { return downKeys.count (k) > 0; };
+            downKeys = { 'd', 'g' };
+            win.keyPressed (juce::KeyPress ('d'));
+            win.keyPressed (juce::KeyPress ('g'));
+            const bool both = win.content().keysOn == std::vector<int> { 64, 67 } && win.keyboardView().notesOn() == std::vector<int> { 64, 67 };
+            downKeys = { 'g' };
+            win.keyStateChanged (false);
+            check (both && win.content().keysOn == std::vector<int> { 67 } && win.keyboardView().notesOn() == std::vector<int> { 67 },
+                   "window: two held keys are both lit; releasing one leaves the other lit");
+            downKeys.clear();
+            win.keyStateChanged (false);
+            win.playNote (64, 30);
+            win.playNote (67, 90);
+            const bool last = win.content().keysOn.back() == 67 && win.content().playingVelocity == 90;
+            win.releaseNote (67);
+            check (last && win.content().keysOn == std::vector<int> { 64 } && win.content().playingVelocity == 30,
+                   "window: the information line names the key pressed last of those held, with its own velocity");
+            win.releaseNote (64);
             win.keyIsDown = [] (int k) { return juce::KeyPress::isKeyCurrentlyDown (k); };
         }
         // slice detection reruns on the PCM (tg.onset.flux/1) when the method or the sensitivity changes

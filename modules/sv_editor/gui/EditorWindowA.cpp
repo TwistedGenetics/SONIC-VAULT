@@ -1573,7 +1573,7 @@ void EditorWindowA::paintDock (juce::Graphics& g, const Geometry& geo)
         g.reduceClipRegion (k.reduced (14, 0).toNearestInt());
         const float top = k.getY() + 9 + 32 + 3, base = baselineIn (top, lineHeight (15), 15);
         float x = kx + baseText (g, "Playing ", kx, base, 15, Weight::regular, C.ink2);
-        const int n = model.keysOn.front();
+        const int n = model.keysOn.back();   // every held key is lit; the line names the one pressed last
         const std::string note = KeyboardView::noteName (n, model.keys.c3is60) + " \xc2\xb7 vel " + std::to_string (model.playingVelocity);
         const float nw = measureText (note, 15, Weight::bold) + 14;
         g.setColour (C.sel);
@@ -1790,8 +1790,11 @@ int EditorWindowA::qwertyBase() const { return juce::jlimit (0, 120, (model.keys
 void EditorWindowA::playNote (int note, int velocity)
 {
     if (note < 0 || note > 127) return;
-    model.keysOn = { note };
+    // every held key stays lit (the keys are polyphonic in the integrated app); the last pressed is last
+    model.keysOn.erase (std::remove (model.keysOn.begin(), model.keysOn.end(), note), model.keysOn.end());
+    model.keysOn.push_back (note);
     model.playingVelocity = juce::jlimit (1, 127, velocity);
+    heldVelocity[note] = model.playingVelocity;
     keyboard.setNotesOn (model.keysOn);
     emit ({ "note-on", note, model.playingVelocity });
     repaint();
@@ -1809,9 +1812,13 @@ void EditorWindowA::setMidiInput (std::string device, int channel, std::vector<b
 void EditorWindowA::releaseNote (int note)
 {
     const auto at = std::find (model.keysOn.begin(), model.keysOn.end(), note);
+    heldVelocity.erase (note);
     if (at != model.keysOn.end())
     {
         model.keysOn.erase (at);
+        // the information line names the key pressed last of those still held, with its velocity
+        if (! model.keysOn.empty())
+            if (const auto v = heldVelocity.find (model.keysOn.back()); v != heldVelocity.end()) model.playingVelocity = v->second;
         keyboard.setNotesOn (model.keysOn);
         repaint();
     }
