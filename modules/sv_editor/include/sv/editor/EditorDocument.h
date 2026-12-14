@@ -75,10 +75,9 @@ public:
     std::shared_ptr<const render::SourcePcm> pcm() const { return ctl->pcm(); }
 
 private:
-    EditorDocument (db::Database& d, SourceInfo s) : db (d), store (d), src (std::move (s)) {}
+    EditorDocument (db::Database& d, SourceInfo s) : store (d), src (std::move (s)) {}
     Result<void> reloadVersions();
-    db::Database& db;
-    RecipeStore store;
+    RecipeStore store;   // on the interface's database connection
     SourceInfo src;
     std::unique_ptr<EditorController> ctl;
     std::optional<VirtualSampleRecord> current;

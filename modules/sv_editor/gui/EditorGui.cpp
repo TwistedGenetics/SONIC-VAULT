@@ -41,6 +41,11 @@ bool Theme::loadFonts (const juce::File& folder)
     return all;
 }
 
+void Theme::loadFont (int weight, const void* data, std::size_t size)
+{
+    if (weight >= 0 && weight < 4 && data != nullptr && size > 0) faces[weight] = juce::Typeface::createSystemTypefaceFor (data, size);
+}
+
 const Colours& Theme::colours() { return colourSet; }
 
 void drawText (juce::Graphics& g, const std::string& s, juce::Rectangle<float> r, float px, Weight w, juce::Colour c, juce::Justification j) { text (g, s, r, px, w, c, j); }

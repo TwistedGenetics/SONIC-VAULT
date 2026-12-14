@@ -561,15 +561,43 @@ std::string EditorWindowA::renderRefusal() const
     return s + ".";
 }
 
+void EditorWindowA::setHostUnavailable (const std::string& control, std::string reason)
+{
+    hostReasons[control] = std::move (reason);
+    applyAvailability();
+}
+
+void EditorWindowA::setDrawsTitleBar (bool draws)
+{
+    if (drawTitleBar == draws) return;
+    drawTitleBar = draws;
+    resized();
+    repaint();
+}
+
+std::string EditorWindowA::windowTitle() const
+{
+    return "Sample Editor \xe2\x80\x94 " + model.sampleName + (model.titleDetail.empty() ? std::string() : " " + model.titleDetail);
+}
+
 void EditorWindowA::applyAvailability()
 {
     const std::string refusal = renderRefusal();
+    auto hostReason = [this] (const char* control)
+    {
+        if (! hostConnected) return std::string (kHost);
+        const auto it = hostReasons.find (control);
+        return it == hostReasons.end() ? std::string() : it->second;
+    };
     save.setUnavailable (hostConnected ? "" : kHost);
     close.setUnavailable (hostConnected ? "" : kHost);
     saveVariation.setUnavailable (hostConnected ? "" : kHost);
-    render.setUnavailable (! refusal.empty() ? refusal : hostConnected ? "" : kHost);
-    exportButton.setUnavailable (! refusal.empty() ? refusal : hostConnected ? "" : kHost);
-    tile.setUnavailable (refusal);
+    render.setUnavailable (! refusal.empty() ? refusal : hostReason ("render"));
+    exportButton.setUnavailable (! refusal.empty() ? refusal : hostReason ("export"));
+    {
+        const auto it = hostReasons.find ("tile");
+        tile.setUnavailable (! refusal.empty() ? refusal : (it == hostReasons.end() ? std::string() : it->second));
+    }
     ab.setUnavailable (0, refusal);
     if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; }   // only the original can be heard
     undo.setUnavailable (model.historyCurrent > 0 ? "" : "Nothing to undo.");
@@ -711,9 +739,10 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
 {
     Geometry g;
     const float W = (float) getWidth(), H = (float) getHeight(), L = (float) leftW, R = (float) rackW, D = (float) dockH;
-    const float y0 = kTitle + kToolbar;
-    g.titleBar = { 0, 0, W, kTitle };
-    g.toolbar = { 0, kTitle, W, kToolbar };
+    const float tH = drawTitleBar ? kTitle : 0.f;
+    const float y0 = tH + kToolbar;
+    g.titleBar = { 0, 0, W, tH };
+    g.toolbar = { 0, tH, W, kToolbar };
     g.left = { 0, y0, L, H - y0 };
     const float centreW = W - L - R - 4;
     g.centre = { L + 2, y0, centreW, H - y0 - D - 2 };
@@ -1047,7 +1076,11 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     g.setColour (juce::Colour (0xFF15171B));
     g.fillRect (geo.titleBar.withTop (geo.titleBar.getBottom() - 1));
     const juce::Colour lights[] = { juce::Colour (0xFFFF5F57), juce::Colour (0xFFFEBC2E), juce::Colour (0xFF28C840) };
+    if (drawTitleBar)
+    {
     for (int i = 0; i < 3; ++i) { g.setColour (lights[i]); g.fillEllipse (14.f + i * 21.f, 11.f, 13.f, 13.f); }
+    }
+    if (drawTitleBar)
     {
         const std::string t = "Sample Editor \xe2\x80\x94 **" + model.sampleName + "** " + model.titleDetail;
         const float w = richWidth (t, 15, Weight::semibold, Weight::bold);

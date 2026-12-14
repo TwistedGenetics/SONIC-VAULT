@@ -530,6 +530,45 @@ int main (int argc, char** argv)
         check (! unhosted.button ("Save")->isAvailable() && unhosted.button ("Save")->unavailableReason() == W::reason ("host"),
                "window: without the app, Save is unavailable and says why");
     }
+    // ================================================================================== the window inside the app (E-6)
+    // In the app the system title bar is the mockup's title bar, so the window draws none of its own: below
+    // it, the drawing must be the same pixels as the window with its title bar, moved up by 36 px.
+    {
+        W withBar, inApp;
+        withBar.setSize (1680, 1050);
+        inApp.setSize (1680, 1050 - W::titleBarHeight);
+        inApp.setDrawsTitleBar (false);
+        for (W* w : { &withBar, &inApp })
+        {
+            w->setHostConnected (true);
+            w->setContent (wc);
+            w->transportView().setPosition (wc.position, wc.positionDetail);
+        }
+        const auto a = withBar.createComponentSnapshot (withBar.getLocalBounds(), true, 1.0f);
+        const auto b = inApp.createComponentSnapshot (inApp.getLocalBounds(), true, 1.0f);
+        bool same = a.getWidth() == b.getWidth() && a.getHeight() == b.getHeight() + W::titleBarHeight;
+        for (int y = 0; same && y < b.getHeight(); ++y)
+            for (int x = 0; same && x < b.getWidth(); ++x)
+                same = a.getPixelAt (x, y + W::titleBarHeight) == b.getPixelAt (x, y);
+        check (same, "in app: without its own title bar the window is the same pixels, 36 px higher (1680 x 1014)");
+        check (inApp.windowTitle() == "Sample Editor \xe2\x80\x94 Amen_174_Pitched (virtual sample, version 3)", "in app: the system title bar gets the window's title text");
+        check (overlaps (inApp).empty(), "in app: no layout fault at 1680 x 1014");
+        save (inApp, out, "window-in-app");
+        W small;
+        small.setDrawsTitleBar (false);
+        small.setSize (W::minimumWidth, W::minimumHeight - W::titleBarHeight);
+        small.setHostConnected (true);
+        small.setContent (wc);
+        check (overlaps (small).empty(), "in app: no layout fault at the minimum size without the title bar (1360 x 824)");
+        auto renders = wc;
+        renders.refusals.clear();   // a recipe that renders: only the host can make Render to store unavailable
+        inApp.setContent (renders);
+        inApp.setHostUnavailable ("render", "not in this build");
+        const bool off = ! inApp.button ("Render to store")->isAvailable() && inApp.button ("Render to store")->unavailableReason() == "not in this build";
+        inApp.setHostUnavailable ("render", "");
+        check (off && inApp.button ("Render to store")->isAvailable(), "in app: a host feature that is not there is unavailable with the host's reason, and available again without it");
+    }
+
     // ================================================================================== the window bound to the engine
     // EditorBinding applies the window's Events to an EditorController (EditSession, the renderer's checks) and
     // shows the engine's state: history, rows, refusals and the render key come from the engine, not from wc.

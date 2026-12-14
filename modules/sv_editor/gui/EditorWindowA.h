@@ -20,6 +20,7 @@
 // EditorBinding (EditorBinding.h) is that host for the engine: it applies the Events to an
 // EditorController (sv_editor) and puts the engine's state back into the window.
 #include "EditorGui.h"
+#include <map>
 
 namespace sv::editor::gui {
 
@@ -146,6 +147,18 @@ public:
     /** The app is connected (Save, Render to store, Export, Close, Save as new variation and the version list
         need it); without it those controls are unavailable with that reason. */
     void setHostConnected (bool connected);
+    /** A host feature that is not available here although the app is connected, with the reason the
+        control then shows: "render" (Render to store), "export" (Export...), "tile" (the WAV drag tile).
+        An empty reason makes it available again. The renderer's refusals take precedence. */
+    void setHostUnavailable (const std::string& control, std::string reason);
+    /** Inside an app window whose title bar is the system's (macOS), the window draws no title bar of its
+        own: the mockup's title bar is the system's; everything else moves up by its height (36 px). The
+        gallery and the comparisons keep it (default). */
+    void setDrawsTitleBar (bool draws);
+    bool drawsTitleBar() const { return drawTitleBar; }
+    /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
+    std::string windowTitle() const;
+    static constexpr int titleBarHeight = 36;
 
     /** The reasons the window gives, by key: stretch, akai, time-repitch, shift, vintage, compressor, dc,
         spectrogram, slices-to-virtual, host. Hosts use them for the rows they pass in. */
@@ -221,7 +234,8 @@ private:
     Divider dividerAt (juce::Point<float>) const;
 
     Content model;
-    bool hostConnected = false;
+    bool hostConnected = false, drawTitleBar = true;
+    std::map<std::string, std::string> hostReasons;
     std::vector<std::string> collapsed;
     int leftW = 298, rackW = 404, dockH = 156;
     Divider dragging = Divider::none;

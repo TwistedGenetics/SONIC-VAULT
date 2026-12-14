@@ -49,6 +49,8 @@ public:
     /** The fonts (DM Sans 400/500/600/700) from a folder holding DMSans-Regular/Medium/SemiBold/Bold.ttf
         (resources/fonts); without them the default sans serif is used and the caller is told. */
     static bool loadFonts (const juce::File& folder);
+    /** One face from memory (the app embeds the fonts): weight 0 regular, 1 medium, 2 semibold, 3 bold. */
+    static void loadFont (int weight, const void* data, std::size_t size);
     static const Colours& colours();
     /** A font whose em size is `px` CSS pixels (P-1 sizes are given in px). */
     static juce::Font font (float px, Weight w = Weight::regular);
