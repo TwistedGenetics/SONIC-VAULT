@@ -1,0 +1,134 @@
+{
+  "format": "export-profile/1.0",
+  "id": "dirtywave-m8",
+  "version": "0.2",
+  "kind": "device",
+  "name": "Dirtywave M8",
+  "devices": [
+    "Dirtywave M8 (Model:02)",
+    "Dirtywave M8 headless"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "m8-manual",
+      "title": "M8 Operation Manual (for the owner's firmware)",
+      "publisher": "Dirtywave",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual"
+    },
+    "audio.sample_rates": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual",
+      "note": "Expected to play several rates; the engine rate is expected to be 44.1 kHz."
+    },
+    "audio.bit_depths": {
+      "value": [
+        8,
+        16,
+        24,
+        32
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual",
+      "note": "32-bit float support to verify."
+    },
+    "audio.channels": {
+      "value": [
+        1,
+        2
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual"
+    },
+    "names.max_length": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual",
+      "note": "Small display; long names truncated."
+    },
+    "names.charset": {
+      "value": "ascii",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual"
+    },
+    "storage.file_systems": {
+      "value": [
+        "fat32",
+        "exfat"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual",
+      "note": "microSD card."
+    },
+    "folders.layout": {
+      "value": "Free folder structure; samples are browsed from folders.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual"
+    },
+    "programs.formats": {
+      "value": [
+        "m8i (instrument, proprietary)",
+        "m8s (song, proprietary)"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual"
+    },
+    "metadata.chunks_read": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "m8-manual",
+      "note": "Whether cue or slice markers in WAV files are read is unknown."
+    }
+  },
+  "export": {
+    "file_system": "fat32",
+    "charset": "ascii",
+    "hierarchy": "sections",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "convert",
+      "container": "wav",
+      "accepted_containers": [
+        "wav"
+      ],
+      "sample_rate": 44100,
+      "bit_depth": 0,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "beside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Load a folder export from the SD card on an M8; check names and playback at 44.1 kHz.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible.",
+    "Check that the manifest beside the pack (<pack>.sonic-vault-manifest.json, next to the pack folder on the card) is ignored by the device and does not disturb its browser; if it does, set this profile's manifest to none."
+  ],
+  "notes": "0.2 (2 December 2026, Review 02 / E-115): the manifest is written beside the pack, outside the device's sample folder, instead of inside it. Channels stay as recorded (export.audio.channels 0) until the audio.channels fact is verified."
+}
