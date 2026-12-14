@@ -516,6 +516,41 @@ golden conversion cases). Six conversion cases are in the golden test, recorded 
 44.1 → 48 kHz 24-bit, 44.1 → 96 kHz 16-bit TPDF, 48 → 44.1 kHz float, 96 → 48 kHz 24-bit, stereo →
 mono at 44.1 → 48 kHz and mono → stereo (both proposed). Any difference on another platform fails.
 
+### 9.1 Source rates other than the export rates (14 December 2026, evening; written before the implementation)
+
+**Why.** Stream F's export (ADR-0030) renders a virtual sample at its source's rate and then calls
+`convert()`, and converts an original with `convert()`. Old break and sampler-era material is often at
+rates other than 44.1, 48 and 96 kHz: 8, 11.025, 16, 22.05 and 32 kHz, the Amiga's 8,363 Hz, 26.04 kHz
+(SP-1200) and 40 kHz (Akai S900, MPC60). Exports of such items at another rate were refused (lead, 20:55).
+
+**Change.**
+- **Source rate:** any whole-Hz source rate from **8,000 to 192,000 Hz**.
+- **Target rate:** still one of the export rates, 44.1, 48 or 96 kHz. The targets are Stream F's and the
+  owner's question, and are not changed here.
+- **Range, low end:** 8 kHz is the lowest rate in common use for sampled sound (telephony and the lowest
+  sampler and tracker rates). Below it, the up-conversion ratio to 96 kHz would exceed 12.
+- **Range, high end:** 192 kHz is the highest common recording rate. Above it, the down-conversion ratio
+  to 44.1 kHz would exceed 4.354.
+- **Outside the range:** a rate is refused with the range in the message. So is a non-integer rate.
+- **Everything else is as §9:** the r8brain configuration (`CDSPResampler24`, `oneshot()`, the repitch
+  stage's settings), the length rule, time, channels and keys. Renderer version stays 0.3.0. Every
+  conversion that succeeded before is unchanged; the new ones were refused, so their keys never had an
+  output.
+- **Golden test:** its existing cases must stay identical (render hashes and key digests).
+
+**Quality targets.** (Xa) to (Xj) of §9, unchanged, for each pair measured. "Lower Nyquist" is half the
+lower rate, and the tone grids scale with it.
+- **Pairs measured:** the source rates 8,000, 8,363, 11,025, 16,000, 22,050, 26,040, 32,000, 40,000,
+  88,200, 176,400 and 192,000 Hz, each to 44.1, 48 and 96 kHz (33 pairs), together with the six pairs of §9.
+- **Rates between the measured ones:** the code accepts them too. r8brain's filter is specified relative
+  to the lower Nyquist, so they are expected to behave alike, but no claim is made for an unmeasured
+  pair.
+- **D-16:** the thresholds remain the owner's. These results are reported against the proposed criteria
+  above and are not called accepted.
+
+**Method.** As §9: the same test cases (`test_convert.cpp`) over the larger pair list. With
+`SV_CONVERT_DUMP` set, the outputs are re-measured independently by `check_resampling.py` (SciPy).
+
 ## 10. Effect `eq`, minimum phase: `tg.eq.biquad/1` — implemented and measured (eighth increment)
 
 Chosen from the refused stages because its specification is complete without a decision
