@@ -9,6 +9,7 @@
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
+#include "sv/core/Hash.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -22,6 +23,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <cstdlib>
 #include <future>
 #include <chrono>
@@ -600,9 +602,11 @@ int runScreenshots (const juce::StringArray& args)
     sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
     checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
     window rendered to OUTDIR; the keyboard (P-11: a computer key, a MIDI note, a slice key; each note's
-    clip length checked against the render at the note's rate, released notes stop); then the quit
-    confirmation with an unsaved change, answered Cancel, Don't Save and Save in turn (review 03, stream A
-    finding 7); closed; the source file unchanged.
+    clip length checked against the render at the note's rate, released notes stop); slices (D-40: detected
+    with the user's marker kept, undone and redone, saved through Stream B, read again on reopening, made
+    into virtual samples whose regions are their markers' to the frame, made twice without duplicates, undone
+    in the library); then the quit confirmation with an unsaved change, answered Cancel, Don't Save and Save
+    in turn (review 03, stream A finding 7); closed; the source file unchanged (its xxh3-128 and bytes).
     SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
 class EditorSelfTest final : private juce::Timer
 {
@@ -624,7 +628,9 @@ public:
         before = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
         sourceFile = juce::File (juce::String (model->absolutePath (sampleId).string()));
         sourceFile.loadFileAsData (sourceBefore);
-        std::fprintf (stdout, "editor self-test: sample %lld, %lld saved recipe versions before\n", (long long) sampleId, (long long) before);
+        sourceHashBefore = sv::xxh3_128 (sourceBefore.getData(), sourceBefore.getSize()).hex();
+        std::fprintf (stdout, "editor self-test: sample %lld, %lld saved recipe versions before, source xxh3-128 %s\n", (long long) sampleId,
+                      (long long) before, sourceHashBefore.c_str());
         EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
         {
             if (! h) { fail ("the editor did not open: " + error); return; }
@@ -684,8 +690,24 @@ private:
         check (prompt != nullptr && prompt->getName() == "Save changes?", "quitting with an unsaved change asks \"Save changes?\" (answered " + button + ")");
         if (prompt != nullptr) prompt->exitModalState (result);
     }
+    /** D-40: the stored markers of the open virtual sample: (frame, detector, slice id or 0), in order. */
+    std::vector<std::tuple<std::int64_t, std::string, std::int64_t>> storedMarkers()
+    {
+        std::vector<std::tuple<std::int64_t, std::string, std::int64_t>> out;
+        if (! host || ! host->document().virtualSample()) return out;
+        auto q = model->database().prepare ("SELECT start_frame, detector, COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? ORDER BY seq");
+        q.bind (1, host->document().virtualSample()->id);
+        while (q.step()) out.emplace_back (q.int64 (0), q.text (1), q.int64 (2));
+        return out;
+    }
+    std::int64_t virtualCount() { return model->database().scalarInt ("SELECT count(*) FROM virtual_samples"); }
     void timerCallback() override
     {
+        if (host == nullptr)   // D-40: reopening the editor (decoding on a worker)
+        {
+            if (++reopenWaits > 100) { stopTimer(); fail ("the editor did not open again within 10 s"); }
+            return;
+        }
         auto& w = host->editorWindow();
         const auto& c = w.content();
         switch (step++)
@@ -780,24 +802,120 @@ private:
                 check (host->noteClipCount() >= 3, "each note's clip is kept for the next press (" + std::to_string (host->noteClipCount()) + " clips)");
                 w.setKeysPlaySlices (false);
                 event ({ "loop", 0 });
+            {
+                // D-40: equal slicing in the engine, the user's marker (the P-11 slice key's, a third of the way in) kept
+                auto& session = host->document().controller().session();
+                const auto& r = host->document().controller().recipe();
+                const auto start = r.region.startFrame, len = r.region.endFrame - r.region.startFrame;
+                check (session.sliceMarkers().size() == 1 && session.sliceMarkers()[0].detector == "user", "before slicing: one marker, the user's");
+                const auto user = session.sliceMarkers().empty() ? 0 : session.sliceMarkers()[0].frame;
+                event ({ "slices-detected", 4, 2, "50" });   // Equal, 4 slices
+                expectedMarkers = { user };
+                for (std::int64_t k = 1; k < 4; ++k) expectedMarkers.push_back (start + (2 * k * len + 4) / 8);
+                std::sort (expectedMarkers.begin(), expectedMarkers.end());
+                bool provenance = true;
+                for (const auto& m : session.sliceMarkers()) provenance = provenance && m.detector == (m.frame == user ? "user" : "equal");
+                check (session.slices() == expectedMarkers && provenance,
+                       "Equal 4 puts markers at the nearest frames to a quarter, a half and three quarters; the user's marker stays (rule 4)");
+                event ({ "undo" });
+                const bool undone = session.slices() == std::vector<std::int64_t> { user };
+                event ({ "redo" });
+                check (undone && session.slices() == expectedMarkers, "the editor's Undo restores the markers before the detection; Redo brings them back");
+                check (host->unsaved() && ! host->document().modified(), "the markers are unsaved; the recipe is not");
+                const auto versionsBefore = savedVersions();
+                event ({ "save" });   // no slice has moved: saved without a question
+                auto stored = storedMarkers();
+                bool same = stored.size() == expectedMarkers.size() + 1 && std::get<0> (stored[0]) == start && std::get<1> (stored[0]) == "user";
+                for (std::size_t i = 0; same && i < expectedMarkers.size(); ++i)
+                    same = std::get<0> (stored[i + 1]) == expectedMarkers[i] && std::get<1> (stored[i + 1]) == (expectedMarkers[i] == user ? "user" : "equal")
+                           && std::get<2> (stored[i + 1]) == 0;
+                check (same && ! host->unsaved() && savedVersions() == versionsBefore,
+                       "Save stores the markers through Stream B (the region start's too, with what placed each), and no recipe version");
+                // reopened: the markers come back from the library
+                slicedId = host->document().virtualSample() ? host->document().virtualSample()->id : 0;
+                host.reset();
+                EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
+                {
+                    if (! h) { fail ("the editor did not open again: " + error); return; }
+                    host = std::move (h);
+                });
+                break;
+            }
+            case 18:
+            {
+                auto& session = host->document().controller().session();
+                check (host->document().virtualSample() && host->document().virtualSample()->id == slicedId && session.slices() == expectedMarkers
+                           && ! host->unsaved(),
+                       "reopened, the editor reads the stored markers back (" + std::to_string (expectedMarkers.size()) + " markers and the region start's)");
+                auto* s7 = w.button ("Slices \xe2\x86\x92");
+                check (c.slicesToMake == 5 && s7 != nullptr && s7->isAvailable() && s7->getText() == "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6",
+                       "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6 is available: five slices, none made yet");
+                virtualsBefore = virtualCount();
+                if (s7 != nullptr && s7->onClick) s7->onClick();
+                auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                check (prompt != nullptr && prompt->getName() == "Make slices?", "Slices \xe2\x86\x92 N asks first (\"Make slices?\")");
+                if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
+                break;
+            }
+            case 19:
+            {
+                if (waiting (virtualCount() == virtualsBefore + 5)) { --step; break; }
+                check (virtualCount() == virtualsBefore + 5, "Make Slices made five virtual samples");
+                // each slice: made from the sliced sample, named "<name> S01".., its region its marker's to the next (or the region end)
+                const auto& r = host->document().controller().recipe();
+                auto q = model->database().prepare ("SELECT s.start_frame, v.recipe_id, v.name, v.variation_of_id FROM virtual_slices s "
+                                                    "JOIN virtual_samples v ON v.id = s.slice_virtual_id WHERE s.virtual_id = ? ORDER BY s.seq");
+                q.bind (1, slicedId);
+                std::vector<std::int64_t> starts { r.region.startFrame };
+                starts.insert (starts.end(), expectedMarkers.begin(), expectedMarkers.end());
+                std::size_t i = 0;
+                bool exact = true, lineage = true, named = true;
+                sv::editor::RecipeStore store (model->database());
+                while (q.step())
+                {
+                    const auto rec = store.recipe (q.int64 (1));
+                    const auto end = i + 1 < starts.size() ? starts[i + 1] : r.region.endFrame;
+                    exact = exact && i < starts.size() && q.int64 (0) == starts[i] && rec && rec->region.startFrame == starts[i] && rec->region.endFrame == end;
+                    lineage = lineage && q.int64 (3) == slicedId;
+                    char suffix[8];
+                    std::snprintf (suffix, sizeof suffix, " S%02d", (int) i + 1);
+                    named = named && q.text (2) == host->document().name() + suffix;
+                    ++i;
+                }
+                check (i == 5 && exact, "each slice's recipe region is its marker's frame to the next marker's (the last to the region end), to the frame");
+                check (i == 5 && lineage && named, "each slice is a variation of the sliced sample, named \"" + host->document().name() + " S01\" to \"S05\"");
+                check (c.slicesToMake == 0 && w.button ("Slices \xe2\x86\x92") != nullptr && ! w.button ("Slices \xe2\x86\x92")->isAvailable(),
+                       "with every slice made, Slices \xe2\x86\x92 0 is unavailable with its reason");
+                std::size_t again = 99;
+                const auto why = host->makeSlicesNow (again);
+                check (! why && again == 0 && virtualCount() == virtualsBefore + 5, "making the slices again makes none (no duplicates)");
+                // the library's Undo (Edit > Undo in the main window) takes the slices away again
+                const auto label = model->undoLabel();
+                model->undo();
+                host->refreshSliceLinks();
+                bool unlinked = true;
+                for (const auto& m : storedMarkers()) unlinked = unlinked && std::get<2> (m) == 0;
+                check (virtualCount() == virtualsBefore && unlinked && host->editorWindow().content().slicesToMake == 5,
+                       "the library's Undo (\"" + label + "\") removes the five slices and their links; the editor offers five again");
                 // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
                 // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
                 event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
                 askQuit ("Cancel", 0);
                 break;
-            case 18:
+            }
+            case 20:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
-            case 19:
+            case 21:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
-            case 20:
+            case 22:
             {
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
@@ -810,8 +928,10 @@ private:
                 host->onClosed = nullptr;
                 check (closed, "Close with nothing unsaved closes at once");
                 juce::MemoryBlock sourceAfter;
-                check (sourceBefore.getSize() > 0 && sourceFile.loadFileAsData (sourceAfter) && sourceAfter == sourceBefore,
-                       "the source file is byte-identical after opening, editing, saving and playing (rule 1)");
+                const bool read = sourceFile.loadFileAsData (sourceAfter);
+                const auto hashAfter = sv::xxh3_128 (sourceAfter.getData(), sourceAfter.getSize()).hex();
+                check (sourceBefore.getSize() > 0 && read && sourceAfter == sourceBefore && hashAfter == sourceHashBefore,
+                       "the source file is unchanged after opening, editing, saving, playing and slicing (rule 1): xxh3-128 " + hashAfter + ", byte for byte");
                 stopTimer();
                 std::fprintf (stdout, "%d check(s) failed\n", failures);
                 const int rc = failures == 0 ? 0 : 1;
@@ -836,6 +956,11 @@ private:
     int waits = 0, midiNote = -1;
     bool qwertyDown = false;
     double expected = 0, other = 0;
+    // D-40
+    std::vector<std::int64_t> expectedMarkers;
+    std::int64_t slicedId = 0, virtualsBefore = 0;
+    int reopenWaits = 0;
+    std::string sourceHashBefore;
 };
 
 /** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that
@@ -2081,6 +2206,7 @@ public:
         model->setSource (s);
         model->selectBySubstring ("Amen_Break");
         before = snapshotState();
+        sourceHash = sv::xxh3_128 (before.bytes.getData(), before.bytes.getSize()).hex();
         check (before.collectionItems.size() == 1 && before.membership.size() >= 1 && std::find (before.smartResults.begin(), before.smartResults.end(), amen) != before.smartResults.end(),
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
@@ -2219,6 +2345,71 @@ private:
                        "Command-E in the main window on a sample already open brings its editor forward (no second editor)");
                 // after the editor's undo its recipe is the saved one again: nothing unsaved, nothing to ask on quit
                 check (! h->document().modified(), "after the editor's undo nothing is unsaved (the saved recipe again)");
+
+                // D-40: slices made in the editor are virtual samples of the library (Stream B's commands), put in no
+                // collection, and one organisation step that Command-Z in the main window undoes
+                event (*h, { "slices-detected", 4, 2, "50" });   // Equal, 4 slices
+                const auto virtuals = [this] { return model->database().scalarInt ("SELECT count(*) FROM virtual_samples"); };
+                const auto virtualsBefore = virtuals();
+                std::size_t made = 0;
+                const auto why = h->makeSlicesNow (made);   // stores the markers first, then makes the slices
+                check (! why && made == 4 && virtuals() == virtualsBefore + 4,
+                       "Slices \xe2\x86\x92 4 virtual samples saved the markers and made four slices" + (why ? ": " + *why : std::string()));
+                const auto sliced = h->document().virtualSample() ? h->document().virtualSample()->id : 0;
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE variation_of_id = " + std::to_string (sliced)
+                                                    + " AND id IN (SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + ")") == 4
+                           && model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND virtual_id IN "
+                                                           "(SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + ")") == 0,
+                       "each slice is a variation of the sliced sample, linked to its marker, and in no collection");
+                const auto sliceState = snapshotState();
+                const auto hashAfter = sv::xxh3_128 (sliceState.bytes.getData(), sliceState.bytes.getSize()).hex();
+                check (sliceState.sampleRow == before.sampleRow && hashAfter == sourceHash && sliceState.bytes == before.bytes,
+                       "making slices did not move, rename or write the sample (its row, and its bytes: xxh3-128 " + hashAfter + ")");
+                check (sliceState.collectionItems == before.collectionItems && sliceState.membership == before.membership && sliceState.smartResults == before.smartResults,
+                       "making slices changed no collection's items, no membership and no smart folder's results");
+                // moving a marker that has a slice: Save offers a new version of that slice and of the one before it
+                // (whose end moved); the window asks with these names first ("Save new versions of slices?")
+                {
+                    auto& session = h->document().controller().session();
+                    const auto from = session.slices().size() > 1 ? session.slices()[1] : 0;
+                    const auto to = from + 2205;   // 50 ms later
+                    const auto ids = session.sliceIds();   // [0] the region start's slice, [2] the moved marker's
+                    const bool moved = session.moveSlice (1, to).ok();
+                    const auto names = h->movedSliceNames();
+                    const std::string name = h->document().name();
+                    check (moved && names == std::vector<std::string> { name + " S02", name + " S03" },
+                           "moving the marker of slice S03 names S02 and S03 for a new version (S02's end moved with it)");
+                    auto historyOf = [this] (std::optional<std::int64_t> id)
+                    { return id ? model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (*id)) : -1; };
+                    const auto h2 = historyOf (ids[1]), h3 = historyOf (ids[2]);
+                    const auto saved = h->saveNow();
+                    sv::editor::RecipeStore store (model->database());
+                    auto regionOf = [&] (std::optional<std::int64_t> id) -> std::pair<std::int64_t, std::int64_t>
+                    {
+                        if (! id) return { -1, -1 };
+                        auto q = model->database().prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?");
+                        q.bind (1, *id);
+                        if (! q.step()) return { -1, -1 };
+                        auto r = store.recipe (q.int64 (0));
+                        return r ? std::make_pair (r->region.startFrame, r->region.endFrame) : std::make_pair<std::int64_t, std::int64_t> (-1, -1);
+                    };
+                    auto marker = model->database().prepare ("SELECT detector, COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? AND start_frame = ?");
+                    marker.bind (1, sliced);
+                    marker.bind (2, to);
+                    const bool stored = marker.step() && marker.text (0) == "user" && ids[2] && marker.int64 (1) == *ids[2];
+                    check (! saved && stored && historyOf (ids[1]) == h2 + 1 && historyOf (ids[2]) == h3 + 1
+                               && regionOf (ids[2]).first == to && regionOf (ids[1]).second == to,
+                           "Save made a new version of S02 and S03 (their regions now end and start at the moved marker, to the frame); the marker moved, still linked"
+                               + (saved ? ": " + *saved : std::string()));
+                    check (press (*window, main.browser(), cmdZ, "main window (browser)") && historyOf (ids[1]) == h2 && historyOf (ids[2]) == h3
+                               && regionOf (ids[2]).first == from,
+                           "Command-Z in the main window undid the new versions (S03 starts at the marker's first frame again)");
+                }
+                check (press (*window, main.browser(), cmdZ, "main window (browser)"), "Command-Z in the main window is handled there");
+                h->refreshSliceLinks();
+                check (virtuals() == virtualsBefore && h->editorWindow().content().slicesToMake == 4
+                           && model->database().scalarInt ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + " AND slice_virtual_id IS NOT NULL") == 0,
+                       "Command-Z in the main window undid making the slices (they and their links are gone); the editor offers four again");
             }
         }
         finish();
@@ -2240,7 +2431,7 @@ private:
     sv::virt::NodeId collection, smartFolder;
     sv::search::SmartQuery smartQuery;
     State before;
-    std::string renamedFrom, organisationUndo;
+    std::string renamedFrom, organisationUndo, sourceHash;
     int step = 0, waits = 0, failures = 0, editorSteps = 0, editorCurrent = 0;
 };
 
