@@ -1,0 +1,27 @@
+#include "sv/editor/Audition.h"
+#include <memory>
+
+namespace sv::editor {
+
+engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double deviceRate, std::int64_t clipId)
+{
+    const int ch = (int) audio.channels.size();
+    const std::int64_t frames = audio.frames();
+    std::vector<float> interleaved ((std::size_t) (frames * ch));
+    for (std::int64_t i = 0; i < frames; ++i)
+        for (int c = 0; c < ch; ++c)
+            interleaved[(std::size_t) (i * ch + c)] = (float) audio.channels[(std::size_t) c][(std::size_t) i];
+    if (deviceRate > 0 && deviceRate != (double) audio.sampleRate && frames > 0)
+        interleaved = engine::resampleInterleaved (interleaved, ch, audio.sampleRate, deviceRate);
+    auto clip = std::make_shared<engine::AudioClip>();
+    clip->sampleId = clipId;
+    clip->sampleRate = deviceRate > 0 ? deviceRate : audio.sampleRate;
+    clip->channels = ch;
+    clip->samples.assign (interleaved.begin(), interleaved.end());
+    clip->fullyLoaded = true;
+    clip->readyFrames.store (-1);
+    clip->endFrames.store (-1);
+    return clip;
+}
+
+} // namespace sv::editor

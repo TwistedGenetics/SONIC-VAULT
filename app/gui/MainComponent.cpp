@@ -232,6 +232,11 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             if (k.getModifiers().isShiftDown()) model.redo(); else model.undo();
             return true;
         }
+    if ((k.getKeyCode() == 'E' || k.getKeyCode() == 'e') && k.getModifiers().isCommandDown() && onOpenEditor)
+    {
+        onOpenEditor();   // E-6: the sample editor on the selected sample
+        return true;
+    }
     return browserPanel.keyPressed (k);
 }
 

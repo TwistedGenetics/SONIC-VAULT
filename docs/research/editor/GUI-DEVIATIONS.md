@@ -1,0 +1,128 @@
+# Editor GUI: deviations from the approved mockups, with reasons (D-34, D-36, D-42)
+
+The reference is variant A "Studio" (`design/editor/variant-a-studio.png` and `@2x.png` at `7bb705f`,
+D-36) for the window, and the mockup boxes named in `tests/streams/editor/tools/gui_compare.py` for the
+shared components. Every difference found in the side-by-side images is listed here with its reason.
+Nothing here changes an approved design silently: the items marked **owner** or **lead** are questions.
+
+## How the comparison was made
+
+- `sv_editor_gui_gallery` (tests/streams/editor/gui/gallery.cpp) renders each shared component and the
+  whole window with the mockup's example content at 1x and 2x (`createComponentSnapshot` at scale 1 and
+  2: 1680 x 1050 and 3360 x 2100 for the window). The waveform reads the mockup's own audio
+  (`gen_editor_data.py --wav`, byte-identical data to the approved `editor-data.js`) through C1.
+- `gui_compare.py ... --window` puts each render beside the mockup PNG: the whole window at 1x and 2x,
+  crops of ten areas at 2x, and a difference image |mockup − implementation| x 4 at 1x. Output:
+  `design/editor/comparisons/components/` and `design/editor/comparisons/window/`. **These are not
+  screenshot regression baselines; no baseline is replaced** (D-34, D-42).
+- Environment: Linux, JUCE 8 software renderer, FreeType; DM Sans 400/500/600/700 from
+  `resources/fonts`. The mockup PNGs are Chrome (Playwright) renders. A macOS (CoreText) comparison is
+  still to be made on the owner's machine or CI (open item G-1 below).
+
+## 1. Rendering environment (not design changes)
+
+| # | Seen | Reason |
+|---|---|---|
+| R-1 | Text looks a little heavier and glyph edges differ by up to 1 px; in the difference image every text shows a faint double outline. | FreeType hinting and antialiasing on Linux versus Chrome/Skia. Same font files, sizes (P-1 px as em) and weights. Re-compare on macOS (G-1). |
+| R-2 | ↶ ↷ ⌘ ⇧ ✕ → ✓ ▶ › ‹ have slightly different shapes. | DM Sans has no such glyphs; both Chrome and JUCE take them from a fallback font, which differs per platform. Proposal: draw them as vector icons (appearance question A-3). |
+| R-3 | Child components sit up to 0.5 logical px from the CSS position (1 physical px at 2x). | JUCE component bounds are whole logical pixels; CSS positions are fractional (e.g. the keyboard at y 961.5). Painted parts keep fractions; button rows round each edge separately so widths do not accumulate (toolbar within 1 px of the mockup). |
+
+## 2. Honest data instead of the mockup's illustrative numbers
+
+| # | Mockup | Implementation | Reason |
+|---|---|---|---|
+| D-1 | Waveform and overview drawn from a precomputed envelope (`env` columns in editor-data.js). | Exact min and max of the PCM frames under each **physical** pixel column; at 2x the kick's individual cycles are visible inside the envelope. | D-34: sample-accurate, from PCM, never an overview cache; sharp at Retina. Brute-force check in the gallery. |
+| D-2 | Recipe `691e6e74 946b3b2b…`, render key `5ba6eac9 57ece422…` (placeholders). | Recipe `bb5888d1 1565e63a…` (SHA-256 of the example recipe's canonical JSON); render key "none (does not render)". | The example recipe (written in recipe 1.0 from the mockup) is refused by renderer 0.3.0 (stage 5b, vintage sampler), so it has no render key. |
+| D-3 | Position 0:01.565 / 0:02.759 · bar 2.1.3. | 0:01.602 / 0:02.824 · bar 2.1.3. | Only B · Original can play (the recipe does not render); the mockup's times assumed the 170 → 174 stretch. |
+| D-4 | Overview caption "… 44.1 kHz · 16-bit stereo". | "… 44.1 kHz · 32-bit stereo". | The word length of the file the gallery reads: `gen_editor_data.py --wav` writes 32-bit PCM. |
+| D-5 | "Region bars 2–3". | Same text; computed. | The region ends 5 frames after bar 4's line; bars are counted to the nearest sixteenth note (documented in the code). |
+| D-6 | "Snapped to zero crossing at frame 108,979". | Same text, but computed: the line says so only when the slice start is a crossing (`tg.zero-crossing/1`), otherwise "(not a zero crossing)". | No invented claims (CLAUDE.md rule 5). |
+| D-7 | 16 slices (from the mockup generator). | The content's 16 are shown; re-detecting with Transients at sensitivity 62 (`tg.onset.flux/1`) finds 20 on this audio. | Recorded, not hidden; the slicer evaluation is in SLICING-EVALUATION.md. |
+| D-8 | Effects: "Filter · High-pass 40 Hz · 12 dB/oct". | Same text; stored as an eq high-pass band (`tg.eq.biquad/1`, Q 0.7071), which renders. | The `filter` effect type (`tg.svf/1`) is not implemented in renderer 0.3.0; a 12 dB/oct high-pass is exactly the RBJ high-pass biquad. |
+
+## 3. Real state of controls (D-42: "unavailable, with the reason, not pretend to work")
+
+Each is dimmed, does nothing, and gives its reason as a tooltip (`EditorWindowA::unavailable()` lists
+them; the gallery checks every one has a reason).
+
+| # | Control | Shown as | Reason (short) |
+|---|---|---|---|
+| S-1 | 5b Time stretch module | Header "Unavailable", hollow dot, dimmed. Transparent, Tonal, Classic Akai, Repitch dimmed; the mockup's **Percussive** in the warning colours (requested by the recipe, refused); Off selectable. Tempo row and Transients dimmed. The two result lines ("Ratio ×1.1619 …", "2.824 s → 2.759 s …") are replaced by "Not rendered: renderer 0.3.0 refuses stage 5b until S-5 passes (log-spectral distance > 4.0 dB)." | S-5 fails its 4.0 dB guard at all four ratios; percussive and tonal also need recipe 1.1 (P-9); Classic Akai also needs V1–V6 and F-10; an AKAIZER-like mode the owner's licence answer. The result lines would describe audio that is not rendered. |
+| S-2 | 5a "Keep length", "Keep formants" | dimmed | Pitch shift keeping the length is refused until S-5 passes. |
+| S-3 | 6 Vintage sampler | row dimmed, "Unavailable", detail ellipsised to make room ("SP-1200 style · 12-bit · driv…") | Refused until measured (F-10); "SP-1200 style" stays as a hardware-inspired name, no emulation claimed (D-41). |
+| S-4 | 6 Compressor | "Unavailable" instead of "Bypassed" | Not implemented; it stays in the recipe bypassed (which renders) but cannot be switched on. |
+| S-5 | 3 DC removal | "Unavailable" instead of "Off", dimmed | `tg.dc-remove/1` is proposed and not yet reviewed. |
+| S-6 | Spectrogram tab | dimmed | The view is not built in the window yet (the analysis `tg.spectrum/2` exists). |
+| S-7 | "Slices → 16 virtual samples…" | dimmed | Storage is the lead's decision (D-40, SLICE-STORAGE.md) and needs Stream B's database. |
+| S-8 | Render to store, Export…, A · Processed, WAV tile | dimmed; **B · Original** selected | The example recipe does not render in renderer 0.3.0; the tooltip quotes `checkRenderable`. They become available for a recipe that renders. |
+| S-9 | (no host) Save, Close, Save as new variation | dimmed when the app is not connected | The window reports actions as events; the app integration saves and closes. In the comparison the gallery acts as the host, so they are available. |
+
+**Owner (A-1):** P-4 has the words On, Off and Bypassed only. A stage or effect that cannot run is shown
+as **"Unavailable"** with a hollow dot; the owner may prefer another word or a lock icon.
+**Owner (A-2):** a recipe that asks for a refused stage (it can arrive by import, or from a later
+renderer) is shown as requested-but-refused in the warning colours; the alternative is to open it with
+that stage switched off.
+
+## 4. Layout behaviour the mockup does not draw
+
+| # | What | Choice and reason |
+|---|---|---|
+| L-1 | Collapsed sections and modules | A chevron after the badge (modules) or before the title (left sections) marks a collapsed one; nothing is collapsed in the mockup, so nothing changes in the comparison. |
+| L-2 | Panel resizing | The 2 px gaps between the columns and above the dock are drag zones (±4 px, resize cursor); no handle is drawn (none in the mockup). Left 240–420 px, right 360–560 px, dock 156–300 px; the centre keeps 620 px for the slicer. |
+| L-3 | Narrow windows (minimum 1360 x 860) | Things go in a fixed order instead of overlapping: the identity ellipsises, then the lock chip keeps only its icon; the region text drops "Region bars …", then itself; a bar's time on the ruler is drawn only if it ends before the next label; "lengths in ms" goes; the sample view hides below 180 px; frames-per-pixel and then the selection text go from the zoom bar; "Keys play" and then the MIDI line go from the dock. The gallery checks that no two components overlap at 1680 x 1050 and at the minimum size (`window-minimum@1x.png`). |
+| L-4 | Scrolling | The History list scrolls (the current step stays in view) and the rack scrolls with the wheel when they do not fit; no scroll bar is drawn (none in the mockup). |
+| L-5 | Mid / L / R lanes | One lane, labelled "Mid", "L" or "R"; Mid is the amplitude-preserving (L + R) / 2 of DSP-SPECIFICATIONS §2, for display only. |
+
+## 5. Shared components (D-34, `design/editor/comparisons/components/`)
+
+| Component | Difference | Reason |
+|---|---|---|
+| Segmented control | 208 px against the mockup's 207.5 | Widths are text widths rounded up to whole pixels. |
+| Chip | 142 px against 143 | As above (FreeType advance widths). |
+| History list | variant A rows 29 px, base CSS 31 px: both supported (`setRowHeight`). | The mockup overrides `.hist li` in variant A. |
+| MIDI input line | Gaps of 7 px between "MIDI in", the device, "· ch 1" and the activity bars | `.midi` is inline-flex: spaces at the edges of its text runs collapse (corrected in this increment). |
+| Effect grip | Drawn as two columns of three 2 px dots, 14 px apart, measured from the mockup at 2x | "⋮⋮" with letter-spacing −2 is a fallback-font glyph; drawing it keeps the measured shape. |
+| Everything else | Within R-1 to R-3 | — |
+
+## 6. Open items
+
+- **G-1 (engineering):** compare on macOS (CoreText) at 2x; the Linux renders cannot show CoreText's
+  text.
+- **G-2 (engineering):** the window is bound to the engine since 14 December (`EditorBinding` and
+  `EditorController`, section 8); it is not yet opened from the app (the library, saving versions, the
+  audio engine for audition; no `app/` change from this stream).
+- **A-3 (appearance):** vector icons for ↶ ↷ ⌘ ⇧ ✕ → ✓ ▶ instead of fallback glyphs.
+
+## 7. Engineering note: variant A and the engine
+
+The owner chose A (D-36). For the engine it is also the best fit of the three:
+- Its right column is the renderer's fixed stage order (1 Source … 10 Normalise, effects reorderable
+  inside 6), with the same numbers as the recipe. Each refusal from `checkRenderable` maps to one row or
+  module, so real state (section 3) is shown where the user looks for it.
+- Its large main view suits the sample-accurate PCM waveform (D-1) and the zero-crossing snap; the
+  sample view shows frames at sample level from the same PCM.
+- History and recipe versions map directly onto `EditSession` undo labels and `virtual_recipe_history`.
+- Its slicer strip maps onto `EditSession::detectSlices` / `sliceRecipes` (D-40) and the proposed
+  `virtual_slices` table.
+- What A shows that the engine cannot do yet is exactly the list in section 3 (S-5 for 5a shift modes and
+  5b, F-10 for the vintage sampler, a reviewer decision for the compressor, review of
+  `tg.dc-remove/1`, the spectrogram view, D-40 storage).
+
+## 8. The window bound to the engine (14 December 2026)
+
+`EditorBinding` (`modules/sv_editor/gui/EditorBinding.*`) connects the window to `EditorController`
+(`modules/sv_editor/include/sv/editor/EditorController.h`, no GUI code): every Event the window reports
+is applied to the `EditSession` as one labelled undo step, and the window then shows the engine's state.
+The window's drawing is unchanged: regenerated from the binding commit, all 37 comparison images in
+`design/editor/comparisons/` are byte-identical to the committed ones (gallery on Linux, 64 checks
+passing, 12 of them on the bound window). `window/window-bound@1x.png` shows the mockup's recipe as the
+engine shows it, before any edit, beside the mockup. What differs from the mockup there, and why:
+
+| # | Mockup | Bound window | Reason |
+|---|---|---|---|
+| B-1 | History of ten steps | One step, "Opened version 3"; Undo and Redo unavailable ("Nothing to undo.") | The history is the session's own (D-39: only edits are undo steps); a freshly opened recipe has none. The mockup's labels ("Pitch +3 st", "Normalise −0.3 dBFS") are the labels the controller writes. |
+| B-2 | 16 slices | 1 slice (the region start) until slices are detected or added | Slices are session state (D-40), not part of the recipe; storage is the `virtual_slices` proposal (E-1). Detecting with Transients makes them the session's slices (gallery check). |
+| B-3 | 5b Percussive in the warning colours | Transparent in the warning colours | Recipe 1.0 stores no percussive or tonal preset (P-9, A-6): the example recipe asks for a transparent stretch, which renderer 0.3.0 refuses (S-1). |
+| B-4 | Region "62,264 – 186,782 · bars 2–3"; Loop "forward · bar 3 · no crossfade" | Region "62,264 – 186,782"; Loop "forward · 124,544 – 186,782 · no crossfade", ellipsised to fit | Bars need the source tempo, which the recipe holds only inside a time stretch; the engine writes frames, which are exact. The window still adds bars to the region when a marker is dragged (D-5). |
+| B-5 | Vintage sampler "SP-1200 style · 12-bit · drive 0.30" | "SP-1200 style · drive 0.30" | Bit depth is not a parameter of the recipe's vintage sampler; the engine writes only what the recipe holds (D-41). |
+| B-6 | (a count of one is not drawn) | "1 slice", "Slices → 1 virtual sample…" | The window wrote "1 slices"; singular wording for a count of one (nothing changes at 16). |
