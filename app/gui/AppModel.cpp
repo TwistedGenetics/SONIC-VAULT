@@ -1317,22 +1317,63 @@ void AppModel::handleVolumeChanges (double nowMs)
         }
         return;
     }
+    // Review 02: also when the app comes to the front (a target may have been moved or renamed in Finder
+    // meanwhile) or when the waveform service newly found a file not available, whatever the volumes.
+    if (const bool front = appInFrontAndVisible(); front != wasInFront) { if (front) linkCheckWanted = true; wasInFront = front; }
+    if (waveforms)
+    {
+        const auto c = waveforms->counters();
+        const auto it = c.failuresByReason.find ("not_available");
+        const std::int64_t n = it == c.failuresByReason.end() ? 0 : it->second;
+        if (n > waveformNotAvailableSeen) { linkCheckWanted = true; waveformNotAvailableSeen = n; }
+    }
     if ((scanner && scanner->running()) || nowMs - lastVolumeCheckMs < 2000.0) return;
     lastVolumeCheckMs = nowMs;
-    volumeCheck = std::async (std::launch::async, [file = opts.database, known = mountSignature]
+    const bool force = linkCheckWanted;
+    linkCheckWanted = false;
+    volumeCheck = std::async (std::launch::async, [file = opts.database, known = mountSignature, force]
     {
         VolumeCheck r;
         try
         {
             r.signature = platform::mountedVolumesSignature();
-            if (! known.empty() && r.signature == known) return r;     // nothing mounted or ejected since the last check
+            const bool volumesChanged = known.empty() || r.signature != known;
+            if (! volumesChanged && ! force) return r;                 // nothing mounted or ejected since the last check, nothing asked
             auto conn = db::Database::open (file);
-            r.changes = library::refreshVolumeStates (*conn);
-            r.changes += library::refreshLibraryLinks (*conn);
+            if (volumesChanged) r.changes = library::refreshVolumeStates (*conn);
+            r.changes += library::refreshLibraryLinks (*conn);          // no system call when no alias or link is recorded
         }
         catch (const std::exception& e) { r.error = e.what(); }
         return r;
     });
+}
+
+void AppModel::revalidateAfterFailedLoad (std::int64_t id)
+{
+    // Only for files found through an alias or link (database only, here), once per selection, and,
+    // like the volume check, not while a scan runs (the scan records that library's aliases itself).
+    if (revalidatedAuditionId == id || samplePath (id).linkId == 0 || (scanner && scanner->running())) return;
+    revalidatedAuditionId = id;
+    const auto flag = alive;
+    const fs::path file = opts.database;
+    background.push_back (std::async (std::launch::async, [this, flag, file, id]
+    {
+        library::Revalidation r;
+        std::string error;
+        try { auto conn = db::Database::open (file); r = library::revalidateSamplePath (*conn, id); }
+        catch (const std::exception& e) { error = e.what(); }
+        juce::MessageManager::callAsync ([this, flag, id, r, error]
+        {
+            if (! *flag) return;
+            if (! error.empty()) { log::warning ("alias check after a failed load: " + error); return; }
+            if (r.changedSinceScan) log::info ("a file found through an alias differs from its catalogue entry; the next scan analyses it again");
+            if (r.linksChanged <= 0) return;
+            waveformPaths.clear();
+            refresh (true);
+            notify (onData);
+            if (r.present && selectedId() == id) auditionSelected();     // tried once more (revalidatedAuditionId stops a loop)
+        });
+    }));
 }
 
 // ---- audition -----------------------------------------------------------------------------------------
@@ -1422,6 +1463,7 @@ void AppModel::auditionSelected()
     // lost when this request replaces it (fast browsing); one that never played is recorded as such.
     completeAuditionIfStarted();
     auditionNotPlayed ("replaced by a newer audition request before it played");
+    if (revalidatedAuditionId != id) revalidatedAuditionId = 0;     // Review 02: one alias check per selected file
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
     clipsStartedSeen = engine.clipsStarted();
     auditionRequestedNanos = steadyNs();
@@ -1468,9 +1510,13 @@ void AppModel::auditionSelected()
         if (! clip)
         {
             // Closeout: a failed load is recorded (the reason only; the loader's message can name the file).
+            // Review 02: a file found through an alias may have had its target moved or renamed; it is
+            // checked on a worker and, if found again, auditioned once more.
             juce::MessageManager::callAsync ([this, flag, id]
             {
-                if (*flag && pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
+                if (! *flag) return;
+                if (pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
+                revalidateAfterFailedLoad (id);
             });
             return;
         }

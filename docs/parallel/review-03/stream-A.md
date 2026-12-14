@@ -1,0 +1,506 @@
+# Stream A: Review 03
+
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `84c36dd`** (push
+run 49227710174, all jobs green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
+
+## Session of 14 December 2026 (recovery)
+
+### Recovered
+- From the handover (`handover/2026-12-13/A` at `5ffe994`):
+  - the local head `5a99f3b`, a clean merge of `develop` `7477ae0` into `a73906d` (no conflict
+    resolution; no Stream A code in it);
+  - one uncommitted file, `tests/unit/test_discovery.cpp`. It adds `[print-on-pass]` to the four
+    mounted-alias cases, so CI prints their `[SV-R44 mounted]` lines. Reviewed and completed unchanged.
+- **Not recovered.** Two local proposal branches of 2 December were never pushed and are not in the
+  handover:
+  - `stream-a/ki71-sqlite-3.54.1-proposal` (`0d9ef94`);
+  - `stream-a/ki66-stress` (`a13c3ec`).
+
+  Their content is described in the KI-71 note §5 and the D-42 note §7. The KI-71 proposal is now a
+  document with the exact change (below). The stress workflow can be recreated from D-42 §7 if the lead
+  wants it.
+
+### Tested in the sandbox
+Linux x64, 2 cores shared with five other streams, system SQLite 3.45.1, `libs` build.
+
+| Commit (code) | Command | Result |
+|---|---|---|
+| `971992f` | `svtest.sh A libs` (full suite) | **175 of 175 passed**, 67 s |
+| `971992f` | SV-R26 in that run | slowest write 24.2 ms (limit 250, unchanged); the library's checkpoint run by a background connection (6.9 ms) |
+| `971992f` | `[aliases]` in that run | `[SV-R44 mounted]` lines as in §6 |
+| `971992f` | `svtest.sh A libs -R "Interface writes during a scan" --repeat until-fail:8` | 8 of 8 passed; slowest 20.0–23.3 ms; no checkpoint in an interface write |
+| `7c22b24` | full suite | **176 of 176 passed**, 68 s (the new `test_db.cpp` test included) |
+| `7c22b24` | SV-R26 and the new test, `--repeat until-fail:8` | 16 of 16 passed; SV-R26 slowest 18.9–23.7 ms; the interface ran no checkpoint |
+
+KI-71 was reproduced outside the suite with GCC 13.3.0: see the KI-71 proposal, §7.
+
+### Pushed
+| Commit | What | CI |
+|---|---|---|
+| `df9388c` | SV-R44: the four mounted-alias tests print in CI (`[print-on-pass]`) | run 49189484628 |
+| `971992f` | D-42: SV-R26 diagnostics name who ran each checkpoint, fsyncs under the write lock, and (macOS) the process's runnable time | run 49189484628 |
+| `086ddae`, `3739e2d` `[skip ci]` | testing guide §20 completed; KI-71 upstream fix proposal; this section; D-42 note §8 | none (docs) |
+| `7849f60` | D-42: the diagnostics tell a WAL-index recovery (at open) from a checkpoint | run 49198780859 |
+| `7c22b24` | **D-42 fix:** `setInteractive()` turns automatic checkpoints off on every interface connection (the app already did; the SV-R03 and SV-R26 tests did not); regression test in `test_db.cpp`. **`sv_db` is the lead's module: for the lead's review** | run 49198780859 |
+
+The merge of `develop` (`5a99f3b`) went out with `971992f`. That also brought `build.yml`'s print step
+for `[print-on-pass]` tests to this branch, so this is the first macOS run of SV-R26 that printed its
+diagnostics.
+
+### CI: run 49189484628 (push, `971992f`)
+The pull-request run 49189488210 was cancelled by the lead (the same code). It is not counted.
+
+| Job | Result |
+|---|---|
+| macOS arm64 (app + tests) | **183 of 183 passed**; print step 11 of 11 |
+| macOS arm64 ThreadSanitizer | **180 of 180 passed** |
+| Windows x64 | **167 of 167 passed**; print step 6 of 6 |
+| Linux x64 (sanitizers) | **175 of 175 passed**; "No sanitizer reports in Sonic Vault code"; KI-71 listed (third party), as before |
+| Linux GUI build and screenshot regression | Attempt 1: **failed before building.** `apt-get update` got HTTP 403 from `packages.microsoft.com` (the runner image's Microsoft repository; "no longer signed"). Nothing of ours ran. Stream F's run 49189425402, 35 s earlier, passed the same job, so the failure is intermittent. **The lead re-ran that job (attempt 2, job 151333676943): passed.** The lead hardens the workflow on `develop` |
+
+**Review 03 criterion 1 (SV-R44 with real Finder aliases, macOS):** all four mounted cases passed on
+macOS with real aliases. Their lines:
+- moved, renamed and moved-into-a-subfolder targets: found again;
+- a folder moved into its own library: `target_broken`, with the reason;
+- **a target replaced by a different file or folder of the same name: "available", "changed since
+  scanned: yes", found at the same path and marked changed, not broken and not missing.**
+
+That is the outcome the test leaves open (§6.2), now seen on macOS.
+
+**SV-R26 diagnostics, first record on each system** (print step; all passed; limit 250 ms unchanged):
+
+| | macOS arm64 | Windows x64 | Linux (ASan+UBSan) |
+|---|---|---|---|
+| Writes; slowest | 344; 61.4 ms | 391; 32.0 ms | 390; 64.7 ms |
+| The hold the slowest write waited for | 49.7 ms: CPU 14.8, file calls 0.2 | 22.8 ms: CPU 15.6, fsync 3.6 | 68.4 ms: CPU 68.4 |
+| Longest background hold | 68.9 ms: CPU 2.0, **file calls 67.9 (no fsync)** | 28.6 ms | 68.4 ms |
+| Checkpoints of the library (all by background connections) | 2, longest 26.6 ms | 2, longest **79.5 ms** (fsync 68.2) | 2, longest 2.3 ms |
+| Checkpoints inside an interface write | 0 | 0 | 0 |
+| 5 ms sleeps woke late, p50 / max | **17.6 / 59.4 ms** | 10.6 / 11.5 ms | 0.1 / 0.2 ms |
+| Process runnable but not running | **1,024.5 ms over the 9.2 s test** (CPU use 0.05 of a processor) | n/a | per thread: 0.0 ms in the slowest write |
+
+What this establishes is in the D-42 note, section 8.
+
+### CI: run 49198780859 (push, `7c22b24`)
+The pull-request run 49198785963 was cancelled (the same code). It is not counted.
+
+| Job | Result |
+|---|---|
+| macOS arm64 (app + tests) | **184 of 184 passed**; print step 11 of 11 |
+| macOS arm64 ThreadSanitizer | **181 of 181 passed** |
+| Windows x64 | **168 of 168 passed**; print step 6 of 6 |
+| Linux x64 (sanitizers) | **176 of 176 passed**; "No sanitizer reports in Sonic Vault code"; KI-71 listed, as before |
+| Linux GUI build and screenshot regression | passed; screenshot comparison PASS (baselines unchanged) |
+
+SV-R26 after the fix (print step): slowest write macOS 13.8 ms, Windows 31.9 ms, Linux 68.8 ms. The
+interface's connection ran no checkpoint on any system. Background checkpoints: Windows up to 102.0 ms,
+macOS 6.2 ms. Details: D-42 note §8.7.
+
+### Open defects
+- **D-42 (High, lead's classification): partly resolved.**
+  - **Not established:** the cause of the 1,092.92 ms macOS wait; its run recorded nothing more (D-42 §8).
+  - **Found and fixed (`7c22b24`):** the SV-R03 and SV-R26 tests' interface connection ran automatic
+    checkpoints, which the app's never does. Before the fix the path was taken in 0 of 12 recorded runs,
+    so it is not shown to be the cause.
+  - **On hosted macOS:** the wait is mostly platform latency (file calls, 13–22 ms wake-ups, runnable
+    threads not run); our CPU per transaction is under 15 ms. A recurrence now classifies itself from
+    the printed diagnostics.
+  - **Reviewer:** please confirm that the fix corrects what SV-R03 and SV-R26 exercise and weakens
+    neither.
+- **KI-71 (Medium).** Reproduced and shown fixed upstream. The SQLite update is the lead's decision
+  (proposal).
+- **New: SQLite WAL-reset race in the pinned 3.50.4.** Proposed severity high impact, low likelihood.
+  The same SQLite update fixes it (proposal §3).
+- **KI-69 (Medium).** Unchanged: the file watcher does not watch alias targets.
+- **CI infrastructure.** The intermittent apt 403 on the Linux GUI job. The lead hardens the workflow on
+  `develop`.
+
+### Next
+1. The lead: review `7c22b24` (`sv_db`); decide on the SQLite update (KI-71 proposal, which also fixes the
+   WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
+2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
+   not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## Migration tests independent of later migrations (rehearsal 2, 14 December 2026)
+
+**At the lead's request.** Rehearsal 2 (`integration/rehearsal-2-migrations`, `e6da783`) wires 0009 to 0012
+into `builtinMigrations()`. Two Stream A tests then failed because they assumed 8 is the newest schema:
+- #120 asserted `currentSchema() == 8`;
+- #121 built its "newer" library at 9, which became a valid schema.
+
+**The change (`tests/unit/test_upgrade.cpp` only).**
+- **#120.** It requires that migration 8 is built in, and that the newest is at least 8. It already applied
+  0008 by migrating to 8 explicitly and asserted exactly what 0008 adds.
+- **#121.**
+  - Each recovery first migrates to 8 explicitly and asserts exactly 0008's objects (a snapshot of
+    everything else unchanged). Then it opens the library as the app does and asserts the newest
+    built-in schema.
+  - The failing attempts still go through the app's open (all pending migrations in one transaction),
+    so "the file is unchanged" is still shown on the real path.
+  - The "newer" library is built at `builtinMigrations().back().version + 1`. The error is checked for
+    that version and this build's newest.
+- **New #122, the whole chain.** For every released schema (2 to 7), the app's open brings it to the
+  newest schema. It asserts:
+  - every built-in version is recorded;
+  - the backup was made first: `-vN-`, at schema N, and identical to the library as it was;
+  - `integrity_check` is `ok`;
+  - there are 0 foreign-key violations;
+  - your rows are unchanged, compared value by value in the columns every schema has: user metadata,
+    tags, your attributes and labels, collections and their items, virtual samples, recipes, saved
+    searches, libraries, folder colours and folding, content types you set (schema 3 and later), and
+    warning acknowledgements (schema 5 and later).
+
+  It names no version beyond the fixtures' own, so it holds as migrations are added.
+- **Nothing is weakened.** Every earlier assertion is kept or made exact. The one removed,
+  `currentSchema() == 8`, is replaced by explicit migration to 8.
+
+**Verified both ways** (sandbox, `libs` builds, `-R "0008|Every released schema|every released test build|A failed upgrade"`):
+
+| Tree | Newest schema | Result |
+|---|---|---|
+| `phase-1/final-closeout` with the change | 8 | 5 of 5 passed (#118, #119, #120, #121, #122) |
+| `/home/claude/sv-wt/int-mig-A` (`e6da783` plus this file) | 12 | the same 5 passed; every released schema reached 12 with the checks above |
+
+**Pushed:** `84c36dd` (CI push 3, approved by the lead). **Push run 49227710174: all jobs green.**
+- macOS 185 of 185;
+- macOS ThreadSanitizer 182 of 182;
+- Windows 169 of 169;
+- Linux sanitizers 177 of 177;
+- Linux GUI with the screenshot comparison.
+
+The pull-request run 49227717591 was cancelled (the same code). Sandbox full suite at `84c36dd`: 177 of
+177.
+
+**For the lead.** The same `-R` also matched Stream B's
+`tests/streams/organisation/test_schema.cpp:138`. Its `REQUIRE (builtinMigrations().back().version == 8)`
+fails with 0009 to 0012 wired (#447 here, #446 in the rehearsal log). That is B's file; the same change
+applies there (migrate to the version under test explicitly).
+
+## Ownership review of stream B's app/ changes (14 December 2026)
+
+At the lead's request, as owner of `app/`. **Reviewed:** `origin/phase-2/library-organisation`,
+`79fa53c` to `a2330d8`.
+- Only `79fa53c` changes `app/`: `AppModel.{h,cpp}`, `Main.cpp`, `Panels.{h,cpp}`, the new
+  `Organisation.{h,cpp}`, `Theme.{h,cpp}`, `MainComponent.h`, `app/CMakeLists.txt`, and
+  `design/tokens/modular-dark.json`.
+- The other four commits are library, fuzzing and test changes.
+- Method: source reading against Phase 1 (`79fa53c^`), and B's PR run 49206224479 at `a2330d8`. Nothing
+  was built or run here. B's branch was not changed.
+
+| # | Area | Finding | Severity |
+|---|---|---|---|
+| 1 | SV-R26 | **Smart folders that match Any are evaluated on the interface thread, with no bound.** Both `search::resultRows` and `search::resultCount` fetch every row of every rule and of the scope query, which can be the whole library. They run in four places (details below). | **High** (known: B is moving this off the interface thread) |
+| 2 | SV-R26 | **All-folder and collection counts still run on the interface thread at each sidebar rebuild.** Phase 1 did the same, uncached, so this is not a regression: B's cache is an improvement between data changes. During a scan, though, the cache is cleared every 1.5 s, so it gives no relief then | Medium |
+| 3 | Thread use | **Screen 05's preview is done right** (details below). Two small gaps remain (details below) | Low |
+| 4 | Phase 1 behaviour | **Kept.** Changes by design (D-34, D-38, D-39), and one point for awareness, below | Low (the undo granularity only) |
+| 5 | Baselines | **Untouched.** `tests/gui/baselines` has no diff across `79fa53c^..a2330d8`. B's PR run 49206224479: 7 of 7 PASS, mean difference 0.0 | — |
+| 6 | Baseline coverage | **The default sidebar has no gating screenshot.** Baselines are rendered with `setOrganisationSidebar (false)`, while the app runs with it on. Until the owner approves new baselines (D-34), the sidebar the app shows has none. The comparisons in `design/organisation/compare/` do not gate | Medium (by design; for the lead's plan) |
+| 7 | Tokens | **Fine.** Five new colour tokens (genre and note chips, the dialogue scrim); no existing token changed. The theme parser reads the scrim's `#RRGGBBAA` (`Theme.cpp`). B's CI passes the no-literal-colour check | — |
+| 8 | D-42 consistency | **Consistent.** Details below | — |
+
+**1. Where Any folders are evaluated on the interface thread:**
+- in `runQuery` (opening the folder; after `createSmartFolder`);
+- in `refresh`: every 1.5 s during a scan while an Any folder is the source;
+- in `afterEdit`: every rating, tag or field edit;
+- in `afterOrganisationChange`;
+- in `buildOrganisationTree`, for the sidebar count. That count is recomputed after every `refresh()`
+  (every 1.5 s during a scan) and every edit, because both clear `smartCounts`.
+
+The memory cost is library-sized `Row` vectors. **Asks:**
+- the move off the interface thread covers the **sidebar counts** as well as the listing;
+- then a measurement on the message thread with an Any folder over a 100k library, SV-R26-style. The
+  `StallScope`s "count smart folder" and "refresh results during scan" already attribute it (SV-R35).
+
+**2. Suggestion:** keep counts across scan refreshes until the scan's batch has been written, or move all
+sidebar counting to a worker.
+
+**3. Thread use.** The screen 05 preview:
+- runs on a worker with its own read-only connection;
+- is debounced (250 ms);
+- has a shared generation counter that drops stale results;
+- reaches back through a `SafePointer` and `callAsync`.
+
+Organisation writes use the interface's connection on the message thread, like Phase 1's edits.
+
+The two gaps:
+- `startBackgroundJob` depends on its documented rule (the job opens its own connection; connections are
+  `SQLITE_OPEN_NOMUTEX`). Nothing enforces it.
+- Superseded previews are not cancelled, and the app waits for them on exit. That costs little for All
+  folders but can be heavy for Any folders over 100k.
+
+**4. Phase 1 behaviour.**
+- **Kept:**
+  - the sidebar's entries (All Samples, the organisation nodes, the Libraries heading);
+  - the library and folder queries, which are identical to Phase 1's;
+  - metadata undo, now one Edit › Undo together with organisation steps;
+  - collapse stays outside the undo history (D-39; the self-test passed in run 49206224479).
+- **Changed by design:**
+  - collection counts are also shown when 0;
+  - the Libraries heading folds (interface state, not stored);
+  - a smart folder lists what its stored rules give. That fixes the words-only listing.
+- **For awareness:** saving an edited smart folder can make up to four undo steps (rules, name, place,
+  colour), and creating one with a colour makes two. This is documented in `AppModel.h`.
+
+**8. D-42 consistency.**
+- `AppModel` keeps `wal_autocheckpoint = 0` and `setInteractive()` (E-57, E-58). From `7c22b24`,
+  `setInteractive()` sets the pragma itself, so the line is redundant and harmless.
+- The preview's read-only connection never checkpoints. Organisation writes take the interactive path.
+- B does not change `sv_db`. `git merge-tree` of `106eff2` (this branch) with `a2330d8`: no conflict.
+- Finding 1 is CPU and database reads on the message thread. It is not the write wait that SV-R26's test
+  measures, so that test would not catch it. The stall monitor would.
+
+## Record of 2 December 2026
+
+**Branch** `phase-1/final-closeout`. **Reviewed code head: `610323f`**; the commit after it changes
+only this report.
+
+- The lead pushed `4ab83e0` at 12:30 and opened draft PR #12 into `develop` for the full CI matrix.
+  Its runs were cancelled when Stream A pushed `442de07` (this report's first version).
+- The Windows job of `442de07` (push run 46882066032, job 143463657033) **failed to build**:
+  `LockTiming.h` could not open `sqlite3.h` (C1083).
+- `610323f` fixes the build. The test target now links the SQLite target that `sv_db` is built
+  with; on Linux and macOS a system `sqlite3.h` had been found instead.
+- Stream A now pushes this branch itself. `origin/phase-1/core-library` (PR #2) is at `c1707bd`.
+
+**Local branches prepared for the lead.** These are proposals. Stream A neither pushes nor merges
+them.
+
+- `stream-a/ki66-stress` (`a13c3ec`): the D-42 stress workflow.
+- `stream-a/ki71-sqlite-3.54.1-proposal` (`0d9ef94`): the SQLite update.
+
+## 1. What changed since Review 01 (head then: `0daa8c4`)
+
+| Commit | Change | Item |
+|---|---|---|
+| `5b3beec` | Search: status and content-type values bound as parameters, never written into SQL (Stream B's finding) | Review 02 item 3 |
+| `990487a` | `Readers.cpp`: no `memcpy` from an empty in-memory file's buffer (UBSan report at line 594), with a regression test | item 3 |
+| `17bfe7b`, `45b4d69` (lead), `cd5a877`, `cceb71d` | STAT4 plan test: bound and literal values must run the same executed plan; prints plans (`[print-on-pass]`); 100k timings skipped under sanitizers only | item 3 |
+| `b8aa4ca` | Search: one value `= ?N`, several `IN (?N, …)` (E-109), so STAT4 re-plans with the bound value | item 3 |
+| `76aead2`, `c1707bd` | KI-72: every macOS disk-image test lists who holds the image before each detach (`tests/unit/DiskImages.h`); our process holding anything fails the test; retry only for system processes | KI-72 |
+| `69731b5` | `revalidateSamplePath`; `refreshLibraryLinks (db, libraryId = 0)` | item 2 (KI-69) |
+| `46b028d` | Four regression tests: target moved, renamed, moved into a subfolder, replaced, all while mounted | item 2 |
+| `f1dff41` | App: aliases looked for again when the app comes to the front, on new "not available" waveforms, and after a failed load (once per selection, not during a scan) | item 2 |
+| `df8b517` | SV-R26 test records what the slowest write waited for (`tests/unit/LockTiming.h`); limit unchanged | items 5, D-42 |
+| `36c1444` | Phase 1 README: SV-R38 attribution cause stated as not established | item 6 |
+| `d4f7220` | D-42 investigation note | D-42 |
+| `4ab83e0` | KI-71 analysis | item 4 |
+| `610323f` | The test target links SQLite (`tests/CMakeLists.txt`, at the lead's request), so `LockTiming.h` builds on Windows | D-42 |
+
+## 2. Source paths
+
+- **SV-R44 resolver (ADR-0010, migration 0008).**
+  - `modules/sv_library/include/sv/library/SamplePaths.h` and `modules/sv_library/src/SamplePaths.cpp`:
+    `resolveSamplePath`, `updateLibraryLinks`, `refreshLibraryLinks`, and the new `revalidateSamplePath`.
+  - `modules/sv_library/src/Discovery.cpp` (`discovery/3`).
+  - `schema/migrations/0008_library_links.sql`.
+  - `app/gui/AppModel.cpp`: `handleVolumeChanges`, `revalidateAfterFailedLoad`, `auditionSelected`.
+  - Tests: `tests/unit/test_discovery.cpp` (`[aliases]`) and `tests/unit/test_upgrade.cpp`.
+- **Search binding (E-109).** `modules/sv_search/src/Search.cpp`; tests in `tests/unit/test_search.cpp`
+  and `tests/unit/test_benchmark.cpp`.
+- **Readers fix.** `modules/sv_audio_io/src/Readers.cpp`.
+- **KI-72.** `tests/unit/DiskImages.h`.
+- **D-42 diagnostics.**
+  - `tests/unit/LockTiming.h` and `tests/unit/test_scanning.cpp` (SV-R26 test); `tests/CMakeLists.txt` (`sv_tests` links `sv_tp_sqlite`).
+  - `docs/research/D-42-sv-r26-macos-write-wait.md`.
+- **KI-71.** `docs/research/KI-71-sqlite-balance-nonroot-ubsan.md`, plus the proposal branch above.
+
+## 3. CI
+
+- **Latest run on this branch:** 46815359731 at `c1707bd` (push), every job green.
+  - macOS 154 of 154, Windows 139 of 139, Linux ASan and UBSan 146 of 146; Linux GUI job green.
+  - Phase 0 checks: 46815359599, green.
+- **PR #2 at the same commit:**
+  - push run 46817188914, green;
+  - pull-request run 46817197164 **failed on Windows SV-R03** (KI-66): p99 725.37 ms against 250, maximum 2,959.32 ms against 1,000. Its other jobs passed.
+- **This increment:**
+  - `4ab83e0`: runs cancelled.
+  - `442de07`: the Windows build failed (above).
+  - `610323f` and this report's commit: their runs had not finished when this was written.
+  Results are in the final report to the lead. No figure below comes from CI unless it names a run.
+
+## 4. Tests run for this increment (sandbox: Linux x64, 2 cores shared with other agents, system SQLite 3.45.1)
+
+- **Full suite, optimised build (`build/local`) at `4ab83e0`'s code:** ctest **150 of 150 passed**.
+  Rebuilt after `610323f`: every target builds; the full suite was run again (see the final report).
+- **`[aliases]`:** 10 test cases, 264 assertions, all passed. That includes the four new ones. What
+  the resolver did in each case is in §6.
+- **Mutation check:** with re-resolution disabled, 3 of the 4 new cases fail. The fourth, a target
+  replaced at the same path, needs no re-resolution.
+- **SV-R26 with the new diagnostics.**
+  - Optimised build: passed in all 9 runs this increment, as the diagnostics were built up. Slowest
+    writes 39.0–67.6 ms. The breakdown for the three runs with the complete diagnostics is in the
+    D-42 note.
+  - ASan build, fatal UBSan, one run: **failed, 303.9 ms against 250**. The diagnostics explain it:
+    one analysis transaction held the write lock for 307.4 ms, of which 101.9 ms was CPU and 205.2 ms
+    waiting for a processor.
+  - The sandbox is shared, and other agents' builds were running.
+  - No sanitizer report came from `LockTiming.h`.
+- **Full suite under ASan and fatal UBSan:** 150 of 150 passed, with no sanitizer report (§10).
+- **GUI build (`build/local-gui-dev`, Linux) with the AppModel changes:** builds, with no warning in
+  `AppModel`. It was not run interactively.
+- **Not run here:**
+  - macOS: real Finder aliases, disk images, Core Audio;
+  - Windows;
+  - the bundled SQLite 3.50.4, with or without STAT4 (the sandbox cannot download it);
+  - TSan.
+
+## 5. Failures, exclusions and skips
+
+- **Failures.**
+  - In CI: the Windows SV-R03 failure in 46817197164 (above, KI-66).
+  - In the sandbox: the one ASan SV-R26 failure (above).
+  - No other failure is known.
+- **Exclusions.**
+  - The macOS TSan job excludes, by name, SV-R03, SV-R26 and the long-MP3 start-time check (SV-R18), because TSan slows code 5 to 15 times (KI-44). They run unchanged in every other job.
+  - Platform-only tests are compiled only where they can run. macOS-only examples: disk images, real aliases, Core Audio. Hence the counts at `c1707bd`: 154 on macOS, 146 on Linux, 139 on Windows.
+- **Skips.**
+  - No Catch2 `SKIP` is used.
+  - The STAT4 plan test skips only its 100k timing measurements under sanitizers (`SV_TEST_SANITIZED`). Its plan checks run everywhere.
+- **Listed, not suppressed.** KI-71, the third-party UBSan report in SQLite, in every Linux sanitizer run.
+
+## 6. Review 02 items
+
+1. **SV-R44 and migration 0008.**
+   - No schema change since Review 01; the source paths are in §2.
+   - The owner's runtime test (§20) is still outstanding.
+2. **KI-69: targets moved or renamed while the drive stays mounted.**
+   - **The new path.** At use, a file reached through an alias is checked at its recorded path. If it
+     is not there, every alias of its library is looked for again, then the file is resolved again
+     (`revalidateSamplePath`).
+   - **When the app does this.** It also refreshes links, with no volume change, when it comes to the
+     front and when the waveform service newly reports a file not available.
+   - **The bookmark re-resolution is shared.** One refresh updates every alias of the library, so in
+     each test the second alias checked is found already updated.
+   - What the resolver did, in the sandbox, where aliases are simulated by the platform hooks
+     (`TestAliases`):
+
+   | Case | Result |
+   |---|---|
+   | Folder alias target moved on the same volume | available; aliases looked for again; 2 records changed; same ids, user data kept |
+   | File alias target moved | available (already updated by the folder's refresh) |
+   | File alias target renamed | available; aliases looked for again; 2 records changed |
+   | Folder alias target renamed | available (already updated) |
+   | Folder target moved into a subfolder | available; looked for again; 2 records changed |
+   | File target moved into a subfolder | available (already updated) |
+   | Folder target moved **into its own library** | `target_broken`: "the Finder alias it was found through now leads into this library; the next scan finds those files at their own place". After the rescan, the files have new rows at their own place, and the alias rows are missing with their rating kept |
+   | File and folder replaced by different ones with the same name | available at the same path, **"changed since scanned: yes"**; the rescan updates size and measurements under the same ids, keeping tag and rating; nothing missing |
+
+   - **On macOS** the same four tests use real Finder aliases, resolved by the system. They have
+     **not run there yet**.
+   - **When a target is replaced on macOS.** The test accepts either outcome: found at the same path
+     and marked changed, or reported broken. Never missing. Which one the system's bookmark gives is
+     what the macOS CI run will show.
+   - **KI-69 is retained.** The file watcher still does not watch alias targets. Changes inside them
+     are found at use, at the next scan, or by these checks.
+3. **SQL binding, strict STAT4 checks, `Readers.cpp` fix.** All are retained and unchanged in this
+   increment.
+4. **KI-71.** See `docs/research/KI-71-sqlite-balance-nonroot-ubsan.md`.
+   - **What is undefined.** It is GCC's, not SQLite's: GCC PR c/120837, a front-end rewrite of
+     `(c ? apNew : apOld)[nOld-1]` into out-of-bounds pointer arithmetic. Fixed in GCC in July 2025.
+     CI uses GCC 13.3.0.
+   - **Reachable.** Yes, in ordinary writes, when interior B-tree pages are rebalanced. No shipped
+     binary is built with GCC: macOS uses Apple Clang, Windows uses MSVC.
+   - **Corrected upstream.** SQLite trunk check-in `23056532e5` (2025-06-26) works around it. That it
+     is in 3.51.0 and later is inferred, not verified against the source.
+   - **Proposal.** Pin 3.54.1, verified by the SHA3-256 sqlite.org publishes for the zip. It is on a
+     local branch and not merged. It has not been built: the sandbox cannot reach sqlite.org. The
+     full CI run is still needed.
+   - No sanitizer setting was changed and no exception was made.
+5. **SV-R35 and KI-66.**
+   - The D-42 note and the diagnostics are described above.
+   - **KI-66's description must change: it is no longer Windows-only.** Proposed text for the lead's
+     register:
+
+     > The interface-wait timing checks (SV-R03, SV-R26) fail occasionally on hosted CI runners and
+     > pass on re-run; limits unchanged. In the last 60 "Build and test" runs (2 December, 00:54–11:13
+     > UTC): Windows x64, SV-R03 four times (runs 46828740808, 46817197164, 46804165979, 46804146822;
+     > p99 188.8–725.4 ms against 250; maximum 793–2,959 ms against 1,000); macOS arm64, SV-R26 once
+     > (46836604776 attempt 1, 1,092.92 ms against 250; D-42). On the Linux sanitizer job only on
+     > `lead/ubsan-halt` with `print_stacktrace=1` (KI-70), which is not comparable. Not a product
+     > threshold; responsiveness is measured on the reference Mac (A-02). Cause under investigation
+     > (D-42).
+
+   - SV-R35: there is no new interval evidence this increment; nothing has changed since Review 02.
+6. **SV-R38.**
+   - The README now states it exactly: the owner's report establishes correct physical-volume
+     classification but not why all auditions were attributed to internal storage.
+   - The engineering-issues register row (the lead's) gives the mechanisms without saying which one
+     applied. The closeout section's step 1 already says "not established". The same sentence is
+     suggested for the row.
+
+## 7. Contract versions and migration compatibility
+
+- **Contracts.**
+  - Stream A implements and consumes none of C1–C7 (`docs/architecture/INTEGRATION-CONTRACTS.md` on
+    `develop`: pcm-access/1.1, embedding/1.1, collections/1.1, render/1.2, provenance/1.0,
+    render-cache/1.0, organisation-backup/1.0). `sv_contracts` is not on this branch.
+  - `git merge-tree` of this head with `develop` `138e046` reports **no conflict**. The merged tree
+    was not built this increment. The lead's merged check at `0daa8c4` was 164 of 164.
+- **Internal interfaces.**
+  - `discovery/3` is unchanged.
+  - `refreshLibraryLinks` gains an optional library filter (default: all), so existing calls are
+    unchanged. `Revalidation` and `revalidateSamplePath` are new.
+  - No method version changed.
+- **Migrations.**
+  - None added. Schema 8 (0008) is unchanged since Review 01, and the new code uses only
+    `library_links` columns that 0008 created.
+  - Schemas 2 to 7 upgrade as in Review 01 (`test_upgrade.cpp`, passing in the 150 above).
+  - Stream B's 0009 on top of 8 is as reported at Review 01; it was not re-run.
+
+## 8. Limitations and independent acceptance criteria
+
+**Limitations.**
+- The CI runs of `610323f` had not finished when this was written. Windows has not yet built `LockTiming.h`.
+- macOS behaviour with real aliases is not yet seen, for the four new cases.
+- The app's front-most and failed-load triggers are built but have no automated test of the timing
+  in the GUI; the library function they call is tested.
+- D-42's cause is not established.
+- The KI-71 proposal is unbuilt.
+- The stress workflow is untested on GitHub; its script was dry-run here with a stub `ctest`.
+
+**Independent acceptance criteria (not green CI alone).**
+1. **CI at the pushed head.** All jobs pass, and on macOS the four new `[aliases]` cases pass with
+   real Finder aliases. The replaced-target outcome is read from the `[SV-R44 mounted]` lines.
+2. **The owner's §20 check of SV-R44,** plus: move and rename an alias target in Finder while the
+   drive stays mounted, then audition it without rescanning.
+3. **Source review** of `revalidateSamplePath`:
+   - no file-system call inside a transaction (`refreshLibraryLinks` keeps its query-then-write
+     structure);
+   - interface-thread use limited to database reads (`samplePath`).
+4. **D-42.** The stress run's diagnostics classify the macOS wait, or the note states why they
+   cannot.
+5. **KI-71 proposal.** Full CI matrix green; no third-party UBSan report; downgrade open by 3.50.4
+   checked.
+
+## 9. Open questions
+
+**Engineering (lead or reviewer):**
+- Push `stream-a/ki66-stress` to `lead/ki66-stress`? It runs 9 jobs, about 100 runner minutes, of
+  which about 30 are macOS (about 400 billed minutes). Dropping `loaded` on Linux and Windows gives
+  7 jobs.
+- Take the KI-71 proposal through a pull request into `develop` for its full CI run, or keep 3.50.4
+  with the report listed?
+- In the sandbox, an analysis transaction holds the write lock for 20–31 ms of CPU, and about 100 ms
+  under ASan. Should the writer commit early between files when an interface write is waiting? That
+  uses `interactiveWaitingAt` in `sv_db`, the lead's module. Proposed in the D-42 note and not
+  implemented.
+- Adopt the KI-66 wording in §6.5, and the SV-R38 sentence for the register row?
+
+**Owner:**
+- SV-R44 §20 on the reference Mac, including a target moved or renamed in Finder while its drive
+  stays mounted.
+- If KI-71 is not resolved by the SQLite update: is listing a third-party report in every Linux
+  sanitizer run acceptable until it is?
+
+## 10. Full suite under ASan and UBSan (sandbox)
+
+`build/asan` (AddressSanitizer + UBSan, `ASAN_OPTIONS=halt_on_error=1`,
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`, system SQLite 3.45.1), code as at `4ab83e0`:
+**150 of 150 passed** in 249.6 s. ctest's output and `LastTest.log` contain no `runtime error` and no
+AddressSanitizer or LeakSanitizer report.
+
+In this run SV-R26 passed, with a slowest write of 160.4 ms. Its longest background hold was
+165.9 ms, the first analysis batch: 150.6 ms of CPU, 15.0 ms waiting for a processor, 0.2 ms of
+SQLite file calls. That is the same mechanism as the failed ASan run in §4, with less processor
+scarcity.
