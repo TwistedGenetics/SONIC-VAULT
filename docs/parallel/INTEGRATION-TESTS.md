@@ -65,6 +65,47 @@ A `d239a72`, B `ab75328`, C `5848828` + `f1f7dd1`, D `ec9d13d`, E `7d41d92`, F `
 - **Not yet covered:** the render-key conformance run (C's renderer through F's check) and the editor self-test in CI (step
   added to `build.yml` on develop for the next run). Running the integrated app on macOS (owner's Mac) needs the owner.
 
+**Run 2 (`80fe1d9`, run 49258482304):** the newest heads (B's screens 02–09 and SV-R26; C's fixes of A's review; D's set
+0.6.0 ports; E's mapped rows), a second round of B+C conflicts resolved by union (`eaad412`), 0010 refreshed from D's proposal
+(comments only), and the render-key conformance test. Only the 3 intended failures: Windows 526/529, macOS 542/545,
+Linux ASan/UBSan 537/540 with no sanitizer report in our code. The TSan job was cancelled by the next push.
+
+**Run 3 (`bacfcae`, run 49264623351): the first run with the macOS app-level steps** (CI fix `accb15f`; before it, they
+were skipped on every branch with intended failures). Test steps: only the 3 intended failures (Windows 526/529, macOS
+542/545, macOS TSan 539/542 with no ThreadSanitizer report, Linux 537/540 with no sanitizer report). Render-key
+conformance passes on all three systems. macOS app steps pass: the deployment target check, GUI screenshots and baselines, the
+evidence self-test, SV-R26 scripted use, DMG packaging, and the packaged app opening existing libraries at schemas 2–7 and current.
+**One real defect found: the editor self-test aborts on exit on macOS.** Every check prints "ok", then the app
+terminates with `std::system_error: mutex lock failed: Invalid argument` (a mutex used after destruction during shutdown).
+Linux does not show it. Stream C is reproducing it on the integrated tree (ASan/TSan GUI builds) and fixing it.
+
+**Runs 4 and 5 (`2f4302c`, then `a7928ec`):** everything merged by 14:37 UTC (commit `2f4302c`): A's merge of A, B and C app code (`b9e808e`), C's abort fix
+and integration self-test, E's similarity test, F's export and contracts tests. Run 4 (49311108691) did not compile on clang or MSVC
+(F's test narrowed a double to int64 in braces); fixed in `a7928ec`, with all integration files checked under clang. **Run 5
+(49314025403):** Windows 539/543 and macOS 555/559. The failures are the 3 intended ones plus the known export-rate defect (test
+"a virtual sample of a 48 kHz source in a pack converted to 44.1 kHz", ADR-0030, being fixed by F). **macOS app steps all pass,
+including the editor self-test: the exit abort is fixed on macOS.** Screenshots and baselines, the evidence self-test, SV-R26 scripted
+use, DMG packaging and the packaged app opening existing libraries all pass. Render-key conformance, similarity (2/2) and the
+contracts against real providers pass on Windows and macOS.
+
+| INTEGRATION-TESTS row | State at run 5 |
+|---|---|
+| Migrations | done (every released schema to 12) |
+| Rendering | done, three systems |
+| Contracts against real providers | done (C1, C2, C3, C4, C6, C7; the guarantees that can't run against a real provider are listed in EXPORT-CONTRACTS) |
+| Export end to end | passes except the 48 kHz→44.1 kHz case (ADR-0030) |
+| Similarity (D→E) | done |
+| Organisation and editor GUI | done (integration self-test 24/24; comparisons; ASan, UBSan and TSan record with 0 reports) |
+
+**Run 6 (`90ca30d`, run 49322740843): the integrated Phases 2–6 build is clean apart from the 3 intended gating failures.** It contains
+the final heads of this session: A `3c643b9` with A's integration merge of A, B and C app code (`1867bcf`); B `184a0e2`; C `a1af39a` with
+the abort fix; D `f2141ca` (set 0.7.0 ports); E's integration test; F `3c235eb` (ADR-0030 two-stage export, cache mirror, DatabaseCatalogue).
+Results: Linux ASan/UBSan 558/561 with no sanitizer report in our code; Windows 547/550; macOS 563/566. **Every macOS app step passes:**
+screenshots and baselines, the evidence and editor self-tests, SV-R26 scripted use, DMG packaging, and the packaged app opening libraries at schemas 2–7 and
+current. macOS TSan (completed by 16:23 UTC): 560/563, only the intended failures, no ThreadSanitizer warning. Locally (16:04): 558/561, with the 48 kHz→44.1 kHz export passing; editor self-test
+17/17 and integration self-test 24/24 (normal build). **Test build:** artifact `SONIC-VAULT-macOS-test-build` (ad-hoc signed DMG, 7 MiB) of run
+49322740843, kept until 2027-03-14. It is a CI test build, not an approved beta; installing it on the owner's Mac is the owner's decision (rule 12).
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
