@@ -68,6 +68,23 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   r8brain per note; `sv/editor/KeyboardAudition.h`), cached and played by the app's `AuditionEngine`,
   which only reads it. Monophonic, velocity shown and not applied (the engine is unchanged):
   GUI-DEVIATIONS I-5, K-1 to K-7.
+- **Slicing in the engine (D-40, 14 December 2026).** `EditSession` slices by onsets (`tg.onset.flux/1`),
+  by beat grid (`beat_grid`: marker k at the nearest frame to k × 60 × fs / (bpm × per beat) from the region
+  start, no drift) and equally (`equal`: the nearest frame to k × length / count). Each marker records
+  what placed it (and an onset's sensitivity and strength) and the slice made from it (`SliceMarker`, one
+  row of `virtual_slices`). Rule 4 (ADR-0031): detection never removes or moves a marker the user placed or
+  one that has a slice, and drops a new marker within 30 ms of one (the onset detector's own minimum gap);
+  a moved marker becomes the user's; Remove refuses a marker that has a slice, and Clear keeps them. The
+  window's Transients, Beat grid and Equal now slice in the engine (the window's own computation is only
+  shown unbound); Beat grid takes the recipe's tempo, else the library's `bpm` attribute, and is refused
+  without one (until now the window fell back to equal slicing without saying so). "Slices → N" is
+  dimmed until a host that stores slices enables it (only the integrated app's, ADR-0031).
+- **Checked (D-40 slicing):** `test_slice_detectors.cpp` (5 cases, analytic: equal slicing to the frame and
+  its slices within one frame of each other; a one-minute 170 BPM grid at 44.1 kHz without drift; 120 BPM
+  at 48 kHz every 12,000 frames; rule 4 with the user's marker and a marker with a slice, through beat grid,
+  equal, Remove, Clear, Move and seven undo steps; onset provenance; loading saved markers without an undo
+  step), the controller (Beat grid refused without a tempo, at the library's tempo otherwise), and a
+  gallery check of "Slices → N".
 - **Checked (P-11):** `test_editor_keyboard.cpp` (4 cases: which sound a key plays; the computer
   keyboard; each note clip's frequency by a four-parameter fit and its length, analytic; the clips
   played by the engine on its own audio thread with the real-time hooks, which the test first shows
@@ -286,8 +303,7 @@ checks and `--editor-selftest` 29 checks, all passing; CI run 49335908330, S-5 o
 - Loudness normalisation for more than two channels; its review (proposed).
 - Real-time keyboard voices (P-11 step 2: polyphony, velocity, no wait on a note's first press): they
   need a per-voice rate and gain in Stream A's engine.
-- Beat-grid and equal slicing in `EditSession` (the window computes them for display); the onset-curve
-  output.
+- The onset-curve output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
   96 kHz; formats other than WAV.
 - The spectrogram view; a macOS comparison of the GUI; opening

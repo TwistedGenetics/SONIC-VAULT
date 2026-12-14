@@ -53,7 +53,7 @@ them; the gallery checks every one has a reason).
 | S-4 | 6 Compressor | "Unavailable" instead of "Bypassed" | Not implemented; it stays in the recipe bypassed (which renders) but cannot be switched on. |
 | S-5 | 3 DC removal | "Unavailable" instead of "Off", dimmed | `tg.dc-remove/1` is proposed and not yet reviewed. |
 | S-6 | Spectrogram tab | dimmed | The view is not built in the window yet (the analysis `tg.spectrum/2` exists). |
-| S-7 | "Slices → 16 virtual samples…" | dimmed | Storage is the lead's decision (D-40, SLICE-STORAGE.md) and needs Stream B's database. |
+| S-7 | "Slices → 16 virtual samples…" | dimmed in the gallery and on this branch; available in the integrated app, where N counts the slices without a virtual sample yet (0: dimmed, with the reason) | Storage was the lead's decision (D-40; ADR-0031, 14 December: migration 13, Stream B writes). The window leaves it dimmed until its host stores slices (`setHostUnavailable ("slices-to-virtual", "")`), which only the integrated app's host does. |
 | S-8 | Render to store, Export…, A · Processed, WAV tile | dimmed; **B · Original** selected | The example recipe does not render in renderer 0.3.0; the tooltip quotes `checkRenderable`. They become available for a recipe that renders. |
 | S-9 | (no host) Save, Close, Save as new variation | dimmed when the app is not connected | The window reports actions as events; the app integration saves and closes. In the comparison the gallery acts as the host, so they are available. |
 
