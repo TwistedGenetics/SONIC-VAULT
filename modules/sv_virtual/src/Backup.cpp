@@ -332,16 +332,24 @@ Result<VerifiedBackup> readBackupFile (const fs::path& file)
 }
 
 // ---- planning and restoring ------------------------------------------------------------------------
-Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup)
+Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup, const std::function<bool (std::size_t, std::size_t)>& progress)
 {
     auto& db = o.database();
     RestorePlan plan;
     plan.backup = backup;
+    std::size_t total = 0, done = 0;
+    if (progress)
+    {
+        for (auto& n : backup.document["nodes"].items()) total += n["items"].items().size();
+        if (! progress (0, total)) return fail (errc::cancelled, "The check was stopped.");
+    }
     try
     {
         const auto vocab = library::Vocabulary::load (db);
         for (auto& n : backup.document["nodes"].items())
         {
+            if (progress && ! progress (done, total)) return fail (errc::cancelled, "The check was stopped.");
+            done += n["items"].items().size();
             std::size_t index = 0;
             std::map<std::pair<int, std::int64_t>, std::size_t> used;    // a sample matched twice in one node stays pending the second time
             for (auto& item : n["items"].items())
@@ -416,8 +424,14 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
     if (options.mode == RestoreMode::addAsGroup && plan.backup.summary.deepest + 1 > maxDepth)
         return fail (errc::depthLimit, "Added inside a new group, the backup's folders would be nested deeper than " + std::to_string (maxDepth) + " levels.");
 
+    // Progress (SV-R26): stages, then every few hundred rows; a false answer stops before anything is kept.
+    std::size_t totalRows = 0;
+    for (auto& n : doc["nodes"].items()) totalRows += 1 + n["items"].items().size();
+    auto report_ = [&] (RestoreProgress::Stage stage, std::size_t done) { return ! options.progress || options.progress ({ stage, done, totalRows }); };
+    auto stopped = [] { return fail (errc::cancelled, "The restore was stopped. Nothing was changed."); };
     if (options.safetyBackup)
     {
+        if (! report_ (RestoreProgress::Stage::safetyBackup, 0)) return stopped();
         BackupOptions bo;
         bo.iconFolder = options.iconFolder;
         bo.createdBy = "Sonic Vault (before restoring a backup)";
@@ -429,6 +443,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
     // (content-addressed files; an undo of the restore leaves them, which is harmless). A backup made
     // before icons were stored canonically holds the original bytes: its sha256 maps to the canonical one.
     std::map<std::string, std::string> canonicalSha;
+    if (! report_ (RestoreProgress::Stage::icons, 0)) return stopped();
     for (auto& ic : doc["icons"].items())
     {
         if (! ic["png"].isString()) continue;
@@ -505,8 +520,12 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
         }
         // Nodes, parents first (the document's order), with their rules and items.
         std::map<std::string, std::int64_t> ids;
+        std::size_t rowsDone = 0;
+        if (! report_ (RestoreProgress::Stage::rows, 0)) return stopped();
+        auto row = [&] { return ++rowsDone % 256 != 0 || report_ (RestoreProgress::Stage::rows, rowsDone); };
         for (auto& n : doc["nodes"].items())
         {
+            if (! row()) return stopped();
             const std::string uuid = n["uuid"].asString();
             std::optional<std::int64_t> parent = n["parent"].isNull() ? group : std::optional<std::int64_t> (ids.at (n["parent"].asString()));
             const auto id = take ("collection_nodes");
@@ -540,6 +559,7 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
             const auto& matches = matchesByNode[uuid];
             for (std::size_t k = 0; k < items.size(); ++k)
             {
+                if (! row()) return stopped();
                 const auto& item = items[k];
                 const ItemMatch* m = k < matches.size() ? matches[k] : nullptr;
                 if (! m || m->index != k) return fail (errc::invalidArgument, "The restore plan does not belong to this backup.");
@@ -597,6 +617,8 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
             rec.inserted ("saved_queries", sid);
             ++report.savedSearches;
         }
+        // The last chance to stop: after this the undo step is recorded and the change is kept.
+        if (! report_ (RestoreProgress::Stage::undoStep, totalRows)) return stopped();
         return {};
     });
     if (! r) return r.error();

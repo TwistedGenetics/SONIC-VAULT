@@ -198,3 +198,71 @@ TEST_CASE ("Collapse proposal: refused undos end loops, stale metadata entries a
     CHECK_FALSE (session.canUndo());
     CHECK (o.node (f)->collapsed);
 }
+
+// SV-R26 (restore on a worker): a step recorded, undone or redone through another Organiser on the same
+// database joins the session's order as if it had been done here; the session never applies it twice.
+TEST_CASE ("UndoSession: steps applied through another Organiser are adopted, and moved after undo or redo elsewhere", "[organisation][undo][worker]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    Organiser elsewhere (*t.db);                      // stands in for the worker's own connection
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    meta.edit ("Rating");
+    session.otherStepRecorded();
+    ORG_REQUIRE_OK (session.undo());
+    REQUIRE (meta.redo.size() == 1);
+    NodeId folder;
+    { auto r = elsewhere.create (folderNamed ("Restored")); ORG_REQUIRE_OK (r); folder = *r; }
+    const auto id = elsewhere.undoTopId();
+    REQUIRE (id.has_value());
+    session.adoptOrganisationStep (*id);
+    CHECK (meta.redo.empty());                        // a newer organisation step ends the other stack's redo history
+    CHECK (session.nextUndoStep() == id);
+    CHECK (session.undoLabel() == o.undoLabel());
+
+    {
+        auto r = session.undoneElsewhere (*id);       // not undone yet: refused, nothing moves
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == errc::conflict);
+        CHECK (session.nextUndoStep() == id);
+    }
+    ORG_REQUIRE_OK (elsewhere.undo());
+    ORG_REQUIRE_OK (session.undoneElsewhere (*id));
+    CHECK_FALSE (session.nextUndoStep().has_value());
+    CHECK (session.nextRedoStep() == id);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
+    {
+        auto r = session.redoneElsewhere (*id);       // not redone yet: refused
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == errc::conflict);
+    }
+    ORG_REQUIRE_OK (elsewhere.redo());
+    ORG_REQUIRE_OK (session.redoneElsewhere (*id));
+    CHECK (session.nextUndoStep() == id);
+    CHECK (o.node (folder)->name == "Restored");
+    // And the session itself can take it back as usual.
+    ORG_REQUIRE_OK (session.undo());
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
+    CHECK_FALSE (session.canUndo());
+}
+
+// The integration self-test (stream C, 14 December) read an empty Edit > Undo label after an organisation
+// step. The label comes from the step itself, as soon as organisation() returns (AppModel::organise and
+// AppModel::undoLabel are these two calls).
+TEST_CASE ("UndoSession: Edit > Undo names an organisation step as soon as it is recorded", "[organisation][undo]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    NewNode c; c.kind = NodeKind::collection; c.name = "Integration set";
+    NodeId set;
+    ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.create (c); if (r) set = *r; return r ? Result<void>() : Result<void> (r.error()); }));
+    CHECK_FALSE (session.undoLabel().empty());
+    ORG_REQUIRE_OK (session.organisation ([&] { return o.rename (set, "Integration set (renamed)"); }));
+    CHECK (session.undoLabel() == "Rename collection \xE2\x80\x9CIntegration set\xE2\x80\x9D");
+    ORG_REQUIRE_OK (session.undo());
+    CHECK (session.redoLabel() == "Rename collection \xE2\x80\x9CIntegration set\xE2\x80\x9D");
+    CHECK_FALSE (session.undoLabel().empty());
+}
