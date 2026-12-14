@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 01: sidebar with groups, subgroups, nested folders, icons and colours</title>
+<link rel="stylesheet" href="src/org.css">
+<style></style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const tree = ORG.standardTree({ on: "Breaks" });
+  tree[1].extra = `<span class="add" style="margin-left:auto;display:flex" title="New in My projects">${ORG.icon("ui.plus", "width:16px;height:16px")}</span>`;
+  document.getElementById("app").innerHTML = ORG.top() + ORG.rail(1) +
+    `<nav class="side" aria-label="Sidebar">${ORG.tree(tree)}</nav>` + ORG.breaksMain() + ORG.folderInspector() + ORG.audition();
+});
+</script>
+</body>
+</html>

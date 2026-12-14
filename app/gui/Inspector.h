@@ -8,6 +8,7 @@
 namespace sv::gui {
 
 class InfoContent;
+class NodeInspector;
 
 class Inspector final : public juce::Component
 {
@@ -18,13 +19,21 @@ public:
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
     void updateFromModel();
-    void setTab (int t) { tab = t; updateFromModel(); }
+    void setTab (int t) { tab = t; nodeTabOn = false; updateFromModel(); }
+    /** Stream B, component 9 (screens 01 and 07): the Folder / Collection / Project tab, before Phase 1's
+        four, while the browser shows an organisation node; chosen when such a node is opened. */
+    NodeInspector& nodeInspector() { return *nodeView; }
 private:
     juce::Rectangle<float> tabArea (int i) const;
+    int tabCount() const;
+    juce::String tabLabel (int i) const;
     AppModel& model;
     int tab = 0;
     juce::Viewport viewport;
     std::unique_ptr<InfoContent> content;
+    std::unique_ptr<NodeInspector> nodeView;
+    bool nodeTabOn = false;
+    std::int64_t shownNode = 0;
 };
 
 } // namespace sv::gui

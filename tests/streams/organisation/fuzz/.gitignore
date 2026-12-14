@@ -1,0 +1,3 @@
+# The working corpus that fuzzing grows (run.sh) is local: only seeds/ (minimised by run.sh) and
+# regressions/ (named inputs that once failed) are committed.
+corpus/

@@ -11,8 +11,15 @@
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/Showcase.h"
+#include "sv/virtual/Backup.h"
+#include "sv/virtual/SortKey.h"
 #include "sv/platform/Platform.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <future>
+#include <chrono>
+#include <fstream>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -23,6 +30,403 @@ juce::String argValue (const juce::StringArray& args, const juce::String& name, 
 {
     const int i = args.indexOf (name);
     return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
+}
+
+/** Stream B (D-34): the organisation screens, rendered for the side-by-side comparison with the approved
+    mockups (design/organisation/compare/). Not baselines. --seed-organisation first builds the mockups'
+    example organisation in the given scratch database (never a person's library):
+    SonicVault --screenshot OUTDIR --organisation --db FILE --peaks FILE --icons DIR [--seed-organisation --user-icons DIR] */
+int runOrganisationScreenshots (const juce::StringArray& args)
+{
+    const fs::path out = argValue (args, "--screenshot").toStdString();
+    fs::create_directories (out);
+    Theme::setProposedRefinements (true);
+    Theme::setScrollBars (Theme::ScrollBars::onHover);
+    const fs::path dbFile = argValue (args, "--db").toStdString();
+    const fs::path icons = argValue (args, "--icons").toStdString();
+    if (args.contains ("--seed-organisation"))
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        sv::virt::Organiser organiser (*db);
+        // The Breaks folder of screen 01, in its order; the other folders take samples from the rest.
+        const char* names[] = { "Amen_Break_Chopped_170", "Break_Rolling_Cut_172", "Break_Ghost_Snare_174", "Break_Dusty_Shuffle_168",
+                                "Think_Break_Dusty_136", "Break_Tight_Ride_170" };
+        std::vector<std::int64_t> breaks, pool;
+        for (auto n : names)
+        {
+            auto st = db->prepare ("SELECT id FROM sample_files WHERE filename LIKE ?1 || '.%' ORDER BY id LIMIT 1");
+            st.bind (1, std::string (n));
+            if (st.step()) breaks.push_back (st.int64 (0));
+            else { std::fprintf (stderr, "showcase: no sample named %s\n", n); return 1; }
+        }
+        {
+            auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 2000");
+            while (st.step()) if (std::find (breaks.begin(), breaks.end(), st.int64 (0)) == breaks.end()) pool.push_back (st.int64 (0));
+        }
+        auto seeded = sv::virt::seedShowcaseOrganisation (organiser, breaks, pool, fs::path (argValue (args, "--user-icons").toStdString()), icons);
+        if (! seeded) { std::fprintf (stderr, "showcase: %s\n", seeded.error().message.c_str()); return 1; }
+    }
+    AppModel::Options o;
+    o.database = dbFile;
+    o.peaks = argValue (args, "--peaks").toStdString();
+    o.audio = false;
+    o.watchFolders = false;
+    o.autoUpdate = false;
+    AppModel model (o);
+    model.setOrganisationSidebar (true);
+    model.setIconFolder (icons);
+    model.setSynchronousCounts (true);      // the capture must show the counts, which the application makes on a worker
+    MainComponent main (model);
+    main.setSize (1600, 1000);
+    auto save = [&] (const std::string& name, float scale)
+    {
+        main.refreshAll();
+        main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+        model.waitForWaveforms (60000);
+        auto image = main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+        juce::File file (juce::String ((out / (name + ".png")).string()));
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        juce::PNGImageFormat png;
+        const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+        if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+        return written;
+    };
+    // Screen 01: the Breaks folder of Dark Jungle Track 001 selected, the Libraries heading folded, the rack
+    // folded (as drawn), the "+" of My projects showing, the list view with the first break selected.
+    const auto breaksId = model.database().scalarInt ("SELECT n.id FROM collection_nodes n JOIN collection_nodes p ON p.id = n.parent_id"
+                                                      " WHERE n.name = 'Breaks' AND p.name = 'Drums' LIMIT 1");
+    if (breaksId <= 0) { std::fprintf (stderr, "organisation screenshots: no Breaks folder (run with --seed-organisation)\n"); return 1; }
+    TreeItem libraries;
+    libraries.kind = TreeItem::Kind::heading;
+    libraries.id = -1;
+    model.toggleCollapsed (libraries);
+    Source breaks;
+    breaks.kind = SourceKind::collection;
+    breaks.nodeId = breaksId;
+    breaks.label = "Breaks";
+    model.setSource (breaks);
+    model.setView (View::list);
+    model.selectBySubstring ("Amen_Break");
+    PanelLayout layout;
+    layout.rackHidden = true;
+    main.setPanelLayout (layout);
+    main.sidebarView().setHoverLabel ("My projects");
+    bool ok = save ("org-01-sidebar-overview", 1.0f);
+    ok = save ("org-01-sidebar-overview@2x", 2.0f) && ok;
+
+    // Screen 05: the smart folder editor over the same window, with the rules as drawn (Bass > Reese,
+    // 170-176 BPM, F#, Jungle, 3 stars or more, "rolling", all libraries) and the name field focused; then
+    // the same rules matching Any (D-38), which the approved screen does not draw.
+    {
+        main.sidebarView().setHoverLabel ({});
+        const auto smartGroup = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE kind = 'group' AND name = 'Smart folders' AND parent_id IS NULL LIMIT 1");
+        SmartFolderEditor::Setup s;
+        if (smartGroup > 0) s.parent = smartGroup;
+        s.name = "Rolling Reese in F#";
+        s.query.categories = { "bass.reese" };
+        s.query.bpmMin = 170;
+        s.query.bpmMax = 176;
+        s.query.pitchClass = 6;
+        s.query.genres = { "jungle" };
+        s.query.minRating = 3;
+        s.query.text = "rolling";
+        auto editor = std::make_unique<SmartFolderEditor> (model, s);
+        editor->setBounds (main.getLocalBounds());
+        main.addAndMakeVisible (*editor);
+        editor->addRuleRow ("Where");
+        editor->setNameFocusDrawn (true);
+        editor->setSynchronousPreview (true);
+        ok = save ("org-05-smart-folder-editor", 1.0f) && ok;
+        ok = save ("org-05-smart-folder-editor@2x", 2.0f) && ok;
+        editor->setMatch (sv::search::SmartQuery::Match::any);
+        ok = save ("org-05-smart-folder-editor-any", 1.0f) && ok;
+        main.removeChildComponent (editor.get());
+    }
+
+    // Screens 02, 03 and 09 over the window of screen 01 (Breaks selected, the Libraries heading folded).
+    {
+        main.sidebarView().setHoverLabel ({});
+        const auto bass = model.database().scalarInt ("SELECT n.id FROM collection_nodes n JOIN collection_nodes p ON p.id = n.parent_id"
+                                                      " WHERE n.name = 'Bass' AND p.name = 'Dark Jungle Track 001' LIMIT 1");
+        const auto warmUp = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Warm-up set' LIMIT 1");
+        if (bass > 0)
+        {
+            // 02: the Bass row's context menu, "Icon…" under the pointer, as drawn.
+            if (auto* menu = main.sidebarView().showNodeMenu (bass, juce::Point<int> (250, 300)))
+            {
+                menu->setHighlighted (juce::String ("Icon"));
+                ok = save ("org-02-context-menu", 1.0f) && ok;
+                ok = save ("org-02-context-menu@2x", 2.0f) && ok;
+                main.removeChildComponent (menu);
+                delete menu;
+            }
+            // 03: the colour and icon popover for Bass, Categories, "Sub" under the pointer.
+            if (auto* pop = main.sidebarView().showColourIcon (bass))
+            {
+                pop->setTab (1);
+                pop->setHoverIcon ("category.bass.sub");
+                ok = save ("org-03-colour-and-icon", 1.0f) && ok;
+                ok = save ("org-03-colour-and-icon@2x", 2.0f) && ok;
+                main.removeChildComponent (pop);
+                delete pop;
+            }
+            main.sidebarView().contextNode = 0;
+        }
+        if (warmUp > 0)
+        {
+            // 09: importing the cassette PNG for "Warm-up set"; then how a refusal reads (a file that is not a PNG).
+            const fs::path cassette = fs::path (argValue (args, "--user-icons").toStdString()) / "user-cassette.png";
+            if (auto* d = IconImportDialog::show (main, model, warmUp, cassette))
+            {
+                ok = save ("org-09-icon-import", 1.0f) && ok;
+                ok = save ("org-09-icon-import@2x", 2.0f) && ok;
+                main.removeChildComponent (d);
+                delete d;
+            }
+            const fs::path notPng = out / "vinyl.jpg";
+            { std::ofstream f (notPng, std::ios::binary); f << "\xFF\xD8\xFF\xE0 JFIF (not a PNG)"; }
+            if (auto* d = IconImportDialog::show (main, model, warmUp, notPng))
+            {
+                ok = save ("org-09-icon-import-refusal", 1.0f) && ok;
+                main.removeChildComponent (d);
+                delete d;
+            }
+            fs::remove (notPng);
+        }
+    }
+
+    // Screen 04: four moments of a drag, as drawn (the real drop planning; the pointer is not captured).
+    {
+        auto& db = model.database();
+        auto nodeId = [&] (const char* name, const char* parent)
+        {
+            auto st = db.prepare ("SELECT n.id FROM collection_nodes n LEFT JOIN collection_nodes p ON p.id = n.parent_id WHERE n.name = ?1 AND (?2 IS NULL OR p.name = ?2) LIMIT 1");
+            st.bind (1, std::string (name));
+            if (parent) st.bind (2, std::string (parent)); else st.bindNull (2);
+            return st.step() ? st.int64 (0) : std::int64_t (0);
+        };
+        auto& side = main.sidebarView();
+        const auto snares = nodeId ("Snares", "Drums"), kicks = nodeId ("Kicks", "Drums"), drums = nodeId ("Drums", "Dark Jungle Track 001");
+        const auto subs = nodeId ("Subs", "Bass"), tg = nodeId ("TG Jungle Vol. 1", nullptr), breaksNode = nodeId ("Breaks", "Drums");
+        auto centre = [&] (std::int64_t n) { return side.rowBounds (n).toFloat().getCentre().translated (40, 0); };
+        if (snares > 0 && kicks > 0)
+        {
+            const auto k = side.rowBounds (kicks).toFloat();
+            side.previewNodeDrag (snares, { k.getX() + 150, k.getY() + 3 });
+            ok = save ("org-04-drag-and-drop-reorder", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (subs > 0 && tg > 0)
+        {
+            side.previewNodeDrag (subs, centre (tg));
+            ok = save ("org-04-drag-and-drop-into", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (breaksNode > 0)
+        {
+            std::vector<std::int64_t> picked;
+            { auto st = db.prepare ("SELECT id FROM sample_files WHERE filename LIKE 'Break_Rolling_Cut_172.%' LIMIT 1"); if (st.step()) picked.push_back (st.int64 (0)); }
+            { auto st = db.prepare ("SELECT id FROM sample_files WHERE id NOT IN (SELECT sample_id FROM collection_items WHERE sample_id IS NOT NULL) ORDER BY id LIMIT 2"); while (st.step()) picked.push_back (st.int64 (0)); }
+            side.previewSampleDrag (picked, "Break_Rolling_Cut_172", centre (breaksNode));
+            ok = save ("org-04-drag-and-drop-samples", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (drums > 0 && kicks > 0)
+        {
+            side.previewNodeDrag (drums, centre (kicks));
+            ok = save ("org-04-drag-and-drop-deny", 1.0f) && ok;
+            ok = save ("org-04-drag-and-drop-deny@2x", 2.0f) && ok;
+            side.endDragPreview();
+        }
+    }
+
+    // Screen 07: the "Rollers set" collection in its saved order.
+    {
+        const auto rollers = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Rollers set' LIMIT 1");
+        const auto warmUpSet = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Warm-up set' LIMIT 1");
+        auto& d = model.database();
+        if (rollers > 0 && warmUpSet > 0 && model.organisation().capabilities().pendingItems)
+        {
+            // The screen's other rows, as example content in this scratch database: a virtual sample made from a
+            // Reese bass (Stream C's tables, filled as the organisation tests fill them), referenced here and in
+            // the Warm-up set ("Linked · in 2 places"), and a reference from a restored backup that matched no
+            // sample yet ("Not found after restore").
+            const auto source = d.scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Reese%' ORDER BY id LIMIT 1");
+            if (source > 0)
+            {
+                const std::string now = sv::nowIso();
+                d.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?1, '1.0.0', '0.1.0', '{\"stages\":[]}', ?2)")
+                    .bindBlob (1, std::string (32, '\x07').data(), 32).bind (2, now).exec();
+                const auto recipe = d.lastInsertId();
+                d.prepare ("INSERT INTO virtual_samples (uuid, source_sample_id, recipe_id, name, out_duration_ms, out_root_midi, rating, created_at, updated_at)"
+                           " VALUES (?1, ?2, ?3, 'Reese_Wide_Detuned_A_172', 3100, 45, 4, ?4, ?4)")
+                    .bind (1, sv::newUuid()).bind (2, source).bind (3, recipe).bind (4, now).exec();
+                const auto virtualId = d.lastInsertId();
+                sv::virt::Organiser org (d);
+                const sv::virt::ItemRef ref { sv::virt::ItemRef::Kind::virtualSample, virtualId };
+                (void) org.addItems (sv::virt::NodeId { rollers }, { ref }, 3);
+                (void) org.addItems (sv::virt::NodeId { warmUpSet }, { ref });
+            }
+            const auto last = d.scalarText ("SELECT COALESCE(max(sort_key), '') FROM collection_items WHERE node_id = " + std::to_string (rollers));
+            if (const auto key = sv::virt::sortkey::between (last, ""))
+                d.prepare ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at, last_checked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)")
+                    .bind (1, rollers).bind (2, *key)
+                    .bind (3, std::string ("{\"kind\":\"original\",\"library\":\"Samples SSD\",\"relPath\":\"Stabs/Hoover_Stab_Rave_F_172.wav\",\"filename\":\"Hoover_Stab_Rave_F_172.wav\"}"))
+                    .bind (4, std::string ("no sample with this content or path")).bind (5, sv::nowIso()).exec();
+        }
+        if (rollers > 0)
+        {
+            Source s; s.kind = SourceKind::collection; s.nodeId = rollers; s.label = "Rollers set";
+            model.setSource (s);
+            model.setView (View::list);
+            ok = save ("org-07-collection", 1.0f) && ok;
+            ok = save ("org-07-collection@2x", 2.0f) && ok;
+            model.setSource (breaks);
+        }
+    }
+
+    // Screen 06: the saved searches under the search field, as drawn (the example searches are made here, in
+    // the scratch database; "Dark subs" under the pointer).
+    {
+        sv::virt::Organiser org (model.database());
+        auto words = [] (const char* text) { sv::search::SmartQuery q; q.text = text; return q; };
+        sv::search::SmartQuery breaks174 = words ("breaks"); breaks174.bpmMin = 170; breaks174.bpmMax = 176; breaks174.minRating = 3;
+        sv::search::SmartQuery vocals = words ("vocals shout"); vocals.favouritesOnly = true;
+        sv::search::SmartQuery organ = words ("organ stab"); organ.bpmMin = 130; organ.bpmMax = 136;
+        for (auto& [n, q] : std::vector<std::pair<std::string, sv::search::SmartQuery>> { { "Breaks for the 174 version", breaks174 }, { "Dark subs", words ("sub bass dark") },
+                                                                                          { "Vocal shouts", vocals }, { "Garage organ stabs", organ }, { "Unrated one-shots", words ("one-shots") } })
+            (void) org.saveSearch (n, q);
+        for (auto r : { "kick short", "amen 170", "reese F#" }) model.noteRecentSearch (r);
+        model.setSource (Source());                 // as drawn: the search runs over all libraries
+        const juce::String query ("rolling reese 170-176 F#");
+        main.topBar().searchField().setText (query, false);
+        model.setQueryText (query);
+        main.topBar().resized();
+        auto* panel = SavedSearchPanel::show (main, model, main.getLocalArea (&main.topBar(), main.topBar().searchArea()));
+        panel->setHoverRow (1);
+        ok = save ("org-06-saved-searches", 1.0f) && ok;
+        ok = save ("org-06-saved-searches@2x", 2.0f) && ok;
+        main.removeChildComponent (panel);
+        delete panel;
+        main.topBar().searchField().setText ({}, false);
+        model.setQueryText ({});
+        model.setSource (breaks);
+    }
+
+    // Screen 08: a backup of the example organisation, its restore check (adding as a new group chosen, D-37),
+    // the backup dialogue, and the refusal of a damaged copy. Scratch files only, removed afterwards.
+    {
+        sv::virt::Organiser org (model.database());
+        const fs::path backupFile = out / "Organisation 2026-12-01 21-40.svorg.json";
+        sv::virt::BackupOptions bo;
+        bo.iconFolder = icons;
+        bo.createdBy = std::string ("Sonic Vault ") + SV_VERSION;
+        if (sv::virt::writeBackupFile (org, backupFile, bo))
+        {
+            if (auto* d = OrganisationBackupDialog::showRestore (main, model, backupFile))
+            {
+                ok = save ("org-08-backup-and-restore", 1.0f) && ok;
+                ok = save ("org-08-backup-and-restore@2x", 2.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            if (auto* d = OrganisationBackupDialog::showBackup (main, model))
+            {
+                ok = save ("org-08-backup-and-restore-backup", 1.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            std::string text;
+            { std::ifstream in (backupFile, std::ios::binary); text.assign ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }
+            if (const auto at = text.find ("\"name\""); at != std::string::npos) text[at + 9] = text[at + 9] == 'x' ? 'y' : 'x';   // one changed letter
+            const fs::path damaged = out / "Organisation damaged.svorg.json";
+            { std::ofstream f (damaged, std::ios::binary); f << text; }
+            if (auto* d = OrganisationBackupDialog::showRestore (main, model, damaged))
+            {
+                ok = save ("org-08-backup-and-restore-damaged", 1.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            fs::remove (damaged);
+        }
+        fs::remove (backupFile);
+    }
+
+    // SV-R26 measurement (Stream A's review of 14 December 2026): message-thread time with a smart folder
+    // matching Any over the whole catalogue (make_compare.sh builds 214,388 rows), before (everything on
+    // the calling thread, as until a2330d8) and after (counts and rows on a worker). Wall time around the
+    // same calls that carry the stall monitor's scopes ("search", "refresh results", the sidebar counts).
+    if (args.contains ("--measure-any"))
+    {
+        sv::search::SmartQuery q;
+        q.categories = { "bass.reese" };
+        q.bpmMin = 170; q.bpmMax = 176;
+        q.match = sv::search::SmartQuery::Match::any;
+        std::optional<std::int64_t> node;
+        sv::virt::Organiser org (model.database());
+        if (auto c = org.createSmartFolder ("Measure: Reese or 170-176 (Any)", std::nullopt, q)) node = c->value;
+        if (! node) { std::fprintf (stderr, "measure: could not create the smart folder\n"); return 1; }
+        auto ms = [] (auto&& f) { const auto t0 = std::chrono::steady_clock::now(); f(); return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count(); };
+        Source any; any.kind = SourceKind::smart; any.nodeId = *node; any.label = "Measure";
+        const std::int64_t rows = model.database().scalarInt ("SELECT count(*) FROM sample_files");
+        for (int round = 0; round < 3; ++round)
+        {
+            model.setSynchronousCounts (true);
+            model.setSource (Source());
+            const double syncOpen = ms ([&] { model.setSource (any); });
+            const double syncRefresh = ms ([&] { model.refresh (true); });
+            const double syncTree = ms ([&] { model.rebuildTree(); (void) model.tree(); });
+            const auto shown = model.resultCount();
+            model.setSynchronousCounts (false);
+            model.setSource (Source());
+            const double asyncOpen = ms ([&] { model.setSource (any); });
+            const double asyncRefresh = ms ([&] { model.refresh (true); });
+            const double asyncTree = ms ([&] { model.rebuildTree(); (void) model.tree(); });
+            std::printf ("measure-any round %d: %lld rows, %lld results; on the message thread, before: open %.1f ms, refresh %.1f ms, sidebar %.1f ms;"
+                         " after: open %.1f ms, refresh %.1f ms, sidebar %.1f ms\n", round + 1, (long long) rows, (long long) shown,
+                         syncOpen, syncRefresh, syncTree, asyncOpen, asyncRefresh, asyncTree);
+        }
+        // What is left on the message thread, by the stall monitor's scopes (nested scopes are part of the
+        // scope around them), and the same calls with the Phase 1 sidebar and an All Samples source.
+        auto scopes = [] (const char* what)
+        {
+            std::string line;
+            for (auto& op : StallMonitor::get().totals())
+                line += " | " + op.name + " " + juce::String (op.maxMs, 1).toStdString() + " ms";
+            std::printf ("measure-any scopes, %s:%s\n", what, line.c_str());
+        };
+        model.setSynchronousCounts (false);
+        model.setSource (any);
+        for (int round = 0; round < 3; ++round)
+        {
+            StallMonitor::get().reset();
+            model.refresh (true);
+            scopes ("refresh of the Any folder (after)");
+            StallMonitor::get().reset();
+            model.rebuildTree(); (void) model.tree();
+            scopes ("organisation sidebar (after)");
+        }
+        model.setSource (Source());
+        for (int round = 0; round < 3; ++round)
+        {
+            StallMonitor::get().reset();
+            model.refresh (true);
+            scopes ("refresh of All Samples (Phase 1 path)");
+            model.setOrganisationSidebar (false);
+            StallMonitor::get().reset();
+            model.rebuildTree(); (void) model.tree();
+            scopes ("Phase 1 sidebar");
+            model.setOrganisationSidebar (true);
+        }
+        StallMonitor::get().reset();
+        // The worker's own time for the same rows.
+        std::promise<double> worker;
+        {
+            sv::search::SmartEvaluator ev (dbFile);
+            ev.start (q, [&] (sv::search::SmartEvaluator::Result r) { worker.set_value (r.ms); });
+            auto f = worker.get_future();
+            if (f.wait_for (std::chrono::minutes (5)) == std::future_status::ready) std::printf ("measure-any: the same rows on the worker: %.1f ms\n", f.get());
+        }
+    }
+    return ok ? 0 : 1;
 }
 
 /** Renders the main window offscreen at the mockup's reference size, in each browser view. */
@@ -40,6 +444,7 @@ int runScreenshots (const juce::StringArray& args)
     o.watchFolders = false;
     o.autoUpdate = false;
     AppModel model (o);
+    model.setOrganisationSidebar (false);   // the approved Phase 1 baselines (D-34: unchanged until approval)
     MainComponent main (model);
     main.setSize (1600, 1000);
     const float scale = argValue (args, "--scale", "1").getFloatValue();
@@ -402,6 +807,36 @@ private:
                         std::fprintf (stderr, "edits: set, clear, reset, undo and redo checked through the interface model\n");
                     }
                 }
+                // Stream B, D-39 (owner): collapsing a sidebar row goes through the Organiser (the one writer
+                // of collapsed state) and does not consume the editing undo history: no journal step, Edit >
+                // Undo offers what it offered before, and toggling again restores the library's state.
+                {
+                    auto& base = model->database();
+                    const auto& rows = model->tree();
+                    const auto lib = std::find_if (rows.begin(), rows.end(), [] (const TreeItem& t) { return t.kind == TreeItem::Kind::library; });
+                    if (lib == rows.end()) { std::fprintf (stderr, "collapse: no library row in the sidebar\n"); rc = 1; }
+                    else
+                    {
+                        const TreeItem item = *lib;
+                        const std::string stateSql = "SELECT collapsed FROM folders WHERE library_id = " + std::to_string (item.libraryId) + " AND rel_path = ''";
+                        const char* journalSql = "SELECT count(*) FROM command_journal WHERE command = 'organisation.change'";
+                        const auto before = base.scalarInt (stateSql);
+                        const auto steps = base.scalarInt (journalSql);
+                        const bool couldUndo = model->canUndo();
+                        const auto label = model->undoLabel();
+                        model->toggleCollapsed (item);
+                        const bool toggled = base.scalarInt (stateSql) == 1 - before;
+                        const bool outsideHistory = base.scalarInt (journalSql) == steps && model->canUndo() == couldUndo && model->undoLabel() == label;
+                        model->toggleCollapsed (item);
+                        const bool restored = base.scalarInt (stateSql) == before && base.scalarInt (journalSql) == steps;
+                        if (! toggled || ! outsideHistory || ! restored)
+                        {
+                            std::fprintf (stderr, "collapse: toggled %d, outside the undo history %d, restored %d\n", toggled, outsideHistory, restored);
+                            rc = 1;
+                        }
+                        else std::fprintf (stderr, "collapse: through the organiser, outside the undo history (D-39)\n");
+                    }
+                }
                 // Privacy (SV-R15): the evidence report and the default Library Health export contain no
                 // file names, folder paths or library names; the opt-in export does contain file names.
                 const auto health = model->healthExport (false);
@@ -696,6 +1131,8 @@ public:
         {
             m.addItem (1, juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"));
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
+            m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
+            m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
         }
@@ -774,6 +1211,16 @@ public:
         if (id == 90) { model.undo(); return; }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
+        if (id == 12 && content) { OrganisationBackupDialog::showBackup (*content, model); return; }   // screen 08
+        if (id == 13 && content)
+        {
+            restoreChooser = std::make_unique<juce::FileChooser> ("Choose an organisation backup", juce::File(), "*.svorg.json;*.json");
+            restoreChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+            {
+                if (fc.getResult() != juce::File() && content) OrganisationBackupDialog::showRestore (*content, model, fc.getResult().getFullPathName().toStdString());
+            });
+            return;
+        }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {
@@ -1007,6 +1454,7 @@ private:
     AppModel& model;
     Settings& settings;
     std::unique_ptr<MainComponent> content;
+    std::unique_ptr<juce::FileChooser> restoreChooser;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
 };
@@ -1047,7 +1495,7 @@ public:
         if (args.contains ("--screenshot"))
         {
             int rc = 1;
-            try { rc = runScreenshots (args); }
+            try { rc = args.contains ("--organisation") ? runOrganisationScreenshots (args) : runScreenshots (args); }
             catch (const std::exception& e) { std::fprintf (stderr, "screenshot failed: %s\n", e.what()); }
             setApplicationReturnValue (rc);
             quit();
@@ -1062,6 +1510,7 @@ public:
             o.database = data / "library.sqlite";
             o.peaks = sv::platform::cacheFolder() / "peaks.sqlite";
             model = std::make_unique<AppModel> (o);
+            model->setIconFolder (data / "icons");     // custom icons: Sonic Vault's canonical copies (Stream B)
             settings = std::make_unique<Settings> (data / "settings.xml");
             model->setVolume (settings->volume (model->getVolume()));
             model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
