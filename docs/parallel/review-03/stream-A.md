@@ -1,7 +1,7 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `84c36dd`** (push
-run 49227710174, all jobs green). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `6220142`** (push
+run 49293946743, all jobs green; the SV-R26 counts change and the exit rule, below). The docs commit after it changes only this report. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
 record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
 
 ## Session of 14 December 2026 (recovery)
@@ -121,6 +121,117 @@ macOS 6.2 ms. Details: D-42 note §8.7.
    WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
+
+## SV-R26: the Review badge and the Phase 1 sidebar counts off the message thread (14 December 2026)
+
+At the lead's request (D-49 priority 1, SV-R26), as owner of `app/`. Stream B had measured, on a
+214,388-row catalogue (B's package §7):
+- the Review badge's count: 184–250 ms on the message thread, at every refresh (every 1.5 s during a
+  scan);
+- the Phase 1 sidebar rebuild: 395–407 ms.
+
+**Code: `6220142`** (CI push 4).
+
+| Part | What it does |
+|---|---|
+| `sv_search::countForInterface` (new, `InterfaceCounts.{h,cpp}`) | Makes the Review badge's count and every number of the Phase 1 sidebar: All Samples, collections and smart folders, libraries, and the folders of libraries not folded in the sidebar. It uses the Phase 1 queries, on any connection. `stop` is checked between queries. A folded library's folders are not counted, as in Phase 1 (library roots are folded by default: `folders.collapsed DEFAULT 1`, migration 0002) |
+| `AppModel::startCounts` | Runs it on a worker with its own read-only connection, the pattern of B's `startBackgroundJob`. One count at a time. A change while it runs (a refresh, an edit, a library expanded, added or relocated) asks for one more: coalesced, not restarted, so a scan's refresh every 1.5 s cannot starve it (B's `countNodesLater` does the same). The results arrive through `callAsync`, checked against `alive`. The badge and sidebar show the last counts, and no number before the first count |
+| Screenshots and `--measure-interface` | `setCountsOnCallingThread`: the counts are made where Phase 1 made them (the Review count in the refresh, the sidebar's in its rebuild). This is the measurement's "before" |
+| Exit rule (lead's request after integration run 49264623351) | `~AppModel` sets `alive` false and asks the scan to stop. It then waits for every `background` future, the change and volume checks and the performance thread, before `waveforms` or anything else is torn down. `TeardownCheck`, the last member and so the first destroyed, logs (and asserts in debug builds) if a job is still running when the members go. The counts worker uses no member of the model on its thread. **For integration:** `TeardownCheck` must stay the last member |
+
+**The SV-R26 limits are unchanged**: 83 ms on the message thread while scanning, A-02's 50 ms, and the
+250 ms write wait. No test or criterion changed, and no baseline.
+
+**Measurement.** Method:
+- `SonicVault --measure-interface --rounds 3`: wall time on the message thread around `refresh(true)`
+  and the sidebar rebuild that follows it, plus the time inside the stall monitor's scopes;
+- "before": the counts on the calling thread, where Phase 1 made them;
+- "after": the worker. An "after" round ends only when the worker's counts have been applied on the
+  message thread (scope `interface counts arrived`).
+
+Catalogue: built as in B's §7 (`/home/claude/A-measure/make-db.sh`): the showcase library plus three
+break copies, the Archive HDD library taken offline, `seed-showcase`, then `gen-rows --seed 1`. It has
+214,388 rows, 2,814 folders, 3 libraries (all folded, as after a scan) and 18 organisation nodes, at
+schema 8. B's database had the migration-9 proposal.
+
+Environment: the cloud workspace, x86_64 Linux, 2 shared cores, GCC 13.3, RelWithDebInfo, system
+SQLite 3.45.1, Xvfb. GUI build of 13:01 (the tree of `6220142`), run through `svrun.sh` in the high
+lane (lead). Not the reference Mac.
+
+| Round | Before: refresh | of which the Review count | Before: sidebar rebuild | of which its counts | After: refresh | After: sidebar rebuild | After: counts applied | After: numbers shown |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 266.6 ms | 187.9 ms | 314.2 ms | 313.9 ms | 78.4 ms | 0.3 ms | 0.0 ms | 622.2 ms after the refresh |
+| 2 | 256.9 ms | 180.6 ms | 306.2 ms | 305.9 ms | 75.5 ms | 0.3 ms | 0.0 ms | 621.3 ms |
+| 3 | 258.5 ms | 182.0 ms | 305.9 ms | 305.6 ms | 82.9 ms | 0.3 ms | 0.0 ms | 606.6 ms |
+
+Further figures:
+- **Worker's own time:** 494.7–516.4 ms per count (Review, All Samples, 3 libraries, no folder counted).
+- **Review count:** 180.6–187.9 ms, in line with B's 183–189 ms.
+- **Phase 1 sidebar rebuild:** 305.6–313.9 ms here, against B's 395–407 ms. The cause of the
+  difference was not investigated.
+- **First run (head `d002974` with the change before the fold rule, `/home/claude/A-measure/run1`):**
+  the worker counted the 2,811 folders of the folded libraries too and took 2,134.5–2,229.7 ms. The
+  fold rule (as in Phase 1) brought it to the figure above.
+
+**Tests**
+
+| What | Code | Result |
+|---|---|---|
+| New unit test `[search][counts]` (#45) | libs build of 11:02 | Checks the counts on a read-only connection against independent tallies: All Samples, libraries, folders, collections, smart folder and Review. Also checks the parts asked for, a folded library and a stop between queries. **Passed.** An earlier run failed (177/178): the fixture had not expanded its libraries, whose roots are folded by default. The test was corrected; the code was not changed for it |
+| Full libs suite, `svtest.sh A libs` (high lane) | the same build (the libs part of `6220142`) | **178 of 178 passed** (69.5 s) |
+| Linux GUI job locally: screenshots, `--evidence-selftest`, `compare_screenshots.py` | GUI build of 13:01 | Screenshots rc 0. Self-test rc 0, with its new check: "interface counts: 3 from the worker, 0 on the message thread; the Review badge (0) and 16 sidebar numbers as counted directly". **Baselines 7 of 7 PASS, mean 0.0.** No "still running" line in the output of the screenshots, the self-test or the measurement |
+| CI push 4 | `6220142` | **run 49293946743, all five jobs green.** macOS arm64 186 of 186 (and 11 of 11 more); TSan 183 of 183; Windows 170 of 170 (and 6); Linux ASan+UBSan 178 of 178 (and 6); Linux GUI: baselines 7 of 7 PASS, mean 0.0. The new self-test line on Linux and macOS: "interface counts: 3 from the worker, 0 on the message thread". macOS baselines 7 of 7 PASS. No "still running" or "mutex lock failed" line in the run's log |
+
+**Open after this change**
+1. **The rest of the refresh, 75.5–82.9 ms on the message thread at this scale (Medium-High for the
+   beta).** This is the browser's own result count and the selection's position, not changed here. It
+   is just under SV-R26's 83 ms and over A-02's 50 ms, and it runs every 1.5 s during a scan. Next step:
+   count the browser's results on a worker as well, showing "Counting…" as B's Any folders do.
+2. **No interrupt inside a query.** A stopped count ends after the query in progress; at this scale
+   the longest single query is the Review count (about 0.2 s). B's `QueryInterrupt` stops a query at
+   once; I will reuse it when it is on `develop`, rather than add a second copy.
+3. **Integration.** `startCounts` (private) and B's `startBackgroundJob` follow the same pattern and do
+   not clash. The lead may merge them.
+4. **Weak Review check.** The showcase's Review count is 0, so the self-test compares 0 with 0. The
+   unit test's Review value goes through the same SV-R28 query as the app, so it checks the plumbing,
+   not the query.
+
+## Ownership review of stream B's app/ hooks since f936edf (14 December 2026)
+
+At the lead's request, as owner of `app/`.
+
+**Reviewed:** `origin/phase-2/library-organisation` commits
+- `6c473ae`: screens 02, 03/09, 04, 06, 07 and 08; smart folders and sidebar counts off the interface
+  thread;
+- `8d5991e`: ten colour tokens;
+- `d091357`: comparisons only;
+- `8d22e50`: the macOS flag.
+
+Plus the `sv_virtual` and `sv_search` code those hooks call on the message thread. **Method:** source
+reading and B's PR run 49244901420 (`d091357`). Nothing was built or run here, and B's branch was not
+changed.
+
+| # | Area | Finding | Severity |
+|---|---|---|---|
+| 1 | SV-R26: Any smart folders | **Resolved.** My High finding of `f936edf` is fixed. `evaluateSmartAny` runs `search::SmartEvaluator` on its own read-only connection. A newer folder or new rules supersede it, and a progress-handler `QueryInterrupt` stops the superseded query at once. A data change does not restart it: one more evaluation follows, so a scan cannot starve it. The rows arrive through `callAsync`, checked against the `alive` flag and the generation. The browser shows "Counting…" meanwhile. The destructor cancels and waits. B measured 0.6–0.7 ms on the message thread to open an Any folder over 214,388 rows (2.7–3.3 s before) | — |
+| 2 | SV-R26: the organisation sidebar's counts | **Resolved.** `countNodesLater` runs `computeNodeCounts` through `startBackgroundJob`, on its own read-only connection: one job at a time, a change meanwhile asks for one more, and closing interrupts it. The sidebar shows the last counts until new ones arrive. Library and folder counts use the Phase 1 queries. B measured 0.2–0.4 ms per rebuild (4.8–5.5 s before). `database()` now asserts that it is called on the message thread | — |
+| 3 | SV-R26: manual order (screens 01 and 07) | `buildManualOrder` runs the collection's search on the message thread, in `runQuery`, `refresh` (every 1.5 s during a scan while such a collection is shown) and `afterEdit`. Bounded by the collection's size, not the catalogue's | Low |
+| 4 | SV-R26: disk on the message thread | These read or write files on the message thread, always after a user action, with bounded sizes: screen 09 reads a chosen PNG (2 MB limit) and re-encodes it; the backup is written; a restore writes its safety backup and the icons. **E-56 holds:** files are written before the database records them, never inside a write transaction (`importIconBytes` stores the icon before it inserts the row; `restore` writes the safety backup and icons before it changes anything) | Low |
+| 5 | SV-R26: dragging files from the Finder onto the sidebar | `fileDragMove` matches each dragged file to the catalogue (`sampleIdForPath`) while no file has matched yet, so it repeats on every mouse move for files outside the libraries. Each match runs Phase 1's `library::listLibraries`, which stats every library root (`fs::is_directory`) on the calling thread. Fix: match once per drag (on enter), and use the volume worker's last online state (see below) | Low (Medium with a stale network mount) |
+| 6 | Threads and D-42 | **Consistent.** Every new worker opens its own read-only connection, so none checkpoints. Organisation writes use the interface's connection (interactive, no automatic checkpoint; `7c22b24`) | — |
+| 7 | Phase 1 behaviour | **Kept.** The new shortcuts (⇧⌘N, ⌘D, ⌥←) apply only while an organisation node is the source, and collide with nothing in Phase 1 (its browser binds plain ← only) or with C's ⌘E. The Phase 1 sidebar is unchanged in B's branch: it is what my own change of today moves to the worker | — |
+| 8 | Baselines | **Untouched.** No diff in `tests/gui/baselines` (`6c473ae^..8d22e50`). B's run 49244901420: 7 of 7 PASS, mean 0.0; collapse self-test passed; all five jobs green | — |
+| 9 | Tokens and build | `8d5991e` adds ten colour tokens (`dangerBg`, `dangerBorder`, `dangerInk`, `safeBg`, `safeBorder`, `safeInk`, `swatchGreen`, `swatchPink`, `dropFill`, `denyFill`). None changed, and none overlaps C's eleven. `8d22e50` adds `gui/Organisation.cpp` to the macOS `-Werror=unguarded-availability-new` list: my integration finding is closed (CI evidence comes with the next integration run, as B says) | — |
+
+**Open, in Phase 1 code (mine), found in this review.** `library::listLibraries` decides "online" with an
+`fs::is_directory` on each library root. It is called on the message thread by:
+- the Phase 1 sidebar rebuild;
+- `resultSummary`;
+- B's organisation sidebar and `sampleIdForPath`.
+
+Local and USB drives answer at once. A stale network mount can block for seconds. The volume check
+already runs on a worker (`handleVolumeChanges`), so the interface could use its last state.
+**Not changed today; recorded for the next increment (Medium-Low).**
 
 ## Ownership review of stream C's app/ changes and the B+C integration (14 December 2026)
 
