@@ -4,7 +4,7 @@
 
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
-## Now (14 December, 21:47 UTC)
+## Now (14 December, 22:33 UTC)
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,
@@ -13,7 +13,7 @@
   [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
 - **D-40 breakbeat slices integrated** (`a727640b`; **run 9, 49368937753: only the 3 intended failures on every job**, macOS app steps pass, test-build DMG): beat-grid, equal and transient slicing; markers stored per sample
   (migration 13, ADR-0031); "Slices → N virtual samples…" makes independent virtual samples (undoable, ADR-0032); moving a linked marker saves
-  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 clean apart from the intended failures). Export from sources at any rate 8–192 kHz integrated (`f7f66b83`, run 12 under way). **In progress:** A, the integrated build's What Works text and the owner's test guide. D's method work stays paused for
+  new slice versions. **Polyphonic keyboard with velocity integrated** (`357b47c6`, run 10 clean apart from the intended failures; 16 notes, 5 ms fades, velocity (v/127)² provisional). C's slice and keyboard follow-ups merged (`40f51982`, run 11 clean apart from the intended failures). Export from sources at any rate 8–192 kHz integrated (`f7f66b83`, run 12 under way). What Works text and owner test guide integrated (`a28d83f0`, run 13 under way). **In progress:** A, virtual samples usable in collections (browser rows, audition, ⌘E, tile drag); C, the Spectrogram tab (S-6). D's method work stays paused for
   the reviewer (key/0.6.0 coverage cost); E and F idle (blocked on owner decisions).
 - Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
@@ -34,6 +34,7 @@
 ## Waiting on (owner)
 - **Repository visibility:** `TwistedGenetics/SONIC-VAULT` is **public** (checked about 15:45 UTC). The recorded instruction (30 November) is private and closed-source. Only the owner can change it. Note: on a public repository Actions minutes are free; once it is private, macOS minutes are billed at a premium (this session ran 38 "Build and test" runs).
 - **Decisions:** ADR-0031 slice storage and ADR-0032 undo records version 2 (proposed; implemented on the integration branch). Slices, provisional: default names "<name> S01…", a moved linked marker becomes `user`, at most 4,096 markers per sample (B); GUI-DEVIATIONS V-1 to V-5 (C). Keyboard, provisional: velocity curve (v/127)², 16 notes, 5 ms fades (A). ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
+- **Product questions (new):** where edited versions and slices appear outside collections (under their source, a sidebar entry, or in the library list and search); the beta's name and version (About still says "0.1.0 (Phase 1 test build)"); approving new texts for the two baseline screens that still say "arrive in Phase 3".
 - **Hardware and files:** SV-R44 runtime test (testing guide §20, ready) and SV-R38 notes (§19) on the Mac. Permission for the similarity benchmark on the Mac. MPC Live 3 `.xpm` files and device procedures.
 - The text of the 13 December independent review (not in the repository; D-48 is followed as the latest on record).
 

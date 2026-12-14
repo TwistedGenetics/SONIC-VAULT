@@ -136,6 +136,13 @@ Windows 576/579; macOS 592/595 with every app step passing; macOS TSan 589/592, 
 removed only on request, slice versions when any bounding marker changes, every held key lit, note clips remade on a device rate change).
 Locally (C, same tree): gui 587/590, `--editor-selftest` 53/53, `--integration-selftest` 47/47, both clean under gui-asan.
 
+**Run 12 (`f7f66b83`, run 49400906840): export from any source rate (C), clean apart from the 3 intended gating failures.** Linux ASan/UBSan
+589/592, no report in our code; Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, no warning; Linux GUI passed.
+
+**Run 13 (`a28d83f0`, run 49409370350, started 22:31):** A's What Works text for the integrated build and the owner's test guide draft
+(`docs/parallel/TESTING-THE-INTEGRATED-BUILD.md`). Locally (A): libs 585 passed, 2 skipped, 3 intended failures of 590; editor 53/53,
+integration 47/47, evidence exit 0, 0 sanitizer reports.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
