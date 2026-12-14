@@ -325,7 +325,48 @@ unchanged.
 
 ### 8.7 Sandbox measurements and the fix's CI run
 
-To be completed with increment 2 (see Review 03, stream A).
+Sandbox: Linux x64, 2 cores shared with five other streams' builds, system SQLite 3.45.1, `libs`
+build. Every run passed.
+
+| Code | Runs | Slowest write per run | The library's checkpoints | In an interface write |
+|---|---|---|---|---|
+| `971992f` (before the fix) | full suite, 1 run | 24.2 ms | 1, background, 6.9 ms | 0 |
+| `971992f` | `--repeat until-fail:8` | 20.0–23.3 ms | 1 per run (2 in one), all background, 6.1–7.5 ms | **0 of 8** |
+| `7c22b24` (the fix) | full suite (176 of 176), 1 run | 19.0 ms | 1, background, 6.0 ms; one WAL-index recovery, now counted apart | 0 |
+| `7c22b24` | `--repeat until-fail:8`, with the new `test_db.cpp` test (8 of 8 each) | 18.9–23.7 ms | 1 per run, all background, 5.4–6.4 ms | 0 of 8 |
+
+- **Correction to the first record.** The "checkpoint by the interface's connection, 0.0 ms" in
+  `971992f`'s runs, on all three systems, was the WAL-index recovery when a connection opens. A
+  recovery locks WAL-index slots 1 and 2; a checkpoint locks slot 1 alone. `7849f60` records them
+  separately.
+- **How often the path was taken before the fix.** The interface's write contained a checkpoint in none
+  of the 12 recorded runs: 9 in the sandbox, 3 in CI.
+  - Each run takes the WAL to 1,000 frames about once.
+  - The commit that crosses that line was a background one every time. Background commits add many
+    frames at once; an interface commit adds one.
+  - So the path is real but rare in this test. 12 runs cannot give its frequency. One in 59 would fit,
+    but that is not evidence that it was the cause.
+
+**The fix in CI: push run 49198780859 at `7c22b24`.** All jobs passed: macOS 184 of 184, macOS
+ThreadSanitizer 181 of 181, Windows 168 of 168, Linux sanitizers 176 of 176, Linux GUI with the screenshot
+comparison passing. SV-R26 in the print step:
+
+| | macOS arm64 | Windows x64 | Linux (ASan + UBSan) |
+|---|---|---|---|
+| Writes; slowest | 303; **13.8 ms** | 391; 31.9 ms | 385; 68.8 ms |
+| Checkpoints of the library | 2, background, longest 6.2 ms | 2, background, longest **102.0 ms** (fsync 75.8 ms) | 1, background, 2.9 ms |
+| By the interface / inside an interface write | 0 / 0 | 0 / 0 | 0 / 0 |
+| fsyncs under the write lock (WAL headers) | 3, longest 0.1 ms, none by the interface | 3, longest 5.6 ms, none by the interface | 2, longest 0.4 ms |
+| 5 ms sleeps woke late, p50 / max | 21.8 / 50.1 ms | 10.6 / 11.6 ms | 0.1 / 0.3 ms |
+| Process runnable but not running, whole test | 976.4 ms (CPU use 0.04 of a processor) | n/a | n/a |
+
+**Two readings:**
+- **macOS.** The slowest write (13.8 ms) waited for a hold of only 0.9 ms. The rest was the interface's
+  single 1 ms busy-handler sleep, which returned about 13 ms later. On the hosted Mac, each lost race
+  for the lock costs the platform's wake-up latency (13–22 ms here), not our work. This is recorded,
+  not changed: a design without polling sleeps would be a separate proposal.
+- **Windows.** A checkpoint took 102.0 ms. Before the fix, the SV-R03 and SV-R26 interface connections
+  could have run such a checkpoint inside their own write. The app's never could.
 
 ### 8.8 What is established
 
@@ -334,6 +375,8 @@ To be completed with increment 2 (see Review 03, stream A).
 | The cause of attempt 1's 1,092.92 ms wait | not recorded in that run | **not established** |
 | Whole-second sleeps and `F_FULLFSYNC` are not involved | SQLite 3.50.4 source; our build flags | High |
 | The tests' interface connection could run checkpoints inside its writes; the app's cannot | `AppModel.cpp`, `test_scanning.cpp`, `test_library.cpp`; SQLite's WAL hook | High (code) |
+| That path is rare in SV-R26 | taken in 0 of 12 recorded runs (8.7) | Medium |
+| The fix removes it | `test_db.cpp` regression test with its control; SV-R26 after the fix: no interface checkpoint | High |
 | On hosted macOS, a write's wait is mostly platform latency (file calls, wake-ups, runnable threads not run); our CPU per transaction is under 15 ms | one passing run, 49189484628 | Medium: one run |
 | A wait of about 1 s on macOS needs a platform stall of about 1 s | 8.4 | Medium: inference from one baseline |
 

@@ -1,7 +1,7 @@
 # Stream A: Review 03
 
-**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested head: `971992f`** (run
-49189484628). The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
+**Branch** `phase-1/final-closeout` (draft PR #12). **Pushed and CI-tested code head: `7c22b24`** (push
+run 49198780859, all jobs green). The docs commit after it changes only this report and the D-42 note. The session of 14 December 2026 (below) is the current record. Sections 1 to 10 are the
 record of 2 December (reviewed code head then: `610323f`) and are kept as they were.
 
 ## Session of 14 December 2026 (recovery)
@@ -29,6 +29,9 @@ Linux x64, 2 cores shared with five other streams, system SQLite 3.45.1, `libs` 
 | `971992f` | `svtest.sh A libs` (full suite) | **175 of 175 passed**, 67 s |
 | `971992f` | SV-R26 in that run | slowest write 24.2 ms (limit 250, unchanged); the library's checkpoint run by a background connection (6.9 ms) |
 | `971992f` | `[aliases]` in that run | `[SV-R44 mounted]` lines as in §6 |
+| `971992f` | `svtest.sh A libs -R "Interface writes during a scan" --repeat until-fail:8` | 8 of 8 passed; slowest 20.0–23.3 ms; no checkpoint in an interface write |
+| `7c22b24` | full suite | **176 of 176 passed**, 68 s (the new `test_db.cpp` test included) |
+| `7c22b24` | SV-R26 and the new test, `--repeat until-fail:8` | 16 of 16 passed; SV-R26 slowest 18.9–23.7 ms; the interface ran no checkpoint |
 
 KI-71 was reproduced outside the suite with GCC 13.3.0: see the KI-71 proposal, §7.
 
@@ -37,7 +40,9 @@ KI-71 was reproduced outside the suite with GCC 13.3.0: see the KI-71 proposal, 
 |---|---|---|
 | `df9388c` | SV-R44: the four mounted-alias tests print in CI (`[print-on-pass]`) | run 49189484628 |
 | `971992f` | D-42: SV-R26 diagnostics name who ran each checkpoint, fsyncs under the write lock, and (macOS) the process's runnable time | run 49189484628 |
-| `[skip ci]` docs | testing guide §20 completed; KI-71 upstream fix proposal; this section | none (docs) |
+| `086ddae`, `3739e2d` `[skip ci]` | testing guide §20 completed; KI-71 upstream fix proposal; this section; D-42 note §8 | none (docs) |
+| `7849f60` | D-42: the diagnostics tell a WAL-index recovery (at open) from a checkpoint | run 49198780859 |
+| `7c22b24` | **D-42 fix:** `setInteractive()` turns automatic checkpoints off on every interface connection (the app already did; the SV-R03 and SV-R26 tests did not); regression test in `test_db.cpp`. **`sv_db` is the lead's module: for the lead's review** | run 49198780859 |
 
 The merge of `develop` (`5a99f3b`) went out with `971992f`. That also brought `build.yml`'s print step
 for `[print-on-pass]` tests to this branch, so this is the first macOS run of SV-R26 that printed its
@@ -52,7 +57,7 @@ The pull-request run 49189488210 was cancelled by the lead (the same code). It i
 | macOS arm64 ThreadSanitizer | **180 of 180 passed** |
 | Windows x64 | **167 of 167 passed**; print step 6 of 6 |
 | Linux x64 (sanitizers) | **175 of 175 passed**; "No sanitizer reports in Sonic Vault code"; KI-71 listed (third party), as before |
-| Linux GUI build and screenshot regression | **failed before building.** `apt-get update` got HTTP 403 from `packages.microsoft.com` (the runner image's Microsoft repository; "no longer signed"). Nothing of ours ran. Stream F's run 49189425402, 35 s earlier, passed the same job, so it is intermittent. Not re-run; the next push runs the job again |
+| Linux GUI build and screenshot regression | Attempt 1: **failed before building.** `apt-get update` got HTTP 403 from `packages.microsoft.com` (the runner image's Microsoft repository; "no longer signed"). Nothing of ours ran. Stream F's run 49189425402, 35 s earlier, passed the same job, so the failure is intermittent. **The lead re-ran that job (attempt 2, job 151333676943): passed.** The lead hardens the workflow on `develop` |
 
 **Review 03 criterion 1 (SV-R44 with real Finder aliases, macOS):** all four mounted cases passed on
 macOS with real aliases. Their lines:
@@ -77,21 +82,43 @@ That is the outcome the test leaves open (§6.2), now seen on macOS.
 
 What this establishes is in the D-42 note, section 8.
 
+### CI: run 49198780859 (push, `7c22b24`)
+The pull-request run 49198785963 was cancelled (the same code). It is not counted.
+
+| Job | Result |
+|---|---|
+| macOS arm64 (app + tests) | **184 of 184 passed**; print step 11 of 11 |
+| macOS arm64 ThreadSanitizer | **181 of 181 passed** |
+| Windows x64 | **168 of 168 passed**; print step 6 of 6 |
+| Linux x64 (sanitizers) | **176 of 176 passed**; "No sanitizer reports in Sonic Vault code"; KI-71 listed, as before |
+| Linux GUI build and screenshot regression | passed; screenshot comparison PASS (baselines unchanged) |
+
+SV-R26 after the fix (print step): slowest write macOS 13.8 ms, Windows 31.9 ms, Linux 68.8 ms. The
+interface's connection ran no checkpoint on any system. Background checkpoints: Windows up to 102.0 ms,
+macOS 6.2 ms. Details: D-42 note §8.7.
+
 ### Open defects
-- **D-42 (High, lead's classification).** The 1,092.92 ms macOS wait: its cause cannot be read from its
-  run (D-42 §8). One defect of ours is found: the SV-R03 and SV-R26 tests' interface connection ran
-  automatic checkpoints, which the app's never does. Its fix is the next increment.
+- **D-42 (High, lead's classification): partly resolved.**
+  - **Not established:** the cause of the 1,092.92 ms macOS wait; its run recorded nothing more (D-42 §8).
+  - **Found and fixed (`7c22b24`):** the SV-R03 and SV-R26 tests' interface connection ran automatic
+    checkpoints, which the app's never does. Before the fix the path was taken in 0 of 12 recorded runs,
+    so it is not shown to be the cause.
+  - **On hosted macOS:** the wait is mostly platform latency (file calls, 13–22 ms wake-ups, runnable
+    threads not run); our CPU per transaction is under 15 ms. A recurrence now classifies itself from
+    the printed diagnostics.
+  - **Reviewer:** please confirm that the fix corrects what SV-R03 and SV-R26 exercise and weakens
+    neither.
 - **KI-71 (Medium).** Reproduced and shown fixed upstream. The SQLite update is the lead's decision
   (proposal).
 - **New: SQLite WAL-reset race in the pinned 3.50.4.** Proposed severity high impact, low likelihood.
   The same SQLite update fixes it (proposal §3).
 - **KI-69 (Medium).** Unchanged: the file watcher does not watch alias targets.
-- **CI infrastructure.** The intermittent apt 403 on the Linux GUI job, in a shared CI file. Proposed to
-  the lead: remove the unused Microsoft apt source before `apt-get update`.
+- **CI infrastructure.** The intermittent apt 403 on the Linux GUI job. The lead hardens the workflow on
+  `develop`.
 
 ### Next
-1. Increment 2: the D-42 fix (`setInteractive()` turns off automatic checkpoints; a regression test),
-   then one CI push.
+1. The lead: review `7c22b24` (`sv_db`); decide on the SQLite update (KI-71 proposal, which also fixes the
+   WAL-reset race); decide whether to recreate and run the stress workflow (D-42 §7).
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
 
