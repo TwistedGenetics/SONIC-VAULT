@@ -630,7 +630,12 @@ int countRows (const fs::path& f, const std::string& sql) { auto d = sv::db::Dat
 
 TEST_CASE ("Migration 0008 adds only its table, with a backup first, from every released schema, and changes nothing that was there (SV-R44)", "[upgrade][migration]")
 {
-    REQUIRE (currentSchema() == 8);
+    // Independent of later built-in migrations (0009 onwards): 0008 is applied on its own, by migrating to
+    // version 8 explicitly, and what it adds is asserted exactly. The whole chain to the newest schema is
+    // tested below ("Every released schema (2 to 7) upgrades through every built-in migration ...").
+    const auto& builtin = sv::db::builtinMigrations();
+    REQUIRE (std::any_of (builtin.begin(), builtin.end(), [] (const sv::db::Migration& m) { return m.version == 8; }));
+    REQUIRE (currentSchema() >= 8);
     for (const auto& f : kReleased)
     {
         DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
@@ -688,8 +693,19 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
         CHECK (countRows (file, "SELECT count(*) FROM sqlite_master WHERE name = 'library_links'") == 0);
         CHECK_FALSE (fs::is_empty (dir.path / "data" / "backups"));               // backed up before trying
         { auto raw = sv::db::Database::open (file); raw->exec ("DROP INDEX idx_library_links_volume"); }
-        auto db = sv::db::openLibraryDatabase (file);                            // the cause gone: it upgrades
-        CHECK (sv::db::schemaVersion (*db) == 8);
+        {
+            // The cause gone, 0008 applies (to version 8 explicitly) and adds exactly its objects.
+            auto db = sv::db::Database::open (file);
+            const auto before = snapshot (*db);
+            const auto to8 = sv::db::migrate (*db, dir.path / "data" / "backups", 8);
+            CHECK (to8.fromVersion == 7);
+            CHECK (to8.toVersion == 8);
+            CHECK (snapshot (*db, k0008Objects) == before);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name IN ('library_links', 'idx_library_links_volume')") == 2);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5") == 1);
+        }
+        auto db = sv::db::openLibraryDatabase (file);                            // then the app's open: the newest schema
+        CHECK (sv::db::schemaVersion (*db) == currentSchema());
         CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5") == 1);
     }
 
@@ -722,8 +738,17 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
             fs::remove (fs::path (file.string() + "-wal"));
             fs::remove (fs::path (file.string() + "-shm"));
             fs::copy_file (backup, file);
-            auto db = sv::db::openLibraryDatabase (file);
-            CHECK (sv::db::schemaVersion (*db) == 8);
+            {
+                auto db = sv::db::Database::open (file);                            // to version 8 explicitly
+                const auto to8 = sv::db::migrate (*db, file.parent_path() / "backups", 8);
+                CHECK (to8.fromVersion == f.schema);
+                CHECK (to8.toVersion == 8);
+                CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name IN ('library_links', 'idx_library_links_volume')") == 2);
+                CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+                CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+            }
+            auto db = sv::db::openLibraryDatabase (file);                           // then the app's open: the newest schema
+            CHECK (sv::db::schemaVersion (*db) == currentSchema());
             CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
             CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
         }
@@ -736,27 +761,142 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
         { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); before = snapshot (*ro); }
         sv::db::MigrationReport r;
         { auto db = sv::db::openLibraryDatabase (file, &r); db->exec ("DELETE FROM sample_user WHERE sample_id = 13"); }   // a change after upgrading
+        CHECK (r.fromVersion == 7);
+        CHECK (r.toVersion == currentSchema());
         REQUIRE (r.backup);
         fs::remove (file);
         fs::remove (fs::path (file.string() + "-wal"));
         fs::remove (fs::path (file.string() + "-shm"));
         fs::copy_file (*r.backup, file);
         { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); CHECK (sv::db::schemaVersion (*ro) == 7); CHECK (snapshot (*ro) == before); }
-        auto db = sv::db::openLibraryDatabase (file);
-        CHECK (sv::db::schemaVersion (*db) == 8);
+        {
+            auto db = sv::db::Database::open (file);                                // to version 8 explicitly: exactly 0008's objects
+            CHECK (sv::db::migrate (*db, file.parent_path() / "backups", 8).toVersion == 8);
+            CHECK (snapshot (*db, k0008Objects) == before);
+        }
+        auto db = sv::db::openLibraryDatabase (file);                               // then the app's open: the newest schema
+        CHECK (sv::db::schemaVersion (*db) == currentSchema());
         CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 13") == "found through an alias");
     }
 
-    SECTION ("a library from a newer build (schema 9, as the organisation migration will make it) is refused and not changed")
+    SECTION ("a library from a newer build (one schema above the newest this build has) is refused and not changed")
     {
         const auto file = copyFixture (dir.path / "data", schema7);
         { auto db = sv::db::openLibraryDatabase (file); }
-        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (9, '0009_future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        const int newer = sv::db::builtinMigrations().back().version + 1;
+        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (" + std::to_string (newer) + ", 'future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
         const auto bytes = fileSha (file);
         const auto backups = std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator());
         try { sv::db::openLibraryDatabase (file); FAIL ("a newer library was opened"); }
-        catch (const std::exception& e) { CHECK (std::string (e.what()).find ("newer than this build (8)") != std::string::npos); }
+        catch (const std::exception& e)
+        {
+            INFO (e.what());
+            CHECK (std::string (e.what()).find ("schema version " + std::to_string (newer) + ", newer than this build (" + std::to_string (currentSchema()) + ")") != std::string::npos);
+        }
         CHECK (fileSha (file) == bytes);
         CHECK (std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator()) == backups);
+    }
+}
+
+// ================================================================================================
+// The whole chain (the lead's rehearsal 2, 14 December 2026): every released schema upgrades through
+// every migration this build has, to the newest, as the app opens it. Written so it holds as later
+// migrations are added (0009 to 0012 and after): it names no version but the fixtures' own.
+// ================================================================================================
+namespace {
+
+/** The rows a person made, in the columns every schema from `minSchema` on has. Later migrations may add
+    columns or rebuild a table; they must leave these values as they were. */
+struct UserTable { int minSchema; const char* table; const char* columns; const char* where; };
+const UserTable kUserTables[] = {
+    { 2, "sample_user", "sample_id,rating,favourite,colour,notes,licence_note,updated_at", "" },
+    { 2, "tags", "id,name,colour", "" },
+    { 2, "sample_tags", "sample_id,tag_id,source,confidence", "" },
+    { 2, "sample_attributes", "sample_id,attr_key,value_text,value_num,value_state,source,confidence,locked,has_conflict,updated_at", "source LIKE 'user%' OR locked = 1" },
+    { 2, "sample_labels", "sample_id,taxon_id,state,source,confidence,is_primary,locked,updated_at", "source LIKE 'user%' OR locked = 1" },
+    { 2, "collection_nodes", "id,uuid,parent_id,kind,name,description,colour,icon_id,collapsed,sort_key,tempo_bpm,key_text,created_at,updated_at,trashed_at", "" },
+    { 2, "collection_items", "id,node_id,item_kind,sample_id,virtual_id,sort_key,display_name,added_at", "" },
+    { 2, "virtual_samples", "id,uuid,source_sample_id,recipe_id,name,variation_of_id,out_duration_ms,out_root_midi,out_bpm,out_channels,rating,favourite,colour,notes,created_at,updated_at,trashed_at", "" },
+    { 2, "recipes", "id,hash,schema_version,render_version,json,created_at", "" },
+    { 2, "saved_queries", "id,node_id,name,query_json,created_at,updated_at", "" },
+    { 2, "libraries", "id,uuid,name,root_rel_path,monitor_changes,colour", "" },
+    { 2, "folders", "id,colour,icon_id,collapsed", "" },
+    { 3, "sample_files", "id,content_type_user", "content_type_user IS NOT NULL" },
+    { 5, "warning_acknowledgements", "id,sample_id,warning,verdict,measured_with,finding,source_fingerprint,acknowledged_at,ended_at,end_reason", "" },
+};
+
+/** Those rows, as text (every value quoted, so NULL and '' differ), table by table, sorted. */
+std::map<std::string, std::string> userRows (sv::db::Database& db, int schema)
+{
+    std::map<std::string, std::string> out;
+    for (const auto& u : kUserTables)
+    {
+        if (schema < u.minSchema) continue;
+        std::string expr, column;
+        for (const char* c = u.columns;; ++c)
+        {
+            if (*c == ',' || *c == 0)
+            {
+                expr += (expr.empty() ? "" : " || '|' || ") + std::string ("quote(\"") + column + "\")";
+                column.clear();
+                if (*c == 0) break;
+            }
+            else column += *c;
+        }
+        const std::string where = *u.where ? std::string (" WHERE ") + u.where : std::string();
+        std::vector<std::string> rows;
+        auto st = db.prepare ("SELECT " + expr + " FROM \"" + u.table + "\"" + where);
+        while (st.step()) rows.push_back (st.text (0));
+        std::sort (rows.begin(), rows.end());
+        std::string all = std::to_string (rows.size()) + " rows\n";
+        for (auto& r : rows) all += r + "\n";
+        out[u.table + where] = all;
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE ("Every released schema (2 to 7) upgrades through every built-in migration to the newest: backup first, integrity and foreign keys clean, your rows unchanged (SV-R22, SV-R44)", "[upgrade][migration]")
+{
+    const int latest = currentSchema();
+    std::string everyVersion;
+    for (const auto& m : sv::db::builtinMigrations()) everyVersion += (everyVersion.empty() ? "" : ",") + std::to_string (m.version);
+    for (const auto& f : kReleased)
+    {
+        DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ") to " << latest)
+        {
+            TempDir dir;
+            const auto file = copyFixture (dir.path / "data", f);
+            std::map<std::string, std::string> before, yours;
+            {
+                auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                REQUIRE (sv::db::schemaVersion (*ro) == f.schema);
+                before = snapshot (*ro);
+                yours = userRows (*ro, f.schema);
+                // The fixtures carry user data (the schema 2 one gets it from fixture_user_data.sql), so
+                // "unchanged" compares something.
+                CHECK (ro->scalarInt ("SELECT count(*) FROM sample_user") > 0);
+                CHECK (ro->scalarInt ("SELECT count(*) FROM sample_attributes WHERE source LIKE 'user%' OR locked = 1") > 0);
+                CHECK (ro->scalarInt ("SELECT count(*) FROM collection_items") > 0);
+            }
+            sv::db::MigrationReport r;
+            auto db = sv::db::openLibraryDatabase (file, &r);                   // the app's open: every migration it lacks
+            CHECK (r.fromVersion == f.schema);
+            CHECK (r.toVersion == latest);
+            CHECK (db->scalarText ("SELECT group_concat(version) FROM (SELECT version FROM schema_migrations ORDER BY version)") == everyVersion);
+            // The backup was made first: it is the library exactly as it was, at its own schema.
+            REQUIRE (r.backup);
+            CHECK (sv::pathToUtf8 (r.backup->filename()).find ("-v" + std::to_string (f.schema) + "-") != std::string::npos);
+            {
+                auto b = sv::db::Database::open (*r.backup, sv::db::Database::Mode::readOnly);
+                CHECK (sv::db::schemaVersion (*b) == f.schema);
+                CHECK (snapshot (*b) == before);
+            }
+            CHECK (db->scalarText ("PRAGMA integrity_check") == "ok");
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_integrity_check") == 1);
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+            CHECK (userRows (*db, f.schema) == yours);
+        }
     }
 }

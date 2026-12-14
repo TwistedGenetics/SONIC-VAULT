@@ -11,6 +11,7 @@
 #include "sv/library/SamplePaths.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
+#include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -220,7 +221,8 @@ public:
     void setView (View v) { view = v; notify (onResults); }
     View currentView() const { return view; }
     std::int64_t resultCount() const { return total; }
-    /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
+    /** Samples in the Review queue (as the Review list shows them), counted when data changes, on a
+        worker (SV-R26): the last count until a new one arrives; -1 before the first. */
     std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
     int selectedIndex() const { return selected; }
@@ -234,6 +236,20 @@ public:
     const std::vector<TreeItem>& tree();
     void toggleCollapsed (const TreeItem& item);
     void rebuildTree() { treeDirty = true; }
+    /** SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are counted on a
+        worker with its own read-only connection; the interface shows the last counts until new ones
+        arrive. One count runs at a time; data that changes meanwhile is counted again when it ends; closing
+        stops it. Screenshots and measurements only: counted at once, on the calling thread. */
+    void setCountsOnCallingThread (bool on) { countsInline = on; sidebarCountsWanted = reviewCountWanted = true; treeDirty = true; }
+    /** For the self-test: counts made on the message thread (only allowed with setCountsOnCallingThread),
+        counts that arrived from the worker, and whether one is running or asked for. */
+    int countsMadeOnMessageThread() const { return inlineCountRuns; }
+    int countsArrivedFromWorker() const { return workerCountRuns; }
+    /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
+    int resultCountsArrived() const { return resultCountRuns; }
+    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || resultCountRunning || resultCountWanted; }
+    /** The browser's current query (for the self-test's direct count). */
+    const search::Query& currentQuery() const { return parsed.query; }
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
@@ -288,6 +304,15 @@ public:
     void rescanLibrary (std::int64_t id, bool full);
     void cancelScan();
     std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
+    /** The libraries as the interface shows them, without touching the disk (SV-R26, Stream A, 14 December
+        2026): `online` is the last disk check's, made on a worker (checkLibrariesLater) at each sidebar
+        rebuild; before the first, the recorded state. A sleeping or slow drive never holds up the interface. */
+    std::vector<library::LibraryRow> libraries() const;
+    /** For the self-test: disk checks of the libraries' roots that arrived from the worker, whether one is
+        running or asked for, and how long the last one took there. */
+    int libraryChecksArrived() const { return libraryCheckRuns; }
+    bool libraryCheckBusy() const { return libraryCheckRunning || libraryCheckWanted; }
+    double lastLibraryCheckMs() const { return libraryCheckMs; }
     /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
     void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
     /** Every file that could not be decoded or was not analysed is tried again (SV-R14). Returns how many. */
@@ -379,6 +404,11 @@ private:
     void runQuery();
     void loadPage (int page);
     void startWatching();
+    std::map<std::int64_t, bool> libraryOnline;     // SV-R26: the last disk check (libraries())
+    bool libraryCheckWanted = true, libraryCheckRunning = false;
+    int libraryCheckRuns = 0;
+    double libraryCheckMs = 0;
+    void checkLibrariesLater();
 
     Options opts;
     std::int64_t scanLibraryId = 0;
@@ -392,9 +422,22 @@ private:
     std::atomic<bool> simulatedRunning { false };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
     std::string lastStatusText;
-    std::int64_t reviewTotal = 0;
+    std::int64_t reviewTotal = -1;
     double lastReviewCount = 0;
     void updateReviewCount();
+    /** SV-R26: the last counts the worker made (the sidebar shows these; see setCountsOnCallingThread). */
+    search::InterfaceCounts shownCounts;
+    bool sidebarCountsWanted = true, reviewCountWanted = true, countsRunning = false, countsInline = false;
+    int inlineCountRuns = 0, workerCountRuns = 0;
+    /** SV-R26: a refresh's result count and the selected sample's new place, made on the worker
+        (startResultCount). A new search or source (runQuery) counts at once and drops a running one. */
+    bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
+    std::uint64_t queryGeneration = 0, selectionSerial = 0;
+    int resultCountRuns = 0;
+    void startResultCount();
+    void applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged);
+    void startCounts (bool inSidebarRebuild = false);
+    void applyCounts (search::InterfaceCounts c);
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
@@ -430,6 +473,14 @@ private:
     std::string mountSignature;
     double lastVolumeCheckMs = -1.0e9;
     void handleVolumeChanges (double nowMs);
+    // Review 02 (SV-R44): alias targets moved or renamed while their drive stays mounted change no
+    // volume, so the aliases are also looked for again when the app comes to the front, when the
+    // waveform service newly finds a file not available, and when a file found through an alias fails
+    // to load (that file is checked on a worker and its audition tried once more).
+    bool wasInFront = true, linkCheckWanted = false;
+    std::int64_t waveformNotAvailableSeen = 0;
+    std::int64_t revalidatedAuditionId = 0;          // the sample whose failed load was checked once
+    void revalidateAfterFailedLoad (std::int64_t sampleId);
     WatchStats watch;
     double lastAutoScanMs = 0, workerReducedAtMs = 0;
     void handleFileChanges (double nowMs);
@@ -483,6 +534,15 @@ private:
     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
     void afterEdit (std::int64_t id, bool labelsChanged);
     void recordFinishedScan();
+
+    /** Exit rule (lead, 14 December 2026): ~AppModel waits for every background job (`background`, the change
+        and volume checks, the performance check) before it tears anything down. */
+    void waitForBackgroundJobs();
+    int backgroundJobsRunning() const;
+    /** Declared last, so destroyed first among the members: logs (and asserts in debug builds) if any background
+        job is still running when the members start to go. */
+    struct TeardownCheck { const AppModel& model; ~TeardownCheck(); };
+    TeardownCheck teardownCheck { *this };
 };
 
 } // namespace sv::gui
