@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <set>
 
 using namespace svtest;
 using namespace svtest::integration;
@@ -155,13 +156,13 @@ struct Pipeline
     std::unique_ptr<ex::ExportFs> fsys = ex::makeRealExportFs();
     fs::path out, sourceMap;
 
-    explicit Pipeline (LibraryOrigin origin)
-        : lib (origin, pipelineSources()), organiser (*lib.db), vocabulary (sv::library::Vocabulary::load (*lib.db)),
+    explicit Pipeline (LibraryOrigin origin, const std::vector<SourceSpec>& sources = pipelineSources())
+        : lib (origin, sources), organiser (*lib.db), vocabulary (sv::library::Vocabulary::load (*lib.db)),
           store (sv::virt::makeDatabaseStore (*lib.db, vocabulary)), catalogue (*lib.db), renderer (libraryRoots (*lib.db))
     {
         const auto roots = libraryRoots (*lib.db);
         REQUIRE (std::any_of (roots.begin(), roots.end(), [&] (const fs::path& r) { std::error_code ec; return fs::equivalent (r, lib.root, ec); }));
-        for (const auto& s : pipelineSources()) samples[s.rel] = lib.sampleId (s.rel);
+        for (const auto& s : sources) samples[s.rel] = lib.sampleId (s.rel);
         out = lib.tmp.path / "Exports";
         fs::create_directories (out);
         ex::RenderCacheConfig cfg;
@@ -403,5 +404,46 @@ TEST_CASE ("integration, export end to end: a virtual sample of a 48 kHz source 
     const auto run = p.exportPack (pack, "Mixed Rate Pack", t, ex::TargetKind::folder, "0190c2a1-7e00-7000-8000-00000000f005");
     INFO (itemErrors (run.report));
     CHECK (run.report.state == ex::JobState::completed);
+    CHECK (hashTree (p.lib.root) == p.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, export end to end: originals and virtual samples of 32 kHz and 22.05 kHz sources converted to 44.1 kHz",
+           "[integration][export][conversion]")
+{
+    // Old break and sampler-era material is often at rates other than 44.1, 48 and 96 kHz. F's export converts an
+    // original with convert() and renders a virtual sample at its source's rate, then converts that render
+    // (ADR-0030); C's convert() changed rates only between 44.1, 48 and 96 kHz, so these items failed (lead, 20:55).
+    auto sources = pipelineSources();
+    sources.push_back ({ "Breaks/Amen 32k 16 mono.wav", sine (110, 0.5, 0.5, 32000), 32000, 1, WavOptions {} });
+    sources.push_back ({ "Breaks/Think 22k05 16 stereo.wav", sine (220, 0.5, 0.5, 22050, 2), 22050, 2, WavOptions {} });
+    Pipeline p (LibraryOrigin::fresh, sources);
+    p.addVirtual ("Breaks/Amen 32k 16 mono.wav", "Amen down an octave", [] (rc::Recipe& r) { r.pitch.transposeSemitones = -12; });
+    p.addVirtual ("Breaks/Think 22k05 16 stereo.wav", "Think reversed", [] (rc::Recipe& r) { r.region.reverse = true; });
+    const auto pack = p.packProject ("Old Rates Pack", { { "Breaks", { p.sample ("Breaks/Amen 32k 16 mono.wav"), p.sample ("Breaks/Think 22k05 16 stereo.wav"),
+                                                                       p.virtualSample ("Amen down an octave"), p.virtualSample ("Think reversed") } } });
+    ex::AudioTarget t;
+    t.mode = ex::AudioTarget::Mode::convert;
+    t.sampleRate = 44100;
+    t.bitDepth = 16;
+    const auto run = p.exportPack (pack, "Old Rates Pack", t, ex::TargetKind::folder, "0190c2a1-7e00-7000-8000-00000000f006");
+    INFO (itemErrors (run.report));
+    CHECK (run.report.state == ex::JobState::completed);
+    CHECK (run.report.count (ex::ItemState::done) == 4);
+    // every file written is at 44.1 kHz and as long as round-half-even (frames x 44100 / source rate): the originals
+    // (0.5 s) 22,050 frames each, the octave-down virtual sample (32,000 frames at 32 kHz) 44,100, the reversed one 22,050
+    std::multiset<std::int64_t> lengths;
+    bool rates = true;
+    if (! run.report.target.empty() && fs::exists (run.report.target))
+        for (const auto& e : fs::recursive_directory_iterator (run.report.target))
+        {
+            if (e.path().extension() != ".wav") continue;
+            auto reader = sv::audio::PcmReader::open (e.path());
+            REQUIRE (reader.ok());
+            const auto info = (*reader)->info();
+            rates = rates && info.sampleRate == 44100;
+            lengths.insert (info.frames);
+        }
+    CHECK (rates);
+    CHECK (lengths == std::multiset<std::int64_t> { 22050, 22050, 22050, 44100 });
     CHECK (hashTree (p.lib.root) == p.lib.sourcesBefore);
 }
