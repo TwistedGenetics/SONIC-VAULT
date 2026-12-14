@@ -65,6 +65,20 @@ A `d239a72`, B `ab75328`, C `5848828` + `f1f7dd1`, D `ec9d13d`, E `7d41d92`, F `
 - **Not yet covered:** the render-key conformance run (C's renderer through F's check) and the editor self-test in CI (step
   added to `build.yml` on develop for the next run). Running the integrated app on macOS (owner's Mac) needs the owner.
 
+**Run 2 (`80fe1d9`, run 49258482304):** the newest heads (B's screens 02–09 and SV-R26; C's fixes of A's review; D's set
+0.6.0 ports; E's mapped rows), a second round of B+C conflicts resolved by union (`eaad412`), 0010 refreshed from D's proposal
+(comments only), and the render-key conformance test. Only the 3 intended failures: Windows 526/529, macOS 542/545,
+Linux ASan/UBSan 537/540 with no sanitizer report in our code. The TSan job was cancelled by the next push.
+
+**Run 3 (`bacfcae`, run 49264623351): the first run with the macOS app-level steps** (CI fix `accb15f`; before it, they
+were skipped on every branch with intended failures). Test steps: only the 3 intended failures (Windows 526/529, macOS
+542/545, macOS TSan 539/542 with no ThreadSanitizer report, Linux 537/540 with no sanitizer report). Render-key
+conformance passes on all three systems. macOS app steps pass: the deployment target check, GUI screenshots and baselines, the
+evidence self-test, SV-R26 scripted use, DMG packaging, and the packaged app opening existing libraries at schemas 2–7 and current.
+**One real defect found: the editor self-test aborts on exit on macOS.** Every check prints "ok", then the app
+terminates with `std::system_error: mutex lock failed: Invalid argument` (a mutex used after destruction during shutdown).
+Linux does not show it. Stream C is reproducing it on the integrated tree (ASan/TSan GUI builds) and fixing it.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
