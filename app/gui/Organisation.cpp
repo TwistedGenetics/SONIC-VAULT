@@ -479,7 +479,7 @@ SmartPreview computeSmartPreview (db::Database& db, const search::SmartQuery& q,
     const auto compiled = search::compile (q, db, vocab);
     if (! compiled.ok()) { p.problem = compiled.problems.front(); return p; }
     std::map<std::int64_t, std::string> offlineLibraries;
-    for (auto& l : library::listLibraries (db))
+    for (auto& l : library::listLibraries (db, false))    // the recorded state, as the rows' (SV-R26: no disk here)
         if (l.enabled && ! l.online) offlineLibraries[l.id] = l.name;
     if (compiled.match == search::SmartQuery::Match::any && ! compiled.anyOf.empty())
     {
@@ -581,7 +581,7 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
     categories.erase (std::unique (categories.begin(), categories.end()), categories.end());
     std::sort (genres.begin(), genres.end(), [] (const auto& x, const auto& y) { return x.second < y.second; });
     genres.erase (std::unique (genres.begin(), genres.end()), genres.end());
-    libraries = library::listLibraries (model.database());
+    libraries = model.libraries();      // SV-R26: no disk on the message thread
 
     styleEditor (name, true);
     name.setText (utf8 (setup.name), false);

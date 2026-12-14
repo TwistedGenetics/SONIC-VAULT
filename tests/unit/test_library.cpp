@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#include <chrono>
 
 using namespace svtest;
 using Catch::Matchers::WithinAbs;
@@ -525,4 +526,43 @@ TEST_CASE ("Edits stay responsive while scanning, cancelling and backing up conc
     CHECK (ui->checkIntegrity (true).ok);
     auto backup = sv::db::Database::open (t.path / "backup.sqlite", sv::db::Database::Mode::readOnly);
     CHECK (backup->checkIntegrity (false).ok);
+}
+
+// SV-R26 (Stream A, 14 December 2026): the interface lists the libraries without touching the disk; whether a
+// root is reachable is asked of the disk on a worker (AppModel::checkLibrariesLater). With a slow drive
+// simulated (each root check waits), the listing without the disk takes no time and gives the recorded state;
+// the disk check takes the delay and sees what is there now. (That the app's message thread does not wait is
+// checked by the app's evidence self-test, with the same simulated delay.)
+TEST_CASE ("Libraries are listed without the disk for the interface; the disk check is separate and may be slow (SV-R26)", "[library][volumes]")
+{
+    TempDir dir;
+    const auto here = dir.path / "Drives" / "Here", gone = dir.path / "Drives" / "Gone";
+    writeWav (here / "Kick_01.wav", sine (55, 0.8, 0.2, 8000), 8000, 1);
+    writeWav (gone / "Snare_01.wav", sine (200, 0.8, 0.2, 8000), 8000, 1);
+    auto db = sv::db::openLibraryDatabase (dir.path / "lib.sqlite");
+    lib::registerLibrary (*db, here, "Here");
+    lib::registerLibrary (*db, gone, "Gone");
+    fs::remove_all (gone);                                     // the drive went away; nothing recorded it yet
+    struct Reset { ~Reset() { lib::setRootCheckDelayForTests (0); } } reset;
+    lib::setRootCheckDelayForTests (300);                      // a slow drive: each root check waits 300 ms
+    using Clock = std::chrono::steady_clock;
+    auto ms = [] (Clock::time_point t0) { return std::chrono::duration<double, std::milli> (Clock::now() - t0).count(); };
+
+    auto t0 = Clock::now();
+    const auto recorded = lib::listLibraries (*db, false);
+    const double withoutDisk = ms (t0);
+    REQUIRE (recorded.size() == 2);
+    for (const auto& l : recorded) CHECK (l.online);           // the recorded state: both were online when registered
+    CHECK (withoutDisk < 150.0);                               // no root was checked (one check alone takes 300 ms)
+
+    t0 = Clock::now();
+    const auto checked = lib::listLibraries (*db);
+    const double withDisk = ms (t0);
+    CHECK (withDisk >= 600.0);                                 // two roots, each checked with the delay
+    std::map<std::string, bool> online;
+    for (const auto& l : checked) online[l.name] = l.online;
+    CHECK (online["Here"]);
+    CHECK_FALSE (online["Gone"]);
+    CHECK (lib::rootOnline (here));
+    CHECK_FALSE (lib::rootOnline (gone));
 }

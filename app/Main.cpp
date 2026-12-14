@@ -1033,10 +1033,20 @@ private:
             model->select (std::min (5, (int) model->resultCount() - 1), false);
             refreshSelected = model->selectedId();
             model->refresh (true);
+            // SV-R26: a slow drive. Every check of a library's root now waits 1.5 s, on whichever thread makes
+            // it; the sidebar rebuild, the result summary and each library's details must not wait for it.
+            sv::library::setRootCheckDelayForTests (1500);
+            slowChecksBefore = model->libraryChecksArrived();
+            const double slowStart = juce::Time::getMillisecondCounterHiRes();
+            model->rebuildTree();
+            (void) model->tree();
+            (void) model->resultSummary();
+            for (const auto& l : model->libraries()) (void) model->libraryInfo (l.id);
+            slowRootMs = juce::Time::getMillisecondCounterHiRes() - slowStart;
             countsWaitStartMs = juce::Time::getMillisecondCounterHiRes();
             ++step;
         }
-        else if (step == 3 && model->countsBusy() && juce::Time::getMillisecondCounterHiRes() - countsWaitStartMs < 20000.0) {}
+        else if (step == 3 && (model->countsBusy() || model->libraryCheckBusy()) && juce::Time::getMillisecondCounterHiRes() - countsWaitStartMs < 20000.0) {}
         else if (step == 3)
         {
             stopTimer();
@@ -1050,6 +1060,17 @@ private:
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
                 for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                // SV-R26 (Stream A, 14 December 2026): with a slow drive simulated (step 2), the interface did not
+                // wait for the disk; the check of the roots arrived from the worker, with the delay in it.
+                {
+                    sv::library::setRootCheckDelayForTests (0);
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "slow drive: %s\n", why.c_str()); rc = 1; };
+                    if (slowRootMs < 0 || slowRootMs >= 83.0) fail ("the message thread took " + std::to_string (slowRootMs) + " ms (limit 83 ms, unchanged)");
+                    if (model->libraryChecksArrived() <= slowChecksBefore) fail ("no check of the libraries' roots arrived from the worker");
+                    else if (model->lastLibraryCheckMs() < 1500.0) fail ("the simulated delay was not in the worker's check");
+                    else std::fprintf (stderr, "slow drive: the sidebar, the summary and %d libraries' details took %.1f ms on the message thread; the roots' check took %.1f ms on the worker\n",
+                                       (int) model->libraries().size(), slowRootMs, model->lastLibraryCheckMs());
+                }
                 // SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are made on
                 // the worker, never on the message thread, and they are the counts made directly.
                 {
@@ -1257,6 +1278,8 @@ private:
     bool checkDone = false, synthetic = false, syntheticStarted = false;
     double countsWaitStartMs = 0;   // SV-R26: when the self-test asked for new interface counts
     std::optional<std::int64_t> refreshSelected;   // SV-R26: the sample selected when it did
+    double slowRootMs = -1;                         // SV-R26: message-thread time with a slow drive simulated
+    int slowChecksBefore = 0;
 };
 
 class PreferencesPanel final : public juce::Component
