@@ -290,3 +290,73 @@ section; the code head is `b73a371`.
 1. The next revision (key, tempo with a phrase-level seam test for F-D22, root-note with candidates when refused for F-D27), developed on development material, fresh9 included.
 2. fresh10 run once on that revision, recorded with its commit; C++ ports of it with parity.
 3. D-13 on the reference Mac and D-14, both waiting for the owner.
+
+### Continuation, 14 December 2026 (the lead's second list)
+
+**Decisions recorded here**
+- **Lead, schema option (a):** the chain is numbered and applied in order (9 B, 10 D, 11 E, 12 F). 11 depends on 10 (E's
+  trigger reads `ml_models.state`). D's order test keeps all six permutations. It asserts that (B, D, E) applies and that
+  (E, B, D) fails with exactly that trigger error. E is re-pinned to `567fd3f` (`6bfebda`).
+- **Lead:** the single fresh10 run may use the high-priority queue lane; fresh10 must run exactly once.
+
+**Commits**
+| Commit | What |
+|---|---|
+| `9ac29bd` | merge of `develop` (`bca66e5`): parity steps under `!cancelled()` |
+| `6bfebda` | schema: E re-pinned, dependency 11 → 10 recorded and tested |
+| `6fe58f7` | `tempo/0.6.0-proto` (F-D22, phrase-level seam), `root-note/0.5.0-proto` (F-D27), set `0.6.0`, development records |
+| `24ea638` | set `0.6.0` frozen for its single fresh10 run `[skip ci]` |
+| `c01ab8b` | fresh10 run once: raw records `[skip ci]` |
+| `29b988c` | C++ ports `tempo/0.6.0`, `root-note/0.5.0`; parity fixtures; Catch2 cases |
+| (this commit) | parity record, VALIDATION.md, PORT-VALIDATION.md, stream doc, this section `[skip ci]` |
+
+**Development of set 0.6.0, honestly**
+- **A first tempo draft was rejected on development evidence.** It used a phrase seam ≥ 0.7 plus a grid rule for 2-bar
+  loops. On a new stress null of 200 near-whole-beat excerpts it raised the wrong exact tempos from 63 to 79.
+- **The frozen rule adds none:** phrase seam ≥ 0.98, 16 beats or more only.
+- [Development record](../../research/ai-dsp/validation/session-2026-12-14/revision-0.6.0-development.md).
+
+**fresh10, run once on the frozen set** (`c01ab8b`; svrun "fresh10", high-priority lane; 06:24:38–06:28:25 UTC)
+- Gating: **508 PASS, 87 FAIL, 0 ERROR of 595.** Synthetic evidence, not real-world accuracy.
+- Re-queued once before it ran. The first queue entry had a two-hour tool limit and could have been stopped mid-run.
+  It was stopped while still waiting (no clone, no real method run). The record and the run directory were checked
+  before and after: exactly one run.
+- Results by finding (details in VALIDATION.md):
+  - F-D22: 4-bar loops 8/8 exact; 2-bar loops 17/20.
+  - F-D8: 11/11.
+  - F-D25: 0/72 wrong.
+  - F-D27: 29/30 candidates.
+  - **F-D24 not fixed:** 79/288 wrong.
+  - **F-D12:** detuned chords 3/4 get a key.
+
+**Findings recorded in this package**
+- **F-D28 (new, open, medium):** the bar-level seam test of every tempo version snaps near-whole-beat excerpts to a
+  wrong exact tempo: 63 of 200 on the stress null (seeds 67100–67299).
+- **F-D29 (new, open, medium):** fresh10 `ROOT10-WIDE-37-12saws-40c`, a wide Reese read as MIDI 56 (its third harmonic)
+  with gate ok. A wrong root, not a refusal; the decision is root-note/0.3.0's, unchanged since.
+- **Open from before:** F-D24, F-D12 (detuned chords), F-D22 (one-phrase loops), four and five hits (E-116 reviewer),
+  F-D17 (owner).
+
+**Tests and CI (continuation)**
+- Development matrices (set 0.5.0 → 0.6.0, ten matrices): no verdict from PASS to FAIL ([tables](../../research/ai-dsp/validation/session-2026-12-14/revision-0.6.0-development/before-after/)).
+- Python, affected modules (before the freeze): 97 OK.
+- Python, full suite:
+  - at `29b988c` without the CLI: 123 OK, 2 skipped;
+  - with the CLI, clean clone: 123 OK, none skipped.
+- C++ at `29b988c` (`svtest.sh D libs -R <the D case names>|ai_dsp_port_validation_report`): 35/37 pass; the 2 failures are
+  the intended gating ones; the new tempo/0.6.0 and root-note/0.5.0 cases pass. Analytic report 463/465, unchanged.
+- Parity at `29b988c`: 1,249/1,249 (174 new).
+- Not run locally: sanitizer builds (shared queue); CI runs them.
+- **Push (CI 1 of the 2 approved):** `ec9d13d..29b988c`, fast-forward after the ancestor check; the merge `9ac29bd` is
+  kept.
+- **CI at `29b988c`:**
+  - Phase 0 checks `49243890219` **success**;
+  - Stream checks `49243882888`: Python prototypes **success**; Linux x64 all stream tests with sanitizers 205/207, and
+    the **parity step now runs** (`!cancelled()`): `test_quick_fixtures_agree` OK under the sanitizer build;
+  - Build and test `49243890207`: Linux GUI and screenshot regression **success**; Linux x64 with sanitizers 205/207;
+    macOS arm64 213/215; macOS arm64 ThreadSanitizer 210/212; Windows x64 197/199.
+  - **Every failing job fails on exactly the two intended gating tests.** The analytic report is 463/465 on every
+    platform (the KEY3 and KEY4 rows). "No sanitizer reports in Sonic Vault code" on both Linux jobs; KI-71 is listed as
+    before; no ThreadSanitizer report.
+- **Docs push (no CI):** this commit, `[skip ci]`. CI budget: both approved CI pushes are accounted for (`b73a371` earlier
+  and `29b988c`).

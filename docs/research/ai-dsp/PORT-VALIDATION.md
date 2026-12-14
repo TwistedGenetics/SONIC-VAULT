@@ -254,6 +254,24 @@ One earlier comment claim was wrong and is corrected: the design's passband ripp
 - **New test cases:** "key/0.5.0: full segments only ..." (Reese MIDI 29 and 33: no key and one series; natural-minor loops: the key or the pair holding it; a major progression keeps its key; the default stays key/0.3.0) and "tempo/0.4.2 and 0.5.0: ..." (pads: no tempo and, on the low-onset path, a percussive share below 0.02; four and five equal hits: share at least 0.02; a sparse loop that 0.4.0 accepts stays accepted; random hits are never a sparse loop; the default stays tempo/0.4.0).
 - **Not run locally:** ASan, UBSan and TSan builds (the shared workspace's build queue); the CI Linux job runs the stream tests with sanitizers.
 
+## Session of 14 December 2026, continued: tempo/0.6.0 and root-note/0.5.0
+
+**What was ported** (`29b988c`): set 0.6.0's new versions, selectable; **the defaults are unchanged** (E-116).
+- **`tempo/0.6.0`** (`TempoMethod::v060`): `seamCorrelation (..., barsBack)`. When the bar-level seam is below 0.7, a loop of 16 beats or more snaps when its seam correlates at least 0.98 with the boundary one phrase earlier (`phraseEvidence == "phrase_seam"`, `phraseSeam`); the loop-length rule accepts it too.
+- **`root-note/0.5.0`** (`RootNoteMethod::v050`): on the gates `atonal` and `not_single_pitch`, `octaveCandidates` around `seriesCentre` when `explainedBy (P, centre, 60 cents)` is at least 0.95 and `spectralFlatness` is below 0.05; `seriesHz`, `seriesExplained` and `spectralFlatness` are recorded. `ml_Partials` gains `explainedBy` with a cents tolerance, `spectralFlatness` and `seriesCentre`. The candidates code of 0.4.0 is shared (`candidatesFor`), its arithmetic unchanged.
+- **CLI:** `tempo ... 0.6.0` (`phrase_evidence`, `phrase_seam`), `root ... 0.5.0` (`series_hz`, `series_explained`, `spectral_flatness`).
+
+**Tolerances** (in `port_parity.py`'s docstring, written before the first run): tempo/0.6.0 as 0.5.0, phrase evidence exact, phrase seam within 1e-9; root-note/0.5.0 as 0.4.0, series centre within 1e-6 Hz, explained share and flatness within 1e-9. New fixtures (`tempo060_fixtures`, `root050_fixtures`) come from development material only (fresh7, fresh8 and fresh9 designs with other seeds; generated chords and noise).
+
+**Results** (at `29b988c`):
+
+| Check | Result |
+|---|---|
+| Parity, full (clean clone, CLI built from the same sources; 486.5 s) | **1,249 of 1,249 fixtures agree** ([record](validation/port/parity.md)): 174 new, tempo/0.6.0 98 and root-note/0.5.0 76. Phrase seam within 8.9e-16, series centre within 5.7e-14 Hz, explained share within 2.2e-16, flatness within 5.6e-16 |
+| Catch2 and ctest (local build `libs`) | 37 tests matched: 35 pass, 2 fail as intended (the key/0.3.0 MIDI 29 case; the report's KEY3 and KEY4 rows). The new cases "tempo/0.6.0: ..." and "root-note/0.5.0: ..." pass |
+| Analytic report | 463 PASS, 2 FAIL, 0 ERROR of 465 gating rows, unchanged |
+| Python prototypes with the CLI | 123 OK, none skipped |
+
 ## Reproduce
 
 ```sh

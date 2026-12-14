@@ -674,3 +674,60 @@ Gating: 301 PASS / 213 FAIL → 493 / 21, 0 ERROR; 192 verdicts from FAIL to PAS
 | F-D17 range edge | Owner | unchanged | Owner's range |
 
 Synthetic material only. These counts describe generated stimuli, not real libraries.
+
+# Session of 14 December 2026, continued: set 0.6.0 (tempo/0.6.0-proto, root-note/0.5.0-proto) and its fresh10 run
+
+Synthetic material only. Development record: [revision-0.6.0-development.md](validation/session-2026-12-14/revision-0.6.0-development.md); freeze: [FREEZE.md](validation/session-2026-12-14/fresh10-run/FREEZE.md).
+
+## Order of work
+1. fresh10 committed (`bc48eff`) before any work on this revision.
+2. `tempo/0.6.0-proto` (F-D22, the phrase-level seam test) and `root-note/0.5.0-proto` (F-D27, candidates when refused), developed on the original, fresh and dnb matrices, fresh3 to fresh9 and generated sets (`6fe58f7`). A first tempo draft was rejected on a new stress null (it added 16 wrong exact tempos).
+3. Set `0.6.0` frozen (`24ea638`).
+4. fresh10 run once on set `0.6.0` (`c01ab8b`, [records](validation/session-2026-12-14/fresh10-run/)).
+
+## Development evidence (set 0.5.0 -> 0.6.0)
+- No verdict moved from PASS to FAIL in any development matrix.
+- fresh9 (development since 14 December): 493 -> 504 of 514 gating rows. Six 4-bar loops whose bars differ are now snapped exactly; five refused wide Reese basses now carry octave candidates.
+- fresh7: 878 -> 879 (the original F-D27 case).
+- Stress null of 200 near-whole-beat excerpts: wrong exact tempos 63 -> 63; loops exact 106 -> 107 of 120.
+
+## fresh10, run once
+
+The run: `svrun.sh fresh10` with [run-fresh10.sh](validation/session-2026-12-14/fresh10-run/run-fresh10.sh) at `24ea638`, in a clean clone.
+- The stub-only fingerprint check matched first; then one real run, 06:24:38–06:28:25 UTC, exit 1.
+- Environment: Linux x86-64, Python 3.13.18, NumPy 2.5.3, SciPy 1.18.1.
+- **Gating: 508 PASS, 87 FAIL, 0 ERROR of 595.** Characterisation (four and five equal hits, reported only, E-116): 14 of 16 get a tempo.
+- fresh10 is used from now on.
+
+| Group (finding) | Result | What it says about set 0.6.0 |
+|---|---|---|
+| TEMPO10-SPARSE4, 4-bar loops whose bars differ (F-D22) | **8 / 8** exact | The phrase-level seam test holds on untouched material |
+| TEMPO10-SPARSE2, 2-bar loops (F-D22) | 17 / 20 | Open as declared: two one-phrase loops unsnapped (157.18 for 157, 164.88 for 165); one refused (`kd10_b` at 173) |
+| TEMPO10-PAD, pads and a sustained chord (F-D8) | **11 / 11** no tempo | Holds |
+| TEMPO10-STRAIGHT, DENSE, NULL, THREEHITS | 6/6, 6/6, 11/11, 8/8 | No regression |
+| KEY10-I-iii (F-D25) | **0 / 72** wrong (36 right, 36 pairs) | Holds |
+| KEY10-CONTROL | 0 / 72 wrong | Holds |
+| KEY10-NONTONIC-HELD (F-D24) | **43 / 216 wrong**: III–III–VII–i 36/36 (read as the VII key, e.g. A# major for C minor); i–iv–iv–VI 7/12 (triangle only) | **Not fixed.** fresh9's 0/216 did not carry over to progressions whose chords fit three keys' scales |
+| KEY10-VAMP (F-D24) | **36 / 72 wrong**: I–V–I–V 36/36 (read as the V key); i–iv–i–iv 0/36 | **Not fixed** for major two-chord vamps |
+| KEY10-SINGLE (F-D12) | 3 / 24 get a key: the detuned maj7, minor and sus4 chords (harmonic change 0.17–0.41); all 20 single Reese notes refused | **Partly fixed**: single notes yes, detuned chords no |
+| ROOT10-WIDE and WIDE-LP candidates (F-D27) | **29 / 30** | Fixed for refused notes |
+| ROOT10-WIDE-37-12saws-40c | Gate ok, root **56** (37 + 19: the third harmonic); candidates [44, 56, 68] | **New finding F-D29**: a wrong root with gate ok, not a refusal (the decision is root-note/0.3.0's, unchanged since) |
+| ROOT10-CLEAN | 9 / 9 | Holds |
+
+These are synthetic results. They show where the methods fail on material they were not developed on. They are not
+real-world musical accuracy.
+
+## Findings after fresh10
+
+| Finding | Status | Evidence | Next |
+|---|---|---|---|
+| F-D12 | Single notes fixed; **detuned chords open** | fresh10 3/4 chords get a key | A one-chord test beside the single-series test |
+| F-D22 | **Fixed for loops of two phrases or more**; open for one-phrase loops | fresh10 8/8 and 17/20 | A length-error measure for one-phrase loops (with F-D28) |
+| F-D24 | **Open** | fresh10 79/288 wrong (III–III–VII–i, I–V–I–V) | Tonic evidence when several scales fit equally: refuse or report the ambiguity instead of choosing by profile |
+| F-D25 | Fixed (fresh10 0/72) | | |
+| F-D8 | Fixed (fresh10 11/11) | | Four and five hits: the reviewer (E-116) |
+| F-D27 | Fixed for refusals (fresh10 29/30) | | |
+| F-D28 (new) | **Open**, medium | Stress null: 63/200 near-whole-beat excerpts snapped to a wrong exact tempo, every version | A seam test that measures the length error |
+| F-D29 (new) | **Open**, medium | fresh10: a wide Reese (12 saws ±40 cents, MIDI 37) reported as MIDI 56, gate ok | Octave-and-fifth check in the root-note decision; candidates that include sub-harmonics |
+
+The next revision needs new untouched material (fresh11), committed before it.
