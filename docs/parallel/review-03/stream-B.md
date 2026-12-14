@@ -6,8 +6,8 @@ Implementation evidence, not independent verification (D-29).
 ## 1. Reviewed commit
 
 - **Branch:** `phase-2/library-organisation` (draft PR #4).
-- **Package head:** `d091357` (code, pushed 14 December 2026, about 08:31 UTC). This file is committed on top of it with `[skip ci]`.
-- **Commits of this session** (on top of `18abd0f`): `9655a90`, `14da2c8`, `79fa53c`, `692a60c`, `5d678ba` (push 1), `9bf8358`, `a2330d8` (push 2); continuous mode: `bae40d4`, `ab75328` (push 3), `8d5991e`, `6c473ae`, `d091357` (push 4); listed in §13 and §14.
+- **Package head:** `184a0e23` (code, pushed 14 December 2026, about 13:16 UTC; push 5). This file is committed on top of it with `[skip ci]`. The first round's head was `d091357`.
+- **Commits of this session** (on top of `18abd0f`): `9655a90`, `14da2c8`, `79fa53c`, `692a60c`, `5d678ba` (push 1), `9bf8358`, `a2330d8` (push 2); continuous mode: `bae40d4`, `ab75328` (push 3), `8d5991e`, `6c473ae`, `d091357` (push 4), `8d22e50` (macOS flag, `[skip ci]`), `91231721`, `c3dfafa0`, `184a0e23` (push 5); listed in §13, §14 and §15.
 - **Last CI-green commit before this session:** `18abd0f` (2 December 2026): Build and test 46889574932, Stream checks 46889553607, Phase 0 checks 46889574919, all **success**.
 - **Develop merged:** `138e046` (merge `778a910`), which brings D-34 to D-42. `develop` has moved on since (to `5f76010`, the lead's session log of 14 December); it was not merged in this session (no code change on `develop` that this stream needs; one fewer CI risk).
 
@@ -19,6 +19,7 @@ Implementation evidence, not independent verification (D-29).
 | Smart folder and saved search definitions (All/Any, D-38) | `modules/sv_search/include/sv/search/SmartQuery.h`, `modules/sv_search/src/SmartQuery.cpp` |
 | Organisation GUI (D-34, D-42) | new: `app/gui/Organisation.{h,cpp}` (screens 02 to 09: menus, dialogues, popovers, panels); hooks in Stream A's files: `app/gui/AppModel.{h,cpp}`, `Panels.{h,cpp}`, `MainComponent.{h,cpp}`, `Theme.{h,cpp}`, `app/Main.cpp`, `app/CMakeLists.txt`; fifteen colour tokens in `design/tokens/modular-dark.json` (five in `79fa53c`, ten in `8d5991e`) |
 | Smart folder evaluation off the interface thread (SV-R26) | `modules/sv_search/include/sv/search/SmartEvaluator.h`, `modules/sv_search/src/SmartEvaluator.cpp` |
+| Backup, check, restore and large undo/redo off the interface thread (SV-R26) | `modules/sv_virtual/include/sv/virtual/OrganisationWorker.h`, `src/OrganisationWorker.cpp`; progress and cancel in `Backup.h`; `UndoSession::undoneElsewhere` / `redoneElsewhere` |
 | Tests, benchmark, fuzzing | `tests/streams/organisation.cmake`, `tests/streams/organisation/` (`test_*.cpp`, `fuzz/`, `fixtures/`) |
 | Proposed migration 9 | `schema/proposed/B-organisation.sql` |
 | Approved mockups and comparisons | `design/organisation/png/` (approved, D-34, commit 71cd978); `design/organisation/compare/` |
@@ -43,7 +44,11 @@ Implementation evidence, not independent verification (D-29).
 | 49244901472 | Phase 0 checks | `d091357` | **success** |
 | 49244901420 | Build and test (all platforms, Linux GUI screenshots) | `d091357` | **success** |
 
-CI-triggering pushes this session: **4 of 4** (two at first, two more approved by the lead for continuous mode: `18abd0f..5d678ba`, `5d678ba..a2330d8`, `1d347e1..ab75328`, `ab75328..d091357`). This file is pushed with `[skip ci]`.
+| 49295070557 | Stream checks | `184a0e23` | **success** |
+| 49295087090 | Phase 0 checks | `184a0e23` | **success** |
+| 49295087344 | Build and test (Windows x64, macOS arm64 app and tests, macOS ThreadSanitizer, Linux sanitizers, Linux GUI screenshots) | `184a0e23` | **success** |
+
+CI-triggering pushes this session: **5 of 5** (two at first, three more approved by the lead for continuous mode: `18abd0f..5d678ba`, `5d678ba..a2330d8`, `1d347e1..ab75328`, `ab75328..d091357`, `5d9e44c4..184a0e23`). This file is pushed with `[skip ci]`.
 
 ## 4. Failures, exclusions and skips
 
@@ -96,6 +101,9 @@ Environment: cloud workspace, x86_64 Linux, 2 cores; GCC 13.3, RelWithDebInfo, s
 | Organisation, contracts and GUI checks, final | `svtest.sh sv-wt/B gui -R "organisation\|contracts\|gui"` | build of 08:28 = tree of `d091357` | **71 of 71 passed**, incl. `gui_theme_has_no_literal_colours` (which had caught a false match before the push) |
 | Linux GUI job, locally, final | as above (screenshots, `--evidence-selftest`, `compare_screenshots.py`) | build of 08:28 = `d091357` | screenshots rc 0; self-test rc 0 with the D-39 line; **baselines 7 of 7 PASS, mean 0.0** |
 | Organisation comparisons, final | `xvfb-run design/organisation/compare/make_compare.sh build/local-gui /tmp/b-org-compare` | same | all nine screens composed (16 comparisons, §8) |
+| **Second round.** Organisation, contracts and GUI checks | `SV_PRIORITY=high svtest.sh sv-wt/B gui -R "organisation\|contracts\|gui"` (high lane by the lead's instruction) | build of 13:09 = tree of `184a0e23` | **74 of 74 passed**: the 71 above and the new worker test, the steps-applied-elsewhere test and the undo-label test. Earlier runs of the same day found three defects in the new code (a 160 ms plan copy on the calling thread; a 50,000-reference replace is over the undo step bound by design, so the test was wrong to expect an undo step; a job's `done` could not start the next job at once) and one in the test (node ids change in a replace); all fixed before the push |
+| Worker test, verbose | `svtest.sh sv-wt/B gui -R "worker" -V` | same | passed. 50,000 references (synthetic rows, sandbox, not a benchmark): the check started in 5.8 ms on the calling thread and ended after 2,073 ms; the restore started in 0.07 ms and ended after 2,599 ms; removing 12,500 references: the undo on the worker started in 0.06 ms and ended after 645 ms, the redo 0.06 ms and 410 ms; the same undo on the calling thread took 663 ms |
+| Linux GUI job, locally, second round | screenshots, `--evidence-selftest`, `compare_screenshots.py` | build of 13:09 | screenshots rc 0; self-test rc 0 with the D-39 line; **baselines 7 of 7 PASS, mean 0.0**; comparisons regenerated (31 MB in all, no new files) |
 
 **SV-R26 measurement** (Stream A's request: message-thread time with an Any folder over a large library, by the stall monitor's scopes). Method: `SonicVault --screenshot … --organisation --measure-any` on the comparison database (214,388 rows: the showcase library plus synthetic rows; migration-9 proposal applied), an Any smart folder "category Reese, or 170–176 BPM" with 32,427 results; wall time on the message thread around the calls that carry the stall monitor's scopes, three rounds; "before" is the same build with every count and row on the calling thread (as up to `a2330d8`), "after" is the worker path. Build of 08:28 (`d091357`), Xvfb, the shared 2-core cloud workspace under load from other streams; not the reference Mac.
 
@@ -113,12 +121,12 @@ Approved reference: the nine screens of `design/organisation/png/` (D-34, commit
 
 | Screen | Status | Comparison |
 |---|---|---|
-| 01 Sidebar overview | **built** (component 1 and 2) | `01-sidebar-overview-{1x,2x,difference}.png`; 9 deviations listed: 3 resolved by the screen 07 work (order, handles, offline tag), 1 waits for the folder inspector (component 9), the rest are example content or Phase 1 elements outside Stream B |
+| 01 Sidebar overview | **built** (component 1 and 2), with the inspector's Folder tab (component 9, second round) | `01-sidebar-overview-{1x,2x,difference}.png`; 9 deviations listed: 4 resolved (order, handles, offline tag, Folder tab), the rest are example content or Phase 1 elements outside Stream B |
 | 05 Smart folder editor | **built**, with the All/Any choice (D-38) | `05-smart-folder-editor-{1x,2x,difference}.png`, and `05-smart-folder-editor-any-{1x,difference}.png` for the Any state the mockup does not draw; 10 deviations listed, all minor |
 | 02 Context menu | **built** (continuous mode) | `02-context-menu-{1x,2x,difference}.png`; 5 deviations, all minor |
 | 03 Colour and icon | **built** | `03-colour-and-icon-{1x,2x,difference}.png`; 4, minor or example content |
 | 04 Drag and drop | **built** | `04-drag-and-drop-{reorder,into,samples,deny}-1x.png` (+ `deny` at 2x): the board's four moments, each in the window; 5, minor |
-| 07 Collection | **built in part** | `07-collection-{1x,2x,difference}.png`; 7 deviations; open: virtual and pending rows, the Collection/Folder inspector tab (component 9), Play in order (needs Phase 3 playback) |
+| 07 Collection | **built** (second round: virtual and not-found rows, the Collection tab) | `07-collection-{1x,2x,difference}.png`; 8 deviations, 2 of them now resolved; open: Play in order (needs Phase 3 playback) |
 | 06 Saved searches | **built** | `06-saved-searches-{1x,2x,difference}.png`; 7, minor, example content or Phase 1 elements |
 | 08 Backup and restore | **built** | `08-backup-and-restore-{1x,2x,difference}.png` (restore check), `-backup-` and `-damaged-`; 5, of which one is the owner's later decision D-37 |
 | 09 Icon import | **built** | `09-icon-import-{1x,2x,difference}.png` and the refusal `09-icon-import-refusal-1x.png`; 2, minor |
@@ -144,11 +152,13 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 
 | # | Item | Severity | Status |
 |---|---|---|---|
-| 1 | Screen 07 in part: linked virtual samples and "not found after restore" items are counted under the rows, not listed as rows (needs a row type for both); the Collection/Folder inspector tab (component 9) is not built; Play in order needs Phase 3 playback | Medium (D-42 deliverable incomplete for 07 and component 9) | Open; next increment |
+| 1 | **Fixed (second round):** screen 07's virtual and not-found rows and the inspector's Folder / Collection tab (component 9) are built. Left: Play in order (needs Phase 3 playback); playing a virtual sample needs Stream C's renderer | was Medium | **Fixed**; Play in order open (Phase 3) |
 | 2 | **Fixed (SV-R26, Stream A's High and Medium):** an Any smart folder was listed, and every smart folder, collection and folder counted, on the interface thread. Now a worker does both (§7 measurement) | was Medium | **Fixed** in `bae40d4` and `6c473ae` |
 | 3 | Left on the interface thread with an Any folder selected, measured (§7): Phase 1's Review badge count in `refresh` (184 to 250 ms per refresh), the same as with any other source | Low for Stream B (Phase 1 code, Stream A's) | Reported to the lead (§12) |
-| 4 | Restore of a very large organisation runs on the interface thread (a 50,000-item restore took 1.6 s in the sandbox on 2 December) | Medium (SV-R26 for very large restores) | Open |
+| 4 | **Fixed (second round):** the check, restore, backup and the undo and redo of large organisation steps run on the organisation worker, with progress and Stop (§7) | was Medium | **Fixed** |
 | 5 | Screen 05 minor deviations 4 (no icon in the "Put it in" box), 6 ("Colour and icon…" in the editor still opens the interim colour menu: the popover applies at once to an existing node, a folder not yet made needs a pending mode) and 8 (editing saves up to four undo steps); screen 04's ⌥ copy is two undo steps | Low | Open (compare README) |
+| 10 | A replace or add-as-group restore over the undo step bound (16 MiB of changes; a 50,000-reference replace is over it) is kept without an undo step, by design (Organiser.h); the safety backup holds what was there, and the status line now says so. The restore dialogue's "⌘Z undoes the restore" (the approved wording) is then not true for that restore | Low | Open: the dialogue could say it before the restore when the plan is that large (owner wording) |
+| 11 | Virtual samples are listed but cannot be played or inspected here (Stream C's renderer and editor); the inspector's Sample tabs stay empty for them | Low | Open (Stream C) |
 | 6 | Undo of a step recorded before migration 9 that re-creates a saved search gives it no order key (NULL; listed first until the next reorder gives it one). Found and documented by the new test | Low | Accepted behaviour; documented in `ChangeSet.cpp` |
 | 7 | libFuzzer is not run in CI (opt-in CMake option; hand runs recorded in §7) | Low | Open (CI change is the lead's) |
 | 8 | MSVC root cause of the earlier dynamic-Huffman refusals not identified (fixed by the block-header rewrite; passes on Windows since) | Low | Unchanged since Review 02 |
@@ -164,8 +174,9 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 | Backup → restore reproduces the tree; damaged or newer backups refused with a reason | met (`[backup]`) |
 | Smart folders return the same results as the equivalent search | met for All and Any (`[smart]`), and now in the browser |
 | C3 implemented and documented | met (`collections/1.1`) |
-| GUI fidelity to the approved screens | **mostly**: all nine screens built and compared, no major deviation; screen 07 in part and the folder inspector (component 9) open (§8, §10) |
+| GUI fidelity to the approved screens | **met, minor deviations open**: all nine screens and component 9 built and compared, no major deviation (§8; Play in order waits for Phase 3) |
 | SV-R26 for smart folders and sidebar counts | met: evaluated on a worker; regression test; measured (§7) |
+| SV-R26 for backup, restore and large undo | met: on the organisation worker with progress and Stop; regression test (§7) |
 
 ## 12. Requests to the lead and owner questions
 
@@ -235,3 +246,23 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 **Next:** screen 07's virtual and pending rows and the Collection/Folder inspector tab (component 9); restore on a worker; the smart folder editor's colour button through the popover.
 
 **Workspace note:** the build queue was long this session (over an hour per job in the ordinary lane at times); the lead's high lane was used only for the integration item and this branch's check of it.
+
+## 15. Session of 14 December 2026, continued (second continuous-mode round)
+
+**Asked by the lead:** (1) restore of a large organisation off the interface thread, with its own connection, progress, cancel and a regression test, the SV-R26 limit unchanged; (2) the Collection / Folder inspector tab (component 9) with comparisons; (3) screen 07's linked virtual and not-found items as rows; (4) the lows if time allows. One more CI push (five in total), batched; comparison PNGs kept size-conscious.
+
+**Done.**
+- (1) `virt::OrganisationWorker`: check, restore, backup, and undo or redo of one large step, each on a worker with its own connection; progress and Stop; a stopped restore changes nothing. Screen 08 shows the check's and the restore's progress. Undo and Redo of a step over 256 KiB run there too. Tests: §7.
+- (2) Component 9: the Folder / Collection / Project tab before Phase 1's four (a hook in Stream A's `Inspector.{h,cpp}`).
+- (3) Virtual samples and not-found references are rows in the saved order, with their tags, as drawn.
+- (4) Lows: not done (screen 05's colour button, "Put it in" icon, one undo step for editing and for ⌥ copy); they stay open in §10.
+- The lead's question from C's integration self-test (an empty Edit > Undo label after an organisation step): not a product defect. A new test shows the label right after the step. The cause was in that self-test: the message argument of its `check (…)` read `undoLabel()`, and C++ does not fix the order in which a call's arguments are evaluated, so it was read before the rename ran. The lead confirmed and fixed it on the integration branch (`33a54f6`); Stream B changed no code of C's.
+- The proposal `schema/proposed/B-organisation.sql` did **not** change. No contract changed. No dependency added.
+
+**Found by the new tests and fixed before the push:** a copy of a 50,000-reference restore plan took 160 ms on the calling thread (the plan is now shared, not copied); a 50,000-reference replace is over the 16 MiB undo step bound by design, so the test now checks that it is kept without an undo step, with its safety backup, and that the interface says so, and uses a 12,500-reference step for undo and redo on the worker; a job's `done` could not start the next job at once (the worker is now marked idle before `done` runs).
+
+**Commits:** `91231721` (the worker, progress and cancel, UndoSession moves; tests), `c3dfafa0` (screen 08 on the worker, screen 07 rows, the inspector tab), `184a0e23` (comparisons) — **push 5**
+
+**Tested:** §7. **CI:** §3.
+
+**Open:** §10 (none high).
