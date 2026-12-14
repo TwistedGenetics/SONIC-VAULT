@@ -36,7 +36,12 @@ Result<void> UndoSession::organisation (const std::function<Result<void>()>& ope
     return r;
 }
 
-void UndoSession::adoptOrganisationStep (std::int64_t journalId) { push ({ true, journalId }); }
+void UndoSession::adoptOrganisationStep (std::int64_t journalId)
+{
+    // As organisation(): a newer organisation step ends the other stack's redo history.
+    push ({ true, journalId });
+    if (stack.clearRedo) stack.clearRedo();
+}
 
 bool UndoSession::canUndo() const
 {
@@ -111,6 +116,37 @@ Result<void> UndoSession::redo()
         return {};
     }
     return fail (errc::nothingToUndo, "There is nothing to redo.");
+}
+
+std::optional<std::int64_t> UndoSession::nextUndoStep() const
+{
+    if (undoOrder.empty() || ! undoOrder.back().organisation) return std::nullopt;
+    return undoOrder.back().journalId;
+}
+
+std::optional<std::int64_t> UndoSession::nextRedoStep() const
+{
+    if (redoOrder.empty() || ! redoOrder.back().organisation) return std::nullopt;
+    return redoOrder.back().journalId;
+}
+
+Result<void> UndoSession::undoneElsewhere (std::int64_t journalId)
+{
+    // After the other Organiser's undo the step is the journal's next redo step.
+    if (nextUndoStep() != journalId || org.redoTopId() != journalId)
+        return fail (errc::conflict, "The organisation history does not show that step as undone.");
+    redoOrder.push_back (undoOrder.back());
+    undoOrder.pop_back();
+    return {};
+}
+
+Result<void> UndoSession::redoneElsewhere (std::int64_t journalId)
+{
+    if (nextRedoStep() != journalId || org.undoTopId() != journalId)
+        return fail (errc::conflict, "The organisation history does not show that step as redone.");
+    undoOrder.push_back (redoOrder.back());
+    redoOrder.pop_back();
+    return {};
 }
 
 bool UndoSession::canUndoEarlier() const

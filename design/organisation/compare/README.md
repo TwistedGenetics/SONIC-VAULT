@@ -35,7 +35,7 @@ These are side-by-side comparisons for the owner's final implementation approval
 | 3 | Content area: row order | Folder order (Amen, Rolling, Ghost, Dusty, Think, Tight) | The folder's saved order | Built with screen 07 | **Resolved** |
 | 4 | Content area: Archive HDD offline badge | Amber "Archive HDD offline" after the length | The same amber tag after the length; where the list is too narrow for it, it takes the rating's place in that row (never drawn over it), and a long library name shortens to "Offline" | Built with screen 07; the Phase 1 list keeps its rating column | **Resolved** (placement minor) |
 | 5 | Content area: categories, lengths and ratings of the breaks | All "Breakbeat", varied lengths, star ratings | Two named "Snare" and "Ride" from their names; all 5.65 s; no ratings | Example content: the extra breaks are copies of one generated break, analysed from their names | Example content |
-| 6 | Inspector | Folder tab: Appearance, Contents, Description and the references note | Phase 1 sample inspector (Info tab) | The Folder and Collection inspector tabs (component 9) are not built yet | To be built |
+| 6 | Inspector | Folder tab: Appearance, Contents, Description and the references note | The Folder tab as drawn (component 9, built 14 December), chosen when the folder is opened; the tabs read "Folder · Info · Analysis · Similar · Recipe" | The mockup's "Sample" tab is Phase 1's four sample tabs, kept as they are | **Resolved**; the tab row is a minor deviation |
 | 7 | Rail | Folder icon highlighted | Libraries icon highlighted | The Phase 1 rail does not follow a selected folder; this is Stream A's component, to be agreed with the lead | Open |
 | 8 | Top bar | No scope control | "Collection: Breaks" scope control | Phase 1 shows the browsing scope there (approved Phase 1 element); to be agreed with the owner | Open |
 | 9 | Audition bar | C2–C7, no note | C1–C6, "Keyboard and MIDI playback arrive in Phase 3", volume | The approved Phase 1 audition bar differs from the organisation mockups' drawing; not Stream B's component | Open |
@@ -114,17 +114,18 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 
 ## Screen 07: collection (`07-collection-*.png`, implemented 14 December 2026)
 
-**Built (component 8, in part):** a collection, or a folder or project without sub-folders, is listed in its saved manual order when no search words narrow it: the title or breadcrumb, "Order: Manual" (or a sorted view that keeps the saved order), the # column and drag handles (drag by the handle, or ⌥⌘↑ / ↓), the amber "<library> offline" tag, and the note under the rows. Screen 01's deviations 2 to 4 are resolved by the same work.
+**Built (component 8 and, since 14 December, component 9):** a collection, or a folder or project without sub-folders, is listed in its saved manual order when no search words narrow it: the title (the collection's own icon and colour) or breadcrumb, "Order: Manual" (or a sorted view that keeps the saved order), the # column and drag handles (drag by the handle, or ⌥⌘↑ / ↓), virtual samples and not-found references as rows with their tags, the amber "<library> offline" tag, and the note under the rows; the inspector's Collection tab. Screen 01's deviations 2 to 4 and 6 are resolved by the same work.
 
 | # | Where | Mockup | Implementation | Why | Status |
 |---|---|---|---|---|---|
-| 1 | Linked virtual samples, "Not found after restore" rows | Listed as rows with badges | Counted in the note under the rows | The browser lists catalogue samples; virtual samples are Stream C's editor's, pending items are not samples yet | **Open** (needs a row type for both) |
-| 2 | Inspector "Collection" / "Folder" tab | Contents, warning, Duplicate, Colour and icon, the note | The inspector shows the selected sample | Component 9 not built | **Open** |
+| 1 | Linked virtual samples, "Not found after restore" rows | Listed as rows with badges | Listed as rows in their saved place: a virtual sample with its own name, rating, length and note and the category of its source, the sky "Linked · in N places" tag when other folders use it; a reference from a restored backup dimmed, with where it was and the coral "Not found after restore" tag. Neither is a catalogue sample: selecting one plays nothing and the Sample tabs stay empty. A pending reference keeps its place (its handle does not move it) | Built 14 December. The example rows here are made in the scratch database by the screenshot driver (a virtual sample in Stream C's tables, as the tests make them, and one pending reference) | **Resolved**; playing a virtual sample needs Stream C's renderer |
+| 2 | Inspector "Collection" / "Folder" tab | Contents, warning, Duplicate, Colour and icon, the note | As drawn (component 9): Contents (originals and virtual, linked with where, offline with which library, not found), the warning with "Find it…" (selects the first not-found row), Duplicate collection, Colour and icon… (screen 03), the note | Built 14 December | **Resolved** (tab row as screen 01 deviation 6) |
 | 3 | "Play in order" | A button | Not shown | Playing a list in order needs playlist playback in the engine (Phase 3) | Open |
 | 4 | Top bar | "Collections" tab active | "Browse" stays active; the view switcher stays | The Phase 1 tabs do not follow the source | Minor |
 | 5 | Dragging a row | Floating chip and line | The line only | Minor | Minor |
 | 6 | The rows | Samples SSD files, one on the offline Archive HDD | Synthetic catalogue rows (the showcase library has only 15 files), all on the offline "Synthetic" library, so each carries the tag (in the rating's place: the list is narrower than drawn because of the Phase 1 rating column and inspector) | Example content | Example content |
 | 7 | Title line | "Collection in My projects › Live sets · 18 samples" | Cut short ("… › Live se…") | The Phase 1 view switcher stays to the right of "Order" (screen 01 deviation 2) | Minor |
+| 8 | Sorted view ("Order: Name") | — | Lists the catalogue samples only; virtual and not-found rows appear in the saved order | A sorted view is a search, which finds catalogue samples | Minor |
 
 ## Screen 08: backup and restore (`08-backup-and-restore-*.png`, implemented 14 December 2026)
 
@@ -134,7 +135,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 |---|---|---|---|---|---|
 | 1 | The choice | "Replace my organisation" first and chosen | "Add as a new group" first and chosen; Replace reads "Replace and restore" and always takes a safety backup first | Owner decision D-37 (2 December 2026), after the mockups | **As decided by the owner** |
 | 2 | The whole screen | A board of three dialogues | Each dialogue in the window | The board is a specification | Layout of the board only |
-| 3 | Restore of a very large organisation | — | Runs on the interface thread (a 50,000-item restore took 1.6 s in the sandbox on 2 December) | Not yet moved to a worker | **Open** (SV-R26) |
+| 3 | Restore of a very large organisation | — | Checked, restored, undone and redone on the organisation worker with its own connection (SV-R26): "Checking the backup: N of M sample references matched" while the check runs; during the restore the footer shows the stage and a bar, and Cancel becomes Stop (a stopped restore changes nothing); Undo and Redo of a large step run there too, with the status line saying so | The screens do not draw these states | **Resolved** 14 December; the progress states are a minor addition |
 | 4 | Not found list | Three examples | The example backup matches everything | Example content | Example content |
 | 5 | "Made" | "1 Dec 2026, 21:40 by Sonic Vault 0.2" | The backup's own time and version, written the same way (local time) | Example content | Example content |
 

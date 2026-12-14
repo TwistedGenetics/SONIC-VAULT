@@ -190,6 +190,7 @@ AppModel::~AppModel()
     // TeardownCheck verifies it again when the members are destroyed.
     if (scanner) scanner->cancel();
     smartEvaluator.reset();   // stream B's Any evaluations: interrupted and waited for (its destructor)
+    worker.reset();           // stream B's organisation worker (screen 08, large undo): asked to stop, waited for
     waitForBackgroundJobs();
     jassert (backgroundJobsRunning() == 0);
     waveforms.reset();   // stops its workers before anything they could call back into goes
@@ -381,7 +382,9 @@ const search::Row* AppModel::row (int index)
 
 std::optional<std::int64_t> AppModel::selectedId()
 {
-    if (auto* r = row (selected)) return r->id;
+    // Stream B (screen 07): virtual samples and pending references in a saved order are listed with
+    // negative ids; they are not catalogue samples (the inspector and audition have nothing to show).
+    if (auto* r = row (selected); r && r->id > 0) return r->id;
     return std::nullopt;
 }
 
@@ -399,7 +402,7 @@ void AppModel::select (int index, bool audition)
     if (audioAvailable())
         for (int n : { selected + 1, selected - 1 })
             if (auto* r = row (n))
-                if (r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
+                if (r->id > 0 && r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
                     loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
 }
 
@@ -537,6 +540,7 @@ int AppModel::backgroundJobsRunning() const
     if (running (changeCheck)) ++n;
     if (running (volumeCheck)) ++n;
     if (perfThread.joinable()) ++n;
+    if (worker && worker->running()) ++n;
     return n;
 }
 
@@ -932,6 +936,7 @@ bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std:
 
 bool AppModel::organise (const std::string& what, const std::function<sv::Result<void>()>& change)
 {
+    if (refuseWhileOrganisationJob (what)) return false;
     StallScope scope ("organisation change");
     auto r = undoSession->organisation (change);
     if (! r)
@@ -963,25 +968,105 @@ bool AppModel::buildManualOrder()
     m.node = src.nodeId;
     m.collection = info->kind == virt::NodeKind::collection;
     m.name = info->name;
+    m.description = info->description;
+    m.colour = info->colour;
+    m.icon = info->icon;
     m.kindWord = info->kind == virt::NodeKind::collection ? "Collection" : info->kind == virt::NodeKind::folder ? "Folder" : "Project";
     if (auto label = organiser->label (node)) m.path = label->path;
-    if (auto pending = organiser->pendingItems (node)) m.pendingItems = (int) pending->size();
-    // The rows as the search engine gives them (every column the browser shows), put in the saved order.
+    std::vector<virt::PendingItem> pending;
+    if (auto p = organiser->pendingItems (node)) pending = std::move (*p);
+    // The catalogue rows as the search engine gives them (every column the browser shows).
     search::Query q;
     q.collectionNodeId = src.nodeId;
     q.music = search::Query::Music::include;
     q.limit = 1 << 20;
     std::map<std::int64_t, search::Row> byId;
     for (auto& r : engineSearch->run (q)) byId.emplace (r.id, std::move (r));
+    // A virtual sample (screen 07): its own name, rating and derived length and note, with the category and
+    // library of the sample it is made from. Not a catalogue sample: a negative row id.
+    auto virtualRow = [&] (std::int64_t virtualId) -> std::optional<search::Row>
+    {
+        auto st = db->prepare ("SELECT v.name, s.extension, COALESCE(v.out_duration_ms, -1), v.out_root_midi, v.out_bpm, COALESCE(v.rating, 0), v.favourite,"
+                               " l.name, l.state, s.library_id, COALESCE(tp.name, ''), COALESCE(tp.slug, ''), fo.rel_path"
+                               " FROM virtual_samples v JOIN sample_files s ON s.id = v.source_sample_id JOIN libraries l ON l.id = s.library_id"
+                               " JOIN folders fo ON fo.id = s.folder_id"
+                               " LEFT JOIN sample_labels lp ON lp.sample_id = s.id AND lp.is_primary = 1 AND lp.state = 'active'"
+                               " LEFT JOIN taxonomy tp ON tp.id = lp.taxon_id WHERE v.id = ?1 AND v.trashed_at IS NULL");
+        st.bind (1, virtualId);
+        if (! st.step()) return std::nullopt;
+        search::Row r;
+        r.id = -virtualId;
+        r.filename = st.text (0) + (st.text (1).empty() ? std::string() : "." + st.text (1));
+        r.extension = st.text (1);
+        r.durationMs = st.int64 (2);
+        if (auto n = st.optInt (3)) r.rootMidi = (int) *n;
+        r.bpm = st.optReal (4);
+        r.rating = st.int32 (5);
+        r.favourite = st.int32 (6) != 0;
+        r.libraryName = st.text (7);
+        r.libraryOnline = st.text (8) != "offline";
+        r.libraryId = st.int64 (9);
+        r.categoryName = st.text (10);
+        r.categorySlug = st.text (11);
+        r.folder = st.text (12);
+        r.status = "virtual";
+        return r;
+    };
+    // A reference from a restored backup that matched nothing yet: its name and where it was.
+    auto pendingRow = [&] (const virt::PendingItem& p, ManualRow& extra) -> search::Row
+    {
+        search::Row r;
+        r.id = -p.id;
+        r.status = "pending";
+        const auto ref = json::parse (p.referenceJson);
+        if (ref && (*ref)["kind"].asString() == "virtual") { r.filename = (*ref)["name"].asString(); extra.where = "a virtual sample (from the backup)"; }
+        else if (ref)
+        {
+            r.filename = (*ref)["filename"].asString();
+            auto rel = (*ref)["relPath"].asString();
+            const auto slash = rel.rfind ('/');
+            rel = slash == std::string::npos ? std::string() : rel.substr (0, slash);
+            std::string where = (*ref)["library"].asString();
+            if (! rel.empty()) where += " \xE2\x80\xBA " + std::string (juce::String (rel).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")).toStdString());
+            extra.where = where + " (from the backup)";
+        }
+        if (r.filename.empty()) r.filename = "A sample from the backup";
+        return r;
+    };
+    // Items and pending references in one saved order (pending ones keep the key they had in the backup).
     manualRows.clear();
+    std::size_t pi = 0;
+    std::set<std::string> offline;
+    auto addPending = [&] (const virt::PendingItem& p)
+    {
+        ManualRow extra;
+        extra.kind = ManualRow::Kind::pending;
+        manualRows.push_back (pendingRow (p, extra));
+        m.itemIds.push_back (0);
+        m.rows.push_back (extra);
+        ++m.pendingItems;
+    };
     for (auto& it : *items)
     {
-        if (it.ref.kind != virt::ItemRef::Kind::sample) { ++m.virtualItems; continue; }
-        auto f = byId.find (it.ref.id);
-        if (f == byId.end()) continue;
-        manualRows.push_back (f->second);
+        while (pi < pending.size() && pending[pi].sortKey < it.sortKey) addPending (pending[pi++]);
+        std::optional<search::Row> row;
+        ManualRow extra;
+        if (it.ref.kind == virt::ItemRef::Kind::virtualSample)
+        {
+            row = virtualRow (it.ref.id);
+            extra.kind = ManualRow::Kind::virtualSample;
+            extra.links = it.links;
+            if (row) { ++m.virtualItems; if (it.links > 1) ++m.linkedItems; }
+        }
+        else if (auto f = byId.find (it.ref.id); f != byId.end()) { row = f->second; ++m.originals; }
+        if (! row) continue;
+        if (! row->libraryOnline) { ++m.offlineItems; offline.insert (row->libraryName); }
+        manualRows.push_back (std::move (*row));
         m.itemIds.push_back (it.itemId);
+        m.rows.push_back (extra);
     }
+    while (pi < pending.size()) addPending (pending[pi++]);
+    m.offlineLibraries.assign (offline.begin(), offline.end());
     manual = std::move (m);
     return true;
 }
@@ -990,10 +1075,18 @@ void AppModel::moveManualItem (int from, int to)
 {
     if (! manual || from < 0 || from >= (int) manual->itemIds.size() || to < 0 || from == to) return;
     const auto item = manual->itemIds[(std::size_t) from];
+    if (item <= 0) return;                       // a pending reference keeps the place it had in the backup
     const auto node = virt::NodeId { manual->node };
     const auto keep = manualRows[(std::size_t) from].id;
-    // Position: the index among the other items (the moved one left out), as the Organiser counts.
-    const std::size_t position = (std::size_t) std::min (to, (int) manual->itemIds.size() - 1);
+    // Position: the index among the other items (the moved one and pending references left out), as the
+    // Organiser counts; `to` is the row's index in the list without it.
+    std::size_t position = 0;
+    for (int i = 0, k = 0; i < (int) manual->itemIds.size() && k < to; ++i)
+    {
+        if (i == from) continue;
+        ++k;
+        if (manual->itemIds[(std::size_t) i] > 0) ++position;
+    }
     organise ("Could not change the order", [&] { return organiser->moveItems ({ item }, node, position); });
     for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == keep) { selected = (int) i; break; }
     notify (onSelection);
@@ -1467,7 +1560,7 @@ Detail AppModel::detail (std::int64_t id)
 
 std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& row, int priority)
 {
-    if (! waveforms || row.status == "missing" || ! row.libraryOnline || ! row.linkAvailable) return nullptr;
+    if (! waveforms || row.id <= 0 || row.status == "missing" || ! row.libraryOnline || ! row.linkAvailable) return nullptr;
     // A file whose analysis could not decode it is not decoded again to draw it (the same decoders
     // would fail the same way); the display says why, and Library Health lists it.
     if (row.status == "corrupt" || row.status == "unsupported") return nullptr;
@@ -1638,6 +1731,161 @@ bool AppModel::metadataRedo()
     return true;
 }
 
+// ---- screen 08 on the organisation worker (SV-R26) ---------------------------------------------------
+virt::OrganisationWorker& AppModel::organisationWorker()
+{
+    if (! worker) worker = std::make_unique<virt::OrganisationWorker> (opts.database);
+    return *worker;
+}
+
+bool AppModel::refuseWhileOrganisationJob (const std::string& what)
+{
+    if (! organisationJob) return false;
+    editError = what + ": a backup check or restore is running. Wait for it to finish, or stop it.";
+    notify (onStatus);
+    return true;
+}
+
+void AppModel::checkBackupLater (std::filesystem::path file, std::function<void (sv::Result<virt::RestorePlan>)> done)
+{
+    if (synchronousCounts)
+    {
+        // Screenshots and measurements: at once, on this thread (as the sidebar counts there).
+        StallScope scope ("check backup (screenshots and measurements)");
+        auto backup = virt::readBackupFile (file);
+        if (! backup) { done (backup.error()); return; }
+        done (virt::planRestore (*organiser, *backup));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 0; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    const auto progress = jobProgress;
+    organisationWorker().check (std::move (file), [progress] (std::size_t d, std::size_t t) { progress->done = d; progress->total = t; },
+        [this, flag, done] (sv::Result<virt::RestorePlan> r)
+        {
+            auto shared = std::make_shared<sv::Result<virt::RestorePlan>> (std::move (r));
+            juce::MessageManager::callAsync ([this, flag, done, shared]
+            {
+                if (! flag->load()) return;
+                StallScope scope ("backup checked");
+                organisationJob = false;
+                jobProgress->stage = -1;
+                done (std::move (*shared));
+            });
+        });
+}
+
+void AppModel::restoreLater (std::shared_ptr<const virt::RestorePlan> plan, virt::RestoreOptions options, std::function<void (sv::Result<virt::RestoreReport>)> done)
+{
+    if (refuseWhileOrganisationJob ("Could not restore")) { done (sv::Error { virt::errc::notAllowed, editError }); return; }
+    if (synchronousCounts)
+    {
+        StallScope scope ("restore organisation (screenshots and measurements)");
+        sv::Result<virt::RestoreReport> report = sv::Error { virt::errc::database, "not run" };
+        organise ("Could not restore the organisation", [&]() -> sv::Result<void>
+        {
+            report = virt::restore (*organiser, *plan, options);
+            if (! report) return report.error();
+            return {};
+        });
+        done (std::move (report));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 1; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    const auto progress = jobProgress;
+    organisationWorker().restore (std::move (plan), std::move (options),
+        [progress] (const virt::RestoreProgress& p) { progress->stage = 1 + (int) p.stage; progress->done = p.done; progress->total = p.total; },
+        [this, flag, done] (sv::Result<virt::OrganisationWorker::Restored> r)
+        {
+            auto shared = std::make_shared<sv::Result<virt::OrganisationWorker::Restored>> (std::move (r));
+            juce::MessageManager::callAsync ([this, flag, done, shared]
+            {
+                if (! flag->load()) return;
+                StallScope scope ("restore finished");
+                organisationJob = false;
+                jobProgress->stage = -1;
+                if (! shared->ok()) { done (shared->error()); return; }
+                // The worker's Organiser recorded the step in the shared journal: Edit > Undo takes it next.
+                if (auto id = (*shared)->journalId) undoSession->adoptOrganisationStep (*id);
+                afterOrganisationChange();
+                const auto& report = (*shared)->report;
+                if (! report.undoable)
+                {
+                    // Over the undo step bound (Organiser.h: 16 MiB of changes): said, with the way back.
+                    editError = report.safetyBackup ? "Restored. It was too large to undo; the organisation before it was saved to "
+                                                          + report.safetyBackup->filename().string() + " (in the backups folder)."
+                                                    : std::string ("Added. It was too large to undo; delete the new group to take it back.");
+                    notify (onStatus);
+                }
+                done (std::move ((*shared)->report));
+            });
+        });
+}
+
+void AppModel::backupLater (std::filesystem::path file, virt::BackupOptions options, std::function<void (sv::Result<void>)> done)
+{
+    if (synchronousCounts)
+    {
+        StallScope scope ("back up organisation (screenshots and measurements)");
+        done (virt::writeBackupFile (*organiser, file, options));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 0; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    organisationWorker().backup (std::move (file), std::move (options), [this, flag, done] (sv::Result<void> r)
+    {
+        juce::MessageManager::callAsync ([this, flag, done, r]
+        {
+            if (! flag->load()) return;
+            organisationJob = false;
+            jobProgress->stage = -1;
+            done (r);
+        });
+    });
+}
+
+bool AppModel::largeStep (std::int64_t journalId)
+{
+    auto st = db->prepare ("SELECT length(CAST(payload_json AS BLOB)) FROM command_journal WHERE id = ?1");
+    st.bind (1, journalId);
+    return st.step() && st.int64 (0) > largeStepBytes;
+}
+
+void AppModel::applyLargeStepLater (std::int64_t journalId, bool redo)
+{
+    // A restore's step (seconds at 50,000 items) on the worker's own connection; the session's order moves
+    // when it is done. Meanwhile organisation edits and undo are refused with a message (the worker holds
+    // the write lock), and the status line says what runs.
+    const auto label = redo ? undoSession->redoLabel() : undoSession->undoLabel();
+    organisationJob = true;
+    organisationJobText = std::string (redo ? "Redoing" : "Undoing") + " \u201c" + label + "\u201d\u2026";
+    notify (onStatus);
+    const auto flag = alive;
+    organisationWorker().undo (journalId, redo, [this, flag, journalId, redo] (sv::Result<void> r)
+    {
+        juce::MessageManager::callAsync ([this, flag, journalId, redo, r]
+        {
+            if (! flag->load()) return;
+            StallScope scope (redo ? "redo organisation (worker finished)" : "undo organisation (worker finished)");
+            organisationJob = false;
+            organisationJobText.clear();
+            auto moved = r.ok() ? (redo ? undoSession->redoneElsewhere (journalId) : undoSession->undoneElsewhere (journalId)) : sv::Result<void> (r.error());
+            if (! moved)
+            {
+                editError = std::string (redo ? "Could not redo: " : "Could not undo: ") + moved.error().message;
+                log::error (editError);
+            }
+            afterOrganisationChange();
+            if (! moved) { editError = std::string (redo ? "Could not redo: " : "Could not undo: ") + moved.error().message; }
+            notify (onStatus);
+        });
+    });
+}
+
 void AppModel::afterOrganisationChange()
 {
     editError.clear();
@@ -1653,7 +1901,9 @@ void AppModel::afterOrganisationChange()
 
 void AppModel::undo()
 {
+    if (refuseWhileOrganisationJob ("Could not undo")) return;
     if (! undoSession->nextUndoIsOrganisation()) { (void) undoSession->undo(); return; }   // metadata: errors reported by metadataUndo
+    if (auto id = undoSession->nextUndoStep(); id && ! synchronousCounts && largeStep (*id)) { applyLargeStepLater (*id, false); return; }
     StallScope scope ("undo organisation");
     if (auto r = undoSession->undo(); ! r)
     {
@@ -1669,7 +1919,9 @@ void AppModel::undo()
 
 void AppModel::redo()
 {
+    if (refuseWhileOrganisationJob ("Could not redo")) return;
     if (! undoSession->nextRedoIsOrganisation()) { (void) undoSession->redo(); return; }
+    if (auto id = undoSession->nextRedoStep(); id && ! synchronousCounts && largeStep (*id)) { applyLargeStepLater (*id, true); return; }
     StallScope scope ("redo organisation");
     if (auto r = undoSession->redo(); ! r)
     {
@@ -1683,6 +1935,7 @@ void AppModel::redo()
 
 void AppModel::undoEarlier()
 {
+    if (refuseWhileOrganisationJob ("Could not undo")) return;
     StallScope scope ("undo earlier organisation");
     if (auto r = undoSession->undoEarlier(); ! r)
     {
@@ -1835,6 +2088,7 @@ void AppModel::pauseAnalysis (bool p)
 std::string AppModel::statusText() const
 {
     if (! editError.empty()) return editError;
+    if (! organisationJobText.empty()) return organisationJobText;     // Stream B: a large undo or redo on the worker
     if (! scanner) return "Library up to date";
     const auto& p = scanner->progress();
     switch (p.state.load())
@@ -2166,7 +2420,7 @@ void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
-    if (! r || ! audioAvailable()) return;
+    if (! r || r->id <= 0 || ! audioAvailable()) return;      // not a catalogue sample (screen 07): nothing to play
     const auto id = r->id;
     // Closeout: an audition whose first block was rendered since the last poll is recorded now, not
     // lost when this request replaces it (fast browsing); one that never played is recorded as such.

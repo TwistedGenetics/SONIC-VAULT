@@ -20,6 +20,7 @@
 #include "sv/virtual/Png.h"
 #include "sv/core/Json.h"
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -104,8 +105,10 @@ struct RestorePlan
     std::vector<std::string> warnings;        // icons that are missing, smart folder rules that refer to missing taxonomy
 };
 
-/** Matches every item against this database. Changes nothing. */
-Result<RestorePlan> planRestore (Organiser& organiser, const VerifiedBackup& backup);
+/** Matches every item against this database. Changes nothing. `progress` (optional) is called with the
+    items matched so far and the total; returning false stops the check (errc::cancelled). */
+Result<RestorePlan> planRestore (Organiser& organiser, const VerifiedBackup& backup,
+                                 const std::function<bool (std::size_t done, std::size_t total)>& progress = {});
 
 enum class RestoreMode
 {
@@ -116,6 +119,14 @@ enum class RestoreMode
 /** The restore a dialogue offers first: adding beside the current organisation (owner decision D-37;
     Review 02). Replacing needs explicit confirmation and a safety backup (RestoreOptions). One setting. */
 inline constexpr RestoreMode defaultRestoreMode = RestoreMode::addAsGroup;
+
+/** Where a restore is (RestoreOptions::progress). `total` counts the backup's folders and references. */
+struct RestoreProgress
+{
+    enum class Stage { safetyBackup, icons, rows, undoStep };
+    Stage stage = Stage::rows;
+    std::size_t done = 0, total = 0;
+};
 
 struct RestoreOptions
 {
@@ -134,6 +145,11 @@ struct RestoreOptions
         fails, nothing is restored. Required for replace (a replace always takes a safety backup first);
         optional for addAsGroup, which changes nothing that exists. */
     std::optional<std::filesystem::path> safetyBackup;
+    /** Called on the thread that runs restore() at each stage and every few hundred rows (SV-R26: the
+        interface shows it and can cancel). Returning false stops the restore before its undo step is
+        recorded: the transaction is rolled back, nothing in the organisation changes, and restore()
+        returns errc::cancelled. A safety backup already written stays where it was written. */
+    std::function<bool (const RestoreProgress&)> progress;
 };
 
 struct RestoreReport

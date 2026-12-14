@@ -33,6 +33,7 @@ inline constexpr const char* tooSmall = "too_small";
 inline constexpr const char* notPng = "not_png";
 inline constexpr const char* unresolved = "unresolved";                 // restore/import refused: unmatched samples not accepted
 inline constexpr const char* database = "database";                     // SQLite reported an error
+inline constexpr const char* cancelled = "cancelled";                   // stopped on request before anything changed
 } // namespace errc
 
 inline Error fail (std::string_view code, std::string message) { return Error { std::string (code), std::move (message) }; }

@@ -13,6 +13,7 @@
 #include "sv/virtual/Organiser.h"
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,15 @@ public:
     /** The newest step undo()/redo() would take is an organisation step (the interface refreshes the tree). */
     bool nextUndoIsOrganisation() const;
     bool nextRedoIsOrganisation() const;
+    /** The journal id of the organisation step undo()/redo() would take next; nothing when the next step
+        is the other stack's, or there is none. */
+    std::optional<std::int64_t> nextUndoStep() const;
+    std::optional<std::int64_t> nextRedoStep() const;
+    /** That organisation step was undone (redone) through another Organiser on the same database (a large
+        step on a background connection, SV-R26): it moves as undo() (redo()) would move it, without being
+        applied again. Refused, changing nothing, unless it is the next step and the journal agrees. */
+    Result<void> undoneElsewhere (std::int64_t journalId);
+    Result<void> redoneElsewhere (std::int64_t journalId);
 
     /** Organisation steps from earlier sessions, when nothing from this session is left to undo there. */
     bool canUndoEarlier() const;

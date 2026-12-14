@@ -16,6 +16,7 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/search/SmartEvaluator.h"
 #include "sv/virtual/Organiser.h"
+#include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -235,15 +236,36 @@ public:
     std::int64_t resultCount() const { return total; }
     /** Screen 07 (and 01): a collection, or a folder or project without sub-folders, is listed in its saved
         manual order when no search words narrow it. */
+    /** What a row of the saved order is (screen 07): a catalogue sample, a virtual sample (Stream C's
+        recipe; `links` > 1 = referenced from that many places, D-09), or a reference from a restored backup
+        that matched no sample yet (kept, matched when its file returns; `where` = library and folder). The
+        last two are not catalogue samples: their row id is negative, and selecting one auditions nothing. */
+    struct ManualRow
+    {
+        enum class Kind { original, virtualSample, pending };
+        Kind kind = Kind::original;
+        int links = 1;
+        std::string where;
+    };
     struct ManualOrder
     {
         std::int64_t node = 0;
         bool collection = false;
-        std::vector<std::int64_t> itemIds;          // collection_items ids, parallel to the listed rows
-        int virtualItems = 0, pendingItems = 0;     // listed in the note under the rows, not as rows
+        std::vector<std::int64_t> itemIds;          // collection_items ids, parallel to the listed rows (0 for pending rows)
+        std::vector<ManualRow> rows;                // parallel to the listed rows
+        int originals = 0, virtualItems = 0, pendingItems = 0, linkedItems = 0, offlineItems = 0;
+        std::vector<std::string> offlineLibraries;
         std::vector<std::string> path;              // the containing nodes, top level first
         std::string name, kindWord;
+        std::optional<std::string> description, colour;
+        std::optional<virt::IconRef> icon;
     };
+    /** The listed row's kind in the saved order, or nothing outside it. */
+    const ManualRow* manualRow (int index) const
+    {
+        if (! manual || ! manualView || index < 0 || index >= (int) manual->rows.size()) return nullptr;
+        return &manual->rows[(std::size_t) index];
+    }
     bool manualOrder() const { return manual.has_value() && manualView; }
     const std::optional<ManualOrder>& manualInfo() const { return manual; }
     /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
@@ -298,6 +320,26 @@ public:
     void startBackgroundJob (std::function<void (db::Database&)> job);
     /** Screenshots and measurements only: sidebar counts and Any folders are made at once, on the calling thread. */
     void setSynchronousCounts (bool on) { synchronousCounts = on; nodeCountsWanted = true; treeDirty = true; setCountsOnCallingThread (on); }   // and the Review badge's (stream A)
+    bool synchronousWork() const { return synchronousCounts; }
+
+    // ---- screen 08 on the organisation worker (SV-R26) -------------------------------------------------
+    /** Where the running backup, check or restore is: written by the worker, read by the dialogue's timer.
+        stage: -1 none, 0 checking, then RestoreProgress::Stage + 1; done and total count references. */
+    struct OrganisationJobProgress { std::atomic<int> stage { -1 }; std::atomic<std::size_t> done { 0 }, total { 0 }; };
+    const OrganisationJobProgress& organisationJobProgress() const { return *jobProgress; }
+    bool organisationJobRunning() const { return organisationJob; }
+    /** Reads, checks and matches a backup on the worker (its own read-only connection); `done` runs on
+        the message thread, unless the model has gone. */
+    void checkBackupLater (std::filesystem::path file, std::function<void (sv::Result<virt::RestorePlan>)> done);
+    /** Restores on the worker (its own connection), with progress and cancelOrganisationJob(). On the
+        message thread afterwards: the restore's undo step joins Edit > Undo (UndoSession::adoptOrganisationStep),
+        the sidebar and browser refresh, then `done` runs. While it runs, organisation edits and undo are
+        refused with a message (the worker holds the write lock). */
+    void restoreLater (std::shared_ptr<const virt::RestorePlan> plan, virt::RestoreOptions options, std::function<void (sv::Result<virt::RestoreReport>)> done);
+    /** Writes a backup on the worker (its own read-only connection); `done` runs on the message thread. */
+    void backupLater (std::filesystem::path file, virt::BackupOptions options, std::function<void (sv::Result<void>)> done);
+    /** Asks a running check or restore to stop (a restore stops only before its undo step is recorded). */
+    void cancelOrganisationJob() { if (worker) worker->cancel(); }
     /** The organisation sidebar's counts (made on a worker; see nodeCounts). -1: not counted yet. */
     struct SidebarCounts
     {
@@ -532,6 +574,18 @@ private:
     std::vector<search::Row> smartRows;
     bool smartPending = false;
     std::unique_ptr<search::SmartEvaluator> smartEvaluator;
+    std::unique_ptr<virt::OrganisationWorker> worker;            // screen 08: backup, check and restore
+    std::shared_ptr<OrganisationJobProgress> jobProgress = std::make_shared<OrganisationJobProgress>();
+    bool organisationJob = false;
+    std::string organisationJobText;           // the status line while a large undo or redo runs on the worker
+    virt::OrganisationWorker& organisationWorker();
+    /** SV-R26: an organisation step whose stored change is larger than this is undone and redone on the
+        worker. From the benchmark of 2 December (stream doc): undoing a 23.3 MB step took 3,737 ms, about
+        6 MB/s, so 256 KiB is about 40 ms, within the interface's 83 ms long-interval criterion. */
+    static constexpr std::int64_t largeStepBytes = 256 * 1024;
+    bool largeStep (std::int64_t journalId);
+    void applyLargeStepLater (std::int64_t journalId, bool redo);
+    bool refuseWhileOrganisationJob (const std::string& what);
     void evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart);
     std::optional<std::int64_t> smartAnyKeep;
     bool smartAnyDirty = false;          // the data changed while an evaluation ran: evaluate again when it ends

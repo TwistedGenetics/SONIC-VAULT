@@ -68,6 +68,8 @@ MainComponent::MainComponent (AppModel& m)
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
+    // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
+    inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
