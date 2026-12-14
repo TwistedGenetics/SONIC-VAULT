@@ -114,6 +114,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
     binding->onRecipeChanged = [this] { showIdentity(); };
+    binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it

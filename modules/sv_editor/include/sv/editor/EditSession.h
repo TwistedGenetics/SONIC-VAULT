@@ -184,6 +184,9 @@ public:
     /** Moves the effect at `from` to position `to` (both indices into the current chain). */
     EditResult moveEffect (std::size_t from, std::size_t to);
     EditResult removeEffect (std::size_t index);
+    /** The parameters of the effect at `index` (its id, algorithm, bypass and label stay). Refused when
+        they are another effect type's: an effect keeps its type. */
+    EditResult setEffectParams (std::size_t index, recipe::EffectParams params);
 
     // ---- breakbeat slicing (slice points are session state, kept in the undo history; each slice
     //      becomes its own recipe, i.e. a virtual slice) --------------------------------------------

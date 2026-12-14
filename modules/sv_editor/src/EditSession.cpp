@@ -419,10 +419,13 @@ std::int64_t EditSession::snapped (std::int64_t frame, Snap snap, EditResult& re
 }
 
 // Fades are in output frames: when the region shrinks below a fade, the fade is shortened in the same
-// edit (one undo step), so the recipe stays renderable.
+// edit (one undo step), so the recipe stays renderable. The bound is the output's length (the renderer's
+// fade_too_long rule), which is the region's unless the pitch changes it (PB: until 14 December the
+// region's length in source frames was used, refusing a valid fade on a sample pitched down).
 void EditSession::fitFades (Recipe& r, EditResult& result) const
 {
-    const std::int64_t n = r.region.endFrame - r.region.startFrame;
+    if (r.region.endFrame - r.region.startFrame <= 0) return;
+    const std::int64_t n = render::outputFrames (r);
     if (n <= 0) return;
     if (r.envelope.fadeIn.frames > n) { r.envelope.fadeIn.frames = n; result.notes.push_back ("fade-in shortened to fit the region"); }
     if (r.envelope.fadeOut.frames > n) { r.envelope.fadeOut.frames = n; result.notes.push_back ("fade-out shortened to fit the region"); }
@@ -529,8 +532,8 @@ EditResult EditSession::setFadeIn (std::int64_t frames, Curve curve, std::option
     Recipe next = current;
     next.envelope.fadeIn = { frames, curve, shape };
     EditResult res;
-    if (frames > next.region.endFrame - next.region.startFrame)
-        res.errors.push_back ({ "/envelope/fade_in/frames", "longer than the region" });
+    if (const auto n = render::outputFrames (next); frames > n)
+        res.errors.push_back ({ "/envelope/fade_in/frames", "longer than the output (" + std::to_string (n) + " frames)" });
     return commit (std::move (next), "Fade In", std::move (res));
 }
 
@@ -539,8 +542,8 @@ EditResult EditSession::setFadeOut (std::int64_t frames, Curve curve, std::optio
     Recipe next = current;
     next.envelope.fadeOut = { frames, curve, shape };
     EditResult res;
-    if (frames > next.region.endFrame - next.region.startFrame)
-        res.errors.push_back ({ "/envelope/fade_out/frames", "longer than the region" });
+    if (const auto n = render::outputFrames (next); frames > n)
+        res.errors.push_back ({ "/envelope/fade_out/frames", "longer than the output (" + std::to_string (n) + " frames)" });
     return commit (std::move (next), "Fade Out", std::move (res));
 }
 
@@ -700,6 +703,20 @@ EditResult EditSession::removeEffect (std::size_t index)
     Recipe next = current;
     next.effects.erase (next.effects.begin() + (std::ptrdiff_t) index);
     return commit (std::move (next), "Remove Effect", std::move (res));
+}
+
+EditResult EditSession::setEffectParams (std::size_t index, EffectParams params)
+{
+    EditResult res;
+    if (index >= current.effects.size()) { res.errors.push_back ({ "/effects", "no such effect" }); return res; }
+    if (params.index() != current.effects[index].params.index())
+    {
+        res.errors.push_back ({ "/effects/" + std::to_string (index) + "/params", "an effect keeps its type (" + std::string (current.effects[index].type()) + ")" });
+        return res;
+    }
+    Recipe next = current;
+    next.effects[index].params = std::move (params);
+    return commit (std::move (next), "Effect Settings", std::move (res));
 }
 
 } // namespace sv::editor
