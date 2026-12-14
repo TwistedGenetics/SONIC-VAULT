@@ -1827,8 +1827,10 @@ private:
                 snap (*h, "integration-editor.png");
                 // one step in each window: an organisation step in the main window, an edit in the editor
                 renamedFrom = collectionName();
-                check (model->organise ("Rename", [this] { return model->organisation().rename (collection, "Integration set (renamed)"); })
-                           && collectionName() == "Integration set (renamed)",
+                // The rename runs before the label is read: in one call, argument order is unspecified (found by stream B).
+                const bool renamed = model->organise ("Rename", [this] { return model->organisation().rename (collection, "Integration set (renamed)"); })
+                                     && collectionName() == "Integration set (renamed)";
+                check (renamed && ! model->undoLabel().empty(),
                        "an organisation step in the main window (rename the collection; Edit > Undo: " + model->undoLabel() + ")");
                 event (*h, { "stage", 0, 0, "4" });   // Reverse off
                 editorSteps = (int) h->editorWindow().content().history.size();
