@@ -195,4 +195,101 @@ inline StretchReport evaluate (sv::dsp::OfflineStretcher& s, double ratio, int r
     return rep;
 }
 
+/** Pitch shift keeping the length (S5-CRITERIA.md "Rates": -12, -7, +7, +12 semitones), defined on
+    14 December 2026 before any candidate was measured with it. The same material and instruments as
+    evaluate(), with the time ratio 1 and the pitch ratio p:
+     - length: as evaluate() (input length);
+     - pitch: the 440 Hz sine; error in cents against 440 x p;
+     - transients: the same bursts; onsets expected at their own (unscaled) times; attack and pre-echo as
+       evaluate();
+     - spectral error: tg.eval.lsd/1 between the output and the analytically resynthesised target of the
+       plan (S5-EVALUATION-PLAN.md section 4): the same five tones at frequency x p with the same 0.12
+       amplitudes, plus the same noise samples as the input (white noise stays white under a pitch shift).
+    An algorithm that refuses pitch shifts (process() returns false) reports processed = false. */
+inline StretchReport evaluateShift (sv::dsp::OfflineStretcher& s, double pitchRatio, int rate = 44100)
+{
+    using namespace detail;
+    StretchReport rep;
+    rep.algorithm = s.info().algorithmId;
+    rep.ratio = 1.0;
+    rep.rate = rate;
+    auto runShift = [&] (const std::vector<double>& mono, bool& ok, std::int64_t& lengthError)
+    {
+        const auto outN = (std::int64_t) mono.size();
+        std::vector<std::vector<double>> out (2, std::vector<double> ((std::size_t) outN, 0.0));
+        const double* in[] = { mono.data(), mono.data() };
+        double* o[] = { out[0].data(), out[1].data() };
+        ok = s.process ({ (double) rate, 2, 1.0, pitchRatio, false, true }, in, (std::int64_t) mono.size(), o, outN, nullptr);
+        lengthError = (std::int64_t) out[0].size() - outN;
+        return out;
+    };
+    bool ok1 = false, ok2 = false, ok3 = false;
+    std::int64_t le = 0;
+    std::vector<double> tone ((std::size_t) (2 * rate));
+    for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = 0.5 * std::sin (2 * pi * 440.0 * (double) i / rate);
+    const auto t = runShift (tone, ok1, le);
+    rep.lengthError = le;
+    rep.pitchErrorCents = 1200 * std::log2 (frequency (t[0], rate) / (440.0 * pitchRatio));
+
+    std::mt19937 g (17);
+    std::uniform_real_distribution<double> u (-1, 1);
+    std::vector<double> bursts ((std::size_t) (2 * rate), 0.0), truth;
+    for (int k = 0; k < 7; ++k)
+    {
+        const auto at = (std::size_t) ((0.125 + 0.25 * k) * rate);
+        truth.push_back ((double) at);
+        double prevN = 0;
+        for (std::size_t i = 0; i < (std::size_t) (0.06 * rate) && at + i < bursts.size(); ++i)
+        {
+            const double nse = u (g);
+            bursts[at + i] += 0.8 * (nse - prevN) * 0.5 * std::exp (-(double) i / (0.005 * rate)) + 0.4 * std::sin (2 * pi * 180.0 * (double) i / rate) * std::exp (-(double) i / (0.03 * rate));
+            prevN = nse;
+        }
+    }
+    const auto b = runShift (bursts, ok2, le);
+    rep.lengthError = std::max (rep.lengthError, std::abs (le));
+    const auto onsets = onset::detect (b[0], rate);
+    rep.onsetsDetected = (int) onsets.size();
+    rep.onsets = onsets;
+    rep.transientOutput = b[0];
+    std::vector<double> errors;
+    int found = 0;
+    for (double e : truth)
+    {
+        double bestD = 1e9;
+        for (const auto o : onsets) bestD = std::min (bestD, std::abs ((double) o - e));
+        if (bestD <= 0.02 * rate) { ++found; errors.push_back (bestD * 1000.0 / rate); }
+    }
+    rep.onsetRecall = (double) found / (double) truth.size();
+    std::sort (errors.begin(), errors.end());
+    if (! errors.empty())
+    {
+        rep.onsetMedianErrorMs = errors[errors.size() / 2];
+        rep.onsetP95ErrorMs = errors[std::min (errors.size() - 1, (std::size_t) std::ceil (0.95 * (double) (errors.size() - 1)))];
+    }
+    detail::attackAndPreEcho (bursts, truth, rate, rep.attackInMs, rep.preEchoDb);
+    detail::attackAndPreEcho (b[0], truth, rate, rep.attackOutMs, rep.preEchoDb);
+
+    std::vector<double> mix ((std::size_t) (2 * rate), 0.0), target ((std::size_t) (2 * rate), 0.0);
+    for (std::size_t i = 0; i < mix.size(); ++i)
+    {
+        double v = 0, w = 0;
+        for (double hz : { 100.0, 330.0, 1000.0, 2500.0, 6000.0 })
+        {
+            v += 0.12 * std::sin (2 * pi * hz * (double) i / rate);
+            w += 0.12 * std::sin (2 * pi * hz * pitchRatio * (double) i / rate);
+        }
+        const double n = 0.0316 * u (g) * 0.5;
+        mix[i] = v + n;
+        target[i] = w + n;
+    }
+    const auto m = runShift (mix, ok3, le);
+    rep.lengthError = std::max (rep.lengthError, std::abs (le));
+    rep.spectralDistanceDb = lsd::distance (target, m[0], rate, &rep.spectralBandsCompared);
+    rep.spectralInput = target;
+    rep.spectralOutput = m[0];
+    rep.processed = ok1 && ok2 && ok3;
+    return rep;
+}
+
 } // namespace svtest::eval
