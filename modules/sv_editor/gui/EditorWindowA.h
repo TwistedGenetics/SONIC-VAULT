@@ -109,6 +109,7 @@ public:
         std::shared_ptr<const waveform::Levels> levels;   // pcm's waveform levels (EditorDocument::prepare), if any
         std::int64_t regionStart = 0, regionEnd = 0;
         std::vector<std::int64_t> slices;            // slice starts; the first is the region start
+        int slicesToMake = -1;                       // "Slices -> N virtual samples": slices without one yet (-1: every slice)
         int selectedSlice = -1, playingSlice = -1;
         std::optional<std::pair<std::int64_t, std::int64_t>> loop, fadeOut;
         std::string fadeOutLabel = "Fade out";
@@ -143,7 +144,7 @@ public:
         (a = count, b = method; the starts are content().slices), stage (text = number, a = on), pitch
         (a = semitones, text = cents), pitch-mode (a), time-mode (a), effect (b = index, text = name,
         a = on), effect-move (a -> b),
-        effect-add (text), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
+        slices-to-virtual (a = N), effect-add (text), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
         x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a), copy-as (a),
         collection (text), name (text). */
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };

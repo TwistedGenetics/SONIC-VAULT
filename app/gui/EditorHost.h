@@ -10,6 +10,11 @@
 // store and Export (not connected to Stream F's render store and export screens), the WAV drag tile and
 // "Into collection" (not connected to Stream B's organisation).
 //
+// D-40 (ADR-0031), slices: the markers are read from the library when a sample opens and saved with it,
+// through Stream B's commands (sv/virtual/Slices.h, one organisation undo step each, Edit > Undo in the main
+// window); "Slices -> N virtual samples" makes the slices that do not exist yet. The editor never writes
+// virtual_slices itself. Moving a marker that has a slice offers a new version of that slice on Save.
+//
 // P-11, the keyboard: the on-screen keys, the computer keyboard and MIDI play the sample (Keys play
 // Sample: the processed render at 2^((note - root)/12)) or its slices (Keys play Slices: root + i plays
 // slice i). Each note's clip is made on a worker (the render once, then r8brain resampling per note,
@@ -25,6 +30,7 @@
 #include "EditorWindowA.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/KeyboardAudition.h"
+#include "sv/virtual/Slices.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <atomic>
@@ -71,6 +77,22 @@ public:
     std::size_t noteClipCount() const { return noteClips.size(); }
     static constexpr std::size_t keyClipBudget = 256u << 20;
 
+    // ---- D-40: slices ------------------------------------------------------------------------------
+    /** Unsaved changes: the recipe, or the slice markers. */
+    bool unsaved() const;
+    /** Saves the recipe (when changed) and the slice markers, with new versions of the slices whose markers
+        moved, without asking (the window's Save asks first when there are such slices). Returns the
+        reason it could not, or nothing. */
+    std::optional<std::string> saveNow();
+    /** "Slices -> N virtual samples", without asking: saves first when needed, then makes the slices that do
+        not exist yet. Returns the reason it could not, or nothing; `made` is how many it made. */
+    std::optional<std::string> makeSlicesNow (std::size_t& made);
+    /** The links between markers and slices read again from the library (after Edit > Undo in the main window;
+        also when this window becomes active). */
+    void refreshSliceLinks();
+    /** The slices whose markers moved since they were made (the names), for the window's question. */
+    std::vector<std::string> movedSliceNames() const;
+
 private:
     void hostEvent (const editor::gui::EditorWindowA::Event&);
     void showIdentity();                 // name, title, versions: the host's part of the window's content
@@ -95,6 +117,14 @@ private:
     void startNote (int note, engine::ClipPtr);
     void keepClip (const std::string& clipKey, const std::string& audioKey, engine::ClipPtr);
     void pollMidi();
+
+    // D-40
+    void loadSlices();                    // the stored markers into the session (opening)
+    void save (std::function<void (bool saved)> then);   // asks about moved slices first, then saveNow
+    void askMakeSlices();
+    std::vector<virt::SliceMarker> markersToStore() const;
+    std::vector<virt::SliceVersion> movedSlices (std::vector<std::string>* names = nullptr) const;
+    bool storesMarkers() const;           // the sample has markers here or in the library
 
     AppModel& model;
     std::unique_ptr<editor::EditorDocument> doc;
@@ -122,6 +152,8 @@ private:
     std::array<bool, 128> midiDown {};
     std::string midiShown;
     bool noOutputSaid = false;
+    std::optional<virt::SliceMarker> storedStart;    // the stored marker at the region start
+    std::vector<virt::SliceMarker> storedOutside;    // stored markers outside the region that have slices (kept)
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 

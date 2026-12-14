@@ -86,6 +86,7 @@ struct EditorView
 
     std::int64_t regionStart = 0, regionEnd = 0;
     std::vector<std::int64_t> slices;    // slice starts: the region start, then the session's slices inside it
+    double sourceBpm = 0;                // the beat grid's tempo (the recipe's, else the library's); 0 = none
     std::optional<std::pair<std::int64_t, std::int64_t>> loop, fadeIn, fadeOut;
     std::string fadeOutLabel = "Fade out";
 
@@ -132,6 +133,11 @@ public:
 
     /** The first history step's title (the host's, e.g. "Opened version 3"). */
     void setOpenedLabel (std::string title) { opened = std::move (title); }
+    /** The source's tempo from the library (its known `bpm` attribute), for the beat grid when the recipe
+        sets none (recipe.time.sourceBpm comes first). */
+    void setSourceTempo (std::optional<double> bpm) { sourceTempo = bpm; }
+    /** The beat grid's tempo: the recipe's source tempo, else the library's; none = no beat grid. */
+    std::optional<double> beatGridTempo() const;
 
     /** The settings of the render key shown (as rendered, 24-bit WAV, no dither). */
     static render::RenderSettings defaultSettings() { return {}; }
@@ -146,6 +152,7 @@ private:
     render::RenderOptions options;
     std::string opened = "Opened";
     render::PcmInfo info;
+    std::optional<double> sourceTempo;
     // values remembered when a stage without a switch in the recipe is switched off (interface state)
     std::optional<std::pair<std::int64_t, std::int64_t>> savedRegion;
     std::optional<std::pair<std::int64_t, double>> savedPitch;

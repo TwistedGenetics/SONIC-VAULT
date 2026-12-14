@@ -53,7 +53,7 @@ them; the gallery checks every one has a reason).
 | S-4 | 6 Compressor | "Unavailable" instead of "Bypassed" | Not implemented; it stays in the recipe bypassed (which renders) but cannot be switched on. |
 | S-5 | 3 DC removal | "Unavailable" instead of "Off", dimmed | `tg.dc-remove/1` is proposed and not yet reviewed. |
 | S-6 | Spectrogram tab | dimmed | The view is not built in the window yet (the analysis `tg.spectrum/2` exists). |
-| S-7 | "Slices → 16 virtual samples…" | dimmed | Storage is the lead's decision (D-40, SLICE-STORAGE.md) and needs Stream B's database. |
+| S-7 | "Slices → 16 virtual samples…" | dimmed in the gallery and on this branch; available in the integrated app, where N counts the slices without a virtual sample yet (0: dimmed, with the reason) | Storage was the lead's decision (D-40; ADR-0031, 14 December: migration 13, Stream B writes). The window leaves it dimmed until its host stores slices (`setHostUnavailable ("slices-to-virtual", "")`), which only the integrated app's host does. |
 | S-8 | Render to store, Export…, A · Processed, WAV tile | dimmed; **B · Original** selected | The example recipe does not render in renderer 0.3.0; the tooltip quotes `checkRenderable`. They become available for a recipe that renders. |
 | S-9 | (no host) Save, Close, Save as new variation | dimmed when the app is not connected | The window reports actions as events; the app integration saves and closes. In the comparison the gallery acts as the host, so they are available. |
 
@@ -164,6 +164,30 @@ changes the recipe. What differs from the mockup or from the plan:
 | K-5 | (not drawn) the computer keyboard | A W S E D F T G Y H U J K O L P ; play the 17 semitones from the root's C; Z and X move it an octave; a key's auto-repeat plays nothing more; keys with ⌘, Ctrl or Option stay shortcuts; the window losing the focus releases held keys | The mockup draws no computer-keyboard mapping; this is the common DAW layout. |
 | K-6 | (plan P-11 step 2) real-time voices at the note's rate, no render per key press | The first press of a note waits for its clip (the render once per recipe, then that note's resampling); later presses of it play at once. The wait is not measured yet | The plan allows "r8brain-backed pre-computation"; the engine has no per-voice rate (K-1). No latency figure is claimed (rule 5). |
 | K-7 | MIDI in | Polled every 10 ms from the app's note state (Stream A's MIDI input, which keeps each note's velocity and no queue): a note shorter than about 10 ms, or played twice within one poll, can be missed. MIDI goes to the editor window active last | The app's MIDI input has no event queue; adding one is a change to Stream A's `AppModel` beyond the one accessor added (`noteVelocity`). |
+
+**Slices in the integrated app (D-40, ADR-0031; `integration-work/C-slices`, 14 December 2026).** The
+markers are stored with the sample and the slices made through Stream B's commands
+(`sv/virtual/Slices.h`). Each command is one organisation step: Edit > Undo in the main window undoes it,
+and the editor's own Undo covers its marker edits before they are saved. The approved mockup draws "Slices
+→ 16 virtual samples…" and nothing after the click. What the app adds or does differently:
+
+| # | Mockup | In the app | Reason |
+|---|---|---|---|
+| V-1 | "Slices → 16 virtual samples…" (every slice) | "Slices → N virtual samples…" where N counts the slices that have no virtual sample yet. With none left it is dimmed, with the reason. | Making slices twice must not duplicate them (ADR-0031 decision 5). |
+| V-2 | (not drawn) what the click does | A question, "Make slices?". It says how many, that each is made from the same source with its own recipe, the provisional name ("<name> S01" and on), and that the sample and its markers are saved first when they have unsaved changes. Buttons: Make Slices, Cancel. | The mockup's "…" implies a dialogue; none is drawn. The names are Stream B's provisional default, open for the owner. |
+| V-3 | (not drawn) moving a marker that has a slice | Save first asks "Save new versions of slices?", naming the slices. It then saves a new version of each moved marker's slice and of the slice before it, whose end moved; the earlier versions stay. Cancel saves nothing. | ADR-0031 decision 4: a slice is never rewritten. |
+| V-4 | (not drawn) | Unsaved marker changes count as unsaved changes: the system title shows " — Edited", and quitting asks "Save changes?". | The markers are saved with the sample. |
+| V-5 | (not drawn) | The editor reads the marker-to-slice links again whenever its window becomes active. | Edit > Undo in the main window can remove slices made from the editor. |
+
+Not done, or limited:
+- Undoing a marker save in the main window does not reload the editor's markers. The editor keeps its own
+  markers, and the next Save stores them again.
+- Moving a marker that has no slice, but ends a slice that was made, does not make a new version of that
+  slice. The slice is independent (D-40) and keeps its own recipe.
+- Stored markers outside the current region are kept when they have slices. Those without slices are
+  dropped at the next Save, as the editor drops markers outside a new region.
+- The editor stores the whole marker set (`saveSliceMarkers`). Rule 4 is applied in the editor's session,
+  so Stream B's `replaceDetectedMarkers` is not used.
 
 **Gallery change disclosed (14 December).** The layout-fault walk ("no two components overlap and none
 leaves the window") is documented to count a viewport as one component (L-4: what it holds is clipped to

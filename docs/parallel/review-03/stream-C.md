@@ -771,3 +771,50 @@ seen playing (up to a second). The next three runs passed 29 of 29.
 **Into the integration** (`integration-work/C-p11`, from `origin/integration/2026-12-14` at 90ca30d; not
 pushed): `phase-3/sample-editor` merged. Main.cpp's conflict was the self-test's step numbers only. Results
 in the lead's report.
+
+### D-40, breakbeat slices for the beta (lead's request of 17:20; ADR-0031)
+
+**(a) Slicing in the engine, on this branch (9c063d8, the stream-branch CI push).**
+- **Slicing.** `EditSession` slices three ways, each with an analytic expectation:
+  - onsets (`tg.onset.flux/1`, as before);
+  - beat grid (`beat_grid`): marker k is the nearest frame to k × 60 × fs / (bpm × per beat) from the region
+    start, computed from k each time, so the grid does not drift;
+  - equal: marker k is the nearest frame to k × length / count, in exact integer arithmetic.
+- **Markers.** Each marker carries what placed it (with an onset's sensitivity and strength) and the slice
+  made from it, mirroring one row of `virtual_slices`.
+- **Rule 4.**
+  - Detection keeps every marker the user placed and every marker that has a slice.
+  - A new marker closer than 30 ms to a kept one is dropped. 30 ms is the onset detector's own minimum gap.
+  - A moved marker becomes the user's.
+  - Remove refuses a marker that has a slice, and Clear keeps such markers.
+- **The window.** Transients, Beat grid and Equal now slice in the engine.
+  - Beat grid uses the recipe's tempo, otherwise the library's `bpm` attribute. Without either it is
+    refused with the reason. Until now the window fell back to equal slicing and did not say so.
+  - "Slices → N" stays dimmed with the storage reason until a host that stores slices enables it.
+- **Tests:**
+  - `test_slice_detectors.cpp`, 5 cases;
+  - a gallery check of "Slices → N".
+- **Locally (normal lane, high lane for the pre-push run):**
+  - libs whole suite 263 of 264;
+  - gui whole suite 263 of 264 (pre-push);
+  - editor tests under tsan and asan 92 of 93, with no sanitizer reports;
+  - gallery 82 of 82;
+  - `--editor-selftest` 29 of 29.
+
+  In every run only S-5 fails.
+- **Found and fixed before the commit:** in one test, the last expectation was stale after a step was added
+  (the first gui run had 262 of 264). The test was corrected; no other test changed.
+- **CI.** Build and test 49362037340, by job:
+
+  | Job | Result |
+  |---|---|
+  | Windows x64 | 255 of 256 |
+  | macOS arm64 | 271 of 272; its editor self-test 0 failed |
+  | Linux x64 ASan/UBSan | 263 of 264; UBSan lines only inside SQLite's source, third-party |
+  | Linux GUI | passed; editor self-test 0 failed |
+  | macOS ThreadSanitizer | (in the lead's report) |
+
+  Only S-5 fails. Stream checks 49362025869: 263 of 264, S-5 only. Phase 0 checks 49362037167: passed.
+
+**(b, c) Storing markers and making slices, on `integration-work/C-slices` only.** Stream B's
+`sv/virtual/Slices.h` is needed there. The record is in GUI-DEVIATIONS V-1 to V-5 and the lead's report.

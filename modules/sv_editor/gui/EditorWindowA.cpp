@@ -394,7 +394,7 @@ EditorWindowA::EditorWindowA()
     viewTabs.setUnavailable (1, kSpectrogram);
     pitchMode.setUnavailable (1, kShift);
     pitchMode.setUnavailable (2, kShift);
-    slicesToVirtual.setUnavailable (kSlicesToVirtual);
+    hostReasons["slices-to-virtual"] = kSlicesToVirtual;   // until a host that stores slices clears it (D-40)
     transients.setUnavailable (kStretch);
     timeHead.setUnavailable (kStretch);
     effectsHead.setHint ("drag to reorder \xc2\xb7 + Add");
@@ -472,6 +472,12 @@ EditorWindowA::EditorWindowA()
         if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
         emit ({ "slice-remove", f });
         selectSlice (std::min (model.selectedSlice, (int) model.slices.size() - 1));
+    };
+    // S-7: the host makes the virtual samples (D-40); the window says how many
+    slicesToVirtual.onClick = [this]
+    {
+        const auto n = model.slicesToMake >= 0 ? (std::int64_t) model.slicesToMake : (std::int64_t) model.slices.size();
+        if (n > 0) emit ({ "slices-to-virtual", n });
     };
     auto span = [this] { return wave.viewEnd() - wave.viewStart(); };
     scrollBack.onClick = [this, span] { wave.setView (wave.viewStart() - span() / 4, wave.viewEnd() - span() / 4); };
@@ -637,6 +643,14 @@ void EditorWindowA::applyAvailability()
         const auto it = hostReasons.find ("tile");
         tile.setUnavailable (! refusal.empty() ? refusal : (it == hostReasons.end() ? std::string() : it->second));
     }
+    {
+        // S-7 (D-40): a host that stores slices makes it available; nothing to make, nothing to do
+        const auto it = hostReasons.find ("slices-to-virtual");
+        std::string why = it == hostReasons.end() ? kSlicesToVirtual : it->second;
+        if (why.empty() && ! hostConnected) why = kHost;
+        if (why.empty() && model.slicesToMake == 0) why = "Every slice is a virtual sample already: making slices again makes none.";
+        slicesToVirtual.setUnavailable (why);
+    }
     ab.setUnavailable (0, refusal);
     if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; }   // only the original can be heard
     undo.setUnavailable (model.historyCurrent > 0 ? "" : "Nothing to undo.");
@@ -677,7 +691,8 @@ void EditorWindowA::refresh()
     }
     if (model.selectedSlice >= 0 && model.selectedSlice < (int) model.slices.size()) inset.setMarker (model.slices[(std::size_t) model.selectedSlice]);
     playSlice.setText ("\xe2\x96\xb6 Play slice " + std::to_string (model.selectedSlice + 1));
-    slicesToVirtual.setText ("Slices \xe2\x86\x92 " + std::to_string (model.slices.size()) + (model.slices.size() == 1 ? " virtual sample\xe2\x80\xa6" : " virtual samples\xe2\x80\xa6"));
+    const auto toMake = model.slicesToMake >= 0 ? (std::size_t) model.slicesToMake : model.slices.size();
+    slicesToVirtual.setText ("Slices \xe2\x86\x92 " + std::to_string (toMake) + (toMake == 1 ? " virtual sample\xe2\x80\xa6" : " virtual samples\xe2\x80\xa6"));
     removeSlice.setUnavailable (model.selectedSlice > 0 ? "" : "The first slice starts at the region start; move the Start marker instead.");
     addSlice.setUnavailable (model.playhead && *model.playhead > model.regionStart && *model.playhead < model.regionEnd ? "" : "Set the playhead inside the region first.");
 
@@ -760,7 +775,7 @@ void EditorWindowA::detectSlices()
     model.slices = std::move (next);
     model.selectedSlice = std::min (std::max (0, model.selectedSlice), (int) model.slices.size() - 1);
     if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
-    emit ({ "slices-detected", (std::int64_t) model.slices.size(), method });
+    emit ({ "slices-detected", (std::int64_t) model.slices.size(), method, std::to_string (model.sensitivity) });
     refresh();
 }
 
