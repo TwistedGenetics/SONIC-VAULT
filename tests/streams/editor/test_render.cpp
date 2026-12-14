@@ -379,10 +379,11 @@ TEST_CASE ("renders are deterministic: same key, same bytes, across runs and thr
         hashes.push_back (res.value().outputSha256);
         keys.push_back (sv::contracts::renderKeyDigest (res.value().key));
     }
-    std::string threaded[2];
-    std::thread t0 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[0] = x.value().outputSha256; });
-    std::thread t1 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[1] = x.value().outputSha256; });
+    std::string threaded[2], why[2];   // why: a failed render's error, reported with the checks below
+    std::thread t0 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[0] = x.value().outputSha256; else why[0] = x.error().code + ": " + x.error().message; });
+    std::thread t1 ([&] { FileRenderer f ({ fx.library }); CancelToken c; auto x = f.render (*src.reader, r, s, fx.renders, c); if (x) threaded[1] = x.value().outputSha256; else why[1] = x.error().code + ": " + x.error().message; });
     t0.join(); t1.join();
+    INFO ("thread 0: " << (why[0].empty() ? "rendered" : why[0]) << "; thread 1: " << (why[1].empty() ? "rendered" : why[1]));
     CHECK (hashes[0] == hashes[1]);
     CHECK (hashes[1] == hashes[2]);
     CHECK (threaded[0] == hashes[0]);

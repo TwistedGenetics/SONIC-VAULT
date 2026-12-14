@@ -5,8 +5,11 @@
 #include "sv/core/Util.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
+#include <chrono>
 #include <fstream>
+#include <iterator>
 #include <limits>
+#include <thread>
 
 namespace sv::render {
 
@@ -94,6 +97,31 @@ bool within (const fs::path& inner, const fs::path& outer)
     return true;
 }
 
+// True when `file` is a regular file holding exactly `size` bytes whose SHA-256 is `sha256`. A file that
+// cannot be read (missing, open elsewhere without sharing) is not taken as holding them.
+bool holdsSameBytes (const fs::path& file, std::uint64_t size, const std::string& sha256)
+{
+    std::error_code ec;
+    if (! fs::is_regular_file (file, ec) || ec) return false;
+    if (fs::file_size (file, ec) != size || ec) return false;
+    std::ifstream in (file, std::ios::binary);
+    if (! in) return false;
+    const std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    return data.size() == size && sha256Hex (data) == sha256;
+}
+
+// Removes a temporary file, retrying briefly: on Windows a file just closed can still be open in another
+// process for a moment (a virus scanner, the search indexer), and removing it then fails.
+void removeTemporary (const fs::path& temp)
+{
+    std::error_code ec;
+    for (int attempt = 0; attempt < 5; ++attempt)
+    {
+        if (fs::remove (temp, ec) || ! fs::exists (temp, ec)) return;
+        std::this_thread::sleep_for (std::chrono::milliseconds (10 << attempt));
+    }
+}
+
 } // namespace
 
 FileRenderer::FileRenderer (std::vector<fs::path> roots, RenderOptions o) : protectedRoots (std::move (roots)), options (o) {}
@@ -130,6 +158,9 @@ Result<RenderResult> FileRenderer::encodeAndWrite (const RenderedAudio& audio, c
     std::error_code ec;
     const std::string stem = contracts::renderKeyDigest (result.key);
     result.file = outputDirectory / (stem + "." + settings.format);
+    // Same key, same bytes (the determinism guarantee): a file already in place under this key that holds
+    // exactly these bytes is this render, so it is kept and nothing is written.
+    if (holdsSameBytes (result.file, bytes.size(), result.outputSha256)) return result;
     const fs::path temp = outputDirectory / ("." + stem + ".partial-" + newUuid());
     {
         std::ofstream out (temp, std::ios::binary | std::ios::trunc);
@@ -137,17 +168,31 @@ Result<RenderResult> FileRenderer::encodeAndWrite (const RenderedAudio& audio, c
         out.close();
         if (! out)
         {
-            fs::remove (temp, ec);
+            removeTemporary (temp);
             return Error { "write_failed", "could not write " + pathToUtf8 (temp) };
         }
     }
-    fs::rename (temp, result.file, ec);
-    if (ec)
+    // Renders of the same key may run at the same time (two workers, or the C6 store and a preview). POSIX
+    // rename replaces atomically; Windows (MoveFileExW with MOVEFILE_REPLACE_EXISTING) refuses to replace a
+    // destination another thread or process has open or is replacing at that moment. When the rename fails
+    // and the same bytes are in place meanwhile, that file is this render; otherwise retry briefly, then
+    // fail. Either way the temporary file goes (CI run 49190494666, Windows).
+    for (int attempt = 0;; ++attempt)
     {
-        fs::remove (temp, ec);
-        return Error { "write_failed", "could not move the render into place: " + pathToUtf8 (result.file) };
+        fs::rename (temp, result.file, ec);
+        if (! ec) return result;
+        if (holdsSameBytes (result.file, bytes.size(), result.outputSha256))
+        {
+            removeTemporary (temp);
+            return result;
+        }
+        if (attempt == 4 || cancel.cancelled()) break;
+        std::this_thread::sleep_for (std::chrono::milliseconds (10 << attempt));
     }
-    return result;
+    const std::string why = ec.message();
+    removeTemporary (temp);
+    if (cancel.cancelled()) return Error { "cancelled", "the render was cancelled" };
+    return Error { "write_failed", "could not move the render into place: " + pathToUtf8 (result.file) + " (" + why + ")" };
 }
 
 namespace {

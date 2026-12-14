@@ -8,6 +8,8 @@
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Renderer.h"
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <thread>
 #include <type_traits>
 
 using namespace sv::render;
@@ -132,4 +134,89 @@ TEST_CASE ("render/1.2 interface: the base-class calls raise the contract's erro
     // nothing was written anywhere (no file, no partial file)
     CHECK (std::filesystem::is_empty (tmp.path));
     CHECK (std::filesystem::is_empty (lib.path / "sub"));
+}
+
+TEST_CASE ("render/1.2: renders of one key at the same time all succeed with the same bytes and leave one file", "[editor][render][contracts][determinism]")
+{
+    // CI run 49190494666 (Windows): one of two concurrent renders of the same key failed. Windows refuses to
+    // replace a destination that another thread is replacing or has open; the renderer now takes a file
+    // already in place with exactly its bytes as itself and retries otherwise (Renderer.cpp, encodeAndWrite).
+    const MemoryPcmSource src (stereoPcm (24000, 48000));
+    rc::Recipe r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", src.info().pcmHash, 48000, 2, 24000 });
+    r.level.gainDb = -2.5;
+    r.envelope.fadeOut = { 3000, rc::Curve::equalPower, std::nullopt };
+    svtest::TempDir tmp;
+    constexpr int threads = 8, rounds = 4;
+    std::string expected;
+    {
+        svtest::TempDir once;
+        FileRenderer f;
+        auto x = f.render (src, r, {}, once.path, c::CancelToken {});
+        REQUIRE (x);
+        expected = x->outputSha256;
+    }
+    int failures = 0, wrong = 0;
+    std::string firstError;
+    for (int round = 0; round < rounds; ++round)
+    {
+        std::vector<std::string> sha (threads), err (threads);
+        std::vector<std::thread> pool;
+        for (int t = 0; t < threads; ++t)
+            pool.emplace_back ([&, t]
+            {
+                FileRenderer f;
+                const c::CancelToken never;
+                auto x = f.render (src, r, {}, tmp.path, never);
+                if (x) sha[(std::size_t) t] = x->outputSha256;
+                else err[(std::size_t) t] = x.error().code + ": " + x.error().message;
+            });
+        for (auto& th : pool) th.join();
+        for (int t = 0; t < threads; ++t)
+        {
+            if (! err[(std::size_t) t].empty()) { ++failures; if (firstError.empty()) firstError = err[(std::size_t) t]; }
+            else if (sha[(std::size_t) t] != expected) ++wrong;
+        }
+    }
+    INFO ("first error: " << firstError);
+    CHECK (failures == 0);
+    CHECK (wrong == 0);
+    std::vector<std::string> names;
+    for (const auto& e : std::filesystem::directory_iterator (tmp.path)) names.push_back (e.path().filename().string());
+    REQUIRE (names.size() == 1);   // no partial file left behind
+    CHECK (svtest::editor::fileSha256 (tmp.path / names[0]) == expected);
+}
+
+TEST_CASE ("render/1.2: a render already in place under its key is kept; a destination that cannot be replaced is write_failed and leaves nothing", "[editor][render][contracts]")
+{
+    const MemoryPcmSource src (stereoPcm (12000, 44100));
+    const rc::Recipe r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", src.info().pcmHash, 44100, 2, 12000 });
+    FileRenderer renderer;
+    const c::CancelToken never;
+    svtest::TempDir tmp;
+    auto first = renderer.render (src, r, {}, tmp.path, never);
+    REQUIRE (first);
+    // mark the file as old: a second render of the same key must leave it as it is
+    const auto old = std::filesystem::last_write_time (first->file) - std::chrono::hours (1);
+    std::filesystem::last_write_time (first->file, old);
+    auto second = renderer.render (src, r, {}, tmp.path, never);
+    REQUIRE (second);
+    CHECK (second->file == first->file);
+    CHECK (second->outputSha256 == first->outputSha256);
+    CHECK (std::filesystem::last_write_time (first->file) == old);
+    std::size_t entries = 0;
+    for (const auto& e : std::filesystem::directory_iterator (tmp.path)) { (void) e; ++entries; }
+    CHECK (entries == 1);
+
+    // the key's file name taken by a folder: the rename cannot succeed
+    svtest::TempDir blocked;
+    auto key = renderer.keyFor (src.info(), r, {});
+    REQUIRE (key);
+    const auto dest = blocked.path / (c::renderKeyDigest (*key) + ".wav");
+    std::filesystem::create_directories (dest / "inside");
+    auto refused = renderer.render (src, r, {}, blocked.path, never);
+    REQUIRE_FALSE (refused);
+    CHECK (refused.error().code == "write_failed");
+    std::vector<std::string> names;
+    for (const auto& e : std::filesystem::directory_iterator (blocked.path)) names.push_back (e.path().filename().string());
+    CHECK (names == std::vector<std::string> { dest.filename().string() });   // only the folder: no partial file
 }
