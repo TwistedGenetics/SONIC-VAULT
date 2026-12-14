@@ -36,3 +36,41 @@ if(TARGET sv_editor_gui)
   endif()
   target_link_libraries(sv_editor_gui_gallery PRIVATE sv_editor_gui sv_audio_io juce::juce_recommended_config_flags)
 endif()
+
+# ---- S-5 evaluation only (lead decision of 14 December 2026, E-9). OFF by default: nothing is fetched or
+# built unless -DSV_S5_CANDIDATES=ON. The candidates are fetched at pinned commits and compiled into the
+# evaluation tool sv_s5_eval only; never linked into the app, a module or any shipped target. Registered as
+# evaluation-only dependencies (docs/registers/dependency-register.md, licence-register.md). Choosing one
+# for the product is a separate ADR and an owner decision (S5-CRITERIA.md, S5-LICENCES.md).
+option(SV_S5_CANDIDATES "S-5 evaluation only: fetch Signalsmith Stretch, Signalsmith Linear and Bungee (with Eigen and PFFFT) at pinned commits and build sv_s5_eval" OFF)
+if(SV_S5_CANDIDATES)
+  include(FetchContent)
+  # SOURCE_SUBDIR names a folder the projects do not have, so their own CMake (which fetches further
+  # dependencies by tag, or needs CMake 3.30) is not run: the sources are compiled by the targets below.
+  FetchContent_Declare(sv_s5_linear GIT_REPOSITORY https://github.com/Signalsmith-Audio/linear.git
+                       GIT_TAG de55e6a50ffcf6f8f43f649692d94691c7025151 SOURCE_SUBDIR sv-not-built)                 # 0.6.4, MIT
+  FetchContent_Declare(sv_s5_stretch GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+                       GIT_TAG a670068d9aeb64913331d5cc29337b19a457a7df SOURCE_SUBDIR sv-not-built)                 # 1.4.0, MIT
+  FetchContent_Declare(sv_s5_bungee GIT_REPOSITORY https://github.com/bungee-audio-stretch/bungee.git
+                       GIT_TAG f52feafedd8e7423982daba1a9a48f7ddfd76f85 GIT_SUBMODULES submodules/eigen submodules/pffft
+                       SOURCE_SUBDIR sv-not-built)                                                                  # v2.4.43, MPL-2.0
+  FetchContent_MakeAvailable(sv_s5_linear sv_s5_stretch sv_s5_bungee)
+  # PFFFT as Bungee uses it (BSD-style licence), compiled without -ffast-math (this project uses no
+  # fast-math anywhere; the library's own build adds it)
+  add_library(sv_s5_pffft STATIC "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft/pffft.c" "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft/fftpack.c")
+  file(GLOB sv_s5_bungee_sources "${sv_s5_bungee_SOURCE_DIR}/src/*.cpp")
+  add_library(sv_s5_bungee STATIC ${sv_s5_bungee_sources})
+  target_include_directories(sv_s5_bungee PUBLIC "${sv_s5_bungee_SOURCE_DIR}"
+                             PRIVATE "${sv_s5_bungee_SOURCE_DIR}/submodules/eigen" "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft")
+  # the library's own definitions; EIGEN_MPL2_ONLY makes the build fail if any non-MPL-2.0 Eigen code is used
+  target_compile_definitions(sv_s5_bungee PRIVATE BUNGEE_VISIBILITY= BUNGEE_SELF_TEST=0 eigen_assert=BUNGEE_ASSERT1
+                             EIGEN_DONT_PARALLELIZE=1 EIGEN_MPL2_ONLY BUNGEE_VERSION="2.4.43")
+  target_compile_options(sv_s5_bungee PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fwrapv -w>)
+  target_compile_features(sv_s5_bungee PRIVATE cxx_std_20)
+  target_link_libraries(sv_s5_bungee PRIVATE sv_s5_pffft)
+  add_executable(sv_s5_eval "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_candidates.cpp")
+  target_include_directories(sv_s5_eval PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor" "${sv_s5_stretch_SOURCE_DIR}" "${sv_s5_linear_SOURCE_DIR}/include")
+  target_compile_definitions(sv_s5_eval PRIVATE SV_S5_HAVE_SIGNALSMITH=1 SV_S5_HAVE_BUNGEE=1)
+  target_compile_options(sv_s5_eval PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+  target_link_libraries(sv_s5_eval PRIVATE sv_dsp sv_s5_bungee)
+endif()
