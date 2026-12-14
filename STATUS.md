@@ -11,10 +11,10 @@
   SV-R26 scripted use, DMG, opening existing libraries); macOS TSan and Linux ASan/UBSan clean in our code. Locally: 563/566; editor self-test
   29/29, integration 24/24. Record: [INTEGRATION-TESTS.md](docs/parallel/INTEGRATION-TESTS.md); evidence:
   [EVIDENCE-2026-12-14.md](docs/parallel/EVIDENCE-2026-12-14.md).
-- **In progress: D-40 breakbeat slices** ("Slices → N virtual samples…"). ADR-0031 (proposed): C's `virtual_slices` table as migration 13
-  (wired locally at `e8620efb`, byte-identical). B writes markers and slices in `sv_virtual` (`integration-work/B-slices`); C adds beat-grid and
-  equal slicing and enables the command (`integration-work/C-slices`). D's method work stays paused for the reviewer (key/0.6.0 coverage cost);
-  E and F idle (blocked on owner decisions).
+- **D-40 breakbeat slices integrated** (`a727640b`, run 9 under way): beat-grid, equal and transient slicing; markers stored per sample
+  (migration 13, ADR-0031); "Slices → N virtual samples…" makes independent virtual samples (undoable, ADR-0032); moving a linked marker saves
+  new slice versions. **In progress:** A, polyphonic keyboard voices with velocity (`integration-work/A-voices`). D's method work stays paused for
+  the reviewer (key/0.6.0 coverage cost); E and F idle (blocked on owner decisions).
 - Next major milestone: the integrated macOS beta for owner testing. Nothing merges into `develop`, a beta or `main` without the owner.
 
 ## Implemented this session (evidence in each stream's Review 03 package; nothing here is accepted)
@@ -32,7 +32,7 @@
 
 ## Waiting on (owner)
 - **Repository visibility:** `TwistedGenetics/SONIC-VAULT` is **public** (checked about 15:45 UTC). The recorded instruction (30 November) is private and closed-source. Only the owner can change it. Note: on a public repository Actions minutes are free; once it is private, macOS minutes are billed at a premium (this session ran 38 "Build and test" runs).
-- **Decisions:** ADR-0031 slice storage (proposed; implemented on the integration branch). ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
+- **Decisions:** ADR-0031 slice storage and ADR-0032 undo records version 2 (proposed; implemented on the integration branch). Slices, provisional: default names "<name> S01…", a moved linked marker becomes `user`, at most 4,096 markers per sample (B); GUI-DEVIATIONS V-1 to V-5 (C). ADR-0029 SQLite 3.55.0 pin (PR #14; WAL-reset corruption fix KI-73, and KI-71). ADR-0028 and ADR-0030 (proposed; implemented). Export screens and eight questions (F; no export GUI without them). D-14 reference-set plan, tempo range (F-D17), relative-pair key display and search (D). D-16 criteria with its three questions (C). S-5: a commercial or LGPL stretcher for evaluation (C, A-8). How the editor opens (C, A-7; ⌘E now). B: screen 05 All/Any placement and the Any wording, screen 06 saved searches from the magnifier, screen 08 restore choices, the inspector tab row, restore wording for one too large to undo. E: the D-47 budget set and keep-decisions for a pure hash change. D-13 model ("Similar sound"). **Reviewer:** the key/0.6.0 coverage cost (removes 210 wrong keys, refuses 216 right ones); four and five equal hits (E-116).
 - **Hardware and files:** SV-R44 runtime test (testing guide §20, ready) and SV-R38 notes (§19) on the Mac. Permission for the similarity benchmark on the Mac. MPC Live 3 `.xpm` files and device procedures.
 - The text of the 13 December independent review (not in the repository; D-48 is followed as the latest on record).
 
