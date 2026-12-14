@@ -79,7 +79,7 @@ evidence self-test, SV-R26 scripted use, DMG packaging, and the packaged app ope
 terminates with `std::system_error: mutex lock failed: Invalid argument` (a mutex used after destruction during shutdown).
 Linux does not show it. Stream C is reproducing it on the integrated tree (ASan/TSan GUI builds) and fixing it.
 
-**Runs 4 and 5 (`2f4302c`, then `a7928ec`):** everything merged as of 14:40 UTC: A's merge of A, B and C app code (`b9e808e`), C's abort fix
+**Runs 4 and 5 (`2f4302c`, then `a7928ec`):** everything merged by 14:37 UTC (commit `2f4302c`): A's merge of A, B and C app code (`b9e808e`), C's abort fix
 and integration self-test, E's similarity test, F's export and contracts tests. Run 4 (49311108691) did not compile on clang or MSVC
 (F's test narrowed a double to int64 in braces); fixed in `a7928ec`, with all integration files checked under clang. **Run 5
 (49314025403):** Windows 539/543 and macOS 555/559. The failures are the 3 intended ones plus the known export-rate defect (test
