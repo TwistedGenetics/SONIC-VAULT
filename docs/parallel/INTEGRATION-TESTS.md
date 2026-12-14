@@ -97,6 +97,15 @@ contracts against real providers pass on Windows and macOS.
 | Similarity (D→E) | done |
 | Organisation and editor GUI | done (integration self-test 24/24; comparisons; ASan, UBSan and TSan record with 0 reports) |
 
+**Run 6 (`90ca30d`, run 49322740843): the integrated Phases 2–6 build is clean apart from the 3 intended gating failures.** It contains
+the final heads of this session: A `3c643b9` with A's integration merge of A, B and C app code (`1867bcf`); B `184a0e2`; C `a1af39a` with
+the abort fix; D `f2141ca` (set 0.7.0 ports); E's integration test; F `3c235eb` (ADR-0030 two-stage export, cache mirror, DatabaseCatalogue).
+Results: Linux ASan/UBSan 558/561 with no sanitizer report in our code; Windows 547/550; macOS 563/566. **Every macOS app step passes:**
+screenshots and baselines, the evidence and editor self-tests, SV-R26 scripted use, DMG packaging, and the packaged app opening libraries at schemas 2–7 and
+current. The macOS TSan job was still running at 16:04 UTC. Locally (16:04): 558/561, with the 48 kHz→44.1 kHz export passing; editor self-test
+17/17 and integration self-test 24/24 (normal build). **Test build:** artifact `SONIC-VAULT-macOS-test-build` (ad-hoc signed DMG, 7 MiB) of run
+49322740843, kept until 2027-03-14. It is a CI test build, not an approved beta; installing it on the owner's Mac is the owner's decision (rule 12).
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
