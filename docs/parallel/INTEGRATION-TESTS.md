@@ -102,7 +102,7 @@ the final heads of this session: A `3c643b9` with A's integration merge of A, B 
 the abort fix; D `f2141ca` (set 0.7.0 ports); E's integration test; F `3c235eb` (ADR-0030 two-stage export, cache mirror, DatabaseCatalogue).
 Results: Linux ASan/UBSan 558/561 with no sanitizer report in our code; Windows 547/550; macOS 563/566. **Every macOS app step passes:**
 screenshots and baselines, the evidence and editor self-tests, SV-R26 scripted use, DMG packaging, and the packaged app opening libraries at schemas 2–7 and
-current. The macOS TSan job was still running at 16:04 UTC. Locally (16:04): 558/561, with the 48 kHz→44.1 kHz export passing; editor self-test
+current. macOS TSan (completed by 16:23 UTC): 560/563, only the intended failures, no ThreadSanitizer warning. Locally (16:04): 558/561, with the 48 kHz→44.1 kHz export passing; editor self-test
 17/17 and integration self-test 24/24 (normal build). **Test build:** artifact `SONIC-VAULT-macOS-test-build` (ad-hoc signed DMG, 7 MiB) of run
 49322740843, kept until 2027-03-14. It is a CI test build, not an approved beta; installing it on the owner's Mac is the owner's decision (rule 12).
 
