@@ -1,7 +1,9 @@
 -- Stream E proposal (D-29): near-duplicate provenance, the user's pair decisions, and embeddings stored per
 -- distinct decoded audio (the lead's decision of 2 December 2026).
--- Written as a migration on top of schema 1 + migrations 0002..0007. The lead assigns the number at
--- integration (docs/registers/migration-register.md). Tested by prototypes/similarity/test_schema_proposal.py.
+-- Written as a migration on top of schema 1 + migrations 0002..0008, and it REQUIRES Stream D's migration 10
+-- (ml_models.state, read by the verified-model trigger below): the chain is applied in the order 9, 10, 11,
+-- 12 (the lead's decision, 14 December 2026). The lead assigns the number at integration
+-- (docs/registers/migration-register.md). Tested by prototypes/similarity/test_schema_proposal.py.
 -- The lead has allocated it migration 11 (migration register); it stays here until the lead integrates it.
 -- Nothing here changes exact or audio duplicate groups, sample rows or audio.
 --
@@ -118,8 +120,10 @@ CREATE TABLE embeddings (
 CREATE INDEX idx_embeddings_model ON embeddings(model_id, preprocessing_version, segment);
 
 -- Embeddings are written only for a model in state 'verified' (E-106 d; ml_models.state comes from Stream
--- D's migration 10). The trigger reads that column only when a row is written, so it works whichever of
--- migrations 10 and 11 is applied first (tested both ways); no embedding can be written before 10 exists.
+-- D's migration 10). So 11 requires 10 and is applied after it. Applied before 10, it would create the
+-- triggers, but any later ALTER TABLE ... RENAME (Stream B's migration 9 has one) re-parses every trigger
+-- and fails with "no such column: state" (found by the lead with D's order test, 14 December 2026). Tested
+-- in the order 10 then 11 only.
 CREATE TRIGGER trg_embeddings_verified_model BEFORE INSERT ON embeddings
 WHEN (SELECT state FROM ml_models WHERE id = NEW.model_id) IS NOT 'verified'
 BEGIN

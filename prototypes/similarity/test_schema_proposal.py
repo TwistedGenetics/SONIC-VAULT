@@ -3,9 +3,10 @@ every file in schema/migrations/, in order) in a fresh in-memory SQLite database
 checks the result. Uses Python's sqlite3; the C++ check through sv_db's migration runner is the lead's at
 integration.
 
-Stream D's migration 10 adds ml_models.state, which migration 11's verified-model trigger reads. The unit
-tests below add only that column (a stub, marked as such). MigrationOrderTests applies D's real proposal
-and 11 in both orders when D's file is available: schema/proposed/D-*.sql in this tree, or the path in
+Stream D's migration 10 adds ml_models.state, which migration 11's verified-model trigger reads, so 11
+requires 10 and the chain is applied in the order 9, 10, 11, 12 (the lead's decision, 14 December 2026). The
+unit tests below add only that column first (a stub, marked as such). MigrationOrderTests applies D's real
+proposal, then 11, when D's file is available: schema/proposed/D-*.sql in this tree, or the path in
 SV_D_PROPOSAL; extra schema roots (for example develop's, with migration 0008) in SV_SCHEMA_ROOTS
 (os.pathsep-separated directories that contain sonic_vault.sql and migrations/). Without D's file those
 tests are reported as skipped, never passed."""
@@ -370,9 +371,10 @@ class ProposalTests(unittest.TestCase):
 
 
 class MigrationOrderTests(unittest.TestCase):
-    """Stream D's migration 10 and this migration 11, applied in both orders, on each schema root."""
+    """Stream D's migration 10, then this migration 11, on each schema root. 11 requires 10 (its trigger reads
+    ml_models.state): the order 11 then 10 is not supported (the lead's decision, 14 December 2026)."""
 
-    def test_both_orders(self):
+    def test_10_then_11(self):
         d_path = d_proposal_path()
         if not d_path:
             self.skipTest("Stream D's proposal 10 is not in this tree and SV_D_PROPOSAL is not set: not run (not a pass)")
@@ -383,12 +385,12 @@ class MigrationOrderTests(unittest.TestCase):
         roots = [os.path.join(ROOT, "schema")] + [r for r in os.environ.get("SV_SCHEMA_ROOTS", "").split(os.pathsep) if r]
         for root in roots:
             last = sorted(glob.glob(os.path.join(root, "migrations", "*.sql")))[-1]
-            for order in ("10 then 11", "11 then 10"):
+            for order in ("10 then 11",):
                 with self.subTest(schema=os.path.basename(last), order=order):
                     con = current_schema(root)
                     add_samples(con, 2)
                     con.commit()
-                    body = d_sql + "\n" + e_sql if order == "10 then 11" else e_sql + "\n" + d_sql
+                    body = d_sql + "\n" + e_sql
                     con.executescript("BEGIN;\n" + body + "\nCOMMIT;")
                     self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                     self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
