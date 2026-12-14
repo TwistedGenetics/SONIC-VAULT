@@ -427,6 +427,8 @@ the lower Nyquist, 180.15 dB stop band, latency removed).
 - Rates: source and target must both be one of the export rates **44.1, 48 and 96 kHz** (whole Hz).
   The six directed pairs between them are converted; a rate outside that set, or a non-integer rate,
   is **refused** when a conversion is needed (until it is measured like these).
+  Since §9.1 (14 December 2026), the source may also be any whole-Hz rate from 8 to 192 kHz; the
+  target is still an export rate.
 - Length: `N_out = round-half-even(N × target / source)`, computed exactly in integers.
 - Time: output frame m stands for input time `m × source / target` (frames); frame 0 is time 0. The
   source is taken as silent outside its frames, so the filter's ringing at an abrupt start or end is
@@ -445,7 +447,8 @@ had an output). Any later change to the conversion (resampler settings, `tg.chan
 renderer version.
 
 **Refused** (`unsupported_settings`, before any frame is read):
-- a rate change involving a rate other than 44.1, 48 or 96 kHz, or a non-integer rate;
+- a rate change involving a rate other than 44.1, 48 or 96 kHz, or a non-integer rate (since §9.1: a
+  target other than those, or a source outside 8 to 192 kHz);
 - a channel change other than C → 1 and 1 → 2;
 - any channel change while proposed methods are off;
 - as now: bit depths other than 16/24/32 integer and 32 float, dither other than none/TPDF, dither on
@@ -550,6 +553,49 @@ lower rate, and the tone grids scale with it.
 
 **Method.** As §9: the same test cases (`test_convert.cpp`) over the larger pair list. With
 `SV_CONVERT_DUMP` set, the outputs are re-measured independently by `check_resampling.py` (SciPy).
+
+**Implemented** (697e71d): `checkConversion` takes a source rate from `minConvertSourceRate` (8,000) to
+`maxConvertSourceRate` (192,000) Hz to an export rate. Nothing else in the conversion changed.
+
+**Measured** (14 December 2026, Linux x86-64, GCC 13.3; `sv_tests_editor "[convert]"` at 697e71d,
+`tests/streams/editor/test_convert.cpp`, through `convertAudio`; 33 new pairs and the six of §9). Every
+target was met and no tolerance was changed. These are the proposed criteria above; the D-16 thresholds
+are the owner's, so the results are not called accepted.
+
+| Target | Result, worst over the 33 new pairs |
+|---|---|
+| (Xa) passband ±0.01 dB, 20 Hz – 0.9 × lower Nyquist (24 tones per pair) | **1.05 × 10⁻⁷ dB** (8,363 → 44.1 kHz) |
+| (Xb) downsampling stop band ≤ −100 dB (44 tones, 8 pairs: 88.2 → 44.1 and 48, 176.4 and 192 → all three) | **−155.96 dB** (88.2 → 44.1 kHz at 1.05 × the output Nyquist); −229.0 dB and −235.0 dB at exactly the output Nyquist for 88.2 → 44.1 and 176.4 → 44.1 kHz, where the sine samples to zeros |
+| (Xc) upsampling residual near the input Nyquist ≤ −100 dB (50 tones, 25 pairs) | **−154.49 dB** (40 → 48 kHz at 0.97 ×); −157.16 dB or lower at 0.9 × |
+| (Xd) frequency within 0.1 cents | **3.1 × 10⁻⁸ cents** (8,363 Hz pairs) |
+| (Xe) impulse within 0.5 sample | **0.11 sample** (the C++ parabolic estimate); SciPy **0.0019 sample** |
+| (Xf) THD+N of a −1 dBFS 1 kHz tone below −100 dB | **−151.87 to −169.73 dB**. Each is within 0.2 dB of the float32 analysis floor of its source rate, or below it. The same fit on the unprocessed tone gives −151.87 dB at 32 kHz, where the worst pair, 32 → 44.1 kHz, is −151.87 dB, and −169.73 dB at 8 kHz. |
+| (Xg) phase delay within ±0.01 sample | **2.7 × 10⁻⁷ output sample** (8,363 → 96 kHz) |
+| (Xh) flat to 0.965 × within ±0.01 dB; −3 dB at 0.975 – 0.985 × | **5.3 × 10⁻⁷ dB**; **0.979974 ×** for every pair, as for the §9 pairs |
+| (Xi) silence in, silence out | every sample exactly 0, every pair |
+| (Xj) length | equal to Python's `round(Fraction(N × target, source))` for all 198 new cases (N = 1, 2, 147, 160, 44,100, 48,007), including 0 frames for N = 1 at 176.4 and 192 kHz to 44.1 and 48 kHz |
+
+The analysis floors (float32 1 kHz tone at −1 dBFS, no processing) at the new source rates:
+- 8 kHz −169.73 dB; 8,363 Hz −153.11 dB; 11.025 kHz −152.97 dB; 16 kHz −164.04 dB;
+- 22.05 kHz −152.97 dB; 26.04 kHz −152.90 dB; 32 kHz −151.87 dB; 40 kHz −154.31 dB;
+- 88.2 kHz −152.97 dB; 176.4 kHz −152.97 dB; 192 kHz −152.06 dB.
+
+**Independent check** (`check_resampling.py`, NumPy 2.5.3, SciPy 1.18.1). It re-measured all 2,063
+dumped outputs (1.0 GB, deleted afterwards), 1,744 of them from the new pairs. For the new pairs:
+- levels within 2.0 × 10⁻¹⁰ dB of the C++ values;
+- stop-band residuals within 8.5 × 10⁻¹⁴ dB;
+- THD+N within 6.8 × 10⁻⁵ dB;
+- phase delays within 7.3 × 10⁻⁹ sample;
+- group delays from SciPy's phases at most 1.0 × 10⁻⁶ sample, within 3.4 × 10⁻⁸ of the C++ ones
+  (over all 39 pairs);
+- impulse peaks within 0.0019 sample of `20,000 × target / source`.
+
+**Keys and golden.** The golden test at 697e71d (Linux x86-64) gives 17 of 17 renders and 17 of 17 render
+keys identical to the recording, and 17 of 17 keys given before rendering equal to the render's. So no
+existing key or output changed. No conversion case at a new rate was added to the golden test.
+
+**Not measured:** source rates between the measured ones (accepted, see above), and rates outside 8 to
+192 kHz (refused).
 
 ## 10. Effect `eq`, minimum phase: `tg.eq.biquad/1` — implemented and measured (eighth increment)
 
