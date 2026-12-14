@@ -109,7 +109,9 @@ Preview preview (const std::vector<Decision>& active, const std::vector<Successi
         if (d.carriedFrom)
             alreadyKept.insert (*d.carriedFrom);
 
-    auto sideOf = [&] (const Hash128& old) -> std::optional<Side>
+    // other: the decision's other side. Its old hash leading to the same new hash is not a broken
+    // correspondence but both sides now decoding alike (now_audio_identical, decided below).
+    auto sideOf = [&] (const Hash128& old, const Hash128& other) -> std::optional<Side>
     {
         const auto it = byOld.find (old);
         if (it == byOld.end())
@@ -131,8 +133,9 @@ Preview preview (const std::vector<Decision>& active, const std::vector<Successi
             const auto smp = sampleById.find (x->sampleId);
             if (smp == sampleById.end() || ! (smp->second->contentHash == x->contentHash) || ! (smp->second->audioHash == x->newAudio))
                 identity = false;                                        // bytes changed since, or not the current decode
-            if (oldsOfNew[x->newAudio].size() != 1)
-                identity = false;                                        // two old audios lead to one new: not a correspondence
+            for (const auto& o : oldsOfNew[x->newAudio])
+                if (! (o == old) && ! (o == other))
+                    identity = false;                                    // another old audio leads to this new one: not one-to-one
             if (x->evidence != Evidence::framesIdentical)
                 frames = false;
         }
@@ -168,7 +171,7 @@ Preview preview (const std::vector<Decision>& active, const std::vector<Successi
     {
         if (alreadyKept.count (d->id))
             continue;                                                    // an earlier run kept it
-        const auto a = sideOf (d->lo), b = sideOf (d->hi);
+        const auto a = sideOf (d->lo, d->hi), b = sideOf (d->hi, d->lo);
         // Listed only if a side was decoded anew. A side with a succession whose old hash some sample still
         // has (not yet re-decoded, an offline drive) is fine; "no sample at the old hash and no succession"
         // is source_changed, and on its own (no side decoded anew) it is D-27's lapse, not this action's.

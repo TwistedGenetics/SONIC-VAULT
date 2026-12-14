@@ -13,7 +13,8 @@
 //    audio hash changed), with an outcome and its evidence:
 //    - keep, only where the correspondence is proven for every changed side:
 //      * identity: each succession's sample still has the same file bytes (content hash) and now has the
-//        succession's new audio hash, and no two old audio hashes lead to one new hash;
+//        succession's new audio hash, and no old audio hash other than the decision's two sides leads to
+//        the same new hash (the two sides converging is now_audio_identical, below);
 //      * frames: evidence frames_identical (the old hash method over the new decode gives the old audio
 //        hash: the decoded frames are bit-identical);
 //      * one new hash per old hash (no decoder split), the two sides still different, and no active

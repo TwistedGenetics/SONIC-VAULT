@@ -112,6 +112,9 @@ TEST_CASE ("keep decisions: everything not proven goes to review, nothing is rec
     // Both sides now decode to the same audio (kind 2 applies from the hashes; your decision conflicts).
     CHECK (reasonOf (active, { succ (1, 1, 101, 1, 11), succ (2, 2, 102, 2, 11) }, { sample (1, 101, 11), sample (2, 102, 11) }) ==
            "now_audio_identical");
+    // ... but if a third, unrelated old audio also leads there, the correspondence is not one-to-one.
+    CHECK (reasonOf (active, { succ (1, 1, 101, 1, 11), succ (2, 2, 102, 2, 11), succ (3, 4, 104, 4, 11) },
+                     { sample (1, 101, 11), sample (2, 102, 11), sample (4, 104, 11) }) == "identity_unverified");
     // One side decoded anew, the other's file changed (its old audio is gone, with no succession).
     CHECK (reasonOf (active, { succ (1, 1, 101, 1, 11) }, { sample (1, 101, 11), sample (2, 150, 20) }) == "source_changed");
     // You already decided the new pair: the same way, or differently.

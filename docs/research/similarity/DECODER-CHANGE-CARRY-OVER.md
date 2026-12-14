@@ -130,7 +130,7 @@ For each active decision `(A, B)` and each side:
 **The three steps.** All are pure: no database, file or audio access in the engine.
 1. **Preview** (`keep::preview`). The decisions considered are those whose audio was decoded anew on at least one side.
    - **keep:** only when every changed side is proven:
-     - **Identity.** The succession's sample still has the same file bytes and now has the succession's new audio hash. No two old audio hashes lead to one new hash.
+     - **Identity.** The succession's sample still has the same file bytes and now has the succession's new audio hash. No old audio hash other than the decision's two sides leads to the same new hash (the two sides converging is `now_audio_identical`).
      - **Frames.** The evidence is `frames_identical`.
      - **No split.** Each old hash leads to one new hash.
      - **Still a pair.** The two sides are still different, and there is no active decision for the new pair already.
