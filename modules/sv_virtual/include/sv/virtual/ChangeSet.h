@@ -44,12 +44,27 @@ struct RowChange
     std::optional<RowImage> before, after;    // absent = the row did not exist
 };
 
+/** Every row of a WITHOUT ROWID table that belongs to one virtual sample (they have no rowid to key a
+    RowChange by): the slice markers of a sliced sample (virtual_slices) or the saved versions of a virtual
+    sample (virtual_recipe_history). Rows in primary-key order; empty = none. Applying one replaces the
+    group's rows as a whole. */
+struct GroupChange
+{
+    std::string table;
+    std::int64_t virtualId = 0;
+    std::vector<RowImage> before, after;
+};
+
 struct ChangeSet
 {
     std::string label;                        // "Rename folder \"Bass\""
     std::vector<RowChange> rows;
-    bool empty() const { return rows.empty(); }
+    std::vector<GroupChange> groups;          // slice commands (D-40) only
+    bool empty() const { return rows.empty() && groups.empty(); }
 
+    /** Version 1, or version 2 when the set holds groups, recipes or a new version of a virtual sample
+        (slice commands): a build that predates them refuses such a step (newer_version) instead of
+        applying part of it. */
     json::Value toJson() const;
     /** Validates tables and shapes; nothing is checked against a database. */
     static Result<ChangeSet> fromJson (const json::Value& v);
@@ -57,9 +72,16 @@ struct ChangeSet
 
 /** The tables organisation changes may touch: icons, collection_nodes, saved_queries, collection_items,
     collection_pending_items, the pack_projects and export_jobs rows SQLite changes when a node is
-    deleted, library folders' collapsed state only (folders), and virtual_samples rows the step itself
-    created (D-09 independent copies). Anything else is refused. */
+    deleted, library folders' collapsed state only (folders), and, for D-09 copies and D-40 slices:
+    virtual_samples rows the step itself created or gave a new recipe version (recipe_id, the derived
+    out_* columns and updated_at only), and recipes rows the step created. Anything else is refused. */
 bool isOrganisationTable (std::string_view table);
+/** The WITHOUT ROWID tables recorded as GroupChange: virtual_slices (any change) and
+    virtual_recipe_history (rows appended only). */
+bool isGroupTable (std::string_view table);
+/** Whether every row and group of cs keeps to the rules above (errc::damaged with the reason when not);
+    nothing is checked against a database. apply() and fromJson() refuse what this refuses. */
+Result<void> checkTableRules (const ChangeSet& cs);
 
 /** Reads organisation rows, keeping one prepared statement per table. */
 class RowReader
@@ -71,9 +93,12 @@ public:
     RowReader& operator= (const RowReader&) = delete;
     /** One row with every column; nothing when it does not exist. */
     std::optional<RowImage> read (std::string_view table, std::int64_t rowid);
+    /** Every row of a group table that belongs to virtualId, in primary-key order. */
+    std::vector<RowImage> readGroup (std::string_view table, std::int64_t virtualId);
 
 private:
     struct Entry { std::vector<std::string> columns; std::unique_ptr<db::Statement> select; };
+    Entry& entry (std::string_view table, bool group);
     db::Database& db;
     std::map<std::string, Entry> cache;
 };
@@ -92,7 +117,11 @@ public:
     void inserted (std::string_view table, std::int64_t rowid);
     /** A node, all its descendants, and their items, saved query and pending items. */
     void touchSubtree (std::int64_t nodeId);
-    /** Re-reads every touched row; rows that did not change are dropped. */
+    /** Every row of a group table (isGroupTable) that belongs to virtualId: call before changing any. */
+    void touchGroup (std::string_view table, std::int64_t virtualId);
+    /** The group of a virtual sample the step created: it had no rows before (the caller checks that). */
+    void insertedGroup (std::string_view table, std::int64_t virtualId);
+    /** Re-reads every touched row and group; those that did not change are dropped. */
     ChangeSet finish (std::string label);
     db::Database& database() { return db; }
 
@@ -101,6 +130,8 @@ private:
     RowReader reader;
     std::map<std::pair<std::string, std::int64_t>, std::optional<RowImage>> before;
     std::vector<std::pair<std::string, std::int64_t>> order;
+    std::map<std::pair<std::string, std::int64_t>, std::vector<RowImage>> groupBefore;
+    std::vector<std::pair<std::string, std::int64_t>> groupOrder;
 };
 
 enum class Direction { revert, reapply };
