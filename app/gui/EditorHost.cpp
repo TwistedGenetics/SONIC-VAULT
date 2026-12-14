@@ -66,7 +66,7 @@ void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::functio
 }
 
 EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
-    : juce::DocumentWindow ("Sample Editor", juce::Colour (0xFF202329), juce::DocumentWindow::allButtons), model (m), doc (std::move (d))
+    : juce::DocumentWindow ("Sample Editor", editor::gui::Theme::colours().base, juce::DocumentWindow::allButtons), model (m), doc (std::move (d))
 {
     loadEditorFonts();
     setUsingNativeTitleBar (true);
