@@ -245,7 +245,11 @@ public:
         counts that arrived from the worker, and whether one is running or asked for. */
     int countsMadeOnMessageThread() const { return inlineCountRuns; }
     int countsArrivedFromWorker() const { return workerCountRuns; }
-    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted; }
+    /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
+    int resultCountsArrived() const { return resultCountRuns; }
+    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || resultCountRunning || resultCountWanted; }
+    /** The browser's current query (for the self-test's direct count). */
+    const search::Query& currentQuery() const { return parsed.query; }
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
@@ -411,6 +415,13 @@ private:
     search::InterfaceCounts shownCounts;
     bool sidebarCountsWanted = true, reviewCountWanted = true, countsRunning = false, countsInline = false;
     int inlineCountRuns = 0, workerCountRuns = 0;
+    /** SV-R26: a refresh's result count and the selected sample's new place, made on the worker
+        (startResultCount). A new search or source (runQuery) counts at once and drops a running one. */
+    bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
+    std::uint64_t queryGeneration = 0, selectionSerial = 0;
+    int resultCountRuns = 0;
+    void startResultCount();
+    void applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged);
     void startCounts (bool inSidebarRebuild = false);
     void applyCounts (search::InterfaceCounts c);
     std::unique_ptr<db::Database> db, peaksDb;
