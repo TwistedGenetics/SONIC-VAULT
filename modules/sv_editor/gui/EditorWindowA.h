@@ -212,7 +212,25 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool isKeyDown) override;
+    void focusLost (FocusChangeType) override;
     juce::String getTooltip() override;
+
+    // ---- P-11: keyboard playback. The on-screen keys, the computer keyboard (A W S E D F T G Y H U J K O L P ;
+    //      from the root's octave, Z and X for the octave) and the host's MIDI all come here: the window shows the
+    //      note and reports note-on (a = note, b = velocity 1..127) and note-off (a = note) to its host.
+    void playNote (int note, int velocity);
+    void releaseNote (int note);
+    /** Keys play Slices (true) or Sample (false). */
+    bool keysPlaySlices() const { return keysPlay.getSelected() == 1; }
+    /** As a click on "Keys play Sample | Slices" does (tests). */
+    void setKeysPlaySlices (bool slices) { keysPlay.setSelected (slices ? 1 : 0, true); }
+    /** The computer keyboard's lowest note (the A key): the root's C until Z or X moves it. */
+    int qwertyBase() const;
+    /** The MIDI line alone (device, channel: 0 = every channel, the activity dots), as the host polls it. */
+    void setMidiInput (std::string device, int channel, std::vector<bool> activity);
+    /** Whether a key is still held (the computer keyboard's note-off); tests replace it. */
+    std::function<bool (int keyCode)> keyIsDown = [] (int keyCode) { return juce::KeyPress::isKeyCurrentlyDown (keyCode); };
 
 private:
     struct Geometry
@@ -297,6 +315,8 @@ private:
     SegmentedControl noteNames { { "C3 = 60", "C4 = 60" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     MidiInputLine midi;
     KeyboardView keyboard;
+    std::map<int, int> qwertyHeld;                      // computer-keyboard key code -> the note it plays
+    int qwertyOctave = 0;                               // Z and X: octaves from the root's C
     std::shared_ptr<const render::SourcePcm> lanePcm;   // Mid (amplitude-preserving (L + R) / 2), L or R alone
     std::shared_ptr<const waveform::Levels> laneLevels; // the lane's levels: the source's for L and R, built for Mid
     int laneLevelChannel = 0;

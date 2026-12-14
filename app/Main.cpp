@@ -21,6 +21,7 @@
 #include "sv/search/SmartQuery.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <future>
 #include <chrono>
@@ -598,8 +599,10 @@ int runScreenshots (const juce::StringArray& args)
     on Linux): the app's model on a library database with simulated audio output, the editor opened on a
     sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
     checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
-    window rendered to OUTDIR; then the quit confirmation with an unsaved change, answered Cancel, Don't
-    Save and Save in turn (review 03, stream A finding 7); closed; the source file unchanged.
+    window rendered to OUTDIR; the keyboard (P-11: a computer key, a MIDI note, a slice key; each note's
+    clip length checked against the render at the note's rate, released notes stop); then the quit
+    confirmation with an unsaved change, answered Cancel, Don't Save and Save in turn (review 03, stream A
+    finding 7); closed; the source file unchanged.
     SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
 class EditorSelfTest final : private juce::Timer
 {
@@ -652,6 +655,25 @@ private:
         return true;
     }
     std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
+    /** True while `ready` is false, for up to 10 s (100 ticks); the step's checks then fail. */
+    bool waiting (bool ready)
+    {
+        if (ready || ++waits > 100) { waits = 0; return false; }
+        return true;
+    }
+    /** The length in seconds of `r` rendered from the editor's source, played at `ratio` (P-11). */
+    double renderedSeconds (const sv::recipe::Recipe& r, double ratio)
+    {
+        auto a = sv::render::renderAudio (*host->document().pcm(), r, {}, {});
+        return a && a->sampleRate > 0 ? (double) a->frames() / (a->sampleRate * ratio) : -1;
+    }
+    /** The sounding key clip's length matches the render at the note's rate, within two device frames. */
+    bool lengthMatches (double expected)
+    {
+        const double rate = model->auditionDeviceRate();
+        return expected > 0 && rate > 0 && std::abs (host->soundingSeconds() - expected) <= 2.0 / rate;
+    }
+    std::string seconds (double s) { char b[32]; std::snprintf (b, sizeof b, "%.4f s", s); return b; }
     /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
         arrives asynchronously, checked at the next step. */
     void askQuit (const std::string& button, int result)
@@ -695,25 +717,87 @@ private:
                 if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
                 check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
                                                                                        + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                // P-11, the keyboard (Loop on: a held note sounds until it is released, however short the sample)
+                event ({ "loop", 1 });
+                check (c.keys.root == 60 && c.rootSource == "default" && c.keys.zone == std::make_pair (48, 72),
+                       "the keys' root is MIDI 60 (no root in the recipe: shown as the default) with the zone an octave each way");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 4 / 12.0));
+                w.keyIsDown = [this] (int) { return qwertyDown; };
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('d'));
+                check (c.keysOn == std::vector<int> { 64 }, "the computer keyboard's D plays E above the root's C (MIDI 64)");
+                break;
+            }
+            case 12:
+                if (waiting (host->soundingNote() == 64 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 64 && model->playing() && lengthMatches (expected),
+                       "the key plays the processed render at +4 semitones through the app's engine: " + seconds (host->soundingSeconds())
+                           + " (the render at 2^(4/12): " + seconds (expected) + ")");
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                check (c.keysOn.empty() && host->soundingNote() == -1, "releasing the key releases the note");
+                break;
+            case 13:
+                if (waiting (! model->playing())) { --step; break; }
+                check (! model->playing(), "a released note stops sounding");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 7 / 12.0));
+                midiNote = 67;
+                host->midiSource = [this] (int n) { return n == midiNote ? 90 : 0; };   // the app's MIDI note state, replaced
+                break;
+            case 14:
+                if (waiting (host->soundingNote() == 67 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 67 && c.keysOn == std::vector<int> { 67 } && c.playingVelocity == 90 && lengthMatches (expected),
+                       "a MIDI note (67, velocity 90, polled) plays the render at +7 semitones: " + seconds (host->soundingSeconds())
+                           + " (expected " + seconds (expected) + ")");
+                midiNote = -1;
+                break;
+            case 15:
+            {
+                if (waiting (host->soundingNote() == -1 && ! model->playing())) { --step; break; }
+                check (host->soundingNote() == -1 && c.keysOn.empty() && ! model->playing(), "the MIDI note-off stops the note");
+                const auto& r = host->document().controller().recipe();
+                event ({ "slice-add", r.region.startFrame + (r.region.endFrame - r.region.startFrame) / 3 });
+                const auto slices = host->document().controller().session().sliceRecipes();
+                check (slices.size() == 2, "a slice added a third of the way in: two slices");
+                if (slices.size() == 2) { expected = renderedSeconds (slices[1], 1.0); other = renderedSeconds (slices[0], 1.0); }
+                w.setKeysPlaySlices (true);
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('w'));   // C# above the root's C: root + 1
+                check (w.keysPlaySlices() && c.keysOn == std::vector<int> { 61 }, "Keys play Slices: the W key presses the key above the root");
+                break;
+            }
+            case 16:
+                if (waiting (host->soundingNote() == 61 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 61 && lengthMatches (expected) && ! lengthMatches (other),
+                       "the key above the root plays the second slice: " + seconds (host->soundingSeconds()) + " (slice 2 " + seconds (expected)
+                           + ", slice 1 " + seconds (other) + ")");
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                break;
+            case 17:
+                if (waiting (! model->playing())) { --step; break; }
+                check (host->soundingNote() == -1 && ! model->playing(), "releasing the slice key stops it");
+                check (host->noteClipCount() >= 3, "each note's clip is kept for the next press (" + std::to_string (host->noteClipCount()) + " clips)");
+                w.setKeysPlaySlices (false);
+                event ({ "loop", 0 });
                 // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
                 // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
                 event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
                 askQuit ("Cancel", 0);
                 break;
-            }
-            case 12:
+            case 18:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
-            case 13:
+            case 19:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
-            case 14:
+            case 20:
             {
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
                 check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
@@ -748,6 +832,10 @@ private:
     bool played = false, closed = false;
     int quitAnswer = -1, answerWaits = 0;
     double positionSeen = 0;
+    // P-11
+    int waits = 0, midiNote = -1;
+    bool qwertyDown = false;
+    double expected = 0, other = 0;
 };
 
 /** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that

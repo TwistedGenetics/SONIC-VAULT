@@ -2,6 +2,7 @@
 #include "sv/core/Embedded.h"
 #include "sv/core/Util.h"
 #include "sv/recipe/RecipeIO.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -46,7 +47,21 @@ const std::string kExport = "Export is not connected to the export screens in th
 const std::string kTile = "Dragging a variation to a collection is not connected to the library organisation (Stream B) in the editor yet.";
 const std::string kNoCollection = "Not connected to collections yet";
 
+std::string rootSourceText (recipe::RootSource s)
+{
+    switch (s)
+    {
+        case recipe::RootSource::user: return "set by you";
+        case recipe::RootSource::detected: return "detected";
+        case recipe::RootSource::embedded: return "from the file";
+        case recipe::RootSource::filename: return "from the file name";
+    }
+    return "set by you";
+}
+
 } // namespace
+
+EditorHost* EditorHost::midiTarget = nullptr;
 
 void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done)
 {
@@ -89,9 +104,11 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     c.variationName = doc->name() + "_Alt";
     c.collection = kNoCollection;   // Stream B's organisation
     c.midiDevice = "none";
+    c.midiChannel = 0;                // the app takes notes from every channel
     c.midiActivity = { false, false, false, false };
     c.keysOn.clear();
     c.keys = { 41, 79, 60, std::nullopt, true, std::nullopt };
+    showKeys (c);
     c.position = clock (0);
     window.setContent (c);
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
@@ -111,10 +128,19 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     centreWithSize (w, h);
     setVisible (true);
     window.grabKeyboardFocus();
+
+    // P-11: MIDI reaches the editor active last, polled from the app's note state
+    midiTarget = this;
+    midiSource = [this] (int note) { return model.noteVelocity (note); };
+    midiPoll.tick = [this] { pollMidi(); };
+    midiPoll.startTimer (10);
 }
 
 EditorHost::~EditorHost()
 {
+    midiPoll.stopTimer();
+    if (midiTarget == this) midiTarget = nullptr;
+    closing->store (true);             // key renders still running stop early
     stopTimer();
     renderGeneration->fetch_add (1);   // renders still running are no longer wanted
     if (playingClipId != 0 && model.playing()) model.stop();
@@ -140,6 +166,7 @@ void EditorHost::showIdentity()
         c.versions.push_back ({ "v" + std::to_string (vs[i].seq), whenText (vs[i].savedAt), isCurrent ? "open" : "load" });
     }
     if (c.openVersion < 0) c.openVersion = 0;
+    showKeys (c);
     window.setContent (std::move (c));
     setName (juce::String::fromUTF8 ((window.windowTitle() + (doc->modified() ? " \xe2\x80\x94 Edited" : "")).c_str()));
 }
@@ -180,12 +207,13 @@ void EditorHost::hostEvent (const W::Event& e)
     }
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") audition = (int) e.a;
-    else if (e.name == "play") { if (e.a != 0) play(); else model.stop(); }
+    else if (e.name == "play") { if (e.a != 0) play(); else { sounding = -1; model.stop(); } }
     else if (e.name == "play-slice") play ((int) e.a);
-    else if (e.name == "stop") { renderGeneration->fetch_add (1); model.stop(); }
+    else if (e.name == "stop") { renderGeneration->fetch_add (1); wanted = sounding = -1; model.stop(); }
     else if (e.name == "loop") { loopOn = e.a != 0; model.setLoop (loopOn); }
-    // note-on / note-off: playing the keyboard needs the voice resampler (P-11), not built; name, copy-as and
-    // collection stay in the window until the organisation (Stream B) takes them
+    else if (e.name == "note-on") noteOn ((int) e.a);
+    else if (e.name == "note-off") noteOff ((int) e.a);
+    // name, copy-as and collection stay in the window until the organisation (Stream B) takes them
 }
 
 void EditorHost::play (int slice)
@@ -203,6 +231,7 @@ void EditorHost::play (int slice)
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = -(doc->source().sampleId * 4 + (processed ? 1 : 2));
     const int generation = renderGeneration->fetch_add (1) + 1;
+    wanted = sounding = -1;              // Play replaces a note from the keys
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
     model.startWorker ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
@@ -229,6 +258,8 @@ void EditorHost::play (int slice)
             safe->playingClipId = clip->sampleId;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
             safe->model.playEditorClip (clip, safe->loopOn);
+            safe->startSeen = false;
+            safe->startWaitTicks = 0;
             safe->startTimerHz (30);
         });
     });
@@ -238,11 +269,206 @@ void EditorHost::timerCallback()
 {
     if (! model.playing())
     {
+        // the engine takes a new clip at its next audio block: "not playing" before it has been seen
+        // playing is not the end (for up to a second), or a note would lose its key before it sounds
+        if (! startSeen && ++startWaitTicks < 30) return;
         stopTimer();
         playingClipId = 0;
+        sounding = -1;
         return;
     }
+    startSeen = true;
     window.transportView().setPosition (clock (model.positionSeconds()), "/ " + clock (playingSeconds));
+}
+
+void EditorHost::activeWindowStatusChanged()
+{
+    juce::DocumentWindow::activeWindowStatusChanged();
+    if (isActiveWindow()) midiTarget = this;
+}
+
+// ------------------------------------------------------------------------------------------ P-11: keys
+void EditorHost::showKeys (W::Content& c) const
+{
+    // the root: the recipe's (with where it came from), otherwise MIDI 60
+    const auto& rn = doc->controller().recipe().pitch.rootNote;
+    int root = 60;
+    c.rootSource = "default";
+    if (rn.hasValue())
+    {
+        root = (int) std::clamp<std::int64_t> (rn.value->midi, 0, 127);
+        c.rootSource = rootSourceText (rn.value->source);
+    }
+    c.keys.root = root;
+    c.keys.zone = editor::defaultZone (root);
+}
+
+void EditorHost::noteOn (int note)
+{
+    if (! model.canAudition())
+    {
+        // said once per window: a keyboard player would otherwise get a message for every key
+        if (! noOutputSaid) failed ("No audio output", "The app has no audio device open (Audio, MIDI and Preferences).");
+        noOutputSaid = true;
+        return;
+    }
+    const auto& c = window.content();
+    const bool slicesMode = window.keysPlaySlices();
+    std::vector<recipe::Recipe> slices;
+    if (slicesMode) slices = doc->controller().session().sliceRecipes();
+    const auto plan = editor::planKey (note, c.keys.root, c.keys.zone.value_or (editor::defaultZone (c.keys.root)), slicesMode, (int) slices.size());
+    if (plan.kind == editor::KeyPlan::Kind::none) return;   // outside the zone, or past the last slice: silent
+
+    KeySound s;
+    if (plan.kind == editor::KeyPlan::Kind::slice)
+    {
+        s.recipe = slices[(std::size_t) plan.slice];
+        s.audioKey = "slice " + recipe::recipeHash (s.recipe);
+    }
+    else if (audition == 0 && c.refusals.empty())   // A · Processed, as Play does
+    {
+        s.recipe = doc->controller().recipe();
+        s.audioKey = "processed " + doc->controller().session().recipeHash();
+        s.ratio = plan.ratio;
+    }
+    else
+    {
+        s.original = true;
+        s.audioKey = "original";
+        s.ratio = plan.ratio;
+    }
+    s.clipKey = s.audioKey + " @" + std::to_string (plan.kind == editor::KeyPlan::Kind::slice ? 0 : plan.semitones);
+    wanted = note;
+    wantedSound = s;
+    if (const auto it = noteClips.find (s.clipKey); it != noteClips.end()) startNote (note, it->second.second);
+    else requestClip (s);
+}
+
+void EditorHost::noteOff (int note)
+{
+    if (wanted == note) wanted = -1;
+    if (sounding != note) return;   // another key took over (the engine plays one sound)
+    sounding = -1;
+    if (model.playing()) model.stop();
+}
+
+void EditorHost::requestClip (const KeySound& s)
+{
+    if (clipsInFlight.count (s.clipKey) != 0) return;   // being made: it plays when ready if still wanted
+    const double rate = model.auditionDeviceRate();
+    const std::int64_t clipId = -(doc->source().sampleId * 4 + 3);
+    juce::Component::SafePointer<EditorHost> safe (this);
+    if (keyAudio != nullptr && keyAudioKey == s.audioKey)
+    {
+        // the audio is made: only this note's resampling
+        clipsInFlight.insert (s.clipKey);
+        model.startWorker ([safe, s, audio = keyAudio, rate, clipId]
+        {
+            auto clip = editor::noteClip (*audio, s.ratio, rate, clipId);
+            juce::MessageManager::callAsync ([safe, s, clip]
+            {
+                if (safe == nullptr) return;
+                safe->clipsInFlight.erase (s.clipKey);
+                safe->keepClip (s.clipKey, s.audioKey, clip);
+                if (safe->wanted >= 0 && safe->wantedSound.clipKey == s.clipKey) safe->startNote (safe->wanted, clip);
+            });
+        });
+        return;
+    }
+    if (audioInFlight == s.audioKey) return;   // the audio is being made: the wanted note's clip follows it
+    audioInFlight = s.audioKey;
+    clipsInFlight.insert (s.clipKey);
+    model.startWorker ([safe, s, pcm = doc->pcm(), rate, clipId, closing = closing]
+    {
+        std::shared_ptr<render::RenderedAudio> audio;
+        std::string error;
+        if (s.original)
+        {
+            audio = std::make_shared<render::RenderedAudio>();
+            audio->sampleRate = pcm->sampleRate;
+            for (const auto& ch : pcm->channels) audio->channels.emplace_back (ch.begin(), ch.end());
+        }
+        else
+        {
+            // closing the window stops the render (polled between its stages)
+            const render::CancelCheck stop { closing.get(), [] (const void* f) { return static_cast<const std::atomic<bool>*> (f)->load(); } };
+            auto made = render::renderAudio (*pcm, s.recipe, {}, stop);
+            if (made) audio = std::make_shared<render::RenderedAudio> (std::move (*made));
+            else error = made.error().message;
+        }
+        engine::ClipPtr clip;
+        if (audio != nullptr && ! closing->load()) clip = editor::noteClip (*audio, s.ratio, rate, clipId);
+        juce::MessageManager::callAsync ([safe, s, audio, clip, error]
+        {
+            if (safe == nullptr) return;
+            auto& h = *safe;
+            h.clipsInFlight.erase (s.clipKey);
+            if (h.audioInFlight == s.audioKey) h.audioInFlight.clear();
+            if (audio == nullptr)
+            {
+                if (h.wanted >= 0 && h.wantedSound.audioKey == s.audioKey) { h.wanted = -1; h.failed ("Could not play the key", error); }
+                return;
+            }
+            if (h.audioInFlight.empty()) { h.keyAudio = audio; h.keyAudioKey = s.audioKey; }   // unless a newer one is coming
+            if (clip != nullptr) h.keepClip (s.clipKey, s.audioKey, clip);
+            if (h.wanted < 0) return;
+            if (const auto it = h.noteClips.find (h.wantedSound.clipKey); it != h.noteClips.end()) h.startNote (h.wanted, it->second.second);
+            else h.requestClip (h.wantedSound);   // another key was pressed meanwhile: its resampling
+        });
+    });
+}
+
+void EditorHost::keepClip (const std::string& clipKey, const std::string& audioKey, engine::ClipPtr clip)
+{
+    if (clip == nullptr || noteClips.count (clipKey) != 0) return;
+    const std::size_t bytes = clip->samples.size() * sizeof (float);
+    // within the budget: clips of other audio (an earlier recipe, the other A/B side) go first
+    while (! noteClips.empty() && noteClipBytes + bytes > keyClipBudget)
+    {
+        auto victim = std::find_if (noteClips.begin(), noteClips.end(), [&] (const auto& e) { return e.second.first != audioKey; });
+        if (victim == noteClips.end()) victim = noteClips.begin();
+        noteClipBytes -= victim->second.second->samples.size() * sizeof (float);
+        noteClips.erase (victim);   // the engine keeps its own reference to a clip that is sounding
+    }
+    noteClips.emplace (clipKey, std::make_pair (audioKey, std::move (clip)));
+    noteClipBytes += bytes;
+}
+
+void EditorHost::startNote (int note, engine::ClipPtr clip)
+{
+    if (clip == nullptr) return;
+    // a key released before its clip was ready plays nothing
+    const auto& on = window.content().keysOn;
+    if (std::find (on.begin(), on.end(), note) == on.end()) { if (wanted == note) wanted = -1; return; }
+    renderGeneration->fetch_add (1);   // a Play still rendering does not start over the note
+    sounding = note;
+    playingClipId = clip->sampleId;
+    playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
+    model.playEditorClip (std::move (clip), loopOn);
+    startSeen = false;
+    startWaitTicks = 0;
+    startTimerHz (30);
+}
+
+void EditorHost::pollMidi()
+{
+    // MIDI goes to the editor active last; another editor's notes are released when it stops being that
+    const bool target = midiTarget == this;
+    int held = 0;
+    for (int n = 0; n < 128; ++n)
+    {
+        const int v = target && midiSource ? midiSource (n) : 0;
+        if (v > 0 && ! midiDown[(size_t) n]) { midiDown[(size_t) n] = true; window.playNote (n, v); }
+        else if (v <= 0 && midiDown[(size_t) n]) { midiDown[(size_t) n] = false; window.releaseNote (n); }
+        held += midiDown[(size_t) n] ? 1 : 0;
+    }
+    // the MIDI line: the app's MIDI input, every channel, a dot for each note held (up to four)
+    const auto name = model.midiDeviceName();
+    const std::string device = name.isEmpty() ? std::string ("none") : name.toStdString();
+    const std::string shown = device + "\n" + std::to_string (std::min (held, 4));
+    if (shown == midiShown) return;
+    midiShown = shown;
+    window.setMidiInput (device, 0, { held > 0, held > 1, held > 2, held > 3 });
 }
 
 void EditorHost::closeButtonPressed()
