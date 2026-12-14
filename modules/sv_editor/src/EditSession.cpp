@@ -119,6 +119,11 @@ EditResult EditSession::removeSlice (std::size_t index)
 
 EditResult EditSession::clearSlices() { return commitSlices ({}, "Clear Slices"); }
 
+EditResult EditSession::replaceSlices (std::vector<std::int64_t> starts, const std::string& label)
+{
+    return commitSlices (std::move (starts), label);
+}
+
 std::vector<Recipe> EditSession::sliceRecipes() const
 {
     std::vector<std::int64_t> starts { current.region.startFrame };
@@ -176,6 +181,14 @@ void EditSession::endGesture()
     if (canonicalJson (before.recipe) == canonicalJson (current) && before.slices == slicePoints) return;   // a drag that ended where it began
     pushUndo (std::move (before));
     redoStack.clear();
+}
+
+void EditSession::cancelGesture()
+{
+    if (! gesture) return;
+    current = std::move (gesture->recipe);
+    slicePoints = std::move (gesture->slices);
+    gesture.reset();
 }
 
 void EditSession::setSelection (std::int64_t a, std::int64_t b)
@@ -369,6 +382,13 @@ EditResult EditSession::setTranspose (std::int64_t semitones, double cents)
     return commit (std::move (next), "Transpose");
 }
 
+EditResult EditSession::setPitchMode (PitchMode mode)
+{
+    Recipe next = current;
+    next.pitch.mode = mode;
+    return commit (std::move (next), "Pitch Mode");
+}
+
 EditResult EditSession::setRootNote (std::optional<std::int64_t> midi, RootSource source)
 {
     Recipe next = current;
@@ -408,6 +428,57 @@ EditResult EditSession::setPeakNormalise (std::optional<double> targetDb)
     if (targetDb) next.level.normalise = { NormaliseMode::peak, *targetDb, std::nullopt };
     else next.level.normalise = { NormaliseMode::none, std::nullopt, std::nullopt };
     return commit (std::move (next), targetDb ? "Normalise" : "Remove Normalise");
+}
+
+EditResult EditSession::setNormalise (Normalise normalise)
+{
+    Recipe next = current;
+    const bool on = normalise.mode != NormaliseMode::none;
+    next.level.normalise = std::move (normalise);
+    return commit (std::move (next), on ? "Normalise" : "Remove Normalise");
+}
+
+EditResult EditSession::clearTime()
+{
+    Recipe next = current;
+    next.time = Time {};
+    return commit (std::move (next), "Time Stretch Off");
+}
+
+EditResult EditSession::addEffect (Effect effect)
+{
+    Recipe next = current;
+    next.effects.push_back (std::move (effect));
+    return commit (std::move (next), "Add Effect");
+}
+
+EditResult EditSession::setEffectBypass (std::size_t index, bool bypass)
+{
+    EditResult res;
+    if (index >= current.effects.size()) { res.errors.push_back ({ "/effects", "no such effect" }); return res; }
+    Recipe next = current;
+    next.effects[index].bypass = bypass;
+    return commit (std::move (next), bypass ? "Bypass Effect" : "Effect On", std::move (res));
+}
+
+EditResult EditSession::moveEffect (std::size_t from, std::size_t to)
+{
+    EditResult res;
+    if (from >= current.effects.size() || to >= current.effects.size()) { res.errors.push_back ({ "/effects", "no such effect" }); return res; }
+    Recipe next = current;
+    Effect e = next.effects[from];
+    next.effects.erase (next.effects.begin() + (std::ptrdiff_t) from);
+    next.effects.insert (next.effects.begin() + (std::ptrdiff_t) to, std::move (e));
+    return commit (std::move (next), "Move Effect", std::move (res));
+}
+
+EditResult EditSession::removeEffect (std::size_t index)
+{
+    EditResult res;
+    if (index >= current.effects.size()) { res.errors.push_back ({ "/effects", "no such effect" }); return res; }
+    Recipe next = current;
+    next.effects.erase (next.effects.begin() + (std::ptrdiff_t) index);
+    return commit (std::move (next), "Remove Effect", std::move (res));
 }
 
 } // namespace sv::editor

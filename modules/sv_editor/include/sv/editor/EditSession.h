@@ -71,6 +71,8 @@ public:
     std::string redoLabel() const { return canRedo() ? redoStack.back().label : std::string(); }
     bool undo();
     bool redo();
+    /** Drops every redo step (a gesture replaced by the controller ended where it began). */
+    void discardRedo() { redoStack.clear(); }
     std::size_t undoDepth() const { return undoStack.size(); }
     /** The history for display: labels of the undo steps (oldest first) and of the redo steps (next first). */
     std::vector<std::string> undoLabels() const;
@@ -79,6 +81,9 @@ public:
     /** Everything until endGesture() is one undo step (marker drags, fade handles). */
     void beginGesture (std::string label);
     void endGesture();
+    /** Ends the gesture by restoring the state before it (recipe and slices), with no undo step: an edit
+        made of several steps whose last one was refused leaves nothing behind. */
+    void cancelGesture();
     bool inGesture() const { return gesture.has_value(); }
 
     // ---- selection (not in the recipe) -----------------------------------------------------------
@@ -114,6 +119,9 @@ public:
     /** Stage 5a (repitch). The renderer uses transpose and cents only; when a target note is shown it
         is kept equal to root + transpose (doc 09 §4.2). */
     EditResult setTranspose (std::int64_t semitones, double cents);
+    /** Stage 5a's mode (repitch, or shift keeping the length or the formants, which renderer 0.3.0
+        refuses: the recipe may still ask for them, e.g. by import). */
+    EditResult setPitchMode (recipe::PitchMode mode);
     /** The assigned root note (nullopt = none, which also clears the target note). */
     EditResult setRootNote (std::optional<std::int64_t> midi, recipe::RootSource source = recipe::RootSource::user);
     /** "Capture pitch" (doc 11 §1.4): the explicitly captured played note becomes the target note and
@@ -128,6 +136,19 @@ public:
     static constexpr double defaultPeakNormaliseDb = -0.3;
     /** "Normalise" with the default target. */
     EditResult normaliseToDefaultPeak() { return setPeakNormalise (defaultPeakNormaliseDb); }
+    /** Stage 10 restored exactly as it was (any mode), e.g. switching a normalisation back on. */
+    EditResult setNormalise (recipe::Normalise normalise);
+    /** Stage 5b off: time.mode none and no other time member (a recipe that asked for a stretch, which
+        renderer 0.3.0 refuses, renders again). */
+    EditResult clearTime();
+
+    // ---- stage 6 (effects chain, in order) ---------------------------------------------------------
+    /** Appends an effect; its id must be unique in the chain (validation). */
+    EditResult addEffect (recipe::Effect effect);
+    EditResult setEffectBypass (std::size_t index, bool bypass);
+    /** Moves the effect at `from` to position `to` (both indices into the current chain). */
+    EditResult moveEffect (std::size_t from, std::size_t to);
+    EditResult removeEffect (std::size_t index);
 
     // ---- breakbeat slicing (slice points are session state, kept in the undo history; each slice
     //      becomes its own recipe, i.e. a virtual slice) --------------------------------------------
@@ -141,6 +162,10 @@ public:
     EditResult moveSlice (std::size_t index, std::int64_t sourceFrame, std::int64_t snapBack = 0);
     EditResult removeSlice (std::size_t index);
     EditResult clearSlices();
+    /** Replaces every slice at once (beat-grid or equal slicing computed by the interface, or a detection
+        made elsewhere): sorted, duplicates dropped, each strictly inside the region, or refused. One
+        undo step. */
+    EditResult replaceSlices (std::vector<std::int64_t> starts, const std::string& label = "Set Slices");
     /** One recipe per slice of the current recipe: region [slice start, next slice start) (the last
         ends at the region end), loop off, fades shortened to fit; every other stage as the current
         recipe. Slices outside the current region are ignored. */
