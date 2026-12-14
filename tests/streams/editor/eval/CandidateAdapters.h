@@ -12,7 +12,8 @@
 //   library's own command line (specifyGrain, analyseGrain, synthesiseGrain, next), preroll, and the
 //   preroll output trimmed as its command line does; float processing.
 // Both take the planar double input as float and give float output back as double; the conversion is
-// part of what is measured. Neither is configured beyond the library's defaults.
+// part of what is measured. Neither is configured beyond the library's defaults, except Signalsmith's
+// random seed, fixed because the criteria render with deterministic settings.
 #include "sv/dsp/Stretcher.h"
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,10 @@ public:
         std::vector<std::vector<float>> fout ((std::size_t) rq.channels, std::vector<float> ((std::size_t) outFrames, 0.f));
         for (int c = 0; c < rq.channels; ++c)
             for (std::int64_t i = 0; i < inFrames; ++i) fin[(std::size_t) c][(std::size_t) i] = (float) in[c][i];
-        signalsmith::stretch::SignalsmithStretch<float> st;
+        // a fixed seed: S5-CRITERIA.md renders with deterministic settings. The default constructor seeds
+        // from std::random_device, used above ratio 2 for phase randomisation; the first run used it and
+        // read T10 "differs" at x2, 44.1 kHz (S5-EVALUATION-PLAN.md section 8, run 1)
+        signalsmith::stretch::SignalsmithStretch<float> st (kSeed);
         st.presetDefault (rq.channels, (float) rq.sampleRate);
         st.setTransposeFactor ((float) rq.pitchRatio);
         const bool ok = st.exact (fin, (int) inFrames, fout, (int) outFrames);
@@ -51,6 +55,7 @@ public:
         return ok;
     }
     double mapPosition (double inputFrame) const override { return inputFrame * ratio; }
+    static constexpr long kSeed = 1;
 private:
     double ratio = 1;
 };

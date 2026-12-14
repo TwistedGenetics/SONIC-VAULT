@@ -7,8 +7,9 @@
 // S-5 test (test_stretch_eval.cpp), which keeps failing on the WSOLA baseline: a candidate is adopted only
 // by an ADR and the owner's decision.
 //
-// Measured here: T1 duration, T2 pitch, T3 to T6 transients, T7 pre-echo, T8 log-spectral distance and
-// T10 determinism (two runs, every output bit compared), at the time ratios x0.5, x0.8, x1.25, x2
+// Measured here: T1 duration, T2 pitch (the criterion's IEEE 1057 four-parameter fit; the harness's
+// zero-crossing estimate shown beside it), T3 to T6 transients, T7 pre-echo, T8 log-spectral distance and
+// T10 determinism (two runs, every output bit compared: tone, bursts, tones over noise), at the time ratios x0.5, x0.8, x1.25, x2
 // (evaluate()) and the pitch shifts -12, -7, +7, +12 semitones with the length kept (evaluateShift(),
 // defined before any candidate was measured), each at 44.1 and 48 kHz. Not measured, reported as ERROR:
 // T9 stereo coherence (tg.eval.stereo/1 is not defined yet) and T11 listening (the owner's test).
@@ -49,22 +50,23 @@ int main (int argc, char** argv)
     if (! tsvPath.empty())
     {
         tsv.open (tsvPath);
-        tsv << "algorithm\trate\tcondition\tprocessed\tlength_error\tpitch_cents\tonsets\trecall\tmedian_ms\tp95_ms\tattack_in_ms\tattack_out_ms\tpre_echo_db\tlsd_db\tdeterministic\n";
+        tsv << "algorithm\trate\tcondition\tprocessed\tlength_error\tpitch_cents_zero_crossings\tpitch_cents_fit\tonsets\trecall\tmedian_ms\tp95_ms\tattack_in_ms\tattack_out_ms\tpre_echo_db\tlsd_db\tdeterministic\n";
     }
     std::printf ("S-5 transparent criteria (S5-CRITERIA.md section 1); instruments tg.eval.onset/1, tg.eval.lsd/1\n");
-    std::printf ("| algorithm | rate | condition | T1 length | T2 pitch (cents) | T3 recall | T4 median / p95 (ms) | T5 extra onsets | T6 attack out/in | T7 pre-echo (dB) | T8 LSD (dB) | T10 determinism | failed |\n");
+    std::printf ("| algorithm | rate | condition | T1 length | T2 pitch, fit (cents) | T3 recall | T4 median / p95 (ms) | T5 extra onsets | T6 attack out/in | T7 pre-echo (dB) | T8 LSD (dB) | T10 determinism | failed |\n");
     std::printf ("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (auto& a : algos)
     {
         int failures = 0, cases = 0;
         auto row = [&] (int rate, const std::string& condition, const svtest::eval::StretchReport& r1, const svtest::eval::StretchReport& r2)
         {
-            const bool det = r1.spectralOutput == r2.spectralOutput && r1.transientOutput == r2.transientOutput && r1.pitchErrorCents == r2.pitchErrorCents;
+            const bool det = r1.spectralOutput == r2.spectralOutput && r1.transientOutput == r2.transientOutput && r1.toneOutput == r2.toneOutput;
             const int extra = r1.onsetsDetected - 7;
             const double attackRatio = r1.attackInMs > 0 ? r1.attackOutMs / r1.attackInMs : 1e9;
             const std::vector<Verdict> v {
                 { "T1", r1.processed && r1.lengthError == 0, std::to_string (r1.lengthError) },
-                { "T2", r1.processed && std::abs (r1.pitchErrorCents) <= 1.0, fmt ("%+.3f", r1.pitchErrorCents) },
+                // T2 with the criterion's four-parameter fit; the zero-crossing estimate in brackets
+                { "T2", r1.processed && std::abs (r1.pitchFitCents) <= 1.0, fmt ("%+.3f", r1.pitchFitCents) + " (zc " + fmt ("%+.3f", r1.pitchErrorCents) + ")" },
                 { "T3", r1.processed && r1.onsetRecall >= 0.95, fmt ("%.2f", r1.onsetRecall) },
                 { "T4", r1.processed && r1.onsetMedianErrorMs <= 5.0 && r1.onsetP95ErrorMs <= 10.0, fmt ("%.2f", r1.onsetMedianErrorMs) + " / " + fmt ("%.2f", r1.onsetP95ErrorMs) },
                 { "T5", r1.processed && extra <= 1, std::to_string (extra) },
@@ -83,7 +85,7 @@ int main (int argc, char** argv)
             std::printf (" %s |\n", r1.processed ? (failed.empty() ? "none" : failed.c_str()) : "all (not processed)");
             if (tsv)
                 tsv << a->info().algorithmId << '\t' << rate << '\t' << condition << '\t' << r1.processed << '\t' << r1.lengthError << '\t' << r1.pitchErrorCents
-                    << '\t' << r1.onsetsDetected << '\t' << r1.onsetRecall << '\t' << r1.onsetMedianErrorMs << '\t' << r1.onsetP95ErrorMs << '\t'
+                    << '\t' << r1.pitchFitCents << '\t' << r1.onsetsDetected << '\t' << r1.onsetRecall << '\t' << r1.onsetMedianErrorMs << '\t' << r1.onsetP95ErrorMs << '\t'
                     << r1.attackInMs << '\t' << r1.attackOutMs << '\t' << r1.preEchoDb << '\t' << r1.spectralDistanceDb << '\t' << det << '\n';
         };
         for (int rate : { 44100, 48000 })

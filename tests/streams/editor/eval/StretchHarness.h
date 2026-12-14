@@ -15,6 +15,7 @@
 //    tg.spectrum, so a change to the product changed the metric.
 // No measure uses product DSP (E-103): until the sixth increment the onsets came from the product's
 // detector tg.onset.flux/1. Only the stretcher interface under test comes from sv_dsp.
+#include "SineFit.h"
 #include "eval/LsdInstrument.h"
 #include "eval/OnsetInstrument.h"
 #include "sv/dsp/Stretcher.h"
@@ -34,6 +35,12 @@ struct StretchReport
     bool processed = false;
     std::int64_t lengthError = 0;
     double pitchErrorCents = 0;
+    // T2 as S5-CRITERIA.md defines it: the IEEE 1057 four-parameter sine fit (SineFit.h, the resampling
+    // tests' fit, checked against SciPy by check_resampling.py) over the middle 80 % of the tone's output,
+    // cents against 440 x pitch ratio. Added 14 December 2026 when the first candidate run showed the
+    // harness's zero-crossing estimate (pitchErrorCents, which the S-5 test keeps using) is not the
+    // criterion's instrument. NaN when nothing was processed.
+    double pitchFitCents = 0;
     double onsetRecall = 0, onsetMedianErrorMs = 0, onsetP95ErrorMs = 0;   // tg.eval.onset/1
     int onsetsDetected = 0;
     double attackInMs = 0, attackOutMs = 0, preEchoDb = 0;
@@ -41,6 +48,7 @@ struct StretchReport
     int spectralBandsCompared = 0;
     std::vector<double> spectralInput, spectralOutput;   // kept for the independent checks
     std::vector<double> transientOutput;
+    std::vector<double> toneOutput;                      // for the determinism check (T10)
     std::vector<std::int64_t> onsets;
 };
 
@@ -134,6 +142,8 @@ inline StretchReport evaluate (sv::dsp::OfflineStretcher& s, double ratio, int r
     const auto t = run (s, tone, ratio, rate, ok1, le);
     rep.lengthError = le;
     rep.pitchErrorCents = 1200 * std::log2 (frequency (t[0], rate) / 440.0);
+    rep.pitchFitCents = ok1 && t[0].size() > 100 ? 1200 * std::log2 (svtest::sinefit::fitMiddle (t[0], 440.0, rate).frequency / 440.0) : std::nan ("");
+    rep.toneOutput = t[0];
 
     // transients
     std::mt19937 g (17);
@@ -230,6 +240,9 @@ inline StretchReport evaluateShift (sv::dsp::OfflineStretcher& s, double pitchRa
     const auto t = runShift (tone, ok1, le);
     rep.lengthError = le;
     rep.pitchErrorCents = 1200 * std::log2 (frequency (t[0], rate) / (440.0 * pitchRatio));
+    rep.pitchFitCents = ok1 && t[0].size() > 100
+                            ? 1200 * std::log2 (svtest::sinefit::fitMiddle (t[0], 440.0 * pitchRatio, rate).frequency / (440.0 * pitchRatio)) : std::nan ("");
+    rep.toneOutput = t[0];
 
     std::mt19937 g (17);
     std::uniform_real_distribution<double> u (-1, 1);
