@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update && sudo apt-get install -y ninja-build  # the unused Microsoft source failed with 403 (run 49189484628)
       - name: Configure (ASan + UBSan)
         run: cmake --preset linux-libs -DSV_SANITIZE=ON
       - name: Build
