@@ -60,7 +60,20 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
   `EditorDocument` in `sv_editor`; no schema change). A · Processed, B · Original and Play slice are
   rendered on a worker and played by the app's `AuditionEngine`; the audio thread only reads the clips.
   Render to store, Export, the WAV tile and collections are unavailable with their reasons (Streams F
-  and B); the keyboard plays nothing yet (P-11).
+  and B).
+- **The keyboard (P-11, 14 December 2026).** The on-screen keys, the computer keyboard (A W S E D F T G
+  Y H U J K O L P ;, Z and X for the octave) and MIDI (the app's input, polled) play the sample: Keys
+  play Sample, the processed render at 2^((note − root)/12) inside the zone (root ± 12); Keys play
+  Slices, key root + i plays slice i. Each note's clip is made on a worker (the render once per recipe,
+  r8brain per note; `sv/editor/KeyboardAudition.h`), cached and played by the app's `AuditionEngine`,
+  which only reads it. Monophonic, velocity shown and not applied (the engine is unchanged):
+  GUI-DEVIATIONS I-5, K-1 to K-7.
+- **Checked (P-11):** `test_editor_keyboard.cpp` (4 cases: which sound a key plays; the computer
+  keyboard; each note clip's frequency by a four-parameter fit and its length, analytic; the clips
+  played by the engine on its own audio thread with the real-time hooks, which the test first shows
+  are live, also under ThreadSanitizer), the gallery's keyboard checks, and `--editor-selftest`: a
+  computer key, a MIDI note and a slice key played through the app's engine, each clip's length equal
+  to the render's at the note's rate within two device frames, released notes stopping.
 - **Checked:** `test_editor_document.cpp` (3 cases: save, versions, reopen exactly, a variation, a
   changed source refused, recipes immutable, the source's bytes unchanged; the engine on its own audio
   thread with the real-time hooks while the message thread hands it clips, also under ThreadSanitizer);
@@ -262,17 +275,22 @@ GCC ThreadSanitizer and clang 18.1.3 (the lead's new `clang` kind), 81 pass in e
 harness test, a known failure kept failing by the lead's decision (8.50 / 5.95 / 5.14 / 7.28 dB).
 Sanitizers report nothing. The GUI gallery: 69 checks, all passing; the app's `--editor-selftest`:
 10 checks, all passing. Exact commands and commits: Review 03 package, section 5.
+At 3f9022b (P-11, 14 December): the whole gui-configuration suite 258 of 259 and the editor tests
+(`-R "^editor: "`) under tsan and asan 87 of 88 locally (S-5 only, no sanitizer reports); the gallery 81
+checks and `--editor-selftest` 29 checks, all passing; CI run 49335908330, S-5 only in every job
+(review-03/stream-C.md, "P-11").
 
 **Not done.**
 - Pitch shift keeping the length and time stretching (waiting for S-5 candidates).
 - Effects other than eq (minimum phase) and stereo width (without bass mono): each needs a decision.
 - Loudness normalisation for more than two channels; its review (proposed).
-- The keyboard voice resampler (plan P-11).
+- Real-time keyboard voices (P-11 step 2: polyphony, velocity, no wait on a note's first press): they
+  need a per-voice rate and gain in Stream A's engine.
 - Beat-grid and equal slicing in `EditSession` (the window computes them for display); the onset-curve
   output.
 - Rate and channel changes in `render()` (only `convert()` has them); rates other than 44.1, 48 and
   96 kHz; formats other than WAV.
-- The spectrogram view; a macOS comparison of the GUI; the keyboard playing the sample (P-11); opening
+- The spectrogram view; a macOS comparison of the GUI; opening
   a chosen virtual sample from a collection (Stream B); Render to store and Export from the window
   (Stream F).
 
