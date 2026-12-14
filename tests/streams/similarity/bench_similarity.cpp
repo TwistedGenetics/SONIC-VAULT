@@ -18,7 +18,7 @@
 //                       (exact search, IVF-Flat, IVF-PQ and HNSW on the same vectors, queries and truth: build
 //                        and rebuild times, heap, repeated query runs, persistence with warm and cold page cache,
 //                        incremental adds, merge and removals; Review 02 item 4. Cold cache: Linux only)
-//   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--queries] [--ef 64 128 256] --out FILE
+//   sv_similarity_bench hnswbuild --dir DIR --n N [--dim 512] [--m 16] [--efc 200] [--keep-pruned] [--queries] [--ef 64 128 256] --out FILE
 //                       (HNSW alone: build time, insert cost per item, peak memory, and recall@10 and latency per ef;
 //                        DIR from generate with exactly --n N, so its truth is over these rows)
 //   sv_similarity_bench pitchvar --dir POOLDIR --restorer polyphase|r8brain [--version 0.2 --threshold T] --out FILE
@@ -1472,7 +1472,7 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
     if (! file.ok() || file.rows() < n)
         throw std::runtime_error ("vectors missing in " + dir);
     const std::string rssBefore = rssJson();
-    HnswIndex ix (dim, HnswParams { M, efc, 7 });
+    HnswIndex ix (dim, HnswParams { M, efc, 7, a.count ("keep-pruned") > 0 });
     ix.reserve (n);
     std::vector<double> us (n);
     constexpr std::size_t block = 4096;
@@ -1496,6 +1496,7 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
     }
     const double total = since (t0);
     const std::string rssAfterBuild = rssJson();
+    const auto graph = ix.graphStats();
     // Steady state: the last 10 % of inserts; and every insert.
     const auto tail = stats (std::vector<double> (us.end() - (std::ptrdiff_t) std::max<std::size_t> (1, n / 10), us.end()));
     const auto all = stats (us);
@@ -1546,7 +1547,8 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
                    ix.method().c_str(), environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, M, efc, total, readSeconds,
                    tail.p50, tail.p95, tail.mean, all.p50, all.p95, all.mean, (double) ix.level0Links() / (double) n, ix.maxLevel(),
                    ix.memoryBytes(), nq);
-    o << b << "\"rss_before_build\":" << rssBefore << ",\"rss_after_build\":" << rssAfterBuild << ",\"rss_at_end\":" << rssJson()
+    o << b << "\"level0_graph\":{\"nodes\":" << graph.nodes << ",\"reachable_from_entry\":" << graph.reachableFromEntry
+      << ",\"without_in_links\":" << graph.withoutInLinks << "},\"rss_before_build\":" << rssBefore << ",\"rss_after_build\":" << rssAfterBuild << ",\"rss_at_end\":" << rssJson()
       << ",\"searches\":" << searches << ",\"answers_digest_ef128\":\"";
     std::snprintf (b, sizeof b, "%016llx", (unsigned long long) digest);
     o << b << "\"}";

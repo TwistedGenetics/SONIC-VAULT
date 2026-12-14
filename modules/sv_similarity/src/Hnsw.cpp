@@ -158,6 +158,17 @@ std::vector<std::uint32_t> HnswIndex::selectNeighbours (const std::vector<Candid
             keep.push_back (c.node);
         }
     }
+    if (p.keepPrunedConnections && (int) keep.size() < m)
+    {
+        // keepPrunedConnections: the pruned candidates, best first, fill the remaining slots.
+        for (const auto& c : candidates)
+        {
+            if ((int) keep.size() >= m)
+                break;
+            if (std::find (keep.begin(), keep.end(), c.node) == keep.end())
+                keep.push_back (c.node);
+        }
+    }
     return keep;
 }
 
@@ -315,6 +326,35 @@ std::size_t HnswIndex::level0Links() const
     return s;
 }
 
+HnswIndex::GraphStats HnswIndex::graphStats() const
+{
+    GraphStats g;
+    g.nodes = links0.size();
+    if (topLevel < 0)
+        return g;
+    std::vector<std::uint8_t> in (g.nodes, 0), seen (g.nodes, 0);
+    for (const auto& l : links0)
+        for (std::uint32_t nb : l)
+            in[nb] = 1;
+    for (std::size_t i = 0; i < g.nodes; ++i)
+        g.withoutInLinks += in[i] ? 0 : 1;
+    std::vector<std::uint32_t> todo { entry };       // a traversal of the directed level-0 links
+    seen[entry] = 1;
+    while (! todo.empty())
+    {
+        const std::uint32_t n = todo.back();
+        todo.pop_back();
+        ++g.reachableFromEntry;
+        for (std::uint32_t nb : links0[n])
+            if (! seen[nb])
+            {
+                seen[nb] = 1;
+                todo.push_back (nb);
+            }
+    }
+    return g;
+}
+
 std::size_t HnswIndex::memoryBytes() const
 {
     std::size_t b = store.memoryBytes() + level.capacity() * sizeof (int) + removed.capacity();
@@ -333,6 +373,8 @@ std::size_t HnswIndex::memoryBytes() const
 
 sv::Result<std::uint64_t> HnswIndex::save (const std::filesystem::path& file) const
 {
+    if (p.keepPrunedConnections)
+        return err ("unsupported", "SVHN version 1 cannot record keepPrunedConnections (ann-index/hnsw-f16-0.2-proto, a study option)");
     io::Writer w;
     w.putBytes (magic, 4);
     w.put (fileVersion);

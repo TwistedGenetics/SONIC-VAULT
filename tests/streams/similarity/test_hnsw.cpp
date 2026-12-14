@@ -175,3 +175,77 @@ TEST_CASE ("HNSW: an empty index, k larger than the index, invalid parameters", 
     CHECK_THROWS_AS (HnswIndex (0, {}), std::invalid_argument);
     CHECK_THROWS_AS (HnswIndex (8, { 1, 10, 1 }), std::invalid_argument);
 }
+
+TEST_CASE ("HNSW: graph statistics count reachable nodes and nodes without incoming links", "[similarity][hnsw]")
+{
+    const int dim = 16;
+    HnswIndex empty (dim, { 8, 50, 3 });
+    CHECK (empty.graphStats().nodes == 0);
+    CHECK (empty.graphStats().reachableFromEntry == 0);
+    const auto x = clustered (500, dim, 21);
+    HnswIndex h (dim, { 8, 50, 3 });
+    h.add (0, x.data());
+    auto g = h.graphStats();
+    CHECK ((g.nodes == 1 && g.reachableFromEntry == 1 && g.withoutInLinks == 1));   // the entry point alone
+    for (std::size_t i = 1; i < 500; ++i)
+        h.add ((ItemId) i, x.data() + i * dim);
+    g = h.graphStats();
+    CHECK (g.nodes == 500);
+    CHECK (g.reachableFromEntry >= 1);
+    CHECK (g.reachableFromEntry <= g.nodes);
+    CHECK (g.withoutInLinks < g.nodes);
+    // Reading the statistics changes nothing: the same answers before and after.
+    SearchParams sp;
+    sp.k = 10;
+    sp.ef = 64;
+    const auto before = h.search (x.data() + 7 * dim, sp);
+    (void) h.graphStats();
+    const auto after = h.search (x.data() + 7 * dim, sp);
+    REQUIRE (before.size() == after.size());
+    for (std::size_t i = 0; i < before.size(); ++i)
+        CHECK (before[i].id == after[i].id);
+}
+
+TEST_CASE ("HNSW: keepPrunedConnections is a separate method version, off by default, and is not saved in SVHN v1", "[similarity][hnsw]")
+{
+    svtest::TempDir tmp;
+    const int dim = 32;
+    const std::size_t n = 3000;
+    const auto x = clustered (n, dim, 11);
+    HnswIndex off (dim, { 12, 100, 5 });
+    HnswIndex on (dim, { 12, 100, 5, true });
+    CHECK (off.method() == "ann-index/hnsw-f16-0.1-proto");
+    CHECK (on.method() == "ann-index/hnsw-f16-0.2-proto");
+    CHECK_FALSE (HnswParams {}.keepPrunedConnections);
+    BruteForceIndex exact (dim);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        off.add ((ItemId) i, x.data() + i * dim);
+        on.add ((ItemId) i, x.data() + i * dim);
+        exact.add ((ItemId) i, x.data() + i * dim);
+    }
+    // Filling the pruned slots only adds links: never fewer at level 0, and every node keeps its fill.
+    CHECK (on.level0Links() >= off.level0Links());
+    CHECK (on.graphStats().reachableFromEntry >= 1);
+    double rec = 0;
+    int queries = 0;
+    for (std::size_t q = 0; q < n; q += 30, ++queries)
+    {
+        SearchParams sp;
+        sp.exclude = (ItemId) q;
+        sp.ef = 64;
+        std::set<ItemId> want;
+        for (const auto& r : exact.search (x.data() + q * dim, sp))
+            want.insert (r.id);
+        for (const auto& r : on.search (x.data() + q * dim, sp))
+            rec += want.count (r.id) ? 0.1 : 0.0;
+    }
+    rec /= queries;
+    std::printf ("similarity hnsw 0.2 (keepPrunedConnections): n %zu dim %d M 12 efC 100 ef 64: recall@10 %.4f\n", n, dim, rec);
+    CHECK (rec >= 0.95);
+    const auto r = on.save (tmp.path ("on.svhn"));
+    REQUIRE_FALSE (r.ok());
+    CHECK (r.error().code == "unsupported");
+    CHECK_FALSE (std::filesystem::exists (tmp.path ("on.svhn")));
+    CHECK (off.save (tmp.path ("off.svhn")).ok());
+}

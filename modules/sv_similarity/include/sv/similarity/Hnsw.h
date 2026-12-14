@@ -35,6 +35,11 @@ struct HnswParams
     int M = 16;                   // links per node above level 0 (2M at level 0)
     int efConstruction = 200;
     std::uint64_t seed = 1;
+    /** The paper's keepPrunedConnections (Algorithm 4): after the heuristic, fill the remaining link slots
+        with the best pruned candidates, in score order. Off: ann-index/hnsw-f16-0.1-proto, unchanged. On:
+        ann-index/hnsw-f16-0.2-proto, a study option (14 December 2026) after own-HNSW recall at 1M on the
+        generated space came out far below 100k's; SVHN v1 cannot record it, so save() refuses such an index. */
+    bool keepPrunedConnections = false;
 };
 
 class HnswIndex final : public VectorIndex
@@ -49,7 +54,7 @@ public:
     void mergeDelta() override {}
     std::vector<Neighbour> search (const float* query, const SearchParams& params) const override;
     std::size_t memoryBytes() const override;
-    std::string method() const override { return "ann-index/hnsw-f16-0.1-proto"; }
+    std::string method() const override { return p.keepPrunedConnections ? "ann-index/hnsw-f16-0.2-proto" : "ann-index/hnsw-f16-0.1-proto"; }
     void reserve (std::size_t n);
 
     const HnswParams& params() const { return p; }
@@ -57,8 +62,18 @@ public:
     /** Links at level 0, summed over nodes (for reports). */
     std::size_t level0Links() const;
 
+    /** Level-0 connectivity, for diagnosis and reports (reads the graph only; changes nothing). */
+    struct GraphStats
+    {
+        std::size_t nodes = 0;
+        std::size_t reachableFromEntry = 0;     // nodes a search can reach at level 0 from the entry point
+        std::size_t withoutInLinks = 0;         // nodes no other node links to at level 0 (only the entry point
+                                                // may be found without one)
+    };
+    GraphStats graphStats() const;
+
     static constexpr std::uint32_t fileVersion = 1;
-    /** Errors: io_error. Returns the bytes written. */
+    /** Errors: io_error; unsupported (keepPrunedConnections: SVHN v1 has no field for it). Returns the bytes written. */
     sv::Result<std::uint64_t> save (const std::filesystem::path& file) const;
     /** Errors: io_error, bad_format, checksum_mismatch. */
     static sv::Result<std::unique_ptr<HnswIndex>> load (const std::filesystem::path& file);
