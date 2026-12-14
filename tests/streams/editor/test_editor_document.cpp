@@ -10,6 +10,8 @@
 #include "sv/editor/RecipeStore.h"
 #include "sv/recipe/RecipeIO.h"
 #include <catch2/catch_test_macros.hpp>
+#include <atomic>
+#include <chrono>
 #include <thread>
 
 using namespace sv::editor;
@@ -194,28 +196,49 @@ TEST_CASE ("editor document: audition clips are made on a worker and played with
     REQUIRE (clip);
     CHECK (std::abs ((double) (*clip)->frames() - 20000.0 * 48000 / 44100) <= 2);
     CHECK (std::abs ((double) original->frames() - 44100.0 * 48000 / 44100) <= 2);
+    // as in the app: the audio thread runs the engine block after block while the message thread (here,
+    // this thread) hands it the clips; the audio thread only reads them (rule 3), and ThreadSanitizer runs
+    // this test in the tsan configuration
     sv::engine::AuditionEngine engine;
     engine.prepare (48000, 512);
+    std::atomic<bool> stopAudio { false };
+    std::atomic<int> blocks { 0 };
+    std::atomic<std::int64_t> allocations { 0 }, frees { 0 }, locks { 0 }, io { 0 };
+    std::thread audio ([&]
+    {
+        std::vector<float> l (512), rr (512);
+        float* out[] = { l.data(), rr.data() };
+        sv::rt::resetViolations();
+        while (! stopAudio.load())
+        {
+            {
+                sv::rt::RealtimeScope scope;
+                engine.process (out, 2, 512);
+            }
+            blocks.fetch_add (1);
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        allocations = sv::rt::violations().allocations;
+        frees = sv::rt::violations().frees;
+        locks = sv::rt::violations().locks;
+        io = sv::rt::violations().io;
+    });
+    auto waitBlocks = [&] (int n)
+    {
+        const int until = blocks.load() + n;
+        for (int i = 0; i < 20000 && blocks.load() < until; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    };
+    waitBlocks (5);
     engine.play (*clip, true);
-    std::vector<float> l (512), rr (512);
-    float* out[] = { l.data(), rr.data() };
-    sv::rt::resetViolations();
-    for (int block = 0; block < 60; ++block)
-    {
-        sv::rt::RealtimeScope scope;
-        engine.process (out, 2, 512);
-    }
-    CHECK (sv::rt::violations().allocations == 0);
-    CHECK (sv::rt::violations().frees == 0);
-    if (sv::rt::blockingInstrumented()) { CHECK (sv::rt::violations().locks == 0); CHECK (sv::rt::violations().io == 0); }
-    engine.play (original, false);   // switching to B · Original cross-fades; still no violation
-    for (int block = 0; block < 20; ++block)
-    {
-        sv::rt::RealtimeScope scope;
-        engine.process (out, 2, 512);
-    }
-    CHECK (sv::rt::violations().allocations == 0);
-    CHECK (sv::rt::violations().frees == 0);
+    waitBlocks (60);
+    CHECK (engine.isPlaying());
+    engine.play (original, false);   // switching to B · Original cross-fades on the audio thread
+    waitBlocks (20);
+    stopAudio = true;
+    audio.join();
+    CHECK (allocations.load() == 0);
+    CHECK (frees.load() == 0);
+    if (sv::rt::blockingInstrumented()) { CHECK (locks.load() == 0); CHECK (io.load() == 0); }
     engine.stop();
     engine.collectGarbage();
 }
