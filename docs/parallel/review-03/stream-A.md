@@ -122,6 +122,79 @@ macOS 6.2 ms. Details: D-42 note §8.7.
 2. The owner's SV-R44 runtime test, testing guide §20, with PR #12's macOS build (owner hardware test,
    not run by us). §19 (the SV-R38 notes) needs only his existing report.
 
+## Ownership review of stream B's app/ changes (14 December 2026)
+
+At the lead's request, as owner of `app/`. **Reviewed:** `origin/phase-2/library-organisation`,
+`79fa53c` to `a2330d8`.
+- Only `79fa53c` changes `app/`: `AppModel.{h,cpp}`, `Main.cpp`, `Panels.{h,cpp}`, the new
+  `Organisation.{h,cpp}`, `Theme.{h,cpp}`, `MainComponent.h`, `app/CMakeLists.txt`, and
+  `design/tokens/modular-dark.json`.
+- The other four commits are library, fuzzing and test changes.
+- Method: source reading against Phase 1 (`79fa53c^`), and B's PR run 49206224479 at `a2330d8`. Nothing
+  was built or run here. B's branch was not changed.
+
+| # | Area | Finding | Severity |
+|---|---|---|---|
+| 1 | SV-R26 | **Smart folders that match Any are evaluated on the interface thread, with no bound.** Both `search::resultRows` and `search::resultCount` fetch every row of every rule and of the scope query, which can be the whole library. They run in four places (details below). | **High** (known: B is moving this off the interface thread) |
+| 2 | SV-R26 | **All-folder and collection counts still run on the interface thread at each sidebar rebuild.** Phase 1 did the same, uncached, so this is not a regression: B's cache is an improvement between data changes. During a scan, though, the cache is cleared every 1.5 s, so it gives no relief then | Medium |
+| 3 | Thread use | **Screen 05's preview is done right** (details below). Two small gaps remain (details below) | Low |
+| 4 | Phase 1 behaviour | **Kept.** Changes by design (D-34, D-38, D-39), and one point for awareness, below | Low (the undo granularity only) |
+| 5 | Baselines | **Untouched.** `tests/gui/baselines` has no diff across `79fa53c^..a2330d8`. B's PR run 49206224479: 7 of 7 PASS, mean difference 0.0 | — |
+| 6 | Baseline coverage | **The default sidebar has no gating screenshot.** Baselines are rendered with `setOrganisationSidebar (false)`, while the app runs with it on. Until the owner approves new baselines (D-34), the sidebar the app shows has none. The comparisons in `design/organisation/compare/` do not gate | Medium (by design; for the lead's plan) |
+| 7 | Tokens | **Fine.** Five new colour tokens (genre and note chips, the dialogue scrim); no existing token changed. The theme parser reads the scrim's `#RRGGBBAA` (`Theme.cpp`). B's CI passes the no-literal-colour check | — |
+| 8 | D-42 consistency | **Consistent.** Details below | — |
+
+**1. Where Any folders are evaluated on the interface thread:**
+- in `runQuery` (opening the folder; after `createSmartFolder`);
+- in `refresh`: every 1.5 s during a scan while an Any folder is the source;
+- in `afterEdit`: every rating, tag or field edit;
+- in `afterOrganisationChange`;
+- in `buildOrganisationTree`, for the sidebar count. That count is recomputed after every `refresh()`
+  (every 1.5 s during a scan) and every edit, because both clear `smartCounts`.
+
+The memory cost is library-sized `Row` vectors. **Asks:**
+- the move off the interface thread covers the **sidebar counts** as well as the listing;
+- then a measurement on the message thread with an Any folder over a 100k library, SV-R26-style. The
+  `StallScope`s "count smart folder" and "refresh results during scan" already attribute it (SV-R35).
+
+**2. Suggestion:** keep counts across scan refreshes until the scan's batch has been written, or move all
+sidebar counting to a worker.
+
+**3. Thread use.** The screen 05 preview:
+- runs on a worker with its own read-only connection;
+- is debounced (250 ms);
+- has a shared generation counter that drops stale results;
+- reaches back through a `SafePointer` and `callAsync`.
+
+Organisation writes use the interface's connection on the message thread, like Phase 1's edits.
+
+The two gaps:
+- `startBackgroundJob` depends on its documented rule (the job opens its own connection; connections are
+  `SQLITE_OPEN_NOMUTEX`). Nothing enforces it.
+- Superseded previews are not cancelled, and the app waits for them on exit. That costs little for All
+  folders but can be heavy for Any folders over 100k.
+
+**4. Phase 1 behaviour.**
+- **Kept:**
+  - the sidebar's entries (All Samples, the organisation nodes, the Libraries heading);
+  - the library and folder queries, which are identical to Phase 1's;
+  - metadata undo, now one Edit › Undo together with organisation steps;
+  - collapse stays outside the undo history (D-39; the self-test passed in run 49206224479).
+- **Changed by design:**
+  - collection counts are also shown when 0;
+  - the Libraries heading folds (interface state, not stored);
+  - a smart folder lists what its stored rules give. That fixes the words-only listing.
+- **For awareness:** saving an edited smart folder can make up to four undo steps (rules, name, place,
+  colour), and creating one with a colour makes two. This is documented in `AppModel.h`.
+
+**8. D-42 consistency.**
+- `AppModel` keeps `wal_autocheckpoint = 0` and `setInteractive()` (E-57, E-58). From `7c22b24`,
+  `setInteractive()` sets the pragma itself, so the line is redundant and harmless.
+- The preview's read-only connection never checkpoints. Organisation writes take the interactive path.
+- B does not change `sv_db`. `git merge-tree` of `106eff2` (this branch) with `a2330d8`: no conflict.
+- Finding 1 is CPU and database reads on the message thread. It is not the write wait that SV-R26's test
+  measures, so that test would not catch it. The stall monitor would.
+
 ## Record of 2 December 2026
 
 **Branch** `phase-1/final-closeout`. **Reviewed code head: `610323f`**; the commit after it changes
