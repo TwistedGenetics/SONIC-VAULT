@@ -79,6 +79,24 @@ evidence self-test, SV-R26 scripted use, DMG packaging, and the packaged app ope
 terminates with `std::system_error: mutex lock failed: Invalid argument` (a mutex used after destruction during shutdown).
 Linux does not show it. Stream C is reproducing it on the integrated tree (ASan/TSan GUI builds) and fixing it.
 
+**Runs 4 and 5 (`2f4302c`, then `a7928ec`):** everything merged as of 14:40 UTC: A's merge of A, B and C app code (`b9e808e`), C's abort fix
+and integration self-test, E's similarity test, F's export and contracts tests. Run 4 (49311108691) did not compile on clang or MSVC
+(F's test narrowed a double to int64 in braces); fixed in `a7928ec`, with all integration files checked under clang. **Run 5
+(49314025403):** Windows 539/543 and macOS 555/559. The failures are the 3 intended ones plus the known export-rate defect (test
+"a virtual sample of a 48 kHz source in a pack converted to 44.1 kHz", ADR-0030, being fixed by F). **macOS app steps all pass,
+including the editor self-test: the exit abort is fixed on macOS.** Screenshots and baselines, the evidence self-test, SV-R26 scripted
+use, DMG packaging and the packaged app opening existing libraries all pass. Render-key conformance, similarity (2/2) and the
+contracts against real providers pass on Windows and macOS.
+
+| INTEGRATION-TESTS row | State at run 5 |
+|---|---|
+| Migrations | done (every released schema to 12) |
+| Rendering | done, three systems |
+| Contracts against real providers | done (C1, C2, C3, C4, C6, C7; the guarantees that can't run against a real provider are listed in EXPORT-CONTRACTS) |
+| Export end to end | passes except the 48 kHz→44.1 kHz case (ADR-0030) |
+| Similarity (D→E) | done |
+| Organisation and editor GUI | done (integration self-test 24/24; comparisons; ASan, UBSan and TSan record with 0 reports) |
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
