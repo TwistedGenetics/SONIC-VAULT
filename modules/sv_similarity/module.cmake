@@ -26,7 +26,10 @@ if(NOT MSVC)
 endif()
 # The mock embedding provider must reproduce the Python reference's golden values bit for bit: no
 # fused multiply-add contraction in that file (the project never uses fast-math anywhere).
+# The vector kernels (VectorStore.cpp) likewise: without contraction, an arm64 compiler would fuse the lane
+# multiply-adds, and the exact scores would differ from x86-64's in the last bit.
 if(NOT MSVC)
   set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity/src/MockEmbedding.cpp"
+                              "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity/src/VectorStore.cpp"
     PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()

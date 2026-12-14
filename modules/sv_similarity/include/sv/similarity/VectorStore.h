@@ -5,9 +5,12 @@
 // portable: float -> half rounds to nearest, ties to even (the same results as NumPy's astype(float16));
 // half -> float is exact and produces no denormal floats, so it is unaffected by flush-to-zero modes.
 //
-// The kernels contain no intrinsics. They use 16 independent lane accumulators, so a compiler can
-// vectorise them without reassociating floating-point sums (no -ffast-math, which the project forbids);
-// the summation order is fixed, so results are identical with or without vectorisation.
+// The kernels use 16 independent lane accumulators, so a compiler can vectorise them without reassociating
+// floating-point sums (no -ffast-math, which the project forbids); the summation order is fixed, so results
+// are identical with or without vectorisation. VectorStore.cpp is compiled without floating-point
+// contraction (no fused multiply-add), so the same bits come out on every platform. On x86-64 with F16C,
+// dotHalf and halfToFloat use the hardware conversion (chosen at run time; SV_SIMILARITY_NO_F16C=1 in the
+// environment forces the portable path): the same bits as the portable kernels, which stay available.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -26,6 +29,11 @@ void halfToFloat (const std::uint16_t* in, float* out, std::size_t n) noexcept;
 /** Exact (fixed-order) dot products. */
 float dot (const float* a, const float* b, int dim) noexcept;
 float dotHalf (const float* q, const std::uint16_t* row, int dim) noexcept;
+/** The portable kernels, which dotHalf and halfToFloat use without F16C (for the equality tests). */
+float dotHalfPortable (const float* q, const std::uint16_t* row, int dim) noexcept;
+void halfToFloatPortable (const std::uint16_t* in, float* out, std::size_t n) noexcept;
+/** Whether dotHalf and halfToFloat use the F16C path on this machine. */
+bool dotHalfUsesF16c() noexcept;
 /** Squared Euclidean distance (used by the PQ trainer). */
 float squaredDistance (const float* a, const float* b, int dim) noexcept;
 
