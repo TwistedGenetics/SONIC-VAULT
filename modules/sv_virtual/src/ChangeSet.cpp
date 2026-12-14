@@ -9,12 +9,26 @@ namespace sv::virt {
 
 namespace {
 // Insert order (parents before the rows that reference them); deletes run in reverse.
-const char* const tableOrder[] = { "icons", "virtual_samples", "collection_nodes", "saved_queries", "collection_items", "collection_pending_items", "pack_projects",
-                                   "export_jobs", "folders" };
+const char* const tableOrder[] = { "icons", "recipes", "virtual_samples", "collection_nodes", "saved_queries", "collection_items", "collection_pending_items",
+                                   "pack_projects", "export_jobs", "folders" };
 
-// Stream C's virtual samples take part only as rows a step itself created (D-09 independent copies):
-// a change set may hold a virtual_samples row with no before image, and nothing else.
-bool virtualChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after) { return ! before && after; }
+// WITHOUT ROWID tables recorded per virtual sample (GroupChange), in insert order. Both are keyed by
+// (virtual_id, seq).
+const char* const groupTables[] = { "virtual_recipe_history", "virtual_slices" };
+
+// The columns a new version of a virtual sample changes (Stream C's RecipeStore::save).
+const char* const versionColumns[] = { "recipe_id", "out_duration_ms", "out_root_midi", "out_bpm", "out_channels", "updated_at" };
+
+// Stream C's virtual samples take part only as rows a step itself created (D-09 independent copies, D-40
+// slices), or as a new recipe version of one (D-40: moving a slice's marker saves a new version of the
+// slice): then only the version columns change.
+bool versionChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after);
+bool virtualChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after)
+{
+    return (! before && after) || versionChangeAllowed (before, after);
+}
+// Recipes are immutable and content-addressed: a step may only have created one.
+bool recipeChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after) { return ! before && after; }
 
 // Phase 1's library folders take part only through their collapsed state: a change set may update
 // that one column of an existing folder row and nothing else.
@@ -164,6 +178,60 @@ bool folderChangeAllowed (const std::optional<RowImage>& before, const std::opti
     }
     return true;
 }
+
+bool versionChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after)
+{
+    if (! before || ! after || before->size() != after->size()) return false;
+    for (std::size_t i = 0; i < before->size(); ++i)
+    {
+        const auto& col = (*before)[i].first;
+        if (col != (*after)[i].first) return false;
+        const bool versionColumn = std::find_if (std::begin (versionColumns), std::end (versionColumns),
+                                                 [&] (const char* c) { return col == c; }) != std::end (versionColumns);
+        if (! versionColumn && ! ((*before)[i].second == (*after)[i].second)) return false;
+    }
+    return true;
+}
+
+// What a change of one row may be, by table (the same rules when reading a record and when applying it).
+std::optional<std::string> rowChangeRefused (const RowChange& rc)
+{
+    if (! isOrganisationTable (rc.table)) return "table \"" + rc.table + "\" is not an organisation table";
+    if (! rc.before && ! rc.after) return "a row with neither a before nor an after image";
+    if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after)) return std::string ("a library folder may only change its collapsed state");
+    if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
+        return std::string ("a virtual sample may only appear as one this step created or gave a new recipe version");
+    if (rc.table == "recipes" && ! recipeChangeAllowed (rc.before, rc.after)) return std::string ("a recipe may only appear as one this step created");
+    return std::nullopt;
+}
+
+bool sameRow (const RowImage& a, const RowImage& b)
+{
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (a[i].first != b[i].first || ! (a[i].second == b[i].second)) return false;
+    return true;
+}
+
+std::optional<std::string> groupChangeRefused (const GroupChange& g)
+{
+    if (! isGroupTable (g.table)) return "table \"" + g.table + "\" is not recorded by virtual sample";
+    if (g.virtualId < 1) return std::string ("a group without a virtual sample");
+    for (const auto* rows : { &g.before, &g.after })
+        for (auto& row : *rows)
+        {
+            const Cell* v = find (row, "virtual_id");
+            if (! v || v->type != Cell::Type::integer || v->i != g.virtualId) return "a " + g.table + " row that belongs to another virtual sample";
+        }
+    if (g.table == "virtual_recipe_history")
+    {
+        // Saved versions are only ever added (RecipeStore): the earlier rows stay as they were.
+        if (g.after.size() < g.before.size()) return std::string ("saved versions of a virtual sample may only be added");
+        for (std::size_t i = 0; i < g.before.size(); ++i)
+            if (! sameRow (g.before[i], g.after[i])) return std::string ("saved versions of a virtual sample may only be added");
+    }
+    return std::nullopt;
+}
 } // namespace
 
 bool Cell::operator== (const Cell& o) const
@@ -181,13 +249,19 @@ bool Cell::operator== (const Cell& o) const
 
 bool isOrganisationTable (std::string_view table) { return tableRank (table) >= 0; }
 
+bool isGroupTable (std::string_view table)
+{
+    for (const char* t : groupTables) if (table == t) return true;
+    return false;
+}
+
 RowReader::RowReader (db::Database& database) : db (database) {}
 RowReader::~RowReader() = default;
 
-std::optional<RowImage> RowReader::read (std::string_view table, std::int64_t rowid)
+RowReader::Entry& RowReader::entry (std::string_view table, bool group)
 {
-    if (! isOrganisationTable (table)) throw db::Error ("not an organisation table: " + std::string (table));
-    auto it = cache.find (std::string (table));
+    const std::string key = (group ? "group:" : "") + std::string (table);
+    auto it = cache.find (key);
     if (it == cache.end())
     {
         Entry e;
@@ -197,20 +271,20 @@ std::optional<RowImage> RowReader::read (std::string_view table, std::int64_t ro
             std::string sql = "SELECT ";
             for (std::size_t i = 0; i < e.columns.size(); ++i)
                 sql += (i ? ", typeof(" : "typeof(") + ident (e.columns[i]) + "), " + ident (e.columns[i]);
-            sql += " FROM " + ident (table) + " WHERE rowid = ?1";
+            sql += " FROM " + ident (table) + (group ? " WHERE virtual_id = ?1 ORDER BY seq" : " WHERE rowid = ?1");
             e.select = std::make_unique<db::Statement> (db.prepare (sql));
         }
-        it = cache.emplace (std::string (table), std::move (e)).first;
+        it = cache.emplace (key, std::move (e)).first;
     }
-    auto& e = it->second;
-    if (! e.select) return std::nullopt;
-    auto& st = *e.select;
-    st.reset();
-    st.bind (1, rowid);
-    if (! st.step()) { st.reset(); return std::nullopt; }
+    return it->second;
+}
+
+namespace {
+RowImage currentRow (db::Statement& st, const std::vector<std::string>& columns)
+{
     RowImage row;
-    row.reserve (e.columns.size());
-    for (std::size_t i = 0; i < e.columns.size(); ++i)
+    row.reserve (columns.size());
+    for (std::size_t i = 0; i < columns.size(); ++i)
     {
         const int at = (int) (2 * i);
         const std::string type = st.text (at);
@@ -219,10 +293,38 @@ std::optional<RowImage> RowReader::read (std::string_view table, std::int64_t ro
         else if (type == "real") { c.type = Cell::Type::real; c.r = st.real (at + 1); }
         else if (type == "text") { c.type = Cell::Type::text; c.s = st.text (at + 1); }
         else if (type == "blob") { c.type = Cell::Type::blob; auto b = st.blob (at + 1); c.s.assign (b.begin(), b.end()); }
-        row.emplace_back (e.columns[i], std::move (c));
+        row.emplace_back (columns[i], std::move (c));
     }
+    return row;
+}
+} // namespace
+
+std::optional<RowImage> RowReader::read (std::string_view table, std::int64_t rowid)
+{
+    if (! isOrganisationTable (table)) throw db::Error ("not an organisation table: " + std::string (table));
+    auto& e = entry (table, false);
+    if (! e.select) return std::nullopt;
+    auto& st = *e.select;
+    st.reset();
+    st.bind (1, rowid);
+    if (! st.step()) { st.reset(); return std::nullopt; }
+    RowImage row = currentRow (st, e.columns);
     st.reset();
     return row;
+}
+
+std::vector<RowImage> RowReader::readGroup (std::string_view table, std::int64_t virtualId)
+{
+    if (! isGroupTable (table)) throw db::Error ("not a table recorded by virtual sample: " + std::string (table));
+    auto& e = entry (table, true);
+    std::vector<RowImage> rows;
+    if (! e.select) return rows;
+    auto& st = *e.select;
+    st.reset();
+    st.bind (1, virtualId);
+    while (st.step()) rows.push_back (currentRow (st, e.columns));
+    st.reset();
+    return rows;
 }
 
 std::optional<RowImage> readRow (db::Database& db, std::string_view table, std::int64_t rowid)
@@ -283,6 +385,23 @@ void ChangeRecorder::touchSubtree (std::int64_t nodeId)
     }
 }
 
+void ChangeRecorder::touchGroup (std::string_view table, std::int64_t virtualId)
+{
+    const auto key = std::make_pair (std::string (table), virtualId);
+    if (groupBefore.count (key)) return;
+    groupBefore.emplace (key, reader.readGroup (table, virtualId));
+    groupOrder.push_back (key);
+}
+
+void ChangeRecorder::insertedGroup (std::string_view table, std::int64_t virtualId)
+{
+    if (! isGroupTable (table)) throw db::Error ("not a table recorded by virtual sample: " + std::string (table));
+    const auto key = std::make_pair (std::string (table), virtualId);
+    if (groupBefore.count (key)) return;
+    groupBefore.emplace (key, std::vector<RowImage> {});
+    groupOrder.push_back (key);
+}
+
 ChangeSet ChangeRecorder::finish (std::string label)
 {
     ChangeSet cs;
@@ -294,15 +413,26 @@ ChangeSet ChangeRecorder::finish (std::string label)
         if (b == after) continue;
         cs.rows.push_back ({ key.first, key.second, b, std::move (after) });
     }
+    for (auto& key : groupOrder)
+    {
+        auto after = reader.readGroup (key.first, key.second);
+        const auto& b = groupBefore.at (key);
+        if (b == after) continue;
+        cs.groups.push_back ({ key.first, key.second, b, std::move (after) });
+    }
     return cs;
 }
 
 // ---- JSON ------------------------------------------------------------------------------------------
 json::Value ChangeSet::toJson() const
 {
+    // Version 2 only for what a version-1 reader would get wrong: groups, recipes, a new version of a
+    // virtual sample (slice commands, D-40). Everything else keeps the version-1 text exactly.
+    bool v2 = ! groups.empty();
+    for (auto& rc : rows) v2 = v2 || rc.table == "recipes" || (rc.table == "virtual_samples" && rc.before && rc.after);
     auto o = json::Value::object();
     o.set ("format", "sonic-vault/organisation-change");
-    o.set ("version", 1);
+    o.set ("version", v2 ? 2 : 1);
     o.set ("label", label);
     auto a = json::Value::array();
     for (auto& rc : rows)
@@ -315,6 +445,24 @@ json::Value ChangeSet::toJson() const
         a.push (std::move (r));
     }
     o.set ("rows", std::move (a));
+    if (v2)
+    {
+        auto gs = json::Value::array();
+        for (auto& g : groups)
+        {
+            auto r = json::Value::object();
+            r.set ("table", g.table);
+            r.set ("virtualId", g.virtualId);
+            for (auto [name, list] : { std::pair { "before", &g.before }, std::pair { "after", &g.after } })
+            {
+                auto rowsJson = json::Value::array();
+                for (auto& row : *list) rowsJson.push (imageJson (row));
+                r.set (name, std::move (rowsJson));
+            }
+            gs.push (std::move (r));
+        }
+        o.set ("groups", std::move (gs));
+    }
     return o;
 }
 
@@ -322,28 +470,57 @@ Result<ChangeSet> ChangeSet::fromJson (const json::Value& v)
 {
     auto bad = [] (std::string m) { return fail (errc::damaged, "change record: " + m); };
     if (! v.isObject() || v["format"].asString() != "sonic-vault/organisation-change") return bad ("not an organisation change");
-    if (v["version"].asNumber (0) != 1) return fail (errc::newerVersion, "change record: unknown version");
+    const double version = v["version"].asNumber (0);
+    if (version != 1 && version != 2) return fail (errc::newerVersion, "change record: unknown version");
     if (! v["label"].isString() || ! v["rows"].isArray()) return bad ("missing label or rows");
     ChangeSet cs;
     cs.label = v["label"].asString();
+    auto integer = [] (const json::Value& x, double low) -> std::optional<std::int64_t>
+    {
+        if (! x.isNumber()) return std::nullopt;
+        const double d = x.asNumber();
+        if (d != std::floor (d) || d < low || d > 9007199254740992.0) return std::nullopt;   // never cast an out-of-range double
+        return (std::int64_t) d;
+    };
     for (auto& r : v["rows"].items())
     {
         if (! r.isObject() || ! r["table"].isString() || ! r["rowid"].isNumber()) return bad ("a row has no table or rowid");
         RowChange rc;
         rc.table = r["table"].asString();
         if (! isOrganisationTable (rc.table)) return bad ("table \"" + rc.table + "\" is not an organisation table");
-        const double id = r["rowid"].asNumber();
-        if (id != std::floor (id) || id < 1 || id > 9007199254740992.0) return bad ("bad rowid");   // never cast an out-of-range double
-        rc.rowid = (std::int64_t) id;
+        const auto id = integer (r["rowid"], 1);
+        if (! id) return bad ("bad rowid");
+        rc.rowid = *id;
         auto b = imageFromJson (r["before"]);
         auto a = imageFromJson (r["after"]);
         if (! b || ! a) return bad ("a row image is malformed");
         rc.before = std::move (*b);
         rc.after = std::move (*a);
-        if (! rc.before && ! rc.after) return bad ("a row with neither a before nor an after image");
-        if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after)) return bad ("a library folder may only change its collapsed state");
-        if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after)) return bad ("a virtual sample may only appear as one this step created");
+        if (auto why = rowChangeRefused (rc)) return bad (*why);
+        if (version == 1 && (rc.table == "recipes" || (rc.before && rc.after && rc.table == "virtual_samples"))) return bad ("version 1 holds a version 2 row");
         cs.rows.push_back (std::move (rc));
+    }
+    if (! v["groups"].isNull())
+    {
+        if (version == 1 || ! v["groups"].isArray()) return bad ("malformed groups");
+        for (auto& r : v["groups"].items())
+        {
+            if (! r.isObject() || ! r["table"].isString() || ! r["before"].isArray() || ! r["after"].isArray()) return bad ("a group is malformed");
+            GroupChange g;
+            g.table = r["table"].asString();
+            const auto id = integer (r["virtualId"], 1);
+            if (! id) return bad ("bad virtualId");
+            g.virtualId = *id;
+            for (auto [name, list] : { std::pair { "before", &g.before }, std::pair { "after", &g.after } })
+                for (auto& row : r[name].items())
+                {
+                    auto image = imageFromJson (row);
+                    if (! image || ! *image) return bad ("a group row is malformed");
+                    list->push_back (std::move (**image));
+                }
+            if (auto why = groupChangeRefused (g)) return bad (*why);
+            cs.groups.push_back (std::move (g));
+        }
     }
     return cs;
 }
@@ -409,19 +586,42 @@ const Reference references[] = {
     { "virtual_tags", "virtual_id", "virtual_samples" },
     { "export_items", "virtual_id", "virtual_samples" },
     { "play_history", "virtual_id", "virtual_samples" },
+    { "virtual_slices", "virtual_id", "virtual_samples" },          // migration 13 (D-40)
+    { "virtual_slices", "slice_virtual_id", "virtual_samples" },
+    { "virtual_samples", "recipe_id", "recipes" },
+    { "virtual_recipe_history", "recipe_id", "recipes" },
 };
+
+struct GroupStep
+{
+    const GroupChange* g;
+    const std::vector<RowImage>* target;
+    const std::vector<RowImage>* expected;
+};
+
+std::string describe (const GroupChange& g) { return "the " + g.table + " rows of virtual sample " + std::to_string (g.virtualId); }
+
+bool sameRows (const std::vector<RowImage>& current, const std::vector<RowImage>& recorded)
+{
+    if (current.size() != recorded.size()) return false;
+    for (std::size_t i = 0; i < current.size(); ++i)
+        if (! hasRecordedColumns (current[i], recorded[i]) || ! sameOnRecordedColumns (current[i], recorded[i], {})) return false;
+    return true;
+}
 } // namespace
+
+Result<void> checkTableRules (const ChangeSet& cs)
+{
+    for (auto& rc : cs.rows)
+        if (auto why = rowChangeRefused (rc)) return fail (errc::damaged, "change refused: " + *why);
+    for (auto& g : cs.groups)
+        if (auto why = groupChangeRefused (g)) return fail (errc::damaged, "change refused: " + *why);
+    return {};
+}
 
 Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
 {
-    for (auto& rc : cs.rows)
-    {
-        if (! isOrganisationTable (rc.table)) return fail (errc::damaged, "change touches a table that is not organisation data: " + rc.table);
-        if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after))
-            return fail (errc::damaged, "change does more to a library folder than set its collapsed state");
-        if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
-            return fail (errc::damaged, "change touches a virtual sample it did not create");
-    }
+    if (auto rules = checkTableRules (cs); ! rules) return rules;
     std::map<std::pair<std::string, std::int64_t>, Step> byKey;
     std::vector<Step> steps;
     for (auto& rc : cs.rows)
@@ -430,6 +630,15 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
         if (! byKey.emplace (std::make_pair (rc.table, rc.rowid), s).second)
             return fail (errc::damaged, "change lists " + describe (rc) + " twice");
         steps.push_back (s);
+    }
+    std::map<std::pair<std::string, std::int64_t>, GroupStep> groupByKey;
+    std::vector<GroupStep> groupSteps;
+    for (auto& g : cs.groups)
+    {
+        GroupStep s { &g, direction == Direction::revert ? &g.before : &g.after, direction == Direction::revert ? &g.after : &g.before };
+        if (! groupByKey.emplace (std::make_pair (g.table, g.virtualId), s).second)
+            return fail (errc::damaged, "change lists " + describe (g) + " twice");
+        groupSteps.push_back (s);
     }
     const std::string what = direction == Direction::revert ? "undo" : "redo";
     auto conflict = [&] (const std::string& why) { return fail (errc::conflict, "Cannot " + what + " “" + cs.label + "”: " + why + ". Nothing was changed."); };
@@ -460,6 +669,12 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             else if (! hasRecordedColumns (*cur, *exp)) return conflict ("the columns of " + s.rc->table + " changed");
             else if (! sameOnRecordedColumns (*cur, *exp, "collapsed")) return conflict (describe (*s.rc) + " was changed since");
         }
+        // ... and every group (all its rows, exactly).
+        for (auto& s : groupSteps)
+        {
+            if (! tableExists (db, s.g->table)) return conflict ("the table " + s.g->table + " does not exist in this database");
+            if (! sameRows (reader.readGroup (s.g->table, s.g->virtualId), *s.expected)) return conflict (describe (*s.g) + " were changed since");
+        }
         // 2. Nothing outside the change set may depend on a row it deletes.
         for (auto& s : steps)
         {
@@ -467,7 +682,26 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             for (auto& ref : references)
             {
                 if (s.rc->table != ref.target || ! tableExists (db, ref.table)) continue;
-                if (! isOrganisationTable (ref.table) || std::string_view (ref.table) == "virtual_samples")
+                if (isGroupTable (ref.table))
+                {
+                    // Rows recorded by virtual sample: each must be in a group of the change set whose
+                    // result no longer refers to the row (the group's rows are replaced as a whole).
+                    auto st = db.prepare (std::string ("SELECT DISTINCT virtual_id FROM ") + ident (ref.table) + " WHERE " + ident (ref.column) + " = ?1");
+                    st.bind (1, s.rc->rowid);
+                    while (st.step())
+                    {
+                        const std::int64_t owner = st.int64 (0);
+                        auto it = groupByKey.find ({ ref.table, owner });
+                        bool handled = it != groupByKey.end();
+                        if (handled)
+                            for (auto& row : *it->second.target)
+                                if (const Cell* c = find (row, ref.column); c && c->type == Cell::Type::integer && c->i == s.rc->rowid) handled = false;
+                        if (! handled)
+                            return conflict (std::string (ref.table) + " rows of virtual sample " + std::to_string (owner) + " now refer to " + describe (*s.rc));
+                    }
+                    continue;
+                }
+                if (! isOrganisationTable (ref.table))
                 {
                     // Rows of tables the change set never records (some are WITHOUT ROWID): any of them is a conflict.
                     auto st = db.prepare (std::string ("SELECT count(*) FROM ") + ident (ref.table) + " WHERE " + ident (ref.column) + " = ?1");
@@ -495,10 +729,17 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             }
         }
         db.exec ("PRAGMA defer_foreign_keys = ON");
-        // Order: updates (rows that point away from rows about to go are moved first, so deleting never
-        // cascades into them), then deletes (so a restored row can take back a unique uuid), then inserts,
-        // parents first. Foreign keys are checked at the end (deferred), so the order of references
-        // between new rows does not matter.
+        // Order: the groups' current rows go first (nothing refers to them, and SQLite's ON DELETE actions
+        // then never touch them), then updates (rows that point away from rows about to go are moved first,
+        // so deleting never cascades into them), then deletes (so a restored row can take back a unique
+        // uuid), then inserts, parents first, then the groups' new rows. Foreign keys are checked at the end
+        // (deferred), so the order of references between new rows does not matter.
+        for (auto& s : groupSteps)
+        {
+            auto st = db.prepare ("DELETE FROM " + ident (s.g->table) + " WHERE virtual_id = ?1");
+            st.bind (1, s.g->virtualId);
+            st.exec();
+        }
         std::vector<Step> inserts, updates, deletes;
         for (auto& s : steps)
         {
@@ -535,15 +776,22 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             if (p && p->type == Cell::Type::integer) return p->i;
             return std::nullopt;
         };
-        auto insertRow = [&] (const Step& s)
+        auto insertImage = [&] (const std::string& table, const RowImage& row, std::optional<std::int64_t> rowid)
         {
-            const auto& row = **s.target;
-            std::string sql = "INSERT INTO " + ident (s.rc->table) + " (rowid";
-            std::string vals = "?1";
-            for (std::size_t i = 0; i < row.size(); ++i) { sql += ", " + ident (row[i].first); vals += ", ?" + std::to_string (i + 2); }
+            std::string sql = "INSERT INTO " + ident (table) + " (";
+            std::string vals;
+            int n = 0;
+            if (rowid) { sql += "rowid"; vals += "?1"; n = 1; }
+            for (std::size_t i = 0; i < row.size(); ++i)
+            {
+                sql += (n ? ", " : "") + ident (row[i].first);
+                vals += (n ? ", ?" : "?") + std::to_string (n + 1);
+                ++n;
+            }
             auto st = db.prepare (sql + ") VALUES (" + vals + ")");
-            st.bind (1, s.rc->rowid);
-            for (std::size_t i = 0; i < row.size(); ++i) bindCell (st, (int) i + 2, row[i].second);
+            int at = 1;
+            if (rowid) st.bind (at++, *rowid);
+            for (std::size_t i = 0; i < row.size(); ++i) bindCell (st, at++, row[i].second);
             st.exec();
         };
         // Nodes wait for a parent that is itself still to be inserted; each pass inserts one more level.
@@ -565,7 +813,7 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
                     if (p && *p != s.rc->rowid && waitingNodes.count (*p)) continue;
                 }
                 else if (! waitingNodes.empty() && rank (s) > tableRank ("collection_nodes")) continue;   // rows of nodes come after the nodes
-                insertRow (s);
+                insertImage (s.rc->table, **s.target, s.rc->rowid);
                 done[i] = true;
                 --left;
                 ++progress;
@@ -574,7 +822,10 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             for (auto id : insertedNodes) waitingNodes.erase (id);
             if (progress == 0) return conflict ("the recorded folders refer to each other in a loop");
         }
-        // 6. Every row must now be the target.
+        // 6. The groups' new rows (they refer to virtual samples and recipes inserted above).
+        for (auto& s : groupSteps)
+            for (auto& row : *s.target) insertImage (s.g->table, row, std::nullopt);
+        // 7. Every row and group must now be the target.
         for (auto& s : steps)
         {
             const auto cur = reader.read (s.rc->table, s.rc->rowid);
@@ -585,8 +836,11 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
                 return true; }() : sameOnRecordedColumns (*cur, *tgt, {})));   // a column added by a later migration takes its default
             if (! ok) return conflict (describe (*s.rc) + " did not end as recorded");
         }
+        for (auto& s : groupSteps)
+            if (! sameRows (reader.readGroup (s.g->table, s.g->virtualId), *s.target)) return conflict (describe (*s.g) + " did not end as recorded");
         std::set<std::string> touched;
         for (auto& s : steps) touched.insert (s.rc->table);
+        for (auto& s : groupSteps) touched.insert (s.g->table);
         for (auto& tb : touched)
         {
             auto fk = db.prepare ("SELECT count(*) FROM pragma_foreign_key_check(?1)");
