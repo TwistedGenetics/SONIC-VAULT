@@ -13,7 +13,8 @@ if(TARGET sv_similarity)
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_pitch_variant.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_hnsw.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity/test_keep_decisions.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_classification.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_classification.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/similarity/test_bench_record.cpp)
   target_link_libraries(sv_tests_similarity PRIVATE sv_similarity sv_core Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_similarity PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
   target_include_directories(sv_tests_similarity PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/similarity")

@@ -32,6 +32,7 @@
 // --delta D builds on the first N - D vectors, then adds the last D one by one (exact delta list), searches,
 // merges, removes 1,000 items and searches again (incremental updates). One query at a time, one thread; wall time by steady_clock. Memory: index bytes reported by the index,
 // and the process's resident set (VmRSS, VmHWM) from /proc/self/status (Linux only).
+#include "BenchRecord.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 #include "sv/similarity/Fingerprint.h"
@@ -193,12 +194,20 @@ std::string environment (const std::string& commit)
     const char* label = std::getenv ("SV_BENCH_MACHINE");
     const std::string machine = label && *label ? std::string (label) + " (NOT the reference Mac)" : "sandbox VM (shared with other agents), NOT the reference Mac";
     return "{\"machine\":\"" + machine + "\",\"logical_cpus\":" + std::to_string (std::thread::hardware_concurrency()) + ",\"cpu\":\"" + cpuModel() + "\",\"compiler\":\"" + compiler
-         + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"threads\":1,\"load_average_at_start\":" + loadAverage() + ",\"git_commit\":\"" + commit + "\"}";
+         + "\",\"asserts\":\"" + asserts + "\",\"asan\":\"" + asan + "\",\"f16c\":" + (dotHalfUsesF16c() ? "true" : "false")
+         + ",\"kernels\":\"" + (dotHalfUsesF16c() ? "F16C" : "portable") + "\",\"threads\":1,\"load_average_at_start\":" + loadAverage() + ",\"git_commit\":\"" + commit + "\"}";
 }
 
 int runIndex (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
+    const auto dataRec = svbench::datasetRecord (dir);         // the data set this result describes (BenchRecord.h)
+    if (! dataRec)
+    {
+        std::fprintf (stderr, "ERROR: %s: %s (missing data is ERROR)\n", dataRec.error().code.c_str(), dataRec.error().message.c_str());
+        return 3;
+    }
+    const std::string data = dataRec.value();
     const auto n = (std::size_t) std::stoull (a["n"].at (0));
     const int dim = std::stoi (a["dim"].at (0));
     const int nlist = std::stoi (a["nlist"].at (0)), m = std::stoi (a["m"].at (0));
@@ -589,8 +598,8 @@ int runIndex (std::map<std::string, std::vector<std::string>>& a)
                      (double) bf.memoryBytes() / 1048576.0);
     }
     js << ",\"rss_end\":" << rssJson() << "}";
-    std::ofstream out (a["out"].at (0));
-    out << js.str() << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (js.str(), data)))
+        return rc;
     std::printf ("peak RSS %s MiB; wrote %s\n", procStatus ("VmHWM:").c_str(), a["out"].at (0).c_str());
     return 0;
 }
@@ -628,12 +637,13 @@ int runIdMap (std::map<std::string, std::vector<std::string>>& a)
         std::vector<std::pair<ItemId, std::uint32_t>>().swap (tmp);
         sortedBytes = heapInUse() - h1;
     }
-    char b[512];
+    char b[1536];
     std::snprintf (b, sizeof b, "{\"environment\":%s,\"n\":%zu,\"hash_map_heap_bytes\":%lld,\"sorted_arrays_heap_bytes\":%lld,"
                    "\"hash_map_bytes_per_item\":%.2f,\"sorted_arrays_bytes_per_item\":%.2f}",
                    environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, mapBytes, sortedBytes,
                    (double) mapBytes / (double) n, (double) sortedBytes / (double) n);
-    std::ofstream (a["out"].at (0)) << b << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (b, svbench::internalRecord ("internal:random-ids/1 (mt19937_64)", n, 7))))
+        return rc;
     std::printf ("%s\n", b);
     return 0;
 }
@@ -671,12 +681,13 @@ int runFingerprint (std::map<std::string, std::vector<std::string>>& a)
     const double compareSeconds = since (t0);
     std::size_t bytes = 0;
     for (const auto& f : fps) bytes += f.packedBytes();
-    char b[640];
+    char b[1536];
     std::snprintf (b, sizeof b, "{\"environment\":%s,\"items\":%zu,\"audio_seconds\":%.2f,\"extract_ms_per_audio_second\":%.4f,"
                    "\"pairs\":%zu,\"compare_ms_per_pair\":%.4f,\"packed_bytes_per_audio_second\":%.1f}",
                    environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), fps.size(), audioSeconds,
                    1000.0 * extractSeconds / audioSeconds, pairs, 1000.0 * compareSeconds / (double) pairs, (double) bytes / audioSeconds);
-    std::ofstream (a["out"].at (0)) << b << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (b, svbench::internalRecord ("internal:fingerprint-signals/1 (SplitMix64)", fps.size(), 2026))))
+        return rc;
     std::printf ("%s\n", b);
     return 0;
 }
@@ -721,6 +732,13 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
 {
     using PI = PitchInvariantSummary;
     const std::string dir = a["dir"].at (0);
+    const auto dataRec = svbench::datasetRecord (dir);         // the data set this result describes (BenchRecord.h)
+    if (! dataRec)
+    {
+        std::fprintf (stderr, "ERROR: %s: %s (missing data is ERROR)\n", dataRec.error().code.c_str(), dataRec.error().message.c_str());
+        return 3;
+    }
+    const std::string data = dataRec.value();
     std::ifstream metaIn (dir + "/pool.json", std::ios::binary);
     std::stringstream ss;
     ss << metaIn.rdbuf();
@@ -844,7 +862,8 @@ int runPitchInvariant (std::map<std::string, std::vector<std::string>>& a)
                    pool["python"]["related_replica_f16"]["overall"].asNumber(), relDisagreeReplica, relDisagreeExact,
                    pool["python"]["float64"]["overall"].asNumber(),
                    t2a ? "true" : "false", t2b ? "true" : "false");
-    std::ofstream (a["out"].at (0)) << b << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (b, data)))
+        return rc;
     std::printf ("%s\n", b);
     return (t1ok && t2a && t2b) ? 0 : 1;
 }
@@ -1030,14 +1049,17 @@ int runGenerate (std::map<std::string, std::vector<std::string>>& a)
     std::ofstream (dir + "/query_ids.i64", std::ios::binary).write (reinterpret_cast<const char*> (qids.data()), (std::streamsize) (qids.size() * 8));
     std::ofstream (dir + "/query_vectors.f32", std::ios::binary).write (reinterpret_cast<const char*> (qv.data()), (std::streamsize) (qv.size() * 4));
     std::ofstream (dir + "/truth_top10.i64", std::ios::binary).write (reinterpret_cast<const char*> (truth.data()), (std::streamsize) (truth.size() * 8));
-    char b[1024];
+    char b[2048];
     std::snprintf (b, sizeof b, "{\"format\":\"sv-e-bench-vectors/1\",\"generator\":\"%s\",\"environment\":%s,\"n\":%zu,\"dim\":%d,\"queries\":%zu,"
                    "\"seed\":%llu,\"distinct_rows\":%zu,\"space\":{\"clusters\":1000,\"zipf\":1.0,\"spread\":[0.8,1.6],\"planted_fraction\":0.2,\"group_size\":[2,5],"
                    "\"variant_noise\":[0.1,0.35]},\"truth\":\"exact float32 inner product over the float32 rows, the query itself excluded, score desc then id asc\","
                    "\"seconds\":{\"generate\":%.1f,\"truth\":%.1f}}",
                    CppSpace::version, environment (a.count ("commit") ? a["commit"].at (0) : "unknown").c_str(), n, dim, nq,
                    (unsigned long long) seed, distinct, genS, truthS);
-    std::ofstream (dir + "/meta.json") << b << "\n";
+    const std::string own = "{\"source\":\"generated\",\"generator\":" + svbench::jsonQuoted (CppSpace::version) + ",\"n\":" + std::to_string (n)
+                          + ",\"seed\":" + std::to_string (seed) + ",\"distinct_rows\":" + std::to_string (distinct) + "}";
+    if (const int rc = svbench::writeResult (dir + "/meta.json", svbench::withData (b, own)))
+        return rc;
     std::printf ("%s\n", b);
     return 0;
 }
@@ -1119,6 +1141,13 @@ std::string repeatedJson (const Repeated& r)
 int runCompare (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
+    const auto dataRec = svbench::datasetRecord (dir);         // the data set this result describes (BenchRecord.h)
+    if (! dataRec)
+    {
+        std::fprintf (stderr, "ERROR: %s: %s (missing data is ERROR)\n", dataRec.error().code.c_str(), dataRec.error().message.c_str());
+        return 3;
+    }
+    const std::string data = dataRec.value();
     const auto n = (std::size_t) std::stoull (a["n"].at (0));
     const int dim = std::stoi (a["dim"].at (0));
     const int repeats = a.count ("repeats") ? std::stoi (a["repeats"].at (0)) : 5;
@@ -1466,8 +1495,7 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
         js << ",\"rss_after\":" << rssJson() << "}";
     }
     js << "]}";
-    std::ofstream (a["out"].at (0)) << js.str() << "\n";
-    return 0;
+    return svbench::writeResult (a["out"].at (0), svbench::withData (js.str(), data));
 }
 
 // ---- hnswbuild: HNSW build, insert cost and search on their own (before/after comparisons; 1M) -----------
@@ -1482,6 +1510,13 @@ int runCompare (std::map<std::string, std::vector<std::string>>& a)
 int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
+    const auto dataRec = svbench::datasetRecord (dir);         // the data set this result describes (BenchRecord.h)
+    if (! dataRec)
+    {
+        std::fprintf (stderr, "ERROR: %s: %s (missing data is ERROR)\n", dataRec.error().code.c_str(), dataRec.error().message.c_str());
+        return 3;
+    }
+    const std::string data = dataRec.value();
     const auto n = (std::size_t) std::stoull (a["n"].at (0));
     const int dim = a.count ("dim") ? std::stoi (a["dim"].at (0)) : 512;
     const int M = a.count ("m") ? std::stoi (a["m"].at (0)) : 16;
@@ -1575,7 +1610,8 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
       << ",\"searches\":" << searches << ",\"answers_digest_ef128\":\"";
     std::snprintf (b, sizeof b, "%016llx", (unsigned long long) digest);
     o << b << "\"}";
-    std::ofstream (a["out"].at (0)) << o.str() << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (o.str(), data)))
+        return rc;
     std::printf ("%s\n", o.str().c_str());
     return 0;
 }
@@ -1583,6 +1619,13 @@ int runHnswBuild (std::map<std::string, std::vector<std::string>>& a)
 int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
 {
     const std::string dir = a["dir"].at (0);
+    const auto dataRec = svbench::datasetRecord (dir);         // the data set this result describes (BenchRecord.h)
+    if (! dataRec)
+    {
+        std::fprintf (stderr, "ERROR: %s: %s (missing data is ERROR)\n", dataRec.error().code.c_str(), dataRec.error().message.c_str());
+        return 3;
+    }
+    const std::string data = dataRec.value();
     const std::string which = a.count ("restorer") ? a["restorer"].at (0) : "r8brain";
     if (which != "polyphase" && which != "r8brain")
         throw std::runtime_error ("--restorer must be polyphase or r8brain");
@@ -1686,7 +1729,8 @@ int runPitchVariant (std::map<std::string, std::vector<std::string>>& a)
                    flips, modeDiff, maxScoreDiff, sumScoreDiff / npairs, scoreOver, 1000.0 * prepareSeconds / audioSeconds,
                    1000.0 * verifySeconds / npairs, recallTol, fprTol, polyphase ? "checked" : "not applied (r8brain)",
                    recallOk ? "true" : "false", fprOk ? "true" : "false", scoresOk ? "true" : "false");
-    std::ofstream (a["out"].at (0)) << b << "\n";
+    if (const int rc = svbench::writeResult (a["out"].at (0), svbench::withData (b, data)))
+        return rc;
     std::printf ("%s\n", b);
     return (recallOk && fprOk && scoresOk) ? 0 : 1;
 }
