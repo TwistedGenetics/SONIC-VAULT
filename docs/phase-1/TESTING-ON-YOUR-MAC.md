@@ -326,11 +326,21 @@ Send those three notes. They show why the 41 auditions were all counted as inter
 
 ## 20. Files found through a Finder alias (SV-R44)
 
-About 10 minutes. No Terminal and no full rescan. You need the external drive.
+About 15 minutes. No Terminal and no full rescan. You need the external drive.
+
+**Which build.** The macOS test build of pull request #12 (`phase-1/final-closeout`), not the stable beta. Open pull request #12 on GitHub and click its **Checks** tab, then continue with section 1, Option A, steps 2 to 6 (the most recent green **Build and test** run, **SONIC-VAULT-macOS-test-build**). The build notes name its commit.
 
 **Install** as in section 16. Help › About This Build must show the commit named in the build notes and "Database schema: 8".
 - On first start your library is backed up, then upgraded. Nothing is analysed again.
 - The backup is the file ending in `-v7-….sqlite` in the `backups` folder beside your library database.
+
+**Going back to the stable beta.** After the upgrade, the stable beta (schema 7) refuses to open your library and leaves it unchanged. To use the stable beta again:
+1. In the test build, choose Help › Show App Data Folder, then quit SONIC-VAULT. The folder is `~/Library/Application Support/SONIC-VAULT`.
+2. Make a new folder there, for example `schema 8`, and move `library.sqlite` into it, with `library.sqlite-wal` and `library.sqlite-shm` if they are there.
+3. Open `backups`. Copy the newest file whose name starts with `library-v7-` into the SONIC-VAULT folder, and rename the copy `library.sqlite`.
+4. Open the stable beta.
+
+Anything you changed in the test build, such as ratings or tags, is not in that backup.
 
 1. **Make one alias.**
    1. In Finder, select a folder on the external drive that holds a few samples.
@@ -347,8 +357,22 @@ About 10 minutes. No Terminal and no full rescan. You need the external drive.
    - Library Health › *Offline drives* lists the alias, with the drive's name and how many files it holds.
 5. **Reconnect the drive.** Wait a few seconds, without rescanning.
    - The files are available again: audition one, and look at its waveform.
+6. **Move the alias's folder while the drive stays connected (Review 02).** Keep the drive connected and the app open throughout. Do not rescan.
+   1. In Finder, make a new folder on the external drive, for example `Moved`. Move the folder the alias points to into it.
+   2. Click the SONIC-VAULT window. Select one of the files found through the alias.
+      - It plays, and its waveform is drawn.
+      - Reveal in Finder shows it inside `Moved`.
+7. **Rename it while the drive stays connected.** Do not rescan.
+   1. In Finder, rename that folder, for example by adding ` old` to its name.
+   2. Click the SONIC-VAULT window. Select another file found through the alias.
+      - It plays, and its waveform is drawn.
+      - Reveal in Finder shows the renamed folder.
+   - If a file shows as not available in step 6 or 7, select it once more and say whether the second try played.
+8. **Rescan that library once.** Use the library's own Rescan.
+   - The files stay under the alias's name, with your ratings and tags.
+   - None is marked missing.
 
-Send one line per step ("as expected" is enough), and the report from Help › Export Health and Engineering Report if anything is not.
+Send one line per step ("as expected" is enough), and the report from Help › Export Health and Engineering Report. Send the report even if every step went as expected: it lists the Finder aliases each library followed and the session's auditions by storage.
 
 ## What this does not cover
 
