@@ -4,6 +4,8 @@
 
 **Updated 14 December 2026:** see [Session of 14 December 2026](#session-of-14-december-2026) at the end (code head `b73a371`). Sections 1 to 12 describe the package of 2 December.
 
+**Updated 15 December 2026 (D-51):** see [Session of 15 December 2026](#session-of-15-december-2026-d-51-integration-workd-app) at the end: Stream D's analysis in the integrated app, branch `integration-work/D-app`.
+
 ## 1. Exact commits
 
 - **Reviewed head:** `8cbad37`. It holds all code, records and docs of this increment. This file is committed on top of it, and that commit changes nothing else.
@@ -436,3 +438,62 @@ matched first)
     platform (the KEY3 and KEY4 rows). "No sanitizer reports in Sonic Vault code" on both Linux jobs; KI-71 is listed
     as before; no ThreadSanitizer report.
 - **Docs push (no CI):** this commit, `[skip ci]`. One approved CI push remains unused.
+
+## Session of 15 December 2026 (D-51, integration-work/D-app)
+
+**Branch** `integration-work/D-app`, from the integration head `04dfa964` (all six streams, migrations 9 to 13). First
+push `61a226a6` (the lead merged it into the integration branch locally at `b369f7ad`, 03:38 UTC).
+
+**What the integrated app now does with Stream D's analysis** (before: no caller of `sv_ml` or the `ml_*` ports)
+- Each scan in the app runs a suggestion pass after the decode pass (`ScanOptions::suggestions`): `tempo/0.4.0`,
+  `key/0.3.0`, `root-note/0.3.0` and `octave-check/0.2.0` (on Phase 1's measured pitch), the last accepted defaults.
+  Workers, cancel, pause and the SV-R26 worker limit are the scanner's. Audio is read again through C1 `PcmReader`;
+  nothing is written if the PCM hash differs from the scan's. Files over 60 s are not read; their stages say why.
+- Results are **suggestions**: assertions with source `dsp`, producer = method and version, confidence NULL (no
+  calibrator), evidence with gate, raw score, `"calibrated": false`, `"evidence_kind": "dsp_measurement"`, input hash
+  and decoder, under subjects that resolution does not read. No resolved attribute or label changes.
+- Stages `tempo`, `key`, `root_note`, `octave_check` at the method versions: the Analysis tab's "Measured with" and
+  Library Health show method and currency. Not decode stages: Phase 1's decode pass and upgrade tests are unchanged.
+- Re-measured only when a stage is missing, failed or at another version, or the file was analysed again after it.
+  The app's start-up update also counts outdated suggestions.
+- The Analysis tab lists "Suggested from the audio (not applied)": value, method, raw score, "your value is kept",
+  "older". Preview: [owner-questions/D-4-analysis-tab.png](../owner-questions/D-4-analysis-tab.png).
+
+**Hooks in other streams' files (minimal, all marked "Stream D (D-51)")**
+- `sv_library` (A/lead): `Library.h` (`ScanOptions::suggestions`, `ScanProgress::suggesting`, `suggestionTotal`,
+  `suggestionDone`, `suggestionSeconds`), `Scanner.cpp` (the pass after the libraries' decode passes), `Stages.cpp`
+  (four stages in `analysisStages()` and `currentStageVersion()`).
+- `app/` (A): `AppModel` (scan option, start-up count, status text, suggestion rows), `Inspector` (the section, and
+  `scrollToEnd()` for the preview), `Main.cpp` (evidence self-test check, `--suggestions-preview`, What Works text).
+- `tools/svault` (`scan` and `bench-scan --suggestions`); `docs/parallel/TESTING-THE-INTEGRATED-BUILD.md` (the
+  suggestions section, now 7a after the lead's merge).
+- Stream D's own: `sv_analysis` `ml_SuggestionMethods`, `sv_library` `ml_Suggestions` (compiled through
+  `modules/sv_ml/module.cmake`), `tests/streams/ai-dsp/test_app_suggestions.cpp` (`sv_tests_ai_dsp_app`).
+
+**Tests** (local gui build of `cbf6fe42`, the code of `61a226a6`)
+- `svtest.sh int-D gui -L suggestions`: **6/6 pass**, 23.99 s. Through the real scanner and the real schema (every
+  migration) on generated files: values and versions stored (174 and 140 BPM loops, A minor, MIDI 45); every resolved
+  attribute and label identical, column for column, to a scan without suggestions; **user_confirmed, user_override,
+  locked and rejected (cleared value and rejected label) each kept byte for byte, timestamp included**, across a
+  re-measurement of every suggestion and a full re-analysis; re-measured only on a method change or new audio, never
+  re-decoding for Phase 1 (`remeasured` 0); a cancelled pass leaves files with all four stages or none; the
+  content-type table.
+- App checks (`svrun` "intD-appchecks", `61a226a6`, Linux, xvfb): screenshots against the Linux baselines **7/7 PASS,
+  mean difference 0.0**; evidence self-test rc 0 with its new check ("made for 12 files by the rescan", four rows in the
+  selected sample's Analysis tab); integration self-test rc 0 (47 ok lines); the preview rendered.
+- Cost (recorded in
+  [validation/session-2026-12-15](../../research/ai-dsp/validation/session-2026-12-15/suggestion-pass-cost.md)): 47 ms
+  per short file and 355 ms per showcase file with two threads on the cloud VM. Owner question D-11.
+- Pending at the time of writing: TSan on `-L suggestions` (the pass adds a feeder thread and a pool) and the full gui
+  suite. Their results are added below when they arrive.
+
+**Owner questions:** [owner-questions/D.md](../owner-questions/D.md), D-1 to D-11 (the lead's package Q40 to Q49 holds
+D-1 to D-10).
+
+**Requests to the lead**
+- Method-version register: the C++ rows `tempo/0.4.0`, `key/0.3.0`, `root-note/0.3.0`, `octave-check/0.2.0` are now
+  "called by the app's suggestion pass (stored as suggestions, never applied)" instead of "not called by the app".
+- No schema change: the stage names were already in migration 10's CHECK, and suggestion subjects are free text.
+
+**Not done:** genre from audio (D-5) and personal learning (D-15 approved; it needs an embedding model, D-7); the
+"Use suggestion" action (D-4). No new method revision was started.
