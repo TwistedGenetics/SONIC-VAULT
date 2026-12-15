@@ -84,8 +84,9 @@ generated showcase library plus a generated test library (generated sounds only,
   reviewer's targets (warm p95 < 100 ms, cold p95 < 500 ms, < 1 GB of additional engine memory at 1M, sizes 10k to
   5M, resource limits). Which applies?
 - **What the beta does.** Exact search (every result scored against every item; no approximate index, so no recall
-  loss) over the two DSP vectors. Measured in the cloud workspace: see RESULTS.md section 6 (exact search at 66 and
-  160 values for 10k and 100k items, and the service end to end on a generated library).
+  loss) over the two DSP vectors. Measured in the cloud workspace (RESULTS.md section 6, generated data, one run):
+  exact search p95 about 2 ms at 100k items for either vector (22 and 45.5 MiB); the Similar tab's whole query with
+  its rows p95 0.9 ms on a 1,000-sound library; indexing 33 ms per sound. Nothing at 1M, 5M, cold, or on a Mac.
 - **Options.** 1. The draft budgets. 2. The reviewer's targets. 3. The reviewer's targets as the acceptance set,
   the draft's stricter latency and memory figures kept as engineering goals for 1M.
 - **Recommended: option 3.** The reviewer's targets are end to end and cover cold search, 5M and resource limits,
@@ -120,7 +121,8 @@ generated showcase library plus a generated test library (generated sounds only,
 
 - **Question.** Verifying near duplicates needs each sound's fingerprint (its first 10 s). The app keeps them in a
   rebuildable cache file beside the peaks cache (`similarity-cache.sqlite`); deleting it costs only recomputation.
-  Measured size: see RESULTS.md section 6 (bytes per sound on generated audio). Approve, or set a limit?
+  Measured: 8.4 KiB per sound on generated one-shots of 0.3 to 2 s (RESULTS.md section 6.3); a sound's fingerprint
+  grows with its length up to 10 s (about 6 to 10 KiB per second of audio by the format). Approve, or set a limit?
 - **Options.** 1. Approve (no limit; Library Health could show its size later). 2. A size limit, above which near
   duplicates are verified by decoding again (slower).
 - **Recommended: option 1.** It is derived data in the cache folder, and decoding again would cost far more time.
