@@ -40,6 +40,6 @@ Numbers reserved by the lead for the ADR drafts in the streams' first-increment 
 | 0026 | (title from Stream F; ADR to write) | F, 3 of 4 | Proposed — reserved |
 | 0027 | (title from Stream F; ADR to write) | F, 4 of 4 | Proposed — reserved |
 | 0028 | Export renders in the render cache: kind `preview_render`, held by pins | Lead (schema owner), on F's migration 12 request, 14 Dec | Proposed — written ([ADR-0028](ADR-0028-export-renders-in-the-render-cache.md)) |
-| 0029 | Pin SQLite 3.55.0 (WAL-reset fix KI-73, KI-71) | Lead, on stream A's proposal, 14 Dec | Proposed — written on branch `lead/sqlite-3.55.0` (PR #14), awaiting owner or reviewer acceptance |
+| 0029 | Pin SQLite 3.55.0 (WAL-reset fix KI-73, KI-71) | Lead, on stream A's proposal, 14 Dec | Proposed — written ([ADR-0029](ADR-0029-sqlite-3.55.0.md)); PR #14; integrated on `integration/2026-12-14` for the beta (D-51: prioritised for independent acceptance) |
 | 0030 | Export at another sample rate: render at the source rate in float, then convert | Lead, on F's integration finding, 14 Dec | Proposed — written ([ADR-0030](ADR-0030-export-rate-conversion-two-stage.md)) |
 | 0031 | Slice markers in `virtual_slices` (migration 13); slices are ordinary virtual samples | Lead (schema owner), on C's D-40 storage proposal, 14 Dec | Proposed — written ([ADR-0031](ADR-0031-slice-markers-table.md)), implemented on the integration branch |
