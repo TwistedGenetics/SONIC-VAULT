@@ -700,3 +700,84 @@ does not depend on the mid/side scaling question of §2: side scaling cancels on
   against the long-double mid/side form (bound 6 ulp, see above); (Wc) the side power scales by w² and
   the mid power is kept, within 10⁻¹²; (Wd) refusals identical from `render()` and `keyFor()`. Golden:
   "stereo width 1.6, then eq high shelf 8 kHz −3 dB, float".
+
+## 12. Effect `vintage_sampler`: `tg.vintage/1`, "hardware-inspired" styles (F-10, D-41; 15 December 2026)
+
+Written and committed before the implementation and its measurements (the lead's item of 15 December,
+00:47; D-51; F-10 approved by D-20). A **character stage** (§8): its intended artefacts (quantisation, held
+samples, aliasing, the drive's harmonics) are named characteristics; anything else is a defect. The style
+names stay "SP-1200 style" and so on. **No claim of emulating any hardware is made** (D-41): the styles use
+the machines' published nominal word length and sample rate, and every other choice below is ours.
+
+- **Recipe.** The schema's `vintage_sampler` parameters, unchanged (no contract change): `machine`,
+  `drive` (0 to 1), `mix` (0 to 1). The algorithm is `tg.vintage/1`. Any other algorithm (the gallery's
+  `tg.eracrush/1`, for example) stays refused (`unsupported_algorithm`).
+- **Styles** (nominal values from published sources, read 15 December 2026 through the session's
+  web-fetch tool, which serves a stored copy; the copy's date in brackets):
+
+  | `machine` | Style | Word length b | Rate fm | Anti-alias filter | Output filter | Source of b and fm |
+  |---|---|---|---|---|---|---|
+  | `sp1200` | SP-1200 style | 12 | 26,040 Hz | none | none | Wikipedia, "E-mu SP-1200" [4 Sep 2026]: "26.04 kHz", "12-bit"; "A reconstruction filter was deliberately omitted" |
+  | `mpc60` | MPC60 style | 12 | 40,000 Hz | 4th-order Butterworth low-pass at 0.45 fm | the same | soundprogramming.net, "Akai MPC60" [14 Dec 2026]: "12-bit resolution and 40 kHz sample rate" |
+  | `s1000` | S1000 style | 16 | 44,100 Hz | 4th-order Butterworth low-pass at 0.45 fm | the same | Wikipedia, "Akai S1000" [16 Nov 2026]: "a 16-bit, 44.1 kHz professional stereo digital sampler" |
+  | `s950` | S950 style | — | — | — | — | refused: the machine samples at variable rates, and the recipe has no rate parameter (owner question C-16) |
+  | `amiga` | Amiga style | — | — | — | — | refused: the same reason (Paula's rates depend on the period) |
+
+  The filters of the MPC60 and S1000 styles are our choice (a common converter design ratio), not a
+  description of those machines. The SP-1200 style has neither filter. The missing output filter follows
+  the source above. The missing input filter is our choice, made so that its aliasing is audible.
+- **Definition.** Per channel, in double, at the render's rate fs (the source's rate: repitch keeps it):
+  1. **Drive.** g = 4 · drive. If g = 0 the stage passes the input unchanged. Otherwise
+     y = tanh(g·x) / tanh(g), with tanh(z) = sign(z) · (1 − 2 / (exp(2|z|) + 1)) and exp from DetMath.
+     Full scale stays full scale. The small-signal gain is g / tanh g (+12.05 dB at drive 1). Only odd
+     harmonics are added.
+  2. **Anti-alias filter** (MPC60 and S1000 styles). A 4th-order Butterworth low-pass at fc = 0.45 · fm:
+     two cascaded `tg.eq.biquad/1` low-pass sections (§10) with Q = 1 / (2 cos(π/8)) = 0.5411961001461970
+     and Q = 1 / (2 cos(3π/8)) = 1.3065629648763764. Their product is the analog Butterworth
+     1 / (1 + Ω⁸)^½ at Ω = tan(π f / fs) / tan(π fc / fs). It is omitted when fc ≥ fs / 2.
+  3. **Sample and hold** at fm, when fm < fs. Machine sample m covers the render frames n with
+     ⌊n · fm / fs⌋ = m (exact integer arithmetic). Its value is the input at the first such frame, so the
+     output holds it until the next machine sample starts. This is point sampling on the render's grid,
+     and its timing is within one render frame of m / fm. When fm ≥ fs, this step is omitted.
+  4. **Word length.** With L = 2^(b − 1): q(v) = clamp(nearbyint(v · L), −L, L − 1) / L. Round to nearest,
+     ties to even. The clamp is the converter's full scale.
+  5. **Output filter** (MPC60 and S1000 styles): as step 2, after the quantiser.
+  6. **Mix.** out = dry + mix · (wet − dry). When mix = 1 the output is exactly the wet signal, and when
+     mix = 0 it is exactly the dry one.
+  Channels are processed independently and the length is unchanged. The stage sits in stage 6, in the
+  effects array's order, and bypassed effects are skipped (as §10 and §11).
+- **Refused** (all known from the recipe, so `keyFor()` raises them too):
+  - the S950 and Amiga styles (`unsupported_stage`, with the reason above);
+  - an algorithm other than `tg.vintage/1` (`unsupported_algorithm`).
+- **Targets, written before measuring:**
+  - (Va) **Independent reference.** The test re-implements steps 1 to 6 from this text in long double,
+    with its own biquads and std::tanh. It does not use `sv_dsp`. The output agrees with the reference
+    within 1e−9 of full scale at every sample where the reference's value before quantisation is more than
+    1e−9 LSB away from a rounding boundary. At the others, the output is one of the two neighbouring
+    levels. This is checked for every style at 44.1 and 48 kHz, with drive 0, 0.3 and 1 and mix 1 and
+    0.5, on a sine sweep, noise and impulses.
+  - (Vb) **Word length** (SP-1200 style, no filters, mix 1). Every output sample is k / 2048, with k an
+    integer from −2048 to 2047. A full-scale ramp gives all 4,096 levels.
+  - (Vc) **Effective rate** (SP-1200 style). The output changes value only at frames where a machine
+    sample starts. N render frames hold exactly ⌊(N − 1) · fm / fs⌋ + 1 machine samples (26,040 in one
+    second at 44.1 kHz).
+  - (Vd) **Aliasing kept** (SP-1200 style). A sine at f between fm/2 and fm produces a component at
+    fm − f. Its level is measured and recorded (C++ sine fit, and SciPy on the dumped outputs). It is a
+    characteristic, so there is no target beyond "present, above −40 dB re the input" at f = 0.75 fm.
+  - (Ve) **Anti-alias behaviour** (MPC60 and S1000 styles at 96 kHz, f = 30 kHz). The alias amplitude
+    with the filter, divided by the same without it, equals the analog Butterworth magnitude at the
+    warped frequency within 0.05 dB: −28.02 dB for the MPC60 style and −23.59 dB for the S1000 style. The
+    alias without the filter is above −40 dB re the input. Quantisation is the only non-linear step after
+    the filter, at −74 dB or less for these levels.
+  - (Vf) **Filter response** (S1000 style at 44.1 kHz, where fm = fs and there is no hold; drive 0,
+    mix 1). The level of −6 dBFS tones from 100 Hz to 19 kHz equals |H|² of the 4th-order Butterworth at
+    19,845 Hz (both filters) within 0.01 dB, wherever |H|² is above −40 dB.
+  - (Vg) **Drive.** At drive d, a −40 dBFS 1 kHz tone through the S1000 style at 44.1 kHz comes out
+    20 · log10(g / tanh g) dB louder than at drive 0, within 0.01 dB (g = 4d; d = 0.25, 0.5, 1). A
+    full-scale sine never exceeds full scale.
+  - (Vh) **Defects** (§8). Silence gives exact zeros. There is no NaN, infinity or denormal on noise,
+    impulses, full-scale squares or +6 dBFS overs. Two renders give the same bytes. The length is
+    unchanged. mix 0 returns the input bit for bit.
+  - (Vi) **Nothing else changes.** The golden renders stay identical (17 of 17), and no existing recipe's
+    render key changes. Recipes that rendered before still do not contain this stage.
+  - (Vj) Refusals give the same code and message from `render()` and `keyFor()`.
