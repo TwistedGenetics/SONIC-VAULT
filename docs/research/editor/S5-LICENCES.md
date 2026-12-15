@@ -41,3 +41,38 @@ code in the test tree, which is a dependency: the lead registers the rows (depen
 registers, evaluation-only, test tree) before they are fetched. Requested in the stream's report of
 14 December. Until then no candidate has been measured, the S-5 test keeps failing on the WSOLA
 evaluation baseline, and the guard stays 4.0 dB.
+
+## 15 December 2026: what could be evaluated without an owner licence decision (D-51, research only)
+
+The lead's item of 15 December (00:47) keeps S-5 as research only, and S-5's gating is unchanged:
+- stage 5b and 5a's "Keep length" stay refused;
+- the S-5 harness keeps failing;
+- the guard stays 4.0 dB.
+
+Nothing was fetched, built or registered for this record. The pages were read through the session's
+web-fetch tool (dates of the stored copies in brackets).
+
+The licences fall into three groups:
+- **No licence decision needed:** MIT, Apache-2.0, BSD and MPL-2.0 used without changes to the
+  candidate's own files. Evaluation-only use in the test tree needs only the lead's register rows (as
+  E-9 did for the first two).
+- **An owner decision first:** LGPL (relinking obligations in a closed app) and anything commercial.
+- **Excluded by rule 6:** GPL.
+
+| Candidate | Licence (as read) | Evaluable without an owner decision? | Notes |
+|---|---|---|---|
+| Signalsmith Stretch (with Signalsmith Linear) | MIT (14 December row) | **yes**; evaluated (E-9, `S5-CANDIDATES-run1.txt`, `run2.txt`) | Does not meet the transparent criteria on the synthetic material (A-8). |
+| Bungee, open-source edition (with Eigen, PFFFT) | MPL-2.0 (14 December row) | **yes**; evaluated (E-9) | As above. |
+| Sonic (Bill Cox; github.com/waywardgeek/sonic, mirrored in Android's `platform/external/sonic`) | Apache-2.0: "It is released under the Apache 2.0 license, to promote usage as widely as possible" (Android's copy of the README) [26 Oct 2026] | **yes** | Speech-oriented: "optimized for speed-ups above 2X" for TTS and voice. Its README does not mention music. A low-cost extra baseline at most, not a likely product candidate. |
+| tmdarwen/PhaseVocoder (github.com/tmdarwen/PhaseVocoder) | MIT: "The MIT License applies to this software and its supporting documentation", © Terence M. Darwen 2017 [copy date not reported] | **yes** | A command-line tool with transient detection, 16-bit WAV input only. The builds named are from 2016–2017 (Windows 10, OS X El Capitan, Ubuntu 16.04); activity since is not known. It would need its core extracted from the tool. |
+| An own phase vocoder with phase-gradient integration (Průša and Holighaus, "Phase vocoder done right", 2017) | our own code, written from the published paper (the paper's reference code is in LTFAT, GPL, and would not be used) | **yes** (own code) | The most promising licence-free route to a transparent mode. It is new research: the paper's algorithm would be implemented and measured under S5-CRITERIA T1 to T11, like any candidate. |
+| `timestretch` (Rust crate on docs.rs) | **not confirmed**: the docs.rs page links a LICENSE file whose text was not shown | unknown | It would need a Rust toolchain in the evaluation build. Read its licence before considering it. |
+| SoundTouch | LGPL-2.1-or-later (14 December row) | **no**: owner question C-5 | |
+| Rubber Band, élastique, Bungee Pro | GPL or commercial | **no**: owner question C-5 | |
+| AKAIZER | unpublished | **no**: owner question C-6 | |
+
+**Recommendation for the next research step**, without an owner decision: specify and measure an own
+phase-gradient phase vocoder (`tg.eval.pghi/1`, evaluation code in the test tree, as the WSOLA baseline is)
+against S5-CRITERIA T1 to T10. The lead registers Sonic and tmdarwen/PhaseVocoder (evaluation only) before
+either is fetched, if they are wanted as further baselines. None of this changes S-5's gate until a
+candidate passes T1 to T10 and the owner's T11 listening test (C-4).
