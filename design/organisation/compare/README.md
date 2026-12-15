@@ -59,7 +59,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 5 | Name field | Text caret drawn | Focus ring drawn, no caret in the screenshot | An offscreen snapshot has no keyboard focus; in the application the caret shows | Screenshot only |
 | 6 | "Colour and icon…" | Opens the colour and icon popover (screen 03) | Opens an interim menu of the six token colours (no green, pink, custom colour or icons) | Screen 03 is built (14 December), but it applies each choice at once to an existing node; a smart folder not yet made needs a "choose now, apply on Create" mode of the popover | Open (minor) |
 | 7 | Operator fields | Drop-downs | Drop-downs with one choice each (is, between, at least, match, in) | `SmartQuery` has one operator per rule; nothing else is offered rather than offering choices that do nothing | As designed by the stored format |
-| 8 | Editing an existing smart folder (not drawn) | — | Title "Edit smart folder", button "Save"; rules, name, place and colour are saved as up to four undo steps | The Organiser records each kind of change as its own step | Minor; open (one combined step would need an Organiser batch) |
+| 8 | Editing an existing smart folder (not drawn) | — | Title "Edit smart folder", button "Save"; rules, name, place and colour are saved as one undo step (a new smart folder with its colour too) | `Organiser::batch` (D-51) | **Resolved** (D-51) |
 | 9 | Behind the dialogue | Screen 01's window | The implemented screen 01 window, with its deviations (above) | Shared | See screen 01 |
 | 10 | "Add rule from current search" | Drawn enabled (the search field is empty in the mockup) | Greyed out while the search field is empty, with a tooltip | A button that does nothing is not offered | Minor |
 
@@ -69,9 +69,9 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 
 | # | Where | Mockup | Implementation | Why | Status |
 |---|---|---|---|---|---|
-| 1 | Rename shortcut ↩ | Shown | Shown; Return is not bound to rename | Return auditions the selected sample in the browser (Phase 1) | Minor; open |
+| 1 | Rename shortcut ↩ | Shown | Shown; Return renames the selected row while the sidebar has the keyboard focus (a pressed row takes it), and keeps Phase 1's meaning elsewhere (it auditions the selected sample) | Phase 1's Return in the browser is kept | **Resolved** (D-51) |
 | 2 | Description…, Delete…, Move to ▸ | The menu items only | A small dialogue in the approved dialogue style; a confirmation for Delete; an in-window submenu for Move to | The approved screens do not draw what these items open | Minor additions |
-| 3 | Duplicate of a folder with virtual samples | — | Refused with the Organiser's reason while Stream C's recipe store is not linked (D-09: copies are independent) | D-09 | As decided |
+| 3 | Duplicate of a folder with virtual samples | — | Each virtual sample is copied independently by Stream C's recipe store (D-09), one undo step | D-09 | **Resolved** (D-51; it was refused until the app gave the Organiser the recipe store) |
 | 4 | Behind the menu | Screen 01 | Screen 01 with its deviations | Shared | See screen 01 |
 | 5 | "New collection inside" | Shown | Shown when the database has migration 9 (the comparison database carries the proposal); without it collections cannot be made and the item is left out | Collections need migration 9 | As designed |
 
@@ -95,7 +95,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 1 | The whole screen | A specification board: four sidebar fragments and captions | Each moment in the real window, one capture each | The board is a specification, not a window | Layout of the board only |
 | 2 | Pointer | Arrow and no-entry pointer drawn | Not in the captures | The system draws the pointer | Screenshot only |
 | 3 | Samples from the browser | The app's chip over the sidebar | The browser drags the original files, as in Phase 1 (for DAWs); over the sidebar the chip, badge and explanation are drawn; elsewhere the system's drag image shows | Keeps Phase 1's drag to DAWs and the Finder | Minor |
-| 4 | ⌥ copy of a row | One step | Two undo steps (the duplicate, then its move) | The Organiser records each | Minor; open |
+| 4 | ⌥ copy of a row | One step | One undo step | `Organiser::batch` (D-51) | **Resolved** (D-51) |
 | 5 | Samples badge and explanation | Badge 3, "Add 3 samples to Breaks", "1 is already there and is skipped" | Badge 3, "Add 2 samples to Breaks", the same second line | The heading says how many are added; the mockup's "3" counts the one that is skipped too | Minor wording |
 
 ## Screen 06: saved searches (`06-saved-searches-*.png`, implemented 14 December 2026)
@@ -120,7 +120,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 |---|---|---|---|---|---|
 | 1 | Linked virtual samples, "Not found after restore" rows | Listed as rows with badges | Listed as rows in their saved place: a virtual sample with its own name, rating, length and note and the category of its source, the sky "Linked · in N places" tag when other folders use it; a reference from a restored backup dimmed, with where it was and the coral "Not found after restore" tag. Neither is a catalogue sample: selecting one plays nothing and the Sample tabs stay empty. A pending reference keeps its place (its handle does not move it) | Built 14 December. The example rows here are made in the scratch database by the screenshot driver (a virtual sample in Stream C's tables, as the tests make them, and one pending reference) | **Resolved**; playing a virtual sample needs Stream C's renderer |
 | 2 | Inspector "Collection" / "Folder" tab | Contents, warning, Duplicate, Colour and icon, the note | As drawn (component 9): Contents (originals and virtual, linked with where, offline with which library, not found), the warning with "Find it…" (selects the first not-found row), Duplicate collection, Colour and icon… (screen 03), the note | Built 14 December | **Resolved** (tab row as screen 01 deviation 6) |
-| 3 | "Play in order" | A button | Not shown | Playing a list in order needs playlist playback in the engine (Phase 3) | Open |
+| 3 | "Play in order" | A button | "▶ Play in order" beside "Order: Manual" in the saved order: the rows play one after another through the app's audition (virtual samples rendered first, references not found skipped); it reads "■ Stop" while playing and stops when the person selects another row | Built with the app's single-sound audition; no playlist in the engine was needed | **Resolved** (D-51) |
 | 4 | Top bar | "Collections" tab active | "Browse" stays active; the view switcher stays | The Phase 1 tabs do not follow the source | Minor |
 | 5 | Dragging a row | Floating chip and line | The line only | Minor | Minor |
 | 6 | The rows | Samples SSD files, one on the offline Archive HDD | Synthetic catalogue rows (the showcase library has only 15 files), all on the offline "Synthetic" library, so each carries the tag (in the rating's place: the list is narrower than drawn because of the Phase 1 rating column and inspector) | Example content | Example content |
@@ -149,3 +149,14 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 2 | Refusal wording | Written per case | As drawn for "Not a PNG file" (JPEG recognised by its first bytes) and "Interlaced PNG", and for "File too big"; the size and damage cases give the decoder's reason after the file name | The decoder's messages carry the measured sizes | Minor |
 
 No major deviation was built; none is proposed in this increment.
+
+## Additions not drawn by any approved screen (D-51, 15 December 2026)
+
+These complete authorised functionality (D-09, doc 10, AV-7) in the approved style. Each is an owner question for the final implementation approval (`docs/parallel/owner-questions/B.md`). None changes a Phase 1 baseline.
+
+| # | Where | What | Built from | Owner question |
+|---|---|---|---|---|
+| A-1 | Inspector, Info tab of a selected virtual sample | Its own name, rating, favourite, colour and notes, editable (each one undo step, refused while an organisation job runs); where it comes from; saved versions; how many places use it; Open in editor; the reassurance | The Folder tab's boxes (screens 01, 07), Phase 1's stars and heart, screen 02's colours | B-2 (preview `virtual-info.png`) |
+| A-2 | Browser, right-click on a row of a saved order | Move to ▸, Copy to ▸ (independent copy for a virtual sample, D-09), Add linked reference to ▸, Make independent here (D-09), Look for It Again (a reference not found after restore), Remove from "<folder>" (also Delete or Backspace), Open in Editor ⌘E | doc 10 §2, D-09; screen 04's "the context menu offers keyboard alternatives" | B-3 |
+| A-3 | File menu | Export Collection… and Import Collection… (portable collections, doc 10 §5); the import asks first in the approved dialogue style | Screen 08's menu items and dialogue style | B-10 |
+
