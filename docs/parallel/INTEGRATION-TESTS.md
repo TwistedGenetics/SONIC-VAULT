@@ -168,9 +168,19 @@ the beta's name: `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, 
 read-me), the KI-73 guard test, the SQLite acceptance package, the KI-72 `hdiutil` serialisation, the D-42 table and A-Q3's candidate images.
 Locally (A, at the 38a54b92 code): `--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0.
 
-**Run 18 (`7018bfcd`, run 49454823709, started 03:25):** B's D-51 work (virtual sample Info tab AV-7, row commands in a saved order,
+**Run 18 (`7018bfcd`, run 49454823709): one failure beyond the 3 intended**: `gui_theme_has_no_literal_colours` (two `#33B9A9` literals in
+B's new integration self-test code in Main.cpp) on every platform. Otherwise Linux ASan/UBSan 609/613 with no sanitizer report, Windows 597/601,
+macOS 614/618 with every app step passing, macOS TSan 611/615 with no warning. Fixed by A in `329568b9` (colour from the organisation palette;
+the check unchanged). B's D-51 work (virtual sample Info tab AV-7, row commands in a saved order,
 the D-09 copier, batch undo, collection export and import, Play in order) merged on top of run 17 and the records; five app files auto-merged.
 Local gui suite and self-tests on the merged tree queued.
+
+**Run 19 (`bcc68069`, run 49462112372, started 04:20): all six streams' D-51 work.** D's suggestions, E's Similar tab, F's export GUI,
+C's vintage sampler, B's Recently deleted and organisation items, A's 0.2.0 naming, menu-ID fix (with a self-test that every menu ID is
+unique) and the theme-literal fix; CI now also runs the integration, similarity and export self-tests. Lead merge notes: app files
+union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, app/CMakeLists.txt); one merge error of the lead's (a lost
+`return; }` in the self-test dispatch) was caught by the local build and fixed in `36a1fd96`; one merge defect (B's and F's File-menu IDs
+14 and 15 collided) was caught by A's review and fixed in `e573a443`. Local build of `e268da00` (A to F without A's last fixes) compiled.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks

@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC.** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 04:25 (Q72 added; built-provisional notes).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -52,7 +52,7 @@ Previews: [option a](previews/A-aq1-option-a-sketch.png), [option b](previews/A-
 |---|---|---|---|
 | Q13 | **Slice defaults** (provisional, in use): names "<name> S01" (or "<name>_s01", "<name> slice 1"); a moved slice marker becomes your marker (or keeps its detector); at most 4,096 markers per sample (or 16,384, or none). (B-1, C-10) | **"<name> S01"; a moved marker becomes your marker; 4,096.** | Nothing |
 | Q14 | Commands on a row in a folder or collection: approve the wording; also allow dragging rows onto a sidebar folder to move them (⌥ to copy, doc 10)? (B-3) | **Approve the wording now; add the drag later** (it changes a Phase 1 drag, so confirm first). | Dragging rows between folders |
-| Q15 | **Deleting virtual samples**: a "Recently deleted" row with Put Back, and (a) automatic final deletion later, or (b) never deleted for good except by "Delete Now"? (B-4) | **(b): nothing is deleted for good automatically.** | Deleting virtual samples; Recently deleted |
+| Q15 | **Deleting virtual samples**: a "Recently deleted" row with Put Back, and (a) automatic final deletion later, or (b) never deleted for good except by "Delete Now"? (B-4) | **(b): nothing is deleted for good automatically.** Built provisionally on this answer (B, 04:10). | Nothing now (a different answer means a change) |
 | Q16 | What an **independent copy** keeps: the same name, rating, favourite, colour, notes and lineage (or add " copy", or record it as made from the original)? (B-5) | **The same name and fields, the same lineage.** | Nothing (in use) |
 | Q17 | Smart folders: the All / Any choice inside the sentence (as built), or a separate switch? (B-6) | **As built.** | Nothing |
 | Q18 | Saved searches open from the **magnifier** (as built), a "Saved" button, or a menu item? (B-7) | **The magnifier.** | Nothing |
@@ -104,6 +104,7 @@ Previews: [Spectrogram](previews/C-spectrogram.png), [fade body](previews/C-para
 | Q47 | What starts **personal learning**: only your button (with a before/after report), or also an opt-in schedule? (D-8) | **Only your button, with the report.** | The schedule option |
 | Q48 | **Root note** when the fundamental is much weaker than its octave: undetermined with both candidates, the strongest partial, or the lowest partial? (D-9) | **Undetermined, with both octaves shown.** | Nothing |
 | Q49 | **Key for full loops with drums**: none until a validated method exists, or a low-confidence key from the tonal part? (D-10) | **None until validated.** A wrong key is worse than none. | Nothing |
+| Q72 | **When does an existing library get its suggestions?** (a) automatically at start-up (about an hour of background work for 100,000 files, estimated on the VM), (b) new and changed files automatically, the existing library only when you choose Library › Measure Suggestions, (c) off until you turn it on. (D-11) | **b.** Installing the beta should not start an hour of background work while you make music. The lead is having it built as a provisional default (reversible). | Nothing |
 
 ## 6. Similarity (E)
 
