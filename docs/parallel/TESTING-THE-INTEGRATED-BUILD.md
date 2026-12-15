@@ -78,19 +78,24 @@ Use headphones or your audio interface.
 
 Note anything that clicks, cuts off, plays the wrong sound or the wrong level.
 
-## 7a. Suggestions from the audio (about 5 minutes; Stream D)
+## 7a. Suggestions from the audio (about 5 minutes, plus the measurement; Stream D)
 
-The first scan after installing measures every analysed file once more for tempo, key and root note (the status area
-says "Measuring suggestions"). You can pause it like any scan.
+Opening the new build does not measure your existing library (provisional, your question D-11, option b: no hour of
+background work while you make music). New and changed files are measured as part of their scan. For the rest, choose
+**Library › Measure Suggestions** when it suits you: the status area says "Measuring suggestions (tempo, key, root note)" with a
+count, and Library › Pause Analysis or Cancel Scan stop it as for any scan (what is measured is kept). A full rescan also measures them.
 
-1. Select a loop whose name has no tempo. In the inspector, open **Analysis** and scroll to **Suggested from the audio
+1. Before measuring: select any sample, open **Analysis** and scroll to **Suggested from the audio (not applied)**: the
+   rows say "not measured yet" and "Library > Measure Suggestions measures it". Choose **Library › Measure Suggestions**
+   and let it finish (or pause it and continue later).
+2. Select a loop whose name has no tempo. In the inspector, open **Analysis** and scroll to **Suggested from the audio
    (not applied)**: the tempo, key, root note and octave check, each with the method that made it (for example
    `tempo/0.4.0`) and its raw score. "none" says why a method gave no answer (for example "mostly percussive").
-2. Under **Measured with**, the rows Tempo suggestion, Key suggestion, Root note suggestion and Octave check say
+3. Under **Measured with**, the rows Tempo suggestion, Key suggestion, Root note suggestion and Octave check say
    "complete" with the same versions.
-3. Set the loop's tempo yourself in the **Info** tab, then rescan its library: your tempo stays, and the suggestion
+4. Set the loop's tempo yourself in the **Info** tab, then rescan its library: your tempo stays, and the suggestion
    says "your value is kept".
-4. Tell us which suggestions were wrong, with the sample's type (loop, one-shot) and what you expected. These are the
+5. Tell us which suggestions were wrong, with the sample's type (loop, one-shot) and what you expected. These are the
    first real-world observations; every accuracy figure so far is from generated sounds.
 
 ## 7b. Duplicates and similar sounds (about 5 minutes; Stream E, experimental)
