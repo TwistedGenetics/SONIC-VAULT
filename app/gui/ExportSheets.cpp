@@ -754,10 +754,14 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     text (g, "Target", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     const juce::Rectangle<float> profileField (x, y, w, 42);
-    field (g, profileField, profile ? u8 (profile->name) : u8 (options.profileId), profile ? "profile " + u8 (profile->version) : juce::String(), true);
+    field (g, profileField, profile ? u8 (profile->name) : u8 (options.profileId), profile ? u8 (profile->version) : juce::String(), true);
     hot.push_back ({ profileField, [this, profileField] { chooseProfile (profileField.getBottomLeft().roundToInt()); }, true, {} });
     y += 54;
-    if (profile)
+    if (profile && profile->kind == "generic")
+    {
+        y += para (g, "A folder of audio files for any DAW or computer: no device limits.", x, y, w, 15, col (C::ink3)) + 18;
+    }
+    else if (profile)
     {
         float bx = x;
         bx += badge (g, bx, y, device ? "Untested on the device" : "Untested in a player", Tone::warn) + 10;
@@ -775,7 +779,13 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     text (g, "Destination", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     const float chooseW = 120;
-    field (g, { x, y, w - chooseW - 12, 42 }, options.destination.empty() ? juce::String ("Choose a folder") : u8 (pathToUtf8 (options.destination)), {}, false);
+    {
+        // the end of the path is what tells folders apart: a long path keeps its end
+        juce::String dest = options.destination.empty() ? juce::String ("Choose a folder") : u8 (pathToUtf8 (options.destination));
+        const float room = w - chooseW - 12 - 32;
+        while (dest.length() > 4 && textWidth (fnt (15.5f, Weight::semibold), dest) > room) dest = juce::String::fromUTF8 ("\xE2\x80\xA6") + dest.substring (2);
+        field (g, { x, y, w - chooseW - 12, 42 }, dest, {}, false);
+    }
     const juce::Rectangle<float> chooseR (x + w - chooseW, y, chooseW, 42);
     boxFill (g, chooseR, col (C::raised), col (C::line));
     text (g, juce::String::fromUTF8 ("Choose\xE2\x80\xA6"), chooseR, 15.5f, Weight::semibold, col (C::ink), juce::Justification::centred);
@@ -864,9 +874,9 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     segs (g, x + w * 0.5f + 10, y, { { "When reducing (TPDF)", tpdf, true, [this] { options.settings.audio.ditherMode = "tpdf"; replan(); } },
                                      { "Off", ! tpdf, true, [this] { options.settings.audio.ditherMode = "none"; replan(); } } }, hot);
     y += 42;
-    para (g, "Kept by default. Mono is not offered yet: its conversion is not validated.", x, y, w * 0.5f - 10, 15, col (C::ink3));
-    para (g, "Never added to unchanged copies.", x + w * 0.5f + 10, y, w * 0.5f - 10, 15, col (C::ink3));
-    y += 64;
+    const float h1 = para (g, "Kept by default. Mono is not offered yet: its conversion is not validated.", x, y, w * 0.5f - 10, 15, col (C::ink3));
+    const float h2 = para (g, "Never added to unchanged copies.", x + w * 0.5f + 10, y, w * 0.5f - 10, 15, col (C::ink3));
+    y += std::max (h1, h2) + 22;
     text (g, "What will be written", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     const juce::Rectangle<float> tree (x, y, w, body.getBottom() - y - 24);
@@ -1182,16 +1192,23 @@ void ExportSheet::paintQa (juce::Graphics& g, juce::Rectangle<float> body)
     y += nh + 24;
     text (g, "Passed", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 42;
+    const float passedLimit = body.getBottom() - 116 - 20;
     auto none = [&] (std::initializer_list<exp::QaCheck> checks)
     {
         for (const auto& f : qa.findings) for (auto c : checks) if (f.check == c) return false;
         return true;
     };
     using Q = exp::QaCheck;
-    if (none ({ Q::missingSource, Q::sourceChanged })) item (1, "Sources present and unchanged", "every source online, sizes as scanned");
-    if (none ({ Q::nameCollision, Q::nameInvalid, Q::nameTooLong, Q::pathTooLong })) item (1, "Names and paths fit " + u8 (fsLabel (options.settings.rules.fs)), "no invalid or over-long names");
-    if (none ({ Q::duplicateContent })) item (1, "No audio twice", "every copy and render is different");
-    if (none ({ Q::formatNotAccepted })) item (1, "Formats", "every file in a format the target lists");
+    std::vector<std::pair<juce::String, juce::String>> passed;
+    if (none ({ Q::missingSource, Q::sourceChanged })) passed.push_back ({ "Sources present and unchanged", "every source online, sizes as scanned" });
+    if (none ({ Q::nameCollision, Q::nameInvalid, Q::nameTooLong, Q::pathTooLong })) passed.push_back ({ "Names and paths fit " + u8 (fsLabel (options.settings.rules.fs)), "no invalid or over-long names" });
+    if (none ({ Q::duplicateContent })) passed.push_back ({ "No audio twice", "every copy and render is different" });
+    if (none ({ Q::formatNotAccepted })) passed.push_back ({ "Formats", "every file in a format the target lists" });
+    for (const auto& [t, sub] : passed)
+    {
+        if (y + 52 > passedLimit) break;
+        item (1, t, sub);
+    }
     const juce::Rectangle<float> m (x, body.getBottom() - 116, w, 92);
     boxFill (g, m, col (C::well), col (C::line));
     text (g, "QA method", { m.getX() + 22, m.getY() + 12, 160, 30 }, 16.5f, Weight::regular, col (C::ink));
@@ -1220,7 +1237,7 @@ void ExportSheet::paintRunning (juce::Graphics& g, juce::Rectangle<float> body)
     g.fillRoundedRectangle (bar.withWidth (std::max (14.0f, bar.getWidth() * (float) done / (float) total)), 7);
     y += 34;
     text (g, juce::String ((int) done) + " of " + plural (total, "file", "files") + juce::String::fromUTF8 (" \xC2\xB7 ") + plural ((std::size_t) progress->renders.load(), "render", "renders")
-             + juce::String::fromUTF8 (" \xC2\xB7 ") + juce::String ((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 1) + " s",
+             + juce::String::fromUTF8 (" \xC2\xB7 ") + juce::String ((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 2) + " s",
           { x, y, w, 26 }, 16.5f, Weight::regular, col (C::ink2));
     y += 60;
     para (g, "Files are written into a hidden staging folder beside the destination and moved into place only when every one is written, "
@@ -1346,7 +1363,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         y += nh + 12;
     }
     if (! r.recordError.empty()) y += para (g, "Not recorded in the library: " + u8 (r.recordError), x, y, w, 15, col (C::coral)) + 6;
-    text (g, juce::String (r.seconds, 1) + " s" + juce::String::fromUTF8 (" \xC2\xB7 job ") + u8 (r.jobUuid.substr (0, 8)), { x, body.getBottom() - 44, w, 24 }, 15,
+    text (g, (r.seconds < 1.0 ? juce::String ((int) std::lround (r.seconds * 1000.0)) + " ms" : juce::String (r.seconds, 1) + " s") + juce::String::fromUTF8 (" \xC2\xB7 job ") + u8 (r.jobUuid.substr (0, 8)), { x, body.getBottom() - 44, w, 24 }, 15,
           Weight::regular, col (C::ink3));
 }
 
@@ -1502,16 +1519,16 @@ void KitBuilderSheet::resized()
         x -= 14;
     }
     const float leftW = 440 * b.getWidth() / 1400.0f, rightW = 380 * b.getWidth() / 1400.0f;
-    const int mx = b.getX() + (int) leftW + 30;
-    const int by = b.getY() + 69 + 560;
-    int ax = mx;
+    // the pad's actions, in rows within the middle column
+    const int mx = b.getX() + (int) leftW + 30, mright = b.getRight() - (int) rightW - 30;
+    int ax = mx, by = b.getY() + 69 + 540;
     for (auto* button : { &addButton, &splitButton, &rrButton, &removeButton })
     {
         const int w = button->idealWidth() + 8;
+        if (ax > mx && ax + w > mright) { ax = mx; by += 52; }
         button->setBounds (ax, by, w, 40);
         ax += w + 12;
     }
-    juce::ignoreUnused (rightW);
 }
 
 bool KitBuilderSheet::keyPressed (const juce::KeyPress& k)
@@ -1560,7 +1577,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     g.fillRect (right.getX() - 1, body.getY(), 1.0f, body.getHeight());
 
     // issues per pad
-    std::map<std::size_t, bool> padError, padWarn;
+    std::set<std::size_t> padError, padWarn;
     std::size_t errors = 0, warnings = 0;
     if (plan && plan->kit)
     {
@@ -1571,7 +1588,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
         {
             const bool err = is.severity == exp::KitIssue::Severity::error;
             (err ? errors : warnings)++;
-            if (is.pad && *is.pad < withLayers.size()) (err ? padError : padWarn)[withLayers[*is.pad]] = true;
+            if (is.pad && *is.pad < withLayers.size()) (err ? padError : padWarn).insert (withLayers[*is.pad]);
         }
     }
 
@@ -1597,11 +1614,14 @@ void KitBuilderSheet::paint (juce::Graphics& g)
             g.setColour (col (C::line));
             g.fillPath (dashed);
         }
-        else { g.setColour (on ? (padError[i] ? col (C::coral) : col (C::sel)) : col (C::line)); g.drawRoundedRectangle (r.reduced (on ? 1.5f : 0.5f), 8, on ? 2.5f : 1.0f); }
-        text (g, noteName (pad.note) + " " + juce::String (pad.note), { r.getX() + 14, r.getY() + 10, r.getWidth() - 40, 26 }, 15.5f, Weight::semibold, col (C::ink2));
-        if (padError[i]) cross (g, { r.getRight() - 30, r.getY() + 12, 20, 20 }, col (C::coral));
-        else if (padWarn[i]) bang (g, { r.getRight() - 30, r.getY() + 10, 20, 24 }, col (C::amber));
-        text (g, empty ? juce::String ("Empty") : u8 (pad.label), { r.getX() + 14, r.getY() + 40, r.getWidth() - 24, 30 }, 17, Weight::bold, empty ? col (C::ink3) : col (C::ink));
+        else { g.setColour (on ? (padError.count (i) ? col (C::coral) : col (C::sel)) : col (C::line)); g.drawRoundedRectangle (r.reduced (on ? 1.5f : 0.5f), 8, on ? 2.5f : 1.0f); }
+        text (g, noteName (pad.note) + " " + juce::String (pad.note), { r.getX() + 12, r.getY() + 10, r.getWidth() - 30, 26 }, 15, Weight::semibold, col (C::ink2));
+        if (padError.count (i)) cross (g, { r.getRight() - 30, r.getY() + 12, 20, 20 }, col (C::coral));
+        else if (padWarn.count (i)) bang (g, { r.getRight() - 30, r.getY() + 10, 20, 24 }, col (C::amber));
+        g.setColour (empty ? col (C::ink3) : col (C::ink));
+        g.setFont (fnt (16, Weight::bold));
+        g.drawFittedText (empty ? juce::String ("Empty") : u8 (pad.label).replaceCharacter ('_', ' '), juce::Rectangle<float> (r.getX() + 12, r.getY() + 38, r.getWidth() - 20, 46).toNearestInt(),
+                          juce::Justification::topLeft, 2, 0.9f);
         juce::String sub = empty ? juce::String ("empty") : plural (pad.layers.size(), "layer", "layers");
         if (std::any_of (pad.layers.begin(), pad.layers.end(), [] (const exp::KitLayer& l) { return l.roundRobin > 0; })) sub += juce::String::fromUTF8 (" \xC2\xB7 round robin");
         text (g, sub, { r.getX() + 14, r.getBottom() - 38, r.getWidth() - 24, 28 }, 15, Weight::regular, empty ? col (C::ink3) : col (C::ink2));
@@ -1609,7 +1629,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     }
     y += 4 * (ph + gap) + 8;
     float bx = x;
-    const std::size_t ready = used - padError.size();
+    const std::size_t ready = used >= padError.size() ? used - padError.size() : 0;
     bx += badge (g, bx, y, plural (ready, "pad ready", "pads ready"), Tone::ok) + 10;
     if (errors) bx += badge (g, bx, y, plural (errors, "error", "errors"), Tone::err) + 10;
     if (warnings) badge (g, bx, y, plural (warnings, "warning", "warnings"), Tone::warn);
@@ -1678,7 +1698,11 @@ void KitBuilderSheet::paint (juce::Graphics& g)
             const float h = 20 + 30 + rh + 14;
             boxFill (g, { x, y, w, h }, col (C::well), err ? col (C::dangerBorder) : col (C::warnBorder));
             badge (g, x + 14, y + 14, err ? "Error" : "Warning", err ? Tone::err : Tone::warn);
-            text (g, u8 (is.code), { x + 120, y + 12, w - 130, 30 }, 15.5f, Weight::bold, col (C::ink));
+            juce::String title = is.code == exp::unverifiedIssueCode ? juce::String ("Hardware compatibility unverified")
+                               : is.code == "program-refused" ? juce::String ("The program cannot hold this")
+                               : u8 (is.code).replaceCharacter ('-', ' ');
+            title = title.substring (0, 1).toUpperCase() + title.substring (1);
+            text (g, title, { x + (err ? 96.0f : 118.0f), y + 12, w - 130, 30 }, 15.5f, Weight::bold, col (C::ink));
             para (g, u8 (is.detail), x + 13, y + 50, w - 26, 15, col (C::ink2));
             y += h + 10;
             ++shown;
@@ -1705,7 +1729,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     const bool canExport = plan && plan->canExport();
     const std::pair<juce::String, juce::String> rows[] = {
         { "Samples exported", juce::String ((int) distinct.size()) },
-        { "Used on two pads or more", juce::String ((int) (layers - distinct.size())) },
+        { "Layers sharing a sample", juce::String ((int) (layers - distinct.size())) },
         { "Ready to export", planningNow ? juce::String ("checking") : canExport ? juce::String ("yes") : "no: " + plural (errors ? errors : 1, "error", "errors") } };
     for (int i = 0; i < 3; ++i)
     {
@@ -1735,23 +1759,29 @@ void PackBuilderPanel::refresh()
     {
         auto& model = host.appModel();
         auto store = virt::makeDatabaseStore (model.database(), model.vocabulary());
-        std::function<void (std::optional<exp::NodeId>, int)> walk = [&] (std::optional<exp::NodeId> parent, int depth)
+        // Each row counts its own items and its sub-folders' (what an export of it writes).
+        std::function<std::int64_t (std::optional<exp::NodeId>, int)> walk = [&] (std::optional<exp::NodeId> parent, int depth) -> std::int64_t
         {
+            std::int64_t total = 0;
             auto kids = store->children (parent);
-            if (! kids) return;
+            if (! kids) return 0;
             for (const auto& id : *kids)
             {
                 auto info = store->info (id);
                 if (! info) continue;
                 const auto k = info->kind;
-                if (k == exp::NodeKind::packProject || k == exp::NodeKind::collection || k == exp::NodeKind::smartFolder || k == exp::NodeKind::folder)
-                {
-                    auto n = store->count (id);
+                const bool listed = k == exp::NodeKind::packProject || k == exp::NodeKind::collection || k == exp::NodeKind::smartFolder || k == exp::NodeKind::folder;
+                const std::size_t at = rows.size();
+                if (listed)
                     rows.push_back ({ id, info->name, k == exp::NodeKind::packProject ? "Pack project" : k == exp::NodeKind::collection ? "Collection"
-                                                    : k == exp::NodeKind::smartFolder ? "Smart folder" : "Folder", n ? *n : 0, depth });
-                }
-                if (rows.size() < 200) walk (id, depth + (k == exp::NodeKind::group ? 0 : 1));
+                                                    : k == exp::NodeKind::smartFolder ? "Smart folder" : "Folder", 0, depth });
+                auto own = store->count (id);
+                const std::int64_t sub = rows.size() < 200 ? walk (id, depth + (k == exp::NodeKind::group ? 0 : 1)) : 0;
+                const std::int64_t all = (own ? *own : 0) + sub;
+                if (listed) rows[at].items = all;
+                total += all;
             }
+            return total;
         };
         walk (std::nullopt, 0);
         std::stable_sort (rows.begin(), rows.end(), [] (const Entry& a, const Entry& b) { return (a.kind == "Pack project") > (b.kind == "Pack project"); });
