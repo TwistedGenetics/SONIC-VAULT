@@ -89,6 +89,41 @@ void styleCombo (juce::ComboBox& c)
     c.setColour (juce::ComboBox::arrowColourId, t.colour (C::ink2));
 }
 
+/** Screen 05 deviation 4 (D-51): a place's icon (a custom icon from Sonic Vault's stored canonical PNG; a built-in
+    one in the place's colour, or in ink3 as the approved mockup draws the group). */
+template <typename Place>
+void drawPlaceIcon (juce::Graphics& g, const Place& p, juce::Rectangle<float> r)
+{
+    if (! p.custom.empty())
+    {
+        const auto image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 (p.custom.c_str())));
+        if (image.isValid()) { g.drawImage (image, r); return; }
+    }
+    if (! p.key.empty()) theme().drawIcon (g, p.key, r, p.colour.value_or (theme().colour (C::ink3)));
+}
+
+template <typename Place>
+std::unique_ptr<juce::Drawable> placeIconDrawable (const Place& p)
+{
+    juce::Image image (juce::Image::ARGB, 36, 36, true);
+    {
+        juce::Graphics g (image);
+        g.addTransform (juce::AffineTransform::scale (2.0f));       // drawn at 2x, shown at the menu's size
+        drawPlaceIcon (g, p, { 0, 0, 18, 18 });
+    }
+    auto d = std::make_unique<juce::DrawableImage>();
+    d->setImage (image);
+    return d;
+}
+
+/** The chosen place's icon over the closed box; clicks go through to the box. */
+struct PlaceIconView final : juce::Component
+{
+    std::function<void (juce::Graphics&)> draw;
+    PlaceIconView() { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override { if (draw) draw (g); }
+};
+
 /** The chips of the equivalent search: the words, then one chip per rule, as the search bar draws them. */
 struct Chip { juce::String text; C bg, ink; bool words = false; };
 } // namespace
@@ -593,6 +628,7 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
     styleCombo (parent);
     parent.addItem ("Top level", 1);
     parentIds.push_back (std::nullopt);
+    placeIcons.push_back ({});
     auto& o = model.organisation();
     std::function<void (std::optional<virt::NodeId>, int)> walk = [&] (std::optional<virt::NodeId> at, int depth)
     {
@@ -607,7 +643,17 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
             auto label = o.label (id);
             const std::string text = std::string ((std::size_t) depth * 4, ' ') + (label ? label->display() : info->name);
             parentIds.push_back (id.value);
-            parent.addItem (utf8 (text), (int) parentIds.size());
+            PlaceIcon pi;
+            if (info->icon && info->icon->kind == virt::IconRef::Kind::custom) pi.custom = (model.iconFolder() / (info->icon->key + ".png")).string();
+            else pi.key = info->icon ? info->icon->key
+                                     : info->kind == virt::NodeKind::group ? std::string ("ui.group")
+                                     : info->kind == virt::NodeKind::songProject ? std::string ("ui.song-project") : std::string ("ui.folder");
+            if (info->colour) pi.colour = juce::Colour::fromString ("ff" + utf8 (info->colour->substr (1)));
+            placeIcons.push_back (pi);
+            juce::PopupMenu::Item item (utf8 (text));
+            item.itemID = (int) parentIds.size();
+            item.image = placeIconDrawable (pi);
+            parent.getRootMenu()->addItem (std::move (item));
             walk (id, depth + 1);
         }
     };
@@ -618,6 +664,17 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
         parent.setSelectedId (selectedId, juce::dontSendNotification);
     }
     addAndMakeVisible (parent);
+    {
+        auto view = std::make_unique<PlaceIconView>();
+        view->draw = [this] (juce::Graphics& g)
+        {
+            const int i = parent.getSelectedId() - 1;
+            if (i >= 0 && i < (int) placeIcons.size()) drawPlaceIcon (g, placeIcons[(std::size_t) i], { 0, 0, 18, 18 });
+        };
+        placeIcon = std::move (view);
+        addAndMakeVisible (*placeIcon);          // after the box: drawn over it
+    }
+    parent.onChange = [this] { layoutPlaceIcon(); };
 
     // D-38: All or Any, inside the heading's sentence ("Samples that match all of these rules").
     styleCombo (match);
@@ -662,6 +719,7 @@ SmartFolderEditor* SmartFolderEditor::show (juce::Component& owner, AppModel& mo
     auto* editor = new SmartFolderEditor (model, std::move (setup));
     editor->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (editor);
+    editor->layoutPlaceIcon();                   // the box's label is new once the editor is in the window's look
     editor->onClose = [editor] { juce::MessageManager::callAsync ([editor] { delete editor; }); };
     editor->name.grabKeyboardFocus();
     return editor;
@@ -1023,6 +1081,46 @@ juce::Rectangle<int> SmartFolderEditor::dialogBounds() const
 
 juce::Rectangle<float> SmartFolderEditor::fieldFrame (const juce::Component& c) const { return c.getBounds().toFloat(); }
 
+void SmartFolderEditor::layoutPlaceIcon()
+{
+    if (! placeIcon) return;
+    const int i = parent.getSelectedId() - 1;
+    const bool icon = i >= 0 && i < (int) placeIcons.size() && (! placeIcons[(std::size_t) i].key.empty() || ! placeIcons[(std::size_t) i].custom.empty());
+    placeIcon->setBounds (parent.getX() + 10, parent.getY() + (parent.getHeight() - 18) / 2, 18, 18);
+    placeIcon->setVisible (icon);
+    placeIcon->repaint();
+    // The box's text starts after the icon (the label is the box's own child; JUCE makes a new one when the look
+    // changes, so this runs again then).
+    for (auto* c : parent.getChildren())
+        if (auto* l = dynamic_cast<juce::Label*> (c))
+        {
+            const juce::BorderSize<int> border (1, icon ? 34 : 5, 1, 5);
+            if (l->getBorderSize() != border) l->setBorderSize (border);
+        }
+}
+
+bool SmartFolderEditor::placeIconShown() const
+{
+    if (! placeIcon || ! placeIcon->isVisible()) return false;
+    for (auto* c : parent.getChildren())
+        if (auto* l = dynamic_cast<juce::Label*> (c)) return l->getBorderSize().getLeft() >= 28;
+    return false;
+}
+
+int SmartFolderEditor::placesWithIcons() const
+{
+    int n = 0;
+    for (juce::PopupMenu::MenuItemIterator it (*const_cast<juce::ComboBox&> (parent).getRootMenu()); it.next();)
+        if (it.getItem().image != nullptr) ++n;
+    return n;
+}
+
+void SmartFolderEditor::lookAndFeelChanged()
+{
+    juce::Component::SafePointer<SmartFolderEditor> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) self->layoutPlaceIcon(); });
+}
+
 void SmartFolderEditor::resized()
 {
     const auto d = dialogBounds();
@@ -1031,6 +1129,7 @@ void SmartFolderEditor::resized()
     const int y0 = d.getY() + headerH + padTop;
     name.setBounds (fx, y0, leftRight - fx, fieldH);
     parent.setBounds (fx, y0 + fieldH + 12, 290, fieldH);
+    layoutPlaceIcon();
     colourButton.setBounds (parent.getRight() + 10, parent.getY(), colourButton.idealWidth(), fieldH);
     rulesTop = parent.getBottom() + 16 + 4 + 20 + 10;
     // The All/Any choice sits in the heading's sentence, after "Samples that match".

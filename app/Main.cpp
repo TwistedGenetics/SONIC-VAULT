@@ -3416,6 +3416,20 @@ private:
                            "D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row (\"" + movedLabel + "\"), the sidebar's Recently deleted row and dialogue list it, "
                            "Put Back restores it, and Edit > Undo steps back through both");
                 }
+                // Screen 05 deviation 4: the editor's "Put it in" box shows the chosen place's icon before its name, and every
+                // place in its list carries its icon (the group the test made, its collection's parent, is chosen).
+                {
+                    const auto group = org.node (collection);
+                    auto setup = SmartFolderEditor::forNew (*model, group && group->parent ? std::optional<std::int64_t> (group->parent->value) : std::nullopt);
+                    auto* editor = SmartFolderEditor::show (main, *model, setup);
+                    main.resized();
+                    const bool shown = editor != nullptr && editor->placeIconShown();
+                    const int withIcons = editor != nullptr ? editor->placesWithIcons() : 0;
+                    if (editor != nullptr) snap (main, "d51-put-it-in.png");
+                    delete editor;
+                    check (shown && withIcons >= 1,
+                           "D-51 (screen 05 deviation 4): \"Put it in\" shows the chosen place's icon before its name, and " + std::to_string (withIcons) + " places in its list carry their icons");
+                }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");
