@@ -755,7 +755,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     y += 26;
     const juce::Rectangle<float> profileField (x, y, w, 42);
     field (g, profileField, profile ? u8 (profile->name) : u8 (options.profileId), profile ? "profile " + u8 (profile->version) : juce::String(), true);
-    hot.push_back ({ profileField, [this, profileField] { chooseProfile (profileField.getBottomLeft().toNearestInt()); }, true, {} });
+    hot.push_back ({ profileField, [this, profileField] { chooseProfile (profileField.getBottomLeft().roundToInt()); }, true, {} });
     y += 54;
     if (profile)
     {
@@ -792,7 +792,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     const auto& rules = options.settings.rules;
     field (g, namesField, u8 (fsLabel (rules.fs)) + (rules.fs == exp::TargetFs::fat32 || rules.fs == exp::TargetFs::exfat ? " card, " : ", ")
                           + (rules.charset == exp::Charset::ascii ? "ASCII names" : "Unicode names"), "from the profile", true);
-    hot.push_back ({ namesField, [this, namesField] { chooseNames (namesField.getBottomLeft().toNearestInt()); }, true, {} });
+    hot.push_back ({ namesField, [this, namesField] { chooseNames (namesField.getBottomLeft().roundToInt()); }, true, {} });
     y += 56;
     text (g, "If two names clash", { x, y, 150, 34 }, 15.5f, Weight::regular, col (C::ink2));
     const auto pol = options.settings.collisions;
