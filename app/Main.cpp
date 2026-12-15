@@ -608,7 +608,8 @@ int runScreenshots (const juce::StringArray& args)
     released while the other plays on: K-1, K-2); slices (D-40: detected
     with the user's marker kept, undone and redone, saved through Stream B, read again on reopening, made
     into virtual samples whose regions are their markers' to the frame, made twice without duplicates, undone
-    in the library); then the quit confirmation with an unsaved change, answered Cancel, Don't Save and Save
+    in the library); a fade-out length and a gain typed into the window's Fades and Gain bodies (PB), a fade
+    longer than the output refused with its reason shown, saved and read back on reopening; then the quit confirmation with an unsaved change, answered Cancel, Don't Save and Save
     in turn (review 03, stream A finding 7); closed; the source file unchanged (its xxh3-128 and bytes).
     SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
 class EditorSelfTest final : private juce::Timer
@@ -930,6 +931,27 @@ private:
                            && std::get<2> (stored[i + 1]) == 0;
                 check (same && ! host->unsaved() && savedVersions() == versionsBefore,
                        "Save stores the markers through Stream B (the region start's too, with what placed each), and no recipe version");
+                {
+                    // PB: a fade-out length and a gain typed into the window's Fades and Gain bodies (as a user types them),
+                    // saved as a version; read back on reopening (case 21)
+                    w.openParameters ("8");
+                    const bool fadeTyped = w.typeParameter ("fade-out", "150 ms");
+                    w.openParameters ("9");
+                    const bool gainTyped = w.typeParameter ("gain", "-4.5 dB");
+                    const auto& pr = host->document().controller().recipe();
+                    paramFade = (std::int64_t) std::llround (0.150 * (double) pr.source.sampleRate);
+                    check (fadeTyped && gainTyped && pr.envelope.fadeOut.frames == paramFade && pr.level.gainDb == -4.5 && host->document().modified(),
+                           "the Fades and Gain bodies set a fade-out of 150 ms (" + std::to_string (paramFade) + " output frames) and a gain of -4.5 dB");
+                    w.openParameters ("8");
+                    w.typeParameter ("fade-out", "1000 s");
+                    check (w.refusalShown().find ("is longer than the output") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
+                           "a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)");
+                    const auto versionsBeforeParams = savedVersions();
+                    event ({ "save" });
+                    paramSaves = savedVersions() - versionsBeforeParams;
+                    check (paramSaves == 1 && ! host->unsaved(), "Save stores the fade and the gain as a new version");
+                    w.openParameters ("");
+                }
                 // reopened: the markers come back from the library
                 slicedId = host->document().virtualSample() ? host->document().virtualSample()->id : 0;
                 host.reset();
@@ -946,6 +968,20 @@ private:
                 check (host->document().virtualSample() && host->document().virtualSample()->id == slicedId && session.slices() == expectedMarkers
                            && ! host->unsaved(),
                        "reopened, the editor reads the stored markers back (" + std::to_string (expectedMarkers.size()) + " markers and the region start's)");
+                {
+                    // PB: the fade and the gain saved before reopening, in the recipe and in the window's bodies
+                    const auto& pr = host->document().controller().recipe();
+                    auto shown = [&] (const std::string& section, const std::string& cell)
+                    {
+                        w.openParameters (section);
+                        const auto* x = w.parameterBody().cell (cell);
+                        return x != nullptr && x->format ? x->format (x->value) : std::string();
+                    };
+                    const auto fadeShown = shown ("8", "fade-out"), gainShown = shown ("9", "gain");
+                    w.openParameters ("");
+                    check (pr.envelope.fadeOut.frames == paramFade && pr.level.gainDb == -4.5 && fadeShown == "150 ms" && gainShown == "\xe2\x88\x92" "4.5 dB",
+                           "reopened, the saved fade-out (" + fadeShown + ") and gain (" + gainShown + ") come back, in the recipe and in the window's bodies");
+                }
                 auto* s7 = w.button ("Slices \xe2\x86\x92");
                 check (c.slicesToMake == 5 && s7 != nullptr && s7->isAvailable() && s7->getText() == "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6",
                        "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6 is available: five slices, none made yet");
@@ -1021,20 +1057,20 @@ private:
             }
             case 23:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
-                check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
+                check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1 + paramSaves,
                        "Cancel in the quit prompt keeps the app open and the change unsaved");
                 askQuit ("Don't Save", 2);
                 break;
             case 24:
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
-                check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
+                check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1 + paramSaves,
                        "Don't Save in the quit prompt lets the app quit and writes nothing");
                 askQuit ("Save", 1);
                 break;
             case 25:
             {
                 if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
-                check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
+                check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2 + paramSaves,
                        "Save in the quit prompt saves the change as a new version, then lets the app quit");
                 quitAnswer = -1;
                 EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
@@ -1074,6 +1110,8 @@ private:
     double expected = 0, other = 0;
     // S-6
     int spectroPhase = 0;
+    // PB: the fade-out length set and the versions its save added
+    std::int64_t paramFade = 0, paramSaves = 0;
     // follow-up 5: the device rate
     int rateTest = 0;
     bool rateKey = false;

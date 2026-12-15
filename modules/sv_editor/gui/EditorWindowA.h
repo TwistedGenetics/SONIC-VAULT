@@ -73,6 +73,66 @@ private:
     std::string caption;
 };
 
+/** PB: the body that opens under the Fades or Gain row, or under an equaliser or a stereo width in the
+    Effects module, and sets their values. Drawn in the rack's module language: .big value boxes (well, 1 px
+    line, radius 7; label 14 px semibold, value 21 px bold, as Pitch's Semitones and Cents), .val boxes (16 px
+    semibold), the five tg.fade/1 curves as icons (editor-3a-v1's curve chooser, each icon drawn from its
+    curve), buttons in the .addfx style. A value box is dragged up or down (its value is set once, on release:
+    one undo step) or clicked to type a value (Enter sets it, Escape cancels). The window builds the cells
+    from its content; a cell's commit or click reports the window's Event. */
+class ParameterBody : public juce::Component, public juce::TooltipClient
+{
+public:
+    struct Cell
+    {
+        enum class Type { big, value, icon, button, add, label } type = Type::value;
+        std::string id, label, text;           // big: label above the value; label: the text drawn
+        std::string unavailable;               // non-empty: dimmed, does nothing, the reason is its tooltip
+        std::string tooltip;
+        juce::Rectangle<float> bounds;         // in the body
+        bool selected = false;                 // icon: the curve chosen
+        int curve = -1;                        // icon: 0 linear, 1 equal power, 2 S-curve, 3 exponential, 4 logarithmic
+        bool falling = false;                  // icon: drawn as a fade-out
+        double shape = 0;                      // icon: the tension it is drawn with
+        double value = 0;                      // big and value: the number shown
+        std::function<double (double from, float dy)> drag;               // the value while dragged dy px (down is positive)
+        std::function<std::string (double)> format;                      // its text
+        std::function<std::optional<double> (const std::string&)> parse; // typed text, nullopt when it is not one
+        std::string what;                                                 // "a length", "a gain in dB": for the refusal
+        std::function<void (double)> commit;   // the value set
+        std::function<void()> click;           // icon, button, add
+    };
+    ParameterBody();
+    void setCells (std::vector<Cell> cells, juce::Colour bar, bool stageStyle);
+    const std::vector<Cell>& cells() const { return items; }
+    const Cell* cell (const std::string& id) const;
+    /** As clicking a value box, typing `text` and pressing Enter; false when there is no such box or it is unavailable. */
+    bool typeInto (const std::string& id, const std::string& text);
+    /** As a click on an icon or a button; false when there is none or it is unavailable. */
+    bool press (const std::string& id);
+    /** The box being typed into ("" when none). */
+    std::string typing() const;
+    /** Typed text that is not a value of its box: why, for the window to show. */
+    std::function<void (const std::string&)> onRefused;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
+private:
+    int cellAt (juce::Point<float>) const;
+    void beginTyping (int i);
+    void finishTyping (bool set);
+    std::vector<Cell> items;
+    juce::Colour barColour;
+    bool stage = true;
+    int dragging = -1, editing = -1;
+    double dragFrom = 0;
+    bool dragged = false;
+    juce::TextEditor editor;
+};
+
 class EditorWindowA : public juce::Component, public juce::TooltipClient
 {
 public:
@@ -90,6 +150,17 @@ public:
         juce::Colour colour;
         StageState state = StageState::on;
         std::string unavailable;         // not built or refused: dimmed, "Unavailable", no switching
+        // PB: an equaliser or a stereo width the renderer implements opens a body that sets its values
+        bool editable = false;
+        std::vector<recipe::EqBand> bands;
+        std::optional<double> width;
+    };
+    /** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
+    struct FadeSetting
+    {
+        std::int64_t frames = 0;
+        std::string curve = "linear";
+        std::optional<double> shape;
     };
     struct Content
     {
@@ -111,8 +182,12 @@ public:
         std::vector<std::int64_t> slices;            // slice starts; the first is the region start
         int slicesToMake = -1;                       // "Slices -> N virtual samples": slices without one yet (-1: every slice)
         int selectedSlice = -1, playingSlice = -1;
-        std::optional<std::pair<std::int64_t, std::int64_t>> loop, fadeOut;
+        std::optional<std::pair<std::int64_t, std::int64_t>> loop, fadeOut, fadeIn;
         std::string fadeOutLabel = "Fade out";
+        // PB: the values the parameter bodies set
+        FadeSetting fadeInValue, fadeOutValue;
+        double gainDb = 0;
+        std::int64_t outputFrames = 0;               // the rendered length: the longest a fade may be (0: not known)
         std::optional<std::int64_t> playhead;
         double sourceBpm = 0;
         double viewFrom = 0, viewTo = 0;
@@ -144,7 +219,10 @@ public:
         (a = count, b = method; the starts are content().slices), stage (text = number, a = on), pitch
         (a = semitones, text = cents), pitch-mode (a), time-mode (a), effect (b = index, text = name,
         a = on), effect-move (a -> b),
-        slices-to-virtual (a = N), effect-add (text), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
+        slices-to-virtual (a = N), effect-add (text), fade-in and fade-out (a = output frames, text = "<curve>" or
+        "<curve> <tension>", empty: the curve as it is), gain (text = dB), eq-band (b = effect, a = band; the band
+        count adds one; text = "<kind> <freq_hz> <gain_db> <q>"), eq-band-remove (b, a), width (b = effect, text =
+        0..2; numbers as recipe JSON writes them), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
         x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a), copy-as (a),
         collection (text), name (text). */
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };
@@ -243,6 +321,23 @@ public:
     /** The spectrogram lanes' jobs (WaveformView::runSpectrogramJob and postToMessageThread). */
     void setSpectrogramJobs (std::function<void (std::function<void()>)> run, std::function<void (std::function<void()>)> post);
     bool showsSpectrogram() const { return viewTabs.getSelected() == 1; }
+    // ---- PB: the parameter bodies. A click on the Fades or Gain row (not on its status) or on an equaliser
+    //      or a stereo width (not on its grip or status) opens its body under it; another click closes it.
+    /** Opens a body: "8" (Fades), "9" (Gain), "fx<i>" (effect i, when editable); "" closes. The rack scrolls
+        to show it. */
+    void openParameters (const std::string& which);
+    const std::string& parametersOpen() const { return paramsOpen; }
+    ParameterBody& parameterBody() { return paramBody; }
+    /** The open body in window coordinates (empty when none). */
+    juce::Rectangle<float> parameterBounds() const;
+    /** As typing into a box of the open body and pressing Enter; false when there is none. */
+    bool typeParameter (const std::string& cell, const std::string& text) { return paramBody.typeInto (cell, text); }
+    /** An edit was refused: the reasons are shown over the waveform, in the warning colours, until the recipe
+        changes or 10 s pass. The host connects EditorBinding::onRefused here. */
+    void showRefusal (const std::vector<std::string>& reasons);
+    const std::string& refusalShown() const { return refusalText; }
+    void paintOverChildren (juce::Graphics&) override;
+
     /** The MIDI line alone (device, channel: 0 = every channel, the activity dots), as the host polls it. */
     void setMidiInput (std::string device, int channel, std::vector<bool> activity);
     /** Whether a key is still held (the computer keyboard's note-off); tests replace it. */
@@ -257,13 +352,17 @@ private:
         float insetW = 318, sx = 0, sw = 0;   // the strip: sample view (0 when hidden), slicer x and width
         float rx = 0, rw = 0;          // the rack's content column
     };
-    struct RackItem { enum Kind { stage, pitch, time, effects } kind; int index; juce::Rectangle<float> bounds; };
+    struct RackItem { enum Kind { stage, pitch, time, effects, params } kind; int index; juce::Rectangle<float> bounds; };
     Geometry geometry() const;
     float listHeight (const Geometry&) const;
     std::vector<RackItem> rackLayout (const Geometry&) const;
     void layoutChildren();
     void refresh();                    // content -> child components and derived text
     void updateSpectrogramSide();      // S-6: the side (A or B) and the lanes the spectrogram shows
+    float parametersHeight() const;    // PB: the open body's height
+    int openEffect() const;            // the effect whose body is open, or -1
+    void buildParameters();            // the open body's cells from the content
+    juce::Rectangle<float> refusalBounds (const Geometry&) const;
     void emit (Event e) const { if (onEvent) onEvent (e); }
     void paintTitleAndToolbar (juce::Graphics&, const Geometry&);
     void paintLeft (juce::Graphics&, const Geometry&);
@@ -346,6 +445,11 @@ private:
     std::shared_ptr<const waveform::Levels> laneLevels; // the lane's levels: the source's for L and R, built for Mid
     int laneLevelChannel = 0;
     void showLanes (int selected);                      // Stereo (0), Mid, L, R
+    // PB: the parameter body open, and the refusal shown
+    std::string paramsOpen;
+    ParameterBody paramBody;
+    std::string refusalText, refusalRecipe;
+    int refusalGeneration = 0;
 };
 
 } // namespace sv::editor::gui
