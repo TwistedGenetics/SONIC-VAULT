@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 04:25 (Q72 added; built-provisional notes).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:00 (Q72 added; built-provisional notes; Q50 precision).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -110,7 +110,7 @@ Previews: [Spectrogram](previews/C-spectrogram.png), [fade body](previews/C-para
 
 | Q | Question | Recommended | Paused until answered |
 |---|---|---|---|
-| Q50 | May the beta show **near duplicates and Find Similar Sounds** made with prototype DSP methods, labelled experimental? (E-Q1) | **Yes, labelled experimental** (nothing is automatic; every action is yours). | Showing them |
+| Q50 | May the beta show **near duplicates and Find Similar Sounds** made with prototype DSP methods, labelled experimental? (E-Q1) **Measured on generated sounds:** every gain and rate variant was found, but only 24 % of suggested near-duplicate pairs among detuned tonal one-shots were real variants (neighbouring notes of one sound match each other); the showcase shows two such false pairs. | **Yes, labelled experimental** (nothing is automatic; every action is yours; a stricter `near-duplicate/0.2` is being tested on fresh data first). If false pairs would bother you in the beta, choose "exact kinds only" instead. | Showing them |
 | Q51 | The inspector's **Similar tab** in place of the full "Similar sounds" window for the beta? (E-Q2, SIM-1) | **Yes, the tab for the beta.** | The full window |
 | Q52 | Where are **near duplicates listed library-wide**: Library Health, the rail's Duplicates list, both, or per sample only? (E-Q3) | **Library Health for the beta.** | A library-wide list |
 | Q53 | Which **budget set** applies to similarity search (D-47)? (E-Q4) | **The reviewer's end-to-end targets**, with the stricter draft figures kept as engineering goals. | Calling any search budget met |
