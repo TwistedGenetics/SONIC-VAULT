@@ -324,6 +324,6 @@ Stream A's successions; F's export fix). Head: see the last commit carrying this
 
 **Tests** (Linux cloud workspace; every run through the shared slot):
 - whole gui suite at `4c72994a` (before the merge): 646 tests, 642 passed; failed: the three intended (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`) and `integration, export in the app: a library folder as a ZIP` (Stream F's; fixed by F in `b3b561ed`, which the merge brought in). All Stream E tests passed, including the new gate and pitch tests;
-- whole gui suite after the merge: see the last commit carrying this file;
+- **whole gui suite after the merge, at `26340fff`'s code** (the head's later commits are documents): **650 tests, 647 passed; the only failures are the three intended ones** (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`). New and changed E tests all pass: the gate, the pitch relationships, the two D-46 preview tests over real scanner output, the threading test (now with the pitch query), the invariants;
 - app self-tests: similarity, integration, editor and evidence exit 0 at `4c72994a` and again on the post-merge build (similarity: 0 checks failed; the pitch relationships, 10 candidates decoded and verified in 230 ms).
 
