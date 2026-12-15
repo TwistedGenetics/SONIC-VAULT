@@ -2964,6 +2964,7 @@ private:
                 main.inspector().setTab (0);
                 auto& vi = main.inspector().virtualInspector();
                 check (vi.hasVirtual() && vi.isVisible(), "D-51 (AV-7): selecting the virtual row shows the virtual sample's own Info tab");
+                snap (*window, "d51-virtual-info.png");      // the owner question's preview (docs/parallel/owner-questions/B)
                 // Its name typed into the Name field and confirmed with Return: one undo step, shown in the list.
                 juce::TextEditor* nameField = nullptr;
                 for (auto* c : vi.getChildren())
