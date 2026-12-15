@@ -1751,7 +1751,10 @@ const char* const buildStatusText =
     "- Smart folders: rules (category, tempo, root note, genre, rating, words, where) matching all or any of them, with a live count and preview.\n"
     "- Saved searches: the magnifier at the left of the search field.\n"
     "- Every organisation change is one step of Edit > Undo and Redo. Organising never changes, moves or copies your audio files.\n"
-    "- File > Back Up Organisation and Restore Organisation. A restore is added as a new group unless you choose to replace.\n\n"
+    "- File > Back Up Organisation and Restore Organisation. A restore is added as a new group unless you choose to replace.\n"
+    "- Edited samples and slices (virtual samples) in a folder or collection: listed with their own name, length, root and tempo "
+    "and marked Virtual (Source offline when their source's drive is offline). Click one or press Space to hear it (it is rendered "
+    "first); Cmd-E or a double-click opens it in the sample editor.\n\n"
     "Sample editor\n"
     "- Edit > Open in Sample Editor (Cmd-E) opens the selected sample in its own window. Edits are recipes: "
     "the original file is never changed.\n"
@@ -1760,9 +1763,13 @@ const char* const buildStatusText =
     "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
     "makes a separate edited sample.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
+    "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
+    "by you yet.\n"
+    "- Drag the tile under Save as new variation onto a folder or collection in the sidebar to put the edited sample there; "
+    "with unsaved changes it asks to save first. One step of Edit > Undo.\n"
     "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
-    "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice; "
-    "Edit > Undo in the main window takes them away again.\n"
+    "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice and can "
+    "put them in a folder or collection; Edit > Undo in the main window takes them away again.\n"
     "- Keyboard: the on-screen keys, the computer keyboard (A W S E D F T G Y H U J K O L P ; with Z and X for the octave) "
     "and MIDI (to the editor window used last) play the sample transposed from its root note, or its slices "
     "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
@@ -1771,15 +1778,17 @@ const char* const buildStatusText =
     "- Collections tab and Pack Builder tab (top of the window): only a message, and the Collections tab's message is out of "
     "date. Collections, folders and projects are made and used in the sidebar.\n"
     "- Export and pack building: no export screens yet; they wait for your decisions on the export designs. In the editor, "
-    "Render to store, Export, the WAV drag tile and the collection field are unavailable, with their reasons.\n"
-    "- Edited versions and slices are kept in your library but are not listed in the browser or the sidebar yet; "
-    "the editor reopens a sample's newest edited version. The inspector's Recipe tab still says they arrive in Phase 3.\n"
+    "Render to store, Export and the collection field are unavailable, with their reasons; the tile drags into the sidebar "
+    "only, not out to a DAW or the Finder.\n"
+    "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
+    "in the library list or in search yet. Selecting one shows nothing in the inspector, and its Recipe tab still says "
+    "edited versions arrive in Phase 3.\n"
     "- Sharing a collection as a file (portable collections) is not in the window yet.\n"
     "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
     "Classic Akai and the vintage sampler: unavailable until measured; no hardware emulation is claimed.\n"
     "- Editor effects: an equaliser or stereo width can be added, but not adjusted yet. Compressor, saturation, filter, "
     "transient shaper and the other effects are not implemented. Fades and gain cannot be set in the editor window yet. "
-    "DC removal and the spectrogram view are unavailable.\n"
+    "DC removal is unavailable.\n"
     "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
     "and the playable zone is fixed at an octave each way.\n"
     "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
@@ -1883,6 +1892,7 @@ public:
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
+        content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -2275,13 +2285,31 @@ private:
     }
 
     /** E-6: opens the sample editor on the selected sample (decoded off the message thread); a sample
-        already open is brought to the front instead. */
+        already open is brought to the front instead. doc 10 (integration-work/A-virtual): on a virtual
+        sample's row of a saved order, the editor opens that virtual sample's current version. */
     void openEditor()
     {
-        const auto id = model.selectedId();
-        if (! id) return;
-        for (auto& e : editors)
-            if (e->sampleId() == *id) { e->toFront (true); return; }
+        std::optional<std::int64_t> virtualId = model.selectedVirtualId();
+        std::optional<std::int64_t> id;
+        if (virtualId)
+        {
+            for (auto& e : editors)
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->toFront (true); return; }
+            id = model.virtualSampleSource (*virtualId);
+            if (! id)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
+                                                        "This virtual sample is no longer in the library.");
+                return;
+            }
+        }
+        else
+        {
+            id = model.selectedId();
+            if (! id) return;
+            for (auto& e : editors)
+                if (e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
+        }
         juce::Component::SafePointer<MainWindow> safe (this);
         EditorHost::openAsync (model, *id, [safe] (std::unique_ptr<EditorHost> host, std::string error)
         {
@@ -2304,8 +2332,18 @@ private:
                 });
             };
             safe->editors.push_back (std::move (host));
-        });
+        }, virtualId);
     }
+
+public:
+    /** doc 10: the tile of editor `token` was dropped on folder or collection `node` (the sidebar's drop, and
+        the integration self-test); that editor adds its virtual sample, asking to save first if needed. */
+    void editorTileDropped (std::int64_t token, std::int64_t node)
+    {
+        for (auto& e : editors)
+            if (e->tileToken() == token) { e->addToOrganisation (node); return; }
+    }
+private:
 
     AppModel& model;
     Settings& settings;
@@ -2454,6 +2492,7 @@ private:
         const auto cmdE = juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0);
         const auto cmdZ = juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0);
         auto& main = window->mainContent();
+        if (vphase > 0) { virtualStep(); return; }   // doc 10, after the steps below
         if (step == 0)
         {
             // Command-E in the main window (the browser has the focus, as at start-up) opens the editor
@@ -2659,7 +2698,259 @@ private:
                 }
             }
         }
-        finish();
+        beginVirtualPhase();
+    }
+
+    // ---- doc 10 (integration-work/A-virtual): virtual samples in a collection ---------------------------------
+    // The editor's own virtual sample is added to the collection by its tile's drop (with unsaved changes, so it
+    // asks to save first), and two of the slices made above by the organiser call that drop uses; a virtual
+    // sample whose recipe the renderer refuses is added too. The browser lists them with their own fields; one
+    // slice is auditioned (rendered on a worker, played by the engine's single sound, as long as its render),
+    // then again from the render cache; the refused one plays nothing and says why; the other slice opens in
+    // the editor from its row; Edit > Undo takes the three additions away; the source is unchanged.
+    int vphase = 0, vwaits = 0, vRenders = 0;
+    std::size_t vEditors = 0;
+    std::int64_t vSliced = 0, vS1 = 0, vS2 = 0, vRefused = 0;
+    std::string vName1, vName2, vRefusal;
+    std::int64_t vVersions = 0, vNewMarker = 0;
+    double vExpected = 0;
+    State vBefore;
+    bool vWait (bool ready)   // true while not ready, for up to 10 s; then the step's checks fail
+    {
+        if (ready || ++vwaits > 100) { vwaits = 0; return false; }
+        return true;
+    }
+    bool inCollection (std::int64_t virtualId)
+    {
+        return model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND node_id = " + std::to_string (collection.value)
+                                            + " AND virtual_id = " + std::to_string (virtualId)) == 1;
+    }
+    int rowOf (std::int64_t virtualId)
+    {
+        for (int i = 0; i < (int) model->resultCount(); ++i)
+            if (auto* r = model->row (i); r && r->id == -virtualId) return i;
+        return -1;
+    }
+    std::int64_t historyCount (std::int64_t virtualId)
+    {
+        return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (virtualId));
+    }
+    void beginVirtualPhase()
+    {
+        auto* h = editor();
+        if (h == nullptr || ! h->document().virtualSample()) { check (false, "virtual samples: the editor is open on a saved virtual sample"); finish(); return; }
+        vSliced = h->document().virtualSample()->id;
+        {
+            auto q = model->database().prepare ("SELECT id, name FROM virtual_samples WHERE trashed_at IS NULL AND id IN "
+                                                "(SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = ?) ORDER BY name LIMIT 2");
+            q.bind (1, vSliced);
+            if (q.step()) { vS1 = q.int64 (0); vName1 = q.text (1); }
+            if (q.step()) { vS2 = q.int64 (0); vName2 = q.text (1); }
+        }
+        if (vS1 == 0 || vS2 == 0) { check (false, "virtual samples: two slices of the sliced sample exist"); finish(); return; }
+        vBefore = snapshotState();
+        // an unsaved change, then the tile dropped on the collection: "Save before adding?", answered Save and Add
+        event (*h, { "stage", h->document().controller().recipe().region.reverse ? 0 : 1, 0, "4" });
+        vVersions = historyCount (vSliced);
+        // the drop as the sidebar receives it from the tile's drag (the editor's own description, at a row's centre)
+        auto& side = window->mainContent().sidebarView();
+        auto dropOn = [&] (sv::virt::NodeId node)
+        {
+            const auto row = side.rowBounds (node.value);
+            const juce::DragAndDropTarget::SourceDetails d (h->tileDragDescription(), &h->editorWindow(), row.getCentre());
+            const bool wanted = ! row.isEmpty() && side.isInterestedInDragSource (d);
+            if (wanted) { side.itemDragMove (d); side.itemDropped (d); }
+            return wanted;
+        };
+        const bool onSmart = dropOn (smartFolder);
+        check (onSmart && juce::Component::getCurrentlyModalComponent() == nullptr && ! inCollection (vSliced)
+                   && model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (vSliced)) == 0,
+               "the tile dropped on a smart folder is refused by the sidebar (it fills itself from its rules): nothing asked, nothing added");
+        const bool onCollection = dropOn (collection);
+        auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        check (onCollection && h->unsaved() && prompt != nullptr && prompt->getName() == "Save before adding?" && ! inCollection (vSliced),
+               "the editor's tile dropped on the sidebar's collection with an unsaved change asks \"Save before adding?\" and adds nothing yet");
+        if (prompt != nullptr) prompt->exitModalState (1);   // Save and Add
+        vphase = 1;
+        startTimer (100);
+    }
+    void virtualStep()
+    {
+        const auto cmdE = juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0);
+        auto& main = window->mainContent();
+        auto* h = editor();
+        switch (vphase)
+        {
+            case 1:
+            {
+                if (vWait (inCollection (vSliced))) return;
+                check (inCollection (vSliced) && historyCount (vSliced) == vVersions + 1 && h != nullptr && ! h->unsaved() && ! model->undoLabel().empty(),
+                       "Save and Add saved a version, then added the editor's virtual sample to the collection (one organisation step)");
+                // a new marker, then "Slices -> 1 virtual sample..." answered with "Put them in" the collection
+                const auto& marks = h->editorWindow().content().slices;
+                vNewMarker = marks.size() >= 2 ? (marks[0] + marks[1]) / 2 : 0;
+                event (*h, { "slice-add", vNewMarker });
+                event (*h, { "slices-to-virtual", 1 });
+                auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                auto* box = prompt != nullptr ? prompt->getComboBoxComponent ("place") : nullptr;
+                int chosen = -1;
+                const int byDefault = box != nullptr ? box->getSelectedItemIndex() : -1;
+                if (box != nullptr)
+                    for (int i = 0; i < box->getNumItems(); ++i)
+                        if (box->getItemText (i).endsWith ("Integration set")) { chosen = i; box->setSelectedItemIndex (i); }
+                check (prompt != nullptr && prompt->getName() == "Make slices?" && box != nullptr && byDefault == 0 && chosen > 0,
+                       "\"Make slices?\" offers \"Put them in\" (not in a folder or collection by default; the collection listed)");
+                if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
+                vphase = 2;
+                return;
+            }
+            case 2:
+            {
+                std::int64_t made = 0;
+                {
+                    auto q = model->database().prepare ("SELECT COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? AND start_frame = ?");
+                    q.bind (1, vSliced);
+                    q.bind (2, vNewMarker);
+                    if (q.step()) made = q.int64 (0);
+                }
+                if (vWait (made > 0 && inCollection (made))) return;
+                check (made > 0 && inCollection (made) && h != nullptr && h->editorWindow().content().slicesToMake == 0,
+                       "Make Slices made the new slice and put it in the collection (one more organisation step)");
+                // the organiser call the tile's drop makes, for two slices at once; then a recipe the renderer refuses
+                const bool added = model->addVirtualSamples (collection.value, { vS1, vS2 });
+                check (added && inCollection (vS1) && inCollection (vS2), "two slices added to the collection as one organisation step");
+                sv::editor::RecipeStore store (model->database());
+                auto rec = store.recipe (store.virtualSample (vS1) ? store.virtualSample (vS1)->recipeId : 0);
+                if (rec)
+                {
+                    auto refusedRecipe = *rec;
+                    refusedRecipe.pitch.mode = sv::recipe::PitchMode::shift;   // pitch shift keeping the length: refused until S-5
+                    refusedRecipe.pitch.transposeSemitones = 3;
+                    const auto problems = sv::render::checkRenderable (refusedRecipe);
+                    vRefusal = problems.empty() ? std::string() : problems.front().message;
+                    auto made = store.create (amen, "Refused pitch shift", refusedRecipe);
+                    if (made) vRefused = made->id;
+                }
+                check (vRefused > 0 && ! vRefusal.empty() && model->addVirtualSamples (collection.value, { vRefused }),
+                       "a virtual sample whose recipe the renderer refuses (" + vRefusal + ") added to the collection");
+                // the browser on the collection: each virtual sample with its own name, length, root and tempo
+                Source s;
+                s.kind = SourceKind::collection;
+                s.nodeId = collection.value;
+                s.label = "Integration set";
+                model->setSource (s);
+                main.refreshAll();
+                bool fields = true;
+                for (auto id : { vS1, vS2, vSliced })
+                {
+                    const int i = rowOf (id);
+                    const auto* r = i >= 0 ? model->row (i) : nullptr;
+                    const auto* kind = i >= 0 ? model->manualRow (i) : nullptr;
+                    auto q = model->database().prepare ("SELECT name, COALESCE(out_duration_ms, -1), out_root_midi, out_bpm FROM virtual_samples WHERE id = ?");
+                    q.bind (1, id);
+                    const bool found = q.step();
+                    fields = fields && found && r != nullptr && kind != nullptr && kind->kind == AppModel::ManualRow::Kind::virtualSample
+                             && r->filename.rfind (q.text (0), 0) == 0 && r->durationMs == q.int64 (1) && r->status == "virtual"
+                             && r->rootMidi == (q.optInt (2) ? std::optional<int> ((int) *q.optInt (2)) : std::nullopt) && r->bpm == q.optReal (3);
+                }
+                const auto& info = model->manualInfo();
+                check (fields && info && info->originals == 1 && info->virtualItems == 5,
+                       "the browser lists the collection's five virtual samples beside its original, each with its own name, length, root and tempo");
+                snap (main.browser(), "virtual-rows.png");
+                {
+                    const auto view = model->currentView();
+                    model->setView (View::list);   // the list draws the "Virtual" tag in the saved order
+                    main.refreshAll();
+                    snap (main.browser(), "virtual-rows-list.png");
+                    model->setView (view);
+                    main.refreshAll();
+                }
+                // audition: rendered on a worker, then the engine's single sound
+                vExpected = -1;
+                if (auto recipe = store.recipe (store.virtualSample (vS1) ? store.virtualSample (vS1)->recipeId : 0); recipe && h != nullptr)
+                    if (auto audio = sv::render::renderAudio (*h->document().pcm(), *recipe, {}, {}); audio && audio->sampleRate > 0)
+                        vExpected = (double) audio->frames() / audio->sampleRate;   // the slice's render, independently of the app's cache
+                vRenders = model->virtualRendersMade();
+                model->select (rowOf (vS1), true);
+                vphase = 3;
+                return;
+            }
+            case 3:
+            {
+                if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
+                const double rate = model->auditionDeviceRate();
+                char b[128];
+                std::snprintf (b, sizeof b, "%.4f s (its render %.4f s)", model->lengthSeconds(), vExpected);
+                check (model->playing() && model->playingClipId() == -vS1 && vExpected > 0 && std::abs (model->lengthSeconds() - vExpected) <= 2.0 / rate
+                           && model->virtualRendersMade() == vRenders + 1,
+                       std::string ("selecting the slice's row renders it on a worker and the engine plays it: ") + b);
+                model->stop();
+                model->select (rowOf (vS1), true);   // again: from the render cache, no new render
+                vphase = 4;
+                return;
+            }
+            case 4:
+            {
+                if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
+                check (model->playing() && model->playingClipId() == -vS1 && model->virtualRendersMade() == vRenders + 1 && model->virtualRendersKept() >= 1,
+                       "selected again, it plays from the render cache (" + std::to_string (model->virtualRendersMade()) + " render made, "
+                           + std::to_string (model->virtualRendersKept()) + " kept)");
+                model->stop();
+                model->select (rowOf (vRefused), true);
+                check (! vRefusal.empty() && model->auditionProblem().find (vRefusal) != std::string::npos && model->statusText() == model->auditionProblem()
+                           && model->virtualRendersMade() == vRenders + 1,
+                       "the refused recipe plays nothing; the status gives the renderer's reason: " + model->auditionProblem());
+                // doc 10's offline badge: with the source's library offline the row says so and plays nothing
+                {
+                    const auto library = model->database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (amen));
+                    const auto state = model->database().scalarText ("SELECT state FROM libraries WHERE id = " + std::to_string (library));
+                    model->database().exec ("UPDATE libraries SET state = 'offline' WHERE id = " + std::to_string (library));
+                    model->refresh (false);
+                    const int i = rowOf (vS2);
+                    const auto* r = i >= 0 ? model->row (i) : nullptr;
+                    const bool offline = r != nullptr && ! r->libraryOnline;
+                    if (i >= 0) model->select (i, true);
+                    const auto why = model->auditionProblem();
+                    model->database().exec ("UPDATE libraries SET state = '" + state + "' WHERE id = " + std::to_string (library));
+                    model->refresh (false);
+                    check (offline && why.find ("offline") != std::string::npos && ! (model->playing() && model->playingClipId() == -vS2),
+                           "with its source's library offline, the virtual row is marked offline and plays nothing: " + why);
+                }
+                // the other slice opens in the editor from its row (Command-E; a double-click does the same)
+                model->select (rowOf (vS2), false);
+                vEditors = window->openEditors().size();
+                check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E on the virtual sample's row is handled");
+                vphase = 5;
+                return;
+            }
+            case 5:
+            {
+                EditorHost* opened = nullptr;
+                for (auto* e : window->openEditors()) if (e->openedVirtualId() == vS2) opened = e;
+                if (vWait (opened != nullptr)) return;
+                check (opened != nullptr && window->openEditors().size() == vEditors + 1 && opened->document().virtualSample()
+                           && opened->document().virtualSample()->id == vS2 && opened->document().name() == vName2 && ! opened->document().versions().empty(),
+                       "Command-E opened the editor on that virtual sample's current version (" + vName2 + ")");
+                main.browser().grabKeyboardFocus();
+                press (*window, main.browser(), cmdE, "main window (browser)");
+                check (window->openEditors().size() == vEditors + 1, "Command-E on it again brings that editor forward (no second editor)");
+                // Edit > Undo takes the last two additions away, newest first (the tile's and the question's stay)
+                const auto label = model->undoLabel();
+                model->undo();
+                const bool refusedGone = ! inCollection (vRefused) && inCollection (vS1) && inCollection (vS2);
+                model->undo();
+                const bool slicesGone = ! inCollection (vS1) && ! inCollection (vS2) && inCollection (vSliced);
+                const auto after = snapshotState();
+                check (! label.empty() && refusedGone && slicesGone,
+                       "Edit > Undo (\"" + label + "\") takes the additions away one step at a time, newest first");
+                const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
+                check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
+                       "the source sample is unchanged after adding, auditioning and opening its virtual samples (xxh3-128 " + hash + ")");
+                finish();
+                return;
+            }
+            default: finish(); return;
+        }
     }
     void finish()
     {

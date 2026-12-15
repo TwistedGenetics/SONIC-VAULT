@@ -4,9 +4,9 @@
 
 It needs macOS 13 Ventura or later on an Apple Silicon Mac, as the Phase 1 build did. **Help › What Works in This Build** lists what works and what is only shown.
 
-**How to tell it apart.** Help › About This Build reads "SONIC-VAULT 0.1.0 (Phase 1 test build)", the same words as the Phase 1 build; the version has not been renamed (a beta name is your decision). What differs is the **Git commit** and **"Database schema: 13"** (the Phase 1 build says 7).
+**How to tell it apart.** You named the milestone **SONIC-VAULT 0.2.0 Integrated Beta Test 1** (D-51, 15 December), but this build is not renamed yet: Help › About This Build still reads "SONIC-VAULT 0.1.0 (Phase 1 test build)", the same words as the Phase 1 build. What differs is the **Git commit** and **"Database schema: 13"** (the Phase 1 build says 7).
 
-About 30 minutes for the checks below, plus the install.
+About 40 minutes for the checks below, plus the install.
 
 ## 1. Before installing: keep a copy of your data
 
@@ -44,17 +44,26 @@ If the status at the top right of the window shows work in progress, let it fini
 2. In the editor, click the **Reverse** row, drag the region markers to crop, set the pitch to +3 st, and click **Normalise**. Play with **A · Processed** and **B · Original**.
 3. Press ⌘Z in the editor: it undoes the editor's last edit only. Edit › Undo in the main window still offers its own last step.
 4. **Save**. The version appears in the editor's version list. Close the editor and open it again on the same sample: your edits are there.
-5. In Finder, the original file's modification date has not changed.
+5. Click the **Spectrogram** tab: the processed result (A) or the original (B) as a spectrogram. Its design is not approved yet: say what you think of it (colours, frequency labels, detail).
+6. In Finder, the original file's modification date has not changed.
 
 ## 5. Slicing (about 5 minutes)
 
 1. In the editor on a break, choose **Transients**, then **Beat grid**, then **Equal**. Beat grid places a marker every eighth note and needs a tempo for the sample: without one, nothing changes (no message yet). Equal divides the region into as many equal slices as there are now.
 2. Add a marker by hand, then choose a method again: your marker stays.
 3. **Save**, close the editor and open it again: the markers are back.
-4. Click **Slices → N virtual samples…** and answer **Make Slices**. The button then becomes unavailable, because every slice exists.
-5. In the main window, **Edit › Undo**: the slices are removed, and the editor offers them again.
+4. Click **Slices → N virtual samples…**. Under **Put them in**, choose a collection (the one from section 3), then **Make Slices**. The button then becomes unavailable, because every slice exists.
+5. In the main window, **Edit › Undo** twice: the slices leave the collection, then they are removed, and the editor offers them again. Make them again (step 4) for section 6.
 
-## 6. The keyboard (about 5 minutes)
+## 6. Edited samples and slices in a collection (about 5 minutes)
+
+1. Click the collection: the slices are listed after its samples, each with its own length and marked **Virtual**.
+2. Click a slice: it plays after a short render. Click it again: it plays at once (the render is kept). Space stops and plays it, as for any sample. Use the arrow keys through the slices.
+3. Double-click a slice (or press ⌘E): the sample editor opens on it.
+4. In an editor, change something, then drag the tile under **Save as new variation** (it reads "Drop on a sidebar collection") onto the collection in the main window's sidebar. It asks **Save before adding?**: choose **Save and Add**. The edited sample appears in the collection.
+5. **Edit › Undo** in the main window: it leaves the collection again.
+
+## 7. The keyboard (about 5 minutes)
 
 Use headphones or your audio interface.
 
@@ -65,16 +74,17 @@ Use headphones or your audio interface.
 
 Note anything that clicks, cuts off, plays the wrong sound or the wrong level.
 
-## 7. What to send back
+## 8. What to send back
 
 1. The commit from Help › About This Build.
-2. One line per step of sections 3 to 6 ("as expected" is enough), and anything that clicked, stuttered or looked wrong.
+2. One line per step of sections 3 to 7 ("as expected" is enough), and anything that clicked, stuttered or looked wrong.
 3. Whether you keep this build or went back to Phase 1 (and, if you went back, that you restored your copy).
 4. If something failed: **Help › Show App Data Folder** and `sonic-vault.log`. It contains file paths from your library, so look through it first.
 
-## 8. What this does not cover
+## 9. What this does not cover
 
 - It is not a beta and accepts nothing: each phase's exit criteria are still reviewed by you before that phase is accepted.
-- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification and key detection, time stretching and pitch shift that keeps the length, adjusting effects, fades and gain in the editor, edited versions in the browser.
+- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification and key detection, time stretching and pitch shift that keeps the length, adjusting effects, fades and gain in the editor, edited samples and slices outside folders and collections (where they should appear is your decision), dragging the tile out to a DAW.
+- The look of the Spectrogram tab and of the Virtual marks: neither is in an approved design yet.
 - No measurements on your Mac are asked for here, and none are claimed: CI ran this build only on generated test sounds.
 - DAW drag-and-drop, hardware devices, Intel Macs and Windows.

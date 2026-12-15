@@ -22,17 +22,21 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <set>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
+
+namespace sv::render { struct SourcePcm; }
 
 namespace sv::db { class Database; }
 
@@ -514,7 +518,13 @@ public:
     /** E-6 (the sample editor's decoding and audition renders): runs `job` on a worker thread, as the
         other background jobs; the app waits for it on exit, so a job should stop early when asked.
         What it posts back to the message thread checks aliveFlag() before using the model. */
-    void startWorker (std::function<void()> job) { background.push_back (std::async (std::launch::async, std::move (job))); }
+    void startWorker (std::function<void()> job)
+    {
+        // jobs that have ended are dropped first (a virtual sample's audition starts one per render)
+        background.erase (std::remove_if (background.begin(), background.end(), [] (const std::future<void>& f)
+                          { return f.valid() && f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }), background.end());
+        background.push_back (std::async (std::launch::async, std::move (job)));
+    }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
     void playEditorClip (engine::ClipPtr clip, bool loopIt)
@@ -531,6 +541,26 @@ public:
         return clip && audioAvailable() && engine.noteOn (key, std::move (clip), gain, loopIt);
     }
     void releaseEditorNote (int key) { engine.noteOff (key); }
+
+    // ---- virtual samples in a folder's or collection's saved order (doc 10; integration-work/A-virtual) ----
+    /** The virtual sample of the selected row when it is a virtual item of a saved order (screen 07). */
+    std::optional<std::int64_t> selectedVirtualId();
+    /** The original a virtual sample is made from (its source), or nothing when it does not exist. */
+    std::optional<std::int64_t> virtualSampleSource (std::int64_t virtualId);
+    /** Adds virtual samples to a folder or collection as one organisation step (Edit > Undo); ones already
+        there are skipped. False, with the reason in the status, when refused. The editor's tile drop uses it. */
+    bool addVirtualSamples (std::int64_t node, const std::vector<std::int64_t>& virtualIds);
+    /** Audition renders of virtual samples, kept in memory within virtualRenderBudget bytes and keyed by
+        the C4 render key (the recipe's source PCM hash, recipe, default settings, renderer version) and the
+        device rate. Not C6: the render store is Stream F's sv_export, which the app does not link. */
+    static constexpr std::size_t virtualRenderBudget = 256u << 20;
+    std::size_t virtualRendersKept() const { return virtualRenders.size(); }
+    int virtualRendersMade() const { return virtualRenderCount; }
+    /** Why the virtual sample chosen last did not play (refused before rendering, or the render failed);
+        cleared by the next selection. Shown in the status. */
+    const std::string& auditionProblem() const { return playProblem; }
+    /** The engine's single sound: the clip id playing (a virtual sample's is minus its id), for tests. */
+    std::int64_t playingClipId() const { return engine.playingSampleId(); }
     /** The engine's note voices sounding (fades included), whether `key` is held there, and its gain. */
     int editorNotesSounding() const { return engine.notesSounding(); }
     bool editorNoteSounding (int key) const { return engine.noteSounding (key); }
@@ -573,6 +603,18 @@ private:
     bool scanActivityHeld = false;   // macOS user-initiated activity during a scan (no App Nap)
     double lastCheckpointMs = 0;      // last background WAL checkpoint (SV-R26)
     std::string editError;            // last failed edit, shown in the status line until the next edit
+    // virtual samples in a saved order (integration-work/A-virtual): audition renders, most recently used first
+    void auditionVirtual (std::int64_t virtualId);
+    void keepVirtualRender (const std::string& key, engine::ClipPtr clip);
+    struct VirtualRender { std::string key; engine::ClipPtr clip; std::size_t bytes = 0; };
+    std::list<VirtualRender> virtualRenders;
+    std::size_t virtualRenderBytes = 0;
+    int virtualRenderCount = 0;
+    std::shared_ptr<std::atomic<int>> virtualAuditionGeneration = std::make_shared<std::atomic<int>> (0);
+    struct VirtualSource { std::int64_t sampleId = 0; std::string audioHash; std::shared_ptr<const render::SourcePcm> pcm; };
+    VirtualSource lastVirtualSource;  // the source decoded last (the slices of one break share it), when small
+    static constexpr std::size_t virtualSourceBudget = 64u << 20;
+    std::string playProblem, playPending;
     std::thread simulatedOutput;      // Options::simulatedAudio
     std::atomic<bool> simulatedRunning { false };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }

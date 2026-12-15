@@ -150,6 +150,8 @@ public:
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };
     std::function<void (const Event&)> onEvent;
     std::function<std::optional<juce::File>()> fileToDrag;
+    /** The tile's drag (WavTile::internalDrag): the host drags its virtual sample to the app's sidebar. */
+    std::function<bool (juce::Component& tile)> tileDrag;
 
     /** The smallest size the layout is designed for (the host's window limits): the slicer keeps 620 px. */
     static constexpr int minimumWidth = 1360, minimumHeight = 860;

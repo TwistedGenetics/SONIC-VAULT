@@ -45,6 +45,8 @@ public:
     std::function<void()> onLayoutChanged;
     /** E-6: Command-E asks to open the sample editor on the selected sample. */
     std::function<void()> onOpenEditor;
+    /** doc 10: the sample editor `editorToken` had its tile dropped on folder or collection `node` (integration-work/A-virtual). */
+    std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
 private:
     bool paintOpen = false;
     int sizeOf (Panel p) const;

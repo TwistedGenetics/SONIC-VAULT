@@ -79,3 +79,82 @@ Stream C's window). The brief asked for a fixed default velocity for the on-scre
 velocity by click height, which the window displays, so the host applies it rather than override a shown
 value (a fixed value would need a change in Stream C's window). Note clips cached at one device rate are not
 remade if the device rate changes (Stream C's cache, unchanged).
+
+## Integration item: virtual samples in folders and collections (14 December 2026)
+
+**Branch:** `integration-work/A-virtual` from `a28d83f0`. **Asked by** the lead: slices and edited versions could
+be made but not used. The approved design covers their use inside collections (screen 07: "16 originals, 2
+virtual"; doc 10: drag the editor's tile into a folder, virtual samples rendered on demand, an offline badge when
+their source is offline). Where virtual samples appear outside collections is the owner's question; nothing of
+that is built. **Commits:** `aa5d9881` (hook in Stream C's window), `e5dc0e65` (app), `22632dbe` ("Put them in"), `68842f67`
+(merge of `origin/integration/2026-12-14` at `04dfa964`, the Spectrogram tab), `620152a7` (What Works text).
+
+**What works now.**
+- **Listing** (Stream B already listed them in a saved order, with their own name, `out_*` length, root and tempo
+  and the source's category and library state). Added: the virtual marker, the offline badge in the grid, and no
+  "Review" on virtual rows.
+- **Audition** (click, arrow keys, Space; `AppModel::auditionVirtual`):
+  - refused first, with the reason in the status, when the recipe does not render (`render::checkRenderable`'s
+    message), the source's library is offline, the file is missing or behind an absent alias target, or the
+    catalogue's PCM hash differs from the recipe's;
+  - otherwise rendered on a worker (`startWorker`): the source is decoded through C1, or the one decoded last is
+    reused (at most 64 MB); `EditorDocument::processedClip` renders, verifies the PCM against the recipe and
+    resamples to the device rate; the clip is played by the engine's single sound;
+  - **cache: in memory, not C6.** The C6 render store is in Stream F's `sv_export`, which the app does not link.
+    Up to 256 MB, least recently used first, keyed by the C4 render key (`FileRenderer::keyFor` on the recipe's own
+    source description, default settings) and the device rate.
+  - Rule 3: the engine is unchanged. The audio thread only reads clips and returns them through its retire queue;
+    an evicted clip that is sounding keeps the engine's own reference.
+- **Opening:** ⌘E or a double-click on a virtual row opens the editor on that virtual sample's current version
+  (`EditorHost::openAsync (…, virtualId)`); ⌘E again brings it forward.
+- **Adding:**
+  - The editor's tile is available. Dragging it onto a sidebar folder or collection is an in-app JUCE drag
+    (EditorHost is a `DragAndDropContainer`; the Sidebar a `DragAndDropTarget`, with the refusals it gives samples).
+    It adds the editor's virtual sample as one organisation step (`AppModel::addVirtualSamples`). With unsaved
+    changes, or before the first save, it asks "Save before adding?" and saves as the window's Save does.
+  - "Make slices?" offers **Put them in**: no folder or collection by default (as before), or any folder,
+    collection or project; the slices made are added there as one more step. Without it, a slice could not
+    reach a collection: the tile needs the slice open in the editor, which needs it in a collection.
+- `startWorker` drops finished jobs before adding one.
+
+**Hooks in other streams' code (recorded).** Stream C: `WavTile::internalDrag` and `EditorWindowA::tileDrag` (two
+members, three lines; nothing changes when the host does not set them). Stream B's sidebar code in `app/gui/Panels.cpp`:
+the four `DragAndDropTarget` methods, `planVirtualDrop` and `onEditorTileDropped`; the `tag` lambda accepts no icon.
+
+**GUI deviations for the owner (no mockup draws these).**
+
+| # | Where | In the app | Why |
+|---|---|---|---|
+| AV-1 | Browser, a virtual row | List view (saved order): a text-only "Virtual" tag in the sky outline of B's "Linked" tag, in the rating's place when the row is narrow. Grid and cards: "Virtual" in sky where catalogue rows show "Review". Compact and waveform views: no marker (they have no tag slot) | The marker the lead asked for, kept minimal; a linked one keeps B's "Linked · in N places" |
+| AV-2 | Browser, a virtual row whose source is offline | List: B's amber "<library> offline" tag; grid and cards: "Source offline" in the warning ink; the name dimmed as for any offline row | doc 10's offline badge |
+| AV-3 | Grid and cards | A virtual row never shows "Review" | It carries its source's category without a confidence, so it read "Review"; the Review queue holds catalogue samples |
+| AV-4 | "Make slices?" | A "Put them in" box: "Not in a folder or collection" (default) and every folder, collection and project with its path | The only way for a slice to reach a collection (above) |
+| AV-5 | The editor's tile ("Drop on a sidebar collection") | Drags into the main window's sidebar only. Dragging out to a DAW or the Finder still needs a rendered WAV in the render store (C6, Stream F) | Stream C's GUI-DEVIATIONS I-2 still says the tile is unavailable (Stream C's file, not changed here) |
+| AV-6 | Double-click | Opens the editor on a virtual row only; a catalogue row keeps Phase 1's behaviour (its click auditioned it) | — |
+| AV-7 | Inspector | Selecting a virtual row shows no Sample tabs (B's behaviour, unchanged); a refusal or a render in progress is in the top bar's status | — |
+
+**Tests (cloud workspace, Linux, GCC, RelWithDebInfo; through svbuild, svtest and svrun).**
+- `--integration-selftest`: 66 checks, 0 failed, 19 of them new. In order:
+  - the tile dropped through the sidebar's real drop handler: refused on a smart folder; on the collection,
+    with an unsaved change, "Save before adding?", then Save and Add (a version saved, the item added);
+  - "Make slices?" with "Put them in" the collection: the new slice is in it;
+  - two slices added; a recipe the renderer refuses added; the browser's five virtual rows with their fields;
+  - audition: the length equals an independent render of the slice (0.7062 s against 0.7062 s); again from the
+    cache (1 render made, 1 kept); the refused recipe and an offline source play nothing and say why;
+  - ⌘E opens the slice's current version, and again brings it forward;
+  - Edit › Undo removes the additions newest first; the source is unchanged (xxh3-128 7f466558ab8a247bafae098d98cd1457).
+- `--editor-selftest`: 53 checks, 0 failed at `22632dbe` (unchanged; its Make Slices step keeps the default);
+  54 after the merge (Stream C's Spectrogram check).
+- At `22632dbe`, before the merge: gui suite 592 tests, 3 failed (exactly the intended key/0.3.0, editor S-5
+  harness and ai_dsp_port_validation_report), 2 skipped (the real-volume export tests). Under **gui-asan**
+  (ASan and UBSan): editor 53/0, integration 66/0, evidence exit 0, 0 sanitizer reports.
+- At `620152a7`, after the merge: gui suite 598 tests, 3 failed (the same three), 2 skipped. Editor 54/0,
+  integration 66/0, evidence exit 0 (plain gui build). Under **gui-tsan**: editor 54/0,
+  integration 66/0, evidence exit 0, 0 ThreadSanitizer reports (the audition render worker and its hand-over
+  are new threading in the app; the engine is unchanged).
+
+**Open.** Where virtual samples appear outside collections (owner's question; virtual sample discoverability is in
+Stream A's scope since D-51, 15 December; nothing of it is built here). The tile's drag out to a DAW (C6, Stream F).
+GUI-DEVIATIONS I-2 (Stream C's file) to be reworded: "the WAV drag tile drags the virtual sample into a sidebar
+folder or collection; dragging a rendered WAV out waits for the render store". A double-click is not exercised
+by the self-test; it calls the same path as ⌘E.

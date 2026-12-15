@@ -88,6 +88,10 @@ MainComponent::MainComponent (AppModel& m)
         sidebar.repaint();
     };
     top.onTab = [this] (int t) { showTab (t); };
+    // doc 10 (integration-work/A-virtual): a virtual sample opens in the editor on double-click, as with Command-E;
+    // the editor's tile dropped on the sidebar goes back to that editor (MainWindow)
+    browserPanel.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
+    sidebar.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     top.onScopeChanged = [this] { sidebar.repaint(); browserPanel.updateFromModel(); };
     top.updateFromModel();
     inspectorPanel.updateFromModel();
