@@ -168,6 +168,10 @@ the beta's name: `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, 
 read-me), the KI-73 guard test, the SQLite acceptance package, the KI-72 `hdiutil` serialisation, the D-42 table and A-Q3's candidate images.
 Locally (A, at the 38a54b92 code): `--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0.
 
+**Run 18 (`7018bfcd`, run 49454823709, started 03:25):** B's D-51 work (virtual sample Info tab AV-7, row commands in a saved order,
+the D-09 copier, batch undo, collection export and import, Play in order) merged on top of run 17 and the records; five app files auto-merged.
+Local gui suite and self-tests on the merged tree queued.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
