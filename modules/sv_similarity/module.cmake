@@ -38,3 +38,17 @@ if(NOT MSVC)
                               "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity/src/VectorStore.cpp"
     PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
+
+# sv_similarity_service (Stream E, session of 15 December 2026): similarity in the integrated app, over the
+# library database. The background indexer (feature vectors into feature_vectors, migration 0011; a rebuildable
+# cache file of fingerprints and verified pairs), the near-duplicate groups (duplicate_groups kind 'near'), your
+# pair decisions (near_duplicate_decisions) and the queries the interface makes. Its sources live in
+# modules/sv_similarity_service/, outside this folder, so that sv_similarity itself keeps no database access
+# and no file write of its own (test_kinds.cpp scans this folder for both); the service has its own source scan
+# (tests/streams/similarity_service/test_service_invariants.cpp).
+if(TARGET sv_db AND TARGET sv_audio_io AND TARGET sv_library)
+  add_library(sv_similarity_service STATIC "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/src/LibrarySimilarity.cpp")
+  target_include_directories(sv_similarity_service PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/include")
+  target_link_libraries(sv_similarity_service PUBLIC sv_similarity sv_core PRIVATE sv_db sv_audio_io sv_library sv_contracts sv_build_flags)
+  set_target_properties(sv_similarity_service PROPERTIES FOLDER modules)
+endif()
