@@ -142,8 +142,13 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     auto unreviewed = [&] (const std::string& what)
     { out.push_back ({ "unsupported_stage", what + " is defined (DSP-SPECIFICATIONS.md) but not yet reviewed; refused unless proposed methods are enabled" }); };
     if (r.region.dcRemove.value_or (false) && ! proposed) unreviewed ("DC removal (stage 3, tg.dc-remove/1)");
-    // stage 3b, tg.channels/1: enabled by default since 15 December (DSP-SPECIFICATIONS §2.1, measured; the lead's
-    // item of 05:27, D-51); until then refused unless proposed methods were enabled
+    // stage 3b, tg.channels/1: refused unless proposed methods are enabled or channelsByDefault (DSP-SPECIFICATIONS
+    // §2.1: measured for enabling on 15 December, held because (Ca) was not met as written)
+    const bool channelsOn = proposed || channelsByDefault;
+    bool anyPolarity = false;
+    if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyPolarity |= b;
+    if ((r.channels.mode != ChannelMode::preserve || anyPolarity) && ! channelsOn) unreviewed ("channel mode " + std::string (toString (r.channels.mode)) + " or polarity (stage 3b, tg.channels/1)");
+    if (channelsOn)
     {
         const auto in = r.source.channels;
         const auto mode = r.channels.mode;
@@ -530,7 +535,10 @@ Result<void> checkConversion (int sourceRate, int sourceChannels, double targetR
         if (! offered)
             return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
                            + " channels is not offered (C to 1 and 1 to 2 only, DSP-SPECIFICATIONS §9)");
-        // tg.channels/1 (mono_sum, mono_to_stereo): enabled by default since 15 December (§2.1)
+        if (! options.enableProposedMethods && ! channelsByDefault)
+            return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
+                           + " channels uses tg.channels/1 (" + (targetChannels == 1 ? "mono_sum" : "mono_to_stereo")
+                           + "), which is defined (DSP-SPECIFICATIONS §2) but not yet reviewed; refused unless proposed methods are enabled");
     }
     return {};
 }

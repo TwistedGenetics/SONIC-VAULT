@@ -1,5 +1,10 @@
-// tg.channels/1 (DSP-SPECIFICATIONS §2), validated for use by default: targets (Ca) to (Ch) of §2.1, committed
-// before these tests (2f14ebd5). Every check runs with default options (no proposed methods). References are
+// tg.channels/1 (DSP-SPECIFICATIONS §2), measured for use by default: targets (Ca) to (Ch) of §2.1, committed
+// before these tests (2f14ebd5). Every check runs with validated() options: the default options once
+// sv::render::channelsByDefault is true, proposed methods enabled while it is held (the recipes here use no other
+// proposed stage, so the bytes are the same either way). While held, the default path is checked to refuse.
+// (Ca)'s reconstruction clause: §2's property is checked (exact wherever L + R and L - R are exact in double,
+// otherwise within 1 ulp of max(|L|, |R|)), and the frames failing the clause as written (unconditionally exact)
+// are counted and printed (§2.1, measured: not met as written; the amendment waits for the lead). References are
 // the formulas themselves evaluated in double (exact for float32 and 24-bit inputs, §2), and levels from a
 // projection onto the known frequency over a whole number of cycles (no leakage), checked against the
 // analytic |cos(phi/2)|, |sin(phi/2)| and 1/2. With SV_CHANNELS_DUMP=<dir> the inputs and outputs are written
@@ -9,7 +14,9 @@
 #include "sv/render/Render.h"
 #include "sv/render/Renderer.h"
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <complex>
 #include <cstdlib>
 #include <fstream>
@@ -38,12 +45,27 @@ SourcePcm pcmOf (int rate, std::int64_t frames, int channels, const std::functio
     return p;
 }
 
+/** The default options if channelsByDefault, otherwise proposed methods enabled (DSP-SPECIFICATIONS 2.1, held). */
+RenderOptions validated()
+{
+    RenderOptions o;
+    o.enableProposedMethods = ! channelsByDefault;
+    return o;
+}
+
+/** a + b's rounding error in double (TwoSum; exact without contraction, -ffp-contract=off): 0 iff a + b is exact. */
+double sumError (double a, double b)
+{
+    const double s = a + b, bb = s - a;
+    return (a - (s - bb)) + (b - bb);
+}
+
 std::vector<std::vector<double>> render (const SourcePcm& p, rc::ChannelMode mode, std::optional<std::vector<bool>> flip = std::nullopt)
 {
     auto r = recipeFor (p);
     r.channels.mode = mode;
     r.channels.invertPolarity = std::move (flip);
-    auto out = renderAudio (p, r);   // default options
+    auto out = renderAudio (p, r, validated());
     INFO ((out.ok() ? std::string() : out.error().code + ": " + out.error().message));
     REQUIRE (out.ok());
     return out->channels;
@@ -83,7 +105,7 @@ std::vector<std::vector<double>> asDouble (const SourcePcm& p)
 
 } // namespace
 
-TEST_CASE ("channels tg.channels/1 by default: every mode equals its formula bit for bit; keys before rendering (DSP-SPECIFICATIONS 2.1 Ca)", "[editor][channels]")
+TEST_CASE ("channels tg.channels/1: every mode equals its formula bit for bit; reconstruction; keys before rendering (DSP-SPECIFICATIONS 2.1 Ca)", "[editor][channels]")
 {
     const int fs = 44100;
     const auto ints = svtest::editor::integerSignal ("lcg", 8820, 2, 31);
@@ -107,22 +129,51 @@ TEST_CASE ("channels tg.channels/1 by default: every mode equals its formula bit
         const auto left = render (p, rc::ChannelMode::left), right = render (p, rc::ChannelMode::right), swapped = render (p, rc::ChannelMode::swap);
         const auto kept = render (p, rc::ChannelMode::preserve, std::vector<bool> { true, false });
         REQUIRE ((mid.size() == 1 && side.size() == 1 && mono.size() == 1 && left.size() == 1 && right.size() == 1 && swapped.size() == 2 && kept.size() == 2));
-        std::size_t bad = 0;
+        std::size_t bad = 0, asWritten = 0, inexact = 0;
+        double worstUlp = 0;
         for (std::size_t n = 0; n < L.size(); ++n)
         {
             bad += mid[0][n] == (L[n] + R[n]) / 2.0 ? 0 : 1;
             bad += side[0][n] == (L[n] - R[n]) / 2.0 ? 0 : 1;
-            bad += (mid[0][n] + side[0][n] == L[n] && mid[0][n] - side[0][n] == R[n]) ? 0 : 1;
+            // reconstruction: §2's property (exact wherever L + R and L - R are exact, otherwise within one rounding,
+            // here 1 ulp of max(|L|, |R|)); the unconditional clause as (Ca) was written is counted, not hidden
+            const bool exactRecon = mid[0][n] + side[0][n] == L[n] && mid[0][n] - side[0][n] == R[n];
+            asWritten += exactRecon ? 0 : 1;
+            if (sumError (L[n], R[n]) == 0 && sumError (L[n], -R[n]) == 0)
+                bad += exactRecon ? 0 : 1;
+            else
+            {
+                ++inexact;
+                const double big = std::max (std::abs (L[n]), std::abs (R[n]));
+                const double ulp = std::nextafter (big, 2 * big + 1) - big;
+                worstUlp = std::max ({ worstUlp, std::abs ((mid[0][n] + side[0][n]) - L[n]) / ulp, std::abs ((mid[0][n] - side[0][n]) - R[n]) / ulp });
+            }
             bad += mono[0][n] == ((0.0 + L[n]) + R[n]) / 2.0 ? 0 : 1;
             bad += (left[0][n] == L[n] && right[0][n] == R[n] && swapped[0][n] == R[n] && swapped[1][n] == L[n]) ? 0 : 1;
             bad += (kept[0][n] == -L[n] && kept[1][n] == R[n]) ? 0 : 1;
         }
         CHECK (bad == 0);
+        CHECK (worstUlp <= 1.0);
+        if (name == "24-bit") CHECK (inexact == 0);   // 24-bit material: L + R and L - R always exact (§2)
+        std::printf ("channels (Ca) %s: %zu frames; formulas and polarity bit for bit except at %zu checks; L +/- R inexact in double at %zu frames, "
+                     "reconstruction there within %.3g ulp of max(|L|,|R|); (Ca) as written (M + S = L and M - S = R exactly, unconditionally): "
+                     "fails at %zu frames\n", name.c_str(), L.size(), bad, inexact, worstUlp, asWritten);
         dump ("ca-" + name, in, { mid[0], side[0], mono[0] }, "modes mid side mono_sum");
+        // the default path while channelsByDefault is held: refused, the same from renderAudio and checkRenderable
+        if (! channelsByDefault)
+        {
+            auto r = recipeFor (p);
+            r.channels.mode = rc::ChannelMode::mid;
+            const auto refused = renderAudio (p, r);
+            REQUIRE_FALSE (refused.ok());
+            CHECK (refused.error().code == "unsupported_stage");
+            const auto errs = checkRenderable (r);
+            CHECK (std::any_of (errs.begin(), errs.end(), [] (const sv::Error& e) { return e.code == "unsupported_stage"; }));
+        }
         // through FileRenderer: keyFor() before rendering equals the render's key; the bytes are those of the same
-        // recipe rendered with proposed methods enabled (enabling by default changes no output)
+        // recipe rendered with proposed methods enabled (enabling by default would change no output)
         const MemoryPcmSource src (p);
-        FileRenderer byDefault;
+        FileRenderer byDefault ({}, validated());
         RenderOptions on;
         on.enableProposedMethods = true;
         FileRenderer proposed ({}, on);
@@ -216,7 +267,7 @@ TEST_CASE ("channels tg.channels/1: levels against |cos(phi/2)|, |sin(phi/2)| an
     dump ("cd-four", fin, { fm[0] }, "rate 44100\nfreq 1000");
 }
 
-TEST_CASE ("channels tg.channels/1 in convert(): C -> 1 and 1 -> 2 by default, with and without a rate change; refusals (DSP-SPECIFICATIONS 2.1 Ce Cf)", "[editor][channels]")
+TEST_CASE ("channels tg.channels/1 in convert(): C -> 1 and 1 -> 2, with and without a rate change; refusals (DSP-SPECIFICATIONS 2.1 Ce Cf)", "[editor][channels]")
 {
     const double A = 0.5, phi = pi / 3;
     const auto p = pcmOf (44100, 44100, 2, [A, phi] (int c, std::int64_t n) { return A * std::sin (2 * pi * 1000.0 * (double) n / 44100.0 + (c == 1 ? phi : 0.0)); });
@@ -224,8 +275,11 @@ TEST_CASE ("channels tg.channels/1 in convert(): C -> 1 and 1 -> 2 by default, w
     a.sampleRate = 44100;
     a.channels = asDouble (p);
     // without a rate change: the formula, bit for bit
-    REQUIRE (checkConversion (44100, 2, 44100, 1).ok());
-    REQUIRE (checkConversion (44100, 1, 44100, 2).ok());
+    REQUIRE (checkConversion (44100, 2, 44100, 1, validated()).ok());
+    REQUIRE (checkConversion (44100, 1, 44100, 2, validated()).ok());
+    // the default path while channelsByDefault is held: refused (unsupported_settings)
+    CHECK (checkConversion (44100, 2, 44100, 1).ok() == channelsByDefault);
+    CHECK (checkConversion (44100, 1, 48000, 2).ok() == channelsByDefault);
     const auto mono = convertAudio (a, 44100, 1);
     REQUIRE (mono.ok());
     std::size_t bad = 0;
@@ -247,9 +301,9 @@ TEST_CASE ("channels tg.channels/1 in convert(): C -> 1 and 1 -> 2 by default, w
     const auto up = convertAudio (formula, 96000, 2), rateOnly = convertAudio (formula, 96000, 1);
     REQUIRE ((up.ok() && rateOnly.ok()));
     CHECK ((up->channels.size() == 2 && up->channels[0] == up->channels[1] && up->channels[0] == rateOnly->channels[0]));
-    // through FileRenderer with default options: conversionKeyFor() equals each conversion's key
+    // through FileRenderer with validated() options: conversionKeyFor() equals each conversion's key
     const MemoryPcmSource src (p);
-    FileRenderer f;
+    FileRenderer f ({}, validated());
     svtest::TempDir tmp;
     sv::contracts::CancelToken cancel;
     for (const auto& [rate, channels] : std::vector<std::pair<double, int>> { { 0, 1 }, { 48000, 1 }, { 96000, 1 } })
@@ -264,8 +318,8 @@ TEST_CASE ("channels tg.channels/1 in convert(): C -> 1 and 1 -> 2 by default, w
         CHECK (*key == res->key);
     }
     // still refused: 2 -> 3 and 3 -> 2
-    CHECK (checkConversion (44100, 2, 44100, 3).error().code == "unsupported_settings");
-    CHECK (checkConversion (44100, 3, 44100, 2).error().code == "unsupported_settings");
+    CHECK (checkConversion (44100, 2, 44100, 3, validated()).error().code == "unsupported_settings");
+    CHECK (checkConversion (44100, 3, 44100, 2, validated()).error().code == "unsupported_settings");
 
     // (Cf) recipe modes that do not fit, and too many polarity entries: the same from render() and keyFor()
     const auto m1 = pcmOf (44100, 4410, 1, [] (int, std::int64_t n) { return 0.2 * std::sin ((double) n); });

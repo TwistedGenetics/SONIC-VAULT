@@ -422,9 +422,10 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     auto with = [&] (auto&& change) { rc::Recipe r = base; change (r); return attempt (r); };
 
     CHECK (with ([] (rc::Recipe& r) { r.region.dcRemove = true; }) == "unsupported_stage");
-    // tg.channels/1 renders by default since 15 December (DSP-SPECIFICATIONS 2.1; refused here until then)
-    CHECK (with ([] (rc::Recipe& r) { r.channels.mode = rc::ChannelMode::monoSum; }) == "ok");
-    CHECK (with ([] (rc::Recipe& r) { r.channels.invertPolarity = std::vector<bool> { false, true }; }) == "ok");
+    // tg.channels/1: refused by default unless sv::render::channelsByDefault (DSP-SPECIFICATIONS 2.1; held)
+    const std::string channelsDefault = channelsByDefault ? "ok" : "unsupported_stage";
+    CHECK (with ([] (rc::Recipe& r) { r.channels.mode = rc::ChannelMode::monoSum; }) == channelsDefault);
+    CHECK (with ([] (rc::Recipe& r) { r.channels.invertPolarity = std::vector<bool> { false, true }; }) == channelsDefault);
     CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; r.pitch.mode = rc::PitchMode::shift; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.pitch.fineCents = 0.5; r.pitch.mode = rc::PitchMode::shiftFormant; }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.pitch.transposeSemitones = 1; r.engine.algorithms.resampler = "tg.sinc.kaiser/1"; }) == "unsupported_algorithm");
@@ -622,8 +623,8 @@ TEST_CASE ("convert(): exact word length and conversion-only key; conversions no
     CHECK (f.convert (*src.reader, explicitSame, fx.renders, cancel)->key == c16->key);
     // Until the seventh increment every rate or channel change was refused here. DSP-SPECIFICATIONS §9:
     // 48 -> 44.1 kHz is now converted (measured in test_convert.cpp); a rate outside the export rates and
-    // other formats are still refused. A channel change C -> 1 is converted by default since 15 December
-    // (tg.channels/1, §2.1; refused here until then).
+    // other formats are still refused. A channel change C -> 1 is refused by default unless
+    // channelsByDefault (tg.channels/1, §2.1; held).
     RenderSettings src44 = s16, src22 = s16, mono = s16, aiff = s16;
     src44.sampleRate = 44100;
     src22.sampleRate = 22050;
@@ -634,8 +635,13 @@ TEST_CASE ("convert(): exact word length and conversion-only key; conversions no
     CHECK (c44->frames == 8269);   // round-half-even(9000 x 44100 / 48000 = 8268.75)
     CHECK (f.convert (*src.reader, src22, fx.renders, cancel).error().code == "unsupported_settings");
     const auto cMono = f.convert (*src.reader, mono, fx.renders, cancel);
-    REQUIRE (cMono.ok());
-    CHECK (cMono->key != c16->key);
+    if (channelsByDefault)
+    {
+        REQUIRE (cMono.ok());
+        CHECK (cMono->key != c16->key);
+    }
+    else
+        CHECK (cMono.error().code == "unsupported_settings");
     CHECK (f.convert (*src.reader, aiff, fx.renders, cancel).error().code == "unsupported_settings");
     // write guards and cancellation as render()
     CHECK (f.convert (*src.reader, s16, fx.library, cancel).error().code == "output_in_library");
@@ -748,7 +754,7 @@ TEST_CASE ("render/1.2: keyFor and conversionKeyFor give the render's key and ra
         { "44.1 -> 96 kHz, 16-bit TPDF", [] (RenderSettings& s) { s.sampleRate = 96000; s.bitDepth = 16; s.ditherMode = "tpdf"; }, "ok" },
         { "44.1 -> 22.05 kHz", [] (RenderSettings& s) { s.sampleRate = 22050; }, "unsupported_settings" },
         { "non-integer rate", [] (RenderSettings& s) { s.sampleRate = 48000.5; }, "unsupported_settings" },
-        { "channel conversion, default path (by default since 15 December, 2.1)", [] (RenderSettings& s) { s.channels = 1; }, "ok" },
+        { "channel conversion, default path (2.1: ok only if channelsByDefault)", [] (RenderSettings& s) { s.channels = 1; }, channelsByDefault ? "ok" : "unsupported_settings" },
         { "2 -> 1 channels, proposed", [] (RenderSettings& s) { s.channels = 1; }, "ok", true },
         { "2 -> 1 channels and 44.1 -> 48 kHz, proposed", [] (RenderSettings& s) { s.channels = 1; s.sampleRate = 48000; }, "ok", true },
         { "2 -> 3 channels, proposed", [] (RenderSettings& s) { s.channels = 3; }, "unsupported_settings", true },
