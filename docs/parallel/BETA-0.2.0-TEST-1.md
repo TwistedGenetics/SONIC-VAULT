@@ -8,9 +8,9 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `e1db3339`: integration run 17 (49446656675), only the 3 intended gating failures on every job |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49446656675 |
-| SHA-256 | `1473a5af4f9293971643840d5dd7dd0825c31bbbf7e5a33065fe424632862744` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest fully tested head | `966fb2c5`: integration run 21 (49471963021), all six streams' D-51 work, only the 3 intended gating failures on every job |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-966fb2c5-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49471963021 |
+| SHA-256 | `ae97eb07a383c245e1aaed06d2545711ec536fb44744f7e8791c7bfe9f6e2261` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
 | Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |
@@ -80,6 +80,8 @@ above:
 | D-42 | macOS SV-R26 interface wait: eight-run table recorded (A); cause not yet found |
 | Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
 | Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
+| INV-01 scan abort (macOS, once) | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument" (a mutex used after destruction is suspected); it passed in runs 19 and 21 and on every other platform. Stream A is investigating; **a candidate is not proposed until this is understood** |
+| Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
 ## 5. Independent review evidence
 

@@ -196,9 +196,15 @@ passed in run 19 and on the other platforms; Stream A is investigating (a mutex 
 with A's activation step ("app not active, window not focused" at the start; focused after one 100 ms tick). run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
 peak fix, E's latest similarity work and the Windows test-name fix. F's export fixes are still to come.
 
-**Run 21 (`966fb2c5`, run 49471963021, started 05:34):** run 20 plus F's export fixes, A's audio-hash successions with **migration 14**
+**Run 21 (`966fb2c5`, run 49471963021): every stream's D-51 work, clean apart from the 3 intended gating failures on every job.** Linux
+ASan/UBSan 643/646, no sanitizer report; Windows 631/634; macOS 648/651 with every app step passing (screenshots, evidence, editor, integration,
+similarity and export self-tests, SV-R26, DMG, opening existing libraries); macOS TSan 645/648, no warning; Linux GUI passed (completed 06:22).
+DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-966fb2c5-macOS.dmg`, SHA-256
+`ae97eb07a383c245e1aaed06d2545711ec536fb44744f7e8791c7bfe9f6e2261`. run 20 plus F's export fixes, A's audio-hash successions with **migration 14**
 (`0014_audio_hash_successions`, byte-identical to A's proposal; ADR-0033, proposed) and C's records. **Locally at `0f3a3656` (same code; 05:33):
 gui suite 643/646, only the 3 intended failures**; `--editor-selftest` 60/60, `--integration-selftest` 88/88, evidence exit 0, 0 sanitizer reports.
+
+**Run 22 (`0d4aeed0`, run 49478790101, started 06:23):** run 21 plus D's cheaper suggestion pass and records.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
