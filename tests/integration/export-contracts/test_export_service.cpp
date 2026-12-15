@@ -19,6 +19,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
 #include <iterator>
+#include <atomic>
+#include <chrono>
+#include <functional>
 #include <thread>
 
 using namespace svtest;
@@ -80,13 +83,13 @@ struct App
     {
         ex::ExportProgress progress;
         std::optional<sv::Result<ex::ExportOutcome>> result;
+        std::atomic<bool> finished { false };
         if (cancelAtOnce) cancel.cancel();
-        std::thread worker ([&] { result.emplace (service->run (p, cancel, progress)); });
+        std::thread worker ([&] { result.emplace (service->run (p, cancel, progress)); finished.store (true); });
         std::size_t seenDone = 0;
-        while (progress.stage.load() != ex::ExportProgress::finished && worker.joinable())
+        while (! finished.load())   // the app's timer reads the progress the same way
         {
             seenDone = std::max (seenDone, progress.done.load());
-            if (result) break;
             std::this_thread::sleep_for (std::chrono::milliseconds (2));
         }
         worker.join();

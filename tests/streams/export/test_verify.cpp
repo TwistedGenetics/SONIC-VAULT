@@ -4,6 +4,8 @@
 // that a change to a written file is caught (a check that cannot fail would prove nothing).
 #include "ExportTestSupport.h"
 #include "sv/audio_io/PcmReader.h"
+#include "sv/core/Json.h"
+#include "sv/core/Util.h"
 #include "sv/export/Programs.h"
 #include "sv/export/Verify.h"
 
