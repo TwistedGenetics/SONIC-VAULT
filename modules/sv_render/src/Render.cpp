@@ -4,6 +4,7 @@
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Eq.h"
 #include "sv/dsp/StereoWidth.h"
+#include "sv/dsp/Vintage.h"
 #include "sv/dsp/Fades.h"
 #include "sv/dsp/LoopCrossfade.h"
 #include "sv/dsp/Loudness.h"
@@ -167,8 +168,8 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
         if (outputFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
     }
     if (r.time.mode != TimeMode::none) unsupported ("time stretching (stage 5b)");
-    // stage 6: eq (tg.eq.biquad/1, §10) and stereo width (tg.width/1, §11); every other effect type needs a
-    // decision first (docs/research/editor/REFUSED-STAGES.md)
+    // stage 6: eq (tg.eq.biquad/1, §10), stereo width (tg.width/1, §11) and the vintage sampler's measured
+    // styles (tg.vintage/1, §12); every other effect type needs a decision first (docs/research/editor/REFUSED-STAGES.md)
     for (const auto& e : r.effects)
     {
         if (e.bypass) continue;
@@ -198,6 +199,14 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
             if (w->bassMonoHz.value_or (0.0) > 0) unsupported ("stereo width with bass_mono_hz (it needs a crossover design, a reviewer decision)");
             if (channelsOut (r) != 2)
                 out.push_back ({ "channel_mode_mismatch", "stereo width applies to two channels; stage 6 has " + std::to_string (channelsOut (r)) });
+        }
+        else if (const auto* v = std::get_if<VintageSamplerParams> (&e.params))
+        {
+            if (! pinned (dsp::vintageMethod)) continue;
+            const std::string machine (toString (v->machine));
+            if (! dsp::vintageStyle (machine))
+                out.push_back ({ "unsupported_stage", "vintage sampler: " + dsp::vintageRefusal (machine) + "; renderer " + std::string (rendererVersion)
+                                                      + " implements the SP-1200, MPC60 and S1000 styles (tg.vintage/1)" });
         }
         else unsupported ("effect " + std::string (e.type()) + " (stage 6)");
     }
@@ -319,7 +328,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
     }
     const std::int64_t m = outputFrames (r);   // frames from here on
 
-    // ---- stage 6: effects, in the chain's order (eq and stereo width; checkRenderable refused the rest)
+    // ---- stage 6: effects, in the chain's order (eq, stereo width, the vintage sampler's styles; checkRenderable refused the rest)
     for (const auto& e : r.effects)
     {
         if (e.bypass) continue;
@@ -337,6 +346,12 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         {
             dsp::applyStereoWidth (out.channels[0], out.channels[1], w->width);
             out.methods.emplace_back (dsp::widthMethod);
+        }
+        else if (const auto* v = std::get_if<VintageSamplerParams> (&e.params))
+        {
+            const auto style = dsp::vintageStyle (std::string (toString (v->machine)));   // checkRenderable refused the others
+            for (auto& c : out.channels) dsp::applyVintage (c, (double) out.sampleRate, *style, v->drive, v->mix);
+            out.methods.emplace_back (dsp::vintageMethod);
         }
         if (cancelled()) return cancelError;
     }

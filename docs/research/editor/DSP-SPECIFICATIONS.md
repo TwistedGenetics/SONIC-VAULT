@@ -741,7 +741,10 @@ the machines' published nominal word length and sample rate, and every other cho
      and its timing is within one render frame of m / fm. When fm ≥ fs, this step is omitted.
   4. **Word length.** With L = 2^(b − 1): q(v) = clamp(nearbyint(v · L), −L, L − 1) / L. Round to nearest,
      ties to even. The clamp is the converter's full scale.
-  5. **Output filter** (MPC60 and S1000 styles): as step 2, after the quantiser.
+  5. **Output filter** (MPC60 and S1000 styles): as step 2, after the quantiser. *Amended before the first
+     measurement, disclosed:* every sample whose magnitude is below 2⁻⁶⁴ after this filter becomes 0.
+     2⁻⁶⁴ is 2⁻⁴⁹ below the 16-bit step. Without it, the filter's decaying tail after the quantised signal
+     ends would pass through denormals, and target (Vh) rules them out.
   6. **Mix.** out = dry + mix · (wet − dry). When mix = 1 the output is exactly the wet signal, and when
      mix = 0 it is exactly the dry one.
   Channels are processed independently and the length is unchanged. The stage sits in stage 6, in the
