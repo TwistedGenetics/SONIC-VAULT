@@ -27,6 +27,7 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 11, "0011_near_duplicates", std::string (embedded::schema::text ("0011_near_duplicates.sql")) });
         m.push_back ({ 12, "0012_render_cache", std::string (embedded::schema::text ("0012_render_cache.sql")) });
         m.push_back ({ 13, "0013_slice_markers", std::string (embedded::schema::text ("0013_slice_markers.sql")) });
+        m.push_back ({ 14, "0014_audio_hash_successions", std::string (embedded::schema::text ("0014_audio_hash_successions.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();
