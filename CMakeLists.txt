@@ -6,7 +6,7 @@ include(cmake/SvBranding.cmake)
 # macOS 13 Ventura is the approved minimum (D-05). Never raise this silently.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version (approved: 13.0)")
 
-project(SonicVault VERSION 0.1.0 DESCRIPTION "${SV_PRODUCT_NAME}" LANGUAGES C CXX)
+project(SonicVault VERSION 0.2.0 DESCRIPTION "${SV_PRODUCT_NAME}" LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX)
 endif()

@@ -10,6 +10,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -118,13 +119,63 @@ public:
     static constexpr double underrunRecoverMs = 20.0;  // audio buffered ahead before playing resumes
     std::int64_t lastStartNanos() const { return startedAtNanos.load(); }
 
+    // ---- note voices: the sample editor's keyboard (P-11; GUI-DEVIATIONS K-1, K-2) ------------------
+    // A second, independent pool beside the single sound above: play(), stop(), setLoop(), isPlaying()
+    // and the position/length state concern the single sound only and are unchanged; noteOn() and
+    // noteOff() never touch it. The master volume (setVolume) applies to both. Every voice slot is
+    // pre-allocated in the engine; a note's clip is made and owned off the audio thread, and a voice's
+    // reference goes back through the same retire queue as the single sound's (collectGarbage), so the
+    // audio thread never allocates, frees, locks or touches disk for a note (rule 3).
+    /** Notes that may sound at once (held, or ringing on after a one-shot release is not yet due).
+        A note-on beyond this steals the voice started longest ago, which fades out over noteFadeMs. */
+    static constexpr int maxNotes = 16;
+    /** Voice slots: twice maxNotes, so a stolen, released or retriggered voice keeps its slot while it
+        fades. Only when every slot is busy (more than maxNotes fades started within one noteFadeMs) is
+        the quietest fading voice cut at once; that is counted (notesCut). */
+    static constexpr int noteSlots = 2 * maxNotes;
+    /** The fade of a note-off, a stolen voice, a retriggered key and allNotesOff: 5 ms (declickMs, the
+        same equal-power curve as the single sound's stop), after which the voice outputs exact silence.
+        A note starts at its clip's first frame without a fade (the sample's own attack). */
+    static constexpr double noteFadeMs = declickMs;
+    /** MIDI velocity to linear gain (provisional, for the owner): square law, gain = (v / 127)^2, that is
+        40 log10 (v / 127) dB: 127 -> 1 (0 dB, the clip's own level), 100 -> 0.620 (-4.2 dB), 64 -> 0.254
+        (-11.9 dB), 1 -> 0.000062 (-84 dB); 0 or less -> 0; above 127 -> 1. */
+    static constexpr float velocityGain (int velocity) noexcept
+    {
+        if (velocity <= 0) return 0.0f;
+        const float x = (float) (velocity < 127 ? velocity : 127) / 127.0f;
+        return x * x;
+    }
+
+    /** Message thread (wait-free). Starts `clip` from its first frame as the note `key` (any int the
+        caller chooses: one voice per key) at linear `gain` (e.g. velocityGain (v)), looping its whole
+        length when `loop`. A voice still held for the same key fades out (a retriggered note or slice
+        key). The clip must be complete (every frame ready) and at the device rate. Returns false, and
+        plays nothing, when the clip is null, empty or still loading, or the command queue is full. */
+    bool noteOn (int key, ClipPtr clip, float gain, bool loop = false);
+    /** Message thread (wait-free). Releases the held voice of `key` (fade of noteFadeMs). */
+    void noteOff (int key);
+    /** Message thread (wait-free). Releases every held note voice. */
+    void allNotesOff();
+    /** Note voices sounding, fades included (published by the audio thread after each block). */
+    int notesSounding() const { return notesActive.load(); }
+    /** A voice for `key` is sounding and not released (published by the audio thread after each block). */
+    bool noteSounding (int key) const;
+    /** The gain of the held voice for `key` as the audio thread applies it (0 when none). */
+    float noteGain (int key) const;
+    std::uint64_t notesStarted() const { return noteStartCount.load(); }
+    std::uint64_t notesStolen() const { return noteStealCount.load(); }
+    std::uint64_t notesCut() const { return noteCutCount.load(); }
+
 private:
     struct Command
     {
-        enum class Type { none, play, stop } type = Type::none;
+        enum class Type { none, play, stop, noteOn, noteOff, notesOff } type = Type::none;
         ClipPtr clip;
         bool loop = false;
         std::int64_t start = 0;
+        int key = 0;                  // noteOn, noteOff
+        float gain = 1;               // noteOn
     };
     struct Voice
     {
@@ -138,15 +189,30 @@ private:
         int under = 0;                // underrun state: 0 steady, 1 fading down, 2 held (silent), 3 fading up
         float underGain = 1;          // 0..1 underrun ramp
     };
+    struct NoteVoice
+    {
+        ClipPtr clip;                 // ownership parked here; moved to the retire queue when done
+        const AudioClip* raw = nullptr;
+        std::int64_t pos = 0, len = 0;
+        std::uint64_t order = 0;      // start order: the smallest is the voice started longest ago
+        int key = 0;
+        float gain = 1;               // the note's velocity gain
+        float phase = 1;              // fade position along the equal-power curve: 1 full, 0 silent
+        bool active = false, loop = false, released = false;
+    };
     void startVoice (Command& c) noexcept;
     void retire (Voice& v) noexcept;
     void retireClip (ClipPtr&& c) noexcept;
+    void startNote (Command& c) noexcept;
+    void releaseNote (NoteVoice& v) noexcept;
+    void retireNote (NoteVoice& v) noexcept;
+    void renderNotes (float* const* out, int numChannels, int numFrames, float gainFrom, float gainStep) noexcept;
 
     double rate = 48000;
     int fadeFrames = 240;
     int rampFrames = 144, recoverFrames = 1104;   // set by prepare()
     std::atomic<std::uint64_t> underrunCount { 0 }, lowWaterCount { 0 };
-    SpscQueue<Command> commands { 64 };
+    SpscQueue<Command> commands { 255 };   // 64 before the note voices: a chord's note-ons and offs share it
     SpscQueue<ClipPtr> retired { 1024 };
     // Audio-thread overflow for retired clips when the UI has not collected for a long time; retried
     // every block, so a last reference is never dropped on the audio thread.
@@ -160,6 +226,16 @@ private:
     std::atomic<std::int64_t> playingId { 0 }, position { 0 }, length { 0 };
     std::atomic<std::uint64_t> startedCount { 0 };
     std::atomic<std::int64_t> startedAtNanos { 0 };
+
+    // note voices (audio thread only, except the published atomics)
+    NoteVoice notes[noteSlots];
+    std::uint64_t noteOrder = 0;
+    int noteFadeFrames = 240;     // set by prepare()
+    static constexpr int noKey = std::numeric_limits<int>::min();
+    std::atomic<int> heldKey[noteSlots];          // per slot: the held voice's key, or noKey
+    std::atomic<float> heldGain[noteSlots];
+    std::atomic<int> notesActive { 0 };
+    std::atomic<std::uint64_t> noteStartCount { 0 }, noteStealCount { 0 }, noteCutCount { 0 };
 };
 
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so

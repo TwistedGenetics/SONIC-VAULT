@@ -1,0 +1,123 @@
+#pragma once
+// Export planner (architecture §3): turns a collection tree (C3, through the CollectionStore port) into a
+// target folder hierarchy, file names and per-item methods. Pure and deterministic: no I/O, no clock.
+#include "sv/export/NameRules.h"
+#include "sv/export/NamingTemplate.h"
+#include "sv/export/Ports.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace sv::exp {
+
+/** The manifest's file name at the export root; the planner keeps it free. */
+inline constexpr const char* manifestFileName = "sonic-vault-manifest.json";
+inline constexpr const char* manifestVersion = "export-manifest/1.1";   // schema: modules/sv_export/schema/export-manifest.schema.json
+
+struct AudioTarget
+{
+    enum class Mode { keepOriginal, convert };
+    Mode mode = Mode::keepOriginal;
+    std::string container = "wav";                // output container of renders
+    std::vector<std::string> acceptedContainers;   // originals copied as they are if in this list (empty: `container` only)
+    double sampleRate = 0;                         // 0 = keep the source's
+    int bitDepth = 0;                              // 0 = keep
+    bool floatOutput = false;
+    int channels = 0;                              // 0 = keep
+    std::string ditherMode = "tpdf";
+};
+
+enum class Hierarchy { tree, flat, sections };
+/** Where the manifest goes: inside the pack (default), beside it (devices that list every file), or not
+ *  written (the job report still holds it). */
+enum class ManifestPlacement { inside, beside, none };
+const char* manifestPlacementName (ManifestPlacement);
+enum class CollisionPolicy { suffix, skip, fail };
+
+const char* hierarchyName (Hierarchy);
+const char* collisionPolicyName (CollisionPolicy);
+
+struct PackMetadata
+{
+    std::string name;            // also the export's root folder (or ZIP) name; empty: the root node's name
+    std::string shortName;
+    std::string manufacturer;
+    std::string version;
+    std::string description;
+    std::string genre;
+};
+
+struct ExportSettings
+{
+    PackMetadata pack;
+    std::string fileTemplate = "{name}";
+    NameRules rules = NameRules::forFs (TargetFs::apfs);
+    TemplateOptions templateOptions;
+    Hierarchy hierarchy = Hierarchy::tree;
+    bool keepEmptyFolders = false;
+    CollisionPolicy collisions = CollisionPolicy::suffix;
+    std::string collisionSeparator = "_";
+    bool strictTemplate = false;   // a missing token value is an error instead of a warning
+    AudioTarget audio;
+    ManifestPlacement manifest = ManifestPlacement::inside;
+    std::vector<std::string> programFormats;   // programs written with the export: "sfz", "dspreset"
+    std::string profileId;         // device profile used, if any (schema/export-profiles)
+    std::string profileVersion;
+};
+
+struct PlannedItem
+{
+    enum class Method { copy, render };
+    std::size_t index = 0;                  // position in the export (0-based)
+    ItemInfo info;                          // snapshot pinned at plan time
+    std::vector<std::string> nodePath;      // names of the nodes from the root's child to the item's node
+    std::string folder;                     // relative output folder, '/'-separated, may be empty
+    std::string fileName;
+    std::string relativePath;               // folder + '/' + fileName (relative to the export root)
+    Method method = Method::copy;
+    int outputChannels = 0;
+    bool skipped = false;
+    std::string skipReason;
+    std::vector<std::string> notes;         // name changes, conversions
+    std::uint64_t estimatedBytes = 0;
+};
+
+struct PlanIssue
+{
+    enum class Severity { warning, error };
+    Severity severity = Severity::warning;
+    std::string code;                       // e.g. missing-value, name-changed, collision, path-too-long, source-offline
+    std::string detail;
+    std::optional<std::size_t> item;
+};
+
+struct ExportPlan
+{
+    std::string rootName;                   // sanitised export root (folder name, or ZIP name without .zip)
+    std::vector<std::string> folders;       // relative folders to create, parents first
+    std::vector<PlannedItem> items;
+    std::vector<PlanIssue> issues;
+    ExportSettings settings;
+    std::uint64_t estimatedBytes = 0;
+    bool hasErrors() const;
+};
+
+Result<ExportPlan> planExport (const CollectionStore&, const ItemCatalogue&, NodeId root, const ExportSettings&);
+
+/** The format an item is written in. Copies keep the source's container, rate, depth, channels and
+ *  metadata unchanged; only a render (a virtual sample, or an original the target explicitly requires
+ *  converted) takes the target's values, each left at 0 meaning "keep the source's". */
+struct OutputFormat
+{
+    std::string container;
+    double sampleRate = 0;
+    int bitDepth = 0;
+    bool isFloat = false;
+    int channels = 0;
+    std::string dither;   // "tpdf" for integer renders that change the word length; "none" otherwise
+};
+OutputFormat outputFormatFor (const PlannedItem&, const AudioTarget&);
+
+} // namespace sv::exp

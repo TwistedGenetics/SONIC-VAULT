@@ -1,14 +1,24 @@
 // Round 5: repeated scans (SV-R25) and scan statistics (SV-R27).
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "LockTiming.h"
 #include "sv/db/Database.h"
 #include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
+#include "sv/audio_io/AudioReader.h"
+#include <functional>
+#include "sv/library/ml_Suggestions.h"
 #include <atomic>
 #include <chrono>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <thread>
+#include <vector>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -319,7 +329,178 @@ TEST_CASE ("Long intervals record message-thread CPU, page faults, input and sys
     m.reset();
 }
 
-TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness]")
+namespace {
+// KI-66 / D-42: one interface write in the SV-R26 test, and what it spent its time on.
+struct WriteSample
+{
+    double atMs = 0, ms = 0, beginMs = 0, updateMs = 0, commitMs = 0;   // atMs: from the test's start
+    double cpuMs = 0;                                   // CPU time of the whole process meanwhile
+    double threadCpuMs = 0, runWaitMs = -1;             // this thread's CPU, and (Linux) its wait for a processor
+    double procRunnableMs = -1;                         // (macOS) the process's threads runnable but not running, together
+    double readMs = 0, writeMs = 0, syncMs = 0, sleepMs = 0;   // this thread, inside SQLite's file calls
+    int busy = 0;                                       // failed attempts at the write lock (busy-handler calls)
+    double firstBusyMs = -1, lastBusyMs = -1, longestBusyGapMs = 0;   // from the write's start
+    std::int64_t discovered = 0, analysed = 0;
+    int scanState = 0;
+};
+struct Oversleep { double atMs = 0, ms = 0; };          // a 5 ms sleep of the control thread, and how late it woke
+
+double nearestRank (std::vector<double> v, double p)
+{
+    if (v.empty()) return 0;
+    std::sort (v.begin(), v.end());
+    const auto n = (double) v.size();
+    const auto i = (std::size_t) std::max (0.0, std::ceil (p * n) - 1.0);
+    return v[std::min (i, v.size() - 1)];
+}
+
+double overlap (double a0, double a1, double b0, double b1) { return std::max (0.0, std::min (a1, b1) - std::max (a0, b0)); }
+
+/** What a thread holding the write lock did meanwhile (see LockTimingVfs::Event). */
+std::string holdText (const LockTimingVfs::Event& e)
+{
+    std::ostringstream t;
+    t.setf (std::ios::fixed); t.precision (1);
+    t << "its CPU " << e.cpuMs << " ms, SQLite file calls " << e.fileMs << " ms (fsync " << e.syncMs << "), SQLite sleeps " << e.sleepMs << " ms";
+    if (e.runWaitMs >= 0) t << ", waiting for a processor " << e.runWaitMs << " ms";
+    if (e.procRunnableMs >= 0) t << ", process threads runnable but not running " << e.procRunnableMs << " ms (all together)";
+    return t.str();
+}
+
+std::string writeWaitReport (const std::vector<WriteSample>& writes, const std::vector<Oversleep>& control,
+                             const std::vector<LockTimingVfs::Event>& events, int editorThread, double wallMs, double cpuMs,
+                             double runnableMs)
+{
+    using Kind = LockTimingVfs::Kind;
+    std::ostringstream r;
+    r.setf (std::ios::fixed); r.precision (1);
+    const char* tag = "[SV-R26 timing] ";
+    std::vector<double> waits, holds, late;
+    for (const auto& w : writes) waits.push_back (w.ms);
+    for (const auto& c : control) late.push_back (c.ms);
+    int database = 0;                                   // the library database: the one the editor writes
+    for (const auto& e : events) if (e.kind == Kind::writeLock && e.thread == editorThread) { database = e.database; break; }
+    const LockTimingVfs::Event* longestHold = nullptr;
+    int longHolds = 0, checkpoints = 0, recoveries = 0, syncs = 0, otherDatabaseHolds = 0;
+    double longestCheckpoint = 0, longestSync = 0;
+    for (const auto& e : events)
+    {
+        if (e.kind == Kind::writeLock && e.database != database) ++otherDatabaseHolds;
+        if (e.kind == Kind::writeLock && e.thread != editorThread && e.database == database)
+        {
+            holds.push_back (e.ms);
+            if (e.ms >= 100.0) ++longHolds;
+            if (! longestHold || e.ms > longestHold->ms) longestHold = &e;
+        }
+        if (e.kind == Kind::checkpoint) { ++checkpoints; longestCheckpoint = std::max (longestCheckpoint, e.ms); }
+        if (e.kind == Kind::recovery) ++recoveries;
+        if (e.kind == Kind::sync) { ++syncs; longestSync = std::max (longestSync, e.ms); }
+    }
+    r << tag << "writes: " << writes.size() << "; wait p50 / p95 / p99 / max: " << nearestRank (waits, 0.5) << " / " << nearestRank (waits, 0.95)
+      << " / " << nearestRank (waits, 0.99) << " / " << nearestRank (waits, 1.0) << " ms (limit 250 ms, unchanged)\n";
+    r << tag << "whole test: wall " << wallMs << " ms, process CPU " << cpuMs << " ms (" << std::setprecision (2) << (wallMs > 0 ? cpuMs / wallMs : 0.0)
+      << std::setprecision (1) << " threads busy on average); hardware threads: " << std::thread::hardware_concurrency();
+    if (runnableMs >= 0) r << "; process threads runnable but not running " << runnableMs << " ms (all together)";
+    r << "\n";
+    r << tag << "write lock held by background connections: " << holds.size() << " times, p50 / p99 / max " << nearestRank (holds, 0.5) << " / "
+      << nearestRank (holds, 0.99) << " / " << nearestRank (holds, 1.0) << " ms";
+    if (longestHold) r << " (longest from " << longestHold->atMs << " ms, thread #" << longestHold->thread << ": " << holdText (*longestHold) << ")";
+    r << "; holds of 100 ms or more: " << longHolds << " (write-lock holds on other database files, not counted: " << otherDatabaseHolds << ")\n";
+    r << tag << "checkpoints: " << checkpoints << ", longest " << longestCheckpoint << " ms; fsyncs: " << syncs << ", longest " << longestSync
+      << " ms; WAL-index recoveries (when a connection opens): " << recoveries << "\n";
+    // D-42: who ran them. A checkpoint run by the interface's connection is inside its COMMIT, so inside
+    // the measured wait (the app's interface connection runs none: wal_autocheckpoint = 0). An fsync
+    // while its thread holds the write lock (the WAL header, written again after a restart) delays every
+    // write waiting for the lock.
+    {
+        int ckEditor = 0, ckBackground = 0, syncHeld = 0, syncHeldEditor = 0, writesWithCheckpoint = 0, writes100 = 0;
+        double ckEditorMax = 0, ckBackgroundMax = 0, syncHeldMax = 0, writeWithCheckpointMax = 0;
+        for (const auto& e : events)
+        {
+            if (e.database != database) continue;
+            if (e.kind == Kind::checkpoint)
+            {
+                if (e.thread == editorThread) { ++ckEditor; ckEditorMax = std::max (ckEditorMax, e.ms); }
+                else { ++ckBackground; ckBackgroundMax = std::max (ckBackgroundMax, e.ms); }
+            }
+            if (e.kind == Kind::sync)
+                for (const auto& h : events)
+                    if (h.kind == Kind::writeLock && h.thread == e.thread && h.database == database && e.atMs >= h.atMs && e.atMs + e.ms <= h.atMs + h.ms)
+                    {
+                        ++syncHeld; if (e.thread == editorThread) ++syncHeldEditor;
+                        syncHeldMax = std::max (syncHeldMax, e.ms);
+                        break;
+                    }
+        }
+        for (const auto& w : writes)
+        {
+            if (w.ms >= 100.0) ++writes100;
+            for (const auto& e : events)
+                if (e.kind == Kind::checkpoint && e.thread == editorThread && e.database == database && e.atMs >= w.atMs && e.atMs <= w.atMs + w.ms)
+                { ++writesWithCheckpoint; writeWithCheckpointMax = std::max (writeWithCheckpointMax, w.ms); break; }
+        }
+        r << tag << "checkpoints of the library database by the interface's connection: " << ckEditor << " (longest " << ckEditorMax
+          << " ms), by background connections: " << ckBackground << " (longest " << ckBackgroundMax << " ms); interface writes with a checkpoint in them: "
+          << writesWithCheckpoint << " (longest such write " << writeWithCheckpointMax << " ms)\n";
+        r << tag << "fsyncs while their thread held the write lock: " << syncHeld << " (by the interface " << syncHeldEditor << "), longest " << syncHeldMax
+          << " ms; interface writes of 100 ms or more: " << writes100 << "\n";
+    }
+    r << tag << "control thread (5 ms sleeps): " << control.size() << " sleeps, woke late by p50 / p99 / max " << nearestRank (late, 0.5) << " / "
+      << nearestRank (late, 0.99) << " / " << nearestRank (late, 1.0) << " ms\n";
+    if (writes.empty()) return r.str();
+
+    const auto& w = *std::max_element (writes.begin(), writes.end(), [] (const auto& a, const auto& b) { return a.ms < b.ms; });
+    const double w0 = w.atMs, w1 = w.atMs + w.ms;
+    double lockAt = -1;                                 // when this write got the write lock, from its start
+    for (const auto& e : events)
+        if (e.kind == Kind::writeLock && e.thread == editorThread && e.atMs >= w0 && e.atMs <= w1) { lockAt = e.atMs - w0; break; }
+    r << tag << "slowest write: " << w.ms << " ms, from " << w0 << " ms; scanner state " << w.scanState << ", " << w.discovered << " discovered, "
+      << w.analysed << " analysed\n";
+    r << tag << "  BEGIN IMMEDIATE " << w.beginMs << " ms (write lock taken " << lockAt << " ms after the start), UPDATE " << w.updateMs
+      << " ms, COMMIT " << w.commitMs << " ms\n";
+    r << tag << "  waiting for the lock: " << w.busy << " failed attempts (one busy-handler call each, 1 ms sleep)";
+    if (w.busy > 0) r << " from " << w.firstBusyMs << " to " << w.lastBusyMs << " ms, longest gap between attempts " << w.longestBusyGapMs << " ms";
+    r << "\n";
+    // Who held the write lock while this write waited for it.
+    const double waitEnd = lockAt >= 0 ? w0 + lockAt : w1;
+    std::vector<LockTimingVfs::Event> holders;
+    std::vector<std::pair<double, double>> covered;
+    for (const auto& e : events)
+        if (e.kind == Kind::writeLock && e.thread != editorThread && e.database == database && overlap (e.atMs, e.atMs + e.ms, w0, waitEnd) > 0)
+        { holders.push_back (e); covered.push_back ({ std::max (e.atMs, w0), std::min (e.atMs + e.ms, waitEnd) }); }
+    std::sort (covered.begin(), covered.end());
+    double coveredMs = 0, reach = w0;
+    for (const auto& [a, b] : covered) { if (b > reach) { coveredMs += b - std::max (a, reach); reach = b; } }
+    std::sort (holders.begin(), holders.end(), [] (const auto& a, const auto& b) { return a.ms > b.ms; });
+    r << tag << "  write lock held meanwhile by background connections for " << coveredMs << " of the " << (waitEnd - w0) << " ms before this write had it:";
+    if (holders.empty()) r << " none";
+    for (std::size_t i = 0; i < holders.size() && i < 5; ++i)
+        r << " thread #" << holders[i].thread << " " << holders[i].ms << " ms (from " << (holders[i].atMs - w0) << "; " << holdText (holders[i]) << ");";
+    r << "\n";
+    r << tag << "  this thread in SQLite's file calls: read " << w.readMs << ", write " << w.writeMs << ", fsync " << w.syncMs << ", SQLite's own sleeps "
+      << w.sleepMs << " ms\n";
+    int ckOver = 0, syncOver = 0;
+    double ckMax = 0, syncTotal = 0, syncMax = 0;
+    for (const auto& e : events)
+    {
+        if (overlap (e.atMs, e.atMs + e.ms, w0, w1) <= 0) continue;
+        if (e.kind == Kind::checkpoint) { ++ckOver; ckMax = std::max (ckMax, e.ms); }
+        if (e.kind == Kind::sync) { ++syncOver; syncTotal += e.ms; syncMax = std::max (syncMax, e.ms); }
+    }
+    r << tag << "  meanwhile, any thread: checkpoints " << ckOver << " (longest " << ckMax << " ms), fsyncs " << syncOver << " (total " << syncTotal
+      << ", longest " << syncMax << " ms)\n";
+    double lateMax = 0, lateTotal = 0;
+    for (const auto& c : control)
+        if (overlap (c.atMs, c.atMs + 5.0 + c.ms, w0, w1) > 0) { lateMax = std::max (lateMax, c.ms); lateTotal += c.ms; }
+    r << tag << "  process CPU meanwhile " << w.cpuMs << " ms over " << w.ms << " ms (this thread " << w.threadCpuMs << " ms";
+    if (w.runWaitMs >= 0) r << ", waiting for a processor " << w.runWaitMs << " ms";
+    if (w.procRunnableMs >= 0) r << "; process threads runnable but not running " << w.procRunnableMs << " ms, all together";
+    r << "); control thread woke late by up to " << lateMax << " ms (total " << lateTotal << " ms) meanwhile\n";
+    return r.str();
+}
+} // namespace
+
+TEST_CASE ("Interface writes during a scan wait only for the current short transaction (SV-R26)", "[scan][responsiveness][print-on-pass]")
 {
     TempDir dir;
     const auto root = dir.path / "Lib";
@@ -335,37 +516,95 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     // straight after each commit, so SQLite's busy handler kept missing the lock (starvation, up to
     // the 5 s timeout on a large library). Now: no filesystem calls inside transactions, and
     // background transactions yield to a waiting interface connection.
+    //
+    // KI-66 / D-42 (hosted CI: one macOS arm64 failure at 1,092.92 ms, Windows and Linux before): every
+    // write is timed in parts, every connection's hold of the write lock, checkpoints and fsyncs are
+    // recorded (LockTimingVfs, a pass-through VFS), and a control thread sleeping 5 ms at a time records
+    // how late it wakes, so a wait can be put down to another connection's transaction, file-system
+    // calls, or the process not being run. Printed on every run (print-on-pass) as a baseline and with a
+    // failure. The 250 ms limit is unchanged.
+    using Clock = std::chrono::steady_clock;
+    const auto testStart = Clock::now();
+    auto msFromStart = [&] (Clock::time_point t) { return std::chrono::duration<double, std::milli> (t - testStart).count(); };
+    const double cpuAtStart = processCpuMs(), runnableAtStart = processRunnableMs();
+    LockTimingVfs vfs (testStart);                      // before the scanner and the editor open a connection
     sv::library::ScanOptions o;
     o.threads = 1;
     o.onFileFoundForTests = [] { std::this_thread::sleep_for (std::chrono::milliseconds (5)); };   // a 1.5 s walk
     sv::library::Scanner s (dbFile, o);
     std::atomic<bool> stop { false };
-    double longestWaitMs = 0;
-    int writes = 0;
+    std::vector<WriteSample> samples;
+    std::vector<Oversleep> control;
+    int editorThread = 0;
+    std::thread controlThread ([&]
+    {
+        while (! stop)
+        {
+            const auto a = Clock::now();
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+            control.push_back ({ msFromStart (a), msFromStart (Clock::now()) - msFromStart (a) - 5.0 });
+        }
+    });
     std::thread editor ([&]
     {
+        editorThread = vfs.threadNumber();
+        auto& io = threadIoTimes;
+        io.collectBusyTimes = true;
         auto ui = sv::db::Database::open (dbFile);
         ui->setInteractive();                  // as the interface's connection is
         while (! stop)
         {
-            const auto t0 = std::chrono::steady_clock::now();
+            const double r0 = io.readMs, wr0 = io.writeMs, s0 = io.syncMs, sl0 = io.sleepMs;
+            const int b0 = io.writeLockBusy;
+            io.busyAt.clear();
+            const double cpu0 = processCpuMs(), tcpu0 = threadCpuMs(), rw0 = threadRunWaitMs(), pr0 = processRunnableMs();
+            const auto t0 = Clock::now();
+            Clock::time_point t1, t2;
             {
                 sv::db::Transaction t (*ui);   // BEGIN IMMEDIATE, as an edit does
+                t1 = Clock::now();
                 ui->exec ("UPDATE libraries SET name = name");
+                t2 = Clock::now();
                 t.commit();
             }
-            const double w = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
-            longestWaitMs = std::max (longestWaitMs, w);
-            ++writes;
+            const auto t3 = Clock::now();
+            WriteSample w;
+            w.cpuMs = processCpuMs() - cpu0;
+            w.threadCpuMs = threadCpuMs() - tcpu0;
+            if (rw0 >= 0) w.runWaitMs = threadRunWaitMs() - rw0;
+            if (pr0 >= 0) w.procRunnableMs = processRunnableMs() - pr0;
+            w.atMs = msFromStart (t0);
+            w.ms = msFromStart (t3) - w.atMs;
+            w.beginMs = msFromStart (t1) - w.atMs; w.updateMs = msFromStart (t2) - msFromStart (t1); w.commitMs = msFromStart (t3) - msFromStart (t2);
+            w.readMs = io.readMs - r0; w.writeMs = io.writeMs - wr0; w.syncMs = io.syncMs - s0; w.sleepMs = io.sleepMs - sl0;
+            w.busy = io.writeLockBusy - b0;
+            if (! io.busyAt.empty())
+            {
+                w.firstBusyMs = io.busyAt.front() - w.atMs;
+                w.lastBusyMs = io.busyAt.back() - w.atMs;
+                for (std::size_t i = 1; i < io.busyAt.size(); ++i) w.longestBusyGapMs = std::max (w.longestBusyGapMs, io.busyAt[i] - io.busyAt[i - 1]);
+            }
+            w.discovered = s.progress().discovered.load(); w.analysed = s.progress().analysed.load(); w.scanState = s.progress().state.load();
+            samples.push_back (w);
             std::this_thread::sleep_for (std::chrono::milliseconds (5));
         }
     });
     s.start(); s.wait();
     stop = true;
     editor.join();
+    controlThread.join();
+    const double wallMs = msFromStart (Clock::now()), cpuMs = processCpuMs() - cpuAtStart;
+    const double runnableMs = runnableAtStart >= 0 ? processRunnableMs() - runnableAtStart : -1.0;
+    double longestWaitMs = 0;
+    for (const auto& w : samples) longestWaitMs = std::max (longestWaitMs, w.ms);
+    const auto writes = samples.size();
+    const std::string report = writeWaitReport (samples, control, vfs.events(), editorThread, wallMs, cpuMs, runnableMs);
+    std::printf ("%s", report.c_str());
+    std::fflush (stdout);
     REQUIRE (s.lastError().empty());
     CHECK (s.progress().discovered.load() == 300);
     INFO ("longest wait for a write: " << longestWaitMs << " ms over " << writes << " writes");
+    INFO (report);
     CHECK (writes > 20);
     // The old walk held the lock for the whole 1.5 s walk. Sandbox 13-23 ms; hosted Windows up to
     // 111 ms (slower storage); the limit leaves room for slow runners and still catches the old walk.
@@ -464,4 +703,232 @@ TEST_CASE ("Every scan records its reason, lifecycle and outcome: completed, can
         sv::platform::FileEvent e { sv::pathToUtf8 (a / own), FileEvent::isFile | FileEvent::contentModified };
         CHECK (lib::classifyEvent (roots, e) == R::ignored);
     }
+}
+
+// Owner question D-11, option b (Stream A, 15 December 2026; the app's provisional default): a scan's suggestion
+// pass covers the files that scan analysed because they were new or changed, not the existing library, which is
+// measured when the person asks (Library > Measure Suggestions: a scan with SuggestionScope::all). Synthetic tones
+// only; nothing here is about the suggestions' accuracy.
+TEST_CASE ("Suggestions: new and changed files as part of their scan, the existing library only when asked (D-11 option b)", "[scan][suggestions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_B.wav", sine (330, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_C.wav", sine (440, 0.5, 1.0, 44100), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+
+    struct Pass { std::int64_t analysed, remeasured, suggestionTotal, suggestionDone; };
+    auto scanWith = [&] (bool suggestions, lib::ScanOptions::SuggestionScope scope, bool full)
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = full; o.reason = "test"; o.suggestions = suggestions; o.suggestionScope = scope;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        const auto& p = s.progress();
+        return Pass { p.analysed.load(), p.remeasured.load(), p.suggestionTotal.load(), p.suggestionDone.load() };
+    };
+    auto measured = [&] (const std::string& filename)
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        auto st = db->prepare ("SELECT count(*) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id WHERE s.filename = ?1"
+                               " AND a.stage IN ('tempo', 'key', 'root_note', 'octave_check')");
+        st.bind (1, filename);
+        return st.step() ? st.int64 (0) : -1;
+    };
+    auto outdated = [&] { auto db = sv::db::openLibraryDatabase (dbFile); return lib::outdatedSuggestionCount (*db); };
+    using Scope = lib::ScanOptions::SuggestionScope;
+
+    // The library as an earlier build left it: analysed, no suggestions.
+    REQUIRE (scanWith (false, Scope::all, false).analysed == 3);
+    REQUIRE (outdated() == 3);
+
+    // An incremental scan with nothing new or changed measures no suggestion (the start-up and Rescan case).
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, false);
+        CHECK (p.analysed == 0);
+        CHECK (p.suggestionTotal == 0);
+        CHECK (outdated() == 3);
+        CHECK (measured ("Tone_A.wav") == 0);
+    }
+
+    // A new file and a changed one get theirs as part of the scan that finds them; the others do not.
+    writeWav (root / "Tone_D.wav", sine (550, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 1.5, 44100), 44100, 1);   // longer: a changed file
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, false);
+        CHECK (p.analysed == 2);
+        CHECK (p.suggestionTotal == 2);
+        CHECK (p.suggestionDone == 2);
+        CHECK (measured ("Tone_A.wav") == 4);
+        CHECK (measured ("Tone_D.wav") == 4);
+        CHECK (measured ("Tone_B.wav") == 0);
+        CHECK (measured ("Tone_C.wav") == 0);
+        CHECK (outdated() == 2);
+    }
+
+    // Files analysed again only to re-measure (here every file of a full scan) are not new or changed: no suggestions.
+    // (The app's full rescan uses Scope::all instead.)
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, true);
+        CHECK (p.analysed == 4);
+        CHECK (p.remeasured == 4);
+        CHECK (p.suggestionTotal == 0);
+        CHECK (measured ("Tone_B.wav") == 0);
+    }
+
+    // Library > Measure Suggestions: the existing library's files are measured.
+    {
+        const auto p = scanWith (true, Scope::all, false);
+        CHECK (p.suggestionTotal >= 2);
+        CHECK (measured ("Tone_B.wav") == 4);
+        CHECK (measured ("Tone_C.wav") == 4);
+        CHECK (outdated() == 0);
+    }
+}
+
+// ---- D-46: audio-hash successions (Stream A; schema/proposed/A-audio-hash-successions.sql) ------------------------
+namespace {
+std::string successionProposal()
+{
+    std::ifstream in (sourceDir() / "schema" / "proposed" / "A-audio-hash-successions.sql", std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+/** The proposal, applied as the runner applies a migration (one transaction). After integration its numbered
+    migration is built in: that must be the proposal byte for byte, and nothing is applied twice. */
+void applySuccessionProposal (sv::db::Database& db)
+{
+    const auto sql = successionProposal();
+    REQUIRE_FALSE (sql.empty());
+    for (const auto& m : sv::db::builtinMigrations())
+        if (m.name.find ("audio_hash_successions") != std::string::npos) CHECK (m.sql == sql);
+    if (lib::recordsAudioHashSuccessions (db)) return;
+    sv::db::Transaction t (db);
+    db.exec (sql);
+    t.commit();
+}
+std::vector<std::uint8_t> audioHashOf (sv::db::Database& db, const std::string& filename)
+{
+    auto st = db.prepare ("SELECT audio_hash FROM sample_files WHERE filename = ?1");
+    st.bind (1, filename);
+    return st.step() ? st.blob (0) : std::vector<std::uint8_t>();
+}
+} // namespace
+
+TEST_CASE ("Audio-hash successions: unchanged bytes decoded to a new audio hash are recorded with their evidence (D-46)", "[scan][successions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.5, 44100), 44100, 1);
+    writeWav (root / "Tone_B.wav", sine (330, 0.5, 0.5, 44100, 2), 44100, 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        applySuccessionProposal (*db);
+        REQUIRE (lib::recordsAudioHashSuccessions (*db));
+        lib::registerLibrary (*db, root, "Samples");
+    }
+    using Frames = std::function<void (float*, std::int64_t, int)>;
+    auto scanWith = [&] (const std::string& method, Frames frames)
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = true; o.reason = "test";
+        o.pcmHashMethodForTests = method;
+        o.decodedFramesForTests = std::move (frames);
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        return s.progress().analysed.load();
+    };
+    auto successions = [&] (std::int64_t after) { auto db = sv::db::openLibraryDatabase (dbFile); return lib::audioHashSuccessions (*db, after); };
+    auto lastId = [] (const std::vector<lib::AudioHashSuccession>& v) { return v.empty() ? (std::int64_t) 0 : v.back().id; };
+    auto bytes = [] (const std::array<std::uint8_t, 16>& a) { return std::vector<std::uint8_t> (a.begin(), a.end()); };
+
+    // The first scan records each row's hash method and decoder; nothing was decoded before, so no succession.
+    REQUIRE (scanWith ("", {}) == 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE audio_hash_method = 'sv-pcm-f32le/1' AND audio_hash_decoder <> ''") == 2);
+    }
+    CHECK (successions (0).empty());
+
+    // Decoded again to the same frames, by the same method: the same hash, no succession.
+    REQUIRE (scanWith ("", {}) == 2);
+    CHECK (successions (0).empty());
+
+    // A new hash method over bit-identical frames (a stand-in for a future sv-pcm-f32le/2): frames_identical.
+    std::vector<std::uint8_t> a1;
+    { auto db = sv::db::openLibraryDatabase (dbFile); a1 = audioHashOf (*db, "Tone_A.wav"); }
+    REQUIRE (scanWith ("sv-pcm-f32le/test-2", {}) == 2);
+    const auto s1 = successions (0);
+    REQUIRE (s1.size() == 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        for (const auto& s : s1)
+        {
+            CHECK (s.evidence == "frames_identical");
+            CHECK (s.oldHashMethod == "sv-pcm-f32le/1");
+            CHECK (s.newHashMethod == "sv-pcm-f32le/test-2");
+            CHECK_FALSE (s.newDecoder.empty());
+            CHECK (s.oldDecoder == s.newDecoder);
+            CHECK (s.oldDecodeVersion == std::string (sv::audio::decodeStageVersion));
+            CHECK (s.newDecodeVersion == std::string (sv::audio::decodeStageVersion));
+            auto row = db->prepare ("SELECT content_hash, audio_hash, audio_hash_method FROM sample_files WHERE id = ?1");
+            row.bind (1, s.sampleId);
+            REQUIRE (row.step());
+            CHECK (row.blob (0) == bytes (s.contentHash));     // the bytes it was recorded for
+            CHECK (row.blob (1) == bytes (s.newAudioHash));    // the row has the new hash
+            CHECK (row.text (2) == "sv-pcm-f32le/test-2");
+            CHECK (bytes (s.oldAudioHash) != bytes (s.newAudioHash));
+        }
+        const auto a = std::find_if (s1.begin(), s1.end(), [&] (const auto& s) { return bytes (s.newAudioHash) == audioHashOf (*db, "Tone_A.wav"); });
+        REQUIRE (a != s1.end());
+        CHECK (bytes (a->oldAudioHash) == a1);
+    }
+
+    // The decoder's output changes (here halved), with the same method: frames_differ.
+    REQUIRE (scanWith ("sv-pcm-f32le/test-2", [] (float* x, std::int64_t n, int ch) { for (std::int64_t i = 0; i < n * ch; ++i) x[i] *= 0.5f; }) == 2);
+    const auto s2 = successions (lastId (s1));
+    REQUIRE (s2.size() == 2);
+    for (const auto& s : s2) CHECK (s.evidence == "frames_differ");
+
+    // The stored method cannot be computed by this scan (test-2 never shipped): not_checked.
+    REQUIRE (scanWith ("", {}) == 2);
+    const auto s3 = successions (lastId (s2));
+    REQUIRE (s3.size() == 2);
+    for (const auto& s : s3) { CHECK (s.evidence == "not_checked"); CHECK (s.oldHashMethod == "sv-pcm-f32le/test-2"); }
+
+    // Changed bytes: the audio really is different; no succession (Stream E's rule calls it "source changed").
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.75, 44100), 44100, 1);
+    REQUIRE (scanWith ("", {}) == 2);
+    CHECK (successions (lastId (s3)).empty());
+
+    // History: a succession is never updated.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK_THROWS (db->exec ("UPDATE audio_hash_successions SET evidence = 'frames_identical'"));
+        CHECK (db->scalarInt ("SELECT count(*) FROM audio_hash_successions") == 6);
+    }
+}
+
+TEST_CASE ("Audio-hash successions: a database without them is scanned as before and records none (D-46)", "[scan][successions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.5, 44100), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    for (const auto* method : { "", "sv-pcm-f32le/test-2" })
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = true; o.reason = "test"; o.pcmHashMethodForTests = method;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 1);
+    }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    if (! lib::recordsAudioHashSuccessions (*db)) CHECK (lib::audioHashSuccessions (*db).empty());
+    else SUCCEED ("the successions' migration is built in: the first test covers it");
 }

@@ -11,21 +11,33 @@
 #include "sv/library/SamplePaths.h"
 #include "sv/library/Stages.h"
 #include "sv/platform/Platform.h"
+#include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
+#include "sv/search/SmartQuery.h"
+#include "sv/search/SmartEvaluator.h"
+#include "sv/similarity_service/LibrarySimilarity.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/OrganisationWorker.h"
+#include "sv/virtual/UndoSession.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <set>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
 #include <vector>
+
+namespace sv::render { struct SourcePcm; }
 
 namespace sv::db { class Database; }
 
@@ -139,6 +151,10 @@ struct TreeItem
     std::int64_t count = -1;
     std::optional<juce::Colour> colour;
     bool collapsed = false, hasChildren = false, offline = false;
+    // Organisation sidebar (Stream B, screen 01): a group inside a group is a row, not a heading; a custom
+    // icon is drawn from Sonic Vault's stored canonical PNG (never the person's original file).
+    bool subgroup = false;
+    std::string customIcon;
 };
 
 enum class SourceKind { all, folder, collection, smart, favourites, duplicates, missing, review };
@@ -176,6 +192,9 @@ struct Detail
     std::optional<int> pitchClass;             // SV-R34: resolved pitch class (shown when no root note is established)
     bool referenceLibrary = false;
     std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
+    /** Stream D (D-51): the suggestions of the Analysis tab (tempo, key, root note, octave check): never applied. */
+    struct SuggestionRow { std::string label, value, meta; bool stale = false; };
+    std::vector<SuggestionRow> suggestions;
     /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
         yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
     std::map<std::string, library::UserFieldState::Mode> fieldMode;
@@ -197,15 +216,28 @@ public:
         /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
             512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
         bool simulatedAudio = false;
+        /** Owner question D-11, option b: the provisional default (owner package Q72, Music Production Protection;
+            Stream A, 15 December 2026), and the one switch that reverses it. On: new and changed files get their
+            suggestions (tempo, key, root note, octave check) as part of their scan; the existing library only with
+            Library > Measure Suggestions or a full rescan; start-up never measures existing files. Off: option a,
+            as built by Stream D (start-up and every scan measure every file whose suggestions are missing or
+            outdated). Phase 1's re-measurement after a method change is the same either way. */
+        bool suggestionsOnRequest = true;
     };
     explicit AppModel (Options);
+    /** Why the start-up update (SV-R22) should scan, or empty when nothing is due: classifications or measurements
+        from an older version, and, only when `onRequest` (Options::suggestionsOnRequest) is off, missing or outdated suggestions. */
+    static std::string startUpUpdateReason (db::Database& catalogue, bool withPeaks, bool onRequest);
     ~AppModel();
 
-    db::Database& database() { return *db; }
+    db::Database& database() { jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread()); return *db; }
     const library::Vocabulary& vocabulary() const { return *vocab; }
 
     // ---- browsing ------------------------------------------------------------------------------
     void setQueryText (const juce::String& text);
+    /** Screen 06: the searches of this session, newest first (kept in memory, at most 8). */
+    const std::vector<juce::String>& recentSearches() const { return recent; }
+    void noteRecentSearch (const juce::String& text);
     juce::String queryText() const { return text; }
     const std::vector<search::Chip>& chips() const { return parsed.chips; }
     void setSource (const Source& s);
@@ -220,7 +252,49 @@ public:
     void setView (View v) { view = v; notify (onResults); }
     View currentView() const { return view; }
     std::int64_t resultCount() const { return total; }
-    /** Samples in the Review queue (as the Review list shows them), counted when data changes. */
+    /** Screen 07 (and 01): a collection, or a folder or project without sub-folders, is listed in its saved
+        manual order when no search words narrow it. */
+    /** What a row of the saved order is (screen 07): a catalogue sample, a virtual sample (Stream C's
+        recipe; `links` > 1 = referenced from that many places, D-09), or a reference from a restored backup
+        that matched no sample yet (kept, matched when its file returns; `where` = library and folder). The
+        last two are not catalogue samples: their row id is negative, and selecting one auditions nothing. */
+    struct ManualRow
+    {
+        enum class Kind { original, virtualSample, pending };
+        Kind kind = Kind::original;
+        int links = 1;
+        std::string where;
+    };
+    struct ManualOrder
+    {
+        std::int64_t node = 0;
+        bool collection = false;
+        std::vector<std::int64_t> itemIds;          // collection_items ids, parallel to the listed rows (0 for pending rows)
+        std::vector<ManualRow> rows;                // parallel to the listed rows
+        int originals = 0, virtualItems = 0, pendingItems = 0, linkedItems = 0, offlineItems = 0;
+        std::vector<std::string> offlineLibraries;
+        std::vector<std::string> path;              // the containing nodes, top level first
+        std::string name, kindWord;
+        std::optional<std::string> description, colour;
+        std::optional<virt::IconRef> icon;
+    };
+    /** The listed row's kind in the saved order, or nothing outside it. */
+    const ManualRow* manualRow (int index) const
+    {
+        if (! manual || ! manualView || index < 0 || index >= (int) manual->rows.size()) return nullptr;
+        return &manual->rows[(std::size_t) index];
+    }
+    bool manualOrder() const { return manual.has_value() && manualView; }
+    const std::optional<ManualOrder>& manualInfo() const { return manual; }
+    /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
+    void setManualView (bool on) { manualView = on; runQuery(); }
+    bool manualViewOn() const { return manualView; }
+    /** Moves the row at `from` to index `to` in the saved order (one undo step). */
+    void moveManualItem (int from, int to);
+    /** A smart folder matching Any is being evaluated on a worker (SV-R26): the count is not known yet. */
+    bool resultsPending() const { return smartPending; }
+    /** Samples in the Review queue (as the Review list shows them), counted when data changes, on a
+        worker (SV-R26): the last count until a new one arrives; -1 before the first. */
     std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
     int selectedIndex() const { return selected; }
@@ -233,7 +307,87 @@ public:
     // ---- sidebar ---------------------------------------------------------------------------------
     const std::vector<TreeItem>& tree();
     void toggleCollapsed (const TreeItem& item);
+    /** The organisation sidebar of the approved screens (D-34, screen 01): on in the application; off for
+        the Phase 1 screenshot baselines, which stay as approved until the owner approves new ones. */
+    void setOrganisationSidebar (bool on) { organisationUi = on; treeDirty = true; sidebarCountsWanted = true; }
+    bool organisationSidebar() const { return organisationUi; }
+    /** Where custom icons are stored (<icons>/<sha256>.png, Sonic Vault's canonical re-encodings). */
+    void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = true; }
+    const std::filesystem::path& iconFolder() const { return icons; }
+    /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
+    std::optional<std::int64_t> createNode (std::int64_t parentGroup, virt::NodeKind kind);
+    /** Screen 05 (D-38): a new smart folder with these rules, colour and icon (icons row id), one undo step (D-51).
+        Returns its id, or nothing with the Organiser's reason in `error`. */
+    std::optional<std::int64_t> createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                                                   const std::optional<std::string>& colour, std::string& error,
+                                                   std::optional<std::int64_t> iconId = std::nullopt);
+    /** Screen 05, editing: the rules, name, place, colour and (when `setIcon`) icon that changed, one undo step (D-51). */
+    bool updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                            const std::optional<std::string>& colour, std::string& error,
+                            bool setIcon = false, std::optional<std::int64_t> iconId = std::nullopt);
+    /** Runs one organisation change through the undo history (one step), then refreshes the sidebar and
+        the browser. A refusal is shown in the status line, prefixed with `what`; returns whether it was done. */
+    bool organise (const std::string& what, const std::function<sv::Result<void>()>& change);
+    /** The catalogue's sample at this absolute path (a file inside a registered library), if any. Screen 04:
+        files dragged from the browser or the Finder onto a folder become references to these samples. */
+    std::optional<std::int64_t> sampleIdForPath (const std::filesystem::path& file);
+    /** "Open as search" (screen 05): lists what these rules give, without making a smart folder. */
+    void showSmartQuery (const search::SmartQuery& q, const std::string& label);
+    const std::filesystem::path& databaseFile() const { return opts.database; }
+    /** Runs a job on a worker thread with its own read-only connection to the library database, which it
+        is given: database() is for the message thread only (it asserts so). The application waits for the
+        job on exit, so a long job should stop early (search::QueryInterrupt). */
+    void startBackgroundJob (std::function<void (db::Database&)> job);
+    /** Screenshots and measurements only: sidebar counts and Any folders are made at once, on the calling thread. */
+    void setSynchronousCounts (bool on) { synchronousCounts = on; nodeCountsWanted = true; treeDirty = true; setCountsOnCallingThread (on); }   // and the Review badge's (stream A)
+    bool synchronousWork() const { return synchronousCounts; }
+
+    // ---- screen 08 on the organisation worker (SV-R26) -------------------------------------------------
+    /** Where the running backup, check or restore is: written by the worker, read by the dialogue's timer.
+        stage: -1 none, 0 checking, then RestoreProgress::Stage + 1; done and total count references. */
+    struct OrganisationJobProgress { std::atomic<int> stage { -1 }; std::atomic<std::size_t> done { 0 }, total { 0 }; };
+    const OrganisationJobProgress& organisationJobProgress() const { return *jobProgress; }
+    bool organisationJobRunning() const { return organisationJob; }
+    /** SV-R26 (stream A, 14 December 2026): while an organisation job runs on the worker (a backup check,
+        restore or backup, or a large undo or redo), the library is not changed from the interface. A
+        restore or large step holds the write lock for seconds in one transaction, and an interface write
+        would wait for it on the message thread (up to the 5 s busy timeout). So every interface write
+        (organisation, metadata, sidebar folds, libraries, Library Health decisions, the editor's Save) is
+        refused with this reason meanwhile. Nothing while no job runs. */
+    std::optional<std::string> writesBlocked() const;
+    /** Reads, checks and matches a backup on the worker (its own read-only connection); `done` runs on
+        the message thread, unless the model has gone. */
+    void checkBackupLater (std::filesystem::path file, std::function<void (sv::Result<virt::RestorePlan>)> done);
+    /** Restores on the worker (its own connection), with progress and cancelOrganisationJob(). On the
+        message thread afterwards: the restore's undo step joins Edit > Undo (UndoSession::adoptOrganisationStep),
+        the sidebar and browser refresh, then `done` runs. While it runs, organisation edits and undo are
+        refused with a message (the worker holds the write lock). */
+    void restoreLater (std::shared_ptr<const virt::RestorePlan> plan, virt::RestoreOptions options, std::function<void (sv::Result<virt::RestoreReport>)> done);
+    /** Writes a backup on the worker (its own read-only connection); `done` runs on the message thread. */
+    void backupLater (std::filesystem::path file, virt::BackupOptions options, std::function<void (sv::Result<void>)> done);
+    /** Asks a running check or restore to stop (a restore stops only before its undo step is recorded). */
+    void cancelOrganisationJob() { if (worker) worker->cancel(); }
+    /** The organisation sidebar's counts (made on a worker; see nodeCounts). -1: not counted yet. */
+    struct SidebarCounts
+    {
+        std::map<std::int64_t, std::int64_t> nodes, libraries, folders;
+        std::int64_t all = -1;
+    };
     void rebuildTree() { treeDirty = true; }
+    /** SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are counted on a
+        worker with its own read-only connection; the interface shows the last counts until new ones
+        arrive. One count runs at a time; data that changes meanwhile is counted again when it ends; closing
+        stops it. Screenshots and measurements only: counted at once, on the calling thread. */
+    void setCountsOnCallingThread (bool on) { countsInline = on; sidebarCountsWanted = reviewCountWanted = true; treeDirty = true; }
+    /** For the self-test: counts made on the message thread (only allowed with setCountsOnCallingThread),
+        counts that arrived from the worker, and whether one is running or asked for. */
+    int countsMadeOnMessageThread() const { return inlineCountRuns; }
+    int countsArrivedFromWorker() const { return workerCountRuns; }
+    /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
+    int resultCountsArrived() const { return resultCountRuns; }
+    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || resultCountRunning || resultCountWanted; }
+    /** The browser's current query (for the self-test's direct count). */
+    const search::Query& currentQuery() const { return parsed.query; }
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
@@ -261,13 +415,21 @@ public:
     void resetField (std::int64_t id, const std::string& field);
     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
     void clearField (std::int64_t id, const std::string& field);
-    /** Session undo of metadata edits (SV-R24). The persistent undo journal is F-06 (Phase 2). */
-    bool canUndo() const { return ! undoStack.empty(); }
-    bool canRedo() const { return ! redoStack.empty(); }
-    std::string undoLabel() const { return undoStack.empty() ? std::string() : undoStack.back().label; }
-    std::string redoLabel() const { return redoStack.empty() ? std::string() : redoStack.back().label; }
+    /** One Edit > Undo for metadata edits (SV-R24, kept for the session) and organisation steps (F-06
+        journal), newest first. Only this session's steps: `while (canUndo()) undo();` never reaches
+        organisation changes from earlier sessions (design/organisation/proposals/toggle-collapsed.md). */
+    bool canUndo() const { return undoSession->canUndo(); }
+    bool canRedo() const { return undoSession->canRedo(); }
+    std::string undoLabel() const { return undoSession->undoLabel(); }
+    std::string redoLabel() const { return undoSession->redoLabel(); }
     void undo();
     void redo();
+    /** Organisation steps from earlier sessions (journal), offered separately (Edit menu, GUI work). */
+    bool canUndoEarlier() const { return undoSession->canUndoEarlier(); }
+    std::string undoEarlierLabel() const { return undoSession->undoEarlierLabel(); }
+    void undoEarlier();
+    /** The organisation model (Stream B): every organisation change, collapse included, goes through it. */
+    virt::Organiser& organisation() { return *organiser; }
     /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
     void acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict);
     void removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning);
@@ -278,6 +440,13 @@ public:
     std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
     /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
     void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
+    /** D-11 (Library > Measure Suggestions): a scan of every library whose suggestion pass measures every file whose
+        suggestions are missing or outdated. Nothing when a scan runs (the menu item is then unavailable). */
+    void measureSuggestions();
+    /** Whether suggestions wait for Measure Suggestions (Options::suggestionsOnRequest). */
+    bool suggestionsOnRequest() const { return opts.suggestionsOnRequest; }
+    /** Files whose suggestions are missing or outdated, in enabled libraries (for the menu and the self-test). */
+    std::int64_t unmeasuredSuggestionCount();
     // ---- library management (SV-R19); none of these touches audio files -------------------------
     void renameLibrary (std::int64_t id, const std::string& name);
     void setLibraryEnabled (std::int64_t id, bool enabled);
@@ -288,6 +457,15 @@ public:
     void rescanLibrary (std::int64_t id, bool full);
     void cancelScan();
     std::optional<library::LibraryRow> libraryInfo (std::int64_t id);
+    /** The libraries as the interface shows them, without touching the disk (SV-R26, Stream A, 14 December
+        2026): `online` is the last disk check's, made on a worker (checkLibrariesLater) at each sidebar
+        rebuild; before the first, the recorded state. A sleeping or slow drive never holds up the interface. */
+    std::vector<library::LibraryRow> libraries() const;
+    /** For the self-test: disk checks of the libraries' roots that arrived from the worker, whether one is
+        running or asked for, and how long the last one took there. */
+    int libraryChecksArrived() const { return libraryCheckRuns; }
+    bool libraryCheckBusy() const { return libraryCheckRunning || libraryCheckWanted; }
+    double lastLibraryCheckMs() const { return libraryCheckMs; }
     /** Marks files for analysis again and starts an incremental scan (Health window "Retry"). */
     void retryAnalysis (const std::vector<std::int64_t>& sampleIds);
     /** Every file that could not be decoded or was not analysed is tried again (SV-R14). Returns how many. */
@@ -357,15 +535,83 @@ public:
     void setVolume (float v) { volume = v; engine.setVolume (v); }
     float getVolume() const { return volume; }
     bool playing() const { return engine.isPlaying(); }
+    /** The sample editor (E-6): clips it makes on a worker (the processed render, or the original as
+        decoded) play on the same real-time engine, which only reads them (rule 3). */
+    double auditionDeviceRate() const { return engine.deviceRate(); }
+    /** E-6 (the sample editor's decoding and audition renders): runs `job` on a worker thread, as the
+        other background jobs; the app waits for it on exit, so a job should stop early when asked.
+        What it posts back to the message thread checks aliveFlag() before using the model. */
+    void startWorker (std::function<void()> job)
+    {
+        // jobs that have ended are dropped first (a virtual sample's audition starts one per render)
+        background.erase (std::remove_if (background.begin(), background.end(), [] (const std::future<void>& f)
+                          { return f.valid() && f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }), background.end());
+        background.push_back (std::async (std::launch::async, std::move (job)));
+    }
+    std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
+    bool canAudition() const { return audioAvailable(); }
+    void playEditorClip (engine::ClipPtr clip, bool loopIt)
+    {
+        if (! clip || ! audioAvailable()) return;
+        engine.play (std::move (clip), loopIt);
+        notify (onTransport);
+    }
+    /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the
+        single sound above (which these never stop or replace): `key` is the caller's (one voice per key),
+        `gain` linear (AuditionEngine::velocityGain). False when there is no output or the clip is refused. */
+    bool playEditorNote (int key, engine::ClipPtr clip, float gain, bool loopIt)
+    {
+        return clip && audioAvailable() && engine.noteOn (key, std::move (clip), gain, loopIt);
+    }
+    void releaseEditorNote (int key) { engine.noteOff (key); }
+
+    // ---- virtual samples in a folder's or collection's saved order (doc 10; integration-work/A-virtual) ----
+    /** The virtual sample of the selected row when it is a virtual item of a saved order (screen 07). */
+    std::optional<std::int64_t> selectedVirtualId();
+    /** The original a virtual sample is made from (its source), or nothing when it does not exist. */
+    std::optional<std::int64_t> virtualSampleSource (std::int64_t virtualId);
+    /** Adds virtual samples to a folder or collection as one organisation step (Edit > Undo); ones already
+        there are skipped. False, with the reason in the status, when refused. The editor's tile drop uses it. */
+    bool addVirtualSamples (std::int64_t node, const std::vector<std::int64_t>& virtualIds);
+    /** Audition renders of virtual samples, kept in memory within virtualRenderBudget bytes and keyed by
+        the C4 render key (the recipe's source PCM hash, recipe, default settings, renderer version) and the
+        device rate. Not C6: the render store is Stream F's sv_export, which the app does not link. */
+    static constexpr std::size_t virtualRenderBudget = 256u << 20;
+    std::size_t virtualRendersKept() const { return virtualRenders.size(); }
+    int virtualRendersMade() const { return virtualRenderCount; }
+    /** Why the virtual sample chosen last did not play (refused before rendering, or the render failed);
+        cleared by the next selection. Shown in the status. */
+    const std::string& auditionProblem() const { return playProblem; }
+    /** The engine's single sound: the clip id playing (a virtual sample's is minus its id), for tests. */
+    std::int64_t playingClipId() const { return engine.playingSampleId(); }
+    /** The engine's note voices sounding (fades included), whether `key` is held there, and its gain. */
+    int editorNotesSounding() const { return engine.notesSounding(); }
+    bool editorNoteSounding (int key) const { return engine.noteSounding (key); }
+    float editorNoteGain (int key) const { return engine.noteGain (key); }
     double positionSeconds() const;
     double lengthSeconds() const;
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }
     double cpuPercent() const;
 
-    // ---- MIDI activity (display only in Phase 1) ----------------------------------------------
+    // ---- similarity (Stream E, D-51: the inspector's Similar tab) -------------------------------------------
+    /** Duplicates and Find Similar Sounds (sv_similarity_service). It indexes on its own thread (paused while a
+        scan runs or analysis is paused); its queries are made with a worker's connection (startBackgroundJob),
+        never on the message thread. */
+    similarity::service::LibrarySimilarity* similarity() { return similar.get(); }
+    /** Your decision about a near-duplicate pair (nothing: withdraw your active one), written through the
+        interface's connection as other edits are; refused while an organisation job holds the library.
+        Returns why it was not saved, or nothing. */
+    std::optional<std::string> recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
+                                                   std::optional<similarity::PairDecision> decision, std::optional<double> shownScore);
+    /** Plays another catalogue sample (a match in the Similar tab) on the audition engine without selecting it. */
+    void auditionSample (std::int64_t id);
+
+    // ---- MIDI activity (display only in the main window; the sample editor's keys play from it, P-11)
     juce::String midiDeviceName() const;
     std::array<float, 8> midiActivity() const;
     bool noteHeld (int midi) const { return midi >= 0 && midi < 128 && notes[(size_t) midi].load() > 0; }
+    /** The velocity of a held MIDI note (1..127), 0 when it is not held: the sample editor's keyboard (P-11). */
+    int noteVelocity (int midi) const { return midi >= 0 && midi < 128 ? notes[(size_t) midi].load() : 0; }
 
     // ---- preferences -------------------------------------------------------------------------
     bool c4IsMiddleC() const { return middleC4; }
@@ -379,6 +625,11 @@ private:
     void runQuery();
     void loadPage (int page);
     void startWatching();
+    std::map<std::int64_t, bool> libraryOnline;     // SV-R26: the last disk check (libraries())
+    bool libraryCheckWanted = true, libraryCheckRunning = false;
+    int libraryCheckRuns = 0;
+    double libraryCheckMs = 0;
+    void checkLibrariesLater();
 
     Options opts;
     std::int64_t scanLibraryId = 0;
@@ -388,17 +639,43 @@ private:
     bool scanActivityHeld = false;   // macOS user-initiated activity during a scan (no App Nap)
     double lastCheckpointMs = 0;      // last background WAL checkpoint (SV-R26)
     std::string editError;            // last failed edit, shown in the status line until the next edit
+    // virtual samples in a saved order (integration-work/A-virtual): audition renders, most recently used first
+    void auditionVirtual (std::int64_t virtualId);
+    void keepVirtualRender (const std::string& key, engine::ClipPtr clip);
+    struct VirtualRender { std::string key; engine::ClipPtr clip; std::size_t bytes = 0; };
+    std::list<VirtualRender> virtualRenders;
+    std::size_t virtualRenderBytes = 0;
+    int virtualRenderCount = 0;
+    std::shared_ptr<std::atomic<int>> virtualAuditionGeneration = std::make_shared<std::atomic<int>> (0);
+    struct VirtualSource { std::int64_t sampleId = 0; std::string audioHash; std::shared_ptr<const render::SourcePcm> pcm; };
+    VirtualSource lastVirtualSource;  // the source decoded last (the slices of one break share it), when small
+    static constexpr std::size_t virtualSourceBudget = 64u << 20;
+    std::string playProblem, playPending;
     std::thread simulatedOutput;      // Options::simulatedAudio
     std::atomic<bool> simulatedRunning { false };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
     std::string lastStatusText;
-    std::int64_t reviewTotal = 0;
+    std::int64_t reviewTotal = -1;
     double lastReviewCount = 0;
     void updateReviewCount();
+    /** SV-R26: the last counts the worker made (the sidebar shows these; see setCountsOnCallingThread). */
+    search::InterfaceCounts shownCounts;
+    bool sidebarCountsWanted = true, reviewCountWanted = true, countsRunning = false, countsInline = false;
+    int inlineCountRuns = 0, workerCountRuns = 0;
+    /** SV-R26: a refresh's result count and the selected sample's new place, made on the worker
+        (startResultCount). A new search or source (runQuery) counts at once and drops a running one. */
+    bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
+    std::uint64_t queryGeneration = 0, selectionSerial = 0;
+    int resultCountRuns = 0;
+    void startResultCount();
+    void applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged);
+    void startCounts (bool inSidebarRebuild = false);
+    void applyCounts (search::InterfaceCounts c);
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
     juce::String text;
+    std::vector<juce::String> recent;
     search::ParsedQuery parsed;
     Source src;
     View view = View::grid;
@@ -407,11 +684,53 @@ private:
     int selected = -1;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
+    bool organisationUi = true;
+    std::optional<ManualOrder> manual;
+    std::vector<search::Row> manualRows;
+    bool manualView = true;
+    bool buildManualOrder();
+    /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
+    std::optional<search::SmartQuery> transientSmart;
+    /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. They are evaluated
+        on a worker (search::SmartEvaluator, SV-R26); until they arrive the browser shows "Counting…". */
+    std::optional<search::CompiledSmartQuery> smartAny;
+    search::SmartQuery smartAnyQuery;
+    std::vector<search::Row> smartRows;
+    bool smartPending = false;
+    std::unique_ptr<search::SmartEvaluator> smartEvaluator;
+    std::unique_ptr<virt::OrganisationWorker> worker;            // screen 08: backup, check and restore
+    std::shared_ptr<OrganisationJobProgress> jobProgress = std::make_shared<OrganisationJobProgress>();
+    bool organisationJob = false;
+    std::string organisationJobText;           // the status line while a large undo or redo runs on the worker
+    virt::OrganisationWorker& organisationWorker();
+    /** SV-R26: an organisation step whose stored change is larger than this is undone and redone on the
+        worker. From the benchmark of 2 December (stream doc): undoing a 23.3 MB step took 3,737 ms, about
+        6 MB/s, so 256 KiB is about 40 ms, within the interface's 83 ms long-interval criterion. */
+    static constexpr std::int64_t largeStepBytes = 256 * 1024;
+    bool largeStep (std::int64_t journalId);
+    void applyLargeStepLater (std::int64_t journalId, bool redo);
+    bool refuseWhileOrganisationJob (const std::string& what);
+    void evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart);
+    std::optional<std::int64_t> smartAnyKeep;
+    bool smartAnyDirty = false;          // the data changed while an evaluation ran: evaluate again when it ends
+    /** The organisation sidebar's counts: every organisation node (items with everything inside; smart
+        folders by their rules, All or Any), All Samples, each library and each library folder (the
+        Phase 1 queries, unchanged). Made on a worker with its own connection (SV-R26, Stream A's review):
+        the sidebar shows the last counts until new ones arrive. One job at a time; changes meanwhile ask
+        for one more. The Phase 1 sidebar (organisation interface off) still counts as before. */
+    SidebarCounts nodeCounts;
+    bool nodeCountsWanted = true, nodeCountsRunning = false, synchronousCounts = false;
+    void clearSmartCounts() { nodeCountsWanted = true; }
+    void countNodesLater();
+    bool librariesHeadingCollapsed = false;
+    std::filesystem::path icons;
+    void buildOrganisationTree();
     std::unique_ptr<waveform::Service> waveforms;
     std::shared_ptr<std::atomic<bool>> waveformRepaintPending = std::make_shared<std::atomic<bool>> (false);
     std::map<std::int64_t, std::filesystem::path> waveformPaths;   // sample id -> path, for requests (cleared with results)
 
     std::unique_ptr<library::Scanner> scanner;
+    std::unique_ptr<similarity::service::LibrarySimilarity> similar;   // Stream E (D-51)
     bool paused = false, middleC4 = false;
     std::int64_t lastAnalysedSeen = 0;
     double lastRefresh = 0;
@@ -430,6 +749,14 @@ private:
     std::string mountSignature;
     double lastVolumeCheckMs = -1.0e9;
     void handleVolumeChanges (double nowMs);
+    // Review 02 (SV-R44): alias targets moved or renamed while their drive stays mounted change no
+    // volume, so the aliases are also looked for again when the app comes to the front, when the
+    // waveform service newly finds a file not available, and when a file found through an alias fails
+    // to load (that file is checked on a worker and its audition tried once more).
+    bool wasInFront = true, linkCheckWanted = false;
+    std::int64_t waveformNotAvailableSeen = 0;
+    std::int64_t revalidatedAuditionId = 0;          // the sample whose failed load was checked once
+    void revalidateAfterFailedLoad (std::int64_t sampleId);
     WatchStats watch;
     double lastAutoScanMs = 0, workerReducedAtMs = 0;
     void handleFileChanges (double nowMs);
@@ -473,16 +800,36 @@ private:
     std::int64_t selectionStartNs = 0, playCommandNs = 0;
     double scanStartCpu = 0;
     bool scanFull = false;
+    bool scanAllSuggestions = true;   // D-11: the running scan's suggestion pass covers every outdated file (else new or changed only)
+    void rescanWithScope (bool full, std::int64_t libraryId, const std::string& reason, bool allSuggestions);
+    /** library::stageStatuses, except that suggestion stages a newOrChanged scan will not measure are not shown as queued. */
+    std::vector<library::StageStatus> stagesOf (std::int64_t id);
     PerformanceCheck perf, synth;
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
     struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
     std::vector<UndoEntry> undoStack, redoStack;
+    /** Phase 1's metadata undo and redo, now called through undoSession; false when nothing was applied. */
+    bool metadataUndo();
+    bool metadataRedo();
+    void afterOrganisationChange();
+    std::unique_ptr<virt::VirtualSampleCopier> virtualCopier;   // Stream B (D-09, D-51): before organiser, which uses it
+    std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it
+    std::unique_ptr<virt::UndoSession> undoSession;
     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
     void afterEdit (std::int64_t id, bool labelsChanged);
     void recordFinishedScan();
+
+    /** Exit rule (lead, 14 December 2026): ~AppModel waits for every background job (`background`, the change
+        and volume checks, the performance check) before it tears anything down. */
+    void waitForBackgroundJobs();
+    int backgroundJobsRunning() const;
+    /** Declared last, so destroyed first among the members: logs (and asserts in debug builds) if any background
+        job is still running when the members start to go. */
+    struct TeardownCheck { const AppModel& model; ~TeardownCheck(); };
+    TeardownCheck teardownCheck { *this };
 };
 
 } // namespace sv::gui

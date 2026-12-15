@@ -1,0 +1,6 @@
+# Stream D model pipeline (developer tool, not shipped). Pinned exactly; licences proposed for the registers
+# in docs/research/ai-dsp/SURVEY.md section 14. No runtime for real models is listed: an ONNX Runtime pin
+# is added only after its dependency and licence register rows are accepted.
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1

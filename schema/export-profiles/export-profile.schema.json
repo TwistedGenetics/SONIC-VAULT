@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sonic-vault.invalid/schema/export-profile/1.0.json",
+  "$comment": "The $id is an absolute identifier under the reserved .invalid domain (RFC 2606): it is never fetched. Every $ref in this schema is a local fragment, so validators resolve them inside this document (a relative $id was joined with itself by older jsonschema RefResolvers).",
+  "title": "Sonic Vault export profile",
+  "description": "A device, format or generic export target (Stream F, F-20). Every device fact carries its own verification status: 'to-verify' until checked against the cited vendor document, then 'verified' with that document and the date. 'compatibility' stays 'untested' until the owner loads an export on the device or in the vendor's software (Phase 6 exit). The 'export' block is the proposed default export settings derived from the facts; it is a proposal, not a fact.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "version", "name", "kind", "devices", "status", "compatibility", "sources", "facts", "export", "verification_plan"],
+  "properties": {
+    "format": { "const": "export-profile/1.0" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "Profile version, recorded as export-profile/<id>/<version> in the method-version register." },
+    "name": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["device", "format", "generic"] },
+    "devices": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["draft", "reviewed"], "description": "draft: written without vendor documentation (this increment)." },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["untested", "tested-loads", "tested-fails"] },
+        "tested_by": { "type": "string" },
+        "tested_on": { "type": "string", "format": "date" },
+        "device_firmware": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "status": { "enum": ["tested-loads", "tested-fails"] } } },
+          "then": { "required": ["tested_by", "tested_on", "device_firmware"] } }
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "consulted"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "title": { "type": "string" },
+          "publisher": { "type": "string" },
+          "url": { "type": ["string", "null"] },
+          "consulted": { "type": ["string", "null"], "description": "Date the document was read; null if not yet consulted." }
+        }
+      }
+    },
+    "facts": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+      "additionalProperties": { "$ref": "#/$defs/fact" }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file_system", "charset", "hierarchy", "file_template", "audio", "manifest"],
+      "properties": {
+        "file_system": { "enum": ["apfs", "hfs+", "exfat", "fat32", "ntfs", "ext4"] },
+        "charset": { "enum": ["unicode", "ascii"] },
+        "max_name_chars": { "type": "integer", "minimum": 0 },
+        "char_limit_includes_extension": { "type": "boolean" },
+        "spaces_to_underscores": { "type": "boolean" },
+        "max_path_utf16": { "type": "integer", "minimum": 0 },
+        "hierarchy": { "enum": ["tree", "flat", "sections"] },
+        "file_template": { "type": "string", "minLength": 1 },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "container", "sample_rate", "bit_depth", "channels"],
+          "properties": {
+            "mode": { "enum": ["keep", "convert"] },
+            "container": { "enum": ["wav", "aiff", "flac"] },
+            "accepted_containers": { "type": "array", "items": { "type": "string" } },
+            "sample_rate": { "type": "number", "minimum": 0, "description": "0 = keep the source's rate" },
+            "bit_depth": { "enum": [0, 16, 24, 32], "description": "0 = keep" },
+            "float": { "type": "boolean" },
+            "channels": { "enum": [0, 1, 2], "description": "0 = keep" },
+            "dither": { "enum": ["tpdf", "none"] }
+          }
+        },
+        "manifest": { "enum": ["inside", "beside", "none"], "description": "inside: in the pack's root; beside: <root>.sonic-vault-manifest.json next to the pack; none: only in the job report." },
+        "program_formats": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "verification_plan": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "notes": { "type": "string" }
+  },
+  "$defs": {
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "status", "source"],
+      "properties": {
+        "value": { "description": "The fact; null when unknown." },
+        "status": { "enum": ["to-verify", "verified", "contradicted"] },
+        "source": { "type": "string", "description": "Where the value came from: a source id from 'sources' (read on 'consulted'), or 'author-knowledge' (written without a document)." },
+        "check_against": { "type": ["string", "null"], "description": "Source id of the document the fact must be verified against." },
+        "verified_against": { "type": "string" },
+        "verified_on": { "type": "string", "format": "date" },
+        "note": { "type": "string" }
+      },
+      "allOf": [
+        { "if": { "properties": { "status": { "const": "verified" } } },
+          "then": { "required": ["verified_against", "verified_on"],
+                    "properties": { "source": { "not": { "const": "author-knowledge" } } } } }
+      ]
+    }
+  }
+}

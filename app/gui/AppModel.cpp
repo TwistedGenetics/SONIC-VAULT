@@ -1,11 +1,21 @@
 #include "AppModel.h"
+#include "Organisation.h"      // Stream B: recentlyDeletedRowId
 #include "MacSystem.h"
 #include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/analysis/Features.h"
+#include "sv/audio_io/PcmReader.h"
+#include "sv/contracts/Render.h"
 #include "sv/db/Database.h"
+#include "sv/editor/EditorDocument.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/render/Render.h"
+#include "sv/render/Renderer.h"
 #include "sv/library/NameParser.h"
+#include "sv/library/ml_Suggestions.h"
+#include "sv/search/SmartQuery.h"
+#include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -92,6 +102,23 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     db->exec ("PRAGMA wal_autocheckpoint = 0");
     // SV-R26 (round 6): interface writes get the lock ahead of background transactions.
     db->setInteractive();
+    // Stream B: organisation changes (collapse first) go through the Organiser and the F-06 journal;
+    // Edit > Undo takes the newest step of either kind, metadata edits included.
+    organiser = std::make_unique<virt::Organiser> (*db);
+    // Stream B (D-09, D-51): copies of virtual samples are independent, made by Stream C's recipe store.
+    virtualCopier = std::make_unique<virt::RecipeStoreCopier>();
+    organiser->setVirtualSampleCopier (virtualCopier.get());
+    {
+        virt::UndoSession::OtherStack metadata;
+        metadata.canUndo = [this] { return ! undoStack.empty(); };
+        metadata.canRedo = [this] { return ! redoStack.empty(); };
+        metadata.undo = [this] { return metadataUndo(); };
+        metadata.redo = [this] { return metadataRedo(); };
+        metadata.undoLabel = [this] { return undoStack.empty() ? std::string() : undoStack.back().label; };
+        metadata.redoLabel = [this] { return redoStack.empty() ? std::string() : redoStack.back().label; };
+        metadata.clearRedo = [this] { redoStack.clear(); };
+        undoSession = std::make_unique<virt::UndoSession> (*organiser, std::move (metadata));
+    }
     // SV-R25 (round 6): scans left running by the previous session were interrupted.
     if (const int n = library::markInterruptedScans (*db); n > 0)
         log::info (std::to_string (n) + " scan(s) from the previous session were interrupted and are recorded as such");
@@ -115,12 +142,22 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             });
         });
     }
+    {
+        // Stream E (D-51): duplicates and Find Similar Sounds, indexed on the service's own thread; its cache
+        // (fingerprints and verified pairs, rebuildable) beside the peaks file.
+        similarity::service::Options so;
+        so.database = opts.database;
+        so.cache = (opts.peaks.empty() ? platform::cacheFolder() : opts.peaks.parent_path()) / "similarity-cache.sqlite";
+        similar = std::make_unique<similarity::service::LibrarySimilarity> (so);
+        if (opts.autoUpdate) similar->requestUpdate();
+    }
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
     library::refreshVolumeStates (*db);
     parsed = search::parseQueryText (*vocab, "");
     runQuery();
-    updateReviewCount();
+    // SV-R26: the Review badge and the sidebar's numbers are counted on a worker, started by the first
+    // sidebar rebuild or refresh (reviewCountWanted and sidebarCountsWanted start true).
 
     if (opts.audio)
     {
@@ -155,20 +192,37 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     // metadata pass (names, folders, content types; no decoding) runs first, with progress in the
     // status area; files waiting for re-measurement are shown as queued, not as current.
     if (opts.autoUpdate)
-    {
-        const auto metadata = library::outdatedMetadataCount (*db);
-        const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
-        if (metadata > 0 || measurements > 0)
-            rescan (false, 0, "start-up update: " + std::to_string (metadata) + " files with outdated classification, "
-                              + std::to_string (measurements) + " with outdated measurements");
-    }
+        if (const auto why = startUpUpdateReason (*db, ! opts.peaks.empty(), opts.suggestionsOnRequest); ! why.empty())
+            rescan (false, 0, why);   // D-11 option b: with suggestionsOnRequest, its suggestion pass covers new and changed files only
+}
+
+std::string AppModel::startUpUpdateReason (db::Database& catalogue, bool withPeaks, bool onRequest)
+{
+    const auto metadata = library::outdatedMetadataCount (catalogue);
+    const auto measurements = library::outdatedMeasurementCount (catalogue, withPeaks);
+    // Stream D (D-51): suggestions missing or from an older method. D-11 option b (suggestionsOnRequest): not a
+    // reason to scan at start-up; the existing library is measured when the person asks.
+    const auto suggestions = onRequest ? 0 : library::outdatedSuggestionCount (catalogue);
+    if (metadata == 0 && measurements == 0 && suggestions == 0) return {};
+    return "start-up update: " + std::to_string (metadata) + " files with outdated classification, " + std::to_string (measurements)
+           + " with outdated measurements" + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string());
 }
 
 AppModel::~AppModel()
 {
     alive->store (false);
+    // Exit rule (lead, 14 December 2026): every background job is waited for here, before anything is torn
+    // down, so no job can reach a destroyed member. Jobs that check `alive` stop at their next check (the
+    // interface counts between queries, the performance checks between runs); Library Health and the report
+    // finish their one pass. The scan is asked to stop first, so it does not hold up a job that writes.
+    // TeardownCheck verifies it again when the members are destroyed.
+    if (scanner) scanner->cancel();
+    smartEvaluator.reset();   // stream B's Any evaluations: interrupted and waited for (its destructor)
+    worker.reset();           // stream B's organisation worker (screen 08, large undo): asked to stop, waited for
+    waitForBackgroundJobs();
+    jassert (backgroundJobsRunning() == 0);
+    similar.reset();     // Stream E: stops its indexing thread (after the jobs that query it)
     waveforms.reset();   // stops its workers before anything they could call back into goes
-    if (perfThread.joinable()) perfThread.join();
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
     watcher.reset();
@@ -181,7 +235,7 @@ AppModel::~AppModel()
 void AppModel::startWatching()
 {
     std::vector<fs::path> roots;
-    for (auto& l : library::listLibraries (*db)) if (l.online) roots.push_back (l.root);
+    for (auto& l : libraries()) if (l.online) roots.push_back (l.root);   // SV-R26: the last check, no disk here
     if (roots.empty()) { watcher.reset(); return; }
     // SV-R25: only notifications a scan could act on are kept (hidden files, files the scanner never
     // reads and attribute-only changes are counted and dropped here, on the watcher's thread).
@@ -209,6 +263,15 @@ void AppModel::setQueryText (const juce::String& t)
     runQuery();
 }
 
+void AppModel::noteRecentSearch (const juce::String& t)
+{
+    const auto clean = t.trim();
+    if (clean.isEmpty()) return;
+    recent.erase (std::remove (recent.begin(), recent.end(), clean), recent.end());
+    recent.insert (recent.begin(), clean);
+    if (recent.size() > 8) recent.resize (8);
+}
+
 void AppModel::setSource (const Source& s)
 {
     src = s;
@@ -218,16 +281,80 @@ void AppModel::setSource (const Source& s)
 void AppModel::runQuery()
 {
     StallScope stallScope ("search");
+    ++queryGeneration;              // SV-R26: a result count still running is for the old query
+    resultCountWanted = false;      // this source and search are counted here, at once (SV-R21)
+    smartAny.reset();
+    smartRows.clear();
+    smartPending = false;
+    manual.reset();
+    manualRows.clear();
+    if (smartEvaluator) smartEvaluator->cancel();
     parsed = search::parseQueryText (*vocab, text.toStdString());
     auto& q = parsed.query;
     switch (src.kind)
     {
         case SourceKind::folder:     q.libraryId = src.libraryId; q.folderRelPath = src.relPath; break;
-        case SourceKind::collection: q.collectionNodeId = src.nodeId; break;
+        case SourceKind::collection:
+            q.collectionNodeId = src.nodeId;
+            if (organisationUi && text.trim().isEmpty() && buildManualOrder())
+            {
+                pages.clear();
+                total = (std::int64_t) manualRows.size();
+                selected = total > 0 ? 0 : -1;
+                notify (onResults);
+                notify (onSelection);
+                return;
+            }
+            break;
         case SourceKind::smart:
         {
-            auto extra = search::parseQueryText (*vocab, src.smartText + " " + text.toStdString());
-            q = extra.query;
+            // Stream B (D-38): a smart folder lists exactly what its stored rules give, All or Any, as its
+            // sidebar count does; words typed in the search field narrow it. Without a stored definition
+            // (a Phase 1 smart folder made from words only) the words are the rules, as before.
+            std::optional<search::SmartQuery> stored;
+            if (src.nodeId > 0)
+            {
+                if (auto sq = organiser->smartQuery (virt::NodeId { src.nodeId })) stored = *sq;
+            }
+            else stored = transientSmart;
+            if (! stored)
+            {
+                auto extra = search::parseQueryText (*vocab, src.smartText + " " + text.toStdString());
+                q = extra.query;
+                break;
+            }
+            auto sq = *stored;
+            if (const auto typed = trim (text.toStdString()); ! typed.empty()) sq.text = trim (sq.text + " " + typed);
+            auto compiled = search::compile (sq, *db, *vocab);
+            if (! compiled.ok())
+            {
+                // Never wider than the rules: a rule that cannot be applied here lists nothing, with the reason.
+                editError = "The smart folder \u201c" + src.label + "\u201d cannot be shown: " + compiled.problems.front();
+                log::error (editError);
+                pages.clear();
+                total = 0;
+                selected = -1;
+                notify (onStatus);
+                notify (onResults);
+                notify (onSelection);
+                return;
+            }
+            q = compiled.query;
+            if (compiled.match == search::SmartQuery::Match::any && ! compiled.anyOf.empty())
+            {
+                // Any: the union of one search per rule, listed in the scope's order (search::resultRows).
+                // Evaluated on a worker (SV-R26: on a large scope it reads every row); the browser shows
+                // "Counting…" until the rows arrive.
+                smartAny = std::move (compiled);
+                smartAnyQuery = sq;
+                pages.clear();
+                total = 0;
+                selected = -1;
+                evaluateSmartAny (std::nullopt, true);
+                notify (onResults);
+                notify (onSelection);
+                return;
+            }
             break;
         }
         case SourceKind::favourites: q.favouritesOnly = true; break;
@@ -253,6 +380,20 @@ void AppModel::runQuery()
 
 void AppModel::loadPage (int page)
 {
+    if (manual)
+    {
+        const auto from = std::min (manualRows.size(), (std::size_t) page * (std::size_t) pageSize);
+        const auto to = std::min (manualRows.size(), from + (std::size_t) pageSize);
+        pages[page] = std::vector<search::Row> (manualRows.begin() + (std::ptrdiff_t) from, manualRows.begin() + (std::ptrdiff_t) to);
+        return;
+    }
+    if (smartAny)
+    {
+        const auto from = std::min (smartRows.size(), (std::size_t) page * (std::size_t) pageSize);
+        const auto to = std::min (smartRows.size(), from + (std::size_t) pageSize);
+        pages[page] = std::vector<search::Row> (smartRows.begin() + (std::ptrdiff_t) from, smartRows.begin() + (std::ptrdiff_t) to);
+        return;
+    }
     auto q = parsed.query;
     q.offset = page * pageSize;
     q.limit = pageSize;
@@ -272,7 +413,9 @@ const search::Row* AppModel::row (int index)
 
 std::optional<std::int64_t> AppModel::selectedId()
 {
-    if (auto* r = row (selected)) return r->id;
+    // Stream B (screen 07): virtual samples and pending references in a saved order are listed with
+    // negative ids; they are not catalogue samples (the inspector and audition have nothing to show).
+    if (auto* r = row (selected); r && r->id > 0) return r->id;
     return std::nullopt;
 }
 
@@ -284,13 +427,21 @@ void AppModel::select (int index, bool audition)
     if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
+    ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
+    if (! playProblem.empty() || ! playPending.empty())
+    {
+        playProblem.clear();        // a virtual sample's refusal or render is about the row chosen before
+        playPending.clear();
+        virtualAuditionGeneration->fetch_add (1);
+        notify (onStatus);
+    }
     notify (onSelection);
     if (audition) auditionSelected();
     // Prefetch neighbours so arrow-key browsing starts immediately.
     if (audioAvailable())
         for (int n : { selected + 1, selected - 1 })
             if (auto* r = row (n))
-                if (r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
+                if (r->id > 0 && r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
                     loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
 }
 
@@ -304,19 +455,39 @@ bool AppModel::selectBySubstring (const std::string& fragment)
 void AppModel::refresh (bool keepSelection)
 {
     StallScope stallScope ("refresh results");
-    const auto id = selectedId();
-    pages.clear();
-    total = engineSearch->count (parsed.query);
-    parsed.query.expectedMatches = total;
     treeDirty = true;
-    // SV-R26: one query finds where the selected sample now is (it used to page through up to
-    // 4,000 rows, 20 queries, whenever the selection was not near the top).
-    if (keepSelection && id)
-        if (auto i = engineSearch->indexOf (parsed.query, *id)) selected = (int) *i;
-    if (selected >= total) selected = (int) total - 1;
+    sidebarCountsWanted = true;      // SV-R26: the sidebar's numbers again, on the worker (startCounts)
+    clearSmartCounts();
+    if (manual)
+    {
+        const auto id = selectedId();
+        pages.clear();
+        buildManualOrder();
+        total = (std::int64_t) manualRows.size();
+        if (keepSelection && id)
+            for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == *id) { selected = (int) i; break; }
+        if (selected >= total) selected = (int) total - 1;
+    }
+    else if (smartAny)
+    {
+        const auto id = selectedId();
+        pages.clear();
+        evaluateSmartAny (keepSelection ? id : std::nullopt, false);    // the current rows stay listed until the new ones arrive
+        if (selected >= total) selected = (int) total - 1;
+    }
+    else
+    {
+        // SV-R26 (Stream A, 14 December 2026): the result count, and where the selected sample now is, are made
+        // on the worker (startResultCount); the browser keeps its rows and count until they arrive. On the
+        // message thread they took 75-83 ms over 214,388 rows, at every refresh (every 1.5 s during a scan).
+        resultCountWanted = true;
+        resultKeepSelection = resultKeepSelection || keepSelection;
+    }
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
     const double nowS = StallMonitor::nowMs() / 1000.0;
-    if (! scanRunning() || nowS - lastReviewCount > 10.0) { updateReviewCount(); lastReviewCount = nowS; }
+    if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
+    startResultCount();
+    startCounts();
     notify (onResults);
     notify (onData);
 }
@@ -325,16 +496,203 @@ void AppModel::updateReviewCount()
 {
     // SV-R28: the badge counts exactly what the Review list shows (music is not reviewed for
     // instrument categories), and it is counted when the data changes, not on every status tick.
-    StallScope scope ("count review queue");
-    search::Query q;
-    q.needsReview = true;
-    reviewTotal = engineSearch->count (q);
+    // SV-R26 (Stream A, 14 December 2026): on the worker (startCounts); over 214,388 rows it took
+    // 184-250 ms on the message thread, on every refresh.
+    reviewCountWanted = true;
+    startCounts();
+}
+
+// SV-R26 (Stream A, 14 December 2026): the counts the interface shows (search::countForInterface: the
+// Review badge, All Samples, each collection and smart folder, each library and folder) are made on a
+// worker with its own read-only connection, as Stream B's organisation sidebar counts are. One count runs
+// at a time. Data that changes while it runs (every 1.5 s during a scan, an edit) does not restart it: one
+// more count follows when it ends, so the worker never falls behind a scan and the numbers shown are at
+// most one count old. Closing the model stops it between queries; the application waits for it on exit.
+void AppModel::startCounts (bool inSidebarRebuild)
+{
+    // Integration: the application's sidebar is stream B's organisation sidebar, which makes its own numbers
+    // on its own worker (countNodesLater); the Phase 1 sidebar's are counted only while it is shown.
+    if (organisationUi) sidebarCountsWanted = false;
+    if (! sidebarCountsWanted && ! reviewCountWanted) return;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread (the numbers must be in the image),
+        // where Phase 1 made them: the Review count in the refresh, the sidebar's in its rebuild (the
+        // "before" of --measure-interface).
+        if (reviewCountWanted)
+        {
+            StallScope scope ("count review queue");
+            reviewCountWanted = false;
+            ++inlineCountRuns;
+            applyCounts (search::countForInterface (*db, false, true));
+        }
+        if (sidebarCountsWanted && inSidebarRebuild)
+        {
+            StallScope scope ("count sidebar");
+            sidebarCountsWanted = false;
+            ++inlineCountRuns;
+            shownCounts = search::countForInterface (*db, true, false);   // inside tree(), which draws them
+        }
+        return;
+    }
+    if (countsRunning) return;                 // counted again when the running count ends
+    const bool sidebar = sidebarCountsWanted, review = reviewCountWanted;
+    sidebarCountsWanted = reviewCountWanted = false;
+    countsRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, sidebar, review, file = opts.database]
+    {
+        search::InterfaceCounts counts;
+        bool ok = true;
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            counts = search::countForInterface (*conn, sidebar, review, [flag] { return ! flag->load(); });
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("interface counts failed: ") + e.what());
+        }
+        // Only the message thread touches the model; a closed model drops the counts.
+        juce::MessageManager::callAsync ([this, flag, ok, counts = std::move (counts)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("interface counts arrived");
+            countsRunning = false;
+            if (ok) { ++workerCountRuns; applyCounts (std::move (counts)); }
+            startCounts();                     // the data changed meanwhile: count once more
+        });
+    }));
+}
+
+void AppModel::waitForBackgroundJobs()
+{
+    for (auto& f : background)
+        if (f.valid()) f.wait();
+    if (changeCheck.valid()) changeCheck.wait();
+    if (volumeCheck.valid()) volumeCheck.wait();
+    if (perfThread.joinable()) perfThread.join();
+}
+
+int AppModel::backgroundJobsRunning() const
+{
+    auto running = [] (const auto& f) { return f.valid() && f.wait_for (std::chrono::seconds (0)) != std::future_status::ready; };
+    int n = 0;
+    for (const auto& f : background)
+        if (running (f)) ++n;
+    if (running (changeCheck)) ++n;
+    if (running (volumeCheck)) ++n;
+    if (perfThread.joinable()) ++n;
+    if (worker && worker->running()) ++n;
+    return n;
+}
+
+AppModel::TeardownCheck::~TeardownCheck()
+{
+    // The last member, so the first destroyed: no other member has gone yet.
+    if (const int n = model.backgroundJobsRunning(); n > 0)
+    {
+        log::warning ("exit: " + std::to_string (n) + " background job(s) still running while the interface model is destroyed");
+        jassertfalse;
+    }
+}
+
+// SV-R26 (Stream A, 14 December 2026): a refresh's count of the browser's results, and the selected sample's
+// new place in them (one indexOf query), on a worker with its own read-only connection, as the interface
+// counts are. One at a time; a refresh meanwhile asks for one more. A new search or source (runQuery) makes
+// its own count at once and drops this one (queryGeneration). If the user moved the selection meanwhile,
+// only the count is taken: the rows and the selection stay as the user sees them until the next refresh.
+void AppModel::startResultCount()
+{
+    if (! resultCountWanted) return;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread, as Phase 1 did in refresh.
+        StallScope scope ("count results");
+        resultCountWanted = false;
+        ++inlineCountRuns;
+        const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+        resultKeepSelection = false;
+        const auto n = engineSearch->count (parsed.query);
+        std::optional<std::int64_t> at;
+        if (keep)
+        {
+            auto q = parsed.query;
+            q.expectedMatches = n;
+            at = engineSearch->indexOf (q, *keep);
+        }
+        applyResultCount (n, at, true);
+        return;
+    }
+    if (resultCountRunning) return;            // counted again when the running count ends
+    const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+    resultCountWanted = resultKeepSelection = false;
+    resultCountRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, keep, query = parsed.query, generation = queryGeneration,
+                                                           serial = selectionSerial, file = opts.database]() mutable
+    {
+        std::int64_t n = -1;
+        std::optional<std::int64_t> at;
+        bool ok = true;
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            const auto vocabulary = library::Vocabulary::load (*conn);
+            search::Engine engine (*conn, vocabulary);
+            n = engine.count (query);
+            query.expectedMatches = n;
+            if (keep && flag->load()) at = engine.indexOf (query, *keep);
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("result count failed: ") + e.what());
+        }
+        juce::MessageManager::callAsync ([this, flag, ok, n, at, generation, serial]
+        {
+            if (! flag->load()) return;
+            StallScope scope ("result count arrived");
+            resultCountRunning = false;
+            if (ok && generation == queryGeneration)
+            {
+                ++resultCountRuns;
+                applyResultCount (n, at, serial == selectionSerial);
+            }
+            startResultCount();                // a refresh came meanwhile: count once more
+        });
+    }));
+}
+
+void AppModel::applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged)
+{
+    total = count;
+    parsed.query.expectedMatches = count;
+    if (selectionUnchanged)
+    {
+        pages.clear();                         // the rows as they are now
+        if (selectedAt) selected = (int) *selectedAt;
+    }
+    if (selected >= total) selected = (int) total - 1;
+    notify (onResults);
+}
+
+void AppModel::applyCounts (search::InterfaceCounts c)
+{
+    if (c.reviewCounted) reviewTotal = c.review;
+    if (c.sidebarCounted)
+    {
+        shownCounts = std::move (c);           // (its review part is not used: reviewTotal is the badge's)
+        treeDirty = true;                      // drawn again with the new numbers (no new count is asked for)
+    }
+    notify (onData);                           // the sidebar, and the Review badge at the next status update
 }
 
 std::string AppModel::resultSummary() const
 {
     std::vector<std::string> online, offline;
-    for (auto& l : library::listLibraries (*db)) (l.online ? online : offline).push_back (l.name);
+    for (auto& l : libraries()) (l.online ? online : offline).push_back (l.name);
     std::string s;
     auto join = [] (const std::vector<std::string>& v)
     {
@@ -351,6 +709,9 @@ std::string AppModel::resultSummary() const
 // ---- search scope (SV-R43) ---------------------------------------------------------------------------
 std::int64_t AppModel::allSamplesCount()
 {
+    // SV-R26: the worker's last count once there is one (the scope menu's "(N files)"); counted here only before.
+    if (organisationUi && nodeCounts.all >= 0) return nodeCounts.all;   // stream B's sidebar counts, same query
+    if (shownCounts.sidebarCounted) return shownCounts.all;
     return db->scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.enabled = 1 AND s.status <> 'trashed'");
 }
 
@@ -404,15 +765,24 @@ const std::vector<TreeItem>& AppModel::tree()
 {
     StallScope stallScope ("rebuild sidebar");
     if (! treeDirty) return treeItems;
+    if (countsInline) startCounts (true);      // screenshots and measurements only (see startCounts)
     treeDirty = false;
     treeItems.clear();
+    if (organisationUi) { buildOrganisationTree(); startCounts(); return treeItems; }   // startCounts: the Review badge
     const auto& th = theme();
     {
         // SV-R43: a permanent entry for searching every library at once, above everything else.
         TreeItem all;
-        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = allSamplesCount();
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries"; all.count = shownCounts.all;
         treeItems.push_back (all);
     }
+    // SV-R26: the numbers are the worker's last counts (startCounts); -1 shows none until they arrive.
+    const bool counted = shownCounts.sidebarCounted;
+    auto countIn = [] (const std::map<std::int64_t, std::int64_t>& m, std::int64_t key, std::int64_t absent)
+    {
+        const auto it = m.find (key);
+        return it == m.end() ? absent : it->second;
+    };
 
     // Collection groups and their nodes (groups render as headings, like "My projects").
     struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon; bool collapsed; };
@@ -422,13 +792,6 @@ const std::vector<TreeItem>& AppModel::tree()
                                "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
         while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.int32 (6) == 1 });
     }
-    auto countFor = [&] (std::int64_t id)
-    {
-        auto st = db->prepare ("SELECT count(*) FROM collection_items WHERE node_id IN (WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL "
-                               "SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)");
-        st.bind (1, id);
-        return st.step() ? st.int64 (0) : 0;
-    };
     std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
     {
         for (auto& n : nodes)
@@ -440,7 +803,7 @@ const std::vector<TreeItem>& AppModel::tree()
             if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
             if (n.icon) t.iconKey = *n.icon;
             t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
-            if (t.kind == TreeItem::Kind::collection) { const auto c = countFor (n.id); if (c > 0) t.count = c; }
+            if (t.kind == TreeItem::Kind::collection) { const auto c = countIn (shownCounts.collections, n.id, 0); if (c > 0) t.count = c; }
             if (t.kind == TreeItem::Kind::smart)
             {
                 auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
@@ -449,7 +812,7 @@ const std::vector<TreeItem>& AppModel::tree()
                     if (auto j = json::parse (sq.text (0)))
                     {
                         t.relPath = (*j)["text"].asString();
-                        t.count = engineSearch->count (search::parseQueryText (*vocab, t.relPath).query);
+                        t.count = countIn (shownCounts.smartFolders, n.id, -1);
                     }
             }
             treeItems.push_back (t);
@@ -461,12 +824,14 @@ const std::vector<TreeItem>& AppModel::tree()
     // Physical libraries and their folders.
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     treeItems.push_back (heading);
-    for (auto& l : library::listLibraries (*db))
+    libraryCheckWanted = true;                 // SV-R26: the roots checked on disk again, on the worker
+    checkLibrariesLater();
+    for (auto& l : libraries())
     {
         TreeItem li;
         li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
         li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
-        { auto st = db->prepare ("SELECT count(*) FROM sample_files WHERE library_id = ?1 AND status <> 'trashed'"); st.bind (1, l.id); if (st.step()) li.count = st.int64 (0); }
+        li.count = counted ? countIn (shownCounts.libraries, l.id, -1) : -1;   // -1: added since the last count
         auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
         rootCollapsed.bind (1, l.id);
         li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
@@ -474,9 +839,7 @@ const std::vector<TreeItem>& AppModel::tree()
         treeItems.push_back (li);
         if (li.collapsed) continue;
         // Folders, depth-first, skipping descendants of collapsed folders; counts include subfolders.
-        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour,"
-                               " (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
-                               "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/')),"
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour, 0,"
                                " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
                                " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
         st.bind (1, l.id);
@@ -488,25 +851,565 @@ const std::vector<TreeItem>& AppModel::tree()
             collapsedPrefix.clear();
             TreeItem f;
             f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
-            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = st.int64 (6); f.hasChildren = st.int32 (7) == 1;
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.count = counted ? countIn (shownCounts.folders, f.id, -1) : -1; f.hasChildren = st.int32 (7) == 1;
             if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
             treeItems.push_back (f);
             if (f.collapsed && f.hasChildren) collapsedPrefix = rel + "/";
         }
     }
+    startCounts();                             // SV-R26: new numbers when the data changed
     return treeItems;
 }
 
 void AppModel::toggleCollapsed (const TreeItem& item)
 {
-    if (item.kind == TreeItem::Kind::folder)
-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
-    else if (item.kind == TreeItem::Kind::library)
-        db->prepare ("UPDATE folders SET collapsed = 1 - collapsed WHERE library_id = ?1 AND rel_path = ''").bind (1, item.libraryId).exec();
-    else if (item.id > 0)
-        db->prepare ("UPDATE collection_nodes SET collapsed = 1 - collapsed WHERE id = ?1").bind (1, item.id).exec();
+    if (organisationUi && item.kind == TreeItem::Kind::heading && item.id == -1)
+    {
+        // The Libraries heading folds the physical libraries away (interface state, not stored).
+        librariesHeadingCollapsed = ! librariesHeadingCollapsed;
+        treeDirty = true;
+        notify (onData);
+        return;
+    }
+    if (refuseWhileOrganisationJob ("Could not change the sidebar")) return;   // SV-R26 (writesBlocked)
+    // One writer for collapsed state (Stream B): the Organiser, recorded in the undo history.
+    using Target = virt::Organiser::CollapseTarget;
+    Target target;
+    if (item.kind == TreeItem::Kind::folder) target = { Target::Kind::folder, item.id };
+    else if (item.kind == TreeItem::Kind::library) target = { Target::Kind::library, item.libraryId };
+    else if (item.id > 0) target = { Target::Kind::node, item.id };
+    else return;
+    auto r = undoSession->organisation ([&]
+    {
+        auto t = organiser->toggleCollapsed (target);
+        return t ? sv::Result<void>() : sv::Result<void> (t.error());
+    });
+    // A library not scanned yet has no root folder row: nothing to collapse, as in Phase 1.
+    if (! r && r.error().code != virt::errc::notFound)
+    {
+        editError = "Could not change the sidebar: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+    }
+    // SV-R26 (Stream A): the Phase 1 sidebar does not count a folded library's folders; expanded, it does.
+    if (item.kind == TreeItem::Kind::library) sidebarCountsWanted = true;
     treeDirty = true;
     notify (onData);
+}
+
+// ---- organisation sidebar (Stream B, D-34 screen 01) --------------------------------------------------
+// The tree of the approved screens: top-level groups are headings; a group inside a group is a row; every
+// node row has a disclosure slot, its icon (built-in, or the stored canonical PNG of a custom icon) in its
+// colour, and the number of samples it holds with everything inside it. Smart folders count with their
+// stored rules (SmartQuery, All or Any, D-38). The physical libraries follow under a Libraries heading.
+void AppModel::buildOrganisationTree()
+{
+    const auto& th = theme();
+    {
+        TreeItem all;
+        all.kind = TreeItem::Kind::all; all.label = "All Samples"; all.iconKey = "ui.libraries";
+        all.count = -1;                       // from the worker, with the other counts (set below)
+        treeItems.push_back (all);
+    }
+    struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon, iconSha; bool collapsed; };
+    std::vector<Node> nodes;
+    {
+        auto st = db->prepare ("SELECT n.id, n.parent_id, n.kind, n.name, n.colour, i.builtin_key, i.sha256, n.collapsed FROM collection_nodes n "
+                               "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
+        while (st.step()) nodes.push_back ({ st.int64 (0), st.optInt (1), st.text (2), st.text (3), st.optText (4), st.optText (5), st.optText (6), st.int32 (7) == 1 });
+    }
+    // Counts come from the worker (countNodesLater); until the first arrive, rows show none.
+    if (nodeCountsWanted) countNodesLater();
+    treeItems.front().count = nodeCounts.all;
+    auto countOf = [&] (std::int64_t id) { auto c = nodeCounts.nodes.find (id); return c == nodeCounts.nodes.end() ? std::int64_t (-1) : c->second; };
+    std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
+    {
+        for (auto& n : nodes)
+        {
+            if (n.parent != parent) continue;
+            TreeItem t;
+            t.label = n.name; t.id = n.id; t.depth = depth; t.nodeKind = n.kind; t.collapsed = n.collapsed;
+            t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
+            if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
+            if (n.icon) t.iconKey = *n.icon;
+            if (n.iconSha && ! icons.empty()) t.customIcon = (icons / (*n.iconSha + ".png")).string();
+            int childDepth = depth + 1;
+            if (n.kind == "group")
+            {
+                t.kind = TreeItem::Kind::heading;
+                t.subgroup = parent.has_value();
+                if (! t.subgroup) childDepth = depth;          // a top-level group is a heading: its rows start at the left
+            }
+            else if (n.kind == "smart_folder")
+            {
+                t.kind = TreeItem::Kind::smart;
+                if (t.iconKey.empty() && t.customIcon.empty()) t.iconKey = "ui.smart";   // as drawn: the filter icon
+                auto sq = db->prepare ("SELECT query_json FROM saved_queries WHERE node_id = ?1");
+                sq.bind (1, n.id);
+                if (sq.step())
+                    if (const auto parsed = search::parseSmartQuery (sq.text (0)); parsed.query) t.relPath = parsed.query->text;
+                t.count = countOf (n.id);
+            }
+            else
+            {
+                t.kind = TreeItem::Kind::collection;
+                t.count = countOf (n.id);
+            }
+            treeItems.push_back (t);
+            if (! n.collapsed) addChildren (n.id, childDepth);
+        }
+    };
+    addChildren (std::nullopt, 0);
+
+    // Stream B (D-51; doc 10 §2): "Recently deleted" while it holds virtual samples; it opens their list.
+    if (const auto deleted = db->scalarInt ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NOT NULL"); deleted > 0)
+    {
+        TreeItem rd;
+        rd.kind = TreeItem::Kind::collection;
+        rd.id = recentlyDeletedRowId;
+        rd.label = "Recently deleted";
+        rd.iconKey = "ui.restore";
+        rd.count = deleted;
+        treeItems.push_back (rd);
+    }
+
+    TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
+    heading.collapsed = librariesHeadingCollapsed;
+    treeItems.push_back (heading);
+    libraryCheckWanted = true;                 // SV-R26 (stream A): the roots checked on disk again, on the worker
+    checkLibrariesLater();
+    if (librariesHeadingCollapsed) return;
+    for (auto& l : libraries())
+    {
+        TreeItem li;
+        li.kind = TreeItem::Kind::library; li.label = l.name + (l.enabled ? "" : " (disabled)"); li.libraryId = l.id; li.id = l.id; li.offline = ! l.online || ! l.enabled;
+        li.colour = l.colour ? juce::Colour::fromString ("ff" + l.colour->substr (1)) : th.colour (C::sky);
+        li.iconKey = "ui.libraries";
+        if (nodeCounts.all >= 0) { auto c = nodeCounts.libraries.find (l.id); li.count = c == nodeCounts.libraries.end() ? 0 : c->second; }
+        auto rootCollapsed = db->prepare ("SELECT collapsed FROM folders WHERE library_id = ?1 AND rel_path = ''");
+        rootCollapsed.bind (1, l.id);
+        li.collapsed = rootCollapsed.step() ? rootCollapsed.int32 (0) == 1 : false;
+        li.hasChildren = true;
+        treeItems.push_back (li);
+        if (li.collapsed) continue;
+        // The folder rows; their counts (everything inside) come from the worker with the others.
+        auto st = db->prepare ("SELECT f.id, f.rel_path, f.name, f.depth, f.collapsed, f.colour, 0,"
+                               " EXISTS (SELECT 1 FROM folders c WHERE c.parent_id = f.id)"
+                               " FROM folders f WHERE f.library_id = ?1 AND f.rel_path <> '' ORDER BY f.rel_path COLLATE NOCASE");
+        st.bind (1, l.id);
+        std::string collapsedPrefix;
+        while (st.step())
+        {
+            const std::string rel = st.text (1);
+            if (! collapsedPrefix.empty() && startsWith (rel, collapsedPrefix)) continue;
+            collapsedPrefix.clear();
+            TreeItem f;
+            f.kind = TreeItem::Kind::folder; f.id = st.int64 (0); f.libraryId = l.id; f.relPath = rel; f.label = st.text (2);
+            f.depth = st.int32 (3); f.collapsed = st.int32 (4) == 1; f.hasChildren = st.int32 (7) == 1;
+            if (auto c = nodeCounts.folders.find (f.id); c != nodeCounts.folders.end()) f.count = c->second;
+            f.iconKey = "ui.folder";
+            if (! st.isNull (5)) f.colour = juce::Colour::fromString ("ff" + st.text (5).substr (1));
+            treeItems.push_back (f);
+            if (f.collapsed && f.hasChildren) collapsedPrefix = rel + "/";
+        }
+    }
+}
+
+std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt::NodeKind kind)
+{
+    if (refuseWhileOrganisationJob ("Could not create it")) return std::nullopt;   // SV-R26 (writesBlocked)
+    virt::NewNode n;
+    n.kind = kind;
+    n.parent = virt::NodeId { parentGroup };
+    n.name = kind == virt::NodeKind::collection ? "New collection" : kind == virt::NodeKind::songProject ? "New song project"
+           : kind == virt::NodeKind::packProject ? "New sample pack project" : kind == virt::NodeKind::group ? "New group" : "New folder";
+    auto r = undoSession->organisation ([&]
+    {
+        auto created = organiser->create (n);
+        if (created) n.parent = *created;            // remember the new id
+        return created ? sv::Result<void>() : sv::Result<void> (created.error());
+    });
+    treeDirty = true;
+    notify (onData);
+    if (! r) return std::nullopt;
+    return n.parent->value;
+}
+
+std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                                                         const std::optional<std::string>& colour, std::string& error, std::optional<std::int64_t> iconId)
+{
+    StallScope scope ("create smart folder");
+    if (auto why = writesBlocked()) { error = *why; return std::nullopt; }   // SV-R26
+    std::optional<virt::NodeId> parentId;
+    if (parent) parentId = virt::NodeId { *parent };
+    std::optional<std::int64_t> created;
+    // Stream B (D-51; screen 05 deviation 8): the folder and its colour are one undo step.
+    auto r = undoSession->organisation ([&]
+    {
+        return organiser->batch ("New smart folder \xE2\x80\x9C" + name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            auto c = organiser->createSmartFolder (name, parentId, q);
+            if (! c) return c.error();
+            created = c->value;
+            if (colour)
+                if (auto x = organiser->setColour (*c, colour); ! x) return x;
+            if (iconId) return organiser->setIcon (*c, iconId);
+            return {};
+        });
+    });
+    if (! r) { error = r.error().message; return std::nullopt; }
+    afterOrganisationChange();
+    return created;
+}
+
+bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
+                                  const std::optional<std::string>& colour, std::string& error, bool setIcon, std::optional<std::int64_t> iconId)
+{
+    StallScope scope ("save smart folder");
+    if (auto why = writesBlocked()) { error = *why; return false; }   // SV-R26
+    const virt::NodeId node { id };
+    auto current = organiser->node (node);
+    if (! current) { error = current.error().message; return false; }
+    // Stream B (D-51; screen 05 deviation 8): the rules, name, place and colour are saved as one undo step.
+    const std::optional<std::int64_t> currentParent = current->parent ? std::optional<std::int64_t> (current->parent->value) : std::nullopt;
+    auto r = undoSession->organisation ([&]
+    {
+        return organiser->batch ("Edit smart folder \xE2\x80\x9C" + current->name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            if (auto stored = organiser->smartQuery (node); ! stored || ! (*stored == q))
+                if (auto x = organiser->setSmartQuery (node, q); ! x) return x;
+            if (current->name != name)
+                if (auto x = organiser->rename (node, name); ! x) return x;
+            if (currentParent != parent)
+            {
+                std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent };
+                if (auto x = organiser->move (node, to, std::nullopt); ! x) return x;
+            }
+            if (current->colour != colour)
+                if (auto x = organiser->setColour (node, colour); ! x) return x;
+            const std::optional<std::int64_t> currentIcon = current->icon ? std::optional<std::int64_t> (current->icon->id) : std::nullopt;
+            if (setIcon && currentIcon != iconId) return organiser->setIcon (node, iconId);
+            return {};
+        });
+    });
+    if (! r) error = r.error().message;
+    const bool ok = r.ok();
+    afterOrganisationChange();
+    return ok;
+}
+
+bool AppModel::organise (const std::string& what, const std::function<sv::Result<void>()>& change)
+{
+    if (refuseWhileOrganisationJob (what)) return false;
+    StallScope scope ("organisation change");
+    auto r = undoSession->organisation (change);
+    if (! r)
+    {
+        editError = what + ": " + r.error().message;
+        log::error (editError);
+        treeDirty = true;
+        notify (onStatus);
+        notify (onData);
+        return false;
+    }
+    afterOrganisationChange();
+    return true;
+}
+
+bool AppModel::buildManualOrder()
+{
+    // Only a node whose own items are what it shows: a collection, or a folder or project without
+    // sub-folders (one with sub-folders lists everything inside it, as before).
+    StallScope scope ("list in manual order");
+    const virt::NodeId node { src.nodeId };
+    auto info = organiser->node (node);
+    if (! info || ! virt::holdsItems (info->kind)) return false;
+    if (info->kind != virt::NodeKind::collection)
+        if (auto kids = organiser->children (node); ! kids || ! kids->empty()) return false;
+    auto items = organiser->items (node);
+    if (! items) return false;
+    ManualOrder m;
+    m.node = src.nodeId;
+    m.collection = info->kind == virt::NodeKind::collection;
+    m.name = info->name;
+    m.description = info->description;
+    m.colour = info->colour;
+    m.icon = info->icon;
+    m.kindWord = info->kind == virt::NodeKind::collection ? "Collection" : info->kind == virt::NodeKind::folder ? "Folder" : "Project";
+    if (auto label = organiser->label (node)) m.path = label->path;
+    std::vector<virt::PendingItem> pending;
+    if (auto p = organiser->pendingItems (node)) pending = std::move (*p);
+    // The catalogue rows as the search engine gives them (every column the browser shows).
+    search::Query q;
+    q.collectionNodeId = src.nodeId;
+    q.music = search::Query::Music::include;
+    q.limit = 1 << 20;
+    std::map<std::int64_t, search::Row> byId;
+    for (auto& r : engineSearch->run (q)) byId.emplace (r.id, std::move (r));
+    // A virtual sample (screen 07): its own name, rating and derived length and note, with the category and
+    // library of the sample it is made from. Not a catalogue sample: a negative row id.
+    auto virtualRow = [&] (std::int64_t virtualId) -> std::optional<search::Row>
+    {
+        auto st = db->prepare ("SELECT v.name, s.extension, COALESCE(v.out_duration_ms, -1), v.out_root_midi, v.out_bpm, COALESCE(v.rating, 0), v.favourite,"
+                               " l.name, l.state, s.library_id, COALESCE(tp.name, ''), COALESCE(tp.slug, ''), fo.rel_path"
+                               " FROM virtual_samples v JOIN sample_files s ON s.id = v.source_sample_id JOIN libraries l ON l.id = s.library_id"
+                               " JOIN folders fo ON fo.id = s.folder_id"
+                               " LEFT JOIN sample_labels lp ON lp.sample_id = s.id AND lp.is_primary = 1 AND lp.state = 'active'"
+                               " LEFT JOIN taxonomy tp ON tp.id = lp.taxon_id WHERE v.id = ?1 AND v.trashed_at IS NULL");
+        st.bind (1, virtualId);
+        if (! st.step()) return std::nullopt;
+        search::Row r;
+        r.id = -virtualId;
+        r.filename = st.text (0) + (st.text (1).empty() ? std::string() : "." + st.text (1));
+        r.extension = st.text (1);
+        r.durationMs = st.int64 (2);
+        if (auto n = st.optInt (3)) r.rootMidi = (int) *n;
+        r.bpm = st.optReal (4);
+        r.rating = st.int32 (5);
+        r.favourite = st.int32 (6) != 0;
+        r.libraryName = st.text (7);
+        r.libraryOnline = st.text (8) != "offline";
+        r.libraryId = st.int64 (9);
+        r.categoryName = st.text (10);
+        r.categorySlug = st.text (11);
+        r.folder = st.text (12);
+        r.status = "virtual";
+        return r;
+    };
+    // A reference from a restored backup that matched nothing yet: its name and where it was.
+    auto pendingRow = [&] (const virt::PendingItem& p, ManualRow& extra) -> search::Row
+    {
+        search::Row r;
+        r.id = -p.id;
+        r.status = "pending";
+        const auto ref = json::parse (p.referenceJson);
+        if (ref && (*ref)["kind"].asString() == "virtual") { r.filename = (*ref)["name"].asString(); extra.where = "a virtual sample (from the backup)"; }
+        else if (ref)
+        {
+            r.filename = (*ref)["filename"].asString();
+            auto rel = (*ref)["relPath"].asString();
+            const auto slash = rel.rfind ('/');
+            rel = slash == std::string::npos ? std::string() : rel.substr (0, slash);
+            std::string where = (*ref)["library"].asString();
+            if (! rel.empty()) where += " \xE2\x80\xBA " + std::string (juce::String (rel).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")).toStdString());
+            extra.where = where + " (from the backup)";
+        }
+        if (r.filename.empty()) r.filename = "A sample from the backup";
+        return r;
+    };
+    // Items and pending references in one saved order (pending ones keep the key they had in the backup).
+    manualRows.clear();
+    std::size_t pi = 0;
+    std::set<std::string> offline;
+    auto addPending = [&] (const virt::PendingItem& p)
+    {
+        ManualRow extra;
+        extra.kind = ManualRow::Kind::pending;
+        manualRows.push_back (pendingRow (p, extra));
+        m.itemIds.push_back (0);
+        m.rows.push_back (extra);
+        ++m.pendingItems;
+    };
+    for (auto& it : *items)
+    {
+        while (pi < pending.size() && pending[pi].sortKey < it.sortKey) addPending (pending[pi++]);
+        std::optional<search::Row> row;
+        ManualRow extra;
+        if (it.ref.kind == virt::ItemRef::Kind::virtualSample)
+        {
+            row = virtualRow (it.ref.id);
+            extra.kind = ManualRow::Kind::virtualSample;
+            extra.links = it.links;
+            if (row) { ++m.virtualItems; if (it.links > 1) ++m.linkedItems; }
+        }
+        else if (auto f = byId.find (it.ref.id); f != byId.end()) { row = f->second; ++m.originals; }
+        if (! row) continue;
+        if (! row->libraryOnline) { ++m.offlineItems; offline.insert (row->libraryName); }
+        manualRows.push_back (std::move (*row));
+        m.itemIds.push_back (it.itemId);
+        m.rows.push_back (extra);
+    }
+    while (pi < pending.size()) addPending (pending[pi++]);
+    m.offlineLibraries.assign (offline.begin(), offline.end());
+    manual = std::move (m);
+    return true;
+}
+
+void AppModel::moveManualItem (int from, int to)
+{
+    if (! manual || from < 0 || from >= (int) manual->itemIds.size() || to < 0 || from == to) return;
+    const auto item = manual->itemIds[(std::size_t) from];
+    if (item <= 0) return;                       // a pending reference keeps the place it had in the backup
+    const auto node = virt::NodeId { manual->node };
+    const auto keep = manualRows[(std::size_t) from].id;
+    // Position: the index among the other items (the moved one and pending references left out), as the
+    // Organiser counts; `to` is the row's index in the list without it.
+    std::size_t position = 0;
+    for (int i = 0, k = 0; i < (int) manual->itemIds.size() && k < to; ++i)
+    {
+        if (i == from) continue;
+        ++k;
+        if (manual->itemIds[(std::size_t) i] > 0) ++position;
+    }
+    organise ("Could not change the order", [&] { return organiser->moveItems ({ item }, node, position); });
+    for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == keep) { selected = (int) i; break; }
+    notify (onSelection);
+}
+
+std::optional<std::int64_t> AppModel::sampleIdForPath (const std::filesystem::path& file)
+{
+    const auto target = file.lexically_normal().generic_string();
+    for (auto& l : libraries())                // SV-R26: roots only, no disk (this runs on every mouse move of a drag)
+    {
+        const auto root = l.root.lexically_normal().generic_string();
+        if (root.empty() || target.size() <= root.size() + 1 || target.compare (0, root.size(), root) != 0 || target[root.size()] != '/') continue;
+        auto st = db->prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND rel_path = ?2 AND status <> 'trashed'");
+        st.bind (1, l.id).bind (2, target.substr (root.size() + 1));
+        if (st.step()) return st.int64 (0);
+    }
+    return std::nullopt;
+}
+
+void AppModel::showSmartQuery (const search::SmartQuery& q, const std::string& label)
+{
+    transientSmart = q;
+    Source s;
+    s.kind = SourceKind::smart;
+    s.nodeId = 0;
+    s.label = label;
+    setSource (s);
+}
+
+void AppModel::startBackgroundJob (std::function<void (db::Database&)> job)
+{
+    background.push_back (std::async (std::launch::async, [job = std::move (job), file = opts.database]
+    {
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            job (*conn);
+        }
+        catch (const std::exception& e) { log::warning (std::string ("background job: ") + e.what()); }
+    }));
+}
+
+void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart)
+{
+    if (synchronousCounts)
+    {
+        StallScope scope ("smart folder rows (screenshots and measurements)");
+        smartRows = search::resultRows (*engineSearch, *smartAny);
+        smartPending = false;
+        total = (std::int64_t) smartRows.size();
+        selected = total > 0 ? 0 : -1;
+        return;
+    }
+    if (! smartEvaluator) smartEvaluator = std::make_unique<search::SmartEvaluator> (opts.database);
+    // A new folder or new rules supersede what is running. A data change (every 1.5 s during a scan, an
+    // edit) does not restart a running evaluation: one more follows when it ends, so the worker never
+    // queues up behind a scan and the rows shown are at most one evaluation old.
+    if (! restart && smartPending) { smartAnyDirty = true; smartAnyKeep = keepSelected; return; }
+    smartAnyDirty = false;
+    smartPending = true;
+    const auto flag = alive;
+    smartEvaluator->start (smartAnyQuery, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
+    {
+        // On the worker: hand the rows to the message thread; a newer evaluation or a closed model drops them.
+        juce::MessageManager::callAsync ([this, flag, keepSelected, r = std::move (r)]() mutable
+        {
+            if (! flag->load() || ! smartAny || ! smartEvaluator || r.generation != smartEvaluator->current()) return;
+            StallScope scope ("smart folder rows arrived");
+            smartPending = false;
+            if (! r.problem.empty())
+            {
+                editError = "The smart folder \u201c" + src.label + "\u201d cannot be shown: " + r.problem;
+                log::error (editError);
+                notify (onStatus);
+            }
+            smartRows = std::move (r.rows);
+            pages.clear();
+            total = (std::int64_t) smartRows.size();
+            selected = total > 0 ? 0 : -1;
+            if (keepSelected)
+                for (std::size_t i = 0; i < smartRows.size(); ++i) if (smartRows[i].id == *keepSelected) { selected = (int) i; break; }
+            notify (onResults);
+            notify (onSelection);
+            if (smartAnyDirty) evaluateSmartAny (smartAnyKeep ? smartAnyKeep : selectedId(), true);
+        });
+    });
+}
+
+namespace {
+// Every organisation node's count: items with everything inside (one recursive query), and each smart
+// folder by its rules (search::resultCount: the engine's count for All, the union for Any). Then All
+// Samples, each library and each folder, with the Phase 1 sidebar's queries (AppModel::allSamplesCount
+// and buildTree), so the numbers are the same as there.
+AppModel::SidebarCounts computeNodeCounts (db::Database& conn, const std::function<bool()>& stop)
+{
+    AppModel::SidebarCounts out;
+    auto st = conn.prepare ("WITH RECURSIVE tree(root, id) AS (SELECT id, id FROM collection_nodes WHERE trashed_at IS NULL AND kind <> 'smart_folder'"
+                            " UNION ALL SELECT tree.root, c.id FROM collection_nodes c JOIN tree ON c.parent_id = tree.id WHERE c.trashed_at IS NULL)"
+                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id"
+                            // Stream B (D-51): a reference to a virtual sample in Recently deleted is hidden, so it is not counted
+                            " AND NOT EXISTS (SELECT 1 FROM virtual_samples v WHERE v.id = i.virtual_id AND v.trashed_at IS NOT NULL)"
+                            " GROUP BY tree.root");
+    while (st.step()) out.nodes[st.int64 (0)] = st.int64 (1);
+    const auto vocabulary = library::Vocabulary::load (conn);
+    search::Engine engine (conn, vocabulary);
+    auto smart = conn.prepare ("SELECT n.id, q.query_json FROM collection_nodes n JOIN saved_queries q ON q.node_id = n.id WHERE n.kind = 'smart_folder' AND n.trashed_at IS NULL");
+    while (smart.step())
+    {
+        if (stop()) return out;
+        const auto parsed = search::parseSmartQuery (smart.text (1));
+        if (! parsed.query) continue;
+        const auto compiled = search::compile (*parsed.query, conn, vocabulary);
+        if (compiled.ok()) out.nodes[smart.int64 (0)] = search::resultCount (engine, compiled);
+    }
+    if (stop()) return out;
+    out.all = conn.scalarInt ("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE l.enabled = 1 AND s.status <> 'trashed'");
+    auto libs = conn.prepare ("SELECT library_id, count(*) FROM sample_files WHERE status <> 'trashed' GROUP BY library_id");
+    while (libs.step()) out.libraries[libs.int64 (0)] = libs.int64 (1);
+    if (stop()) return out;
+    auto folders = conn.prepare ("SELECT f.id, (SELECT count(*) FROM sample_files s JOIN folders x ON x.id = s.folder_id WHERE s.library_id = f.library_id"
+                                 "   AND (x.rel_path = f.rel_path OR substr(x.rel_path, 1, length(f.rel_path) + 1) = f.rel_path || '/'))"
+                                 " FROM folders f WHERE f.rel_path <> ''");
+    while (folders.step()) out.folders[folders.int64 (0)] = folders.int64 (1);
+    return out;
+}
+} // namespace
+
+void AppModel::countNodesLater()
+{
+    nodeCountsWanted = false;
+    if (synchronousCounts)
+    {
+        StallScope scope ("count sidebar (screenshots and measurements)");
+        nodeCounts = computeNodeCounts (*db, [] { return false; });
+        return;
+    }
+    if (nodeCountsRunning) { nodeCountsWanted = true; return; }     // one at a time: counted again when this one ends
+    nodeCountsRunning = true;
+    const auto flag = alive;
+    startBackgroundJob ([this, flag] (db::Database& conn)
+    {
+        SidebarCounts counts;
+        bool ok = true;
+        try
+        {
+            search::QueryInterrupt interrupt (conn, [flag] { return ! flag->load(); });   // closing: stop at once
+            counts = computeNodeCounts (conn, [flag] { return ! flag->load(); });
+        }
+        catch (const std::exception& e) { ok = false; if (flag->load()) log::warning (std::string ("sidebar counts failed: ") + e.what()); }
+        juce::MessageManager::callAsync ([this, flag, ok, counts = std::move (counts)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("sidebar counts arrived");
+            nodeCountsRunning = false;
+            if (ok) nodeCounts = std::move (counts);
+            treeDirty = true;                    // rebuilt with the new counts; asks again if the data changed meanwhile
+            notify (onData);
+        });
+    });
 }
 
 // ---- details --------------------------------------------------------------------------------------
@@ -609,7 +1512,7 @@ Detail AppModel::detail (std::int64_t id)
     // Measurements (Analysis tab) and the pitch warning.
     // SV-R16, SV-R22: each measurement says whether it is current; an older result is labelled as
     // such (and as queued while a scan will redo it), never shown as current.
-    const auto stages = library::stageStatuses (*db, id, scanningLibrary());
+    const auto stages = stagesOf (id);
     auto stageOf = [&] (const char* name) -> const library::StageStatus* { for (auto& st : stages) if (st.stage == name) return &st; return nullptr; };
     auto older = [&] (const char* name) -> std::string
     {
@@ -748,6 +1651,64 @@ Detail AppModel::detail (std::int64_t id)
         else if (st.state == library::StageState::complete || st.state == library::StageState::unavailable) v += " (" + st.version + ")";
         d.stages.emplace_back (st.label, v);
     }
+    // Stream D (D-51): suggestions from the audio (tempo, key, root note, octave check). Shown, never applied: the
+    // values above, yours included, are unchanged by them (ml_Suggestions.h).
+    {
+        static const char* const pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        auto gateText = [] (const std::string& g) -> std::string
+        {
+            if (g == "not_rhythmic") return "not rhythmic";
+            if (g == "static_harmony") return "one chord or note";
+            if (g == "percussive") return "mostly percussive";
+            if (g == "atonal") return "no clear tonal centre";
+            if (g == "ambiguous") return "two keys fit equally";
+            if (g == "too_short") return "too short";
+            if (g == "silent") return "silent";
+            if (g == "not_single_pitch") return "not a single pitch";
+            if (g == "no measured pitch to check") return "no measured pitch to check";
+            if (g.rfind ("longer than", 0) == 0) return g.substr (0, g.find (':'));   // "longer than 60 s"
+            return g;
+        };
+        auto verdictText = [] (const std::string& v) -> std::string
+        {
+            if (v == "consistent") return "the measured pitch is the fundamental";
+            if (v == "suspect_high") return "the measured pitch is probably an octave too high";
+            if (v == "suspect_low") return "the measured pitch is probably an octave too low";
+            if (v == "weak_fundamental") return "weak fundamental: the octave is undetermined";
+            if (v == "ambiguous") return "octave stack: the octave is undetermined";
+            if (v == "inconsistent") return "the measured pitch does not explain the partials";
+            return v;
+        };
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        for (const auto& g : library::suggestionsFor (*db, id))
+        {
+            Detail::SuggestionRow row;
+            row.label = g.label;
+            if (g.state.empty()) row.value = "not measured yet";
+            else if (g.state == "failed") row.value = "failed";
+            else if (! g.applies) row.value = "not suggested for this content type";
+            else if (g.hasValue)
+            {
+                if (g.stage == "tempo" && g.number) row.value = fmt1 (*g.number, 1) + " BPM";
+                else if (g.stage == "key" && g.text) row.value = *g.text;
+                else if (g.stage == "root_note") row.value = g.number ? midiNoteName ((int) std::lround (*g.number), naming)
+                                                                       : std::string (pcNames[((g.pitchClass.value_or (0) % 12) + 12) % 12]) + ", octave undetermined";
+                else if (g.stage == "octave_check" && g.text) row.value = verdictText (*g.text);
+            }
+            else row.value = "none: " + gateText (g.gate);
+            const bool onRequest = opts.suggestionsOnRequest && scanningLibrary() < 0;   // D-11 option b: measured when asked
+            row.meta = ! g.method.empty() ? g.method : onRequest ? std::string ("Library > Measure Suggestions measures it") : std::string ("no result yet");
+            if (g.rawScore && g.stage != "octave_check") row.meta += ", raw score " + fmt1 (*g.rawScore, 2) + " (uncalibrated)";
+            if (g.checkedHz) row.meta += ", checked " + fmt1 (*g.checkedHz, 1) + " Hz";
+            if (g.fieldCleared) row.meta += "; you set none, kept";
+            else if (g.fieldSource == "user_override" || g.fieldSource == "user_confirmed") row.meta += "; your value is kept";
+            else if (g.fieldLocked) row.meta += "; the locked value is kept";
+            row.stale = ! g.state.empty() && ! g.current;
+            if (row.stale) row.meta += opts.suggestionsOnRequest ? (onRequest ? "; older: Library > Measure Suggestions updates it" : "; older")
+                                                                 : scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
+            d.suggestions.push_back (std::move (row));
+        }
+    }
     // SV-R24: each editable field's provenance, and what automation would give without your value.
     {
         StallScope scope ("load field provenance");
@@ -824,7 +1785,7 @@ Detail AppModel::detail (std::int64_t id)
 
 std::shared_ptr<const waveform::Levels> AppModel::waveform (const search::Row& row, int priority)
 {
-    if (! waveforms || row.status == "missing" || ! row.libraryOnline || ! row.linkAvailable) return nullptr;
+    if (! waveforms || row.id <= 0 || row.status == "missing" || ! row.libraryOnline || ! row.linkAvailable) return nullptr;
     // A file whose analysis could not decode it is not decoded again to draw it (the same decoders
     // would fail the same way); the display says why, and Library Health lists it.
     if (row.status == "corrupt" || row.status == "unsupported") return nullptr;
@@ -871,6 +1832,7 @@ std::string fieldLabel (const std::string& f)
 void AppModel::recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change)
 {
     StallScope scope ("edit metadata");
+    if (refuseWhileOrganisationJob ("Could not save \u201c" + label + "\u201d")) return;   // SV-R26 (writesBlocked): nothing changed or recorded
     UndoEntry e;
     e.sampleId = id;
     e.label = label;
@@ -894,11 +1856,18 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
     undoStack.push_back (std::move (e));
     if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
     redoStack.clear();
+    undoSession->otherStepRecorded();
 }
 
 void AppModel::afterEdit (std::int64_t, bool labelsChanged)
 {
     pages.clear();
+    // A rating, favourite or category can change what a smart folder holds: recount, and list an Any
+    // folder again (its rows are kept in memory).
+    clearSmartCounts();
+    treeDirty = true;
+    if (smartAny) evaluateSmartAny (selectedId(), false);
+    if (manual) { buildManualOrder(); total = (std::int64_t) manualRows.size(); if (selected >= total) selected = (int) total - 1; }
     if (labelsChanged) updateReviewCount();
     notify (onResults);
     notify (onSelection);
@@ -960,34 +1929,261 @@ void AppModel::clearField (std::int64_t id, const std::string& field)
     afterEdit (id, true);
 }
 
-void AppModel::undo()
+bool AppModel::metadataUndo()
 {
-    if (undoStack.empty()) return;
+    if (undoStack.empty()) return false;
     auto e = undoStack.back();
     StallScope scope ("undo");
     try { library::restoreUserField (*db, e.sampleId, e.before, middleC4); }
-    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     undoStack.pop_back();
     redoStack.push_back (e);
     afterEdit (e.sampleId, true);
+    return true;
 }
 
-void AppModel::redo()
+bool AppModel::metadataRedo()
 {
-    if (redoStack.empty()) return;
+    if (redoStack.empty()) return false;
     auto e = redoStack.back();
     StallScope scope ("redo");
     try { library::restoreUserField (*db, e.sampleId, e.after, middleC4); }
-    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     redoStack.pop_back();
     undoStack.push_back (e);
     afterEdit (e.sampleId, true);
+    return true;
+}
+
+// ---- screen 08 on the organisation worker (SV-R26) ---------------------------------------------------
+virt::OrganisationWorker& AppModel::organisationWorker()
+{
+    if (! worker) worker = std::make_unique<virt::OrganisationWorker> (opts.database);
+    return *worker;
+}
+
+std::optional<std::string> AppModel::writesBlocked() const
+{
+    if (! organisationJob) return std::nullopt;
+    if (! organisationJobText.empty()) return organisationJobText + " Wait for it to finish.";   // a large undo or redo
+    return std::string ("a backup check or restore is running. Wait for it to finish, or stop it.");
+}
+
+bool AppModel::refuseWhileOrganisationJob (const std::string& what)
+{
+    const auto why = writesBlocked();
+    if (! why) return false;
+    editError = what + ": " + *why;
+    notify (onStatus);
+    return true;
+}
+
+void AppModel::checkBackupLater (std::filesystem::path file, std::function<void (sv::Result<virt::RestorePlan>)> done)
+{
+    if (synchronousCounts)
+    {
+        // Screenshots and measurements: at once, on this thread (as the sidebar counts there).
+        StallScope scope ("check backup (screenshots and measurements)");
+        auto backup = virt::readBackupFile (file);
+        if (! backup) { done (backup.error()); return; }
+        done (virt::planRestore (*organiser, *backup));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 0; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    const auto progress = jobProgress;
+    organisationWorker().check (std::move (file), [progress] (std::size_t d, std::size_t t) { progress->done = d; progress->total = t; },
+        [this, flag, done] (sv::Result<virt::RestorePlan> r)
+        {
+            auto shared = std::make_shared<sv::Result<virt::RestorePlan>> (std::move (r));
+            juce::MessageManager::callAsync ([this, flag, done, shared]
+            {
+                if (! flag->load()) return;
+                StallScope scope ("backup checked");
+                organisationJob = false;
+                jobProgress->stage = -1;
+                done (std::move (*shared));
+            });
+        });
+}
+
+void AppModel::restoreLater (std::shared_ptr<const virt::RestorePlan> plan, virt::RestoreOptions options, std::function<void (sv::Result<virt::RestoreReport>)> done)
+{
+    if (refuseWhileOrganisationJob ("Could not restore")) { done (sv::Error { virt::errc::notAllowed, editError }); return; }
+    if (synchronousCounts)
+    {
+        StallScope scope ("restore organisation (screenshots and measurements)");
+        sv::Result<virt::RestoreReport> report = sv::Error { virt::errc::database, "not run" };
+        organise ("Could not restore the organisation", [&]() -> sv::Result<void>
+        {
+            report = virt::restore (*organiser, *plan, options);
+            if (! report) return report.error();
+            return {};
+        });
+        done (std::move (report));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 1; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    const auto progress = jobProgress;
+    organisationWorker().restore (std::move (plan), std::move (options),
+        [progress] (const virt::RestoreProgress& p) { progress->stage = 1 + (int) p.stage; progress->done = p.done; progress->total = p.total; },
+        [this, flag, done] (sv::Result<virt::OrganisationWorker::Restored> r)
+        {
+            auto shared = std::make_shared<sv::Result<virt::OrganisationWorker::Restored>> (std::move (r));
+            juce::MessageManager::callAsync ([this, flag, done, shared]
+            {
+                if (! flag->load()) return;
+                StallScope scope ("restore finished");
+                organisationJob = false;
+                jobProgress->stage = -1;
+                if (! shared->ok()) { done (shared->error()); return; }
+                // The worker's Organiser recorded the step in the shared journal: Edit > Undo takes it next.
+                if (auto id = (*shared)->journalId) undoSession->adoptOrganisationStep (*id);
+                afterOrganisationChange();
+                const auto& report = (*shared)->report;
+                if (! report.undoable)
+                {
+                    // Over the undo step bound (Organiser.h: 16 MiB of changes): said, with the way back.
+                    editError = report.safetyBackup ? "Restored. It was too large to undo; the organisation before it was saved to "
+                                                          + report.safetyBackup->filename().string() + " (in the backups folder)."
+                                                    : std::string ("Added. It was too large to undo; delete the new group to take it back.");
+                    notify (onStatus);
+                }
+                done (std::move ((*shared)->report));
+            });
+        });
+}
+
+void AppModel::backupLater (std::filesystem::path file, virt::BackupOptions options, std::function<void (sv::Result<void>)> done)
+{
+    if (synchronousCounts)
+    {
+        StallScope scope ("back up organisation (screenshots and measurements)");
+        done (virt::writeBackupFile (*organiser, file, options));
+        return;
+    }
+    organisationJob = true;
+    jobProgress->stage = 0; jobProgress->done = 0; jobProgress->total = 0;
+    const auto flag = alive;
+    organisationWorker().backup (std::move (file), std::move (options), [this, flag, done] (sv::Result<void> r)
+    {
+        juce::MessageManager::callAsync ([this, flag, done, r]
+        {
+            if (! flag->load()) return;
+            organisationJob = false;
+            jobProgress->stage = -1;
+            done (r);
+        });
+    });
+}
+
+bool AppModel::largeStep (std::int64_t journalId)
+{
+    auto st = db->prepare ("SELECT length(CAST(payload_json AS BLOB)) FROM command_journal WHERE id = ?1");
+    st.bind (1, journalId);
+    return st.step() && st.int64 (0) > largeStepBytes;
+}
+
+void AppModel::applyLargeStepLater (std::int64_t journalId, bool redo)
+{
+    // A restore's step (seconds at 50,000 items) on the worker's own connection; the session's order moves
+    // when it is done. Meanwhile organisation edits and undo are refused with a message (the worker holds
+    // the write lock), and the status line says what runs.
+    const auto label = redo ? undoSession->redoLabel() : undoSession->undoLabel();
+    organisationJob = true;
+    organisationJobText = std::string (redo ? "Redoing" : "Undoing") + " \u201c" + label + "\u201d\u2026";
+    notify (onStatus);
+    const auto flag = alive;
+    organisationWorker().undo (journalId, redo, [this, flag, journalId, redo] (sv::Result<void> r)
+    {
+        juce::MessageManager::callAsync ([this, flag, journalId, redo, r]
+        {
+            if (! flag->load()) return;
+            StallScope scope (redo ? "redo organisation (worker finished)" : "undo organisation (worker finished)");
+            organisationJob = false;
+            organisationJobText.clear();
+            auto moved = r.ok() ? (redo ? undoSession->redoneElsewhere (journalId) : undoSession->undoneElsewhere (journalId)) : sv::Result<void> (r.error());
+            if (! moved)
+            {
+                editError = std::string (redo ? "Could not redo: " : "Could not undo: ") + moved.error().message;
+                log::error (editError);
+            }
+            afterOrganisationChange();
+            if (! moved) { editError = std::string (redo ? "Could not redo: " : "Could not undo: ") + moved.error().message; }
+            notify (onStatus);
+        });
+    });
+}
+
+void AppModel::afterOrganisationChange()
+{
+    editError.clear();
+    treeDirty = true;
+    sidebarCountsWanted = true;      // SV-R26: the Phase 1 sidebar's numbers (a collection, an undone fold) on the worker
+    clearSmartCounts();
+    pages.clear();
+    notify (onData);
+    // A collection's items or a smart folder's rules may have changed: list the source again.
+    if (src.kind == SourceKind::collection || src.kind == SourceKind::smart) runQuery();
+    else notify (onResults);
+}
+
+void AppModel::undo()
+{
+    if (refuseWhileOrganisationJob ("Could not undo")) return;
+    if (! undoSession->nextUndoIsOrganisation()) { (void) undoSession->undo(); return; }   // metadata: errors reported by metadataUndo
+    if (auto id = undoSession->nextUndoStep(); id && ! synchronousCounts && largeStep (*id)) { applyLargeStepLater (*id, false); return; }
+    StallScope scope ("undo organisation");
+    if (auto r = undoSession->undo(); ! r)
+    {
+        editError = "Could not undo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        treeDirty = true;
+        notify (onData);
+        return;
+    }
+    afterOrganisationChange();
+}
+
+void AppModel::redo()
+{
+    if (refuseWhileOrganisationJob ("Could not redo")) return;
+    if (! undoSession->nextRedoIsOrganisation()) { (void) undoSession->redo(); return; }
+    if (auto id = undoSession->nextRedoStep(); id && ! synchronousCounts && largeStep (*id)) { applyLargeStepLater (*id, true); return; }
+    StallScope scope ("redo organisation");
+    if (auto r = undoSession->redo(); ! r)
+    {
+        editError = "Could not redo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        return;
+    }
+    afterOrganisationChange();
+}
+
+void AppModel::undoEarlier()
+{
+    if (refuseWhileOrganisationJob ("Could not undo")) return;
+    StallScope scope ("undo earlier organisation");
+    if (auto r = undoSession->undoEarlier(); ! r)
+    {
+        editError = "Could not undo: " + r.error().message;
+        log::error (editError);
+        notify (onStatus);
+        return;
+    }
+    afterOrganisationChange();
 }
 
 void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const std::string& warning, const std::string& verdict)
 {
+    if (refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
     const auto version = library::currentStageVersion (warning == "dc_offset" ? "dc" : warning == "truncated" ? "decode" : "clipping");
     db::Transaction t (*db);
     for (auto id : ids) library::acknowledgeWarning (*db, id, warning, verdict, version);
@@ -997,6 +2193,7 @@ void AppModel::acknowledgeWarnings (const std::vector<std::int64_t>& ids, const 
 
 void AppModel::removeAcknowledgements (const std::vector<std::int64_t>& ids, const std::string& warning)
 {
+    if (refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     for (auto id : ids) library::removeAcknowledgement (*db, id, warning);
     t.commit();
@@ -1013,20 +2210,23 @@ std::vector<library::Term> AppModel::categoryChoices() const
 // ---- scanning ----------------------------------------------------------------------------------------
 std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& purpose)
 {
+    if (refuseWhileOrganisationJob ("Could not add the library")) return 0;   // SV-R26 (writesBlocked)
     const auto id = library::registerLibrary (*db, folder);
     if (purpose != "samples") library::setLibraryPurpose (*db, id, purpose, middleC4);
     treeDirty = true;
+    sidebarCountsWanted = true;
     startWatching();
     rescan (false, 0, "library added");
     return id;
 }
 
-void AppModel::renameLibrary (std::int64_t id, const std::string& name) { library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
-void AppModel::setLibraryEnabled (std::int64_t id, bool on) { library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::renameLibrary (std::int64_t id, const std::string& name) { if (refuseWhileOrganisationJob ("Could not rename the library")) return; library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
+void AppModel::setLibraryEnabled (std::int64_t id, bool on) { if (refuseWhileOrganisationJob ("Could not change the library")) return; library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
 void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose)
 {
     // The library's content types become outdated; the scan's metadata pass reclassifies them with
     // progress instead of blocking the interface (SV-R22).
+    if (refuseWhileOrganisationJob ("Could not change the library")) return;   // SV-R26 (writesBlocked)
     library::setLibraryPurpose (*db, id, purpose, middleC4, false);
     if (scanRunning()) pendingScanReason = "library purpose changed";
     else rescan (false, id, "library purpose changed");
@@ -1037,6 +2237,7 @@ library::LibraryImpact AppModel::libraryImpact (std::int64_t id) { return librar
 void AppModel::removeLibrary (std::int64_t id)
 {
     if (scanner && scanner->running()) throw std::runtime_error ("wait for the scan to finish (or cancel it) before removing a library");
+    if (refuseWhileOrganisationJob ("Could not remove the library")) return;   // SV-R26 (writesBlocked)
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S").toStdString();
     library::removeLibrary (*db, id, opts.database.parent_path() / "backups" / ("before removing a library " + stamp + ".sqlite"));
     if (src.libraryId == id) src = Source();
@@ -1044,8 +2245,9 @@ void AppModel::removeLibrary (std::int64_t id)
 }
 library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
 {
+    if (apply && refuseWhileOrganisationJob ("Could not move the library")) return library::relocateLibrary (*db, id, root, false);   // the check only
     auto c = library::relocateLibrary (*db, id, root, apply);
-    if (apply) { treeDirty = true; startWatching(); rescan (false, 0, "library location changed"); }
+    if (apply) { treeDirty = true; sidebarCountsWanted = true; startWatching(); rescan (false, 0, "library location changed"); }
     return c;
 }
 void AppModel::rescanLibrary (std::int64_t id, bool full)
@@ -1056,11 +2258,82 @@ void AppModel::rescanLibrary (std::int64_t id, bool full)
 void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
 std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
 {
-    for (auto& l : library::listLibraries (*db)) if (l.id == id) return l;
+    for (auto& l : libraries()) if (l.id == id) return l;
     return std::nullopt;
+}
+
+std::vector<library::LibraryRow> AppModel::libraries() const
+{
+    auto rows = library::listLibraries (*db, false);
+    for (auto& l : rows)
+        if (const auto it = libraryOnline.find (l.id); it != libraryOnline.end()) l.online = it->second;
+    return rows;
+}
+
+// SV-R26 (Stream A, 14 December 2026): whether each library's root is reachable is asked of the disk on a
+// worker with its own read-only connection; a sleeping, slow or stale drive (an external disk spinning up,
+// a network share gone) took the message thread with it before. One check at a time; a sidebar rebuild
+// meanwhile asks for one more. Between libraries it stops once the model is closing; one root's check in
+// progress is waited for on exit (the exit rule). A change of state redraws the sidebar and watches the
+// libraries now reachable.
+void AppModel::checkLibrariesLater()
+{
+    if (! libraryCheckWanted || libraryCheckRunning) return;
+    libraryCheckWanted = false;
+    if (countsInline)
+    {
+        // Screenshots and measurements: at once, on the calling thread, as Phase 1 did in the sidebar rebuild.
+        StallScope scope ("check library roots");
+        for (const auto& l : library::listLibraries (*db, false)) libraryOnline[l.id] = library::rootOnline (l.root);
+        return;
+    }
+    libraryCheckRunning = true;
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, file = opts.database]
+    {
+        std::map<std::int64_t, bool> online;
+        bool ok = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            for (const auto& l : library::listLibraries (*conn, false))
+            {
+                if (! flag->load()) { ok = false; break; }
+                online[l.id] = library::rootOnline (l.root);
+            }
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("library check failed: ") + e.what());
+        }
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        juce::MessageManager::callAsync ([this, flag, ok, ms, online = std::move (online)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("library states arrived");
+            libraryCheckRunning = false;
+            if (ok)
+            {
+                ++libraryCheckRuns;
+                libraryCheckMs = ms;
+                if (online != libraryOnline)
+                {
+                    libraryOnline = std::move (online);
+                    treeDirty = true;
+                    startWatching();
+                    notify (onData);
+                    notify (onStatus);
+                }
+            }
+            checkLibrariesLater();             // a rebuild asked again meanwhile
+        });
+    }));
 }
 void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
 {
+    if (refuseWhileOrganisationJob ("Could not retry the analysis")) return;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     auto st = db->prepare ("UPDATE sample_files SET status = 'discovered', scan_stage = 0 WHERE id = ?1 AND status IN ('corrupt', 'unsupported', 'analysed')");
     for (auto id : ids) st.bind (1, id).exec();
@@ -1069,6 +2342,7 @@ void AppModel::retryAnalysis (const std::vector<std::int64_t>& ids)
 }
 std::int64_t AppModel::retryAllFailed()
 {
+    if (refuseWhileOrganisationJob ("Could not retry the analysis")) return 0;   // SV-R26 (writesBlocked)
     db::Transaction t (*db);
     const auto n = db->scalarInt ("SELECT count(*) FROM sample_files WHERE status IN ('corrupt', 'unsupported')");
     // The failure is kept in the stage table until the retry replaces it; the file is queued.
@@ -1081,7 +2355,7 @@ std::int64_t AppModel::retryAllFailed()
     notify (onData);
     return n;
 }
-std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return library::stageStatuses (*db, id, scanningLibrary()); }
+std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return stagesOf (id); }
 std::vector<library::StageCounts> AppModel::stageCounts() { return library::stageCounts (*db); }
 
 void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type)
@@ -1091,7 +2365,28 @@ void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> t
     notify (onData);
 }
 
-void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason)
+void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason) { rescanWithScope (full, libraryId, reason, false); }
+
+void AppModel::measureSuggestions()
+{
+    if (scanRunning()) return;
+    rescanWithScope (false, 0, "Measure Suggestions (Library menu)", true);   // the pass counts its files itself (no count here: SV-R26)
+}
+
+std::int64_t AppModel::unmeasuredSuggestionCount() { return library::outdatedSuggestionCount (*db); }
+
+std::vector<library::StageStatus> AppModel::stagesOf (std::int64_t id)
+{
+    auto stages = library::stageStatuses (*db, id, scanningLibrary());
+    // D-11 option b: a scan that measures new and changed files only does not queue the suggestions of the others.
+    if (! scanAllSuggestions && scanningLibrary() >= 0)
+        for (auto& st : stages)
+            if (st.state == library::StageState::queued && ! library::currentSuggestionVersion (st.stage).empty())
+                st.state = st.version.empty() ? library::StageState::notAnalysed : library::StageState::outdated;
+    return stages;
+}
+
+void AppModel::rescanWithScope (bool full, std::int64_t libraryId, const std::string& reason, bool allSuggestions)
 {
     if (scanner && scanner->running()) return;
     StallScope scope ("start scan");
@@ -1100,6 +2395,10 @@ void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& rea
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
     o.reason = reason;
+    o.suggestions = true;   // Stream D (D-51): tempo, key and root-note suggestions after the decode pass (never applied)
+    // D-11: option b measures the existing library only when asked (Measure Suggestions) or with a full rescan.
+    scanAllSuggestions = ! opts.suggestionsOnRequest || full || allSuggestions;
+    o.suggestionScope = scanAllSuggestions ? library::ScanOptions::SuggestionScope::all : library::ScanOptions::SuggestionScope::newOrChanged;
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
@@ -1126,6 +2425,9 @@ void AppModel::pauseAnalysis (bool p)
 std::string AppModel::statusText() const
 {
     if (! editError.empty()) return editError;
+    if (! playProblem.empty()) return playProblem;
+    if (! playPending.empty()) return playPending;
+    if (! organisationJobText.empty()) return organisationJobText;     // Stream B: a large undo or redo on the worker
     if (! scanner) return "Library up to date";
     const auto& p = scanner->progress();
     switch (p.state.load())
@@ -1134,6 +2436,8 @@ std::string AppModel::statusText() const
         case 1: return "Finding samples: " + std::to_string (p.discovered.load()) + " in " + std::to_string (p.directoriesVisited.load()) + " folders";
         case 2:
         {
+            if (p.suggesting.load())   // Stream D (D-51): the suggestion pass after the decode pass
+                return "Measuring suggestions (tempo, key, root note) " + std::to_string (p.suggestionDone.load()) + " of " + std::to_string (p.suggestionTotal.load());
             const auto done = p.analysed.load() + p.failed.load();
             const double eta = p.etaSeconds();
             const auto again = p.remeasured.load();
@@ -1216,6 +2520,7 @@ void AppModel::poll()
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
             recordFinishedScan();
+            if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
             waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
@@ -1227,6 +2532,7 @@ void AppModel::poll()
             rescan (false, 0, why + " (requested during the previous scan)");
         }
     }
+    if (similar) similar->setPaused (paused || scanningNow);   // Stream E: indexing waits for scans and "Pause analysis"
     handleFileChanges (nowMs);
     handleVolumeChanges (nowMs);
     // With automatic checkpoints off on this connection, an idle app checkpoints the WAL on a worker
@@ -1317,22 +2623,63 @@ void AppModel::handleVolumeChanges (double nowMs)
         }
         return;
     }
+    // Review 02: also when the app comes to the front (a target may have been moved or renamed in Finder
+    // meanwhile) or when the waveform service newly found a file not available, whatever the volumes.
+    if (const bool front = appInFrontAndVisible(); front != wasInFront) { if (front) linkCheckWanted = true; wasInFront = front; }
+    if (waveforms)
+    {
+        const auto c = waveforms->counters();
+        const auto it = c.failuresByReason.find ("not_available");
+        const std::int64_t n = it == c.failuresByReason.end() ? 0 : it->second;
+        if (n > waveformNotAvailableSeen) { linkCheckWanted = true; waveformNotAvailableSeen = n; }
+    }
     if ((scanner && scanner->running()) || nowMs - lastVolumeCheckMs < 2000.0) return;
     lastVolumeCheckMs = nowMs;
-    volumeCheck = std::async (std::launch::async, [file = opts.database, known = mountSignature]
+    const bool force = linkCheckWanted;
+    linkCheckWanted = false;
+    volumeCheck = std::async (std::launch::async, [file = opts.database, known = mountSignature, force]
     {
         VolumeCheck r;
         try
         {
             r.signature = platform::mountedVolumesSignature();
-            if (! known.empty() && r.signature == known) return r;     // nothing mounted or ejected since the last check
+            const bool volumesChanged = known.empty() || r.signature != known;
+            if (! volumesChanged && ! force) return r;                 // nothing mounted or ejected since the last check, nothing asked
             auto conn = db::Database::open (file);
-            r.changes = library::refreshVolumeStates (*conn);
-            r.changes += library::refreshLibraryLinks (*conn);
+            if (volumesChanged) r.changes = library::refreshVolumeStates (*conn);
+            r.changes += library::refreshLibraryLinks (*conn);          // no system call when no alias or link is recorded
         }
         catch (const std::exception& e) { r.error = e.what(); }
         return r;
     });
+}
+
+void AppModel::revalidateAfterFailedLoad (std::int64_t id)
+{
+    // Only for files found through an alias or link (database only, here), once per selection, and,
+    // like the volume check, not while a scan runs (the scan records that library's aliases itself).
+    if (revalidatedAuditionId == id || samplePath (id).linkId == 0 || (scanner && scanner->running())) return;
+    revalidatedAuditionId = id;
+    const auto flag = alive;
+    const fs::path file = opts.database;
+    background.push_back (std::async (std::launch::async, [this, flag, file, id]
+    {
+        library::Revalidation r;
+        std::string error;
+        try { auto conn = db::Database::open (file); r = library::revalidateSamplePath (*conn, id); }
+        catch (const std::exception& e) { error = e.what(); }
+        juce::MessageManager::callAsync ([this, flag, id, r, error]
+        {
+            if (! *flag) return;
+            if (! error.empty()) { log::warning ("alias check after a failed load: " + error); return; }
+            if (r.changedSinceScan) log::info ("a file found through an alias differs from its catalogue entry; the next scan analyses it again");
+            if (r.linksChanged <= 0) return;
+            waveformPaths.clear();
+            refresh (true);
+            notify (onData);
+            if (r.present && selectedId() == id) auditionSelected();     // tried once more (revalidatedAuditionId stops a loop)
+        });
+    }));
 }
 
 // ---- audition -----------------------------------------------------------------------------------------
@@ -1416,12 +2763,19 @@ void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
-    if (! r || ! audioAvailable()) return;
+    if (r && r->id < 0)
+    {
+        // a virtual sample of a saved order (doc 10): rendered on a worker, then played; a pending reference plays nothing
+        if (const auto v = selectedVirtualId(); v && audioAvailable()) auditionVirtual (*v);
+        return;
+    }
+    if (! r || r->id <= 0 || ! audioAvailable()) return;
     const auto id = r->id;
     // Closeout: an audition whose first block was rendered since the last poll is recorded now, not
     // lost when this request replaces it (fast browsing); one that never played is recorded as such.
     completeAuditionIfStarted();
     auditionNotPlayed ("replaced by a newer audition request before it played");
+    if (revalidatedAuditionId != id) revalidatedAuditionId = 0;     // Review 02: one alias check per selected file
     auditionRequestedAt = juce::Time::getMillisecondCounterHiRes();
     clipsStartedSeen = engine.clipsStarted();
     auditionRequestedNanos = steadyNs();
@@ -1468,9 +2822,13 @@ void AppModel::auditionSelected()
         if (! clip)
         {
             // Closeout: a failed load is recorded (the reason only; the loader's message can name the file).
+            // Review 02: a file found through an alias may have had its target moved or renamed; it is
+            // checked on a worker and, if found again, auditioned once more.
             juce::MessageManager::callAsync ([this, flag, id]
             {
-                if (*flag && pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
+                if (! *flag) return;
+                if (pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
+                revalidateAfterFailedLoad (id);
             });
             return;
         }
@@ -1504,7 +2862,211 @@ void AppModel::auditionSelected()
     });
 }
 
+void AppModel::auditionSample (std::int64_t id)
+{
+    // Stream E (the Similar tab): a match is played without selecting it. A pending audition of the selection
+    // that has not started is recorded as replaced, as a newer request would (SV-R18 evidence stays exact).
+    if (id <= 0 || ! audioAvailable()) return;
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
+    if (auto c = loader.cached (id, engine.deviceRate()))
+    {
+        engine.play (c, loop);
+        notify (onTransport);
+        return;
+    }
+    const auto where = samplePath (id);
+    if (! where.available()) return;
+    const auto flag = alive;
+    loader.request (id, where.path, engine.deviceRate(), [this, flag] (engine::ClipPtr clip, std::string)
+    {
+        if (! clip) return;
+        juce::MessageManager::callAsync ([this, flag, clip]
+        {
+            if (! *flag) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
+
+std::optional<std::string> AppModel::recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
+                                                         std::optional<similarity::PairDecision> decision, std::optional<double> shownScore)
+{
+    if (! similar) return std::string ("Similarity is not available in this build.");
+    if (auto why = writesBlocked()) return why;
+    StallScope scope ("near-duplicate decision");
+    const auto r = decision ? similar->decide (*db, sampleId, otherId, *decision, shownScore) : similar->withdraw (*db, sampleId, otherId);
+    if (! r) return r.error().message;
+    return std::nullopt;
+}
+
 void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
+
+// ------------------------------------------------------------------------- virtual samples (doc 10)
+std::optional<std::int64_t> AppModel::selectedVirtualId()
+{
+    const auto* r = row (selected);
+    const auto* m = manualRow (selected);
+    if (r && r->id < 0 && m && m->kind == ManualRow::Kind::virtualSample) return -r->id;
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> AppModel::virtualSampleSource (std::int64_t virtualId)
+{
+    auto v = editor::RecipeStore (*db).virtualSample (virtualId);
+    if (! v) return std::nullopt;
+    return v->sourceSampleId;
+}
+
+bool AppModel::addVirtualSamples (std::int64_t node, const std::vector<std::int64_t>& virtualIds)
+{
+    std::vector<virt::ItemRef> refs;
+    for (auto id : virtualIds) refs.push_back ({ virt::ItemRef::Kind::virtualSample, id });
+    return organise ("Could not add the virtual sample", [&]() -> sv::Result<void>
+    {
+        auto r = organiser->addItems (virt::NodeId { node }, refs);
+        if (! r) return r.error();
+        return {};
+    });
+}
+
+void AppModel::keepVirtualRender (const std::string& key, engine::ClipPtr clip)
+{
+    if (! clip) return;
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == key) { virtualRenders.splice (virtualRenders.begin(), virtualRenders, it); return; }
+    const std::size_t bytes = clip->samples.size() * sizeof (float);
+    if (bytes > virtualRenderBudget) return;
+    // the least recently used go first; the engine keeps its own reference to a clip that is sounding
+    while (! virtualRenders.empty() && virtualRenderBytes + bytes > virtualRenderBudget)
+    {
+        virtualRenderBytes -= virtualRenders.back().bytes;
+        virtualRenders.pop_back();
+    }
+    virtualRenders.push_front ({ key, std::move (clip), bytes });
+    virtualRenderBytes += bytes;
+}
+
+void AppModel::auditionVirtual (std::int64_t virtualId)
+{
+    StallScope stallScope ("start virtual sample audition");
+    // a catalogue audition waiting for its sound is replaced, as by another sample (the report counts it)
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a newer audition request before it played");
+    const int generation = virtualAuditionGeneration->fetch_add (1) + 1;
+    playProblem.clear();
+    playPending.clear();
+    auto refuse = [this] (const std::string& name, const std::string& why)
+    {
+        playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why;
+        notify (onStatus);
+    };
+    editor::RecipeStore store (*db);
+    auto v = store.virtualSample (virtualId);
+    if (! v) { refuse ("virtual sample " + std::to_string (virtualId), v.error().message); return; }
+    auto recipe = store.recipe (v->recipeId);
+    if (! recipe) { refuse (v->name, recipe.error().message); return; }
+    // a recipe this renderer refuses plays nothing, with the renderer's own reason
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, problems.front().message); return; }
+    // the source: its library online, its file there, and still the PCM the recipe was made from (the
+    // catalogue's PCM hash; the render verifies the decoded PCM again)
+    std::string libraryName, libraryState, status, audioHash;
+    bool enabled = true;
+    {
+        auto st = db->prepare ("SELECT l.name, l.state, l.enabled, s.status, lower(hex(s.audio_hash)) FROM sample_files s"
+                               " JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+        st.bind (1, v->sourceSampleId);
+        if (! st.step()) { refuse (v->name, "its source sample is no longer in the library"); return; }
+        libraryName = st.text (0); libraryState = st.text (1); enabled = st.int32 (2) != 0; status = st.text (3); audioHash = st.text (4);
+    }
+    if (libraryState == "offline" || ! enabled) { refuse (v->name, "its source is on " + libraryName + ", which is offline"); return; }
+    if (status == "missing") { refuse (v->name, "its source file is missing"); return; }
+    // the catalogue keeps the 16 bytes of the same hash (sv-pcm-f32le/1) that the recipe writes as "xxh3-128:<32 hex>"
+    if (audioHash.size() == 32 && recipe->source.audioHash.rfind ("xxh3-128:", 0) == 0 && recipe->source.audioHash.substr (9) != audioHash)
+    {
+        refuse (v->name, "its source file has changed since the virtual sample was made");
+        return;
+    }
+    const auto where = samplePath (v->sourceSampleId);
+    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
+    {
+        refuse (v->name, "its source file is not available (the target of the Finder alias or folder link it was found through is away)");
+        return;
+    }
+    // the render key (C4) from the recipe's own description of its source: no audio is read for a key
+    contracts::PcmInfo info;
+    info.channels = (int) recipe->source.channels;
+    info.sampleRate = (double) recipe->source.sampleRate;
+    info.frames = recipe->source.frames;
+    info.pcmHash = recipe->source.audioHash;
+    const render::FileRenderer renderer;
+    const auto key = renderer.keyFor (info, *recipe, render::RenderSettings {});
+    if (! key) { refuse (v->name, key.error().message); return; }
+    const double rate = engine.deviceRate();
+    const std::string cacheKey = contracts::renderKeyDigest (*key) + "@" + std::to_string ((long long) std::llround (rate));
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == cacheKey)
+        {
+            virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
+            engine.play (it->clip, loop);
+            notify (onTransport);
+            return;
+        }
+    playPending = "Rendering \xE2\x80\x9C" + v->name + "\xE2\x80\x9D\xE2\x80\xA6";
+    notify (onStatus);
+    // on a worker: the source decoded through C1 (unless it is the one decoded last), rendered by Stream C's
+    // renderer (which checks the PCM against the recipe) and resampled to the device rate; the audio thread
+    // only reads the clip (rule 3)
+    std::shared_ptr<const render::SourcePcm> decoded;
+    if (lastVirtualSource.pcm && lastVirtualSource.sampleId == v->sourceSampleId && lastVirtualSource.audioHash == recipe->source.audioHash)
+        decoded = lastVirtualSource.pcm;
+    const auto flag = alive;
+    const auto gen = virtualAuditionGeneration;
+    startWorker ([this, flag, gen, generation, virtualId, name = v->name, sourceId = v->sourceSampleId, file = where.path, decoded,
+                  rec = *recipe, rate, cacheKey]() mutable
+    {
+        struct Ticket { const std::atomic<int>* g; int n; } ticket { gen.get(), generation };
+        const render::CancelCheck stale { &ticket, [] (const void* t)
+        {
+            const auto* k = static_cast<const Ticket*> (t);
+            return k->g->load() != k->n;
+        } };
+        std::string error;
+        auto source = decoded;
+        if (! source)
+        {
+            if (auto reader = audio::PcmReader::open (file); ! reader) error = reader.error().message;
+            else if (auto all = render::readAll (**reader); ! all) error = all.error().message;
+            else source = std::make_shared<const render::SourcePcm> (*std::move (all));
+        }
+        const std::string hash = rec.source.audioHash;
+        engine::ClipPtr clip;
+        if (source && gen->load() == generation)
+        {
+            auto made = editor::EditorDocument::processedClip (source, std::move (rec), rate, -virtualId, stale);
+            if (made) clip = *made; else error = made.error().message;
+        }
+        juce::MessageManager::callAsync ([this, flag, gen, generation, virtualId, name, sourceId, source, hash, clip, error, cacheKey]
+        {
+            if (! flag->load()) return;   // the app is closing: nothing here may touch the model
+            if (source && source != lastVirtualSource.pcm)
+            {
+                std::size_t bytes = 0;
+                for (const auto& c : source->channels) bytes += c.size() * sizeof (float);
+                if (bytes <= virtualSourceBudget) lastVirtualSource = { sourceId, hash, source };
+            }
+            if (clip) { keepVirtualRender (cacheKey, clip); ++virtualRenderCount; }
+            if (gen->load() != generation) return;   // another row was chosen meanwhile
+            playPending.clear();
+            if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
+            notify (onStatus);
+            if (selectedVirtualId() != virtualId) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
 void AppModel::stop() { engine.stop(); notify (onTransport); }
 double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }
 double AppModel::lengthSeconds() const { return engine.deviceRate() > 0 ? (double) engine.lengthFrames() / engine.deviceRate() : 0; }

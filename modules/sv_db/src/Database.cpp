@@ -144,6 +144,13 @@ void Database::setInteractive()
 {
     interactive = true;
     sqlite3_busy_handler (db, interactiveBusyHandler, nullptr);
+    // D-42 (SV-R26): a commit on the interface's connection never runs a WAL checkpoint. A checkpoint
+    // syncs the WAL, copies its pages into the database file and syncs that, all inside the COMMIT that
+    // triggered it; on a slow disk that is the interface's wait. Background connections checkpoint
+    // after their own commits, and the app checkpoints when idle on a worker. The app set this pragma
+    // beside setInteractive() since round 6; the SV-R03 and SV-R26 tests, which call only
+    // setInteractive(), did not, so their interface writes ran checkpoints the app's never do.
+    exec ("PRAGMA wal_autocheckpoint = 0");
 }
 
 double yieldToInteractiveWriters()

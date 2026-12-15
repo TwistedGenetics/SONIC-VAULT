@@ -3,6 +3,7 @@
 // health report (§4, §5, §7, §23). The scanner only ever reads library files (I-1).
 #include "sv/library/NameParser.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -35,7 +36,15 @@ struct LibraryRow
 /** Registers a folder as a library (volume identified by UUID where the OS provides one). Throws
     if the folder is missing, already registered, or inside / around an existing library. */
 std::int64_t registerLibrary (db::Database& db, const std::filesystem::path& root, const std::string& name = {});
-std::vector<LibraryRow> listLibraries (db::Database& db);
+/** The registered libraries. With checkDisk (the default), `online` is checked on disk for each library
+    (rootOnline: a sleeping or slow drive can take seconds). Without it nothing on disk is touched and
+    `online` is the recorded state (refreshVolumeStates: not 'offline'). The interface lists them without
+    the disk and takes the disk check from a worker (SV-R26, Stream A, 14 December 2026). */
+std::vector<LibraryRow> listLibraries (db::Database& db, bool checkDisk = true);
+/** Whether a library's root folder is reachable now (fs::is_directory). It may block on a slow drive. */
+bool rootOnline (const std::filesystem::path& root);
+/** Tests only: every rootOnline call first waits this long (a slow or sleeping drive). 0: none. */
+void setRootCheckDelayForTests (int milliseconds);
 
 // ---- library management (SV-R19). None of these touches a file on disk. -----------------------------
 void renameLibrary (db::Database& db, std::int64_t libraryId, const std::string& name);
@@ -120,6 +129,22 @@ void rejectLabel (db::Database& db, std::int64_t sampleId, std::int64_t taxonId)
 void addTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
 void removeTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
 
+// ---- audio-hash successions (D-46; schema/proposed/A-audio-hash-successions.sql) -------------------------
+/** One file decoded again with unchanged bytes and a different audio hash, as the scanner recorded it. Read by Stream
+    E's "Keep my earlier decisions" (sv::similarity::keep::Succession). Hashes are the 16 stored bytes. */
+struct AudioHashSuccession
+{
+    std::int64_t id = 0, sampleId = 0;
+    std::array<std::uint8_t, 16> contentHash {}, oldAudioHash {}, newAudioHash {};
+    std::string oldHashMethod, newHashMethod, oldDecoder, newDecoder, oldDecodeVersion, newDecodeVersion;
+    std::string evidence;      // frames_identical | frames_differ | not_checked
+    std::string recordedAt;
+};
+/** Whether this database records successions (the proposal applied, or its migration). */
+bool recordsAudioHashSuccessions (db::Database& db);
+/** The recorded successions with id > afterId, oldest first; none when the database does not record them. */
+std::vector<AudioHashSuccession> audioHashSuccessions (db::Database& db, std::int64_t afterId = 0);
+
 // ---- scanning ----------------------------------------------------------------------------------
 struct ScanOptions
 {
@@ -132,6 +157,25 @@ struct ScanOptions
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
     std::string reason;                        // why this scan was started (SV-R25), for logs and reports
+    /** Stream D (D-51): after the decode pass, the suggestion pass measures tempo, key, root note and the octave
+        check for files whose suggestions are missing or outdated (ml_Suggestions.h). Suggestions never change a
+        resolved value. Off by default; the app turns it on. */
+    bool suggestions = false;
+    /** Which files the suggestion pass covers (owner question D-11; Stream A, 15 December 2026).
+        - all: every file whose suggestions are missing or outdated (option a; svault and the tests).
+        - newOrChanged: only the files this scan analysed because they were new, changed, revived or retried, not
+          those analysed again only because a Phase 1 method changed. The existing library is then measured only
+          when the person asks (Library > Measure Suggestions) or with a full rescan (option b, the app's
+          provisional default; AppModel::Options::suggestionsOnRequest). */
+    enum class SuggestionScope { all, newOrChanged };
+    SuggestionScope suggestionScope = SuggestionScope::all;
+    /** Tests only (D-46): the PCM-hash method this scan uses instead of sv-pcm-f32le/1, a stand-in for a future
+        method (same layout, its own name in the header); the stored method stays computable, as every shipped one
+        must. Empty in the app. */
+    std::string pcmHashMethodForTests;
+    /** Tests only (D-46): changes the decoded frames before they are hashed and measured (a stand-in for a decoder
+        whose output changed). */
+    std::function<void (float* interleaved, std::int64_t frames, int channels)> decodedFramesForTests;
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;
@@ -149,6 +193,11 @@ struct ScanProgress
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
     std::atomic<std::int64_t> failedUnchanged { 0 };   // known failures skipped because unchanged (SV-R25)
     std::atomic<std::int64_t> workerLimitReductions { 0 };   // times the app lowered the worker limit (SV-R26)
+    /** Stream D (D-51): the suggestion pass (ScanOptions::suggestions). While it runs, state stays 2 (analysing, or 3
+        when paused) and `suggesting` is true. */
+    std::atomic<bool> suggesting { false };
+    std::atomic<std::int64_t> suggestionTotal { 0 }, suggestionDone { 0 };
+    std::atomic<double> suggestionSeconds { 0 };
     // SV-R42: discovery, summed over the libraries scanned (details per library in scan_jobs.discovery_json).
     std::atomic<std::int64_t> directoriesVisited { 0 }, directoriesUnreadable { 0 }, filesSeen { 0 }, excludedFiles { 0 }, recognisedByContent { 0 };
     std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds

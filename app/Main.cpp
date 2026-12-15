@@ -5,14 +5,40 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/EditorHost.h"
+#include "gui/SimilaritySelfTest.h"
+#include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
+#include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
+#include "sv/core/Hash.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/Showcase.h"
+#include "sv/virtual/Backup.h"
+#include "sv/virtual/SortKey.h"
 #include "sv/platform/Platform.h"
+#include "sv/library/NameParser.h"
+#include "sv/library/ml_Suggestions.h"
+#include "sv/search/SmartQuery.h"
+#include "sv/audio_io/PcmReader.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/recipe/Recipe.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
+#include <cstdlib>
+#include <future>
+#include <chrono>
+#include <fstream>
+#include <cstdlib>
+#include <functional>
+#include <map>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -25,6 +51,403 @@ juce::String argValue (const juce::StringArray& args, const juce::String& name, 
     return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
 }
 
+/** Stream B (D-34): the organisation screens, rendered for the side-by-side comparison with the approved
+    mockups (design/organisation/compare/). Not baselines. --seed-organisation first builds the mockups'
+    example organisation in the given scratch database (never a person's library):
+    SonicVault --screenshot OUTDIR --organisation --db FILE --peaks FILE --icons DIR [--seed-organisation --user-icons DIR] */
+int runOrganisationScreenshots (const juce::StringArray& args)
+{
+    const fs::path out = argValue (args, "--screenshot").toStdString();
+    fs::create_directories (out);
+    Theme::setProposedRefinements (true);
+    Theme::setScrollBars (Theme::ScrollBars::onHover);
+    const fs::path dbFile = argValue (args, "--db").toStdString();
+    const fs::path icons = argValue (args, "--icons").toStdString();
+    if (args.contains ("--seed-organisation"))
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        sv::virt::Organiser organiser (*db);
+        // The Breaks folder of screen 01, in its order; the other folders take samples from the rest.
+        const char* names[] = { "Amen_Break_Chopped_170", "Break_Rolling_Cut_172", "Break_Ghost_Snare_174", "Break_Dusty_Shuffle_168",
+                                "Think_Break_Dusty_136", "Break_Tight_Ride_170" };
+        std::vector<std::int64_t> breaks, pool;
+        for (auto n : names)
+        {
+            auto st = db->prepare ("SELECT id FROM sample_files WHERE filename LIKE ?1 || '.%' ORDER BY id LIMIT 1");
+            st.bind (1, std::string (n));
+            if (st.step()) breaks.push_back (st.int64 (0));
+            else { std::fprintf (stderr, "showcase: no sample named %s\n", n); return 1; }
+        }
+        {
+            auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 2000");
+            while (st.step()) if (std::find (breaks.begin(), breaks.end(), st.int64 (0)) == breaks.end()) pool.push_back (st.int64 (0));
+        }
+        auto seeded = sv::virt::seedShowcaseOrganisation (organiser, breaks, pool, fs::path (argValue (args, "--user-icons").toStdString()), icons);
+        if (! seeded) { std::fprintf (stderr, "showcase: %s\n", seeded.error().message.c_str()); return 1; }
+    }
+    AppModel::Options o;
+    o.database = dbFile;
+    o.peaks = argValue (args, "--peaks").toStdString();
+    o.audio = false;
+    o.watchFolders = false;
+    o.autoUpdate = false;
+    AppModel model (o);
+    model.setOrganisationSidebar (true);
+    model.setIconFolder (icons);
+    model.setSynchronousCounts (true);      // the capture must show the counts, which the application makes on a worker
+    MainComponent main (model);
+    main.setSize (1600, 1000);
+    auto save = [&] (const std::string& name, float scale)
+    {
+        main.refreshAll();
+        main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+        model.waitForWaveforms (60000);
+        auto image = main.createComponentSnapshot (main.getLocalBounds(), true, scale);
+        juce::File file (juce::String ((out / (name + ".png")).string()));
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        juce::PNGImageFormat png;
+        const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+        if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+        return written;
+    };
+    // Screen 01: the Breaks folder of Dark Jungle Track 001 selected, the Libraries heading folded, the rack
+    // folded (as drawn), the "+" of My projects showing, the list view with the first break selected.
+    const auto breaksId = model.database().scalarInt ("SELECT n.id FROM collection_nodes n JOIN collection_nodes p ON p.id = n.parent_id"
+                                                      " WHERE n.name = 'Breaks' AND p.name = 'Drums' LIMIT 1");
+    if (breaksId <= 0) { std::fprintf (stderr, "organisation screenshots: no Breaks folder (run with --seed-organisation)\n"); return 1; }
+    TreeItem libraries;
+    libraries.kind = TreeItem::Kind::heading;
+    libraries.id = -1;
+    model.toggleCollapsed (libraries);
+    Source breaks;
+    breaks.kind = SourceKind::collection;
+    breaks.nodeId = breaksId;
+    breaks.label = "Breaks";
+    model.setSource (breaks);
+    model.setView (View::list);
+    model.selectBySubstring ("Amen_Break");
+    PanelLayout layout;
+    layout.rackHidden = true;
+    main.setPanelLayout (layout);
+    main.sidebarView().setHoverLabel ("My projects");
+    bool ok = save ("org-01-sidebar-overview", 1.0f);
+    ok = save ("org-01-sidebar-overview@2x", 2.0f) && ok;
+
+    // Screen 05: the smart folder editor over the same window, with the rules as drawn (Bass > Reese,
+    // 170-176 BPM, F#, Jungle, 3 stars or more, "rolling", all libraries) and the name field focused; then
+    // the same rules matching Any (D-38), which the approved screen does not draw.
+    {
+        main.sidebarView().setHoverLabel ({});
+        const auto smartGroup = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE kind = 'group' AND name = 'Smart folders' AND parent_id IS NULL LIMIT 1");
+        SmartFolderEditor::Setup s;
+        if (smartGroup > 0) s.parent = smartGroup;
+        s.name = "Rolling Reese in F#";
+        s.query.categories = { "bass.reese" };
+        s.query.bpmMin = 170;
+        s.query.bpmMax = 176;
+        s.query.pitchClass = 6;
+        s.query.genres = { "jungle" };
+        s.query.minRating = 3;
+        s.query.text = "rolling";
+        auto editor = std::make_unique<SmartFolderEditor> (model, s);
+        editor->setBounds (main.getLocalBounds());
+        main.addAndMakeVisible (*editor);
+        editor->addRuleRow ("Where");
+        editor->setNameFocusDrawn (true);
+        editor->setSynchronousPreview (true);
+        ok = save ("org-05-smart-folder-editor", 1.0f) && ok;
+        ok = save ("org-05-smart-folder-editor@2x", 2.0f) && ok;
+        editor->setMatch (sv::search::SmartQuery::Match::any);
+        ok = save ("org-05-smart-folder-editor-any", 1.0f) && ok;
+        main.removeChildComponent (editor.get());
+    }
+
+    // Screens 02, 03 and 09 over the window of screen 01 (Breaks selected, the Libraries heading folded).
+    {
+        main.sidebarView().setHoverLabel ({});
+        const auto bass = model.database().scalarInt ("SELECT n.id FROM collection_nodes n JOIN collection_nodes p ON p.id = n.parent_id"
+                                                      " WHERE n.name = 'Bass' AND p.name = 'Dark Jungle Track 001' LIMIT 1");
+        const auto warmUp = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Warm-up set' LIMIT 1");
+        if (bass > 0)
+        {
+            // 02: the Bass row's context menu, "Icon…" under the pointer, as drawn.
+            if (auto* menu = main.sidebarView().showNodeMenu (bass, juce::Point<int> (250, 300)))
+            {
+                menu->setHighlighted (juce::String ("Icon"));
+                ok = save ("org-02-context-menu", 1.0f) && ok;
+                ok = save ("org-02-context-menu@2x", 2.0f) && ok;
+                main.removeChildComponent (menu);
+                delete menu;
+            }
+            // 03: the colour and icon popover for Bass, Categories, "Sub" under the pointer.
+            if (auto* pop = main.sidebarView().showColourIcon (bass))
+            {
+                pop->setTab (1);
+                pop->setHoverIcon ("category.bass.sub");
+                ok = save ("org-03-colour-and-icon", 1.0f) && ok;
+                ok = save ("org-03-colour-and-icon@2x", 2.0f) && ok;
+                main.removeChildComponent (pop);
+                delete pop;
+            }
+            main.sidebarView().contextNode = 0;
+        }
+        if (warmUp > 0)
+        {
+            // 09: importing the cassette PNG for "Warm-up set"; then how a refusal reads (a file that is not a PNG).
+            const fs::path cassette = fs::path (argValue (args, "--user-icons").toStdString()) / "user-cassette.png";
+            if (auto* d = IconImportDialog::show (main, model, warmUp, cassette))
+            {
+                ok = save ("org-09-icon-import", 1.0f) && ok;
+                ok = save ("org-09-icon-import@2x", 2.0f) && ok;
+                main.removeChildComponent (d);
+                delete d;
+            }
+            const fs::path notPng = out / "vinyl.jpg";
+            { std::ofstream f (notPng, std::ios::binary); f << "\xFF\xD8\xFF\xE0 JFIF (not a PNG)"; }
+            if (auto* d = IconImportDialog::show (main, model, warmUp, notPng))
+            {
+                ok = save ("org-09-icon-import-refusal", 1.0f) && ok;
+                main.removeChildComponent (d);
+                delete d;
+            }
+            fs::remove (notPng);
+        }
+    }
+
+    // Screen 04: four moments of a drag, as drawn (the real drop planning; the pointer is not captured).
+    {
+        auto& db = model.database();
+        auto nodeId = [&] (const char* name, const char* parent)
+        {
+            auto st = db.prepare ("SELECT n.id FROM collection_nodes n LEFT JOIN collection_nodes p ON p.id = n.parent_id WHERE n.name = ?1 AND (?2 IS NULL OR p.name = ?2) LIMIT 1");
+            st.bind (1, std::string (name));
+            if (parent) st.bind (2, std::string (parent)); else st.bindNull (2);
+            return st.step() ? st.int64 (0) : std::int64_t (0);
+        };
+        auto& side = main.sidebarView();
+        const auto snares = nodeId ("Snares", "Drums"), kicks = nodeId ("Kicks", "Drums"), drums = nodeId ("Drums", "Dark Jungle Track 001");
+        const auto subs = nodeId ("Subs", "Bass"), tg = nodeId ("TG Jungle Vol. 1", nullptr), breaksNode = nodeId ("Breaks", "Drums");
+        auto centre = [&] (std::int64_t n) { return side.rowBounds (n).toFloat().getCentre().translated (40, 0); };
+        if (snares > 0 && kicks > 0)
+        {
+            const auto k = side.rowBounds (kicks).toFloat();
+            side.previewNodeDrag (snares, { k.getX() + 150, k.getY() + 3 });
+            ok = save ("org-04-drag-and-drop-reorder", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (subs > 0 && tg > 0)
+        {
+            side.previewNodeDrag (subs, centre (tg));
+            ok = save ("org-04-drag-and-drop-into", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (breaksNode > 0)
+        {
+            std::vector<std::int64_t> picked;
+            { auto st = db.prepare ("SELECT id FROM sample_files WHERE filename LIKE 'Break_Rolling_Cut_172.%' LIMIT 1"); if (st.step()) picked.push_back (st.int64 (0)); }
+            { auto st = db.prepare ("SELECT id FROM sample_files WHERE id NOT IN (SELECT sample_id FROM collection_items WHERE sample_id IS NOT NULL) ORDER BY id LIMIT 2"); while (st.step()) picked.push_back (st.int64 (0)); }
+            side.previewSampleDrag (picked, "Break_Rolling_Cut_172", centre (breaksNode));
+            ok = save ("org-04-drag-and-drop-samples", 1.0f) && ok;
+            side.endDragPreview();
+        }
+        if (drums > 0 && kicks > 0)
+        {
+            side.previewNodeDrag (drums, centre (kicks));
+            ok = save ("org-04-drag-and-drop-deny", 1.0f) && ok;
+            ok = save ("org-04-drag-and-drop-deny@2x", 2.0f) && ok;
+            side.endDragPreview();
+        }
+    }
+
+    // Screen 07: the "Rollers set" collection in its saved order.
+    {
+        const auto rollers = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Rollers set' LIMIT 1");
+        const auto warmUpSet = model.database().scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Warm-up set' LIMIT 1");
+        auto& d = model.database();
+        if (rollers > 0 && warmUpSet > 0 && model.organisation().capabilities().pendingItems)
+        {
+            // The screen's other rows, as example content in this scratch database: a virtual sample made from a
+            // Reese bass (Stream C's tables, filled as the organisation tests fill them), referenced here and in
+            // the Warm-up set ("Linked · in 2 places"), and a reference from a restored backup that matched no
+            // sample yet ("Not found after restore").
+            const auto source = d.scalarInt ("SELECT id FROM sample_files WHERE filename LIKE 'Reese%' ORDER BY id LIMIT 1");
+            if (source > 0)
+            {
+                const std::string now = sv::nowIso();
+                d.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?1, '1.0.0', '0.1.0', '{\"stages\":[]}', ?2)")
+                    .bindBlob (1, std::string (32, '\x07').data(), 32).bind (2, now).exec();
+                const auto recipe = d.lastInsertId();
+                d.prepare ("INSERT INTO virtual_samples (uuid, source_sample_id, recipe_id, name, out_duration_ms, out_root_midi, rating, created_at, updated_at)"
+                           " VALUES (?1, ?2, ?3, 'Reese_Wide_Detuned_A_172', 3100, 45, 4, ?4, ?4)")
+                    .bind (1, sv::newUuid()).bind (2, source).bind (3, recipe).bind (4, now).exec();
+                const auto virtualId = d.lastInsertId();
+                sv::virt::Organiser org (d);
+                const sv::virt::ItemRef ref { sv::virt::ItemRef::Kind::virtualSample, virtualId };
+                (void) org.addItems (sv::virt::NodeId { rollers }, { ref }, 3);
+                (void) org.addItems (sv::virt::NodeId { warmUpSet }, { ref });
+            }
+            const auto last = d.scalarText ("SELECT COALESCE(max(sort_key), '') FROM collection_items WHERE node_id = " + std::to_string (rollers));
+            if (const auto key = sv::virt::sortkey::between (last, ""))
+                d.prepare ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at, last_checked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)")
+                    .bind (1, rollers).bind (2, *key)
+                    .bind (3, std::string ("{\"kind\":\"original\",\"library\":\"Samples SSD\",\"relPath\":\"Stabs/Hoover_Stab_Rave_F_172.wav\",\"filename\":\"Hoover_Stab_Rave_F_172.wav\"}"))
+                    .bind (4, std::string ("no sample with this content or path")).bind (5, sv::nowIso()).exec();
+        }
+        if (rollers > 0)
+        {
+            Source s; s.kind = SourceKind::collection; s.nodeId = rollers; s.label = "Rollers set";
+            model.setSource (s);
+            model.setView (View::list);
+            ok = save ("org-07-collection", 1.0f) && ok;
+            ok = save ("org-07-collection@2x", 2.0f) && ok;
+            model.setSource (breaks);
+        }
+    }
+
+    // Screen 06: the saved searches under the search field, as drawn (the example searches are made here, in
+    // the scratch database; "Dark subs" under the pointer).
+    {
+        sv::virt::Organiser org (model.database());
+        auto words = [] (const char* text) { sv::search::SmartQuery q; q.text = text; return q; };
+        sv::search::SmartQuery breaks174 = words ("breaks"); breaks174.bpmMin = 170; breaks174.bpmMax = 176; breaks174.minRating = 3;
+        sv::search::SmartQuery vocals = words ("vocals shout"); vocals.favouritesOnly = true;
+        sv::search::SmartQuery organ = words ("organ stab"); organ.bpmMin = 130; organ.bpmMax = 136;
+        for (auto& [n, q] : std::vector<std::pair<std::string, sv::search::SmartQuery>> { { "Breaks for the 174 version", breaks174 }, { "Dark subs", words ("sub bass dark") },
+                                                                                          { "Vocal shouts", vocals }, { "Garage organ stabs", organ }, { "Unrated one-shots", words ("one-shots") } })
+            (void) org.saveSearch (n, q);
+        for (auto r : { "kick short", "amen 170", "reese F#" }) model.noteRecentSearch (r);
+        model.setSource (Source());                 // as drawn: the search runs over all libraries
+        const juce::String query ("rolling reese 170-176 F#");
+        main.topBar().searchField().setText (query, false);
+        model.setQueryText (query);
+        main.topBar().resized();
+        auto* panel = SavedSearchPanel::show (main, model, main.getLocalArea (&main.topBar(), main.topBar().searchArea()));
+        panel->setHoverRow (1);
+        ok = save ("org-06-saved-searches", 1.0f) && ok;
+        ok = save ("org-06-saved-searches@2x", 2.0f) && ok;
+        main.removeChildComponent (panel);
+        delete panel;
+        main.topBar().searchField().setText ({}, false);
+        model.setQueryText ({});
+        model.setSource (breaks);
+    }
+
+    // Screen 08: a backup of the example organisation, its restore check (adding as a new group chosen, D-37),
+    // the backup dialogue, and the refusal of a damaged copy. Scratch files only, removed afterwards.
+    {
+        sv::virt::Organiser org (model.database());
+        const fs::path backupFile = out / "Organisation 2026-12-01 21-40.svorg.json";
+        sv::virt::BackupOptions bo;
+        bo.iconFolder = icons;
+        bo.createdBy = std::string ("Sonic Vault ") + SV_VERSION;
+        if (sv::virt::writeBackupFile (org, backupFile, bo))
+        {
+            if (auto* d = OrganisationBackupDialog::showRestore (main, model, backupFile))
+            {
+                ok = save ("org-08-backup-and-restore", 1.0f) && ok;
+                ok = save ("org-08-backup-and-restore@2x", 2.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            if (auto* d = OrganisationBackupDialog::showBackup (main, model))
+            {
+                ok = save ("org-08-backup-and-restore-backup", 1.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            std::string text;
+            { std::ifstream in (backupFile, std::ios::binary); text.assign ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>()); }
+            if (const auto at = text.find ("\"name\""); at != std::string::npos) text[at + 9] = text[at + 9] == 'x' ? 'y' : 'x';   // one changed letter
+            const fs::path damaged = out / "Organisation damaged.svorg.json";
+            { std::ofstream f (damaged, std::ios::binary); f << text; }
+            if (auto* d = OrganisationBackupDialog::showRestore (main, model, damaged))
+            {
+                ok = save ("org-08-backup-and-restore-damaged", 1.0f) && ok;
+                main.removeChildComponent (d); delete d;
+            }
+            fs::remove (damaged);
+        }
+        fs::remove (backupFile);
+    }
+
+    // SV-R26 measurement (Stream A's review of 14 December 2026): message-thread time with a smart folder
+    // matching Any over the whole catalogue (make_compare.sh builds 214,388 rows), before (everything on
+    // the calling thread, as until a2330d8) and after (counts and rows on a worker). Wall time around the
+    // same calls that carry the stall monitor's scopes ("search", "refresh results", the sidebar counts).
+    if (args.contains ("--measure-any"))
+    {
+        sv::search::SmartQuery q;
+        q.categories = { "bass.reese" };
+        q.bpmMin = 170; q.bpmMax = 176;
+        q.match = sv::search::SmartQuery::Match::any;
+        std::optional<std::int64_t> node;
+        sv::virt::Organiser org (model.database());
+        if (auto c = org.createSmartFolder ("Measure: Reese or 170-176 (Any)", std::nullopt, q)) node = c->value;
+        if (! node) { std::fprintf (stderr, "measure: could not create the smart folder\n"); return 1; }
+        auto ms = [] (auto&& f) { const auto t0 = std::chrono::steady_clock::now(); f(); return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count(); };
+        Source any; any.kind = SourceKind::smart; any.nodeId = *node; any.label = "Measure";
+        const std::int64_t rows = model.database().scalarInt ("SELECT count(*) FROM sample_files");
+        for (int round = 0; round < 3; ++round)
+        {
+            model.setSynchronousCounts (true);
+            model.setSource (Source());
+            const double syncOpen = ms ([&] { model.setSource (any); });
+            const double syncRefresh = ms ([&] { model.refresh (true); });
+            const double syncTree = ms ([&] { model.rebuildTree(); (void) model.tree(); });
+            const auto shown = model.resultCount();
+            model.setSynchronousCounts (false);
+            model.setSource (Source());
+            const double asyncOpen = ms ([&] { model.setSource (any); });
+            const double asyncRefresh = ms ([&] { model.refresh (true); });
+            const double asyncTree = ms ([&] { model.rebuildTree(); (void) model.tree(); });
+            std::printf ("measure-any round %d: %lld rows, %lld results; on the message thread, before: open %.1f ms, refresh %.1f ms, sidebar %.1f ms;"
+                         " after: open %.1f ms, refresh %.1f ms, sidebar %.1f ms\n", round + 1, (long long) rows, (long long) shown,
+                         syncOpen, syncRefresh, syncTree, asyncOpen, asyncRefresh, asyncTree);
+        }
+        // What is left on the message thread, by the stall monitor's scopes (nested scopes are part of the
+        // scope around them), and the same calls with the Phase 1 sidebar and an All Samples source.
+        auto scopes = [] (const char* what)
+        {
+            std::string line;
+            for (auto& op : StallMonitor::get().totals())
+                line += " | " + op.name + " " + juce::String (op.maxMs, 1).toStdString() + " ms";
+            std::printf ("measure-any scopes, %s:%s\n", what, line.c_str());
+        };
+        model.setSynchronousCounts (false);
+        model.setSource (any);
+        for (int round = 0; round < 3; ++round)
+        {
+            StallMonitor::get().reset();
+            model.refresh (true);
+            scopes ("refresh of the Any folder (after)");
+            StallMonitor::get().reset();
+            model.rebuildTree(); (void) model.tree();
+            scopes ("organisation sidebar (after)");
+        }
+        model.setSource (Source());
+        for (int round = 0; round < 3; ++round)
+        {
+            StallMonitor::get().reset();
+            model.refresh (true);
+            scopes ("refresh of All Samples (Phase 1 path)");
+            model.setOrganisationSidebar (false);
+            StallMonitor::get().reset();
+            model.rebuildTree(); (void) model.tree();
+            scopes ("Phase 1 sidebar");
+            model.setOrganisationSidebar (true);
+        }
+        StallMonitor::get().reset();
+        // The worker's own time for the same rows.
+        std::promise<double> worker;
+        {
+            sv::search::SmartEvaluator ev (dbFile);
+            ev.start (q, [&] (sv::search::SmartEvaluator::Result r) { worker.set_value (r.ms); });
+            auto f = worker.get_future();
+            if (f.wait_for (std::chrono::minutes (5)) == std::future_status::ready) std::printf ("measure-any: the same rows on the worker: %.1f ms\n", f.get());
+        }
+    }
+    return ok ? 0 : 1;
+}
+
 /** Renders the main window offscreen at the mockup's reference size, in each browser view. */
 int runScreenshots (const juce::StringArray& args)
 {
@@ -32,6 +455,7 @@ int runScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
     Theme::setProposedRefinements (! args.contains ("--original-design"));
+    setCandidateTexts (args.contains ("--candidate-texts"));   // owner question A-Q3: the proposed texts, for review only
     Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();
@@ -40,6 +464,8 @@ int runScreenshots (const juce::StringArray& args)
     o.watchFolders = false;
     o.autoUpdate = false;
     AppModel model (o);
+    model.setOrganisationSidebar (false);   // the approved Phase 1 baselines (D-34: unchanged until approval)
+    model.setCountsOnCallingThread (true);   // SV-R26: the app counts on a worker; a screenshot needs the numbers now
     MainComponent main (model);
     main.setSize (1600, 1000);
     const float scale = argValue (args, "--scale", "1").getFloatValue();
@@ -113,6 +539,25 @@ int runScreenshots (const juce::StringArray& args)
         ok = layoutShot ("rack-hidden-sidebar-narrow", b) && ok;
         ok = layoutShot ("all-maximum", c) && ok;
         main.setPanelLayout ({});
+        // Stream D (D-51): the Analysis tab scrolled to its suggestions, for the owner questions (not a baseline).
+        if (args.contains ("--suggestions-preview"))
+        {
+            PanelLayout tall; tall.rackHidden = true; tall.inspector = 560;
+            main.setPanelLayout (tall);
+            main.refreshAll();
+            main.inspector().setTab (1);
+            main.inspector().scrollToEnd();
+            auto image = snap (scale);
+            juce::File file (juce::String ((sub / "analysis-suggestions.png").string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            ok = written && ok;
+            main.inspector().setTab (0);
+            main.setPanelLayout ({});
+        }
 
         // SV-R15 and SV-R17 options, for review (not baselines; the defaults above are unchanged).
         auto save = [&] (const juce::Image& image, const std::string& name)
@@ -179,6 +624,676 @@ int runScreenshots (const juce::StringArray& args)
     }
     return ok ? 0 : 1;
 }
+
+/** E-6: the sample editor inside the app, run for real (as CI's other self-tests, under a virtual display
+    on Linux): the app's model on a library database with simulated audio output, the editor opened on a
+    sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
+    checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
+    window rendered to OUTDIR; the keyboard (P-11: a computer key, a MIDI note, a slice key; each note's
+    clip length checked against the render at the note's rate, released notes stop; each note's engine gain
+    against its velocity's; a two-note MIDI chord at velocities 127 and 40 sounding as two voices, one
+    released while the other plays on: K-1, K-2); slices (D-40: detected
+    with the user's marker kept, undone and redone, saved through Stream B, read again on reopening, made
+    into virtual samples whose regions are their markers' to the frame, made twice without duplicates, undone
+    in the library); a fade-out length and a gain typed into the window's Fades and Gain bodies (PB), a fade
+    longer than the output refused with its reason shown, saved and read back on reopening; then the quit confirmation with an unsaved change, answered Cancel, Don't Save and Save
+    in turn (review 03, stream A finding 7); closed; the source file unchanged (its xxh3-128 and bytes).
+    SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
+class EditorSelfTest final : private juce::Timer
+{
+public:
+    EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--editor-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        const auto name = args.contains ("--select") ? argValue (args, "--select").toStdString() : std::string ("Amen_Break");
+        if (! model->selectBySubstring (name) || ! model->selectedId()) { fail ("no sample matching " + name); return; }
+        sampleId = *model->selectedId();
+        before = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
+        sourceFile = juce::File (juce::String (model->absolutePath (sampleId).string()));
+        sourceFile.loadFileAsData (sourceBefore);
+        sourceHashBefore = sv::xxh3_128 (sourceBefore.getData(), sourceBefore.getSize()).hex();
+        std::fprintf (stdout, "editor self-test: sample %lld, %lld saved recipe versions before, source xxh3-128 %s\n", (long long) sampleId,
+                      (long long) before, sourceHashBefore.c_str());
+        EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
+        {
+            if (! h) { fail ("the editor did not open: " + error); return; }
+            host = std::move (h);
+            startTimer (100);
+        });
+    }
+    ~EditorSelfTest() override { stopTimer(); host.reset(); model.reset(); }
+
+private:
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "editor self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    /** True while the quit prompt's answer has not arrived (the modal callback is asynchronous: on a slow
+        machine, an ASan build or a loaded CI runner, it can come after the next timer tick); gives up after
+        10 s, and the step's checks then fail. */
+    bool awaitingAnswer()
+    {
+        if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
+        return true;
+    }
+    std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
+    /** True while `ready` is false, for up to 10 s (100 ticks); the step's checks then fail. */
+    bool waiting (bool ready)
+    {
+        if (ready || ++waits > 100) { waits = 0; return false; }
+        return true;
+    }
+    /** The length in seconds of `r` rendered from the editor's source, played at `ratio` (P-11). */
+    double renderedSeconds (const sv::recipe::Recipe& r, double ratio)
+    {
+        auto a = sv::render::renderAudio (*host->document().pcm(), r, {}, {});
+        return a && a->sampleRate > 0 ? (double) a->frames() / (a->sampleRate * ratio) : -1;
+    }
+    /** The sounding key clip's length matches the render at the note's rate, within two device frames. */
+    bool lengthMatches (double expected)
+    {
+        const double rate = model->auditionDeviceRate();
+        return expected > 0 && rate > 0 && std::abs (host->soundingSeconds() - expected) <= 2.0 / rate;
+    }
+    std::string seconds (double s) { char b[32]; std::snprintf (b, sizeof b, "%.4f s", s); return b; }
+    /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
+        arrives asynchronously, checked at the next step. */
+    void askQuit (const std::string& button, int result)
+    {
+        quitAnswer = -1;
+        EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+        auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        check (prompt != nullptr && prompt->getName() == "Save changes?", "quitting with an unsaved change asks \"Save changes?\" (answered " + button + ")");
+        if (prompt != nullptr) prompt->exitModalState (result);
+    }
+    /** D-40: the stored markers of the open virtual sample: (frame, detector, slice id or 0), in order. */
+    std::vector<std::tuple<std::int64_t, std::string, std::int64_t>> storedMarkers()
+    {
+        std::vector<std::tuple<std::int64_t, std::string, std::int64_t>> out;
+        if (! host || ! host->document().virtualSample()) return out;
+        auto q = model->database().prepare ("SELECT start_frame, detector, COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? ORDER BY seq");
+        q.bind (1, host->document().virtualSample()->id);
+        while (q.step()) out.emplace_back (q.int64 (0), q.text (1), q.int64 (2));
+        return out;
+    }
+    std::int64_t virtualCount() { return model->database().scalarInt ("SELECT count(*) FROM virtual_samples"); }
+    void timerCallback() override
+    {
+        if (host == nullptr)   // D-40: reopening the editor (decoding on a worker)
+        {
+            if (++reopenWaits > 100) { stopTimer(); fail ("the editor did not open again within 10 s"); }
+            return;
+        }
+        auto& w = host->editorWindow();
+        const auto& c = w.content();
+        switch (step++)
+        {
+            case 0:
+                check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
+                check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
+                check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
+                event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
+                check (host->document().controller().recipe().region.reverse && c.history.size() == 2, "Reverse reverses the recipe: one undo step");
+                event ({ "save" });
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history") == before + 1
+                           && model->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE source_sample_id = " + std::to_string (sampleId)) >= 1,
+                       "Save writes the virtual sample and its version to the library database");
+                check (! host->document().modified() && c.versions.size() >= 1, "after Save the window lists the saved version");
+                event ({ "play", 1 });   // A · Processed: rendered on a worker, played by the app's engine
+                break;
+            case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+                if (model->playing()) { played = true; positionSeen = std::max (positionSeen, model->positionSeconds()); }
+                break;
+            case 11:
+            {
+                if (spectroPhase == 1)
+                {
+                    // S-6: the Spectrogram tab in the integrated app, A · Processed (Reverse on): the host renders the
+                    // processed side on a worker, the lanes are computed on workers and posted back
+                    auto& wv = w.waveform();
+                    if (waiting (wv.spectrogramReady() && wv.spectrogramSide().key == "processed " + c.recipeId)) { --step; break; }
+                    const int lanes = c.pcm && c.pcm->channels.size() >= 2 ? 2 : 1;   // L and R, or the one channel
+                    bool lit = true, all = true;
+                    for (int lane = 0; lane < lanes; ++lane)
+                    {
+                        const auto* l = wv.spectrogramLane (lane);
+                        all = all && l != nullptr;
+                        bool any = false;
+                        if (l) for (float d : l->db) any = any || d > sv::editor::spectroFloorDb;
+                        lit = lit && any;
+                    }
+                    check (w.showsSpectrogram() && wv.spectrogramReady() && wv.spectrogramSide().key == "processed " + c.recipeId && wv.spectrogramSide().reversed
+                               && all && wv.spectrogramLane (lanes) == nullptr && lit,
+                           "the Spectrogram tab shows the processed render (A, Reverse on) in " + std::to_string (lanes)
+                               + " lane(s), rendered and analysed off the message thread");
+                    const auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f);
+                    juce::FileOutputStream f (juce::File (juce::String ((out / "editor-spectrogram-in-app.png").string())));
+                    if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
+                    w.segmented ("Waveform")->setSelected (0, true);
+                    spectroPhase = 2;
+                }
+                else if (spectroPhase == 0)
+                {
+                check (played && positionSeen > 0, "Play renders the processed sample and the app's audio engine plays it (simulated device), at "
+                                                       + std::to_string (positionSeen) + " s");
+                event ({ "stop" });
+                fs::create_directories (out);
+                const auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream f (juce::File (juce::String ((out / "editor-in-app.png").string())));
+                if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
+                check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
+                                                                                       + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                w.segmented ("Waveform")->setSelected (1, true);   // S-6: the Spectrogram tab, checked at the next ticks
+                spectroPhase = 1;
+                --step;
+                break;
+                }
+                // P-11, the keyboard (Loop on: a held note sounds until it is released, however short the sample)
+                event ({ "loop", 1 });
+                check (c.keys.root == 60 && c.rootSource == "default" && c.keys.zone == std::make_pair (48, 72),
+                       "the keys' root is MIDI 60 (no root in the recipe: shown as the default) with the zone an octave each way");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 4 / 12.0));
+                w.keyIsDown = [this] (int) { return qwertyDown; };
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('d'));
+                check (c.keysOn == std::vector<int> { 64 }, "the computer keyboard's D plays E above the root's C (MIDI 64)");
+                break;
+            }
+            case 12:
+                if (waiting (host->soundingNote() == 64 && host->engineSounds (64))) { --step; break; }
+                check (host->soundingNote() == 64 && host->engineSounds (64) && lengthMatches (expected),
+                       "the key plays the processed render at +4 semitones through the app's engine: " + seconds (host->soundingSeconds())
+                           + " (the render at 2^(4/12): " + seconds (expected) + ")");
+                check (c.playingVelocity == 100 && host->engineGain (64) == sv::engine::AuditionEngine::velocityGain (100),
+                       "the computer key plays at velocity 100: the engine voice's gain is (100/127)^2 = " + std::to_string (host->engineGain (64)));
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                check (c.keysOn.empty() && host->soundingNote() == -1, "releasing the key releases the note");
+                break;
+            case 13:
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                check (model->editorNotesSounding() == 0 && ! model->playing(), "a released note stops sounding");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 7 / 12.0));
+                midiNote = 67;
+                host->midiSource = [this] (int n) { return n == midiNote ? 90 : 0; };   // the app's MIDI note state, replaced
+                break;
+            case 14:
+                if (waiting (host->soundingNote() == 67 && host->engineSounds (67))) { --step; break; }
+                check (host->soundingNote() == 67 && host->engineSounds (67) && c.keysOn == std::vector<int> { 67 } && c.playingVelocity == 90 && lengthMatches (expected),
+                       "a MIDI note (67, velocity 90, polled) plays the render at +7 semitones: " + seconds (host->soundingSeconds())
+                           + " (expected " + seconds (expected) + ")");
+                check (host->engineGain (67) == sv::engine::AuditionEngine::velocityGain (90),
+                       "the MIDI note plays at its velocity: the engine voice's gain is (90/127)^2 = " + std::to_string (host->engineGain (67)));
+                midiNote = -1;
+                break;
+            case 15:
+                if (waiting (host->soundingNote() == -1 && model->editorNotesSounding() == 0)) { --step; break; }
+                check (host->soundingNote() == -1 && c.keysOn.empty() && model->editorNotesSounding() == 0 && ! model->playing(), "the MIDI note-off stops the note");
+                // K-1, K-2 (integration-work/A-voices): a two-note MIDI chord at two velocities; both clips are made already
+                host->midiSource = [this] (int n) { return n == 64 && chordLow ? 127 : n == 67 && chordHigh ? 40 : 0; };
+                chordLow = chordHigh = true;
+                break;
+            case 16:
+            {
+                if (waiting (host->engineSounds (64) && host->engineSounds (67))) { --step; break; }
+                check (host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 2
+                           && host->soundingNotes() == std::vector<int> { 64, 67 },
+                       "a two-note MIDI chord (64 and 67) sounds as two voices of the app's engine at once");
+                check (c.keysOn == std::vector<int> { 64, 67 } && w.keyboardView().notesOn() == std::vector<int> { 64, 67 } && c.playingVelocity == 40,
+                       "both keys of the chord are lit; the information line names the last (67, velocity 40)");
+                const float loud = host->engineGain (64), soft = host->engineGain (67);
+                char db[64];
+                std::snprintf (db, sizeof db, "%.4f and %.4f (%.2f dB apart)", loud, soft, soft > 0 ? 20 * std::log10 ((double) loud / soft) : 0.0);
+                check (loud == sv::engine::AuditionEngine::velocityGain (127) && soft == sv::engine::AuditionEngine::velocityGain (40) && loud > soft,
+                       std::string ("each note of the chord plays at its own velocity (127 and 40): engine gains ") + db);
+                chordLow = false;   // 64 released, 67 held
+                break;
+            }
+            case 17:
+                if (waiting (! host->engineSounds (64) && model->editorNotesSounding() == 1)) { --step; break; }
+                check (! host->engineSounds (64) && host->engineSounds (67) && model->editorNotesSounding() == 1 && host->soundingNotes() == std::vector<int> { 67 },
+                       "releasing one note of the chord releases its voice only; the other plays on");
+                check (c.keysOn == std::vector<int> { 67 } && w.keyboardView().notesOn() == std::vector<int> { 67 }, "the released key goes dark; the held one stays lit");
+                chordHigh = false;
+                break;
+            case 18:
+            {
+                if (rateTest == 0)
+                {
+                    if (waiting (model->editorNotesSounding() == 0 && host->soundingNote() == -1)) { --step; break; }
+                    check (model->editorNotesSounding() == 0 && host->soundingNote() == -1, "releasing the chord's last note: no voice sounds");
+                    // follow-up 5: the audio device's rate changes (44.1 to 48 kHz): the note clips are made again
+                    clipsBeforeRate = host->noteClipCount();
+                    host->keyDeviceRate = [] { return 48000.0; };
+                    expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 4 / 12.0));
+                    host->midiSource = [this] (int n) { return n == 64 && rateKey ? 100 : 0; };
+                    rateKey = true;
+                    rateTest = 1;
+                    --step;
+                    break;
+                }
+                if (rateTest == 1)
+                {
+                    if (waiting (host->engineSounds (64) && host->noteClipRates() == std::set<double> { 48000.0 })) { --step; break; }
+                    check (clipsBeforeRate >= 2 && host->noteClipRates() == std::set<double> { 48000.0 } && host->noteClipCount() == 1 && host->engineSounds (64)
+                               && std::abs (host->soundingSeconds() - expected) <= 2.0 / 48000.0,
+                           "after the device's rate changed to 48 kHz the " + std::to_string (clipsBeforeRate) + " clips made at 44.1 kHz are dropped; the key's clip is made again at 48 kHz ("
+                               + seconds (host->soundingSeconds()) + ", the render at 2^(4/12): " + seconds (expected) + ")");
+                    rateKey = false;
+                    rateTest = 2;
+                    --step;
+                    break;
+                }
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                host->keyDeviceRate = nullptr;   // the engine's own rate again: the 48 kHz clip is dropped at the next key
+                host->midiSource = [] (int) { return 0; };
+                const auto& r = host->document().controller().recipe();
+                event ({ "slice-add", r.region.startFrame + (r.region.endFrame - r.region.startFrame) / 3 });
+                const auto slices = host->document().controller().session().sliceRecipes();
+                check (slices.size() == 2, "a slice added a third of the way in: two slices");
+                if (slices.size() == 2) { expected = renderedSeconds (slices[1], 1.0); other = renderedSeconds (slices[0], 1.0); }
+                w.setKeysPlaySlices (true);
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('w'));   // C# above the root's C: root + 1
+                check (w.keysPlaySlices() && c.keysOn == std::vector<int> { 61 }, "Keys play Slices: the W key presses the key above the root");
+                break;
+            }
+            case 19:
+                if (waiting (host->soundingNote() == 61 && host->engineSounds (61))) { --step; break; }
+                check (host->soundingNote() == 61 && host->engineSounds (61) && lengthMatches (expected) && ! lengthMatches (other),
+                       "the key above the root plays the second slice: " + seconds (host->soundingSeconds()) + " (slice 2 " + seconds (expected)
+                           + ", slice 1 " + seconds (other) + ")");
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                break;
+            case 20:
+                if (waiting (model->editorNotesSounding() == 0)) { --step; break; }
+                check (host->soundingNote() == -1 && model->editorNotesSounding() == 0 && ! model->playing(), "releasing the slice key stops it");
+                check (host->noteClipCount() >= 1 && host->noteClipRates() == std::set<double> { model->auditionDeviceRate() },
+                       "back at the engine's rate the clips kept are that rate's only (" + std::to_string (host->noteClipCount()) + " clip(s); "
+                           + std::to_string (clipsBeforeRate) + " were kept for the next press before the rate changed)");
+                w.setKeysPlaySlices (false);
+                event ({ "loop", 0 });
+            {
+                // D-40: equal slicing in the engine, the user's marker (the P-11 slice key's, a third of the way in) kept
+                auto& session = host->document().controller().session();
+                const auto& r = host->document().controller().recipe();
+                const auto start = r.region.startFrame, len = r.region.endFrame - r.region.startFrame;
+                check (session.sliceMarkers().size() == 1 && session.sliceMarkers()[0].detector == "user", "before slicing: one marker, the user's");
+                const auto user = session.sliceMarkers().empty() ? 0 : session.sliceMarkers()[0].frame;
+                event ({ "slices-detected", 4, 2, "50" });   // Equal, 4 slices
+                expectedMarkers = { user };
+                for (std::int64_t k = 1; k < 4; ++k) expectedMarkers.push_back (start + (2 * k * len + 4) / 8);
+                std::sort (expectedMarkers.begin(), expectedMarkers.end());
+                bool provenance = true;
+                for (const auto& m : session.sliceMarkers()) provenance = provenance && m.detector == (m.frame == user ? "user" : "equal");
+                check (session.slices() == expectedMarkers && provenance,
+                       "Equal 4 puts markers at the nearest frames to a quarter, a half and three quarters; the user's marker stays (rule 4)");
+                event ({ "undo" });
+                const bool undone = session.slices() == std::vector<std::int64_t> { user };
+                event ({ "redo" });
+                check (undone && session.slices() == expectedMarkers, "the editor's Undo restores the markers before the detection; Redo brings them back");
+                check (host->unsaved() && ! host->document().modified(), "the markers are unsaved; the recipe is not");
+                const auto versionsBefore = savedVersions();
+                event ({ "save" });   // no slice has moved: saved without a question
+                auto stored = storedMarkers();
+                bool same = stored.size() == expectedMarkers.size() + 1 && std::get<0> (stored[0]) == start && std::get<1> (stored[0]) == "user";
+                for (std::size_t i = 0; same && i < expectedMarkers.size(); ++i)
+                    same = std::get<0> (stored[i + 1]) == expectedMarkers[i] && std::get<1> (stored[i + 1]) == (expectedMarkers[i] == user ? "user" : "equal")
+                           && std::get<2> (stored[i + 1]) == 0;
+                check (same && ! host->unsaved() && savedVersions() == versionsBefore,
+                       "Save stores the markers through Stream B (the region start's too, with what placed each), and no recipe version");
+                {
+                    // PB: a fade-out length and a gain typed into the window's Fades and Gain bodies (as a user types them),
+                    // saved as a version; read back on reopening (case 21)
+                    w.openParameters ("8");
+                    const bool fadeTyped = w.typeParameter ("fade-out", "150 ms");
+                    w.openParameters ("9");
+                    const bool gainTyped = w.typeParameter ("gain", "-4.5 dB");
+                    const auto& pr = host->document().controller().recipe();
+                    paramFade = (std::int64_t) std::llround (0.150 * (double) pr.source.sampleRate);
+                    check (fadeTyped && gainTyped && pr.envelope.fadeOut.frames == paramFade && pr.level.gainDb == -4.5 && host->document().modified(),
+                           "the Fades and Gain bodies set a fade-out of 150 ms (" + std::to_string (paramFade) + " output frames) and a gain of -4.5 dB");
+                    w.openParameters ("8");
+                    w.typeParameter ("fade-out", "1000 s");
+                    check (w.refusalShown().find ("is longer than the output") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
+                           "a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)");
+                    // the vintage sampler (tg.vintage/1, F-10): added from the Effects menu, MPC60 style at drive 0.3 set in its body
+                    event ({ "effect-add", 0, 0, "Vintage sampler" });
+                    const auto& fx = host->document().controller().recipe().effects;
+                    const int vi = (int) fx.size() - 1;
+                    w.openParameters ("fx" + std::to_string (vi));
+                    const bool styled = w.typeParameter ("vintage-style", "mpc60") && w.typeParameter ("vintage-drive", "0.3");
+                    const auto* vs = vi >= 0 ? std::get_if<sv::recipe::VintageSamplerParams> (&fx[(std::size_t) vi].params) : nullptr;
+                    check (styled && vs != nullptr && vs->machine == sv::recipe::SamplerMachine::mpc60 && vs->drive == 0.3
+                               && fx[(std::size_t) vi].algorithm == "tg.vintage/1" && c.refusals.empty(),
+                           "a vintage sampler added in the integrated app is set to the MPC60 style at drive 0.30 in its body, and the recipe renders");
+                    const auto versionsBeforeParams = savedVersions();
+                    event ({ "save" });
+                    paramSaves = savedVersions() - versionsBeforeParams;
+                    check (paramSaves == 1 && ! host->unsaved(), "Save stores the fade and the gain as a new version");
+                    w.openParameters ("");
+                }
+                // reopened: the markers come back from the library
+                slicedId = host->document().virtualSample() ? host->document().virtualSample()->id : 0;
+                host.reset();
+                EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
+                {
+                    if (! h) { fail ("the editor did not open again: " + error); return; }
+                    host = std::move (h);
+                });
+                break;
+            }
+            case 21:
+            {
+                auto& session = host->document().controller().session();
+                check (host->document().virtualSample() && host->document().virtualSample()->id == slicedId && session.slices() == expectedMarkers
+                           && ! host->unsaved(),
+                       "reopened, the editor reads the stored markers back (" + std::to_string (expectedMarkers.size()) + " markers and the region start's)");
+                {
+                    // PB: the fade and the gain saved before reopening, in the recipe and in the window's bodies
+                    const auto& pr = host->document().controller().recipe();
+                    auto shown = [&] (const std::string& section, const std::string& cell)
+                    {
+                        w.openParameters (section);
+                        const auto* x = w.parameterBody().cell (cell);
+                        return x != nullptr && x->format ? x->format (x->value) : std::string();
+                    };
+                    const auto fadeShown = shown ("8", "fade-out"), gainShown = shown ("9", "gain");
+                    w.openParameters ("");
+                    check (pr.envelope.fadeOut.frames == paramFade && pr.level.gainDb == -4.5 && fadeShown == "150 ms" && gainShown == "\xe2\x88\x92" "4.5 dB",
+                           "reopened, the saved fade-out (" + fadeShown + ") and gain (" + gainShown + ") come back, in the recipe and in the window's bodies");
+                    const auto* vs = pr.effects.empty() ? nullptr : std::get_if<sv::recipe::VintageSamplerParams> (&pr.effects.back().params);
+                    check (vs != nullptr && vs->machine == sv::recipe::SamplerMachine::mpc60 && vs->drive == 0.3 && c.effects.back().detail == "MPC60 style \xc2\xb7 drive 0.30"
+                               && c.effects.back().unavailable.empty(),
+                           "reopened, the vintage sampler comes back as the MPC60 style at drive 0.30, available");
+                }
+                auto* s7 = w.button ("Slices \xe2\x86\x92");
+                check (c.slicesToMake == 5 && s7 != nullptr && s7->isAvailable() && s7->getText() == "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6",
+                       "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6 is available: five slices, none made yet");
+                virtualsBefore = virtualCount();
+                if (s7 != nullptr && s7->onClick) s7->onClick();
+                auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                check (prompt != nullptr && prompt->getName() == "Make slices?", "Slices \xe2\x86\x92 N asks first (\"Make slices?\")");
+                if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
+                break;
+            }
+            case 22:
+            {
+                if (waiting (virtualCount() == virtualsBefore + 5)) { --step; break; }
+                check (virtualCount() == virtualsBefore + 5, "Make Slices made five virtual samples");
+                // each slice: made from the sliced sample, named "<name> S01".., its region its marker's to the next (or the region end)
+                const auto& r = host->document().controller().recipe();
+                auto q = model->database().prepare ("SELECT s.start_frame, v.recipe_id, v.name, v.variation_of_id FROM virtual_slices s "
+                                                    "JOIN virtual_samples v ON v.id = s.slice_virtual_id WHERE s.virtual_id = ? ORDER BY s.seq");
+                q.bind (1, slicedId);
+                std::vector<std::int64_t> starts { r.region.startFrame };
+                starts.insert (starts.end(), expectedMarkers.begin(), expectedMarkers.end());
+                std::size_t i = 0;
+                bool exact = true, lineage = true, named = true;
+                sv::editor::RecipeStore store (model->database());
+                while (q.step())
+                {
+                    const auto rec = store.recipe (q.int64 (1));
+                    const auto end = i + 1 < starts.size() ? starts[i + 1] : r.region.endFrame;
+                    exact = exact && i < starts.size() && q.int64 (0) == starts[i] && rec && rec->region.startFrame == starts[i] && rec->region.endFrame == end;
+                    lineage = lineage && q.int64 (3) == slicedId;
+                    char suffix[16];
+                    std::snprintf (suffix, sizeof suffix, " S%02d", (int) i + 1);
+                    named = named && q.text (2) == host->document().name() + suffix;
+                    ++i;
+                }
+                check (i == 5 && exact, "each slice's recipe region is its marker's frame to the next marker's (the last to the region end), to the frame");
+                check (i == 5 && lineage && named, "each slice is a variation of the sliced sample, named \"" + host->document().name() + " S01\" to \"S05\"");
+                check (c.slicesToMake == 0 && w.button ("Slices \xe2\x86\x92") != nullptr && ! w.button ("Slices \xe2\x86\x92")->isAvailable(),
+                       "with every slice made, Slices \xe2\x86\x92 0 is unavailable with its reason");
+                std::size_t again = 99;
+                const auto why = host->makeSlicesNow (again);
+                check (! why && again == 0 && virtualCount() == virtualsBefore + 5, "making the slices again makes none (no duplicates)");
+                // the library's Undo (Edit > Undo in the main window) takes the slices away again
+                const auto label = model->undoLabel();
+                model->undo();
+                host->refreshSliceLinks();
+                bool unlinked = true;
+                for (const auto& m : storedMarkers()) unlinked = unlinked && std::get<2> (m) == 0;
+                check (virtualCount() == virtualsBefore && unlinked && host->editorWindow().content().slicesToMake == 5,
+                       "the library's Undo (\"" + label + "\") removes the five slices and their links; the editor offers five again");
+                {
+                    // follow-up 1: undoing and redoing the marker save in the library reloads the editor's markers, so a
+                    // later Save does not store the earlier set again
+                    auto& session = host->document().controller().session();
+                    const auto saveLabel = model->undoLabel();
+                    model->undo();
+                    host->refreshSliceLinks();
+                    const bool gone = storedMarkers().empty() && session.slices().empty() && ! host->unsaved();
+                    model->redo();
+                    host->refreshSliceLinks();
+                    const bool back = storedMarkers().size() == expectedMarkers.size() + 1 && session.slices() == expectedMarkers && ! host->unsaved();
+                    model->undo();
+                    host->refreshSliceLinks();
+                    const auto again = host->saveNow();
+                    check (gone && back && ! again && storedMarkers().empty() && session.slices().empty(),
+                           "the library's Undo and Redo of the marker save (\"" + saveLabel + "\") reload the editor's markers; a Save after the Undo stores none again");
+                }
+                // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
+                // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
+                event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
+                askQuit ("Cancel", 0);
+                break;
+            }
+            case 23:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1 + paramSaves,
+                       "Cancel in the quit prompt keeps the app open and the change unsaved");
+                askQuit ("Don't Save", 2);
+                break;
+            case 24:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1 + paramSaves,
+                       "Don't Save in the quit prompt lets the app quit and writes nothing");
+                askQuit ("Save", 1);
+                break;
+            case 25:
+            {
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2 + paramSaves,
+                       "Save in the quit prompt saves the change as a new version, then lets the app quit");
+                quitAnswer = -1;
+                EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+                check (quitAnswer == 1 && juce::Component::getCurrentlyModalComponent() == nullptr, "with nothing unsaved, quitting asks nothing");
+                host->onClosed = [this] (EditorHost*) { closed = true; };
+                host->closeButtonPressed();
+                host->onClosed = nullptr;
+                check (closed, "Close with nothing unsaved closes at once");
+                juce::MemoryBlock sourceAfter;
+                const bool read = sourceFile.loadFileAsData (sourceAfter);
+                const auto hashAfter = sv::xxh3_128 (sourceAfter.getData(), sourceAfter.getSize()).hex();
+                check (sourceBefore.getSize() > 0 && read && sourceAfter == sourceBefore && hashAfter == sourceHashBefore,
+                       "the source file is unchanged after opening, editing, saving, playing and slicing (rule 1): xxh3-128 " + hashAfter + ", byte for byte");
+                stopTimer();
+                std::fprintf (stdout, "%d check(s) failed\n", failures);
+                const int rc = failures == 0 ? 0 : 1;
+                juce::MessageManager::callAsync ([this, rc] { done (rc); });
+                break;
+            }
+            default: break;
+        }
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<EditorHost> host;
+    std::function<void (int)> done;
+    std::int64_t sampleId = 0, before = 0;
+    int step = 0, failures = 0;
+    juce::File sourceFile;
+    juce::MemoryBlock sourceBefore;
+    bool played = false, closed = false;
+    int quitAnswer = -1, answerWaits = 0;
+    double positionSeen = 0;
+    // P-11
+    int waits = 0, midiNote = -1;
+    bool qwertyDown = false, chordLow = false, chordHigh = false;
+    double expected = 0, other = 0;
+    // S-6
+    int spectroPhase = 0;
+    // PB: the fade-out length set and the versions its save added
+    std::int64_t paramFade = 0, paramSaves = 0;
+    // follow-up 5: the device rate
+    int rateTest = 0;
+    bool rateKey = false;
+    std::size_t clipsBeforeRate = 0;
+    // D-40
+    std::vector<std::int64_t> expectedMarkers;
+    std::int64_t slicedId = 0, virtualsBefore = 0;
+    int reopenWaits = 0;
+    std::string sourceHashBefore;
+};
+
+/** SV-R26 (Stream A, 14 December 2026): message-thread time of a refresh and of the sidebar rebuild that
+    follows it, over a large catalogue, with the interface counts (the Review badge, the sidebar's numbers)
+    made where Phase 1 made them ("before": the result count and the Review count in the refresh, the
+    sidebar's in its rebuild, on the calling thread) and on the worker ("after"). Wall time around the calls, and the time inside the
+    stall monitor's scopes: "count results", "count review queue", "count sidebar", and the arrivals
+    ("interface counts arrived", "result count arrived": the worker's counts applied on the message
+    thread; an "after" round ends only when they have arrived).
+    Then the worker's own time for the same counts, on its own read-only connection. Not a gate:
+    measurements for the record (commit, machine and catalogue named by whoever runs it).
+    SonicVault --measure-interface --db FILE --peaks FILE [--rounds N] [--phase1-sidebar] */
+class InterfaceMeasurement final : private juce::Timer
+{
+public:
+    InterfaceMeasurement (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        file = o.database;
+        rounds = juce::jmax (1, argValue (args, "--rounds", "3").getIntValue());
+        model = std::make_unique<AppModel> (o);
+        // The application's sidebar is stream B's organisation sidebar (its numbers from its own worker);
+        // --phase1-sidebar measures the Phase 1 sidebar of the baselines instead.
+        const bool phase1 = args.contains ("--phase1-sidebar");
+        model->setOrganisationSidebar (! phase1);
+        std::printf ("sidebar: %s\n", phase1 ? "Phase 1 (the baselines)" : "organisation (stream B; the application's)");
+        auto& d = model->database();
+        std::printf ("catalogue: %lld sample rows, %lld folders, %lld libraries (%lld folded in the sidebar), %lld organisation nodes\n",
+                     (long long) d.scalarInt ("SELECT count(*) FROM sample_files"), (long long) d.scalarInt ("SELECT count(*) FROM folders"),
+                     (long long) d.scalarInt ("SELECT count(*) FROM libraries"), (long long) d.scalarInt ("SELECT count(*) FROM folders WHERE rel_path = '' AND collapsed = 1"),
+                     (long long) d.scalarInt ("SELECT count(*) FROM collection_nodes"));
+        std::printf ("%-22s %5s %11s %11s | %12s %12s %13s %15s | %16s\n", "counts", "round", "refresh ms", "sidebar ms",
+                     "result count", "review count", "sidebar count", "counts arrived", "numbers shown at");
+        model->setCountsOnCallingThread (true);
+        (void) model->tree();
+        for (int r = 1; r <= rounds; ++r)
+        {
+            snapshot();
+            timeRound();
+            report ("on the message thread", r, -1.0);
+        }
+        model->setCountsOnCallingThread (false);
+        (void) model->tree();                  // starts the worker; the first round waits for it
+        waitStart = now();
+        startTimer (5);
+    }
+    ~InterfaceMeasurement() override { stopTimer(); model.reset(); }
+
+private:
+    static double now() { return juce::Time::getMillisecondCounterHiRes(); }
+    void snapshot()
+    {
+        before.clear();
+        for (const auto& t : StallMonitor::get().totals()) before[t.name] = t.totalMs;
+    }
+    double inScope (const std::string& name) const
+    {
+        for (const auto& t : StallMonitor::get().totals())
+            if (t.name == name) return t.totalMs - (before.count (name) ? before.at (name) : 0.0);
+        return 0.0;
+    }
+    void timeRound()
+    {
+        const double t0 = now();
+        model->refresh (true);
+        const double t1 = now();
+        (void) model->tree();
+        refreshMs = t1 - t0;
+        sidebarMs = now() - t1;
+        roundStart = t0;
+    }
+    void report (const char* where, int r, double shownAtMs) const
+    {
+        std::printf ("%-22s %5d %11.1f %11.1f | %12.1f %12.1f %13.1f %15.1f | ", where, r, refreshMs, sidebarMs,
+                     inScope ("count results"), inScope ("count review queue"), inScope ("count sidebar"),
+                     inScope ("interface counts arrived") + inScope ("result count arrived"));
+        if (shownAtMs < 0) std::printf ("%16s\n", "at once");
+        else std::printf ("%13.1f ms\n", shownAtMs);
+        std::fflush (stdout);
+    }
+    void timerCallback() override
+    {
+        if (model->countsBusy())
+        {
+            if (now() - waitStart > 120000.0)
+            {
+                stopTimer();
+                std::printf ("the worker's counts had not arrived 120 s after the refresh\n");
+                done (1);
+            }
+            return;
+        }
+        if (round > 0) report ("on the worker (after)", round, now() - roundStart);
+        if (round == rounds)
+        {
+            stopTimer();
+            try
+            {
+                auto conn = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                for (int r = 1; r <= rounds; ++r)
+                {
+                    sv::search::InterfaceCounts c;
+                    const double t0 = now();
+                    c = sv::search::countForInterface (*conn, true, true);
+                    std::printf ("worker's own time, round %d: %.1f ms (Review %lld, All Samples %lld, %zu libraries, %zu folders counted)\n", r, now() - t0,
+                                 (long long) c.review, (long long) c.all, c.libraries.size(), c.folders.size());
+                }
+                std::printf ("interface counts: %d made on the message thread (before), %d arrived from the worker (after)\n",
+                             model->countsMadeOnMessageThread(), model->countsArrivedFromWorker());
+                done (0);
+            }
+            catch (const std::exception& e) { std::printf ("measurement failed: %s\n", e.what()); done (1); }
+            return;
+        }
+        ++round;
+        snapshot();
+        timeRound();
+        waitStart = now();
+    }
+
+    std::function<void (int)> done;
+    std::unique_ptr<AppModel> model;
+    std::string file;
+    std::map<std::string, double> before;
+    int rounds = 3, round = 0;
+    double refreshMs = 0, sidebarMs = 0, roundStart = 0, waitStart = 0;
+};
 
 /** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
     while it runs (a selection deep in a long list, searches, view changes, Library Health, building
@@ -326,6 +1441,28 @@ private:
         }
         else if (step == 2 && checkDone)
         {
+            // SV-R26: a data change asks for the interface counts; they are made on the worker. All samples, with
+            // the sixth selected: the refresh's result count and the selection's new place come from the worker too.
+            model->setQueryText ("");
+            model->select (std::min (5, (int) model->resultCount() - 1), false);
+            refreshSelected = model->selectedId();
+            model->refresh (true);
+            // SV-R26: a slow drive. Every check of a library's root now waits 1.5 s, on whichever thread makes
+            // it; the sidebar rebuild, the result summary and each library's details must not wait for it.
+            sv::library::setRootCheckDelayForTests (1500);
+            slowChecksBefore = model->libraryChecksArrived();
+            const double slowStart = juce::Time::getMillisecondCounterHiRes();
+            model->rebuildTree();
+            (void) model->tree();
+            (void) model->resultSummary();
+            for (const auto& l : model->libraries()) (void) model->libraryInfo (l.id);
+            slowRootMs = juce::Time::getMillisecondCounterHiRes() - slowStart;
+            countsWaitStartMs = juce::Time::getMillisecondCounterHiRes();
+            ++step;
+        }
+        else if (step == 3 && (model->countsBusy() || model->libraryCheckBusy()) && juce::Time::getMillisecondCounterHiRes() - countsWaitStartMs < 20000.0) {}
+        else if (step == 3)
+        {
             stopTimer();
             int rc = 0;
             try
@@ -337,6 +1474,61 @@ private:
                 juce::File (juce::String ((out / "evidence.json").string())).replaceWithText (juce::String::fromUTF8 (js.c_str()));
                 for (auto* needle : { "## Scans in this session", "| full | completed |", "## Interface responsiveness", "Performance check", "## Selection-to-sound latency" })
                     if (md.find (needle) == std::string::npos) { std::fprintf (stderr, "evidence report lacks: %s\n", needle); rc = 1; }
+                // SV-R26 (Stream A, 14 December 2026): with a slow drive simulated (step 2), the interface did not
+                // wait for the disk; the check of the roots arrived from the worker, with the delay in it.
+                {
+                    sv::library::setRootCheckDelayForTests (0);
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "slow drive: %s\n", why.c_str()); rc = 1; };
+                    if (slowRootMs < 0 || slowRootMs >= 83.0) fail ("the message thread took " + std::to_string (slowRootMs) + " ms (limit 83 ms, unchanged)");
+                    if (model->libraryChecksArrived() <= slowChecksBefore) fail ("no check of the libraries' roots arrived from the worker");
+                    else if (model->lastLibraryCheckMs() < 1500.0) fail ("the simulated delay was not in the worker's check");
+                    else std::fprintf (stderr, "slow drive: the sidebar, the summary and %d libraries' details took %.1f ms on the message thread; the roots' check took %.1f ms on the worker\n",
+                                       (int) model->libraries().size(), slowRootMs, model->lastLibraryCheckMs());
+                }
+                // SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are made on
+                // the worker, never on the message thread, and they are the counts made directly.
+                {
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "interface counts: %s\n", why.c_str()); rc = 1; };
+                    if (model->countsBusy()) fail ("still counting 20 s after a data change");
+                    if (model->countsMadeOnMessageThread() != 0) fail (std::to_string (model->countsMadeOnMessageThread()) + " count(s) made on the message thread");
+                    if (model->countsArrivedFromWorker() < 1) fail ("no count arrived from the worker");
+                    const auto direct = sv::search::countForInterface (model->database(), true, true);
+                    if (model->reviewCount() != direct.review) fail ("Review " + std::to_string (model->reviewCount()) + ", counted directly " + std::to_string (direct.review));
+                    // The organisation sidebar (stream B, the application's) makes its numbers on its own worker
+                    // (countNodesLater); the rows compared here are the Phase 1 sidebar's.
+                    const bool phase1Sidebar = ! model->organisationSidebar();
+                    int compared = 0;
+                    if (phase1Sidebar)
+                    for (const auto& t : model->tree())
+                    {
+                        std::int64_t want = t.count;
+                        auto at = [&] (const std::map<std::int64_t, std::int64_t>& m, std::int64_t k, std::int64_t absent) { const auto it = m.find (k); return it == m.end() ? absent : it->second; };
+                        if (t.kind == TreeItem::Kind::all) want = direct.all;
+                        else if (t.kind == TreeItem::Kind::library) want = at (direct.libraries, t.libraryId, -1);
+                        else if (t.kind == TreeItem::Kind::folder) want = at (direct.folders, t.id, -1);
+                        else if (t.kind == TreeItem::Kind::smart) want = at (direct.smartFolders, t.id, -1);
+                        else if (t.kind == TreeItem::Kind::collection) { const auto c = at (direct.collections, t.id, 0); want = c > 0 ? c : -1; }
+                        else continue;
+                        ++compared;
+                        if (t.count != want) fail ("\"" + t.label + "\" shows " + std::to_string (t.count) + ", counted directly " + std::to_string (want));
+                    }
+                    if (phase1Sidebar && compared < 2) fail ("fewer than two sidebar rows to compare");
+                    // The browser's result count of the refresh: from the worker, and the count of the current query
+                    // (the engine's path; a manual order or an Any smart folder lists its own rows, stream B).
+                    const bool enginePath = model->source().kind != SourceKind::collection && model->source().kind != SourceKind::smart;
+                    std::int64_t results = -1;
+                    if (enginePath)
+                    {
+                        sv::search::Engine engine (model->database(), model->vocabulary());
+                        results = engine.count (model->currentQuery());
+                        if (model->resultCountsArrived() < 1) fail ("no result count arrived from the worker");
+                        if (model->resultCount() != results) fail ("the browser shows " + std::to_string (model->resultCount()) + " results, counted directly " + std::to_string (results));
+                        if (results < 6 || ! refreshSelected || model->selectedId() != refreshSelected) fail ("the selected sample did not stay selected through the refresh");
+                    }
+                    std::fprintf (stderr, "interface counts: %d from the worker (and %d result counts), %d on the message thread; the Review badge (%lld), %d sidebar numbers and %lld results as counted directly%s\n",
+                                  model->countsArrivedFromWorker(), model->resultCountsArrived(), model->countsMadeOnMessageThread(), (long long) model->reviewCount(), compared,
+                                  (long long) results, phase1Sidebar ? "" : " (the organisation sidebar's numbers are stream B's, from its own worker)");
+                }
                 if (synthetic)
                     for (auto& r : model->syntheticBenchmark().results)
                         if (! r.correct || ! r.expected)
@@ -347,6 +1539,23 @@ private:
                 // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
                 // again every 1.5 s after it ended).
                 if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
+                // Stream D (D-51): the app's own rescan made every analysed file's suggestions (tempo, key, root note,
+                // octave check) at this build's method versions, and the Analysis tab of the selected sample lists
+                // them. They change no value (sv_tests_ai_dsp_app proves that on the real schema).
+                {
+                    auto& db = model->database();
+                    const auto outdated = sv::library::outdatedSuggestionCount (db);
+                    const auto made = db.scalarInt ("SELECT count(DISTINCT sample_id) FROM analysis_stages WHERE stage = 'tempo' AND version = '"
+                                                    + sv::library::currentSuggestionVersion ("tempo") + "'");
+                    const auto shown = model->selectedId() ? model->detail (*model->selectedId()).suggestions : std::vector<Detail::SuggestionRow>();
+                    if (outdated != 0 || made < 1 || shown.size() != sv::library::suggestionStages().size())
+                    { std::fprintf (stderr, "suggestions: %lld files with them, %lld outdated, %d rows in the Analysis tab\n", (long long) made, (long long) outdated, (int) shown.size()); rc = 1; }
+                    else
+                    {
+                        std::fprintf (stderr, "suggestions: made for %lld files by the rescan; the selected sample's Analysis tab:\n", (long long) made);
+                        for (const auto& r : shown) std::fprintf (stderr, "suggestions:   %s: %s (%s)\n", r.label.c_str(), r.value.c_str(), r.meta.c_str());
+                    }
+                }
                 // Round 6: saved interface preferences survive a restart (written, read back by a new
                 // Settings object on the same file).
                 {
@@ -402,6 +1611,36 @@ private:
                         std::fprintf (stderr, "edits: set, clear, reset, undo and redo checked through the interface model\n");
                     }
                 }
+                // Stream B, D-39 (owner): collapsing a sidebar row goes through the Organiser (the one writer
+                // of collapsed state) and does not consume the editing undo history: no journal step, Edit >
+                // Undo offers what it offered before, and toggling again restores the library's state.
+                {
+                    auto& base = model->database();
+                    const auto& rows = model->tree();
+                    const auto lib = std::find_if (rows.begin(), rows.end(), [] (const TreeItem& t) { return t.kind == TreeItem::Kind::library; });
+                    if (lib == rows.end()) { std::fprintf (stderr, "collapse: no library row in the sidebar\n"); rc = 1; }
+                    else
+                    {
+                        const TreeItem item = *lib;
+                        const std::string stateSql = "SELECT collapsed FROM folders WHERE library_id = " + std::to_string (item.libraryId) + " AND rel_path = ''";
+                        const char* journalSql = "SELECT count(*) FROM command_journal WHERE command = 'organisation.change'";
+                        const auto before = base.scalarInt (stateSql);
+                        const auto steps = base.scalarInt (journalSql);
+                        const bool couldUndo = model->canUndo();
+                        const auto label = model->undoLabel();
+                        model->toggleCollapsed (item);
+                        const bool toggled = base.scalarInt (stateSql) == 1 - before;
+                        const bool outsideHistory = base.scalarInt (journalSql) == steps && model->canUndo() == couldUndo && model->undoLabel() == label;
+                        model->toggleCollapsed (item);
+                        const bool restored = base.scalarInt (stateSql) == before && base.scalarInt (journalSql) == steps;
+                        if (! toggled || ! outsideHistory || ! restored)
+                        {
+                            std::fprintf (stderr, "collapse: toggled %d, outside the undo history %d, restored %d\n", toggled, outsideHistory, restored);
+                            rc = 1;
+                        }
+                        else std::fprintf (stderr, "collapse: through the organiser, outside the undo history (D-39)\n");
+                    }
+                }
                 // Privacy (SV-R15): the evidence report and the default Library Health export contain no
                 // file names, folder paths or library names; the opt-in export does contain file names.
                 const auto health = model->healthExport (false);
@@ -427,6 +1666,35 @@ private:
                 std::fprintf (stderr, "health: %d names checked against the reports; %lld files, %lld duplicates, %lld quality warnings\n", checked,
                               (long long) counts[(size_t) HealthSection::overview], (long long) counts[(size_t) HealthSection::duplicates],
                               (long long) counts[(size_t) HealthSection::quality]);
+                // SV-R26 (stream A, 14 December 2026): while an organisation job runs on the worker, interface
+                // writes are refused (AppModel::writesBlocked), not left waiting for its write lock on the message
+                // thread. A backup is started (the flag is set at once; its end arrives through the message loop,
+                // after this step), then a rating and a library fold are tried: neither may change the database.
+                // Last in this step, so the job refuses nothing above; closing the model waits for it.
+                {
+                    auto fail = [&] (const std::string& why) { std::fprintf (stderr, "writes during an organisation job: %s\n", why.c_str()); rc = 1; };
+                    auto& base = model->database();
+                    const auto sample = base.scalarInt ("SELECT id FROM sample_files WHERE status <> 'trashed' ORDER BY id LIMIT 1");
+                    const auto lib = base.scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (sample));
+                    auto rating = [&] { return base.scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (sample) + "), 0)"); };
+                    auto folded = [&] { return base.scalarInt ("SELECT collapsed FROM folders WHERE library_id = " + std::to_string (lib) + " AND rel_path = ''"); };
+                    const auto ratingBefore = rating(), foldedBefore = folded();
+                    if (model->writesBlocked()) fail ("writes refused before any organisation job");
+                    model->backupLater (out / "writes-blocked-check.svbackup", {}, [] (sv::Result<void>) {});
+                    const auto why = model->writesBlocked();
+                    if (! why) fail ("no organisation job seen after a backup was started");
+                    model->setRating (sample, ratingBefore == 5 ? 4 : 5);
+                    TreeItem item;
+                    item.kind = TreeItem::Kind::library;
+                    item.libraryId = lib;
+                    item.id = lib;
+                    model->toggleCollapsed (item);
+                    if (rating() != ratingBefore) fail ("the rating was changed");
+                    if (folded() != foldedBefore) fail ("the library was folded");
+                    if (sample <= 0) fail ("no sample to try");
+                    else if (why && rating() == ratingBefore && folded() == foldedBefore)
+                        std::fprintf (stderr, "writes during an organisation job: a rating and a fold refused (%s)\n", why->c_str());
+                }
                 std::fputs (md.c_str(), stdout);
             }
             catch (const std::exception& e) { std::fprintf (stderr, "evidence self-test failed: %s\n", e.what()); rc = 1; }
@@ -439,6 +1707,10 @@ private:
     std::function<void (int)> done;
     int step = 0, ticksAfterScan = 0;
     bool checkDone = false, synthetic = false, syntheticStarted = false;
+    double countsWaitStartMs = 0;   // SV-R26: when the self-test asked for new interface counts
+    std::optional<std::int64_t> refreshSelected;   // SV-R26: the sample selected when it did
+    double slowRootMs = -1;                         // SV-R26: message-thread time with a slow drive simulated
+    int slowChecksBefore = 0;
 };
 
 class PreferencesPanel final : public juce::Component
@@ -530,18 +1802,30 @@ private:
 };
 
 // What this test build does and does not do (§21: implemented functionality and placeholders must be
-// clearly distinguished). Keep in step with docs/phase-1/TESTING-ON-YOUR-MAC.md.
+// clearly distinguished). The integrated build (integration/2026-12-14): Phase 1 plus Stream B's organisation,
+// Stream C's sample editor and Stream F's export (D-51), which the app links; Stream E's similarity service is
+// linked (the inspector's Similar tab, D-51) and Stream D's suggestions run in the scan; no AI model engine is linked.
+// Each new "works" line is backed by a test or a self-test check; the Phase 1 lines keep the wording of the
+// accepted Phase 1 build, and the few with no automated test are named in the integration-work/A-status record. Keep in
+// step with docs/parallel/TESTING-THE-INTEGRATED-BUILD.md (and docs/phase-1/TESTING-ON-YOUR-MAC.md for
+// the Phase 1 lines). Plain ASCII: juce::String reads a const char* as ASCII.
 const char* const buildStatusText =
-    "WORKS IN THIS BUILD (Phase 1)\n\n"
+    "THIS BUILD: " SV_PRODUCT_NAME " " SV_VERSION " " SV_BUILD_NAME "\n\n"
+    "A beta test build: Phase 1 with the library organisation, the sample editor, suggestions from the audio, duplicates "
+    "and similar sounds, and export added. Nothing after Phase 1 is accepted yet. This list says what you can use and "
+    "what is only shown.\n\n"
+    "WORKS IN THIS BUILD\n\n"
+    "Library (as in Phase 1)\n"
     "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
     "- Background scanning: format, peak, RMS, loudness, true peak, silence, clipping and pitch; tempo and root note from "
     "names, folders and embedded chunks. Pause, resume, rescans of new and changed files, missing and offline drives.\n"
-    "- Sidebar: libraries and folders, groups, collections and smart folders that already exist, favourites, duplicates, missing files.\n"
     "- Browser: list, compact, waveforms, grid and cards views, with keyboard navigation.\n"
     "- Search: words, categories, tempo ranges (165-180, around 170) and notes (F#).\n"
     "- Audition: click or use the arrow keys; Space plays and stops; loop and volume.\n"
     "- Inspector: evidence and measurements; edit category, content type, root note, tempo, key, rating, favourite, tags "
     "and notes. Your edits survive rescans. The Analysis tab says which method measured each value and whether it is current.\n"
+    "- Favourites, duplicates and missing files: the icons in the rail at the far left. The Review tab lists samples with "
+    "conflicting or weak evidence.\n"
     "- Updates after a new version: names, folders and content types are reclassified without decoding (with progress), "
     "and only measurements whose method changed are redone.\n"
     "- Drag a sample out of the browser (not yet tested in DAWs; please report what happens).\n"
@@ -556,13 +1840,110 @@ const char* const buildStatusText =
     "or use the View menu. Sizes, window position, view and volume are remembered.\n"
     "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
     "  Help > Export Health and Engineering Report.\n\n"
+    "Organisation (the sidebar)\n"
+    "- The sidebar shows All Samples, your groups with their folders, collections, song and sample pack projects and "
+    "smart folders, then your libraries and their folders.\n"
+    "- Make groups, folders, collections, projects and smart folders with the + beside a group. Right-click a row to "
+    "rename it, give it a colour, an icon (built in, or a PNG of your own) or a description, duplicate, move or delete it.\n"
+    "- Drag rows to reorder or nest them (Option copies). Drag samples from the browser or the Finder onto a folder or collection.\n"
+    "- Smart folders: rules (category, tempo, root note, genre, rating, words, where) matching all or any of them, with a live count and preview.\n"
+    "- Saved searches: the magnifier at the left of the search field.\n"
+    "- Every organisation change is one step of Edit > Undo and Redo. Organising never changes, moves or copies your audio files.\n"
+    "- File > Back Up Organisation and Restore Organisation. A restore is added as a new group unless you choose to replace.\n"
+    "- In a folder or collection, right-click a sample: Remove from it (or press Delete), Move to or Copy to another; an edited sample "
+    "can also be added elsewhere as a linked reference (one edited sample in both places), and made independent again. Removing "
+    "never deletes audio. Play in order (beside Order: Manual) plays the rows one after another. After you click a sidebar "
+    "row, Return renames it.\n"
+    "- File > Export Collection and Import Collection: a collection as a file to share (without the audio).\n"
+    "- Edited samples and slices (virtual samples) in a folder or collection: listed with their own name, length, root and tempo "
+    "and marked Virtual (Source offline when their source's drive is offline). Click one or press Space to hear it (it is rendered "
+    "first); Cmd-E or a double-click opens it in the sample editor. Selecting one shows its Info in the inspector: change its "
+    "name, rating, favourite, colour and notes there.\n\n"
+    "Sample editor\n"
+    "- Edit > Open in Sample Editor (Cmd-E) opens the selected sample in its own window. Edits are recipes: "
+    "the original file is never changed.\n"
+    "- Crop (drag the region markers), reverse, transpose by speed (pitch and length change together) and normalise "
+    "to -0.3 dBFS. Each edit is one step of the editor's own history: Cmd-Z in the editor undoes only the editor's edits.\n"
+    "- Fades, gain, the equaliser and stereo width: click the Fades or Gain row, or an equaliser or a stereo width, to "
+    "set fade lengths, curves and tension, gain in dB, the equaliser's bands and the width. Each change is one step of "
+    "the editor's history. An edit that cannot be made is refused, and the reason is shown over the waveform. How these "
+    "settings look is not approved by you yet (PB-1 to PB-10).\n"
+    "- Vintage sampler: + Add in the Effects header adds it; click it to choose the SP-1200, MPC60 or S1000 style and set "
+    "Drive and Mix. The styles are inspired by those samplers and measured against Sonic Vault's own specification; no "
+    "hardware emulation is claimed. How its settings look is not approved by you yet (PB-11).\n"
+    "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
+    "makes a separate edited sample.\n"
+    "- Play the processed result (A) or the original (B), with loop.\n"
+    "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
+    "by you yet.\n"
+    "- Drag the tile under Save as new variation onto a folder or collection in the sidebar to put the edited sample there; "
+    "with unsaved changes it asks to save first. One step of Edit > Undo.\n"
+    "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
+    "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice and can "
+    "put them in a folder or collection; Edit > Undo in the main window takes them away again.\n"
+    "- Keyboard: the on-screen keys, the computer keyboard (A W S E D F T G Y H U J K O L P ; with Z and X for the octave) "
+    "and MIDI (to the editor window used last) play the sample transposed from its root note, or its slices "
+    "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
+    "and for the on-screen keys by where you press (lower is louder).\n\n"
+    "Suggestions from the audio (Stream D)\n"
+    "- Tempo, key and root note measured from the audio, and a check of the measured pitch's octave. New and changed "
+    "files are measured as part of their scan. Your existing library is measured only when you choose Library > Measure "
+    "Suggestions, or with a full rescan: opening the app never starts it (provisional, your question D-11). "
+    "The Analysis tab lists them under \"Suggested from the audio (not applied)\", with the method and version that made "
+    "each one and its raw score. They are suggestions only: they never change a value, yours or automatic. They were "
+    "tested on generated sounds only, so their accuracy on real samples is not known yet.\n\n"
+    "Duplicates and similar sounds (experimental; the inspector's Similar tab)\n"
+    "- After a scan, each decoded sound is analysed for similarity in the background, paused while a scan runs or analysis "
+    "is paused. The files are only read.\n"
+    "- Duplicates of the selected sample: Identical file (the same bytes), Same audio (other bytes, the same decoded audio) "
+    "and Near duplicate (the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an "
+    "audio fingerprint and shown with its score). Not a duplicate, Is a duplicate and Undo record your decision; it is kept "
+    "and wins over later analysis. Nothing is deleted, moved or merged.\n"
+    "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
+    "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "
+    "libraries. Click a match to hear it.\n\n"
+    "Export and sample packs (Stream F; the export screens are built to the proposed designs, not yet approved)\n"
+    "- File > Export exports the collection, pack project, smart folder or folder chosen in the sidebar, or the browser's library "
+    "folder; File > Export Selection the selected sample or edited version; the editor's Export its saved version. The Pack builder "
+    "tab lists your pack projects and collections with Export and Kit builder.\n"
+    "- Target profiles: a generic folder, SFZ and Decent Sampler, and draft profiles for the MPC, Polyend Tracker, M8, Push 3, "
+    "P-6 and MC-101/707. Every device profile is UNTESTED ON THE DEVICE: the screens, the manifest and the report say so, "
+    "and Sonic Vault does not claim that a device loads the export.\n"
+    "- Keep every file as it is (copied byte for byte), or convert only what the target does not take (sample rate, bit depth; "
+    "TPDF dither only when reducing). Folder or ZIP; names for the target's file system; clashes add _2, skip or stop; the "
+    "manifest inside, beside or not written. Edited versions are rendered from their recipes.\n"
+    "- Programs beside the samples: SFZ, Decent Sampler and MPC (.xpm). MPC programs are written from public format knowledge "
+    "only: HARDWARE COMPATIBILITY UNVERIFIED (your reference .xpm files have not arrived).\n"
+    "- Checks before anything is written (space, not inside a library, name case on the destination, clashes, path lengths, "
+    "pack QA), with the reasons when the export cannot start. The export runs in the background with progress and Stop; "
+    "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
+    "and the job is recorded in your library.\n"
+    "- Kit builder (File > Kit Builder): 16 pads from a collection or folder, velocity layers, round robins, issues, SFZ, Decent Sampler "
+    "or MPC program.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
-    "- Collections tab: creating and editing collections, copy, move and linked references (Phase 2).\n"
-    "- Pack Builder tab (Phase 6).\n"
-    "- Module rack: processing modules, sample editor and rendering (Phase 3).\n"
-    "- On-screen keyboard and MIDI playback (Phase 3). MIDI input activity is already shown.\n"
-    "- Find Similar Sounds (Phase 5) and AI classification (Phase 4).\n"
-    "- Named saved layouts, density settings and column reordering (Phase 2).\n";
+    "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
+    "sidebar.\n"
+    "- Export: previews (A/B), mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "kept-renders cleanup are not in the window yet. In the editor, Render to store and the collection field are "
+    "unavailable, with their reasons; the tile drags into the sidebar only, not out to a DAW or the Finder.\n"
+    "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
+    "in the library list or in search yet. They cannot be deleted yet, only removed from a folder or collection.\n"
+    "- A shared collection file does not carry the audio yet.\n"
+    "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
+    "Classic Akai: unavailable until measured; no hardware emulation is claimed. The vintage sampler's S950 and Amiga "
+    "styles are listed but unavailable until you decide their sample rate (C-16).\n"
+    "- Editor effects other than fades, gain, the equaliser, stereo width and the vintage sampler: compressor, saturation, filter, "
+    "transient shaper and the others are not implemented. DC removal is unavailable.\n"
+    "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
+    "and the playable zone is fixed at an octave each way.\n"
+    "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
+    "keyboard playback are in the sample editor window.\n"
+    "- Find Similar Sounds: Overall and the other Compare by modes (they need an audio embedding model), the similarity "
+    "map, the threshold slider, filters and A/B compare are not available. Repitched copy and Same sound, other note are "
+    "not shown yet.\n"
+    "- AI classification: not connected to the app in this build. Key, tempo and root note from the audio are "
+    "suggestions only (see above); they cannot be applied with one click yet.\n"
+    "- Named saved layouts, density settings and column reordering.\n";
 
 /** --build-info: what this executable is, for checking a packaged app against its commit. */
 int printBuildInfo()
@@ -609,7 +1990,7 @@ juce::String databaseOpenError (const std::string& what)
 juce::String aboutText()
 {
     juce::String t;
-    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (Phase 1 test build)\n\n"
+    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (" << SV_BUILD_NAME << ")\n\n"
       << "Git commit: " << SV_GIT_COMMIT << "\n"
       << "Database schema: " << sv::db::builtinMigrations().back().version << "\n"
 #if defined(__arm64__) || defined(__aarch64__)
@@ -655,9 +2036,18 @@ public:
         : DocumentWindow (name, theme().colour (C::base), DocumentWindow::allButtons), model (m), settings (st)
     {
         setUsingNativeTitleBar (true);
+        exports = std::make_unique<ExportHost> (model);   // Stream F (D-51): export, kits and the render store
         content = std::make_unique<MainComponent> (model);
+        content->makePackBuilder = [this] () -> std::unique_ptr<juce::Component>   // Stream F hook (D-51)
+        {
+            return std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
+                                                       [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
+                                                       [this] { return exportScope (true); });
+        };
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
+        content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
+        content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -673,6 +2063,7 @@ public:
     }
     ~MainWindow() override
     {
+        editors.clear();
         health.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
@@ -688,6 +2079,91 @@ public:
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
+    /** Integration self-test (D-48, integration-work/C): the open sample editors and the window's content. */
+    std::vector<EditorHost*> openEditors() const
+    {
+        std::vector<EditorHost*> v;
+        for (auto& e : editors) v.push_back (e.get());
+        return v;
+    }
+    MainComponent& mainContent() { return *content; }
+
+    // ---- Stream F (D-51): export, the kit builder ----
+    ExportSheet* showExport (sv::exp::ExportScope scope) { return ExportSheet::show (*content, *exports, std::move (scope)); }
+    KitBuilderSheet* showKitBuilder (std::vector<sv::exp::ItemRef> items, std::string name)
+    {
+        auto* k = KitBuilderSheet::show (*content, *exports, std::move (items), std::move (name));
+        k->onExportKit = [this] (sv::exp::ExportScope s) { showExport (std::move (s)); };
+        return k;
+    }
+    ExportHost& exportHost() { return *exports; }
+    /** What File > Export exports: the sidebar's collection, pack project, smart folder or folder node, or the
+        library folder the browser shows; with selectionOnly (or when the browser shows neither) the selected
+        sample or virtual sample. Nothing when there is none. */
+    std::optional<sv::exp::ExportScope> exportScope (bool selectionOnly)
+    {
+        sv::exp::ExportScope scope;
+        const auto& src = model.source();
+        if (! selectionOnly && src.nodeId != 0)
+        {
+            scope.kind = sv::exp::ExportScope::Kind::node;
+            scope.node = { src.nodeId };
+            scope.label = src.label;
+            return scope;
+        }
+        if (! selectionOnly && src.kind == SourceKind::folder && src.libraryId != 0)
+        {
+            scope.kind = sv::exp::ExportScope::Kind::libraryFolder;
+            scope.libraryId = src.libraryId;
+            scope.relPath = src.relPath;
+            scope.label = src.label;
+            return scope;
+        }
+        const int index = model.selectedIndex();
+        const auto* row = model.row (index);
+        if (row == nullptr) return std::nullopt;
+        if (row->id > 0) scope.items.push_back ({ sv::exp::ItemRef::Kind::sample, row->id });
+        else if (const auto* m = model.manualRow (index); m && m->kind == AppModel::ManualRow::Kind::virtualSample)
+            scope.items.push_back ({ sv::exp::ItemRef::Kind::virtualSample, -row->id });
+        else return std::nullopt;
+        scope.label = sv::pathToUtf8 (sv::utf8ToPath (row->filename).stem());
+        return scope;
+    }
+    /** The items of a scope, for the kit builder (a library folder's samples, at most 64). */
+    std::vector<sv::exp::ItemRef> scopeItems (const sv::exp::ExportScope& scope)
+    {
+        using K = sv::exp::ExportScope::Kind;
+        if (scope.kind == K::items) return scope.items;
+        std::vector<sv::exp::ItemRef> items;
+        if (scope.kind == K::node)
+        {
+            auto store = sv::virt::makeDatabaseStore (model.database(), model.vocabulary());
+            if (auto r = store->items (scope.node, 0, 64)) items = *r;
+            return items;
+        }
+        auto st = model.database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND status = 'analysed'"
+                                            " AND (?2 = '' OR substr (rel_path, 1, length (?2) + 1) = ?2 || '/') ORDER BY rel_path LIMIT 64");
+        st.bind (1, scope.libraryId).bind (2, scope.relPath);
+        while (st.step()) items.push_back ({ sv::exp::ItemRef::Kind::sample, st.int64 (0) });
+        return items;
+    }
+
+    /** Quit (Command-Q, the window's close button, the system): first each sample editor with unsaved
+        changes asks whether to save them; Cancel in any of them keeps the app open (rule 4). */
+    void requestQuit()
+    {
+        if (quitRequested) return;   // a prompt is already up
+        std::vector<juce::Component::SafePointer<EditorHost>> open;
+        for (auto& e : editors) open.emplace_back (e.get());
+        quitRequested = true;
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::confirmQuit (std::move (open), [safe] (bool quit)
+        {
+            if (safe != nullptr) safe->quitRequested = false;
+            if (quit) juce::JUCEApplication::quit();
+        });
+    }
+
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
@@ -696,6 +2172,17 @@ public:
         {
             m.addItem (1, juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"));
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
+            m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
+            m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
+            // D-51, doc 10 §5 (Stream B). 17 and 18, not 14 and 15: those are Stream F's Export and Kit Builder below, and
+            // menuItemSelected is given the ID alone (the integration self-test checks every ID is used once).
+            m.addItem (17, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));
+            m.addItem (18, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
+            m.addSeparator();
+            // Stream F (D-51): export of the sidebar's collection or project, the browser's folder or the selection
+            m.addItem (14, juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
+            m.addItem (16, juce::String::fromUTF8 ("Export Selection\xE2\x80\xA6"), model.selectedIndex() >= 0);
+            m.addItem (15, juce::String::fromUTF8 ("Kit Builder\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
         }
@@ -708,6 +2195,12 @@ public:
             juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
             redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
             m.addItem (redoItem);
+            m.addSeparator();
+            // E-6: the sample editor (variant A, D-36) on the selected sample
+            juce::PopupMenu::Item editItem (juce::String::fromUTF8 ("Open in Sample Editor"));
+            editItem.itemID = 95; editItem.isEnabled = model.selectedId().has_value();
+            editItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98" "E");
+            m.addItem (editItem);
         }
         else if (index == 2)
         {
@@ -760,6 +2253,8 @@ public:
             m.addSeparator();
             m.addItem (2, "Rescan New and Changed Files", ! model.scanRunning());
             m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
+            // D-11 option b (provisional): the existing library's suggestions are measured when you ask
+            m.addItem (19, "Measure Suggestions (tempo, key, root note)", ! model.scanRunning());
             m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
             m.addItem (8, "Cancel Scan", model.scanRunning());
             m.addItem (10, "Retry All Failed Files");
@@ -772,8 +2267,38 @@ public:
     void menuItemSelected (int id, int) override
     {
         if (id == 90) { model.undo(); return; }
+        if (id == 95) { openEditor(); return; }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
+        if (id == 12 && content) { OrganisationBackupDialog::showBackup (*content, model); return; }   // screen 08
+        if ((id == 14 || id == 16) && content)   // Stream F (D-51)
+        {
+            if (auto scope = exportScope (id == 16)) showExport (std::move (*scope));
+            else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to export",
+                     "Select a sample, or choose a collection, pack project or folder in the sidebar, then choose Export again.");
+            return;
+        }
+        if (id == 15 && content)   // Stream F (D-51)
+        {
+            auto scope = exportScope (false);
+            const auto items = scope ? scopeItems (*scope) : std::vector<sv::exp::ItemRef> {};
+            if (items.empty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to build a kit from",
+                                                        "Choose a collection or folder of samples in the sidebar, then choose Kit Builder again.");
+            else showKitBuilder (items, scope->label.empty() ? std::string ("Kit") : scope->label + " Kit");
+            return;
+        }
+        if (id == 13 && content)
+        {
+            restoreChooser = std::make_unique<juce::FileChooser> ("Choose an organisation backup", juce::File(), "*.svorg.json;*.json");
+            restoreChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+            {
+                if (fc.getResult() != juce::File() && content) OrganisationBackupDialog::showRestore (*content, model, fc.getResult().getFullPathName().toStdString());
+            });
+            return;
+        }
+        if (id == 17 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
+        if (id == 18 && content) { importPortableCollection (*content, model, restoreChooser); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {
@@ -830,6 +2355,7 @@ public:
                 break;
             case 2: model.rescan (false, 0, "Rescan New and Changed Files (Library menu)"); break;
             case 3: model.rescan (true, 0, "Re-analyse Every File (Library menu)"); break;
+            case 19: model.measureSuggestions(); break;   // D-11
             case 4: model.pauseAnalysis (! model.analysisPaused()); break;
             case 5:
                 if (! health) health = std::make_unique<HealthWindow> (model);
@@ -1004,14 +2530,1370 @@ private:
         o.launchAsync();
     }
 
+    /** E-6: opens the sample editor on the selected sample (decoded off the message thread); a sample
+        already open is brought to the front instead. doc 10 (integration-work/A-virtual): on a virtual
+        sample's row of a saved order, the editor opens that virtual sample's current version. */
+    void openEditor()
+    {
+        std::optional<std::int64_t> virtualId = model.selectedVirtualId();
+        std::optional<std::int64_t> id;
+        if (virtualId)
+        {
+            for (auto& e : editors)
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->toFront (true); return; }
+            id = model.virtualSampleSource (*virtualId);
+            if (! id)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
+                                                        "This virtual sample is no longer in the library.");
+                return;
+            }
+        }
+        else
+        {
+            id = model.selectedId();
+            if (! id) return;
+            for (auto& e : editors)
+                if (e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
+        }
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::openAsync (model, *id, [safe] (std::unique_ptr<EditorHost> host, std::string error)
+        {
+            if (safe == nullptr) return;
+            if (! host)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
+                                                        juce::String::fromUTF8 (error.c_str()));
+                return;
+            }
+            host->connectExport ([safe] (std::int64_t virtualId, std::string name)   // Stream F (D-51)
+            {
+                if (safe == nullptr) return;
+                sv::exp::ExportScope scope;
+                scope.items = { { sv::exp::ItemRef::Kind::virtualSample, virtualId } };
+                scope.label = name;
+                safe->toFront (true);
+                safe->showExport (std::move (scope));
+            });
+            host->onClosed = [safe] (EditorHost* closed)
+            {
+                if (safe == nullptr) return;
+                // deleted after this callback returns (the window's own button or alert called it)
+                juce::MessageManager::callAsync ([safe, closed]
+                {
+                    if (safe == nullptr) return;
+                    auto& list = safe->editors;
+                    list.erase (std::remove_if (list.begin(), list.end(), [closed] (const auto& e) { return e.get() == closed; }), list.end());
+                });
+            };
+            safe->editors.push_back (std::move (host));
+        }, virtualId);
+    }
+
+public:
+    /** doc 10: the tile of editor `token` was dropped on folder or collection `node` (the sidebar's drop, and
+        the integration self-test); that editor adds its virtual sample, asking to save first if needed. */
+    void editorTileDropped (std::int64_t token, std::int64_t node)
+    {
+        for (auto& e : editors)
+            if (e->tileToken() == token) { e->addToOrganisation (node); return; }
+    }
+private:
+
     AppModel& model;
     Settings& settings;
+    std::unique_ptr<ExportHost> exports;   // Stream F (D-51); declared before the content, so the sheets go first
     std::unique_ptr<MainComponent> content;
+    std::unique_ptr<juce::FileChooser> restoreChooser;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
+    std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
+    bool quitRequested = false;
+};
+
+
+/** Integration (D-48, INTEGRATION-TESTS.md "Organisation and editor GUI"; integration-work/C): the real main
+    window (Stream B's organisation sidebar) and the sample editor (Stream C) opened from it with Command-E,
+    on a library whose Amen break sits in a B collection and a B smart folder. Checks that saving an editor
+    version neither moves the sample nor changes its collection membership or the smart folder's results,
+    and that undo stays per window: Command-E and Command-Z go to the window that has the keyboard focus, as
+    the system's key window does (the menu's shortcuts are display text only; JUCE sets menu key
+    equivalents only for command-manager items). Keys are delivered through each window's own peer after
+    focusing a component in it. Renders both windows to OUTDIR.
+    SonicVault --integration-selftest OUTDIR --db FILE --peaks FILE */
+class IntegrationSelfTest final : private juce::Timer
+{
+public:
+    IntegrationSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--integration-selftest").toStdString();
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
+        amen = *model->selectedId();
+        // the organisation the sample sits in (Stream B's model): a collection holding it and a smart folder whose
+        // rules match it, in a group of their own (made through the Organiser, before the test's own steps)
+        auto& org = model->organisation();
+        check (org.capabilities().collectionKind, "the integrated schema has collections (migration 9)");
+        sv::virt::NewNode g;
+        g.kind = sv::virt::NodeKind::group;
+        g.name = "Integration";
+        auto group = org.create (g);
+        if (! group) { fail ("group: " + group.error().message); return; }
+        sv::virt::NewNode c;
+        c.kind = sv::virt::NodeKind::collection;
+        c.name = "Integration set";
+        c.parent = *group;
+        auto coll = org.create (c);
+        if (! coll) { fail ("collection: " + coll.error().message); return; }
+        collection = *coll;
+        if (auto added = org.addItems (collection, { sv::virt::ItemRef { sv::virt::ItemRef::Kind::sample, amen } }); ! added)
+        { fail ("add: " + added.error().message); return; }
+        smartQuery.text = "amen";
+        auto smart = org.createSmartFolder ("Amen breaks", *group, smartQuery);
+        if (! smart) { fail ("smart folder: " + smart.error().message); return; }
+        smartFolder = *smart;
+        model->rebuildTree();
+        Source s;
+        s.kind = SourceKind::collection;
+        s.nodeId = collection.value;
+        s.label = "Integration set";
+        model->setSource (s);
+        model->selectBySubstring ("Amen_Break");
+        before = snapshotState();
+        sourceHash = sv::xxh3_128 (before.bytes.getData(), before.bytes.getSize()).hex();
+        check (before.collectionItems.size() == 1 && before.membership.size() >= 1 && std::find (before.smartResults.begin(), before.smartResults.end(), amen) != before.smartResults.end(),
+               "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        checkMenuIds();
+        checkSuggestionsOnRequest();
+        startTimer (100);
+    }
+    ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    struct State
+    {
+        std::string sampleRow;                     // library, folder, path, name, size, modification time
+        juce::MemoryBlock bytes;
+        std::vector<std::string> collectionItems;  // the collection's items: id, kind, sample, order key
+        std::vector<std::int64_t> membership;      // every node holding the original
+        std::vector<std::int64_t> smartResults;    // the smart folder's results, in order
+    };
+    State snapshotState()
+    {
+        State st;
+        auto& db = model->database();
+        auto r = db.prepare ("SELECT library_id, folder_id, rel_path, filename, size_bytes, mtime_ns FROM sample_files WHERE id = ?");
+        r.bind (1, amen);
+        if (r.step()) st.sampleRow = std::to_string (r.int64 (0)) + "|" + std::to_string (r.int64 (1)) + "|" + r.text (2) + "|" + r.text (3) + "|"
+                                     + std::to_string (r.int64 (4)) + "|" + std::to_string (r.int64 (5));
+        juce::File (juce::String (model->absolutePath (amen).string())).loadFileAsData (st.bytes);
+        if (auto items = model->organisation().items (collection))
+            for (const auto& it : *items)
+                st.collectionItems.push_back (std::to_string (it.itemId) + ":" + std::to_string ((int) it.ref.kind) + ":" + std::to_string (it.ref.id) + ":" + it.sortKey);
+        auto m = db.prepare ("SELECT node_id FROM collection_items WHERE item_kind = 'original' AND sample_id = ? ORDER BY node_id");
+        m.bind (1, amen);
+        while (m.step()) st.membership.push_back (m.int64 (0));
+        const auto vocab = sv::library::Vocabulary::load (db);
+        sv::search::Engine engine (db, vocab);
+        const auto compiled = sv::search::compile (smartQuery, db, vocab);
+        if (compiled.ok()) st.smartResults = sv::search::resultIds (engine, compiled);
+        return st;
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (! ok) ++failures;
+    }
+    /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
+        Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */
+    /** Owner question D-11, option b (the provisional default; owner package Q72). On a scratch library of the self-test's
+        own (its folder and database under OUTDIR, never the showcase), analysed as an earlier build left it, without
+        suggestions: opening it starts no scan; a rescan measures the new file only; Library > Measure Suggestions
+        measures the rest. The switch's other position (option a) is checked through the start-up rule. */
+    void checkSuggestionsOnRequest()
+    {
+        namespace lib = sv::library;
+        const auto dir = out / "d11-scratch";
+        std::error_code ec;
+        fs::remove_all (dir, ec);
+        const auto root = dir / "Samples", dbFile = dir / "data" / "library.sqlite", peaks = dir / "data" / "peaks.sqlite";
+        svault::generateLibrary (root, 4, 11u);
+        auto stagesUnder = [&] (sv::db::Database& db, const std::string& prefix)
+        {
+            return db.scalarInt ("SELECT count(*) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id WHERE s.rel_path LIKE '" + prefix
+                                 + "%' AND a.stage IN ('tempo', 'key', 'root_note', 'octave_check')");
+        };
+        {
+            auto db = sv::db::openLibraryDatabase (dbFile);
+            lib::registerLibrary (*db, root, "D-11 scratch");
+            lib::ScanOptions so;
+            so.threads = 2;
+            so.peaksDatabase = peaks;
+            so.reason = "integration self-test: the scan of an earlier build (no suggestions)";
+            lib::Scanner scan (dbFile, so);
+            scan.start();
+            scan.wait();
+            const auto without = lib::outdatedSuggestionCount (*db);
+            check (scan.lastError().empty() && scan.progress().analysed.load() == 4 && without == 4,
+                   "D-11: the scratch library's 4 files are analysed, without suggestions (" + std::to_string (without) + " without)");
+            check (AppModel::startUpUpdateReason (*db, true, true).empty(), "D-11 option b: at start-up, files that only lack suggestions give no reason to scan");
+            const auto a = AppModel::startUpUpdateReason (*db, true, false);
+            check (a.find ("4 with outdated suggestions") != std::string::npos, "D-11, the switch off (option a): start-up would scan for them (" + a + ")");
+        }
+        AppModel::Options o;
+        o.database = dbFile;
+        o.peaks = peaks;
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = true;   // as the app opens a library
+        auto m = std::make_unique<AppModel> (o);
+        check (m->suggestionsOnRequest() && ! m->scanRunning() && m->unmeasuredSuggestionCount() == 4,
+               "D-11 option b: opening the library starts no scan, and its 4 files stay without suggestions");
+        auto finished = [&m]
+        {
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            while (m->scanRunning() && juce::Time::getMillisecondCounterHiRes() - t0 < 120000.0) { m->poll(); juce::Thread::sleep (20); }
+            m->poll();
+            return ! m->scanRunning();
+        };
+        svault::generateLibrary (root / "New", 1, 12u);
+        m->rescan (false, 0, "integration self-test: a new file (Rescan New and Changed Files)");
+        const bool scanned = finished();
+        check (scanned && stagesUnder (m->database(), "New/") == 4 && m->unmeasuredSuggestionCount() == 4,
+               "D-11 option b: Rescan New and Changed Files measures the new file's suggestions (" + std::to_string (stagesUnder (m->database(), "New/"))
+                   + " of 4 stages) and none of the 4 existing files' (" + std::to_string (m->unmeasuredSuggestionCount()) + " still without)");
+        m->measureSuggestions();
+        const bool measured = finished();
+        check (measured && m->unmeasuredSuggestionCount() == 0 && stagesUnder (m->database(), "Pack 1/") == 16,
+               "D-11: Library > Measure Suggestions measures the existing library (" + std::to_string (m->unmeasuredSuggestionCount()) + " files left)");
+        m.reset();
+    }
+    void checkMenuIds()
+    {
+        juce::MenuBarModel& bar = *window;
+        const auto names = bar.getMenuBarNames();
+        std::map<int, std::string> seen;
+        std::string clashes;
+        int items = 0;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            auto menu = bar.getMenuForIndex (i, names[i]);
+            for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+            {
+                const auto& item = it.getItem();
+                if (item.itemID == 0) continue;   // separators, headers, submenu titles
+                const auto label = (names[i] + " > " + item.text).toStdString();
+                ++items;
+                if (const auto [at, fresh] = seen.emplace (item.itemID, label); ! fresh)
+                    clashes += " " + std::to_string (item.itemID) + " is " + at->second + " and " + label + ";";
+            }
+        }
+        check (items > 20 && clashes.empty(), "every menu item has its own ID (" + std::to_string (items) + " items in "
+                                                   + std::to_string (names.size()) + " menus), so each runs its own command" + clashes);
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "integration self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    /** A key pressed while `focus` (inside `win`) has the keyboard focus: delivered by that window's peer. */
+    bool press (juce::Component& win, juce::Component& focus, juce::KeyPress key, const std::string& where)
+    {
+        focus.grabKeyboardFocus();
+        auto* f = juce::Component::getCurrentlyFocusedComponent();
+        check (f != nullptr && (f == &win || win.isParentOf (f)), "the keyboard focus is in the " + where);
+        auto* peer = win.getPeer();
+        return peer != nullptr && peer->handleKeyPress (key);
+    }
+    EditorHost* editor() { auto v = window->openEditors(); return v.empty() ? nullptr : v.front(); }
+    void event (EditorHost& h, sv::editor::gui::EditorWindowA::Event e) { if (h.editorWindow().onEvent) h.editorWindow().onEvent (e); }
+    std::string collectionName()
+    {
+        auto n = model->organisation().node (collection);
+        return n ? n->name : std::string ("?");
+    }
+    void snap (juce::Component& c, const std::string& name)
+    {
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        if (f.openedOk()) juce::PNGImageFormat().writeImageToStream (img, f);
+    }
+
+    void timerCallback() override
+    {
+        const auto cmdE = juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0);
+        const auto cmdZ = juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0);
+        auto& main = window->mainContent();
+        if (vphase > 0) { virtualStep(); return; }   // doc 10, after the steps below
+        if (step == 0)
+        {
+            // The app must be the active app with the main window key before a key can reach it, as for a person
+            // using it. A process started from a shell, as on CI's hosted Mac, is not made active by macOS (Finder
+            // and the Dock do that at launch). So the self-test does what a click on the window does: JUCE's click
+            // path makes the app the foreground process (NSViewComponentPeer::redirectMouseDown), and the window
+            // is brought to the front as the key window (toFront (true): makeKeyAndOrderFront). Activation is
+            // asynchronous, so the test waits for the window to be focused (up to 10 s), and reports what it found.
+            auto* peer = window->getPeer();
+            const bool focused = peer != nullptr && peer->isFocused();
+            if (focusTicks == 0)
+            {
+                std::printf ("main window at the start: app %s, window %s\n", juce::Process::isForegroundProcess() ? "active" : "not active",
+                             focused ? "focused" : "not focused");
+                std::fflush (stdout);
+            }
+            if (! focused && focusTicks % 20 == 0)
+            {
+                if (! juce::Process::isForegroundProcess()) juce::Process::makeForegroundProcess();
+                window->toFront (true);
+            }
+            if (! focused && ++focusTicks < 100) return;
+            std::printf ("main window before Command-E: app %s, window %s (after %d ticks of 100 ms)\n",
+                         juce::Process::isForegroundProcess() ? "active" : "not active", focused ? "focused" : "not focused", focusTicks);
+            std::fflush (stdout);
+            // Command-E in the main window (the browser has the focus, as at start-up) opens the editor
+            check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E in the main window is handled there");
+            step = 1;
+            return;
+        }
+        if (editor() == nullptr && ++waits < 100) return;   // decoding on a worker (up to 10 s)
+        stopTimer();
+        {
+            {
+                auto* h = editor();
+                check (h != nullptr && h->sampleId() == amen, "Command-E opened the sample editor on the selected sample (the collection's Amen break)");
+                if (h == nullptr) { finish(); return; }
+                const auto versions = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
+                event (*h, { "stage", 1, 0, "4" });   // Reverse
+                event (*h, { "save" });
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history") == versions + 1 && ! h->document().modified(),
+                       "Save in the editor wrote a version of the virtual sample");
+                const auto after = snapshotState();
+                check (! after.sampleRow.empty() && after.sampleRow == before.sampleRow && after.bytes == before.bytes,
+                       "saving a version did not move, rename or write the sample (its row and its bytes are unchanged)");
+                check (after.collectionItems == before.collectionItems && after.membership == before.membership,
+                       "saving a version did not change the collection's items or the sample's membership in any folder or collection");
+                check (after.smartResults == before.smartResults,
+                       "saving a version did not change the smart folder's results (" + std::to_string (after.smartResults.size()) + " samples)");
+                const auto virtualId = h->document().virtualSample() ? h->document().virtualSample()->id : 0;
+                check (model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND virtual_id = " + std::to_string (virtualId)) == 0,
+                       "the saved virtual sample was not put into any collection by the editor");
+                snap (*window, "integration-main.png");
+                snap (*h, "integration-editor.png");
+                // one step in each window: an organisation step in the main window, an edit in the editor
+                renamedFrom = collectionName();
+                // The rename runs before the label is read: in one call, argument order is unspecified (found by stream B).
+                const bool renamed = model->organise ("Rename", [this] { return model->organisation().rename (collection, "Integration set (renamed)"); })
+                                     && collectionName() == "Integration set (renamed)";
+                check (renamed && ! model->undoLabel().empty(),
+                       "an organisation step in the main window (rename the collection; Edit > Undo: " + model->undoLabel() + ")");
+                event (*h, { "stage", 0, 0, "4" });   // Reverse off
+                editorSteps = (int) h->editorWindow().content().history.size();
+                editorCurrent = h->editorWindow().content().historyCurrent;
+                organisationUndo = model->undoLabel();
+                // Command-Z in the editor undoes the editor's step only
+                check (press (*h, h->editorWindow(), cmdZ, "editor window"), "Command-Z in the editor window is handled there");
+                check (h->document().controller().recipe().region.reverse && h->editorWindow().content().historyCurrent == editorCurrent - 1,
+                       "Command-Z in the editor undid the editor's own last step (Reverse off)");
+                check (collectionName() == "Integration set (renamed)" && model->undoLabel() == organisationUndo,
+                       "Command-Z in the editor left the organisation step alone (the collection keeps its new name)");
+                editorCurrent = h->editorWindow().content().historyCurrent;
+                // Command-Z in the main window undoes the organisation step only
+                check (press (*window, main.browser(), cmdZ, "main window (browser)"), "Command-Z in the main window is handled there");
+                check (collectionName() == renamedFrom, "Command-Z in the main window undid the organisation step (the rename)");
+                check (h->editorWindow().content().historyCurrent == editorCurrent && h->document().controller().recipe().region.reverse,
+                       "Command-Z in the main window left the editor's history alone");
+                // Command-E in the editor opens nothing; in the main window it brings the open editor forward
+                const bool used = press (*h, h->editorWindow(), cmdE, "editor window");
+                check (! used && window->openEditors().size() == 1, "Command-E in the editor window does nothing (no second editor, not passed to the main window)");
+                check (press (*window, main.browser(), cmdE, "main window (browser)") && window->openEditors().size() == 1,
+                       "Command-E in the main window on a sample already open brings its editor forward (no second editor)");
+                // after the editor's undo its recipe is the saved one again: nothing unsaved, nothing to ask on quit
+                check (! h->document().modified(), "after the editor's undo nothing is unsaved (the saved recipe again)");
+
+                // D-40: slices made in the editor are virtual samples of the library (Stream B's commands), put in no
+                // collection, and one organisation step that Command-Z in the main window undoes
+                event (*h, { "slices-detected", 4, 2, "50" });   // Equal, 4 slices
+                const auto virtuals = [this] { return model->database().scalarInt ("SELECT count(*) FROM virtual_samples"); };
+                const auto virtualsBefore = virtuals();
+                std::size_t made = 0;
+                const auto why = h->makeSlicesNow (made);   // stores the markers first, then makes the slices
+                check (! why && made == 4 && virtuals() == virtualsBefore + 4,
+                       "Slices \xe2\x86\x92 4 virtual samples saved the markers and made four slices" + (why ? ": " + *why : std::string()));
+                const auto sliced = h->document().virtualSample() ? h->document().virtualSample()->id : 0;
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE variation_of_id = " + std::to_string (sliced)
+                                                    + " AND id IN (SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + ")") == 4
+                           && model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND virtual_id IN "
+                                                           "(SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + ")") == 0,
+                       "each slice is a variation of the sliced sample, linked to its marker, and in no collection");
+                const auto sliceState = snapshotState();
+                const auto hashAfter = sv::xxh3_128 (sliceState.bytes.getData(), sliceState.bytes.getSize()).hex();
+                check (sliceState.sampleRow == before.sampleRow && hashAfter == sourceHash && sliceState.bytes == before.bytes,
+                       "making slices did not move, rename or write the sample (its row, and its bytes: xxh3-128 " + hashAfter + ")");
+                check (sliceState.collectionItems == before.collectionItems && sliceState.membership == before.membership && sliceState.smartResults == before.smartResults,
+                       "making slices changed no collection's items, no membership and no smart folder's results");
+                // moving a marker that has a slice: Save offers a new version of that slice and of the one before it
+                // (whose end moved); the window asks with these names first ("Save new versions of slices?")
+                {
+                    auto& session = h->document().controller().session();
+                    const auto from = session.slices().size() > 1 ? session.slices()[1] : 0;
+                    const auto to = from + 2205;   // 50 ms later
+                    const auto ids = session.sliceIds();   // [0] the region start's slice, [2] the moved marker's
+                    const bool moved = session.moveSlice (1, to).ok();
+                    const auto names = h->movedSliceNames();
+                    const std::string name = h->document().name();
+                    check (moved && names == std::vector<std::string> { name + " S02", name + " S03" },
+                           "moving the marker of slice S03 names S02 and S03 for a new version (S02's end moved with it)");
+                    auto historyOf = [this] (std::optional<std::int64_t> id)
+                    { return id ? model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (*id)) : -1; };
+                    const auto h2 = historyOf (ids[1]), h3 = historyOf (ids[2]);
+                    const auto saved = h->saveNow();
+                    sv::editor::RecipeStore store (model->database());
+                    auto regionOf = [&] (std::optional<std::int64_t> id) -> std::pair<std::int64_t, std::int64_t>
+                    {
+                        if (! id) return { -1, -1 };
+                        auto q = model->database().prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?");
+                        q.bind (1, *id);
+                        if (! q.step()) return { -1, -1 };
+                        auto r = store.recipe (q.int64 (0));
+                        return r ? std::make_pair (r->region.startFrame, r->region.endFrame) : std::make_pair<std::int64_t, std::int64_t> (-1, -1);
+                    };
+                    auto marker = model->database().prepare ("SELECT detector, COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? AND start_frame = ?");
+                    marker.bind (1, sliced);
+                    marker.bind (2, to);
+                    const bool stored = marker.step() && marker.text (0) == "user" && ids[2] && marker.int64 (1) == *ids[2];
+                    check (! saved && stored && historyOf (ids[1]) == h2 + 1 && historyOf (ids[2]) == h3 + 1
+                               && regionOf (ids[2]).first == to && regionOf (ids[1]).second == to,
+                           "Save made a new version of S02 and S03 (their regions now end and start at the moved marker, to the frame); the marker moved, still linked"
+                               + (saved ? ": " + *saved : std::string()));
+                    check (press (*window, main.browser(), cmdZ, "main window (browser)") && historyOf (ids[1]) == h2 && historyOf (ids[2]) == h3
+                               && regionOf (ids[2]).first == from,
+                           "Command-Z in the main window undid the new versions (S03 starts at the marker's first frame again)");
+                }
+                check (press (*window, main.browser(), cmdZ, "main window (browser)"), "Command-Z in the main window is handled there");
+                h->refreshSliceLinks();
+                check (virtuals() == virtualsBefore && h->editorWindow().content().slicesToMake == 4
+                           && model->database().scalarInt ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced) + " AND slice_virtual_id IS NOT NULL") == 0,
+                       "Command-Z in the main window undid making the slices (they and their links are gone); the editor offers four again");
+
+                // follow-ups 3, 2 and 1 (lead, 20:04): a made slice whose end marker changes, stored markers outside the
+                // region, and Undo and Redo of a marker save in the main window
+                {
+                    auto& session = h->document().controller().session();
+                    const std::string name = h->document().name();
+                    std::size_t remade = 0;
+                    const auto again = h->makeSlicesNow (remade);
+                    check (! again && remade == 4, "the four slices made again" + (again ? ": " + *again : std::string()));
+                    auto idOf = [&] (const std::string& slice) -> std::int64_t
+                    {
+                        auto q = model->database().prepare ("SELECT id FROM virtual_samples WHERE variation_of_id = ? AND name = ? ORDER BY id DESC LIMIT 1");
+                        q.bind (1, sliced);
+                        q.bind (2, slice);
+                        return q.step() ? q.int64 (0) : 0;
+                    };
+                    const auto s02 = idOf (name + " S02");
+                    auto versionsOf = [this] (std::int64_t id) { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)); };
+                    sv::editor::RecipeStore store (model->database());
+                    auto endOf = [&] (std::int64_t id) -> std::int64_t
+                    {
+                        auto q = model->database().prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?");
+                        q.bind (1, id);
+                        if (! q.step()) return -1;
+                        auto r = store.recipe (q.int64 (0));
+                        return r ? r->region.endFrame : -1;
+                    };
+                    auto stored = [this, sliced] (std::int64_t frame)
+                    {
+                        return model->database().scalarInt ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (sliced)
+                                                            + " AND start_frame = " + std::to_string (frame)) == 1;
+                    };
+                    // 3: a marker without a slice added inside S02, then moved: S02's end changes each time
+                    const auto m0 = session.slices()[0], m1 = session.slices()[1];
+                    const auto x = (m0 + m1) / 2;
+                    const auto v0 = versionsOf (s02);
+                    const bool added = session.addSlice (x).ok();
+                    const auto namesAdded = h->movedSliceNames();
+                    const auto savedAdded = h->saveNow();
+                    check (added && namesAdded == std::vector<std::string> { name + " S02" } && ! savedAdded && versionsOf (s02) == v0 + 1 && endOf (s02) == x && stored (x),
+                           "a marker without a slice added inside S02 ends it earlier: Save makes a new version of S02 (its end at the new marker, to the frame)");
+                    const auto xi = (std::size_t) (std::find (session.slices().begin(), session.slices().end(), x) - session.slices().begin());
+                    const bool movedX = session.moveSlice (xi, x + 441).ok();
+                    const auto namesMoved = h->movedSliceNames();
+                    const auto savedMoved = h->saveNow();
+                    check (movedX && namesMoved == std::vector<std::string> { name + " S02" } && ! savedMoved && versionsOf (s02) == v0 + 2 && endOf (s02) == x + 441
+                               && stored (x + 441) && ! stored (x),
+                           "moving that marker (it has no slice, it ends S02) offers S02 again: a new version, its end at the moved marker");
+                    // 2: the region ends at the moved marker: it and the markers after it lie outside the region now
+                    const auto& r = h->document().controller().recipe();
+                    const auto end = x + 441;
+                    event (*h, { "region", r.region.startFrame, end });
+                    event (*h, { "region-done" });
+                    const auto outside = h->outsideMarkers (false).size(), outsideMade = h->outsideMarkers (true).size();
+                    event (*h, { "save" });   // the window's Save asks first
+                    auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                    check (outside == 1 && outsideMade == 2 && prompt != nullptr && prompt->getName() == "Keep markers outside the region?",
+                           "with the region ending at that marker, Save asks \"Keep markers outside the region?\" (1 without a slice; the 2 with slices stay anyway)");
+                    if (prompt != nullptr) prompt->exitModalState (0);   // Cancel: nothing saved now
+                    const auto kept = h->saveNow (true);
+                    check (! kept && stored (end) && stored (m1) && h->outsideMarkers (false).size() == 1,
+                           "Keep: the marker outside the region stays stored" + (kept ? ": " + *kept : std::string()));
+                    const auto removed = h->saveNow (false);
+                    check (! removed && ! stored (end) && stored (m1) && h->outsideMarkers (false).empty() && h->outsideMarkers (true).size() == 2,
+                           "Remove: it is removed; the markers outside the region that have slices stay" + (removed ? ": " + *removed : std::string()));
+                    // 1: Command-Z in the main window undoes that removal; the editor reads the markers again, so its next
+                    // Save keeps the marker; Command-Shift-Z redoes the removal and the editor follows
+                    check (press (*window, main.browser(), cmdZ, "main window (browser)") && stored (end), "Command-Z in the main window undoes the removal");
+                    h->refreshSliceLinks();
+                    const auto afterUndo = h->saveNow();
+                    check (! afterUndo && stored (end) && h->outsideMarkers (false).size() == 1,
+                           "the editor reads the restored marker; its next Save does not remove it again");
+                    const auto cmdShiftZ = juce::KeyPress ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+                    check (press (*window, main.browser(), cmdShiftZ, "main window (browser)") && ! stored (end), "Command-Shift-Z in the main window redoes the removal");
+                    h->refreshSliceLinks();
+                    check (h->outsideMarkers (false).empty() && ! h->unsaved(), "the editor follows the redo (the marker is gone there too)");
+                }
+            }
+        }
+        beginVirtualPhase();
+    }
+
+    // ---- doc 10 (integration-work/A-virtual): virtual samples in a collection ---------------------------------
+    // The editor's own virtual sample is added to the collection by its tile's drop (with unsaved changes, so it
+    // asks to save first), and two of the slices made above by the organiser call that drop uses; a virtual
+    // sample whose recipe the renderer refuses is added too. The browser lists them with their own fields; one
+    // slice is auditioned (rendered on a worker, played by the engine's single sound, as long as its render),
+    // then again from the render cache; the refused one plays nothing and says why; the other slice opens in
+    // the editor from its row; Edit > Undo takes the three additions away; the source is unchanged.
+    int vphase = 0, vwaits = 0, vRenders = 0;
+    std::size_t vEditors = 0;
+    std::int64_t vSliced = 0, vS1 = 0, vS2 = 0, vRefused = 0;
+    std::string vName1, vName2, vRefusal;
+    std::int64_t vVersions = 0, vNewMarker = 0;
+    int playFirst = -1, playNext = -1;                 // D-51: Play in order (screen 07)
+    std::unique_ptr<OrderPlayer> player;
+    double vExpected = 0;
+    State vBefore;
+    bool vWait (bool ready)   // true while not ready, for up to 10 s; then the step's checks fail
+    {
+        if (ready || ++vwaits > 100) { vwaits = 0; return false; }
+        return true;
+    }
+    bool inCollection (std::int64_t virtualId)
+    {
+        return model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE item_kind = 'virtual' AND node_id = " + std::to_string (collection.value)
+                                            + " AND virtual_id = " + std::to_string (virtualId)) == 1;
+    }
+    int rowOf (std::int64_t virtualId)
+    {
+        for (int i = 0; i < (int) model->resultCount(); ++i)
+            if (auto* r = model->row (i); r && r->id == -virtualId) return i;
+        return -1;
+    }
+    std::int64_t historyCount (std::int64_t virtualId)
+    {
+        return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (virtualId));
+    }
+    void beginVirtualPhase()
+    {
+        auto* h = editor();
+        if (h == nullptr || ! h->document().virtualSample()) { check (false, "virtual samples: the editor is open on a saved virtual sample"); finish(); return; }
+        vSliced = h->document().virtualSample()->id;
+        {
+            auto q = model->database().prepare ("SELECT id, name FROM virtual_samples WHERE trashed_at IS NULL AND id IN "
+                                                "(SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = ?) ORDER BY name LIMIT 2");
+            q.bind (1, vSliced);
+            if (q.step()) { vS1 = q.int64 (0); vName1 = q.text (1); }
+            if (q.step()) { vS2 = q.int64 (0); vName2 = q.text (1); }
+        }
+        if (vS1 == 0 || vS2 == 0) { check (false, "virtual samples: two slices of the sliced sample exist"); finish(); return; }
+        vBefore = snapshotState();
+        // an unsaved change, then the tile dropped on the collection: "Save before adding?", answered Save and Add
+        event (*h, { "stage", h->document().controller().recipe().region.reverse ? 0 : 1, 0, "4" });
+        vVersions = historyCount (vSliced);
+        // the drop as the sidebar receives it from the tile's drag (the editor's own description, at a row's centre)
+        auto& side = window->mainContent().sidebarView();
+        auto dropOn = [&] (sv::virt::NodeId node)
+        {
+            const auto row = side.rowBounds (node.value);
+            const juce::DragAndDropTarget::SourceDetails d (h->tileDragDescription(), &h->editorWindow(), row.getCentre());
+            const bool wanted = ! row.isEmpty() && side.isInterestedInDragSource (d);
+            if (wanted) { side.itemDragMove (d); side.itemDropped (d); }
+            return wanted;
+        };
+        const bool onSmart = dropOn (smartFolder);
+        check (onSmart && juce::Component::getCurrentlyModalComponent() == nullptr && ! inCollection (vSliced)
+                   && model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (vSliced)) == 0,
+               "the tile dropped on a smart folder is refused by the sidebar (it fills itself from its rules): nothing asked, nothing added");
+        const bool onCollection = dropOn (collection);
+        auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        check (onCollection && h->unsaved() && prompt != nullptr && prompt->getName() == "Save before adding?" && ! inCollection (vSliced),
+               "the editor's tile dropped on the sidebar's collection with an unsaved change asks \"Save before adding?\" and adds nothing yet");
+        if (prompt != nullptr) prompt->exitModalState (1);   // Save and Add
+        vphase = 1;
+        startTimer (100);
+    }
+    void virtualStep()
+    {
+        const auto cmdE = juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0);
+        auto& main = window->mainContent();
+        auto* h = editor();
+        switch (vphase)
+        {
+            case 1:
+            {
+                if (vWait (inCollection (vSliced))) return;
+                check (inCollection (vSliced) && historyCount (vSliced) == vVersions + 1 && h != nullptr && ! h->unsaved() && ! model->undoLabel().empty(),
+                       "Save and Add saved a version, then added the editor's virtual sample to the collection (one organisation step)");
+                // a new marker, then "Slices -> 1 virtual sample..." answered with "Put them in" the collection
+                const auto& marks = h->editorWindow().content().slices;
+                vNewMarker = marks.size() >= 2 ? (marks[0] + marks[1]) / 2 : 0;
+                event (*h, { "slice-add", vNewMarker });
+                event (*h, { "slices-to-virtual", 1 });
+                auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                auto* box = prompt != nullptr ? prompt->getComboBoxComponent ("place") : nullptr;
+                int chosen = -1;
+                const int byDefault = box != nullptr ? box->getSelectedItemIndex() : -1;
+                if (box != nullptr)
+                    for (int i = 0; i < box->getNumItems(); ++i)
+                        if (box->getItemText (i).endsWith ("Integration set")) { chosen = i; box->setSelectedItemIndex (i); }
+                check (prompt != nullptr && prompt->getName() == "Make slices?" && box != nullptr && byDefault == 0 && chosen > 0,
+                       "\"Make slices?\" offers \"Put them in\" (not in a folder or collection by default; the collection listed)");
+                if (prompt != nullptr) prompt->exitModalState (1);   // Make Slices
+                vphase = 2;
+                return;
+            }
+            case 2:
+            {
+                std::int64_t made = 0;
+                {
+                    auto q = model->database().prepare ("SELECT COALESCE(slice_virtual_id, 0) FROM virtual_slices WHERE virtual_id = ? AND start_frame = ?");
+                    q.bind (1, vSliced);
+                    q.bind (2, vNewMarker);
+                    if (q.step()) made = q.int64 (0);
+                }
+                if (vWait (made > 0 && inCollection (made))) return;
+                check (made > 0 && inCollection (made) && h != nullptr && h->editorWindow().content().slicesToMake == 0,
+                       "Make Slices made the new slice and put it in the collection (one more organisation step)");
+                // the organiser call the tile's drop makes, for two slices at once; then a recipe the renderer refuses
+                const bool added = model->addVirtualSamples (collection.value, { vS1, vS2 });
+                check (added && inCollection (vS1) && inCollection (vS2), "two slices added to the collection as one organisation step");
+                sv::editor::RecipeStore store (model->database());
+                auto rec = store.recipe (store.virtualSample (vS1) ? store.virtualSample (vS1)->recipeId : 0);
+                if (rec)
+                {
+                    auto refusedRecipe = *rec;
+                    refusedRecipe.pitch.mode = sv::recipe::PitchMode::shift;   // pitch shift keeping the length: refused until S-5
+                    refusedRecipe.pitch.transposeSemitones = 3;
+                    const auto problems = sv::render::checkRenderable (refusedRecipe);
+                    vRefusal = problems.empty() ? std::string() : problems.front().message;
+                    auto made = store.create (amen, "Refused pitch shift", refusedRecipe);
+                    if (made) vRefused = made->id;
+                }
+                check (vRefused > 0 && ! vRefusal.empty() && model->addVirtualSamples (collection.value, { vRefused }),
+                       "a virtual sample whose recipe the renderer refuses (" + vRefusal + ") added to the collection");
+                // the browser on the collection: each virtual sample with its own name, length, root and tempo
+                Source s;
+                s.kind = SourceKind::collection;
+                s.nodeId = collection.value;
+                s.label = "Integration set";
+                model->setSource (s);
+                main.refreshAll();
+                bool fields = true;
+                for (auto id : { vS1, vS2, vSliced })
+                {
+                    const int i = rowOf (id);
+                    const auto* r = i >= 0 ? model->row (i) : nullptr;
+                    const auto* kind = i >= 0 ? model->manualRow (i) : nullptr;
+                    auto q = model->database().prepare ("SELECT name, COALESCE(out_duration_ms, -1), out_root_midi, out_bpm FROM virtual_samples WHERE id = ?");
+                    q.bind (1, id);
+                    const bool found = q.step();
+                    fields = fields && found && r != nullptr && kind != nullptr && kind->kind == AppModel::ManualRow::Kind::virtualSample
+                             && r->filename.rfind (q.text (0), 0) == 0 && r->durationMs == q.int64 (1) && r->status == "virtual"
+                             && r->rootMidi == (q.optInt (2) ? std::optional<int> ((int) *q.optInt (2)) : std::nullopt) && r->bpm == q.optReal (3);
+                }
+                const auto& info = model->manualInfo();
+                check (fields && info && info->originals == 1 && info->virtualItems == 5,
+                       "the browser lists the collection's five virtual samples beside its original, each with its own name, length, root and tempo");
+                snap (main.browser(), "virtual-rows.png");
+                {
+                    const auto view = model->currentView();
+                    model->setView (View::list);   // the list draws the "Virtual" tag in the saved order
+                    main.refreshAll();
+                    snap (main.browser(), "virtual-rows-list.png");
+                    model->setView (view);
+                    main.refreshAll();
+                }
+                // audition: rendered on a worker, then the engine's single sound
+                vExpected = -1;
+                if (auto recipe = store.recipe (store.virtualSample (vS1) ? store.virtualSample (vS1)->recipeId : 0); recipe && h != nullptr)
+                    if (auto audio = sv::render::renderAudio (*h->document().pcm(), *recipe, {}, {}); audio && audio->sampleRate > 0)
+                        vExpected = (double) audio->frames() / audio->sampleRate;   // the slice's render, independently of the app's cache
+                vRenders = model->virtualRendersMade();
+                model->select (rowOf (vS1), true);
+                vphase = 3;
+                return;
+            }
+            case 3:
+            {
+                if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
+                const double rate = model->auditionDeviceRate();
+                char b[128];
+                std::snprintf (b, sizeof b, "%.4f s (its render %.4f s)", model->lengthSeconds(), vExpected);
+                check (model->playing() && model->playingClipId() == -vS1 && vExpected > 0 && std::abs (model->lengthSeconds() - vExpected) <= 2.0 / rate
+                           && model->virtualRendersMade() == vRenders + 1,
+                       std::string ("selecting the slice's row renders it on a worker and the engine plays it: ") + b);
+                model->stop();
+                model->select (rowOf (vS1), true);   // again: from the render cache, no new render
+                vphase = 4;
+                return;
+            }
+            case 4:
+            {
+                if (vWait (model->playing() && model->playingClipId() == -vS1)) return;
+                check (model->playing() && model->playingClipId() == -vS1 && model->virtualRendersMade() == vRenders + 1 && model->virtualRendersKept() >= 1,
+                       "selected again, it plays from the render cache (" + std::to_string (model->virtualRendersMade()) + " render made, "
+                           + std::to_string (model->virtualRendersKept()) + " kept)");
+                model->stop();
+                model->select (rowOf (vRefused), true);
+                check (! vRefusal.empty() && model->auditionProblem().find (vRefusal) != std::string::npos && model->statusText() == model->auditionProblem()
+                           && model->virtualRendersMade() == vRenders + 1,
+                       "the refused recipe plays nothing; the status gives the renderer's reason: " + model->auditionProblem());
+                // doc 10's offline badge: with the source's library offline the row says so and plays nothing
+                {
+                    const auto library = model->database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (amen));
+                    const auto state = model->database().scalarText ("SELECT state FROM libraries WHERE id = " + std::to_string (library));
+                    model->database().exec ("UPDATE libraries SET state = 'offline' WHERE id = " + std::to_string (library));
+                    model->refresh (false);
+                    const int i = rowOf (vS2);
+                    const auto* r = i >= 0 ? model->row (i) : nullptr;
+                    const bool offline = r != nullptr && ! r->libraryOnline;
+                    if (i >= 0) model->select (i, true);
+                    const auto why = model->auditionProblem();
+                    model->database().exec ("UPDATE libraries SET state = '" + state + "' WHERE id = " + std::to_string (library));
+                    model->refresh (false);
+                    check (offline && why.find ("offline") != std::string::npos && ! (model->playing() && model->playingClipId() == -vS2),
+                           "with its source's library offline, the virtual row is marked offline and plays nothing: " + why);
+                }
+                // the other slice opens in the editor from its row (Command-E; a double-click does the same)
+                model->select (rowOf (vS2), false);
+                vEditors = window->openEditors().size();
+                check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E on the virtual sample's row is handled");
+                vphase = 5;
+                return;
+            }
+            case 5:
+            {
+                EditorHost* opened = nullptr;
+                for (auto* e : window->openEditors()) if (e->openedVirtualId() == vS2) opened = e;
+                if (vWait (opened != nullptr)) return;
+                check (opened != nullptr && window->openEditors().size() == vEditors + 1 && opened->document().virtualSample()
+                           && opened->document().virtualSample()->id == vS2 && opened->document().name() == vName2 && ! opened->document().versions().empty(),
+                       "Command-E opened the editor on that virtual sample's current version (" + vName2 + ")");
+                main.browser().grabKeyboardFocus();
+                press (*window, main.browser(), cmdE, "main window (browser)");
+                check (window->openEditors().size() == vEditors + 1, "Command-E on it again brings that editor forward (no second editor)");
+                // Edit > Undo takes the last two additions away, newest first (the tile's and the question's stay)
+                const auto label = model->undoLabel();
+                model->undo();
+                const bool refusedGone = ! inCollection (vRefused) && inCollection (vS1) && inCollection (vS2);
+                model->undo();
+                const bool slicesGone = ! inCollection (vS1) && ! inCollection (vS2) && inCollection (vSliced);
+                const auto after = snapshotState();
+                check (! label.empty() && refusedGone && slicesGone,
+                       "Edit > Undo (\"" + label + "\") takes the additions away one step at a time, newest first");
+                const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
+                check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
+                       "the source sample is unchanged after adding, auditioning and opening its virtual samples (xxh3-128 " + hash + ")");
+                vphase = 6;
+                return;
+            }
+            case 6:
+            {
+                // Stream B, D-51: the virtual sample's own Info tab (AV-7), the saved order's row commands (Delete,
+                // the row menu's Copy to) and D-09's independent copies made by Stream C's recipe store, through the
+                // real window and model, on the tile's virtual sample left in the collection.
+                auto& main = window->mainContent();
+                auto& db = model->database();
+                auto nameOf = [&] (std::int64_t id) { return db.scalarText ("SELECT COALESCE((SELECT name FROM virtual_samples WHERE id = " + std::to_string (id) + "), '')"); };
+                const int row = rowOf (vSliced);
+                check (row >= 0, "D-51: the tile's virtual sample is listed in the collection");
+                if (row < 0) { finish(); return; }
+                model->select (row, false);
+                main.inspector().setTab (0);
+                auto& vi = main.inspector().virtualInspector();
+                check (vi.hasVirtual() && vi.isVisible(), "D-51 (AV-7): selecting the virtual row shows the virtual sample's own Info tab");
+                snap (*window, "d51-virtual-info.png");      // the owner question's preview (docs/parallel/owner-questions/B)
+                // Its name typed into the Name field and confirmed with Return: one undo step, shown in the list.
+                juce::TextEditor* nameField = nullptr;
+                for (auto* c : vi.getChildren())
+                    if (auto* te = dynamic_cast<juce::TextEditor*> (c); te != nullptr && te->getTitle() == "Name of the virtual sample") nameField = te;
+                const auto oldName = nameOf (vSliced);
+                if (nameField != nullptr && nameField->onReturnKey) { nameField->setText ("Amen D-51", false); nameField->onReturnKey(); }
+                const int renamedRow = rowOf (vSliced);
+                const auto* rr = renamedRow >= 0 ? model->row (renamedRow) : nullptr;
+                check (nameField != nullptr && nameOf (vSliced) == "Amen D-51" && rr != nullptr && rr->filename.rfind ("Amen D-51", 0) == 0
+                           && model->undoLabel() == "Rename \xE2\x80\x9C" + oldName + "\xE2\x80\x9D",
+                       "D-51 (AV-7): the name typed in the Info tab is saved (one undo step, \"" + model->undoLabel() + "\") and the row shows it");
+                model->undo();
+                check (nameOf (vSliced) == oldName, "D-51 (AV-7): Edit > Undo gives the virtual sample its name back");
+                // The Delete key on the row removes the reference only; Edit > Undo puts it back.
+                model->select (rowOf (vSliced), false);
+                const bool handled = press (*window, main.browser(), juce::KeyPress (juce::KeyPress::deleteKey), "main window (browser)");
+                const bool removed = ! inCollection (vSliced) && nameOf (vSliced) == oldName;
+                const auto removeLabel = model->undoLabel();
+                model->undo();
+                check (handled && removed && inCollection (vSliced) && removeLabel.rfind ("Remove ", 0) == 0,
+                       "D-51: Delete removes the row's reference from the collection, never the virtual sample (\"" + removeLabel + "\"); Edit > Undo puts it back");
+                // The row menu's Copy to: an independent copy (D-09) in another folder, made by Stream C's recipe store.
+                auto& org = model->organisation();
+                sv::virt::NewNode tf; tf.name = "D-51 copies";
+                auto target = org.create (tf);
+                model->rebuildTree();
+                juce::PopupMenu menu;
+                addItemCommands (*model, rowOf (vSliced), menu, {});
+                bool invoked = false;
+                int seen = 0;                 // the first "D-51 copies" is Move to's, the second Copy to's
+                for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                    if (it.getItem().text == "D-51 copies" && it.getItem().action && ! invoked && ++seen == 2) { it.getItem().action(); invoked = true; }
+                std::int64_t copied = 0;
+                if (target)
+                    copied = db.scalarInt ("SELECT COALESCE((SELECT virtual_id FROM collection_items WHERE node_id = " + std::to_string (target->value) + "), 0)");
+                const bool independent = copied > 0 && copied != vSliced && inCollection (vSliced) && historyCount (copied) == 1
+                    && db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (copied))
+                       == db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (vSliced));
+                const auto copyLabel = model->undoLabel();
+                model->undo();
+                check (target.ok() && invoked && independent && copyLabel.rfind ("Copy ", 0) == 0 && db.scalarInt ("SELECT count(*) FROM virtual_samples WHERE id = " + std::to_string (copied)) == 0,
+                       "D-51 (D-09): the row menu's Copy to makes an independent virtual sample (own identity and first version, same recipe) in the other folder (\""
+                           + copyLabel + "\"); Edit > Undo removes it");
+                // Duplicating the collection copies each of its virtual samples independently too (refused before the copier,
+                // screen 02 deviation 3): one new virtual sample per distinct virtual sample in it.
+                const auto vsBefore = db.scalarInt ("SELECT count(*) FROM virtual_samples");
+                const auto distinct = db.scalarInt ("SELECT count(DISTINCT virtual_id) FROM collection_items WHERE node_id = " + std::to_string (collection.value));
+                const bool duplicated = model->organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = org.duplicate (collection); if (! r) return r.error(); return {}; });
+                const auto vsAfter = db.scalarInt ("SELECT count(*) FROM virtual_samples");
+                model->undo();
+                check (duplicated && distinct > 0 && vsAfter == vsBefore + distinct && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
+                       "D-51 (D-09): duplicating the collection makes an independent copy of each of its " + std::to_string (distinct)
+                           + " virtual samples; Edit > Undo removes them");
+                // Recently deleted (doc 10 §2; B-4 answer (b), provisional): the row menu's Move to Recently Deleted hides the
+                // row (its reference stays), the sidebar shows the Recently deleted row, its dialogue lists it, Put Back
+                // restores it; Edit > Undo goes back through both steps.
+                {
+                    juce::PopupMenu menu2;
+                    addItemCommands (*model, rowOf (vSliced), menu2, {});
+                    bool moved = false;
+                    for (juce::PopupMenu::MenuItemIterator it (menu2, true); it.next();)
+                        if (it.getItem().text == "Move to Recently Deleted" && it.getItem().action && ! moved) { it.getItem().action(); moved = true; }
+                    model->rebuildTree();
+                    const bool hidden = moved && rowOf (vSliced) < 0 && inCollection (vSliced);
+                    bool sidebarRow = false;
+                    for (auto& t : model->tree()) if (t.id == recentlyDeletedRowId && t.count >= 1) sidebarRow = true;
+                    RecentlyDeletedDialog dialog (*model);
+                    const bool listed = dialog.rowCount() >= 1;
+                    const auto movedLabel = model->undoLabel();
+                    const bool putBack = model->organise ("Could not put it back", [&] { return sv::virt::putBackVirtualSamples (org, {}, { vSliced }); });
+                    const bool back = rowOf (vSliced) >= 0;
+                    model->undo();                                      // Put Back
+                    const bool againHidden = rowOf (vSliced) < 0;
+                    model->undo();                                      // Move to Recently Deleted
+                    model->rebuildTree();
+                    bool rowGone = true;
+                    for (auto& t : model->tree()) if (t.id == recentlyDeletedRowId) rowGone = false;
+                    check (hidden && sidebarRow && listed && movedLabel.rfind ("Move ", 0) == 0 && putBack && back && againHidden && rowOf (vSliced) >= 0 && rowGone,
+                           "D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row (\"" + movedLabel + "\"), the sidebar's Recently deleted row and dialogue list it, "
+                           "Put Back restores it, and Edit > Undo steps back through both");
+                }
+                // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
+                {
+                    const auto icon = org.builtinIcon ("genre.jungle");
+                    std::string why;
+                    const auto stepsBefore = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
+                    // the colour as the popover's first swatch writes it (the organisation palette, from the theme; AP-04)
+                    const auto swatch = organisationSwatches (false)[1];
+                    const std::string colour = swatch ? ("#" + swatch->toDisplayString (false).toUpperCase()).toStdString() : std::string();
+                    const auto made = icon && ! colour.empty() ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, colour, why, *icon) : std::nullopt;
+                    const auto info = made ? org.node (sv::virt::NodeId { *made }) : sv::Result<sv::virt::NodeInfo> (sv::Error { "not_found", why });
+                    const bool styled = info && info->colour == std::optional<std::string> (colour) && info->icon && info->icon->key == "genre.jungle";
+                    const auto stepsAfter = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
+                    model->undo();
+                    check (styled && stepsAfter == stepsBefore + 1 && made && ! org.node (sv::virt::NodeId { *made }).ok(),
+                           "D-51 (screen 05 deviation 6): a smart folder made with a colour and an icon is one undo step; Edit > Undo removes it" + (why.empty() ? std::string() : ": " + why));
+                }
+                // Portable collections (doc 10 §5): the browsed collection can be exported; the file reads back, the
+                // import's question says what was found, and importing adds it at the top level as one undo step.
+                {
+                    const bool exportable = canExportPortableCollection (*model);
+                    const auto file = out / "d51-integration-set.svcollection";
+                    sv::virt::CollectionExportOptions eo;
+                    eo.iconFolder = model->iconFolder();
+                    const auto written = sv::virt::writeCollectionFile (org, collection, file, eo);
+                    auto read = written ? sv::virt::readCollectionFile (file) : sv::Result<sv::virt::VerifiedCollection> (written.error());
+                    auto plan = read ? sv::virt::planCollectionImport (org, *read) : sv::Result<sv::virt::CollectionImportPlan> (read.error());
+                    const auto question = plan ? portableImportSummary (*plan).toStdString() : std::string();
+                    const auto top = org.children (std::nullopt);
+                    const auto nodesBefore = db.scalarInt ("SELECT count(*) FROM collection_nodes");
+                    const bool imported = plan && model->organise ("Could not import the collection", [&]() -> sv::Result<void>
+                    {
+                        sv::virt::CollectionImportOptions io; io.acceptUnresolved = true; io.iconFolder = model->iconFolder();
+                        auto r = sv::virt::importCollection (org, *plan, io); if (! r) return r.error(); return {};
+                    });
+                    const auto topAfter = org.children (std::nullopt);
+                    const bool added = imported && top && topAfter && topAfter->size() == top->size() + 1;
+                    model->undo();
+                    check (exportable && written.ok() && plan.ok() && question.find ("Integration set") != std::string::npos && question.find ("found in your libraries") != std::string::npos
+                               && added && db.scalarInt ("SELECT count(*) FROM collection_nodes") == nodesBefore,
+                           "D-51 (doc 10 §5): the collection exports as a portable collection; its import says what was found (\"" + question.substr (0, 80)
+                               + "...\"), adds it at the top level as one step, and Edit > Undo removes it");
+                }
+                const auto after = snapshotState();
+                const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
+                check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
+                       "D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies, the portable collection and their undo (xxh3-128 " + hash + ")");
+                // Screen 07's Play in order, from the Amen break's row: when it has played, the next row (the virtual sample) plays.
+                playFirst = -1;
+                for (int i = 0; i < (int) model->resultCount(); ++i) if (auto* r = model->row (i); r && r->id == amen) playFirst = i;
+                playNext = rowOf (vSliced);
+                check (playFirst >= 0 && playNext > playFirst, "D-51: the collection lists the Amen break, then the virtual sample");
+                if (playFirst < 0 || playNext <= playFirst) { finish(); return; }
+                model->select (playFirst, false);
+                player = std::make_unique<OrderPlayer> (*model);
+                player->start();
+                check (player->active() && model->selectedIndex() == playFirst, "D-51 (screen 07): Play in order starts at the selected row");
+                vphase = 7;
+                return;
+            }
+            case 7:
+            {
+                if (vWait (model->selectedIndex() == playNext || ! player->active())) return;
+                const bool advanced = model->selectedIndex() == playNext && player->active();
+                player->stop();
+                check (advanced && ! player->active(), "D-51 (screen 07): when the Amen break has played, Play in order plays the next row (the virtual sample); Stop ends it");
+                finish();
+                return;
+            }
+            default: finish(); return;
+        }
+    }
+    void finish()
+    {
+        stopTimer();
+        std::fprintf (stdout, "%d check(s) failed\n", failures);
+        const int rc = failures == 0 ? 0 : 1;
+        juce::MessageManager::callAsync ([this, rc] { done (rc); });
+    }
+
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::function<void (int)> done;
+    std::int64_t amen = 0;
+    sv::virt::NodeId collection, smartFolder;
+    sv::search::SmartQuery smartQuery;
+    State before;
+    std::string renamedFrom, organisationUndo, sourceHash;
+    int step = 0, waits = 0, failures = 0, editorSteps = 0, editorCurrent = 0;
+    int focusTicks = 0;   // step 0: ticks waited for the main window to be focused (macOS activation)
+};
+
+
+/** D-51 (Stream F): export in the integrated app, run for real (CI's other self-tests run the same way, under
+    a virtual display). On the showcase library: a virtual sample of the Amen break is saved through Stream C's
+    RecipeStore, then the export sheet (File > Export's sheet) exports the break and the virtual sample to a
+    folder under OUTDIR with SFZ and MPC programs, through the job engine on a worker, with progress and the
+    final report. Every written file is read back by the app's validation and again here, independently: the
+    copy byte for byte against its source, the render decoded and compared sample by sample with the source
+    reversed at -6 dB. A destination inside the library is refused before anything is written. The kit
+    builder plans a kit (SFZ; an MPC round robin is refused) and exports it as an MPC program. The Pack builder
+    tab shows the projects. Every library file is hashed before and after (rule 1). Screens are rendered to
+    OUTDIR for the owner's package.
+    SonicVault --export-selftest OUTDIR --db FILE --peaks FILE */
+class ExportSelfTest final : private juce::Timer
+{
+public:
+    ExportSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        // OUTDIR as an absolute path: CI passes a relative one, and an export goes only to a full path the person
+        // chose (ExportService refuses a relative destination, which would resolve against the current folder).
+        out = fs::absolute (fs::path (argValue (args, "--export-selftest").toStdString()));
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
+        amen = *model->selectedId();
+        for (const auto& l : model->libraries()) roots.push_back (l.root);
+        before = hashLibraries();
+        check (! before.empty(), "the library's files are hashed before the test (" + std::to_string (before.size()) + " files)");
+        // A virtual sample of the break, saved as the editor's Save saves one (Stream C's RecipeStore)
+        auto& db = model->database();
+        auto st = db.prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+        st.bind (1, amen);
+        if (! st.step()) { fail ("the break has no row"); return; }
+        auto recipe = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+        recipe.region.reverse = true;
+        recipe.level.gainDb = -6.0;
+        auto made = sv::editor::RecipeStore (db).create (amen, "Amen reversed", recipe);
+        if (! made) { fail ("virtual sample: " + made.error().message); return; }
+        virtualId = made->id;
+        amenFile = model->absolutePath (amen);
+        destination = out / "exports";
+        fs::create_directories (destination);
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        startTimer (100);
+    }
+    ~ExportSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    std::map<std::string, std::string> hashLibraries()
+    {
+        std::map<std::string, std::string> h;
+        for (const auto& root : roots)
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator (root, ec); ! ec && it != fs::recursive_directory_iterator(); it.increment (ec))
+            {
+                if (! it->is_regular_file()) continue;
+                std::ifstream f (it->path(), std::ios::binary);
+                const std::string bytes ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>());
+                h[sv::pathToUtf8 (it->path())] = sv::sha256Hex (bytes);
+            }
+        }
+        return h;
+    }
+    static std::string fileBytes (const fs::path& p)
+    {
+        std::ifstream f (p, std::ios::binary);
+        return std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>());
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "export self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void snap (const std::string& name)
+    {
+        auto& c = window->mainContent();
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        const bool ok = f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f);
+        std::fprintf (stdout, "%s %s (%d x %d)\n", ok ? "rendered" : "COULD NOT RENDER", name.c_str(), img.getWidth(), img.getHeight());
+    }
+    /** True when `ready`; otherwise waits (up to `limit` ticks of 100 ms), then fails the step. */
+    bool waiting (bool ready, int limit, const std::string& what)
+    {
+        if (ready) { waits = 0; return false; }
+        if (++waits < limit) return true;
+        check (false, what + " (timed out)");
+        finish();
+        return true;
+    }
+    void finish()
+    {
+        stopTimer();
+        if (step != 99)
+        {
+            step = 99;
+            const auto after = hashLibraries();
+            check (after == before, "every file of the library is unchanged after the exports (" + std::to_string (after.size()) + " files; rule 1)");
+        }
+        std::fprintf (stdout, "export self-test: %d of %d checks passed\n", checks - failures, checks);
+        std::fflush (stdout);
+        juce::MessageManager::callAsync ([this] { done (failures == 0 ? 0 : 1); });
+    }
+    bool hasIssue (const sv::exp::PreparedExport& p, const std::string& code)
+    {
+        return std::any_of (p.plan.issues.begin(), p.plan.issues.end(), [&] (const sv::exp::PlanIssue& i) { return i.code == code; });
+    }
+    void checkWrittenExport (const sv::exp::ExportOutcome& o)
+    {
+        namespace ex = sv::exp;
+        check (o.report.state == ex::JobState::completed, std::string ("the export completed (") + ex::jobStateName (o.report.state) + ")");
+        check (o.verify.passed(), "the app's validation read every written file back and every check passed: " + o.verify.summary());
+        check (o.verify.files.size() == 5, "five files were read back: the break, the virtual sample, two programs and the manifest");
+        check (o.renders >= 1, "the virtual sample was rendered through C4 into the render store (C6)");
+        const auto pack = o.report.target;
+        // independent read-back: the copy is its source, byte for byte
+        const auto copy = pack / amenFile.filename();
+        check (fs::exists (copy) && sv::sha256Hex (fileBytes (copy)) == sv::sha256Hex (fileBytes (amenFile)),
+               "the original was copied byte for byte (SHA-256 equal to the source's)");
+        // the render, decoded by C1's reader: the source reversed at -6 dB, sample by sample
+        auto src = sv::audio::PcmReader::open (amenFile);
+        auto ren = sv::audio::PcmReader::open (pack / "Amen reversed.wav");
+        check (src.ok() && ren.ok(), "the source and the rendered virtual sample decode");
+        if (src.ok() && ren.ok())
+        {
+            const auto& si = (*src)->info();
+            const auto& ri = (*ren)->info();
+            check (ri.sampleRate == si.sampleRate && ri.channels == si.channels && ri.frames == si.frames,
+                   "the render has the source's rate, channels and length (" + std::to_string (ri.frames) + " frames)");
+            if (ri.frames == si.frames && ri.channels == si.channels && si.frames > 0)
+            {
+                const auto n = si.frames;
+                const int ch = si.channels;
+                std::vector<std::vector<float>> a ((std::size_t) ch, std::vector<float> ((std::size_t) n)), b = a;
+                std::vector<float*> pa, pb;
+                for (int c = 0; c < ch; ++c) { pa.push_back (a[(std::size_t) c].data()); pb.push_back (b[(std::size_t) c].data()); }
+                const bool readA = (*src)->read (0, n, pa.data()).ok(), readB = (*ren)->read (0, n, pb.data()).ok();
+                double worst = 0;
+                const double gain = std::pow (10.0, -6.0 / 20.0);
+                for (int c = 0; c < ch; ++c)
+                    for (std::int64_t i = 0; i < n; ++i)
+                        worst = std::max (worst, std::abs ((double) b[(std::size_t) c][(std::size_t) i] - gain * a[(std::size_t) c][(std::size_t) (n - 1 - i)]));
+                char buf[64];
+                std::snprintf (buf, sizeof buf, "%.2e", worst);
+                check (readA && readB && worst < 1.0e-3, std::string ("the render is the source reversed at -6 dB, sample by sample (largest difference ") + buf
+                                                       + ", within the word length's dither; limit 1e-3)");
+            }
+        }
+        const auto xpm = fileBytes (pack / (pack.filename().string() + ".xpm"));
+        check (xpm.find ("HARDWARE COMPATIBILITY UNVERIFIED") != std::string::npos, "the MPC program says in the file that its hardware compatibility is unverified");
+        const auto manifest = sv::json::parse (fileBytes (pack / sv::exp::manifestFileName));
+        bool marked = false;
+        if (manifest) for (const auto& i : (*manifest)["issues"].items()) marked = marked || i["code"].asString() == sv::exp::unverifiedIssueCode;
+        check (marked, "the manifest marks the MPC program's hardware compatibility as unverified");
+        auto& db = model->database();
+        auto job = db.prepare ("SELECT state, json_extract (report_json, '$.verification.passed'), id FROM export_jobs WHERE uuid = ?1");
+        job.bind (1, o.jobUuid);
+        const bool row = job.step();
+        check (row && job.text (0) == "completed" && job.int64 (1) == 1, "the job is recorded in the library (export_jobs: completed, with its validation)");
+        if (row)
+        {
+            auto items = db.prepare ("SELECT count(*), sum (state = 'done') FROM export_items WHERE job_id = ?1");
+            items.bind (1, job.int64 (2));
+            check (items.step() && items.int64 (0) == 2 && items.int64 (1) == 2, "both items are recorded as done (export_items)");
+        }
+        check (db.scalarInt ("SELECT count(*) FROM cache_pins WHERE owner_kind = 'export_job'") == 0,
+               "the job's render-store pins were released (cache_pins mirrored; ADR-0028)");
+        check (db.scalarInt ("SELECT count(*) FROM cache_entries WHERE kind = 'preview_render'") >= 1, "the render is mirrored into cache_entries");
+    }
+
+    void timerCallback() override
+    {
+        namespace ex = sv::exp;
+        switch (step)
+        {
+            case 0:
+            {
+                ex::ExportScope scope;
+                scope.items = { { ex::ItemRef::Kind::sample, amen }, { ex::ItemRef::Kind::virtualSample, virtualId } };
+                scope.label = "Self-Test Pack";
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                sheet->setPrograms ({ ex::ProgramFormat::sfz, ex::ProgramFormat::mpcXpm });
+                step = 1;
+                return;
+            }
+            case 1:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the export was planned and checked")) return;
+                const auto& p = *sheet->prepared();
+                std::string why;
+                for (const auto& b : p.blockers) why += "\n      blocked: " + b;
+                check (p.canExport(), "the selection can be exported to the chosen folder (every check passed)" + why);
+                check (p.copies == 1 && p.renders == 1, "the plan copies the original and renders the virtual sample");
+                check (hasIssue (p, ex::unverifiedIssueCode), "the plan says that the MPC program's hardware compatibility is unverified");
+                check (p.programPaths.size() == 2, "the SFZ and MPC programs are planned");
+                snap ("export-01-settings.png");
+                sheet->showPage (ExportSheet::Page::qa);
+                step = 2;
+                return;
+            }
+            case 2:
+            {
+                check (sheet->prepared()->qa.itemsChecked == 2, "pack QA checked both items of the plan");
+                snap ("export-05-pack-qa.png");
+                sheet->showPage (ExportSheet::Page::settings);
+                sheet->setDestination (roots.front());   // inside the library: refused before anything is written
+                step = 3;
+                return;
+            }
+            case 3:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the export to the library was planned")) return;
+                const auto& p = *sheet->prepared();
+                check (! p.canExport() && p.preflight.status.code == ex::errc::destinationInsideLibrary,
+                       "a destination inside the library is refused while planning (destination_inside_library)");
+                sheet->pressExport();
+                check (sheet->page() == ExportSheet::Page::refusals, "pressing Export shows the refusals, not a running export");
+                snap ("export-02-refusals.png");
+                sheet->showPage (ExportSheet::Page::settings);
+                sheet->setDestination (destination);
+                step = 4;
+                return;
+            }
+            case 4:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300,
+                             "the export was planned again" + (sheet->prepared() && ! sheet->prepared()->blockers.empty() ? ": " + sheet->prepared()->blockers.front() : std::string()))) return;
+                sheet->pressExport();
+                check (sheet->page() == ExportSheet::Page::running, "Export starts the job on a worker; the sheet shows its progress and Stop");
+                snap ("export-04-progress.png");
+                step = 5;
+                return;
+            }
+            case 5:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 900, "the export finished")) return;
+                snap ("export-06-report.png");
+                if (! sheet->outcome()) { check (false, "the export has an outcome: " + sheet->statusLine().toStdString()); finish(); return; }
+                checkWrittenExport (*sheet->outcome());
+                sheet->close();
+                // the kit builder: the break, its virtual sample and seven more samples of the library
+                std::vector<ex::ItemRef> items { { ex::ItemRef::Kind::sample, amen }, { ex::ItemRef::Kind::virtualSample, virtualId } };
+                auto st = model->database().prepare ("SELECT id FROM sample_files WHERE status = 'analysed' AND id <> ?1 ORDER BY rel_path LIMIT 7");
+                st.bind (1, amen);
+                while (st.step()) items.push_back ({ ex::ItemRef::Kind::sample, st.int64 (0) });
+                kit = window->showKitBuilder (items, "Self-Test Kit");
+                step = 6;
+                return;
+            }
+            case 6:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned")) return;
+                check (kit->prepared()->canExport(), "the kit (one sample per pad) can be exported with an SFZ program");
+                kit->selectPad (0);
+                kit->addLayer ({ ex::ItemRef::Kind::virtualSample, virtualId });
+                kit->splitVelocityEvenly();
+                step = 7;
+                return;
+            }
+            case 7:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned with two velocity layers")) return;
+                check (kit->prepared()->canExport() && kit->spec().pads[0].layers.size() == 2 && kit->spec().pads[0].layers[1].loVel == 64,
+                       "pad 1 has two velocity layers (1-63, 64-127) and the kit can still be exported");
+                snap ("export-03-kit-builder.png");
+                kit->setFormat (ex::ProgramFormat::mpcXpm);
+                kit->makeRoundRobin();
+                step = 8;
+                return;
+            }
+            case 8:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned as an MPC program")) return;
+                const auto* p = kit->prepared();
+                const bool refused = p->kit && std::any_of (p->kit->issues.begin(), p->kit->issues.end(), [] (const ex::KitIssue& i)
+                                                            { return i.code == "program-refused" && i.severity == ex::KitIssue::Severity::error; });
+                check (refused && ! p->canExport(), "an MPC program refuses a round robin (the cycle mode is not known from public sources): an error, never a silent change");
+                snap ("export-03-kit-builder-mpc-refused.png");
+                kit->splitVelocityEvenly();
+                step = 9;
+                return;
+            }
+            case 9:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr && kit->prepared()->canExport(), 300, "the MPC kit was planned with velocity layers")) return;
+                auto scope = ex::ExportScope {};
+                scope.kind = ex::ExportScope::Kind::kit;
+                scope.kit = kit->spec();
+                scope.kit.pads.erase (std::remove_if (scope.kit.pads.begin(), scope.kit.pads.end(), [] (const ex::KitPad& pad) { return pad.layers.empty(); }), scope.kit.pads.end());
+                scope.label = scope.kit.name;
+                kit->close();
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                step = 10;
+                return;
+            }
+            case 10:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the kit export was planned")) return;
+                check (sheet->prepared()->canExport() && hasIssue (*sheet->prepared(), ex::unverifiedIssueCode),
+                       "the MPC kit can be exported, marked hardware compatibility unverified");
+                sheet->pressExport();
+                step = 11;
+                return;
+            }
+            case 11:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 900, "the kit export finished")) return;
+                const auto& o = sheet->outcome();
+                check (o && o->report.state == ex::JobState::completed && o->verify.passed(),
+                       "the kit was exported and read back (" + (o ? o->verify.summary() : std::string ("no outcome")) + ")");
+                if (o)
+                {
+                    const auto xpm = fileBytes (o->report.target / "Self-Test Kit.xpm");
+                    check (xpm.find ("<Program type=\"Drum\">") != std::string::npos && xpm.find ("<VelStart>64</VelStart>") != std::string::npos,
+                           "the kit's MPC drum program holds pad 1's two velocity layers");
+                }
+                sheet->close();
+                window->mainContent().selectTab (2);
+                step = 12;
+                return;
+            }
+            case 12:
+            {
+                PackBuilderPanel* panel = nullptr;
+                for (auto* c : window->mainContent().getChildren()) if (auto* p = dynamic_cast<PackBuilderPanel*> (c)) panel = p;
+                check (panel != nullptr && panel->isVisible(), "the Pack builder tab shows the export panel (no placeholder message)");
+                snap ("export-07-pack-builder-tab.png");
+                window->mainContent().selectTab (0);
+                finish();
+                return;
+            }
+            default: return;
+        }
+    }
+
+    std::function<void (int)> done;
+    fs::path out, destination, amenFile;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::vector<fs::path> roots;
+    std::map<std::string, std::string> before;
+    std::int64_t amen = 0, virtualId = 0;
+    ExportSheet* sheet = nullptr;
+    KitBuilderSheet* kit = nullptr;
+    int step = 0, waits = 0, checks = 0, failures = 0;
 };
 
 } // namespace
+
+/** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
+    typeface the app made must be released in shutdown(), while JUCE is still up. Registered with atexit
+    when the app starts, so it runs after JUCE has shut down and before the statics made earlier (the editor's
+    faces) are destroyed. A face still held then would be destroyed with the statics, after JUCE's CoreText
+    registry, which macOS turns into an abort; Linux would pass silently, so this check makes it fail on every
+    system. */
+static void checkNothingOutlivesJuce()
+{
+    if (const int held = sv::editor::gui::Theme::loadedFonts(); held != 0)
+    {
+        std::fprintf (stderr, "exit order: %d editor typeface(s) still held after JUCE shut down (release them in shutdown())\n", held);
+        std::fflush (stdout);
+        std::_Exit (70);
+    }
+}
 
 class SonicVaultApplication final : public juce::JUCEApplication
 {
@@ -1022,6 +3904,7 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        std::atexit (checkNothingOutlivesJuce);
         auto args = juce::StringArray::fromTokens (commandLine, true);
         for (auto& a : args) a = a.unquoted();
         if (args.contains ("--build-info") || args.contains ("--check-database"))
@@ -1044,10 +3927,36 @@ public:
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--integration-selftest"))   // D-48, integration-work/C
+        {
+            integrationTest = std::make_unique<IntegrationSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--similarity-selftest"))   // Stream E (D-51): duplicates and Find Similar Sounds
+        {
+            similarityTest = std::make_unique<SimilaritySelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--export-selftest"))   // D-51, Stream F
+        {
+            exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--editor-selftest"))   // E-6
+        {
+            editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--measure-interface"))   // SV-R26 (Stream A): message-thread time, before and after
+        {
+            try { measurement = std::make_unique<InterfaceMeasurement> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); }); }
+            catch (const std::exception& e) { std::fprintf (stderr, "measurement failed: %s\n", e.what()); setApplicationReturnValue (1); quit(); }
+            return;
+        }
         if (args.contains ("--screenshot"))
         {
             int rc = 1;
-            try { rc = runScreenshots (args); }
+            try { rc = args.contains ("--organisation") ? runOrganisationScreenshots (args) : runScreenshots (args); }
             catch (const std::exception& e) { std::fprintf (stderr, "screenshot failed: %s\n", e.what()); }
             setApplicationReturnValue (rc);
             quit();
@@ -1062,6 +3971,7 @@ public:
             o.database = data / "library.sqlite";
             o.peaks = sv::platform::cacheFolder() / "peaks.sqlite";
             model = std::make_unique<AppModel> (o);
+            model->setIconFolder (data / "icons");     // custom icons: Sonic Vault's canonical copies (Stream B)
             settings = std::make_unique<Settings> (data / "settings.xml");
             model->setVolume (settings->volume (model->getVolume()));
             model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
@@ -1083,14 +3993,24 @@ public:
     {
         selfTest.reset();
         interactionTest.reset();
+        editorTest.reset();
+        integrationTest.reset();
+        similarityTest.reset();
+        exportTest.reset();
+        measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel.reset();
         Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
+        sv::editor::gui::Theme::releaseFonts();   // the sample editor's too (macOS aborted on exit without this)
     }
-    void systemRequestedQuit() override { quit(); }
+    void systemRequestedQuit() override
+    {
+        if (window) window->requestQuit();   // unsaved editor changes are asked about first
+        else quit();
+    }
 
 private:
     std::unique_ptr<ModularLookAndFeel> lookAndFeel;
@@ -1099,6 +4019,11 @@ private:
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
+    std::unique_ptr<EditorSelfTest> editorTest;
+    std::unique_ptr<IntegrationSelfTest> integrationTest;
+    std::unique_ptr<SimilaritySelfTest> similarityTest;
+    std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
+    std::unique_ptr<InterfaceMeasurement> measurement;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)

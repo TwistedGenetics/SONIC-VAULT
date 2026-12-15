@@ -15,7 +15,9 @@ const char* colourNames[] = {
     "base", "panel", "raised", "line", "well", "ink", "ink2", "ink3", "sel", "selInk", "amber", "coral", "violet", "sky", "gold", "focus",
     "tileSelected", "waveTile", "waveMid", "waveOverview", "waveOverviewMid", "waveSelection",
     "chipCategoryBg", "chipCategoryInk", "chipTempoBg", "chipTempoInk", "warnBg", "warnBorder", "warnInk",
-    "badgeInk", "categoryInk", "moduleHeaderInk", "keyWhite", "keyWhiteBorder", "keyBlack", "keyLabel", "knobTrack", "knobCap", "scrollThumb" };
+    "badgeInk", "categoryInk", "moduleHeaderInk", "keyWhite", "keyWhiteBorder", "keyBlack", "keyLabel", "knobTrack", "knobCap", "scrollThumb",
+    "chipGenreBg", "chipGenreInk", "chipNoteBg", "chipNoteInk", "scrim",
+    "dangerBg", "dangerBorder", "dangerInk", "safeBg", "safeBorder", "safeInk", "swatchGreen", "swatchPink", "dropFill", "denyFill" };
 const char* fontNames[] = { "body", "secondary", "label", "brand", "heading", "evidence", "result", "module", "transport" };
 const char* sizeNames[] = {
     "railWidth", "sidebarWidth", "inspectorWidth", "topBarHeight", "rackHeight", "auditionHeight", "gap", "topBarPadding", "topBarGap",

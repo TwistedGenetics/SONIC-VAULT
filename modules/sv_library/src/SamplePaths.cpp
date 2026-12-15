@@ -2,6 +2,7 @@
 // aliases and folder links recorded with each library (library_links, migration 0008). See SamplePaths.h.
 #include "sv/library/SamplePaths.h"
 #include "sv/library/Discovery.h"
+#include "sv/library/Changes.h"
 #include "sv/db/Database.h"
 #include "sv/platform/Platform.h"
 #include "sv/core/Util.h"
@@ -334,7 +335,7 @@ int updateLibraryLinks (db::Database& db, std::int64_t libraryId, const fs::path
 }
 
 // ---- upkeep: in the background, when volumes change ------------------------------------------------
-int refreshLibraryLinks (db::Database& db)
+int refreshLibraryLinks (db::Database& db, std::int64_t onlyLibrary)
 {
     struct Lib { fs::path root; bool offline = false; std::vector<Recorded> links; };
     std::map<std::int64_t, Lib> libs;
@@ -342,7 +343,9 @@ int refreshLibraryLinks (db::Database& db)
         auto st = db.prepare ("SELECT k.id, k.library_id, k.item_rel, k.kind, k.target_kind, k.bookmark, k.target_path, COALESCE(k.target_volume_id, 0),"
                               " k.state, COALESCE(k.reason, ''), v.last_mount_path, l.root_rel_path, l.state"
                               " FROM library_links k JOIN libraries l ON l.id = k.library_id JOIN volumes v ON v.id = l.volume_id"
+                              " WHERE ?1 = 0 OR k.library_id = ?1"
                               " ORDER BY k.library_id, length(k.item_rel), k.item_rel");
+        st.bind (1, onlyLibrary);
         while (st.step())
         {
             Recorded r;
@@ -506,6 +509,46 @@ int refreshLibraryLinks (db::Database& db)
     }
     t.commit();
     return changes;
+}
+
+// ---- at use: a target moved or renamed while its drive stays mounted (Review 02) --------------------
+Revalidation revalidateSamplePath (db::Database& db, std::int64_t sampleId)
+{
+    Revalidation r;
+    r.path = resolveSamplePath (db, sampleId);
+    if (r.path.access == FileAccess::unknownSample || r.path.access == FileAccess::libraryOffline) return r;
+    // Recorded size and modification time, to tell a file replaced at the same path.
+    std::int64_t size = -1, mtime = -1;
+    {
+        auto st = db.prepare ("SELECT COALESCE(size_bytes, -1), COALESCE(mtime_ns, -1) FROM sample_files WHERE id = ?1");
+        st.bind (1, sampleId);
+        if (st.step()) { size = st.int64 (0); mtime = st.int64 (1); }
+    }
+    auto here = [&] (const fs::path& p)
+    {
+        asking();
+        std::error_code ec;
+        return fs::is_regular_file (p, ec);
+    };
+    r.checked = true;
+    const bool throughLink = r.path.linkId != 0;
+    if (! (r.path.available() && here (r.path.path)) && throughLink)
+    {
+        // Not where it was recorded (or recorded as away): look for this library's aliases and links
+        // again (bookmarks follow a target moved or renamed on its volume), then resolve again.
+        r.linksChanged = refreshLibraryLinks (db, r.path.libraryId);
+        r.reresolved = true;
+        r.path = resolveSamplePath (db, sampleId);
+    }
+    r.present = r.path.available() && here (r.path.path);
+    if (r.present && size >= 0)
+    {
+        asking();
+        std::error_code ec;
+        const auto nowSize = (std::int64_t) fs::file_size (r.path.path, ec);
+        r.changedSinceScan = ! ec && (nowSize != size || fileModificationTicks (r.path.path) != mtime);
+    }
+    return r;
 }
 
 } // namespace sv::library

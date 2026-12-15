@@ -9,7 +9,9 @@ juce_add_gui_app(SonicVaultApp
   DOCUMENT_BROWSER_ENABLED FALSE)
 
 target_sources(SonicVaultApp PRIVATE
-  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp)
+  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp
+  gui/EditorHost.cpp gui/ExportSheets.cpp
+  gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp)   # Stream E (D-51): the Similar tab and its self-test; Stream F: export sheets
 if(APPLE)
   target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
 else()
@@ -51,7 +53,7 @@ target_compile_definitions(SonicVaultApp PRIVATE
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0
   JUCE_STRICT_REFCOUNTEDPOINTER=1 JUCE_MODAL_LOOPS_PERMITTED=0
   JUCE_USE_MP3AUDIOFORMAT=0 JUCE_USE_LAME_AUDIO_FORMAT=0
-  SV_PRODUCT_NAME="${SV_PRODUCT_NAME}" SV_VERSION="${PROJECT_VERSION}")
+  SV_PRODUCT_NAME="${SV_PRODUCT_NAME}" SV_VERSION="${PROJECT_VERSION}" SV_BUILD_NAME="${SV_BUILD_NAME}")
 
 if(SV_LINUX_DEV_GUI)
   # Developer builds on Linux machines without the optional X11 extension headers or ALSA.
@@ -60,7 +62,9 @@ if(SV_LINUX_DEV_GUI)
 endif()
 
 target_link_libraries(SonicVaultApp PRIVATE
-  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform
+  sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
+  sv_editor sv_editor_gui sv_export_app
+  sv_similarity_service sv_similarity
   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
@@ -68,6 +72,9 @@ target_link_libraries(SonicVaultApp PRIVATE
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
     gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
+    gui/EditorHost.cpp
+    gui/Organisation.cpp gui/ExportSheets.cpp
+    gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")
 endif()
 

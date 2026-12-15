@@ -1,4 +1,6 @@
 #include "Inspector.h"
+#include "Organisation.h"
+#include "SimilarPanel.h"
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
@@ -204,6 +206,7 @@ public:
         {
             y += (float) std::max<std::size_t> (1, d.measurements.size()) * 26.0f + 10;
             if (! d.stages.empty()) y += 34 + (float) d.stages.size() * 26.0f + 10;
+            if (! d.suggestions.empty()) y += 34 + (float) d.suggestions.size() * 46.0f + 10;   // Stream D (D-51)
             setSize (getWidth(), (int) y);
             return;
         }
@@ -312,14 +315,35 @@ public:
                     y += 26;
                 }
             }
+            if (! d.suggestions.empty())
+            {
+                // Stream D (D-51): values suggested by the analysis, with the method and its raw score. They are
+                // never applied; yours and the automatic values above are unchanged.
+                y += 10;
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.font (F::secondary, Weight::semibold));
+                g.drawText ("Suggested from the audio (not applied)", juce::Rectangle<float> (0, y, w, 24), juce::Justification::centredLeft);
+                y += 34;
+                for (const auto& sg : d.suggestions)
+                {
+                    g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+                    g.drawText (juce::String (sg.label), juce::Rectangle<float> (0, y, 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (t.colour (C::ink));
+                    g.drawText (juce::String (sg.value), juce::Rectangle<float> (150, y, w - 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (sg.stale ? t.colour (C::amber) : t.colour (C::ink2)); g.setFont (t.font (F::secondary));
+                    g.drawText (juce::String (sg.meta), juce::Rectangle<float> (150, y + 22, w - 150, 20), juce::Justification::centredLeft, true);
+                    y += 46;
+                }
+            }
             return;
         }
         if (tab == 2 || tab == 3)
         {
             g.setColour (t.colour (C::ink2));
             g.setFont (t.font (F::body));
-            g.drawFittedText (tab == 2 ? "Find Similar Sounds uses audio embeddings and arrives in Phase 5."
-                                       : "Originals have no recipe. Edited versions (virtual samples, each with its own recipe) arrive with the sample editor in Phase 3.",
+            g.drawFittedText (tab == 2 ? "Select a sample to see its duplicates and similar sounds."   // the Similar tab's panel normally covers this
+                                       : juce::String::fromUTF8 ("Originals have no recipe. Edited versions (virtual samples, each with its own recipe) are made in the sample editor: "
+                                                                 "Edit \xE2\x80\xBA Open in Sample Editor (\xE2\x8C\x98" "E)."),
                               juce::Rectangle<int> (0, (int) y, (int) w, 100), juce::Justification::topLeft, 5);
             return;
         }
@@ -590,30 +614,46 @@ private:
     std::vector<std::int64_t> categoryIds;
 };
 
-Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m))
+Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m)),
+                                     virtualView (std::make_unique<VirtualInspector> (m)),
+                                      similarView (std::make_unique<SimilarPanel> (m))
 {
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (8);
     viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
     addAndMakeVisible (viewport);
+    addChildComponent (*nodeView);
+    addChildComponent (*virtualView);
+    addChildComponent (*similarView);
 }
 
 Inspector::~Inspector() = default;
+
+// Stream B (component 9): with an organisation node shown, its tab comes first and Phase 1's four follow.
+int Inspector::tabCount() const { return nodeView->hasNode() ? 5 : 4; }
+juce::String Inspector::tabLabel (int i) const
+{
+    if (nodeView->hasNode()) return i == 0 ? nodeView->tabName() : juce::String (inspectorTabs[i - 1]);
+    return inspectorTabs[i];
+}
 
 juce::Rectangle<float> Inspector::tabArea (int i) const
 {
     const auto& t = theme();
     const auto f = t.font (F::body, Weight::medium);
     float x = t.size (S::inspectorPadding);
-    for (int k = 0; k < i; ++k) x += textWidth (f, inspectorTabs[k]) + 16;
-    return { x, 0, textWidth (f, inspectorTabs[i]), t.size (S::inspectorTabsHeight) };
+    for (int k = 0; k < i; ++k) x += textWidth (f, tabLabel (k)) + 16;
+    return { x, 0, textWidth (f, tabLabel (i)), t.size (S::inspectorTabsHeight) };
 }
 
 void Inspector::resized()
 {
     const auto& t = theme();
     viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
+    nodeView->setBounds (viewport.getBounds().withTrimmedRight (t.px (S::inspectorPadding) - 4));
+    virtualView->setBounds (nodeView->getBounds());
+    similarView->setBounds (viewport.getBounds());
     content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
     content->layout();
 }
@@ -622,6 +662,21 @@ void Inspector::updateFromModel()
 {
     content->setSample (model.selectedId());
     content->setTab (tab);
+    nodeView->update();
+    // A newly opened node shows its own tab first (screens 01 and 07); selecting samples keeps the tab.
+    const auto node = nodeView->hasNode() ? model.source().nodeId : 0;
+    if (node != shownNode) { shownNode = node; nodeTabOn = node > 0; }
+    if (! nodeView->hasNode()) nodeTabOn = false;
+    nodeView->setVisible (nodeTabOn);
+    // Stream B (D-51, AV-7): a selected virtual sample's Info tab is its own (Phase 1's is for catalogue samples).
+    virtualView->update();
+    const bool virtualInfo = ! nodeTabOn && tab == 0 && virtualView->hasVirtual();
+    virtualView->setVisible (virtualInfo);
+    // Stream E: the Similar tab shows its own panel; it follows the selection only while shown
+    const bool similarOn = ! nodeTabOn && tab == 2;
+    if (similarOn) similarView->setSample (model.selectedId());
+    similarView->setVisible (similarOn);
+    viewport.setVisible (! nodeTabOn && ! virtualInfo && ! similarOn);
     resized();
     repaint();
 }
@@ -633,20 +688,34 @@ void Inspector::paint (juce::Graphics& g)
     const float th = t.size (S::inspectorTabsHeight);
     g.setColour (t.colour (C::line));
     g.fillRect (0.0f, th - 1, (float) getWidth(), 1.0f);
-    for (int i = 0; i < 4; ++i)
+    const int offset = nodeView->hasNode() ? 1 : 0;
+    for (int i = 0; i < tabCount(); ++i)
     {
         auto r = tabArea (i);
-        g.setColour (i == tab ? t.colour (C::ink) : t.colour (C::ink2));
+        const bool on = offset == 1 && i == 0 ? nodeTabOn : ! nodeTabOn && i - offset == tab;
+        g.setColour (on ? t.colour (C::ink) : t.colour (C::ink2));
         g.setFont (t.font (F::body, Weight::medium));
-        g.drawText (inspectorTabs[i], r, juce::Justification::centred);
-        if (i == tab) { g.setColour (t.colour (C::sel)); g.fillRect (r.getX(), th - 3, r.getWidth(), 3.0f); }
+        g.drawText (tabLabel (i), r, juce::Justification::centred);
+        if (on) { g.setColour (t.colour (C::sel)); g.fillRect (r.getX(), th - 3, r.getWidth(), 3.0f); }
     }
 }
 
 void Inspector::mouseUp (const juce::MouseEvent& e)
 {
-    for (int i = 0; i < 4; ++i)
-        if (tabArea (i).contains (e.position)) { setTab (i); return; }
+    const int offset = nodeView->hasNode() ? 1 : 0;
+    for (int i = 0; i < tabCount(); ++i)
+        if (tabArea (i).contains (e.position))
+        {
+            if (offset == 1 && i == 0) { nodeTabOn = true; updateFromModel(); return; }
+            setTab (i - offset);
+            return;
+        }
+}
+
+void Inspector::scrollToEnd()
+{
+    updateFromModel();
+    viewport.setViewPosition (0, std::max (0, content->getHeight() - viewport.getHeight()));
 }
 
 } // namespace sv::gui

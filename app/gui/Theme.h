@@ -14,6 +14,9 @@ enum class C
     tileSelected, waveTile, waveMid, waveOverview, waveOverviewMid, waveSelection,
     chipCategoryBg, chipCategoryInk, chipTempoBg, chipTempoInk, warnBg, warnBorder, warnInk,
     badgeInk, categoryInk, moduleHeaderInk, keyWhite, keyWhiteBorder, keyBlack, keyLabel, knobTrack, knobCap, scrollThumb,
+    // Library organisation (Stream B, approved screens D-34): genre and note chips (proposal 3), the dialogue scrim.
+    chipGenreBg, chipGenreInk, chipNoteBg, chipNoteInk, scrim,
+    dangerBg, dangerBorder, dangerInk, safeBg, safeBorder, safeInk, swatchGreen, swatchPink, dropFill, denyFill,
     count
 };
 

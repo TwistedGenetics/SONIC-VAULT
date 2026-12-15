@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 06: kept renders, cleanup and its confirmation</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  .db { grid-template-columns: 1fr; }
+  .confirm { position: absolute; left: 470px; top: 445px; width: 660px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.6); padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; z-index: 5; }
+  .confirm h2 { font-size: 20px; font-weight: 700; }
+  .confirm ul li { display: flex; justify-content: space-between; font-size: 15px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .dim2 { position: absolute; inset: 0; background: rgba(10,12,16,.45); z-index: 4; border-radius: 12px; }
+  .step { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--sel); color: var(--selInk); font-weight: 800; font-size: 14px; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Kept renders">
+  <header class="dh"><span id="mk"></span><span class="title">Kept renders</span><span class="sub">files you dragged out of Sonic Vault, kept in ~/Music/Sonic Vault/Rendered · 214 MB</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="row" style="gap:10px"><span class="step">1</span><span class="sub">Choose what to delete. Sonic Vault never removes a kept render on its own.</span></div>
+      <table class="t">
+        <tr><th></th><th>Kept render</th><th>From</th><th class="num">Size</th><th>Kept on</th><th>Used by</th></tr>
+        <tr class="sel"><td><span class="check on"><i></i></span></td><td>Reese F#1 (wide).wav</td><td>virtual sample, recipe 3 steps</td><td class="num">18.4 MB</td><td>12 Nov 2026</td><td class="hint">nothing</td></tr>
+        <tr class="sel"><td><span class="check on"><i></i></span></td><td>Pad Warm C3 (long tail).wav</td><td>virtual sample, recipe 2 steps</td><td class="num">16.9 MB</td><td>14 Nov 2026</td><td class="hint">nothing</td></tr>
+        <tr class="sel"><td><span class="check on"><i></i></span></td><td>Break 02 (half time).wav</td><td>virtual sample, recipe 4 steps</td><td class="num">5.9 MB</td><td>20 Nov 2026</td><td class="hint">nothing</td></tr>
+        <tr class="dim"><td><span class="check dis"><i></i></span></td><td>Kick 01 (tuned −2).wav</td><td>virtual sample, recipe 1 step</td><td class="num">1.2 MB</td><td>28 Nov 2026</td><td>pack project Night Drive Breaks: can't be chosen while it is used</td></tr>
+        <tr><td><span class="check"><i></i></span></td><td>Snare 03 (bit-crushed).wav</td><td>virtual sample, recipe 2 steps</td><td class="num">0.9 MB</td><td>1 Dec 2026</td><td class="hint">nothing</td></tr>
+      </table>
+      <div class="note" style="border-color:var(--line);background:var(--well);color:var(--ink2)"><b style="color:var(--ink)">2 other files in the Rendered folder</b> were not made by Sonic Vault, or their record was lost. They are listed here and never deleted.</div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">3 chosen · 41.2 MB</span>
+    <div class="r"><span class="btn">Close</span><span class="btn danger">Delete 3 kept renders…</span></div></footer>
+  <div class="dim2"></div>
+  <div class="confirm" role="alertdialog" aria-label="Confirm deleting kept renders">
+    <div class="row" style="gap:10px"><span class="step">2</span><h2>Delete 3 kept renders?</h2></div>
+    <ul>
+      <li><span>Reese F#1 (wide).wav</span><span>18.4 MB</span></li>
+      <li><span>Pad Warm C3 (long tail).wav</span><span>16.9 MB</span></li>
+      <li><span>Break 02 (half time).wav</span><span>5.9 MB</span></li>
+    </ul>
+    <span class="sub">These are files Sonic Vault rendered. Your samples, recipes and exports are not touched, and each one can be rendered again from its recipe. This list is exactly what will be deleted; if any file changes before you confirm, nothing is deleted and the list is shown again.</span>
+    <div class="row" style="gap:10px; justify-content:flex-end"><span class="btn">Cancel</span><span class="btn danger">Delete 3 files (41.2 MB)</span></div>
+  </div>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>document.getElementById("mk").innerHTML = EX.mark;</script>
+</body>
+</html>

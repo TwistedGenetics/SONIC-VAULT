@@ -22,6 +22,12 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 6, "0006_pitch_class_and_storage_kind", std::string (embedded::schema::text ("0006_pitch_class_and_storage_kind.sql")) });
         m.push_back ({ 7, "0007_discovery_record", std::string (embedded::schema::text ("0007_discovery_record.sql")) });
         m.push_back ({ 8, "0008_library_links", std::string (embedded::schema::text ("0008_library_links.sql")) });
+        m.push_back ({ 9, "0009_organisation", std::string (embedded::schema::text ("0009_organisation.sql")) });
+        m.push_back ({ 10, "0010_ml_registry_and_provenance", std::string (embedded::schema::text ("0010_ml_registry_and_provenance.sql")) });
+        m.push_back ({ 11, "0011_near_duplicates", std::string (embedded::schema::text ("0011_near_duplicates.sql")) });
+        m.push_back ({ 12, "0012_render_cache", std::string (embedded::schema::text ("0012_render_cache.sql")) });
+        m.push_back ({ 13, "0013_slice_markers", std::string (embedded::schema::text ("0013_slice_markers.sql")) });
+        m.push_back ({ 14, "0014_audio_hash_successions", std::string (embedded::schema::text ("0014_audio_hash_successions.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();
