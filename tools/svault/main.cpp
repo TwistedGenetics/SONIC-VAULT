@@ -60,7 +60,7 @@ int usage()
                "usage: svault [--db FILE] <command> [options]\n"
                "  add-library PATH [--name NAME]      register a folder (read-only)\n"
                "  libraries                           list libraries and their state\n"
-               "  scan [--library ID] [--full] [--threads N]\n"
+               "  scan [--library ID] [--full] [--threads N] [--suggestions]  (--suggestions: tempo, key and root-note suggestions, as the app)\n"
                "  query TEXT [--limit N] [--json]     search (\"dark reese bass F#\", \"breaks 165-180\")\n"
                "  info ID                             everything known about one sample\n"
                "  health                              library health report\n"
@@ -73,7 +73,7 @@ int usage()
                "  gen-waveform-set DIR                reference signals for waveform renderings (SV-R32)\n"
                "  seed-showcase                       demo collections for screenshots (after scanning the showcase)\n"
                "  bench-search [--runs N] [--out FILE] search latency p50/p95/max per query\n"
-               "  bench-scan DIR [--threads N] [--out FILE]  scan throughput on a generated library");
+               "  bench-scan DIR [--threads N] [--suggestions] [--out FILE]  scan throughput on a generated library");
     return 2;
 }
 
@@ -141,6 +141,7 @@ int main (int argc, char** argv)
             o.full = a.flag ("full");
             o.threads = (std::size_t) std::stoul (a.get ("threads", "0"));
             o.peaksDatabase = peaksPath (a);
+            o.suggestions = a.flag ("suggestions");   // Stream D (D-51): as the app's scans
             db.reset();
             library::Scanner s (dbPath (a), o);
             s.start (std::stoll (a.get ("library", "0")));
@@ -150,6 +151,8 @@ int main (int argc, char** argv)
             std::fputc ('\n', stderr);
             for (auto& w : s.warnings()) std::fprintf (stderr, "warning: %s\n", w.c_str());   // SV-R42: folders that could not be read
             if (! s.lastError().empty()) { std::fprintf (stderr, "%s\n", s.lastError().c_str()); return 1; }
+            if (o.suggestions)
+                std::fprintf (stderr, "suggestions: %lld files in %.2f s\n", (long long) s.progress().suggestionDone.load(), s.progress().suggestionSeconds.load());
         }
         else if (cmd == "query")
         {
@@ -296,6 +299,7 @@ int main (int argc, char** argv)
             library::ScanOptions o;
             o.threads = (std::size_t) std::stoul (a.get ("threads", "0"));
             o.peaksDatabase = dbPath (a).parent_path() / "peaks.sqlite";
+            o.suggestions = a.flag ("suggestions");   // Stream D (D-51): the suggestion pass after the decode pass
             db.reset();
             library::Scanner s (dbPath (a), o);
             const auto t0 = monotonicSeconds();
@@ -309,6 +313,7 @@ int main (int argc, char** argv)
             out.set ("threads", (int) (o.threads ? o.threads : std::max (1u, std::thread::hardware_concurrency() - 1)));
             out.set ("seconds", secs); out.set ("files_per_second", (double) files / secs); out.set ("mb_per_second", (double) bytes / 1e6 / secs);
             out.set ("analysed", s.progress().analysed.load()); out.set ("failed", s.progress().failed.load());
+            if (o.suggestions) { out.set ("suggestion_files", s.progress().suggestionDone.load()); out.set ("suggestion_seconds", s.progress().suggestionSeconds.load()); }
             out.set ("method", "full first scan of a generated library: discovery, decode, hashes, peaks, measurements, name parsing, database writes; files in the OS cache");
             out.set ("environment", environment (*db2));
             std::printf ("%lld files, %.1f MB in %.2f s: %.0f files/s, %.1f MB/s\n", (long long) files, bytes / 1e6, secs, files / secs, bytes / 1e6 / secs);

@@ -360,6 +360,9 @@ public:
     bool isAvailable() const { return unavailable.empty(); }
     /** Called when a drag starts: returns the rendered file to drag out (C6 render store), or nothing. */
     std::function<std::optional<juce::File>()> fileToDrag;
+    /** Called first when a drag starts: true when the host started a drag of its own instead (the app drags
+        the virtual sample onto a sidebar folder or collection, doc 10; hook added by Stream A, A-virtual). */
+    std::function<bool()> internalDrag;
     bool dragStarted() const { return started; }
     void paint (juce::Graphics&) override;
     void mouseDrag (const juce::MouseEvent&) override;

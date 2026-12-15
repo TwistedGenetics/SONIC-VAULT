@@ -8,13 +8,23 @@
 // detach is tried again (at most five attempts, one second apart) only while every holder seen is a
 // system process; otherwise it is not retried.
 //
+// KI-72, second occurrence (Stream C's run 49394402849, 14 December): "hdiutil create" exited 1 in the SV-R44 remount
+// test while two other disk-image tests were attaching and detaching theirs in parallel (ctest --parallel), and
+// "-quiet" hid hdiutil's message. Since 15 December: the hdiutil calls of all test processes are made one at a time
+// (a lock file, held for one hdiutil call only); hdiutil's own message is printed whenever a call fails; and a create
+// or attach is tried again (at most five attempts, one second apart) only when that message is a transient system
+// error ("Resource temporarily unavailable", "resource busy"), as tools/package/make_dmg.sh does for the release
+// image. Any other failure fails the test with hdiutil's message. What the tests check is unchanged.
+//
 // Compiled on every non-Windows system (only macOS has hdiutil; the tests that attach images are macOS
-// only), so the parsing and the retry rule are also tested on Linux.
+// only), so the parsing and the retry rules are also tested on Linux.
 #if ! defined(_WIN32)
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
 #include <chrono>
 #include <cstdio>
+#include <fcntl.h>          // open
+#include <sys/file.h>       // flock
 #include <cstdlib>
 #include <set>
 #include <stdio.h>          // popen, pclose
@@ -89,6 +99,66 @@ inline const char* verdictText (DetachVerdict v)
 
 inline std::string holderText (const VolumeHolder& h) { return h.command + " (pid " + std::to_string (h.pid) + ", fd " + h.fd + "): " + h.name; }
 
+/** KI-72: one hdiutil call at a time across the test processes ctest runs in parallel (held for one call). */
+class HdiutilLock
+{
+public:
+    HdiutilLock() : fd (::open ((fs::temp_directory_path() / "sonic-vault-tests-hdiutil.lock").string().c_str(), O_CREAT | O_RDWR, 0666))
+    {
+        if (fd >= 0) ::flock (fd, LOCK_EX);
+    }
+    ~HdiutilLock() { if (fd >= 0) { ::flock (fd, LOCK_UN); ::close (fd); } }
+    HdiutilLock (const HdiutilLock&) = delete;
+    HdiutilLock& operator= (const HdiutilLock&) = delete;
+private:
+    int fd;
+};
+
+/** Runs "hdiutil <args>" under HdiutilLock and returns its exit code (-1 when it did not exit); `output` gets what
+    it wrote to stdout and stderr. */
+inline int runHdiutil (const std::string& args, std::string& output)
+{
+    HdiutilLock lock;
+    output.clear();
+    int status = -1;
+    if (FILE* f = popen (("hdiutil " + args + " 2>&1").c_str(), "r"))
+    {
+        char buf[4096];
+        std::size_t n;
+        while ((n = std::fread (buf, 1, sizeof buf, f)) > 0) output.append (buf, n);
+        status = pclose (f);
+    }
+    return status != -1 && WIFEXITED (status) ? WEXITSTATUS (status) : -1;
+}
+
+/** Whether a failed hdiutil create or attach may be tried again: only for a transient system error in its own
+    message. Anything else (no space, a bad argument, an unknown file system) is not retried. */
+inline bool transientHdiutilError (const std::string& output)
+{
+    return output.find ("Resource temporarily unavailable") != std::string::npos || output.find ("resource busy") != std::string::npos;
+}
+
+/** "hdiutil <args>" with the KI-72 rule: at most five attempts, one second apart, only while the failure is transient;
+    every failed attempt is printed with hdiutil's message. Returns the last exit code; `output` its message. */
+inline int hdiutilWithRetry (const std::string& what, const std::string& args, std::string& output)
+{
+    int code = -1;
+    for (int attempt = 1; attempt <= 5; ++attempt)
+    {
+        code = runHdiutil (args, output);
+        if (code == 0) return 0;
+        std::printf ("[KI-72] hdiutil %s, attempt %d of 5: exit %d: %s\n", what.c_str(), attempt, code, output.c_str());
+        if (! transientHdiutilError (output))
+        {
+            std::printf ("[KI-72]   not a transient system error: not tried again\n");
+            return code;
+        }
+        std::printf ("[KI-72]   a transient system error: tried again\n");
+        std::this_thread::sleep_for (std::chrono::seconds (1));
+    }
+    return code;
+}
+
 struct DetachOutcome { bool detached = false; std::vector<VolumeHolder> ours; };
 
 /** Detaches the image mounted at `mount`, printing who holds it before each attempt (lsof, as root
@@ -123,10 +193,10 @@ inline DetachOutcome detachImage (const fs::path& mount)
         const auto before = holders();
         show ("before detach attempt " + std::to_string (attempt) + " of", before);
         for (const auto& h : before) if (h.pid == self) r.ours.push_back (h);
-        const int status = std::system (("hdiutil detach -quiet -force \"" + mount.string() + "\"").c_str());
-        const int code = WIFEXITED (status) ? WEXITSTATUS (status) : -1;
-        std::printf ("[KI-72]   hdiutil detach: %s\n", status == 0 ? "detached" : ("exit " + std::to_string (code) + (code == 16 ? " (resource busy)" : "")).c_str());
-        if (status == 0) { r.detached = true; return r; }
+        std::string said;
+        const int code = runHdiutil ("detach -force \"" + mount.string() + "\"", said);
+        std::printf ("[KI-72]   hdiutil detach: %s\n", code == 0 ? "detached" : ("exit " + std::to_string (code) + (code == 16 ? " (resource busy)" : "") + ": " + said).c_str());
+        if (code == 0) { r.detached = true; return r; }
         const auto after = holders();
         show ("after the failed attempt,", after);
         for (const auto& h : after) if (h.pid == self) r.ours.push_back (h);
@@ -146,7 +216,10 @@ class DiskImage
 public:
     DiskImage (const fs::path& dir, const char* fsType, const char* name) : image (dir / (std::string (name) + ".dmg"))
     {
-        REQUIRE (std::system (("hdiutil create -quiet -size 20m -fs " + std::string (fsType) + " -volname " + name + " -type UDIF \"" + image.string() + "\"").c_str()) == 0);
+        std::string said;   // -ov: an attempt after a transient failure replaces what the failed one left
+        const int code = hdiutilWithRetry ("create", "create -ov -size 20m -fs " + std::string (fsType) + " -volname " + name + " -type UDIF \"" + image.string() + "\"", said);
+        INFO ("hdiutil create: exit " << code << ": " << said);
+        REQUIRE (code == 0);
     }
     DiskImage (const DiskImage&) = delete;
     DiskImage& operator= (const DiskImage&) = delete;
@@ -155,7 +228,10 @@ public:
     {
         mount = at;
         fs::create_directories (mount);
-        REQUIRE (std::system (("hdiutil attach -quiet -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"").c_str()) == 0);
+        std::string said;
+        const int code = hdiutilWithRetry ("attach", "attach -nobrowse -mountpoint \"" + mount.string() + "\" \"" + image.string() + "\"", said);
+        INFO ("hdiutil attach: exit " << code << ": " << said);
+        REQUIRE (code == 0);
         attached = true;
     }
 

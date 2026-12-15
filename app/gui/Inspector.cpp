@@ -1,5 +1,6 @@
 #include "Inspector.h"
 #include "Organisation.h"
+#include "SimilarPanel.h"
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
@@ -205,6 +206,7 @@ public:
         {
             y += (float) std::max<std::size_t> (1, d.measurements.size()) * 26.0f + 10;
             if (! d.stages.empty()) y += 34 + (float) d.stages.size() * 26.0f + 10;
+            if (! d.suggestions.empty()) y += 34 + (float) d.suggestions.size() * 46.0f + 10;   // Stream D (D-51)
             setSize (getWidth(), (int) y);
             return;
         }
@@ -313,6 +315,26 @@ public:
                     y += 26;
                 }
             }
+            if (! d.suggestions.empty())
+            {
+                // Stream D (D-51): values suggested by the analysis, with the method and its raw score. They are
+                // never applied; yours and the automatic values above are unchanged.
+                y += 10;
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.font (F::secondary, Weight::semibold));
+                g.drawText ("Suggested from the audio (not applied)", juce::Rectangle<float> (0, y, w, 24), juce::Justification::centredLeft);
+                y += 34;
+                for (const auto& sg : d.suggestions)
+                {
+                    g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+                    g.drawText (juce::String (sg.label), juce::Rectangle<float> (0, y, 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (t.colour (C::ink));
+                    g.drawText (juce::String (sg.value), juce::Rectangle<float> (150, y, w - 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (sg.stale ? t.colour (C::amber) : t.colour (C::ink2)); g.setFont (t.font (F::secondary));
+                    g.drawText (juce::String (sg.meta), juce::Rectangle<float> (150, y + 22, w - 150, 20), juce::Justification::centredLeft, true);
+                    y += 46;
+                }
+            }
             return;
         }
         if (tab == 2 || tab == 3)
@@ -320,7 +342,8 @@ public:
             g.setColour (t.colour (C::ink2));
             g.setFont (t.font (F::body));
             g.drawFittedText (tab == 2 ? "Find Similar Sounds uses audio embeddings and arrives in Phase 5."
-                                       : "Originals have no recipe. Edited versions (virtual samples, each with its own recipe) arrive with the sample editor in Phase 3.",
+                                       : juce::String::fromUTF8 ("Originals have no recipe. Edited versions (virtual samples, each with its own recipe) are made in the sample editor: "
+                                                                 "Edit \xE2\x80\xBA Open in Sample Editor (\xE2\x8C\x98" "E)."),
                               juce::Rectangle<int> (0, (int) y, (int) w, 100), juce::Justification::topLeft, 5);
             return;
         }
@@ -591,7 +614,9 @@ private:
     std::vector<std::int64_t> categoryIds;
 };
 
-Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m))
+Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m)),
+                                     virtualView (std::make_unique<VirtualInspector> (m)),
+                                      similarView (std::make_unique<SimilarPanel> (m))
 {
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
@@ -599,6 +624,8 @@ Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoCo
     viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
     addAndMakeVisible (viewport);
     addChildComponent (*nodeView);
+    addChildComponent (*virtualView);
+    addChildComponent (*similarView);
 }
 
 Inspector::~Inspector() = default;
@@ -625,6 +652,8 @@ void Inspector::resized()
     const auto& t = theme();
     viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
     nodeView->setBounds (viewport.getBounds().withTrimmedRight (t.px (S::inspectorPadding) - 4));
+    virtualView->setBounds (nodeView->getBounds());
+    similarView->setBounds (viewport.getBounds());
     content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
     content->layout();
 }
@@ -639,7 +668,15 @@ void Inspector::updateFromModel()
     if (node != shownNode) { shownNode = node; nodeTabOn = node > 0; }
     if (! nodeView->hasNode()) nodeTabOn = false;
     nodeView->setVisible (nodeTabOn);
-    viewport.setVisible (! nodeTabOn);
+    // Stream B (D-51, AV-7): a selected virtual sample's Info tab is its own (Phase 1's is for catalogue samples).
+    virtualView->update();
+    const bool virtualInfo = ! nodeTabOn && tab == 0 && virtualView->hasVirtual();
+    virtualView->setVisible (virtualInfo);
+    // Stream E: the Similar tab shows its own panel; it follows the selection only while shown
+    const bool similarOn = ! nodeTabOn && tab == 2;
+    if (similarOn) similarView->setSample (model.selectedId());
+    similarView->setVisible (similarOn);
+    viewport.setVisible (! nodeTabOn && ! virtualInfo && ! similarOn);
     resized();
     repaint();
 }
@@ -673,6 +710,12 @@ void Inspector::mouseUp (const juce::MouseEvent& e)
             setTab (i - offset);
             return;
         }
+}
+
+void Inspector::scrollToEnd()
+{
+    updateFromModel();
+    viewport.setViewPosition (0, std::max (0, content->getHeight() - viewport.getHeight()));
 }
 
 } // namespace sv::gui

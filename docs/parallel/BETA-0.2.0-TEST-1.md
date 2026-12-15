@@ -1,0 +1,93 @@
+# SONIC-VAULT 0.2.0 Integrated Beta Test 1: delivery record (draft)
+
+**Status: draft, kept up to date by the lead as streams land (D-51).** This is not the beta. The beta exists only once the owner approves a
+candidate (owner package Q5). Every figure here was run. "Not run" means it was not run.
+
+## 1. Candidate
+
+| Item | Value |
+|---|---|
+| Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
+| Latest fully tested head | `e1db3339`: integration run 17 (49446656675), only the 3 intended gating failures on every job |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49446656675 |
+| SHA-256 | `1473a5af4f9293971643840d5dd7dd0825c31bbbf7e5a33065fe424632862744` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
+| Database | migrates schema 7 → 13 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
+| Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |
+
+The final candidate will be a later head that includes the streams' D-51 work. Its commit and SHA-256 will replace the rows above.
+
+## 2. Feature completion matrix
+
+Legend:
+- **Works**: in the integrated app, with tests named in the stream records and integration CI clean.
+- **Building**: a stream is on it now (D-51).
+- **Paused**: waits for the owner question named.
+- **Deferred**: D-51 Stage 3 or 4, kept in the roadmap.
+- **Not started.**
+
+| Area | Function | State | Evidence or reason |
+|---|---|---|---|
+| Library (Phase 1) | Libraries, scanning, measurements, browser, search, audition, inspector, health, backup, settings | Works | Phase 1 acceptance; integration runs 6–17 |
+| Library | Database integrity: SQLite 3.55.0 (KI-73 WAL-reset fix) | Works; acceptance pending | ADR-0029; `SQLITE-3.55.0-ACCEPTANCE.md`; run 16 onwards (Q3) |
+| Library | Migrations 9–13, each byte-identical to its proposal, tested from every released schema | Works | Migration register; A-12 whole-chain test |
+| Organisation | Groups, folders, collections, projects, smart folders (All/Any), saved searches, colours, icons, undo, backup and restore | Works | B's records; screens 01–09; integration self-test |
+| Organisation | Virtual samples in folders and collections: listed, auditioned (rendered on demand), opened in the editor, added by tile drag or "Put them in" | Works | A-virtual; integration self-test 66 checks |
+| Organisation | Virtual sample metadata in the inspector (AV-7) | Building (B) | Q8 |
+| Organisation | Virtual samples outside collections | Paused | Q6 |
+| Organisation | Deleting virtual samples and Recently deleted; portable collections in the window | Paused or Building (B) | Q15, Q21 |
+| Editor | Open (⌘E), crop, reverse, transpose by speed, normalise, versions, save as variation, A/B play | Works | C's records; editor self-test 58 checks |
+| Editor | Fades, gain, EQ bands, stereo width with values; refusals shown | Works; design approval pending | C-params; Q31 |
+| Editor | Spectrogram tab | Works; design approval pending | Q30 |
+| Editor | Breakbeat slicing (transients, beat grid, equal), markers stored, slices as virtual samples | Works | D-40; ADR-0031/0032; runs 8–17 |
+| Editor | Keyboard: 16-note polyphony with velocity, computer keys, MIDI | Works | A-voices; rule-3 hooks; TSan |
+| Editor | Sample-rate conversion from any source rate 8–192 kHz to 44.1/48/96 kHz | Works | C-rates; 33 measured pairs |
+| Editor | Vintage sampler styles (F-10), measured before offered | Building (C) | Q38 |
+| Editor | Time stretch, pitch shift keeping length | Paused (S-5 gating, failing as intended) | Q27 |
+| Editor | Compressor, DC removal, filter and character effects | Paused | Q35–Q37 |
+| Analysis | Tempo, root, octave and key suggestions in the app (never overwrite user values) | Building (D) | Q40–Q43 |
+| Analysis | Genre from audio; personal learning; model evaluation (D-13) | Paused | Q44, Q46, Q47 |
+| Analysis | Real-world accuracy (reference set D-14) | Paused | Q45 |
+| Similarity | Near duplicates and Find Similar in the app (experimental DSP methods) | Building (E) | Q50–Q52 |
+| Similarity | Real embeddings; real-world precision; budget gates | Paused | Q46, Q53, Q54 |
+| Export | Export GUI, profiles, packs, manifest, pack QA, kit builder | Building (F) | Q59–Q67 |
+| Export | SFZ, Decent Sampler, MPC XPM programs | Building (F); XPM marked "hardware compatibility unverified" | Q68, Q69 |
+| Hardware | Physical MPC Live 3, Polyend Tracker, M8, Push 3, Roland compatibility | Deferred (D-51) | — |
+| Release | Commercial installer, signing, distribution, illustrated manual | Deferred (D-51) | — |
+
+## 3. Known limitations (current integrated build)
+
+The authoritative list is Help › What Works in This Build (`buildStatusText`) at the candidate commit. At `e1db3339`, besides the paused rows
+above:
+- Collections and Pack Builder tabs show only a message.
+- The editor's tile drags into the sidebar only, not out to a DAW.
+- The main window's module rack and keyboard show the original only.
+- The keyboard's root comes from the sample (or C3); its zone is fixed at an octave each way.
+- No saved layouts, density settings or column reordering.
+- Unsigned (ad-hoc) build: macOS asks for confirmation the first time it opens.
+
+## 4. Outstanding engineering failures and open issues
+
+| Item | State |
+|---|---|
+| key/0.3.0 F-D12 case | Intended gating failure; not reclassified (D's method work; Q40) |
+| Editor S-5 harness | Intended gating failure: no stretcher passes yet (Q27) |
+| ai_dsp_port_validation_report | Intended gating failure (D) |
+| KI-66 | SV-R03 timing on hosted Windows CI: occasional, recorded, limit unchanged |
+| KI-72 | SV-R44 disk-image test on hosted macOS: `hdiutil` serialised and retried only for transient errors (A-beta); watching |
+| D-42 | macOS SV-R26 interface wait: eight-run table recorded (A); cause not yet found |
+| Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
+| Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
+
+## 5. Independent review evidence
+
+- Review 03 packages per stream: `docs/parallel/review-03/`.
+- The consolidated evidence of 14 December: `docs/parallel/EVIDENCE-2026-12-14.md`.
+- Integration runs 1–17: `docs/parallel/INTEGRATION-TESTS.md`.
+- The SQLite acceptance package: `docs/parallel/SQLITE-3.55.0-ACCEPTANCE.md` (on the integration branch).
+- Pending: the 13 December review's text (Q4). The final independent review of the candidate is not yet done.
+
+## 6. Owner testing guide
+
+`docs/parallel/TESTING-THE-INTEGRATED-BUILD.md` (on the integration branch). It is being updated for the D-51 functionality as each stream
+lands, and will focus on what is new since Phase 1.

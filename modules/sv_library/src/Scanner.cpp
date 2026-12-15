@@ -3,6 +3,7 @@
 #include "sv/library/Changes.h"
 #include "sv/library/Discovery.h"
 #include "sv/library/SamplePaths.h"
+#include "sv/library/ml_Suggestions.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -306,6 +307,7 @@ void Scanner::start (std::int64_t libraryId)
     prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0; prog.failedUnchanged = 0;
     prog.analysisSeconds = 0; prog.discoverySeconds = 0; prog.metadataSeconds = 0; prog.workerLimitReductions = 0;
     prog.directoriesVisited = 0; prog.directoriesUnreadable = 0; prog.filesSeen = 0; prog.excludedFiles = 0; prog.recognisedByContent = 0;
+    prog.suggesting = false; prog.suggestionTotal = 0; prog.suggestionDone = 0; prog.suggestionSeconds = 0;
     prog.state = 1; prog.startedAt = monotonicSeconds(); prog.analysingSince = 0;
     { std::lock_guard<std::mutex> l (m); error.clear(); warningList.clear(); }
     thread = std::thread ([this, libraryId] { run (libraryId); });
@@ -628,6 +630,26 @@ void Scanner::run (std::int64_t onlyLibrary)
                 .bind (1, jobId.load()).bind (2, cancelFlag ? "cancelled" : "completed").bind (3, nowIso())
                 .bind (4, prog.discovered.load()).bind (5, prog.analysed.load()).bind (6, prog.failed.load()).exec();
             if (! cancelFlag) db->prepare ("UPDATE libraries SET last_full_scan_at = ?2 WHERE id = ?1").bind (1, lib.id).bind (2, nowIso()).exec();
+        }
+        // Stream D (D-51): suggestions for the files whose suggestions are missing or outdated, on the same workers
+        // (pause, cancel and the worker limit apply), after every library's decode pass (ml_Suggestions.h).
+        if (opts.suggestions && ! cancelFlag)
+        {
+            prog.state = pauseFlag ? 3 : 2;
+            prog.suggesting = true;
+            const int poolSize = (int) (opts.threads ? opts.threads : ThreadPool::defaultThreadCount());
+            if (workerMax.load() <= 0) workerMax = poolSize;
+            if (workerLimit.load() <= 0 || workerLimit.load() > workerMax.load()) workerLimit = workerMax.load();
+            const double t0 = monotonicSeconds();
+            SuggestionControl c;
+            c.libraryId = onlyLibrary;
+            c.threads = opts.threads;
+            c.cancel = &cancelFlag; c.pause = &pauseFlag;
+            c.workerLimit = &workerLimit; c.activeWorkers = &activeWorkers;
+            c.total = &prog.suggestionTotal; c.done = &prog.suggestionDone;
+            runSuggestionPass (*db, c);
+            prog.suggestionSeconds = monotonicSeconds() - t0;
+            prog.suggesting = false;
         }
         prog.finishedAt = monotonicSeconds();
         prog.state = cancelFlag ? 5 : 4;

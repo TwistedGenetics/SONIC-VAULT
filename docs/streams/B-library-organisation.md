@@ -358,3 +358,61 @@ Branch `integration-work/B-slices` (worktree `int-B`), created by the lead at `e
     - the three intended ones: `key/0.3.0`, the editor S-5 harness, `ai_dsp_port_validation_report`;
     - two `integration similarity` cases (`tests/integration/similarity_c2_storage_and_keep.cpp:172` and `:326`), which `REQUIRE (schemaVersion (*db) == 12)` on a freshly opened library. With migration 13 wired at the base commit `e8620efb`, the newest schema is 13. This is a defect of the base, reported to the lead; the test is the lead's, was not changed, and this diff touches neither it nor `schema/` nor `sv_db`. It was not rerun at `e8620efb` itself.
   - Not run: macOS and Windows (CI, through the lead's integration branch), the GUI build (no `app/` change).
+
+### Tenth increment (15 December 2026, D-51): authorised organisation functionality completed in the integrated app
+Branch `integration-work/B-d51` (worktree `int-B`), from the lead's `04dfa964`, fast-forwarded to `origin/integration/2026-12-14` at `f9a61070` (A's virtual items in folders and collections). Owner direction D-51: "Complete all authorised organisation, collection, smart-folder, virtual-folder, backup, restore and metadata functionality."
+
+**What was authorised but not working in the integrated app** (from this doc, the approval package, the comparison record and A's AV-7), in the order the owner meets it, and what was done:
+
+| # | Gap | Done |
+|---|---|---|
+| 1 | No way to remove a sample from a folder or collection; no way to move or copy one into another (doc 10 §2; screen 04's "keyboard alternatives") | The browser's right-click on a row of a saved order: Remove from "<folder>" (also Delete or Backspace), Move to ▸, Copy to ▸. Each one undo step, named after what it did |
+| 2 | A selected virtual sample showed nothing in the inspector (A's AV-7); its name, rating, favourite, colour and notes could not be edited | `editVirtualSample` (`VirtualSamples.h`), one undo step per change, refused under the SV-R26 guard; the virtual sample's Info tab (`VirtualInspector`) |
+| 3 | Duplicating a folder or collection with virtual samples, or ⌥-copying one, was refused: the app gave the Organiser no recipe store (D-09; screen 02 deviation 3) | `RecipeStoreCopier` (`RecipeStoreAdapters.h`, header-only, shared by the app and the tests) on Stream C's real `RecipeStore`; the copy's first version and any new recipe are recorded in the step |
+| 4 | D-09's linked reference and "convert to independent" had no command | Add linked reference to ▸ and Make independent here (`Organiser::makeIndependent`) in the row menu |
+| 5 | Compound edits were several undo steps (screen 05 deviation 8, screen 04 deviation 4) | `Organiser::batch`; a new smart folder with its colour, a saved smart folder edit and an ⌥-dragged copy are one step each |
+| 6 | A reference from a backup that stays unmatched could not be removed, nor looked for again from the window | `Organiser::removePendingItems`; Look for It Again and Remove in the row menu |
+| 7 | Screen 02's ↩ for Rename was not bound (deviation 1) | A pressed sidebar row takes the keyboard focus; Return renames it there; elsewhere Return keeps Phase 1's audition |
+| 8 | Screen 07's "Play in order" was not built (deviation 3) | "▶ Play in order" beside "Order: Manual" (`OrderPlayer`): the rows play one after another through the app's audition |
+| 9 | Portable collections (`.svcollection`, doc 10 §5) had no window commands | File > Export Collection… and Import Collection… (asks first, then one undo step) |
+| 10 | The smart folder editor's "Colour and icon…" opened an interim colour menu without icons (screen 05 deviation 6) | Screen 03's popover in a mode for a folder not made yet (`ColourIconPopover::showForNew`); colour and icon applied with Create or Save in the one step |
+| 11 | Deleting virtual samples and "Recently deleted" (doc 10 §2; this doc's first-increment limitation) | Built with owner question B-4's recommended answer (b), provisional (lead, 03:26): Move to Recently Deleted, the sidebar row and dialogue, Put Back (one step), Delete Now (asked first, permanent, refused for an exported one); deleting a folder moves the virtual samples only it used there |
+
+**Not done (recorded):**
+- Screen 05 deviation 4 (no icon in the "Put it in" box; JUCE's combo box draws text only). Low.
+- Dragging rows from the list onto a sidebar folder to move them (doc 10 §2): the Phase 1 drag offers the original files to DAWs; owner question B-3 (c).
+- Remembering recent searches between sessions: owner question B-11.
+- A portable collection that includes audio (doc 10 §5, "self-contained project archive").
+
+- **Tests** (cloud workspace, x86_64 Linux, GCC 13.3.0, system SQLite 3.45; built and run through the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`; `gui` builds only, per the lead's disk rule):
+  - New and updated test cases in `sv_tests_organisation`:
+    - `test_virtual_edits.cpp`, 7 cases: AV-7 edits; the change-record rules; `Organiser::batch`; pending references; D-09 copies through C's real `RecipeStore`, linked references and Make independent; Recently deleted (move, Put Back, folder deletion, Delete Now); INV-01 on a scanned library of generated WAVs.
+    - `test_slices.cpp`: one refused case now changes the source instead of the name. The name is a virtual sample's own metadata since AV-7, and test_virtual_edits covers it.
+  - Every database goes through the real migration chain (schema 13); undo and redo are compared row for row.
+  - **gui build of the merged tree (`7018bfcd`) with this branch, code at `dc937f1b`:**
+    - `ctest -R organisation`: **91/91** passed.
+    - App `--integration-selftest`: **81 checks, 0 failed**, 14 of them D-51's:
+      - the Info tab and its name edit with undo;
+      - Delete;
+      - the row menu's Copy to (D-09);
+      - Duplicate of a collection with 2 virtual samples;
+      - Recently deleted through the menu, the sidebar row and the dialogue, with Put Back and undo;
+      - a smart folder with a colour and an icon in one step;
+      - export and import of a portable collection;
+      - Play in order advancing to the next row;
+      - the source's xxh3-128 unchanged throughout.
+  - Earlier gui build (code before the merge, 01:51): `--editor-selftest` **54 checks, 0 failed**; `--evidence-selftest` exit 0.
+  - **gui-asan** (ASan + UBSan, `halt_on_error=1`, code at `8e1ecc51`, before Recently deleted): `-R "organisation|contracts"` **91/91**, 0 sanitizer reports in `LastTest.log`. The build directory was deleted afterwards (disk rule). Recently deleted itself has had no local sanitizer run; integration CI runs ASan/UBSan on every merge (throughput rule).
+  - Not run here: the whole gui suite and the self-tests on the merged tree (the lead runs them, with integration CI run 18 at `7018bfcd`); macOS and Windows (CI).
+
+**Hooks in Stream A's files** (minimal, for the lead's and A's review):
+- `Inspector.{h,cpp}`: the virtual view beside the node view (member, accessor, constructor, bounds, visibility).
+- `MainComponent.cpp`: Open in editor for the virtual view; Return to rename when the sidebar has the focus.
+- `Panels.{h,cpp}`:
+  - `Browser::showItemMenu` adds B's commands, and gives virtual and pending rows a menu;
+  - `Browser::keyPressed` adds Delete;
+  - the header draws "Play in order" (with the `orderPlayer` and `playBox` members);
+  - the sidebar wants the keyboard focus, and a pressed row takes it;
+  - the ⌥-drop is one batch.
+- `AppModel.{h,cpp}`: the copier member and its two lines; B's screen 05 functions `createSmartFolder` and `updateSmartFolder` use one batch.
+- `app/Main.cpp`: File menu items 14 and 15; integration self-test phases 6 and 7.

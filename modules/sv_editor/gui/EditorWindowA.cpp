@@ -1,6 +1,9 @@
 #include "EditorWindowA.h"
+#include "sv/dsp/Fades.h"
 #include "sv/dsp/Onsets.h"
 #include "sv/dsp/ZeroCrossing.h"
+#include "sv/editor/ParameterRanges.h"
+#include "sv/recipe/NumberText.h"
 #include "sv/editor/KeyboardAudition.h"
 #include <algorithm>
 #include <cctype>
@@ -25,8 +28,9 @@ const std::string kTimeRepitch = "A tempo change by speed is stage 5b in the rec
                                  "5a Repitch changes the speed.";
 const std::string kShift = "Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes "
                            "(S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).";
-const std::string kVintage = "The vintage sampler stage is refused until it is measured (F-10). \"SP-1200 style\" is a "
-                             "hardware-inspired name; no hardware emulation is claimed (D-41).";
+const std::string kVintage = "Refused: renderer 0.3.0 renders the vintage sampler's SP-1200, MPC60 and S1000 styles with tg.vintage/1 "
+                             "(measured, DSP-SPECIFICATIONS 12); this one asks for another method or for the S950 or Amiga style, whose "
+                             "rate needs a decision first. \"SP-1200 style\" is a hardware-inspired name; no hardware emulation is claimed (D-41).";
 const std::string kCompressor = "No compressor is implemented in renderer 0.3.0 (it needs a reviewer decision first, "
                                 "REFUSED-STAGES.md); a recipe can keep one only bypassed.";
 const std::string kDc = "DC removal (tg.dc-remove/1) is specified but not yet reviewed; renderer 0.3.0 refuses it unless "
@@ -195,7 +199,371 @@ constexpr float kTitle = 36, kToolbar = 64;
 constexpr int kStageH = 33, kRackGap = 4, kModHead = 34;
 const char* const timeModes[] = { "Transparent", "Percussive", "Tonal", "Classic Akai", "Repitch", "Off" };
 
+// ---- PB: the parameter bodies' text
+// tg.fade/1's curves in editor-3a-v1's order, by schema name, title and method curve
+const char* const curveIds[] = { "linear", "equal_power", "s_curve", "exponential", "logarithmic" };
+const char* const curveTitles[] = { "Linear", "Equal power", "S-curve", "Exponential", "Logarithmic" };
+const dsp::FadeCurve curveMethods[] = { dsp::FadeCurve::linear, dsp::FadeCurve::equalPower, dsp::FadeCurve::sCurve, dsp::FadeCurve::exponential,
+                                        dsp::FadeCurve::logarithmic };
+const char* const kindTitles[] = { "Peak", "Low shelf", "High shelf", "High-pass", "Low-pass" };
+const recipe::EqBandKind kinds[] = { recipe::EqBandKind::peak, recipe::EqBandKind::lowShelf, recipe::EqBandKind::highShelf, recipe::EqBandKind::highpass,
+                                     recipe::EqBandKind::lowpass };
+const std::string kTension = "Tension shapes the exponential and logarithmic curves only (tg.fade/1).";
+const std::string kPassGain = "A high- or low-pass band has no gain in tg.eq.biquad/1.";
+const std::string kMaxBands = "An equaliser has at most 8 bands (recipe schema).";
+
+int curveIndex (const std::string& id)
+{
+    for (int k = 0; k < 5; ++k) if (id == curveIds[k]) return k;
+    return 0;
+}
+
+int kindIndex (recipe::EqBandKind k)
+{
+    for (int i = 0; i < 5; ++i) if (kinds[i] == k) return i;
+    return 0;
+}
+
+bool isPass (recipe::EqBandKind k) { return k == recipe::EqBandKind::highpass || k == recipe::EqBandKind::lowpass; }
+
+std::string lowerAscii (std::string s)
+{
+    for (auto& ch : s) if (ch >= 'A' && ch <= 'Z') ch = (char) (ch - 'A' + 'a');
+    return s;
+}
+
+std::string trimmed (const std::string& s)
+{
+    const auto a = s.find_first_not_of (" \t"), b = s.find_last_not_of (" \t");
+    return a == std::string::npos ? std::string() : s.substr (a, b - a + 1);
+}
+
+// A typed number: an optional sign (+, - or U+2212), digits with one decimal point (or comma), then one of
+// `units` (any case) or none; the number and the unit found. nullopt when the text is not that.
+std::optional<std::pair<double, std::string>> typedNumber (std::string t, std::initializer_list<const char*> units)
+{
+    for (std::string::size_type at; (at = t.find ("\xe2\x88\x92")) != std::string::npos;) t.replace (at, 3, "-");
+    t = lowerAscii (trimmed (t));
+    std::string unit;
+    for (const char* u : units)
+    {
+        const std::string us (u);
+        if (t.size() >= us.size() && t.compare (t.size() - us.size(), us.size(), us) == 0) { unit = us; t = trimmed (t.substr (0, t.size() - us.size())); break; }
+    }
+    bool negative = false;
+    if (! t.empty() && (t[0] == '-' || t[0] == '+')) { negative = t[0] == '-'; t = trimmed (t.substr (1)); }
+    std::string whole, frac;
+    bool point = false;
+    for (char ch : t)
+    {
+        if (ch >= '0' && ch <= '9') (point ? frac : whole) += ch;
+        else if ((ch == '.' || ch == ',') && ! point) point = true;
+        else return std::nullopt;
+    }
+    if (whole.empty() && frac.empty()) return std::nullopt;
+    const auto v = recipe::parseDouble ((negative ? "-" : "") + (whole.empty() ? std::string ("0") : whole) + (frac.empty() ? std::string() : "." + frac));
+    if (! v) return std::nullopt;
+    return std::make_pair (*v, unit);
+}
+
+std::string num (double v) { return recipe::canonicalNumber (v); }
+
+std::string signedFixed (double v, int places)
+{
+    const auto s = fixed (std::abs (v), places);
+    const bool zero = s.find_first_not_of ("0.") == std::string::npos;
+    return zero ? s : (v < 0 ? "\xe2\x88\x92" : "+") + s;
+}
+
+std::string fadeText (double frames, double rate)
+{
+    if (rate <= 0) return fmtInt ((std::int64_t) std::llround (frames)) + " fr";
+    const double ms = frames * 1000.0 / rate;
+    return (ms > 0 && ms < 10 ? fixed (ms, 1) : fixed (ms, 0)) + " ms";
+}
+
+std::string freqText (double f)
+{
+    if (f >= 10000) return fixed (f / 1000, 1) + " kHz";
+    if (f >= 1000) return fixed (f / 1000, 2) + " kHz";
+    return fixed (f, f < 100 && std::abs (f - std::round (f)) > 1e-9 ? 1 : 0) + " Hz";
+}
+
 } // namespace
+
+// ================================================================================================ parameter body
+ParameterBody::ParameterBody()
+{
+    const auto& C = Theme::colours();
+    addChildComponent (editor);
+    editor.setColour (juce::TextEditor::backgroundColourId, C.well);
+    editor.setColour (juce::TextEditor::outlineColourId, C.sel);
+    editor.setColour (juce::TextEditor::focusedOutlineColourId, C.sel);
+    editor.setColour (juce::TextEditor::textColourId, C.ink);
+    editor.setColour (juce::TextEditor::highlightColourId, C.sel.withAlpha (0.45f));
+    editor.setColour (juce::TextEditor::highlightedTextColourId, C.ink);
+    editor.setColour (juce::CaretComponent::caretColourId, C.sel);
+    editor.setSelectAllWhenFocused (true);
+    editor.onReturnKey = [this] { finishTyping (true); };
+    editor.onEscapeKey = [this] { finishTyping (false); };
+    editor.onFocusLost = [this] { finishTyping (true); };
+}
+
+void ParameterBody::setCells (std::vector<Cell> c, juce::Colour bar, bool stageStyle)
+{
+    // a box being typed into stays open when it is still there (the host refreshed the window meanwhile)
+    const std::string typingId = editing >= 0 && editing < (int) items.size() ? items[(std::size_t) editing].id : std::string();
+    const std::string dragId = dragging >= 0 && dragging < (int) items.size() ? items[(std::size_t) dragging].id : std::string();
+    items = std::move (c);
+    barColour = bar;
+    stage = stageStyle;
+    editing = dragging = -1;
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        if (! typingId.empty() && items[(std::size_t) i].id == typingId) editing = i;
+        if (! dragId.empty() && items[(std::size_t) i].id == dragId) dragging = i;
+    }
+    if (editing < 0 && editor.isVisible()) editor.setVisible (false);
+    repaint();
+}
+
+const ParameterBody::Cell* ParameterBody::cell (const std::string& id) const
+{
+    for (const auto& c : items) if (c.id == id) return &c;
+    return nullptr;
+}
+
+std::string ParameterBody::typing() const { return editing >= 0 && editing < (int) items.size() ? items[(std::size_t) editing].id : std::string(); }
+
+int ParameterBody::cellAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < (int) items.size(); ++i)
+        if (items[(std::size_t) i].type != Cell::Type::label && items[(std::size_t) i].bounds.contains (p)) return i;
+    return -1;
+}
+
+bool ParameterBody::typeInto (const std::string& id, const std::string& text)
+{
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& c = items[(std::size_t) i];
+        if (c.id != id) continue;
+        if (! c.unavailable.empty() || ! c.parse || ! c.commit) return false;
+        if (c.type == Cell::Type::big || c.type == Cell::Type::value)
+        {
+            beginTyping (i);
+            editor.setText (juce::String::fromUTF8 (text.c_str()), false);
+            finishTyping (true);
+        }
+        else
+        {
+            const auto v = c.parse (text);
+            auto commit = c.commit;
+            const auto what = c.what;
+            if (! v) { if (onRefused) onRefused ("\"" + text + "\" is not " + what); return true; }
+            commit (*v);
+        }
+        return true;
+    }
+    return false;
+}
+
+bool ParameterBody::press (const std::string& id)
+{
+    for (const auto& c : items)
+        if (c.id == id)
+        {
+            if (! c.unavailable.empty() || ! c.click) return false;
+            auto click = c.click;   // the click may rebuild the cells
+            click();
+            return true;
+        }
+    return false;
+}
+
+void ParameterBody::beginTyping (int i)
+{
+    if (i < 0 || i >= (int) items.size()) return;
+    editing = i;
+    const auto& c = items[(std::size_t) i];
+    const bool big = c.type == Cell::Type::big;
+    const auto r = big ? juce::Rectangle<float> (c.bounds.getX() + 5, c.bounds.getY() + 5 + 18.2f - 2, c.bounds.getWidth() - 10, lineHeight (21) + 4)
+                       : c.bounds.reduced (2);
+    editor.setFont (Theme::font (big ? 21.f : 16.f, big ? Weight::bold : Weight::semibold));
+    editor.setJustification (big ? juce::Justification::centredLeft : juce::Justification::centred);
+    editor.setIndents (big ? 6 : 4, 0);
+    editor.setBounds (r.getSmallestIntegerContainer());
+    editor.setText (juce::String::fromUTF8 ((c.format ? c.format (c.value) : std::string()).c_str()), false);
+    editor.setVisible (true);
+    editor.selectAll();
+    if (isShowing()) editor.grabKeyboardFocus();
+    repaint();
+}
+
+void ParameterBody::finishTyping (bool set)
+{
+    if (editing < 0 || editing >= (int) items.size()) { editing = -1; return; }
+    const auto c = items[(std::size_t) editing];
+    const auto text = editor.getText().toStdString();
+    editing = -1;
+    editor.setVisible (false);
+    repaint();
+    if (! set || ! c.parse || ! c.commit) return;
+    if (c.format && text == c.format (c.value)) return;   // nothing typed: nothing set
+    const auto v = c.parse (text);
+    if (! v) { if (onRefused) onRefused ("\"" + trimmed (text) + "\" is not " + c.what); return; }
+    c.commit (*v);
+}
+
+void ParameterBody::mouseDown (const juce::MouseEvent& e)
+{
+    dragging = -1;
+    dragged = false;
+    const int i = cellAt (e.position);
+    if (i < 0) return;
+    const auto& c = items[(std::size_t) i];
+    if (c.unavailable.empty() && c.drag && (c.type == Cell::Type::big || c.type == Cell::Type::value))
+    {
+        dragging = i;
+        dragFrom = c.value;
+    }
+}
+
+void ParameterBody::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragging < 0 || dragging >= (int) items.size()) return;
+    const float dy = (float) e.getDistanceFromDragStartY();
+    if (! dragged && std::abs (dy) < 3) return;
+    dragged = true;
+    auto& c = items[(std::size_t) dragging];
+    c.value = c.drag (dragFrom, dy);
+    repaint();
+}
+
+void ParameterBody::mouseUp (const juce::MouseEvent& e)
+{
+    if (dragging >= 0 && dragging < (int) items.size())
+    {
+        const auto c = items[(std::size_t) dragging];
+        const int i = dragging;
+        dragging = -1;
+        if (dragged) { if (c.value != dragFrom && c.commit) c.commit (c.value); }
+        else beginTyping (i);
+        dragged = false;
+        repaint();
+        return;
+    }
+    const int i = cellAt (e.position);
+    if (i < 0 || i != cellAt (e.mouseDownPosition)) return;
+    const auto& c = items[(std::size_t) i];
+    if (! c.unavailable.empty() || ! c.click) return;
+    auto click = c.click;
+    click();
+}
+
+void ParameterBody::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = cellAt (e.position);
+    if (i < 0 || ! items[(std::size_t) i].unavailable.empty()) setMouseCursor (juce::MouseCursor::NormalCursor);
+    else if (items[(std::size_t) i].drag) setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+    else setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+juce::String ParameterBody::getTooltip()
+{
+    const int i = cellAt (getMouseXYRelative().toFloat());
+    if (i < 0) return {};
+    const auto& c = items[(std::size_t) i];
+    return juce::String::fromUTF8 ((c.unavailable.empty() ? c.tooltip : c.unavailable).c_str());
+}
+
+void ParameterBody::paint (juce::Graphics& g)
+{
+    const auto& C = Theme::colours();
+    const auto r = getLocalBounds().toFloat();
+    if (stage)
+    {
+        // as a stage row (.st): raised, radius 7, the stage's 5 px colour bar
+        g.setColour (C.raised);
+        g.fillRoundedRectangle (r, 7.f);
+        juce::Graphics::ScopedSaveState ss (g);
+        juce::Path p;
+        p.addRoundedRectangle (r, 7.f);
+        g.reduceClipRegion (p);
+        g.setColour (barColour);
+        g.fillRect (r.withWidth (5));
+    }
+    else
+    {
+        // inside the Effects module, under its effect: a 1 px line, radius 7, and the effect's 6 px bar
+        g.setColour (C.line);
+        g.drawRoundedRectangle (r.reduced (0.5f), 7.f, 1.f);
+        g.setColour (barColour);
+        g.fillRoundedRectangle (r.getX() + 3, r.getY() + 8, 4, r.getHeight() - 16, 2.f);
+    }
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& c = items[(std::size_t) i];
+        const auto b = c.bounds;
+        const bool dim = ! c.unavailable.empty();
+        const bool active = i == dragging || i == editing;
+        if (dim) g.beginTransparencyLayer (0.62f);
+        switch (c.type)
+        {
+            case Cell::Type::big:
+            {
+                // .pv .big: well, 1 px line, radius 7, padding 4 10; label 14 px, value 21 px bold
+                valueBox (g, b, active, barColour);
+                drawText (g, c.label, { b.getX() + 11, b.getY() + 5, b.getWidth() - 22, 18.2f }, 14, Weight::semibold, C.ink2);
+                if (i != editing) drawText (g, c.format ? c.format (c.value) : c.text, { b.getX() + 11, b.getY() + 5 + 18.2f, b.getWidth() - 22, lineHeight (21) }, 21, Weight::bold, C.ink);
+                break;
+            }
+            case Cell::Type::value:
+            {
+                // .val: well, 1 px line, radius 7, 16 px semibold
+                valueBox (g, b, active, barColour);
+                if (i != editing)
+                    drawText (g, dim && c.type == Cell::Type::value && c.id.rfind ("tension", 0) == 0 ? "\xe2\x80\x94" : (c.format ? c.format (c.value) : c.text),
+                              b.reduced (4, 0), 16, Weight::semibold, C.ink, juce::Justification::centred);
+                break;
+            }
+            case Cell::Type::icon:
+            {
+                // editor-3a-v1's .curves i: well, 1 px line, radius 5; the chosen one in the accent with an inset ring.
+                // The curve is drawn from tg.fade/1 itself (rising for a fade-in, falling for a fade-out).
+                g.setColour (C.well);
+                g.fillRoundedRectangle (b, 5.f);
+                g.setColour (c.selected ? C.sel : C.line);
+                g.drawRoundedRectangle (b.reduced (c.selected ? 1.f : 0.5f), 5.f, c.selected ? 2.f : 1.f);
+                const auto a = b.reduced (b.getWidth() * 0.16f, b.getHeight() * 0.2f);
+                juce::Path p;
+                for (int k = 0; k <= 32; ++k)
+                {
+                    const double x = k / 32.0;
+                    const double gain = dsp::fadeGain (curveMethods[juce::jlimit (0, 4, c.curve)], c.shape, c.falling ? 1.0 - x : x);
+                    const juce::Point<float> pt (a.getX() + (float) x * a.getWidth(), a.getBottom() - (float) gain * a.getHeight());
+                    if (k == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+                }
+                g.setColour (C.ink);
+                g.strokePath (p, juce::PathStrokeType (2.f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                break;
+            }
+            case Cell::Type::button:
+                valueBox (g, b, active, barColour);
+                drawText (g, c.text, b.reduced (4, 0), 15, Weight::semibold, C.ink, juce::Justification::centred);
+                break;
+            case Cell::Type::add:
+                // .addfx: 1 px dashed line, radius 7, 15 px semibold ink2
+                dashedRoundRect (g, b, 7.f, C.line);
+                drawText (g, c.text, b, 15, Weight::semibold, C.ink2, juce::Justification::centred);
+                break;
+            case Cell::Type::label:
+                drawText (g, c.text, b, c.selected ? 15.f : 14.f, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.ink : C.ink2);
+                break;
+        }
+        if (dim) g.endTransparencyLayer();
+    }
+}
 
 // ================================================================================================ sample inset
 void SampleInset::paint (juce::Graphics& g)
@@ -373,6 +741,8 @@ EditorWindowA::EditorWindowA()
     historyView.setScrollBarsShown (false, false, true, false);   // scrolls by wheel and drag; no bar is drawn (none in the mockup)
     for (juce::Component* c : std::initializer_list<juce::Component*> { &pitchHead, &timeHead, &effectsHead, &pitchMode, &transients })
         rackClip.addAndMakeVisible (c);
+    rackClip.addChildComponent (paramBody);   // PB: opened under a stage row or an effect
+    paramBody.onRefused = [this] (const std::string& why) { showRefusal ({ why }); };
     history.setRowHeight (29);   // variant A: .left .hist li { min-height: 29px }
     versions.setRowHeight (27);  //            .left .vers li { min-height: 27px }
     ab.setStretch (true);
@@ -423,6 +793,7 @@ EditorWindowA::EditorWindowA()
     copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
     saveVariation.onClick = [this] { emit ({ "save-variation", 0, 0, model.variationName }); };
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
+    tile.internalDrag = [this] { return tileDrag ? tileDrag (tile) : false; };
     // centre
     viewTabs.onChange = [this] (int i)
     {
@@ -515,13 +886,19 @@ EditorWindowA::EditorWindowA()
                 m.addItem (2, "Stereo width (tg.width/1)");
                 m.addSeparator();
                 m.addItem (3, "Compressor: not implemented", false);
-                m.addItem (4, "Vintage sampler: refused until measured (F-10)", false);
+                m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
                 m.addItem (5, "Saturation, transient shaper: need a reviewer decision", false);
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsHead), [this] (int r)
                 {
                     if (r == 1) model.effects.push_back ({ "Equaliser", "flat", Theme::colours().violet, StageState::on, {} });
                     if (r == 2) model.effects.push_back ({ "Stereo width", "100 %", Theme::colours().sky, StageState::on, {} });
-                    if (r == 1 || r == 2) { emit ({ "effect-add", 0, 0, model.effects.back().name }); refresh(); }
+                    if (r == 4) model.effects.push_back ({ "Vintage sampler", "SP-1200 style \xc2\xb7 drive 0.00", Theme::colours().coral, StageState::on, {} });
+                    if (r == 1 || r == 2 || r == 4)
+                    {
+                        emit ({ "effect-add", 0, 0, model.effects.back().name });
+                        refresh();
+                        if (! model.effects.empty() && model.effects.back().editable) openParameters ("fx" + std::to_string (model.effects.size() - 1));   // PB
+                    }
                 });
                 return;
             }
@@ -587,6 +964,8 @@ void EditorWindowA::setContent (Content c)
     const bool sameSource = c.pcm == model.pcm && c.levels == model.levels;
     model = std::move (c);
     if (! sameSource) showLanes (lanes.getSelected());
+    if (! refusalText.empty() && model.recipeId != refusalRecipe) refusalText.clear();   // PB: a new recipe, a new state
+    if (const int fx = openEffect(); paramsOpen.rfind ("fx", 0) == 0 && fx < 0) paramsOpen.clear();   // that effect is gone or not editable
     overview.setSource (model.pcm, model.levels);
     wave.setSource (model.pcm, model.levels);
     inset.setSource (model.pcm);
@@ -601,6 +980,7 @@ void EditorWindowA::setContent (Content c)
     midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
     pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
     refresh();
+    if (! paramsOpen.empty()) layoutChildren();   // PB: the body's height and values
     updateSpectrogramSide();
 }
 
@@ -732,6 +1112,7 @@ void EditorWindowA::refresh()
     WaveformView::Marks m;
     m.region = std::make_pair (model.regionStart, model.regionEnd);
     m.loop = model.loop;
+    m.fadeIn = model.fadeIn;
     m.fadeOut = model.fadeOut;
     m.fadeOutLabel = model.fadeOutLabel;
     m.slices = model.slices;
@@ -894,12 +1275,19 @@ std::vector<EditorWindowA::RackItem> EditorWindowA::rackLayout (const Geometry& 
     std::vector<RackItem> items;
     float y = g.rack.getY() + 8 + 2 + 22.1f + 4 + kRackGap - rackScroll;   // padding 8; .h3 margin 2 0 4; gap 4
     auto add = [&] (RackItem::Kind k, int i, float h) { items.push_back ({ k, i, { g.rx, y, g.rw, h } }); y += h + kRackGap; };
-    for (int i = 0; i < (int) model.stagesBefore.size(); ++i) add (RackItem::stage, i, kStageH);
+    // PB: an open body follows its stage row (one in the Effects module makes the module taller)
+    auto stageRow = [&] (const StageRow& st, int index)
+    {
+        add (RackItem::stage, index, kStageH);
+        if (! paramsOpen.empty() && st.number == paramsOpen) add (RackItem::params, index, parametersHeight());
+    };
+    for (int i = 0; i < (int) model.stagesBefore.size(); ++i) stageRow (model.stagesBefore[(std::size_t) i], i);
     add (RackItem::pitch, 0, isCollapsed ("Pitch") ? kModHead : kModHead + 140.5f);
     add (RackItem::time, 0, isCollapsed ("Time stretch") ? kModHead : kModHead + 174.f);
-    const float fxBody = 8 + (float) model.effects.size() * 42 + (float) std::max<int> (0, (int) model.effects.size() - 1) * 5 + 8;
+    float fxBody = 8 + (float) model.effects.size() * 42 + (float) std::max<int> (0, (int) model.effects.size() - 1) * 5 + 8;
+    if (openEffect() >= 0) fxBody += 5 + parametersHeight();
     add (RackItem::effects, 0, isCollapsed ("Effects") ? kModHead : kModHead + fxBody);
-    for (int i = 0; i < (int) model.stagesAfter.size(); ++i) add (RackItem::stage, 100 + i, kStageH);
+    for (int i = 0; i < (int) model.stagesAfter.size(); ++i) stageRow (model.stagesAfter[(std::size_t) i], 100 + i);
     return items;
 }
 
@@ -1022,6 +1410,16 @@ void EditorWindowA::layoutChildren()
             atRack (effectsHead, r.getX(), r.getY(), r.getWidth(), kModHead);
         }
     }
+    {
+        // PB: the open body, with its cells for its width
+        const auto pb = parameterBounds();
+        paramBody.setVisible (! pb.isEmpty());
+        if (! pb.isEmpty())
+        {
+            atRack (paramBody, pb.getX(), pb.getY(), pb.getWidth(), pb.getHeight());
+            buildParameters();
+        }
+    }
     // dock: transport (A/B, buttons, position) and keyboard (top row, info, keys)
     const auto t = g.dockTransport, k = g.dockKeys;
     atR (ab, t.getX() + 14, t.getY() + 12, t.getWidth() - 28, 38);
@@ -1071,7 +1469,11 @@ juce::Rectangle<float> EditorWindowA::effectBounds (int i) const
 {
     for (const auto& it : rackLayout (geometry()))
         if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
-            return { it.bounds.getX() + 10, it.bounds.getY() + kModHead + 8 + (float) i * 47, it.bounds.getWidth() - 20, 42 };
+        {
+            const int open = openEffect();
+            const float below = open >= 0 && i > open ? 5 + parametersHeight() : 0.f;   // PB: the open body sits under its effect
+            return { it.bounds.getX() + 10, it.bounds.getY() + kModHead + 8 + (float) i * 47 + below, it.bounds.getWidth() - 20, 42 };
+        }
     return {};
 }
 
@@ -1504,6 +1906,7 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
             stageRow (it.index >= 100 ? model.stagesAfter[(std::size_t) it.index - 100] : model.stagesBefore[(std::size_t) it.index], r);
             continue;
         }
+        if (it.kind == RackItem::params) continue;   // PB: ParameterBody paints itself
         // .mod: raised, radius 8; the header is a child component
         g.setColour (C.raised);
         g.fillRoundedRectangle (r, 8.f);
@@ -1720,6 +2123,7 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
                 model.effects.erase (model.effects.begin() + effectDrag);
                 model.effects.insert (model.effects.begin() + i, moved);
                 emit ({ "effect-move", effectDrag, i });
+                if (paramsOpen.rfind ("fx", 0) == 0) paramsOpen.clear();   // PB: the order changed under an open body
                 break;
             }
         effectDrag = -1;
@@ -1735,6 +2139,12 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
         for (auto& s : *v)
             if (stageBounds (s.number).contains (p))
             {
+                // PB: Fades and Gain open their body; their status (the right 120 px, as an effect's) switches them
+                if ((s.number == "8" || s.number == "9") && p.x <= stageBounds (s.number).getRight() - 120)
+                {
+                    openParameters (paramsOpen == s.number ? std::string() : s.number);
+                    return;
+                }
                 if (s.toggleable && s.unavailable.empty())
                 {
                     s.on = ! s.on;
@@ -1759,6 +2169,11 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
             fx.state = fx.state == StageState::on ? StageState::bypassed : StageState::on;
             emit ({ "effect", fx.state == StageState::on ? 1 : 0, i, fx.name });
             repaint();
+        }
+        else if (p.x >= r.getX() + 20 && p.x <= r.getRight() - 120 && fx.editable)   // PB: its body
+        {
+            const auto key = "fx" + std::to_string (i);
+            openParameters (paramsOpen == key ? std::string() : key);
         }
         return;
     }
@@ -1893,13 +2308,467 @@ std::string EditorWindowA::reasonAt (juce::Point<float> p) const
         if (it.kind == RackItem::time && ! isCollapsed ("Time stretch") && juce::Rectangle<float> (it.bounds.getX(), it.bounds.getY() + kModHead + 8 + 68 + 7, it.bounds.getWidth(), 34 + 7 + 42).contains (p))
             return kStretch;
     for (int i = 0; i < (int) model.effects.size(); ++i)
-        if (effectBounds (i).contains (p)) return model.effects[(std::size_t) i].unavailable;
+        if (effectBounds (i).contains (p))
+        {
+            const auto& fx = model.effects[(std::size_t) i];
+            if (fx.editable && p.x >= effectBounds (i).getX() + 20 && p.x <= effectBounds (i).getRight() - 120)
+                return fx.vintage ? (fx.unavailable.empty() ? "Click to set the style, drive and mix." : fx.unavailable + " Click to choose a measured style.")
+                       : fx.width ? "Click to set the width." : "Click to set the bands.";
+            return fx.unavailable;
+        }
     for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
         for (const auto& s : *v)
-            if (stageBounds (s.number).contains (p)) return s.unavailable;
+            if (stageBounds (s.number).contains (p))
+            {
+                if (s.unavailable.empty() && (s.number == "8" || s.number == "9") && p.x <= stageBounds (s.number).getRight() - 120)
+                    return s.number == "8" ? "Click to set the fade lengths and curves." : "Click to set the gain.";
+                return s.unavailable;
+            }
     return {};
 }
 
 juce::String EditorWindowA::getTooltip() { return juce::String::fromUTF8 (reasonAt (getMouseXYRelative().toFloat()).c_str()); }
+
+// ------------------------------------------------------------------------------------------ PB: parameters
+int EditorWindowA::openEffect() const
+{
+    if (paramsOpen.rfind ("fx", 0) != 0) return -1;
+    const int i = std::atoi (paramsOpen.c_str() + 2);
+    return i >= 0 && i < (int) model.effects.size() && model.effects[(std::size_t) i].editable ? i : -1;
+}
+
+float EditorWindowA::parametersHeight() const
+{
+    if (paramsOpen == "8") return 8 + 55.5f + 7 + 18 + 2 + 32 + 4 + 32 + 8;   // the two lengths; Curve and Tension; In; Out
+    if (paramsOpen == "9") return 8 + 55.5f + 8;
+    const int fx = openEffect();
+    if (fx < 0) return 0;
+    const auto& e = model.effects[(std::size_t) fx];
+    if (e.width) return 8 + 55.5f + 8;
+    if (e.vintage) return 8 + 34 + 7 + 55.5f + 8;                              // the style, then Drive and Mix
+    return 8 + (float) e.bands.size() * 38 + 34 + 8;                          // a row per band, then + Add band
+}
+
+juce::Rectangle<float> EditorWindowA::parameterBounds() const
+{
+    if (paramsOpen.empty()) return {};
+    if (const int fx = openEffect(); fx >= 0)
+    {
+        if (isCollapsed ("Effects")) return {};
+        const auto r = effectBounds (fx);
+        return { r.getX(), r.getBottom() + 5, r.getWidth(), parametersHeight() };
+    }
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::params) return it.bounds;
+    return {};
+}
+
+void EditorWindowA::openParameters (const std::string& which)
+{
+    paramsOpen = which;
+    if (paramsOpen.rfind ("fx", 0) == 0)
+    {
+        if (openEffect() < 0) paramsOpen.clear();
+        else setCollapsed ("Effects", false);
+    }
+    else if (! paramsOpen.empty() && paramsOpen != "8" && paramsOpen != "9") paramsOpen.clear();
+    layoutChildren();
+    // the rack scrolls to show the whole body (and its row)
+    if (const auto b = parameterBounds(); ! b.isEmpty())
+    {
+        const auto rack = geometry().rack;
+        const float top = b.getY() - kStageH - kRackGap - 8, bottom = b.getBottom() + 8;
+        if (bottom > rack.getBottom()) rackScroll += bottom - rack.getBottom();
+        else if (top < rack.getY()) rackScroll -= rack.getY() - top;
+        layoutChildren();
+    }
+    repaint();
+}
+
+void EditorWindowA::buildParameters()
+{
+    using Cell = ParameterBody::Cell;
+    std::vector<Cell> cells;
+    const float W = (float) paramBody.getWidth();
+    const double rate = model.pcm ? model.pcm->sampleRate : 0.0;
+    const std::int64_t longest = model.outputFrames > 0 ? model.outputFrames : (model.pcm ? model.pcm->frames() : 0);
+    juce::Colour bar = Theme::colours().coral;
+    bool stageStyle = true;
+    auto label = [] (std::string id, std::string text, juce::Rectangle<float> b, bool strong = false)
+    {
+        Cell c;
+        c.type = Cell::Type::label;
+        c.id = std::move (id);
+        c.text = std::move (text);
+        c.bounds = b;
+        c.selected = strong;
+        return c;
+    };
+    auto stageColour = [this] (const std::string& n)
+    {
+        for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
+            for (const auto& st : *v) if (st.number == n) return st.colour;
+        return Theme::colours().coral;
+    };
+    if (paramsOpen == "8")
+    {
+        bar = stageColour ("8");
+        const float x0 = 15, right = W - 10, bw = (right - x0 - 8) / 2;
+        for (int k = 0; k < 2; ++k)
+        {
+            const bool in = k == 0;
+            const auto f = in ? model.fadeInValue : model.fadeOutValue;
+            Cell c;
+            c.type = Cell::Type::big;
+            c.id = in ? "fade-in" : "fade-out";
+            c.label = std::string (in ? "Fade in" : "Fade out") + " \xc2\xb7 " + fmtInt (f.frames) + " fr";
+            c.value = (double) f.frames;
+            c.bounds = { x0 + (float) k * (bw + 8), 8, bw, 55.5f };
+            c.format = [rate] (double v) { return fadeText (v, rate); };
+            // a square-root scale: fine near zero, a second within a few hundred pixels; whole frames, 0 to the output's length
+            c.drag = [rate, longest] (double from, float dy)
+            {
+                double frames = from - dy;
+                if (rate > 0)
+                {
+                    const double root = std::sqrt (std::max (0.0, from) * 1000.0 / rate) - dy * 0.25;
+                    frames = std::max (0.0, root) * std::max (0.0, root) * rate / 1000.0;
+                }
+                return (double) juce::jlimit<std::int64_t> (0, std::max<std::int64_t> (0, longest), (std::int64_t) std::llround (frames));
+            };
+            c.parse = [rate] (const std::string& t) -> std::optional<double>
+            {
+                const auto v = typedNumber (t, { "frames", "frame", "fr", "ms", "s" });
+                if (! v) return std::nullopt;
+                const auto& [x, unit] = *v;
+                if (unit == "frames" || unit == "frame" || unit == "fr" || rate <= 0) return (double) std::llround (x);
+                return (double) std::llround (x * (unit == "s" ? 1000.0 : 1.0) * rate / 1000.0);
+            };
+            c.what = "a length (ms, s or fr)";
+            c.commit = [this, in] (double v) { emit ({ in ? "fade-in" : "fade-out", (std::int64_t) std::llround (v), 0, {} }); };
+            c.tooltip = "Drag up or down, or click to type a length in ms, s or fr. A fade is in output frames, at most the rendered length ("
+                        + fmtInt (longest) + " fr).";
+            cells.push_back (std::move (c));
+        }
+        // Curve and Tension, a row for each fade
+        const float rowX = x0 + 40, iconW = 40, iconsW = 5 * iconW + 4 * 4, tx = rowX + iconsW + 8, tw = right - tx;
+        float y = 8 + 55.5f + 7;
+        cells.push_back (label ("curve-head", "Curve", { rowX, y, iconsW, 18 }));
+        cells.push_back (label ("tension-head", "Tension", { tx, y, tw, 18 }));
+        y += 18 + 2;
+        for (int k = 0; k < 2; ++k)
+        {
+            const bool in = k == 0;
+            const auto f = in ? model.fadeInValue : model.fadeOutValue;
+            const std::string side = in ? "in" : "out", event = in ? "fade-in" : "fade-out";
+            cells.push_back (label ("row-" + side, in ? "In" : "Out", { x0, y, 40, 32 }, true));
+            const int chosen = curveIndex (f.curve);
+            for (int j = 0; j < 5; ++j)
+            {
+                Cell c;
+                c.type = Cell::Type::icon;
+                c.id = "curve-" + side + "-" + std::to_string (j);
+                c.curve = j;
+                c.falling = ! in;
+                c.selected = j == chosen;
+                c.shape = (j == 3 || j == 4) && j == chosen ? f.shape.value_or (0.0) : 0.0;
+                c.bounds = { rowX + (float) j * (iconW + 4), y, iconW, 32 };
+                c.tooltip = std::string (curveTitles[j]) + (in ? " fade-in" : " fade-out");
+                c.click = [this, event, frames = f.frames, j] { emit ({ event, frames, 0, curveIds[j] }); };
+                cells.push_back (std::move (c));
+            }
+            Cell t;
+            t.type = Cell::Type::value;
+            t.id = "tension-" + side;
+            t.value = f.shape.value_or (0.0);
+            t.bounds = { tx, y, tw, 32 };
+            t.unavailable = chosen == 3 || chosen == 4 ? std::string() : kTension;
+            t.format = [] (double v) { return signedFixed (v, 2); };
+            t.drag = [] (double from, float dy) { return juce::jlimit (fadeShapeRange.lo, fadeShapeRange.hi, std::round ((from - dy * 0.01) * 100) / 100); };
+            t.parse = [] (const std::string& x) -> std::optional<double> { const auto v = typedNumber (x, {}); return v ? std::optional<double> (v->first) : std::nullopt; };
+            t.what = "a tension (-1 to 1)";
+            t.commit = [this, event, frames = f.frames, curve = std::string (curveIds[chosen])] (double v) { emit ({ event, frames, 0, curve + " " + num (v) }); };
+            t.tooltip = "The curve's tension, \xe2\x88\x92" "1 to +1 (recipe schema): drag up or down, or click to type.";
+            cells.push_back (std::move (t));
+            y += 32 + 4;
+        }
+    }
+    else if (paramsOpen == "9")
+    {
+        bar = stageColour ("9");
+        const float x0 = 15, right = W - 10, bw = (right - x0 - 8) / 2;
+        Cell c;
+        c.type = Cell::Type::big;
+        c.id = "gain";
+        c.label = "Gain";
+        c.value = model.gainDb;
+        c.bounds = { x0, 8, bw, 55.5f };
+        c.format = [] (double v) { return signedFixed (v, 1) + " dB"; };
+        c.drag = [] (double from, float dy) { return juce::jlimit (gainDbRange.lo, gainDbRange.hi, std::round ((from - dy * 0.1) * 10) / 10); };
+        c.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "db" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+        c.what = "a gain in dB";
+        c.commit = [this] (double v) { emit ({ "gain", 0, 0, num (v) }); };
+        c.tooltip = "Drag up or down (0.1 dB a pixel), or click to type a gain in dB.";
+        cells.push_back (std::move (c));
+        const float lx = x0 + bw + 8;
+        cells.push_back (label ("range", "From \xe2\x88\x92" "96 to +48 dB", { lx, 8 + 5, right - lx, 22 }));
+        cells.push_back (label ("hint", "Drag, or click to type", { lx, 8 + 5 + 24, right - lx, 22 }));
+    }
+    else if (const int fx = openEffect(); fx >= 0)
+    {
+        const auto& e = model.effects[(std::size_t) fx];
+        bar = e.colour;
+        stageStyle = false;
+        const float x0 = 14, right = W - 10;
+        if (e.vintage)
+        {
+            // the style (a menu; the styles renderer 0.3.0 does not define are dimmed there), Drive and Mix
+            static const char* const machines[] = { "sp1200", "mpc60", "s1000", "s950", "amiga" };
+            static const char* const styleNames[] = { "SP-1200 style", "MPC60 style", "S1000 style", "S950 style", "Amiga style" };
+            const auto vs = *e.vintage;
+            int current = 0;
+            for (int i = 0; i < 5; ++i) if (vs.machine == machines[i]) current = i;
+            auto send = [this, fx] (const std::string& machine, double drive, double mix) { emit ({ "vintage", 0, fx, machine + " " + num (drive) + " " + num (mix) }); };
+            Cell st;
+            st.type = Cell::Type::button;
+            st.id = "vintage-style";
+            st.text = std::string (styleNames[current]) + " \xe2\x96\xbe";
+            st.bounds = { x0, 8, right - x0, 34 };
+            st.parse = [] (const std::string& t) -> std::optional<double>
+            {
+                const auto n = lowerAscii (trimmed (t));
+                for (int i = 0; i < 5; ++i) if (n == machines[i] || n == lowerAscii (styleNames[i])) return (double) i;
+                return std::nullopt;
+            };
+            st.what = "a vintage style";
+            st.commit = [send, vs] (double v) { send (machines[juce::jlimit (0, 4, (int) v)], vs.drive, vs.mix); };
+            st.click = [this, vs, current, send]
+            {
+                juce::PopupMenu m;
+                for (int i = 0; i < 5; ++i)
+                    m.addItem (i + 1, i < 3 ? styleNames[i] : std::string (styleNames[i]) + ": its rate needs a decision first", i < 3, i == current);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paramBody),
+                                 [safe = juce::Component::SafePointer<EditorWindowA> (this), vs, send] (int r)
+                                 {
+                                     if (safe != nullptr && r > 0) send (machines[r - 1], vs.drive, vs.mix);
+                                 });
+            };
+            st.tooltip = "The style: the published word length and rate of the machine it is named after, with our own filters; "
+                         "hardware-inspired, no emulation claimed (D-41).";
+            cells.push_back (std::move (st));
+            const float bw = (right - x0 - 8) / 2, y = 8 + 34 + 7;
+            Cell d;
+            d.type = Cell::Type::big;
+            d.id = "vintage-drive";
+            d.label = "Drive";
+            d.value = vs.drive;
+            d.bounds = { x0, y, bw, 55.5f };
+            d.format = [] (double v) { return fixed (v, 2); };
+            d.drag = [] (double from, float dy) { return juce::jlimit (0.0, 1.0, std::round ((from - dy * 0.01) * 100) / 100); };
+            d.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, {}); return v ? std::optional<double> (v->first) : std::nullopt; };
+            d.what = "a drive (0 to 1)";
+            d.commit = [send, vs] (double v) { send (vs.machine, v, vs.mix); };
+            d.tooltip = "Drive, 0 to 1 (recipe schema): drag (0.01 a pixel) or click to type.";
+            cells.push_back (std::move (d));
+            Cell mx;
+            mx.type = Cell::Type::big;
+            mx.id = "vintage-mix";
+            mx.label = "Mix";
+            mx.value = vs.mix * 100;
+            mx.bounds = { x0 + bw + 8, y, bw, 55.5f };
+            mx.format = [] (double v) { return fixed (v, std::abs (v - std::round (v)) > 1e-9 ? 1 : 0) + " %"; };
+            mx.drag = [] (double from, float dy) { return juce::jlimit (0.0, 100.0, std::round (from - dy)); };
+            mx.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "%" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+            mx.what = "a mix in %";
+            mx.commit = [send, vs] (double v) { send (vs.machine, vs.drive, v / 100); };
+            mx.tooltip = "The processed share, 0 to 100 %: drag (1 % a pixel) or click to type.";
+            cells.push_back (std::move (mx));
+        }
+        else if (e.width)
+        {
+            const float bw = (right - x0 - 8) / 2;
+            Cell c;
+            c.type = Cell::Type::big;
+            c.id = "width";
+            c.label = "Width";
+            c.value = *e.width * 100;
+            c.bounds = { x0, 8, bw, 55.5f };
+            c.format = [] (double v) { return fixed (v, std::abs (v - std::round (v)) > 1e-9 ? 1 : 0) + " %"; };
+            c.drag = [] (double from, float dy) { return juce::jlimit (widthRange.lo * 100, widthRange.hi * 100, std::round (from - dy)); };
+            c.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "%" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+            c.what = "a width in %";
+            c.commit = [this, fx] (double v) { emit ({ "width", 0, fx, num (v / 100) }); };
+            c.tooltip = "Drag up or down (1 % a pixel), or click to type a width in %.";
+            cells.push_back (std::move (c));
+            const float lx = x0 + bw + 8;
+            cells.push_back (label ("range", "0 % mono \xc2\xb7 100 % as is", { lx, 8 + 5, right - lx, 22 }));
+            cells.push_back (label ("hint", "200 % doubles the side", { lx, 8 + 5 + 24, right - lx, 22 }));
+        }
+        else
+        {
+            // a row per band: kind, frequency, gain, Q, remove; in proportion to the body's width
+            const float gaps = 4 * 4, unit = (right - x0 - gaps) / (90 + 78 + 72 + 58 + 26);
+            const float wk = 90 * unit, wf = 78 * unit, wg = 72 * unit, wq = 58 * unit, wr = 26 * unit;
+            const double nyquist = rate > 0 ? rate / 2 : eqFreqRange.hi;
+            const double highest = std::min (eqFreqRange.hi, nyquist - (nyquist >= 1000 ? 10.0 : 1.0));
+            auto send = [this, fx] (int band, recipe::EqBand b)
+            {
+                emit ({ "eq-band", band, fx, std::string (recipe::toString (b.kind)) + " " + num (b.freqHz) + " " + num (isPass (b.kind) ? 0.0 : b.gainDb) + " " + num (b.q) });
+            };
+            float y = 8;
+            for (int j = 0; j < (int) e.bands.size(); ++j)
+            {
+                const auto b = e.bands[(std::size_t) j];
+                const std::string id = "band-" + std::to_string (j) + "-";
+                float x = x0;
+                Cell k;
+                k.type = Cell::Type::button;
+                k.id = id + "kind";
+                k.text = std::string (kindTitles[kindIndex (b.kind)]) + " \xe2\x96\xbe";
+                k.bounds = { x, y, wk, 34 };
+                k.parse = [] (const std::string& t) -> std::optional<double>
+                {
+                    const auto n = lowerAscii (trimmed (t));
+                    for (int i = 0; i < 5; ++i)
+                        if (n == recipe::toString (kinds[i]) || n == lowerAscii (kindTitles[i])) return (double) i;
+                    return std::nullopt;
+                };
+                k.what = "a band kind";
+                k.commit = [send, j, b] (double v) { auto x = b; x.kind = kinds[juce::jlimit (0, 4, (int) v)]; send (j, x); };
+                k.click = [this, j, b, send]
+                {
+                    juce::PopupMenu m;
+                    for (int i = 0; i < 5; ++i) m.addItem (i + 1, kindTitles[i], true, kinds[i] == b.kind);
+                    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paramBody),
+                                     [safe = juce::Component::SafePointer<EditorWindowA> (this), j, b, send] (int r)
+                                     {
+                                         if (safe == nullptr || r <= 0) return;
+                                         auto x = b;
+                                         x.kind = kinds[r - 1];
+                                         send (j, x);
+                                     });
+                };
+                k.tooltip = "The band's kind: peak, low or high shelf, high- or low-pass (tg.eq.biquad/1).";
+                cells.push_back (std::move (k));
+                x += wk + 4;
+                Cell f;
+                f.type = Cell::Type::value;
+                f.id = id + "freq";
+                f.value = b.freqHz;
+                f.bounds = { x, y, wf, 34 };
+                f.format = freqText;
+                f.drag = [highest] (double from, float dy)
+                {
+                    double v = juce::jlimit (eqFreqRange.lo, highest, from * std::pow (2.0, -dy / 48.0));   // an octave every 48 px
+                    v = v < 100 ? std::round (v * 10) / 10 : v < 1000 ? std::round (v) : std::round (v / 10) * 10;
+                    return juce::jlimit (eqFreqRange.lo, highest, v);
+                };
+                f.parse = [] (const std::string& t) -> std::optional<double>
+                {
+                    const auto v = typedNumber (t, { "khz", "hz", "k" });
+                    if (! v) return std::nullopt;
+                    return v->first * (v->second == "khz" || v->second == "k" ? 1000.0 : 1.0);
+                };
+                f.what = "a frequency (Hz or kHz)";
+                f.commit = [send, j, b] (double v) { auto x = b; x.freqHz = v; send (j, x); };
+                f.tooltip = "The band's frequency, 10 Hz to 30 kHz and below half the sample rate: drag (an octave every 48 px) or click to type.";
+                cells.push_back (std::move (f));
+                x += wf + 4;
+                Cell gn;
+                gn.type = Cell::Type::value;
+                gn.id = id + "gain";
+                gn.value = b.gainDb;
+                gn.bounds = { x, y, wg, 34 };
+                gn.unavailable = isPass (b.kind) ? kPassGain : std::string();
+                gn.format = [] (double v) { return signedFixed (v, 1) + " dB"; };
+                gn.drag = [] (double from, float dy) { return juce::jlimit (eqGainRange.lo, eqGainRange.hi, std::round ((from - dy * 0.1) * 10) / 10); };
+                gn.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "db" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+                gn.what = "a gain in dB";
+                gn.commit = [send, j, b] (double v) { auto x = b; x.gainDb = v; send (j, x); };
+                gn.tooltip = "The band's gain, \xe2\x88\x92" "36 to +36 dB: drag (0.1 dB a pixel) or click to type.";
+                cells.push_back (std::move (gn));
+                x += wg + 4;
+                Cell q;
+                q.type = Cell::Type::value;
+                q.id = id + "q";
+                q.value = b.q;
+                q.bounds = { x, y, wq, 34 };
+                q.format = [] (double v) { return "Q " + fixed (v, v < 10 ? 2 : 1); };
+                q.drag = [] (double from, float dy) { return juce::jlimit (eqQRange.lo, eqQRange.hi, std::round (from * std::pow (2.0, -dy / 80.0) * 100) / 100); };
+                q.parse = [] (const std::string& t) -> std::optional<double>
+                {
+                    auto x = lowerAscii (trimmed (t));
+                    if (! x.empty() && x[0] == 'q') x = x.substr (1);
+                    const auto v = typedNumber (x, {});
+                    return v ? std::optional<double> (v->first) : std::nullopt;
+                };
+                q.what = "a Q";
+                q.commit = [send, j, b] (double v) { auto x = b; x.q = v; send (j, x); };
+                q.tooltip = "The band's Q, 0.05 to 40: drag or click to type.";
+                cells.push_back (std::move (q));
+                x += wq + 4;
+                Cell rm;
+                rm.type = Cell::Type::button;
+                rm.id = id + "remove";
+                rm.text = "\xe2\x88\x92";
+                rm.bounds = { x, y, wr, 34 };
+                rm.click = [this, fx, j] { emit ({ "eq-band-remove", j, fx, {} }); };
+                rm.tooltip = "Remove this band.";
+                cells.push_back (std::move (rm));
+                y += 38;
+            }
+            Cell add;
+            add.type = Cell::Type::add;
+            add.id = "band-add";
+            add.text = "+ Add band";
+            add.bounds = { x0, y, right - x0, 34 };
+            add.unavailable = e.bands.size() >= eqMaxBands ? kMaxBands : std::string();
+            add.click = [send, n = (int) e.bands.size()] { send (n, recipe::EqBand {}); };   // the recipe's band: peak, 1 kHz, 0 dB, Q 0.707
+            add.tooltip = "Add a band (peak, 1 kHz, 0 dB, Q 0.707).";
+            cells.push_back (std::move (add));
+        }
+    }
+    paramBody.setCells (std::move (cells), bar, stageStyle);
+}
+
+juce::Rectangle<float> EditorWindowA::refusalBounds (const Geometry& g) const
+{
+    if (refusalText.empty()) return {};
+    const float w = g.main.getWidth() - 24;
+    const float textW = measureText ("Refused: " + refusalText, 15, Weight::semibold);
+    const int lines = juce::jlimit (1, 3, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
+    return { g.main.getX() + 12, g.main.getY() + 40, w, 16 + (float) lines * lineHeight (15) };
+}
+
+void EditorWindowA::showRefusal (const std::vector<std::string>& reasons)
+{
+    std::string t;
+    for (const auto& r : reasons) t += (t.empty() ? "" : "; ") + r;
+    refusalText = t;
+    refusalRecipe = model.recipeId;
+    const int gen = ++refusalGeneration;
+    repaint();
+    if (! t.empty() && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+        juce::Timer::callAfterDelay (10000, [safe = juce::Component::SafePointer<EditorWindowA> (this), gen]
+        {
+            if (safe != nullptr && safe->refusalGeneration == gen) { safe->refusalText.clear(); safe->repaint(); }
+        });
+}
+
+void EditorWindowA::paintOverChildren (juce::Graphics& g)
+{
+    // PB: a refused edit's reason over the top of the waveform, in the warning colours (the warning chip's), 15 px
+    const auto r = refusalBounds (geometry());
+    if (r.isEmpty()) return;
+    const auto& C = Theme::colours();
+    g.setColour (C.warnBg);
+    g.fillRoundedRectangle (r, 7.f);
+    g.setColour (C.warnBorder);
+    g.drawRoundedRectangle (r.reduced (0.5f), 7.f, 1.f);
+    g.setColour (C.warnInk);
+    g.setFont (Theme::font (15, Weight::semibold));
+    g.drawFittedText (juce::String::fromUTF8 (("Refused: " + refusalText).c_str()), r.reduced (12, 8).toNearestInt(), juce::Justification::centredLeft,
+                      juce::jmax (1, (int) std::lround ((r.getHeight() - 16) / lineHeight (15))), 1.0f);
+}
 
 } // namespace sv::editor::gui

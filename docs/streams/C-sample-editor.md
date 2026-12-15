@@ -93,6 +93,35 @@ recovery record: [docs/parallel/review-03/stream-C.md](../parallel/review-03/str
       silence; channels and Mid; the processed side; keys and work;
     - the gallery, 11 checks;
     - in the integrated app, `--editor-selftest` switches to the tab.
+- **Setting the values of fades, gain, the equaliser and stereo width (PB, 14 December, late evening; the
+  lead's item of 22:45, from A's audit; 564bad51).** Before this the window could only switch these stages on and off.
+  - A click on the Fades or Gain row, or on an equaliser or a stereo width, opens a body under it. In the body:
+    - drag a box, or click it and type, to set the fade lengths, the gain in dB, the band values and the width;
+    - choose the fade curves (the five `tg.fade/1` icons) and the tension;
+    - add or remove bands and set each band's kind.
+  - Each change is one undo step on the recipe's own stage. New controller commands: `fade-in`, `fade-out`,
+    `gain`, `eq-band`, `eq-band-remove`, `width`; new session call `EditSession::setEffectParams`.
+  - The ranges are the schema's (`ParameterRanges.h`, checked against the schema file and validation).
+  - An edit the renderer would refuse for a new reason (a fade longer than the output, a band at Nyquist, gain
+    on a pass band) is refused with the renderer's message.
+  - Refusals are shown over the waveform; `EditorHost` now connects `EditorBinding::onRefused`.
+  - Fix: a fade's bound in `EditSession` is the output's length (`render::outputFrames`), not the region's
+    length in source frames. Before, a sample pitched down refused a valid fade, and one pitched up accepted a
+    fade the renderer then refused. The regression test is in `test_editor_params.cpp`.
+  - The mockup shows the values but not how to change them, so the choices are listed for the owner in
+    GUI-DEVIATIONS §5c (PB-1 to PB-10).
+  - Checks:
+    - `test_editor_params.cpp`, 7 cases: the ranges against the schema and validation; each parameter's value
+      in, stage out and Undo; refusals; the fade bound; rendered output of a fade (exponential and S-curve on
+      a constant), a gain, three eq peak bands at their centre frequency (sine fit) and a width, against
+      expectations written out from the method definitions;
+    - the gallery, 22 checks (images `window-params-fades` and `window-params-refused`, not baselines);
+    - in the integrated app, `--editor-selftest` sets a fade length and a gain, saves, reopens and reads
+      them back.
+  - Verified locally:
+    - gui whole suite 277 of 278 (S-5 only, the intended failure);
+    - gallery 116 of 116;
+    - `--editor-selftest` 29 of 29.
 - **Conversion from old source rates (14 December, evening; the lead's beta defect, DSP-SPECIFICATIONS
   §9.1).** `convert()` takes any whole-Hz source rate from 8 to 192 kHz to an export rate (44.1, 48 or
   96 kHz). Before this it changed rates only between those three, so Stream F's export of items from 8,

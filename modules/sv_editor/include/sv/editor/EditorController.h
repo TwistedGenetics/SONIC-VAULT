@@ -14,6 +14,19 @@
 // (Region, Pitch, Loop, Fades, Gain, Normalise) writes the neutral value and remembers the old one, so
 // switching it on again restores it; the remembered values are interface state, never in the recipe.
 //
+// The parameter controls (PB) set values with these commands, each one undo step labelled with the value:
+//   fade-in, fade-out   a = output frames; text = "<curve>" or "<curve> <shape>" (the schema's curve names;
+//                       the shape is kept only for exponential and logarithmic), empty = the curve as it is
+//   gain                text = dB
+//   eq-band             b = effect, a = band (the band count appends one), text = "<kind> <freq_hz> <gain_db> <q>"
+//   eq-band-remove      b = effect, a = band
+//   width               b = effect, text = the width (0..2)
+//   vintage             b = effect, text = "<machine> <drive> <mix>" (the schema's machine names; drive and mix 0..1)
+// Numbers are JSON number text (recipe::parseDouble; U+2212 is read as a minus). The ranges are the schema's
+// (ParameterRanges.h): validation refuses a value outside them, with its reason. An edit that would make the
+// renderer refuse the recipe for a new reason (a fade longer than the output, a band at or above Nyquist, a
+// gain on a pass band) is refused with the renderer's message and changes nothing.
+//
 // Threading: message thread only, like EditSession. renderForAudition() may run on a worker from a copy
 // of recipe() (Audition.h).
 #include "sv/editor/EditSession.h"
@@ -70,6 +83,21 @@ struct EffectView
     std::string type, name, detail;   // type: the recipe's ("eq", "vintage_sampler", ...)
     bool bypassed = false;
     std::string unavailable;          // non-empty: renderer 0.3.0 refuses it (the renderer's message)
+    /** The parameter controls set it (an eq or a stereo width the renderer implements): its values. */
+    bool editable = false;
+    std::vector<recipe::EqBand> bands;      // eq: the bands, in order
+    std::optional<double> width;            // stereo width: 0 mono, 1 unchanged, 2 double the side
+    /** A vintage sampler's style (the recipe's machine name), drive and mix. */
+    struct Vintage { std::string machine; double drive = 0, mix = 1; };
+    std::optional<Vintage> vintage;
+};
+
+/** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
+struct FadeValue
+{
+    std::int64_t frames = 0;
+    std::string curve = "linear";
+    std::optional<double> shape;
 };
 
 /** What the window shows that comes from the engine. Frames are source frames. */
@@ -102,6 +130,12 @@ struct EditorView
     bool transients = true;
     std::string timeUnavailable;     // the renderer's refusal when a stretch is asked for
     std::vector<EffectView> effects;
+
+    // the parameter controls' values (PB): fades, gain, and what bounds a fade
+    FadeValue fadeInValue, fadeOutValue;
+    double gainDb = 0;
+    std::int64_t outputFrames = 0;   // the rendered length: the longest a fade may be (the renderer's fade_too_long)
+    double sampleRate = 0;           // the output's rate (the source's: repitch keeps it)
 };
 
 class EditorController
@@ -146,6 +180,9 @@ private:
     Applied applyCommand (const Command&);
     Applied applyEdit (const std::string& label, const std::function<EditResult()>& edit);
     Applied stage (const std::string& number, bool on);
+    Applied parameter (const Command&);
+    /** The renderer's messages for `probe` that it does not give for the current recipe. */
+    std::vector<std::string> newRefusals (const recipe::Recipe& probe) const;
 
     EditSession edit;
     std::shared_ptr<const render::SourcePcm> source;

@@ -45,6 +45,9 @@ public:
     std::function<void()> onLayoutChanged;
     /** E-6: Command-E asks to open the sample editor on the selected sample. */
     std::function<void()> onOpenEditor;
+    /** doc 10: the sample editor `editorToken` had its tile dropped on folder or collection `node` (integration-work/A-virtual). */
+    std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
+
     /** Stream F hook (D-51): the Pack builder tab's content, made when the tab is chosen (none: the tab's message). */
     std::function<std::unique_ptr<juce::Component>()> makePackBuilder;
     /** Stream F hook (D-51, the self-test): shows a top-bar tab as a click on it does. */

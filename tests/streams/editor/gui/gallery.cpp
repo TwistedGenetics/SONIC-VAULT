@@ -945,7 +945,7 @@ int main (int argc, char** argv)
         std::vector<W::Event> hostEvents;
         std::vector<std::string> refusedWhy;
         binding.onHostEvent = [&] (const W::Event& e) { hostEvents.push_back (e); };
-        binding.onRefused = [&] (const std::vector<std::string>& why) { refusedWhy = why; };
+        binding.onRefused = [&] (const std::vector<std::string>& why) { refusedWhy = why; bound.showRefusal (why); };   // as the app's host does (PB)
         auto click = [&] (juce::Point<float> p) { auto e = mouse (bound, p); bound.mouseDown (e); bound.mouseUp (e); };
         const auto& bc = bound.content();
         bound.transportView().setPosition (wc.position, wc.positionDetail);
@@ -1010,6 +1010,173 @@ int main (int argc, char** argv)
         bound.button ("Save")->onClick();
         check (hostEvents.size() == 1 && hostEvents[0].name == "save" && ctl.session().recipeHash() == hash, "bound: Save goes to the host; the recipe is unchanged");
         check (overlaps (bound).empty(), "bound: no layout fault after the edits");
+
+        // ---- PB: the parameter bodies set fades, gain, the equaliser's bands and stereo width in the recipe
+        {
+            auto& body = bound.parameterBody();
+            const auto& r = ctl.recipe();
+            auto text = [&] (const std::string& id) { const auto* c = body.cell (id); return c != nullptr && c->format ? c->format (c->value) : std::string(); };
+            auto rowValue = [&] (const std::string& n) { for (const auto& st : bc.stagesAfter) if (st.number == n) return st.value; return std::string(); };
+            const float fxStep = bound.effectBounds (1).getY() - bound.effectBounds (0).getY();   // the effects' spacing (47 px); the rack may scroll
+            // a click on the Fades row's value opens its body under the row; the rack keeps it in view
+            auto row8 = bound.stageBounds ("8");
+            hostEvents.clear();
+            const auto depth0 = ctl.session().undoDepth();
+            click ({ row8.getX() + 120, row8.getCentreY() });
+            row8 = bound.stageBounds ("8");
+            const auto pb = bound.parameterBounds();
+            check (bound.parametersOpen() == "8" && body.isVisible() && std::abs (pb.getY() - (row8.getBottom() + 4)) < 0.01f && pb.getHeight() > 150
+                       && pb.getBottom() <= (float) bound.getHeight() && ctl.session().undoDepth() == depth0 && hostEvents.empty(),
+                   "params: a click on the Fades row opens its body under the row, in view; opening changes nothing");
+            check (text ("fade-out") == "60 ms" && body.cell ("fade-out")->label == "Fade out \xc2\xb7 2,646 fr" && text ("fade-in") == "0 ms"
+                       && body.cell ("curve-out-1")->selected && ! body.cell ("tension-out")->unavailable.empty(),
+                   "params: the Fades body shows the engine's values (fade-out 60 ms = 2,646 fr, equal power; Tension unavailable for it)");
+            save (bound, out, "window-params-fades");
+            check (overlaps (bound).empty(), "params: no layout fault with the Fades body open");
+            // a length typed in ms: one undo step, the row and the waveform follow; Undo restores
+            bound.typeParameter ("fade-out", "150 ms");
+            const auto shown = bound.waveform().getMarks().fadeOut;
+            const auto expectedSpan = ctl.view().fadeOut;
+            check (r.envelope.fadeOut.frames == 6615 && r.envelope.fadeOut.curve == sv::recipe::Curve::equalPower && ctl.session().undoDepth() == depth0 + 1
+                       && bc.history.back().title == "Fade out 150 ms" && rowValue ("8") == "out 150 ms \xc2\xb7 6,615 fr \xc2\xb7 eq. power"
+                       && shown && expectedSpan && *shown == *expectedSpan && text ("fade-out") == "150 ms",
+                   "params: \"150 ms\" typed into Fade out sets 6,615 output frames: one undo step; the row, the body and the waveform's fade follow");
+            bound.button ("Undo")->onClick();
+            check (r.envelope.fadeOut.frames == 2646 && text ("fade-out") == "60 ms" && bound.parametersOpen() == "8", "params: Undo restores the fade; the body stays open with it");
+            bound.button ("Redo")->onClick();
+            // a curve icon, then the tension it makes available
+            body.press ("curve-out-3");
+            const bool curve = r.envelope.fadeOut.curve == sv::recipe::Curve::exponential && body.cell ("curve-out-3")->selected
+                               && body.cell ("tension-out")->unavailable.empty() && bc.history.back().title == "Fade out curve";
+            bound.typeParameter ("tension-out", "0.4");
+            check (curve && r.envelope.fadeOut.shape == 0.4 && text ("tension-out") == "+0.40" && bc.history.back().title == "Fade out tension",
+                   "params: the Exponential icon sets the curve and makes Tension available; 0.4 typed sets it (one step each)");
+            // a drag of the Fade in box: one value on release, one undo step
+            {
+                const auto depth = ctl.session().undoDepth();
+                const auto b = body.cell ("fade-in")->bounds.getCentre();
+                body.mouseDown (mouse (body, b));
+                for (float dy : { -10.f, -25.f, -40.f })
+                {
+                    juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y + dy }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &body, &body,
+                                           juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
+                    body.mouseDrag (drag);
+                }
+                const bool untouched = ctl.session().undoDepth() == depth && r.envelope.fadeIn.frames == 0 && text ("fade-in") == "100 ms";
+                juce::MouseEvent up (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y - 40 }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &body, &body,
+                                     juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, true);
+                body.mouseUp (up);
+                check (untouched && r.envelope.fadeIn.frames == 4410 && ctl.session().undoDepth() == depth + 1 && bc.history.back().title == "Fade in 100 ms"
+                           && bound.waveform().getMarks().fadeIn.has_value(),
+                       "params: dragging Fade in up 40 px shows 100 ms while dragging and sets 4,410 frames once, on release; the waveform shows the fade-in");
+            }
+            // a refused value: the renderer's reason over the waveform, nothing changed
+            {
+                const auto hash = ctl.session().recipeHash();
+                bound.typeParameter ("fade-out", "100 s");
+                const bool reason = bound.refusalShown().find ("is longer than the output") != std::string::npos && ! refusedWhy.empty();
+                save (bound, out, "window-params-refused");
+                juce::Image img = bound.createComponentSnapshot (bound.getLocalBounds(), true, 1.0f);
+                const auto g = bound.waveform().getBoundsInParent();
+                const bool painted = img.getPixelAt (g.getX() + 20, g.getY() + 44) == C.warnBg;   // inside the banner, left of its text
+                check (reason && painted && ctl.session().recipeHash() == hash && text ("fade-out") == "150 ms",
+                       "params: a fade longer than the output is refused with the renderer's reason, shown over the waveform in the warning colours; nothing changes");
+                bound.typeParameter ("fade-out", "loud");
+                check (bound.refusalShown() == "\"loud\" is not a length (ms, s or fr)" && ctl.session().recipeHash() == hash,
+                       "params: text that is not a length is refused in the window, with its reason; nothing is sent");
+                bound.typeParameter ("fade-out", "2646 fr");
+                check (bound.refusalShown().empty() && r.envelope.fadeOut.frames == 2646, "params: a length in frames is set; the next change of the recipe clears the refusal");
+            }
+            // the Gain row: its body, a drag and a typed value; the status still switches it
+            row8 = bound.stageBounds ("8");
+            click ({ row8.getX() + 120, row8.getCentreY() });   // the Fades body closes
+            const bool closed = bound.parametersOpen().empty() && ! body.isVisible();
+            auto row9 = bound.stageBounds ("9");
+            click ({ row9.getX() + 120, row9.getCentreY() });
+            {
+                const auto depth = ctl.session().undoDepth();
+                const auto b = body.cell ("gain") != nullptr ? body.cell ("gain")->bounds.getCentre() : juce::Point<float>();
+                body.mouseDown (mouse (body, b));
+                juce::MouseEvent drag (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y - 30 }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &body, &body,
+                                       juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
+                body.mouseDrag (drag);
+                body.mouseUp (drag);
+                check (closed && bound.parametersOpen() == "9" && r.level.gainDb == 3.0 && ctl.session().undoDepth() == depth + 1 && bc.history.back().title == "Gain +3.0 dB"
+                           && rowValue ("9") == "+3.0 dB",
+                       "params: a second click closes the Fades body; the Gain body's box dragged up 30 px sets +3.0 dB (0.1 dB a pixel): one undo step");
+            }
+            bound.typeParameter ("gain", "\xe2\x88\x92" "4.5 dB");
+            check (r.level.gainDb == -4.5 && text ("gain") == "\xe2\x88\x92" "4.5 dB" && bc.history.back().title == "Gain \xe2\x88\x92" "4.5 dB",
+                   "params: \"\xe2\x88\x92" "4.5 dB\" typed sets the gain (the window's minus sign is read)");
+            row9 = bound.stageBounds ("9");
+            click ({ row9.getRight() - 30, row9.getCentreY() });
+            check (r.level.gainDb == 0 && bound.parametersOpen() == "9" && text ("gain") == "0.0 dB", "params: the Gain row's status still switches the gain off");
+            click ({ row9.getRight() - 30, row9.getCentreY() });
+            check (r.level.gainDb == -4.5, "params: and on again, back to the value set");
+            bound.typeParameter ("gain", "60");
+            check (r.level.gainDb == -4.5 && bound.refusalShown().find ("/level/gain_db") != std::string::npos,
+                   "params: a gain beyond the schema's +48 dB is refused by validation, with its reason in the window");
+            // the equaliser (the mockup's Filter: one high-pass band): its body under the effect
+            bound.openParameters ("");
+            auto fx0 = bound.effectBounds (0);
+            click ({ fx0.getX() + 80, fx0.getCentreY() });
+            const auto fxBody = bound.parameterBounds();
+            check (bound.parametersOpen() == "fx0" && std::abs (fxBody.getY() - (fx0.getBottom() + 5)) < 0.01f
+                       && std::abs (bound.effectBounds (1).getY() - bound.effectBounds (0).getY() - (fxStep + fxBody.getHeight() + 5)) < 0.01f
+                       && body.cell ("band-0-kind")->text == "High-pass \xe2\x96\xbe" && text ("band-0-freq") == "40 Hz" && ! body.cell ("band-0-gain")->unavailable.empty()
+                       && text ("band-0-q") == "Q 0.71",
+                   "params: a click on the Filter opens its band under it (the next effects move down): High-pass, 40 Hz, no gain, Q 0.71");
+            bound.typeParameter ("band-0-freq", "80 Hz");
+            const bool freq = std::get<sv::recipe::EqParams> (r.effects[0].params).bands[0].freqHz == 80 && bc.history.back().title == "Filter band 1";
+            body.press ("band-add");
+            bound.typeParameter ("band-1-gain", "+6");
+            bound.typeParameter ("band-1-freq", "2.5k");
+            bound.typeParameter ("band-1-q", "Q 1.4");
+            bound.typeParameter ("band-1-kind", "high shelf");
+            auto bandsNow = [&] { return std::get<sv::recipe::EqParams> (ctl.recipe().effects[0].params).bands; };
+            auto bands = bandsNow();
+            check (freq && bands.size() == 2 && bands[1] == sv::recipe::EqBand { sv::recipe::EqBandKind::highShelf, 2500, 6, 1.4 } && bc.effects[0].name == "Equaliser"
+                       && text ("band-1-freq") == "2.50 kHz",
+                   "params: 80 Hz typed moves the high-pass; + Add band adds a peak at 1 kHz; its gain, frequency (2.5k), Q and kind (high shelf) are set");
+            bound.typeParameter ("band-1-freq", "22.05 kHz");
+            bands = bandsNow();
+            check (bands[1].freqHz == 2500 && bound.refusalShown().find ("Nyquist") != std::string::npos,
+                   "params: a band at half the sample rate is refused with the renderer's reason");
+            body.press ("band-1-remove");
+            check (bandsNow().size() == 1 && bc.effects[0].name == "Filter" && body.cell ("band-1-kind") == nullptr, "params: \xe2\x88\x92 removes the band");
+            // stereo width: added from the Effects menu (as its choice does), its body opens
+            bound.onEvent ({ "effect-add", 0, 0, "Stereo width" });
+            bound.openParameters ("fx3");
+            bound.typeParameter ("width", "150 %");
+            check (bound.parametersOpen() == "fx3" && std::get<sv::recipe::StereoWidthParams> (r.effects[3].params).width == 1.5 && text ("width") == "150 %"
+                       && bc.effects[3].detail == "150 %" && bc.history.back().title == "Stereo width 150 %",
+                   "params: the stereo width's body sets 150 % (width 1.5)");
+            check (overlaps (bound).empty(), "params: no layout fault with an effect's body open");
+            // the vintage sampler (tg.vintage/1): added from the Effects menu (as its choice does); its body sets the style, drive and mix
+            bound.onEvent ({ "effect-add", 0, 0, "Vintage sampler" });
+            bound.openParameters ("fx4");
+            const bool added = bound.parametersOpen() == "fx4" && bc.effects.size() == 5 && bc.effects[4].unavailable.empty()
+                               && body.cell ("vintage-style") != nullptr && body.cell ("vintage-style")->text == "SP-1200 style \xe2\x96\xbe"
+                               && text ("vintage-drive") == "0.00" && text ("vintage-mix") == "100 %";
+            bound.typeParameter ("vintage-style", "MPC60 style");
+            bound.typeParameter ("vintage-drive", "0.3");
+            bound.typeParameter ("vintage-mix", "70");
+            const auto& vs = std::get<sv::recipe::VintageSamplerParams> (ctl.recipe().effects[4].params);
+            check (added && vs == sv::recipe::VintageSamplerParams { sv::recipe::SamplerMachine::mpc60, 0.3, 0.7 } && ctl.recipe().effects[4].algorithm == "tg.vintage/1"
+                       && bc.effects[4].detail == "MPC60 style \xc2\xb7 drive 0.30 \xc2\xb7 mix 70 %" && bc.history.back().title == "Vintage sampler mix 70 %",
+                   "params: a vintage sampler added from the menu is the SP-1200 style (tg.vintage/1); its body sets the MPC60 style, drive 0.30 and mix 70 %");
+            bound.typeParameter ("vintage-style", "s950");
+            check (std::get<sv::recipe::VintageSamplerParams> (ctl.recipe().effects[4].params).machine == sv::recipe::SamplerMachine::mpc60
+                       && bound.refusalShown().find ("the S950 style") != std::string::npos,
+                   "params: the S950 style is refused with the renderer's reason (its rate needs a decision)");
+            check (bc.effects[1].unavailable == W::reason ("vintage") && ! bc.effects[1].editable,
+                   "params: the mockup's vintage sampler (it pins tg.eracrush/1) stays unavailable, with the window's reason");
+            save (bound, out, "window-params-vintage");
+            bound.openParameters ("");
+            check (! body.isVisible() && std::abs (bound.effectBounds (1).getY() - bound.effectBounds (0).getY() - fxStep) < 0.01f && std::abs (fxStep - 47) < 0.01f,
+                   "params: closed, the effects are 47 px apart again");
+            bound.showRefusal ({});
+        }
     }
 
     // the same content again for the size variants: the minimum size (1360 x 860) and with modules collapsed

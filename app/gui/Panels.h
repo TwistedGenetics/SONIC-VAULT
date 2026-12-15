@@ -8,6 +8,11 @@
 
 namespace sv::gui {
 
+/** Owner question A-Q3 (docs/parallel/owner-questions/A.md): draw the proposed replacements for the two texts of the
+    approved screenshots that still say "arrive in Phase 3". Off by default, so the approved baselines are drawn as
+    approved; the screenshot mode turns it on with --candidate-texts to render the candidates for the owner. */
+void setCandidateTexts (bool on);
+
 class TopBar final : public juce::Component, private juce::TextEditor::Listener
 {
 public:
@@ -49,10 +54,11 @@ private:
     juce::Rectangle<float> button (int i) const;
 };
 
-class Sidebar final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, private juce::Timer
+class Sidebar final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget,
+                      private juce::Timer
 {
 public:
-    explicit Sidebar (AppModel& m) : model (m) {}
+    explicit Sidebar (AppModel& m) : model (m) { setWantsKeyboardFocus (true); }   // D-51: Return renames the pressed row
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
     // browser, which drags the original files out, or from the Finder) and become references.
@@ -63,6 +69,14 @@ public:
     void fileDragMove (const juce::StringArray& files, int x, int y) override;
     void fileDragExit (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
+    // doc 10 (integration-work/A-virtual): the sample editor's tile dragged from its window onto a folder or
+    // collection adds that editor's virtual sample there. The editor (EditorHost) starts the drag; the drop
+    // is handed back to it through onEditorTileDropped (it asks to save first when it has unsaved changes).
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
+    std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
     /** Screenshots: the feedback of dragging `node` (or, with nodes empty, these samples) to `at` (sidebar
         coordinates), exactly as during a real drag. */
     void previewNodeDrag (std::int64_t node, juce::Point<float> at, bool copy = false);
@@ -109,6 +123,7 @@ private:
     };
     DropPlan planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy);
     DropPlan planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p);
+    DropPlan planVirtualDrop (const juce::var& tile, juce::Point<float> p);
     void showDrag (const DropPlan& plan, juce::Point<float> at, const juce::String& chip, const std::string& icon, juce::Colour colour, int badge);
     void timerCallback() override;
     DragView drag;
@@ -142,6 +157,9 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void updateFromModel();
     void ensureSelectionVisible();
+    /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    std::function<void()> onOpenVirtual;
 private:
     void scrollBarMoved (juce::ScrollBar*, double) override;
     juce::Rectangle<int> content() const;
@@ -159,7 +177,8 @@ private:
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
     int reorderFrom = -1, reorderTo = -1;
-    juce::Rectangle<float> orderBox;
+    juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)
+    std::unique_ptr<OrderPlayer> orderPlayer;
 };
 
 class Rack final : public juce::Component

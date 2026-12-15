@@ -1217,6 +1217,27 @@ TEST_CASE ("Alias records are written with no transaction open, and resolution r
 #if ! defined(_WIN32)
 // KI-72: the disk-image tests list who holds an image before each detach (DiskImages.h). The parsing and
 // the retry rule, on every non-Windows system:
+TEST_CASE ("KI-72: a failed hdiutil create or attach is tried again only for a transient system error, and its message is kept", "[discovery][macos-support]")
+{
+    // the messages hdiutil gives for busy system resources (make_dmg.sh retries the first on the release image)
+    CHECK (transientHdiutilError ("hdiutil: create failed - Resource temporarily unavailable\n"));
+    CHECK (transientHdiutilError ("hdiutil: attach failed - resource busy\n"));
+    // anything else is a real failure and is not retried
+    CHECK_FALSE (transientHdiutilError ("hdiutil: create failed - No space left on device\n"));
+    CHECK_FALSE (transientHdiutilError ("hdiutil: create: unknown file system type\n"));
+    CHECK_FALSE (transientHdiutilError (""));
+    // runHdiutil keeps what the command wrote to stdout and stderr, and its exit code (here without hdiutil: a
+    // missing command exits 127 from the shell, with the shell's message)
+    std::string said;
+#if defined(__APPLE__)
+    CHECK (runHdiutil ("info", said) == 0);   // the real tool
+    CHECK (! said.empty());
+#else
+    CHECK (runHdiutil ("info", said) == 127);
+    CHECK (said.find ("hdiutil") != std::string::npos);
+#endif
+}
+
 TEST_CASE ("KI-72: a failed disk-image detach is tried again only when system processes hold the volume, never when this process does", "[discovery][macos-support]")
 {
     const std::string lsof = "p91\ncmds\nfcwd\nn/private/tmp/sv-test/mnt\np92\ncmdworker_shared\nf12\nn/private/tmp/sv-test/mnt/.Spotlight-V100/Store-V2/x\n"

@@ -1,12 +1,21 @@
 #include "AppModel.h"
+#include "Organisation.h"      // Stream B: recentlyDeletedRowId
 #include "MacSystem.h"
 #include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/analysis/Features.h"
+#include "sv/audio_io/PcmReader.h"
+#include "sv/contracts/Render.h"
 #include "sv/db/Database.h"
+#include "sv/editor/EditorDocument.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/render/Render.h"
+#include "sv/render/Renderer.h"
 #include "sv/library/NameParser.h"
+#include "sv/library/ml_Suggestions.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -96,6 +105,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     // Stream B: organisation changes (collapse first) go through the Organiser and the F-06 journal;
     // Edit > Undo takes the newest step of either kind, metadata edits included.
     organiser = std::make_unique<virt::Organiser> (*db);
+    // Stream B (D-09, D-51): copies of virtual samples are independent, made by Stream C's recipe store.
+    virtualCopier = std::make_unique<virt::RecipeStoreCopier>();
+    organiser->setVirtualSampleCopier (virtualCopier.get());
     {
         virt::UndoSession::OtherStack metadata;
         metadata.canUndo = [this] { return ! undoStack.empty(); };
@@ -129,6 +141,15 @@ AppModel::AppModel (Options o) : opts (std::move (o))
                 if (flag->load() && onWaveforms) onWaveforms();
             });
         });
+    }
+    {
+        // Stream E (D-51): duplicates and Find Similar Sounds, indexed on the service's own thread; its cache
+        // (fingerprints and verified pairs, rebuildable) beside the peaks file.
+        similarity::service::Options so;
+        so.database = opts.database;
+        so.cache = (opts.peaks.empty() ? platform::cacheFolder() : opts.peaks.parent_path()) / "similarity-cache.sqlite";
+        similar = std::make_unique<similarity::service::LibrarySimilarity> (so);
+        if (opts.autoUpdate) similar->requestUpdate();
     }
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
@@ -174,9 +195,11 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     {
         const auto metadata = library::outdatedMetadataCount (*db);
         const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
-        if (metadata > 0 || measurements > 0)
+        const auto suggestions = library::outdatedSuggestionCount (*db);   // Stream D (D-51): only when a method changed
+        if (metadata > 0 || measurements > 0 || suggestions > 0)
             rescan (false, 0, "start-up update: " + std::to_string (metadata) + " files with outdated classification, "
-                              + std::to_string (measurements) + " with outdated measurements");
+                              + std::to_string (measurements) + " with outdated measurements"
+                              + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string()));
     }
 }
 
@@ -193,6 +216,7 @@ AppModel::~AppModel()
     worker.reset();           // stream B's organisation worker (screen 08, large undo): asked to stop, waited for
     waitForBackgroundJobs();
     jassert (backgroundJobsRunning() == 0);
+    similar.reset();     // Stream E: stops its indexing thread (after the jobs that query it)
     waveforms.reset();   // stops its workers before anything they could call back into goes
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
@@ -399,6 +423,13 @@ void AppModel::select (int index, bool audition)
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
     ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
+    if (! playProblem.empty() || ! playPending.empty())
+    {
+        playProblem.clear();        // a virtual sample's refusal or render is about the row chosen before
+        playPending.clear();
+        virtualAuditionGeneration->fetch_add (1);
+        notify (onStatus);
+    }
     notify (onSelection);
     if (audition) auditionSelected();
     // Prefetch neighbours so arrow-key browsing starts immediately.
@@ -925,6 +956,18 @@ void AppModel::buildOrganisationTree()
     };
     addChildren (std::nullopt, 0);
 
+    // Stream B (D-51; doc 10 §2): "Recently deleted" while it holds virtual samples; it opens their list.
+    if (const auto deleted = db->scalarInt ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NOT NULL"); deleted > 0)
+    {
+        TreeItem rd;
+        rd.kind = TreeItem::Kind::collection;
+        rd.id = recentlyDeletedRowId;
+        rd.label = "Recently deleted";
+        rd.iconKey = "ui.restore";
+        rd.count = deleted;
+        treeItems.push_back (rd);
+    }
+
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     heading.collapsed = librariesHeadingCollapsed;
     treeItems.push_back (heading);
@@ -988,44 +1031,64 @@ std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt
 }
 
 std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                                         const std::optional<std::string>& colour, std::string& error)
+                                                         const std::optional<std::string>& colour, std::string& error, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("create smart folder");
     if (auto why = writesBlocked()) { error = *why; return std::nullopt; }   // SV-R26
     std::optional<virt::NodeId> parentId;
     if (parent) parentId = virt::NodeId { *parent };
     std::optional<std::int64_t> created;
+    // Stream B (D-51; screen 05 deviation 8): the folder and its colour are one undo step.
     auto r = undoSession->organisation ([&]
     {
-        auto c = organiser->createSmartFolder (name, parentId, q);
-        if (c) created = c->value;
-        return c ? sv::Result<void>() : sv::Result<void> (c.error());
+        return organiser->batch ("New smart folder \xE2\x80\x9C" + name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            auto c = organiser->createSmartFolder (name, parentId, q);
+            if (! c) return c.error();
+            created = c->value;
+            if (colour)
+                if (auto x = organiser->setColour (*c, colour); ! x) return x;
+            if (iconId) return organiser->setIcon (*c, iconId);
+            return {};
+        });
     });
     if (! r) { error = r.error().message; return std::nullopt; }
-    if (colour)
-        if (auto c = undoSession->organisation ([&] { return organiser->setColour (virt::NodeId { *created }, colour); }); ! c)
-            error = "The smart folder was made, but its colour was not set: " + c.error().message;
     afterOrganisationChange();
     return created;
 }
 
 bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                  const std::optional<std::string>& colour, std::string& error)
+                                  const std::optional<std::string>& colour, std::string& error, bool setIcon, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("save smart folder");
     if (auto why = writesBlocked()) { error = *why; return false; }   // SV-R26
     const virt::NodeId node { id };
     auto current = organiser->node (node);
     if (! current) { error = current.error().message; return false; }
-    auto step = [&] (const std::function<sv::Result<void>()>& f) { auto r = undoSession->organisation (f); if (! r) error = r.error().message; return r.ok(); };
-    bool ok = true;
-    if (auto stored = organiser->smartQuery (node); ! stored || ! (*stored == q))
-        ok = step ([&] { return organiser->setSmartQuery (node, q); });
-    if (ok && current->name != name) ok = step ([&] { return organiser->rename (node, name); });
+    // Stream B (D-51; screen 05 deviation 8): the rules, name, place and colour are saved as one undo step.
     const std::optional<std::int64_t> currentParent = current->parent ? std::optional<std::int64_t> (current->parent->value) : std::nullopt;
-    if (ok && currentParent != parent)
-        ok = step ([&] { std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent }; return organiser->move (node, to, std::nullopt); });
-    if (ok && current->colour != colour) ok = step ([&] { return organiser->setColour (node, colour); });
+    auto r = undoSession->organisation ([&]
+    {
+        return organiser->batch ("Edit smart folder \xE2\x80\x9C" + current->name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            if (auto stored = organiser->smartQuery (node); ! stored || ! (*stored == q))
+                if (auto x = organiser->setSmartQuery (node, q); ! x) return x;
+            if (current->name != name)
+                if (auto x = organiser->rename (node, name); ! x) return x;
+            if (currentParent != parent)
+            {
+                std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent };
+                if (auto x = organiser->move (node, to, std::nullopt); ! x) return x;
+            }
+            if (current->colour != colour)
+                if (auto x = organiser->setColour (node, colour); ! x) return x;
+            const std::optional<std::int64_t> currentIcon = current->icon ? std::optional<std::int64_t> (current->icon->id) : std::nullopt;
+            if (setIcon && currentIcon != iconId) return organiser->setIcon (node, iconId);
+            return {};
+        });
+    });
+    if (! r) error = r.error().message;
+    const bool ok = r.ok();
     afterOrganisationChange();
     return ok;
 }
@@ -1281,7 +1344,10 @@ AppModel::SidebarCounts computeNodeCounts (db::Database& conn, const std::functi
     AppModel::SidebarCounts out;
     auto st = conn.prepare ("WITH RECURSIVE tree(root, id) AS (SELECT id, id FROM collection_nodes WHERE trashed_at IS NULL AND kind <> 'smart_folder'"
                             " UNION ALL SELECT tree.root, c.id FROM collection_nodes c JOIN tree ON c.parent_id = tree.id WHERE c.trashed_at IS NULL)"
-                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id GROUP BY tree.root");
+                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id"
+                            // Stream B (D-51): a reference to a virtual sample in Recently deleted is hidden, so it is not counted
+                            " AND NOT EXISTS (SELECT 1 FROM virtual_samples v WHERE v.id = i.virtual_id AND v.trashed_at IS NOT NULL)"
+                            " GROUP BY tree.root");
     while (st.step()) out.nodes[st.int64 (0)] = st.int64 (1);
     const auto vocabulary = library::Vocabulary::load (conn);
     search::Engine engine (conn, vocabulary);
@@ -1579,6 +1645,62 @@ Detail AppModel::detail (std::int64_t id)
         if (st.state == library::StageState::outdated || st.state == library::StageState::queued) v += " (" + st.version + "; current " + st.current + ")";
         else if (st.state == library::StageState::complete || st.state == library::StageState::unavailable) v += " (" + st.version + ")";
         d.stages.emplace_back (st.label, v);
+    }
+    // Stream D (D-51): suggestions from the audio (tempo, key, root note, octave check). Shown, never applied: the
+    // values above, yours included, are unchanged by them (ml_Suggestions.h).
+    {
+        static const char* const pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        auto gateText = [] (const std::string& g) -> std::string
+        {
+            if (g == "not_rhythmic") return "not rhythmic";
+            if (g == "static_harmony") return "one chord or note";
+            if (g == "percussive") return "mostly percussive";
+            if (g == "atonal") return "no clear tonal centre";
+            if (g == "ambiguous") return "two keys fit equally";
+            if (g == "too_short") return "too short";
+            if (g == "silent") return "silent";
+            if (g == "not_single_pitch") return "not a single pitch";
+            if (g == "no measured pitch to check") return "no measured pitch to check";
+            if (g.rfind ("longer than", 0) == 0) return g.substr (0, g.find (':'));   // "longer than 60 s"
+            return g;
+        };
+        auto verdictText = [] (const std::string& v) -> std::string
+        {
+            if (v == "consistent") return "the measured pitch is the fundamental";
+            if (v == "suspect_high") return "the measured pitch is probably an octave too high";
+            if (v == "suspect_low") return "the measured pitch is probably an octave too low";
+            if (v == "weak_fundamental") return "weak fundamental: the octave is undetermined";
+            if (v == "ambiguous") return "octave stack: the octave is undetermined";
+            if (v == "inconsistent") return "the measured pitch does not explain the partials";
+            return v;
+        };
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        for (const auto& g : library::suggestionsFor (*db, id))
+        {
+            Detail::SuggestionRow row;
+            row.label = g.label;
+            if (g.state.empty()) row.value = "not measured yet";
+            else if (g.state == "failed") row.value = "failed";
+            else if (! g.applies) row.value = "not suggested for this content type";
+            else if (g.hasValue)
+            {
+                if (g.stage == "tempo" && g.number) row.value = fmt1 (*g.number, 1) + " BPM";
+                else if (g.stage == "key" && g.text) row.value = *g.text;
+                else if (g.stage == "root_note") row.value = g.number ? midiNoteName ((int) std::lround (*g.number), naming)
+                                                                       : std::string (pcNames[((g.pitchClass.value_or (0) % 12) + 12) % 12]) + ", octave undetermined";
+                else if (g.stage == "octave_check" && g.text) row.value = verdictText (*g.text);
+            }
+            else row.value = "none: " + gateText (g.gate);
+            row.meta = g.method.empty() ? std::string ("no result yet") : g.method;
+            if (g.rawScore && g.stage != "octave_check") row.meta += ", raw score " + fmt1 (*g.rawScore, 2) + " (uncalibrated)";
+            if (g.checkedHz) row.meta += ", checked " + fmt1 (*g.checkedHz, 1) + " Hz";
+            if (g.fieldCleared) row.meta += "; you set none, kept";
+            else if (g.fieldSource == "user_override" || g.fieldSource == "user_confirmed") row.meta += "; your value is kept";
+            else if (g.fieldLocked) row.meta += "; the locked value is kept";
+            row.stale = ! g.state.empty() && ! g.current;
+            if (row.stale) row.meta += scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
+            d.suggestions.push_back (std::move (row));
+        }
     }
     // SV-R24: each editable field's provenance, and what automation would give without your value.
     {
@@ -2245,6 +2367,7 @@ void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& rea
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
     o.reason = reason;
+    o.suggestions = true;   // Stream D (D-51): tempo, key and root-note suggestions after the decode pass (never applied)
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
@@ -2271,6 +2394,8 @@ void AppModel::pauseAnalysis (bool p)
 std::string AppModel::statusText() const
 {
     if (! editError.empty()) return editError;
+    if (! playProblem.empty()) return playProblem;
+    if (! playPending.empty()) return playPending;
     if (! organisationJobText.empty()) return organisationJobText;     // Stream B: a large undo or redo on the worker
     if (! scanner) return "Library up to date";
     const auto& p = scanner->progress();
@@ -2280,6 +2405,8 @@ std::string AppModel::statusText() const
         case 1: return "Finding samples: " + std::to_string (p.discovered.load()) + " in " + std::to_string (p.directoriesVisited.load()) + " folders";
         case 2:
         {
+            if (p.suggesting.load())   // Stream D (D-51): the suggestion pass after the decode pass
+                return "Measuring suggestions (tempo, key, root note) " + std::to_string (p.suggestionDone.load()) + " of " + std::to_string (p.suggestionTotal.load());
             const auto done = p.analysed.load() + p.failed.load();
             const double eta = p.etaSeconds();
             const auto again = p.remeasured.load();
@@ -2362,6 +2489,7 @@ void AppModel::poll()
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
             recordFinishedScan();
+            if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
             waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
@@ -2373,6 +2501,7 @@ void AppModel::poll()
             rescan (false, 0, why + " (requested during the previous scan)");
         }
     }
+    if (similar) similar->setPaused (paused || scanningNow);   // Stream E: indexing waits for scans and "Pause analysis"
     handleFileChanges (nowMs);
     handleVolumeChanges (nowMs);
     // With automatic checkpoints off on this connection, an idle app checkpoints the WAL on a worker
@@ -2603,7 +2732,13 @@ void AppModel::auditionSelected()
 {
     StallScope stallScope ("start audition");
     auto* r = row (selected);
-    if (! r || r->id <= 0 || ! audioAvailable()) return;      // not a catalogue sample (screen 07): nothing to play
+    if (r && r->id < 0)
+    {
+        // a virtual sample of a saved order (doc 10): rendered on a worker, then played; a pending reference plays nothing
+        if (const auto v = selectedVirtualId(); v && audioAvailable()) auditionVirtual (*v);
+        return;
+    }
+    if (! r || r->id <= 0 || ! audioAvailable()) return;
     const auto id = r->id;
     // Closeout: an audition whose first block was rendered since the last poll is recorded now, not
     // lost when this request replaces it (fast browsing); one that never played is recorded as such.
@@ -2696,7 +2831,211 @@ void AppModel::auditionSelected()
     });
 }
 
+void AppModel::auditionSample (std::int64_t id)
+{
+    // Stream E (the Similar tab): a match is played without selecting it. A pending audition of the selection
+    // that has not started is recorded as replaced, as a newer request would (SV-R18 evidence stays exact).
+    if (id <= 0 || ! audioAvailable()) return;
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
+    if (auto c = loader.cached (id, engine.deviceRate()))
+    {
+        engine.play (c, loop);
+        notify (onTransport);
+        return;
+    }
+    const auto where = samplePath (id);
+    if (! where.available()) return;
+    const auto flag = alive;
+    loader.request (id, where.path, engine.deviceRate(), [this, flag] (engine::ClipPtr clip, std::string)
+    {
+        if (! clip) return;
+        juce::MessageManager::callAsync ([this, flag, clip]
+        {
+            if (! *flag) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
+
+std::optional<std::string> AppModel::recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
+                                                         std::optional<similarity::PairDecision> decision, std::optional<double> shownScore)
+{
+    if (! similar) return std::string ("Similarity is not available in this build.");
+    if (auto why = writesBlocked()) return why;
+    StallScope scope ("near-duplicate decision");
+    const auto r = decision ? similar->decide (*db, sampleId, otherId, *decision, shownScore) : similar->withdraw (*db, sampleId, otherId);
+    if (! r) return r.error().message;
+    return std::nullopt;
+}
+
 void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
+
+// ------------------------------------------------------------------------- virtual samples (doc 10)
+std::optional<std::int64_t> AppModel::selectedVirtualId()
+{
+    const auto* r = row (selected);
+    const auto* m = manualRow (selected);
+    if (r && r->id < 0 && m && m->kind == ManualRow::Kind::virtualSample) return -r->id;
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> AppModel::virtualSampleSource (std::int64_t virtualId)
+{
+    auto v = editor::RecipeStore (*db).virtualSample (virtualId);
+    if (! v) return std::nullopt;
+    return v->sourceSampleId;
+}
+
+bool AppModel::addVirtualSamples (std::int64_t node, const std::vector<std::int64_t>& virtualIds)
+{
+    std::vector<virt::ItemRef> refs;
+    for (auto id : virtualIds) refs.push_back ({ virt::ItemRef::Kind::virtualSample, id });
+    return organise ("Could not add the virtual sample", [&]() -> sv::Result<void>
+    {
+        auto r = organiser->addItems (virt::NodeId { node }, refs);
+        if (! r) return r.error();
+        return {};
+    });
+}
+
+void AppModel::keepVirtualRender (const std::string& key, engine::ClipPtr clip)
+{
+    if (! clip) return;
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == key) { virtualRenders.splice (virtualRenders.begin(), virtualRenders, it); return; }
+    const std::size_t bytes = clip->samples.size() * sizeof (float);
+    if (bytes > virtualRenderBudget) return;
+    // the least recently used go first; the engine keeps its own reference to a clip that is sounding
+    while (! virtualRenders.empty() && virtualRenderBytes + bytes > virtualRenderBudget)
+    {
+        virtualRenderBytes -= virtualRenders.back().bytes;
+        virtualRenders.pop_back();
+    }
+    virtualRenders.push_front ({ key, std::move (clip), bytes });
+    virtualRenderBytes += bytes;
+}
+
+void AppModel::auditionVirtual (std::int64_t virtualId)
+{
+    StallScope stallScope ("start virtual sample audition");
+    // a catalogue audition waiting for its sound is replaced, as by another sample (the report counts it)
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a newer audition request before it played");
+    const int generation = virtualAuditionGeneration->fetch_add (1) + 1;
+    playProblem.clear();
+    playPending.clear();
+    auto refuse = [this] (const std::string& name, const std::string& why)
+    {
+        playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why;
+        notify (onStatus);
+    };
+    editor::RecipeStore store (*db);
+    auto v = store.virtualSample (virtualId);
+    if (! v) { refuse ("virtual sample " + std::to_string (virtualId), v.error().message); return; }
+    auto recipe = store.recipe (v->recipeId);
+    if (! recipe) { refuse (v->name, recipe.error().message); return; }
+    // a recipe this renderer refuses plays nothing, with the renderer's own reason
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, problems.front().message); return; }
+    // the source: its library online, its file there, and still the PCM the recipe was made from (the
+    // catalogue's PCM hash; the render verifies the decoded PCM again)
+    std::string libraryName, libraryState, status, audioHash;
+    bool enabled = true;
+    {
+        auto st = db->prepare ("SELECT l.name, l.state, l.enabled, s.status, lower(hex(s.audio_hash)) FROM sample_files s"
+                               " JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+        st.bind (1, v->sourceSampleId);
+        if (! st.step()) { refuse (v->name, "its source sample is no longer in the library"); return; }
+        libraryName = st.text (0); libraryState = st.text (1); enabled = st.int32 (2) != 0; status = st.text (3); audioHash = st.text (4);
+    }
+    if (libraryState == "offline" || ! enabled) { refuse (v->name, "its source is on " + libraryName + ", which is offline"); return; }
+    if (status == "missing") { refuse (v->name, "its source file is missing"); return; }
+    // the catalogue keeps the 16 bytes of the same hash (sv-pcm-f32le/1) that the recipe writes as "xxh3-128:<32 hex>"
+    if (audioHash.size() == 32 && recipe->source.audioHash.rfind ("xxh3-128:", 0) == 0 && recipe->source.audioHash.substr (9) != audioHash)
+    {
+        refuse (v->name, "its source file has changed since the virtual sample was made");
+        return;
+    }
+    const auto where = samplePath (v->sourceSampleId);
+    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
+    {
+        refuse (v->name, "its source file is not available (the target of the Finder alias or folder link it was found through is away)");
+        return;
+    }
+    // the render key (C4) from the recipe's own description of its source: no audio is read for a key
+    contracts::PcmInfo info;
+    info.channels = (int) recipe->source.channels;
+    info.sampleRate = (double) recipe->source.sampleRate;
+    info.frames = recipe->source.frames;
+    info.pcmHash = recipe->source.audioHash;
+    const render::FileRenderer renderer;
+    const auto key = renderer.keyFor (info, *recipe, render::RenderSettings {});
+    if (! key) { refuse (v->name, key.error().message); return; }
+    const double rate = engine.deviceRate();
+    const std::string cacheKey = contracts::renderKeyDigest (*key) + "@" + std::to_string ((long long) std::llround (rate));
+    for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
+        if (it->key == cacheKey)
+        {
+            virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
+            engine.play (it->clip, loop);
+            notify (onTransport);
+            return;
+        }
+    playPending = "Rendering \xE2\x80\x9C" + v->name + "\xE2\x80\x9D\xE2\x80\xA6";
+    notify (onStatus);
+    // on a worker: the source decoded through C1 (unless it is the one decoded last), rendered by Stream C's
+    // renderer (which checks the PCM against the recipe) and resampled to the device rate; the audio thread
+    // only reads the clip (rule 3)
+    std::shared_ptr<const render::SourcePcm> decoded;
+    if (lastVirtualSource.pcm && lastVirtualSource.sampleId == v->sourceSampleId && lastVirtualSource.audioHash == recipe->source.audioHash)
+        decoded = lastVirtualSource.pcm;
+    const auto flag = alive;
+    const auto gen = virtualAuditionGeneration;
+    startWorker ([this, flag, gen, generation, virtualId, name = v->name, sourceId = v->sourceSampleId, file = where.path, decoded,
+                  rec = *recipe, rate, cacheKey]() mutable
+    {
+        struct Ticket { const std::atomic<int>* g; int n; } ticket { gen.get(), generation };
+        const render::CancelCheck stale { &ticket, [] (const void* t)
+        {
+            const auto* k = static_cast<const Ticket*> (t);
+            return k->g->load() != k->n;
+        } };
+        std::string error;
+        auto source = decoded;
+        if (! source)
+        {
+            if (auto reader = audio::PcmReader::open (file); ! reader) error = reader.error().message;
+            else if (auto all = render::readAll (**reader); ! all) error = all.error().message;
+            else source = std::make_shared<const render::SourcePcm> (*std::move (all));
+        }
+        const std::string hash = rec.source.audioHash;
+        engine::ClipPtr clip;
+        if (source && gen->load() == generation)
+        {
+            auto made = editor::EditorDocument::processedClip (source, std::move (rec), rate, -virtualId, stale);
+            if (made) clip = *made; else error = made.error().message;
+        }
+        juce::MessageManager::callAsync ([this, flag, gen, generation, virtualId, name, sourceId, source, hash, clip, error, cacheKey]
+        {
+            if (! flag->load()) return;   // the app is closing: nothing here may touch the model
+            if (source && source != lastVirtualSource.pcm)
+            {
+                std::size_t bytes = 0;
+                for (const auto& c : source->channels) bytes += c.size() * sizeof (float);
+                if (bytes <= virtualSourceBudget) lastVirtualSource = { sourceId, hash, source };
+            }
+            if (clip) { keepVirtualRender (cacheKey, clip); ++virtualRenderCount; }
+            if (gen->load() != generation) return;   // another row was chosen meanwhile
+            playPending.clear();
+            if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
+            notify (onStatus);
+            if (selectedVirtualId() != virtualId) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
 void AppModel::stop() { engine.stop(); notify (onTransport); }
 double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }
 double AppModel::lengthSeconds() const { return engine.deviceRate() > 0 ? (double) engine.lengthFrames() / engine.deviceRate() : 0; }
