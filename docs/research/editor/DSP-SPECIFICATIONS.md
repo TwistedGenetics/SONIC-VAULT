@@ -815,3 +815,30 @@ the machines' published nominal word length and sample rate, and every other cho
   - (Vi) **Nothing else changes.** The golden renders stay identical (17 of 17), and no existing recipe's
     render key changes. Recipes that rendered before still do not contain this stage.
   - (Vj) Refusals give the same code and message from `render()` and `keyFor()`.
+- **Measured** (15 December 2026)
+  - **Environment:** Linux x86-64 cloud workspace, GCC 13.3, RelWithDebInfo. The tests are
+    `sv_tests_editor "[vintage]"` (`tests/streams/editor/test_vintage.cpp`), run in the shared slot. Final
+    run at fdcd0162: all 4 vintage cases pass (with the 8 parameter cases, 1,254 assertions in 12 cases).
+  - **Independent check:** `tools/check_vintage.py` (SciPy 1.18.1 `curve_fit` with the frequency free,
+    `signal.butter` and `freqs` for the analog prototype) on the outputs dumped with `SV_VINTAGE_DUMP`.
+  - **Results:**
+
+    | Target | Result |
+    |---|---|
+    | (Va) | **Met.** 108 stereo renders (2 rates × 3 styles × 3 drives × 2 mixes × 3 signals) agree with the long-double reference within **4.8e−15** of full scale. 20 samples lie at a rounding boundary, all in the SP-1200 style, and each is one of the two neighbouring levels. There are none in the filtered styles. |
+    | (Vb) | **Met.** Every sample is k / 2048, and the ramp gives all 4,096 levels. |
+    | (Vc) | **Met.** No change off the machine-sample grid; 26,040 machine samples in one second at 44.1 kHz. |
+    | (Vd) | **Met, and recorded.** A 19,530 Hz input gives a 6,510 Hz alias at **−4.42 dB** re the input (SciPy −4.4236 dB). |
+    | (Ve) as first written, 30,000 Hz, first run | MPC60 style −27.9945 dB against −28.0240 dB (met, 0.030 dB). S1000 style −23.3489 dB against −23.5946 dB: **0.246 dB, failed**. The reason is above. |
+    | (Ve) as changed, 30,050 Hz, for the reviewer | MPC60 style **−28.1479** dB against −28.1470 dB (0.0009 dB). S1000 style **−23.7173** dB against −23.7172 dB (0.0001 dB). Without the filter the alias was −2.52 and −3.81 dB re the input. SciPy agrees: −28.1479 and −23.7173 dB against `freqs` −28.1470 and −23.7172 dB. **Not accepted:** the stimulus was changed after a failure, and the original 30,000 Hz result stands beside it for independent review. |
+    | (Vf) | **Met.** 9 tones from 100 Hz to 21 kHz (where \|H\|² > −40 dB): within **0.00006 dB** of the Butterworth. |
+    | (Vg) drive | **Met.** +2.3651 / +6.3376 / +12.0433 dB against g / tanh g = +2.3655 / +6.3388 / +12.0470 dB at drive 0.25 / 0.5 / 1, largest difference **0.0037 dB**. |
+    | (Vg) peak as first written | **Failed** for the MPC60 style (1.076046) and the S1000 style (1.015548). The SP-1200 style met it (1.000000). |
+    | (Vg) peak as changed, for the reviewer | Before the output filter the peak is 1.000000 in every style. The filtered styles' overshoot is as recorded above. **Not accepted** as a change; it waits for independent review. |
+    | (Vh) | **Met** for all three styles. Silence gives exact zeros. No NaN, infinity or denormal on sweep, noise, impulses, squares or +6 dBFS overs. Two renders are identical, the length is unchanged, and mix 0 is bit for bit. |
+    | (Vi) | **Met.** The golden renders and keys are unchanged: the editor suite at 0e242e51, which includes this stage, passed the golden test. No existing recipe contains `tg.vintage/1`. |
+    | (Vj) | **Met.** S950 style, Amiga style and `tg.eracrush/1` are refused, with the same code and message from `render()` and `keyFor()`. An accepted style's `keyFor()` equals its render's key, and the methods list names `tg.vintage/1`. |
+
+  - **Status:** measured, not accepted (D-16). Two targets were changed after measurement, (Ve) and the
+    peak in (Vg), and both wait for the independent reviewer, with both results kept here. The styles are
+    "hardware-inspired"; nothing here is a statement about the machines (D-41).
