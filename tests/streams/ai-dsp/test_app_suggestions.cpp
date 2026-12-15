@@ -11,6 +11,9 @@
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
 #include "sv/library/ml_Suggestions.h"
+#include "sv/library/SamplePaths.h"
+#include "sv/audio_io/PcmReader.h"
+#include "Synthetic.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -464,4 +467,116 @@ TEST_CASE ("Suggestion content types follow ARCHITECTURE.md section 7", "[ai-dsp
     CHECK (lib::suggestionApplies ("octave_check", "one_shot"));
     for (const auto& st : lib::suggestionStages()) { CHECK (lib::suggestionApplies (st.stage, "unknown")); CHECK (lib::suggestionApplies (st.stage, "")); }
     CHECK_FALSE (lib::suggestionApplies ("pitch", "loop"));
+}
+
+namespace {
+
+/** Every stored suggestion and suggestion stage, all columns except timestamps, ordered: what "byte-identical" means. */
+std::vector<std::string> storedSuggestions (sv::db::Database& db)
+{
+    std::vector<std::string> out;
+    auto a = db.prepare ("SELECT s.rel_path, a.subject, quote(a.value_text), quote(a.value_num), a.source, quote(a.confidence), a.producer,"
+                         " quote(a.evidence_json) FROM assertions a JOIN sample_files s ON s.id = a.sample_id WHERE a.superseded_at IS NULL"
+                         " AND a.subject IN ('bpm_suggestion', 'key_suggestion', 'root_note_suggestion', 'octave_check') ORDER BY s.rel_path, a.subject");
+    while (a.step())
+    {
+        std::string row = "assertion";
+        for (int c = 0; c < 8; ++c) row += "|" + a.text (c);
+        out.push_back (row);
+    }
+    auto st = db.prepare ("SELECT s.rel_path, a.stage, a.version, a.state, quote(a.detail) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id"
+                          " WHERE a.stage IN ('tempo', 'key', 'root_note', 'octave_check') ORDER BY s.rel_path, a.stage");
+    while (st.step())
+    {
+        std::string row = "stage";
+        for (int c = 0; c < 5; ++c) row += "|" + st.text (c);
+        out.push_back (row);
+    }
+    return out;
+}
+
+/** The reference computation, written out independently of the pass: the whole file through C1, the mean of the
+    channels, the four public methods called directly with the versions and settings the app uses, then the same
+    recording function. Any optimisation of the pass must store exactly what this stores. */
+void recordReference (sv::db::Database& db)
+{
+    struct Item { std::int64_t id = 0; fs::path file; std::optional<double> f0; std::string producer; std::optional<std::int64_t> ms; };
+    std::vector<Item> items;
+    {
+        lib::SamplePaths paths (db);
+        auto st = db.prepare ("SELECT s.id, s.duration_ms, CASE WHEN f.pitch_gate = 'ok' THEN f.f0_hz END, COALESCE(f.algo_version, '')"
+                              " FROM sample_files s LEFT JOIN sample_features f ON f.sample_id = s.id WHERE s.status = 'analysed' ORDER BY s.id");
+        while (st.step())
+        {
+            Item it;
+            it.id = st.int64 (0);
+            if (! st.isNull (1)) it.ms = st.int64 (1);
+            it.f0 = st.optReal (2);
+            it.producer = st.text (3);
+            it.file = paths.sample (it.id).path;
+            items.push_back (it);
+        }
+    }
+    for (const auto& it : items)
+    {
+        sv::db::Transaction t (db);
+        if (it.ms && *it.ms > 60000) { lib::recordSuggestionsUnavailable (db, it.id, "longer than 60 s: these methods were validated on loops and one-shots only"); t.commit(); continue; }
+        auto reader = sv::audio::PcmReader::open (it.file);
+        REQUIRE (reader.ok());
+        const auto& info = (*reader)->info();
+        std::vector<std::vector<float>> ch ((std::size_t) info.channels, std::vector<float> ((std::size_t) info.frames));
+        std::vector<float*> ptrs;
+        for (auto& c : ch) ptrs.push_back (c.data());
+        REQUIRE ((*reader)->read (0, info.frames, ptrs.data()).ok());
+        std::vector<float> mono;
+        ml::appendMonoMix (ptrs.data(), info.channels, info.frames, mono);
+        const auto n = (std::int64_t) mono.size();
+        ml::SuggestionResults r;
+        ml::TempoSettings ts;
+        ts.method = ml::TempoMethod::v040;
+        r.tempo = ml::estimateTempo (mono.data(), n, info.sampleRate, ts);
+        r.key = ml::detectKey (mono.data(), n, info.sampleRate, ml::KeyProfile::krumhansl, ml::KeyMethod::v030);
+        r.rootNote = ml::estimateRootNote (mono.data(), n, info.sampleRate, true, ml::RootNoteMethod::v030);
+        if (it.f0 && *it.f0 > 0)
+            r.measuredPitchOctave = ml::checkOctave (mono.data(), std::min<std::int64_t> (n, (std::int64_t) std::llround (4.0 * info.sampleRate)), info.sampleRate, *it.f0);
+        lib::recordSuggestions (db, it.id, r, info.pcmHash, info.decoder, n, info.sampleRate, it.producer);
+        t.commit();
+    }
+}
+
+void checkIdentical (const fs::path& root, const fs::path& dbFile)
+{
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    scan (dbFile, true);
+    std::vector<std::string> pass;
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        pass = storedSuggestions (*db);
+    }
+    const auto copy = dbFile.parent_path() / "reference.sqlite";
+    fs::copy_file (dbFile, copy, fs::copy_options::overwrite_existing);
+    auto ref = sv::db::openLibraryDatabase (copy);
+    recordReference (*ref);
+    const auto reference = storedSuggestions (*ref);
+    REQUIRE (pass.size() == reference.size());
+    REQUIRE_FALSE (pass.empty());
+    std::size_t differ = 0;
+    for (std::size_t i = 0; i < pass.size(); ++i)
+        if (pass[i] != reference[i]) { ++differ; UNSCOPED_INFO ("pass:      " << pass[i] << "\nreference: " << reference[i]); }
+    CHECK (differ == 0);
+}
+
+} // namespace
+
+TEST_CASE ("Suggestion pass stores exactly what the reference computation stores (test fixtures)", "[ai-dsp][suggestions]")
+{
+    Fixture f;
+    checkIdentical (f.root, f.dbFile);
+}
+
+TEST_CASE ("Suggestion pass stores exactly what the reference computation stores (the GUI showcase library)", "[ai-dsp][suggestions]")
+{
+    TempDir t;
+    svault::generateShowcase (t.path / "Samples");
+    checkIdentical (t.path / "Samples", t.path / "library.sqlite");
 }
