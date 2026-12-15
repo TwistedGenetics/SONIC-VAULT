@@ -149,6 +149,22 @@ Windows 584/587; macOS 600/603 with every app step passing; macOS TSan 597/600, 
 Locally on the merged tree: gui suite 595/598, only the 3 intended failures; `--editor-selftest` 54/54, `--integration-selftest` 47/47, evidence
 self-test exit 0, 0 sanitizer reports (23:45 UTC).
 
+**Run 15 (`f9a61070`, run 49431706128): virtual samples in folders and collections (A), clean apart from the 3 intended gating failures.**
+Linux ASan/UBSan 595/598, no report in our code; Windows 584/587; macOS 600/603 with every app step passing; macOS TSan 597/600, no warning;
+Linux GUI passed (completed 01:32 UTC).
+
+**Run 16 (`39b97955`, run 49439516778): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 602/605, no sanitizer report in
+our code and, with SQLite 3.55.0, no third-party UBSan report either (KI-71); Windows 591/594; macOS 607/610 with every app step passing; macOS TSan
+604/607, no warning; Linux GUI passed; completed 02:25 UTC). C's editable parameters (fades, gain, EQ bands, width; refusals shown), the SQLite
+3.55.0 pin (ADR-0029, KI-73 fix) and the DMG SHA-256 step. Locally on the merged A + C tree (00:56–01:00): gui suite 602/605 (the 3 intended),
+`--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0, 0 sanitizer reports. (The first push of this head, `0a440101`, ran no
+workflow: PR #15 had a conflict with `develop` in the known-issues register, and GitHub runs no pull-request workflow on a conflicted PR. Fixed
+by merging `develop` in, `39b97955`.)
+
+**Run 17 (`e1db3339`, run 49446656675, started 02:26):** A's 0.2.0 "Integrated Beta Test 1" naming (project version, About, DMG name and
+read-me), the KI-73 guard test, the SQLite acceptance package, the KI-72 `hdiutil` serialisation, the D-42 table and A-Q3's candidate images.
+Locally (A, at the 38a54b92 code): `--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
