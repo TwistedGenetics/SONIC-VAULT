@@ -300,7 +300,8 @@ public:
                         const auto label = juce::String (similarity::classificationLabel (pe ? pe->kind : *m.duplicate));
                         const auto pf = t.font (F::label, Weight::semibold);
                         const float pw = pillWidth (label, pf, 6.0f);
-                        drawPill (*g, { mx, y + 30, pw, 18 }, label, t.colour (C::chipTempoBg), t.colour (C::chipTempoInk), pf);
+                        drawPill (*g, { mx, y + 30, pw, 18 }, label, pe ? t.colour (C::chipNoteBg) : t.colour (C::chipTempoBg),
+                                  pe ? t.colour (C::chipNoteInk) : t.colour (C::chipTempoInk), pf);
                         mx += pw + 6;
                     }
                     meta << secondsText (m.durationMs);
