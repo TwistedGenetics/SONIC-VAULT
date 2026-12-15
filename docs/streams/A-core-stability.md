@@ -158,3 +158,43 @@ Stream A's scope since D-51, 15 December; nothing of it is built here). The tile
 GUI-DEVIATIONS I-2 (Stream C's file) to be reworded: "the WAV drag tile drags the virtual sample into a sidebar
 folder or collection; dragging a rendered WAV out waits for the render store". A double-click is not exercised
 by the self-test; it calls the same path as ⌘E.
+
+## D-51 item: SONIC-VAULT 0.2.0 Integrated Beta Test 1 (15 December 2026)
+
+**Branch:** `integration-work/A-beta` from `98750919` (the integration head with SQLite 3.55.0, ADR-0029).
+
+**Owner questions** (`docs/parallel/owner-questions/A.md`, first pushed at `6a504697`): A-Q1 to A-Q8, with images
+in `docs/parallel/owner-questions/A/`.
+
+**Version** (`7307cfa4`).
+- Project version 0.2.0; `SV_BUILD_NAME` "Integrated Beta Test 1" (`cmake/SvBranding.cmake`), shown in About This
+  Build and What Works in This Build.
+- The disk image `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`: CI reads the version and the name
+  from the CMake files, and the step fails if either is missing.
+- The read-me is rewritten for the beta test. The owner guide is renamed.
+- Nothing else assumed 0.1.0 (`--build-info` prints the version; `check_packaged_app.sh` reads only the commit and
+  the schema).
+- The Collections tab's and the Recipe tab's stale "Phase 2/3" texts are corrected (not in any baseline).
+- `beta/0.1.0-phase1` and the Phase 1 guide are untouched.
+
+**SQLite 3.55.0 evidence package** (`docs/parallel/SQLITE-3.55.0-ACCEPTANCE.md`).
+- KI-73's facts and affected versions.
+- **No test reproduces the race** (a timing race). A guard test is new (`1f7ef1ae`): 3.51.3 or later in pinned builds,
+  skipped with the system SQLite.
+- PR #14's run 49201733924, read from its job logs.
+- The local suite on the released 3.55.0 amalgamation under ASan and UBSan, and the downgrade check: LOCAL-RESULTS.
+
+**KI-72** (`ea7a89ee`).
+- The second failure was `hdiutil create` while other disk-image tests ran `hdiutil` in parallel.
+- Now: one `hdiutil` call at a time across test processes; `hdiutil`'s message kept; create and attach tried again
+  only on transient system errors (as `make_dmg.sh`); detach rule unchanged. A new test of the rule runs on Linux too.
+
+**D-42** (`de3f5d67`, the note's section 9).
+- Eight hosted macOS runs with the diagnostics: interface write waits at most 13.8 to 44.4 ms; no interface
+  checkpoint.
+- Platform stalls seen: 375.7 ms of scheduling; 39.7 ms of file calls inside a scanner transaction. This is the
+  long-wait mechanism at a smaller scale.
+- The cause of the 1,092.92 ms is still not established. The limit is unchanged.
+
+**Candidate screenshots for A-Q3** (`f7e9ba67`). `--candidate-texts` draws the proposed texts in the screenshot mode
+only; the default drawing is unchanged. CANDIDATE-RESULTS
