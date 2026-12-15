@@ -299,9 +299,9 @@ Not in scope: hosting third-party AU/VST plug-ins, and cloud database synchronis
 | Description | Group exact and audio-identical duplicates in results: expand, compare locations and metadata, choose a preferred source, audition, hide, show counts. Near-duplicates clearly separated from confirmed duplicates. Never deletes source files. |
 | Phase | 2 (exact and audio-identical), 5 (near-duplicates from embeddings) |
 | Dependencies | Content and audio hashes (Phase 1), similarity index (Phase 5) |
-| Status | Partial: both hashes are stored for every file and the Duplicates sidebar item lists byte-identical files. Grouping in results is not built. |
+| Status | Partial: both hashes are stored for every file and the Duplicates sidebar item lists byte-identical files. On the integration branch (D-51, Stream E): the inspector's Similar tab shows Identical file, Same audio and Near duplicate (experimental; precision on generated tonal one-shots 0.238, owner question Q50) with pair decisions. Grouping in results is not built. |
 | Source components | `sv_search`, `sv_library` |
-| Acceptance criteria | Groups computed from hashes only; near-duplicates labelled "similar" with their score; no delete action offered for sources. |
+| Acceptance criteria | Groups computed from hashes only; near duplicates labelled "Near duplicate" (wording settled by D-43: "Identical file", "Same audio", "Near duplicate") with their score; no delete action offered for sources. |
 | Planned tests | Duplicate fixtures (identical bytes, same audio with different metadata, re-encoded). |
 | Known limitations | Audio-identical depends on the decoder for lossy formats (E-03). |
 | Validation evidence | Phase 1: hash tests on the branch (implementation-generated). |
