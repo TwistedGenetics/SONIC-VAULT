@@ -590,7 +590,7 @@ void ExportSheet::saveQaReport()
         json::Value v = json::Value::object();
         v.set ("version", prepared->qa.version);
         v.set ("items_checked", (double) prepared->qa.itemsChecked);
-        json::Value fs = json::Value::array();
+        json::Value found = json::Value::array();
         for (const auto& f : prepared->qa.findings)
         {
             json::Value o = json::Value::object();
@@ -599,9 +599,9 @@ void ExportSheet::saveQaReport()
             o.set ("target", f.target);
             o.set ("path", f.path);
             o.set ("reason", f.reason);
-            fs.push (std::move (o));
+            found.push (std::move (o));
         }
-        v.set ("findings", std::move (fs));
+        v.set ("findings", std::move (found));
         json::Value nr = json::Value::array();
         for (const auto& n : prepared->qa.notRun) nr.push (n);
         v.set ("not_run", std::move (nr));
@@ -1579,7 +1579,15 @@ void KitBuilderSheet::paint (juce::Graphics& g)
         const bool on = (int) i == selected, empty = pad.layers.empty();
         g.setColour (empty ? col (C::well) : col (C::raised));
         g.fillRoundedRectangle (r, 8);
-        if (empty) { g.setColour (col (C::line)); juce::Path p; p.addRoundedRectangle (r.reduced (0.5f), 8); juce::PathStrokeType st (1.2f); float d[] = { 5, 4 }; st.createDashedStroke (p, p, d, 2); g.fillPath (p); }
+        if (empty)
+        {
+            juce::Path outline, dashed;
+            outline.addRoundedRectangle (r.reduced (0.5f), 8);
+            const float d[] = { 5, 4 };
+            juce::PathStrokeType (1.2f).createDashedStroke (dashed, outline, d, 2);
+            g.setColour (col (C::line));
+            g.fillPath (dashed);
+        }
         else { g.setColour (on ? (padError[i] ? col (C::coral) : col (C::sel)) : col (C::line)); g.drawRoundedRectangle (r.reduced (on ? 1.5f : 0.5f), 8, on ? 2.5f : 1.0f); }
         text (g, noteName (pad.note) + " " + juce::String (pad.note), { r.getX() + 14, r.getY() + 10, r.getWidth() - 40, 26 }, 15.5f, Weight::semibold, col (C::ink2));
         if (padError[i]) cross (g, { r.getRight() - 30, r.getY() + 12, 20, 20 }, col (C::coral));
