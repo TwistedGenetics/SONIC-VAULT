@@ -1,4 +1,5 @@
 #include "AppModel.h"
+#include "Organisation.h"      // Stream B: recentlyDeletedRowId
 #include "MacSystem.h"
 #include "PitchWarning.h"
 #include "StallMonitor.h"
@@ -942,6 +943,18 @@ void AppModel::buildOrganisationTree()
     };
     addChildren (std::nullopt, 0);
 
+    // Stream B (D-51; doc 10 §2): "Recently deleted" while it holds virtual samples; it opens their list.
+    if (const auto deleted = db->scalarInt ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NOT NULL"); deleted > 0)
+    {
+        TreeItem rd;
+        rd.kind = TreeItem::Kind::collection;
+        rd.id = recentlyDeletedRowId;
+        rd.label = "Recently deleted";
+        rd.iconKey = "ui.restore";
+        rd.count = deleted;
+        treeItems.push_back (rd);
+    }
+
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     heading.collapsed = librariesHeadingCollapsed;
     treeItems.push_back (heading);
@@ -1318,7 +1331,10 @@ AppModel::SidebarCounts computeNodeCounts (db::Database& conn, const std::functi
     AppModel::SidebarCounts out;
     auto st = conn.prepare ("WITH RECURSIVE tree(root, id) AS (SELECT id, id FROM collection_nodes WHERE trashed_at IS NULL AND kind <> 'smart_folder'"
                             " UNION ALL SELECT tree.root, c.id FROM collection_nodes c JOIN tree ON c.parent_id = tree.id WHERE c.trashed_at IS NULL)"
-                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id GROUP BY tree.root");
+                            " SELECT tree.root, count(i.id) FROM tree LEFT JOIN collection_items i ON i.node_id = tree.id"
+                            // Stream B (D-51): a reference to a virtual sample in Recently deleted is hidden, so it is not counted
+                            " AND NOT EXISTS (SELECT 1 FROM virtual_samples v WHERE v.id = i.virtual_id AND v.trashed_at IS NOT NULL)"
+                            " GROUP BY tree.root");
     while (st.step()) out.nodes[st.int64 (0)] = st.int64 (1);
     const auto vocabulary = library::Vocabulary::load (conn);
     search::Engine engine (conn, vocabulary);

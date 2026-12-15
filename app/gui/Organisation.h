@@ -412,6 +412,38 @@ private:
     double requestedMs = 0;
 };
 
+/** Stream B, D-51 (doc 10 §2; owner question B-4, answer (b), provisional): the virtual samples in Recently deleted,
+    opened from the sidebar's "Recently deleted" row. Each can be put back (one undo step, exactly as it was, in every
+    folder and collection that held it) or deleted now (asked first; permanent; its recipe and the original audio
+    file are kept). Nothing here is deleted automatically. In the approved dialogue style. */
+class RecentlyDeletedDialog final : public juce::Component
+{
+public:
+    static RecentlyDeletedDialog* show (juce::Component& owner, AppModel& model);
+    explicit RecentlyDeletedDialog (AppModel& model);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void close();
+    /** Reads Recently deleted again (after a change). */
+    void reload();
+    int rowCount() const { return (int) rows.size(); }
+private:
+    juce::Rectangle<int> box() const;
+    juce::Rectangle<float> listArea() const;
+    void confirmDelete (const virt::DeletedVirtualSample& d);
+    AppModel& model;
+    std::vector<virt::DeletedVirtualSample> rows;
+    std::vector<std::pair<juce::Rectangle<float>, juce::Rectangle<float>>> buttons;   // Put Back, Delete Now…, per row
+    float scrollY = 0;
+    OrgButton putAllBack { "Put All Back" }, done { "Done", {}, true };
+};
+
+/** The sidebar row's id for Recently deleted (never a node id). */
+inline constexpr std::int64_t recentlyDeletedRowId = -2;
+
 /** Stream B, D-51 (doc 10 §5): File > Export Collection… writes the browsed folder, collection or project and
     everything in it as a portable collection (.svcollection: metadata only, never audio; never inside a sample
     library). File > Import Collection… checks a file, says what was found before anything changes, then adds it

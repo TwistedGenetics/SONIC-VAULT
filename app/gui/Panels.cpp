@@ -633,6 +633,12 @@ void Sidebar::organisationClick (const juce::MouseEvent& e)
             repaint();
             return;
         }
+        if (it.id == recentlyDeletedRowId)
+        {
+            // Stream B (D-51; doc 10 §2): the list of deleted virtual samples, with Put Back and Delete Now.
+            if (auto* owner = overlayOwner()) RecentlyDeletedDialog::show (*owner, model);
+            return;
+        }
         const float pad = rowPad + (float) it.depth * rowStep;
         const bool onDisclosure = it.hasChildren && e.position.x >= pad - 4 && e.position.x < pad + slot + 3;
         if (onDisclosure || it.subgroup || (it.kind == TreeItem::Kind::library && e.getNumberOfClicks() == 2)) { model.toggleCollapsed (it); repaint(); return; }
