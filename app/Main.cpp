@@ -3021,6 +3021,19 @@ private:
                 model->undo();
                 check (duplicated && vsAfter == vsBefore + 1 && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
                        "D-51 (D-09): duplicating the collection makes an independent copy of its virtual sample; Edit > Undo removes it");
+                // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
+                {
+                    const auto icon = org.builtinIcon ("genre.jungle");
+                    std::string why;
+                    const auto stepsBefore = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
+                    const auto made = icon ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, std::string ("#33B9A9"), why, *icon) : std::nullopt;
+                    const auto info = made ? org.node (sv::virt::NodeId { *made }) : sv::Result<sv::virt::NodeInfo> (sv::Error { "not_found", why });
+                    const bool styled = info && info->colour == std::optional<std::string> ("#33B9A9") && info->icon && info->icon->key == "genre.jungle";
+                    const auto stepsAfter = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
+                    model->undo();
+                    check (styled && stepsAfter == stepsBefore + 1 && made && ! org.node (sv::virt::NodeId { *made }).ok(),
+                           "D-51 (screen 05 deviation 6): a smart folder made with a colour and an icon is one undo step; Edit > Undo removes it" + (why.empty() ? std::string() : ": " + why));
+                }
                 // Portable collections (doc 10 §5): the browsed collection can be exported; the file reads back, the
                 // import's question says what was found, and importing adds it at the top level as one undo step.
                 {
