@@ -3759,6 +3759,8 @@ public:
         if (args.contains ("--similarity-selftest"))   // Stream E (D-51): duplicates and Find Similar Sounds
         {
             similarityTest = std::make_unique<SimilaritySelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--export-selftest"))   // D-51, Stream F
         {
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
