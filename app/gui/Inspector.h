@@ -27,6 +27,8 @@ public:
     /** Stream B, D-51 (AV-7): the Info tab of a selected virtual sample (its own name, rating, favourite,
         colour and notes), shown in place of Phase 1's sample Info. */
     VirtualInspector& virtualInspector() { return *virtualView; }
+    /** Stream D (D-51): scrolls the tab's content to its end. For the suggestions preview of the screenshot mode only. */
+    void scrollToEnd();
 private:
     juce::Rectangle<float> tabArea (int i) const;
     int tabCount() const;

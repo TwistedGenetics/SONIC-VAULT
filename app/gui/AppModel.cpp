@@ -12,6 +12,7 @@
 #include "sv/render/Render.h"
 #include "sv/render/Renderer.h"
 #include "sv/library/NameParser.h"
+#include "sv/library/ml_Suggestions.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/core/Json.h"
@@ -184,9 +185,11 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     {
         const auto metadata = library::outdatedMetadataCount (*db);
         const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
-        if (metadata > 0 || measurements > 0)
+        const auto suggestions = library::outdatedSuggestionCount (*db);   // Stream D (D-51): only when a method changed
+        if (metadata > 0 || measurements > 0 || suggestions > 0)
             rescan (false, 0, "start-up update: " + std::to_string (metadata) + " files with outdated classification, "
-                              + std::to_string (measurements) + " with outdated measurements");
+                              + std::to_string (measurements) + " with outdated measurements"
+                              + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string()));
     }
 }
 
@@ -1617,6 +1620,62 @@ Detail AppModel::detail (std::int64_t id)
         else if (st.state == library::StageState::complete || st.state == library::StageState::unavailable) v += " (" + st.version + ")";
         d.stages.emplace_back (st.label, v);
     }
+    // Stream D (D-51): suggestions from the audio (tempo, key, root note, octave check). Shown, never applied: the
+    // values above, yours included, are unchanged by them (ml_Suggestions.h).
+    {
+        static const char* const pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        auto gateText = [] (const std::string& g) -> std::string
+        {
+            if (g == "not_rhythmic") return "not rhythmic";
+            if (g == "static_harmony") return "one chord or note";
+            if (g == "percussive") return "mostly percussive";
+            if (g == "atonal") return "no clear tonal centre";
+            if (g == "ambiguous") return "two keys fit equally";
+            if (g == "too_short") return "too short";
+            if (g == "silent") return "silent";
+            if (g == "not_single_pitch") return "not a single pitch";
+            if (g == "no measured pitch to check") return "no measured pitch to check";
+            if (g.rfind ("longer than", 0) == 0) return g.substr (0, g.find (':'));   // "longer than 60 s"
+            return g;
+        };
+        auto verdictText = [] (const std::string& v) -> std::string
+        {
+            if (v == "consistent") return "the measured pitch is the fundamental";
+            if (v == "suspect_high") return "the measured pitch is probably an octave too high";
+            if (v == "suspect_low") return "the measured pitch is probably an octave too low";
+            if (v == "weak_fundamental") return "weak fundamental: the octave is undetermined";
+            if (v == "ambiguous") return "octave stack: the octave is undetermined";
+            if (v == "inconsistent") return "the measured pitch does not explain the partials";
+            return v;
+        };
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        for (const auto& g : library::suggestionsFor (*db, id))
+        {
+            Detail::SuggestionRow row;
+            row.label = g.label;
+            if (g.state.empty()) row.value = "not measured yet";
+            else if (g.state == "failed") row.value = "failed";
+            else if (! g.applies) row.value = "not suggested for this content type";
+            else if (g.hasValue)
+            {
+                if (g.stage == "tempo" && g.number) row.value = fmt1 (*g.number, 1) + " BPM";
+                else if (g.stage == "key" && g.text) row.value = *g.text;
+                else if (g.stage == "root_note") row.value = g.number ? midiNoteName ((int) std::lround (*g.number), naming)
+                                                                       : std::string (pcNames[((g.pitchClass.value_or (0) % 12) + 12) % 12]) + ", octave undetermined";
+                else if (g.stage == "octave_check" && g.text) row.value = verdictText (*g.text);
+            }
+            else row.value = "none: " + gateText (g.gate);
+            row.meta = g.method.empty() ? std::string ("no result yet") : g.method;
+            if (g.rawScore && g.stage != "octave_check") row.meta += ", raw score " + fmt1 (*g.rawScore, 2) + " (uncalibrated)";
+            if (g.checkedHz) row.meta += ", checked " + fmt1 (*g.checkedHz, 1) + " Hz";
+            if (g.fieldCleared) row.meta += "; you set none, kept";
+            else if (g.fieldSource == "user_override" || g.fieldSource == "user_confirmed") row.meta += "; your value is kept";
+            else if (g.fieldLocked) row.meta += "; the locked value is kept";
+            row.stale = ! g.state.empty() && ! g.current;
+            if (row.stale) row.meta += scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
+            d.suggestions.push_back (std::move (row));
+        }
+    }
     // SV-R24: each editable field's provenance, and what automation would give without your value.
     {
         StallScope scope ("load field provenance");
@@ -2282,6 +2341,7 @@ void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& rea
     o.peaksDatabase = opts.peaks;
     o.c4IsMiddleC = middleC4;
     o.reason = reason;
+    o.suggestions = true;   // Stream D (D-51): tempo, key and root-note suggestions after the decode pass (never applied)
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
@@ -2319,6 +2379,8 @@ std::string AppModel::statusText() const
         case 1: return "Finding samples: " + std::to_string (p.discovered.load()) + " in " + std::to_string (p.directoriesVisited.load()) + " folders";
         case 2:
         {
+            if (p.suggesting.load())   // Stream D (D-51): the suggestion pass after the decode pass
+                return "Measuring suggestions (tempo, key, root note) " + std::to_string (p.suggestionDone.load()) + " of " + std::to_string (p.suggestionTotal.load());
             const auto done = p.analysed.load() + p.failed.load();
             const double eta = p.etaSeconds();
             const auto again = p.remeasured.load();

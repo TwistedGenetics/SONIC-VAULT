@@ -1,6 +1,7 @@
 // Per-stage analysis versions and the metadata-only reclassification pass (SV-R22, SV-R13, SV-R16).
 #include "sv/library/Stages.h"
 #include "sv/library/Library.h"
+#include "sv/library/ml_Suggestions.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/Peaks.h"
@@ -23,6 +24,12 @@ const std::vector<StageInfo>& analysisStages()
         { "loudness", "Loudness", true },
         { "peaks", "Waveform", true },
         { "ai", "AI classification (Phase 4)", false },
+        // Stream D (D-51): suggestions, made by the scanner's suggestion pass (ml_Suggestions.h); not decode stages,
+        // so they never make Phase 1's decode pass run again.
+        { "tempo", "Tempo suggestion", true },
+        { "key", "Key suggestion", true },
+        { "root_note", "Root note suggestion", true },
+        { "octave_check", "Octave check", true },
     };
     return s;
 }
@@ -38,7 +45,7 @@ std::string currentStageVersion (std::string_view stage)
     if (stage == "dc") return analysis::dcVersion;
     if (stage == "loudness") return analysis::loudnessVersion;
     if (stage == "peaks") return "peaks/" + std::to_string (audio::OverviewPeaks::version);
-    return {};
+    return currentSuggestionVersion (stage);   // Stream D (D-51); empty for any other stage
 }
 
 std::vector<std::string> decodeStages (bool withPeaks)

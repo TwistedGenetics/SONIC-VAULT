@@ -19,3 +19,12 @@ add_executable(sv_ai_dsp_report ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/ai_dsp_report.c
 target_link_libraries(sv_ai_dsp_report PRIVATE sv_analysis sv_build_flags)
 add_test(NAME ai_dsp_port_validation_report COMMAND sv_ai_dsp_report)
 set_tests_properties(ai_dsp_port_validation_report PROPERTIES TIMEOUT 1200)
+
+# D-51 item 1: Stream D's analysis in the integrated app as suggestions, through the real scanner and the real schema
+# (every migration), on generated files (tests/unit/TestSupport.h writes them). Synthetic material only.
+add_executable(sv_tests_ai_dsp_app ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_app_suggestions.cpp)
+target_link_libraries(sv_tests_ai_dsp_app PRIVATE sv_library sv_db sv_audio_io sv_analysis sv_platform sv_core Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests_ai_dsp_app PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(sv_tests_ai_dsp_app PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/ai-dsp")
+catch_discover_tests(sv_tests_ai_dsp_app DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600 ADD_TAGS_AS_LABELS)

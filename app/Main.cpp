@@ -19,6 +19,7 @@
 #include "sv/virtual/SortKey.h"
 #include "sv/platform/Platform.h"
 #include "sv/library/NameParser.h"
+#include "sv/library/ml_Suggestions.h"
 #include "sv/search/SmartQuery.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
@@ -532,6 +533,25 @@ int runScreenshots (const juce::StringArray& args)
         ok = layoutShot ("rack-hidden-sidebar-narrow", b) && ok;
         ok = layoutShot ("all-maximum", c) && ok;
         main.setPanelLayout ({});
+        // Stream D (D-51): the Analysis tab scrolled to its suggestions, for the owner questions (not a baseline).
+        if (args.contains ("--suggestions-preview"))
+        {
+            PanelLayout tall; tall.rackHidden = true; tall.inspector = 560;
+            main.setPanelLayout (tall);
+            main.refreshAll();
+            main.inspector().setTab (1);
+            main.inspector().scrollToEnd();
+            auto image = snap (scale);
+            juce::File file (juce::String ((sub / "analysis-suggestions.png").string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            ok = written && ok;
+            main.inspector().setTab (0);
+            main.setPanelLayout ({});
+        }
 
         // SV-R15 and SV-R17 options, for review (not baselines; the defaults above are unchanged).
         auto save = [&] (const juce::Image& image, const std::string& name)
@@ -1499,6 +1519,23 @@ private:
                 // SV-R25: one scan ran, so exactly one is recorded (the last scan used to be recorded
                 // again every 1.5 s after it ended).
                 if (model->scanRecords().size() != 1) { std::fprintf (stderr, "scan recorded %d times, expected once\n", (int) model->scanRecords().size()); rc = 1; }
+                // Stream D (D-51): the app's own rescan made every analysed file's suggestions (tempo, key, root note,
+                // octave check) at this build's method versions, and the Analysis tab of the selected sample lists
+                // them. They change no value (sv_tests_ai_dsp_app proves that on the real schema).
+                {
+                    auto& db = model->database();
+                    const auto outdated = sv::library::outdatedSuggestionCount (db);
+                    const auto made = db.scalarInt ("SELECT count(DISTINCT sample_id) FROM analysis_stages WHERE stage = 'tempo' AND version = '"
+                                                    + sv::library::currentSuggestionVersion ("tempo") + "'");
+                    const auto shown = model->selectedId() ? model->detail (*model->selectedId()).suggestions : std::vector<Detail::SuggestionRow>();
+                    if (outdated != 0 || made < 1 || shown.size() != sv::library::suggestionStages().size())
+                    { std::fprintf (stderr, "suggestions: %lld files with them, %lld outdated, %d rows in the Analysis tab\n", (long long) made, (long long) outdated, (int) shown.size()); rc = 1; }
+                    else
+                    {
+                        std::fprintf (stderr, "suggestions: made for %lld files by the rescan; the selected sample's Analysis tab:\n", (long long) made);
+                        for (const auto& r : shown) std::fprintf (stderr, "suggestions:   %s: %s (%s)\n", r.label.c_str(), r.value.c_str(), r.meta.c_str());
+                    }
+                }
                 // Round 6: saved interface preferences survive a restart (written, read back by a new
                 // Settings object on the same file).
                 {
@@ -1823,6 +1860,11 @@ const char* const buildStatusText =
     "and MIDI (to the editor window used last) play the sample transposed from its root note, or its slices "
     "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
     "and for the on-screen keys by where you press (lower is louder).\n\n"
+    "Suggestions from the audio (Stream D)\n"
+    "- Each scan also measures tempo, key and root note from the audio, and checks the octave of the measured pitch. "
+    "The Analysis tab lists them under \"Suggested from the audio (not applied)\", with the method and version that made "
+    "each one and its raw score. They are suggestions only: they never change a value, yours or automatic. They were "
+    "tested on generated sounds only, so their accuracy on real samples is not known yet.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab and Pack Builder tab (top of the window): only a message. Collections, folders and projects are "
     "made and used in the sidebar.\n"
@@ -1840,8 +1882,8 @@ const char* const buildStatusText =
     "and the playable zone is fixed at an octave each way.\n"
     "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
     "keyboard playback are in the sample editor window.\n"
-    "- Find Similar Sounds (the Similar tab) and AI classification, including automatic musical key detection: "
-    "not connected to the app in this build.\n"
+    "- Find Similar Sounds (the Similar tab) and AI classification: not connected to the app in this build. Key, tempo "
+    "and root note from the audio are suggestions only (see above); they cannot be applied with one click yet.\n"
     "- Named saved layouts, density settings and column reordering.\n";
 
 /** --build-info: what this executable is, for checking a packaged app against its commit. */

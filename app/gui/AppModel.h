@@ -191,6 +191,9 @@ struct Detail
     std::optional<int> pitchClass;             // SV-R34: resolved pitch class (shown when no root note is established)
     bool referenceLibrary = false;
     std::vector<std::pair<std::string, std::string>> stages;         // stage label -> state (SV-R22)
+    /** Stream D (D-51): the suggestions of the Analysis tab (tempo, key, root note, octave check): never applied. */
+    struct SuggestionRow { std::string label, value, meta; bool stale = false; };
+    std::vector<SuggestionRow> suggestions;
     /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
         yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
     std::map<std::string, library::UserFieldState::Mode> fieldMode;
