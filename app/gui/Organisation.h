@@ -375,6 +375,30 @@ void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::fu
     not an item of a saved order. */
 bool removeListedItem (AppModel& model, int index);
 
+/** Screen 07's "▶ Play in order" (D-51; deviation 3 resolved): plays the rows of a folder's or collection's saved
+    order one after another through the app's audition (each one as a click on its row would, virtual samples
+    rendered first), from the selected row or the first. A reference not found after restore is skipped; a row
+    that does not start within 15 s is skipped. It stops at the end, on stop(), or when the person selects
+    another row or source. */
+class OrderPlayer final : private juce::Timer
+{
+public:
+    explicit OrderPlayer (AppModel& model) : model (model) {}
+    ~OrderPlayer() override { stopTimer(); }
+    void start();
+    void stop();
+    bool active() const { return node > 0; }
+    std::function<void()> onChange;              // repaint the button
+private:
+    void timerCallback() override;
+    bool play (int from);                        // the first playable row at or after `from`
+    AppModel& model;
+    std::int64_t node = 0;
+    int index = -1;
+    bool started = false;
+    double requestedMs = 0;
+};
+
 /** Stream B, D-51 (doc 10 §5): File > Export Collection… writes the browsed folder, collection or project and
     everything in it as a portable collection (.svcollection: metadata only, never audio; never inside a sample
     library). File > Import Collection… checks a file, says what was found before anything changes, then adds it

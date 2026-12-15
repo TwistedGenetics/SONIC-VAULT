@@ -3545,4 +3545,60 @@ void importPortableCollection (juce::Component& owner, AppModel& model, std::uni
     });
 }
 
+// ==================================================================================================
+// D-51: screen 07's Play in order
+// ==================================================================================================
+bool OrderPlayer::play (int from)
+{
+    const int n = (int) model.resultCount();
+    for (int i = std::max (0, from); i < n; ++i)
+    {
+        const auto* mr = model.manualRow (i);
+        if (mr == nullptr || mr->kind == AppModel::ManualRow::Kind::pending) continue;   // nothing to play
+        model.select (i, false);
+        model.auditionSelected();
+        index = i;
+        started = false;
+        requestedMs = juce::Time::getMillisecondCounterHiRes();
+        if (onChange) onChange();
+        return true;
+    }
+    return false;
+}
+
+void OrderPlayer::start()
+{
+    const auto& m = model.manualInfo();
+    if (! m || ! model.manualOrder()) return;
+    node = m->node;
+    if (! play (std::max (0, model.selectedIndex()))) { stop(); return; }
+    startTimer (40);
+}
+
+void OrderPlayer::stop()
+{
+    stopTimer();
+    const bool was = node > 0;
+    node = 0;
+    index = -1;
+    if (was) model.stop();
+    if (onChange) onChange();
+}
+
+void OrderPlayer::timerCallback()
+{
+    const auto& m = model.manualInfo();
+    // The person moved on (another source, another row, or the sorted view): the player stops, the sound plays on.
+    if (! m || ! model.manualOrder() || m->node != node || model.selectedIndex() != index)
+    {
+        stopTimer(); node = 0; index = -1;
+        if (onChange) onChange();
+        return;
+    }
+    if (model.playing()) { started = true; return; }
+    const bool timedOut = juce::Time::getMillisecondCounterHiRes() - requestedMs > 15000.0;
+    if (! started && ! timedOut) return;                // a virtual sample is still rendering
+    if (! play (index + 1)) { stopTimer(); node = 0; index = -1; if (onChange) onChange(); }
+}
+
 } // namespace sv::gui

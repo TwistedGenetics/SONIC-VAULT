@@ -172,7 +172,8 @@ private:
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
     int reorderFrom = -1, reorderTo = -1;
-    juce::Rectangle<float> orderBox;
+    juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)
+    std::unique_ptr<OrderPlayer> orderPlayer;
 };
 
 class Rack final : public juce::Component

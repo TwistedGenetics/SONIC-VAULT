@@ -1581,7 +1581,19 @@ void Browser::paint (juce::Graphics& g)
         const auto of = t.fontPx (14, Weight::semibold);
         const juce::String order = model.manualViewOn() ? "Manual" : "Name";
         const float ow = textWidth (t.fontPx (14), "Order: ") + textWidth (of, order) + 10 + 22 + 10;
-        orderBox = { viewsLeft - 12 - ow, th / 2 - 15, ow, 30 };
+        // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
+        const bool playing = orderPlayer && orderPlayer->active();
+        const auto playText = juce::String::fromUTF8 (playing ? "â  Stop" : "â¶ Play in order");
+        const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
+        playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
+        orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };
+        if (! playBox.isEmpty())
+        {
+            g.setColour (t.colour (C::panel)); g.fillRoundedRectangle (playBox, 7);
+            g.setColour (t.colour (playing ? C::sel : C::line)); g.drawRoundedRectangle (playBox.reduced (0.5f), 7, 1);
+            g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (14, Weight::semibold));
+            g.drawText (playText, playBox, juce::Justification::centred);
+        }
         float x = pad;
         if (m->collection)
         {
@@ -2034,6 +2046,14 @@ void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
     reorderFrom = reorderTo = -1;
+    if (! playBox.isEmpty() && playBox.contains (e.position))
+    {
+        // Screen 07's Play in order (Stream B, D-51).
+        if (! orderPlayer) { orderPlayer = std::make_unique<OrderPlayer> (model); orderPlayer->onChange = [this] { repaint(); }; }
+        if (orderPlayer->active()) orderPlayer->stop(); else orderPlayer->start();
+        repaint();
+        return;
+    }
     if (! orderBox.isEmpty() && orderBox.contains (e.position))
     {
         juce::PopupMenu m;
