@@ -78,7 +78,7 @@ Use headphones or your audio interface.
 
 Note anything that clicks, cuts off, plays the wrong sound or the wrong level.
 
-## 6a. Suggestions from the audio (about 5 minutes; Stream D)
+## 7a. Suggestions from the audio (about 5 minutes; Stream D)
 
 The first scan after installing measures every analysed file once more for tempo, key and root note (the status area
 says "Measuring suggestions"). You can pause it like any scan.
@@ -103,7 +103,7 @@ says "Measuring suggestions"). You can pause it like any scan.
 ## 9. What this does not cover
 
 - This beta test accepts nothing: each phase's exit criteria are still reviewed by you before that phase is accepted.
-- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification (key, tempo and root note from the audio are suggestions only, section 6a), time stretching and pitch shift that keeps the length, the editor's other effects (compressor, saturation, filter, transient shaper, DC removal), edited samples and slices outside folders and collections (where they should appear is your decision), deleting an edited sample, a shared collection file with its audio, dragging the tile out to a DAW.
+- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification (key, tempo and root note from the audio are suggestions only, section 7a), time stretching and pitch shift that keeps the length, the editor's other effects (compressor, saturation, filter, transient shaper, DC removal), edited samples and slices outside folders and collections (where they should appear is your decision), deleting an edited sample, a shared collection file with its audio, dragging the tile out to a DAW.
 - The look of the Spectrogram tab and of the Virtual marks: neither is in an approved design yet.
 - No measurements on your Mac are asked for here, and none are claimed: CI ran this build only on generated test sounds.
 - DAW drag-and-drop, hardware devices, Intel Macs and Windows.
