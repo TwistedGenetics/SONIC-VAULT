@@ -197,4 +197,10 @@ in `docs/parallel/owner-questions/A/`.
 - The cause of the 1,092.92 ms is still not established. The limit is unchanged.
 
 **Candidate screenshots for A-Q3** (`f7e9ba67`). `--candidate-texts` draws the proposed texts in the screenshot mode
-only; the default drawing is unchanged. CANDIDATE-RESULTS
+only; the default drawing is unchanged.
+- Rendered on 15 December at `38a54b92` (Linux, xvfb, CI's screenshot command). Without the switch, all 7 main
+  renders are pixel for pixel the Linux baselines. With it, only the two texts change.
+- CI's comparison still passes the candidate renders: mean 0.18, 0.15 % of pixels; `main-grid-search.png` 0.10,
+  0.07 %; limits 1.5 and 0.5 %. So a text change of this size is not caught by the screenshot check alone. Reported
+  in A-Q3 and to the lead; the tolerance is unchanged.
+- Images: `docs/parallel/owner-questions/A/aq3-now-and-proposed.png`, `aq3-proposed-main-list.png`.
