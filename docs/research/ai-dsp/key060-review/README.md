@@ -83,8 +83,10 @@ no other method, threshold or test changes.
   measured again once: by the next scan, or by Library > Measure Suggestions where Stream A's D-11 option b is in the
   build. The pass measures a file's four suggestions together, so tempo, root note and the octave check are computed
   again too (same results). Cost per file: [suggestion-pass-cost.md](../validation/session-2026-12-15/suggestion-pass-cost.md).
-- **Fewer key suggestions, none of the wrong ones above:** on this material about 40 % of loops would show
-  "none" instead of a key, and a quarter of all records would go from a wrong key to "none".
+- **Fewer key suggestions, none of the wrong ones above:** of fresh11's 504 loops, 335 that get a key from 0.3.0 would
+  show "none" (120 of them right keys, 215 wrong), 21 wrong keys would become right, and 19 refusals would become right
+  keys. fresh11 is built around the ambiguous families on purpose, so these proportions say nothing about a real
+  library.
 - **Two new reasons** in the Analysis tab: `scale_ambiguous` and `relative_ambiguous` (0.6.0 keeps 0.4.0's relative-pair
   rule). The tab needs plain words for them ("several keys fit"; "relative major or minor"), a two-line change in
   `AppModel.cpp`. A relative pair is shown only as that reason until the owner answers D-3 (Q42): no pair is stored as
