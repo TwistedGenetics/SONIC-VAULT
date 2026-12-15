@@ -507,3 +507,59 @@ defect only (low): it has no effect on content or on merging.
 - When the app runs the cache mirror (after a job, at start-up): with the export GUI.
 - The XPM writer, after the reference files arrive.
 - The export GUI, after approval.
+
+## Session of 15 December 2026 (D-51): export in the integrated app
+
+Branch `integration-work/F-gui`, made by the lead at the integration head `04dfa964`. The head is named in
+`docs/streams/F-export.md`, "Session of 15 December 2026". What D-51 asked of F: the export GUI and sample-pack
+creation, software-side profiles and program generation, and automated export validation, with unverified
+hardware compatibility clearly identified. Physical verification is deferred.
+
+**Recovered:** nothing was needed. The work started cold from the integration head. One server restart during the
+session lost no work: commits were small, and the queued jobs survived.
+
+**Built:** see the stream document. In short:
+- `sv_export_app` (ExportService);
+- `export-verify/0.1`;
+- `program-xpm/0.1`, marked unverified everywhere;
+- the catalogue's attributes and measurements;
+- the export sheet (screens 01, 02, 05, progress, report), the kit builder (03) and the Pack builder tab;
+- `--export-selftest`.
+
+The hooks in A's and C's files are listed there.
+
+**Tested:** the tables in the stream document. In short, at `a1f80821`:
+- the whole gui suite: 609 tests, 603 passed, 4 failed (the 3 intended, and 1 defect, fixed in `b3b561ed`),
+  2 skipped;
+- the app self-tests: export 31/31, editor 54/54, integration 47/47, evidence exit 0;
+- TSan: 23 targeted tests, 0 ThreadSanitizer warnings.
+
+**Pushed:**
+- `a1f80821` and `8ca610ae` [skip ci] (the previews and owner questions), to `integration-work/F-gui`;
+- the lead merged `a1f80821` into the integration branch at `b369f7ad`, for integration CI.
+
+**Open:** owner questions F-1 to F-12 (the lead's package Q59 to Q70).
+
+**Not built:**
+- previews (04);
+- the kept-render cleanup (06; paused on F-1 and F-2);
+- the editor's Render to store and drag-out tile (paused on F-12);
+- the Phase 0 pack metadata, naming-template and variation editor;
+- dropping samples on pads;
+- a sidebar context-menu entry for Export (File > Export and the Pack builder tab cover it).
+
+**Later the same session (after integration CI run 19, 49462112372, at `bcc68069`).**
+- Two failures in F's code, both fixed and both checked on the merged tree (`4a945458`):
+  - the CI GUI job's export self-test, 8/10: CI's relative OUTDIR made the destination relative, which the
+    export now refuses on purpose. Fixed in the self-test, `80c78b43`; checks unchanged;
+  - the library-folder ZIP integration test: the naming defect, fixed in `b3b561ed`.
+- Merged tree, whole gui suite: 643 tests, 633 passed, 4 failed, 6 skipped. Three failures are the intended ones.
+  The fourth is C's `editor: vintage tg.vintage/1 ...` (`test_vintage.cpp:343`, peak 1.076 > 1.0), not F's code.
+- F's tests on the merged tree: `export:` 113 passed, 2 skipped; `integration:` 12/12.
+- App self-tests on the merged tree:
+  - export 31/31, also with a relative OUTDIR as CI calls it;
+  - editor 60/60;
+  - integration 82/82.
+- Final previews at `c4968baa`.
+- Pushed head: `737ee939`.
+

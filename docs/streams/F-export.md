@@ -471,3 +471,50 @@ approved; the open questions are answered provisionally where that is easy to ch
   `app/CMakeLists.txt`.
 - **Paused (owner decisions)**: the editor's Render to store and drag-out tile (F-12: the kept folder), the
   kept-render cleanup screen (F-1, F-2), pack-QA content checks (F-3).
+
+**Tests** (development workspace: Linux x86-64, GCC 13, RelWithDebInfo, system SQLite 3.45, as root; built and run
+only with the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`)
+
+| Commit | Command | Result |
+|---|---|---|
+| `a1f80821` | `svtest.sh <F> gui` (the whole suite, libraries and app) | 609 tests: 603 passed, 4 failed (3 intended; 1 defect, fixed), 2 skipped |
+| `a1f80821` | `svrun.sh` + `F-scripts/selftests.sh` (each self-test on a fresh showcase library, under Xvfb) | `--export-selftest` 31 of 31 checks, exit 0; `--editor-selftest` 54/54; `--integration-selftest` 47/47; `--evidence-selftest` exit 0 |
+| `b3b561ed` | `svtest.sh <F> gui -R "^export: \|^integration: "` (after the fix) | 127 tests: 125 passed, 0 failed, 2 skipped (the read-only case as root; no small volume); the 12 integration tests include the 3 new export-in-the-app tests |
+| `b3b561ed` | `--export-selftest` again (layout fixes) | 31 of 31 checks, exit 0 |
+| `a1f80821` tree, `tsan` build | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: render cache\|export end to end\|..."` | 23 tests: 22 passed, 1 failed (the defect below), **0 ThreadSanitizer warnings**; the TSan build was deleted afterwards (lead's disk rule) |
+
+- The whole suite at `a1f80821`: 609 tests, 603 passed, 4 failed, 2 skipped. Three failures are the intended ones
+  (key/0.3.0, the editor S-5 harness, ai_dsp_port_validation_report). The fourth was a real defect, found by the
+  new integration test: a library folder exported without a label was named "Export" instead of after itself.
+  Fixed in `b3b561ed` (the planner names it after its root node). Stream F's own tests: 113 passed, 2 skipped (the
+  read-only case as root; the real-volume case without `SV_TEST_SMALL_VOLUME`), 0 failed.
+- `--export-selftest` checks, with readers independent of the exporter: the copy byte for byte (SHA-256) against
+  its source; the rendered virtual sample decoded by C1 and compared sample by sample with the source reversed at
+  -6 dB (largest difference 4.53e-05, within the 16-bit word length's dither; limit 1e-3); the MPC program says
+  that its compatibility is unverified, in the file and the manifest; the job in `export_jobs` and `export_items`;
+  the pins released and the render mirrored (`cache_pins`, `cache_entries`); a destination inside the library is
+  refused before anything is written; the kit builder (two velocity layers; an MPC round robin refused; an MPC kit
+  exported and read back, 11 files); the Pack builder tab; every library file hashed before and after (12 files,
+  unchanged).
+
+**Integration CI run 19 (49462112372, at `bcc68069`, with `a1f80821` merged): two failures in F's code, both fixed**
+- *Linux GUI job, "Export self-test in the app", 8 of 10 checks.* CI passes `--export-selftest` a relative
+  OUTDIR (`build/linux-gui/export-selftest`), so the self-test's destination was relative. Since `004c063d` the
+  export refuses a relative destination: an export goes only to a full path the person chose, and a relative
+  one would resolve against the process's current folder. That refusal is the intended behaviour. The self-test
+  now makes OUTDIR absolute (`80c78b43`), its checks are unchanged, and a blocked plan prints its blockers.
+- *"integration, export in the app: a library folder as a ZIP ..."*, 4 of 59 assertions: the defect found
+  locally at `a1f80821` and fixed in `b3b561ed` (a library folder or node exported without a label is named after
+  itself). B's organisation changes on the integrated tree play no part in it.
+- Both are checked again on the merged tree (`origin/integration/2026-12-14` at `bcc68069`, merged as
+  `4a945458`), below.
+
+**On the merged tree** (`4a945458` = `origin/integration/2026-12-14` at `bcc68069` merged, plus `80c78b43`; gui
+build, Linux, Xvfb)
+
+| Command | Result |
+|---|---|
+| `svtest.sh <F> gui` (the whole suite) | 643 tests: 633 passed, 4 failed, 6 skipped. Failed: the 3 intended ones, and `editor: vintage tg.vintage/1: anti-alias filters, response and drive` (Stream C's test, `test_vintage.cpp:343`, `peak <= 1.0` with 1.076 and 1.016: not F's code; reported to the lead). F's tests: `export:` 113 passed, 2 skipped (the read-only case as root, no small volume); `integration:` 12 of 12 passed, including the library-folder ZIP test that failed in CI run 19 |
+| `F-scripts/selftests.sh` (fresh showcase libraries) | `--export-selftest` 31/31, `--editor-selftest` 60/60, `--integration-selftest` 82/82 |
+| `F-scripts/relative-outdir.sh`: `--export-selftest rel/export-selftest`, run from another folder, as CI calls it | exit 0, 31/31 checks, 8 previews |
+

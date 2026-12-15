@@ -3526,7 +3526,9 @@ class ExportSelfTest final : private juce::Timer
 public:
     ExportSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
-        out = argValue (args, "--export-selftest").toStdString();
+        // OUTDIR as an absolute path: CI passes a relative one, and an export goes only to a full path the person
+        // chose (ExportService refuses a relative destination, which would resolve against the current folder).
+        out = fs::absolute (fs::path (argValue (args, "--export-selftest").toStdString()));
         fs::create_directories (out);
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
@@ -3715,7 +3717,9 @@ private:
             {
                 if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the export was planned and checked")) return;
                 const auto& p = *sheet->prepared();
-                check (p.canExport(), "the selection can be exported to the chosen folder (every check passed)");
+                std::string why;
+                for (const auto& b : p.blockers) why += "\n      blocked: " + b;
+                check (p.canExport(), "the selection can be exported to the chosen folder (every check passed)" + why);
                 check (p.copies == 1 && p.renders == 1, "the plan copies the original and renders the virtual sample");
                 check (hasIssue (p, ex::unverifiedIssueCode), "the plan says that the MPC program's hardware compatibility is unverified");
                 check (p.programPaths.size() == 2, "the SFZ and MPC programs are planned");
@@ -3749,7 +3753,8 @@ private:
             }
             case 4:
             {
-                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the export was planned again")) return;
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300,
+                             "the export was planned again" + (sheet->prepared() && ! sheet->prepared()->blockers.empty() ? ": " + sheet->prepared()->blockers.front() : std::string()))) return;
                 sheet->pressExport();
                 check (sheet->page() == ExportSheet::Page::running, "Export starts the job on a worker; the sheet shows its progress and Stop");
                 snap ("export-04-progress.png");
