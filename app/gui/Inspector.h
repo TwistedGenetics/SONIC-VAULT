@@ -10,6 +10,7 @@ namespace sv::gui {
 class InfoContent;
 class NodeInspector;
 class VirtualInspector;
+class SimilarPanel;
 
 class Inspector final : public juce::Component
 {
@@ -29,6 +30,8 @@ public:
     VirtualInspector& virtualInspector() { return *virtualView; }
     /** Stream D (D-51): scrolls the tab's content to its end. For the suggestions preview of the screenshot mode only. */
     void scrollToEnd();
+    /** Stream E: the Similar tab's panel (duplicates and Find Similar Sounds). */
+    SimilarPanel& similarPanel() { return *similarView; }
 private:
     juce::Rectangle<float> tabArea (int i) const;
     int tabCount() const;
@@ -39,6 +42,7 @@ private:
     std::unique_ptr<InfoContent> content;
     std::unique_ptr<NodeInspector> nodeView;
     std::unique_ptr<VirtualInspector> virtualView;   // Stream B (D-51, AV-7)
+    std::unique_ptr<SimilarPanel> similarView;   // Stream E (D-51): the Similar tab
     bool nodeTabOn = false;
     std::int64_t shownNode = 0;
 };

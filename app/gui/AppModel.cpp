@@ -141,6 +141,15 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             });
         });
     }
+    {
+        // Stream E (D-51): duplicates and Find Similar Sounds, indexed on the service's own thread; its cache
+        // (fingerprints and verified pairs, rebuildable) beside the peaks file.
+        similarity::service::Options so;
+        so.database = opts.database;
+        so.cache = (opts.peaks.empty() ? platform::cacheFolder() : opts.peaks.parent_path()) / "similarity-cache.sqlite";
+        similar = std::make_unique<similarity::service::LibrarySimilarity> (so);
+        if (opts.autoUpdate) similar->requestUpdate();
+    }
     vocab = std::make_unique<library::Vocabulary> (library::Vocabulary::load (*db));
     engineSearch = std::make_unique<search::Engine> (*db, *vocab);
     library::refreshVolumeStates (*db);
@@ -206,6 +215,7 @@ AppModel::~AppModel()
     worker.reset();           // stream B's organisation worker (screen 08, large undo): asked to stop, waited for
     waitForBackgroundJobs();
     jassert (backgroundJobsRunning() == 0);
+    similar.reset();     // Stream E: stops its indexing thread (after the jobs that query it)
     waveforms.reset();   // stops its workers before anything they could call back into goes
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
@@ -2463,6 +2473,7 @@ void AppModel::poll()
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
             recordFinishedScan();
+            if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
             waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
@@ -2474,6 +2485,7 @@ void AppModel::poll()
             rescan (false, 0, why + " (requested during the previous scan)");
         }
     }
+    if (similar) similar->setPaused (paused || scanningNow);   // Stream E: indexing waits for scans and "Pause analysis"
     handleFileChanges (nowMs);
     handleVolumeChanges (nowMs);
     // With automatic checkpoints off on this connection, an idle app checkpoints the WAL on a worker
@@ -2801,6 +2813,45 @@ void AppModel::auditionSelected()
             }
         });
     });
+}
+
+void AppModel::auditionSample (std::int64_t id)
+{
+    // Stream E (the Similar tab): a match is played without selecting it. A pending audition of the selection
+    // that has not started is recorded as replaced, as a newer request would (SV-R18 evidence stays exact).
+    if (id <= 0 || ! audioAvailable()) return;
+    completeAuditionIfStarted();
+    auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
+    if (auto c = loader.cached (id, engine.deviceRate()))
+    {
+        engine.play (c, loop);
+        notify (onTransport);
+        return;
+    }
+    const auto where = samplePath (id);
+    if (! where.available()) return;
+    const auto flag = alive;
+    loader.request (id, where.path, engine.deviceRate(), [this, flag] (engine::ClipPtr clip, std::string)
+    {
+        if (! clip) return;
+        juce::MessageManager::callAsync ([this, flag, clip]
+        {
+            if (! *flag) return;
+            engine.play (clip, loop);
+            notify (onTransport);
+        });
+    });
+}
+
+std::optional<std::string> AppModel::recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
+                                                         std::optional<similarity::PairDecision> decision, std::optional<double> shownScore)
+{
+    if (! similar) return std::string ("Similarity is not available in this build.");
+    if (auto why = writesBlocked()) return why;
+    StallScope scope ("near-duplicate decision");
+    const auto r = decision ? similar->decide (*db, sampleId, otherId, *decision, shownScore) : similar->withdraw (*db, sampleId, otherId);
+    if (! r) return r.error().message;
+    return std::nullopt;
 }
 
 void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }

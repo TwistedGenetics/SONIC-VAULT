@@ -1,5 +1,6 @@
 #include "Inspector.h"
 #include "Organisation.h"
+#include "SimilarPanel.h"
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
@@ -614,7 +615,8 @@ private:
 };
 
 Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m)),
-                                     virtualView (std::make_unique<VirtualInspector> (m))
+                                     virtualView (std::make_unique<VirtualInspector> (m)),
+                                      similarView (std::make_unique<SimilarPanel> (m))
 {
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
@@ -623,6 +625,7 @@ Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoCo
     addAndMakeVisible (viewport);
     addChildComponent (*nodeView);
     addChildComponent (*virtualView);
+    addChildComponent (*similarView);
 }
 
 Inspector::~Inspector() = default;
@@ -650,6 +653,7 @@ void Inspector::resized()
     viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
     nodeView->setBounds (viewport.getBounds().withTrimmedRight (t.px (S::inspectorPadding) - 4));
     virtualView->setBounds (nodeView->getBounds());
+    similarView->setBounds (viewport.getBounds());
     content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
     content->layout();
 }
@@ -668,7 +672,11 @@ void Inspector::updateFromModel()
     virtualView->update();
     const bool virtualInfo = ! nodeTabOn && tab == 0 && virtualView->hasVirtual();
     virtualView->setVisible (virtualInfo);
-    viewport.setVisible (! nodeTabOn && ! virtualInfo);
+    // Stream E: the Similar tab shows its own panel; it follows the selection only while shown
+    const bool similarOn = ! nodeTabOn && tab == 2;
+    if (similarOn) similarView->setSample (model.selectedId());
+    similarView->setVisible (similarOn);
+    viewport.setVisible (! nodeTabOn && ! virtualInfo && ! similarOn);
     resized();
     repaint();
 }

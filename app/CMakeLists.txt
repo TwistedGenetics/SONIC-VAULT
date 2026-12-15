@@ -10,7 +10,8 @@ juce_add_gui_app(SonicVaultApp
 
 target_sources(SonicVaultApp PRIVATE
   Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp
-  gui/EditorHost.cpp)
+  gui/EditorHost.cpp
+  gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp)   # Stream E (D-51): the Similar tab and its self-test
 if(APPLE)
   target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
 else()
@@ -63,6 +64,7 @@ endif()
 target_link_libraries(SonicVaultApp PRIVATE
   sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
   sv_editor sv_editor_gui
+  sv_similarity_service sv_similarity
   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
@@ -72,6 +74,7 @@ if(APPLE)
     gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
     gui/EditorHost.cpp
     gui/Organisation.cpp
+    gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")
 endif()
 

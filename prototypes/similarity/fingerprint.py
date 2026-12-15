@@ -39,7 +39,7 @@ from scipy.signal import fftconvolve, resample_poly
 
 METHOD_FINE = "fingerprint/0.1-proto"
 METHOD_PHILIPS = "fingerprint-philips/0.1-proto"
-METHOD_SUMMARY = "fp-summary/0.1-proto"     # summary_vector(); candidate tests only, never stored
+METHOD_SUMMARY = "fp-summary/0.1-proto"     # summary_vector(); since 15 December 2026 also stored by the app (C++ port, feature_vectors 'spectral')
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,9 @@ Fixtures:
 * pitch_invariant_parity.json: the pitch-invariant summary (pitch-invariant-summary/0.1-proto) of the same
   signals plus a 13 s tone, with its intermediate steps (analysis signal samples, log-spectrum samples,
   the 128 spectral values, the envelope and its onset and end frames).
+* spectral_summary_parity.json: the spectral summary (fp-summary/0.1-proto, fingerprint.summary_vector) of
+  the same signals plus the 13 s tone and a silent signal, with the mel bank's row sums and the band powers'
+  frame count (session of 15 December 2026; the integrated app's near-duplicate candidates and "Spectral").
 * pitch_variant_parity.json: the pitch-variant check (pitch-variant/0.1-proto) on pairs of those signals and
   of repitched copies made with resample_poly (so both languages can make them): per item the duration,
   analysis length, log-spectrum samples and fingerprint size; per pair every shift candidate (shift,
@@ -295,10 +298,35 @@ def pitch_variant_fixture() -> dict:
             "items": out_items, "pairs": pairs}
 
 
+# ---- spectral summary (fp-summary/0.1-proto) ----------------------------------------------------------
+
+SILENT = [{"name": "silence", "kind": "tone", "sr": 48000, "n": 24000, "freq": 440.0, "tau": 0.5, "gain": 0.0}]
+
+
+def spectral_summary_fixture() -> dict:
+    audio, rates = parity_audio(SIGNALS + PI_EXTRA + SILENT)
+    bank = fpm._mel_bank(fpm.PHILIPS)
+    out = {}
+    for name, x in audio.items():
+        sr = rates[name]
+        v = fpm.summary_vector(x, sr, fpm.PHILIPS)
+        y = fpm.to_analysis_rate(x, sr, fpm.PHILIPS)
+        E = fpm.power_spectrogram(x, sr, fpm.PHILIPS) @ bank.T
+        out[name] = {"sr": sr, "analysis_length": int(len(y)), "frames": int(E.shape[0]),
+                     "band_power_sum": float(np.sum(E)), "vector": [float(t) for t in v]}
+    return {"generator": "prototypes/similarity/make_cpp_fixtures.py", "method": fpm.METHOD_SUMMARY,
+            "signals": SIGNALS + PI_EXTRA + SILENT, "derived": [{"name": n, "source": s, **op} for n, s, op in DERIVED],
+            "mel_bank_row_sums": [float(t) for t in bank.sum(axis=1)], "items": out}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    wanted = set(sys.argv[1:])     # file names to write; all of them when none is given
     for name, fn in (("index_parity.json", index_fixture), ("fingerprint_parity.json", fingerprint_fixture),
-                     ("pitch_invariant_parity.json", pitch_invariant_fixture), ("pitch_variant_parity.json", pitch_variant_fixture)):
+                     ("pitch_invariant_parity.json", pitch_invariant_fixture), ("pitch_variant_parity.json", pitch_variant_fixture),
+                     ("spectral_summary_parity.json", spectral_summary_fixture)):
+        if wanted and name not in wanted:
+            continue
         data = fn()
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             json.dump(data, f, indent=None, separators=(",", ":"))

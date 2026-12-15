@@ -6,6 +6,7 @@
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
 #include "gui/EditorHost.h"
+#include "gui/SimilaritySelfTest.h"
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
@@ -1783,7 +1784,8 @@ private:
 
 // What this test build does and does not do (§21: implemented functionality and placeholders must be
 // clearly distinguished). The integrated build (integration/2026-12-14): Phase 1 plus Stream B's organisation
-// and Stream C's sample editor, which the app links; the similarity, AI and export engines are not linked.
+// and Stream C's sample editor, which the app links; Stream E's similarity service is linked (the inspector's
+// Similar tab, D-51); the AI and export engines are not linked.
 // Each new "works" line is backed by a test or a self-test check; the Phase 1 lines keep the wording of the
 // accepted Phase 1 build, and the few with no automated test are named in the integration-work/A-status record. Keep in
 // step with docs/parallel/TESTING-THE-INTEGRATED-BUILD.md (and docs/phase-1/TESTING-ON-YOUR-MAC.md for
@@ -1865,6 +1867,16 @@ const char* const buildStatusText =
     "The Analysis tab lists them under \"Suggested from the audio (not applied)\", with the method and version that made "
     "each one and its raw score. They are suggestions only: they never change a value, yours or automatic. They were "
     "tested on generated sounds only, so their accuracy on real samples is not known yet.\n\n"
+    "Duplicates and similar sounds (experimental; the inspector's Similar tab)\n"
+    "- After a scan, each decoded sound is analysed for similarity in the background, paused while a scan runs or analysis "
+    "is paused. The files are only read.\n"
+    "- Duplicates of the selected sample: Identical file (the same bytes), Same audio (other bytes, the same decoded audio) "
+    "and Near duplicate (the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an "
+    "audio fingerprint and shown with its score). Not a duplicate, Is a duplicate and Undo record your decision; it is kept "
+    "and wins over later analysis. Nothing is deleted, moved or merged.\n"
+    "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
+    "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "
+    "libraries. Click a match to hear it.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab and Pack Builder tab (top of the window): only a message. Collections, folders and projects are "
     "made and used in the sidebar.\n"
@@ -1882,8 +1894,11 @@ const char* const buildStatusText =
     "and the playable zone is fixed at an octave each way.\n"
     "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
     "keyboard playback are in the sample editor window.\n"
-    "- Find Similar Sounds (the Similar tab) and AI classification: not connected to the app in this build. Key, tempo "
-    "and root note from the audio are suggestions only (see above); they cannot be applied with one click yet.\n"
+    "- Find Similar Sounds: Overall and the other Compare by modes (they need an audio embedding model), the similarity "
+    "map, the threshold slider, filters and A/B compare are not available. Repitched copy and Same sound, other note are "
+    "not shown yet.\n"
+    "- AI classification: not connected to the app in this build. Key, tempo and root note from the audio are "
+    "suggestions only (see above); they cannot be applied with one click yet.\n"
     "- Named saved layouts, density settings and column reordering.\n";
 
 /** --build-info: what this executable is, for checking a packaged app against its commit. */
@@ -3257,6 +3272,11 @@ public:
             integrationTest = std::make_unique<IntegrationSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--similarity-selftest"))   // Stream E (D-51): duplicates and Find Similar Sounds
+        {
+            similarityTest = std::make_unique<SimilaritySelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -3310,6 +3330,7 @@ public:
         interactionTest.reset();
         editorTest.reset();
         integrationTest.reset();
+        similarityTest.reset();
         measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
@@ -3334,6 +3355,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
+    std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<InterfaceMeasurement> measurement;
 };
 

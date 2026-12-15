@@ -1,0 +1,333 @@
+#include "SimilaritySelfTest.h"
+#include "AppModel.h"
+#include "Inspector.h"
+#include "SimilarPanel.h"
+#include "Theme.h"
+#include "sv/core/Hash.h"
+#include "sv/db/Database.h"
+#include "sv/similarity/Classification.h"
+#include "sv/similarity/Fingerprint.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+
+namespace sv::gui {
+
+namespace fs = std::filesystem;
+namespace svc = similarity::service;
+using similarity::Classification;
+
+namespace {
+
+juce::String argumentAfter (const juce::StringArray& args, const juce::String& name)
+{
+    const int i = args.indexOf (name);
+    return i >= 0 && i + 1 < args.size() ? args[i + 1] : juce::String();
+}
+
+constexpr int rate = 44100;
+
+std::vector<float> reese()
+{
+    const auto n = (std::size_t) (1.6 * rate);
+    std::vector<float> v (n, 0.0f);
+    const double hz[] = { 55.0, 55.37, 110.2 };
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        double s = 0.0;
+        for (int k = 0; k < 3; ++k) s += 0.3 * (2.0 * std::fmod (0.13 * k + hz[k] * (double) i / rate, 1.0) - 1.0);
+        v[i] = (float) (s * std::min (1.0, t / 0.01) * std::exp (-t / 1.2));
+    }
+    return v;
+}
+
+std::vector<float> chord()
+{
+    const auto n = (std::size_t) (1.2 * rate);
+    std::vector<float> v (n, 0.0f);
+    const double hz[] = { 261.63, 329.63, 392.0 };
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        double s = 0.0;
+        for (int k = 0; k < 3; ++k) s += 0.2 * (2.0 * std::fmod (0.13 * k + hz[k] * (double) i / rate, 1.0) - 1.0);
+        v[i] = (float) (s * std::min (1.0, t / 0.005) * std::exp (-t / 0.5));
+    }
+    return v;
+}
+
+std::vector<float> scaled (std::vector<float> x, double g) { for (auto& v : x) v = (float) ((double) v * g); return x; }
+
+std::vector<float> to48k (const std::vector<float>& x)
+{
+    const auto y = similarity::resamplePoly (std::vector<double> (x.begin(), x.end()), 160, 147);
+    return std::vector<float> (y.begin(), y.end());
+}
+
+bool writeWav (const fs::path& file, const std::vector<float>& mono, int sampleRate, const juce::String& description = {})
+{
+    fs::create_directories (file.parent_path());
+    std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::FileOutputStream> (juce::File (juce::String (file.string())));
+    auto options = juce::AudioFormatWriterOptions().withSampleRate (sampleRate).withNumChannels (1).withBitsPerSample (16);
+    if (description.isNotEmpty()) options = options.withMetadata (juce::WavAudioFormat::bwavDescription, description);
+    juce::WavAudioFormat wav;
+    auto w = wav.createWriterFor (out, options);
+    if (! w) return false;
+    const float* ch[1] = { mono.data() };
+    return w->writeFromFloatArrays (ch, 1, (int) mono.size());
+}
+
+sv::Hash128 fileHash (const fs::path& p)
+{
+    juce::MemoryBlock b;
+    juce::File (juce::String (p.string())).loadFileAsData (b);
+    return sv::xxh3_128 (b.getData(), b.getSize());
+}
+
+} // namespace
+
+struct SimilaritySelfTest::Impl final : private juce::Timer
+{
+    Impl (const juce::StringArray& args, std::function<void (int)> onDone) : done (std::move (onDone))
+    {
+        out = argumentAfter (args, "--similarity-selftest").toStdString();
+        fs::create_directories (out);
+        lib = out / "similarity-library";
+        std::error_code ec;
+        if (fs::exists (lib)) { fail ("OUTDIR/similarity-library exists already: use a new OUTDIR (nothing is overwritten)"); return; }
+        // the generated library, written before it is registered
+        const auto r = reese();
+        bool ok = writeWav (lib / "Bass" / "SimTest_Reese.wav", r, rate);
+        fs::copy_file (lib / "Bass" / "SimTest_Reese.wav", lib / "Bass" / "SimTest_Reese_copy.wav", ec);
+        ok = ok && ! ec && writeWav (lib / "Bass" / "SimTest_Reese_tagged.wav", r, rate, "the same audio with a description chunk");
+        ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_minus6dB.wav", scaled (r, 0.5), rate);
+        ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_48k.wav", to48k (r), 48000);
+        ok = ok && writeWav (lib / "Keys" / "SimTest_Chord.wav", chord(), rate);
+        if (! ok) { fail ("could not write the generated library"); return; }
+        for (const auto& e : fs::recursive_directory_iterator (lib))
+            if (e.is_regular_file()) before[e.path().string()] = fileHash (e.path());
+
+        AppModel::Options o;
+        o.database = argumentAfter (args, "--db").toStdString();
+        o.peaks = argumentAfter (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        check (model->similarity() != nullptr, "the app's model started the similarity service");
+        if (! model->similarity()) { finish(); return; }
+        try { libraryId = model->addLibrary (lib); }
+        catch (const std::exception& e) { fail (std::string ("could not add the generated library: ") + e.what()); return; }
+        check (libraryId > 0, "the generated library was added (a scan started)");
+        inspector = std::make_unique<Inspector> (*model);
+        inspector->setSize (theme().px (S::inspectorWidth), 1180);
+        window = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT similarity self-test", theme().colour (C::base), 0);
+        window->setUsingNativeTitleBar (true);
+        window->setContentNonOwned (inspector.get(), true);
+        window->setVisible (true);
+        startTimer (100);
+    }
+    ~Impl() override { stopTimer(); window.reset(); inspector.reset(); model.reset(); }
+
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "similarity self-test failed: %s\n", why.c_str());
+        ++failures;
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void snap (const std::string& name)
+    {
+        const auto img = inspector->createComponentSnapshot (inspector->getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        if (f.openedOk()) juce::PNGImageFormat().writeImageToStream (img, f);
+    }
+    std::int64_t idOf (const std::string& filename)
+    {
+        auto q = model->database().prepare ("SELECT id FROM sample_files WHERE filename = ? AND library_id = ?");
+        q.bind (1, filename).bind (2, libraryId);
+        return q.step() ? q.int64 (0) : 0;
+    }
+    SimilarPanel& panel() { return inspector->similarPanel(); }
+    bool panelReady() { return panel().queriesMade() > seenQueries && ! panel().waitingForResults(); }
+    const svc::DuplicateEntry* entry (std::int64_t id)
+    {
+        if (! panel().duplicates()) return nullptr;
+        for (const auto& e : panel().duplicates()->entries)
+            if (e.sampleId == id) return &e;
+        return nullptr;
+    }
+
+    void timerCallback() override
+    {
+        model->poll();
+        if (++ticks > 3000) { check (false, "finished within 300 s (step " + std::to_string (step) + ")"); finish(); return; }
+        auto* service = model->similarity();
+        switch (step)
+        {
+            case 0:   // the scan
+                if (model->scanRunning()) return;
+                check (model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (libraryId)) == 6,
+                       "the scan analysed the six generated files");
+                service->requestUpdate (true);
+                step = 1;
+                return;
+            case 1:   // indexing on the service's thread
+            {
+                if (! service->waitIdle (std::chrono::milliseconds (0))) return;
+                const auto st = service->status();
+                check (st.lastError.empty() && st.done >= 5, "the similarity service indexed the library on its own thread (" + std::to_string (st.done)
+                       + " decoded audio computed, " + std::to_string (st.indexed) + " searchable, " + std::to_string (st.comparisons) + " fingerprint comparisons, "
+                       + std::to_string (st.nearGroups) + " near-duplicate groups, " + juce::String (st.secondsWorking, 2).toStdString() + " s of work)");
+                check (model->database().scalarInt ("SELECT count(*) FROM feature_vectors f JOIN sample_files s ON s.audio_hash = f.audio_hash WHERE s.library_id = "
+                                                    + std::to_string (libraryId) + " AND f.decoder <> '' AND f.segment = -1") >= 2 * 6,
+                       "feature vectors are stored per decoded audio with their decoder (migration 0011, feature_vectors)");
+                check (model->database().scalarInt ("SELECT count(*) FROM embeddings") == 0, "no embeddings are stored (no verified model exists, D-13)");
+                reeseId = idOf ("SimTest_Reese.wav");
+                copy = idOf ("SimTest_Reese_copy.wav");
+                tagged = idOf ("SimTest_Reese_tagged.wav");
+                gain = idOf ("SimTest_Reese_minus6dB.wav");
+                r48 = idOf ("SimTest_Reese_48k.wav");
+                model->refresh (true);
+                check (model->selectBySubstring ("SimTest_Reese.wav") && model->selectedId() == reeseId, "selected the generated Reese bass");
+                seenQueries = panel().queriesMade();
+                inspector->setTab (2);
+                step = 2;
+                return;
+            }
+            case 2:   // the Similar tab, spectral
+            {
+                if (! panelReady()) return;
+                check (panel().isVisible(), "the Similar tab shows its panel");
+                const auto* e1 = entry (copy);
+                const auto* e2 = entry (tagged);
+                const auto* e3 = entry (gain);
+                const auto* e4 = entry (r48);
+                check (e1 && e1->kind == Classification::identicalFile && std::string (similarity::classificationLabel (e1->kind)) == "Identical file",
+                       "Duplicates: the byte-identical copy is an \"Identical file\"");
+                check (e2 && e2->kind == Classification::sameAudio && std::string (similarity::classificationLabel (e2->kind)) == "Same audio",
+                       "Duplicates: the copy with a description chunk is \"Same audio\"");
+                check (e3 && e3->kind == Classification::nearDuplicate && e3->score && e3->relation == "gain"
+                           && e4 && e4->kind == Classification::nearDuplicate && e4->relation == "resample",
+                       "Duplicates: the -6 dB copy and the 48 kHz conversion are \"Near duplicate\"s (fingerprint scores "
+                       + (e3 && e3->score ? juce::String (*e3->score, 4).toStdString() : std::string ("-")) + " and "
+                       + (e4 && e4->score ? juce::String (*e4->score, 4).toStdString() : std::string ("-")) + ")");
+                const auto& s = panel().similar();
+                check (s && s->state == svc::SimilarResult::State::ok && s->matches.size() >= 3
+                           && ((s->matches[0].sampleId == gain && s->matches[1].sampleId == r48) || (s->matches[0].sampleId == r48 && s->matches[1].sampleId == gain))
+                           && s->matches[0].duplicate == Classification::nearDuplicate,
+                       "Closest matches (spectral): the two near duplicates first, labelled \"Near duplicate\"");
+                bool noOwnAudio = s.has_value();
+                if (s) for (const auto& m : s->matches) noOwnAudio = noOwnAudio && m.sampleId != reeseId && m.sampleId != copy && m.sampleId != tagged;
+                check (noOwnAudio, "Closest matches never list the sample's own decoded audio (its copies)");
+                std::printf ("status line: %s\n", panel().statusLine().c_str());
+                snap ("similar-tab.png");
+                seenQueries = panel().queriesMade();
+                panel().setMode (svc::CompareBy::pitchIndependent);
+                step = 3;
+                return;
+            }
+            case 3:   // pitch-independent
+            {
+                if (! panelReady()) return;
+                const auto& s = panel().similar();
+                check (s && s->mode == svc::CompareBy::pitchIndependent && s->state == svc::SimilarResult::State::ok && ! s->matches.empty(),
+                       "Compare by \"Pitch-independent\" gives its own ranked list");
+                snap ("similar-tab-pitch-independent.png");
+                panel().setMode (svc::CompareBy::spectral);
+                seenQueries = panel().queriesMade();
+                const auto why = panel().pressDecision (gain, 0);
+                check (! why, "\"Not a duplicate\" on the -6 dB copy was saved" + (why ? ": " + *why : std::string()));
+                check (model->database().scalarInt ("SELECT count(*) FROM near_duplicate_decisions WHERE ended_at IS NULL AND decision = 'not_duplicate'") == 1,
+                       "the decision is stored in near_duplicate_decisions (keyed by the two decoded-audio hashes)");
+                step = 4;
+                return;
+            }
+            case 4:
+            {
+                if (! panelReady() || ! service->waitIdle (std::chrono::milliseconds (0))) return;
+                const auto* e = entry (gain);
+                check (e && e->yours == similarity::PairDecision::notDuplicate, "the Similar tab shows your decision (\"You said: not a duplicate\", Undo)");
+                const auto& s = panel().similar();
+                bool unflagged = s.has_value();
+                if (s) for (const auto& m : s->matches) if (m.sampleId == gain) unflagged = ! m.duplicate.has_value();
+                check (unflagged, "after your decision the -6 dB copy is no longer labelled a near duplicate among the matches");
+                snap ("similar-tab-decision.png");
+                seenQueries = panel().queriesMade();
+                const auto why = panel().pressDecision (gain, 2);
+                check (! why && model->database().scalarInt ("SELECT count(*) FROM near_duplicate_decisions WHERE end_reason = 'withdrawn'") == 1
+                           && model->database().scalarInt ("SELECT count(*) FROM near_duplicate_decisions") == 1,
+                       "Undo withdrew it: the row is ended ('withdrawn'), never deleted");
+                step = 5;
+                return;
+            }
+            case 5:
+            {
+                if (! panelReady()) return;
+                const auto* e = entry (gain);
+                check (e && ! e->yours, "after Undo the pair is a suggestion again");
+                bool same = true;
+                for (const auto& [path, h] : before)
+                    same = same && fs::exists (path) && fileHash (path) == h;
+                check (same && before.size() == 6, "no library file was changed (xxh3-128 of all six before and after)");
+                // For the owner's questions (limitation L1, not a check): two generated synth basses of the showcase
+                // on the same note, which the fingerprint may suggest as near duplicates.
+                if (model->selectBySubstring ("Reese_Wide_Detuned_G1"))
+                {
+                    seenQueries = panel().queriesMade();
+                    inspector->updateFromModel();
+                    step = 6;
+                    return;
+                }
+                finish();
+                return;
+            }
+            case 6:
+            {
+                if (! panelReady()) return;
+                if (panel().duplicates())
+                    for (const auto& e : panel().duplicates()->entries)
+                        std::printf ("same-note example (L1, generated showcase sounds): %s, %s, score %.4f\n", similarity::classificationLabel (e.kind),
+                                     e.filename.c_str(), e.score.value_or (-1.0));
+                snap ("similar-tab-same-note.png");
+                finish();
+                return;
+            }
+            default: return;
+        }
+    }
+    void finish()
+    {
+        stopTimer();
+        std::fprintf (stdout, "%d check(s) failed\n", failures);
+        std::fflush (stdout);
+        const int rc = failures == 0 ? 0 : 1;
+        juce::MessageManager::callAsync ([this, rc] { done (rc); });
+    }
+
+    std::function<void (int)> done;
+    fs::path out, lib;
+    std::map<std::string, sv::Hash128> before;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Inspector> inspector;
+    std::unique_ptr<juce::DocumentWindow> window;
+    std::int64_t libraryId = 0, reeseId = 0, copy = 0, tagged = 0, gain = 0, r48 = 0;
+    int step = 0, ticks = 0, failures = 0, seenQueries = 0;
+};
+
+SimilaritySelfTest::SimilaritySelfTest (const juce::StringArray& args, std::function<void (int)> finish)
+    : impl (std::make_unique<Impl> (args, std::move (finish))) {}
+SimilaritySelfTest::~SimilaritySelfTest() = default;
+
+} // namespace sv::gui

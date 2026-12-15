@@ -15,6 +15,7 @@
 #include "sv/search/Search.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/search/SmartEvaluator.h"
+#include "sv/similarity_service/LibrarySimilarity.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
@@ -575,6 +576,19 @@ public:
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }
     double cpuPercent() const;
 
+    // ---- similarity (Stream E, D-51: the inspector's Similar tab) -------------------------------------------
+    /** Duplicates and Find Similar Sounds (sv_similarity_service). It indexes on its own thread (paused while a
+        scan runs or analysis is paused); its queries are made with a worker's connection (startBackgroundJob),
+        never on the message thread. */
+    similarity::service::LibrarySimilarity* similarity() { return similar.get(); }
+    /** Your decision about a near-duplicate pair (nothing: withdraw your active one), written through the
+        interface's connection as other edits are; refused while an organisation job holds the library.
+        Returns why it was not saved, or nothing. */
+    std::optional<std::string> recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
+                                                   std::optional<similarity::PairDecision> decision, std::optional<double> shownScore);
+    /** Plays another catalogue sample (a match in the Similar tab) on the audition engine without selecting it. */
+    void auditionSample (std::int64_t id);
+
     // ---- MIDI activity (display only in the main window; the sample editor's keys play from it, P-11)
     juce::String midiDeviceName() const;
     std::array<float, 8> midiActivity() const;
@@ -699,6 +713,7 @@ private:
     std::map<std::int64_t, std::filesystem::path> waveformPaths;   // sample id -> path, for requests (cleared with results)
 
     std::unique_ptr<library::Scanner> scanner;
+    std::unique_ptr<similarity::service::LibrarySimilarity> similar;   // Stream E (D-51)
     bool paused = false, middleC4 = false;
     std::int64_t lastAnalysedSeen = 0;
     double lastRefresh = 0;
