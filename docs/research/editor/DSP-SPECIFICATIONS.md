@@ -171,6 +171,19 @@ enabled by default.
 - If the lead accepts, enabling is the single constant set to true. Run 1 measured that state.
 - Superseding E-110's "until the independent review" needs a dated register row from the lead.
 
+**Run 2: the held state at 9320fe62** (code of 3726b34a). Job `c-batch2`, same environment, 06:30 UTC.
+- (Ca) as amended: met. The formulas and polarity are bit for bit at every check of all three sources. At
+  the 19 frames of the sines where L ± R is inexact, reconstruction is within 0.49 ulp; the noise and the
+  24-bit material have none. (Ca) as written still fails at 19 frames; the test prints this every run.
+- With proposed methods enabled, (Cb) to (Cg) gave the same values as run 1.
+- (Cg): NumPy 15 of 15 bit for bit; SciPy 3.4e-06 dB.
+- With default options, the default path refuses: `unsupported_stage` from render(), `unsupported_settings`
+  from checkConversion().
+- (Ch): 18 of 18 golden renders and keys identical, including the new vintage case. 18 of 18 keyFor() and
+  conversionKeyFor() equal the render's key.
+- The whole editor Catch2 suite: 113 of 114 cases pass. The only failure is the S-5 harness, which is
+  intended.
+
 ## 3. Clipping — implemented
 
 - The render path (float64) never clips and never limits. Values above full scale pass through every

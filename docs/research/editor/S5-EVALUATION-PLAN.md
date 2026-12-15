@@ -375,3 +375,59 @@ the test.
   T10, T11 is done, and the owner decides (D-11).
 - **Not started on 15 December:** the queue time went to the vintage sampler (DSP-SPECIFICATIONS §12).
   This plan is the next research item.
+
+### 9.1 Result of the single run (15 December 2026, 06:32 UTC)
+
+**Run.** The lead's item of 15 December, 05:27, asked for one run, exactly as preregistered.
+- The code is `eval/PghiStretcher.h` and `eval/s5_pghi.cpp` (executable `sv_s5_pghi`), committed in c34ded9d.
+  It is in the test tree only: never linked into the app, and not a ctest test.
+- The run was at HEAD 9320fe62; the PGHI code is unchanged since c34ded9d.
+- Environment: GCC 13.3.0, RelWithDebInfo; Linux x86-64 6.18; 2 cores; job `c-batch2` in the shared slot.
+- The output is recorded verbatim in [S5-PGHI-run1.txt](S5-PGHI-run1.txt). Harness, criteria, conditions
+  and material are unchanged.
+
+**How the code reads the preregistration.** These choices were fixed in the code before the run:
+- A frame's position is its window's centre, which is the STFT's time index.
+- The frames run from k = −3 (−(M/2)/a_s + 1) to the last frame whose window touches the output, so that the
+  overlap-add with the canonical dual window g/3 is complete at both ends.
+- Gradients come from the log-magnitude, by the first paper's relations for zero-phase frames. The
+  frequency step is scaled by the time ratio, and integration is trapezoidal with the second paper's
+  frame-by-frame heap. The second paper also derives the time-direction gradient from analysis-phase
+  differences; that variant was not preregistered and was not run.
+- Each channel is processed alone.
+
+**Implementation selfcheck first.** It used a 1 kHz sine at 0.3 for 2 s at 44.1 kHz, which is not the
+harness's material and not an S-5 criterion. At time ×1, time ×2 and pitch +7 st, the length was exact,
+the level −0.014 dB and the frequency −0.303 cents. It passed, so the evaluation ran, once.
+
+**Result: tg.eval.pghi/1 fails.** All 16 of 16 conditions fail at least one of T1 to T8 and T10. Conditions
+failing each criterion:
+
+| criterion | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T10 |
+|---|---|---|---|---|---|---|---|---|---|
+| conditions failing (of 16) | 0 | 8 | 10 | 8 | 3 | 16 | 13 | 4 | 0 |
+
+- Length (T1) and determinism (T10) pass everywhere.
+- Every condition fails at least one transient criterion (T3 to T7). Attack smearing (T6) fails in all 16,
+  with ratios from 2.59 to 11.24. This is expected for a phase vocoder with no transient handling, as
+  preregistered.
+- T2 fails at all 8 conditions at 48 kHz. Its zero-crossing value is a constant +1.186 cents there, and
+  −0.739 cents at 44.1 kHz (where it passes). The selfcheck's 1 kHz offset was also constant (−0.303 cents)
+  across ratios. This pattern fits a frequency bias of the magnitude-gradient estimate with a Hann window,
+  whose γ is only a Gaussian equivalent. That cause is **not verified**.
+- In two conditions the four-parameter fit and the zero crossings disagree: 48 kHz time ×2 gives −4.313
+  against +1.186, and 48 kHz +12 st gives +7.130 against +1.186. Both are recorded as measured.
+- Spectral distance (T8) passes in 12 of 16 conditions. It fails at ±12 st: 13.49 and 4.82 dB at 44.1 kHz,
+  8.56 and 5.12 dB at 48 kHz.
+- T9 (stereo coherence; `tg.eval.stereo/1` is not defined) and T11 (the owner's listening test) are
+  **ERROR (not measured)**.
+
+**Consequence.** Nothing changes for S-5:
+- stage 5b and 5a's keep-length modes stay refused;
+- the S-5 test keeps failing;
+- `tg.eval.pghi/1` stays evaluation code.
+
+No setting is changed after this run. Any variant, such as the phase-difference gradient, transient
+handling or another window, would be a new preregistration, and the owner and reviewer decide whether to
+make one (owner question C-5, Q27). The material is synthetic; nothing here is a statement about musical
+quality.
