@@ -5,6 +5,8 @@
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
 
+#include <cmath>
+
 namespace sv::exp {
 
 namespace {
@@ -41,6 +43,13 @@ Result<ItemInfo> DatabaseCatalogue::describe (const ItemRef& ref) const
         if (! info) return info.error();
         info->name = name;
         info->recipeHash = recipeHash;
+        // The source's root note, tempo, key, type and Phase 1 measurements describe the source's audio, not
+        // the render's (a recipe can repitch, trim or reverse it): a virtual sample carries none of them.
+        info->rootMidi.reset();
+        info->tempo.reset();
+        info->key.reset();
+        info->type.reset();
+        info->measured.reset();
         return info;
     }
     catch (const db::Error& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
@@ -70,6 +79,39 @@ Result<ItemInfo> DatabaseCatalogue::original (std::int64_t sampleId, const ItemR
     i.frames = st.isNull (11) ? 0 : st.int64 (11);
     const auto status = st.text (12);
     i.online = status != "offline" && status != "missing";
+
+    // Attributes as the library holds them (one row per key: the user's value when set, rule 4), only
+    // values in the 'known' state.
+    auto at = db_.prepare ("SELECT attr_key, value_text, value_num FROM sample_attributes WHERE sample_id = ?1 AND value_state = 'known'"
+                           " AND attr_key IN ('root_note', 'bpm', 'key', 'one_shot')");
+    at.bind (1, sampleId);
+    while (at.step())
+    {
+        const auto key = at.text (0);
+        if (key == "root_note" && ! at.isNull (2)) { const auto v = at.real (2); if (v >= 0 && v <= 127) i.rootMidi = (int) std::lround (v); }
+        else if (key == "bpm" && ! at.isNull (2) && at.real (2) > 0) i.tempo = at.real (2);
+        else if (key == "key" && ! at.isNull (1)) i.key = at.text (1);
+        else if (key == "one_shot" && ! at.isNull (2)) i.type = at.real (2) != 0 ? std::string ("one-shot") : std::string ("loop");
+    }
+    auto cat = db_.prepare ("SELECT t.name FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id"
+                            " WHERE l.sample_id = ?1 AND l.state = 'active' AND l.is_primary = 1 AND t.kind = 'category' LIMIT 1");
+    cat.bind (1, sampleId);
+    if (cat.step() && ! cat.isNull (0)) i.category = cat.text (0);
+
+    // Phase 1 measurements for pack QA (F-21): absent values stay absent (missing data is never a pass).
+    auto ft = db_.prepare ("SELECT true_peak_dbtp, loudness_max_momentary, dc_offset, clipped_samples, lead_silence_ms"
+                           " FROM sample_features WHERE sample_id = ?1");
+    ft.bind (1, sampleId);
+    if (ft.step())
+    {
+        SourceMeasurements m;
+        if (! ft.isNull (0)) m.truePeakDbtp = ft.real (0);
+        if (! ft.isNull (1)) m.loudnessMaxMomentary = ft.real (1);
+        if (! ft.isNull (2)) m.dcOffset = ft.real (2);
+        if (! ft.isNull (3)) m.clippedSamples = ft.int64 (3);
+        if (! ft.isNull (4)) m.leadSilenceMs = ft.real (4);
+        i.measured = m;
+    }
     return i;
 }
 
