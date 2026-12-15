@@ -3014,13 +3014,16 @@ private:
                 check (target.ok() && invoked && independent && copyLabel.rfind ("Copy ", 0) == 0 && db.scalarInt ("SELECT count(*) FROM virtual_samples WHERE id = " + std::to_string (copied)) == 0,
                        "D-51 (D-09): the row menu's Copy to makes an independent virtual sample (own identity and first version, same recipe) in the other folder (\""
                            + copyLabel + "\"); Edit > Undo removes it");
-                // Duplicating the collection copies its virtual sample independently too (refused before the copier, screen 02 deviation 3).
+                // Duplicating the collection copies each of its virtual samples independently too (refused before the copier,
+                // screen 02 deviation 3): one new virtual sample per distinct virtual sample in it.
                 const auto vsBefore = db.scalarInt ("SELECT count(*) FROM virtual_samples");
+                const auto distinct = db.scalarInt ("SELECT count(DISTINCT virtual_id) FROM collection_items WHERE node_id = " + std::to_string (collection.value));
                 const bool duplicated = model->organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = org.duplicate (collection); if (! r) return r.error(); return {}; });
                 const auto vsAfter = db.scalarInt ("SELECT count(*) FROM virtual_samples");
                 model->undo();
-                check (duplicated && vsAfter == vsBefore + 1 && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
-                       "D-51 (D-09): duplicating the collection makes an independent copy of its virtual sample; Edit > Undo removes it");
+                check (duplicated && distinct > 0 && vsAfter == vsBefore + distinct && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
+                       "D-51 (D-09): duplicating the collection makes an independent copy of each of its " + std::to_string (distinct)
+                           + " virtual samples; Edit > Undo removes them");
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");
