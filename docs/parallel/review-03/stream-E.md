@@ -4,7 +4,7 @@
 
 ## 1. Reviewed commit
 
-**Current (15 December 2026): see §15** (branch `integration-work/E-app`, D-51: similarity in the integrated app). **14 December 2026: see §14.** Code head `b5f4944`, full matrix green (Build and test 49218077238, Stream checks 49218069119); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
+**Current (15 December 2026): see §16** (second item, branch `integration-work/E-app2`) and §15 (branch `integration-work/E-app`, D-51: similarity in the integrated app). **14 December 2026: see §14.** Code head `b5f4944`, full matrix green (Build and test 49218077238, Stream checks 49218069119); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
 
 **Record of 2 December:**
 - **Branch:** `phase-5/similarity`.
@@ -305,4 +305,25 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 **Owner questions:** `docs/parallel/owner-questions/E.md`, E-Q1 to E-Q9, renders in `docs/parallel/owner-questions/E/`.
 
 **Not done:** "Repitched copy" and "Same sound, other note" in the app (D-44, D-45; next increment); a library-wide list of near duplicates (E-Q3); the full "Similar sounds" window (E-Q2); the D-46 action (scanner hook, E-Q6); real embeddings (D-13); any reference-Mac or real-material figure.
+
+## 16. Session of 15 December 2026, second item (branch `integration-work/E-app2`)
+
+Created by the lead at `1be11acd` (E-app merged); `integration/2026-12-14` merged locally at `966fb2c5` (migration 14,
+Stream A's successions; F's export fix). Head: see the last commit carrying this file.
+
+| Item | Evidence |
+|---|---|
+| D-44, D-45 in the app: "Repitched copy" and "Same sound, other note" for the selected sample (pitch-variant/0.2-proto, decoded on a worker, never stored or grouped), D-45's filter, notes only from your root notes, labelled experimental | service test `"Repitched copy" and "Same sound, other note"`; the threading test runs the query; the app self-test (both kinds, the filter, D-44 precedence); renders `docs/parallel/owner-questions/E/similar-tab-pitch*.png` (deviation SIM-2) |
+| D-46 over the scanner's successions: `AudioHashSuccession` to `keep::Succession`, the read-only preview over the database | `tests/streams/similarity_service/test_keep_preview.cpp`: real scanner output on the schema-14 chain; a method change keeps both decisions, a decoder change sends both to review; nothing recorded. The action stays unbuilt (Q55, Q57) |
+| near-duplicate/0.2-proto by rule 13 | protocol and fresh seeds first (`5b5cf1ac`, pushed 05:01 UTC); DEV grid and freeze (`7b68a81b`: minRatio 0.70, slack 0.15 s); F1 and F2 run once at `26340fff` (06:06 UTC); RESULTS.md §7. 0.1 stays in the app |
+
+**Fresh-set results (generated audio; RESULTS.md §7).** F1 (seed 601), medium threshold: 0.1 recall 0.9627, FP 242
+(FPR 1.19 %), precision 0.821; 0.2 recall 0.9618, FP 103 (0.51 %), precision 0.915. High threshold: 0.1 0.7986 / 43 /
+0.955; 0.2 0.7977 / 23 / 0.976. F2 (seed 602, through the app's service): 0.1 precision 0.247 (high 0.318), 0.2 0.396
+(high 0.479), recall 1.000 for both.
+
+**Tests** (Linux cloud workspace; every run through the shared slot):
+- whole gui suite at `4c72994a` (before the merge): 646 tests, 642 passed; failed: the three intended (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`) and `integration, export in the app: a library folder as a ZIP` (Stream F's; fixed by F in `b3b561ed`, which the merge brought in). All Stream E tests passed, including the new gate and pitch tests;
+- whole gui suite after the merge: see the last commit carrying this file;
+- app self-tests: similarity, integration, editor and evidence exit 0 at `4c72994a` and again on the post-merge build (similarity: 0 checks failed; the pitch relationships, 10 candidates decoded and verified in 230 ms).
 
