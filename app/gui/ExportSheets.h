@@ -109,7 +109,7 @@ public:
     PreviewState previewState (std::size_t index) const;
     const exp::PreviewResult* selectedPreview() const { return shownPreview.get(); }
     bool previewBusy() const { return previewJobs > 0; }
-    const std::string& previewOwner() const { return owner; }
+    const std::string& previewOwner() const { return pinOwner; }
 
 private:
     juce::Rectangle<int> box() const;
@@ -152,7 +152,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     double startedMs = 0;
     // previews
-    std::string owner;                       // the pins' owner: the pack project's uuid, or this sheet's own id
+    std::string pinOwner;                    // the pins' owner: the pack project's uuid, or this sheet's own id
     bool ownOwner = false;                   // this sheet's own id: its previews are released when it closes
     std::map<std::size_t, PreviewState> states;
     std::map<std::size_t, std::string> previewErrors;
@@ -195,6 +195,7 @@ public:
     juce::String statusLine() const { return status; }
     void splitVelocityEvenly();
     void makeRoundRobin();
+    void removeLayer();   // the selected pad's last layer
     void addLayer (exp::ItemRef item);
     void setFormat (exp::ProgramFormat f) { kit.format = f; replan(); }
     const exp::KitSpec& spec() const { return kit; }

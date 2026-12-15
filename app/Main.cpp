@@ -3760,7 +3760,8 @@ private:
             case 20:
             {
                 const auto* pv = sheet->selectedPreview();
-                if (waiting (pv != nullptr && pv->item == 1 && ! sheet->previewBusy(), 300, "the virtual sample's preview was made")) return;
+                // the engine reports playing once its (simulated) audio thread has taken the clip: wait for that too
+                if (waiting (pv != nullptr && pv->item == 1 && ! sheet->previewBusy() && model->playing(), 300, "the virtual sample's preview was made and plays")) return;
                 check (pv->madeNow && pv->preview.cacheEntry.has_value() && fs::exists (pv->preview.file),
                        "previews: the virtual sample was rendered through C4 into the render store (C6), as the export will write it");
                 const double expected = 20.0 * std::log10 (1.0 / std::pow (10.0, -6.0 / 20.0));
@@ -3846,6 +3847,9 @@ private:
                     kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (out / "settings.xml"))), at.x, at.y);
                     check (kit->spec().pads[9].layers.size() == 1 && kit->statusLine().contains ("not in a library"),
                            "a file outside every library is refused, and the kit builder says so");
+                    kit->removeLayer();   // the drop selected pad 10: the kit exported below stays as it was
+                    check (kit->spec().pads[9].layers.empty(), "Remove layer takes the dropped sample off pad 10 again");
+                    kit->selectPad (0);   // back to pad 1 for the round robin below
                 }
                 kit->setFormat (ex::ProgramFormat::mpcXpm);
                 kit->makeRoundRobin();

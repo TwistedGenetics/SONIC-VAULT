@@ -393,7 +393,7 @@ void ExportSheet::close()
     previewCancel->cancel();
     if (playingSide && host.appModel().playing()) host.appModel().stop();
     if (ownOwner)   // this sheet's own previews (a selection or folder): released; a pack project's stay for the project
-        if (auto svc = host.service()) svc->releasePreviews (owner);
+        if (auto svc = host.service()) svc->releasePreviews (pinOwner);
     setVisible (false);
     juce::Component::SafePointer<ExportSheet> self (this);
     juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
@@ -459,7 +459,7 @@ void ExportSheet::showPage (Page p)
 {
     if (current == Page::previews && p != Page::previews && playingSide && host.appModel().playing()) { host.appModel().stop(); playingSide = false; }
     current = p;
-    if (p == Page::previews) { if (owner.empty() && plan && ! plan->plan.items.empty()) previewItem (std::min (selectedItem, plan->plan.items.size() - 1), false); refreshPreviewStats(); }
+    if (p == Page::previews) { if (pinOwner.empty() && plan && ! plan->plan.items.empty()) previewItem (std::min (selectedItem, plan->plan.items.size() - 1), false); refreshPreviewStats(); }
     resized();
     repaint();
 }
@@ -521,7 +521,7 @@ void ExportSheet::timerCallback()
 
 namespace {
 
-std::int64_t nextPreviewClipId() { static std::int64_t next = (std::int64_t) 1 << 42; return ++next; }
+std::int64_t nextPreviewClipId() { static std::atomic<std::int64_t> next { (std::int64_t) 1 << 42 }; return ++next; }   // called from workers
 
 /** An audition clip of decoded preview audio at the device's rate, with a gain (level matching). */
 engine::ClipPtr previewClip (const exp::PreviewAudio& a, double gainDb, double deviceRate)
@@ -549,17 +549,17 @@ ExportSheet::PreviewState ExportSheet::previewState (std::size_t index) const
 
 void ExportSheet::refreshPreviewStats()
 {
-    if (auto svc = host.service(); svc && ! owner.empty()) stats = svc->previewStats (owner);
+    if (auto svc = host.service(); svc && ! pinOwner.empty()) stats = svc->previewStats (pinOwner);
 }
 
 void ExportSheet::previewItem (std::size_t index, bool play)
 {
     auto svc = host.service();
     if (! svc || ! plan || index >= plan->plan.items.size()) return;
-    if (owner.empty())
+    if (pinOwner.empty())
     {
         ownOwner = plan->packProjectUuid.empty();
-        owner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid;
+        pinOwner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid;
     }
     selectedItem = index;
     if (shownPreview && shownPreview->item == index && previewState (index) == PreviewState::made && clipB)
@@ -580,7 +580,7 @@ void ExportSheet::previewItem (std::size_t index, bool play)
     auto alive = host.appModel().aliveFlag();
     auto prepared = plan;
     auto token = previewCancel;
-    const auto who = owner;
+    const auto who = pinOwner;
     host.appModel().startWorker ([svc, prepared, index, who, token, rate, lm, play, safe, alive]
     {
         auto r = std::make_shared<Result<exp::PreviewResult>> (svc->preview (*prepared, index, who, *token));
@@ -634,7 +634,7 @@ void ExportSheet::makeAllPreviews()
 {
     auto svc = host.service();
     if (! svc || ! plan) return;
-    if (owner.empty()) { ownOwner = plan->packProjectUuid.empty(); owner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid; }
+    if (pinOwner.empty()) { ownOwner = plan->packProjectUuid.empty(); pinOwner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid; }
     std::vector<std::size_t> todo;
     for (const auto& item : plan->plan.items)
         if (! item.skipped && item.method == PlannedItem::Method::render && previewState (item.index) != PreviewState::made)
@@ -648,7 +648,7 @@ void ExportSheet::makeAllPreviews()
     auto alive = host.appModel().aliveFlag();
     auto prepared = plan;
     auto token = previewCancel;
-    const auto who = owner;
+    const auto who = pinOwner;
     host.appModel().startWorker ([svc, prepared, todo, who, token, safe, alive]
     {
         for (auto index : todo)
@@ -674,8 +674,8 @@ void ExportSheet::makeAllPreviews()
 void ExportSheet::releasePreviews()
 {
     auto svc = host.service();
-    if (! svc || owner.empty()) return;
-    svc->releasePreviews (owner);
+    if (! svc || pinOwner.empty()) return;
+    svc->releasePreviews (pinOwner);
     for (auto& [i, st] : states)
         if (plan && i < plan->plan.items.size() && plan->plan.items[i].method == PlannedItem::Method::render) st = PreviewState::none;
     refreshPreviewStats();
@@ -1854,10 +1854,7 @@ KitBuilderSheet::KitBuilderSheet (ExportHost& h, std::vector<exp::ItemRef> items
     };
     splitButton.onClick = [this] { splitVelocityEvenly(); };
     rrButton.onClick = [this] { makeRoundRobin(); };
-    removeButton.onClick = [this]
-    {
-        if (selected >= 0 && selected < (int) kit.pads.size() && ! kit.pads[(std::size_t) selected].layers.empty()) { kit.pads[(std::size_t) selected].layers.pop_back(); replan(); }
-    };
+    removeButton.onClick = [this] { removeLayer(); };
     addButton.onClick = [this]
     {
         std::vector<OrgMenu::Item> items;
@@ -1905,6 +1902,11 @@ void KitBuilderSheet::splitVelocityEvenly()
         layers[(std::size_t) i].roundRobin = 0;
     }
     replan();
+}
+
+void KitBuilderSheet::removeLayer()
+{
+    if (selected >= 0 && selected < (int) kit.pads.size() && ! kit.pads[(std::size_t) selected].layers.empty()) { kit.pads[(std::size_t) selected].layers.pop_back(); replan(); }
 }
 
 void KitBuilderSheet::makeRoundRobin()
