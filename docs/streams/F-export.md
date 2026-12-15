@@ -496,3 +496,15 @@ only with the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`)
   refused before anything is written; the kit builder (two velocity layers; an MPC round robin refused; an MPC kit
   exported and read back, 11 files); the Pack builder tab; every library file hashed before and after (12 files,
   unchanged).
+
+**Integration CI run 19 (49462112372, at `bcc68069`, with `a1f80821` merged): two failures in F's code, both fixed**
+- *Linux GUI job, "Export self-test in the app", 8 of 10 checks.* CI passes `--export-selftest` a relative
+  OUTDIR (`build/linux-gui/export-selftest`), so the self-test's destination was relative. Since `004c063d` the
+  export refuses a relative destination: an export goes only to a full path the person chose, and a relative
+  one would resolve against the process's current folder. That refusal is the intended behaviour. The self-test
+  now makes OUTDIR absolute (`80c78b43`), its checks are unchanged, and a blocked plan prints its blockers.
+- *"integration, export in the app: a library folder as a ZIP ..."*, 4 of 59 assertions: the defect found
+  locally at `a1f80821` and fixed in `b3b561ed` (a library folder or node exported without a label is named after
+  itself). B's organisation changes on the integrated tree play no part in it.
+- Both are checked again on the merged tree (`origin/integration/2026-12-14` at `bcc68069`, merged as
+  `4a945458`), below.
