@@ -181,6 +181,27 @@ and is validated.** b. A key from the tonal part, marked low confidence.
 
 **Paused until answered:** nothing (the app refuses today); work on source separation would start only after a yes to b.
 
+## D-11. When does an existing library get its suggestions?
+
+**Question.** Should the first measurement of suggestions for your existing library start by itself when the new build
+opens it (today), or only when you ask?
+
+**Measured cost** ([record](../../research/ai-dsp/validation/session-2026-12-15/suggestion-pass-cost.md); cloud VM, 2
+cores, not your Mac): 47 ms per file for short one-shots and 355 ms per file for loops of a few seconds, with two
+threads. A library of 100,000 files would take on the order of an hour or more of background work; your Mac has more
+and faster cores, but this has not been measured there.
+
+**Options.**
+- a. Automatically at start-up, like Phase 1's re-measurement after a method change (today). It can be paused.
+- b. **New and changed files automatically (as part of their scan); the existing library only when you choose
+  Library > Measure Suggestions (or Rescan).**
+- c. Off until you turn suggestions on.
+
+**Recommended: b.** Installing the beta should not start an hour of background work while you make music (Music
+Production Mode, D-47). New files cost little extra, because they are being scanned anyway.
+
+**Paused until answered:** nothing; the app does a. Option b needs a menu command and a start-up rule (Stream A's code).
+
 ---
 
 ### Not owner questions (for the lead or the independent reviewer)
