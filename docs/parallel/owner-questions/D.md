@@ -88,8 +88,11 @@ thresholds (D-6; ARCHITECTURE.md section 5).
 
 **Paused until answered:** the "Use suggestion" action, and searching or filtering by suggested values.
 
-**Preview:** [owner-questions/D-4-analysis-tab.png](D-4-analysis-tab.png), the Analysis tab of a scanned loop with
-its suggestions (if the image is missing, the lead's integration self-test renders it).
+**Preview:** [D-4-analysis-tab.png](D-4-analysis-tab.png): the Analysis tab of "Dark_Jungle_Reese_Bass_F#1_174" in
+the generated showcase library, scrolled to its suggestions (Linux build of `61a226a6`, screenshot mode with
+`--layouts --suggestions-preview`; not a baseline). The root-note suggestion F#0 is MIDI 30, the pitch the file was
+generated at; the card's F#1 comes from the name read in the C3 = MIDI 60 convention. Phase 1's pitch was "unstable",
+so there was no measured pitch for the octave check.
 
 ## D-5. Genre from the audio
 
