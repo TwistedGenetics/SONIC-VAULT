@@ -525,3 +525,8 @@ D-1 to D-10).
 
 **Merged** `origin/integration/2026-12-14` (`1be11acd`, with Stream A's `SuggestionControl::onlySamples` hook) into
 D-app at `1615c216`.
+- Full gui suite on the merged tree (`1615c216` code, 05:59 UTC): **646 of 650 pass**. Failures: the three intended
+  ones, and `integration, export in the app: a library folder as a ZIP; refusals before anything is written; Stop`
+  (expects the ZIP named after the folder, "Drums", gets "Export"; and a pre-flight `destination_exists` that is not
+  reported). That test and its code come with the integration branch (Stream F's export work); nothing of Stream D is
+  involved. Reported to the lead.
