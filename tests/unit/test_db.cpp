@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sqlite3.h>
+#include <string>
 
 namespace fs = std::filesystem;
 
@@ -85,6 +87,23 @@ TEST_CASE ("A database with a tampered migration record is refused", "[db]")
     const auto file = t.path / "library.sqlite";
     { auto db = sv::db::openLibraryDatabase (file); db->exec ("UPDATE schema_migrations SET checksum = 'x' WHERE version = 2"); }
     CHECK_THROWS_AS (sv::db::openLibraryDatabase (file), sv::db::Error);
+}
+
+TEST_CASE ("The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73)", "[db][sqlite]")
+{
+    // KI-73: SQLite 3.7.0 to 3.51.2 can corrupt a WAL database when two connections in separate threads write or
+    // checkpoint at the same instant (sqlite.org wal.html section 11; fixed in walCheckpoint, 3.51.3). Sonic Vault's
+    // interface, scanner and idle-checkpoint connections match that pattern, so a build with the pinned amalgamation
+    // must never link an affected release. This does not reproduce the race (a timing race); it stops a pin back into
+    // the affected range. Backports to 3.44.6 and 3.50.7 also carry the fix and are refused here too (not verified).
+    // A build with the system SQLite (SV_USE_SYSTEM_SQLITE: local development only, KI-17) is skipped, never passed.
+    INFO ("linked SQLite " << sqlite3_libversion() << ", " << sqlite3_sourceid());
+#if defined(SQLITE_ENABLE_STAT4)   // defined for the pinned amalgamation's target only (third_party/CMakeLists.txt)
+    CHECK (sqlite3_libversion_number() >= 3051003);
+    CHECK (std::string (SQLITE_VERSION) == sqlite3_libversion());   // the header compiled against is the library linked
+#else
+    SKIP ("the system SQLite " << sqlite3_libversion() << " is linked (local development only, KI-17); CI checks the pinned amalgamation");
+#endif
 }
 
 TEST_CASE ("A database newer than this build is refused", "[db]")
