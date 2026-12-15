@@ -282,3 +282,47 @@ TEST_CASE ("cache mirror: cache_entries and cache_pins follow the render store's
     CHECK (lib.db->scalarInt ("SELECT count(*) FROM cache_entries WHERE kind = 'peaks_overview'") == 1);   // never touched
     CHECK (snapshot (lib.root) == lib.before);
 }
+
+TEST_CASE ("database catalogue: originals carry their known attributes and Phase 1 measurements; virtual samples none of them",
+           "[export][database][catalogue]")
+{
+    Library lib;
+    // The user's values (rule 4: they are what the library holds; the catalogue reads, never decides)
+    lib.db->prepare ("INSERT OR REPLACE INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, updated_at)"
+                     " VALUES (?1, 'root_note', 40, 'known', 'user_override', '2026-12-15T09:00:00.000Z')").bind (1, lib.kick).exec();
+    lib.db->prepare ("INSERT OR REPLACE INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, updated_at)"
+                     " VALUES (?1, 'bpm', 174, 'known', 'user_override', '2026-12-15T09:00:00.000Z')").bind (1, lib.pad).exec();
+    lib.db->prepare ("INSERT OR REPLACE INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, updated_at)"
+                     " VALUES (?1, 'one_shot', 0, 'known', 'user_override', '2026-12-15T09:00:00.000Z')").bind (1, lib.pad).exec();
+    lib.db->prepare ("INSERT OR REPLACE INTO sample_attributes (sample_id, attr_key, value_text, value_state, source, updated_at)"
+                     " VALUES (?1, 'key', 'F minor', 'unknown', 'user_override', '2026-12-15T09:00:00.000Z')").bind (1, lib.pad).exec();   // not 'known'
+    DatabaseCatalogue cat (*lib.db);
+    auto kick = cat.describe ({ ItemRef::Kind::sample, lib.kick });
+    REQUIRE_OK (kick);
+    CHECK (kick->rootMidi == 40);
+    auto pad = cat.describe ({ ItemRef::Kind::sample, lib.pad });
+    REQUIRE_OK (pad);
+    CHECK (pad->tempo == 174.0);
+    CHECK (pad->type == std::string ("loop"));
+    CHECK_FALSE (pad->key.has_value());                                                 // only 'known' values
+
+    // Phase 1 measured the sources: the catalogue gives exactly the stored values, and leaves absent ones absent.
+    auto st = lib.db->prepare ("SELECT true_peak_dbtp, dc_offset, clipped_samples, lead_silence_ms, loudness_max_momentary FROM sample_features WHERE sample_id = ?1");
+    st.bind (1, lib.kick);
+    REQUIRE (st.step());
+    REQUIRE (kick->measured.has_value());
+    CHECK (kick->measured->truePeakDbtp == st.optReal (0));
+    CHECK (kick->measured->dcOffset == st.optReal (1));
+    CHECK (kick->measured->clippedSamples == (st.isNull (2) ? std::nullopt : std::optional<std::int64_t> (st.int64 (2))));
+    CHECK (kick->measured->leadSilenceMs == st.optReal (3));
+    CHECK (kick->measured->loudnessMaxMomentary == st.optReal (4));
+    CHECK ((kick->measured->truePeakDbtp.has_value() || kick->measured->clippedSamples.has_value()));   // Phase 1 measured something
+
+    auto v = cat.describe ({ ItemRef::Kind::virtualSample, lib.virt });
+    REQUIRE_OK (v);
+    CHECK_FALSE (v->rootMidi.has_value());
+    CHECK_FALSE (v->tempo.has_value());
+    CHECK_FALSE (v->type.has_value());
+    CHECK_FALSE (v->measured.has_value());
+    CHECK (snapshot (lib.root) == lib.before);
+}

@@ -117,7 +117,12 @@ TEST_CASE ("profiles with unknown formats or unimplemented options are refused; 
     CHECK (refused ("not json"));
     CHECK (refused (replaced ("\"export-profile/1.0\"", "\"export-profile/9.0\"")));
     CHECK (refused (replaced ("\"manifest\": \"inside\"", "\"manifest\": \"elsewhere\"")));
-    CHECK (refused (replaced ("\"program_formats\": [\n      \"sfz\"\n    ]", "\"program_formats\": [\"xpm\"]")));
+    // D-51: XPM is now implemented (program-xpm/0.1, hardware compatibility unverified); a format that is not
+    // implemented (Polyend's .pti instruments) is still refused.
+    CHECK (refused (replaced ("\"program_formats\": [\n      \"sfz\"\n    ]", "\"program_formats\": [\"pti\"]")));
+    auto xpm = settingsFromProfile (replaced ("\"program_formats\": [\n      \"sfz\"\n    ]", "\"program_formats\": [\"xpm\"]"), {});
+    REQUIRE (xpm.ok());
+    CHECK (xpm->programFormats == std::vector<std::string> { "xpm" });
     auto beside = settingsFromProfile (replaced ("\"manifest\": \"inside\"", "\"manifest\": \"beside\""), {});
     REQUIRE (beside.ok());
     CHECK (beside->manifest == ManifestPlacement::beside);

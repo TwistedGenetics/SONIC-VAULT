@@ -110,7 +110,7 @@ class ExportProfiles(unittest.TestCase):
                 self.assertIn(e['charset'], {'unicode', 'ascii'})
                 self.assertIn(e['hierarchy'], {'tree', 'flat', 'sections'})
                 self.assertIn(e['manifest'], {'inside', 'beside', 'none'})
-                self.assertTrue(set(e.get('program_formats', [])) <= {'sfz', 'dspreset'}, 'only SFZ and Decent Sampler are implemented')
+                self.assertTrue(set(e.get('program_formats', [])) <= {'sfz', 'dspreset', 'xpm'}, 'only SFZ, Decent Sampler and MPC XPM (D-51, unverified) are implemented')
                 tokens = set(re.findall(r'\{([a-z_]+)', e['file_template'].replace('{{', '')))
                 self.assertTrue(tokens <= TOKENS, tokens - TOKENS)
                 a = e['audio']

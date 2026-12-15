@@ -47,6 +47,11 @@ public:
     std::function<void()> onOpenEditor;
     /** doc 10: the sample editor `editorToken` had its tile dropped on folder or collection `node` (integration-work/A-virtual). */
     std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
+
+    /** Stream F hook (D-51): the Pack builder tab's content, made when the tab is chosen (none: the tab's message). */
+    std::function<std::unique_ptr<juce::Component>()> makePackBuilder;
+    /** Stream F hook (D-51, the self-test): shows a top-bar tab as a click on it does. */
+    void selectTab (int tab) { showTab (tab); }
 private:
     bool paintOpen = false;
     int sizeOf (Panel p) const;
@@ -64,6 +69,7 @@ private:
     AuditionBar audition;
     juce::String phaseMessage;
     juce::Rectangle<int> phaseArea;
+    std::unique_ptr<juce::Component> packBuilder;   // Stream F hook (D-51)
     PanelLayout layout;
     std::unique_ptr<Divider> sidebarDivider, inspectorDivider, rackDivider;
     /** SV-R35: notes every mouse and key input for the responsiveness report (time since input). */

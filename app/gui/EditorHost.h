@@ -83,6 +83,10 @@ public:
         in the main window). With unsaved changes, or before the first save, it asks first ("Save before
         adding?"); Save saves as the window's Save does, then adds. */
     void addToOrganisation (std::int64_t node);
+
+    /** Stream F hook (D-51): Export in the editor exports this saved virtual sample through the export sheet;
+        without it the button stays unavailable with its reason. */
+    void connectExport (std::function<void (std::int64_t virtualId, std::string name)> f);
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
 
@@ -131,6 +135,7 @@ public:
     std::vector<std::string> movedSliceNames() const;
 
 private:
+    std::function<void (std::int64_t, std::string)> exportHook;   // Stream F hook (D-51)
     void hostEvent (const editor::gui::EditorWindowA::Event&);
     void showIdentity();                 // name, title, versions: the host's part of the window's content
     void play (int slice = -1);          // the selected audition (A processed, B original), or one slice
