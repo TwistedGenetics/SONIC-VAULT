@@ -611,12 +611,12 @@ struct LibrarySimilarity::Impl
                 const auto other = idx[0].audioOf.find (n.id);
                 if (other == idx[0].audioOf.end() || other->second == ok[i].audio)
                     continue;
-                std::optional<Fingerprint> loaded;
+                std::optional<Fingerprint> fromCache;
                 const Fingerprint* fp = nullptr;
                 if (auto b = batchPrints.find (other->second); b != batchPrints.end())
                     fp = b->second;
-                else if ((loaded = cachedFingerprint (other->second)))
-                    fp = &*loaded;
+                else if ((fromCache = cachedFingerprint (other->second)))
+                    fp = &*fromCache;
                 if (fp == nullptr)
                     continue;   // not computed yet: its own turn verifies this pair from its side
                 const auto& a = ok[i].features.fingerprint;

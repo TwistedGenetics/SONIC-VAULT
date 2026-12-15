@@ -5,7 +5,8 @@
 if(TARGET sv_similarity_service)
   add_executable(sv_tests_similarity_service ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_library_similarity.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_service_invariants.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_service_invariants.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/similarity_service/bench_service.cpp)
   target_link_libraries(sv_tests_similarity_service PRIVATE sv_similarity_service sv_similarity sv_library sv_db sv_audio_io sv_platform sv_core
                         Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_similarity_service PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
