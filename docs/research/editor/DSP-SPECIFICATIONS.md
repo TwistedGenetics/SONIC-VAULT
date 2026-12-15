@@ -119,6 +119,58 @@ and these measurements still wait for the independent reviewer. The definition a
 - (Ch) **Nothing else changes.** The golden renders and keys stay identical, 17 of 17. The golden table's
   two channel cases, written with proposed methods enabled, render the same bytes with default options.
 
+**Measured, 15 December 2026.** Run 1 was at b010a18b, with tg.channels/1 on by default: Linux x86-64, GCC
+13.3, NumPy 2.5.3, SciPy 1.18.1. Job `c-ch-run1`: `sv_tests_editor "[channels]"` with `SV_CHANNELS_DUMP`,
+then `tools/check_channels.py`.
+
+| target | result | measured |
+|---|---|---|
+| (Ca) formulas | **not met as written** | Every mode, mono_to_stereo and polarity equal their formulas bit for bit on all three sources. The clause "M + S = L and M − S = R exactly" fails at **19 of 8,820 frames of the float32 sines**. It holds at every frame of the float32 noise and of the 24-bit material. keyFor() equals the render's key. |
+| (Cb) levels | met | 28 levels within 1.6e-08 dB of \|cos(φ/2)\| and \|sin(φ/2)\|. With R = −L, `mid` is exactly 0. With R = L, `side` is exactly 0 and `mid` equals L. |
+| (Cc) orthogonal tones | met | 440 Hz −6.020600 dB, 3 kHz −6.020600 dB (expected −6.020600 dB) |
+| (Cd) four channels | met | the mean bit for bit; identical channels keep their amplitude (0 dB) |
+| (Ce) convert() | met | Bit for bit without a rate change. Identical to r8brain's conversion of the formula with one. φ = π/3 to mono at 44.1 → 48 kHz: −1.249387 dB (expected −1.249387 dB). conversionKeyFor() equals the conversion's key. |
+| (Cf) refusals | met | the same code and message from render() and keyFor(); 2 → 3 and 3 → 2 refused |
+| (Cg) independent check | met | NumPy: 15 of 15 dumped cases identical bit for bit. SciPy: largest level difference 3.4e-06 dB. curve_fit gave one OptimizeWarning (covariance not estimated). Which fit gave it was not identified; the tool does not use the covariance. |
+| (Ch) nothing else | met | 17 of 17 golden renders and keys identical. 18 of 18 keyFor() equal to the render's key. The two channel cases give the same bytes with default options. |
+
+**Why (Ca) failed** (diagnostic job `c-recon`, `/tmp/c-params/recon.py`, on the run-1 dump):
+- All 19 frames are n = 441k for k = 1 to 19. There, L is the double residue of 0.5 · sin(2π · 10k), stored
+  as float32: −1.2e-15 to −1.2e-13. R is 0.4456.
+- L + R then needs more than 53 bits, so it is not exact in double. Every failing frame is one where L + R
+  or L − R is inexact (19 of 19), and no frame fails where both are exact (0).
+- The largest error is 0.49 ulp of max(|L|, |R|): M + S − L is between −2.5e-17 and 2.7e-17, and
+  M − S − R is 0.
+- The noise and the 24-bit material have no inexact frame.
+
+§2's own text states the property with its condition: exact "whenever L ± R is exact … and otherwise within
+one rounding". The (Ca) target dropped that condition. No processing change can meet it either:
+- M = fl(L + R) / 2 is already the correctly rounded value of (L + R) / 2;
+- so "equal to the formula bit for bit" and "unconditionally exact reconstruction" cannot both hold at a
+  frame where L ± R is inexact.
+
+The statement in §2's test plan, "Float inputs make (L ± R)/2 exact in double", is true only when the two
+channels' exponents are close enough; this run is the counterexample. §2 itself is not edited (this note
+corrects it).
+
+**Decision taken: held.** The lead's condition was "if it meets its targets", so tg.channels/1 is **not**
+enabled by default.
+- The gate is one constant, `sv::render::channelsByDefault = false` (Render.h, 3726b34a).
+- The tests follow it through `validated()`. While held, they measure the method with proposed methods
+  enabled (the bytes are the same, since no other proposed stage is used) and check that the default path
+  refuses.
+- Stream F's export keeps mono unavailable.
+
+**Amendment proposed after measuring, for the lead and the reviewer** (not applied to the gate):
+- New (Ca) reconstruction clause: "exact wherever L + R and L − R are exact in double, which includes all
+  16- and 24-bit material; otherwise within 1 ulp of max(|L|, |R|)".
+- The test now checks this form, with TwoSum deciding exactness. It requires no inexact frame in the
+  24-bit source, and it prints, every run, how many frames fail the clause as written.
+- Both results stand: as written, 19 of 8,820 frames fail; amended, 0 fail and the largest error is
+  0.49 ulp.
+- If the lead accepts, enabling is the single constant set to true. Run 1 measured that state.
+- Superseding E-110's "until the independent review" needs a dated register row from the lead.
+
 ## 3. Clipping — implemented
 
 - The render path (float64) never clips and never limits. Values above full scale pass through every
