@@ -97,6 +97,43 @@ void validate (const KitSpec& spec, std::vector<KitIssue>& out)
     }
 }
 
+
+/** The kit's program from the items written (`outcomes`); a layer whose item was not written is left out
+ *  and named in `notes`. */
+Program kitProgram (const KitSpec& spec, const KitPlan& kp, const std::vector<ItemOutcome>& outcomes, std::vector<std::string>& notes)
+{
+    Program prog;
+    prog.name = spec.name;
+    for (std::size_t i = 0; i < spec.pads.size() && i < kp.uses.size(); ++i)
+    {
+        const auto& pad = spec.pads[i];
+        std::map<std::pair<int, int>, int> groupSize;
+        for (const auto& l : pad.layers) ++groupSize[{ l.loVel, l.hiVel }];
+        for (std::size_t j = 0; j < pad.layers.size() && j < kp.uses[i].size(); ++j)
+        {
+            const auto idx = kp.uses[i][j];
+            const auto& l = pad.layers[j];
+            if (idx >= kp.plan.items.size() || idx >= outcomes.size() || outcomes[idx].state != ItemState::done)
+            {
+                notes.push_back ("pad " + std::to_string (i + 1) + ": item " + std::to_string (l.item.id) + " was not written; its layer is left out");
+                continue;
+            }
+            const auto& p = kp.plan.items[idx];
+            Zone z;
+            z.sample = p.relativePath;   // the program is in the kit's root folder
+            z.loKey = z.hiKey = z.rootKey = pad.note;
+            z.loVel = l.loVel;
+            z.hiVel = l.hiVel;
+            const int n = groupSize[{ l.loVel, l.hiVel }];
+            if (n > 1) { z.seqLength = n; z.seqPosition = l.roundRobin; }
+            z.loop = LoopMode::oneShot;
+            z.label = pad.label.empty() ? p.info.name : pad.label;
+            prog.zones.push_back (std::move (z));
+        }
+    }
+    return prog;
+}
+
 } // namespace
 
 bool KitPlan::hasErrors() const
@@ -136,6 +173,21 @@ Result<KitPlan> planKit (const KitSpec& spec, const ItemCatalogue& catalogue, Ex
         kp.uses.push_back (std::move (row));
     }
     // A dry run of the program, as if every item were written: the format must be able to hold it.
+    if (spec.format == ProgramFormat::mpcXpm)
+    {
+        kp.issues.push_back ({ KitIssue::Severity::warning, unverifiedIssueCode, xpmUnverifiedNote, std::nullopt });
+        for (std::size_t i = 0; i < spec.pads.size(); ++i)
+        {
+            const auto& pad = spec.pads[i];
+            const std::string which = "pad " + std::to_string (i + 1) + (pad.label.empty() ? "" : " (" + pad.label + ")");
+            if (pad.layers.size() > xpmMaxLayers)
+                kp.issues.push_back ({ KitIssue::Severity::error, "program-refused", which + ": " + std::to_string (pad.layers.size())
+                                       + " layers; an MPC program is written with " + std::to_string (xpmMaxLayers) + " per pad at most (to verify)", i });
+            if (std::any_of (pad.layers.begin(), pad.layers.end(), [] (const KitLayer& l) { return l.roundRobin > 1; }))
+                kp.issues.push_back ({ KitIssue::Severity::error, "program-refused", which
+                                       + ": a round robin cannot be written in an MPC program yet (the cycle mode is not known from public sources); use SFZ or Decent Sampler", i });
+        }
+    }
     Program dry;
     dry.name = spec.name;
     for (const auto& p : kp.plan.items)
@@ -146,8 +198,13 @@ Result<KitPlan> planKit (const KitSpec& spec, const ItemCatalogue& catalogue, Ex
         dry.zones.push_back (std::move (z));
     }
     if (! dry.zones.empty())
-        if (auto text = spec.format == ProgramFormat::sfz ? writeSfz (dry) : writeDecentSampler (dry); ! text)
-            kp.issues.push_back ({ KitIssue::Severity::error, "program-refused", text.error().message, std::nullopt });
+    {
+        std::vector<std::string> ignored;   // XPM notes on layers: the pad checks above report those as issues
+        auto text = spec.format == ProgramFormat::sfz ? writeSfz (dry)
+                  : spec.format == ProgramFormat::decentSampler ? writeDecentSampler (dry)
+                  : writeMpcXpm (dry, XpmProgramType::drum, ignored);
+        if (! text) kp.issues.push_back ({ KitIssue::Severity::error, "program-refused", text.error().message, std::nullopt });
+    }
     return kp;
 }
 
@@ -157,38 +214,13 @@ std::vector<ProgramFile> kitPrograms (const KitSpec& spec, const KitPlan& kp, co
 {
     const auto format = spec.format;
     ProgramFile f;
-    f.kind = format == ProgramFormat::sfz ? "sfz" : "dspreset";
-    Program prog;
-    prog.name = spec.name;
-    for (std::size_t i = 0; i < spec.pads.size() && i < kp.uses.size(); ++i)
-    {
-        const auto& pad = spec.pads[i];
-        std::map<std::pair<int, int>, int> groupSize;
-        for (const auto& l : pad.layers) ++groupSize[{ l.loVel, l.hiVel }];
-        for (std::size_t j = 0; j < pad.layers.size() && j < kp.uses[i].size(); ++j)
-        {
-            const auto idx = kp.uses[i][j];
-            const auto& l = pad.layers[j];
-            if (idx >= kp.plan.items.size() || idx >= outcomes.size() || outcomes[idx].state != ItemState::done)
-            {
-                f.notes.push_back ("pad " + std::to_string (i + 1) + ": item " + std::to_string (l.item.id) + " was not written; its layer is left out");
-                continue;
-            }
-            const auto& p = kp.plan.items[idx];
-            Zone z;
-            z.sample = p.relativePath;   // the program is in the kit's root folder
-            z.loKey = z.hiKey = z.rootKey = pad.note;
-            z.loVel = l.loVel;
-            z.hiVel = l.hiVel;
-            const int n = groupSize[{ l.loVel, l.hiVel }];
-            if (n > 1) { z.seqLength = n; z.seqPosition = l.roundRobin; }
-            z.loop = LoopMode::oneShot;
-            z.label = pad.label.empty() ? p.info.name : pad.label;
-            prog.zones.push_back (std::move (z));
-        }
-    }
+    f.kind = programFormatName (format);
+    if (format == ProgramFormat::mpcXpm) f.notes.push_back (xpmUnverifiedNote);
+    const auto prog = kitProgram (spec, kp, outcomes, f.notes);
     if (prog.zones.empty()) return {};
-    auto text = format == ProgramFormat::sfz ? writeSfz (prog) : writeDecentSampler (prog);
+    auto text = format == ProgramFormat::sfz ? writeSfz (prog)
+              : format == ProgramFormat::decentSampler ? writeDecentSampler (prog)
+              : writeMpcXpm (prog, XpmProgramType::drum, f.notes);
     if (! text) return {};
     f.content = std::move (*text);
     f.zones = prog.zones.size();

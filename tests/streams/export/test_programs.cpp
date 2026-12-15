@@ -7,7 +7,9 @@
 #include "sv/core/Json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <cmath>
+#include <optional>
 #include <cstdlib>
 #include <sstream>
 
@@ -282,4 +284,157 @@ TEST_CASE ("Decent Sampler presets read back with Python xml.etree", "[export][p
     if (rc == -1) SKIP ("python3 was not found when configuring; the independent read-back did not run");
     CHECK (rc == 0);
     CHECK (snapshot (f.lib) == f.before);
+}
+
+// ---- MPC XPM (D-51: written from public format knowledge; hardware compatibility unverified) --------------
+
+namespace {
+
+sv::json::Value xpmLayer (const std::string& file, int lo, int hi, std::optional<int> root = std::nullopt)
+{
+    sv::json::Value l = sv::json::Value::object();
+    l.set ("file", file);
+    sv::json::Value vel = sv::json::Value::array();
+    vel.push (lo);
+    vel.push (hi);
+    l.set ("vel", std::move (vel));
+    if (root) l.set ("root", *root);
+    return l;
+}
+
+} // namespace
+
+TEST_CASE ("MPC XPM programs are written with the export, read back with Python xml.etree, and marked unverified everywhere",
+           "[export][programs][xpm]")
+{
+    ProgramFixture f;
+    ExportSettings s;
+    s.pack.name = "Kit Pack";
+    auto plan = planExport (f.tree, f.cat, f.root, s);
+    REQUIRE (plan.ok());
+    auto fsys = makeRealExportFs();
+    CopyItemSource src (*fsys);
+    auto req = f.request();
+    req.extraFiles = [] (const ExportPlan& p, const std::vector<ItemOutcome>& o) { return buildPrograms (p, o, { ProgramFormat::mpcXpm }); };
+    req.plannedExtraFiles = programPaths (*plan, { ProgramFormat::mpcXpm });
+    CHECK (req.plannedExtraFiles == std::vector<std::string> { "Drums/Drums.xpm", "Bass & Sub/Bass & Sub.xpm" });
+    const auto rep = runExport (*plan, req, *fsys, src);
+    REQUIRE (rep.state == JobState::completed);
+    REQUIRE (rep.extraFiles.size() == 2);
+    for (const auto& x : rep.extraFiles)
+    {
+        INFO (x.relativePath);
+        CHECK (x.kind == "xpm");
+        REQUIRE_FALSE (x.notes.empty());
+        CHECK (x.notes.front() == xpmUnverifiedNote);                 // the job report says it
+    }
+    // the bass folder has two items on root 36: only round-robin step 1 is written, and the note says so
+    CHECK (rep.extraFiles[1].zones == 4);
+    CHECK (std::any_of (rep.extraFiles[1].notes.begin(), rep.extraFiles[1].notes.end(),
+                        [] (const std::string& n) { return n.find ("1 round-robin step was left out") != std::string::npos; }));
+
+    const auto pack = f.out / "Kit Pack";
+    auto m = sv::json::parse (readBytes (pack / manifestFileName));
+    REQUIRE (m.has_value());
+    REQUIRE ((*m)["programs"].items().size() == 2);
+    for (const auto& prog : (*m)["programs"].items())
+    {
+        CHECK (prog["kind"].asString() == "xpm");
+        CHECK (prog["notes"].items().front().asString() == xpmUnverifiedNote);   // the manifest says it
+        CHECK (prog["output_sha256"].asString() == sv::sha256Hex (readBytes (pack / sv::utf8ToPath (prog["path"].asString()))));
+    }
+
+    // Drum program: one instrument per item, on consecutive pad notes from 36.
+    sv::json::Value drum = sv::json::Value::object();
+    drum.set ("type", "Drum");
+    drum.set ("name", "Drums");
+    sv::json::Value di = sv::json::Value::array();
+    int note = 36;
+    for (const char* file : { "kick.wav", "snare.wav", "hat.wav" })
+    {
+        sv::json::Value inst = sv::json::Value::object();
+        inst.set ("pad_note", note++);
+        sv::json::Value layers = sv::json::Value::array();
+        layers.push (xpmLayer (file, 1, 127));
+        inst.set ("layers", std::move (layers));
+        di.push (std::move (inst));
+    }
+    drum.set ("instruments", std::move (di));
+    std::ofstream (f.tmp.path / "drum.json") << sv::json::write (drum);
+
+    // Keygroup program: key ranges halfway between roots; RootNote is the MIDI root plus one (to verify).
+    sv::json::Value kg = sv::json::Value::object();
+    kg.set ("type", "Keygroup");
+    kg.set ("name", "Bass & Sub");
+    sv::json::Value ki = sv::json::Value::array();
+    const int lo[] = { 0, 34, 40 }, hi[] = { 33, 39, 127 }, root[] = { 30, 36, 43 };
+    const char* files[] = { "Reese 10.wav", "Reese 11.wav", "Reese 13.wav" };
+    for (int i = 0; i < 3; ++i)
+    {
+        sv::json::Value inst = sv::json::Value::object();
+        inst.set ("low", lo[i]);
+        inst.set ("high", hi[i]);
+        sv::json::Value layers = sv::json::Value::array();
+        layers.push (xpmLayer (files[i], 1, 127, root[i] + 1));
+        inst.set ("layers", std::move (layers));
+        ki.push (std::move (inst));
+    }
+    kg.set ("instruments", std::move (ki));
+    std::ofstream (f.tmp.path / "keygroup.json") << sv::json::write (kg);
+
+    const auto script = svtest::sourceDir() / "tests/streams/export/xpm_readback.py";
+    const int rcDrum = runPython (script, { sv::pathToUtf8 (pack / "Drums" / "Drums.xpm"), sv::pathToUtf8 (f.tmp.path / "drum.json") });
+    const int rcKeys = runPython (script, { sv::pathToUtf8 (pack / sv::utf8ToPath ("Bass & Sub") / sv::utf8ToPath ("Bass & Sub.xpm")),
+                                            sv::pathToUtf8 (f.tmp.path / "keygroup.json") });
+    if (rcDrum == -1) SKIP ("python3 was not found when configuring; the independent read-back did not run");
+    CHECK (rcDrum == 0);
+    CHECK (rcKeys == 0);
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("MPC XPM writer refuses or leaves out, with a note, what it cannot hold as written", "[export][programs][xpm]")
+{
+    std::vector<std::string> notes;
+    Program empty;
+    empty.name = "Empty";
+    CHECK_FALSE (writeMpcXpm (empty, XpmProgramType::drum, notes).ok());
+
+    Program inFolder;
+    inFolder.name = "Folder";
+    inFolder.zones.push_back (zone ("Drums/kick.wav", 36, 36, 36));
+    auto refused = writeMpcXpm (inFolder, XpmProgramType::drum, notes);
+    REQUIRE_FALSE (refused.ok());
+    CHECK (refused.error().code == errc::invalidPlan);
+
+    Program bad;
+    bad.name = "Bad";
+    auto z = zone ("kick.wav", 36, 36, 36);
+    z.loVel = 100;
+    z.hiVel = 20;                                                       // reversed: refused as writeSfz refuses it
+    bad.zones.push_back (z);
+    CHECK_FALSE (writeMpcXpm (bad, XpmProgramType::drum, notes).ok());
+
+    // Six velocity layers on one pad: four are written, two left out with a note; a loop is not written.
+    Program layered;
+    layered.name = "Layers & <Escapes>";
+    for (int i = 0; i < 6; ++i)
+    {
+        auto l = zone ("snare " + std::to_string (i) + ".wav", 38, 38, 38);
+        l.loVel = 1 + i * 20;
+        l.hiVel = i == 5 ? 127 : 20 + i * 20;
+        if (i == 0) { l.loop = LoopMode::loopContinuous; l.loopStart = 0; l.loopEnd = 100; }
+        layered.zones.push_back (l);
+    }
+    notes.clear();
+    auto text = writeMpcXpm (layered, XpmProgramType::drum, notes);
+    REQUIRE (text.ok());
+    CHECK (text->find ("HARDWARE COMPATIBILITY UNVERIFIED") != std::string::npos);
+    CHECK (text->find ("<ProgramName>Layers &amp; &lt;Escapes&gt;</ProgramName>") != std::string::npos);
+    std::size_t layers = 0;
+    for (auto at = text->find ("<Layer number="); at != std::string::npos; at = text->find ("<Layer number=", at + 1)) ++layers;
+    CHECK (layers == xpmMaxLayers);
+    CHECK (text->find ("snare 4.wav") == std::string::npos);
+    REQUIRE (notes.size() == 2);
+    CHECK (notes[0].find ("2 layers were left out") != std::string::npos);
+    CHECK (notes[1].find ("1 loop is not written") != std::string::npos);
 }

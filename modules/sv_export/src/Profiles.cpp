@@ -1,4 +1,5 @@
 #include "sv/export/Profiles.h"
+#include "sv/export/Programs.h"
 
 #include "sv/core/Json.h"
 
@@ -53,8 +54,8 @@ Result<ExportSettings> settingsFromProfile (std::string_view text, const ExportS
     s.programFormats.clear();
     for (const auto& f : e["program_formats"].items())
     {
-        if (f.asString() != "sfz" && f.asString() != "dspreset")
-            return bad ("program format '" + f.asString() + "' is not implemented (sfz, dspreset)");
+        if (! programFormatFromName (f.asString()))
+            return bad ("program format '" + f.asString() + "' is not implemented (sfz, dspreset, xpm)");
         s.programFormats.push_back (f.asString());
     }
 
