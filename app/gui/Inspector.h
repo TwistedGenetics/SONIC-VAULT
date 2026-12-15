@@ -9,6 +9,7 @@ namespace sv::gui {
 
 class InfoContent;
 class NodeInspector;
+class SimilarPanel;
 
 class Inspector final : public juce::Component
 {
@@ -23,6 +24,8 @@ public:
     /** Stream B, component 9 (screens 01 and 07): the Folder / Collection / Project tab, before Phase 1's
         four, while the browser shows an organisation node; chosen when such a node is opened. */
     NodeInspector& nodeInspector() { return *nodeView; }
+    /** Stream E: the Similar tab's panel (duplicates and Find Similar Sounds). */
+    SimilarPanel& similarPanel() { return *similarView; }
 private:
     juce::Rectangle<float> tabArea (int i) const;
     int tabCount() const;
@@ -32,6 +35,7 @@ private:
     juce::Viewport viewport;
     std::unique_ptr<InfoContent> content;
     std::unique_ptr<NodeInspector> nodeView;
+    std::unique_ptr<SimilarPanel> similarView;   // Stream E (D-51): the Similar tab
     bool nodeTabOn = false;
     std::int64_t shownNode = 0;
 };

@@ -1,5 +1,6 @@
 #include "Inspector.h"
 #include "Organisation.h"
+#include "SimilarPanel.h"
 #include "LayoutMath.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
@@ -591,7 +592,8 @@ private:
     std::vector<std::int64_t> categoryIds;
 };
 
-Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m))
+Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoContent> (m)), nodeView (std::make_unique<NodeInspector> (m)),
+                                      similarView (std::make_unique<SimilarPanel> (m))
 {
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (true, false);
@@ -599,6 +601,7 @@ Inspector::Inspector (AppModel& m) : model (m), content (std::make_unique<InfoCo
     viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, theme().colour (C::scrollThumb));
     addAndMakeVisible (viewport);
     addChildComponent (*nodeView);
+    addChildComponent (*similarView);
 }
 
 Inspector::~Inspector() = default;
@@ -625,6 +628,7 @@ void Inspector::resized()
     const auto& t = theme();
     viewport.setBounds (getLocalBounds().withTrimmedTop (t.px (S::inspectorTabsHeight) + 12).withTrimmedLeft (t.px (S::inspectorPadding)).withTrimmedRight (4));
     nodeView->setBounds (viewport.getBounds().withTrimmedRight (t.px (S::inspectorPadding) - 4));
+    similarView->setBounds (viewport.getBounds());
     content->setSize (viewport.getWidth() - t.px (S::inspectorPadding) + 4, content->getHeight());
     content->layout();
 }
@@ -639,7 +643,11 @@ void Inspector::updateFromModel()
     if (node != shownNode) { shownNode = node; nodeTabOn = node > 0; }
     if (! nodeView->hasNode()) nodeTabOn = false;
     nodeView->setVisible (nodeTabOn);
-    viewport.setVisible (! nodeTabOn);
+    // Stream E: the Similar tab shows its own panel; it follows the selection only while shown
+    const bool similarOn = ! nodeTabOn && tab == 2;
+    if (similarOn) similarView->setSample (model.selectedId());
+    similarView->setVisible (similarOn);
+    viewport.setVisible (! nodeTabOn && ! similarOn);
     resized();
     repaint();
 }
