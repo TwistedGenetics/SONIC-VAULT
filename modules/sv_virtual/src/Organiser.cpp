@@ -1190,6 +1190,36 @@ Result<void> Organiser::removeItems (const std::vector<std::int64_t>& itemIds)
     });
 }
 
+Result<void> Organiser::makeIndependent (std::int64_t itemId)
+{
+    std::int64_t virtualId = 0;
+    std::string name;
+    try
+    {
+        auto st = db.prepare ("SELECT c.virtual_id, v.name, (SELECT count(*) FROM collection_items o WHERE o.virtual_id = c.virtual_id)"
+                              " FROM collection_items c JOIN virtual_samples v ON v.id = c.virtual_id WHERE c.id = ?1");
+        st.bind (1, itemId);
+        if (! st.step())
+        {
+            if (db.prepare ("SELECT 1 FROM collection_items WHERE id = ?1").bind (1, itemId).step())
+                return fail (errc::notAllowed, "Only a virtual sample can be made independent.");
+            return fail (errc::notFound, "No item with id " + std::to_string (itemId) + ".");
+        }
+        virtualId = st.int64 (0);
+        name = st.text (1);
+        if (st.int64 (2) < 2) return fail (errc::notAllowed, quote (name) + " is used in one place only: it is already independent.");
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    return record ("Make " + quote (name) + " independent", [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        auto made = copyVirtual (rec, virtualId);
+        if (! made) return made.error();
+        rec.touch ("collection_items", itemId);
+        db.prepare ("UPDATE collection_items SET virtual_id = ?1 WHERE id = ?2").bind (1, *made).bind (2, itemId).exec();
+        return {};
+    });
+}
+
 Result<void> Organiser::removePendingItems (const std::vector<std::int64_t>& pendingIds)
 {
     if (pendingIds.empty()) return {};

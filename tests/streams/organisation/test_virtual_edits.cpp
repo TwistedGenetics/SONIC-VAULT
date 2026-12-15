@@ -362,6 +362,37 @@ TEST_CASE ("D-09: copies of virtual samples are independent, made by Stream C's 
     ORG_REQUIRE_OK (o.moveItems ({ (*o.items (bass))[0].itemId }, live, std::nullopt, false));
     CHECK ((*o.items (live))[1].ref.id == v);
 
+    // A linked reference (D-09's third operation) shares the virtual sample; "convert to independent" gives one
+    // place its own copy, and the other keeps the original. One undo step each; undo and redo exact.
+    const auto set = folder (o, "Set", NodeKind::folder, group);
+    const auto linkFrom = (*o.items (live))[1].itemId;          // v
+    ORG_REQUIRE_OK (o.moveItems ({ linkFrom }, set, std::nullopt, true, VirtualCopy::linked));
+    const auto linkedItem = (*o.items (set))[0];
+    CHECK (linkedItem.ref.id == v);
+    CHECK (linkedItem.links == 2);
+    CHECK (o.makeIndependent ((*o.items (live))[0].itemId).error().code == errc::notAllowed);   // the earlier copy: used once
+    CHECK (o.makeIndependent (999999).error().code == errc::notFound);
+    {
+        ORG_REQUIRE_OK (o.addItems (set, { { ItemRef::Kind::sample, f.source } }));
+        CHECK (o.makeIndependent ((*o.items (set))[1].itemId).error().code == errc::notAllowed);  // an original
+        ORG_REQUIRE_OK (o.undo());
+    }
+    const auto linked = dump (db);
+    ORG_REQUIRE_OK (o.makeIndependent (linkedItem.itemId));
+    CHECK (o.undoLabel() == "Make “Reese_Fsharp” independent");
+    const auto own = (*o.items (set))[0];
+    CHECK (own.ref.id != v);
+    CHECK (own.links == 1);
+    CHECK ((*o.items (live))[1].ref.id == v);
+    CHECK ((*o.items (live))[1].links == 1);
+    CHECK (virtualSampleInfo (db, own.ref.id)->versions == 1);
+    const auto independent = dump (db);
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (dump (db) == linked);
+    ORG_REQUIRE_OK (o.redo());
+    CHECK (dump (db) == independent);
+    for (int i = 0; i < 3; ++i) ORG_REQUIRE_OK (o.undo());   // make independent, link, the folder "Set"
+
     // Editing the copy later (a new version in the editor) makes undoing the copy impossible: refused, nothing changes.
     ORG_REQUIRE_OK (o.undo());   // the move
     auto edited = f.base; edited.level.gainDb = -3.0;

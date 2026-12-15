@@ -224,6 +224,10 @@ public:
         not duplicated (a move then just takes them out of their source). */
     Result<void> moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy = false,
                             VirtualCopy virtualSamples = VirtualCopy::independent);
+    /** D-09 "convert to independent": the item, a reference to a virtual sample that other items also
+        reference (linked), is given its own independent copy (through the copier); the other places keep the
+        original. One undo step. not_allowed when the item is not a linked virtual sample. */
+    Result<void> makeIndependent (std::int64_t itemId);
     /** How many items reference the virtual sample (0 = none). */
     Result<int> virtualReferences (std::int64_t virtualId) const;
     /** Stream C's recipe store, for independent copies (D-09). Without it, copying a virtual sample

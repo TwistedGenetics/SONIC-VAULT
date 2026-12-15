@@ -2946,6 +2946,78 @@ private:
                 const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
                 check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
                        "the source sample is unchanged after adding, auditioning and opening its virtual samples (xxh3-128 " + hash + ")");
+                vphase = 6;
+                return;
+            }
+            case 6:
+            {
+                // Stream B, D-51: the virtual sample's own Info tab (AV-7), the saved order's row commands (Delete,
+                // the row menu's Copy to) and D-09's independent copies made by Stream C's recipe store, through the
+                // real window and model, on the tile's virtual sample left in the collection.
+                auto& main = window->mainContent();
+                auto& db = model->database();
+                auto nameOf = [&] (std::int64_t id) { return db.scalarText ("SELECT COALESCE((SELECT name FROM virtual_samples WHERE id = " + std::to_string (id) + "), '')"); };
+                const int row = rowOf (vSliced);
+                check (row >= 0, "D-51: the tile's virtual sample is listed in the collection");
+                if (row < 0) { finish(); return; }
+                model->select (row, false);
+                main.inspector().setTab (0);
+                auto& vi = main.inspector().virtualInspector();
+                check (vi.hasVirtual() && vi.isVisible(), "D-51 (AV-7): selecting the virtual row shows the virtual sample's own Info tab");
+                // Its name typed into the Name field and confirmed with Return: one undo step, shown in the list.
+                juce::TextEditor* nameField = nullptr;
+                for (auto* c : vi.getChildren())
+                    if (auto* te = dynamic_cast<juce::TextEditor*> (c); te != nullptr && te->getTitle() == "Name of the virtual sample") nameField = te;
+                const auto oldName = nameOf (vSliced);
+                if (nameField != nullptr && nameField->onReturnKey) { nameField->setText ("Amen D-51", false); nameField->onReturnKey(); }
+                const int renamedRow = rowOf (vSliced);
+                const auto* rr = renamedRow >= 0 ? model->row (renamedRow) : nullptr;
+                check (nameField != nullptr && nameOf (vSliced) == "Amen D-51" && rr != nullptr && rr->filename.rfind ("Amen D-51", 0) == 0
+                           && model->undoLabel() == "Rename \xE2\x80\x9C" + oldName + "\xE2\x80\x9D",
+                       "D-51 (AV-7): the name typed in the Info tab is saved (one undo step, \"" + model->undoLabel() + "\") and the row shows it");
+                model->undo();
+                check (nameOf (vSliced) == oldName, "D-51 (AV-7): Edit > Undo gives the virtual sample its name back");
+                // The Delete key on the row removes the reference only; Edit > Undo puts it back.
+                model->select (rowOf (vSliced), false);
+                const bool handled = press (*window, main.browser(), juce::KeyPress (juce::KeyPress::deleteKey), "main window (browser)");
+                const bool removed = ! inCollection (vSliced) && nameOf (vSliced) == oldName;
+                const auto removeLabel = model->undoLabel();
+                model->undo();
+                check (handled && removed && inCollection (vSliced) && removeLabel.rfind ("Remove ", 0) == 0,
+                       "D-51: Delete removes the row's reference from the collection, never the virtual sample (\"" + removeLabel + "\"); Edit > Undo puts it back");
+                // The row menu's Copy to: an independent copy (D-09) in another folder, made by Stream C's recipe store.
+                auto& org = model->organisation();
+                sv::virt::NewNode tf; tf.name = "D-51 copies";
+                auto target = org.create (tf);
+                model->rebuildTree();
+                juce::PopupMenu menu;
+                addItemCommands (*model, rowOf (vSliced), menu, {});
+                bool invoked = false;
+                int seen = 0;                 // the first "D-51 copies" is Move to's, the second Copy to's
+                for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                    if (it.getItem().text == "D-51 copies" && it.getItem().action && ! invoked && ++seen == 2) { it.getItem().action(); invoked = true; }
+                std::int64_t copied = 0;
+                if (target)
+                    copied = db.scalarInt ("SELECT COALESCE((SELECT virtual_id FROM collection_items WHERE node_id = " + std::to_string (target->value) + "), 0)");
+                const bool independent = copied > 0 && copied != vSliced && inCollection (vSliced) && historyCount (copied) == 1
+                    && db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (copied))
+                       == db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (vSliced));
+                const auto copyLabel = model->undoLabel();
+                model->undo();
+                check (target.ok() && invoked && independent && copyLabel.rfind ("Copy ", 0) == 0 && db.scalarInt ("SELECT count(*) FROM virtual_samples WHERE id = " + std::to_string (copied)) == 0,
+                       "D-51 (D-09): the row menu's Copy to makes an independent virtual sample (own identity and first version, same recipe) in the other folder (\""
+                           + copyLabel + "\"); Edit > Undo removes it");
+                // Duplicating the collection copies its virtual sample independently too (refused before the copier, screen 02 deviation 3).
+                const auto vsBefore = db.scalarInt ("SELECT count(*) FROM virtual_samples");
+                const bool duplicated = model->organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = org.duplicate (collection); if (! r) return r.error(); return {}; });
+                const auto vsAfter = db.scalarInt ("SELECT count(*) FROM virtual_samples");
+                model->undo();
+                check (duplicated && vsAfter == vsBefore + 1 && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
+                       "D-51 (D-09): duplicating the collection makes an independent copy of its virtual sample; Edit > Undo removes it");
+                const auto after = snapshotState();
+                const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
+                check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
+                       "D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies and their undo (xxh3-128 " + hash + ")");
                 finish();
                 return;
             }

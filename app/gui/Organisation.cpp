@@ -3362,14 +3362,21 @@ bool removeItem (AppModel& model, const ListedItem& it)
     });
 }
 
-bool moveItem (AppModel& model, const ListedItem& it, std::int64_t target, bool copy)
+enum class Placing { move, copy, link };
+
+bool moveItem (AppModel& model, const ListedItem& it, std::int64_t target, Placing how)
 {
     auto& o = model.organisation();
     const auto t = o.node (virt::NodeId { target });
-    const auto label = std::string (copy ? "Copy " : "Move ") + quoted (it.name) + " to " + quoted (t ? t->name : std::string ("it"));
-    return model.organise (copy ? "Could not copy it" : "Could not move it", [&]
+    const auto label = std::string (how == Placing::move ? "Move " : how == Placing::copy ? "Copy " : "Link ") + quoted (it.name)
+                       + (how == Placing::link ? " into " : " to ") + quoted (t ? t->name : std::string ("it"));
+    return model.organise (how == Placing::move ? "Could not move it" : how == Placing::copy ? "Could not copy it" : "Could not link it", [&]
     {
-        return o.batch (label, [&] { return o.moveItems ({ it.itemId }, virt::NodeId { target }, std::nullopt, copy); });
+        return o.batch (label, [&]
+        {
+            return o.moveItems ({ it.itemId }, virt::NodeId { target }, std::nullopt, how != Placing::move,
+                                how == Placing::link ? virt::VirtualCopy::linked : virt::VirtualCopy::independent);
+        });
     });
 }
 } // namespace
@@ -3392,16 +3399,28 @@ void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::fu
     if (it.itemId > 0)
     {
         const auto targets = itemTargets (model.organisation(), it.node);
-        juce::PopupMenu moveTo, copyTo;
+        juce::PopupMenu moveTo, copyTo, linkInto;
         for (auto& [target, label] : targets)
         {
             const auto id = target;
-            moveTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, false); });
-            copyTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, true); });
+            moveTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, Placing::move); });
+            copyTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, Placing::copy); });
+            linkInto.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, Placing::link); });
         }
         menu.addSubMenu ("Move to", moveTo, ! targets.empty());
-        // D-09: a copied virtual sample is a new, independent one.
+        // D-09: Copy makes a new, independent virtual sample; a linked reference shares one; a linked one can be
+        // made independent here.
         menu.addSubMenu (it.virtualId > 0 ? "Copy to (independent copy)" : "Copy to", copyTo, ! targets.empty());
+        if (it.virtualId > 0)
+        {
+            menu.addSubMenu ("Add linked reference to", linkInto, ! targets.empty());
+            const auto* mr = model.manualRow (index);
+            if (mr != nullptr && mr->links > 1)
+                menu.addItem ("Make independent here", [m, it]
+                {
+                    m->organise ("Could not make it independent", [m, it] { return m->organisation().makeIndependent (it.itemId); });
+                });
+        }
     }
     if (it.pendingId > 0)
         menu.addItem (juce::String::fromUTF8 ("Look for It Again"), [m]
