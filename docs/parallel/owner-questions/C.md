@@ -307,8 +307,20 @@ Nothing below stops other editor work. Each question pauses only the feature it 
   - Each characteristic is measured on our own output against its written target: word length,
     effective rate, aliasing and anti-alias behaviour, drive curve and filter.
   - Nothing is presented as hardware-accurate.
-- **Paused until answered:** nothing. Work proceeds on the recommended answer (the lead's item of 00:47).
-  A style whose characteristics are not measured stays "Unavailable".
+- **Paused until answered:** the S950 and Amiga styles only. They need a rate: the recipe has no rate
+  parameter, and those machines' rates vary. Options:
+  - a fixed typical rate per style;
+  - a rate parameter in recipe 1.1 (the lead owns the schema).
+
+  **Recommended:** the recipe parameter, so the choice is the user's.
+- **Status, 15 December:** built on the recommended answer (a) as `tg.vintage/1`. The SP-1200, MPC60 and
+  S1000 styles render and are measured (DSP-SPECIFICATIONS §12). Two measurement changes made after the
+  first run wait for the independent reviewer:
+  - (Ve)'s test frequency;
+  - an output limit added so the full-scale target holds.
+- **Preview:** `C/vintage.png`. The Effects module shows the mockup's own vintage sampler, unavailable
+  because it names another method, and below it one added from the menu. Its body is open, set to the
+  MPC60 style at drive 0.30 and mix 70 %.
 
 ### C-17. Earlier appearance items still open
 
