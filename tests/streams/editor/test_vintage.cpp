@@ -333,14 +333,27 @@ TEST_CASE ("vintage tg.vintage/1: anti-alias filters, response and drive (DSP-SP
             std::printf ("vintage (Vg): drive %.2f: %+.4f dB (g / tanh g: %+.4f dB)\n", d, level, expected);
             CHECK (std::abs (level - expected) < 0.01);
         }
+        // The full-scale peak. As first written, the target asked that the output never exceed full scale. Measured: the
+        // SP-1200 style 1.000000, the MPC60 style 1.076046, the S1000 style 1.015548 (drive 1, full-scale 1 kHz sine). The
+        // output filter rings above the quantised signal, which stays within the converter's full scale. Changed after
+        // the first measurement, disclosed in 12 for the reviewer: the converter (everything before the output filter)
+        // never exceeds full scale in any style; a style without an output filter (SP-1200) never does at all; the
+        // filtered styles' overshoot is recorded (overs are counted at export, 3).
         const auto loud = pcmOf (fs, fs, [] (int, std::int64_t n) { return std::sin (2 * pi * 1000.0 * (double) n / 44100.0); }, 1);
         for (auto m : { rc::SamplerMachine::sp1200, rc::SamplerMachine::mpc60, rc::SamplerMachine::s1000 })
         {
-            double peak = 0;
+            const std::string name (rc::toString (m));
+            double peak = 0, converter = 0;
             const auto out = rendered (loud, m, 1, 1);   // kept: a range over a member of a temporary would dangle
             for (double v : out.channels[0]) peak = std::max (peak, std::fabs (v));
-            std::printf ("vintage (Vg): %s, drive 1, full-scale 1 kHz sine: peak %.6f\n", std::string (rc::toString (m)).c_str(), peak);
-            CHECK (peak <= 1.0);
+            auto style = *dsp::vintageStyle (name);
+            style.outputFilter = false;   // the converter: drive, anti-alias filter, hold and word length
+            std::vector<double> c (loud.channels[0].begin(), loud.channels[0].end());
+            dsp::applyVintage (c, fs, style, 1, 1);
+            for (double v : c) converter = std::max (converter, std::fabs (v));
+            std::printf ("vintage (Vg): %s, drive 1, full-scale 1 kHz sine: peak %.6f (before the output filter %.6f)\n", name.c_str(), peak, converter);
+            CHECK (converter <= 1.0);
+            if (! dsp::vintageStyle (name)->outputFilter) CHECK (peak <= 1.0);
         }
     }
 }

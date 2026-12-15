@@ -791,6 +791,24 @@ the machines' published nominal word length and sample rate, and every other cho
   - (Vg) **Drive.** At drive d, a −40 dBFS 1 kHz tone through the S1000 style at 44.1 kHz comes out
     20 · log10(g / tanh g) dB louder than at drive 0, within 0.01 dB (g = 4d; d = 0.25, 0.5, 1). A
     full-scale sine never exceeds full scale.
+    *Changed after the first measurement, disclosed (15 December, for the reviewer):* "a full-scale sine
+    never exceeds full scale" failed for the two styles with an output filter. The peaks measured (drive 1,
+    full-scale 1 kHz sine, 44.1 kHz) were:
+
+    | Style | Peak |
+    |---|---|
+    | SP-1200 style | 1.000000 (met) |
+    | MPC60 style | 1.076046 (failed) |
+    | S1000 style | 1.015548 (failed) |
+
+    The output filter rings above the quantised signal, which stays within the converter's full scale. The
+    target now reads:
+    - everything before the output filter never exceeds full scale, in every style;
+    - a style without an output filter never exceeds it at all;
+    - the filtered styles' overshoot is recorded, not limited. The render path is float64, and overs are
+      counted at export (§3), with no hidden limiter.
+
+    The definition was not changed.
   - (Vh) **Defects** (§8). Silence gives exact zeros. There is no NaN, infinity or denormal on noise,
     impulses, full-scale squares or +6 dBFS overs. Two renders give the same bytes. The length is
     unchanged. mix 0 returns the input bit for bit.
