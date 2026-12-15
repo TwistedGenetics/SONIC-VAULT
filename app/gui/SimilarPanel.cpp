@@ -111,10 +111,11 @@ public:
                 const bool enabled = c.mode.has_value();
                 if (g)
                 {
+                    // not available in this build: dimmed, without an outline (the reason is in the tooltip)
                     const auto bg = on ? t.colour (C::sel) : enabled ? t.colour (C::raised) : t.colour (C::well);
-                    const auto ink = on ? t.colour (C::selInk) : enabled ? t.colour (C::ink) : t.colour (C::ink3);
+                    const auto ink = on ? t.colour (C::selInk) : enabled ? t.colour (C::ink) : t.colour (C::ink3).withMultipliedAlpha (0.7f);
                     drawPill (*g, area, c.text, bg, ink, f);
-                    if (! on) { g->setColour (t.colour (C::line)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+                    if (! on && enabled) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
                 }
                 hits.push_back ({ Hit::Kind::chip, area, c.mode, 0, 0, c.why ? juce::String (c.why) : juce::String (svc::modeInfo (*c.mode).explanation) });
                 x += cw + 6;
@@ -368,6 +369,7 @@ void SimilarPanel::refresh()
     const auto id = *sampleId;
     const auto m = compareBy;
     pending = true;
+    lastRefreshMs = juce::Time::getMillisecondCounter();
     shownGeneration = service->status().generation;
     juce::Component::SafePointer<SimilarPanel> safe (this);
     auto flag = model.aliveFlag();
@@ -415,7 +417,9 @@ void SimilarPanel::timerCallback()
     auto* service = model.similarity();
     if (service == nullptr || ! sampleId) return;
     const auto st = service->status();
-    if (! pending && st.generation != shownGeneration) refresh();
+    // new results may exist: ask again, at most every 2 s while indexing runs (each query searches every item)
+    const auto now = juce::Time::getMillisecondCounter();
+    if (! pending && st.generation != shownGeneration && now - lastRefreshMs >= 2000) refresh();
     content->repaint();
 }
 

@@ -104,11 +104,21 @@ struct Representative
     int copies = 0;
     int sampleRate = 0, bitDepth = 0;
     bool lossless = true;
+    std::optional<double> lufs, rms;   // integrated loudness and RMS level (sample_features), for the "gain" relation
 };
+
+/** The level difference of two samples in dB (integrated loudness when both have it, else RMS), or 0 unknown. */
+double levelDifference (const Representative& a, const Representative& b)
+{
+    if (a.lufs && b.lufs) return *a.lufs - *b.lufs;
+    if (a.rms && b.rms) return *a.rms - *b.rms;
+    return 0.0;
+}
 
 constexpr const char* representativeSql =
     "SELECT s.id, s.filename, COALESCE(fo.rel_path, ''), l.name, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0),"
-    " s.bit_depth FROM sample_files s JOIN libraries l ON l.id = s.library_id LEFT JOIN folders fo ON fo.id = s.folder_id"
+    " s.bit_depth, sf.loudness_lufs, sf.rms_dbfs FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+    " LEFT JOIN folders fo ON fo.id = s.folder_id LEFT JOIN sample_features sf ON sf.sample_id = s.id"
     " WHERE s.audio_hash = ? AND s.status = 'analysed' AND l.enabled = 1 ORDER BY s.id";
 
 std::optional<Representative> representative (db::Database& conn, const Hash128& audio)
@@ -130,6 +140,8 @@ std::optional<Representative> representative (db::Database& conn, const Hash128&
             r->sampleRate = (int) st.int64 (5);
             r->lossless = ! st.isNull (6);
             r->bitDepth = st.isNull (6) ? 0 : (int) st.int64 (6);
+            r->lufs = st.optReal (7);
+            r->rms = st.optReal (8);
         }
     }
     if (r)
@@ -151,7 +163,8 @@ NearSample nearSampleOf (const Representative& r, const Hash128& audio)
 
 std::string relationOf (const Representative& a, const Representative& b, const Hash128& ha, const Hash128& hb, int offset)
 {
-    const auto rel = inferRelation (nearSampleOf (a, ha), nearSampleOf (b, hb), offset, (double) a.durationMs / 1000.0, (double) b.durationMs / 1000.0);
+    const auto rel = inferRelation (nearSampleOf (a, ha), nearSampleOf (b, hb), offset, (double) a.durationMs / 1000.0, (double) b.durationMs / 1000.0,
+                                    levelDifference (a, b));
     const char* name = relationName (rel);
     return name ? name : "";
 }
@@ -684,8 +697,9 @@ struct LibrarySimilarity::Impl
         setState (Status::State::grouping);
         std::unordered_map<Hash128, Representative, HashKey> reps;
         {
-            auto q = lib->prepare ("SELECT s.audio_hash, s.id, s.filename, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), s.bit_depth"
-                                   " FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+            auto q = lib->prepare ("SELECT s.audio_hash, s.id, s.filename, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), s.bit_depth,"
+                                   " sf.loudness_lufs, sf.rms_dbfs FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                                   " LEFT JOIN sample_features sf ON sf.sample_id = s.id"
                                    " WHERE s.audio_hash IS NOT NULL AND s.status = 'analysed' AND l.enabled = 1 ORDER BY s.id");
             while (q.step())
             {
@@ -703,6 +717,8 @@ struct LibrarySimilarity::Impl
                 r.sampleRate = (int) q.int64 (4);
                 r.lossless = ! q.isNull (5);
                 r.bitDepth = q.isNull (5) ? 0 : (int) q.int64 (5);
+                r.lufs = q.optReal (6);
+                r.rms = q.optReal (7);
             }
         }
         std::vector<DecisionRecord> decisions;
@@ -738,7 +754,8 @@ struct LibrarySimilarity::Impl
                     sp.b = b->second.id;
                     sp.score = p.score;
                     sp.relation = inferRelation (nearSampleOf (a->second, h), nearSampleOf (b->second, p.other), p.offset,
-                                                 (double) a->second.durationMs / 1000.0, (double) b->second.durationMs / 1000.0);
+                                                 (double) a->second.durationMs / 1000.0, (double) b->second.durationMs / 1000.0,
+                                                 levelDifference (a->second, b->second));
                     scored.push_back (sp);
                 }
         }

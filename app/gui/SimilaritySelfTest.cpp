@@ -218,7 +218,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                        "Duplicates: the byte-identical copy is an \"Identical file\"");
                 check (e2 && e2->kind == Classification::sameAudio && std::string (similarity::classificationLabel (e2->kind)) == "Same audio",
                        "Duplicates: the copy with a description chunk is \"Same audio\"");
-                check (e3 && e3->kind == Classification::nearDuplicate && e3->score && e4 && e4->kind == Classification::nearDuplicate && e4->relation == "resample",
+                check (e3 && e3->kind == Classification::nearDuplicate && e3->score && e3->relation == "gain"
+                           && e4 && e4->kind == Classification::nearDuplicate && e4->relation == "resample",
                        "Duplicates: the -6 dB copy and the 48 kHz conversion are \"Near duplicate\"s (fingerprint scores "
                        + (e3 && e3->score ? juce::String (*e3->score, 4).toStdString() : std::string ("-")) + " and "
                        + (e4 && e4->score ? juce::String (*e4->score, 4).toStdString() : std::string ("-")) + ")");
@@ -280,6 +281,26 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 for (const auto& [path, h] : before)
                     same = same && fs::exists (path) && fileHash (path) == h;
                 check (same && before.size() == 6, "no library file was changed (xxh3-128 of all six before and after)");
+                // For the owner's questions (limitation L1, not a check): two generated synth basses of the showcase
+                // on the same note, which the fingerprint may suggest as near duplicates.
+                if (model->selectBySubstring ("Reese_Wide_Detuned_G1"))
+                {
+                    seenQueries = panel().queriesMade();
+                    inspector->updateFromModel();
+                    step = 6;
+                    return;
+                }
+                finish();
+                return;
+            }
+            case 6:
+            {
+                if (! panelReady()) return;
+                if (panel().duplicates())
+                    for (const auto& e : panel().duplicates()->entries)
+                        std::printf ("same-note example (L1, generated showcase sounds): %s, %s, score %.4f\n", similarity::classificationLabel (e.kind),
+                                     e.filename.c_str(), e.score.value_or (-1.0));
+                snap ("similar-tab-same-note.png");
                 finish();
                 return;
             }

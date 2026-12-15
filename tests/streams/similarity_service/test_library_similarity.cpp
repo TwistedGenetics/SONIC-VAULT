@@ -261,6 +261,7 @@ TEST_CASE ("similarity service: duplicates and Find Similar Sounds end to end on
         CHECK (e3->score.value_or (0) >= sv::similarity::ClassificationThresholds {}.nearMedium);
         CHECK (e4->score.value_or (0) >= sv::similarity::ClassificationThresholds {}.nearMedium);
         CHECK (e4->relation == "resample");
+        CHECK (e3->relation == "gain");    // the stored levels differ by 6 dB
         CHECK (d.entries.size() == 4);
         CHECK (std::string (sv::similarity::classificationLabel (e3->kind)) == "Near duplicate");
         std::printf ("near-duplicate scores on generated audio: gain %.4f, 48 kHz %.4f\n", e3->score.value_or (0), e4->score.value_or (0));
@@ -448,7 +449,7 @@ TEST_CASE ("similarity service: queries, decisions and pausing while the indexer
             try
             {
                 const auto r = service->findSimilar (*conn, id, g() % 2 ? svc::CompareBy::spectral : svc::CompareBy::pitchIndependent, 5);
-                const auto d = service->duplicatesOf (*conn, id);
+                (void) service->duplicatesOf (*conn, id);
                 for (std::size_t i = 1; i < r.matches.size(); ++i)
                     if (r.matches[i].score > r.matches[i - 1].score) ++failures;
                 (void) service->status();

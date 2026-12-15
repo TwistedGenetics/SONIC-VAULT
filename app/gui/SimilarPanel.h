@@ -48,6 +48,7 @@ private:
     std::optional<similarity::service::DuplicateResult> dup;
     std::optional<similarity::service::SimilarResult> sim;
     std::uint64_t serial = 0, shownGeneration = 0;
+    juce::uint32 lastRefreshMs = 0;
     bool pending = false;
     int queries = 0;
     std::string lastError;
