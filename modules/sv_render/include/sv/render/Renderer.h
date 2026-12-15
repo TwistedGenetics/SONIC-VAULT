@@ -32,7 +32,7 @@ using contracts::RenderSettings;
 Result<ResolvedSettings> resolveSettings (const RenderSettings&, int renderedRate, int renderedChannels);
 
 /** convert()'s settings (DSP-SPECIFICATIONS §9): "as rendered" means the source's rate and channels; a
-    rate change between the export rates and a channel change C -> 1 or 1 -> 2 (proposed methods only)
+    rate change between the export rates and a channel change C -> 1 or 1 -> 2 (tg.channels/1, by default since 15 December)
     are accepted (checkConversion), then word length, dither and format as resolveSettings. */
 Result<ResolvedSettings> resolveConversionSettings (const RenderSettings&, int sourceRate, int sourceChannels, const RenderOptions&);
 
@@ -72,8 +72,8 @@ public:
 
     Result<RenderResult> render (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                  const std::filesystem::path& outputDirectory, const CancelToken&) override;
-    /** Conversion-only render (DSP-SPECIFICATIONS §9): channel conversion (C -> 1, 1 -> 2; proposed
-        tg.channels/1, refused unless proposed methods are enabled), then sample-rate conversion between
+    /** Conversion-only render (DSP-SPECIFICATIONS §9): channel conversion (C -> 1, 1 -> 2;
+        tg.channels/1, by default since 15 December, §2.1), then sample-rate conversion between
         44.1, 48 and 96 kHz (r8brain), then word length, float output and TPDF dither exactly as in
         render(). Without a rate or channel change the output is what it always was. */
     Result<RenderResult> convert (const PcmSource& source, const RenderSettings&, const std::filesystem::path& outputDirectory,

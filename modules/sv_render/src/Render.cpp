@@ -142,10 +142,8 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     auto unreviewed = [&] (const std::string& what)
     { out.push_back ({ "unsupported_stage", what + " is defined (DSP-SPECIFICATIONS.md) but not yet reviewed; refused unless proposed methods are enabled" }); };
     if (r.region.dcRemove.value_or (false) && ! proposed) unreviewed ("DC removal (stage 3, tg.dc-remove/1)");
-    bool anyPolarity = false;
-    if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyPolarity |= b;
-    if ((r.channels.mode != ChannelMode::preserve || anyPolarity) && ! proposed) unreviewed ("channel mode " + std::string (toString (r.channels.mode)) + " or polarity (stage 3b, tg.channels/1)");
-    if (proposed)
+    // stage 3b, tg.channels/1: enabled by default since 15 December (DSP-SPECIFICATIONS §2.1, measured; the lead's
+    // item of 05:27, D-51); until then refused unless proposed methods were enabled
     {
         const auto in = r.source.channels;
         const auto mode = r.channels.mode;
@@ -276,7 +274,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         }
     }
 
-    // ---- stage 3b: channel mode and polarity (proposed tg.channels/1), scaling 1/2 (monoSumOf: shared with convertAudio)
+    // ---- stage 3b: channel mode and polarity (tg.channels/1, §2 and §2.1), scaling 1/2 (monoSumOf: shared with convertAudio)
     bool anyFlip = false;
     if (r.channels.invertPolarity) for (bool b : *r.channels.invertPolarity) anyFlip |= b;
     if (r.channels.mode != ChannelMode::preserve || anyFlip)
@@ -532,10 +530,7 @@ Result<void> checkConversion (int sourceRate, int sourceChannels, double targetR
         if (! offered)
             return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
                            + " channels is not offered (C to 1 and 1 to 2 only, DSP-SPECIFICATIONS §9)");
-        if (! options.enableProposedMethods)
-            return refuse ("channel conversion from " + std::to_string (sourceChannels) + " to " + std::to_string (targetChannels)
-                           + " channels uses tg.channels/1 (" + (targetChannels == 1 ? "mono_sum" : "mono_to_stereo")
-                           + "), which is defined (DSP-SPECIFICATIONS §2) but not yet reviewed; refused unless proposed methods are enabled");
+        // tg.channels/1 (mono_sum, mono_to_stereo): enabled by default since 15 December (§2.1)
     }
     return {};
 }

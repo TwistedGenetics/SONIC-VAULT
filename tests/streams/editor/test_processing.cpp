@@ -256,7 +256,7 @@ TEST_CASE ("TPDF dither: error mean 0, variance 1/4 LSB^2, input-independent; de
     CHECK (sv::contracts::renderKeyDigest (d1.value().key) != sv::contracts::renderKeyDigest (plain.value().key));
 }
 
-TEST_CASE ("proposed DC removal and channel modes: refused by default, exact to their definitions when enabled", "[editor][render][proposed]")
+TEST_CASE ("proposed DC removal: refused by default; DC removal and channel modes exact to their definitions", "[editor][render][proposed]")
 {
     SourcePcm p;
     p.sampleRate = 44100;
@@ -272,7 +272,7 @@ TEST_CASE ("proposed DC removal and channel modes: refused by default, exact to 
     auto dc = base;
     dc.region.dcRemove = true;
     CHECK (renderAudio (p, dc).error().code == "unsupported_stage");
-    CHECK (renderAudio (p, withMode (rc::ChannelMode::mid)).error().code == "unsupported_stage");
+    CHECK (renderAudio (p, withMode (rc::ChannelMode::mid)).ok());   // tg.channels/1 by default since 15 December (2.1)
     RenderOptions on;
     on.enableProposedMethods = true;
     // DC removal (spec §1): zero mean, waveform shape unchanged

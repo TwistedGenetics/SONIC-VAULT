@@ -7,8 +7,9 @@
 // Renderer 0.3.0 implements stages 1, 2, 4, 5a repitch (r8brain), 6 (eq tg.eq.biquad/1, stereo width
 // tg.width/1, and since 15 December the vintage sampler's SP-1200, MPC60 and S1000 styles, tg.vintage/1), 7 (loop points and the baked crossfade), 8 (fades), 9 and 10 (peak and true peak);
 // export conversion adds TPDF dither and, in
-// convert() only, sample-rate and channel conversion (DSP-SPECIFICATIONS §9). DC removal, channel modes
-// and polarity, and loudness normalisation are proposed: rendered only with enableProposedMethods. A
+// convert() only, sample-rate and channel conversion (DSP-SPECIFICATIONS §9). Channel modes and polarity
+// (tg.channels/1) render by default since 15 December (DSP-SPECIFICATIONS §2.1); DC removal and loudness
+// normalisation are proposed: rendered only with enableProposedMethods. A
 // recipe that asks for any other stage is refused with "unsupported_stage", never rendered
 // approximately: pitch shift keeping the length, time stretching, other effects, amplitude envelope.
 // 0.3.0 renders every recipe 0.1.0 and 0.2.0 rendered to the same bytes.
@@ -88,8 +89,9 @@ struct RenderOptions
         caller must have warned the user first (doc 09 §1.4). */
     bool acceptVersionMismatch = false;
     /** Render the stages defined in docs/research/editor/DSP-SPECIFICATIONS.md but not yet reviewed:
-        DC removal (tg.dc-remove/1, §1) and channel modes and polarity (tg.channels/1, §2). Off by
-        default: such recipes are refused until ChatGPT has reviewed the definitions. */
+        DC removal (tg.dc-remove/1, §1) and loudness normalisation (tg.loudness/1, §4). Off by default:
+        such recipes are refused until the definitions are reviewed. Channel modes and polarity
+        (tg.channels/1, §2) were here until 15 December; they render by default since (§2.1). */
     bool enableProposedMethods = false;
 };
 
@@ -121,8 +123,8 @@ inline constexpr int minConvertSourceRate = 8000, maxConvertSourceRate = 192000;
 /** Whether convert() turns sourceRate x sourceChannels into targetRate x targetChannels (resolved, so
     never 0): unsupported_settings with the reason when not. No change at all always passes. A rate change
     needs a whole-Hz export rate as the target and a source rate from minConvertSourceRate to
-    maxConvertSourceRate. Checks the rate first, then the channels: C -> 1 (mono_sum) and 1 -> 2 (mono_to_stereo) only, and only with
-    proposed methods enabled (tg.channels/1 is not yet reviewed). */
+    maxConvertSourceRate. Checks the rate first, then the channels: C -> 1 (mono_sum) and 1 -> 2 (mono_to_stereo) only
+    (tg.channels/1; by default since 15 December, §2.1). */
 Result<void> checkConversion (int sourceRate, int sourceChannels, double targetRate, int targetChannels, const RenderOptions& = {});
 /** round-half-even(frames * targetRate / sourceRate), computed exactly in integers. */
 std::int64_t convertedFrames (std::int64_t frames, int sourceRate, int targetRate);
