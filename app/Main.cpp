@@ -1796,8 +1796,9 @@ private:
 // the Phase 1 lines). Plain ASCII: juce::String reads a const char* as ASCII.
 const char* const buildStatusText =
     "THIS BUILD: " SV_PRODUCT_NAME " " SV_VERSION " " SV_BUILD_NAME "\n\n"
-    "A beta test build: Phase 1 with the library organisation and the sample editor added. Nothing after Phase 1 is "
-    "accepted yet. This list says what you can use and what is only shown.\n\n"
+    "A beta test build: Phase 1 with the library organisation, the sample editor, suggestions from the audio, duplicates "
+    "and similar sounds, and export added. Nothing after Phase 1 is accepted yet. This list says what you can use and "
+    "what is only shown.\n\n"
     "WORKS IN THIS BUILD\n\n"
     "Library (as in Phase 1)\n"
     "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
@@ -1897,7 +1898,7 @@ const char* const buildStatusText =
     "pack QA), with the reasons when the export cannot start. The export runs in the background with progress and Stop; "
     "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
     "and the job is recorded in your library.\n"
-    "- Kit builder (File > Kit Builder): 16 pads from a collection, velocity layers, round robins, issues, SFZ, Decent Sampler "
+    "- Kit builder (File > Kit Builder): 16 pads from a collection or folder, velocity layers, round robins, issues, SFZ, Decent Sampler "
     "or MPC program.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
