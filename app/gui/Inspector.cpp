@@ -205,6 +205,7 @@ public:
         {
             y += (float) std::max<std::size_t> (1, d.measurements.size()) * 26.0f + 10;
             if (! d.stages.empty()) y += 34 + (float) d.stages.size() * 26.0f + 10;
+            if (! d.suggestions.empty()) y += 34 + (float) d.suggestions.size() * 46.0f + 10;   // Stream D (D-51)
             setSize (getWidth(), (int) y);
             return;
         }
@@ -311,6 +312,26 @@ public:
                     g.setColour (stale ? t.colour (C::amber) : t.colour (C::ink));
                     g.drawText (juce::String (v), juce::Rectangle<float> (150, y, w - 150, 26), juce::Justification::centredLeft, true);
                     y += 26;
+                }
+            }
+            if (! d.suggestions.empty())
+            {
+                // Stream D (D-51): values suggested by the analysis, with the method and its raw score. They are
+                // never applied; yours and the automatic values above are unchanged.
+                y += 10;
+                g.setColour (t.colour (C::ink3));
+                g.setFont (t.font (F::secondary, Weight::semibold));
+                g.drawText ("Suggested from the audio (not applied)", juce::Rectangle<float> (0, y, w, 24), juce::Justification::centredLeft);
+                y += 34;
+                for (const auto& sg : d.suggestions)
+                {
+                    g.setColour (t.colour (C::ink2)); g.setFont (t.font (F::body));
+                    g.drawText (juce::String (sg.label), juce::Rectangle<float> (0, y, 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (t.colour (C::ink));
+                    g.drawText (juce::String (sg.value), juce::Rectangle<float> (150, y, w - 150, 24), juce::Justification::centredLeft, true);
+                    g.setColour (sg.stale ? t.colour (C::amber) : t.colour (C::ink2)); g.setFont (t.font (F::secondary));
+                    g.drawText (juce::String (sg.meta), juce::Rectangle<float> (150, y + 22, w - 150, 20), juce::Justification::centredLeft, true);
+                    y += 46;
                 }
             }
             return;
