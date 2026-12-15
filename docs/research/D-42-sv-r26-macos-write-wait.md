@@ -383,3 +383,45 @@ comparison passing. SV-R26 in the print step:
 - **The stress workflow (§7)** remains the way to catch a recurrence on purpose. Its branch was not
   recovered and would have to be recreated from §7; whether to run it is the lead's decision.
 - **Without it,** every push of this branch now prints the diagnostics on all three systems.
+
+## 9. 15 December 2026: eight hosted macOS runs with the diagnostics
+
+Since PR #12 every CI run prints the SV-R26 test's `[SV-R26 timing]` lines on all three systems. Read on 15 December
+from the "macOS arm64 (app + tests)" job logs of the "Build and test" runs below, through the GitHub API (no run was
+started for this). Hosted runner: Apple M1 (Virtual), 3 logical CPUs; SQLite 3.50.4 (all these runs predate the
+3.55.0 pin in the integration branch). The limit (250 ms) is unchanged.
+
+| Run | Branch, head | Interface writes | Wait p50 / p95 / p99 / max (ms) | Interface checkpoints / writes with one | Writes ≥ 100 ms | Control thread (5 ms sleeps) woke late p50 / p99 / max (ms) | Wall (ms) / runnable, not running (ms) |
+|---|---|---|---|---|---|---|---|
+| 49331013196 | phase-1/final-closeout `86e906c8` | 310 | 0.1 / 11.8 / 13.7 / 15.3 | 0 / 0 | 0 | 24.0 / 84.2 / **375.7** | 9,681 / 2,425 |
+| 49342101090 | integration `a68194ec` | 301 | 0.1 / 10.0 / 13.7 / 14.9 | 0 / 0 | 0 | 32.8 / 50.1 / 50.6 | 10,976 / 432 |
+| 49368937753 | integration `a727640b` | 314 | 0.1 / 9.1 / 13.1 / 15.2 | 0 / 0 | 0 | 18.5 / 44.9 / 50.1 | 8,736 / 451 |
+| 49380060874 | integration `357b47c6` | 300 | 0.1 / 12.3 / 13.8 / 21.9 | 0 / 0 | 0 | 20.7 / 49.1 / 50.2 | 9,061 / 543 |
+| 49389626253 | integration `40f51982` | 296 | 0.1 / 11.6 / 20.5 / 27.1 | 0 / 0 | 0 | 26.8 / 50.1 / 50.1 | 9,845 / 584 |
+| 49400906840 | integration `f7f66b83` | 318 | 0.1 / 10.1 / 13.7 / 13.8 | 0 / 0 | 0 | 33.7 / 50.1 / 50.1 | 10,632 / 461 |
+| 49409370350 | integration `a28d83f0` | 330 | 0.1 / 13.3 / 14.5 / **44.4** | 0 / 0 | 0 | 21.4 / 50.1 / 50.2 | 9,266 / 541 |
+| 49419322945 | integration `04dfa964` | 312 | 0.1 / 9.3 / 12.8 / 15.4 | 0 / 0 | 0 | 21.3 / 48.9 / 50.1 | 9,682 / 646 |
+
+**What the eight runs add to section 8.8.**
+- **The interface connection's checkpoint path (8.3) did not occur in any of them.** The fix (8.6) is in every head
+  above.
+- **Two kinds of platform latency are seen, both independent of our code's CPU:**
+  - **Scheduling stalls.** A thread that only sleeps 5 ms woke late by up to 50 ms in every run, and once by
+    **375.7 ms** (`49331013196`). That stall fell outside every interface write: the slowest write of that run took
+    15.3 ms.
+  - **File-call latency inside a background transaction.** The slowest write of all, 44.4 ms (`49409370350`),
+    waited for a scanner transaction that held the write lock for 40.1 ms. Of those 40.1 ms, **39.7 ms were SQLite's
+    file calls** (reads and writes, no fsync) and 0.7 ms were CPU, during discovery (32 files found, none analysed).
+- **So the mechanism for a long wait is shown, at a smaller scale.** A platform stall (scheduling, or file I/O) that
+  falls inside a background transaction is passed on in full to the interface write waiting for the lock. Attempt
+  1's 1,092.92 ms would need such a stall of about 1 s at that moment. The runs show stalls of 375.7 ms (scheduling)
+  and 39.7 ms (file calls) on this runner. Nothing in them points to our code (CPU per transaction stays under
+  25 ms; no interface checkpoint; no fsync under the lock longer than 9.6 ms).
+- **Still not established:** the cause of attempt 1's wait (not recorded in that run); whether a 1 s stall happens
+  often enough on hosted macOS to fail again. Eight passing runs are not evidence of absence.
+
+**Options that would lower the exposure without changing the limit** (for the lead; none applied):
+- (a) The open question in Stream A's review package (§9): the background writer commits between files as soon as an interface write is
+  waiting (`interactiveWaitingAt` in `sv_db`). That shortens the scanner's transactions, but not a stall inside a
+  single file call.
+- (b) The stress workflow (section 7), to catch a recurrence on purpose with these diagnostics.

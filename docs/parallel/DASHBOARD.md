@@ -2,9 +2,28 @@
 
 Updated by the lead. Figures are what was actually run; "not run" means not run. Everything here is implementation evidence, not independent verification (D-29, [plan](PLAN.md)).
 
-**Last update:** 13 December 2026, 23:55. **Read [HANDOVER-2026-12-13.md](HANDOVER-2026-12-13.md) first: it is the current state.**
+**Last update:** 15 December 2026, 00:46 UTC. Owner direction **D-51** (00:39): complete Stage 1 and Stage 2 together; all six streams active;
+next milestone **SONIC-VAULT 0.2.0 Integrated Beta Test 1**; hardware testing and commercial release deferred (kept in the roadmap).
 
-**Actual status: all six stream agents are stopped.** They were resumed on 3 December at 11:45 and stopped about twenty minutes later when the account's spend limit was reached. No development has run since. All work is preserved on GitHub: the stream branches as last pushed, and `handover/2026-12-13/{A,B,C,D,E,F,rehearsal}` holding every unpushed commit and uncommitted file (untested, backup only). Current commits, test results, blockers and next steps are in the handover. Decision D-50 recorded. Everything below this line is history from 2 and 3 December.
+### Agent status, 15 December 00:46
+
+| Stream | Agent | Branch (from the integration head) | Working on | Owner questions |
+|---|---|---|---|---|
+| A Core | running | `integration-work/A-beta` (98750919) | 0.2.0 "Integrated Beta Test 1" naming; SQLite 3.55.0 acceptance evidence (ADR-0029, KI-73); KI-72 and D-42 stability | `owner-questions/A.md`: virtual samples outside collections, AV-1–AV-7, baseline texts |
+| B Organisation | running | `integration-work/B-d51` (04dfa964, merging the head) | authorised organisation functionality not yet in the app; metadata of virtual samples in the inspector (AV-7); lows | `owner-questions/B.md` |
+| C Editor | running | `integration-work/C-d51` (9468a184) | owner questions first; vintage sampler processing (F-10, measured before offered); time-stretch research (S-5 stays gating) | `owner-questions/C.md`: SG, PB, V, D-16, S-5/A-8 |
+| D AI/DSP | running (new agent) | `integration-work/D-app` (04dfa964) | tempo, root, octave and key as suggestions in the app (rule 4); questions | `owner-questions/D.md`: §11 decisions, key/0.6.0 coverage cost |
+| E Similarity | running (new agent) | `integration-work/E-app` (04dfa964) | duplicates and Find Similar in the app with an honestly labelled provider; index on workers | `owner-questions/E.md` |
+| F Export | running (new agent) | `integration-work/F-gui` (04dfa964) | export GUI and packs in the app (screens built to the proposal, previews for approval); SFZ, Decent Sampler, XPM marked "hardware unverified"; pack QA | `owner-questions/F.md`: the eight questions, screens, .xpm files |
+
+**Integration branch `integration/2026-12-14`** (PR #15, CI only): runs 7 to 14 all clean apart from the 3 intended gating failures (key/0.3.0,
+editor S-5, ai_dsp_port_validation_report). Run 15 (`f9a61070`, virtual samples in collections) under way; local head `0a440101` adds C's
+parameter bodies, the SQLite 3.55.0 pin and the DMG SHA-256 step. Record: [INTEGRATION-TESTS.md](INTEGRATION-TESTS.md),
+[SESSION-2026-12-14.md](SESSION-2026-12-14.md), [STATUS.md](../../STATUS.md).
+
+Previous update: 13 December 2026, 23:55. (At that time: read HANDOVER-2026-12-13.md first.)
+
+At 13 December 23:55: all six stream agents were stopped. They were resumed on 3 December at 11:45 and stopped about twenty minutes later when the account's spend limit was reached. No development has run since. All work is preserved on GitHub: the stream branches as last pushed, and `handover/2026-12-13/{A,B,C,D,E,F,rehearsal}` holding every unpushed commit and uncommitted file (untested, backup only). Current commits, test results, blockers and next steps are in the handover. Decision D-50 recorded. Everything below this line is history from 2 and 3 December.
 
 Previous update: 3 December 2026, 11:50.
 

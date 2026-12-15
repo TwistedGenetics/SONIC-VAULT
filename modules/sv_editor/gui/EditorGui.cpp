@@ -966,6 +966,7 @@ void WavTile::mouseDrag (const juce::MouseEvent& e)
 {
     if (started || e.getDistanceFromDragStart() < 4 || ! unavailable.empty()) return;
     started = true;
+    if (internalDrag && internalDrag()) return;
     if (! fileToDrag) return;
     if (auto f = fileToDrag())
         juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f->getFullPathName() }, false, this);

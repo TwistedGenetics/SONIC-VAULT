@@ -14,3 +14,9 @@ Operate in continuous development mode:
 
 Do not restart completed work or produce another planning-only response.
 Begin implementation immediately.
+
+## Update, 15 December 2026, 00:39 (owner direction D-51)
+
+Feature completion and parallel development direction, recorded verbatim in
+[docs/parallel/owner-instructions/2026-12-15-feature-completion-direction.md](docs/parallel/owner-instructions/2026-12-15-feature-completion-direction.md).
+Next milestone: SONIC-VAULT 0.2.0 Integrated Beta Test 1.

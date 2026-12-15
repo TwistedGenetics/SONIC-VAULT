@@ -28,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace sv::db { class Database; }
@@ -61,6 +62,9 @@ struct SuggestionControl
     std::atomic<std::int64_t>* total = nullptr;       // files to do
     std::atomic<std::int64_t>* done = nullptr;        // files done (written, skipped or unavailable)
     double maxSeconds = analysis::ml::suggestionMaxSeconds;
+    /** Stream A hook (D-11 option b, 15 December 2026): when set, only these files are considered (the files the
+        scan analysed as new or changed); the selection rule above is otherwise unchanged. Null: every file. */
+    const std::unordered_set<std::int64_t>* onlySamples = nullptr;
 };
 
 /** The suggestion pass. Selects the files whose suggestions are outdated, reads and analyses them on a worker pool,

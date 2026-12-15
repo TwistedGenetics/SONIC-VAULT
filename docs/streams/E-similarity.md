@@ -1,6 +1,6 @@
 # Stream E — Similarity and large-scale indexing
 
-**Branch:** `phase-5/similarity` (from `develop`; PR into `develop`). **Owns:** `modules/sv_similarity/`, `prototypes/similarity/`, `docs/research/similarity/`, `schema/proposed/E-*`, `tests/streams/similarity*`, this file. **Started as:** architecture and isolated prototypes.
+**Branch:** `phase-5/similarity` (from `develop`; PR into `develop`); since 15 December 2026 also `integration-work/E-app` (D-51, the integrated app). **Owns:** `modules/sv_similarity/`, `modules/sv_similarity_service/` (new, 15 December; the lead to add it to the ownership register), `prototypes/similarity/`, `docs/research/similarity/`, `schema/proposed/E-*`, `tests/streams/similarity*`, this file. App files added in Stream A's `app/` (recorded hooks): `app/gui/SimilarPanel.*`, `app/gui/SimilaritySelfTest.*`. **Started as:** architecture and isolated prototypes.
 
 ## Scope (the owner's list)
 Audio fingerprints; embedding-based similarity; similar-sounding sample discovery; near-duplicate detection; vector indexing; large-library scalability; one-million-sample catalogue performance; a future interactive similarity map.
@@ -179,6 +179,19 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **macOS benchmarks: not run.** No workflow has a similarity benchmark job; the lead adds one step (`tools/ci/reference-mac-smoke.sh`, [README](../../prototypes/similarity/reference-mac/README.md)). Running on the owner's Mac needs his permission.
 - **Budgets.** Both sets are reported side by side ([BUDGETS-SIDE-BY-SIDE.md](../research/similarity/BUDGETS-SIDE-BY-SIDE.md)); which applies is the owner's decision. "Similar sound" depends on D's model choice (D-13).
 
+**Session of 15 December 2026 (D-51: similarity in the integrated app; branch `integration-work/E-app` from the integration head `04dfa964`):**
+- **What the integrated app now does** (it did not link `sv_similarity` before; "Find Similar Sounds" was a placeholder and duplicates were Phase 1's identical files only):
+  - **Background indexing** on its own thread (`sv_similarity_service`, lowered priority, paused while a scan runs or analysis is paused, started after every scan): each distinct decoded audio is read once through contract C1 (`PcmReader`, read-only; its PCM hash must equal the sample's `audio_hash`, otherwise it waits for the next scan), and three DSP results are computed from one read of its first 11 s: the fingerprint `fingerprint/0.1-proto`, the spectral summary `fp-summary/0.1-proto` (66 values; ported to C++ this session with a Python parity fixture) and the pitch-invariant summary `pitch-invariant-summary/0.1-proto` (160 values).
+  - **Storage with C2 identity:** both vectors go to migration 0011's `feature_vectors` (one row per decoded audio, method and segment; the decoder that produced the frames; float16). **`embeddings` stays empty:** it accepts only a verified model, and none exists (D-13); D's band-energy provider is for tests only, so it is not used. Fingerprints, outcomes and verified pairs live in a rebuildable cache file beside the peaks cache (`similarity-cache.sqlite`, fingerprint format SVFP 1: the mask and the signs inside it only). Incremental: a rescan computes only new or changed audio; a restart loads the indexes and computes nothing; a lost cache is rebuilt and the stored vectors are kept.
+  - **Exact search** (BruteForceIndex, float16, one per mode) built and refreshed on the indexing thread; queries search it under a shared lock from the interface's worker jobs, never the message thread. No approximate index: no recall loss (D-47: no production ANN is chosen from synthetic data).
+  - **Duplicates** with the approved wording (D-43): "Identical file" (content hash), "Same audio" (audio hash) and "Near duplicate" (each new item's 20 nearest by the spectral summary, verified pair by pair with the fingerprint at near-duplicate/0.1-proto's thresholds: medium at the DEV 1 % point, high at the DEV 0.1 % point), with the likely relation (gain from the stored levels, trim, resample, encoding, processed). Near groups (star groups, your decisions win) are stored in `duplicate_groups` (kind `near`, method, threshold, representative), rebuilt as derived data.
+  - **Your pair decisions:** "Not a duplicate", "Is a duplicate" (confirmed) and Undo (withdraw) are stored in `near_duplicate_decisions`, keyed by the two decoded-audio hashes, with the decoders and the score shown; never edited or deleted (a new decision ends the old one as `replaced`); every regrouping honours them, and they persist through rescans and restarts (D-46's rule; the carry-over action itself waits for the scanner's successions).
+  - **The inspector's Similar tab** (`app/gui/SimilarPanel`): Reference; "Compare by" chips in the approved screen's order (Spectral and Pitch-independent; the others dimmed with their reason: Overall needs an embedding model, D-13); Duplicates with the decision buttons; Closest matches (name, details, score; a match that is also a near duplicate carries that label; click to listen); a status line. The approved `similar.html` window's map, threshold slider, filter chips and A/B area are not built: deviation SIM-1 and owner question E-Q2, with renders.
+  - **"This build" text** (`app/Main.cpp`) lists it under "works" as experimental, and the placeholders that remain.
+- **Hooks in Stream A's `app/`** (minimal, recorded): `AppModel` owns the service (start, `requestUpdate` after scans when automatic updates are on, `setPaused` in `poll`, stopped in the destructor after the background jobs), `similarity()`, `recordPairDecision()` (the interface's connection, refused while an organisation job runs) and `auditionSample()` (plays a match; a pending selection audition is recorded as replaced, so SV-R18 evidence stays exact); `Inspector` shows `SimilarPanel` for its Similar tab; `Main.cpp` gains `--similarity-selftest` and the status text; `app/CMakeLists.txt` lists the two new files and links `sv_similarity_service`.
+- **Tests and evidence:** see the review package `docs/parallel/review-03/stream-E.md` §15 (commands, counts, commits). Measurements: [RESULTS.md](../research/similarity/RESULTS.md) §6.
+- **Owner questions:** `docs/parallel/owner-questions/E.md` (E-Q1 to E-Q9, with renders in `docs/parallel/owner-questions/E/`).
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
@@ -186,11 +199,13 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - B-13 beyond the prototypes: IVF search of the pitch-invariant vector, the tie margin (a new method version), real material;
 - a map prototype;
 - owner-judged sets;
-- the carry-over itself (design only);
+- the carry-over action in the app (engine, storage and tests exist; waits for the scanner's audio-hash successions and for its screen, E-Q6);
+- "Repitched copy" and "Same sound, other note" (D-44, D-45) in the app (C++ methods exist; next increment);
+- a library-wide list of near duplicates (E-Q3);
 - the export of real embeddings (waits for D's model and the owner's permission).
 
 **Open findings:**
-- **L1.** Same-note tonal sounds are suggested as near duplicates.
+- **L1.** Same-note tonal sounds are suggested as near duplicates. Quantified on 15 December in the app's own service, on 1,000 generated detuned-saw one-shots: precision 0.238 (0.331 at high confidence), recall 1.000 (RESULTS.md §6.4); proposal `near-duplicate/0.2` with a duration-consistency gate, to be evaluated on fresh seeds first.
 - **L2.** Short hats under AAC are missed at the strict point.
 - **L4.** Precision on real libraries is unknown.
 - **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.

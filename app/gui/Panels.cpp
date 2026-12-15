@@ -11,6 +11,9 @@
 
 namespace sv::gui {
 
+static bool candidateTexts = false;   // A-Q3: the proposed texts, for candidate screenshots only
+void setCandidateTexts (bool on) { candidateTexts = on; }
+
 /** Duration as shown in the browser and rack (SV-R20): a measured length, or what is known instead. */
 juce::String durationText (const search::Row& r)
 {
@@ -381,7 +384,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
 {
     if (model.organisationSidebar() && draggingNode)
     {
-        // Screen 04: the drop. One undo step (a copy is two: the duplicate and its move).
+        // Screen 04: the drop. One undo step (a copy too: the duplicate and its move in one batch, D-51).
         const auto plan = planNodeDrop (pressedNode, e.position, e.mods.isAltDown());
         const auto node = pressedNode;
         endDragPreview();
@@ -391,9 +394,19 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
             if (plan.parent) to = virt::NodeId { *plan.parent };
             if (e.mods.isAltDown())
             {
-                std::optional<virt::NodeId> copy;
-                if (model.organise ("Could not copy it", [&]() -> sv::Result<void> { auto c = model.organisation().duplicate (virt::NodeId { node }); if (! c) return c.error(); copy = *c; return {}; }) && copy)
-                    model.organise ("Could not move the copy", [&] { return model.organisation().move (*copy, to, plan.position); });
+                // Stream B (D-51; screen 04 deviation 4): the copy and its place are one undo step.
+                auto& o = model.organisation();
+                const auto info = o.node (virt::NodeId { node });
+                const std::string label = std::string ("Copy ") + kindWordOf (info ? info->kind : virt::NodeKind::folder) + " \xE2\x80\x9C" + (info ? info->name : std::string()) + "\xE2\x80\x9D";
+                model.organise ("Could not copy it", [&]() -> sv::Result<void>
+                {
+                    return o.batch (label, [&]() -> sv::Result<void>
+                    {
+                        auto c = o.duplicate (virt::NodeId { node });
+                        if (! c) return c.error();
+                        return o.move (*c, to, plan.position);
+                    });
+                });
             }
             else model.organise ("Could not move it", [&] { return model.organisation().move (virt::NodeId { node }, to, plan.position); });
         }
@@ -618,6 +631,12 @@ void Sidebar::organisationClick (const juce::MouseEvent& e)
             if (it.id > 0 && e.position.x >= px - 4 && e.position.x <= px + 20) { showAddMenu (it); return; }
             model.toggleCollapsed (it);
             repaint();
+            return;
+        }
+        if (it.id == recentlyDeletedRowId)
+        {
+            // Stream B (D-51; doc 10 §2): the list of deleted virtual samples, with Put Back and Delete Now.
+            if (auto* owner = overlayOwner()) RecentlyDeletedDialog::show (*owner, model);
             return;
         }
         const float pad = rowPad + (float) it.depth * rowStep;
@@ -1114,7 +1133,13 @@ void Sidebar::mouseDown (const juce::MouseEvent& e)
         const float h = (float) rowHeight (it);
         if (e.position.y >= y && e.position.y < y + h)
         {
-            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all) pressedNode = it.id;
+            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all)
+            {
+                pressedNode = it.id;
+                // D-51 (screen 02's ↩ for Rename): the pressed organisation row takes the keyboard focus, as in the
+                // Finder; keys the sidebar does not use still reach the browser through MainComponent.
+                grabKeyboardFocus();
+            }
             break;
         }
         y += h;
@@ -1182,6 +1207,65 @@ void Sidebar::filesDropped (const juce::StringArray& files, int x, int y)
     std::vector<virt::ItemRef> refs;
     for (auto id : ids) refs.push_back ({ virt::ItemRef::Kind::sample, id });
     model.organise ("Could not add the samples", [&]() -> sv::Result<void> { auto r = model.organisation().addItems (virt::NodeId { *plan.parent }, refs); if (! r) return r.error(); return {}; });
+}
+
+// ---- the sample editor's tile (doc 10; integration-work/A-virtual) ------------------------------------------
+// The drag description is EditorHost's: { sonicVaultEditorTile: token, virtualId (0 before the first save), name, unsaved }.
+static bool isEditorTile (const juce::var& d) { return d.isObject() && d.hasProperty ("sonicVaultEditorTile"); }
+
+Sidebar::DropPlan Sidebar::planVirtualDrop (const juce::var& tile, juce::Point<float> p)
+{
+    DropPlan plan;
+    if (! model.organisationSidebar() || ! isEditorTile (tile)) return plan;
+    auto& o = model.organisation();
+    const auto virtualId = (std::int64_t) (juce::int64) tile.getProperty ("virtualId", 0);
+    const auto name = tile.getProperty ("name", "").toString();
+    const bool unsaved = (bool) tile.getProperty ("unsaved", false);
+    float y = organisationTop();
+    for (auto& it : model.tree())
+    {
+        const float h = (float) rowHeight (it);
+        if (p.y < y || p.y >= y + h) { y += h; continue; }
+        plan.target = it.id;
+        auto refuse = [&] (juce::String title, juce::String hint) { plan.mode = DragView::Mode::deny; plan.title = std::move (title); plan.hint = std::move (hint); return plan; };
+        if (it.id <= 0 || it.kind == TreeItem::Kind::folder || it.kind == TreeItem::Kind::library || it.kind == TreeItem::Kind::all)
+            return refuse ("Library folders show the files on disk.", "Drop the virtual sample on a folder or collection in your organisation.");
+        auto target = o.node (virt::NodeId { it.id });
+        if (! target) return plan;
+        if (target->kind == virt::NodeKind::smartFolder) return refuse ("A smart folder fills itself from its rules.", "Drop the virtual sample on a folder or collection.");
+        if (! virt::holdsItems (target->kind)) return refuse ("A " + juce::String (kindWordOf (target->kind)) + " holds no samples itself.", "Drop it on a folder or collection inside it.");
+        const juce::String where = juce::String::fromUTF8 (target->name.c_str());
+        if (virtualId > 0)
+            if (auto existing = o.items (virt::NodeId { it.id }))
+                if (std::any_of (existing->begin(), existing->end(), [&] (const virt::ItemInfo& x) { return x.ref.kind == virt::ItemRef::Kind::virtualSample && x.ref.id == virtualId; }))
+                    return refuse (juce::String::fromUTF8 ("\xE2\x80\x9C") + name + juce::String::fromUTF8 ("\xE2\x80\x9D is already in ") + where + ".", "A folder or collection holds a sample once.");
+        plan.mode = DragView::Mode::into;
+        plan.parent = it.id;
+        plan.title = juce::String::fromUTF8 ("Add \xE2\x80\x9C") + name + juce::String::fromUTF8 ("\xE2\x80\x9D to ") + where;
+        plan.hint = unsaved ? juce::String ("The editor asks to save first; the saved version is added.")
+                            : juce::String ("A reference to the virtual sample: nothing is copied or rendered.");
+        return plan;
+    }
+    return plan;
+}
+
+bool Sidebar::isInterestedInDragSource (const SourceDetails& d) { return model.organisationSidebar() && isEditorTile (d.description); }
+
+void Sidebar::itemDragMove (const SourceDetails& d)
+{
+    drag.dragged = 0;
+    const auto at = d.localPosition.toFloat();
+    showDrag (planVirtualDrop (d.description, at), at, d.description.getProperty ("name", "").toString(), "category.loop", theme().colour (C::sel), 1);
+}
+
+void Sidebar::itemDragExit (const SourceDetails&) { endDragPreview(); }
+
+void Sidebar::itemDropped (const SourceDetails& d)
+{
+    const auto plan = planVirtualDrop (d.description, d.localPosition.toFloat());
+    endDragPreview();
+    if (plan.mode != DragView::Mode::into || ! plan.parent || ! onEditorTileDropped) return;
+    onEditorTileDropped ((std::int64_t) (juce::int64) d.description.getProperty ("sonicVaultEditorTile", 0), *plan.parent);
 }
 
 const TreeItem* Sidebar::itemAt (float py) const
@@ -1506,7 +1590,19 @@ void Browser::paint (juce::Graphics& g)
         const auto of = t.fontPx (14, Weight::semibold);
         const juce::String order = model.manualViewOn() ? "Manual" : "Name";
         const float ow = textWidth (t.fontPx (14), "Order: ") + textWidth (of, order) + 10 + 22 + 10;
-        orderBox = { viewsLeft - 12 - ow, th / 2 - 15, ow, 30 };
+        // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
+        const bool playing = orderPlayer && orderPlayer->active();
+        const auto playText = juce::String::fromUTF8 (playing ? "\xE2\x96\xA0 Stop" : "\xE2\x96\xB6 Play in order");
+        const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
+        playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
+        orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };
+        if (! playBox.isEmpty())
+        {
+            g.setColour (t.colour (C::panel)); g.fillRoundedRectangle (playBox, 7);
+            g.setColour (t.colour (playing ? C::sel : C::line)); g.drawRoundedRectangle (playBox.reduced (0.5f), 7, 1);
+            g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (14, Weight::semibold));
+            g.drawText (playText, playBox, juce::Justification::centred);
+        }
         float x = pad;
         if (m->collection)
         {
@@ -1696,7 +1792,9 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                               : row->bpm ? juce::String (juce::roundToInt (*row->bpm)) + " BPM" : juce::String::fromUTF8 ("\xE2\x80\x94");
     // SV-R20: a duration that is not established is never shown as 0.00 s.
     const juce::String dur = durationText (*row);
-    const bool review = ! row->categoryName.empty() && row->categoryConfidence < 0.5;
+    // A virtual sample (screen 07) shows its source's category, but is not a catalogue sample: never in Review.
+    const bool virtualSample = row->status == "virtual";
+    const bool review = ! virtualSample && ! row->categoryName.empty() && row->categoryConfidence < 0.5;
     // SV-R32, SV-R37: levels from memory only; generated off this thread when missing.
     const auto levels = model.waveform (*row, 1);
     const auto pf = t.font (F::label, Weight::semibold);
@@ -1740,6 +1838,12 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.setColour (t.colour (C::coral));
                 g.setFont (t.font (F::secondary, Weight::bold));
                 g.drawText ("Review", info, juce::Justification::centredRight);
+            }
+            else if (virtualSample)   // the virtual marker, or doc 10's offline badge (integration-work/A-virtual; GUI deviation)
+            {
+                g.setColour (t.colour (row->libraryOnline ? C::sky : C::warnInk));
+                g.setFont (t.font (F::secondary, Weight::bold));
+                g.drawText (row->libraryOnline ? "Virtual" : "Source offline", info, juce::Justification::centredRight);
             }
             else if (info.getWidth() >= 88) drawStars (g, info.removeFromRight (82).withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
             else if (Theme::proposedRefinements() && info.getWidth() >= 64)
@@ -1896,10 +2000,12 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             // A tag in the room left between the length and the rating; where that is too narrow, the rating's
             // place too (the screen draws no rating column; the inspector still shows it). Never drawn over
             // anything: a long text falls back to its short form, and then to the icon alone.
+            // `icon` null: text only (the virtual marker, integration-work/A-virtual).
             auto tag = [&] (const juce::String& full, const juce::String& shortForm, const char* icon, C fill, C border, C ink, bool filled)
             {
                 const auto tf = t.fontPx (13.5f, Weight::bold);
-                auto fits = [&] (const juce::String& l, float room) { return (l.isEmpty() ? 30.0f : textWidth (tf, l) + 36) <= room; };
+                const float pad = icon != nullptr ? 36.0f : 18.0f;
+                auto fits = [&] (const juce::String& l, float room) { return (l.isEmpty() ? 30.0f : textWidth (tf, l) + pad) <= room; };
                 juce::String label = full;
                 auto area = in;
                 if (! fits (full, in.getWidth() - 12))
@@ -1909,21 +2015,24 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                     if (! fits (label, area.getWidth() - 12)) label = shortForm;
                     if (! fits (label, area.getWidth() - 12)) label = {};
                 }
-                const float tw = label.isEmpty() ? 30.0f : textWidth (tf, label) + 36;
+                if (label.isEmpty() && icon == nullptr) return;
+                const float tw = label.isEmpty() ? 30.0f : textWidth (tf, label) + pad;
                 if (tw > area.getWidth() - 12) return;
                 const auto box = juce::Rectangle<float> (area.getX() + 4, r.getCentreY() - 12, tw, 24);
                 if (filled) { g.setColour (t.colour (fill)); g.fillRoundedRectangle (box, 6); }
                 g.setColour (t.colour (border));
                 g.drawRoundedRectangle (box.reduced (0.5f), 6, 1);
-                t.drawIcon (g, icon, { box.getX() + 8, box.getCentreY() - 7, 14, 14 }, t.colour (ink));
+                if (icon != nullptr) t.drawIcon (g, icon, { box.getX() + 8, box.getCentreY() - 7, 14, 14 }, t.colour (ink));
                 g.setColour (t.colour (ink));
                 g.setFont (tf);
-                if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (27), juce::Justification::centredLeft, true);
+                if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (icon != nullptr ? 27 : 9), juce::Justification::centredLeft, true);
             };
             if (manualList() && ! row->libraryOnline)
                 tag (juce::String::fromUTF8 (row->libraryName.c_str()) + " offline", "Offline", "ui.missing", C::warnBg, C::warnBorder, C::warnInk, true);
             else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample && kindOfRow->links > 1)
                 tag (juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (kindOfRow->links) + " places", "Linked", "ui.link", C::panel, C::sky, C::sky, false);
+            else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample)
+                tag ("Virtual", "Virtual", nullptr, C::panel, C::sky, C::sky, false);   // no mockup draws it: GUI deviation (A-virtual)
             if (starsShown)
                 drawStars (g, starsArea.withSizeKeepingCentre (82, 14), row->rating, t.colour (C::gold), t.colour (C::gold));
             break;
@@ -1946,6 +2055,14 @@ void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
     reorderFrom = reorderTo = -1;
+    if (! playBox.isEmpty() && playBox.contains (e.position))
+    {
+        // Screen 07's Play in order (Stream B, D-51).
+        if (! orderPlayer) { orderPlayer = std::make_unique<OrderPlayer> (model); orderPlayer->onChange = [this] { repaint(); }; }
+        if (orderPlayer->active()) orderPlayer->stop(); else orderPlayer->start();
+        repaint();
+        return;
+    }
     if (! orderBox.isEmpty() && orderBox.contains (e.position))
     {
         juce::PopupMenu m;
@@ -1972,10 +2089,27 @@ void Browser::mouseDown (const juce::MouseEvent& e)
     if (i >= 0) { model.select (i, true); grabKeyboardFocus(); repaint(); }
 }
 
+void Browser::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // doc 10 "Reopen in editor": a virtual sample of a saved order opens in the sample editor. A catalogue
+    // sample keeps Phase 1's behaviour (its first click auditioned it).
+    if (e.mods.isPopupMenu() || indexAt (e.getPosition()) != model.selectedIndex()) return;
+    if (model.selectedVirtualId() && onOpenVirtual) onOpenVirtual();
+}
+
 void Browser::showItemMenu (int index)
 {
     const auto* r = model.row (index);
-    if (! r || r->id <= 0) return;           // a virtual sample or pending reference (screen 07): no sample menu
+    if (! r) return;
+    if (r->id <= 0)
+    {
+        // A virtual sample or a reference not found after restore (screen 07): no catalogue-sample menu, only
+        // Stream B's commands of the saved order (D-51).
+        juce::PopupMenu b;
+        addItemCommands (model, index, b, onOpenVirtual);
+        if (b.getNumItems() > 0) b.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        return;
+    }
     const auto id = r->id;
     static const char* types[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording" };
     static const char* names[] = { "One-shot", "Loop", "Break", "Multisample", "Track (reference music)", "DJ mix", "Long recording" };
@@ -1987,6 +2121,7 @@ void Browser::showItemMenu (int index)
     m.addSectionHeader (juce::String::fromUTF8 (r->filename.c_str()));
     m.addItem (1, "Reveal in Finder");
     m.addSubMenu ("Content Type", type);
+    if (model.manualOrder()) { m.addSeparator(); addItemCommands (model, index, m, {}); }   // Stream B (D-51): Move to, Copy to, Remove
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int c)
     {
         if (c == 1)
@@ -2056,6 +2191,13 @@ bool Browser::keyPressed (const juce::KeyPress& k)
         if (i >= 0) model.moveManualItem (i, k.getKeyCode() == juce::KeyPress::upKey ? i - 1 : i + 1);
         return true;
     }
+    else if ((k.getKeyCode() == juce::KeyPress::deleteKey || k.getKeyCode() == juce::KeyPress::backspaceKey) && ! k.getModifiers().isAnyModifierKeyDown()
+             && model.manualOrder())
+    {
+        // Stream B (D-51): Delete removes the selected row's reference from the folder or collection (one undo step).
+        if (i >= 0) removeListedItem (model, i);
+        return true;
+    }
     else if (k == juce::KeyPress::spaceKey) { model.togglePlay(); return true; }
     else if (k == juce::KeyPress::returnKey) { model.auditionSelected(); return true; }
     else return false;
@@ -2105,7 +2247,10 @@ void Rack::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
-        g.drawText (wide ? "Original (never modified). Processing modules take this space in Phase 3." : "Original (never modified)", foot, juce::Justification::centredLeft);
+        g.drawText (! wide ? juce::String ("Original (never modified)")
+                    : candidateTexts ? juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E).")
+                                     : juce::String ("Original (never modified). Processing modules take this space in Phase 3."),
+                    foot, juce::Justification::centredLeft);
         g.drawText (durationText (*row), foot, juce::Justification::centredRight);
     }
     if (wide) return;
@@ -2121,8 +2266,12 @@ void Rack::paint (juce::Graphics& g)
     g.fillPath (dashed);
     g.setColour (t.colour (C::ink2));
     g.setFont (t.font (F::body));
-    g.drawFittedText ("Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor in Phase 3.\n"
-                      "Edits will be saved as recipes; your original files are never changed.",
+    g.drawFittedText (candidateTexts
+                          ? juce::String::fromUTF8 ("Processing modules (Region, Time, Filter, Pitch, sampler character) are in the sample editor: "
+                                                    "Edit \xE2\x80\xBA Open in Sample Editor (\xE2\x8C\x98" "E).\n"
+                                                    "Edits are saved as recipes; your original files are never changed.")
+                          : juce::String ("Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor in Phase 3.\n"
+                                          "Edits will be saved as recipes; your original files are never changed."),
                       area.reduced (40, 20).toNearestInt(), juce::Justification::centred, 4);
 }
 
@@ -2258,7 +2407,9 @@ void AuditionBar::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink3));
         g.setFont (t.font (F::secondary));
-        g.drawText ("Keyboard and MIDI playback arrive in Phase 3", juce::Rectangle<float> (kb.getX(), kb.getY() - 24, kb.getWidth(), 20), juce::Justification::centred);
+        g.drawText (candidateTexts ? juce::String::fromUTF8 ("Play the keyboard in the sample editor (\xE2\x8C\x98" "E)")
+                                   : juce::String ("Keyboard and MIDI playback arrive in Phase 3"),
+                    juce::Rectangle<float> (kb.getX(), kb.getY() - 24, kb.getWidth(), 20), juce::Justification::centred);
     }
 
     // MIDI in panel.

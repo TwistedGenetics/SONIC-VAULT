@@ -305,14 +305,35 @@ Result<std::int64_t> Organiser::copyVirtual (ChangeRecorder& rec, std::int64_t v
     const auto original = reader.read ("virtual_samples", virtualId);
     if (! original) return fail (errc::notFound, "No virtual sample with id " + std::to_string (virtualId) + ".");
     const auto highest = db.scalarInt ("SELECT COALESCE(max(id), 0) FROM virtual_samples");
+    const auto highestRecipe = db.scalarInt ("SELECT COALESCE(max(id), 0) FROM recipes");
+    // The copy's saved versions are recorded as created with it: none may exist yet.
+    if (db.prepare ("SELECT 1 FROM virtual_recipe_history WHERE virtual_id > ?1 LIMIT 1").bind (1, highest).step())
+        return fail (errc::conflict, "Saved versions exist for a virtual sample that does not; nothing was changed.");
+    const auto historyBefore = db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (virtualId));
     auto made = virtualCopier->independentCopy (db, virtualId);
     if (! made) return made.error();
-    // The copy must be a new row, and the original must be exactly as it was.
-    if (*made <= highest || ! reader.read ("virtual_samples", *made))
-        return fail (errc::conflict, "The recipe store did not create a new virtual sample; nothing was changed.");
-    if (reader.read ("virtual_samples", virtualId) != original)
+    // The copy must be one new row, with at most its first saved version and one new recipe, and the original
+    // must be exactly as it was (its row and its saved versions).
+    if (*made <= highest || ! reader.read ("virtual_samples", *made)
+        || db.scalarInt ("SELECT count(*) FROM virtual_samples WHERE id > " + std::to_string (highest)) != 1)
+        return fail (errc::conflict, "The recipe store did not create exactly one new virtual sample; nothing was changed.");
+    if (reader.read ("virtual_samples", virtualId) != original
+        || db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (virtualId)) != historyBefore)
         return fail (errc::conflict, "The recipe store changed the original virtual sample while copying it; nothing was changed.");
+    if (db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (*made)) > 1)
+        return fail (errc::conflict, "The recipe store gave the copy more than its first saved version; nothing was changed.");
+    {
+        auto st = db.prepare ("SELECT id FROM recipes WHERE id > ?1");
+        st.bind (1, highestRecipe);
+        std::vector<std::int64_t> added;
+        while (st.step()) added.push_back (st.int64 (0));
+        const auto used = db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (*made));
+        if (added.size() > 1 || (added.size() == 1 && added[0] != used))
+            return fail (errc::conflict, "The recipe store stored recipes the copy does not use; nothing was changed.");
+        if (added.size() == 1) rec.inserted ("recipes", added[0]);
+    }
     rec.inserted ("virtual_samples", *made);
+    rec.insertedGroup ("virtual_recipe_history", *made);
     return *made;
 }
 
@@ -378,6 +399,19 @@ std::optional<NodeId> Organiser::findByUuid (std::string_view uuid) const
 // ---- recording -------------------------------------------------------------------------------------
 Result<void> Organiser::record (std::string label, const std::function<Result<void> (ChangeRecorder&)>& fn)
 {
+    if (batchRecorder)
+    {
+        // Inside batch(): the batch's transaction and recorder; this operation alone rolls back on an error.
+        try
+        {
+            db::Transaction t (db);
+            auto r = fn (*batchRecorder);
+            if (! r) return r;
+            t.commit();
+            return {};
+        }
+        catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    }
     try
     {
         db::Transaction t (db);
@@ -418,6 +452,17 @@ Result<void> Organiser::record (std::string label, const std::function<Result<vo
         return {};
     }
     catch (const db::Error& e) { return fail (errc::database, e.what()); }
+}
+
+Result<void> Organiser::batch (std::string label, const std::function<Result<void>()>& fn)
+{
+    if (batchRecorder) return fn();                     // a batch inside a batch joins the outer one
+    return record (std::move (label), [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        batchRecorder = &rec;
+        struct Reset { ChangeRecorder*& p; ~Reset() { p = nullptr; } } reset { batchRecorder };
+        return fn();
+    });
 }
 
 namespace {
@@ -945,7 +990,27 @@ Result<void> Organiser::remove (NodeId id)
     return record (std::string ("Delete ") + kindLabel (n->kind) + " " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
         rec.touchSubtree (id.value);
+        std::vector<std::int64_t> virtuals;
+        {
+            auto st = db.prepare ("WITH RECURSIVE sub(id) AS (SELECT ?1 UNION SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id)"
+                                  " SELECT DISTINCT virtual_id FROM collection_items WHERE virtual_id IS NOT NULL AND node_id IN (SELECT id FROM sub)");
+            st.bind (1, id.value);
+            while (st.step()) virtuals.push_back (st.int64 (0));
+        }
         db.prepare ("DELETE FROM collection_nodes WHERE id = ?1").bind (1, id.value).exec();
+        // doc 10 §2 (owner question B-4, answer (b), provisional): the virtual samples only this folder used move to
+        // Recently deleted in the same step (never deleted; Put Back restores them). A slice its marker still points at
+        // stays: the sliced sample reaches it in the editor.
+        const bool markers = db.scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'virtual_slices'") > 0;
+        const auto now = nowIso();
+        for (auto v : virtuals)
+        {
+            if (db.prepare ("SELECT 1 FROM collection_items WHERE virtual_id = ?1").bind (1, v).step()) continue;
+            if (markers && db.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?1").bind (1, v).step()) continue;
+            if (! db.prepare ("SELECT 1 FROM virtual_samples WHERE id = ?1 AND trashed_at IS NULL").bind (1, v).step()) continue;
+            rec.touch ("virtual_samples", v);
+            db.prepare ("UPDATE virtual_samples SET trashed_at = ?1 WHERE id = ?2").bind (1, now).bind (2, v).exec();
+        }
         return {};
     });
 }
@@ -1140,6 +1205,60 @@ Result<void> Organiser::removeItems (const std::vector<std::int64_t>& itemIds)
         {
             rec.touch ("collection_items", id);
             db.prepare ("DELETE FROM collection_items WHERE id = ?1").bind (1, id).exec();
+        }
+        return {};
+    });
+}
+
+Result<void> Organiser::makeIndependent (std::int64_t itemId)
+{
+    std::int64_t virtualId = 0;
+    std::string name;
+    try
+    {
+        auto st = db.prepare ("SELECT c.virtual_id, v.name, (SELECT count(*) FROM collection_items o WHERE o.virtual_id = c.virtual_id)"
+                              " FROM collection_items c JOIN virtual_samples v ON v.id = c.virtual_id WHERE c.id = ?1");
+        st.bind (1, itemId);
+        if (! st.step())
+        {
+            if (db.prepare ("SELECT 1 FROM collection_items WHERE id = ?1").bind (1, itemId).step())
+                return fail (errc::notAllowed, "Only a virtual sample can be made independent.");
+            return fail (errc::notFound, "No item with id " + std::to_string (itemId) + ".");
+        }
+        virtualId = st.int64 (0);
+        name = st.text (1);
+        if (st.int64 (2) < 2) return fail (errc::notAllowed, quote (name) + " is used in one place only: it is already independent.");
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    return record ("Make " + quote (name) + " independent", [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        auto made = copyVirtual (rec, virtualId);
+        if (! made) return made.error();
+        rec.touch ("collection_items", itemId);
+        db.prepare ("UPDATE collection_items SET virtual_id = ?1 WHERE id = ?2").bind (1, *made).bind (2, itemId).exec();
+        return {};
+    });
+}
+
+Result<void> Organiser::removePendingItems (const std::vector<std::int64_t>& pendingIds)
+{
+    if (pendingIds.empty()) return {};
+    if (! caps.pendingItems) return fail (errc::schemaUnsupported, "This library has no references waiting from a restored backup.");
+    try
+    {
+        for (auto id : pendingIds)
+            if (! db.prepare ("SELECT 1 FROM collection_pending_items WHERE id = ?1").bind (1, id).step())
+                return fail (errc::notFound, "No reference from a backup with id " + std::to_string (id) + ".");
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    const auto n = pendingIds.size();
+    return record ("Remove " + std::to_string (n) + (n == 1 ? " sample not found after restore" : " samples not found after restore"),
+                   [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        for (auto id : pendingIds)
+        {
+            rec.touch ("collection_pending_items", id);
+            db.prepare ("DELETE FROM collection_pending_items WHERE id = ?1").bind (1, id).exec();
         }
         return {};
     });

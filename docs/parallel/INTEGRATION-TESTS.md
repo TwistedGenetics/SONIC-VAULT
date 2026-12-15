@@ -106,6 +106,82 @@ current. macOS TSan (completed by 16:23 UTC): 560/563, only the intended failure
 17/17 and integration self-test 24/24 (normal build). **Test build:** artifact `SONIC-VAULT-macOS-test-build` (ad-hoc signed DMG, 7 MiB) of run
 49322740843, kept until 2027-03-14. It is a CI test build, not an approved beta; installing it on the owner's Mac is the owner's decision (rule 12).
 
+**Run 7 (`a68194ec`, run 49342101090): clean apart from the 3 intended gating failures.** It adds to run 6 A's library disk checks off the
+interface thread (`integration-work/A` `39dc49f`) and C's P-11 keyboard playback in the editor (`integration-work/C-p11` `601ee009`: on-screen keys,
+computer keyboard and MIDI play the processed render at the note's rate through the app's engine; monophonic, velocity not applied, GUI-DEVIATIONS
+K-1 to K-7). Results: Linux ASan/UBSan 563/566, no sanitizer report in Sonic Vault code (the KI-71 UBSan lines inside SQLite's own source are
+listed, as before; ADR-0029 removes them); Windows 552/555; macOS 568/571 with **every macOS app step passing**; macOS TSan 565/568, no
+ThreadSanitizer warning; Linux GUI job passed. Locally at `a68194ec` (by 17:23 UTC): 563/566; editor self-test 29/29, integration self-test 24/24,
+evidence self-test and organisation screenshots exit 0, 0 sanitizer reports. C's docs followed as `fccd879` (`[skip ci]`).
+
+**Migration 13 (`e8620efb`, local, about 17:15 UTC):** `0013_slice_markers.sql` wired, byte-identical to C's proposal (ADR-0031, proposed). Pushed
+together with B's slice-marker writes and C's editor wiring (D-40), so that one CI run covers them.
+
+**Run 8 (`25813622`, run 49361011209): migration 13 and B's slice interface.** Linux ASan/UBSan 574/577 (no report in our code), Windows
+563/566, macOS 579/582 with every app step passing, Linux GUI passed; only the 3 intended failures. Its macOS TSan job was cancelled by run 9
+(same branch, superseding head). E's similarity integration test had assumed schema 12; fixed in `26515986` before this run.
+
+**Run 9 (`a727640b`, run 49368937753): D-40 breakbeat slices in the integrated app, clean apart from the 3 intended gating failures.** Linux
+ASan/UBSan 579/582, no sanitizer report in Sonic Vault code; Windows 568/571; macOS 584/587 with every app step passing (the editor self-test on
+macOS 43 checks, 0 failed); macOS TSan 581/584, no ThreadSanitizer warning; Linux GUI job passed. Locally (C, at the same tree): gui 579/582,
+`--editor-selftest` 43/43 and `--integration-selftest` 35/35, both clean under gui-asan. Test build: `SONIC-VAULT-macOS-test-build` of run
+49368937753 (7 MiB, kept until 2027-03-14); a CI test build, not an approved beta.
+
+**Run 10 (`357b47c6`, run 49380060874): polyphonic keyboard voices with velocity (A), clean apart from the 3 intended gating failures.**
+Linux ASan/UBSan 587/590, no sanitizer report in Sonic Vault code; Windows 576/579; macOS 592/595 with every app step passing; macOS TSan
+589/592, no ThreadSanitizer warning (the engine's new note voices included); Linux GUI job passed.
+
+**Run 11 (`40f51982`, run 49389626253): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 587/590, no report in our code;
+Windows 576/579; macOS 592/595 with every app step passing; macOS TSan 589/592, no warning; Linux GUI passed; completed by 21:34 UTC). C's follow-ups (marker reload after a library undo, markers outside the region kept or
+removed only on request, slice versions when any bounding marker changes, every held key lit, note clips remade on a device rate change).
+Locally (C, same tree): gui 587/590, `--editor-selftest` 53/53, `--integration-selftest` 47/47, both clean under gui-asan.
+
+**Run 12 (`f7f66b83`, run 49400906840): export from any source rate (C), clean apart from the 3 intended gating failures.** Linux ASan/UBSan
+589/592, no report in our code; Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, no warning; Linux GUI passed.
+
+**Run 13 (`a28d83f0`, run 49409370350): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 589/592, no report in our code;
+Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, no warning; Linux GUI passed; completed by 23:25 UTC). A's What Works text for the integrated build and the owner's test guide draft
+(`docs/parallel/TESTING-THE-INTEGRATED-BUILD.md`). Locally (A): libs 585 passed, 2 skipped, 3 intended failures of 590; editor 53/53,
+integration 47/47, evidence exit 0, 0 sanitizer reports.
+
+**Run 14 (`04dfa964`, run 49419322945): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 595/598, no report in our code;
+Windows 584/587; macOS 600/603 with every app step passing; macOS TSan 597/600, no warning; Linux GUI passed; completed by 00:11 UTC on 15 December). C's Spectrogram tab (S-6) merged with A's status work (Main.cpp auto-merged).
+Locally on the merged tree: gui suite 595/598, only the 3 intended failures; `--editor-selftest` 54/54, `--integration-selftest` 47/47, evidence
+self-test exit 0, 0 sanitizer reports (23:45 UTC).
+
+**Run 15 (`f9a61070`, run 49431706128): virtual samples in folders and collections (A), clean apart from the 3 intended gating failures.**
+Linux ASan/UBSan 595/598, no report in our code; Windows 584/587; macOS 600/603 with every app step passing; macOS TSan 597/600, no warning;
+Linux GUI passed (completed 01:32 UTC).
+
+**Run 16 (`39b97955`, run 49439516778): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 602/605, no sanitizer report in
+our code and, with SQLite 3.55.0, no third-party UBSan report either (KI-71); Windows 591/594; macOS 607/610 with every app step passing; macOS TSan
+604/607, no warning; Linux GUI passed; completed 02:25 UTC). C's editable parameters (fades, gain, EQ bands, width; refusals shown), the SQLite
+3.55.0 pin (ADR-0029, KI-73 fix) and the DMG SHA-256 step. Locally on the merged A + C tree (00:56–01:00): gui suite 602/605 (the 3 intended),
+`--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0, 0 sanitizer reports. (The first push of this head, `0a440101`, ran no
+workflow: PR #15 had a conflict with `develop` in the known-issues register, and GitHub runs no pull-request workflow on a conflicted PR. Fixed
+by merging `develop` in, `39b97955`.)
+
+**Run 17 (`e1db3339`, run 49446656675): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 604/607, no sanitizer report;
+Windows 592/595; macOS 609/612 with every app step passing; macOS TSan 606/609, no warning; Linux GUI passed; completed 03:13 UTC). First DMG with
+the beta's name: `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, SHA-256
+`1473a5af4f9293971643840d5dd7dd0825c31bbbf7e5a33065fe424632862744` (a CI test build, not the approved beta). A's 0.2.0 "Integrated Beta Test 1" naming (project version, About, DMG name and
+read-me), the KI-73 guard test, the SQLite acceptance package, the KI-72 `hdiutil` serialisation, the D-42 table and A-Q3's candidate images.
+Locally (A, at the 38a54b92 code): `--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0.
+
+**Run 18 (`7018bfcd`, run 49454823709): one failure beyond the 3 intended**: `gui_theme_has_no_literal_colours` (two `#33B9A9` literals in
+B's new integration self-test code in Main.cpp) on every platform. Otherwise Linux ASan/UBSan 609/613 with no sanitizer report, Windows 597/601,
+macOS 614/618 with every app step passing, macOS TSan 611/615 with no warning. Fixed by A in `329568b9` (colour from the organisation palette;
+the check unchanged). B's D-51 work (virtual sample Info tab AV-7, row commands in a saved order,
+the D-09 copier, batch undo, collection export and import, Play in order) merged on top of run 17 and the records; five app files auto-merged.
+Local gui suite and self-tests on the merged tree queued.
+
+**Run 19 (`bcc68069`, run 49462112372, started 04:20): all six streams' D-51 work.** D's suggestions, E's Similar tab, F's export GUI,
+C's vintage sampler, B's Recently deleted and organisation items, A's 0.2.0 naming, menu-ID fix (with a self-test that every menu ID is
+unique) and the theme-literal fix; CI now also runs the integration, similarity and export self-tests. Lead merge notes: app files
+union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, app/CMakeLists.txt); one merge error of the lead's (a lost
+`return; }` in the self-test dispatch) was caught by the local build and fixed in `36a1fd96`; one merge defect (B's and F's File-menu IDs
+14 and 15 collided) was caught by A's review and fixed in `e573a443`. Local build of `e268da00` (A to F without A's last fixes) compiled.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.

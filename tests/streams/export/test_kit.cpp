@@ -181,3 +181,66 @@ TEST_CASE ("kit builder: a layer whose item was not written is left out of the p
     for (auto& o : outcomes) o.state = ItemState::failed;
     CHECK (kitPrograms (spec, *kp, outcomes).empty());      // nothing written: no program
 }
+
+TEST_CASE ("kit builder, MPC XPM (D-51): a drum program per kit, unverified; round robins and too many layers are issues", "[export][kit][xpm]")
+{
+    Fixture f;
+    // The fixture's kit has a three-step round robin: an MPC program cannot hold it yet, which is an error.
+    auto withRoundRobin = Fixture::kit();
+    withRoundRobin.format = ProgramFormat::mpcXpm;
+    auto refused = planKit (withRoundRobin, f.cat, {});
+    REQUIRE_OK (refused);
+    INFO (describe (*refused));
+    CHECK (refused->hasErrors());
+    CHECK (hasIssue (*refused, "program-refused"));
+    CHECK (hasIssue (*refused, unverifiedIssueCode, KitIssue::Severity::warning));
+
+    // Five layers on one pad: over the four an XPM instrument is written with.
+    KitSpec five;
+    five.name = "Five";
+    five.format = ProgramFormat::mpcXpm;
+    five.pads = { { "Stack", 36, { Fixture::layer (1, 1, 20), Fixture::layer (2, 21, 40), Fixture::layer (3, 41, 60), Fixture::layer (4, 61, 80),
+                                   Fixture::layer (5, 81, 127) } } };
+    auto tooMany = planKit (five, f.cat, {});
+    REQUIRE_OK (tooMany);
+    CHECK (hasIssue (*tooMany, "program-refused"));
+
+    // Velocity layers only: written, with the pads' notes in the pad map, every item once.
+    KitSpec kit;
+    kit.name = "MPC Kit";
+    kit.format = ProgramFormat::mpcXpm;
+    kit.pads = { { "Kick", 36, { Fixture::layer (1, 1, 63), Fixture::layer (2, 64, 127) } },
+                 { "Snare", 38, { Fixture::layer (3) } },
+                 { "Hat", 42, { Fixture::layer (6) } },
+                 { "Hat again", 44, { Fixture::layer (6) } } };
+    auto kp = planKit (kit, f.cat, {});
+    REQUIRE_OK (kp);
+    INFO (describe (*kp));
+    CHECK_FALSE (kp->hasErrors());
+    CHECK (hasIssue (*kp, unverifiedIssueCode, KitIssue::Severity::warning));
+    CHECK (kitProgramPath (kit, *kp) == "MPC Kit.xpm");
+    auto fsys = makeRealExportFs();
+    CopyItemSource src (*fsys);
+    ExportRequest req;
+    req.destinationParent = f.out / "xpm";
+    fs::create_directories (req.destinationParent);
+    req.guard.libraryRoots = { f.lib };
+    req.jobId = sv::newUuid();
+    req.createdAt = "2026-12-15T09:00:00.000Z";
+    req.extraFiles = [&] (const ExportPlan&, const std::vector<ItemOutcome>& o) { return kitPrograms (kit, *kp, o); };
+    req.plannedExtraFiles = { kitProgramPath (kit, *kp) };
+    const auto rep = runExport (kp->plan, req, *fsys, src);
+    INFO (itemErrors (rep));
+    REQUIRE (rep.state == JobState::completed);
+    REQUIRE (rep.extraFiles.size() == 1);
+    CHECK (rep.extraFiles[0].kind == "xpm");
+    CHECK (rep.extraFiles[0].zones == 5);
+    REQUIRE_FALSE (rep.extraFiles[0].notes.empty());
+    CHECK (rep.extraFiles[0].notes.front() == xpmUnverifiedNote);
+    const auto text = readBytes (rep.target / "MPC Kit.xpm");
+    CHECK (text.find ("<Program type=\"Drum\">") != std::string::npos);
+    CHECK (text.find ("<PadNote number=\"4\">\n        <Note>44</Note>") != std::string::npos);
+    CHECK (text.find ("<VelStart>64</VelStart>") != std::string::npos);
+    CHECK (text.find ("<SampleFile>Hat.wav</SampleFile>") != std::string::npos);
+    CHECK (snapshot (f.lib) == f.before);
+}

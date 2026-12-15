@@ -4,7 +4,7 @@
 
 ## 1. Reviewed commit
 
-**Current (14 December 2026): see §14.** Code head `b5f4944`, full matrix green (Build and test 49218077238, Stream checks 49218069119); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
+**Current (15 December 2026): see §15** (branch `integration-work/E-app`, D-51: similarity in the integrated app). **14 December 2026: see §14.** Code head `b5f4944`, full matrix green (Build and test 49218077238, Stream checks 49218069119); the documents and results commit that carries this file sits on top of it and changes no code. §2 to §13 below are the record of 2 December, kept as written, with the rows that changed since marked "14 Dec".
 
 **Record of 2 December:**
 - **Branch:** `phase-5/similarity`.
@@ -262,3 +262,47 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 **Owner questions:** which budget set applies (D-47); permission for the reference-Mac benchmark (part A, then part B on his library through the read-only exporter); whether a pure hash-method change should still wait for confirmation in "Keep my earlier decisions" (DECODER-CHANGE-CARRY-OVER.md §7).
 
 **Next:** record the data set in every result file; rerun the reference-Mac smoke on `/2` (its wrapper builds with cmake, so through the lead); an arm64 half-precision path (the F16C analogue) measured on the reference Mac; HNSW rows read from the vector file (memory); the scanner hook for D-46 (Stream A); real embeddings from D's chosen model (D-13), then part B on the reference Mac with the owner's permission.
+
+## 15. Session of 15 December 2026 (D-51: similarity in the integrated app)
+
+**Branch** `integration-work/E-app`, created by the lead at the integration head `04dfa964` (all six streams and migrations 9 to 13). Head commit: see the last commit carrying this file. The branch has no CI of its own; the lead merges it into the integration branch and runs CI there.
+
+**What the integrated app now does, with the evidence for each item:**
+
+| Item | Evidence |
+|---|---|
+| Background indexing on its own thread: each decoded audio read once through C1 (its PCM hash checked against `audio_hash`), the fingerprint, the spectral summary and the pitch-invariant summary computed from one read | `similarity service: duplicates and Find Similar Sounds end to end on the real schema`; `similarity features: one read of a C1 source gives exactly each method's own result`; the app self-test's "indexed the library on its own thread" |
+| Vectors stored in migration 0011's `feature_vectors` per decoded audio, with the decoder and C2's identity; `embeddings` empty (no verified model, D-13) | the end-to-end test's identity checks (hash, method, segment, decoder, float16 length, the `feature_vector_samples` view); the self-test's two checks |
+| Incremental: rescans compute only new or changed audio; restarts compute nothing; a lost cache is rebuilt and stored vectors kept | the end-to-end test (rescan, a new file, restart, cache deleted) |
+| `fp-summary/0.1-proto` ported to C++, parity with Python | `spectral summary: parity with the Python reference` (fixture `spectral_summary_parity.json`, tolerances stated before the run) |
+| Duplicates with D-43's wording; near duplicates verified with the fingerprint and grouped (star groups) in `duplicate_groups` | the end-to-end test; the self-test's Duplicates checks; RESULTS.md §6 |
+| Find Similar Sounds (Spectral, Pitch-independent): exact search off the interface thread, own audio never listed, near duplicates labelled | the end-to-end test; the threading test; the self-test's Closest-matches checks |
+| Your pair decisions stored, ended never edited or deleted, honoured by regrouping, kept through rescans and restarts (D-46's rule) | the end-to-end test (decide, rescan, replace, withdraw, history count); the self-test (Not a duplicate, Undo); `similarity service invariants` (source scan) |
+| No library file written | the end-to-end test and the self-test hash every file before and after (xxh3-128) |
+| Threads: queries, decisions and pausing while the indexer runs | `similarity service: queries, decisions and pausing while the indexer runs`, also under ThreadSanitizer (below) |
+
+**Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3, system SQLite 3.45; every command through the shared slot):
+- `svtest.sh int-E gui -R similarity` at `e24ab567` (the first build with the service and the app hooks): **79/79 passed** (the similarity unit tests, the two integration similarity tests, the three service tests).
+- **The whole gui suite** (`svtest.sh int-E gui`, which contains the libs suite) at `a6f07408`: **605 tests, 602 passed, 3 failed: exactly the three intended failures** (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`).
+- **App self-tests** (xvfb, a fresh generated showcase library each): `--similarity-selftest` 0 checks failed (at `e24ab567` and again at `a6f07408`); `--integration-selftest`, `--editor-selftest` and `--evidence-selftest` exit 0 on both builds.
+- **ThreadSanitizer** (`svbuild.sh int-E tsan`, libs only, once, at `697f4fba`'s code; `TSAN_OPTIONS=halt_on_error=1`; `svtest.sh int-E tsan -R similarity`): **79/79 passed, 0 ThreadSanitizer reports**, including the threading test (queries from two threads, decisions and pausing while the indexer writes; 52.5 s under TSan). The build directory was deleted afterwards (disk rule).
+- **Measurements, second run** at `8fe624d2`: near-duplicate precision against the generator's truth 0.238 (0.331 at high confidence), recall 1.000 (RESULTS.md §6.4): limitation L1 quantified on generated tonal one-shots; reported in E-Q1.
+- Measurements: RESULTS.md §6 (one run each, generated data).
+
+**Pushed:** `d21aadb1` (03:33 UTC; merged by the lead into the integration branch, b369f7ad), then `697f4fba`.
+
+**Defects found and fixed this session:** none in earlier code. In new code before the first build: a shadowed name (`-Wshadow`), and the confirm button's first wording ("Same sound", which D-43 uses for another classification).
+
+**Requests to the lead:**
+- add `modules/sv_similarity_service/` (Stream E) to the module ownership register; the target is defined in `modules/sv_similarity/module.cmake` (no lead-owned CMake file changed);
+- record the app hooks (Stream A's `app/`): `AppModel` (service lifetime, `poll` pause, `similarity()`, `recordPairDecision()`, `auditionSample()`), `Inspector` (the Similar tab shows `SimilarPanel`), `Main.cpp` (`--similarity-selftest`, the "This build" text), `app/CMakeLists.txt`; new files `app/gui/SimilarPanel.*` and `app/gui/SimilaritySelfTest.*`;
+- add `--similarity-selftest OUTDIR --db FILE --peaks FILE` to the integration self-test runs and CI's GUI jobs (it needs a fresh OUTDIR; it writes its generated library there before registering it);
+- update `docs/parallel/TESTING-THE-INTEGRATED-BUILD.md` from the new "This build" lines (Main.cpp asks for it to be kept in step);
+- feature register: F-32's text still says "similar" for near duplicates; D-43 settled the wording;
+- method-version register rows: `fp-summary/0.1-proto` (now stored, `feature_vectors` mode `spectral`), the cache format `similarity-cache/1` with fingerprint format SVFP 1;
+- for D-46's action: Stream A's scanner hook recording audio-hash successions (DECODER-CHANGE-CARRY-OVER.md §3.1).
+
+**Owner questions:** `docs/parallel/owner-questions/E.md`, E-Q1 to E-Q9, renders in `docs/parallel/owner-questions/E/`.
+
+**Not done:** "Repitched copy" and "Same sound, other note" in the app (D-44, D-45; next increment); a library-wide list of near duplicates (E-Q3); the full "Similar sounds" window (E-Q2); the D-46 action (scanner hook, E-Q6); real embeddings (D-13); any reference-Mac or real-material figure.
+

@@ -70,6 +70,7 @@ MainComponent::MainComponent (AppModel& m)
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
+    inspectorPanel.virtualInspector().onOpenInEditor = [this] { if (onOpenEditor) onOpenEditor(); };   // Stream B (D-51, AV-7)
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
@@ -88,6 +89,10 @@ MainComponent::MainComponent (AppModel& m)
         sidebar.repaint();
     };
     top.onTab = [this] (int t) { showTab (t); };
+    // doc 10 (integration-work/A-virtual): a virtual sample opens in the editor on double-click, as with Command-E;
+    // the editor's tile dropped on the sidebar goes back to that editor (MainWindow)
+    browserPanel.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
+    sidebar.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     top.onScopeChanged = [this] { sidebar.repaint(); browserPanel.updateFromModel(); };
     top.updateFromModel();
     inspectorPanel.updateFromModel();
@@ -102,13 +107,16 @@ void MainComponent::refreshAll() { top.updateFromModel(); browserPanel.updateFro
 void MainComponent::showTab (int tab)
 {
     phaseMessage.clear();
-    if (tab == 1) phaseMessage = "Collections: virtual folders, song projects and drag-and-drop arrive in Phase 2. Collections you already have appear in the sidebar.";
-    if (tab == 2) phaseMessage = "Pack builder: naming templates, batch variations and pack export arrive in Phase 6.";
+    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with the + beside a group, and drag samples onto it.";
+    // Shown only where no pack builder panel is connected (makePackBuilder; the app's window always connects one)
+    if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
     Source s;
     if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
     model.setSource (s);
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
+    packBuilder.reset();   // Stream F hook (D-51): the Pack builder tab's panel covers the message area
+    if (tab == 2 && makePackBuilder) { packBuilder = makePackBuilder(); if (packBuilder) addAndMakeVisible (*packBuilder); }
     resized();
     repaint();
 }
@@ -221,6 +229,7 @@ void MainComponent::resized()
     inspectorDivider->setBounds (inspGap.withSizeKeepingCentre (dividerHitSize, inspGap.getHeight()));
     browserPanel.setBounds (r);
     phaseArea = browserPanel.getBounds().getUnion (inspectorPanel.getBounds());
+    if (packBuilder) packBuilder->setBounds (phaseArea);   // Stream F hook (D-51)
     for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
 }
 
@@ -260,6 +269,13 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             (void) model.organisation().setCollapsedRecursive (node, true);
             model.rebuildTree();
             sidebar.repaint();
+            return true;
+        }
+        // Screen 02's ↩ for Rename (D-51, deviation 1 resolved): Return renames the selected row while the sidebar
+        // has the keyboard focus; elsewhere it keeps Phase 1's meaning (it auditions the selected sample).
+        if (k == juce::KeyPress::returnKey && sidebar.hasKeyboardFocus (true))
+        {
+            sidebar.startRename (node.value);
             return true;
         }
     }

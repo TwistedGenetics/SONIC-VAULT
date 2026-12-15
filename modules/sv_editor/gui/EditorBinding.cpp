@@ -48,8 +48,14 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     if (c.selectedSlice < 0 && ! c.slices.empty()) c.selectedSlice = 0;   // a slice is always selected (the mockup's)
     if (c.playingSlice >= (int) c.slices.size()) c.playingSlice = -1;
     c.loop = v.loop;
+    c.fadeIn = v.fadeIn;
     c.fadeOut = v.fadeOut;
     c.fadeOutLabel = v.fadeOutLabel;
+    // PB: the values the parameter bodies set
+    c.fadeInValue = { v.fadeInValue.frames, v.fadeInValue.curve, v.fadeInValue.shape };
+    c.fadeOutValue = { v.fadeOutValue.frames, v.fadeOutValue.curve, v.fadeOutValue.shape };
+    c.gainDb = v.gainDb;
+    c.outputFrames = v.outputFrames;
     auto rows = [] (const std::vector<StageView>& in)
     {
         std::vector<EditorWindowA::StageRow> out;
@@ -74,7 +80,14 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     c.transients = v.transients;
     c.effects.clear();
     for (const auto& e : v.effects)
-        c.effects.push_back ({ e.name, e.detail, effectColour (e), e.bypassed ? StageState::bypassed : StageState::on, effectReason (e) });
+    {
+        EditorWindowA::EffectRow row { e.name, e.detail, effectColour (e), e.bypassed ? StageState::bypassed : StageState::on, effectReason (e) };
+        row.editable = e.editable;
+        row.bands = e.bands;
+        row.width = e.width;
+        if (e.vintage) row.vintage = EditorWindowA::EffectRow::Vintage { e.vintage->machine, e.vintage->drive, e.vintage->mix };
+        c.effects.push_back (std::move (row));
+    }
 }
 
 EditorBinding::EditorBinding (EditorWindowA& w, EditorController& c) : window (w), controller (c)

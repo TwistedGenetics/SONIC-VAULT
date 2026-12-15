@@ -45,7 +45,6 @@ std::string clock (double seconds)
 // True on the editor's own branch and in the integrated app alike: the editor is not wired to these yet.
 const std::string kRender = "Render to store is not connected to the render store (C6, Stream F) in the editor yet.";
 const std::string kExport = "Export is not connected to the export screens in the editor yet; they are waiting for the owner's approval.";
-const std::string kTile = "Dragging a variation to a collection is not connected to the library organisation (Stream B) in the editor yet.";
 const std::string kNoCollection = "Not connected to collections yet";
 
 // Stream B's slice commands store recipes and versions through the editor's recipe store (ADR-0031: B writes,
@@ -83,22 +82,25 @@ std::string rootSourceText (recipe::RootSource s)
 EditorHost* EditorHost::midiTarget = nullptr;
 int EditorHost::nextKeyBase = 0;
 
-void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done)
+void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done,
+                            std::optional<std::int64_t> virtualId)
 {
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
     if (! info) { done (nullptr, info.error().message); return; }
     const auto alive = model.aliveFlag();
-    model.startWorker ([&model, alive, source = *info, ready = std::move (done)]
+    model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId]
     {
         // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
         auto decoded = editor::EditorDocument::decode (source);
-        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready]
+        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready, virtualId]
         {
             if (! alive->load()) return;   // the app is closing: nothing here may touch the model
             if (! decoded) { ready (nullptr, decoded.error().message); return; }
-            auto doc = editor::EditorDocument::open (model.database(), source, *decoded);
+            auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId);
             if (! doc) { ready (nullptr, doc.error().message); return; }
-            ready (std::make_unique<EditorHost> (model, std::move (*doc)), {});
+            auto host = std::make_unique<EditorHost> (model, std::move (*doc));
+            host->requestedVirtual = virtualId;
+            ready (std::move (host), {});
         });
     });
 }
@@ -113,8 +115,15 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     window.setHostConnected (true);
     window.setHostUnavailable ("render", kRender);
     window.setHostUnavailable ("export", kExport);
-    window.setHostUnavailable ("tile", kTile);
+    window.setHostUnavailable ("tile", "");   // doc 10: the tile adds the virtual sample to a sidebar folder or collection
     window.setHostUnavailable ("slices-to-virtual", "");   // D-40: this host stores slices (Stream B's commands)
+    // doc 10: the tile drags this window's virtual sample into the main window's sidebar (an in-app drag, which the
+    // sidebar's folders and collections accept); a drop comes back through MainWindow to addToOrganisation()
+    window.tileDrag = [this] (juce::Component& tile)
+    {
+        startDragging (tileDragDescription(), &tile, juce::ScaledImage(), true);   // true: into the main window
+        return true;
+    };
 
     W::Content c;
     const auto pcm = doc->pcm();
@@ -137,6 +146,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
     binding->onRecipeChanged = [this] { showIdentity(); };
+    binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
@@ -204,6 +214,12 @@ void EditorHost::showIdentity()
     setName (juce::String::fromUTF8 ((window.windowTitle() + (unsaved() ? " \xe2\x80\x94 Edited" : "")).c_str()));
 }
 
+void EditorHost::connectExport (std::function<void (std::int64_t, std::string)> f)   // Stream F hook (D-51)
+{
+    exportHook = std::move (f);
+    window.setHostUnavailable ("export", exportHook ? std::string() : kExport);
+}
+
 void EditorHost::failed (const std::string& what, const std::string& why)
 {
     juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (what.c_str()), juce::String::fromUTF8 (why.c_str()));
@@ -234,6 +250,11 @@ void EditorHost::hostEvent (const W::Event& e)
         if (auto r = doc->openVersion ((std::size_t) e.a); ! r) failed ("Could not open the version", r.error().message);
         binding->refresh();
         showIdentity();
+    }
+    else if (e.name == "export" && exportHook)   // Stream F hook (D-51): the saved version is what is exported
+    {
+        if (! doc->virtualSample() || doc->modified()) failed ("Save first", "Export writes the saved version of this virtual sample. Save your changes, then choose Export again.");
+        else exportHook (doc->virtualSample()->id, doc->name());
     }
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") audition = (int) e.a;
@@ -579,6 +600,42 @@ void EditorHost::pollMidi()
     window.setMidiInput (device, 0, { held > 0, held > 1, held > 2, held > 3 });
 }
 
+// ------------------------------------------------------------------------------------------ doc 10: the tile
+juce::var EditorHost::tileDragDescription() const
+{
+    juce::DynamicObject::Ptr d = new juce::DynamicObject();
+    d->setProperty ("sonicVaultEditorTile", (juce::int64) tileToken());
+    d->setProperty ("virtualId", (juce::int64) (doc->virtualSample() ? doc->virtualSample()->id : 0));
+    d->setProperty ("name", juce::String::fromUTF8 (doc->name().c_str()));
+    d->setProperty ("unsaved", unsaved() || ! doc->virtualSample());
+    return juce::var (d.get());
+}
+
+void EditorHost::addToOrganisation (std::int64_t node)
+{
+    if (auto why = model.writesBlocked()) { failed ("Could not add the virtual sample", *why); return; }   // SV-R26
+    juce::Component::SafePointer<EditorHost> safe (this);
+    auto add = [safe, node]
+    {
+        if (safe == nullptr || ! safe->doc->virtualSample()) return;
+        safe->model.addVirtualSamples (node, { safe->doc->virtualSample()->id });   // one organisation step; a refusal is in the status
+    };
+    if (doc->virtualSample() && ! unsaved()) { add(); return; }
+    // the folder or collection gets the saved virtual sample: nothing is saved without asking (rule 4)
+    const std::string name = doc->name();
+    const std::string text = doc->virtualSample()
+        ? "\xE2\x80\x9C" + name + "\xE2\x80\x9D has unsaved changes. The folder or collection gets the saved version, so it is saved first."
+        : "\xE2\x80\x9C" + name + "\xE2\x80\x9D is not saved yet. It is saved as a virtual sample first, then added.";
+    auto* w = new juce::AlertWindow ("Save before adding?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    w->addButton ("Save and Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, add] (int result)
+    {
+        if (safe == nullptr || result != 1) return;
+        safe->save ([add] (bool saved) { if (saved) add(); });   // as the window's Save: asks about moved slices first
+    }), true);
+}
+
 // ------------------------------------------------------------------------------------------ D-40: slices
 bool EditorHost::unsaved() const { return doc->modified() || doc->controller().session().slicesModified(); }
 
@@ -848,7 +905,7 @@ void EditorHost::saveAsking (bool keepOutside, std::function<void (bool)> then)
     }), true);
 }
 
-std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
+std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made, std::optional<std::int64_t> into)
 {
     made = 0;
     if (auto why = model.writesBlocked()) return *why;
@@ -891,7 +948,32 @@ std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made)
     made = result.count();
     refreshSliceLinks();
     showIdentity();
+    // doc 10 (integration-work/A-virtual): the slices made, put in the folder or collection chosen (one more step)
+    if (into && ! result.created.empty() && ! model.addVirtualSamples (*into, result.created))
+        return "The slices were made, but could not be added: " + model.statusText();
     return std::nullopt;
+}
+
+std::vector<std::pair<std::int64_t, std::string>> EditorHost::slicePlaces() const
+{
+    std::vector<std::pair<std::int64_t, std::string>> out;
+    auto& o = model.organisation();
+    std::function<void (std::optional<virt::NodeId>)> walk = [&] (std::optional<virt::NodeId> parent)
+    {
+        auto kids = o.children (parent);
+        if (! kids) return;
+        for (const auto& id : *kids)
+        {
+            auto info = o.node (id);
+            if (! info) continue;
+            if (virt::holdsItems (info->kind))
+                if (auto l = o.label (id))
+                    out.emplace_back (id.value, l->path.empty() ? l->display() : l->pathText() + " \xE2\x80\xBA " + l->display());
+            walk (id);
+        }
+    };
+    walk (std::nullopt);
+    return out;
 }
 
 void EditorHost::askMakeSlices()
@@ -909,13 +991,22 @@ void EditorHost::askMakeSlices()
                 + (outside == 1 ? "makes" : "make") + " no slice: " + (outside == 1 ? "it is" : "they are") + " removed first.";
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Make slices?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    // doc 10 (integration-work/A-virtual): a slice is used from a folder or collection; "Put them in" adds the
+    // slices made to one (one more Edit > Undo step), or leaves them out as before. Not in the approved design.
+    const auto places = slicePlaces();
+    juce::StringArray placeNames { "Not in a folder or collection" };
+    for (const auto& p : places) placeNames.add (juce::String::fromUTF8 (p.second.c_str()));
+    w->addComboBox ("place", placeNames, "Put them in");
     w->addButton ("Make Slices", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, places] (int result)
     {
         if (result != 1 || safe == nullptr) return;
+        std::optional<std::int64_t> into;
+        if (auto* box = w->getComboBoxComponent ("place"); box != nullptr && box->getSelectedItemIndex() > 0)
+            into = places[(std::size_t) box->getSelectedItemIndex() - 1].first;
         std::size_t made = 0;
-        if (auto why = safe->makeSlicesNow (made)) safe->failed ("Could not make the slices", *why);
+        if (auto why = safe->makeSlicesNow (made, into)) safe->failed ("Could not make the slices", *why);
     }), true);
 }
 

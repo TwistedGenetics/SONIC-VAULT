@@ -16,16 +16,19 @@ const char* const tableOrder[] = { "icons", "recipes", "virtual_samples", "colle
 // (virtual_id, seq).
 const char* const groupTables[] = { "virtual_recipe_history", "virtual_slices" };
 
-// The columns a new version of a virtual sample changes (Stream C's RecipeStore::save).
-const char* const versionColumns[] = { "recipe_id", "out_duration_ms", "out_root_midi", "out_bpm", "out_channels", "updated_at" };
+// The columns a step may change in an existing virtual sample: a new recipe version (Stream C's
+// RecipeStore::save: recipe_id, the derived out_* columns, updated_at; D-40, moving a slice's marker), its own
+// metadata (name, rating, favourite, colour, notes; AV-7) and whether it is in Recently deleted (trashed_at;
+// doc 10 §2). Never its identity, source, lineage or creation time.
+const char* const virtualEditableColumns[] = { "recipe_id", "out_duration_ms", "out_root_midi", "out_bpm", "out_channels", "updated_at",
+                                               "name", "rating", "favourite", "colour", "notes", "trashed_at" };
 
 // Stream C's virtual samples take part only as rows a step itself created (D-09 independent copies, D-40
-// slices), or as a new recipe version of one (D-40: moving a slice's marker saves a new version of the
-// slice): then only the version columns change.
-bool versionChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after);
+// slices), or as an update of the editable columns above.
+bool virtualUpdateAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after);
 bool virtualChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after)
 {
-    return (! before && after) || versionChangeAllowed (before, after);
+    return (! before && after) || virtualUpdateAllowed (before, after);
 }
 // Recipes are immutable and content-addressed: a step may only have created one.
 bool recipeChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after) { return ! before && after; }
@@ -179,16 +182,16 @@ bool folderChangeAllowed (const std::optional<RowImage>& before, const std::opti
     return true;
 }
 
-bool versionChangeAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after)
+bool virtualUpdateAllowed (const std::optional<RowImage>& before, const std::optional<RowImage>& after)
 {
     if (! before || ! after || before->size() != after->size()) return false;
     for (std::size_t i = 0; i < before->size(); ++i)
     {
         const auto& col = (*before)[i].first;
         if (col != (*after)[i].first) return false;
-        const bool versionColumn = std::find_if (std::begin (versionColumns), std::end (versionColumns),
-                                                 [&] (const char* c) { return col == c; }) != std::end (versionColumns);
-        if (! versionColumn && ! ((*before)[i].second == (*after)[i].second)) return false;
+        const bool editable = std::find_if (std::begin (virtualEditableColumns), std::end (virtualEditableColumns),
+                                            [&] (const char* c) { return col == c; }) != std::end (virtualEditableColumns);
+        if (! editable && ! ((*before)[i].second == (*after)[i].second)) return false;
     }
     return true;
 }
@@ -200,7 +203,7 @@ std::optional<std::string> rowChangeRefused (const RowChange& rc)
     if (! rc.before && ! rc.after) return "a row with neither a before nor an after image";
     if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after)) return std::string ("a library folder may only change its collapsed state");
     if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
-        return std::string ("a virtual sample may only appear as one this step created or gave a new recipe version");
+        return std::string ("a virtual sample may only appear as one this step created, or change its recipe version, its own metadata or its place in Recently deleted");
     if (rc.table == "recipes" && ! recipeChangeAllowed (rc.before, rc.after)) return std::string ("a recipe may only appear as one this step created");
     return std::nullopt;
 }

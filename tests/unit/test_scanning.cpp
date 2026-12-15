@@ -6,6 +6,7 @@
 #include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
+#include "sv/library/ml_Suggestions.h"
 #include <atomic>
 #include <chrono>
 #include <algorithm>
@@ -699,5 +700,88 @@ TEST_CASE ("Every scan records its reason, lifecycle and outcome: completed, can
     {
         sv::platform::FileEvent e { sv::pathToUtf8 (a / own), FileEvent::isFile | FileEvent::contentModified };
         CHECK (lib::classifyEvent (roots, e) == R::ignored);
+    }
+}
+
+// Owner question D-11, option b (Stream A, 15 December 2026; the app's provisional default): a scan's suggestion
+// pass covers the files that scan analysed because they were new or changed, not the existing library, which is
+// measured when the person asks (Library > Measure Suggestions: a scan with SuggestionScope::all). Synthetic tones
+// only; nothing here is about the suggestions' accuracy.
+TEST_CASE ("Suggestions: new and changed files as part of their scan, the existing library only when asked (D-11 option b)", "[scan][suggestions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_B.wav", sine (330, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_C.wav", sine (440, 0.5, 1.0, 44100), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+
+    struct Pass { std::int64_t analysed, remeasured, suggestionTotal, suggestionDone; };
+    auto scanWith = [&] (bool suggestions, lib::ScanOptions::SuggestionScope scope, bool full)
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = full; o.reason = "test"; o.suggestions = suggestions; o.suggestionScope = scope;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        const auto& p = s.progress();
+        return Pass { p.analysed.load(), p.remeasured.load(), p.suggestionTotal.load(), p.suggestionDone.load() };
+    };
+    auto measured = [&] (const std::string& filename)
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        auto st = db->prepare ("SELECT count(*) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id WHERE s.filename = ?1"
+                               " AND a.stage IN ('tempo', 'key', 'root_note', 'octave_check')");
+        st.bind (1, filename);
+        return st.step() ? st.int64 (0) : -1;
+    };
+    auto outdated = [&] { auto db = sv::db::openLibraryDatabase (dbFile); return lib::outdatedSuggestionCount (*db); };
+    using Scope = lib::ScanOptions::SuggestionScope;
+
+    // The library as an earlier build left it: analysed, no suggestions.
+    REQUIRE (scanWith (false, Scope::all, false).analysed == 3);
+    REQUIRE (outdated() == 3);
+
+    // An incremental scan with nothing new or changed measures no suggestion (the start-up and Rescan case).
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, false);
+        CHECK (p.analysed == 0);
+        CHECK (p.suggestionTotal == 0);
+        CHECK (outdated() == 3);
+        CHECK (measured ("Tone_A.wav") == 0);
+    }
+
+    // A new file and a changed one get theirs as part of the scan that finds them; the others do not.
+    writeWav (root / "Tone_D.wav", sine (550, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 1.5, 44100), 44100, 1);   // longer: a changed file
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, false);
+        CHECK (p.analysed == 2);
+        CHECK (p.suggestionTotal == 2);
+        CHECK (p.suggestionDone == 2);
+        CHECK (measured ("Tone_A.wav") == 4);
+        CHECK (measured ("Tone_D.wav") == 4);
+        CHECK (measured ("Tone_B.wav") == 0);
+        CHECK (measured ("Tone_C.wav") == 0);
+        CHECK (outdated() == 2);
+    }
+
+    // Files analysed again only to re-measure (here every file of a full scan) are not new or changed: no suggestions.
+    // (The app's full rescan uses Scope::all instead.)
+    {
+        const auto p = scanWith (true, Scope::newOrChanged, true);
+        CHECK (p.analysed == 4);
+        CHECK (p.remeasured == 4);
+        CHECK (p.suggestionTotal == 0);
+        CHECK (measured ("Tone_B.wav") == 0);
+    }
+
+    // Library > Measure Suggestions: the existing library's files are measured.
+    {
+        const auto p = scanWith (true, Scope::all, false);
+        CHECK (p.suggestionTotal >= 2);
+        CHECK (measured ("Tone_B.wav") == 4);
+        CHECK (measured ("Tone_C.wav") == 4);
+        CHECK (outdated() == 0);
     }
 }

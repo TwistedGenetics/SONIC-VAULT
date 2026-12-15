@@ -3,7 +3,9 @@
 // integration). Originals come from sample_files, virtual samples from virtual_samples and recipes, and
 // sources are located through the registered libraries' current roots (sv_library). Reads only.
 //
-// Not mapped yet: Phase 1 measurements for pack QA (ItemInfo.measured); they follow separately.
+// Originals also carry their known attributes (root note, tempo, key, one-shot or loop), their primary
+// category and their Phase 1 measurements (sample_features, for pack QA); virtual samples carry their name and
+// category only, since a recipe changes the audio those describe.
 #include "sv/export/Ports.h"
 
 #include <cstdint>

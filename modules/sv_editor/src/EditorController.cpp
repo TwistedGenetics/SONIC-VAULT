@@ -2,6 +2,8 @@
 #include "sv/core/Util.h"
 #include "sv/dsp/Eq.h"
 #include "sv/dsp/StereoWidth.h"
+#include "sv/dsp/Vintage.h"
+#include "sv/recipe/NumberText.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
 #include <cmath>
@@ -106,7 +108,8 @@ std::pair<std::string, std::string> describe (const Effect& e)
         return { "Compressor", fixed (c->thresholdDb, 0) + " dB" + kDot + fixed (c->ratio, c->ratio == std::floor (c->ratio) ? 0 : 1) + " : 1" + kDot
                                    + fixed (c->attackMs, c->attackMs == std::floor (c->attackMs) ? 0 : 1) + " ms" };
     if (const auto* v = std::get_if<VintageSamplerParams> (&e.params))
-        return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2) };
+        return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2)
+                                        + (v->mix != 1 ? kDot + "mix " + std::to_string ((std::int64_t) std::llround (v->mix * 100)) + " %" : std::string()) };
     if (const auto* f = std::get_if<FilterParams> (&e.params))
         return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + std::to_string (f->slopeDbOct) + " dB/oct" };
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
@@ -134,6 +137,49 @@ std::string joined (const std::vector<std::string>& v)
     for (const auto& x : v) s += (s.empty() ? "" : "; ") + x;
     return s;
 }
+
+// ---- the parameter commands' text (PB)
+std::optional<double> number (std::string t)
+{
+    for (std::string::size_type at; (at = t.find (kMinus)) != std::string::npos;) t.replace (at, kMinus.size(), "-");
+    return parseDouble (t);
+}
+
+std::vector<std::string> words (const std::string& s)
+{
+    std::vector<std::string> out;
+    std::string w;
+    for (char ch : s)
+    {
+        if (ch == ' ') { if (! w.empty()) out.push_back (w); w.clear(); }
+        else w += ch;
+    }
+    if (! w.empty()) out.push_back (w);
+    return out;
+}
+
+std::optional<Curve> curveNamed (const std::string& n)
+{
+    for (auto c : { Curve::linear, Curve::equalPower, Curve::sCurve, Curve::exponential, Curve::logarithmic })
+        if (toString (c) == n) return c;
+    return std::nullopt;
+}
+
+std::optional<SamplerMachine> machineNamed (const std::string& n)
+{
+    for (auto m : { SamplerMachine::sp1200, SamplerMachine::mpc60, SamplerMachine::s950, SamplerMachine::s1000, SamplerMachine::amiga })
+        if (toString (m) == n) return m;
+    return std::nullopt;
+}
+
+std::optional<EqBandKind> kindNamed (const std::string& n)
+{
+    for (auto k : { EqBandKind::peak, EqBandKind::lowShelf, EqBandKind::highShelf, EqBandKind::highpass, EqBandKind::lowpass })
+        if (toString (k) == n) return k;
+    return std::nullopt;
+}
+
+std::string percent (double w) { return std::to_string ((std::int64_t) std::llround (w * 100)) + " %"; }
 
 } // namespace
 
@@ -186,6 +232,132 @@ Applied EditorController::applyEdit (const std::string& stepLabel, const std::fu
     a.kind = r.changed || canonicalJson (edit.recipe()) != before || edit.slices() != slicesBefore ? Applied::Kind::recipe : Applied::Kind::view;
     a.notes = r.notes;
     return a;
+}
+
+std::vector<std::string> EditorController::newRefusals (const Recipe& probe) const
+{
+    const auto now = messages (render::checkRenderable (edit.recipe(), options));
+    std::vector<std::string> out;
+    for (const auto& m : messages (render::checkRenderable (probe, options)))
+        if (std::find (now.begin(), now.end(), m) == now.end()) out.push_back (m);
+    return out;
+}
+
+Applied EditorController::parameter (const Command& c)
+{
+    const auto& r = edit.recipe();
+    auto refused = [] (std::vector<std::string> why) { Applied x; x.kind = Applied::Kind::refused; x.errors = std::move (why); return x; };
+    auto refusedOne = [&] (std::string why) { return refused ({ std::move (why) }); };
+    // the renderer (and, through it, validation) judges the edited recipe before the session takes it
+    auto judged = [&] (const Recipe& probe, const std::string& stepLabel, const std::function<EditResult()>& fn)
+    {
+        if (auto why = newRefusals (probe); ! why.empty()) return refused (std::move (why));
+        return applyEdit (stepLabel, fn);
+    };
+
+    if (c.name == "fade-in" || c.name == "fade-out")
+    {
+        const bool in = c.name == "fade-in";
+        const Fade& cur = in ? r.envelope.fadeIn : r.envelope.fadeOut;
+        Fade f = cur;
+        f.frames = c.a;
+        if (! c.text.empty())
+        {
+            const auto w = words (c.text);
+            const auto curve = w.empty() ? std::nullopt : curveNamed (w[0]);
+            if (! curve) return refusedOne ("\"" + c.text + "\" is not a fade curve (linear, equal_power, s_curve, exponential or logarithmic)");
+            f.curve = *curve;
+            if (w.size() > 1)
+            {
+                const auto t = number (w[1]);
+                if (! t) return refusedOne ("the tension \"" + w[1] + "\" is not a number");
+                f.shape = *t;
+            }
+        }
+        if (f.curve != Curve::exponential && f.curve != Curve::logarithmic) f.shape.reset();   // tension is theirs alone
+        Recipe probe = r;
+        (in ? probe.envelope.fadeIn : probe.envelope.fadeOut) = f;
+        const std::string which = in ? "Fade in" : "Fade out";
+        std::string title, detail = curveName (f.curve);
+        if (f.frames != cur.frames) title = which + " " + ms (f.frames, r.source.sampleRate);
+        else if (f.curve != cur.curve) title = which + " curve";
+        else { title = which + " tension"; detail = fixed (f.shape.value_or (0.0), 2, true); }
+        auto x = judged (probe, label (title, detail), [&] { return in ? edit.setFadeIn (f.frames, f.curve, f.shape) : edit.setFadeOut (f.frames, f.curve, f.shape); });
+        if (x.kind == Applied::Kind::recipe) savedFades.reset();
+        return x;
+    }
+    if (c.name == "gain")
+    {
+        const auto db = number (c.text);
+        if (! db) return refusedOne ("the gain \"" + c.text + "\" is not a number");
+        Recipe probe = r;
+        probe.level.gainDb = *db == 0 ? 0.0 : *db;
+        auto x = judged (probe, label ("Gain " + fixed (*db, 1, true) + " dB"), [&] { return edit.setGain (*db); });
+        if (x.kind == Applied::Kind::recipe) savedGain.reset();
+        return x;
+    }
+    // the effects' parameters: b is the effect
+    if (c.b < 0 || (std::size_t) c.b >= r.effects.size()) return refusedOne ("no such effect");
+    const auto i = (std::size_t) c.b;
+    const auto name = describe (r.effects[i]).first;
+    if (c.name == "vintage")
+    {
+        const auto* v = std::get_if<VintageSamplerParams> (&r.effects[i].params);
+        if (v == nullptr) return refusedOne (name + " has no style");
+        const auto w = words (c.text);
+        if (w.size() != 3) return refusedOne ("a vintage setting is \"<machine> <drive> <mix>\", not \"" + c.text + "\"");
+        const auto machine = machineNamed (w[0]);
+        if (! machine) return refusedOne ("\"" + w[0] + "\" is not a vintage style (sp1200, mpc60, s950, s1000 or amiga)");
+        const auto drive = number (w[1]), mix = number (w[2]);
+        if (! drive || ! mix) return refusedOne ("the drive and the mix are numbers, not \"" + c.text + "\"");
+        VintageSamplerParams p { *machine, *drive == 0 ? 0.0 : *drive, *mix };
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        std::string title = "Vintage sampler";
+        if (p.machine != v->machine) title += " style";
+        else if (p.drive != v->drive) title += " drive " + fixed (p.drive, 2);
+        else title += " mix " + std::to_string ((std::int64_t) std::llround (p.mix * 100)) + " %";
+        return judged (probe, label (title, machineName (p.machine)), [&] { return edit.setEffectParams (i, p); });
+    }
+    if (c.name == "width")
+    {
+        const auto* w = std::get_if<StereoWidthParams> (&r.effects[i].params);
+        if (w == nullptr) return refusedOne (name + " has no width");
+        const auto v = number (c.text);
+        if (! v) return refusedOne ("the width \"" + c.text + "\" is not a number");
+        StereoWidthParams p = *w;
+        p.width = *v;
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        return judged (probe, label ("Stereo width " + percent (*v)), [&] { return edit.setEffectParams (i, p); });
+    }
+    const auto* eq = std::get_if<EqParams> (&r.effects[i].params);
+    if (eq == nullptr) return refusedOne (name + " has no bands");
+    EqParams p = *eq;
+    if (c.name == "eq-band-remove")
+    {
+        if (c.a < 0 || (std::size_t) c.a >= p.bands.size()) return refusedOne ("no band " + std::to_string (c.a + 1) + " in the " + lower (name));
+        p.bands.erase (p.bands.begin() + (std::ptrdiff_t) c.a);
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        return judged (probe, label ("Remove " + lower (name) + " band " + std::to_string (c.a + 1)), [&] { return edit.setEffectParams (i, p); });
+    }
+    // eq-band: "<kind> <freq_hz> <gain_db> <q>"
+    if (c.a < 0 || (std::size_t) c.a > p.bands.size()) return refusedOne ("no band " + std::to_string (c.a + 1) + " in the " + lower (name));
+    const auto w = words (c.text);
+    if (w.size() != 4) return refusedOne ("a band is \"<kind> <freq_hz> <gain_db> <q>\", not \"" + c.text + "\"");
+    const auto kind = kindNamed (w[0]);
+    if (! kind) return refusedOne ("\"" + w[0] + "\" is not a band kind (peak, low_shelf, high_shelf, highpass or lowpass)");
+    const auto f = number (w[1]), g = number (w[2]), q = number (w[3]);
+    if (! f || ! g || ! q) return refusedOne ("a band's frequency, gain and q are numbers, not \"" + c.text + "\"");
+    EqBand b { *kind, *f, *g == 0 ? 0.0 : *g, *q };
+    const bool adding = (std::size_t) c.a == p.bands.size();
+    if (adding) p.bands.push_back (b);
+    else p.bands[(std::size_t) c.a] = b;
+    Recipe probe = r;
+    probe.effects[i].params = p;
+    const std::string title = (adding ? "Add " + lower (name) + " band " : name + " band ") + std::to_string (c.a + 1);
+    return judged (probe, label (title, bandText (b)), [&] { return edit.setEffectParams (i, p); });
 }
 
 Applied EditorController::stage (const std::string& n, bool on)
@@ -273,7 +445,8 @@ Applied EditorController::stage (const std::string& n, bool on)
             if (a.kind == Applied::Kind::recipe) savedFades = keep;
             return a;
         }
-        if (! savedFades) return refused ("set a fade first");
+        if (env.fadeIn.frames > 0 || env.fadeOut.frames > 0) return nothing();   // on already
+        if (! savedFades) return refused ("set a fade first: click the Fades row to set its lengths");
         const auto keep = *savedFades;
         auto a = applyEdit (label ("Fades on"), [&]
         {
@@ -293,7 +466,8 @@ Applied EditorController::stage (const std::string& n, bool on)
             if (a.kind == Applied::Kind::recipe) savedGain = keep;
             return a;
         }
-        if (! savedGain) return refused ("set a gain first");
+        if (r.level.gainDb != 0) return nothing();   // on already
+        if (! savedGain) return refused ("set a gain first: click the Gain row to set it");
         const double keep = *savedGain;
         auto a = applyEdit (label ("Gain " + fixed (keep, 1, true) + " dB"), [&] { return edit.setGain (keep); });
         if (a.kind == Applied::Kind::recipe) savedGain.reset();
@@ -424,6 +598,8 @@ Applied EditorController::applyCommand (const Command& c)
         return applyEdit (label ("Detect " + std::to_string (planned.size() + 1) + " slices", methods[c.b]), [&] { return edit.applySlices (d); });
     }
     if (c.name == "stage") return stage (c.text, c.a != 0);
+    for (const char* p : { "fade-in", "fade-out", "gain", "eq-band", "eq-band-remove", "width", "vintage" })
+        if (c.name == p) return parameter (c);
     if (c.name == "pitch")
     {
         double cents = 0;
@@ -477,7 +653,9 @@ Applied EditorController::applyCommand (const Command& c)
         e.id = newUuid();
         if (c.text == "Equaliser") { e.algorithm = dsp::eqMethod; e.params = EqParams { EqPhase::minimum, {} }; }
         else if (c.text == "Stereo width") { e.algorithm = dsp::widthMethod; e.params = StereoWidthParams { 1.0, std::nullopt }; }
-        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion) + " implements the equaliser and stereo width only");
+        else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
+        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion)
+                             + " implements the equaliser, stereo width and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
@@ -581,6 +759,12 @@ EditorView EditorController::view() const
         for (const auto& m : messages (render::checkRenderable (probe, options)))
             if (std::find (without.begin(), without.end(), m) == without.end()) own.push_back (m);
         ev.unavailable = joined (own);
+        if (const auto* eq = std::get_if<EqParams> (&e.params)) ev.bands = eq->bands;
+        if (const auto* w = std::get_if<StereoWidthParams> (&e.params)) ev.width = w->width;
+        if (const auto* vs = std::get_if<VintageSamplerParams> (&e.params)) ev.vintage = EffectView::Vintage { std::string (toString (vs->machine)), vs->drive, vs->mix };
+        // editable: an eq or a stereo width that renders; a vintage sampler of tg.vintage/1 (an unmeasured style can be changed to a measured one)
+        ev.editable = (ev.unavailable.empty() && (ev.width.has_value() || std::holds_alternative<EqParams> (e.params)))
+                      || (ev.vintage.has_value() && e.algorithm == dsp::vintageMethod);
         v.effects.push_back (std::move (ev));
     }
 
@@ -610,6 +794,13 @@ EditorView EditorController::view() const
         case NormaliseMode::loudness: norm = "loudness " + fixed (nm.target.value_or (0), 1) + " LUFS"; break;
     }
     v.stagesAfter.push_back ({ "10", "Normalise", norm, nm.mode != NormaliseMode::none, true, {} });
+
+    // the parameter controls' values
+    v.fadeInValue = { env.fadeIn.frames, std::string (toString (env.fadeIn.curve)), env.fadeIn.shape };
+    v.fadeOutValue = { env.fadeOut.frames, std::string (toString (env.fadeOut.curve)), env.fadeOut.shape };
+    v.gainDb = r.level.gainDb;
+    v.outputFrames = outN;
+    v.sampleRate = (double) r.source.sampleRate;
     return v;
 }
 

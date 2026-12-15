@@ -252,3 +252,16 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 **Open for the owner:** the provisional default slice names; a moved marker becoming `user`; the 4,096-marker bound (stream doc).
 
 **Next (outside this item):** the app wiring of the editor's "Slices → N virtual samples…" command (Stream A's `app/`, with C).
+
+## 16. Session of 15 December 2026, D-51: authorised organisation functionality completed
+
+**Asked by the lead (D-51):** list the authorised organisation functionality not yet working in the integrated app and implement it in the order the owner meets it, including virtual sample metadata (A's AV-7) and B's recorded low-severity defects. Write the owner questions to `docs/parallel/owner-questions/B.md`. Branch `integration-work/B-d51` (worktree `int-B`), from `04dfa964`, fast-forwarded to `f9a61070`.
+
+**Done:** stream doc, "Tenth increment", which has the gap table, the hooks in Stream A's files and what is not done. Owner questions B-1 to B-11, with previews in `docs/parallel/owner-questions/B/`. Deviations resolved: screen 02/1 and 02/3, 04/4, 05/6, 05/8, 07/3; additions A-1 to A-3 recorded in `design/organisation/compare/README.md`.
+
+**Tested:** stream doc, tenth increment, which gives commands and counts:
+- organisation 91/91 and the integration self-test with 81 checks, 0 failed, on the merged tree with this branch (`dc937f1b`);
+- editor self-test 54 checks, 0 failed;
+- gui-asan, organisation and contracts, 91/91 with 0 sanitizer reports (`8e1ecc51`).
+
+**Pushed:** `5ce6f3ba` (merged by the lead as `7018bfcd`, integration run 18), then this increment's Recently deleted and records.

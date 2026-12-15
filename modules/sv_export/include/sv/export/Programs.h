@@ -1,9 +1,14 @@
 #pragma once
-// Program (instrument) files written beside exported samples (architecture §9): SFZ and Decent Sampler.
-// Both formats are written from the author's knowledge of their public documentation; every element used
-// is listed in the profiles (schema/export-profiles/sfz.json, decent-sampler.json) as to-verify, and
-// nothing is called compatible before the owner loads a file in a player. MPC XPM stays blocked until the
-// owner supplies reference programs.
+// Program (instrument) files written beside exported samples (architecture §9): SFZ, Decent Sampler and
+// MPC XPM. SFZ and Decent Sampler are written from the author's knowledge of their public documentation;
+// every element used is listed in the profiles (schema/export-profiles/sfz.json, decent-sampler.json) as
+// to-verify, and nothing is called compatible before the owner loads a file in a player.
+//
+// MPC XPM (D-51, 15 December 2026): written from public format knowledge only (docs/research/export/
+// XPM-PUBLIC-FORMAT-NOTES.md lists every element and where it comes from). The owner's reference .xpm
+// files have not arrived, so no element is verified against a file the MPC software wrote, and no MPC has
+// loaded one. Every XPM output says so: in the file (a comment), in the program's notes (the manifest's
+// programs[].notes and the job report), and as a plan warning (`hardware-compatibility-unverified`).
 #include "sv/export/Exporter.h"
 
 #include <cstdint>
@@ -15,6 +20,13 @@ namespace sv::exp {
 
 inline constexpr const char* sfzWriterVersion = "program-sfz/0.1";
 inline constexpr const char* dspresetWriterVersion = "program-dspreset/0.1";
+inline constexpr const char* xpmWriterVersion = "program-xpm/0.1";
+/** The note every XPM output carries (file comment, program notes, plan warning). */
+inline constexpr const char* xpmUnverifiedNote =
+    "hardware compatibility unverified: MPC XPM written from public format knowledge (program-xpm/0.1); "
+    "not compared with the owner's reference .xpm files and not loaded on an MPC";
+/** The plan warning's code for outputs whose device or format compatibility is not verified. */
+inline constexpr const char* unverifiedIssueCode = "hardware-compatibility-unverified";
 
 enum class LoopMode { none, oneShot, loopContinuous, loopSustain };
 
@@ -40,7 +52,24 @@ Result<std::string> writeSfz (const Program&);
 /** Decent Sampler .dspreset XML. */
 Result<std::string> writeDecentSampler (const Program&);
 
-enum class ProgramFormat { sfz, decentSampler };
+/** MPC program type: a drum program (one instrument per pad note, its layers by velocity) or a keygroup
+ *  program (one instrument per key range). */
+enum class XpmProgramType { drum, keygroup };
+/** The most layers one XPM instrument is written with (public knowledge: four; to verify on the device). */
+inline constexpr std::size_t xpmMaxLayers = 4;
+/** MPC .xpm XML (program-xpm/0.1, hardware compatibility unverified). Drum: zones are grouped by root key
+ *  (the pad's note); keygroup: by key range. Within an instrument, layers are ordered by velocity. What the
+ *  format cannot hold as written here is left out and said in `notes`, never written wrongly: round-robin
+ *  steps after the first (the MPC's cycle mode is not known from public sources), layers beyond
+ *  xpmMaxLayers, loops (not written in 0.1). Refuses invalid zones as writeSfz does, a sample path with a
+ *  folder (the MPC looks for samples beside the program; to verify), and a program with no zone. */
+Result<std::string> writeMpcXpm (const Program&, XpmProgramType, std::vector<std::string>& notes);
+
+enum class ProgramFormat { sfz, decentSampler, mpcXpm };
+/** "sfz", "dspreset", "xpm": the file extension, the manifest's programs[].kind and the profile's
+ *  program_formats value. */
+const char* programFormatName (ProgramFormat);
+std::optional<ProgramFormat> programFormatFromName (const std::string&);
 enum class KitLayout { automatic, drumKit, multisample };
 
 struct ProgramOptions
@@ -55,7 +84,8 @@ using ProgramFile = ExtraFile;
 
 /** One program per output folder holding written items. Automatic layout: a multisample when every item
  *  in the folder has a root note and there are at least two distinct roots (equal roots become round
- *  robins), otherwise a drum kit on consecutive keys from `baseNote`. */
+ *  robins), otherwise a drum kit on consecutive keys from `baseNote`. XPM: a multisample is a keygroup
+ *  program, a drum kit a drum program; each XPM program's notes start with xpmUnverifiedNote. */
 std::vector<ProgramFile> buildPrograms (const ExportPlan&, const std::vector<ItemOutcome>&, const ProgramOptions&);
 /** The paths buildPrograms can write for this plan, before anything is written: one per output folder that
  *  holds a planned item (a folder whose items all fail gets no program, so this is the most it writes).
