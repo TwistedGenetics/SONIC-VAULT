@@ -1699,7 +1699,10 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     {
         int shown = 0;
         const float issuesBottom = body.getBottom() - 150 - 250;   // room for the program, the limits and the summary
-        for (const auto& is : plan->kit->issues)
+        std::vector<exp::KitIssue> ordered = plan->kit->issues;   // errors first: they block the kit
+        std::stable_sort (ordered.begin(), ordered.end(), [] (const exp::KitIssue& a, const exp::KitIssue& b)
+                          { return a.severity == exp::KitIssue::Severity::error && b.severity != exp::KitIssue::Severity::error; });
+        for (const auto& is : ordered)
         {
             const bool err = is.severity == exp::KitIssue::Severity::error;
             const float rh = paraHeight (u8 (is.detail), w - 26, 15);
