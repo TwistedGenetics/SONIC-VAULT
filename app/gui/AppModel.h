@@ -216,8 +216,18 @@ public:
         /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
             512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
         bool simulatedAudio = false;
+        /** Owner question D-11, option b: the provisional default (owner package Q72, Music Production Protection;
+            Stream A, 15 December 2026), and the one switch that reverses it. On: new and changed files get their
+            suggestions (tempo, key, root note, octave check) as part of their scan; the existing library only with
+            Library > Measure Suggestions or a full rescan; start-up never measures existing files. Off: option a,
+            as built by Stream D (start-up and every scan measure every file whose suggestions are missing or
+            outdated). Phase 1's re-measurement after a method change is the same either way. */
+        bool suggestionsOnRequest = true;
     };
     explicit AppModel (Options);
+    /** Why the start-up update (SV-R22) should scan, or empty when nothing is due: classifications or measurements
+        from an older version, and, only with `suggestionsOnRequest` off, missing or outdated suggestions. */
+    static std::string startUpUpdateReason (db::Database& db, bool withPeaks, bool suggestionsOnRequest);
     ~AppModel();
 
     db::Database& database() { jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread()); return *db; }
@@ -430,6 +440,13 @@ public:
     std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
     /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
     void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
+    /** D-11 (Library > Measure Suggestions): a scan of every library whose suggestion pass measures every file whose
+        suggestions are missing or outdated. Nothing when a scan runs (the menu item is then unavailable). */
+    void measureSuggestions();
+    /** Whether suggestions wait for Measure Suggestions (Options::suggestionsOnRequest). */
+    bool suggestionsOnRequest() const { return opts.suggestionsOnRequest; }
+    /** Files whose suggestions are missing or outdated, in enabled libraries (for the menu and the self-test). */
+    std::int64_t unmeasuredSuggestionCount();
     // ---- library management (SV-R19); none of these touches audio files -------------------------
     void renameLibrary (std::int64_t id, const std::string& name);
     void setLibraryEnabled (std::int64_t id, bool enabled);
@@ -783,6 +800,10 @@ private:
     std::int64_t selectionStartNs = 0, playCommandNs = 0;
     double scanStartCpu = 0;
     bool scanFull = false;
+    bool scanAllSuggestions = true;   // D-11: the running scan's suggestion pass covers every outdated file (else new or changed only)
+    void rescanWithScope (bool full, std::int64_t libraryId, const std::string& reason, bool allSuggestions);
+    /** library::stageStatuses, except that suggestion stages a newOrChanged scan will not measure are not shown as queued. */
+    std::vector<library::StageStatus> stagesOf (std::int64_t id);
     PerformanceCheck perf, synth;
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);

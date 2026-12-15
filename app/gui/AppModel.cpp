@@ -192,15 +192,20 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     // metadata pass (names, folders, content types; no decoding) runs first, with progress in the
     // status area; files waiting for re-measurement are shown as queued, not as current.
     if (opts.autoUpdate)
-    {
-        const auto metadata = library::outdatedMetadataCount (*db);
-        const auto measurements = library::outdatedMeasurementCount (*db, ! opts.peaks.empty());
-        const auto suggestions = library::outdatedSuggestionCount (*db);   // Stream D (D-51): only when a method changed
-        if (metadata > 0 || measurements > 0 || suggestions > 0)
-            rescan (false, 0, "start-up update: " + std::to_string (metadata) + " files with outdated classification, "
-                              + std::to_string (measurements) + " with outdated measurements"
-                              + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string()));
-    }
+        if (const auto why = startUpUpdateReason (*db, ! opts.peaks.empty(), opts.suggestionsOnRequest); ! why.empty())
+            rescan (false, 0, why);   // D-11 option b: with suggestionsOnRequest, its suggestion pass covers new and changed files only
+}
+
+std::string AppModel::startUpUpdateReason (db::Database& db, bool withPeaks, bool suggestionsOnRequest)
+{
+    const auto metadata = library::outdatedMetadataCount (db);
+    const auto measurements = library::outdatedMeasurementCount (db, withPeaks);
+    // Stream D (D-51): suggestions missing or from an older method. D-11 option b (suggestionsOnRequest): not a
+    // reason to scan at start-up; the existing library is measured when the person asks.
+    const auto suggestions = suggestionsOnRequest ? 0 : library::outdatedSuggestionCount (db);
+    if (metadata == 0 && measurements == 0 && suggestions == 0) return {};
+    return "start-up update: " + std::to_string (metadata) + " files with outdated classification, " + std::to_string (measurements)
+           + " with outdated measurements" + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string());
 }
 
 AppModel::~AppModel()
@@ -1507,7 +1512,7 @@ Detail AppModel::detail (std::int64_t id)
     // Measurements (Analysis tab) and the pitch warning.
     // SV-R16, SV-R22: each measurement says whether it is current; an older result is labelled as
     // such (and as queued while a scan will redo it), never shown as current.
-    const auto stages = library::stageStatuses (*db, id, scanningLibrary());
+    const auto stages = stagesOf (id);
     auto stageOf = [&] (const char* name) -> const library::StageStatus* { for (auto& st : stages) if (st.stage == name) return &st; return nullptr; };
     auto older = [&] (const char* name) -> std::string
     {
@@ -1691,14 +1696,16 @@ Detail AppModel::detail (std::int64_t id)
                 else if (g.stage == "octave_check" && g.text) row.value = verdictText (*g.text);
             }
             else row.value = "none: " + gateText (g.gate);
-            row.meta = g.method.empty() ? std::string ("no result yet") : g.method;
+            const bool waits = opts.suggestionsOnRequest && scanningLibrary() < 0;   // D-11 option b: measured when asked
+            row.meta = ! g.method.empty() ? g.method : waits ? std::string ("Library > Measure Suggestions measures it") : std::string ("no result yet");
             if (g.rawScore && g.stage != "octave_check") row.meta += ", raw score " + fmt1 (*g.rawScore, 2) + " (uncalibrated)";
             if (g.checkedHz) row.meta += ", checked " + fmt1 (*g.checkedHz, 1) + " Hz";
             if (g.fieldCleared) row.meta += "; you set none, kept";
             else if (g.fieldSource == "user_override" || g.fieldSource == "user_confirmed") row.meta += "; your value is kept";
             else if (g.fieldLocked) row.meta += "; the locked value is kept";
             row.stale = ! g.state.empty() && ! g.current;
-            if (row.stale) row.meta += scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
+            if (row.stale) row.meta += opts.suggestionsOnRequest ? (waits ? "; older: Library > Measure Suggestions updates it" : "; older")
+                                                                 : scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
             d.suggestions.push_back (std::move (row));
         }
     }
@@ -2348,7 +2355,7 @@ std::int64_t AppModel::retryAllFailed()
     notify (onData);
     return n;
 }
-std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return library::stageStatuses (*db, id, scanningLibrary()); }
+std::vector<library::StageStatus> AppModel::stageStatuses (std::int64_t id) { return stagesOf (id); }
 std::vector<library::StageCounts> AppModel::stageCounts() { return library::stageCounts (*db); }
 
 void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> type)
@@ -2358,7 +2365,28 @@ void AppModel::setUserContentType (std::int64_t id, std::optional<std::string> t
     notify (onData);
 }
 
-void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason)
+void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& reason) { rescanWithScope (full, libraryId, reason, false); }
+
+void AppModel::measureSuggestions()
+{
+    if (scanRunning()) return;
+    rescanWithScope (false, 0, "Measure Suggestions (Library menu)", true);   // the pass counts its files itself (no count here: SV-R26)
+}
+
+std::int64_t AppModel::unmeasuredSuggestionCount() { return library::outdatedSuggestionCount (*db); }
+
+std::vector<library::StageStatus> AppModel::stagesOf (std::int64_t id)
+{
+    auto stages = library::stageStatuses (*db, id, scanningLibrary());
+    // D-11 option b: a scan that measures new and changed files only does not queue the suggestions of the others.
+    if (! scanAllSuggestions && scanningLibrary() >= 0)
+        for (auto& st : stages)
+            if (st.state == library::StageState::queued && ! library::currentSuggestionVersion (st.stage).empty())
+                st.state = st.version.empty() ? library::StageState::notAnalysed : library::StageState::outdated;
+    return stages;
+}
+
+void AppModel::rescanWithScope (bool full, std::int64_t libraryId, const std::string& reason, bool allSuggestions)
 {
     if (scanner && scanner->running()) return;
     StallScope scope ("start scan");
@@ -2368,6 +2396,9 @@ void AppModel::rescan (bool full, std::int64_t libraryId, const std::string& rea
     o.c4IsMiddleC = middleC4;
     o.reason = reason;
     o.suggestions = true;   // Stream D (D-51): tempo, key and root-note suggestions after the decode pass (never applied)
+    // D-11: option b measures the existing library only when asked (Measure Suggestions) or with a full rescan.
+    scanAllSuggestions = ! opts.suggestionsOnRequest || full || allSuggestions;
+    o.suggestionScope = scanAllSuggestions ? library::ScanOptions::SuggestionScope::all : library::ScanOptions::SuggestionScope::newOrChanged;
     scanner = std::make_unique<library::Scanner> (opts.database, o);
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
