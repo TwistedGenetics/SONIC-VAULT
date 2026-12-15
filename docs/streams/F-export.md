@@ -479,6 +479,8 @@ only with the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`)
 |---|---|---|
 | `a1f80821` | `svtest.sh <F> gui` (the whole suite, libraries and app) | 609 tests: 603 passed, 4 failed (3 intended; 1 defect, fixed), 2 skipped |
 | `a1f80821` | `svrun.sh` + `F-scripts/selftests.sh` (each self-test on a fresh showcase library, under Xvfb) | `--export-selftest` 31 of 31 checks, exit 0; `--editor-selftest` 54/54; `--integration-selftest` 47/47; `--evidence-selftest` exit 0 |
+| `b3b561ed` | `svtest.sh <F> gui -R "^export: \|^integration: "` (after the fix) | 127 tests: 125 passed, 0 failed, 2 skipped (the read-only case as root; no small volume); the 12 integration tests include the 3 new export-in-the-app tests |
+| `b3b561ed` | `--export-selftest` again (layout fixes) | 31 of 31 checks, exit 0 |
 | `a1f80821` tree, `tsan` build | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: render cache\|export end to end\|..."` | 23 tests: 22 passed, 1 failed (the defect below), **0 ThreadSanitizer warnings**; the TSan build was deleted afterwards (lead's disk rule) |
 
 - The whole suite at `a1f80821`: 609 tests, 603 passed, 4 failed, 2 skipped. Three failures are the intended ones
