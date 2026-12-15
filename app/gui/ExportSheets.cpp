@@ -943,8 +943,10 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
                destOk ? (code == e::destinationExists ? "The pack is already there" : "Destination can be used") : refusalTitle (code),
                destOk ? (code == e::destinationExists ? "replacing it needs your confirmation" : "a folder you chose, not inside a library")
                       : u8 (pf.status.message));
+        const bool checked = code != e::destinationMissing;   // the pre-flight stops before the destination's checks
         const bool spaceOk = code != e::notEnoughSpace;
-        check (spaceOk ? 1 : -1, "Space: " + bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free", "the estimate plus 10 %");
+        if (checked) check (spaceOk ? 1 : -1, "Space: " + bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free", "the estimate plus 10 %");
+        else check (2, "Space", "checked when you choose a destination");
         if (pf.destinationCaseInsensitive)
             check (1, "Name case checked on the destination", *pf.destinationCaseInsensitive ? "it treats Kick and KICK as one name; a test file was written and removed"
                                                                                                : "it keeps Kick and KICK apart; a test file was written and removed");
@@ -955,8 +957,10 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
                                   : plural (pf.clashes.size(), "clash", "clashes") + " on this destination");
         std::size_t longest = 0;
         for (const auto& i : plan->plan.items) longest = std::max (longest, (std::size_t) juce::String::fromUTF8 ((plan->plan.rootName + "/" + i.relativePath).c_str()).length());
-        check (pf.longPaths.empty() ? 1 : -1, pf.longPaths.empty() ? "Every path within the target's limits" : "A path is too long",
-               pf.longPaths.empty() ? "longest: " + juce::String ((int) longest) + " characters" : u8 (pf.longPaths.front().reason));
+        if (checked)
+            check (pf.longPaths.empty() ? 1 : -1, pf.longPaths.empty() ? "Every path within the target's limits" : "A path is too long",
+                   pf.longPaths.empty() ? "longest: " + juce::String ((int) longest) + " characters" : u8 (pf.longPaths.front().reason));
+        else check (2, "Path lengths", "checked when you choose a destination; longest in the pack: " + juce::String ((int) longest) + " characters");
         std::size_t errs = 0, warns = 0;
         for (const auto& f : plan->qa.findings) (f.severity == exp::QaFinding::Severity::error ? errs : warns)++;
         juce::String qaSub;
@@ -1074,23 +1078,28 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;
     text (g, "All checks", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 44;
-    auto check = [&] (bool ok, const juce::String& title, const juce::String& sub)
+    auto check = [&] (int state, const juce::String& title, const juce::String& sub)   // 1 passed, 0 refused, 2 not checked
     {
-        if (ok) tick (g, { x, y, 22, 22 }, col (C::sel)); else cross (g, { x, y, 22, 22 }, col (C::coral));
+        if (state == 1) tick (g, { x, y, 22, 22 }, col (C::sel)); else if (state == 0) cross (g, { x, y, 22, 22 }, col (C::coral)); else dash (g, { x, y, 22, 22 }, col (C::ink3));
         text (g, title, { x + 36, y - 2, w - 36, 26 }, 16.5f, Weight::bold, col (C::ink));
         y += 34 + para (g, sub, x + 36, y + 25, w - 36, 15, col (C::ink2));
     };
     namespace e = exp::errc;
     const auto code = pf.status.code;
-    check (code != e::destinationMissing && code != e::destinationInsideLibrary && code != e::libraryInsideDestination, "Destination exists",
-           "not inside a library, and no library inside it");
-    check (code != e::notEnoughSpace, "Space", bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free");
-    if (pf.destinationCaseInsensitive) check (true, "Name case tested on the destination", *pf.destinationCaseInsensitive ? "case-insensitive; the test file was removed" : "case-sensitive; the test file was removed");
-    check (pf.clashes.empty(), "Name clashes", pf.clashes.empty() ? juce::String ("none") : plural (pf.clashes.size(), "clash", "clashes"));
-    check (pf.longPaths.empty(), "Path lengths", pf.longPaths.empty() ? juce::String ("within the limits") : plural (pf.longPaths.size(), "path", "paths") + " over the limit");
+    check (code != e::destinationMissing && code != e::destinationInsideLibrary && code != e::libraryInsideDestination ? 1 : 0,
+           code == e::destinationInsideLibrary ? "Destination is inside a library" : code == e::destinationMissing ? "Destination" : "Destination exists",
+           code == e::destinationInsideLibrary || code == e::libraryInsideDestination ? u8 (pf.status.message)
+                                                                                      : juce::String ("not inside a library, and no library inside it"));
+    const bool checked = ! pf.target.empty();   // empty: the pre-flight stopped before the destination's checks
+    check (checked ? (code != e::notEnoughSpace ? 1 : 0) : 2, "Space", checked ? bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free"
+                                                                               : juce::String ("not checked: no usable destination"));
+    if (pf.destinationCaseInsensitive) check (1, "Name case tested on the destination", *pf.destinationCaseInsensitive ? "case-insensitive; the test file was removed" : "case-sensitive; the test file was removed");
+    check (pf.clashes.empty() ? 1 : 0, "Name clashes", pf.clashes.empty() ? juce::String ("none") : plural (pf.clashes.size(), "clash", "clashes"));
+    check (checked ? (pf.longPaths.empty() ? 1 : 0) : 2, "Path lengths", ! checked ? juce::String ("not checked: no usable destination")
+                                                                          : pf.longPaths.empty() ? juce::String ("within the limits") : plural (pf.longPaths.size(), "path", "paths") + " over the limit");
     std::size_t offline = 0;
     for (const auto& i : plan->plan.items) if (! i.info.online) ++offline;
-    check (offline == 0, "Sources", offline ? plural (offline, "source is", "sources are") + " offline" : plural (plan->plan.items.size(), "source", "sources") + " online");
+    check (offline == 0 ? 1 : 0, "Sources", offline ? plural (offline, "source is", "sources are") + " offline" : plural (plan->plan.items.size(), "source", "sources") + " online");
     const float sh = 130;
     const juce::Rectangle<float> sum (x, body.getBottom() - sh - 80, w, sh);
     boxFill (g, sum, col (C::well), col (C::line));
