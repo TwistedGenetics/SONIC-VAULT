@@ -562,7 +562,7 @@ void ExportSheet::previewItem (std::size_t index, bool play)
         owner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid;
     }
     selectedItem = index;
-    if (current && current->item == index && previewState (index) == PreviewState::made && clipB)
+    if (shownPreview && shownPreview->item == index && previewState (index) == PreviewState::made && clipB)
     {
         if (play) playSide (true);
         repaint();
@@ -570,7 +570,7 @@ void ExportSheet::previewItem (std::size_t index, bool play)
     }
     if (playingSide && host.appModel().playing()) host.appModel().stop();
     playingSide = false;
-    current.reset();
+    shownPreview.reset();
     clipA = clipB = nullptr;
     states[index] = PreviewState::making;
     ++previewJobs;
@@ -595,7 +595,7 @@ void ExportSheet::previewItem (std::size_t index, bool play)
             safe->previewErrors.erase (index);
             if (safe->selectedItem == index)
             {
-                safe->current = std::make_shared<const exp::PreviewResult> (std::move (**r));
+                safe->shownPreview = std::make_shared<const exp::PreviewResult> (std::move (**r));
                 safe->clipA = a;
                 safe->clipB = b;
                 if (play) safe->playSide (true);
@@ -626,7 +626,7 @@ void ExportSheet::setLevelMatch (bool on)
 {
     if (levelMatch == on) return;
     levelMatch = on;
-    if (current) { const auto i = current->item; const bool was = playingSide; current.reset(); states[i] = PreviewState::none; previewItem (i, was); }
+    if (shownPreview) { const auto i = shownPreview->item; const bool was = playingSide; shownPreview.reset(); states[i] = PreviewState::none; previewItem (i, was); }
     repaint();
 }
 
@@ -1591,7 +1591,7 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
         text (g, u8 (sel->info.name) + (showingSource ? ": the source" : ": as written for the target"), { x, waveTop, w, 26 }, 16.5f, Weight::bold, col (C::ink));
     const juce::Rectangle<float> wave (x, waveTop + 34, w, 190);
     boxFill (g, wave, col (C::well), col (C::line));
-    const exp::PreviewAudio* audio = current ? (showingSource ? &current->source : &current->exported) : nullptr;
+    const exp::PreviewAudio* audio = shownPreview ? (showingSource ? &shownPreview->source : &shownPreview->exported) : nullptr;
     const auto inner = wave.reduced (16, 14);
     if (audio && audio->frames > 0)
     {
@@ -1629,11 +1629,11 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
         boxFill (g, r, col (C::raised), chosen ? col (C::sel) : col (C::line));
         playGlyph (g, { r.getX() + 12, r.getY() + 11, 20, 20 }, on, col (C::ink));
         text (g, label, r.withTrimmedLeft (38), 16, Weight::semibold, col (C::ink));
-        hot.push_back ({ r, [this, asExported] { playSide (asExported); }, current != nullptr, "Make the preview first: press a file's play button." });
+        hot.push_back ({ r, [this, asExported] { playSide (asExported); }, shownPreview != nullptr, "Make the preview first: press a file's play button." });
         bx += bw + 14;
     }
-    const juce::String lm = current && current->levelMatchDb != 0.0 && levelMatch
-        ? "switch while playing to compare (level matched: as exported " + juce::String (current->levelMatchDb >= 0 ? "+" : "") + juce::String (current->levelMatchDb, 1) + " dB)"
+    const juce::String lm = shownPreview && shownPreview->levelMatchDb != 0.0 && levelMatch
+        ? "switch while playing to compare (level matched: as exported " + juce::String (shownPreview->levelMatchDb >= 0 ? "+" : "") + juce::String (shownPreview->levelMatchDb, 1) + " dB)"
         : juce::String ("switch while playing to compare") + (levelMatch ? " (level matched)" : " (not level matched)");
     text (g, lm, { bx + 4, by, w - (bx - x) - 250, 42 }, 15.5f, Weight::regular, col (C::ink2));
     segs (g, x + w - 236, by + 4, { { "Level match", levelMatch, true, [this] { setLevelMatch (true); } }, { "Off", ! levelMatch, true, [this] { setLevelMatch (false); } } }, hot);

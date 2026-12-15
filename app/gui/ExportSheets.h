@@ -107,7 +107,7 @@ public:
     void setLevelMatch (bool on);
     enum class PreviewState { none, making, made, failed };
     PreviewState previewState (std::size_t index) const;
-    const exp::PreviewResult* selectedPreview() const { return current.get(); }
+    const exp::PreviewResult* selectedPreview() const { return shownPreview.get(); }
     bool previewBusy() const { return previewJobs > 0; }
     const std::string& previewOwner() const { return owner; }
 
@@ -157,7 +157,7 @@ private:
     std::map<std::size_t, PreviewState> states;
     std::map<std::size_t, std::string> previewErrors;
     std::size_t selectedItem = 0;
-    std::shared_ptr<const exp::PreviewResult> current;
+    std::shared_ptr<const exp::PreviewResult> shownPreview;
     engine::ClipPtr clipA, clipB;
     bool playingSide = false, exportedSide = true, levelMatch = true;
     int previewJobs = 0;
