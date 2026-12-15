@@ -25,11 +25,18 @@ generated showcase library plus a generated test library (generated sounds only,
   2. Show only the exact kinds ("Identical file", "Same audio"); hide near duplicates and closest matches until they
      are validated on real material.
   3. Hide the Similar tab's content entirely.
-- **Recommended: option 1.** D-51 asks for complete duplicate and similar-sound functionality. Nothing is automatic:
+- **Recommended: option 1**, with the measured precision above in mind: the beta's purpose is to see how these
+  suggestions behave on your material, and every wrong one costs one "Not a duplicate", which is kept for good. If
+  wrong suggestions would get in the way of testing, option 2 is the safe alternative. D-51 asks for complete duplicate and similar-sound functionality. Nothing is automatic:
   every result is a suggestion, no file is deleted, moved or merged, and your decisions win over every later analysis.
   The tab and the "This build" text say what the methods are and that their accuracy on real libraries is not
   measured. Real-world accuracy can only be measured with your own judged material (E-Q5), which the beta is the
   natural way to collect.
+- **Measured on generated sounds (RESULTS.md section 6.4).** On 1,000 generated detuned-saw one-shots with gain and
+  48 kHz variants, every variant was found (recall 1.000), but only 492 of 2,063 suggested pairs were real variants
+  (precision 0.238; 0.331 at high confidence): neighbouring pitches of one timbre match. Real libraries are not
+  measured. A fix (a duration-consistency gate, `near-duplicate/0.2`) is proposed, to be evaluated before it changes
+  the app.
 - **A known error you will see (limitation L1).** Tonal synth sounds on the same note can be suggested as near
   duplicates. The beta's own generated showcase shows it: "Reese_Wide_Detuned_G1_172" and "Dread_Bass_Donk_G1_172"
   (two different generated basses, both on G1) are verified at a fingerprint score of 0.999, and the two generated F#1

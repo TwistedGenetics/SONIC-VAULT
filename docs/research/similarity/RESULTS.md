@@ -898,7 +898,14 @@ The 2,063 pairs are far more than the variants the generator made: random saw on
 
 ### 6.4 Near-duplicate suggestions against the generator's truth
 
-Pending: the bench at `8fe624d2` counts the suggested pairs whose files are variants of one generated sound (precision) and the variant pairs suggested (recall), overall and at high confidence. Generated material only.
+The bench at `8fe624d2` (second run of §6.3 on the same generated set: the same 1,000 files, 19,856 comparisons, 2,063 pairs, 264 groups; indexing 34.3 ms per decoded audio, queries p95 0.94 ms; exact search p95 2.0 and 2.1 ms at 100k) compares every suggested "Near duplicate" pair with the generator's truth (files sharing a stem are variants of one sound: gain or 48 kHz):
+
+| Suggestions | Pairs | Variants of one sound | Precision on this set | Recall of the 492 variant pairs |
+|---|---|---|---|---|
+| All (medium and high confidence) | 2,063 | 492 | **0.238** | 1.000 |
+| High confidence only | 1,487 | 492 | **0.331** | 1.000 |
+
+**Finding (limitation L1, quantified on generated material).** Every gain and 48 kHz variant was found, but about three suggestions in four were wrong: different random saw one-shots whose fundamentals lie close together. This set is deliberately hard (only tonal one-shots of one timbre, 30 % noisy) and is not a library; precision on real libraries is unknown (no owner-judged set, E-Q5). It is reported to the owner in E-Q1. **Proposal (not built, not evaluated):** `near-duplicate/0.2` adding a duration-consistency gate (gain, conversion and re-encoding keep the duration; the trims of §1 shorten the tail by at most 30 %), to be evaluated with a protocol committed first and fresh seeds (rule 13), before any change to the app.
 
 ### 6.5 The app (self-test)
 

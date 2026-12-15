@@ -205,7 +205,7 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - the export of real embeddings (waits for D's model and the owner's permission).
 
 **Open findings:**
-- **L1.** Same-note tonal sounds are suggested as near duplicates.
+- **L1.** Same-note tonal sounds are suggested as near duplicates. Quantified on 15 December in the app's own service, on 1,000 generated detuned-saw one-shots: precision 0.238 (0.331 at high confidence), recall 1.000 (RESULTS.md §6.4); proposal `near-duplicate/0.2` with a duration-consistency gate, to be evaluated on fresh seeds first.
 - **L2.** Short hats under AAC are missed at the strict point.
 - **L4.** Precision on real libraries is unknown.
 - **L6.** Pitch variants: notes of the same patch (multisampled instruments) match as pitch variants; there is no operating point below about 1 % FPR on generated audio.
