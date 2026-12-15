@@ -3,8 +3,9 @@
 For the consolidated D-51 package. Each item gives the question, the options, Stream A's recommendation and
 why, and what is paused until it is answered. Decisions already in the register (D-01 to D-51) are not asked
 again. The images are next to this file in `A/`; images marked **now** are renderings of this build's real
-code (self-test output, synthetic showcase library), and images marked **sketch** are schematic drawings of a
-proposal, not the app.
+code (self-test output, synthetic showcase library), images marked **sketch** are schematic drawings of a
+proposal, not the app, and the A-Q3 images are the app's real rendering of a proposed text behind a switch that is
+off by default.
 
 ## A-Q1. Where should edited samples and slices (virtual samples) appear outside folders and collections?
 
@@ -56,19 +57,33 @@ existing styles; AV-7 is better solved with A-Q1's listing (an inspector tab for
 
 ## A-Q3. May two texts in the approved screenshots change? They still say "arrive in Phase 3".
 
-Both are drawn in every approved main-window screenshot, so they stay until you approve:
-1. Audition bar, over the keyboard: "Keyboard and MIDI playback arrive in Phase 3". The keyboard there still does
-   not play; the sample editor's keyboard does.
-2. Module rack: "Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor
-   in Phase 3." and, in a narrow rack, "Original (never modified). Processing modules take this space in Phase 3."
+They are drawn in the approved main-window screenshots, so they stay until you approve:
+1. Audition bar, over the keyboard: "Keyboard and MIDI playback arrive in Phase 3" (6 of the 7 baselines, all but
+   `main-grid-search.png`). The keyboard there still does not play; the sample editor's keyboard does.
+2. Module rack, under the large waveform (the default, D-25; all 7 baselines): "Original (never modified).
+   Processing modules take this space in Phase 3." With View › Large Waveform in Module Rack turned off, the rack
+   shows instead "Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor
+   in Phase 3. Edits will be saved as recipes; your original files are never changed." (in no screenshot).
 
 **Proposed wording.**
 1. "Play the keyboard in the sample editor (⌘E)".
-2. "Processing modules (Region, Time, Filter, Pitch, sampler character) are in the sample editor: Edit › Open in
-   Sample Editor (⌘E)." and, narrow: "Original (never modified). Edit it in the sample editor (⌘E)."
+2. "Original (never modified). Edit it in the sample editor (⌘E)." and, with the large waveform off: "Processing
+   modules (Region, Time, Filter, Pitch, sampler character) are in the sample editor: Edit › Open in Sample Editor
+   (⌘E). Edits are saved as recipes; your original files are never changed."
+
+**Candidate images** (15 December, this branch at `38a54b92`, Linux, the app's own screenshot mode as CI runs it):
+- `A/aq3-now-and-proposed.png`: the two texts in `main-list.png`, now and proposed.
+- `A/aq3-proposed-main-list.png`: the whole proposed screen.
+- Command: `SonicVault --screenshot OUT --db … --peaks … --select Amen_Break --query "jungle bass & breaks around 170"
+  --layouts --candidate-texts`. Without `--candidate-texts` the app draws the approved texts, and all 7 renders are
+  pixel for pixel the Linux baselines.
+- With `--candidate-texts`, only those two texts change (no other pixel). CI's comparison
+  (`tools/gui/compare_screenshots.py`: mean difference at most 1.5, at most 0.5 % of pixels off by more than 48)
+  still reports PASS for them: mean 0.18, 0.15 % of pixels (`main-grid-search.png`: 0.10, 0.07 %). So CI alone
+  would not catch a change of these texts. That is why they stay behind the switch until you approve; the
+  tolerance itself is unchanged.
 
 **Recommended: approve the proposed wording and the new screenshots.** The current texts are now false.
-Candidate images with this wording: to follow in `A/` (next commit).
 **Paused:** only the two texts and their screenshot baselines. (Two texts outside the baselines, the Collections
 tab's message and the inspector's Recipe tab, are corrected without asking.)
 
