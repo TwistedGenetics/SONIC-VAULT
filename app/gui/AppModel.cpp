@@ -1005,7 +1005,7 @@ std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt
 }
 
 std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                                         const std::optional<std::string>& colour, std::string& error)
+                                                         const std::optional<std::string>& colour, std::string& error, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("create smart folder");
     if (auto why = writesBlocked()) { error = *why; return std::nullopt; }   // SV-R26
@@ -1020,7 +1020,9 @@ std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name
             auto c = organiser->createSmartFolder (name, parentId, q);
             if (! c) return c.error();
             created = c->value;
-            if (colour) return organiser->setColour (*c, colour);
+            if (colour)
+                if (auto x = organiser->setColour (*c, colour); ! x) return x;
+            if (iconId) return organiser->setIcon (*c, iconId);
             return {};
         });
     });
@@ -1030,7 +1032,7 @@ std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name
 }
 
 bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                  const std::optional<std::string>& colour, std::string& error)
+                                  const std::optional<std::string>& colour, std::string& error, bool setIcon, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("save smart folder");
     if (auto why = writesBlocked()) { error = *why; return false; }   // SV-R26
@@ -1052,7 +1054,10 @@ bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std:
                 std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent };
                 if (auto x = organiser->move (node, to, std::nullopt); ! x) return x;
             }
-            if (current->colour != colour) return organiser->setColour (node, colour);
+            if (current->colour != colour)
+                if (auto x = organiser->setColour (node, colour); ! x) return x;
+            const std::optional<std::int64_t> currentIcon = current->icon ? std::optional<std::int64_t> (current->icon->id) : std::nullopt;
+            if (setIcon && currentIcon != iconId) return organiser->setIcon (node, iconId);
             return {};
         });
     });

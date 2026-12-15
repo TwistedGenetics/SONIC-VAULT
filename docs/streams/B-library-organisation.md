@@ -375,9 +375,10 @@ Branch `integration-work/B-d51` (worktree `int-B`), from the lead's `04dfa964`, 
 | 7 | Screen 02's ↩ for Rename was not bound (deviation 1) | A pressed sidebar row takes the keyboard focus; Return renames it there; elsewhere Return keeps Phase 1's audition |
 | 8 | Screen 07's "Play in order" was not built (deviation 3) | "▶ Play in order" beside "Order: Manual" (`OrderPlayer`): the rows play one after another through the app's audition |
 | 9 | Portable collections (`.svcollection`, doc 10 §5) had no window commands | File > Export Collection… and Import Collection… (asks first, then one undo step) |
+| 10 | The smart folder editor's "Colour and icon…" opened an interim colour menu without icons (screen 05 deviation 6) | Screen 03's popover in a mode for a folder not made yet (`ColourIconPopover::showForNew`); colour and icon applied with Create or Save in the one step |
 
 **Not done (recorded):**
-- Screen 05 deviation 4 (no icon in the "Put it in" box) and 6 (the editor's "Colour and icon…" still opens the colour menu; the popover needs a mode for a folder not made yet). Low.
+- Screen 05 deviation 4 (no icon in the "Put it in" box; JUCE's combo box draws text only). Low.
 - Dragging rows from the list onto a sidebar folder to move them (doc 10 §2): the Phase 1 drag offers the original files to DAWs; owner question B-3 (c).
 - Deleting virtual samples and "Recently deleted" (doc 10 §2): no design, owner question B-4.
 - Remembering recent searches between sessions: owner question B-11.

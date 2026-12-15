@@ -126,6 +126,12 @@ class ColourIconPopover final : public juce::Component
 public:
     /** Opens the popover over owner beside `anchor` (the sidebar row, in owner coordinates). */
     static ColourIconPopover* show (juce::Component& owner, AppModel& model, std::int64_t node, juce::Rectangle<int> anchor);
+    /** For a node not made yet (the smart folder editor, screen 05 deviation 6, D-51): the same popover, but each
+        choice is handed to `onChoice` (colour, icons row id) instead of being applied; the editor applies them
+        with the node, in its one undo step. */
+    static ColourIconPopover* showForNew (juce::Component& owner, AppModel& model, juce::Rectangle<int> anchor, std::string name, std::string kindWord,
+                                          std::optional<std::string> colour, std::optional<std::int64_t> iconId,
+                                          std::function<void (std::optional<std::string>, std::optional<std::int64_t>)> onChoice);
     ColourIconPopover (AppModel& model, std::int64_t node);
     ~ColourIconPopover() override;
     void setTab (int tab) { this->tab = tab; repaint(); }
@@ -143,6 +149,7 @@ private:
     void layoutCells();
     void applyColour (std::optional<std::string> hex);
     void applyIcon (std::optional<std::int64_t> iconId);
+    void setIconFromId (std::optional<std::int64_t> iconId);
     void importPng();
     juce::Rectangle<int> panel() const { return panelBounds; }
     AppModel& model;
@@ -162,6 +169,8 @@ private:
     OrgButton removeIcon { "Remove icon" }, done { "Done", {}, true };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> panelBounds, anchorRow;
+    bool pending = false;                                              // showForNew
+    std::function<void (std::optional<std::string>, std::optional<std::int64_t>)> onPendingChoice;
 };
 
 /** Screen 09: importing a PNG as an icon. Before anything is stored the file is checked completely and
@@ -179,6 +188,8 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseUp (const juce::MouseEvent&) override {}
     std::function<void()> onImported;
+    /** For a node not made yet (node 0): the stored icon's id, instead of applying it (D-51). */
+    std::function<void (std::int64_t iconId)> onStored;
 private:
     juce::Rectangle<int> box() const;
     void close();
@@ -443,6 +454,7 @@ public:
         std::string name;
         search::SmartQuery query;
         std::optional<std::string> colour;
+        std::optional<std::int64_t> iconId;        // an existing smart folder's icon (icons row)
     };
     SmartFolderEditor (AppModel& model, Setup setup);
     ~SmartFolderEditor() override;
@@ -501,6 +513,8 @@ private:
     OrgButton addRuleButton { "Add rule", "ui.plus" }, fromSearchButton { "Add rule from current search" };
     OrgButton openAsSearch { "Open as search", "ui.search" }, cancel { "Cancel" }, create { "Create smart folder", {}, true };
     std::optional<std::string> colour;
+    std::optional<std::int64_t> iconId;            // the icons row chosen in the popover (D-51)
+    bool iconChosen = false;
     std::vector<std::pair<std::string, std::string>> categories, genres;   // slug, label
     std::vector<library::LibraryRow> libraries;
     SmartPreview preview;

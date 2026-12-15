@@ -554,7 +554,7 @@ const char* operatorNames[] = { "is", "between", "is", "is", "at least", "match"
 bool repeatable (int f) { return f == 0 || f == 3; }   // categories and genres: any of several
 } // namespace
 
-SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (std::move (s)), base (setup.query), colour (setup.colour)
+SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (std::move (s)), base (setup.query), colour (setup.colour), iconId (setup.iconId)
 {
     setWantsKeyboardFocus (true);
     juce::Desktop::getInstance().addFocusChangeListener (this);
@@ -702,6 +702,7 @@ std::optional<SmartFolderEditor::Setup> SmartFolderEditor::forExisting (AppModel
     s.name = info->name;
     s.query = *q;
     s.colour = info->colour;
+    if (info->icon) s.iconId = info->icon->id;
     return s;
 }
 
@@ -899,28 +900,21 @@ void SmartFolderEditor::addRulesFromCurrentSearch()
 
 void SmartFolderEditor::chooseColour()
 {
-    // Interim until the colour and icon popover (screen 03) is built: the approved token colours.
-    const auto& t = theme();
-    const std::pair<const char*, C> swatches[] = { { "Teal", C::sel }, { "Amber", C::amber }, { "Coral", C::coral }, { "Violet", C::violet }, { "Sky", C::sky }, { "Gold", C::gold } };
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("Colour");
-    menu.addItem (1, "No colour", true, ! colour.has_value());
-    for (int i = 0; i < 6; ++i)
+    // Screen 03's popover for the smart folder being made or edited (D-51; screen 05 deviation 6): the colour and
+    // icon are chosen now and applied with Create (or Save), in its one undo step.
+    auto* owner = getParentComponent();
+    if (owner == nullptr) return;
+    const auto anchor = owner->getLocalArea (this, colourButton.getBounds());
+    juce::Component::SafePointer<SmartFolderEditor> self (this);
+    ColourIconPopover::showForNew (*owner, model, anchor, name.getText().trim().toStdString(), "smart folder", colour, iconId,
+                                   [self] (std::optional<std::string> c, std::optional<std::int64_t> icon)
     {
-        const auto hex = "#" + t.colour (swatches[i].second).toDisplayString (false).toStdString();
-        menu.addColouredItem (i + 2, swatches[i].first, t.colour (swatches[i].second), true, colour && juce::String (*colour).equalsIgnoreCase (juce::String (hex)));
-    }
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&colourButton), [this, swatches] (int r)
-    {
-        if (r <= 0) return;
-        if (r == 1) { colour.reset(); colourButton.iconTint.reset(); }
-        else
-        {
-            const auto c = theme().colour (swatches[r - 2].second);
-            colour = "#" + c.toDisplayString (false).toStdString();
-            colourButton.iconTint = c;
-        }
-        colourButton.repaint();
+        if (self == nullptr) return;
+        self->colour = c;
+        self->iconId = icon;
+        self->iconChosen = true;
+        if (c) self->colourButton.iconTint = juce::Colour::fromString ("ff" + juce::String (c->substr (1))); else self->colourButton.iconTint.reset();
+        self->colourButton.repaint();
     });
 }
 
@@ -988,11 +982,11 @@ void SmartFolderEditor::commit()
     std::string why;
     if (setup.existing)
     {
-        if (! model.updateSmartFolder (*setup.existing, n, where, q, colour, why)) { error = why; repaint(); return; }
+        if (! model.updateSmartFolder (*setup.existing, n, where, q, colour, why, iconChosen, iconId)) { error = why; repaint(); return; }
     }
     else
     {
-        auto id = model.createSmartFolder (n, where, q, colour, why);
+        auto id = model.createSmartFolder (n, where, q, colour, why, iconId);
         if (! id) { error = why; repaint(); return; }
         Source s;
         s.kind = SourceKind::smart;
@@ -1427,14 +1421,18 @@ ColourIconPopover* ColourIconPopover::show (juce::Component& owner, AppModel& mo
 void ColourIconPopover::reload()
 {
     auto& o = model.organisation();
-    if (auto info = o.node (virt::NodeId { node }))
+    if (! pending)
     {
-        kindWord = kindWordOf (info->kind);
-        name = info->name;
-        colour = info->colour;
-        icon = info->icon;
+        if (auto info = o.node (virt::NodeId { node }))
+        {
+            kindWord = kindWordOf (info->kind);
+            name = info->name;
+            colour = info->colour;
+            icon = info->icon;
+        }
     }
-    for (auto& t : model.tree()) if (t.id == node && t.kind != TreeItem::Kind::folder && t.kind != TreeItem::Kind::library) count = t.count;
+    if (! pending)
+        for (auto& t : model.tree()) if (t.id == node && t.kind != TreeItem::Kind::folder && t.kind != TreeItem::Kind::library) count = t.count;
     if (! hex.hasKeyboardFocus (true)) hex.setText (colour ? juce::String (*colour).toUpperCase() : juce::String(), false);
     userIcons.clear();
     auto st = model.database().prepare ("SELECT id, sha256 FROM icons WHERE kind = 'custom' AND sha256 IS NOT NULL ORDER BY id");
@@ -1490,14 +1488,65 @@ void ColourIconPopover::close()
     juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
 }
 
+ColourIconPopover* ColourIconPopover::showForNew (juce::Component& owner, AppModel& model, juce::Rectangle<int> anchor, std::string name, std::string kindWord,
+                                                  std::optional<std::string> colour, std::optional<std::int64_t> iconId,
+                                                  std::function<void (std::optional<std::string>, std::optional<std::int64_t>)> onChoice)
+{
+    auto* p = new ColourIconPopover (model, 0);
+    p->pending = true;
+    p->onPendingChoice = std::move (onChoice);
+    p->name = name.empty() ? std::string ("New smart folder") : std::move (name);
+    p->kindWord = std::move (kindWord);
+    p->colour = std::move (colour);
+    p->setIconFromId (iconId);
+    p->anchorRow = anchor;
+    // Beside the button, kept inside the window.
+    const int top = juce::jlimit (8, std::max (8, owner.getHeight() - popH - 8), anchor.getCentreY() - 189);
+    const int left = juce::jlimit (8, std::max (8, owner.getWidth() - popW - 8), anchor.getRight() + 12);
+    p->panelBounds = { left, top, popW, popH };
+    p->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (p);
+    p->reload();
+    p->grabKeyboardFocus();
+    return p;
+}
+
+void ColourIconPopover::setIconFromId (std::optional<std::int64_t> iconId)
+{
+    icon.reset();
+    if (! iconId) return;
+    auto st = model.database().prepare ("SELECT kind, COALESCE(builtin_key, ''), COALESCE(sha256, '') FROM icons WHERE id = ?1");
+    st.bind (1, *iconId);
+    if (! st.step()) return;
+    virt::IconRef r;
+    r.id = *iconId;
+    r.kind = st.text (0) == "custom" ? virt::IconRef::Kind::custom : virt::IconRef::Kind::builtin;
+    r.key = r.kind == virt::IconRef::Kind::custom ? st.text (2) : st.text (1);
+    icon = r;
+}
+
 void ColourIconPopover::applyColour (std::optional<std::string> value)
 {
+    if (pending)
+    {
+        colour = value;
+        if (onPendingChoice) onPendingChoice (colour, icon ? std::optional<std::int64_t> (icon->id) : std::nullopt);
+        reload();
+        return;
+    }
     model.organise ("Could not change the colour", [&] { return model.organisation().setColour (virt::NodeId { node }, value); });
     reload();
 }
 
 void ColourIconPopover::applyIcon (std::optional<std::int64_t> iconId)
 {
+    if (pending)
+    {
+        setIconFromId (iconId);
+        if (onPendingChoice) onPendingChoice (colour, icon ? std::optional<std::int64_t> (icon->id) : std::nullopt);
+        reload();
+        return;
+    }
     model.organise ("Could not change the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, iconId); });
     reload();
 }
@@ -1511,7 +1560,8 @@ void ColourIconPopover::importPng()
         if (self == nullptr || fc.getResult() == juce::File()) return;
         auto* owner = self->getParentComponent();
         if (owner == nullptr) return;
-        IconImportDialog::show (*owner, self->model, self->node, fc.getResult().getFullPathName().toStdString(), [self] { if (self != nullptr) self->reload(); });
+        auto* d = IconImportDialog::show (*owner, self->model, self->node, fc.getResult().getFullPathName().toStdString(), [self] { if (self != nullptr) self->reload(); });
+        if (d != nullptr && self->pending) d->onStored = [self] (std::int64_t id) { if (self != nullptr) self->applyIcon (id); };   // D-51: a node not made yet
     });
 }
 
@@ -1796,7 +1846,8 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
             stored = imported->iconId;
             return {};
         });
-        if (ok && stored) model.organise ("Could not use the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, stored); });
+        if (ok && stored && node > 0) model.organise ("Could not use the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, stored); });
+        else if (ok && stored && onStored) onStored (*stored);      // a node not made yet (D-51)
         auto done = onImported;
         close();
         if (done) done();
