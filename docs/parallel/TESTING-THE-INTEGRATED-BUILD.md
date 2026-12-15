@@ -1,12 +1,12 @@
 # Testing SONIC-VAULT 0.2.0 Integrated Beta Test 1 on your Mac (draft)
 
-**What this build is.** The beta test build you named in D-51: a CI build of the integration branch `integration/2026-12-14` (pull request #15, a draft marked "CI only; do not merge"). It is Phase 1 with the library organisation and the sample editor added. No phase after Phase 1 has been accepted yet: this test is part of that. **Installing it is your decision** (Music Production Protection): nothing here asks you to install it.
+**What this build is.** The beta test build you named in D-51: a CI build of the integration branch `integration/2026-12-14` (pull request #15, a draft marked "CI only; do not merge"). It is Phase 1 with the library organisation, the sample editor, suggestions from the audio, duplicates and similar sounds, and export added. This guide covers only what is new since Phase 1. No phase after Phase 1 has been accepted yet: this test is part of that. **Installing it is your decision** (Music Production Protection): nothing here asks you to install it.
 
 It needs macOS 13 Ventura or later on an Apple Silicon Mac, as the Phase 1 build did. **Help › What Works in This Build** lists what works and what is only shown.
 
 **How to tell it apart.** Help › About This Build reads **"SONIC-VAULT 0.2.0 (Integrated Beta Test 1)"**, with its Git commit and **"Database schema: 13"** (the Phase 1 build reads "SONIC-VAULT 0.1.0 (Phase 1 test build)" and schema 7). The disk image is named `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`. (A build of pull request #15 from before the change, 15 December, still reads 0.1.0: use a newer one.)
 
-About 40 minutes for the checks below, plus the install.
+About an hour for the checks below, plus the install.
 
 ## 1. Before installing: keep a copy of your data
 
@@ -44,7 +44,7 @@ If the status at the top right of the window shows work in progress, let it fini
 
 1. Select a break and choose **Edit › Open in Sample Editor** (⌘E).
 2. In the editor, click the **Reverse** row, drag the region markers to crop, set the pitch to +3 st, and click **Normalise**. Play with **A · Processed** and **B · Original**.
-3. Click the **Fades** row: set the fade-out to 150 ms (drag the box, or click it and type) and pick a curve. Click the **Gain** row and type −4.5 dB. Use **+ Add** in the Effects header to add an equaliser or a stereo width, then click it to set a band or the width. Then type a fade longer than the sample: it is refused, and the reason appears over the waveform. How these settings look (PB-1 to PB-10) is not approved yet: say what you think of them.
+3. Click the **Fades** row: set the fade-out to 150 ms (drag the box, or click it and type) and pick a curve. Click the **Gain** row and type −4.5 dB. Use **+ Add** in the Effects header to add an equaliser or a stereo width, then click it to set a band or the width. Then type a fade longer than the sample: it is refused, and the reason appears over the waveform. With **+ Add**, add a **Vintage sampler** too: choose the SP-1200, MPC60 or S1000 style and set Drive and Mix, and listen with **A · Processed**. The styles are inspired by those samplers, not emulations; S950 and Amiga are dimmed until you decide their rate (owner question C-16). How these settings look (PB-1 to PB-11) is not approved yet: say what you think of them.
 4. Press ⌘Z in the editor: it undoes the editor's last edit only. Edit › Undo in the main window still offers its own last step.
 5. **Save**. The version appears in the editor's version list. Close the editor and open it again on the same sample: your edits, including the fade and the gain, are there.
 6. Click the **Spectrogram** tab: the processed result (A) or the original (B) as a spectrogram. Its design is not approved yet: say what you think of it (colours, frequency labels, detail).
@@ -93,17 +93,59 @@ says "Measuring suggestions"). You can pause it like any scan.
 4. Tell us which suggestions were wrong, with the sample's type (loop, one-shot) and what you expected. These are the
    first real-world observations; every accuracy figure so far is from generated sounds.
 
+## 7b. Duplicates and similar sounds (about 5 minutes; Stream E, experimental)
+
+After a scan, every sound is analysed for similarity in the background. The files are only read. It pauses while a
+scan runs or analysis is paused.
+
+1. Select a sample and open the inspector's **Similar** tab. Its last line reads "Similarity index: N sounds" and
+   says whether indexing is still running; wait until nothing is waiting.
+2. **Duplicates**: copies of the selected sample, as **Identical file** (the same bytes), **Same audio** (other
+   bytes, the same decoded audio) or **Near duplicate** (the same sound after a gain change, trim, sample-rate
+   conversion or re-encoding, with its score). If you know a sample that has a copy in your library, select it.
+3. On a near duplicate, click **Not a duplicate** or **Is a duplicate**, then **Undo**. Your decision is kept
+   through rescans. Nothing is deleted, moved or merged.
+4. **Closest matches**: the nearest sounds, with **Compare by** **Spectral** or **Pitch-independent**. Click a match
+   to hear it. The other Compare by choices are dimmed with their reason (Overall needs an audio embedding model,
+   none is chosen yet, D-13).
+5. Tell us which matches made sense and which did not. These are measurements of the sound, not an AI model, and
+   how well they find musically similar sounds has not been measured on real libraries.
+
+## 7c. Export and sample packs (about 10 minutes; Stream F)
+
+The export screens follow the proposed designs, not yet approved. **Every device profile is "UNTESTED ON THE
+DEVICE"**: the screens, the manifest and the report say so, and nothing here claims that a device loads the export.
+**MPC programs are written from public format knowledge only: hardware compatibility unverified.** Export to a
+folder on your Mac's internal disk, not onto a device or into a library folder.
+
+1. Choose the collection from section 3 in the sidebar, then **File › Export…**. In the sheet, pick a target (for
+   example **Folder of WAV files (DAW, computer)**), Folder or ZIP, and a destination with **Choose…**. The checks run before anything is
+   written; if one fails, the sheet says why and Export stays off. A destination inside a library is refused.
+2. Choose **Keep every file exactly as it is** (copied byte for byte) or **Convert what the target does not take**,
+   then **Export**. The export runs with progress and Stop. At the end, the report says every file was read back
+   and checked against the plan.
+3. In Finder, open the export: the samples and the manifest. Your source files are unchanged.
+4. Select one sample and choose **File › Export Selection…**. In the sample editor, a saved edited sample has its
+   own **Export**.
+5. Click the **Pack builder** tab at the top of the window: your pack projects and collections, each with Export and
+   Kit builder.
+6. **File › Kit Builder…** with the collection chosen in the sidebar: 16 pads, velocity layers and round robins,
+   with its issues listed, as an SFZ, Decent Sampler or MPC program. Load an SFZ or Decent Sampler kit in software
+   you use if you like; do not copy anything to a hardware device for this test.
+7. Not built yet: previews (A/B), mono conversion, the pack metadata editor, naming templates and batch variations,
+   and the kept-renders cleanup.
+
 ## 8. What to send back
 
 1. The commit from Help › About This Build.
-2. One line per step of sections 3 to 7 ("as expected" is enough), and anything that clicked, stuttered or looked wrong.
+2. One line per step of sections 3 to 7c ("as expected" is enough), and anything that clicked, stuttered or looked wrong.
 3. Whether you keep this build or went back to Phase 1 (and, if you went back, that you restored your copy).
 4. If something failed: **Help › Show App Data Folder** and `sonic-vault.log`. It contains file paths from your library, so look through it first.
 
 ## 9. What this does not cover
 
 - This beta test accepts nothing: each phase's exit criteria are still reviewed by you before that phase is accepted.
-- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification (key, tempo and root note from the audio are suggestions only, section 7a), time stretching and pitch shift that keeps the length, the editor's other effects (compressor, saturation, filter, transient shaper, DC removal), edited samples and slices outside folders and collections (where they should appear is your decision), deleting an edited sample, a shared collection file with its audio, dragging the tile out to a DAW.
+- The placeholders in Help › What Works in This Build: AI classification (key, tempo and root note from the audio are suggestions only, section 7a); Find Similar Sounds' Overall mode and the other dimmed Compare by choices, and Repitched copy and Same sound, other note (section 7b); export previews, mono conversion, the pack metadata editor, naming templates and the kept-renders cleanup (section 7c); time stretching and pitch shift that keeps the length; the editor's other effects (compressor, saturation, filter, transient shaper, DC removal); edited samples and slices outside folders and collections (where they should appear is your decision); deleting an edited sample; a shared collection file with its audio; dragging the tile out to a DAW.
 - The look of the Spectrogram tab and of the Virtual marks: neither is in an approved design yet.
 - No measurements on your Mac are asked for here, and none are claimed: CI ran this build only on generated test sounds.
-- DAW drag-and-drop, hardware devices, Intel Macs and Windows.
+- DAW drag-and-drop, hardware devices (no export has been loaded on a device; every device profile is untested on the device, MPC programs unverified), Intel Macs and Windows.

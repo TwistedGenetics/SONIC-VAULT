@@ -1810,8 +1810,9 @@ private:
 // the Phase 1 lines). Plain ASCII: juce::String reads a const char* as ASCII.
 const char* const buildStatusText =
     "THIS BUILD: " SV_PRODUCT_NAME " " SV_VERSION " " SV_BUILD_NAME "\n\n"
-    "A beta test build: Phase 1 with the library organisation and the sample editor added. Nothing after Phase 1 is "
-    "accepted yet. This list says what you can use and what is only shown.\n\n"
+    "A beta test build: Phase 1 with the library organisation, the sample editor, suggestions from the audio, duplicates "
+    "and similar sounds, and export added. Nothing after Phase 1 is accepted yet. This list says what you can use and "
+    "what is only shown.\n\n"
     "WORKS IN THIS BUILD\n\n"
     "Library (as in Phase 1)\n"
     "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
@@ -1866,6 +1867,9 @@ const char* const buildStatusText =
     "set fade lengths, curves and tension, gain in dB, the equaliser's bands and the width. Each change is one step of "
     "the editor's history. An edit that cannot be made is refused, and the reason is shown over the waveform. How these "
     "settings look is not approved by you yet (PB-1 to PB-10).\n"
+    "- Vintage sampler: + Add in the Effects header adds it; click it to choose the SP-1200, MPC60 or S1000 style and set "
+    "Drive and Mix. The styles are inspired by those samplers and measured against Sonic Vault's own specification; no "
+    "hardware emulation is claimed. How its settings look is not approved by you yet (PB-11).\n"
     "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
     "makes a separate edited sample.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
@@ -1911,7 +1915,7 @@ const char* const buildStatusText =
     "pack QA), with the reasons when the export cannot start. The export runs in the background with progress and Stop; "
     "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
     "and the job is recorded in your library.\n"
-    "- Kit builder (File > Kit Builder): 16 pads from a collection, velocity layers, round robins, issues, SFZ, Decent Sampler "
+    "- Kit builder (File > Kit Builder): 16 pads from a collection or folder, velocity layers, round robins, issues, SFZ, Decent Sampler "
     "or MPC program.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
@@ -1923,8 +1927,9 @@ const char* const buildStatusText =
     "in the library list or in search yet. They cannot be deleted yet, only removed from a folder or collection.\n"
     "- A shared collection file does not carry the audio yet.\n"
     "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
-    "Classic Akai and the vintage sampler: unavailable until measured; no hardware emulation is claimed.\n"
-    "- Editor effects other than fades, gain, the equaliser and stereo width: compressor, saturation, filter, "
+    "Classic Akai: unavailable until measured; no hardware emulation is claimed. The vintage sampler's S950 and Amiga "
+    "styles are listed but unavailable until you decide their sample rate (C-16).\n"
+    "- Editor effects other than fades, gain, the equaliser, stereo width and the vintage sampler: compressor, saturation, filter, "
     "transient shaper and the others are not implemented. DC removal is unavailable.\n"
     "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
     "and the playable zone is fixed at an octave each way.\n"
@@ -2166,8 +2171,10 @@ public:
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
             m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
             m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
-            m.addItem (14, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));   // D-51, doc 10 §5
-            m.addItem (15, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
+            // D-51, doc 10 §5 (Stream B). 17 and 18, not 14 and 15: those are Stream F's Export and Kit Builder below, and
+            // menuItemSelected is given the ID alone (the integration self-test checks every ID is used once).
+            m.addItem (17, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));
+            m.addItem (18, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
             m.addSeparator();
             // Stream F (D-51): export of the sidebar's collection or project, the browser's folder or the selection
             m.addItem (14, juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
@@ -2285,8 +2292,8 @@ public:
             });
             return;
         }
-        if (id == 14 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
-        if (id == 15 && content) { importPortableCollection (*content, model, restoreChooser); return; }
+        if (id == 17 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
+        if (id == 18 && content) { importPortableCollection (*content, model, restoreChooser); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {
@@ -2661,6 +2668,7 @@ public:
         check (before.collectionItems.size() == 1 && before.membership.size() >= 1 && std::find (before.smartResults.begin(), before.smartResults.end(), amen) != before.smartResults.end(),
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        checkMenuIds();
         startTimer (100);
     }
     ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
@@ -2699,6 +2707,31 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
+        Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */
+    void checkMenuIds()
+    {
+        juce::MenuBarModel& bar = *window;
+        const auto names = bar.getMenuBarNames();
+        std::map<int, std::string> seen;
+        std::string clashes;
+        int items = 0;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            auto menu = bar.getMenuForIndex (i, names[i]);
+            for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+            {
+                const auto& item = it.getItem();
+                if (item.itemID == 0) continue;   // separators, headers, submenu titles
+                const auto label = (names[i] + " > " + item.text).toStdString();
+                ++items;
+                if (const auto [at, fresh] = seen.emplace (item.itemID, label); ! fresh)
+                    clashes += " " + std::to_string (item.itemID) + " is " + at->second + " and " + label + ";";
+            }
+        }
+        check (items > 20 && clashes.empty(), "every menu item has its own ID (" + std::to_string (items) + " items in "
+                                                   + std::to_string (names.size()) + " menus), so each runs its own command" + clashes);
     }
     void fail (const std::string& why)
     {
@@ -3268,9 +3301,12 @@ private:
                     const auto icon = org.builtinIcon ("genre.jungle");
                     std::string why;
                     const auto stepsBefore = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
-                    const auto made = icon ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, std::string ("#33B9A9"), why, *icon) : std::nullopt;
+                    // the colour as the popover's first swatch writes it (the organisation palette, from the theme; AP-04)
+                    const auto swatch = organisationSwatches (false)[1];
+                    const std::string colour = swatch ? ("#" + swatch->toDisplayString (false).toUpperCase()).toStdString() : std::string();
+                    const auto made = icon && ! colour.empty() ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, colour, why, *icon) : std::nullopt;
                     const auto info = made ? org.node (sv::virt::NodeId { *made }) : sv::Result<sv::virt::NodeInfo> (sv::Error { "not_found", why });
-                    const bool styled = info && info->colour == std::optional<std::string> ("#33B9A9") && info->icon && info->icon->key == "genre.jungle";
+                    const bool styled = info && info->colour == std::optional<std::string> (colour) && info->icon && info->icon->key == "genre.jungle";
                     const auto stepsAfter = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
                     model->undo();
                     check (styled && stepsAfter == stepsBefore + 1 && made && ! org.node (sv::virt::NodeId { *made }).ok(),
