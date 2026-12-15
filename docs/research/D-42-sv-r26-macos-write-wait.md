@@ -421,7 +421,7 @@ started for this). Hosted runner: Apple M1 (Virtual), 3 logical CPUs; SQLite 3.5
   often enough on hosted macOS to fail again. Eight passing runs are not evidence of absence.
 
 **Options that would lower the exposure without changing the limit** (for the lead; none applied):
-- (a) The section 9 open question: the background writer commits between files as soon as an interface write is
+- (a) The open question in Stream A's review package (§9): the background writer commits between files as soon as an interface write is
   waiting (`interactiveWaitingAt` in `sv_db`). That shortens the scanner's transactions, but not a stall inside a
   single file call.
 - (b) The stress workflow (section 7), to catch a recurrence on purpose with these diagnostics.
