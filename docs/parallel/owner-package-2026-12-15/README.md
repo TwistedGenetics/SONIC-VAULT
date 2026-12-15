@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:40 (Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 (Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
