@@ -3282,9 +3282,12 @@ private:
                     const auto icon = org.builtinIcon ("genre.jungle");
                     std::string why;
                     const auto stepsBefore = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
-                    const auto made = icon ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, std::string ("#33B9A9"), why, *icon) : std::nullopt;
+                    // the colour as the popover's first swatch writes it (the organisation palette, from the theme; AP-04)
+                    const auto swatch = organisationSwatches (false)[1];
+                    const std::string colour = swatch ? ("#" + swatch->toDisplayString (false).toUpperCase()).toStdString() : std::string();
+                    const auto made = icon && ! colour.empty() ? model->createSmartFolder ("D-51 jungle", std::nullopt, smartQuery, colour, why, *icon) : std::nullopt;
                     const auto info = made ? org.node (sv::virt::NodeId { *made }) : sv::Result<sv::virt::NodeInfo> (sv::Error { "not_found", why });
-                    const bool styled = info && info->colour == std::optional<std::string> ("#33B9A9") && info->icon && info->icon->key == "genre.jungle";
+                    const bool styled = info && info->colour == std::optional<std::string> (colour) && info->icon && info->icon->key == "genre.jungle";
                     const auto stepsAfter = db.scalarInt ("SELECT count(*) FROM command_journal WHERE command = 'organisation.change' AND undone = 0");
                     model->undo();
                     check (styled && stepsAfter == stepsBefore + 1 && made && ! org.node (sv::virt::NodeId { *made }).ok(),
