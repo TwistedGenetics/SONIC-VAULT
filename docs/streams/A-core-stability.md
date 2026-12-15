@@ -182,12 +182,18 @@ in `docs/parallel/owner-questions/A/`.
 - **No test reproduces the race** (a timing race). A guard test is new (`1f7ef1ae`): 3.51.3 or later in pinned builds,
   skipped with the system SQLite.
 - PR #14's run 49201733924, read from its job logs.
-- The local suite on the released 3.55.0 amalgamation under ASan and UBSan, and the downgrade check: LOCAL-RESULTS.
+- Integration run 17 (49446656675, `e1db3339`), read from its job logs: the guard test passed on macOS, macOS TSan,
+  Linux ASan and Windows, all on "SQLite 3.55.0". Each job failed only the three intended tests.
+- Not run: a local build on 3.55.0, and so the downgrade check. The local asan build was dropped under the
+  throughput rule; the procedure is in the package's section 6.
 
 **KI-72** (`ea7a89ee`).
 - The second failure was `hdiutil create` while other disk-image tests ran `hdiutil` in parallel.
 - Now: one `hdiutil` call at a time across test processes; `hdiutil`'s message kept; create and attach tried again
   only on transient system errors (as `make_dmg.sh`); detach rule unchanged. A new test of the rule runs on Linux too.
+- Run 17 (49446656675): both KI-72 tests and all five disk-image tests passed in both macOS jobs: SV-R38's two (APFS
+  volume; external-drive audition), SV-R42's and SV-R44's two mounted-alias tests. No create or attach was retried (no `[KI-72] hdiutil …
+  attempt` line in either log). One clean run is not yet evidence of a fix.
 
 **D-42** (`de3f5d67`, the note's section 9).
 - Eight hosted macOS runs with the diagnostics: interface write waits at most 13.8 to 44.4 ms; no interface
