@@ -123,9 +123,17 @@ nothing: the recommended answer is in use until you decide.
   - It keeps every virtual sample recoverable until you say otherwise.
   - Slices and editor variations are often in no folder, so an automatic 30-day deletion could remove work
     you still reach from the editor.
-- **Paused until answered:** deleting a virtual sample, and moving unreferenced virtual samples to Recently
-  deleted when a folder is deleted (today: (c)). The view needs a design for your approval; one can be drawn
-  in the approved style as soon as the option is chosen.
+- **Built provisionally as (b)** (the lead, 15 December 03:26: reversible, so built with the recommended answer):
+  - a virtual row's menu has Move to Recently Deleted;
+  - the sidebar shows "Recently deleted" while it holds anything, and opens its list;
+  - Put Back is one undo step and restores everything exactly; Delete Now asks first and is permanent;
+  - deleting a folder moves the virtual samples only it used there, except a slice whose marker still points at
+    it;
+  - nothing is deleted automatically.
+
+  If you choose (a), a 30-day removal is added; if (c), the commands are removed. Stored data needs no change
+  either way.
+- **Paused until answered:** nothing.
 
 ### B-5. What an independent copy keeps (D-09)
 
