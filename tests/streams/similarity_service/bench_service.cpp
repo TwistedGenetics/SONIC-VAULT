@@ -4,10 +4,11 @@
 // 1. Exact search (BruteForceIndex, float16) at the two vector sizes the app stores (66 and 160 values), at 10k
 //    and 100k items: random unit vectors (the cost of exact search does not depend on the values), 200 queries
 //    each, one thread: p50 and p95 latency, and heap bytes.
-// 2. The service end to end on a generated library of SV_BENCH_FILES WAV files (default 1,000; families of
-//    a sound and its gain, 48 kHz and noise variants): scan, indexing time per decoded audio, fingerprint
-//    comparisons, cache bytes per item, and findSimilar + duplicatesOf latency with rows (the query the Similar
-//    tab makes on its worker), p50 and p95 over every sample.
+// 2. The service end to end on a generated library of SV_BENCH_FILES WAV files (default 1,000; random detuned
+//    saw one-shots, some with noise, and gain and 48 kHz variants of some): scan, indexing time per decoded audio,
+//    fingerprint comparisons, cache bytes per item, findSimilar + duplicatesOf latency with rows (the query the
+//    Similar tab makes on its worker), p50 and p95 over every sample, and the near-duplicate suggestions against the
+//    generator's truth (variants share a file stem): precision and recall on this generated set only.
 // Generated data only: these are cost measurements, not accuracy.
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
@@ -22,7 +23,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <random>
+#include <set>
 
 namespace fs = std::filesystem;
 namespace svc = sv::similarity::service;
@@ -154,17 +157,50 @@ TEST_CASE ("bench: the similarity service on a generated library", "[.bench][sim
         auto q = db->prepare ("SELECT id FROM sample_files WHERE status = 'analysed' ORDER BY id");
         while (q.step()) ids.push_back (q.int64 (0));
     }
+    // The generator's truth: files sharing a stem ("s12", "s12 -4dB", "s12 48k") are variants of one sound.
+    std::map<std::int64_t, std::string> stem;
+    {
+        auto q = db->prepare ("SELECT id, filename FROM sample_files");
+        while (q.step())
+        {
+            auto f = q.text (1);
+            f = f.substr (0, f.find_first_of (" ."));
+            stem[q.int64 (0)] = f;
+        }
+    }
+    std::map<std::string, int> perStem;
+    for (const auto& [id, s] : stem) ++perStem[s];
+    std::int64_t truePairs = 0;
+    for (const auto& [s, n] : perStem) truePairs += (std::int64_t) n * (n - 1) / 2;
+    std::set<std::pair<std::int64_t, std::int64_t>> suggested, suggestedHigh;
     std::vector<double> sim, dup;
     for (const auto id : ids)
     {
         const auto a = clk::now();
         const auto r = service->findSimilar (*db, id, svc::CompareBy::spectral, 20);
         const auto b = clk::now();
-        (void) service->duplicatesOf (*db, id);
+        const auto d = service->duplicatesOf (*db, id);
         dup.push_back (ms (clk::now() - b));
         sim.push_back (ms (b - a));
         REQUIRE (r.state == svc::SimilarResult::State::ok);
+        for (const auto& e : d.entries)
+            if (e.kind == sv::similarity::Classification::nearDuplicate)
+            {
+                suggested.insert ({ std::min (id, e.sampleId), std::max (id, e.sampleId) });
+                if (e.confidence == sv::similarity::Confidence::high) suggestedHigh.insert ({ std::min (id, e.sampleId), std::max (id, e.sampleId) });
+            }
     }
+    std::int64_t correct = 0, highCorrect = 0;
+    for (const auto& [x, y] : suggested)
+        if (stem[x] == stem[y]) ++correct;
+    for (const auto& [x, y] : suggestedHigh)
+        if (stem[x] == stem[y]) ++highCorrect;
+    std::printf ("high confidence only: %zu pairs, precision %.3f, recall %.3f\n", suggestedHigh.size(),
+                 suggestedHigh.empty() ? 0.0 : (double) highCorrect / (double) suggestedHigh.size(), truePairs == 0 ? 0.0 : (double) highCorrect / (double) truePairs);
+    std::printf ("near-duplicate suggestions on this generated set (one-shot saws and noise; not real-world accuracy): %zu pairs suggested, "
+                 "%lld of them variants of one sound (precision %.3f); %lld of %lld variant pairs suggested (recall %.3f)\n",
+                 suggested.size(), (long long) correct, suggested.empty() ? 0.0 : (double) correct / (double) suggested.size(),
+                 (long long) correct, (long long) truePairs, truePairs == 0 ? 0.0 : (double) correct / (double) truePairs);
     service.reset();   // closes the cache (its write-ahead log is folded into the file)
     std::error_code ec;
     const auto cacheBytes = fs::file_size (opt.cache, ec);
