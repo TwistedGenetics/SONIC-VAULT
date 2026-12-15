@@ -175,12 +175,20 @@ the check unchanged). B's D-51 work (virtual sample Info tab AV-7, row commands 
 the D-09 copier, batch undo, collection export and import, Play in order) merged on top of run 17 and the records; five app files auto-merged.
 Local gui suite and self-tests on the merged tree queued.
 
-**Run 19 (`bcc68069`, run 49462112372, started 04:20): all six streams' D-51 work.** D's suggestions, E's Similar tab, F's export GUI,
+**Run 19 (`bcc68069`, run 49462112372): all six streams' D-51 work; superseded by run 20 before its sanitizer jobs finished.** New failures
+beyond the 3 intended, each sent to its stream and fixed for run 20: C's vintage peak above full scale (test_vintage.cpp:343, 1.076 and 1.016;
+fixed in the processing, target unchanged, `cdaacc5e`); F's export service test (4 assertions: root name, ZIP name, destination-exists
+refusal) and export self-test (2 of 10 checks); B's Recently deleted test did not run on Windows (the section sign in its name; renamed,
+`97a02e67`); the macOS integration self-test, run in CI for the first time, failed 3 focus checks (the app is not activated when started
+from a shell; A's self-test now activates it as a click would, `f8fbfd0d`). Windows 625/631 (incl. the skipped-name case), macOS 643/648. D's suggestions, E's Similar tab, F's export GUI,
 C's vintage sampler, B's Recently deleted and organisation items, A's 0.2.0 naming, menu-ID fix (with a self-test that every menu ID is
 unique) and the theme-literal fix; CI now also runs the integration, similarity and export self-tests. Lead merge notes: app files
 union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, app/CMakeLists.txt); one merge error of the lead's (a lost
 `return; }` in the self-test dispatch) was caught by the local build and fixed in `36a1fd96`; one merge defect (B's and F's File-menu IDs
 14 and 15 collided) was caught by A's review and fixed in `e573a443`. Local build of `e268da00` (A to F without A's last fixes) compiled.
+
+**Run 20 (`1be11acd`, run 49467193172, started about 05:00):** run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
+peak fix, E's latest similarity work and the Windows test-name fix. F's export fixes are still to come.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
