@@ -3166,6 +3166,7 @@ void VirtualInspector::update()
         if (auto i = virt::virtualSampleInfo (model.organisation().database(), *id); i && ! i->trashed) next = std::move (*i);
     const bool other = next.id != info.id;
     info = std::move (next);
+    if (other) scrollY = 0;
     // A field being typed in keeps its text; another sample, or one not being edited, shows the stored value.
     if (other || ! name.hasKeyboardFocus (true)) name.setText (utf8 (info.name), false);
     if (other || ! notes.hasKeyboardFocus (true)) notes.setText (utf8 (info.notes.value_or ("")), false);
@@ -3207,13 +3208,22 @@ void VirtualInspector::resized()
     const float subH = 2 * 18.0f;                                  // up to two lines are reserved
     const float boxY = 4 + 22 + 6 + subH + 14;
     const float vx = vPad + vKey + vGapX;
-    name.setBounds (juce::Rectangle<float> (vx, boxY + vPad + vHead + 8, w - vx - vPad, vTall).toNearestInt());
     float boxH = vPad + vHead + 8 + vPad - vGap;
     for (int i = 0; i < 6; ++i) boxH += rowHeight (i) + vGap;
     notesTop = boxY + boxH + 12;
-    notes.setBounds (juce::Rectangle<float> (vPad, notesTop + vPad + vHead + 8, w - 2 * vPad, vNotesH).toNearestInt());
     buttonTop = notesTop + vPad + vHead + 8 + vNotesH + vPad + 12;
-    open.setBounds (0, (int) buttonTop, open.idealWidth(), 34);
+    // The content (paint() measures the note at its end); scrolled by scrollY.
+    scrollY = juce::jlimit (0.0f, std::max (0.0f, contentHeight - (float) getHeight()), scrollY);
+    name.setBounds (juce::Rectangle<float> (vx, boxY + vPad + vHead + 8 - scrollY, w - vx - vPad, vTall).toNearestInt());
+    notes.setBounds (juce::Rectangle<float> (vPad, notesTop + vPad + vHead + 8 - scrollY, w - 2 * vPad, vNotesH).toNearestInt());
+    open.setBounds (0, (int) (buttonTop - scrollY), open.idealWidth(), 34);
+}
+
+void VirtualInspector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    const float before = scrollY;
+    scrollY = juce::jlimit (0.0f, std::max (0.0f, contentHeight - (float) getHeight()), scrollY - wheel.deltaY * 80.0f);
+    if (scrollY != before) { resized(); repaint(); }
 }
 
 void VirtualInspector::paint (juce::Graphics& g)
@@ -3222,6 +3232,7 @@ void VirtualInspector::paint (juce::Graphics& g)
     if (info.id <= 0) return;
     const float w = (float) getWidth();
     float y = 4;
+    g.addTransform (juce::AffineTransform::translation (0, -scrollY));
     // Title: the name, 18 px bold, and the sky "Virtual" tag the browser's rows carry (AV-1).
     g.setFont (t.fontPx (18, Weight::bold));
     const auto tag = juce::String ("Virtual");
@@ -3322,11 +3333,14 @@ void VirtualInspector::paint (juce::Graphics& g)
     g.setColour (t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
     t.drawIcon (g, "ui.lock", { 12, y + 11, 18, 18 }, t.colour (C::sel));
     l.draw (g, { 40, y + 10, w - 52, l.getHeight() });
+    const float height = y + safe.getHeight() + 8;
+    if (height != contentHeight) { contentHeight = height; juce::MessageManager::callAsync ([safe2 = juce::Component::SafePointer<VirtualInspector> (this)] { if (safe2 != nullptr) safe2->resized(); }); }
 }
 
-void VirtualInspector::mouseUp (const juce::MouseEvent& e)
+void VirtualInspector::mouseUp (const juce::MouseEvent& event)
 {
     if (info.id <= 0) return;
+    const auto e = event.withNewPosition (event.position.translated (0, scrollY));   // the content's coordinates
     if (ratingArea.expanded (2).contains (e.position))
     {
         // As Phase 1's Info tab: the star under the pointer; the current rating again clears it.

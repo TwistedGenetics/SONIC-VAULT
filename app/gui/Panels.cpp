@@ -1583,7 +1583,7 @@ void Browser::paint (juce::Graphics& g)
         const float ow = textWidth (t.fontPx (14), "Order: ") + textWidth (of, order) + 10 + 22 + 10;
         // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
         const bool playing = orderPlayer && orderPlayer->active();
-        const auto playText = juce::String::fromUTF8 (playing ? "â  Stop" : "â¶ Play in order");
+        const auto playText = juce::String::fromUTF8 (playing ? "\xE2\x96\xA0 Stop" : "\xE2\x96\xB6 Play in order");
         const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
         playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
         orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };

@@ -364,6 +364,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    /** Taller than a short inspector (with the rack open): the view scrolls with the wheel. */
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 private:
     void edit (const virt::VirtualSampleEdit& e);
     void commitName();
@@ -374,7 +376,7 @@ private:
     OrgButton open { juce::String::fromUTF8 ("Open in editor  \xE2\x8C\x98" "E") };
     juce::Rectangle<float> ratingArea, heartArea;
     std::vector<std::pair<std::optional<juce::Colour>, juce::Rectangle<float>>> swatchAreas;
-    float notesTop = 0, buttonTop = 0;
+    float notesTop = 0, buttonTop = 0, scrollY = 0, contentHeight = 0;
 };
 
 /** Stream B, D-51 (doc 10 §2; screen 04's keyboard alternatives): the commands of row `index` of a folder's,
