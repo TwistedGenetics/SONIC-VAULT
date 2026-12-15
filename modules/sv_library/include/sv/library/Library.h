@@ -140,6 +140,10 @@ struct ScanOptions
     bool c4IsMiddleC = false;
     std::filesystem::path peaksDatabase;       // cache file; empty = no peak cache
     std::string reason;                        // why this scan was started (SV-R25), for logs and reports
+    /** Stream D (D-51): after the decode pass, the suggestion pass measures tempo, key, root note and the octave
+        check for files whose suggestions are missing or outdated (ml_Suggestions.h). Suggestions never change a
+        resolved value. Off by default; the app turns it on. */
+    bool suggestions = false;
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;
@@ -157,6 +161,11 @@ struct ScanProgress
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
     std::atomic<std::int64_t> failedUnchanged { 0 };   // known failures skipped because unchanged (SV-R25)
     std::atomic<std::int64_t> workerLimitReductions { 0 };   // times the app lowered the worker limit (SV-R26)
+    /** Stream D (D-51): the suggestion pass (ScanOptions::suggestions). While it runs, state stays 2 (analysing, or 3
+        when paused) and `suggesting` is true. */
+    std::atomic<bool> suggesting { false };
+    std::atomic<std::int64_t> suggestionTotal { 0 }, suggestionDone { 0 };
+    std::atomic<double> suggestionSeconds { 0 };
     // SV-R42: discovery, summed over the libraries scanned (details per library in scan_jobs.discovery_json).
     std::atomic<std::int64_t> directoriesVisited { 0 }, directoriesUnreadable { 0 }, filesSeen { 0 }, excludedFiles { 0 }, recognisedByContent { 0 };
     std::atomic<double> startedAt { 0 }, analysingSince { 0 }, finishedAt { 0 };   // monotonic seconds
