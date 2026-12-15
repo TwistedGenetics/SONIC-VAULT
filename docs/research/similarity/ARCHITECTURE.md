@@ -16,7 +16,7 @@
     - HNSW (own) and the four-index comparison;
     - the reference-Mac package, part A;
     - the conservative decision carry-over.
-- **Not integrated.** Production work waits for Stream D's embeddings (contract C2) and for the lead's schema and module decisions. `sv_similarity` builds and is tested in isolation.
+- **Integrated (15 December 2026, D-51, branch `integration-work/E-app`).** The app links `sv_similarity_service` (new; `modules/sv_similarity_service/`), which indexes on its own thread and serves the inspector's Similar tab: duplicates (D-43's wording), near duplicates verified with the fingerprint, Find Similar Sounds over two DSP vectors stored in `feature_vectors`, and your pair decisions. Real embeddings still wait for Stream D's model (D-13): `embeddings` stays empty. Details: [docs/streams/E-similarity.md](../../streams/E-similarity.md), session of 15 December; measurements: [RESULTS.md](RESULTS.md) §6. `sv_similarity` itself stays free of database access and file writes (its source scan in `test_kinds.cpp`).
 - **Figures.** Every figure is one of three kinds:
   - **measured** on the sandbox: the shared 2-core x86-64 VM, one core, not the reference Mac. Source: [RESULTS.md](RESULTS.md);
   - **computed** from array sizes or arithmetic, and labelled so;
@@ -89,6 +89,10 @@ flowchart LR
 | `Fingerprint.h` | `fingerprint/0.1-proto`, with a streaming builder |
 | `NearDuplicates.h` | star grouping |
 | `MockEmbedding.h` | the mock C2 provider |
+| `SpectralSummary.h` | `fp-summary/0.1-proto` from mono PCM (`spectralSummaryMono`): the C++ port of `fingerprint.summary_vector`, with a Python parity fixture (15 December) |
+| `SimilarityFeatures.h` | one read of a C1 source gives the fingerprint, the spectral summary and the pitch-invariant summary, each exactly as its own function; the fingerprint cache format SVFP 1 (15 December) |
+
+**`sv_similarity_service`** (15 December, `modules/sv_similarity_service/`, links `sv_db`, `sv_audio_io` and `sv_library`): `LibrarySimilarity` (the indexing thread, the exact indexes, near-duplicate verification and grouping, `findSimilar`, `duplicatesOf`, `decide`, `withdraw`). Its own source scan (`test_service_invariants.cpp`) checks that it deletes nothing but the derived near groups and only ends decisions.
 
 Parity with the Python prototypes is tested ([RESULTS.md](RESULTS.md) §3.1).
 
@@ -411,8 +415,8 @@ For a noise-free patch, another note is practically a pitch shift that keeps the
 | Vector files | Cache directory: raw float16 rows of the embeddings, one file per (model, preprocessing, mode) | Rebuildable |
 | IVF-Flat index files | Cache directory, format `SVIF` version 1 (implemented): parameters, centroids, lists, ids, tombstones, the index's own rows, and the digest of the vector file. The vectors are read back from that file on load, after the digest check. The same refusals as IVF-PQ | Rebuildable |
 | IVF-PQ index files | Cache directory, format `SVIP` version 1 (implemented): parameters, centroids, codebooks, lists, codes, ids, tombstones, the digest of the vector file it was built from, and a checksum. Loading refuses a damaged file, another version, or other vectors. One row in `ann_indexes` (with `preprocessing_version`, migration 11) | Rebuildable |
-| Fingerprints | Sidecar cache database keyed by `(audio_hash, method_version)` (like the peaks cache) | Rebuildable from PCM |
-| Summary vectors (66-d float16) | A small table or vector file per method version (proposed with the scanner hook) | Rebuildable from PCM |
+| Fingerprints | Sidecar cache database `similarity-cache.sqlite` beside the peaks cache, keyed by audio hash and the features version, format SVFP 1; also each item's outcome and the verified pairs at or above the threshold (15 December) | Rebuildable from PCM |
+| Summary vectors (66-d float16) | `feature_vectors`, mode `spectral`, `fp-summary/0.1-proto` (15 December; the pitch-invariant vector as mode `pitch_invariant`) | Rebuildable from PCM |
 | Near-duplicate groups | `duplicate_groups` (`kind = 'near'`), `duplicate_members` (existing). Proposed: `method_version`, `threshold` and `representative_id` columns | Derived, recomputable |
 | User pair decisions | Proposed `near_duplicate_decisions` (history kept; withdraw, never delete) | **User data**, never overwritten |
 | 2-D map coordinates (future) | Cache keyed by (model, projection method version) | Rebuildable |
@@ -452,7 +456,7 @@ The architecture is continued in [SIMILARITY-MAP.md](SIMILARITY-MAP.md), with no
 | Exact index | `ann-index/bruteforce-f16-0.1-proto` | Nothing stored beyond the vector file |
 | Map projection (future) | `map-projection/pca-0.1`, later `map-projection/landmark-…` | Map coordinates (cache) |
 
-`0.1-proto` versions never reach a beta. The first integrated version is `1.0` of each.
+`0.1-proto` versions were not meant to reach a beta, the first integrated version being `1.0` of each. D-51 asks for the functionality in Beta Test 1, before any validation on real material is possible: the app shows them labelled experimental, and owner question E-Q1 (`docs/parallel/owner-questions/E.md`) asks whether that is acceptable. A `1.0` version needs owner-judged material (E-Q5) and rule 13's untouched data.
 
 ## 12. Integration needs (for the lead and other streams)
 
