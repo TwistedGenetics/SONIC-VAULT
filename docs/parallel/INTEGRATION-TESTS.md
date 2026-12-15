@@ -144,7 +144,8 @@ Windows 578/581; macOS 594/597 with every app step passing; macOS TSan 591/594, 
 (`docs/parallel/TESTING-THE-INTEGRATED-BUILD.md`). Locally (A): libs 585 passed, 2 skipped, 3 intended failures of 590; editor 53/53,
 integration 47/47, evidence exit 0, 0 sanitizer reports.
 
-**Run 14 (`04dfa964`, run 49419322945, started 23:26):** C's Spectrogram tab (S-6) merged with A's status work (Main.cpp auto-merged).
+**Run 14 (`04dfa964`, run 49419322945): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 595/598, no report in our code;
+Windows 584/587; macOS 600/603 with every app step passing; macOS TSan 597/600, no warning; Linux GUI passed; completed by 00:11 UTC on 15 December). C's Spectrogram tab (S-6) merged with A's status work (Main.cpp auto-merged).
 Locally on the merged tree: gui suite 595/598, only the 3 intended failures; `--editor-selftest` 54/54, `--integration-selftest` 47/47, evidence
 self-test exit 0, 0 sanitizer reports (23:45 UTC).
 
