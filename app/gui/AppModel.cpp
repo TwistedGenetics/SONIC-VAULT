@@ -13,6 +13,7 @@
 #include "sv/render/Renderer.h"
 #include "sv/library/NameParser.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -102,6 +103,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     // Stream B: organisation changes (collapse first) go through the Organiser and the F-06 journal;
     // Edit > Undo takes the newest step of either kind, metadata edits included.
     organiser = std::make_unique<virt::Organiser> (*db);
+    // Stream B (D-09, D-51): copies of virtual samples are independent, made by Stream C's recipe store.
+    virtualCopier = std::make_unique<virt::RecipeStoreCopier>();
+    organiser->setVirtualSampleCopier (virtualCopier.get());
     {
         virt::UndoSession::OtherStack metadata;
         metadata.canUndo = [this] { return ! undoStack.empty(); };
@@ -1001,44 +1005,64 @@ std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt
 }
 
 std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                                         const std::optional<std::string>& colour, std::string& error)
+                                                         const std::optional<std::string>& colour, std::string& error, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("create smart folder");
     if (auto why = writesBlocked()) { error = *why; return std::nullopt; }   // SV-R26
     std::optional<virt::NodeId> parentId;
     if (parent) parentId = virt::NodeId { *parent };
     std::optional<std::int64_t> created;
+    // Stream B (D-51; screen 05 deviation 8): the folder and its colour are one undo step.
     auto r = undoSession->organisation ([&]
     {
-        auto c = organiser->createSmartFolder (name, parentId, q);
-        if (c) created = c->value;
-        return c ? sv::Result<void>() : sv::Result<void> (c.error());
+        return organiser->batch ("New smart folder \xE2\x80\x9C" + name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            auto c = organiser->createSmartFolder (name, parentId, q);
+            if (! c) return c.error();
+            created = c->value;
+            if (colour)
+                if (auto x = organiser->setColour (*c, colour); ! x) return x;
+            if (iconId) return organiser->setIcon (*c, iconId);
+            return {};
+        });
     });
     if (! r) { error = r.error().message; return std::nullopt; }
-    if (colour)
-        if (auto c = undoSession->organisation ([&] { return organiser->setColour (virt::NodeId { *created }, colour); }); ! c)
-            error = "The smart folder was made, but its colour was not set: " + c.error().message;
     afterOrganisationChange();
     return created;
 }
 
 bool AppModel::updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                  const std::optional<std::string>& colour, std::string& error)
+                                  const std::optional<std::string>& colour, std::string& error, bool setIcon, std::optional<std::int64_t> iconId)
 {
     StallScope scope ("save smart folder");
     if (auto why = writesBlocked()) { error = *why; return false; }   // SV-R26
     const virt::NodeId node { id };
     auto current = organiser->node (node);
     if (! current) { error = current.error().message; return false; }
-    auto step = [&] (const std::function<sv::Result<void>()>& f) { auto r = undoSession->organisation (f); if (! r) error = r.error().message; return r.ok(); };
-    bool ok = true;
-    if (auto stored = organiser->smartQuery (node); ! stored || ! (*stored == q))
-        ok = step ([&] { return organiser->setSmartQuery (node, q); });
-    if (ok && current->name != name) ok = step ([&] { return organiser->rename (node, name); });
+    // Stream B (D-51; screen 05 deviation 8): the rules, name, place and colour are saved as one undo step.
     const std::optional<std::int64_t> currentParent = current->parent ? std::optional<std::int64_t> (current->parent->value) : std::nullopt;
-    if (ok && currentParent != parent)
-        ok = step ([&] { std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent }; return organiser->move (node, to, std::nullopt); });
-    if (ok && current->colour != colour) ok = step ([&] { return organiser->setColour (node, colour); });
+    auto r = undoSession->organisation ([&]
+    {
+        return organiser->batch ("Edit smart folder \xE2\x80\x9C" + current->name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
+        {
+            if (auto stored = organiser->smartQuery (node); ! stored || ! (*stored == q))
+                if (auto x = organiser->setSmartQuery (node, q); ! x) return x;
+            if (current->name != name)
+                if (auto x = organiser->rename (node, name); ! x) return x;
+            if (currentParent != parent)
+            {
+                std::optional<virt::NodeId> to; if (parent) to = virt::NodeId { *parent };
+                if (auto x = organiser->move (node, to, std::nullopt); ! x) return x;
+            }
+            if (current->colour != colour)
+                if (auto x = organiser->setColour (node, colour); ! x) return x;
+            const std::optional<std::int64_t> currentIcon = current->icon ? std::optional<std::int64_t> (current->icon->id) : std::nullopt;
+            if (setIcon && currentIcon != iconId) return organiser->setIcon (node, iconId);
+            return {};
+        });
+    });
+    if (! r) error = r.error().message;
+    const bool ok = r.ok();
     afterOrganisationChange();
     return ok;
 }

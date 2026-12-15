@@ -384,7 +384,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
 {
     if (model.organisationSidebar() && draggingNode)
     {
-        // Screen 04: the drop. One undo step (a copy is two: the duplicate and its move).
+        // Screen 04: the drop. One undo step (a copy too: the duplicate and its move in one batch, D-51).
         const auto plan = planNodeDrop (pressedNode, e.position, e.mods.isAltDown());
         const auto node = pressedNode;
         endDragPreview();
@@ -394,9 +394,19 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
             if (plan.parent) to = virt::NodeId { *plan.parent };
             if (e.mods.isAltDown())
             {
-                std::optional<virt::NodeId> copy;
-                if (model.organise ("Could not copy it", [&]() -> sv::Result<void> { auto c = model.organisation().duplicate (virt::NodeId { node }); if (! c) return c.error(); copy = *c; return {}; }) && copy)
-                    model.organise ("Could not move the copy", [&] { return model.organisation().move (*copy, to, plan.position); });
+                // Stream B (D-51; screen 04 deviation 4): the copy and its place are one undo step.
+                auto& o = model.organisation();
+                const auto info = o.node (virt::NodeId { node });
+                const std::string label = std::string ("Copy ") + kindWordOf (info ? info->kind : virt::NodeKind::folder) + " \xE2\x80\x9C" + (info ? info->name : std::string()) + "\xE2\x80\x9D";
+                model.organise ("Could not copy it", [&]() -> sv::Result<void>
+                {
+                    return o.batch (label, [&]() -> sv::Result<void>
+                    {
+                        auto c = o.duplicate (virt::NodeId { node });
+                        if (! c) return c.error();
+                        return o.move (*c, to, plan.position);
+                    });
+                });
             }
             else model.organise ("Could not move it", [&] { return model.organisation().move (virt::NodeId { node }, to, plan.position); });
         }
@@ -1117,7 +1127,13 @@ void Sidebar::mouseDown (const juce::MouseEvent& e)
         const float h = (float) rowHeight (it);
         if (e.position.y >= y && e.position.y < y + h)
         {
-            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all) pressedNode = it.id;
+            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all)
+            {
+                pressedNode = it.id;
+                // D-51 (screen 02's ↩ for Rename): the pressed organisation row takes the keyboard focus, as in the
+                // Finder; keys the sidebar does not use still reach the browser through MainComponent.
+                grabKeyboardFocus();
+            }
             break;
         }
         y += h;
@@ -1568,7 +1584,19 @@ void Browser::paint (juce::Graphics& g)
         const auto of = t.fontPx (14, Weight::semibold);
         const juce::String order = model.manualViewOn() ? "Manual" : "Name";
         const float ow = textWidth (t.fontPx (14), "Order: ") + textWidth (of, order) + 10 + 22 + 10;
-        orderBox = { viewsLeft - 12 - ow, th / 2 - 15, ow, 30 };
+        // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
+        const bool playing = orderPlayer && orderPlayer->active();
+        const auto playText = juce::String::fromUTF8 (playing ? "\xE2\x96\xA0 Stop" : "\xE2\x96\xB6 Play in order");
+        const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
+        playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
+        orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };
+        if (! playBox.isEmpty())
+        {
+            g.setColour (t.colour (C::panel)); g.fillRoundedRectangle (playBox, 7);
+            g.setColour (t.colour (playing ? C::sel : C::line)); g.drawRoundedRectangle (playBox.reduced (0.5f), 7, 1);
+            g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (14, Weight::semibold));
+            g.drawText (playText, playBox, juce::Justification::centred);
+        }
         float x = pad;
         if (m->collection)
         {
@@ -2021,6 +2049,14 @@ void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
     reorderFrom = reorderTo = -1;
+    if (! playBox.isEmpty() && playBox.contains (e.position))
+    {
+        // Screen 07's Play in order (Stream B, D-51).
+        if (! orderPlayer) { orderPlayer = std::make_unique<OrderPlayer> (model); orderPlayer->onChange = [this] { repaint(); }; }
+        if (orderPlayer->active()) orderPlayer->stop(); else orderPlayer->start();
+        repaint();
+        return;
+    }
     if (! orderBox.isEmpty() && orderBox.contains (e.position))
     {
         juce::PopupMenu m;
@@ -2058,7 +2094,16 @@ void Browser::mouseDoubleClick (const juce::MouseEvent& e)
 void Browser::showItemMenu (int index)
 {
     const auto* r = model.row (index);
-    if (! r || r->id <= 0) return;           // a virtual sample or pending reference (screen 07): no sample menu
+    if (! r) return;
+    if (r->id <= 0)
+    {
+        // A virtual sample or a reference not found after restore (screen 07): no catalogue-sample menu, only
+        // Stream B's commands of the saved order (D-51).
+        juce::PopupMenu b;
+        addItemCommands (model, index, b, onOpenVirtual);
+        if (b.getNumItems() > 0) b.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        return;
+    }
     const auto id = r->id;
     static const char* types[] = { "one_shot", "loop", "break", "multisample", "track", "dj_mix", "long_recording" };
     static const char* names[] = { "One-shot", "Loop", "Break", "Multisample", "Track (reference music)", "DJ mix", "Long recording" };
@@ -2070,6 +2115,7 @@ void Browser::showItemMenu (int index)
     m.addSectionHeader (juce::String::fromUTF8 (r->filename.c_str()));
     m.addItem (1, "Reveal in Finder");
     m.addSubMenu ("Content Type", type);
+    if (model.manualOrder()) { m.addSeparator(); addItemCommands (model, index, m, {}); }   // Stream B (D-51): Move to, Copy to, Remove
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int c)
     {
         if (c == 1)
@@ -2137,6 +2183,13 @@ bool Browser::keyPressed (const juce::KeyPress& k)
     {
         // Screen 07: ⌥⌘↑ / ↓ moves the selected row in the saved order.
         if (i >= 0) model.moveManualItem (i, k.getKeyCode() == juce::KeyPress::upKey ? i - 1 : i + 1);
+        return true;
+    }
+    else if ((k.getKeyCode() == juce::KeyPress::deleteKey || k.getKeyCode() == juce::KeyPress::backspaceKey) && ! k.getModifiers().isAnyModifierKeyDown()
+             && model.manualOrder())
+    {
+        // Stream B (D-51): Delete removes the selected row's reference from the folder or collection (one undo step).
+        if (i >= 0) removeListedItem (model, i);
         return true;
     }
     else if (k == juce::KeyPress::spaceKey) { model.togglePlay(); return true; }

@@ -58,10 +58,8 @@ struct SliceMarker
     std::optional<std::int64_t> sliceVirtualId;   // the virtual sample made from this marker
 };
 
-/** SV-R26: a reason why interface writes are refused now (an organisation job is running), or nothing.
-    The app passes AppModel::writesBlocked; an empty guard never refuses (tests, worker connections). */
-using WriteGuard = std::function<std::optional<std::string>()>;
-/** A guard that refuses while `worker` runs a job (OrganisationWorker::running). The worker must outlive it. */
+/** WriteGuard (SV-R26) is declared in VirtualSamples.h. This one refuses while `worker` runs a job
+    (OrganisationWorker::running); the worker must outlive it. */
 WriteGuard refuseWhileRunning (const OrganisationWorker& worker);
 
 /** Stream C's recipe store (editor::RecipeStore), as makeSlices and saveSliceVersions use it. sv_virtual
