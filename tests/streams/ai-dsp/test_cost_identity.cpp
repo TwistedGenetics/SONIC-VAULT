@@ -3,6 +3,7 @@
 // computations bit for bit. The direct computations below are verbatim copies of ml_Spectral.cpp at 35b4055b (before
 // the change), kept here as the reference.
 #include "Synth.h"
+#include "sv/analysis/ml_Partials.h"
 #include "sv/analysis/ml_Spectral.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -250,4 +251,41 @@ TEST_CASE ("D-51 cost item: sliding-window HPSS medians give the direct medians 
     flat.mag.resize (flat.frames * flat.bins);
     for (std::size_t i = 0; i < flat.mag.size(); ++i) flat.mag[i] = (double) ((i / 37) % 3);
     CHECK (sameBits (hpssHarmonicMask (flat, 17, 81), direct::harmonicMask (flat, 17, 81)));
+}
+
+TEST_CASE ("D-51 cost item: the partials of the last segment, reused for an identical segment, are the direct partials bit for bit", "[ai-dsp][dsp-port][cost]")
+{
+    // The direct computation, verbatim from ml_Partials.cpp at 35b4055b.
+    auto direct = [] (const std::vector<double>& seg, double sr)
+    {
+        Partials P;
+        const std::size_t n = seg.size();
+        P.resolutionHz = sr / (double) n;
+        const std::size_t nfft = std::max<std::size_t> (std::size_t (1) << 15, std::size_t (1) << (std::size_t) std::ceil (std::log2 ((double) n * 4)));
+        const auto w = hann (n);
+        std::vector<double> xw (n);
+        for (std::size_t i = 0; i < n; ++i) xw[i] = seg[i] * w[i];
+        const auto mag = rfftMagnitude (xw, nfft);
+        const auto pk = peaks (mag.data(), mag.size(), rfftBinHz (nfft, sr), -40.0, 20.0, std::min (5000.0, 0.45 * sr));
+        if (pk.empty()) return P;
+        double top = 0;
+        for (const auto& p : pk) top = std::max (top, p.mag);
+        for (const auto& p : pk) { P.f.push_back (p.hz); P.a.push_back (p.mag / top); }
+        P.resolutionHz = 2.0 * sr / (double) n;
+        return P;
+    };
+    auto same = [] (const Partials& a, const Partials& b)
+    { return sameBits (a.f, b.f) && sameBits (a.a, b.a) && std::memcmp (&a.resolutionHz, &b.resolutionHz, sizeof (double)) == 0; };
+    const auto t1 = syn::additive (syn::midiHz (45), 0.6, 44100, syn::sawAmps (40));
+    const auto t2 = syn::additive (syn::midiHz (33), 1.0, 48000, syn::sawAmps (30));
+    const std::vector<double> a (t1.begin(), t1.end()), b (t2.begin(), t2.end());
+    std::vector<double> a2 = a;
+    a2[100] = std::nextafter (a2[100], 1.0);                 // one sample one step away: a different input
+    const std::vector<std::pair<const std::vector<double>*, double>> order { { &a, 44100 }, { &a, 44100 }, { &a, 48000 }, { &b, 48000 },
+                                                                             { &a, 44100 }, { &a2, 44100 }, { &a, 44100 }, { &b, 48000 } };
+    for (std::size_t i = 0; i < order.size(); ++i)
+    {
+        INFO ("call " << i);
+        CHECK (same (partialsOf (*order[i].first, order[i].second), direct (*order[i].first, order[i].second)));
+    }
 }
