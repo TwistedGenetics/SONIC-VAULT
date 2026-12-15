@@ -459,6 +459,21 @@ TEST_CASE ("similarity service: queries, decisions and pausing while the indexer
         }
     };
     std::thread r1 (reader, 1), r2 (reader, 2);
+    std::atomic<int> pitchQueries { 0 };
+    std::thread r3 ([&]   // the pitch-relations query decodes on its caller's thread and shares a cache of prepared items
+    {
+        auto conn = sv::db::Database::open (L.dbFile, sv::db::Database::Mode::readOnly);
+        for (int i = 0; i < 6 && ! done.load(); ++i)
+        {
+            try
+            {
+                const auto p = service->pitchRelationsOf (*conn, ids[(std::size_t) (i * 5) % ids.size()], 6);
+                if (p.state == svc::PitchResult::State::ok && p.verified + p.unreadable != p.candidates) ++failures;
+                ++pitchQueries;
+            }
+            catch (const std::exception&) { ++failures; }
+        }
+    });
     std::thread pauser ([&]
     {
         for (int i = 0; i < 20 && ! done.load(); ++i)
@@ -483,6 +498,7 @@ TEST_CASE ("similarity service: queries, decisions and pausing while the indexer
     done = true;
     r1.join();
     r2.join();
+    r3.join();
     CHECK (failures.load() == 0);
     CHECK (queries.load() > 0);
     const auto st = service->status();
@@ -516,4 +532,88 @@ TEST_CASE ("similarity service: queries, decisions and pausing while the indexer
     // each family's four files are near duplicates of each other (verified scores), unless a decision split them
     std::printf ("threads: %d queries during indexing, %lld comparisons, %lld near pairs, %zu groups\n", queries.load(),
                  (long long) st.comparisons, (long long) st.nearPairs, groups.size());
+}
+
+TEST_CASE ("similarity service: \"Repitched copy\" and \"Same sound, other note\" (D-44, D-45) for one sample", "[similarity][integration][service][pitch]")
+{
+    Library L;
+    const auto r = reese();
+    svtest::writeWav (L.root / "Bass" / "Reese.wav", r, rate, 1);
+    svtest::writeWav (L.root / "Bass" / "Reese -6dB.wav", scaled (r, 0.5), rate, 1);                 // a near duplicate, not a pitch relation
+    {
+        // a sampler-style repitch, 2 semitones up: played faster, so higher and shorter (as audio_gen.make_variant)
+        const double ratio = std::pow (2.0, 2.0 / 12.0);
+        const auto y = sv::similarity::resamplePoly (std::vector<double> (r.begin(), r.end()), 1000, (std::int64_t) std::llround (1000 * ratio));
+        svtest::writeWav (L.root / "Bass" / "Reese +2 repitched.wav", std::vector<float> (y.begin(), y.end()), rate, 1);
+    }
+    {
+        // the same patch played 3 semitones higher and rendered separately: the same duration (another note)
+        const double k = std::pow (2.0, 3.0 / 12.0);
+        svtest::writeWav (L.root / "Bass" / "Reese other note.wav", envelope (saws ({ 55.0 * k, 55.37 * k, 110.2 * k }, 1.6, 0.3), rate, 0.01, 1.2), rate, 1);
+    }
+    svtest::writeWav (L.root / "Drums" / "Kick.wav", kick(), rate, 1);
+    svtest::writeWav (L.root / "Drums" / "Hat.wav", hat (9), rate, 1);
+    svtest::writeWav (L.root / "Keys" / "Pad.wav", pad(), rate, 1);
+    const auto before = hashAll (L.root);
+    {
+        auto db = sv::db::openLibraryDatabase (L.dbFile);
+        sv::library::registerLibrary (*db, L.root, "Samples");
+    }
+    scan (L.dbFile);
+    auto db = sv::db::openLibraryDatabase (L.dbFile);
+    auto service = std::make_unique<svc::LibrarySimilarity> (L.options());
+    service->requestUpdate();
+    REQUIRE (service->waitIdle (180s));
+    const auto reeseId = idOf (*db, "Reese.wav"), gain = idOf (*db, "Reese -6dB.wav"), up = idOf (*db, "Reese +2 repitched.wav"),
+               other = idOf (*db, "Reese other note.wav");
+
+    auto find = [] (const svc::PitchResult& p, std::int64_t id) -> const svc::PitchEntry*
+    {
+        for (const auto& e : p.entries) if (e.sampleId == id) return &e;
+        return nullptr;
+    };
+    const auto p = service->pitchRelationsOf (*db, reeseId, 10);
+    REQUIRE (p.state == svc::PitchResult::State::ok);
+    CHECK (p.method == "pitch-variant/0.2-proto");
+    CHECK (p.verified == p.candidates);
+    CHECK (p.unreadable == 0);
+    const auto* rep = find (p, up);
+    REQUIRE (rep);
+    CHECK (rep->kind == Classification::repitchedCopy);
+    CHECK (std::string (sv::similarity::classificationLabel (rep->kind)) == "Repitched copy");
+    CHECK (rep->mode == "varispeed");
+    CHECK (std::abs (rep->semitones - 2.0) < 0.1);
+    const auto* on = find (p, other);
+    REQUIRE (on);
+    CHECK (on->kind == Classification::sameSoundOtherNote);
+    CHECK (std::string (sv::similarity::classificationLabel (on->kind)) == "Same sound, other note");
+    CHECK (std::abs (on->semitones - 3.0) < 0.1);
+    CHECK_FALSE (on->noteSelf.has_value());          // no root note of yours: no note is shown (D-45)
+    CHECK_FALSE (on->noteOther.has_value());
+    CHECK (find (p, gain) == nullptr);               // the gain copy stays a near duplicate (no shift explains it)
+    for (const auto& e : p.entries)
+        CHECK ((e.sampleId == up || e.sampleId == other));
+    std::printf ("pitch relations of the generated Reese: repitched %.4f (%+.2f st, %s), other note %.4f (%+.2f st, %s); %d candidates in %.0f ms\n",
+                 rep->score, rep->semitones, rep->mode.c_str(), on->score, on->semitones, on->mode.c_str(), p.candidates, p.milliseconds);
+    {
+        const auto d = service->duplicatesOf (*db, reeseId);
+        const auto* g = entryFor (d, gain);
+        REQUIRE (g);
+        CHECK (g->kind == Classification::nearDuplicate);
+    }
+
+    // D-45: your root notes are shown beside "Same sound, other note"; they agree with the measured 3 semitones
+    sv::library::setUserAttribute (*db, reeseId, "root_note", 33.0, std::nullopt, false);   // A1
+    sv::library::setUserAttribute (*db, other, "root_note", 36.0, std::nullopt, false);     // C2
+    {
+        const auto q = service->pitchRelationsOf (*db, reeseId, 10);
+        const auto* e = find (q, other);
+        REQUIRE (e);
+        CHECK (e->noteSelf == std::optional<std::string> ("A1"));
+        CHECK (e->noteOther == std::optional<std::string> ("C2"));
+    }
+    CHECK (service->pitchRelationsOf (*db, 999999, 10).state == svc::PitchResult::State::unknownSample);
+    service.reset();
+    const auto after = hashAll (L.root);
+    CHECK (after == before);   // rule 1: nothing written in the library
 }

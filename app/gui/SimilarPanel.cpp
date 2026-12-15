@@ -47,7 +47,7 @@ public:
 
     struct Hit
     {
-        enum class Kind { chip, decision, match } kind = Kind::chip;
+        enum class Kind { chip, decision, match, filter } kind = Kind::chip;
         juce::Rectangle<float> area;
         std::optional<svc::CompareBy> mode;
         std::int64_t sample = 0;
@@ -136,8 +136,12 @@ public:
         else
         {
             const auto& d = *owner.dup;
+            int listed = 0;
             for (const auto& e : d.entries)
             {
+                if (e.kind == Classification::nearDuplicate && owner.pitchEntry (e.sampleId))
+                    continue;   // D-44: the shift explains the pair better; listed below as a pitch relationship
+                ++listed;
                 const auto label = juce::String (similarity::classificationLabel (e.kind));
                 const auto pf = t.font (F::label, Weight::semibold);
                 const float pw = pillWidth (label, pf, 8.0f);
@@ -197,7 +201,7 @@ public:
                 }
                 y += 6;
             }
-            if (d.entries.empty())
+            if (listed == 0)
             {
                 const juce::String none = d.nearChecked ? "No identical files, same audio or near duplicates found."
                                                         : juce::String (d.reason.empty() ? "No identical files or same audio." : "No identical files or same audio. " + d.reason);
@@ -205,6 +209,56 @@ public:
             }
             else if (! d.nearChecked && ! d.reason.empty())
                 paragraph (juce::String (d.reason), t.font (F::secondary), t.colour (C::ink2));
+        }
+
+        // D-44, D-45: pitch relationships of the selected sample, with D-45's own filter
+        section ("Other notes and repitched copies");
+        {
+            const auto f = t.font (F::secondary, Weight::semibold);
+            const juce::String label = owner.showOtherNotes ? "Showing \"Same sound, other note\"" : "Hiding \"Same sound, other note\"";
+            const float cw = pillWidth (label, f, 11.0f), h = t.size (S::chipHeight);
+            const auto area = juce::Rectangle<float> (0, y, cw, h);
+            if (g)
+            {
+                drawPill (*g, area, label, owner.showOtherNotes ? t.colour (C::sel) : t.colour (C::raised), owner.showOtherNotes ? t.colour (C::selInk) : t.colour (C::ink), f);
+                if (! owner.showOtherNotes) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+            }
+            hits.push_back ({ Hit::Kind::filter, area, std::nullopt, 0, 0, "Show or hide \"Same sound, other note\" (other notes of one instrument, or one sound pitch-shifted with its length kept)" });
+            y += h + 8;
+        }
+        if (! owner.pitch)
+            paragraph (owner.pitchPending ? juce::String ("Checking the closest sounds by pitch-independent features (each is decoded)...") : juce::String(),
+                       t.font (F::body), t.colour (C::ink2));
+        else if (owner.pitch->state != svc::PitchResult::State::ok)
+            paragraph (juce::String (owner.pitch->reason), t.font (F::body), t.colour (C::ink2));
+        else
+        {
+            const auto& p = *owner.pitch;
+            int shown = 0, hidden = 0;
+            for (const auto& e : p.entries)
+            {
+                if (e.kind == Classification::sameSoundOtherNote && ! owner.showOtherNotes) { ++hidden; continue; }
+                ++shown;
+                const auto label = juce::String (similarity::classificationLabel (e.kind));
+                const auto pf = t.font (F::label, Weight::semibold);
+                const float pw = pillWidth (label, pf, 8.0f);
+                if (g) drawPill (*g, { 0, y + 2, pw, 22 }, label, t.colour (C::chipNoteBg), t.colour (C::chipNoteInk), pf);
+                text (juce::String (e.filename), t.font (F::body, Weight::semibold), t.colour (C::ink), 26, pw + 8);
+                y += 26;
+                juce::String detail;
+                detail << (e.semitones >= 0 ? "+" : "") << juce::String (e.semitones, 1) << " semitones";
+                if (e.noteSelf && e.noteOther) detail << " (" << juce::String (*e.noteSelf) << " to " << juce::String (*e.noteOther) << ")";
+                else if (e.noteOther) detail << " (" << juce::String (*e.noteOther) << ")";
+                detail << ", score " << juce::String (e.score, 3) << (e.confidence == similarity::Confidence::high ? ", high confidence" : ", medium confidence");
+                if (! e.folder.empty()) detail << " - " << juce::String (e.folder);
+                text (detail, t.font (F::secondary), t.colour (C::ink2), 20);
+                y += 28;
+            }
+            juce::String summary;
+            if (shown == 0 && hidden == 0) summary << "None among the " << p.candidates << " closest by pitch-independent features.";
+            if (hidden > 0) summary << (summary.isEmpty() ? "" : " ") << hidden << (hidden == 1 ? " \"Same sound, other note\" hidden." : " \"Same sound, other note\" hidden.");
+            summary << (summary.isEmpty() ? "" : " ") << "Experimental (" << juce::String (p.method) << "): measured on generated audio only.";
+            paragraph (summary, t.font (F::secondary), t.colour (C::ink2));
         }
 
         // Closest matches (the screen's ranked list)
@@ -240,9 +294,10 @@ public:
                     g->drawText (juce::String (m.filename), juce::Rectangle<float> (10, y + 6, w - 80, 22), juce::Justification::centredLeft, true);
                     juce::String meta;
                     float mx = 10;
-                    if (m.duplicate)
+                    const auto* pe = owner.pitchEntry (m.sampleId);
+                    if (pe || m.duplicate)
                     {
-                        const auto label = juce::String (similarity::classificationLabel (*m.duplicate));
+                        const auto label = juce::String (similarity::classificationLabel (pe ? pe->kind : *m.duplicate));
                         const auto pf = t.font (F::label, Weight::semibold);
                         const float pw = pillWidth (label, pf, 6.0f);
                         drawPill (*g, { mx, y + 30, pw, 18 }, label, t.colour (C::chipTempoBg), t.colour (C::chipTempoInk), pf);
@@ -275,7 +330,7 @@ public:
         if (now != hover) { hover = now; repaint(); }
         bool clickable = false;
         for (const auto& h : hits)
-            if (h.area.contains (e.position) && (h.kind != Hit::Kind::chip || h.mode)) clickable = true;
+            if (h.area.contains (e.position) && (h.kind != Hit::Kind::chip || h.mode)) clickable = true;   // filter: clickable
         setMouseCursor (clickable ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     }
     void mouseExit (const juce::MouseEvent&) override { if (hover) { hover = 0; repaint(); } }
@@ -292,6 +347,9 @@ public:
                     return;
                 case Hit::Kind::match:
                     owner.model.auditionSample (h.sample);
+                    return;
+                case Hit::Kind::filter:
+                    owner.setShowOtherNotes (! owner.showOtherNotes);
                     return;
                 case Hit::Kind::decision:
                     if (auto why = owner.pressDecision (h.sample, h.button))
@@ -345,6 +403,7 @@ void SimilarPanel::setSample (std::optional<std::int64_t> id)
     sampleId = id;
     dup.reset();
     sim.reset();
+    pitch.reset();
     content->reference = {};
     if (isVisible()) refresh();
     resized();
@@ -399,6 +458,50 @@ void SimilarPanel::refresh()
             safe->apply (mySerial, std::move (d), std::move (s));
         });
     });
+    // the pitch relationships decode files: a second job, so the lists above do not wait for it
+    // (not again for a change of "Compare by": they do not depend on it)
+    const auto key = std::make_pair (id, shownGeneration);
+    if (pitchKey != key || (! pitch && ! pitchPending))
+    {
+        pitchKey = key;
+        const auto myPitch = ++pitchSerial;
+        pitchPending = true;
+        model.startBackgroundJob ([service, id, myPitch, safe, flag] (db::Database& ro)
+        {
+            auto p = service->pitchRelationsOf (ro, id, 10);
+            juce::MessageManager::callAsync ([safe, flag, myPitch, p = std::move (p)] () mutable
+            {
+                if (! flag->load() || safe == nullptr) return;
+                safe->applyPitch (myPitch, std::move (p));
+            });
+        });
+    }
+}
+
+void SimilarPanel::applyPitch (std::uint64_t mySerial, svc::PitchResult p)
+{
+    if (mySerial != pitchSerial) return;
+    ++pitchQueries;
+    pitchPending = false;
+    pitch = std::move (p);
+    resized();
+    repaint();
+}
+
+const svc::PitchEntry* SimilarPanel::pitchEntry (std::int64_t id) const
+{
+    if (! pitch || pitch->state != svc::PitchResult::State::ok) return nullptr;
+    for (const auto& e : pitch->entries)
+        if (e.sampleId == id) return &e;
+    return nullptr;
+}
+
+void SimilarPanel::setShowOtherNotes (bool on)
+{
+    if (on == showOtherNotes) return;
+    showOtherNotes = on;
+    resized();
+    repaint();
 }
 
 void SimilarPanel::apply (std::uint64_t mySerial, svc::DuplicateResult d, svc::SimilarResult s)
