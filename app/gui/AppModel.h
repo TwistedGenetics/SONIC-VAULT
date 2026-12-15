@@ -773,6 +773,7 @@ private:
     bool metadataUndo();
     bool metadataRedo();
     void afterOrganisationChange();
+    std::unique_ptr<virt::VirtualSampleCopier> virtualCopier;   // Stream B (D-09, D-51): before organiser, which uses it
     std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it
     std::unique_ptr<virt::UndoSession> undoSession;
     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */

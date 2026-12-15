@@ -70,6 +70,7 @@ MainComponent::MainComponent (AppModel& m)
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
+    inspectorPanel.virtualInspector().onOpenInEditor = [this] { if (onOpenEditor) onOpenEditor(); };   // Stream B (D-51, AV-7)
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)

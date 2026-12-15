@@ -335,6 +335,45 @@ private:
     int contentHeight = 0;
 };
 
+/** Stream B, D-51 (AV-7): the Info tab of a virtual sample selected in a saved order. Its own name, rating,
+    favourite, colour and notes are edited here, each as one organisation undo step (Edit > Undo), refused
+    while an organisation job runs (SV-R26); where it comes from, its saved versions and how many places use
+    it are shown. No approved screen draws it: it follows the Folder tab's boxes (screens 01 and 07) and
+    Phase 1's Info tab controls (stars, heart), and is recorded as a GUI addition for the owner. */
+class VirtualInspector final : public juce::Component
+{
+public:
+    explicit VirtualInspector (AppModel& model);
+    /** Reads the selected row; nothing unless it is a virtual sample of a saved order. */
+    void update();
+    bool hasVirtual() const { return info.id > 0; }
+    /** "Open in editor" (⌘E, as a double-click on the row); MainComponent connects it. */
+    std::function<void()> onOpenInEditor;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    void edit (const virt::VirtualSampleEdit& e);
+    void commitName();
+    void commitNotes();
+    AppModel& model;
+    virt::VirtualSampleInfo info;
+    juce::TextEditor name, notes;
+    OrgButton open { juce::String::fromUTF8 ("Open in editor  \xE2\x8C\x98" "E") };
+    juce::Rectangle<float> ratingArea, heartArea;
+    std::vector<std::pair<std::optional<juce::Colour>, juce::Rectangle<float>>> swatchAreas;
+    float notesTop = 0, buttonTop = 0;
+};
+
+/** Stream B, D-51 (doc 10 §2; screen 04's keyboard alternatives): the commands of row `index` of a folder's,
+    collection's or project's saved order, added to the browser's row menu: Remove from it (also the Delete key),
+    Move to and Copy to another folder, collection or project (a copied virtual sample is independent, D-09),
+    and for a reference from a backup that was not found, Look for it again. Every command is one undo step. */
+void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::function<void()> openVirtual);
+/** The Delete key on a row of a saved order: removes the reference only (one undo step). False when the row is
+    not an item of a saved order. */
+bool removeListedItem (AppModel& model, int index);
+
 /** "folder", "smart folder", "sample pack project", ... for menus and titles. */
 std::string kindWordOf (virt::NodeKind k);
 /** The approved one-click colours: none, teal, amber, coral, violet, sky, gold, green (screen 02), and

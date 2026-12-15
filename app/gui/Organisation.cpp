@@ -3070,4 +3070,348 @@ void NodeInspector::mouseUp (const juce::MouseEvent& e)
             if (auto* r = model.manualRow (i); r && r->kind == AppModel::ManualRow::Kind::pending) { model.select (i, false); return; }
 }
 
+// ==================================================================================================
+// D-51 (AV-7): a virtual sample's Info tab
+// ==================================================================================================
+namespace {
+constexpr float vPad = 12, vHead = 18, vRow = 22, vTall = 30, vGap = 9, vKey = 112, vGapX = 10, vNotesH = 92;
+const char* const virtualKeys[] = { "Name", "Rating", "Favourite", "Colour", "Versions", "Places" };
+float rowHeight (int i) { return i == 0 ? vTall : vRow; }
+}
+
+VirtualInspector::VirtualInspector (AppModel& m) : model (m)
+{
+    const auto& t = theme();
+    for (auto* e : { &name, &notes })
+    {
+        e->setFont (t.fontPx (15));
+        e->setColour (juce::TextEditor::backgroundColourId, t.colour (C::panel));
+        e->setColour (juce::TextEditor::outlineColourId, t.colour (C::line));
+        e->setColour (juce::TextEditor::focusedOutlineColourId, t.colour (C::focus));
+        e->setColour (juce::TextEditor::textColourId, t.colour (C::ink));
+        e->setColour (juce::CaretComponent::caretColourId, t.colour (C::sel));
+        e->setIndents (8, 5);
+        addChildComponent (*e);
+    }
+    name.setJustification (juce::Justification::centredLeft);
+    name.setTitle ("Name of the virtual sample");
+    name.onReturnKey = [this] { commitName(); };
+    name.onFocusLost = [this] { commitName(); };
+    name.onEscapeKey = [this] { name.setText (utf8 (info.name), false); };
+    notes.setMultiLine (true, true);
+    notes.setReturnKeyStartsNewLine (true);
+    notes.setTitle ("Notes of the virtual sample");
+    notes.setTextToShowWhenEmpty ("notes", t.colour (C::ink3));
+    notes.onFocusLost = [this] { commitNotes(); };
+    open.onClick = [this] { if (onOpenInEditor) onOpenInEditor(); };
+    addChildComponent (open);
+}
+
+void VirtualInspector::update()
+{
+    const auto id = model.organisationSidebar() ? model.selectedVirtualId() : std::nullopt;
+    virt::VirtualSampleInfo next;
+    if (id)
+        if (auto i = virt::virtualSampleInfo (model.organisation().database(), *id); i && ! i->trashed) next = std::move (*i);
+    const bool other = next.id != info.id;
+    info = std::move (next);
+    // A field being typed in keeps its text; another sample, or one not being edited, shows the stored value.
+    if (other || ! name.hasKeyboardFocus (true)) name.setText (utf8 (info.name), false);
+    if (other || ! notes.hasKeyboardFocus (true)) notes.setText (utf8 (info.notes.value_or ("")), false);
+    for (juce::Component* c : { (juce::Component*) &name, (juce::Component*) &notes, (juce::Component*) &open }) c->setVisible (info.id > 0);
+    resized();
+    repaint();
+}
+
+void VirtualInspector::edit (const virt::VirtualSampleEdit& e)
+{
+    if (info.id <= 0) return;
+    const auto id = info.id;
+    model.organise ("Could not change the virtual sample", [&] { return virt::editVirtualSample (model.organisation(), [this] { return model.writesBlocked(); }, id, e); });
+    update();
+}
+
+void VirtualInspector::commitName()
+{
+    const auto text = name.getText().trim().toStdString();
+    if (info.id <= 0 || text == info.name) return;
+    if (text.empty()) { name.setText (utf8 (info.name), false); return; }   // an empty name is not saved
+    virt::VirtualSampleEdit e; e.name = text;
+    edit (e);
+}
+
+void VirtualInspector::commitNotes()
+{
+    const auto text = notes.getText().toStdString();
+    if (info.id <= 0 || text == info.notes.value_or ("")) return;
+    virt::VirtualSampleEdit e; e.notes = text.empty() ? std::optional<std::string> {} : std::optional<std::string> (text);
+    edit (e);
+}
+
+void VirtualInspector::resized()
+{
+    if (info.id <= 0) return;
+    const float w = (float) getWidth();
+    // The same geometry paint() uses: title (22) + 6, the sub line(s), 14, then the box.
+    const float subH = 2 * 18.0f;                                  // up to two lines are reserved
+    const float boxY = 4 + 22 + 6 + subH + 14;
+    const float vx = vPad + vKey + vGapX;
+    name.setBounds (juce::Rectangle<float> (vx, boxY + vPad + vHead + 8, w - vx - vPad, vTall).toNearestInt());
+    float boxH = vPad + vHead + 8 + vPad - vGap;
+    for (int i = 0; i < 6; ++i) boxH += rowHeight (i) + vGap;
+    notesTop = boxY + boxH + 12;
+    notes.setBounds (juce::Rectangle<float> (vPad, notesTop + vPad + vHead + 8, w - 2 * vPad, vNotesH).toNearestInt());
+    buttonTop = notesTop + vPad + vHead + 8 + vNotesH + vPad + 12;
+    open.setBounds (0, (int) buttonTop, open.idealWidth(), 34);
+}
+
+void VirtualInspector::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    if (info.id <= 0) return;
+    const float w = (float) getWidth();
+    float y = 4;
+    // Title: the name, 18 px bold, and the sky "Virtual" tag the browser's rows carry (AV-1).
+    g.setFont (t.fontPx (18, Weight::bold));
+    const auto tag = juce::String ("Virtual");
+    const float tagW = textWidth (t.fontPx (12.5f, Weight::semibold), tag) + 14;
+    g.setColour (t.colour (C::ink));
+    g.drawText (utf8 (info.name), juce::Rectangle<float> (0, y, w - tagW - 10, 22), juce::Justification::centredLeft, true);
+    const auto tagBox = juce::Rectangle<float> (w - tagW, y + 2, tagW, 18);
+    g.setColour (t.colour (C::sky)); g.drawRoundedRectangle (tagBox.reduced (0.5f), 9, 1);
+    g.setFont (t.fontPx (12.5f, Weight::semibold)); g.drawText (tag, tagBox, juce::Justification::centred);
+    y += 22 + 6;
+    // Where it comes from.
+    juce::String sub = "A recipe applied to " + utf8 (info.sourceFilename.empty() ? std::string ("its original") : info.sourceFilename);
+    if (info.variationOf && ! info.variationOfName.empty()) sub += ", made from \xE2\x80\x9C" + utf8 (info.variationOfName) + "\xE2\x80\x9D";
+    sub += ".";
+    juce::AttributedString subText;
+    subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
+    subText.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout subLayout;
+    subLayout.createLayout (subText, w);
+    subLayout.draw (g, { 0, y, w, std::min (subLayout.getHeight(), 36.0f) });
+    y += 2 * 18.0f + 14;
+    // The box: its own data, as the Folder tab's boxes (`.box`, `.kv`).
+    float boxH = vPad + vHead + 8 + vPad - vGap;
+    for (int i = 0; i < 6; ++i) boxH += rowHeight (i) + vGap;
+    g.setColour (t.colour (C::well)); g.fillRoundedRectangle ({ 0, y, w, boxH }, 8);
+    g.setColour (t.colour (C::ink3)); g.setFont (t.fontPx (14, Weight::semibold));
+    g.drawText ("Virtual sample", juce::Rectangle<float> (vPad, y + vPad, w - 2 * vPad, vHead), juce::Justification::centredLeft);
+    float ry = y + vPad + vHead + 8;
+    const float vx = vPad + vKey + vGapX;
+    swatchAreas.clear();
+    for (int i = 0; i < 6; ++i)
+    {
+        const float rh = rowHeight (i);
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (15));
+        g.drawText (virtualKeys[i], juce::Rectangle<float> (vPad, ry, vKey, rh), juce::Justification::centredLeft);
+        const auto value = juce::Rectangle<float> (vx, ry, w - vx - vPad, rh);
+        if (i == 1)
+        {
+            ratingArea = { vx, ry + (rh - 14) / 2, 88, 14 };                       // Phase 1's Info tab: 88 x 14
+            drawStars (g, ratingArea, info.rating.value_or (0), t.colour (C::gold), t.colour (C::gold));
+        }
+        else if (i == 2)
+        {
+            heartArea = { vx, ry + (rh - 16) / 2, 16, 16 };
+            drawHeart (g, heartArea, info.favourite, info.favourite ? t.colour (C::coral) : t.colour (C::ink2));
+            g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15));
+            g.drawText (info.favourite ? "Favourite" : "Add to favourites", value.withTrimmedLeft (26), juce::Justification::centredLeft);
+        }
+        else if (i == 3)
+        {
+            // The approved one-click colours (screen 02's row): no colour, then the seven swatches.
+            float x = vx;
+            const auto current = info.colour ? std::optional<juce::Colour> (juce::Colour::fromString ("ff" + utf8 (info.colour->substr (1)))) : std::nullopt;
+            for (auto& c : organisationSwatches (false))
+            {
+                const auto r = juce::Rectangle<float> (x, ry + (rh - 18) / 2, 18, 18);
+                if (c) { g.setColour (*c); g.fillRoundedRectangle (r, 5); }
+                else { g.setColour (t.colour (C::ink3)); g.drawRoundedRectangle (r.reduced (0.5f), 5, 1); g.drawLine (r.getX() + 4, r.getBottom() - 4, r.getRight() - 4, r.getY() + 4, 1.2f); }
+                const bool on = (! c && ! current) || (c && current && c->getARGB() == current->getARGB());
+                if (on) { g.setColour (t.colour (C::ink)); g.drawRoundedRectangle (r.expanded (2.5f), 6, 1.5f); }
+                swatchAreas.push_back ({ c, r });
+                x += 18 + 8;
+            }
+        }
+        else if (i == 4)
+        {
+            g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15));
+            g.drawText (juce::String (info.versions) + (info.versions == 1 ? " saved version" : " saved versions"), value, juce::Justification::centredLeft);
+        }
+        else if (i == 5)
+        {
+            const juce::String places = info.references == 0 ? juce::String ("Not in a folder or collection")
+                                      : info.references == 1 ? juce::String ("In 1 folder or collection")
+                                      : "Linked \xC2\xB7 in " + juce::String (info.references) + " places";
+            g.setColour (info.references > 1 ? t.colour (C::sky) : t.colour (C::ink)); g.setFont (t.fontPx (15));
+            g.drawText (places, value, juce::Justification::centredLeft);
+        }
+        ry += rh + vGap;
+    }
+    y += boxH + 12;
+    // Notes, in a box of their own.
+    const float notesBoxH = vPad + vHead + 8 + vNotesH + vPad;
+    g.setColour (t.colour (C::well)); g.fillRoundedRectangle ({ 0, y, w, notesBoxH }, 8);
+    g.setColour (t.colour (C::ink3)); g.setFont (t.fontPx (14, Weight::semibold));
+    g.drawText ("Notes", juce::Rectangle<float> (vPad, y + vPad, w - 2 * vPad, vHead), juce::Justification::centredLeft);
+    y += notesBoxH + 12 + 34 + 12;
+    // The reassurance, as the Folder tab's note (`.safe`).
+    const juce::String note = info.references > 1
+        ? juce::String ("These details belong to the virtual sample, so they change in every place that uses it. The original audio file is never touched.")
+        : juce::String ("These details belong to the virtual sample. The original audio file is never touched.");
+    juce::AttributedString n;
+    n.append (note, t.fontPx (14.5f), t.colour (C::safeInk));
+    n.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout l;
+    l.createLayout (n, w - 52);
+    const auto safe = juce::Rectangle<float> (0, y, w, l.getHeight() + 20);
+    g.setColour (t.colour (C::safeBg)); g.fillRoundedRectangle (safe, 8);
+    g.setColour (t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
+    t.drawIcon (g, "ui.lock", { 12, y + 11, 18, 18 }, t.colour (C::sel));
+    l.draw (g, { 40, y + 10, w - 52, l.getHeight() });
+}
+
+void VirtualInspector::mouseUp (const juce::MouseEvent& e)
+{
+    if (info.id <= 0) return;
+    if (ratingArea.expanded (2).contains (e.position))
+    {
+        // As Phase 1's Info tab: the star under the pointer; the current rating again clears it.
+        const int stars = juce::jlimit (0, 5, (int) ((e.position.x - ratingArea.getX()) / (ratingArea.getHeight() + 1)) + 1);
+        virt::VirtualSampleEdit ed; ed.rating = std::optional<int> (stars == info.rating.value_or (0) ? 0 : stars);
+        edit (ed);
+        return;
+    }
+    if (heartArea.expanded (4).contains (e.position)) { virt::VirtualSampleEdit ed; ed.favourite = ! info.favourite; edit (ed); return; }
+    for (auto& [c, r] : swatchAreas)
+        if (r.expanded (3).contains (e.position))
+        {
+            virt::VirtualSampleEdit ed;
+            ed.colour = c ? std::optional<std::string> ("#" + c->toDisplayString (false).toStdString()) : std::optional<std::string> {};
+            edit (ed);
+            return;
+        }
+}
+
+// ==================================================================================================
+// D-51: the commands of a row in a saved order (doc 10 §2; screen 04's keyboard alternatives)
+// ==================================================================================================
+namespace {
+/** A listed row of a saved order, by its identity (the list may be refreshed while a menu is open). */
+struct ListedItem
+{
+    std::int64_t node = 0, itemId = 0, pendingId = 0, virtualId = 0;
+    AppModel::ManualRow::Kind kind = AppModel::ManualRow::Kind::original;
+    std::string name, nodeName;
+};
+
+std::optional<ListedItem> listedItem (AppModel& model, int index)
+{
+    const auto& m = model.manualInfo();
+    const auto* mr = model.manualRow (index);
+    const auto* r = model.row (index);
+    if (! m || ! mr || ! r || index < 0 || index >= (int) m->itemIds.size()) return std::nullopt;
+    ListedItem it;
+    it.node = m->node;
+    it.kind = mr->kind;
+    it.itemId = m->itemIds[(std::size_t) index];
+    if (mr->kind == AppModel::ManualRow::Kind::pending) it.pendingId = -r->id;
+    if (mr->kind == AppModel::ManualRow::Kind::virtualSample) it.virtualId = -r->id;
+    // A catalogue row is named by its file; a virtual or not-found one by its own name.
+    const auto dot = r->filename.rfind ('.');
+    it.name = mr->kind == AppModel::ManualRow::Kind::original || dot == std::string::npos ? r->filename : r->filename.substr (0, dot);
+    it.nodeName = m->name;
+    if (it.itemId <= 0 && it.pendingId <= 0) return std::nullopt;
+    return it;
+}
+
+std::string quoted (const std::string& s) { return "\xE2\x80\x9C" + s + "\xE2\x80\x9D"; }
+
+/** Every folder, collection and project that holds samples, in sidebar order and named with its path,
+    except `except`. */
+std::vector<std::pair<std::int64_t, std::string>> itemTargets (virt::Organiser& o, std::int64_t except)
+{
+    std::vector<std::pair<std::int64_t, std::string>> out;
+    std::function<void (std::optional<virt::NodeId>)> walk = [&] (std::optional<virt::NodeId> at)
+    {
+        auto kids = o.children (at);
+        if (! kids) return;
+        for (auto k : *kids)
+        {
+            auto ki = o.node (k);
+            if (! ki) continue;
+            if (virt::holdsItems (ki->kind) && k.value != except)
+                if (auto label = o.label (k))
+                    out.push_back ({ k.value, (label->path.empty() ? std::string() : label->pathText() + " \xE2\x80\xBA ") + label->display() });
+            if (ki->kind != virt::NodeKind::collection && ki->kind != virt::NodeKind::smartFolder) walk (k);
+        }
+    };
+    walk (std::nullopt);
+    return out;
+}
+
+bool removeItem (AppModel& model, const ListedItem& it)
+{
+    auto& o = model.organisation();
+    const auto label = "Remove " + quoted (it.name) + " from " + quoted (it.nodeName);
+    return model.organise ("Could not remove it", [&]
+    {
+        return o.batch (label, [&] { return it.pendingId > 0 ? o.removePendingItems ({ it.pendingId }) : o.removeItems ({ it.itemId }); });
+    });
+}
+
+bool moveItem (AppModel& model, const ListedItem& it, std::int64_t target, bool copy)
+{
+    auto& o = model.organisation();
+    const auto t = o.node (virt::NodeId { target });
+    const auto label = std::string (copy ? "Copy " : "Move ") + quoted (it.name) + " to " + quoted (t ? t->name : std::string ("it"));
+    return model.organise (copy ? "Could not copy it" : "Could not move it", [&]
+    {
+        return o.batch (label, [&] { return o.moveItems ({ it.itemId }, virt::NodeId { target }, std::nullopt, copy); });
+    });
+}
+} // namespace
+
+bool removeListedItem (AppModel& model, int index)
+{
+    const auto it = listedItem (model, index);
+    if (! it) return false;
+    removeItem (model, *it);
+    return true;
+}
+
+void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::function<void()> openVirtual)
+{
+    const auto found = listedItem (model, index);
+    if (! found) return;
+    const auto it = *found;
+    AppModel* m = &model;
+    if (it.virtualId > 0 && openVirtual) menu.addItem (juce::String::fromUTF8 ("Open in Editor\t\xE2\x8C\x98" "E"), openVirtual);
+    if (it.itemId > 0)
+    {
+        const auto targets = itemTargets (model.organisation(), it.node);
+        juce::PopupMenu moveTo, copyTo;
+        for (auto& [target, label] : targets)
+        {
+            const auto id = target;
+            moveTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, false); });
+            copyTo.addItem (utf8 (label), [m, it, id] { moveItem (*m, it, id, true); });
+        }
+        menu.addSubMenu ("Move to", moveTo, ! targets.empty());
+        // D-09: a copied virtual sample is a new, independent one.
+        menu.addSubMenu (it.virtualId > 0 ? "Copy to (independent copy)" : "Copy to", copyTo, ! targets.empty());
+    }
+    if (it.pendingId > 0)
+        menu.addItem (juce::String::fromUTF8 ("Look for It Again"), [m]
+        {
+            // Every reference still waiting from a backup is matched again (a drive may be back): one undo step.
+            m->organise ("Could not look for it", [m]() -> sv::Result<void> { auto r = virt::resolvePending (m->organisation()); if (! r) return r.error(); return {}; });
+        });
+    menu.addSeparator();
+    menu.addItem (juce::String::fromUTF8 ("Remove from \xE2\x80\x9C") + utf8 (it.nodeName) + juce::String::fromUTF8 ("\xE2\x80\x9D\t\xE2\x8C\xAB"), [m, it] { removeItem (*m, it); });
+    menu.addSectionHeader ("Removes the reference only. Audio files are never deleted.");
+}
+
 } // namespace sv::gui
