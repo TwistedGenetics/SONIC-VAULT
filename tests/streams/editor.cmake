@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -24,6 +24,12 @@ target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
 # tests only when ctest runs, so a set_tests_properties by name would stop the configure step.
 catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST ADD_TAGS_AS_LABELS TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+# S-5 research (D-51): the preregistered tg.eval.pghi/1 (S5-EVALUATION-PLAN.md section 9), evaluation only: an
+# executable in the test tree, never linked into the app and not a ctest test (run by hand, once, as preregistered).
+add_executable(sv_s5_pghi "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_pghi.cpp")
+target_include_directories(sv_s5_pghi PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_compile_options(sv_s5_pghi PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+target_link_libraries(sv_s5_pghi PRIVATE sv_dsp sv_tp_r8brain)
 # Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)

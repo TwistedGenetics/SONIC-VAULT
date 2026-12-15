@@ -124,6 +124,11 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
             r.effects.push_back ({ "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.eq.biquad/1", std::nullopt,
                                    rc::EqParams { rc::EqPhase::minimum, { { rc::EqBandKind::highShelf, 8000.0, -3.0, 0.707 } } } });
             s.floatOutput = true; s.bitDepth = 32; } },
+        // the vintage sampler (tg.vintage/1, DSP-SPECIFICATIONS §12; added 15 December): DetMath, the cookbook biquads,
+        // nearbyint and integer arithmetic only, so no C library dependence
+        { "vintage: MPC60 style, drive 0.3, mix 0.7, 24-bit", false, [] (rc::Recipe& r, RenderSettings&)
+          { r.effects.push_back ({ "2c8f3b51-4d66-5e7f-9a01-b2c3d4e5f6a7", false, "tg.vintage/1", std::nullopt,
+                                   rc::VintageSamplerParams { rc::SamplerMachine::mpc60, 0.3, 0.7 } }); } },
         { "repitch +7 st, 24-bit", true, [] (rc::Recipe& r, RenderSettings&) { r.pitch.transposeSemitones = 7; } },
         { "repitch -5 st 37 ct, reverse, loop crossfade, float", true, [] (rc::Recipe& r, RenderSettings& s)
           { r.pitch.transposeSemitones = -5; r.pitch.fineCents = 37; r.region.reverse = true;
