@@ -508,3 +508,13 @@ only with the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`)
   itself). B's organisation changes on the integrated tree play no part in it.
 - Both are checked again on the merged tree (`origin/integration/2026-12-14` at `bcc68069`, merged as
   `4a945458`), below.
+
+**On the merged tree** (`4a945458` = `origin/integration/2026-12-14` at `bcc68069` merged, plus `80c78b43`; gui
+build, Linux, Xvfb)
+
+| Command | Result |
+|---|---|
+| `svtest.sh <F> gui` (the whole suite) | 643 tests: 633 passed, 4 failed, 6 skipped. Failed: the 3 intended ones, and `editor: vintage tg.vintage/1: anti-alias filters, response and drive` (Stream C's test, `test_vintage.cpp:343`, `peak <= 1.0` with 1.076 and 1.016: not F's code; reported to the lead). F's tests: `export:` 113 passed, 2 skipped (the read-only case as root, no small volume); `integration:` 12 of 12 passed, including the library-folder ZIP test that failed in CI run 19 |
+| `F-scripts/selftests.sh` (fresh showcase libraries) | `--export-selftest` 31/31, `--editor-selftest` 60/60, `--integration-selftest` 82/82 |
+| `F-scripts/relative-outdir.sh`: `--export-selftest rel/export-selftest`, run from another folder, as CI calls it | exit 0, 31/31 checks, 8 previews |
+
