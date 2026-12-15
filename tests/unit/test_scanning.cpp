@@ -6,6 +6,8 @@
 #include "sv/library/Changes.h"
 #include "sv/library/Library.h"
 #include "sv/library/Stages.h"
+#include "sv/audio_io/AudioReader.h"
+#include <functional>
 #include "sv/library/ml_Suggestions.h"
 #include <atomic>
 #include <chrono>
@@ -784,4 +786,149 @@ TEST_CASE ("Suggestions: new and changed files as part of their scan, the existi
         CHECK (measured ("Tone_C.wav") == 4);
         CHECK (outdated() == 0);
     }
+}
+
+// ---- D-46: audio-hash successions (Stream A; schema/proposed/A-audio-hash-successions.sql) ------------------------
+namespace {
+std::string successionProposal()
+{
+    std::ifstream in (sourceDir() / "schema" / "proposed" / "A-audio-hash-successions.sql", std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+/** The proposal, applied as the runner applies a migration (one transaction). After integration its numbered
+    migration is built in: that must be the proposal byte for byte, and nothing is applied twice. */
+void applySuccessionProposal (sv::db::Database& db)
+{
+    const auto sql = successionProposal();
+    REQUIRE_FALSE (sql.empty());
+    for (const auto& m : sv::db::builtinMigrations())
+        if (m.name.find ("audio_hash_successions") != std::string::npos) CHECK (m.sql == sql);
+    if (lib::recordsAudioHashSuccessions (db)) return;
+    sv::db::Transaction t (db);
+    db.exec (sql);
+    t.commit();
+}
+std::vector<std::uint8_t> audioHashOf (sv::db::Database& db, const std::string& filename)
+{
+    auto st = db.prepare ("SELECT audio_hash FROM sample_files WHERE filename = ?1");
+    st.bind (1, filename);
+    return st.step() ? st.blob (0) : std::vector<std::uint8_t>();
+}
+} // namespace
+
+TEST_CASE ("Audio-hash successions: unchanged bytes decoded to a new audio hash are recorded with their evidence (D-46)", "[scan][successions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.5, 44100), 44100, 1);
+    writeWav (root / "Tone_B.wav", sine (330, 0.5, 0.5, 44100, 2), 44100, 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        applySuccessionProposal (*db);
+        REQUIRE (lib::recordsAudioHashSuccessions (*db));
+        lib::registerLibrary (*db, root, "Samples");
+    }
+    using Frames = std::function<void (float*, std::int64_t, int)>;
+    auto scanWith = [&] (const std::string& method, Frames frames)
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = true; o.reason = "test";
+        o.pcmHashMethodForTests = method;
+        o.decodedFramesForTests = std::move (frames);
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        return s.progress().analysed.load();
+    };
+    auto successions = [&] (std::int64_t after) { auto db = sv::db::openLibraryDatabase (dbFile); return lib::audioHashSuccessions (*db, after); };
+    auto lastId = [] (const std::vector<lib::AudioHashSuccession>& v) { return v.empty() ? (std::int64_t) 0 : v.back().id; };
+    auto bytes = [] (const std::array<std::uint8_t, 16>& a) { return std::vector<std::uint8_t> (a.begin(), a.end()); };
+
+    // The first scan records each row's hash method and decoder; nothing was decoded before, so no succession.
+    REQUIRE (scanWith ("", {}) == 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE audio_hash_method = 'sv-pcm-f32le/1' AND audio_hash_decoder <> ''") == 2);
+    }
+    CHECK (successions (0).empty());
+
+    // Decoded again to the same frames, by the same method: the same hash, no succession.
+    REQUIRE (scanWith ("", {}) == 2);
+    CHECK (successions (0).empty());
+
+    // A new hash method over bit-identical frames (a stand-in for a future sv-pcm-f32le/2): frames_identical.
+    std::vector<std::uint8_t> a1;
+    { auto db = sv::db::openLibraryDatabase (dbFile); a1 = audioHashOf (*db, "Tone_A.wav"); }
+    REQUIRE (scanWith ("sv-pcm-f32le/test-2", {}) == 2);
+    const auto s1 = successions (0);
+    REQUIRE (s1.size() == 2);
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        for (const auto& s : s1)
+        {
+            CHECK (s.evidence == "frames_identical");
+            CHECK (s.oldHashMethod == "sv-pcm-f32le/1");
+            CHECK (s.newHashMethod == "sv-pcm-f32le/test-2");
+            CHECK_FALSE (s.newDecoder.empty());
+            CHECK (s.oldDecoder == s.newDecoder);
+            CHECK (s.oldDecodeVersion == std::string (sv::audio::decodeStageVersion));
+            CHECK (s.newDecodeVersion == std::string (sv::audio::decodeStageVersion));
+            auto row = db->prepare ("SELECT content_hash, audio_hash, audio_hash_method FROM sample_files WHERE id = ?1");
+            row.bind (1, s.sampleId);
+            REQUIRE (row.step());
+            CHECK (row.blob (0) == bytes (s.contentHash));     // the bytes it was recorded for
+            CHECK (row.blob (1) == bytes (s.newAudioHash));    // the row has the new hash
+            CHECK (row.text (2) == "sv-pcm-f32le/test-2");
+            CHECK (bytes (s.oldAudioHash) != bytes (s.newAudioHash));
+        }
+        const auto a = std::find_if (s1.begin(), s1.end(), [&] (const auto& s) { return bytes (s.newAudioHash) == audioHashOf (*db, "Tone_A.wav"); });
+        REQUIRE (a != s1.end());
+        CHECK (bytes (a->oldAudioHash) == a1);
+    }
+
+    // The decoder's output changes (here halved), with the same method: frames_differ.
+    REQUIRE (scanWith ("sv-pcm-f32le/test-2", [] (float* x, std::int64_t n, int ch) { for (std::int64_t i = 0; i < n * ch; ++i) x[i] *= 0.5f; }) == 2);
+    const auto s2 = successions (lastId (s1));
+    REQUIRE (s2.size() == 2);
+    for (const auto& s : s2) CHECK (s.evidence == "frames_differ");
+
+    // The stored method cannot be computed by this scan (test-2 never shipped): not_checked.
+    REQUIRE (scanWith ("", {}) == 2);
+    const auto s3 = successions (lastId (s2));
+    REQUIRE (s3.size() == 2);
+    for (const auto& s : s3) { CHECK (s.evidence == "not_checked"); CHECK (s.oldHashMethod == "sv-pcm-f32le/test-2"); }
+
+    // Changed bytes: the audio really is different; no succession (Stream E's rule calls it "source changed").
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.75, 44100), 44100, 1);
+    REQUIRE (scanWith ("", {}) == 2);
+    CHECK (successions (lastId (s3)).empty());
+
+    // History: a succession is never updated.
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        CHECK_THROWS (db->exec ("UPDATE audio_hash_successions SET evidence = 'frames_identical'"));
+        CHECK (db->scalarInt ("SELECT count(*) FROM audio_hash_successions") == 6);
+    }
+}
+
+TEST_CASE ("Audio-hash successions: a database without them is scanned as before and records none (D-46)", "[scan][successions]")
+{
+    TempDir d;
+    const auto root = d.path / "Samples", dbFile = d.path / "library.sqlite";
+    writeWav (root / "Tone_A.wav", sine (220, 0.5, 0.5, 44100), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Samples"); }
+    for (const auto* method : { "", "sv-pcm-f32le/test-2" })
+    {
+        lib::ScanOptions o;
+        o.threads = 2; o.full = true; o.reason = "test"; o.pcmHashMethodForTests = method;
+        lib::Scanner s (dbFile, o);
+        s.start(); s.wait();
+        REQUIRE (s.lastError().empty());
+        CHECK (s.progress().analysed.load() == 1);
+    }
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    if (! lib::recordsAudioHashSuccessions (*db)) CHECK (lib::audioHashSuccessions (*db).empty());
+    else SUCCEED ("the successions' migration is built in: the first test covers it");
 }

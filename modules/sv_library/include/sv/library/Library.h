@@ -3,6 +3,7 @@
 // health report (§4, §5, §7, §23). The scanner only ever reads library files (I-1).
 #include "sv/library/NameParser.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -128,6 +129,22 @@ void rejectLabel (db::Database& db, std::int64_t sampleId, std::int64_t taxonId)
 void addTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
 void removeTag (db::Database& db, std::int64_t sampleId, const std::string& tag);
 
+// ---- audio-hash successions (D-46; schema/proposed/A-audio-hash-successions.sql) -------------------------
+/** One file decoded again with unchanged bytes and a different audio hash, as the scanner recorded it. Read by Stream
+    E's "Keep my earlier decisions" (sv::similarity::keep::Succession). Hashes are the 16 stored bytes. */
+struct AudioHashSuccession
+{
+    std::int64_t id = 0, sampleId = 0;
+    std::array<std::uint8_t, 16> contentHash {}, oldAudioHash {}, newAudioHash {};
+    std::string oldHashMethod, newHashMethod, oldDecoder, newDecoder, oldDecodeVersion, newDecodeVersion;
+    std::string evidence;      // frames_identical | frames_differ | not_checked
+    std::string recordedAt;
+};
+/** Whether this database records successions (the proposal applied, or its migration). */
+bool recordsAudioHashSuccessions (db::Database& db);
+/** The recorded successions with id > afterId, oldest first; none when the database does not record them. */
+std::vector<AudioHashSuccession> audioHashSuccessions (db::Database& db, std::int64_t afterId = 0);
+
 // ---- scanning ----------------------------------------------------------------------------------
 struct ScanOptions
 {
@@ -152,6 +169,13 @@ struct ScanOptions
           provisional default; AppModel::Options::suggestionsOnRequest). */
     enum class SuggestionScope { all, newOrChanged };
     SuggestionScope suggestionScope = SuggestionScope::all;
+    /** Tests only (D-46): the PCM-hash method this scan uses instead of sv-pcm-f32le/1, a stand-in for a future
+        method (same layout, its own name in the header); the stored method stays computable, as every shipped one
+        must. Empty in the app. */
+    std::string pcmHashMethodForTests;
+    /** Tests only (D-46): changes the decoded frames before they are hashed and measured (a stand-in for a decoder
+        whose output changed). */
+    std::function<void (float* interleaved, std::int64_t frames, int channels)> decodedFramesForTests;
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;
