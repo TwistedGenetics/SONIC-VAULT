@@ -23,6 +23,8 @@ public:
     /** Stream B, component 9 (screens 01 and 07): the Folder / Collection / Project tab, before Phase 1's
         four, while the browser shows an organisation node; chosen when such a node is opened. */
     NodeInspector& nodeInspector() { return *nodeView; }
+    /** Stream D (D-51): scrolls the tab's content to its end. For the suggestions preview of the screenshot mode only. */
+    void scrollToEnd();
 private:
     juce::Rectangle<float> tabArea (int i) const;
     int tabCount() const;

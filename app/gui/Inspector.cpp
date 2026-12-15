@@ -696,4 +696,10 @@ void Inspector::mouseUp (const juce::MouseEvent& e)
         }
 }
 
+void Inspector::scrollToEnd()
+{
+    updateFromModel();
+    viewport.setViewPosition (0, std::max (0, content->getHeight() - viewport.getHeight()));
+}
+
 } // namespace sv::gui

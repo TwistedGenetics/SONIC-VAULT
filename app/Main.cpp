@@ -532,6 +532,25 @@ int runScreenshots (const juce::StringArray& args)
         ok = layoutShot ("rack-hidden-sidebar-narrow", b) && ok;
         ok = layoutShot ("all-maximum", c) && ok;
         main.setPanelLayout ({});
+        // Stream D (D-51): the Analysis tab scrolled to its suggestions, for the owner questions (not a baseline).
+        if (args.contains ("--suggestions-preview"))
+        {
+            PanelLayout tall; tall.rackHidden = true; tall.inspector = 560;
+            main.setPanelLayout (tall);
+            main.refreshAll();
+            main.inspector().setTab (1);
+            main.inspector().scrollToEnd();
+            auto image = snap (scale);
+            juce::File file (juce::String ((sub / "analysis-suggestions.png").string()));
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat png;
+            const bool written = stream.openedOk() && png.writeImageToStream (image, stream);
+            if (written) std::printf ("wrote %s\n", file.getFullPathName().toRawUTF8());
+            ok = written && ok;
+            main.inspector().setTab (0);
+            main.setPanelLayout ({});
+        }
 
         // SV-R15 and SV-R17 options, for review (not baselines; the defaults above are unchanged).
         auto save = [&] (const juce::Image& image, const std::string& name)
