@@ -260,7 +260,14 @@ TEST_CASE ("Suggestions in the app: stored with method, raw score and evidence k
     const auto stages = lib::stageStatuses (*db, loopA, -1);
     int seen = 0;
     for (const auto& st : stages)
-        if (! lib::currentSuggestionVersion (st.stage).empty()) { ++seen; CHECK (st.state == lib::StageState::complete); CHECK (st.version == st.current); }
+        if (! lib::currentSuggestionVersion (st.stage).empty())
+        {
+            ++seen;
+            INFO (st.stage);
+            CHECK (st.version == st.current);
+            // The drum loop has no measured pitch, so its octave check is unavailable; the other three ran.
+            CHECK (st.state == (st.stage == "octave_check" ? lib::StageState::unavailable : lib::StageState::complete));
+        }
     CHECK (seen == 4);
 }
 
