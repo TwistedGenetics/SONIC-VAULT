@@ -144,6 +144,14 @@ struct ScanOptions
         check for files whose suggestions are missing or outdated (ml_Suggestions.h). Suggestions never change a
         resolved value. Off by default; the app turns it on. */
     bool suggestions = false;
+    /** Which files the suggestion pass covers (owner question D-11; Stream A, 15 December 2026).
+        - all: every file whose suggestions are missing or outdated (option a; svault and the tests).
+        - newOrChanged: only the files this scan analysed because they were new, changed, revived or retried, not
+          those analysed again only because a Phase 1 method changed. The existing library is then measured only
+          when the person asks (Library > Measure Suggestions) or with a full rescan (option b, the app's
+          provisional default; AppModel::Options::suggestionsOnRequest). */
+    enum class SuggestionScope { all, newOrChanged };
+    SuggestionScope suggestionScope = SuggestionScope::all;
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;

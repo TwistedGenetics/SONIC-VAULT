@@ -378,6 +378,7 @@ std::int64_t runSuggestionPass (db::Database& db, const SuggestionControl& c)
         while (st.step())
         {
             if (! libs.count (st.int64 (1))) continue;
+            if (c.onlySamples && ! c.onlySamples->count (st.int64 (0))) continue;   // Stream A hook (D-11 option b)
             Row r;
             r.id = st.int64 (0); r.library = st.int64 (1);
             if (! st.isNull (2)) r.durationMs = st.int64 (2);

@@ -65,6 +65,7 @@ struct WorkItem
     std::string relPath, extension;
     std::vector<std::string> folders;
     std::string libraryPurpose = "samples";
+    bool remeasure = false;   // unchanged and analysed: queued only because a measurement's version changed (or a full scan)
 };
 
 struct Result
@@ -345,6 +346,9 @@ void Scanner::run (std::int64_t onlyLibrary)
         const Vocabulary vocab = Vocabulary::load (*db);
         const bool withPeaks = peaksDb != nullptr;
         const auto requiredStages = decodeStages (withPeaks);
+        // D-11 option b (ScanOptions::suggestionScope): the files this scan analyses because they are new or
+        // changed (also revived and retried ones), over all its libraries; the suggestion pass is limited to them.
+        std::unordered_set<std::int64_t> newOrChanged;
 
         for (const auto& lib : listLibraries (*db))
         {
@@ -480,7 +484,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                                               && k->second.failedCurrent && k->second.errorCode != "cloud_placeholder"
                                               && k->second.errorCode != "read_error";
                     if (unchanged && knownFailure && ! opts.full) { ++prog.skipped; ++prog.failedUnchanged; return; }
-                    if (unchanged && k->second.status == "analysed") ++prog.remeasured;
+                    if (unchanged && k->second.status == "analysed") { ++prog.remeasured; w.remeasure = true; }
                     if (k->second.status == "missing") { pendingRevived.push_back (k->second.id); maybeFlush(); }
                     work.push_back (std::move (w));
                 }
@@ -531,6 +535,9 @@ void Scanner::run (std::int64_t onlyLibrary)
             }
 
             prog.discoverySeconds = prog.discoverySeconds.load() + (monotonicSeconds() - discoveryStart);
+
+            for (const auto& w : work)
+                if (! w.remeasure && w.sampleId > 0) newOrChanged.insert (w.sampleId);
 
             // ---- stages 2–3: decode, hash, peaks, measurements, resolution --------------------
             // Times and counts add up over all libraries (SV-R27: the analysis time used to restart
@@ -633,7 +640,8 @@ void Scanner::run (std::int64_t onlyLibrary)
         }
         // Stream D (D-51): suggestions for the files whose suggestions are missing or outdated, on the same workers
         // (pause, cancel and the worker limit apply), after every library's decode pass (ml_Suggestions.h).
-        if (opts.suggestions && ! cancelFlag)
+        const bool onlyNewOrChanged = opts.suggestionScope == ScanOptions::SuggestionScope::newOrChanged;
+        if (opts.suggestions && ! cancelFlag && ! (onlyNewOrChanged && newOrChanged.empty()))
         {
             prog.state = pauseFlag ? 3 : 2;
             prog.suggesting = true;
@@ -647,6 +655,7 @@ void Scanner::run (std::int64_t onlyLibrary)
             c.cancel = &cancelFlag; c.pause = &pauseFlag;
             c.workerLimit = &workerLimit; c.activeWorkers = &activeWorkers;
             c.total = &prog.suggestionTotal; c.done = &prog.suggestionDone;
+            if (onlyNewOrChanged) c.onlySamples = &newOrChanged;   // Stream A hook (D-11 option b)
             runSuggestionPass (*db, c);
             prog.suggestionSeconds = monotonicSeconds() - t0;
             prog.suggesting = false;
