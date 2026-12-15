@@ -376,10 +376,10 @@ Branch `integration-work/B-d51` (worktree `int-B`), from the lead's `04dfa964`, 
 | 8 | Screen 07's "Play in order" was not built (deviation 3) | "▶ Play in order" beside "Order: Manual" (`OrderPlayer`): the rows play one after another through the app's audition |
 | 9 | Portable collections (`.svcollection`, doc 10 §5) had no window commands | File > Export Collection… and Import Collection… (asks first, then one undo step) |
 | 10 | The smart folder editor's "Colour and icon…" opened an interim colour menu without icons (screen 05 deviation 6) | Screen 03's popover in a mode for a folder not made yet (`ColourIconPopover::showForNew`); colour and icon applied with Create or Save in the one step |
+| 12 | Screen 05 deviation 4: no icon in the "Put it in" box (branch `integration-work/B-d51b`, from `966fb2c5`) | The chosen place's icon before its name, and each place's icon in the list |
 | 11 | Deleting virtual samples and "Recently deleted" (doc 10 §2; this doc's first-increment limitation) | Built with owner question B-4's recommended answer (b), provisional (lead, 03:26): Move to Recently Deleted, the sidebar row and dialogue, Put Back (one step), Delete Now (asked first, permanent, refused for an exported one); deleting a folder moves the virtual samples only it used there |
 
 **Not done (recorded):**
-- Screen 05 deviation 4 (no icon in the "Put it in" box; JUCE's combo box draws text only). Low.
 - Dragging rows from the list onto a sidebar folder to move them (doc 10 §2): the Phase 1 drag offers the original files to DAWs; owner question B-3 (c).
 - Remembering recent searches between sessions: owner question B-11.
 - A portable collection that includes audio (doc 10 §5, "self-contained project archive").
