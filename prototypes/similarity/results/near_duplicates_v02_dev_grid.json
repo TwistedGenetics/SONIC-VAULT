@@ -1,0 +1,7133 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": null,
+   "MKL_NUM_THREADS": null
+  },
+  "load_average_at_start": [
+   1.919921875,
+   2.029296875,
+   2.0634765625
+  ],
+  "started_utc": "2026-12-15T05:39:03Z",
+  "git_commit": "7cfcd22b3ecbd06f184b40bb8ecd63b459d2caf6",
+  "script": "eval_near_duplicates_v02.py",
+  "mode": "dev-grid",
+  "seed": 201,
+  "per_family": 12,
+  "cross_negatives": 10000
+ },
+ "set": "DEV",
+ "seed": 201,
+ "originals": 144,
+ "main_positives": 1152,
+ "stress_positives": 576,
+ "negatives": 20332,
+ "negative_categories": {
+  "same_family": 792,
+  "other_family": 9504,
+  "noise_twin": 36,
+  "cross_variant": 10000
+ },
+ "v01": {
+  "method": "near-duplicate/0.1-proto",
+  "medium": {
+   "threshold": 0.8747609942638624,
+   "gate": null,
+   "tp": 1110,
+   "fn": 42,
+   "fp": 203,
+   "tn": 20129,
+   "recall": 0.9635,
+   "fpr": 0.00998,
+   "precision_in_this_set": 0.8454,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.9514,
+    "resample": 1.0,
+    "encoding_mp3": 0.9444,
+    "encoding_aac": 0.9236,
+    "noise": 0.9792,
+    "eq": 1.0,
+    "combo": 0.9097
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "101/10000",
+    "noise_twin": "1/36",
+    "other_family": "24/9504",
+    "same_family": "77/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.1806,
+    "pitch_down_1st": 0.2014,
+    "noise_10db": 0.8611,
+    "lowpass_1k": 0.9306
+   },
+   "positives_lost_to_the_gate": []
+  },
+  "high": {
+   "threshold": 0.9726329876212781,
+   "gate": null,
+   "tp": 937,
+   "fn": 215,
+   "fp": 20,
+   "tn": 20312,
+   "recall": 0.8134,
+   "fpr": 0.00098,
+   "precision_in_this_set": 0.9791,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.6736,
+    "resample": 1.0,
+    "encoding_mp3": 0.7361,
+    "encoding_aac": 0.5556,
+    "noise": 0.9097,
+    "eq": 0.9931,
+    "combo": 0.6389
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "9/10000",
+    "noise_twin": "0/36",
+    "other_family": "1/9504",
+    "same_family": "10/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.0486,
+    "pitch_down_1st": 0.0972,
+    "noise_10db": 0.2708,
+    "lowpass_1k": 0.9097
+   },
+   "positives_lost_to_the_gate": []
+  }
+ },
+ "grid": [
+  {
+   "min_ratio": 0.5,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.05
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 133,
+    "tn": 20199,
+    "recall": 0.9635,
+    "fpr": 0.00654,
+    "precision_in_this_set": 0.893,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "65/10000",
+     "noise_twin": "1/36",
+     "other_family": "8/9504",
+     "same_family": "59/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.05
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 17,
+    "tn": 20315,
+    "recall": 0.8134,
+    "fpr": 0.00084,
+    "precision_in_this_set": 0.9822,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "8/10000",
+     "noise_twin": "0/36",
+     "other_family": "1/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.5,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.1
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 133,
+    "tn": 20199,
+    "recall": 0.9635,
+    "fpr": 0.00654,
+    "precision_in_this_set": 0.893,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "65/10000",
+     "noise_twin": "1/36",
+     "other_family": "8/9504",
+     "same_family": "59/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.1
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 17,
+    "tn": 20315,
+    "recall": 0.8134,
+    "fpr": 0.00084,
+    "precision_in_this_set": 0.9822,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "8/10000",
+     "noise_twin": "0/36",
+     "other_family": "1/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.5,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.15
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 133,
+    "tn": 20199,
+    "recall": 0.9635,
+    "fpr": 0.00654,
+    "precision_in_this_set": 0.893,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "65/10000",
+     "noise_twin": "1/36",
+     "other_family": "8/9504",
+     "same_family": "59/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.15
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 17,
+    "tn": 20315,
+    "recall": 0.8134,
+    "fpr": 0.00084,
+    "precision_in_this_set": 0.9822,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "8/10000",
+     "noise_twin": "0/36",
+     "other_family": "1/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.5,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.2
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 133,
+    "tn": 20199,
+    "recall": 0.9635,
+    "fpr": 0.00654,
+    "precision_in_this_set": 0.893,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "65/10000",
+     "noise_twin": "1/36",
+     "other_family": "8/9504",
+     "same_family": "59/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.5,
+     "slack_seconds": 0.2
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 17,
+    "tn": 20315,
+    "recall": 0.8134,
+    "fpr": 0.00084,
+    "precision_in_this_set": 0.9822,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "8/10000",
+     "noise_twin": "0/36",
+     "other_family": "1/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.55,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.05
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 114,
+    "tn": 20218,
+    "recall": 0.9635,
+    "fpr": 0.00561,
+    "precision_in_this_set": 0.9069,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "55/10000",
+     "noise_twin": "1/36",
+     "other_family": "5/9504",
+     "same_family": "53/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.05
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 13,
+    "tn": 20319,
+    "recall": 0.8134,
+    "fpr": 0.00064,
+    "precision_in_this_set": 0.9863,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "5/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.55,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.1
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 114,
+    "tn": 20218,
+    "recall": 0.9635,
+    "fpr": 0.00561,
+    "precision_in_this_set": 0.9069,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "55/10000",
+     "noise_twin": "1/36",
+     "other_family": "5/9504",
+     "same_family": "53/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.1
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 13,
+    "tn": 20319,
+    "recall": 0.8134,
+    "fpr": 0.00064,
+    "precision_in_this_set": 0.9863,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "5/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.55,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.15
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 114,
+    "tn": 20218,
+    "recall": 0.9635,
+    "fpr": 0.00561,
+    "precision_in_this_set": 0.9069,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "55/10000",
+     "noise_twin": "1/36",
+     "other_family": "5/9504",
+     "same_family": "53/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.15
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 13,
+    "tn": 20319,
+    "recall": 0.8134,
+    "fpr": 0.00064,
+    "precision_in_this_set": 0.9863,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "5/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.55,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.2
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 114,
+    "tn": 20218,
+    "recall": 0.9635,
+    "fpr": 0.00561,
+    "precision_in_this_set": 0.9069,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "55/10000",
+     "noise_twin": "1/36",
+     "other_family": "5/9504",
+     "same_family": "53/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.55,
+     "slack_seconds": 0.2
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 13,
+    "tn": 20319,
+    "recall": 0.8134,
+    "fpr": 0.00064,
+    "precision_in_this_set": 0.9863,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "5/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "8/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.6,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.05
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 97,
+    "tn": 20235,
+    "recall": 0.9635,
+    "fpr": 0.00477,
+    "precision_in_this_set": 0.9196,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "46/10000",
+     "noise_twin": "1/36",
+     "other_family": "4/9504",
+     "same_family": "46/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.05
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8134,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.6,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.1
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 97,
+    "tn": 20235,
+    "recall": 0.9635,
+    "fpr": 0.00477,
+    "precision_in_this_set": 0.9196,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "46/10000",
+     "noise_twin": "1/36",
+     "other_family": "4/9504",
+     "same_family": "46/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.1
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8134,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.6,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.15
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 97,
+    "tn": 20235,
+    "recall": 0.9635,
+    "fpr": 0.00477,
+    "precision_in_this_set": 0.9196,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "46/10000",
+     "noise_twin": "1/36",
+     "other_family": "4/9504",
+     "same_family": "46/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.15
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8134,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.6,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.2
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 97,
+    "tn": 20235,
+    "recall": 0.9635,
+    "fpr": 0.00477,
+    "precision_in_this_set": 0.9196,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "46/10000",
+     "noise_twin": "1/36",
+     "other_family": "4/9504",
+     "same_family": "46/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.6,
+     "slack_seconds": 0.2
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8134,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.65,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.05
+    },
+    "tp": 1108,
+    "fn": 44,
+    "fp": 85,
+    "tn": 20247,
+    "recall": 0.9618,
+    "fpr": 0.00418,
+    "precision_in_this_set": 0.9288,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9375,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "39/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "43/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-snare-005@trim",
+      "trim",
+      0.257,
+      0.166
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.05
+    },
+    "tp": 936,
+    "fn": 216,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.8125,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9947,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6667,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.65,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.1
+    },
+    "tp": 1109,
+    "fn": 43,
+    "fp": 85,
+    "tn": 20247,
+    "recall": 0.9627,
+    "fpr": 0.00418,
+    "precision_in_this_set": 0.9288,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9444,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "39/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "43/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.1
+    },
+    "tp": 936,
+    "fn": 216,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.8125,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9947,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6667,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.65,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.15
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 85,
+    "tn": 20247,
+    "recall": 0.9635,
+    "fpr": 0.00418,
+    "precision_in_this_set": 0.9289,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "39/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "43/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.15
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.8134,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9947,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.65,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.2
+    },
+    "tp": 1110,
+    "fn": 42,
+    "fp": 87,
+    "tn": 20245,
+    "recall": 0.9635,
+    "fpr": 0.00428,
+    "precision_in_this_set": 0.9273,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9514,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "40/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "44/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": []
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.65,
+     "slack_seconds": 0.2
+    },
+    "tp": 937,
+    "fn": 215,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8134,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6736,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": []
+   }
+  },
+  {
+   "min_ratio": 0.7,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.05
+    },
+    "tp": 1098,
+    "fn": 54,
+    "fp": 76,
+    "tn": 20256,
+    "recall": 0.9531,
+    "fpr": 0.00374,
+    "precision_in_this_set": 0.9353,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.8681,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "34/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "39/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-snare-005@trim",
+      "trim",
+      0.257,
+      0.166
+     ],
+     [
+      0.93,
+      "s201-snare-011@trim",
+      "trim",
+      0.263,
+      0.183
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.951,
+      "s201-clap-001@trim",
+      "trim",
+      0.283,
+      0.195
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.05
+    },
+    "tp": 929,
+    "fn": 223,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.8064,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9946,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6181,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.7,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.1
+    },
+    "tp": 1102,
+    "fn": 50,
+    "fp": 76,
+    "tn": 20256,
+    "recall": 0.9566,
+    "fpr": 0.00374,
+    "precision_in_this_set": 0.9355,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.8958,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "34/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "39/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.1
+    },
+    "tp": 930,
+    "fn": 222,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.8073,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9947,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.625,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.7,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.15
+    },
+    "tp": 1105,
+    "fn": 47,
+    "fp": 79,
+    "tn": 20253,
+    "recall": 0.9592,
+    "fpr": 0.00389,
+    "precision_in_this_set": 0.9333,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9167,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "35/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "41/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.15
+    },
+    "tp": 932,
+    "fn": 220,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.809,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9947,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6389,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.7,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.2
+    },
+    "tp": 1106,
+    "fn": 46,
+    "fp": 85,
+    "tn": 20247,
+    "recall": 0.9601,
+    "fpr": 0.00418,
+    "precision_in_this_set": 0.9286,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.9236,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "39/10000",
+     "noise_twin": "1/36",
+     "other_family": "2/9504",
+     "same_family": "43/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.7,
+     "slack_seconds": 0.2
+    },
+    "tp": 933,
+    "fn": 219,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.8099,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9936,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6458,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.75,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.05
+    },
+    "tp": 1069,
+    "fn": 83,
+    "fp": 63,
+    "tn": 20269,
+    "recall": 0.928,
+    "fpr": 0.0031,
+    "precision_in_this_set": 0.9443,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6667,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "27/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "34/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-snare-005@trim",
+      "trim",
+      0.257,
+      0.166
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9181,
+      "s201-clap-008@trim",
+      "trim",
+      0.273,
+      0.202
+     ],
+     [
+      0.93,
+      "s201-snare-011@trim",
+      "trim",
+      0.263,
+      0.183
+     ],
+     [
+      0.9408,
+      "s201-kick-011@trim",
+      "trim",
+      0.27,
+      0.193
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.943,
+      "s201-snare-009@trim",
+      "trim",
+      0.324,
+      0.236
+     ],
+     [
+      0.9485,
+      "s201-clap-009@trim",
+      "trim",
+      0.277,
+      0.2
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.951,
+      "s201-clap-001@trim",
+      "trim",
+      0.283,
+      0.195
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9649,
+      "s201-kick-010@trim",
+      "trim",
+      0.271,
+      0.199
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9813,
+      "s201-stab-010@trim",
+      "trim",
+      0.344,
+      0.257
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.05
+    },
+    "tp": 911,
+    "fn": 241,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7908,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9945,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.4931,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9813,
+      "s201-stab-010@trim",
+      "trim",
+      0.344,
+      0.257
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-bass-002@trim",
+      "trim",
+      0.385,
+      0.273
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.75,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.1
+    },
+    "tp": 1079,
+    "fn": 73,
+    "fp": 66,
+    "tn": 20266,
+    "recall": 0.9366,
+    "fpr": 0.00325,
+    "precision_in_this_set": 0.9424,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.7361,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "29/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "35/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-bass-002@trim",
+      "trim",
+      0.385,
+      0.273
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.1
+    },
+    "tp": 913,
+    "fn": 239,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7925,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9946,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5069,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-bass-002@trim",
+      "trim",
+      0.385,
+      0.273
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.75,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.15
+    },
+    "tp": 1086,
+    "fn": 66,
+    "fp": 74,
+    "tn": 20258,
+    "recall": 0.9427,
+    "fpr": 0.00364,
+    "precision_in_this_set": 0.9362,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.7847,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "33/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "39/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.15
+    },
+    "tp": 918,
+    "fn": 234,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7969,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9946,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5417,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.75,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.2
+    },
+    "tp": 1088,
+    "fn": 64,
+    "fp": 81,
+    "tn": 20251,
+    "recall": 0.9444,
+    "fpr": 0.00398,
+    "precision_in_this_set": 0.9307,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.7986,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "37/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "42/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.75,
+     "slack_seconds": 0.2
+    },
+    "tp": 919,
+    "fn": 233,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.7977,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9935,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5486,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ],
+     [
+      0.9992,
+      "s201-pluck-007@trim",
+      "trim",
+      1.225,
+      0.861
+     ],
+     [
+      1.0,
+      "s201-bass-004@trim",
+      "trim",
+      1.006,
+      0.733
+     ],
+     [
+      1.0,
+      "s201-fm-010@trim",
+      "trim",
+      2.679,
+      1.969
+     ],
+     [
+      1.0,
+      "s201-pluck-010@trim",
+      "trim",
+      1.627,
+      1.14
+     ],
+     [
+      1.0,
+      "s201-tone-002@trim",
+      "trim",
+      1.529,
+      1.065
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.8,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.05
+    },
+    "tp": 1046,
+    "fn": 106,
+    "fp": 51,
+    "tn": 20281,
+    "recall": 0.908,
+    "fpr": 0.00251,
+    "precision_in_this_set": 0.9535,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5069,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "21/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "28/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.8838,
+      "s201-snare-003@trim",
+      "trim",
+      0.336,
+      0.253
+     ],
+     [
+      0.893,
+      "s201-hat-003@trim",
+      "trim",
+      0.291,
+      0.226
+     ],
+     [
+      0.9029,
+      "s201-snare-005@trim",
+      "trim",
+      0.257,
+      0.166
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9181,
+      "s201-clap-008@trim",
+      "trim",
+      0.273,
+      0.202
+     ],
+     [
+      0.93,
+      "s201-snare-011@trim",
+      "trim",
+      0.263,
+      0.183
+     ],
+     [
+      0.9408,
+      "s201-kick-011@trim",
+      "trim",
+      0.27,
+      0.193
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.943,
+      "s201-snare-009@trim",
+      "trim",
+      0.324,
+      0.236
+     ],
+     [
+      0.9437,
+      "s201-snare-001@trim",
+      "trim",
+      0.394,
+      0.301
+     ],
+     [
+      0.9485,
+      "s201-clap-009@trim",
+      "trim",
+      0.277,
+      0.2
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.951,
+      "s201-clap-001@trim",
+      "trim",
+      0.283,
+      0.195
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9649,
+      "s201-kick-010@trim",
+      "trim",
+      0.271,
+      0.199
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9702,
+      "s201-kick-005@trim",
+      "trim",
+      0.296,
+      0.224
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.05
+    },
+    "tp": 892,
+    "fn": 260,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7743,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9944,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.3611,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9813,
+      "s201-stab-010@trim",
+      "trim",
+      0.344,
+      0.257
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9862,
+      "s201-stab-006@trim",
+      "trim",
+      0.244,
+      0.185
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9886,
+      "s201-stab-009@trim",
+      "trim",
+      0.471,
+      0.361
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.8,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.1
+    },
+    "tp": 1061,
+    "fn": 91,
+    "fp": 57,
+    "tn": 20275,
+    "recall": 0.921,
+    "fpr": 0.0028,
+    "precision_in_this_set": 0.949,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6111,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "25/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "30/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.1
+    },
+    "tp": 895,
+    "fn": 257,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7769,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9944,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.3819,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9886,
+      "s201-stab-009@trim",
+      "trim",
+      0.471,
+      0.361
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.8,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.15
+    },
+    "tp": 1071,
+    "fn": 81,
+    "fp": 66,
+    "tn": 20266,
+    "recall": 0.9297,
+    "fpr": 0.00325,
+    "precision_in_this_set": 0.942,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6806,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "29/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "35/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.15
+    },
+    "tp": 903,
+    "fn": 249,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.7839,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9945,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.4375,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ],
+     [
+      0.9945,
+      "s201-reese-001@trim",
+      "trim",
+      2.461,
+      1.913
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9969,
+      "s201-fm-007@trim",
+      "trim",
+      2.495,
+      1.908
+     ],
+     [
+      0.9972,
+      "s201-pluck-000@trim",
+      "trim",
+      1.307,
+      1.005
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.8,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.2
+    },
+    "tp": 1074,
+    "fn": 78,
+    "fp": 74,
+    "tn": 20258,
+    "recall": 0.9323,
+    "fpr": 0.00364,
+    "precision_in_this_set": 0.9355,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.7014,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "33/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "39/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ],
+     [
+      0.9945,
+      "s201-reese-001@trim",
+      "trim",
+      2.461,
+      1.913
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.8,
+     "slack_seconds": 0.2
+    },
+    "tp": 905,
+    "fn": 247,
+    "fp": 6,
+    "tn": 20326,
+    "recall": 0.7856,
+    "fpr": 0.0003,
+    "precision_in_this_set": 0.9934,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.4514,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "5/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ],
+     [
+      0.9945,
+      "s201-reese-001@trim",
+      "trim",
+      2.461,
+      1.913
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ],
+     [
+      0.9959,
+      "s201-pad-004@trim",
+      "trim",
+      2.297,
+      1.72
+     ],
+     [
+      0.9969,
+      "s201-fm-007@trim",
+      "trim",
+      2.495,
+      1.908
+     ],
+     [
+      0.9972,
+      "s201-pluck-000@trim",
+      "trim",
+      1.307,
+      1.005
+     ],
+     [
+      0.9974,
+      "s201-pluck-001@trim",
+      "trim",
+      1.431,
+      1.063
+     ],
+     [
+      0.9978,
+      "s201-pluck-003@trim",
+      "trim",
+      1.409,
+      1.046
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.85,
+   "slack": 0.05,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.05
+    },
+    "tp": 1023,
+    "fn": 129,
+    "fp": 39,
+    "tn": 20293,
+    "recall": 0.888,
+    "fpr": 0.00192,
+    "precision_in_this_set": 0.9633,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.3472,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "16/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "21/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.8791,
+      "s201-clap-007@trim",
+      "trim",
+      0.354,
+      0.301
+     ],
+     [
+      0.8838,
+      "s201-snare-003@trim",
+      "trim",
+      0.336,
+      0.253
+     ],
+     [
+      0.893,
+      "s201-hat-003@trim",
+      "trim",
+      0.291,
+      0.226
+     ],
+     [
+      0.9029,
+      "s201-reese-010@trim",
+      "trim",
+      2.708,
+      2.269
+     ],
+     [
+      0.9029,
+      "s201-snare-005@trim",
+      "trim",
+      0.257,
+      0.166
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9107,
+      "s201-clap-004@trim",
+      "trim",
+      0.279,
+      0.225
+     ],
+     [
+      0.9152,
+      "s201-hat-006@trim",
+      "trim",
+      0.389,
+      0.317
+     ],
+     [
+      0.9181,
+      "s201-clap-008@trim",
+      "trim",
+      0.273,
+      0.202
+     ],
+     [
+      0.9208,
+      "s201-snare-002@trim",
+      "trim",
+      0.316,
+      0.259
+     ],
+     [
+      0.93,
+      "s201-snare-011@trim",
+      "trim",
+      0.263,
+      0.183
+     ],
+     [
+      0.9408,
+      "s201-kick-011@trim",
+      "trim",
+      0.27,
+      0.193
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.943,
+      "s201-snare-009@trim",
+      "trim",
+      0.324,
+      0.236
+     ],
+     [
+      0.9437,
+      "s201-snare-001@trim",
+      "trim",
+      0.394,
+      0.301
+     ],
+     [
+      0.9481,
+      "s201-clap-002@trim",
+      "trim",
+      0.393,
+      0.317
+     ],
+     [
+      0.9485,
+      "s201-clap-009@trim",
+      "trim",
+      0.277,
+      0.2
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.951,
+      "s201-clap-001@trim",
+      "trim",
+      0.283,
+      0.195
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9614,
+      "s201-kick-006@trim",
+      "trim",
+      0.403,
+      0.336
+     ],
+     [
+      0.9649,
+      "s201-kick-010@trim",
+      "trim",
+      0.271,
+      0.199
+     ],
+     [
+      0.9688,
+      "s201-snare-008@trim",
+      "trim",
+      0.362,
+      0.304
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.05
+    },
+    "tp": 877,
+    "fn": 275,
+    "fp": 4,
+    "tn": 20328,
+    "recall": 0.7613,
+    "fpr": 0.0002,
+    "precision_in_this_set": 0.9955,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.2569,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "3/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9747,
+      "s201-stab-002@trim",
+      "trim",
+      0.28,
+      0.225
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9767,
+      "s201-stab-005@trim",
+      "trim",
+      0.282,
+      0.232
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9813,
+      "s201-stab-010@trim",
+      "trim",
+      0.344,
+      0.257
+     ],
+     [
+      0.9835,
+      "s201-snare-000@trim",
+      "trim",
+      0.302,
+      0.211
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9862,
+      "s201-stab-006@trim",
+      "trim",
+      0.244,
+      0.185
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.85,
+   "slack": 0.1,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.1
+    },
+    "tp": 1048,
+    "fn": 104,
+    "fp": 55,
+    "tn": 20277,
+    "recall": 0.9097,
+    "fpr": 0.00271,
+    "precision_in_this_set": 0.9501,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5208,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "25/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "28/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-reese-010@trim",
+      "trim",
+      2.708,
+      2.269
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9495,
+      "s201-kick-003@trim",
+      "trim",
+      0.377,
+      0.254
+     ],
+     [
+      0.9524,
+      "s201-snare-006@trim",
+      "trim",
+      0.401,
+      0.3
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.1
+    },
+    "tp": 883,
+    "fn": 269,
+    "fp": 4,
+    "tn": 20328,
+    "recall": 0.7665,
+    "fpr": 0.0002,
+    "precision_in_this_set": 0.9955,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.2986,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "3/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.9735,
+      "s201-stab-011@trim",
+      "trim",
+      0.299,
+      0.193
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9752,
+      "s201-stab-007@trim",
+      "trim",
+      0.388,
+      0.266
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9851,
+      "s201-snare-010@trim",
+      "trim",
+      0.454,
+      0.324
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.9859,
+      "s201-stab-000@trim",
+      "trim",
+      0.465,
+      0.363
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.988,
+      "s201-pad-009@trim",
+      "trim",
+      2.968,
+      2.51
+     ],
+     [
+      0.9886,
+      "s201-stab-001@trim",
+      "trim",
+      0.547,
+      0.403
+     ],
+     [
+      0.9886,
+      "s201-stab-009@trim",
+      "trim",
+      0.471,
+      0.361
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.85,
+   "slack": 0.15,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.15
+    },
+    "tp": 1059,
+    "fn": 93,
+    "fp": 65,
+    "tn": 20267,
+    "recall": 0.9193,
+    "fpr": 0.0032,
+    "precision_in_this_set": 0.9422,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.5972,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "29/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "34/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-reese-010@trim",
+      "trim",
+      2.708,
+      2.269
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9695,
+      "s201-kick-007@trim",
+      "trim",
+      0.613,
+      0.449
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.988,
+      "s201-pad-009@trim",
+      "trim",
+      2.968,
+      2.51
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.15
+    },
+    "tp": 892,
+    "fn": 260,
+    "fp": 4,
+    "tn": 20328,
+    "recall": 0.7743,
+    "fpr": 0.0002,
+    "precision_in_this_set": 0.9955,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.3611,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "3/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9742,
+      "s201-stab-008@trim",
+      "trim",
+      0.516,
+      0.354
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-kick-001@trim",
+      "trim",
+      0.716,
+      0.56
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.988,
+      "s201-pad-009@trim",
+      "trim",
+      2.968,
+      2.51
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ],
+     [
+      0.9944,
+      "s201-loop-009@trim",
+      "trim",
+      1.618,
+      1.369
+     ]
+    ]
+   }
+  },
+  {
+   "min_ratio": 0.85,
+   "slack": 0.2,
+   "medium": {
+    "threshold": 0.8747609942638624,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.2
+    },
+    "tp": 1062,
+    "fn": 90,
+    "fp": 73,
+    "tn": 20259,
+    "recall": 0.9219,
+    "fpr": 0.00359,
+    "precision_in_this_set": 0.9357,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.6181,
+     "resample": 1.0,
+     "encoding_mp3": 0.9444,
+     "encoding_aac": 0.9236,
+     "noise": 0.9792,
+     "eq": 1.0,
+     "combo": 0.9097
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "33/10000",
+     "noise_twin": "1/36",
+     "other_family": "1/9504",
+     "same_family": "38/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.1806,
+     "pitch_down_1st": 0.2014,
+     "noise_10db": 0.8611,
+     "lowpass_1k": 0.9306
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9029,
+      "s201-reese-010@trim",
+      "trim",
+      2.708,
+      2.269
+     ],
+     [
+      0.9083,
+      "s201-reese-005@trim",
+      "trim",
+      2.994,
+      2.184
+     ],
+     [
+      0.9419,
+      "s201-reese-004@trim",
+      "trim",
+      2.248,
+      1.624
+     ],
+     [
+      0.9547,
+      "s201-reese-011@trim",
+      "trim",
+      1.826,
+      1.318
+     ],
+     [
+      0.9703,
+      "s201-pad-006@trim",
+      "trim",
+      2.656,
+      1.962
+     ],
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.988,
+      "s201-pad-009@trim",
+      "trim",
+      2.968,
+      2.51
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ]
+    ]
+   },
+   "high": {
+    "threshold": 0.9726329876212781,
+    "gate": {
+     "min_ratio": 0.85,
+     "slack_seconds": 0.2
+    },
+    "tp": 894,
+    "fn": 258,
+    "fp": 5,
+    "tn": 20327,
+    "recall": 0.776,
+    "fpr": 0.00025,
+    "precision_in_this_set": 0.9944,
+    "recall_by_relation": {
+     "gain": 1.0,
+     "trim": 0.375,
+     "resample": 1.0,
+     "encoding_mp3": 0.7361,
+     "encoding_aac": 0.5556,
+     "noise": 0.9097,
+     "eq": 0.9931,
+     "combo": 0.6389
+    },
+    "fp_by_negative_category": {
+     "cross_variant": "1/10000",
+     "noise_twin": "0/36",
+     "other_family": "0/9504",
+     "same_family": "4/792"
+    },
+    "stress_recall": {
+     "pitch_up_1st": 0.0486,
+     "pitch_down_1st": 0.0972,
+     "noise_10db": 0.2708,
+     "lowpass_1k": 0.9097
+    },
+    "positives_lost_to_the_gate": [
+     [
+      0.9728,
+      "s201-pad-000@trim",
+      "trim",
+      3.86,
+      2.908
+     ],
+     [
+      0.974,
+      "s201-pad-003@trim",
+      "trim",
+      3.06,
+      2.405
+     ],
+     [
+      0.9773,
+      "s201-reese-003@trim",
+      "trim",
+      2.344,
+      1.655
+     ],
+     [
+      0.9794,
+      "s201-loop-005@trim",
+      "trim",
+      1.431,
+      1.183
+     ],
+     [
+      0.9799,
+      "s201-loop-006@trim",
+      "trim",
+      1.49,
+      1.128
+     ],
+     [
+      0.9806,
+      "s201-bass-011@trim",
+      "trim",
+      1.008,
+      0.78
+     ],
+     [
+      0.9811,
+      "s201-loop-007@trim",
+      "trim",
+      1.559,
+      1.315
+     ],
+     [
+      0.9853,
+      "s201-loop-003@trim",
+      "trim",
+      1.651,
+      1.209
+     ],
+     [
+      0.9857,
+      "s201-bass-010@trim",
+      "trim",
+      1.115,
+      0.793
+     ],
+     [
+      0.986,
+      "s201-pad-007@trim",
+      "trim",
+      2.472,
+      1.744
+     ],
+     [
+      0.9865,
+      "s201-pad-010@trim",
+      "trim",
+      3.233,
+      2.412
+     ],
+     [
+      0.9871,
+      "s201-bass-003@trim",
+      "trim",
+      1.421,
+      1.155
+     ],
+     [
+      0.9871,
+      "s201-loop-002@trim",
+      "trim",
+      1.467,
+      1.135
+     ],
+     [
+      0.9879,
+      "s201-bass-009@trim",
+      "trim",
+      1.178,
+      0.899
+     ],
+     [
+      0.988,
+      "s201-pad-009@trim",
+      "trim",
+      2.968,
+      2.51
+     ],
+     [
+      0.9889,
+      "s201-reese-006@trim",
+      "trim",
+      2.609,
+      1.822
+     ],
+     [
+      0.9915,
+      "s201-reese-008@trim",
+      "trim",
+      2.285,
+      1.652
+     ],
+     [
+      0.9923,
+      "s201-loop-000@trim",
+      "trim",
+      1.806,
+      1.256
+     ],
+     [
+      0.9926,
+      "s201-pad-011@trim",
+      "trim",
+      2.681,
+      2.024
+     ],
+     [
+      0.994,
+      "s201-tone-011@trim",
+      "trim",
+      1.077,
+      0.84
+     ],
+     [
+      0.9942,
+      "s201-fm-002@trim",
+      "trim",
+      1.054,
+      0.733
+     ],
+     [
+      0.9943,
+      "s201-loop-010@trim",
+      "trim",
+      1.61,
+      1.213
+     ],
+     [
+      0.9944,
+      "s201-loop-009@trim",
+      "trim",
+      1.618,
+      1.369
+     ],
+     [
+      0.9945,
+      "s201-reese-001@trim",
+      "trim",
+      2.461,
+      1.913
+     ],
+     [
+      0.9959,
+      "s201-fm-008@trim",
+      "trim",
+      1.505,
+      1.083
+     ]
+    ]
+   }
+  }
+ ],
+ "chosen_by_the_rule": {
+  "min_ratio": 0.7,
+  "slack_seconds": 0.15
+ },
+ "seconds": 117.7,
+ "peak_rss_mib": 364.9
+}

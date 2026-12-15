@@ -14,11 +14,31 @@
       "generator": "tests/streams/similarity_service/bench_service.cpp, std::mt19937 seeded with SV_BENCH_SEED",
       "seed": 602,
       "files": 1000
+    },
+    "frozen_gate": {
+      "min_ratio": 0.7,
+      "slack_seconds": 0.15,
+      "chosen_on": "DEV seed 201 by the protocol's rule (admissible: DEV recall >= 0.9635 - 0.005; fewest DEV false positives: 79 at the medium threshold, recall 0.9592); F2-like development seed 20261215 keeps recall 1.000",
+      "frozen": "2026-12-15, before F1 and F2 were generated or run"
     }
   },
   "development_data": {
     "F1_like": "seed 201 (DEV of eval_near_duplicates.py) and the design seeds 98 and 99; TEST seed 202 is not used for 0.2",
     "F2_like": "seed 20261215 (the bench's default, run on 15 December)"
   },
-  "seeds_used_before": [98, 99, 201, 202, 301, 302, 398, 399, 498, 499, 501, 502, 20261215]
+  "seeds_used_before": [
+    98,
+    99,
+    201,
+    202,
+    301,
+    302,
+    398,
+    399,
+    498,
+    499,
+    501,
+    502,
+    20261215
+  ]
 }

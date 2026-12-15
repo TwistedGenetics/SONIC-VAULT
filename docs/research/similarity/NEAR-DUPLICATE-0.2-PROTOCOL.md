@@ -55,3 +55,13 @@ If no setting is admissible, 0.2 is abandoned and that is reported.
 
 Nothing changes in the app: 0.1 stays. The lead decides after reading the result, and it goes to the reviewer. Every
 figure is on generated audio and is not real-world accuracy.
+
+## Frozen (15 December 2026, before F1 and F2 were generated or run)
+
+**minRatio 0.70, slack 0.15 s**, chosen by the rule above on DEV seed 201 (`prototypes/similarity/results/
+near_duplicates_v02_dev_grid.json`): 0.1 at the medium threshold had DEV recall 0.9635 with 203 false positives; the
+admissible settings (recall at least 0.9585) were every minRatio from 0.50 to 0.65 and 0.70 with slack 0.15 or 0.20;
+the fewest false positives among them: 79 (recall 0.9592), at 0.70 / 0.15. On the F2-like development set (seed
+20261215) that setting keeps every variant pair (recall 1.000) and suggests 1,177 pairs instead of 2,063 (precision
+0.418 instead of 0.238; at high confidence 901 pairs, 0.546 instead of 0.331). These DEV figures choose; they are not
+the result. The result is F1 and F2, run once each with this setting.

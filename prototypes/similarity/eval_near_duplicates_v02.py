@@ -42,7 +42,7 @@ GRID_MIN_RATIO = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85)
 GRID_SLACK = (0.05, 0.10, 0.15, 0.20)
 DEV_SEED = ev.DEV_SEED
 # Frozen after the DEV grid, in its own commit, before the fresh run: (min_ratio, slack_seconds).
-FROZEN: tuple[float, float] | None = None
+FROZEN: tuple[float, float] | None = (0.70, 0.15)   # chosen by the rule on DEV seed 201 (results/near_duplicates_v02_dev_grid.json)
 
 
 def consistent(da: float, db: float, min_ratio: float, slack: float) -> bool:
