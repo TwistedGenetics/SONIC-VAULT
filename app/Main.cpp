@@ -2717,6 +2717,8 @@ private:
     std::int64_t vSliced = 0, vS1 = 0, vS2 = 0, vRefused = 0;
     std::string vName1, vName2, vRefusal;
     std::int64_t vVersions = 0, vNewMarker = 0;
+    int playFirst = -1, playNext = -1;                 // D-51: Play in order (screen 07)
+    std::unique_ptr<OrderPlayer> player;
     double vExpected = 0;
     State vBefore;
     bool vWait (bool ready)   // true while not ready, for up to 10 s; then the step's checks fail
@@ -3049,6 +3051,25 @@ private:
                 const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
                 check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
                        "D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies, the portable collection and their undo (xxh3-128 " + hash + ")");
+                // Screen 07's Play in order, from the Amen break's row: when it has played, the next row (the virtual sample) plays.
+                playFirst = -1;
+                for (int i = 0; i < (int) model->resultCount(); ++i) if (auto* r = model->row (i); r && r->id == amen) playFirst = i;
+                playNext = rowOf (vSliced);
+                check (playFirst >= 0 && playNext > playFirst, "D-51: the collection lists the Amen break, then the virtual sample");
+                if (playFirst < 0 || playNext <= playFirst) { finish(); return; }
+                model->select (playFirst, false);
+                player = std::make_unique<OrderPlayer> (*model);
+                player->start();
+                check (player->active() && model->selectedIndex() == playFirst, "D-51 (screen 07): Play in order starts at the selected row");
+                vphase = 7;
+                return;
+            }
+            case 7:
+            {
+                if (vWait (model->selectedIndex() == playNext || ! player->active())) return;
+                const bool advanced = model->selectedIndex() == playNext && player->active();
+                player->stop();
+                check (advanced && ! player->active(), "D-51 (screen 07): when the Amen break has played, Play in order plays the next row (the virtual sample); Stop ends it");
                 finish();
                 return;
             }
