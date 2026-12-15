@@ -11,7 +11,8 @@ proposal, not the app.
 Today they can be made in the sample editor ("Save", "Save as variation", "Slices → N virtual samples") and are
 used from the folders and collections they are put in (integration-work/A-virtual): listed with a **Virtual**
 mark, auditioned (rendered first), opened in the editor. Nowhere else lists them, so a slice not put in a
-collection cannot be found again. Images: `A/virtual-rows-list-now.png`, `A/virtual-rows-grid-now.png` (now).
+collection cannot be found again. Images: `A/virtual-rows-list-now.png`, `A/virtual-rows-grid-now.png` (now);
+`A/aq1-option-a-sketch.png`, `A/aq1-option-b-sketch.png`, `A/aq1-option-c-sketch.png` (sketches of the options).
 
 **Options.**
 - **a. Under their original.** In the browser, a sample with edits gets a disclosure arrow or a count ("3
