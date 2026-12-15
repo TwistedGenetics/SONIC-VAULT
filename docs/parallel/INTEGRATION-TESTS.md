@@ -189,7 +189,10 @@ union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, a
 
 **Run 20 (`1be11acd`, run 49467193172; its macOS TSan was superseded by run 21):** the only failures beyond the 3 intended were F's
 (the export service ZIP test, and the export self-test given a relative folder on CI), both fixed in `5c421d0c`. Linux ASan/UBSan 640/644 with no
-sanitizer report; Windows 628/632 (B's Recently deleted test now runs there and passes); macOS 645/649. The macOS integration self-test passes
+sanitizer report; Windows 628/632 (B's Recently deleted test now runs there and passes); macOS 644/649. **Correction (05:46):** the macOS job also
+had **test 37 "Scanning a library … (INV-01)" abort** (`libc++abi: … std::system_error: mutex lock failed: Invalid argument`, after
+test_library.cpp:190; job 152278893955). The lead's summary filter did not match "(Subprocess aborted)" and missed it; Stream A found it. It
+passed in run 19 and on the other platforms; Stream A is investigating (a mutex used after destruction in the scan path is suspected). The macOS integration self-test passes
 with A's activation step ("app not active, window not focused" at the start; focused after one 100 ms tick). run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
 peak fix, E's latest similarity work and the Windows test-name fix. F's export fixes are still to come.
 
