@@ -268,10 +268,14 @@ TEST_CASE ("vintage tg.vintage/1: the SP-1200 style's word length, effective rat
 
 TEST_CASE ("vintage tg.vintage/1: anti-alias filters, response and drive (DSP-SPECIFICATIONS 12 Ve Vf Vg)", "[editor][dsp][vintage]")
 {
-    SECTION ("(Ve) the anti-alias filter divides the alias by the analog Butterworth's magnitude (96 kHz, 30 kHz)")
+    SECTION ("(Ve) the anti-alias filter divides the alias by the analog Butterworth's magnitude (96 kHz, 30,050 Hz)")
     {
+        // 30,050 Hz, not the 30,000 Hz first written (changed after the first measurement, disclosed in §12): for the S1000
+        // style at 96 kHz the hold's pattern repeats every 320 frames (300 Hz), so its components lie at +-f + k 300 Hz, and
+        // at f = 30,000 Hz the alias at fm - f is also reached from +f (2f - fm is a multiple of 300 Hz): two paths whose sum
+        // depends on the filter's phase. At 30,050 Hz the alias has one path for both styles (MPC60: 8 kHz pattern).
         const int fs = 96000;
-        const double f = 30000;
+        const double f = 30050;
         std::vector<double> sine ((std::size_t) fs);
         for (std::size_t n = 0; n < sine.size(); ++n) sine[n] = 0.5 * std::sin (2 * pi * f * (double) n / fs);
         for (const auto& name : { std::string ("mpc60"), std::string ("s1000") })
@@ -289,8 +293,8 @@ TEST_CASE ("vintage tg.vintage/1: anti-alias filters, response and drive (DSP-SP
             const double withoutDb = 20 * std::log10 (ra / 0.5), ratio = 20 * std::log10 (rb / ra);
             std::printf ("vintage (Ve): %s, alias at %.0f Hz: %.2f dB re the input without the filter; the filter %.4f dB (Butterworth %.4f dB)\n",
                          st.name.c_str(), alias, withoutDb, ratio, expected);
-            dump ("ve-" + name + "-without", fs, a, "in 30000\nalias " + std::to_string (alias) + "\namp 0.5");
-            dump ("ve-" + name + "-with", fs, b, "in 30000\nalias " + std::to_string (alias) + "\namp 0.5\nexpected_db " + std::to_string (expected));
+            dump ("ve-" + name + "-without", fs, a, "in 30050\nalias " + std::to_string (alias) + "\namp 0.5");
+            dump ("ve-" + name + "-with", fs, b, "in 30050\nalias " + std::to_string (alias) + "\namp 0.5\nexpected_db " + std::to_string (expected));
             CHECK (withoutDb > -40.0);
             CHECK (std::abs (ratio - expected) < 0.05);
         }
@@ -333,7 +337,8 @@ TEST_CASE ("vintage tg.vintage/1: anti-alias filters, response and drive (DSP-SP
         for (auto m : { rc::SamplerMachine::sp1200, rc::SamplerMachine::mpc60, rc::SamplerMachine::s1000 })
         {
             double peak = 0;
-            for (double v : rendered (loud, m, 1, 1).channels[0]) peak = std::max (peak, std::fabs (v));
+            const auto out = rendered (loud, m, 1, 1);   // kept: a range over a member of a temporary would dangle
+            for (double v : out.channels[0]) peak = std::max (peak, std::fabs (v));
             std::printf ("vintage (Vg): %s, drive 1, full-scale 1 kHz sine: peak %.6f\n", std::string (rc::toString (m)).c_str(), peak);
             CHECK (peak <= 1.0);
         }
@@ -349,7 +354,8 @@ TEST_CASE ("vintage tg.vintage/1: no defects, nothing else changes, refusals (DS
         for (auto m : { rc::SamplerMachine::sp1200, rc::SamplerMachine::mpc60, rc::SamplerMachine::s1000 })
         {
             INFO (rc::toString (m));
-            for (const auto& c : rendered (silence, m, 1, 0.5).channels)
+            const auto quiet = rendered (silence, m, 1, 0.5);
+            for (const auto& c : quiet.channels)
                 CHECK (std::all_of (c.begin(), c.end(), [] (double v) { return v == 0.0; }));
             std::vector<std::pair<std::string, std::function<double (int, std::int64_t)>>> hard = signals (fs);
             hard.push_back ({ "square", [] (int, std::int64_t n) { return (n / 50) % 2 == 0 ? 1.0 : -1.0; } });

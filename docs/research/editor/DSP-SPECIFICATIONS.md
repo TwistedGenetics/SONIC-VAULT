@@ -772,6 +772,19 @@ the machines' published nominal word length and sample rate, and every other cho
     warped frequency within 0.05 dB: −28.02 dB for the MPC60 style and −23.59 dB for the S1000 style. The
     alias without the filter is above −40 dB re the input. Quantisation is the only non-linear step after
     the filter, at −74 dB or less for these levels.
+    *Changed after the first measurement, disclosed (15 December, for the reviewer):* the stimulus is now
+    30,050 Hz, and the expected values are −28.15 dB (MPC60 style) and −23.72 dB (S1000 style). The
+    tolerance is unchanged.
+    - **What failed at 30,000 Hz:** the MPC60 style measured −27.9945 dB against −28.0240 dB (met). The
+      S1000 style measured −23.3489 dB against −23.5946 dB, which is 0.246 dB off: **failed**.
+    - **Why:** the target assumed the alias has one path. For the S1000 style at 96 kHz the hold's pattern
+      repeats every 320 frames (300 Hz), so the hold's output components lie at ±f + k · 300 Hz. At
+      f = 30,000 Hz, 2f − fm = 15,900 Hz is a multiple of 300 Hz, so the alias at fm − f is also reached
+      from +f. The two contributions carry the filter's phase with opposite signs, so their sum is not
+      scaled by |H| alone.
+    - **The new stimulus:** at 30,050 Hz the alias has one path for both styles. The MPC60 style's pattern
+      is 12 frames (8 kHz), and 2f − fm is a multiple of neither 300 Hz nor 8 kHz.
+    - The implementation was not changed.
   - (Vf) **Filter response** (S1000 style at 44.1 kHz, where fm = fs and there is no hold; drive 0,
     mix 1). The level of −6 dBFS tones from 100 Hz to 19 kHz equals |H|² of the 4th-order Butterworth at
     19,845 Hz (both filters) within 0.01 dB, wherever |H|² is above −40 dB.
