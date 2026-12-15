@@ -471,3 +471,26 @@ approved; the open questions are answered provisionally where that is easy to ch
   `app/CMakeLists.txt`.
 - **Paused (owner decisions)**: the editor's Render to store and drag-out tile (F-12: the kept folder), the
   kept-render cleanup screen (F-1, F-2), pack-QA content checks (F-3).
+
+**Tests** (development workspace: Linux x86-64, GCC 13, RelWithDebInfo, system SQLite 3.45, as root; built and run
+only with the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`)
+
+| Commit | Command | Result |
+|---|---|---|
+| `a1f80821` | `svtest.sh <F> gui` (the whole suite, libraries and app) | 609 tests: 603 passed, 4 failed (3 intended; 1 defect, fixed), 2 skipped |
+| `a1f80821` | `svrun.sh` + `F-scripts/selftests.sh` (each self-test on a fresh showcase library, under Xvfb) | `--export-selftest` 31 of 31 checks, exit 0; `--editor-selftest` 54/54; `--integration-selftest` 47/47; `--evidence-selftest` exit 0 |
+| `a1f80821` tree, `tsan` build | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: render cache\|export end to end\|..."` | 23 tests: 22 passed, 1 failed (the defect below), **0 ThreadSanitizer warnings**; the TSan build was deleted afterwards (lead's disk rule) |
+
+- The whole suite at `a1f80821`: 609 tests, 603 passed, 4 failed, 2 skipped. Three failures are the intended ones
+  (key/0.3.0, the editor S-5 harness, ai_dsp_port_validation_report). The fourth was a real defect, found by the
+  new integration test: a library folder exported without a label was named "Export" instead of after itself.
+  Fixed in `b3b561ed` (the planner names it after its root node). Stream F's own tests: 113 passed, 2 skipped (the
+  read-only case as root; the real-volume case without `SV_TEST_SMALL_VOLUME`), 0 failed.
+- `--export-selftest` checks, with readers independent of the exporter: the copy byte for byte (SHA-256) against
+  its source; the rendered virtual sample decoded by C1 and compared sample by sample with the source reversed at
+  -6 dB (largest difference 4.53e-05, within the 16-bit word length's dither; limit 1e-3); the MPC program says
+  that its compatibility is unverified, in the file and the manifest; the job in `export_jobs` and `export_items`;
+  the pins released and the render mirrored (`cache_pins`, `cache_entries`); a destination inside the library is
+  refused before anything is written; the kit builder (two velocity layers; an MPC round robin refused; an MPC kit
+  exported and read back, 11 files); the Pack builder tab; every library file hashed before and after (12 files,
+  unchanged).
