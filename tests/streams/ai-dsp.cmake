@@ -24,7 +24,7 @@ set_tests_properties(ai_dsp_port_validation_report PROPERTIES TIMEOUT 1200)
 # (every migration), on generated files (tests/unit/TestSupport.h writes them). Synthetic material only.
 add_executable(sv_tests_ai_dsp_app ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/ai-dsp/test_app_suggestions.cpp)
-target_link_libraries(sv_tests_ai_dsp_app PRIVATE sv_library sv_db sv_audio_io sv_analysis sv_platform sv_core Catch2::Catch2 sv_build_flags)
+target_link_libraries(sv_tests_ai_dsp_app PRIVATE sv_synthetic sv_library sv_db sv_audio_io sv_analysis sv_platform sv_core Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_ai_dsp_app PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_ai_dsp_app PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/ai-dsp")
 catch_discover_tests(sv_tests_ai_dsp_app DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600 ADD_TAGS_AS_LABELS)
