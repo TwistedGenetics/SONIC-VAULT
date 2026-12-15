@@ -484,8 +484,10 @@ push `61a226a6` (the lead merged it into the integration branch locally at `b369
 - Cost (recorded in
   [validation/session-2026-12-15](../../research/ai-dsp/validation/session-2026-12-15/suggestion-pass-cost.md)): 47 ms
   per short file and 355 ms per showcase file with two threads on the cloud VM. Owner question D-11.
-- Pending at the time of writing: TSan on `-L suggestions` (the pass adds a feeder thread and a pool) and the full gui
-  suite. Their results are added below when they arrive.
+- ThreadSanitizer (the pass adds a feeder thread and a pool): `svbuild.sh int-D tsan`, then `svtest.sh int-D tsan -L
+  suggestions`: **6/6 pass, 0 ThreadSanitizer reports** (03:51 UTC). The build was deleted afterwards (disk rule).
+- Full suite, `svtest.sh int-D gui` (all ctest tests of the gui build, 04:00 UTC): **601 of 604 pass**; the 3 failures
+  are exactly the intended ones (key/0.3.0's F-D12 case, the editor S-5 harness, `ai_dsp_port_validation_report`).
 
 **Owner questions:** [owner-questions/D.md](../owner-questions/D.md), D-1 to D-11 (the lead's package Q40 to Q49 holds
 D-1 to D-10).
