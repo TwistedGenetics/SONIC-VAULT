@@ -76,6 +76,49 @@ mid/side-mixing convention; the reviewer should confirm.
 bit for bit against the formulas; `M + S = L` and `M − S = R` exactly; mono-to-stereo of stereo input
 and swap of mono input are refused; polarity flips sign exactly.
 
+### 2.1 Validation for enabling `tg.channels/1` by default (15 December 2026; written before measuring)
+
+The lead's item of 15 December (05:27; D-51 lists channel handling for Stream C). Stream F's export
+shows mono as unavailable until this is done. **If every target below is met**, `tg.channels/1` is
+enabled by default:
+- in `render()`: stage 3b, channel modes and polarity;
+- in `convert()`: C → 1 and 1 → 2.
+
+No key changes, because keys do not depend on the options. The convention (amplitude-preserving, E-115)
+and these measurements still wait for the independent reviewer. The definition above is unchanged.
+
+**Targets.** Each is checked with default options, so no proposed methods are enabled.
+- (Ca) **Formulas, bit for bit.** Every mode, checked on three sources: float32 sines, float32 noise and
+  24-bit integer material. Through `renderAudio`, and through `FileRenderer::render` with its key equal
+  to `keyFor()`'s. The output equals §2's formulas bit for bit. M + S = L and M − S = R exactly.
+  `mono_to_stereo` gives two identical copies, and polarity flips the sign exactly.
+- (Cb) **Levels, analytic.** L = A sin(ωt) and R = A sin(ωt + φ), with A = 0.5 and f = 1 kHz, at 44.1 and
+  48 kHz, for φ = 0, π/3, π/2, 2π/3 and 5π/6. The amplitude of `mono_sum` and `mid` is A |cos(φ/2)|, and
+  of `side` A |sin(φ/2)|, within 0.0001 dB by the four-parameter fit over the middle 80 %. Two exact
+  cases: with R = −L, `mid` is exactly 0 everywhere; with R = L, `side` is exactly 0 and `mid` equals L
+  exactly.
+- (Cc) **Orthogonal tones.** L = A sin(2π · 440 t) and R = A sin(2π · 3000 t). `mono_sum` holds both tones
+  at A/2 (−6.0206 dB re A) within 0.0001 dB.
+- (Cd) **More than two channels.** For a four-channel source, `mono_sum` is (0 + x0 + x1 + x2 + x3) / 4,
+  bit for bit. Four in-phase sines of equal amplitude keep their amplitude within 0.0001 dB.
+- (Ce) **`convert()`.** Stereo → mono and mono → stereo, with and without a rate change:
+  - without a rate change, the output equals the formulas bit for bit;
+  - with a rate change, it equals r8brain's conversion of the formula's result, byte for byte;
+  - (Cb)'s φ = π/3 case converted 44.1 → 48 kHz to mono has amplitude A cos(π/6) within 0.01 dB (§9's
+    passband target);
+  - `conversionKeyFor()` equals the conversion's key.
+- (Cf) **Refusals.** A mode that does not fit the channel count gives `channel_mode_mismatch`, and
+  polarity with more entries than output channels gives `polarity_mismatch`. Each has the same code and
+  message from `render()` and `keyFor()`. `convert()` still refuses 2 → 3 and 3 → 2
+  (`unsupported_settings`), and no longer refuses C → 1 or 1 → 2.
+- (Cg) **Independent check.**
+  - NumPy recomputes every mode from the dumped inputs, and the results are compared bit for bit with the
+    dumped outputs.
+  - SciPy (`curve_fit`, frequency free) re-measures the levels of (Cb) to (Cd) (`tools/check_channels.py`
+    on `SV_CHANNELS_DUMP`).
+- (Ch) **Nothing else changes.** The golden renders and keys stay identical, 17 of 17. The golden table's
+  two channel cases, written with proposed methods enabled, render the same bytes with default options.
+
 ## 3. Clipping — implemented
 
 - The render path (float64) never clips and never limits. Values above full scale pass through every
