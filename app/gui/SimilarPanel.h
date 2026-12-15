@@ -30,7 +30,7 @@ public:
     bool waitingForResults() const { return pending; }
     const std::optional<similarity::service::DuplicateResult>& duplicates() const { return dup; }
     const std::optional<similarity::service::SimilarResult>& similar() const { return sim; }
-    /** Clicks a near-duplicate row's button: 0 "Not a duplicate", 1 "Same sound" (confirm), 2 "Undo" (withdraw). */
+    /** Clicks a near-duplicate row's button: 0 "Not a duplicate", 1 "Is a duplicate" (confirm), 2 "Undo" (withdraw). */
     std::optional<std::string> pressDecision (std::int64_t otherSampleId, int button);
     std::string statusLine() const;
     int queriesMade() const { return queries; }

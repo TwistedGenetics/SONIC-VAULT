@@ -183,7 +183,7 @@ public:
                     };
                     if (e.yours)
                     {
-                        const juce::String said = *e.yours == PairDecision::notDuplicate ? "You said: not a duplicate" : "You said: the same sound";
+                        const juce::String said = *e.yours == PairDecision::notDuplicate ? "You said: not a duplicate" : "You said: a duplicate";
                         if (g) { g->setColour (t.colour (C::ink)); g->setFont (t.font (F::secondary, Weight::semibold)); g->drawText (said, juce::Rectangle<float> (0, y, w, 24), juce::Justification::centredLeft); }
                         x = textWidth (t.font (F::secondary, Weight::semibold), said) + 10;
                         button ("Undo", 2);
@@ -191,7 +191,7 @@ public:
                     else
                     {
                         button ("Not a duplicate", 0);
-                        button ("Same sound", 1);
+                        button ("Is a duplicate", 1);
                     }
                     y += 30;
                 }

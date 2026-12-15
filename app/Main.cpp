@@ -1774,7 +1774,7 @@ const char* const buildStatusText =
     "is paused. The files are only read.\n"
     "- Duplicates of the selected sample: Identical file (the same bytes), Same audio (other bytes, the same decoded audio) "
     "and Near duplicate (the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an "
-    "audio fingerprint and shown with its score). Not a duplicate, Same sound and Undo record your decision; it is kept "
+    "audio fingerprint and shown with its score). Not a duplicate, Is a duplicate and Undo record your decision; it is kept "
     "and wins over later analysis. Nothing is deleted, moved or merged.\n"
     "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
     "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "

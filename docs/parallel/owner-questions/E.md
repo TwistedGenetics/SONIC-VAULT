@@ -45,7 +45,7 @@ generated showcase library plus a generated test library (generated sounds only,
     embedding model, D-13).
   - **Duplicates** (not in the mockup; added): "Identical file", "Same audio" and "Near duplicate" rows with the
     fingerprint score, a high or medium confidence (the near-duplicate thresholds of D-43), the likely relation
-    (gain, trim, resample, encoding or processed), and the buttons **Not a duplicate**, **Same sound** and, once you
+    (gain, trim, resample, encoding or processed), and the buttons **Not a duplicate**, **Is a duplicate** and, once you
     have decided, **Undo**.
   - Closest matches: the ranked list of the mockup (name, details, score), without the small waveforms; a match that
     is also a near duplicate carries that label. Click a match to hear it.
@@ -56,7 +56,7 @@ generated showcase library plus a generated test library (generated sounds only,
   window before the beta. 3. Change the tab (say what).
 - **Recommended: option 1.** It uses the approved main window's existing Similar tab, needs no new window, and
   shows only what is real. The full window's map and threshold need measurements that do not exist yet.
-- **Also asked here:** the wording of the two decision buttons, "Not a duplicate" and "Same sound" (stored as
+- **Also asked here:** the wording of the two decision buttons, "Not a duplicate" and "Is a duplicate" (stored as
   `not_duplicate` and `confirmed_duplicate`).
 - **Paused until answered.** The full window, the map and the threshold slider.
 - **Previews.** [E/similar-tab.png](E/similar-tab.png) (spectral), [E/similar-tab-pitch-independent.png](E/similar-tab-pitch-independent.png),
