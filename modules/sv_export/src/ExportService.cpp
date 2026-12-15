@@ -1,0 +1,572 @@
+#include "sv/export/ExportService.h"
+
+#include "sv/audio_io/PcmReader.h"
+#include "sv/core/Embedded.h"
+#include "sv/core/Json.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/export/DatabaseCatalogue.h"
+#include "sv/export/Persistence.h"
+#include "sv/export/Profiles.h"
+#include "sv/export/Rendering.h"
+#include "sv/library/Library.h"
+#include "sv/library/NameParser.h"
+#include "sv/recipe/RecipeIO.h"
+#include "sv/render/Renderer.h"
+#include "sv/virtual/CollectionStore.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <set>
+
+SV_DECLARE_EMBEDDED (export_profiles)
+
+namespace sv::exp {
+
+namespace fs = std::filesystem;
+
+// ---- profiles --------------------------------------------------------------------------------------------
+
+const std::vector<ProfileChoice>& builtInProfiles()
+{
+    static const std::vector<ProfileChoice> all = []
+    {
+        std::vector<ProfileChoice> v;
+        for (const auto* f = embedded::export_profiles::all(); f->name != nullptr; ++f)
+        {
+            const std::string_view text (reinterpret_cast<const char*> (f->data), f->size);
+            auto j = json::parse (text);
+            if (! j || (*j)["format"].asString() != "export-profile/1.0") continue;   // the JSON schema itself
+            ProfileChoice p;
+            p.id = (*j)["id"].asString();
+            p.name = (*j)["name"].asString();
+            p.version = (*j)["version"].asString();
+            p.kind = (*j)["kind"].asString();
+            p.status = (*j)["status"].asString();
+            p.compatibility = (*j)["compatibility"]["status"].asString();
+            for (const auto& [key, fact] : (*j)["facts"].members())
+            {
+                ++p.facts;
+                if (fact["status"].asString() != "verified") ++p.factsToVerify;
+            }
+            p.json = std::string (text);
+            v.push_back (std::move (p));
+        }
+        std::sort (v.begin(), v.end(), [] (const ProfileChoice& a, const ProfileChoice& b)
+        {
+            if ((a.id == "generic-folder") != (b.id == "generic-folder")) return a.id == "generic-folder";
+            if (a.device() != b.device()) return ! a.device();   // formats before devices
+            return a.name < b.name;
+        });
+        return v;
+    }();
+    return all;
+}
+
+const ProfileChoice* findProfile (const std::string& id)
+{
+    for (const auto& p : builtInProfiles()) if (p.id == id) return &p;
+    return nullptr;
+}
+
+Result<ExportSettings> settingsForProfile (const std::string& profileId, const ExportSettings& base)
+{
+    const auto* p = findProfile (profileId);
+    if (! p) return fail (errc::invalidProfile, "no built-in profile '" + profileId + "'");
+    return settingsFromProfile (p->json, base);
+}
+
+// ---- method text -----------------------------------------------------------------------------------------
+
+namespace {
+
+std::string khz (double hz)
+{
+    const double k = hz / 1000.0;
+    char b[32];
+    if (std::fabs (k - std::round (k)) < 1e-9) std::snprintf (b, sizeof b, "%d", (int) std::lround (k));
+    else std::snprintf (b, sizeof b, "%.2f", k);
+    std::string s (b);
+    while (s.find ('.') != std::string::npos && (s.back() == '0' || s.back() == '.')) { const bool dot = s.back() == '.'; s.pop_back(); if (dot) break; }
+    return s;
+}
+
+std::string depthText (int bits, bool isFloat) { return isFloat ? std::to_string (bits) + "-bit float" : std::to_string (bits) + "-bit"; }
+
+} // namespace
+
+std::string methodText (const PlannedItem& p, const AudioTarget& target)
+{
+    if (p.skipped) return "not exported: " + p.skipReason;
+    if (p.method == PlannedItem::Method::copy) return "copied as it is";
+    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe";
+    const auto f = outputFormatFor (p, target);
+    std::vector<std::string> parts;
+    if (std::fabs (f.sampleRate - p.info.sampleRate) > 1e-9) parts.push_back (khz (p.info.sampleRate) + " \xE2\x86\x92 " + khz (f.sampleRate) + " kHz");
+    if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
+        parts.push_back (depthText (p.info.bitDepth, p.info.isFloat) + " \xE2\x86\x92 " + depthText (f.bitDepth, f.isFloat));
+    if (f.channels != p.info.channels) parts.push_back (std::to_string (p.info.channels) + " \xE2\x86\x92 " + std::to_string (f.channels) + " ch");
+    if (f.container != p.info.container) parts.push_back (p.info.container + " \xE2\x86\x92 " + f.container);
+    std::string s = "converted";
+    for (std::size_t i = 0; i < parts.size(); ++i) s += (i == 0 ? " " : ", ") + parts[i];
+    return s;
+}
+
+// ---- scopes of the app's own ------------------------------------------------------------------------------
+
+namespace {
+
+/** A tree in memory: a selection (one node with the items) or a library folder (its sub-folders as nodes). */
+class MemoryStore final : public contracts::CollectionStore
+{
+public:
+    NodeId add (std::string name, std::optional<NodeId> parent, NodeKind kind)
+    {
+        const NodeId id { (std::int64_t) nodes_.size() + 1 };
+        Node n;
+        n.info.id = id;
+        n.info.uuid = "scope-" + std::to_string (id.value);
+        n.info.parent = parent;
+        n.info.kind = kind;
+        n.info.name = std::move (name);
+        if (parent) { n.info.position = (int) nodes_[(std::size_t) parent->value - 1].children.size(); nodes_[(std::size_t) parent->value - 1].children.push_back (id); }
+        else { n.info.position = (int) roots_.size(); roots_.push_back (id); }
+        nodes_.push_back (std::move (n));
+        return id;
+    }
+    void addItem (NodeId n, ItemRef r) { nodes_[(std::size_t) n.value - 1].items.push_back (r); }
+    Result<std::vector<NodeId>> children (std::optional<NodeId> parent) const override
+    {
+        if (! parent) return roots_;
+        if (! valid (*parent)) return fail (errc::notFound, "no such node");
+        return nodes_[(std::size_t) parent->value - 1].children;
+    }
+    Result<std::vector<ItemRef>> items (NodeId node) const override
+    {
+        if (! valid (node)) return fail (errc::notFound, "no such node");
+        return nodes_[(std::size_t) node.value - 1].items;
+    }
+    Result<NodeInfo> info (NodeId node) const override
+    {
+        if (! valid (node)) return fail (errc::notFound, "no such node");
+        return nodes_[(std::size_t) node.value - 1].info;
+    }
+
+private:
+    struct Node { NodeInfo info; std::vector<NodeId> children; std::vector<ItemRef> items; };
+    bool valid (NodeId n) const { return n.value >= 1 && n.value <= (std::int64_t) nodes_.size(); }
+    std::vector<Node> nodes_;
+    std::vector<NodeId> roots_;
+};
+
+/** Every sample of a library folder and its sub-folders that the scanner did not reject, as nodes per folder. */
+Result<NodeId> buildFolderScope (db::Database& db, const ExportScope& scope, MemoryStore& store)
+{
+    std::string prefix = scope.relPath;
+    while (! prefix.empty() && prefix.back() == '/') prefix.pop_back();
+    std::string label = scope.label;
+    if (label.empty())
+    {
+        if (! prefix.empty()) label = prefix.substr (prefix.rfind ('/') == std::string::npos ? 0 : prefix.rfind ('/') + 1);
+        else for (const auto& l : library::listLibraries (db, false)) if (l.id == scope.libraryId) label = l.name;
+    }
+    const auto root = store.add (label.empty() ? std::string ("Library folder") : label, std::nullopt, NodeKind::folder);
+    auto st = db.prepare ("SELECT id, rel_path FROM sample_files WHERE library_id = ?1"
+                          " AND status NOT IN ('corrupt', 'unsupported', 'quarantined', 'trashed')"
+                          " AND (?2 = '' OR substr (rel_path, 1, length (?2) + 1) = ?2 || '/') ORDER BY rel_path");
+    st.bind (1, scope.libraryId).bind (2, prefix);
+    std::map<std::string, NodeId> folders { { std::string(), root } };
+    std::size_t count = 0;
+    while (st.step())
+    {
+        std::string rel = st.text (1);
+        if (! prefix.empty()) rel = rel.substr (prefix.size() + 1);
+        const auto slash = rel.rfind ('/');
+        const std::string dir = slash == std::string::npos ? std::string() : rel.substr (0, slash);
+        // the folder's node, and its parents', made in path order
+        NodeId at = root;
+        std::string walked;
+        std::size_t from = 0;
+        while (from < dir.size())
+        {
+            const auto next = dir.find ('/', from);
+            const auto part = dir.substr (from, next == std::string::npos ? std::string::npos : next - from);
+            walked += (walked.empty() ? "" : "/") + part;
+            auto it = folders.find (walked);
+            if (it == folders.end()) it = folders.emplace (walked, store.add (part, at, NodeKind::folder)).first;
+            at = it->second;
+            if (next == std::string::npos) break;
+            from = next + 1;
+        }
+        store.addItem (at, { ItemRef::Kind::sample, st.int64 (0) });
+        ++count;
+    }
+    if (count == 0) return fail (errc::notFound, "the folder holds no sample that can be exported");
+    return root;
+}
+
+std::vector<fs::path> libraryRootsOf (db::Database& db)
+{
+    std::vector<fs::path> roots;
+    for (const auto& l : library::listLibraries (db, false)) roots.push_back (l.root);
+    return roots;
+}
+
+std::string issueLine (const PlanIssue& i, const ExportPlan& plan)
+{
+    std::string s = i.detail;
+    if (i.item && *i.item < plan.items.size()) s = "'" + plan.items[*i.item].info.name + "': " + s;
+    return s;
+}
+
+std::vector<ProgramOptions> programOptions (const std::vector<ProgramFormat>& formats)
+{
+    std::vector<ProgramOptions> v;
+    for (auto f : formats) { ProgramOptions o; o.format = f; v.push_back (o); }
+    return v;
+}
+
+/** Counts the items the exporter opens (each is written next), for the progress. */
+class CountingSource final : public ItemSource
+{
+public:
+    CountingSource (ItemSource& inner, ExportProgress& p, std::function<int()> renders) : inner_ (inner), progress_ (p), renders_ (std::move (renders)) {}
+    Result<std::unique_ptr<InputFile>> open (const PlannedItem& item) override
+    {
+        auto r = inner_.open (item);
+        progress_.done.fetch_add (1);
+        progress_.renders.store (renders_());
+        return r;
+    }
+private:
+    ItemSource& inner_;
+    ExportProgress& progress_;
+    std::function<int()> renders_;
+};
+
+void insertJobRows (db::Database& db, const ExportJobRow& job, const std::vector<ExportItemRow>& items)
+{
+    db::Transaction t (db);
+    db.prepare ("INSERT INTO export_jobs (uuid, source_node_id, destination_path, settings_json, state, started_at, finished_at, report_json)"
+                " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+        .bind (1, job.uuid).bindOpt (2, job.sourceNodeId).bind (3, job.destinationPath).bind (4, job.settingsJson).bind (5, job.state)
+        .bindOpt (6, job.startedAt).bindOpt (7, job.finishedAt).bindOpt (8, job.reportJson).exec();
+    const auto jobId = db.lastInsertId();
+    for (const auto& r : items)
+    {
+        auto st = db.prepare ("INSERT INTO export_items (job_id, item_kind, sample_id, virtual_id, recipe_hash, method, output_rel_path, state,"
+                              " error_code, error_detail, output_hash, output_bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)");
+        st.bind (1, jobId).bind (2, r.itemKind).bindOpt (3, r.sampleId).bindOpt (4, r.virtualId);
+        if (r.recipeHash) st.bindBlob (5, r.recipeHash->data(), r.recipeHash->size()); else st.bindNull (5);
+        st.bind (6, r.method).bind (7, r.outputRelPath).bind (8, r.state).bindOpt (9, r.errorCode).bindOpt (10, r.errorDetail);
+        if (r.outputHash) st.bindBlob (11, r.outputHash->data(), r.outputHash->size()); else st.bindNull (11);
+        st.bindOpt (12, r.outputBytes);
+        st.exec();
+    }
+    t.commit();
+}
+
+void finishJobRows (db::Database& db, const ExportJobRow& job, const std::vector<ExportItemRow>& items)
+{
+    db::Transaction t (db);
+    db.prepare ("UPDATE export_jobs SET state = ?2, finished_at = ?3, report_json = ?4 WHERE uuid = ?1")
+        .bind (1, job.uuid).bind (2, job.state).bindOpt (3, job.finishedAt).bindOpt (4, job.reportJson).exec();
+    auto q = db.prepare ("SELECT id FROM export_jobs WHERE uuid = ?1");
+    q.bind (1, job.uuid);
+    if (! q.step()) throw std::runtime_error ("the job row has gone");
+    const auto jobId = q.int64 (0);
+    db.prepare ("DELETE FROM export_items WHERE job_id = ?1").bind (1, jobId).exec();
+    for (const auto& r : items)
+    {
+        auto st = db.prepare ("INSERT INTO export_items (job_id, item_kind, sample_id, virtual_id, recipe_hash, method, output_rel_path, state,"
+                              " error_code, error_detail, output_hash, output_bytes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)");
+        st.bind (1, jobId).bind (2, r.itemKind).bindOpt (3, r.sampleId).bindOpt (4, r.virtualId);
+        if (r.recipeHash) st.bindBlob (5, r.recipeHash->data(), r.recipeHash->size()); else st.bindNull (5);
+        st.bind (6, r.method).bind (7, r.outputRelPath).bind (8, r.state).bindOpt (9, r.errorCode).bindOpt (10, r.errorDetail);
+        if (r.outputHash) st.bindBlob (11, r.outputHash->data(), r.outputHash->size()); else st.bindNull (11);
+        st.bindOpt (12, r.outputBytes);
+        st.exec();
+    }
+    t.commit();
+}
+
+std::vector<QaTarget> qaTargets (const ExportOptions& o)
+{
+    std::vector<QaTarget> t { qaTargetForFs (o.settings.rules.fs) };
+    if (const auto* p = findProfile (o.profileId); p && p->device())
+        if (auto pt = qaTargetFromProfile (p->json)) t.push_back (std::move (*pt));
+    return t;
+}
+
+} // namespace
+
+// ---- the service ------------------------------------------------------------------------------------------
+
+ExportService::ExportService (ExportServiceConfig c) : config_ (std::move (c)) {}
+ExportService::~ExportService() = default;
+
+Result<std::unique_ptr<ExportService>> ExportService::open (ExportServiceConfig c)
+{
+    std::unique_ptr<ExportService> s (new ExportService (std::move (c)));
+    RenderCacheConfig rc;
+    rc.cacheRoot = s->config_.cacheRoot;
+    rc.keptRoot = s->config_.keptRoot;
+    rc.indexDir = s->config_.indexDir;
+    rc.budgetBytes = s->config_.cacheBudgetBytes;
+    try
+    {
+        auto db = db::Database::open (s->config_.database, db::Database::Mode::readOnly);
+        rc.libraryRoots = libraryRootsOf (*db);
+    }
+    catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+    auto cache = RenderCache::open (rc);
+    if (! cache) return cache.error();
+    s->cache_ = std::move (*cache);
+    return s;
+}
+
+Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const ExportOptions& options) const
+{
+    try
+    {
+        auto db = db::Database::open (config_.database, db::Database::Mode::readOnly);
+        PreparedExport p;
+        p.scope = scope;
+        p.options = options;
+        p.libraryRoots = libraryRootsOf (*db);
+        const auto* profile = findProfile (options.profileId);
+        p.profileName = profile ? profile->name + " " + profile->version + (profile->status == "draft" ? " (draft)" : "") : options.profileId;
+
+        auto& s = p.options.settings;
+        if (s.pack.name.empty()) s.pack.name = scope.label.empty() ? std::string ("Export") : scope.label;
+        s.profileId = profile ? profile->id : std::string();
+        s.profileVersion = profile ? profile->version : std::string();
+        s.programFormats.clear();
+        if (scope.kind == ExportScope::Kind::kit) s.programFormats.push_back (programFormatName (scope.kit.format));
+        else for (auto f : options.programs) s.programFormats.push_back (programFormatName (f));
+
+        const auto vocabulary = library::Vocabulary::load (*db);
+        DatabaseCatalogue catalogue (*db);
+        MemoryStore memory;
+        std::unique_ptr<contracts::CollectionStore> organisation;
+        const contracts::CollectionStore* store = &memory;
+        NodeId root;
+        switch (scope.kind)
+        {
+            case ExportScope::Kind::items:
+            {
+                if (scope.items.empty()) return fail (errc::invalidArgument, "nothing is selected to export");
+                root = memory.add (s.pack.name, std::nullopt, NodeKind::packProject);
+                for (const auto& r : scope.items) memory.addItem (root, r);
+                break;
+            }
+            case ExportScope::Kind::node:
+            {
+                organisation = virt::makeDatabaseStore (*db, vocabulary);
+                store = organisation.get();
+                root = scope.node;
+                p.sourceNodeId = scope.node.value;
+                break;
+            }
+            case ExportScope::Kind::libraryFolder:
+            {
+                auto r = buildFolderScope (*db, scope, memory);
+                if (! r) return r.error();
+                root = *r;
+                break;
+            }
+            case ExportScope::Kind::kit:
+                if (scope.kit.pads.empty()) return fail (errc::invalidArgument, "the kit has no pads");
+                break;   // planned by planKit below
+        }
+        if (scope.kind == ExportScope::Kind::kit)
+        {
+            auto spec = scope.kit;
+            if (spec.name.empty()) spec.name = s.pack.name;
+            p.scope.kit = spec;
+            auto kp = planKit (spec, catalogue, s);
+            if (! kp) return kp.error();
+            p.plan = kp->plan;
+            p.kit = std::move (*kp);
+            for (const auto& i : p.kit->issues)
+                if (i.severity == KitIssue::Severity::error) p.blockers.push_back ("kit: " + i.detail);
+        }
+        else
+        {
+            auto plan = planExport (*store, catalogue, root, s);
+            if (! plan) return plan.error();
+            p.plan = std::move (*plan);
+        }
+
+        // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
+        if (profile && profile->device() && ! profile->verified())
+            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode,
+                                       profile->name + " " + profile->version + ": untested on the device; " + std::to_string (profile->factsToVerify)
+                                       + " of its " + std::to_string (profile->facts) + " facts are still to verify, and Sonic Vault does not claim that this export loads",
+                                       std::nullopt });
+        const bool kitXpm = p.kit && p.scope.kit.format == ProgramFormat::mpcXpm;
+        if (kitXpm || std::find (options.programs.begin(), options.programs.end(), ProgramFormat::mpcXpm) != options.programs.end())
+            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode, xpmUnverifiedNote, std::nullopt });
+
+        // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
+        editor::RecipeStore recipes (*db);
+        for (const auto& item : p.plan.items)
+        {
+            if (item.skipped) { ++p.skipped; continue; }
+            if (item.method == PlannedItem::Method::copy) { ++p.copies; continue; }
+            if (item.info.ref.kind == ItemRef::Kind::sample) { ++p.conversions; continue; }
+            ++p.renders;
+            auto v = recipes.virtualSample (item.info.ref.id);
+            if (! v) { p.blockers.push_back ("'" + item.info.name + "': " + v.error().message); continue; }
+            auto r = recipes.recipe (v->recipeId);
+            if (! r) { p.blockers.push_back ("'" + item.info.name + "': its recipe cannot be read (" + r.error().message + ")"); continue; }
+            if (recipe::recipeHash (*r) != item.info.recipeHash)
+            {
+                p.blockers.push_back ("'" + item.info.name + "' was saved again while the export was planned; plan it again");
+                continue;
+            }
+            p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
+        }
+
+        if (p.kit) p.programPaths.push_back (kitProgramPath (p.scope.kit, *p.kit));
+        else
+            for (const auto& o : programOptions (options.programs))
+                for (auto& path : programPaths (p.plan, o)) p.programPaths.push_back (std::move (path));
+
+        auto fsys = makeRealExportFs();
+        LibraryGuard guard { p.libraryRoots };
+        if (options.preflightChecks)
+            p.preflight = preflight (p.plan, options.destination, options.kind, guard, *fsys, defaultAbsolutePathLimits(), p.programPaths);
+        p.qa = checkPlan (p.plan, qaTargets (p.options), *fsys, options.qa);
+
+        for (const auto& i : p.plan.issues)
+            if (i.severity == PlanIssue::Severity::error) p.blockers.push_back (issueLine (i, p.plan));
+        if (! isNone (p.preflight.status) && ! (p.preflight.status.code == errc::destinationExists && options.replace))
+            p.blockers.push_back (p.preflight.status.message);
+        if (options.qaErrorsBlock)
+            for (const auto& f : p.qa.findings)
+                if (f.severity == QaFinding::Severity::error) p.blockers.push_back ("pack QA: " + f.path + ": " + f.reason);
+        if (p.plan.items.size() == p.skipped) p.blockers.push_back ("no item can be exported");
+        return p;
+    }
+    catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+}
+
+Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contracts::CancelToken& cancel, ExportProgress& progress)
+{
+    if (! p.canExport()) return fail (errc::invalidPlan, p.blockers.front());
+    if (! p.options.preflightChecks) return fail (errc::invalidPlan, "this preparation was planned without its pre-flight checks; plan it for a destination first");
+    const auto started = std::chrono::steady_clock::now();
+    ExportOutcome out;
+    out.jobUuid = newUuid();
+    progress.stage = ExportProgress::preparing;
+    progress.done = 0;
+    progress.total = p.plan.items.size() - p.skipped;
+    progress.renders = 0;
+
+    std::unique_ptr<db::Database> db;
+    try { db = db::Database::open (config_.database); }
+    catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+
+    ExportRequest req;
+    req.destinationParent = p.options.destination;
+    req.kind = p.options.kind;
+    req.guard.libraryRoots = p.libraryRoots;
+    req.replace = p.options.replace;
+    req.jobId = out.jobUuid;
+    req.createdAt = nowIso();
+    req.appVersion = config_.appVersion;
+    req.cancel = &cancel;
+    req.plannedExtraFiles = p.programPaths;
+    if (p.kit)
+    {
+        const auto spec = p.scope.kit;
+        const auto kp = *p.kit;
+        req.extraFiles = [spec, kp] (const ExportPlan&, const std::vector<ItemOutcome>& outcomes) { return kitPrograms (spec, kp, outcomes); };
+    }
+    else if (! p.options.programs.empty())
+    {
+        const auto opts = programOptions (p.options.programs);
+        req.extraFiles = [opts] (const ExportPlan& plan, const std::vector<ItemOutcome>& outcomes)
+        {
+            std::vector<ExtraFile> all;
+            for (const auto& o : opts)
+                for (auto& f : buildPrograms (plan, outcomes, o)) all.push_back (std::move (f));
+            return all;
+        };
+    }
+
+    // The job's rows first (state running), so an interrupted export is found at the next start.
+    try { insertJobRows (*db, jobRowAtStart (p.plan, req, p.sourceNodeId, req.createdAt), itemRowsAtStart (p.plan)); }
+    catch (const std::exception& e) { out.recordError = std::string ("the job could not be recorded: ") + e.what(); }
+
+    auto fsys = makeRealExportFs();
+    render::FileRenderer renderer (p.libraryRoots);
+    PcmOpener opener = [] (const ItemInfo& i) -> Result<std::unique_ptr<contracts::PcmSource>>
+    {
+        auto reader = audio::PcmReader::open (i.sourcePath);
+        if (! reader) return reader.error();
+        return std::unique_ptr<contracts::PcmSource> (std::move (*reader));
+    };
+    auto recipes = p.recipes;   // shared, immutable: the pointers stay valid for the whole export
+    RecipeLookup lookup = [recipes] (const ItemInfo& i) -> const recipe::Recipe*
+    {
+        const auto it = recipes.find (i.ref.id);
+        return it == recipes.end() || i.ref.kind != ItemRef::Kind::virtualSample ? nullptr : it->second.get();
+    };
+    RenderingItemSource source (*fsys, *cache_, renderer, opener, lookup, p.plan.settings.audio, out.jobUuid, &cancel);
+    CountingSource counting (source, progress, [&source] { return source.rendersRequested(); });
+    progress.stage = ExportProgress::writing;
+    out.report = runExport (p.plan, req, *fsys, counting);
+    out.renders = source.rendersRequested();
+    progress.renders = out.renders;
+    source.releasePins();
+
+    progress.stage = ExportProgress::verifying;
+    const AudioDecoder decoder = [] (const fs::path& file) -> Result<DecodedAudio>
+    {
+        auto r = audio::PcmReader::open (file);
+        if (! r) return r.error();
+        return DecodedAudio { (*r)->info().channels, (*r)->info().sampleRate, (*r)->info().frames };
+    };
+    out.verify = verifyExport (p.plan, out.report, p.options.kind, *fsys, decoder);
+
+    progress.stage = ExportProgress::recording;
+    try
+    {
+        auto job = jobRowAtStart (p.plan, req, p.sourceNodeId, req.createdAt);
+        finishJobRow (job, p.plan, out.report, nowIso());
+        if (job.reportJson)
+            if (auto r = json::parse (*job.reportJson))
+                if (auto v = json::parse (out.verify.json()))
+                {
+                    r->set ("verification", std::move (*v));
+                    job.reportJson = json::write (*r);
+                }
+        if (out.recordError.empty()) finishJobRows (*db, job, itemRowsAtEnd (p.plan, out.report));
+    }
+    catch (const std::exception& e) { out.recordError = std::string ("the job's result could not be recorded: ") + e.what(); }
+    auto mirror = mirrorRenderCache (*cache_, *db, nowIso());
+    if (mirror) out.mirror = std::move (*mirror);
+    else out.mirrorError = mirror.error().message;
+
+    out.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
+    progress.stage = ExportProgress::finished;
+    return out;
+}
+
+QaReport ExportService::checkWritten (const PreparedExport& p, const ExportOutcome& o)
+{
+    auto fsys = makeRealExportFs();
+    if (p.options.kind != TargetKind::folder || o.report.target.empty())
+    {
+        QaReport r;
+        r.notRun.push_back ("pack QA after writing reads a folder; this export is a ZIP (its entries were read back by the validation)");
+        return r;
+    }
+    return checkPack (o.report.target, qaTargets (p.options), *fsys);
+}
+
+} // namespace sv::exp
