@@ -265,7 +265,7 @@ void field (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& mai
 {
     boxFill (g, r, col (C::well), col (C::line));
     const float mw = textWidth (fnt (15.5f, Weight::semibold), main);
-    text (g, main, { r.getX() + 14, r.getY(), std::min (mw + 4, r.getWidth() - 40), r.getHeight() }, 15.5f, Weight::semibold, col (C::ink));
+    text (g, main, { r.getX() + 14, r.getY(), std::min (mw + 4, r.getWidth() - (caret ? 40.0f : 24.0f)), r.getHeight() }, 15.5f, Weight::semibold, col (C::ink));
     if (note.isNotEmpty())
         text (g, note, { r.getX() + 24 + mw, r.getY(), r.getWidth() - mw - 60, r.getHeight() }, 15, Weight::regular, col (C::ink3));
     if (caret)
@@ -782,7 +782,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     {
         // the end of the path is what tells folders apart: a long path keeps its end
         juce::String dest = options.destination.empty() ? juce::String ("Choose a folder") : u8 (pathToUtf8 (options.destination));
-        const float room = w - chooseW - 12 - 32;
+        const float room = w - chooseW - 12 - 28;
         while (dest.length() > 4 && textWidth (fnt (15.5f, Weight::semibold), dest) > room) dest = juce::String::fromUTF8 ("\xE2\x80\xA6") + dest.substring (2);
         field (g, { x, y, w - chooseW - 12, 42 }, dest, {}, false);
     }
@@ -1204,10 +1204,18 @@ void ExportSheet::paintQa (juce::Graphics& g, juce::Rectangle<float> body)
     if (none ({ Q::nameCollision, Q::nameInvalid, Q::nameTooLong, Q::pathTooLong })) passed.push_back ({ "Names and paths fit " + u8 (fsLabel (options.settings.rules.fs)), "no invalid or over-long names" });
     if (none ({ Q::duplicateContent })) passed.push_back ({ "No audio twice", "every copy and render is different" });
     if (none ({ Q::formatNotAccepted })) passed.push_back ({ "Formats", "every file in a format the target lists" });
+    std::size_t listed = 0;
     for (const auto& [t, sub] : passed)
     {
-        if (y + 52 > passedLimit) break;
+        if (y + 52 > passedLimit - (listed + 1 < passed.size() ? 30 : 0)) break;
         item (1, t, sub);
+        ++listed;
+    }
+    if (listed < passed.size())
+    {
+        juce::String rest;
+        for (std::size_t i = listed; i < passed.size(); ++i) rest += (rest.isEmpty() ? "" : ", ") + passed[i].first;
+        text (g, "Also passed: " + rest, { x, y, w, 24 }, 15, Weight::regular, col (C::ink2));
     }
     const juce::Rectangle<float> m (x, body.getBottom() - 116, w, 92);
     boxFill (g, m, col (C::well), col (C::line));
@@ -1690,12 +1698,18 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     if (plan && plan->kit)
     {
         int shown = 0;
+        const float issuesBottom = body.getBottom() - 150 - 250;   // room for the program, the limits and the summary
         for (const auto& is : plan->kit->issues)
         {
-            if (shown == 3) break;
             const bool err = is.severity == exp::KitIssue::Severity::error;
             const float rh = paraHeight (u8 (is.detail), w - 26, 15);
             const float h = 20 + 30 + rh + 14;
+            if (shown > 0 && y + h > issuesBottom)
+            {
+                text (g, "and " + plural (plan->kit->issues.size() - (std::size_t) shown, "more issue", "more issues"), { x, y, w, 24 }, 15, Weight::regular, col (C::ink2));
+                y += 30;
+                break;
+            }
             boxFill (g, { x, y, w, h }, col (C::well), err ? col (C::dangerBorder) : col (C::warnBorder));
             badge (g, x + 14, y + 14, err ? "Error" : "Warning", err ? Tone::err : Tone::warn);
             juce::String title = is.code == exp::unverifiedIssueCode ? juce::String ("Hardware compatibility unverified")
