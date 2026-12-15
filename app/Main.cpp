@@ -2840,6 +2840,29 @@ private:
         if (vphase > 0) { virtualStep(); return; }   // doc 10, after the steps below
         if (step == 0)
         {
+            // The app must be the active app with the main window key before a key can reach it, as for a person
+            // using it. A process started from a shell, as on CI's hosted Mac, is not made active by macOS (Finder
+            // and the Dock do that at launch). So the self-test does what a click on the window does: JUCE's click
+            // path makes the app the foreground process (NSViewComponentPeer::redirectMouseDown), and the window
+            // is brought to the front as the key window (toFront (true): makeKeyAndOrderFront). Activation is
+            // asynchronous, so the test waits for the window to be focused (up to 10 s), and reports what it found.
+            auto* peer = window->getPeer();
+            const bool focused = peer != nullptr && peer->isFocused();
+            if (focusTicks == 0)
+            {
+                std::printf ("main window at the start: app %s, window %s\n", juce::Process::isForegroundProcess() ? "active" : "not active",
+                             focused ? "focused" : "not focused");
+                std::fflush (stdout);
+            }
+            if (! focused && focusTicks % 20 == 0)
+            {
+                if (! juce::Process::isForegroundProcess()) juce::Process::makeForegroundProcess();
+                window->toFront (true);
+            }
+            if (! focused && ++focusTicks < 100) return;
+            std::printf ("main window before Command-E: app %s, window %s (after %d ticks of 100 ms)\n",
+                         juce::Process::isForegroundProcess() ? "active" : "not active", focused ? "focused" : "not focused", focusTicks);
+            std::fflush (stdout);
             // Command-E in the main window (the browser has the focus, as at start-up) opens the editor
             check (press (*window, main.browser(), cmdE, "main window (browser)"), "Command-E in the main window is handled there");
             step = 1;
@@ -3483,6 +3506,7 @@ private:
     State before;
     std::string renamedFrom, organisationUndo, sourceHash;
     int step = 0, waits = 0, failures = 0, editorSteps = 0, editorCurrent = 0;
+    int focusTicks = 0;   // step 0: ticks waited for the main window to be focused (macOS activation)
 };
 
 
