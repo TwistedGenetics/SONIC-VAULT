@@ -30,8 +30,12 @@ generated showcase library plus a generated test library (generated sounds only,
   The tab and the "This build" text say what the methods are and that their accuracy on real libraries is not
   measured. Real-world accuracy can only be measured with your own judged material (E-Q5), which the beta is the
   natural way to collect.
+- **A known error you will see (limitation L1).** Tonal synth sounds on the same note can be suggested as near
+  duplicates. The beta's own generated showcase shows it: "Reese_Wide_Detuned_G1_172" and "Dread_Bass_Donk_G1_172"
+  (two different generated basses, both on G1) are verified at a fingerprint score of 0.999, and the two generated F#1
+  Reese basses at 0.999 too. They are suggestions only; "Not a duplicate" removes such a pair for good.
 - **Paused until answered.** Nothing; with option 2 or 3 the tab hides the sections (a small change).
-- **Preview.** [E/similar-tab.png](E/similar-tab.png).
+- **Previews.** [E/similar-tab.png](E/similar-tab.png); the L1 example [E/similar-tab-same-note.png](E/similar-tab-same-note.png).
 
 ## E-Q2. Is the inspector's Similar tab acceptable for the beta in place of the full "Similar sounds" window? (deviation SIM-1)
 
