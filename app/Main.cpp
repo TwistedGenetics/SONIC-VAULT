@@ -2744,9 +2744,9 @@ private:
             lib::Scanner scan (dbFile, so);
             scan.start();
             scan.wait();
-            const auto before = lib::outdatedSuggestionCount (*db);
-            check (scan.lastError().empty() && scan.progress().analysed.load() == 4 && before == 4,
-                   "D-11: the scratch library's 4 files are analysed, without suggestions (" + std::to_string (before) + " without)");
+            const auto without = lib::outdatedSuggestionCount (*db);
+            check (scan.lastError().empty() && scan.progress().analysed.load() == 4 && without == 4,
+                   "D-11: the scratch library's 4 files are analysed, without suggestions (" + std::to_string (without) + " without)");
             check (AppModel::startUpUpdateReason (*db, true, true).empty(), "D-11 option b: at start-up, files that only lack suggestions give no reason to scan");
             const auto a = AppModel::startUpUpdateReason (*db, true, false);
             check (a.find ("4 with outdated suggestions") != std::string::npos, "D-11, the switch off (option a): start-up would scan for them (" + a + ")");

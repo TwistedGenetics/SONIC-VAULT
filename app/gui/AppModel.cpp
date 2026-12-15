@@ -196,13 +196,13 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             rescan (false, 0, why);   // D-11 option b: with suggestionsOnRequest, its suggestion pass covers new and changed files only
 }
 
-std::string AppModel::startUpUpdateReason (db::Database& db, bool withPeaks, bool suggestionsOnRequest)
+std::string AppModel::startUpUpdateReason (db::Database& catalogue, bool withPeaks, bool onRequest)
 {
-    const auto metadata = library::outdatedMetadataCount (db);
-    const auto measurements = library::outdatedMeasurementCount (db, withPeaks);
+    const auto metadata = library::outdatedMetadataCount (catalogue);
+    const auto measurements = library::outdatedMeasurementCount (catalogue, withPeaks);
     // Stream D (D-51): suggestions missing or from an older method. D-11 option b (suggestionsOnRequest): not a
     // reason to scan at start-up; the existing library is measured when the person asks.
-    const auto suggestions = suggestionsOnRequest ? 0 : library::outdatedSuggestionCount (db);
+    const auto suggestions = onRequest ? 0 : library::outdatedSuggestionCount (catalogue);
     if (metadata == 0 && measurements == 0 && suggestions == 0) return {};
     return "start-up update: " + std::to_string (metadata) + " files with outdated classification, " + std::to_string (measurements)
            + " with outdated measurements" + (suggestions > 0 ? ", " + std::to_string (suggestions) + " with outdated suggestions" : std::string());
@@ -1696,15 +1696,15 @@ Detail AppModel::detail (std::int64_t id)
                 else if (g.stage == "octave_check" && g.text) row.value = verdictText (*g.text);
             }
             else row.value = "none: " + gateText (g.gate);
-            const bool waits = opts.suggestionsOnRequest && scanningLibrary() < 0;   // D-11 option b: measured when asked
-            row.meta = ! g.method.empty() ? g.method : waits ? std::string ("Library > Measure Suggestions measures it") : std::string ("no result yet");
+            const bool onRequest = opts.suggestionsOnRequest && scanningLibrary() < 0;   // D-11 option b: measured when asked
+            row.meta = ! g.method.empty() ? g.method : onRequest ? std::string ("Library > Measure Suggestions measures it") : std::string ("no result yet");
             if (g.rawScore && g.stage != "octave_check") row.meta += ", raw score " + fmt1 (*g.rawScore, 2) + " (uncalibrated)";
             if (g.checkedHz) row.meta += ", checked " + fmt1 (*g.checkedHz, 1) + " Hz";
             if (g.fieldCleared) row.meta += "; you set none, kept";
             else if (g.fieldSource == "user_override" || g.fieldSource == "user_confirmed") row.meta += "; your value is kept";
             else if (g.fieldLocked) row.meta += "; the locked value is kept";
             row.stale = ! g.state.empty() && ! g.current;
-            if (row.stale) row.meta += opts.suggestionsOnRequest ? (waits ? "; older: Library > Measure Suggestions updates it" : "; older")
+            if (row.stale) row.meta += opts.suggestionsOnRequest ? (onRequest ? "; older: Library > Measure Suggestions updates it" : "; older")
                                                                  : scanningLibrary() >= 0 ? "; older, queued" : "; older, rescan to update";
             d.suggestions.push_back (std::move (row));
         }

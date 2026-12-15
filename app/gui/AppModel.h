@@ -226,8 +226,8 @@ public:
     };
     explicit AppModel (Options);
     /** Why the start-up update (SV-R22) should scan, or empty when nothing is due: classifications or measurements
-        from an older version, and, only with `suggestionsOnRequest` off, missing or outdated suggestions. */
-    static std::string startUpUpdateReason (db::Database& db, bool withPeaks, bool suggestionsOnRequest);
+        from an older version, and, only when `onRequest` (Options::suggestionsOnRequest) is off, missing or outdated suggestions. */
+    static std::string startUpUpdateReason (db::Database& catalogue, bool withPeaks, bool onRequest);
     ~AppModel();
 
     db::Database& database() { jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread()); return *db; }
