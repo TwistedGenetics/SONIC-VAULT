@@ -19,6 +19,8 @@ sv_module(sv_similarity
           sv_similarity/src/EmbeddingCatalog.cpp
           sv_similarity/src/KeepDecisions.cpp
           sv_similarity/src/Classification.cpp
+          sv_similarity/src/SpectralSummary.cpp
+          sv_similarity/src/SimilarityFeatures.cpp
   DEPS sv_core sv_contracts
   PRIVATE_DEPS sv_tp_r8brain)
 # The kernels rely on auto-vectorisation without fast-math (fixed lanes and summation order, so results
