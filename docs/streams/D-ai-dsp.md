@@ -292,3 +292,35 @@ Phase 1 PCM and provenance (C1, C5). Provides C2 to Stream E.
   - New: F-D30, random hits at the rhythm gate's edge got a tempo (unsnapped).
 - **C++ ports** `key/0.6.0`, `root-note/0.6.0`, `tempo/0.7.0` (`4a5d487`), selectable, defaults unchanged: parity 1,563/1,563 (314 new); Catch2: the three new cases pass, only the two intended gating failures remain.
 - **Open:** F-D22 (one-phrase loops; 4-bar loops whose phrase seam is below 0.98), F-D28 (excerpts cut at a beat), F-D30, F-D12 gating rows for key/0.3.0 and 0.4.0 in C++ (intended), F-D17 (owner).
+
+**Session of 15 December 2026 (D-51, item 1: D's analysis in the integrated app).** Branch `integration-work/D-app`
+from the integration head `04dfa964`. Commits from `34c6c125`; details and test counts in
+[the Review 03 package](../parallel/review-03/stream-D.md), section "Session of 15 December 2026".
+
+**Delivered**
+- **The integrated app runs Stream D's methods, as suggestions.** Before this, `sv_ml` and the `ml_*` ports had no caller
+  outside their own files (Stream A's audit).
+  - *Methods and versions:* the last accepted C++ defaults: `tempo/0.4.0` (E-112), `key/0.3.0` and `root-note/0.3.0`
+    (kept by E-116), and `octave-check/0.2.0` applied to the pitch Phase 1 measured. The choice of key version is the
+    reviewer's open key/0.6.0 question, now also owner question D-1.
+  - *Where:* the scanner's suggestion pass (`ScanOptions::suggestions`; the app sets it), after the decode pass, on the
+    scanner's workers (cancel, pause and the SV-R26 worker limit apply). Each file is read again through C1
+    (`PcmReader`, read-only); if its PCM hash differs from the scan's, nothing is written. Files over 60 s are not read
+    (the methods were validated on loops and one-shots only); their stages say so.
+  - *Stored as evidence, never as values:* one assertion per result (source `dsp`, producer = method and version,
+    confidence NULL because no calibrator exists, evidence with gate, raw score, `"calibrated": false`,
+    `"evidence_kind": "dsp_measurement"`, input hash and decoder) under subjects of their own (`bpm_suggestion`,
+    `key_suggestion`, `root_note_suggestion`, `octave_check`), which resolution, automatic field values and the evidence
+    boxes do not read. So no resolved attribute or label changes: user_confirmed, user_override, locked and rejected
+    values are kept (rule 4), and so is every automatic value.
+  - *Stages:* `tempo`, `key`, `root_note`, `octave_check` (migration 10's stage names) at the method versions, shown in
+    the Analysis tab's "Measured with" and in Library Health. They are not decode stages, so Phase 1's decode pass and
+    its upgrade tests are unchanged.
+  - *Upgrade path:* a file's suggestions are measured again only when a stage is missing, failed or at another method
+    version, or when the file was analysed again after them (new audio).
+  - *Shown:* the inspector's Analysis tab, "Suggested from the audio (not applied)": value, method, raw score
+    (uncalibrated), whether your value is kept, whether older.
+- **Owner questions** D-1 to D-10: [docs/parallel/owner-questions/D.md](../parallel/owner-questions/D.md).
+
+**Not done (paused on decisions or dependencies):** genre from audio (D-5, needs a model and D-14), personal learning
+(D-15 is approved, but it learns over an embedding model, D-7), the "Use suggestion" action (D-4). No new method revision.
