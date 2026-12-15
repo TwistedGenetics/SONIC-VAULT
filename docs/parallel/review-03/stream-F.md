@@ -547,3 +547,19 @@ The hooks in A's and C's files are listed there.
 - the Phase 0 pack metadata, naming-template and variation editor;
 - dropping samples on pads;
 - a sidebar context-menu entry for Export (File > Export and the Pack builder tab cover it).
+
+**Later the same session (after integration CI run 19, 49462112372, at `bcc68069`).**
+- Two failures in F's code, both fixed and both checked on the merged tree (`4a945458`):
+  - the CI GUI job's export self-test, 8/10: CI's relative OUTDIR made the destination relative, which the
+    export now refuses on purpose. Fixed in the self-test, `80c78b43`; checks unchanged;
+  - the library-folder ZIP integration test: the naming defect, fixed in `b3b561ed`.
+- Merged tree, whole gui suite: 643 tests, 633 passed, 4 failed, 6 skipped. Three failures are the intended ones.
+  The fourth is C's `editor: vintage tg.vintage/1 ...` (`test_vintage.cpp:343`, peak 1.076 > 1.0), not F's code.
+- F's tests on the merged tree: `export:` 113 passed, 2 skipped; `integration:` 12/12.
+- App self-tests on the merged tree:
+  - export 31/31, also with a relative OUTDIR as CI calls it;
+  - editor 60/60;
+  - integration 82/82.
+- Final previews at `c4968baa`.
+- Pushed head: `737ee939`.
+
