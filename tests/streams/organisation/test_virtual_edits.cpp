@@ -437,7 +437,7 @@ TEST_CASE ("INV-01: virtual sample edits, copies, removals and their undo change
     CHECK (orgtest::hashTree (root) == before);
 }
 
-TEST_CASE ("Recently deleted (doc 10 §2): move, put back, folder deletion and Delete Now; undo and redo exact", "[organisation][virtual][trash]")
+TEST_CASE ("Recently deleted (doc 10 section 2): move, put back, folder deletion and Delete Now; undo and redo exact", "[organisation][virtual][trash]")
 {
     Fixture f;
     auto& db = *f.t.db;
