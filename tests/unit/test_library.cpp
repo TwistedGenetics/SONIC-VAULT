@@ -254,8 +254,11 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
 
     // Audition loading reads the same files (decode and rate conversion for playback).
     {
-        sv::engine::ClipLoader loader;
+        // What the callbacks use is declared before the loader, so it outlives them: a request still loading when
+        // the block ends calls back inside ~ClipLoader. Declared after it, the mutex was destroyed first, and on
+        // macOS that call aborted the test ("mutex lock failed: Invalid argument", run 20, job 152278893955).
         std::mutex lm; std::condition_variable lcv; int done = 0;
+        sv::engine::ClipLoader loader;
         for (auto& [rel, h] : fx.hashes)
             if (rel.find (".wav") != std::string::npos && rel.find ("corrupt") == std::string::npos && rel.find (".hidden") == std::string::npos)
                 loader.request (std::hash<std::string>{} (rel) & 0xffff, fx.root / rel, 48000, [&] (sv::engine::ClipPtr, std::string) { std::lock_guard<std::mutex> l (lm); ++done; lcv.notify_all(); });
