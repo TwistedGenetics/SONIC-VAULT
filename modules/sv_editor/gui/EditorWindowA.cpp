@@ -28,8 +28,9 @@ const std::string kTimeRepitch = "A tempo change by speed is stage 5b in the rec
                                  "5a Repitch changes the speed.";
 const std::string kShift = "Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes "
                            "(S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).";
-const std::string kVintage = "The vintage sampler stage is refused until it is measured (F-10). \"SP-1200 style\" is a "
-                             "hardware-inspired name; no hardware emulation is claimed (D-41).";
+const std::string kVintage = "Refused: renderer 0.3.0 renders the vintage sampler's SP-1200, MPC60 and S1000 styles with tg.vintage/1 "
+                             "(measured, DSP-SPECIFICATIONS 12); this one asks for another method or for the S950 or Amiga style, whose "
+                             "rate needs a decision first. \"SP-1200 style\" is a hardware-inspired name; no hardware emulation is claimed (D-41).";
 const std::string kCompressor = "No compressor is implemented in renderer 0.3.0 (it needs a reviewer decision first, "
                                 "REFUSED-STAGES.md); a recipe can keep one only bypassed.";
 const std::string kDc = "DC removal (tg.dc-remove/1) is specified but not yet reviewed; renderer 0.3.0 refuses it unless "
@@ -884,13 +885,14 @@ EditorWindowA::EditorWindowA()
                 m.addItem (2, "Stereo width (tg.width/1)");
                 m.addSeparator();
                 m.addItem (3, "Compressor: not implemented", false);
-                m.addItem (4, "Vintage sampler: refused until measured (F-10)", false);
+                m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
                 m.addItem (5, "Saturation, transient shaper: need a reviewer decision", false);
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsHead), [this] (int r)
                 {
                     if (r == 1) model.effects.push_back ({ "Equaliser", "flat", Theme::colours().violet, StageState::on, {} });
                     if (r == 2) model.effects.push_back ({ "Stereo width", "100 %", Theme::colours().sky, StageState::on, {} });
-                    if (r == 1 || r == 2)
+                    if (r == 4) model.effects.push_back ({ "Vintage sampler", "SP-1200 style \xc2\xb7 drive 0.00", Theme::colours().coral, StageState::on, {} });
+                    if (r == 1 || r == 2 || r == 4)
                     {
                         emit ({ "effect-add", 0, 0, model.effects.back().name });
                         refresh();
@@ -2308,8 +2310,9 @@ std::string EditorWindowA::reasonAt (juce::Point<float> p) const
         if (effectBounds (i).contains (p))
         {
             const auto& fx = model.effects[(std::size_t) i];
-            if (fx.unavailable.empty() && fx.editable && p.x >= effectBounds (i).getX() + 20 && p.x <= effectBounds (i).getRight() - 120)
-                return fx.width ? "Click to set the width." : "Click to set the bands.";
+            if (fx.editable && p.x >= effectBounds (i).getX() + 20 && p.x <= effectBounds (i).getRight() - 120)
+                return fx.vintage ? (fx.unavailable.empty() ? "Click to set the style, drive and mix." : fx.unavailable + " Click to choose a measured style.")
+                       : fx.width ? "Click to set the width." : "Click to set the bands.";
             return fx.unavailable;
         }
     for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
@@ -2341,6 +2344,7 @@ float EditorWindowA::parametersHeight() const
     if (fx < 0) return 0;
     const auto& e = model.effects[(std::size_t) fx];
     if (e.width) return 8 + 55.5f + 8;
+    if (e.vintage) return 8 + 34 + 7 + 55.5f + 8;                              // the style, then Drive and Mix
     return 8 + (float) e.bands.size() * 38 + 34 + 8;                          // a row per band, then + Add band
 }
 
@@ -2515,7 +2519,71 @@ void EditorWindowA::buildParameters()
         bar = e.colour;
         stageStyle = false;
         const float x0 = 14, right = W - 10;
-        if (e.width)
+        if (e.vintage)
+        {
+            // the style (a menu; the styles renderer 0.3.0 does not define are dimmed there), Drive and Mix
+            static const char* const machines[] = { "sp1200", "mpc60", "s1000", "s950", "amiga" };
+            static const char* const styleNames[] = { "SP-1200 style", "MPC60 style", "S1000 style", "S950 style", "Amiga style" };
+            const auto vs = *e.vintage;
+            int current = 0;
+            for (int i = 0; i < 5; ++i) if (vs.machine == machines[i]) current = i;
+            auto send = [this, fx] (const std::string& machine, double drive, double mix) { emit ({ "vintage", 0, fx, machine + " " + num (drive) + " " + num (mix) }); };
+            Cell st;
+            st.type = Cell::Type::button;
+            st.id = "vintage-style";
+            st.text = std::string (styleNames[current]) + " \xe2\x96\xbe";
+            st.bounds = { x0, 8, right - x0, 34 };
+            st.parse = [] (const std::string& t) -> std::optional<double>
+            {
+                const auto n = lowerAscii (trimmed (t));
+                for (int i = 0; i < 5; ++i) if (n == machines[i] || n == lowerAscii (styleNames[i])) return (double) i;
+                return std::nullopt;
+            };
+            st.what = "a vintage style";
+            st.commit = [send, vs] (double v) { send (machines[juce::jlimit (0, 4, (int) v)], vs.drive, vs.mix); };
+            st.click = [this, vs, current, send]
+            {
+                juce::PopupMenu m;
+                for (int i = 0; i < 5; ++i)
+                    m.addItem (i + 1, i < 3 ? styleNames[i] : std::string (styleNames[i]) + ": its rate needs a decision first", i < 3, i == current);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paramBody),
+                                 [safe = juce::Component::SafePointer<EditorWindowA> (this), vs, send] (int r)
+                                 {
+                                     if (safe != nullptr && r > 0) send (machines[r - 1], vs.drive, vs.mix);
+                                 });
+            };
+            st.tooltip = "The style: the published word length and rate of the machine it is named after, with our own filters; "
+                         "hardware-inspired, no emulation claimed (D-41).";
+            cells.push_back (std::move (st));
+            const float bw = (right - x0 - 8) / 2, y = 8 + 34 + 7;
+            Cell d;
+            d.type = Cell::Type::big;
+            d.id = "vintage-drive";
+            d.label = "Drive";
+            d.value = vs.drive;
+            d.bounds = { x0, y, bw, 55.5f };
+            d.format = [] (double v) { return fixed (v, 2); };
+            d.drag = [] (double from, float dy) { return juce::jlimit (0.0, 1.0, std::round ((from - dy * 0.01) * 100) / 100); };
+            d.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, {}); return v ? std::optional<double> (v->first) : std::nullopt; };
+            d.what = "a drive (0 to 1)";
+            d.commit = [send, vs] (double v) { send (vs.machine, v, vs.mix); };
+            d.tooltip = "Drive, 0 to 1 (recipe schema): drag (0.01 a pixel) or click to type.";
+            cells.push_back (std::move (d));
+            Cell mx;
+            mx.type = Cell::Type::big;
+            mx.id = "vintage-mix";
+            mx.label = "Mix";
+            mx.value = vs.mix * 100;
+            mx.bounds = { x0 + bw + 8, y, bw, 55.5f };
+            mx.format = [] (double v) { return fixed (v, std::abs (v - std::round (v)) > 1e-9 ? 1 : 0) + " %"; };
+            mx.drag = [] (double from, float dy) { return juce::jlimit (0.0, 100.0, std::round (from - dy)); };
+            mx.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "%" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+            mx.what = "a mix in %";
+            mx.commit = [send, vs] (double v) { send (vs.machine, vs.drive, v / 100); };
+            mx.tooltip = "The processed share, 0 to 100 %: drag (1 % a pixel) or click to type.";
+            cells.push_back (std::move (mx));
+        }
+        else if (e.width)
         {
             const float bw = (right - x0 - 8) / 2;
             Cell c;
