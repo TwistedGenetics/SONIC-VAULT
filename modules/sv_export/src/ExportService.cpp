@@ -437,7 +437,12 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
 
         auto fsys = makeRealExportFs();
         LibraryGuard guard { p.libraryRoots };
-        if (options.preflightChecks)
+        // An export goes only where the person chose (rule 1): no destination, or a relative one (which would
+        // resolve against the process's current folder), is refused here, before the pre-flight looks at it.
+        if (options.preflightChecks && (options.destination.empty() || ! options.destination.is_absolute()))
+            p.preflight.status = fail (errc::destinationMissing, options.destination.empty() ? std::string ("choose the folder the pack goes into")
+                                                                                             : "the destination must be a full path: " + pathToUtf8 (options.destination));
+        else if (options.preflightChecks)
             p.preflight = preflight (p.plan, options.destination, options.kind, guard, *fsys, defaultAbsolutePathLimits(), p.programPaths);
         p.qa = checkPlan (p.plan, qaTargets (p.options), *fsys, options.qa);
 

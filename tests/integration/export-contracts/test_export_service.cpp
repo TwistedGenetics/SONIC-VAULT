@@ -302,6 +302,17 @@ TEST_CASE ("integration, export in the app: a library folder as a ZIP; refusals 
         c::CancelToken cancel;
         CHECK_FALSE (app.service->run (*prepared, cancel, progress).ok());
     }
+    SECTION ("no destination, or a relative one, is refused: an export goes only where the person chose")
+    {
+        for (const fs::path d : { fs::path(), fs::path ("Exports") })
+        {
+            o.destination = d;
+            auto prepared = app.service->prepare (folder, o);
+            REQUIRE (prepared.ok());
+            CHECK_FALSE (prepared->canExport());
+            CHECK (prepared->preflight.status.code == ex::errc::destinationMissing);
+        }
+    }
     SECTION ("an existing pack is not replaced without the person's confirmation")
     {
         o.kind = ex::TargetKind::folder;

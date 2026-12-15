@@ -427,3 +427,47 @@ job passed.
     subjects.
 - "Stream checks" 49316926727 (Linux ASan/UBSan and the Python prototypes) and "Phase 0 checks"
   49316944170: passed.
+
+### Session of 15 December 2026 (D-51): export in the integrated app
+
+Branch `integration-work/F-gui`, from the integration head `04dfa964` (all six streams, migrations 9 to 13). The
+owner's direction D-51 asks F to complete the export GUI and sample-pack creation, software-side profiles and
+program generation, and automated export validation; physical device verification is deferred, and unverified
+hardware compatibility must be clearly identified. The screens are built to F's proposed designs, not yet
+approved; the open questions are answered provisionally where that is easy to change, in
+`docs/parallel/owner-questions/F.md` (F-1 to F-12) with preview images.
+
+**Delivered**
+- **`sv_export_app` (`ExportService`)**: export as the app runs it, headless and on workers.
+  - Scopes: a selection of originals and virtual samples; a C3 node (pack project, collection, folder, smart
+    folder) through Stream B's store; a library folder with its sub-folders; a kit.
+  - Real providers: C1 `PcmReader`, C4 Stream C's `FileRenderer` (two-step renders, ADR-0030), C's
+    `RecipeStore` (the recipe pinned at planning is the one rendered, rule 2), F's render store (C6), owned by
+    the service, one per app.
+  - Pre-flight and pack QA before anything is written; the job and its items recorded in `export_jobs` and
+    `export_items` (with the validation in `report_json`); the render store mirrored into `cache_entries` and
+    `cache_pins` (ADR-0028).
+  - Every device profile export and every MPC program carries a plan warning `hardware-compatibility-unverified`,
+    which reaches the manifest's `issues` and the report.
+- **Automated validation (`export-verify/0.1`, `Verify.h`)**: every written file read back and checked against
+  the plan: present, bytes and SHA-256 as recorded, the copy's content hash equal to its source's, container,
+  rate, word length, float and channels from the file's own RIFF header, the length (copies: the source's;
+  conversions: round half to even, computed independently; virtual samples: more than 0 and as decoded),
+  decoded by C1 (folders); ZIP entries read sequentially with CRC-32; programs' sample references present in the
+  pack; the manifest present, `export-manifest/1.1`, all items, bytes as recorded. Missing data is an error.
+- **MPC programs (`program-xpm/0.1`)**: drum and keygroup programs from public format knowledge only, every
+  element and its source in `docs/research/export/XPM-PUBLIC-FORMAT-NOTES.md`; marked hardware compatibility
+  unverified in the file, the notes, the plan, the manifest and the screens. Round robins, more than four
+  layers and loops are left out with a note (packs) or refused (kits).
+- **Catalogue**: originals carry their known attributes (root note, tempo, key, loop or one-shot), primary
+  category and Phase 1 measurements (pack QA's content checks); virtual samples none of them.
+- **Screens (app/gui/ExportSheets, F's file)**: the export sheet (01 settings with live checks, 02 refusals, 05
+  pack QA, a progress page with Stop, the final report), the kit builder (03), the Pack builder tab's panel.
+  Not built: previews (04), kept-render cleanup (06, paused on F-1 and F-2), the Phase 0 pack metadata and
+  naming-template editor, drag onto pads.
+- **App hooks (Stream A's and C's files, minimal)**: `MainComponent` (the Pack builder tab's panel,
+  `selectTab`), `EditorHost` (`connectExport`: the editor's Export exports the saved virtual sample), `Main.cpp`
+  (File > Export, Export Selection, Kit Builder; the export host; `--export-selftest`; the "What works" text),
+  `app/CMakeLists.txt`.
+- **Paused (owner decisions)**: the editor's Render to store and drag-out tile (F-12: the kept folder), the
+  kept-render cleanup screen (F-1, F-2), pack-QA content checks (F-3).
