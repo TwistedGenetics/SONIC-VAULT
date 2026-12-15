@@ -91,8 +91,15 @@ void applyVintage (std::vector<double>& x, double fs, const VintageStyle& style,
     if (style.outputFilter)
     {
         butterworth (x, fc, fs);
+        // then (changed after the first measurement, §12 step 5) the filter's ringing is limited to full scale: the
+        // quantised signal stays within it, but the filter overshot it by up to 7.6 % on a full-scale sine
         const double tiny = std::ldexp (1.0, -64);
-        for (auto& v : x) if (v < tiny && v > -tiny) v = 0.0;
+        for (auto& v : x)
+        {
+            if (v < tiny && v > -tiny) v = 0.0;
+            else if (v > 1.0) v = 1.0;
+            else if (v < -1.0) v = -1.0;
+        }
     }
     // 6. mix
     if (mix == 1.0) return;

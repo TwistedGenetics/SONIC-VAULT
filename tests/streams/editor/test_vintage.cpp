@@ -134,7 +134,11 @@ Reference reference (const std::vector<float>& in, int fs, RefStyle st, ld drive
     if (st.filters)
     {
         refButterworth (x, fc, fs);
-        for (auto& v : x) if (std::fabs (v) < std::ldexp ((ld) 1, -64)) v = 0;
+        for (auto& v : x)
+        {
+            if (std::fabs (v) < std::ldexp ((ld) 1, -64)) v = 0;
+            v = std::min ((ld) 1, std::max ((ld) -1, v));   // step 5: the filter's ringing limited to full scale
+        }
     }
     if (mix != 1) for (std::size_t n = 0; n < x.size(); ++n) x[n] = dry[n] + mix * (x[n] - dry[n]);
     r.out = std::move (x);
@@ -333,13 +337,27 @@ TEST_CASE ("vintage tg.vintage/1: anti-alias filters, response and drive (DSP-SP
             std::printf ("vintage (Vg): drive %.2f: %+.4f dB (g / tanh g: %+.4f dB)\n", d, level, expected);
             CHECK (std::abs (level - expected) < 0.01);
         }
+        // The full-scale peak, as first written: never above full scale. The first measurement failed it for the two
+        // styles with an output filter (1.076046 and 1.015548: the filter rang above the quantised signal). The target
+        // stays; the processing changed (§12 step 5, disclosed): the output filter's ringing is limited to full scale.
+        // Recorded with it: the converter's peak (everything before the output filter) and how many samples the limit
+        // touched.
         const auto loud = pcmOf (fs, fs, [] (int, std::int64_t n) { return std::sin (2 * pi * 1000.0 * (double) n / 44100.0); }, 1);
         for (auto m : { rc::SamplerMachine::sp1200, rc::SamplerMachine::mpc60, rc::SamplerMachine::s1000 })
         {
-            double peak = 0;
+            const std::string name (rc::toString (m));
+            double peak = 0, converter = 0;
             const auto out = rendered (loud, m, 1, 1);   // kept: a range over a member of a temporary would dangle
-            for (double v : out.channels[0]) peak = std::max (peak, std::fabs (v));
-            std::printf ("vintage (Vg): %s, drive 1, full-scale 1 kHz sine: peak %.6f\n", std::string (rc::toString (m)).c_str(), peak);
+            std::size_t limited = 0;
+            for (double v : out.channels[0]) { peak = std::max (peak, std::fabs (v)); limited += std::fabs (v) == 1.0 ? 1 : 0; }
+            auto style = *dsp::vintageStyle (name);
+            style.outputFilter = false;   // the converter: drive, anti-alias filter, hold and word length
+            std::vector<double> c (loud.channels[0].begin(), loud.channels[0].end());
+            dsp::applyVintage (c, fs, style, 1, 1);
+            for (double v : c) converter = std::max (converter, std::fabs (v));
+            std::printf ("vintage (Vg): %s, drive 1, full-scale 1 kHz sine: peak %.6f (before the output filter %.6f); %zu of %d samples at full scale\n",
+                         name.c_str(), peak, converter, limited, fs);
+            CHECK (converter <= 1.0);
             CHECK (peak <= 1.0);
         }
     }
