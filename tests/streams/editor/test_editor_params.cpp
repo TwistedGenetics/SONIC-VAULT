@@ -431,3 +431,61 @@ TEST_CASE ("params: rendered output of a fade, a gain and an eq band against ana
         CHECK (worst < 1e-15);
     }
 }
+
+TEST_CASE ("params: the vintage sampler's style, drive and mix (tg.vintage/1): value in, stage 6 out, one labelled undo step; unmeasured styles refused", "[editor][params][vintage]")
+{
+    auto pcm = tonePcm();
+    EditorController c (neutralFor (*pcm), pcm);
+    REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Vintage sampler")).kind == Applied::Kind::recipe);
+    REQUIRE (c.recipe().effects.size() == 1);
+    CHECK (c.recipe().effects[0].algorithm == "tg.vintage/1");
+    CHECK (c.recipe().effects[0].params == rc::EffectParams { rc::VintageSamplerParams { rc::SamplerMachine::sp1200, 0.0, 1.0 } });
+    auto v = c.view();
+    CHECK (v.refusals.empty());
+    REQUIRE (v.effects.size() == 1);
+    CHECK (v.effects[0].editable);
+    CHECK (v.effects[0].unavailable.empty());
+    REQUIRE (v.effects[0].vintage.has_value());
+    CHECK (v.effects[0].vintage->machine == "sp1200");
+    CHECK (v.effects[0].detail == "SP-1200 style \xc2\xb7 drive 0.00");
+
+    oneStep (c, cmd ("vintage", 0, 0, "mpc60 0 1"), "Vintage sampler style", [] (const rc::Recipe& r)
+    {
+        CHECK (std::get<rc::VintageSamplerParams> (r.effects[0].params) == rc::VintageSamplerParams { rc::SamplerMachine::mpc60, 0.0, 1.0 });
+    });
+    oneStep (c, cmd ("vintage", 0, 0, "mpc60 0.3 1"), "Vintage sampler drive 0.30", [] (const rc::Recipe& r)
+    {
+        CHECK (std::get<rc::VintageSamplerParams> (r.effects[0].params).drive == 0.3);
+    });
+    oneStep (c, cmd ("vintage", 0, 0, "mpc60 0.3 0.7"), "Vintage sampler mix 70 %", [] (const rc::Recipe& r)
+    {
+        CHECK (std::get<rc::VintageSamplerParams> (r.effects[0].params).mix == 0.7);
+    });
+    CHECK (c.view().effects[0].detail == "MPC60 style \xc2\xb7 drive 0.30 \xc2\xb7 mix 70 %");
+    CHECK (c.renderForAudition().ok());
+
+    // the styles renderer 0.3.0 does not define are refused with its reason; the schema's ranges by validation
+    refused (c, cmd ("vintage", 0, 0, "s950 0.3 1"), "the S950 style");
+    refused (c, cmd ("vintage", 0, 0, "amiga 0.3 1"), "the Amiga style");
+    refused (c, cmd ("vintage", 0, 0, "s3000 0.3 1"), "is not a vintage style");
+    refused (c, cmd ("vintage", 0, 0, "sp1200 1.5 1"), "/drive");
+    refused (c, cmd ("vintage", 0, 0, "sp1200 0.5 -0.1"), "/mix");
+    refused (c, cmd ("vintage", 0, 0, "sp1200 0.5"), "a vintage setting is");
+    refused (c, cmd ("vintage", 0, 0, "sp1200 x 1"), "are numbers");
+    REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Equaliser")).kind == Applied::Kind::recipe);
+    refused (c, cmd ("vintage", 0, 1, "sp1200 0 1"), "Equaliser has no style");
+
+    // a recipe asking for an unmeasured style (it can arrive by import) can be changed to a measured one
+    auto r = neutralFor (*pcm);
+    r.effects.push_back ({ "2c8f3b51-4d66-5e7f-9a01-b2c3d4e5f6a7", false, "tg.vintage/1", std::nullopt, rc::VintageSamplerParams { rc::SamplerMachine::s950, 0.2, 1.0 } });
+    EditorController imported (r, pcm);
+    v = imported.view();
+    REQUIRE (v.refusals.size() == 1);
+    CHECK (v.effects[0].editable);
+    CHECK_FALSE (v.effects[0].unavailable.empty());
+    oneStep (imported, cmd ("vintage", 0, 0, "s1000 0.2 1"), "Vintage sampler style", [] (const rc::Recipe& rr)
+    {
+        CHECK (std::get<rc::VintageSamplerParams> (rr.effects[0].params).machine == rc::SamplerMachine::s1000);
+    });
+    CHECK (imported.view().refusals.empty());
+}

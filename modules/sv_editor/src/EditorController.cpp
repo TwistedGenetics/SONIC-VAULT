@@ -2,6 +2,7 @@
 #include "sv/core/Util.h"
 #include "sv/dsp/Eq.h"
 #include "sv/dsp/StereoWidth.h"
+#include "sv/dsp/Vintage.h"
 #include "sv/recipe/NumberText.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
@@ -107,7 +108,8 @@ std::pair<std::string, std::string> describe (const Effect& e)
         return { "Compressor", fixed (c->thresholdDb, 0) + " dB" + kDot + fixed (c->ratio, c->ratio == std::floor (c->ratio) ? 0 : 1) + " : 1" + kDot
                                    + fixed (c->attackMs, c->attackMs == std::floor (c->attackMs) ? 0 : 1) + " ms" };
     if (const auto* v = std::get_if<VintageSamplerParams> (&e.params))
-        return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2) };
+        return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2)
+                                        + (v->mix != 1 ? kDot + "mix " + std::to_string ((std::int64_t) std::llround (v->mix * 100)) + " %" : std::string()) };
     if (const auto* f = std::get_if<FilterParams> (&e.params))
         return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + std::to_string (f->slopeDbOct) + " dB/oct" };
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
@@ -160,6 +162,13 @@ std::optional<Curve> curveNamed (const std::string& n)
 {
     for (auto c : { Curve::linear, Curve::equalPower, Curve::sCurve, Curve::exponential, Curve::logarithmic })
         if (toString (c) == n) return c;
+    return std::nullopt;
+}
+
+std::optional<SamplerMachine> machineNamed (const std::string& n)
+{
+    for (auto m : { SamplerMachine::sp1200, SamplerMachine::mpc60, SamplerMachine::s950, SamplerMachine::s1000, SamplerMachine::amiga })
+        if (toString (m) == n) return m;
     return std::nullopt;
 }
 
@@ -291,6 +300,25 @@ Applied EditorController::parameter (const Command& c)
     if (c.b < 0 || (std::size_t) c.b >= r.effects.size()) return refusedOne ("no such effect");
     const auto i = (std::size_t) c.b;
     const auto name = describe (r.effects[i]).first;
+    if (c.name == "vintage")
+    {
+        const auto* v = std::get_if<VintageSamplerParams> (&r.effects[i].params);
+        if (v == nullptr) return refusedOne (name + " has no style");
+        const auto w = words (c.text);
+        if (w.size() != 3) return refusedOne ("a vintage setting is \"<machine> <drive> <mix>\", not \"" + c.text + "\"");
+        const auto machine = machineNamed (w[0]);
+        if (! machine) return refusedOne ("\"" + w[0] + "\" is not a vintage style (sp1200, mpc60, s950, s1000 or amiga)");
+        const auto drive = number (w[1]), mix = number (w[2]);
+        if (! drive || ! mix) return refusedOne ("the drive and the mix are numbers, not \"" + c.text + "\"");
+        VintageSamplerParams p { *machine, *drive == 0 ? 0.0 : *drive, *mix };
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        std::string title = "Vintage sampler";
+        if (p.machine != v->machine) title += " style";
+        else if (p.drive != v->drive) title += " drive " + fixed (p.drive, 2);
+        else title += " mix " + std::to_string ((std::int64_t) std::llround (p.mix * 100)) + " %";
+        return judged (probe, label (title, machineName (p.machine)), [&] { return edit.setEffectParams (i, p); });
+    }
     if (c.name == "width")
     {
         const auto* w = std::get_if<StereoWidthParams> (&r.effects[i].params);
@@ -570,7 +598,7 @@ Applied EditorController::applyCommand (const Command& c)
         return applyEdit (label ("Detect " + std::to_string (planned.size() + 1) + " slices", methods[c.b]), [&] { return edit.applySlices (d); });
     }
     if (c.name == "stage") return stage (c.text, c.a != 0);
-    for (const char* p : { "fade-in", "fade-out", "gain", "eq-band", "eq-band-remove", "width" })
+    for (const char* p : { "fade-in", "fade-out", "gain", "eq-band", "eq-band-remove", "width", "vintage" })
         if (c.name == p) return parameter (c);
     if (c.name == "pitch")
     {
@@ -625,7 +653,9 @@ Applied EditorController::applyCommand (const Command& c)
         e.id = newUuid();
         if (c.text == "Equaliser") { e.algorithm = dsp::eqMethod; e.params = EqParams { EqPhase::minimum, {} }; }
         else if (c.text == "Stereo width") { e.algorithm = dsp::widthMethod; e.params = StereoWidthParams { 1.0, std::nullopt }; }
-        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion) + " implements the equaliser and stereo width only");
+        else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
+        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion)
+                             + " implements the equaliser, stereo width and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
@@ -731,7 +761,10 @@ EditorView EditorController::view() const
         ev.unavailable = joined (own);
         if (const auto* eq = std::get_if<EqParams> (&e.params)) ev.bands = eq->bands;
         if (const auto* w = std::get_if<StereoWidthParams> (&e.params)) ev.width = w->width;
-        ev.editable = ev.unavailable.empty() && (ev.width.has_value() || std::holds_alternative<EqParams> (e.params));
+        if (const auto* vs = std::get_if<VintageSamplerParams> (&e.params)) ev.vintage = EffectView::Vintage { std::string (toString (vs->machine)), vs->drive, vs->mix };
+        // editable: an eq or a stereo width that renders; a vintage sampler of tg.vintage/1 (an unmeasured style can be changed to a measured one)
+        ev.editable = (ev.unavailable.empty() && (ev.width.has_value() || std::holds_alternative<EqParams> (e.params)))
+                      || (ev.vintage.has_value() && e.algorithm == dsp::vintageMethod);
         v.effects.push_back (std::move (ev));
     }
 

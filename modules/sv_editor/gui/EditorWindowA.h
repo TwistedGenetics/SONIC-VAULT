@@ -154,6 +154,8 @@ public:
         bool editable = false;
         std::vector<recipe::EqBand> bands;
         std::optional<double> width;
+        struct Vintage { std::string machine; double drive = 0, mix = 1; };   // a vintage sampler: the schema's machine name
+        std::optional<Vintage> vintage;
     };
     /** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
     struct FadeSetting
@@ -222,7 +224,7 @@ public:
         slices-to-virtual (a = N), effect-add (text), fade-in and fade-out (a = output frames, text = "<curve>" or
         "<curve> <tension>", empty: the curve as it is), gain (text = dB), eq-band (b = effect, a = band; the band
         count adds one; text = "<kind> <freq_hz> <gain_db> <q>"), eq-band-remove (b, a), width (b = effect, text =
-        0..2; numbers as recipe JSON writes them), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
+        0..2; numbers as recipe JSON writes them), vintage (b = effect, text = "<machine> <drive> <mix>"), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
         x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a), copy-as (a),
         collection (text), name (text). */
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };
