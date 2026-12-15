@@ -1,10 +1,10 @@
-# Testing the integrated build on your Mac (draft)
+# Testing SONIC-VAULT 0.2.0 Integrated Beta Test 1 on your Mac (draft)
 
-**What this build is.** A CI test build of the integration branch `integration/2026-12-14` (pull request #15, a draft marked "CI only; do not merge"). It is Phase 1 with the library organisation and the sample editor added. **It is not an approved beta**, and no phase after Phase 1 has been accepted. **Installing it is your decision** (Music Production Protection): nothing here asks you to install it.
+**What this build is.** The beta test build you named in D-51: a CI build of the integration branch `integration/2026-12-14` (pull request #15, a draft marked "CI only; do not merge"). It is Phase 1 with the library organisation and the sample editor added. No phase after Phase 1 has been accepted yet: this test is part of that. **Installing it is your decision** (Music Production Protection): nothing here asks you to install it.
 
 It needs macOS 13 Ventura or later on an Apple Silicon Mac, as the Phase 1 build did. **Help › What Works in This Build** lists what works and what is only shown.
 
-**How to tell it apart.** You named the milestone **SONIC-VAULT 0.2.0 Integrated Beta Test 1** (D-51, 15 December), but this build is not renamed yet: Help › About This Build still reads "SONIC-VAULT 0.1.0 (Phase 1 test build)", the same words as the Phase 1 build. What differs is the **Git commit** and **"Database schema: 13"** (the Phase 1 build says 7).
+**How to tell it apart.** Help › About This Build reads **"SONIC-VAULT 0.2.0 (Integrated Beta Test 1)"**, with its Git commit and **"Database schema: 13"** (the Phase 1 build reads "SONIC-VAULT 0.1.0 (Phase 1 test build)" and schema 7). The disk image is named `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`. (A build of pull request #15 from before the change, 15 December, still reads 0.1.0: use a newer one.)
 
 About 40 minutes for the checks below, plus the install.
 
@@ -21,7 +21,7 @@ About 40 minutes for the checks below, plus the install.
 
 1. Open pull request #15 on GitHub (`TwistedGenetics/SONIC-VAULT`, "Integration 2026-12-14…") and click the **Checks** tab.
 2. Click the most recent **Build and test** run, then **Summary**. Under **Artifacts**, click **SONIC-VAULT-macOS-test-build**. It downloads a `.zip`.
-3. Double-click the `.zip` to get `SONIC-VAULT-0.1.0-<commit>-macOS.dmg`, then double-click the `.dmg`.
+3. Double-click the `.zip` to get `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`, then double-click the `.dmg`.
 4. Drag **SonicVault** onto **Applications** and choose **Replace**. Eject the disk image.
 5. Open it. The first time, macOS asks as it did for Phase 1: **System Settings › Privacy & Security › Open Anyway** ([Phase 1 guide](../phase-1/TESTING-ON-YOUR-MAC.md), section 1, steps 5 and 6).
 6. Help › About This Build: note the commit, and check "Database schema: 13". The `backups` folder now holds the `library-v7-…` file.

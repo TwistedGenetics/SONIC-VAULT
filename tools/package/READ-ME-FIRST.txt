@@ -1,8 +1,16 @@
-SONIC-VAULT test build (Phase 1)
-================================
+SONIC-VAULT 0.2.0 Integrated Beta Test 1
+=========================================
 
-This is a private test build for checking Phase 1 on your Mac. It is not signed with an
-Apple Developer ID, so macOS asks you to confirm the first time you open it.
+This is a private beta test build: Phase 1 with the library organisation and the sample
+editor added. Nothing after Phase 1 is accepted yet. It is not signed with an Apple
+Developer ID, so macOS asks you to confirm the first time you open it.
+
+BEFORE YOU INSTALL
+Quit SONIC-VAULT and copy this folder somewhere safe (Finder > Go > Go to Folder):
+    ~/Library/Application Support/SONIC-VAULT
+On first start this build upgrades your library database and saves a backup first, in
+the "backups" folder inside it. After that, the Phase 1 build refuses the library (it is
+newer than that build) and changes nothing: to go back, put your copy back.
 
 INSTALL
 1. Drag SonicVault into the Applications folder in this window.
@@ -24,12 +32,10 @@ WHAT IT CHANGES ON YOUR MAC
 - It makes no network connections.
 
 TESTING
-See docs/phase-1/TESTING-ON-YOUR-MAC.md in the repository. In short:
-- File > Add Library Folder, and let the scan run.
-- Browse and audition with the arrow keys while it scans.
-- Help > Run Performance Check and Help > Run 100,000-Sample Search Benchmark.
-- Help > Export Health and Engineering Report, and send the two files it saves (.md and .json).
-- Help > What Works in This Build lists what is finished and what is a placeholder.
+See docs/parallel/TESTING-THE-INTEGRATED-BUILD.md in the repository. In short:
+- Help > About This Build shows the version, the commit and the database schema.
+- Help > What Works in This Build lists what works and what is only shown.
+- Try the organisation (the sidebar), the sample editor (Cmd-E), slicing and the keyboard.
 
 UNINSTALL
 Drag SonicVault from Applications to the Bin. To remove its data too, delete the two

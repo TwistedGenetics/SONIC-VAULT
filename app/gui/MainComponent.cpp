@@ -106,7 +106,7 @@ void MainComponent::refreshAll() { top.updateFromModel(); browserPanel.updateFro
 void MainComponent::showTab (int tab)
 {
     phaseMessage.clear();
-    if (tab == 1) phaseMessage = "Collections: virtual folders, song projects and drag-and-drop arrive in Phase 2. Collections you already have appear in the sidebar.";
+    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with the + beside a group, and drag samples onto it.";
     if (tab == 2) phaseMessage = "Pack builder: naming templates, batch variations and pack export arrive in Phase 6.";
     Source s;
     if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
