@@ -911,3 +911,47 @@ The bench at `8fe624d2` (second run of §6.3 on the same generated set: the same
 
 `SonicVault --similarity-selftest` on the generated showcase library plus six generated files, at `a6f07408` (xvfb): every check passed (indexing on the service's thread; the duplicates' wording; the near duplicates first among the closest matches; the second mode; a decision stored, shown and withdrawn; no file changed). On the 16 decoded sounds: 176 fingerprint comparisons, 3 near-duplicate groups, 1.06 s of work, a search over 16 items in about 1.2 ms. Two of the three groups are L1 errors in the showcase itself (two different generated basses on G1 at 0.999, two on F#1 at 0.999): `docs/parallel/owner-questions/E/similar-tab-same-note.png`.
 
+### 6.6 "Repitched copy" and "Same sound, other note" in the app (D-44, D-45; 15 December, second item)
+
+`pitchRelationsOf` (pitch-variant/0.2-proto, r8brain restoration, D-43's per-classification thresholds), generated audio only:
+- service test at `4c72994a`: a copy of a generated Reese played 2 semitones faster is a "Repitched copy" (varispeed, about +2.0 semitones), the same patch rendered 3 semitones higher at the same length is "Same sound, other note" (about +3.0), a -6 dB copy stays a "Near duplicate" (D-44), and the notes A1 and C2 appear only after you set the root notes (D-45);
+- the app self-test at `4c72994a` (xvfb, the showcase plus 8 generated files): scores 1.000 (Repitched copy, high confidence) and 0.981 (Same sound, other note, medium confidence); the 10 candidates decoded and verified in 250 ms on the worker.
+
+## 7. near-duplicate/0.2-proto against 0.1 on fresh sets (rule 13; 15 December 2026)
+
+Protocol, fresh seeds and the rule for choosing the gate were committed and pushed before any 0.2 development
+(`5b5cf1ac`, [NEAR-DUPLICATE-0.2-PROTOCOL.md](NEAR-DUPLICATE-0.2-PROTOCOL.md)). The gate was chosen on DEV data only and
+frozen at **minRatio 0.70, slack 0.15 s** (`7b68a81b`; DEV: 0.1 recall 0.9635 with 203 false positives, 0.2 recall
+0.9592 with 79). Each fresh set was then run **once**, at `26340fff`, on 15 December from 06:06 UTC, in the Linux cloud
+workspace (2 vCPU, alone in the shared slot). Generated audio only: not real-world accuracy.
+
+**F1** (`eval_near_duplicates.py`'s generator at seed 601: 144 originals, 1,152 main positives, 20,332 negatives;
+`results/near_duplicates_v02_fresh_F1.json`):
+
+| Threshold | Version | TP | FN | FP | TN | Recall | FPR | Precision in this set |
+|---|---|---|---|---|---|---|---|---|
+| medium (0.8748) | 0.1 | 1,109 | 43 | 242 | 20,090 | 0.9627 | 1.19 % | 0.821 |
+| medium | **0.2** | 1,108 | 44 | **103** | 20,229 | 0.9618 | **0.51 %** | **0.915** |
+| high (0.9726) | 0.1 | 920 | 232 | 43 | 20,289 | 0.7986 | 0.21 % | 0.955 |
+| high | **0.2** | 919 | 233 | **23** | 20,309 | 0.7977 | **0.11 %** | **0.976** |
+
+At the medium threshold 0.2 lost one positive (a trim: 0.744 s to 0.518 s, a ratio of 0.696, just under 0.70) and
+removed 139 of 242 false positives: same family 86 to 47, other family 36 to 6, cross-variant 120 to 50, noise twins 0
+to 0. Recall by relation is unchanged except trim (0.958 to 0.951). Stress recall is unchanged. 0.1's FPR on this fresh
+set (1.19 %) is above the 1 % its threshold was chosen for on DEV.
+
+**F2** (the app-style bench set at seed 602: 1,000 generated detuned-saw one-shots through the app's own service; 475
+variant pairs; `results/near_duplicates_v02_fresh_F2.txt`):
+
+| Suggestions | Version | Pairs | Variants | Precision | Recall |
+|---|---|---|---|---|---|
+| all | 0.1 | 1,922 | 475 | 0.247 | 1.000 |
+| all | **0.2** | 1,199 | 475 | **0.396** | 1.000 |
+| high confidence | 0.1 | 1,492 | 475 | 0.318 | 1.000 |
+| high confidence | **0.2** | 991 | 475 | **0.479** | 1.000 |
+
+**Reading.** On both fresh sets the gate removes many false suggestions (F1: 57 % at medium; F2: 38 % of all pairs) for
+almost no recall (F1: 1 of 1,152; F2: none). On the tonal one-shots of F2 most suggestions remain wrong (precision 0.40):
+the gate cannot separate same-length tonal sounds on neighbouring pitches (L1). **0.1 stays in the app.** Whether 0.2
+replaces it is the lead's decision, then the reviewer's.
+
