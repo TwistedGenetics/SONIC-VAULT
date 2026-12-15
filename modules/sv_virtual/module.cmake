@@ -7,7 +7,7 @@ sv_module(sv_virtual
           sv_virtual/src/Organiser.cpp sv_virtual/src/Store.cpp sv_virtual/src/Png.cpp sv_virtual/src/Icons.cpp
           sv_virtual/src/Backup.cpp sv_virtual/src/Internal.cpp sv_virtual/src/Zip.cpp
           sv_virtual/src/Collection.cpp sv_virtual/src/UndoSession.cpp sv_virtual/src/Showcase.cpp
-          sv_virtual/src/OrganisationWorker.cpp sv_virtual/src/Slices.cpp
+          sv_virtual/src/OrganisationWorker.cpp sv_virtual/src/Slices.cpp sv_virtual/src/VirtualSamples.cpp
   DEPS sv_core sv_contracts sv_db sv_search sv_library sv_recipe)
 
 # Stream B's new files in sv_search (module ownership register: modules/sv_search/src/Smart*): stored

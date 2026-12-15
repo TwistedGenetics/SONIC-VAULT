@@ -216,11 +216,18 @@ public:
         reported. Samples and virtual samples must exist. */
     Result<AddItemsReport> addItems (NodeId node, const std::vector<ItemRef>& refs, std::optional<std::size_t> position = {});
     Result<void> removeItems (const std::vector<std::int64_t>& itemIds);
+    /** Removes references from a restored backup that were never matched (collection_pending_items): the
+        person's decision for a reference that stays unmatched (Backup.h, resolvePending). One undo step. */
+    Result<void> removePendingItems (const std::vector<std::int64_t>& pendingIds);
     /** Moves (or with copy, copies) items into target, in the order given, so that the first one becomes
         the target's item at index position (nothing = at the end). Items the target already holds are
         not duplicated (a move then just takes them out of their source). */
     Result<void> moveItems (const std::vector<std::int64_t>& itemIds, NodeId target, std::optional<std::size_t> position, bool copy = false,
                             VirtualCopy virtualSamples = VirtualCopy::independent);
+    /** D-09 "convert to independent": the item, a reference to a virtual sample that other items also
+        reference (linked), is given its own independent copy (through the copier); the other places keep the
+        original. One undo step. not_allowed when the item is not a linked virtual sample. */
+    Result<void> makeIndependent (std::int64_t itemId);
     /** How many items reference the virtual sample (0 = none). */
     Result<int> virtualReferences (std::int64_t virtualId) const;
     /** Stream C's recipe store, for independent copies (D-09). Without it, copying a virtual sample
@@ -262,8 +269,17 @@ public:
     const std::string& session() const { return sessionUuid; }
 
     /** Runs fn in one transaction recorded as one undo step (for restore and import in this module).
-        An error from fn rolls everything back and records nothing. */
+        An error from fn rolls everything back and records nothing. Inside batch(), it joins the batch's step. */
     Result<void> record (std::string label, const std::function<Result<void> (ChangeRecorder&)>& fn);
+    /** Runs fn, which calls operations of this Organiser, as ONE undo step named `label`: for example
+        editing a smart folder's name, rules, place and colour (screen 05), or placing an ⌥-dragged copy
+        (screen 04). Each operation inside records into the batch instead of its own step. An error returned by
+        fn rolls everything back and records nothing; an operation that fails inside is rolled back alone
+        (its own savepoint), and fn decides whether to go on. A batch inside a batch joins the outer one. */
+    Result<void> batch (std::string label, const std::function<Result<void>()>& fn);
+    /** A node, folder or virtual sample name: 1 to maxNameLength characters of valid UTF-8, not only spaces.
+        invalid_argument with the reason otherwise. */
+    Result<void> checkName (std::string_view name) const;
     /** Inside record(): a sort key for a new node at position under parent (rebalancing siblings when
         needed, recorded in rec). For operations in this module. */
     Result<std::string> sortKeyAt (std::optional<NodeId> parent, std::optional<std::size_t> position, ChangeRecorder& rec)
@@ -271,7 +287,6 @@ public:
 
 private:
     Result<NodeInfo> nodeUnchecked (NodeId id) const;
-    Result<void> checkName (std::string_view name) const;
     Result<std::string> keyForPosition (std::optional<NodeId> parent, std::optional<std::size_t> position, std::optional<NodeId> moving, ChangeRecorder& rec);
     Result<std::string> itemKeyForPosition (NodeId node, std::optional<std::size_t> position, const std::vector<std::int64_t>& moving, ChangeRecorder& rec);
     Result<int> subtreeHeight (NodeId id) const;
@@ -288,6 +303,7 @@ private:
     bool collapseUndoable = false;   // D4: see setCollapsed
     std::size_t journalByteLimit = undoJournalByteLimit, stepByteLimit = undoStepByteLimit;
     bool lastUndoable = true;
+    ChangeRecorder* batchRecorder = nullptr;   // set while batch() runs
 };
 
 } // namespace sv::virt

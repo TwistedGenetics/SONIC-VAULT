@@ -603,10 +603,11 @@ TEST_CASE ("Slices: change records of slice steps keep to the table rules", "[or
     CHECK (parse (head + "\"version\":1,\"rows\":[{\"table\":\"recipes\",\"rowid\":1,\"before\":null,\"after\":{\"id\":1}}]}").error().code == errc::damaged);
     ORG_REQUIRE_OK (parse (head + "\"version\":2,\"rows\":[{\"table\":\"recipes\",\"rowid\":1,\"before\":null,\"after\":{\"id\":1}}]}"));
     CHECK (parse (head + "\"version\":3,\"rows\":[]}").error().code == errc::newerVersion);
-    // A recipe is never changed or removed by a step; a virtual sample only gets a new recipe version.
+    // A recipe is never changed or removed by a step; an existing virtual sample gets a new recipe version (or, since
+    // D-51's AV-7, its own metadata: test_virtual_edits.cpp), never a new source or identity.
     CHECK (parse (head + "\"version\":2,\"rows\":[{\"table\":\"recipes\",\"rowid\":1,\"before\":{\"id\":1},\"after\":null}]}").error().code == errc::damaged);
-    CHECK (parse (head + "\"version\":2,\"rows\":[{\"table\":\"virtual_samples\",\"rowid\":1,\"before\":{\"id\":1,\"name\":\"a\",\"recipe_id\":1},"
-                         "\"after\":{\"id\":1,\"name\":\"b\",\"recipe_id\":1}}]}").error().code == errc::damaged);
+    CHECK (parse (head + "\"version\":2,\"rows\":[{\"table\":\"virtual_samples\",\"rowid\":1,\"before\":{\"id\":1,\"source_sample_id\":1,\"recipe_id\":1},"
+                         "\"after\":{\"id\":1,\"source_sample_id\":2,\"recipe_id\":1}}]}").error().code == errc::damaged);
     ORG_REQUIRE_OK (parse (head + "\"version\":2,\"rows\":[{\"table\":\"virtual_samples\",\"rowid\":1,\"before\":{\"id\":1,\"name\":\"a\",\"recipe_id\":1},"
                                   "\"after\":{\"id\":1,\"name\":\"a\",\"recipe_id\":2}}]}"));
     // Saved versions are only added; a group holds rows of its own virtual sample only.

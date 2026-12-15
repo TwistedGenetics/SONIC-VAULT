@@ -126,6 +126,15 @@ jobs:
       - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
+      - name: DMG checksum (SHA-256) beside the DMG and in the job summary (D-51 beta delivery)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          C=$(git rev-parse HEAD)
+          cd build/macos-arm64/dist
+          for f in *.dmg; do
+            shasum -a 256 "$f" | tee "$f.sha256"
+            echo "$f  SHA-256 $(cut -d' ' -f1 "$f.sha256")  commit $C" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (contains(github.event.head_commit.message, '[print-dmg]')) }}
         run: |
@@ -135,7 +144,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: SONIC-VAULT-macOS-test-build
-          path: build/macos-arm64/dist/*.dmg
+          path: |
+            build/macos-arm64/dist/*.dmg
+            build/macos-arm64/dist/*.dmg.sha256
           if-no-files-found: error
       - name: Print renderings for baseline review (only while no macOS baselines exist)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('tests/gui/baselines/macos/*.png') == '') }}

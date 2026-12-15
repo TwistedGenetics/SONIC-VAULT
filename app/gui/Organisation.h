@@ -7,6 +7,7 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/Backup.h"
+#include "sv/virtual/Collection.h"
 #include <filesystem>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -125,6 +126,12 @@ class ColourIconPopover final : public juce::Component
 public:
     /** Opens the popover over owner beside `anchor` (the sidebar row, in owner coordinates). */
     static ColourIconPopover* show (juce::Component& owner, AppModel& model, std::int64_t node, juce::Rectangle<int> anchor);
+    /** For a node not made yet (the smart folder editor, screen 05 deviation 6, D-51): the same popover, but each
+        choice is handed to `onChoice` (colour, icons row id) instead of being applied; the editor applies them
+        with the node, in its one undo step. */
+    static ColourIconPopover* showForNew (juce::Component& owner, AppModel& model, juce::Rectangle<int> anchor, std::string name, std::string kindWord,
+                                          std::optional<std::string> colour, std::optional<std::int64_t> iconId,
+                                          std::function<void (std::optional<std::string>, std::optional<std::int64_t>)> onChoice);
     ColourIconPopover (AppModel& model, std::int64_t node);
     ~ColourIconPopover() override;
     void setTab (int tab) { this->tab = tab; repaint(); }
@@ -142,6 +149,7 @@ private:
     void layoutCells();
     void applyColour (std::optional<std::string> hex);
     void applyIcon (std::optional<std::int64_t> iconId);
+    void setIconFromId (std::optional<std::int64_t> iconId);
     void importPng();
     juce::Rectangle<int> panel() const { return panelBounds; }
     AppModel& model;
@@ -161,6 +169,8 @@ private:
     OrgButton removeIcon { "Remove icon" }, done { "Done", {}, true };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> panelBounds, anchorRow;
+    bool pending = false;                                              // showForNew
+    std::function<void (std::optional<std::string>, std::optional<std::int64_t>)> onPendingChoice;
 };
 
 /** Screen 09: importing a PNG as an icon. Before anything is stored the file is checked completely and
@@ -178,6 +188,8 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseUp (const juce::MouseEvent&) override {}
     std::function<void()> onImported;
+    /** For a node not made yet (node 0): the stored icon's id, instead of applying it (D-51). */
+    std::function<void (std::int64_t iconId)> onStored;
 private:
     juce::Rectangle<int> box() const;
     void close();
@@ -335,6 +347,83 @@ private:
     int contentHeight = 0;
 };
 
+/** Stream B, D-51 (AV-7): the Info tab of a virtual sample selected in a saved order. Its own name, rating,
+    favourite, colour and notes are edited here, each as one organisation undo step (Edit > Undo), refused
+    while an organisation job runs (SV-R26); where it comes from, its saved versions and how many places use
+    it are shown. No approved screen draws it: it follows the Folder tab's boxes (screens 01 and 07) and
+    Phase 1's Info tab controls (stars, heart), and is recorded as a GUI addition for the owner. */
+class VirtualInspector final : public juce::Component
+{
+public:
+    explicit VirtualInspector (AppModel& model);
+    /** Reads the selected row; nothing unless it is a virtual sample of a saved order. */
+    void update();
+    bool hasVirtual() const { return info.id > 0; }
+    /** "Open in editor" (⌘E, as a double-click on the row); MainComponent connects it. */
+    std::function<void()> onOpenInEditor;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+    /** Taller than a short inspector (with the rack open): the view scrolls with the wheel. */
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+private:
+    void edit (const virt::VirtualSampleEdit& e);
+    void commitName();
+    void commitNotes();
+    AppModel& model;
+    virt::VirtualSampleInfo info;
+    juce::TextEditor name, notes;
+    OrgButton open { juce::String::fromUTF8 ("Open in editor  \xE2\x8C\x98" "E") };
+    juce::Rectangle<float> ratingArea, heartArea;
+    std::vector<std::pair<std::optional<juce::Colour>, juce::Rectangle<float>>> swatchAreas;
+    float notesTop = 0, buttonTop = 0, scrollY = 0, contentHeight = 0;
+};
+
+/** Stream B, D-51 (doc 10 §2; screen 04's keyboard alternatives): the commands of row `index` of a folder's,
+    collection's or project's saved order, added to the browser's row menu: Remove from it (also the Delete key),
+    Move to and Copy to another folder, collection or project (a copied virtual sample is independent, D-09),
+    and for a reference from a backup that was not found, Look for it again. Every command is one undo step. */
+void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::function<void()> openVirtual);
+/** The Delete key on a row of a saved order: removes the reference only (one undo step). False when the row is
+    not an item of a saved order. */
+bool removeListedItem (AppModel& model, int index);
+
+/** Screen 07's "▶ Play in order" (D-51; deviation 3 resolved): plays the rows of a folder's or collection's saved
+    order one after another through the app's audition (each one as a click on its row would, virtual samples
+    rendered first), from the selected row or the first. A reference not found after restore is skipped; a row
+    that does not start within 15 s is skipped. It stops at the end, on stop(), or when the person selects
+    another row or source. */
+class OrderPlayer final : private juce::Timer
+{
+public:
+    explicit OrderPlayer (AppModel& model) : model (model) {}
+    ~OrderPlayer() override { stopTimer(); }
+    void start();
+    void stop();
+    bool active() const { return node > 0; }
+    std::function<void()> onChange;              // repaint the button
+private:
+    void timerCallback() override;
+    bool play (int from);                        // the first playable row at or after `from`
+    AppModel& model;
+    std::int64_t node = 0;
+    int index = -1;
+    bool started = false;
+    double requestedMs = 0;
+};
+
+/** Stream B, D-51 (doc 10 §5): File > Export Collection… writes the browsed folder, collection or project and
+    everything in it as a portable collection (.svcollection: metadata only, never audio; never inside a sample
+    library). File > Import Collection… checks a file, says what was found before anything changes, then adds it
+    at the top level as one undo step; samples not found are kept waiting to be matched, and the file's ratings,
+    favourites and notes are listed, never applied (E-115). `chooser` keeps the file chooser alive. */
+void exportPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser);
+void importPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser);
+/** Whether the browsed source is a node Export Collection… can write. */
+bool canExportPortableCollection (AppModel& model);
+/** The import's question, as the dialogue words it (tested by the self-test). */
+juce::String portableImportSummary (const virt::CollectionImportPlan& plan);
+
 /** "folder", "smart folder", "sample pack project", ... for menus and titles. */
 std::string kindWordOf (virt::NodeKind k);
 /** The approved one-click colours: none, teal, amber, coral, violet, sky, gold, green (screen 02), and
@@ -367,6 +456,7 @@ public:
         std::string name;
         search::SmartQuery query;
         std::optional<std::string> colour;
+        std::optional<std::int64_t> iconId;        // an existing smart folder's icon (icons row)
     };
     SmartFolderEditor (AppModel& model, Setup setup);
     ~SmartFolderEditor() override;
@@ -425,6 +515,8 @@ private:
     OrgButton addRuleButton { "Add rule", "ui.plus" }, fromSearchButton { "Add rule from current search" };
     OrgButton openAsSearch { "Open as search", "ui.search" }, cancel { "Cancel" }, create { "Create smart folder", {}, true };
     std::optional<std::string> colour;
+    std::optional<std::int64_t> iconId;            // the icons row chosen in the popover (D-51)
+    bool iconChosen = false;
     std::vector<std::pair<std::string, std::string>> categories, genres;   // slug, label
     std::vector<library::LibraryRow> libraries;
     SmartPreview preview;

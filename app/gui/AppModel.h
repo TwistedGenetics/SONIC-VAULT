@@ -302,13 +302,15 @@ public:
     const std::filesystem::path& iconFolder() const { return icons; }
     /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
     std::optional<std::int64_t> createNode (std::int64_t parentGroup, virt::NodeKind kind);
-    /** Screen 05 (D-38): a new smart folder with these rules (one undo step; a colour is a second step).
+    /** Screen 05 (D-38): a new smart folder with these rules, colour and icon (icons row id), one undo step (D-51).
         Returns its id, or nothing with the Organiser's reason in `error`. */
     std::optional<std::int64_t> createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                                                   const std::optional<std::string>& colour, std::string& error);
-    /** Screen 05, editing: new rules, then a new name and place when they changed (one undo step each). */
+                                                   const std::optional<std::string>& colour, std::string& error,
+                                                   std::optional<std::int64_t> iconId = std::nullopt);
+    /** Screen 05, editing: the rules, name, place, colour and (when `setIcon`) icon that changed, one undo step (D-51). */
     bool updateSmartFolder (std::int64_t id, const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
-                            const std::optional<std::string>& colour, std::string& error);
+                            const std::optional<std::string>& colour, std::string& error,
+                            bool setIcon = false, std::optional<std::int64_t> iconId = std::nullopt);
     /** Runs one organisation change through the undo history (one step), then refreshes the sidebar and
         the browser. A refusal is shown in the status line, prefixed with `what`; returns whether it was done. */
     bool organise (const std::string& what, const std::function<sv::Result<void>()>& change);
@@ -773,6 +775,7 @@ private:
     bool metadataUndo();
     bool metadataRedo();
     void afterOrganisationChange();
+    std::unique_ptr<virt::VirtualSampleCopier> virtualCopier;   // Stream B (D-09, D-51): before organiser, which uses it
     std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it
     std::unique_ptr<virt::UndoSession> undoSession;
     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */

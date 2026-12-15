@@ -58,7 +58,7 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
                       private juce::Timer
 {
 public:
-    explicit Sidebar (AppModel& m) : model (m) {}
+    explicit Sidebar (AppModel& m) : model (m) { setWantsKeyboardFocus (true); }   // D-51: Return renames the pressed row
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
     // browser, which drags the original files out, or from the Finder) and become references.
@@ -177,7 +177,8 @@ private:
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
     int reorderFrom = -1, reorderTo = -1;
-    juce::Rectangle<float> orderBox;
+    juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)
+    std::unique_ptr<OrderPlayer> orderPlayer;
 };
 
 class Rack final : public juce::Component

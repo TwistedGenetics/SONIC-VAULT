@@ -72,9 +72,10 @@ struct ChangeSet
 
 /** The tables organisation changes may touch: icons, collection_nodes, saved_queries, collection_items,
     collection_pending_items, the pack_projects and export_jobs rows SQLite changes when a node is
-    deleted, library folders' collapsed state only (folders), and, for D-09 copies and D-40 slices:
-    virtual_samples rows the step itself created or gave a new recipe version (recipe_id, the derived
-    out_* columns and updated_at only), and recipes rows the step created. Anything else is refused. */
+    deleted, library folders' collapsed state only (folders), and, for D-09 copies, D-40 slices and AV-7:
+    virtual_samples rows the step itself created, or updated in their recipe version (recipe_id, the derived
+    out_* columns, updated_at) or their own metadata (name, rating, favourite, colour, notes) only, and
+    recipes rows the step created. Anything else is refused. */
 bool isOrganisationTable (std::string_view table);
 /** The WITHOUT ROWID tables recorded as GroupChange: virtual_slices (any change) and
     virtual_recipe_history (rows appended only). */

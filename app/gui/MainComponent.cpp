@@ -70,6 +70,7 @@ MainComponent::MainComponent (AppModel& m)
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
+    inspectorPanel.virtualInspector().onOpenInEditor = [this] { if (onOpenEditor) onOpenEditor(); };   // Stream B (D-51, AV-7)
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
@@ -264,6 +265,13 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             (void) model.organisation().setCollapsedRecursive (node, true);
             model.rebuildTree();
             sidebar.repaint();
+            return true;
+        }
+        // Screen 02's ↩ for Rename (D-51, deviation 1 resolved): Return renames the selected row while the sidebar
+        // has the keyboard focus; elsewhere it keeps Phase 1's meaning (it auditions the selected sample).
+        if (k == juce::KeyPress::returnKey && sidebar.hasKeyboardFocus (true))
+        {
+            sidebar.startRename (node.value);
             return true;
         }
     }
