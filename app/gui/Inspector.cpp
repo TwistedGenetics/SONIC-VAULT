@@ -341,7 +341,7 @@ public:
         {
             g.setColour (t.colour (C::ink2));
             g.setFont (t.font (F::body));
-            g.drawFittedText (tab == 2 ? "Find Similar Sounds uses audio embeddings and arrives in Phase 5."
+            g.drawFittedText (tab == 2 ? "Select a sample to see its duplicates and similar sounds."   // the Similar tab's panel normally covers this
                                        : juce::String::fromUTF8 ("Originals have no recipe. Edited versions (virtual samples, each with its own recipe) are made in the sample editor: "
                                                                  "Edit \xE2\x80\xBA Open in Sample Editor (\xE2\x8C\x98" "E)."),
                               juce::Rectangle<int> (0, (int) y, (int) w, 100), juce::Justification::topLeft, 5);

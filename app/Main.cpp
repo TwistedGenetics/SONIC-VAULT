@@ -10,6 +10,7 @@
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
+#include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Log.h"
@@ -1885,7 +1886,9 @@ const char* const buildStatusText =
     "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
     "and for the on-screen keys by where you press (lower is louder).\n\n"
     "Suggestions from the audio (Stream D)\n"
-    "- Each scan also measures tempo, key and root note from the audio, and checks the octave of the measured pitch. "
+    "- Tempo, key and root note measured from the audio, and a check of the measured pitch's octave. New and changed "
+    "files are measured as part of their scan. Your existing library is measured only when you choose Library > Measure "
+    "Suggestions, or with a full rescan: opening the app never starts it (provisional, your question D-11). "
     "The Analysis tab lists them under \"Suggested from the audio (not applied)\", with the method and version that made "
     "each one and its raw score. They are suggestions only: they never change a value, yours or automatic. They were "
     "tested on generated sounds only, so their accuracy on real samples is not known yet.\n\n"
@@ -2250,6 +2253,8 @@ public:
             m.addSeparator();
             m.addItem (2, "Rescan New and Changed Files", ! model.scanRunning());
             m.addItem (3, "Full Rescan (re-analyse everything)", ! model.scanRunning());
+            // D-11 option b (provisional): the existing library's suggestions are measured when you ask
+            m.addItem (19, "Measure Suggestions (tempo, key, root note)", ! model.scanRunning());
             m.addItem (4, model.analysisPaused() ? "Resume Analysis" : "Pause Analysis");
             m.addItem (8, "Cancel Scan", model.scanRunning());
             m.addItem (10, "Retry All Failed Files");
@@ -2350,6 +2355,7 @@ public:
                 break;
             case 2: model.rescan (false, 0, "Rescan New and Changed Files (Library menu)"); break;
             case 3: model.rescan (true, 0, "Re-analyse Every File (Library menu)"); break;
+            case 19: model.measureSuggestions(); break;   // D-11
             case 4: model.pauseAnalysis (! model.analysisPaused()); break;
             case 5:
                 if (! health) health = std::make_unique<HealthWindow> (model);
@@ -2669,6 +2675,7 @@ public:
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         checkMenuIds();
+        checkSuggestionsOnRequest();
         startTimer (100);
     }
     ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
@@ -2710,6 +2717,68 @@ private:
     }
     /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
         Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */
+    /** Owner question D-11, option b (the provisional default; owner package Q72). On a scratch library of the self-test's
+        own (its folder and database under OUTDIR, never the showcase), analysed as an earlier build left it, without
+        suggestions: opening it starts no scan; a rescan measures the new file only; Library > Measure Suggestions
+        measures the rest. The switch's other position (option a) is checked through the start-up rule. */
+    void checkSuggestionsOnRequest()
+    {
+        namespace lib = sv::library;
+        const auto dir = out / "d11-scratch";
+        std::error_code ec;
+        fs::remove_all (dir, ec);
+        const auto root = dir / "Samples", dbFile = dir / "data" / "library.sqlite", peaks = dir / "data" / "peaks.sqlite";
+        svault::generateLibrary (root, 4, 11u);
+        auto stagesUnder = [&] (sv::db::Database& db, const std::string& prefix)
+        {
+            return db.scalarInt ("SELECT count(*) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id WHERE s.rel_path LIKE '" + prefix
+                                 + "%' AND a.stage IN ('tempo', 'key', 'root_note', 'octave_check')");
+        };
+        {
+            auto db = sv::db::openLibraryDatabase (dbFile);
+            lib::registerLibrary (*db, root, "D-11 scratch");
+            lib::ScanOptions so;
+            so.threads = 2;
+            so.peaksDatabase = peaks;
+            so.reason = "integration self-test: the scan of an earlier build (no suggestions)";
+            lib::Scanner scan (dbFile, so);
+            scan.start();
+            scan.wait();
+            const auto without = lib::outdatedSuggestionCount (*db);
+            check (scan.lastError().empty() && scan.progress().analysed.load() == 4 && without == 4,
+                   "D-11: the scratch library's 4 files are analysed, without suggestions (" + std::to_string (without) + " without)");
+            check (AppModel::startUpUpdateReason (*db, true, true).empty(), "D-11 option b: at start-up, files that only lack suggestions give no reason to scan");
+            const auto a = AppModel::startUpUpdateReason (*db, true, false);
+            check (a.find ("4 with outdated suggestions") != std::string::npos, "D-11, the switch off (option a): start-up would scan for them (" + a + ")");
+        }
+        AppModel::Options o;
+        o.database = dbFile;
+        o.peaks = peaks;
+        o.audio = false;
+        o.watchFolders = false;
+        o.autoUpdate = true;   // as the app opens a library
+        auto m = std::make_unique<AppModel> (o);
+        check (m->suggestionsOnRequest() && ! m->scanRunning() && m->unmeasuredSuggestionCount() == 4,
+               "D-11 option b: opening the library starts no scan, and its 4 files stay without suggestions");
+        auto finished = [&m]
+        {
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            while (m->scanRunning() && juce::Time::getMillisecondCounterHiRes() - t0 < 120000.0) { m->poll(); juce::Thread::sleep (20); }
+            m->poll();
+            return ! m->scanRunning();
+        };
+        svault::generateLibrary (root / "New", 1, 12u);
+        m->rescan (false, 0, "integration self-test: a new file (Rescan New and Changed Files)");
+        const bool scanned = finished();
+        check (scanned && stagesUnder (m->database(), "New/") == 4 && m->unmeasuredSuggestionCount() == 4,
+               "D-11 option b: Rescan New and Changed Files measures the new file's suggestions (" + std::to_string (stagesUnder (m->database(), "New/"))
+                   + " of 4 stages) and none of the 4 existing files' (" + std::to_string (m->unmeasuredSuggestionCount()) + " still without)");
+        m->measureSuggestions();
+        const bool measured = finished();
+        check (measured && m->unmeasuredSuggestionCount() == 0 && stagesUnder (m->database(), "Pack 1/") == 16,
+               "D-11: Library > Measure Suggestions measures the existing library (" + std::to_string (m->unmeasuredSuggestionCount()) + " files left)");
+        m.reset();
+    }
     void checkMenuIds()
     {
         juce::MenuBarModel& bar = *window;
