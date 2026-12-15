@@ -1959,6 +1959,8 @@ public:
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
             m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
             m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
+            m.addItem (14, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));   // D-51, doc 10 §5
+            m.addItem (15, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
         }
@@ -2054,6 +2056,8 @@ public:
             });
             return;
         }
+        if (id == 14 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
+        if (id == 15 && content) { importPortableCollection (*content, model, restoreChooser); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {
@@ -3015,10 +3019,36 @@ private:
                 model->undo();
                 check (duplicated && vsAfter == vsBefore + 1 && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
                        "D-51 (D-09): duplicating the collection makes an independent copy of its virtual sample; Edit > Undo removes it");
+                // Portable collections (doc 10 §5): the browsed collection can be exported; the file reads back, the
+                // import's question says what was found, and importing adds it at the top level as one undo step.
+                {
+                    const bool exportable = canExportPortableCollection (*model);
+                    const auto file = out / "d51-integration-set.svcollection";
+                    sv::virt::CollectionExportOptions eo;
+                    eo.iconFolder = model->iconFolder();
+                    const auto written = sv::virt::writeCollectionFile (org, collection, file, eo);
+                    auto read = written ? sv::virt::readCollectionFile (file) : sv::Result<sv::virt::VerifiedCollection> (written.error());
+                    auto plan = read ? sv::virt::planCollectionImport (org, *read) : sv::Result<sv::virt::CollectionImportPlan> (read.error());
+                    const auto question = plan ? portableImportSummary (*plan).toStdString() : std::string();
+                    const auto top = org.children (std::nullopt);
+                    const auto nodesBefore = db.scalarInt ("SELECT count(*) FROM collection_nodes");
+                    const bool imported = plan && model->organise ("Could not import the collection", [&]() -> sv::Result<void>
+                    {
+                        sv::virt::CollectionImportOptions io; io.acceptUnresolved = true; io.iconFolder = model->iconFolder();
+                        auto r = sv::virt::importCollection (org, *plan, io); if (! r) return r.error(); return {};
+                    });
+                    const auto topAfter = org.children (std::nullopt);
+                    const bool added = imported && top && topAfter && topAfter->size() == top->size() + 1;
+                    model->undo();
+                    check (exportable && written.ok() && plan.ok() && question.find ("Integration set") != std::string::npos && question.find ("found in your libraries") != std::string::npos
+                               && added && db.scalarInt ("SELECT count(*) FROM collection_nodes") == nodesBefore,
+                           "D-51 (doc 10 §5): the collection exports as a portable collection; its import says what was found (\"" + question.substr (0, 80)
+                               + "...\"), adds it at the top level as one step, and Edit > Undo removes it");
+                }
                 const auto after = snapshotState();
                 const auto hash = sv::xxh3_128 (after.bytes.getData(), after.bytes.getSize()).hex();
                 check (after.sampleRow == vBefore.sampleRow && after.bytes == vBefore.bytes && hash == sourceHash,
-                       "D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies and their undo (xxh3-128 " + hash + ")");
+                       "D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies, the portable collection and their undo (xxh3-128 " + hash + ")");
                 finish();
                 return;
             }

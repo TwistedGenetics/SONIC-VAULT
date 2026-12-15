@@ -3433,4 +3433,115 @@ void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::fu
     menu.addSectionHeader ("Removes the reference only. Audio files are never deleted.");
 }
 
+// ==================================================================================================
+// D-51: portable collections (doc 10 §5)
+// ==================================================================================================
+bool canExportPortableCollection (AppModel& model)
+{
+    const auto& src = model.source();
+    if (! model.organisationSidebar() || src.kind != SourceKind::collection || src.nodeId <= 0) return false;
+    auto n = model.organisation().node (virt::NodeId { src.nodeId });
+    return n && n->kind != virt::NodeKind::smartFolder;
+}
+
+namespace {
+void notice (juce::Component& owner, const juce::String& title, const juce::String& message, bool danger = false)
+{
+    OrgDialog::Setup s;
+    s.title = title;
+    s.message = message;
+    s.confirm = "OK";
+    s.danger = danger;
+    s.icon = "ui.collection";
+    s.onConfirm = [] (const juce::String&) {};
+    OrgDialog::show (owner, std::move (s));
+}
+juce::String plural (int n, const char* one, const char* many) { return juce::String (n) + " " + (n == 1 ? one : many); }
+}
+
+juce::String portableImportSummary (const virt::CollectionImportPlan& plan)
+{
+    const auto& s = plan.collection.summary;
+    const int samples = (int) plan.items.size();
+    const int found = samples - plan.unresolved;
+    juce::String m = juce::String::fromUTF8 ("\xE2\x80\x9C") + utf8 (s.rootName) + juce::String::fromUTF8 ("\xE2\x80\x9D") + ", made by " + utf8 (s.createdBy)
+                     + ": " + plural (s.nodes.nodes, "folder or collection", "folders and collections") + " and " + plural (samples, "sample", "samples") + ".\n\n";
+    m += plural (found, "sample was", "samples were") + " found in your libraries";
+    if (found > 0)
+        m += " (" + juce::String (plan.byContent + plan.byAudio) + " by their audio, " + juce::String (plan.byPath) + " by library and path, "
+             + juce::String (plan.byNameAndSize) + " by name and size)";
+    m += ".";
+    if (plan.unresolved > 0) m += " " + plural (plan.unresolved, "was", "were") + " not found: they are kept, marked \xE2\x80\x9CNot found after restore\xE2\x80\x9D, and can be found again later.";
+    if (plan.linkedVirtual > 0) m += " " + plural (plan.linkedVirtual, "virtual sample is", "virtual samples are") + " already here and will be linked (D-09).";
+    if (s.withUserMetadata > 0) m += "\n\nRatings, favourites and notes in the file are listed, never applied: yours are kept.";
+    m += "\n\nIt is added at the top level as one step (Edit > Undo removes it). Your audio files are never touched.";
+    for (auto& w : plan.warnings) m += "\n" + utf8 (w);
+    return juce::String::fromUTF8 (m.toRawUTF8());
+}
+
+void exportPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser)
+{
+    if (! canExportPortableCollection (model))
+    {
+        notice (owner, "Export Collection", "Choose a folder, collection or project in the sidebar first. Smart folders fill themselves from their rules and are not exported.");
+        return;
+    }
+    const virt::NodeId node { model.source().nodeId };
+    const auto info = model.organisation().node (node);
+    const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (utf8 ((info ? info->name : std::string ("Collection")) + virt::collectionExtension));
+    juce::Component::SafePointer<juce::Component> safeOwner (&owner);
+    chooser = std::make_unique<juce::FileChooser> ("Export the collection (metadata only, no audio)", start, juce::String ("*") + virt::collectionExtension);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [&model, node, safeOwner] (const juce::FileChooser& fc)
+    {
+        if (fc.getResult() == juce::File() || safeOwner == nullptr) return;
+        StallScope scope ("export collection");
+        virt::CollectionExportOptions options;
+        options.iconFolder = model.iconFolder();
+        const auto file = std::filesystem::path (fc.getResult().getFullPathName().toStdString());
+        if (auto r = virt::writeCollectionFile (model.organisation(), node, file, options); ! r)
+            notice (*safeOwner, "Could not export the collection", utf8 (r.error().message), true);
+    });
+}
+
+void importPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser)
+{
+    if (auto why = model.writesBlocked()) { notice (owner, "Could not import the collection", utf8 (*why), true); return; }   // SV-R26
+    juce::Component::SafePointer<juce::Component> safeOwner (&owner);
+    chooser = std::make_unique<juce::FileChooser> ("Choose a portable collection", juce::File(), juce::String ("*") + virt::collectionExtension);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [&model, safeOwner] (const juce::FileChooser& fc)
+    {
+        if (fc.getResult() == juce::File() || safeOwner == nullptr) return;
+        StallScope scope ("check collection");
+        auto collection = virt::readCollectionFile (std::filesystem::path (fc.getResult().getFullPathName().toStdString()));
+        if (! collection) { notice (*safeOwner, "This file cannot be imported", utf8 (collection.error().message), true); return; }
+        auto plan = virt::planCollectionImport (model.organisation(), *collection);
+        if (! plan) { notice (*safeOwner, "This file cannot be imported", utf8 (plan.error().message), true); return; }
+        auto shared = std::make_shared<virt::CollectionImportPlan> (std::move (*plan));
+        OrgDialog::Setup s;
+        s.title = "Import Collection";
+        s.message = portableImportSummary (*shared);
+        s.confirm = "Import";
+        s.icon = "ui.collection";
+        s.onConfirm = [&model, shared, safeOwner] (const juce::String&)
+        {
+            virt::CollectionImportOptions options;
+            options.acceptUnresolved = true;         // the dialogue said they are kept, waiting to be matched
+            options.iconFolder = model.iconFolder();
+            virt::CollectionImportReport report;
+            const bool ok = model.organise ("Could not import the collection", [&]() -> sv::Result<void>
+            {
+                auto r = virt::importCollection (model.organisation(), *shared, options);
+                if (! r) return r.error();
+                report = std::move (*r);
+                return {};
+            });
+            if (ok && report.userMetadataNotApplied > 0 && safeOwner != nullptr)
+                notice (*safeOwner, "Imported", juce::String (report.userMetadataNotApplied)
+                        + " ratings, favourites or notes in the file differ from yours. Yours were kept; the file's were not applied.");
+        };
+        OrgDialog::show (*safeOwner, std::move (s));
+    });
+}
+
 } // namespace sv::gui

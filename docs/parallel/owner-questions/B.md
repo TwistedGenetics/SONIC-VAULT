@@ -208,18 +208,23 @@ nothing: the recommended answer is in use until you decide.
 
 ### B-10. Portable collections (`.svcollection`, doc 10 §5): where they are exported and imported
 
-- **Question:** where should exporting and importing a portable collection live in the window? No approved screen
-  draws this. The format, the checks and the import are built and tested headlessly: export one folder or
-  collection with everything in it; import it under a chosen folder as one undo step, with references
-  matched by content, path or name, and the rest kept as "not found after restore".
+- **Question:** no approved screen draws where exporting and importing a portable collection live. They are
+  built as File > Export Collection… and File > Import Collection…. Is that approved?
+  - Export Collection… writes the browsed folder, collection or project with everything in it. It is metadata
+    only, never audio, and never written inside a sample library.
+  - Import Collection… checks the file and asks before anything changes, in the approved dialogue style. The
+    question says how many folders and samples it holds, how many were found (by audio, by library and path,
+    by name and size), and that those not found are kept as "Not found after restore". The file's ratings,
+    favourites and notes are listed, never applied. Then the collection is added at the top level as one undo
+    step.
 - **Options:**
-  - (a) File > Export Collection… (for the selected folder or collection) and File > Import Collection…. The
-    import's check uses screen 08's restore check (the same boxes, bars and choice) before anything changes;
-  - (b) the same commands in the sidebar's right-click menu as well;
-  - (c) wait for a drawn design.
-- **Recommended: (a) and (b).**
-  - Both reuse approved parts (screen 08's dialogue and screen 02's menu).
-  - Doc 10 §5 says the two kinds are labelled "metadata only" and "includes audio". Only "metadata only"
-    exists; "includes audio" (a self-contained archive) is not built.
-- **Paused until answered:** the window's commands for portable collections. The headless export and import are
-  tested.
+  - (a) approve as built;
+  - (b) also offer both in the sidebar's right-click menu (screen 02), and let the import choose where it goes;
+  - (c) give the import the full screen 08 restore check (boxes and bars) instead of the shorter question.
+- **Recommended: (a), with (b) as a small follow-up.**
+  - It reuses approved parts (the File menu beside Back Up Organisation…, and the dialogue style).
+  - Doc 10 §5 asks for "metadata only" and "includes audio" to be labelled. Only "metadata only" exists, and the
+    export's title says so. A self-contained archive with audio is not built: it copies audio files and needs
+    its own size warning.
+- **Paused until answered:** nothing in the metadata-only export and import. Not built: the archive that
+  includes audio.

@@ -7,6 +7,7 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/Backup.h"
+#include "sv/virtual/Collection.h"
 #include <filesystem>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -373,6 +374,18 @@ void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::fu
 /** The Delete key on a row of a saved order: removes the reference only (one undo step). False when the row is
     not an item of a saved order. */
 bool removeListedItem (AppModel& model, int index);
+
+/** Stream B, D-51 (doc 10 §5): File > Export Collection… writes the browsed folder, collection or project and
+    everything in it as a portable collection (.svcollection: metadata only, never audio; never inside a sample
+    library). File > Import Collection… checks a file, says what was found before anything changes, then adds it
+    at the top level as one undo step; samples not found are kept waiting to be matched, and the file's ratings,
+    favourites and notes are listed, never applied (E-115). `chooser` keeps the file chooser alive. */
+void exportPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser);
+void importPortableCollection (juce::Component& owner, AppModel& model, std::unique_ptr<juce::FileChooser>& chooser);
+/** Whether the browsed source is a node Export Collection… can write. */
+bool canExportPortableCollection (AppModel& model);
+/** The import's question, as the dialogue words it (tested by the self-test). */
+juce::String portableImportSummary (const virt::CollectionImportPlan& plan);
 
 /** "folder", "smart folder", "sample pack project", ... for menus and titles. */
 std::string kindWordOf (virt::NodeKind k);
