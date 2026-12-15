@@ -161,7 +161,10 @@ our code and, with SQLite 3.55.0, no third-party UBSan report either (KI-71); Wi
 workflow: PR #15 had a conflict with `develop` in the known-issues register, and GitHub runs no pull-request workflow on a conflicted PR. Fixed
 by merging `develop` in, `39b97955`.)
 
-**Run 17 (`e1db3339`, run 49446656675, started 02:26):** A's 0.2.0 "Integrated Beta Test 1" naming (project version, About, DMG name and
+**Run 17 (`e1db3339`, run 49446656675): clean apart from the 3 intended gating failures** (Linux ASan/UBSan 604/607, no sanitizer report;
+Windows 592/595; macOS 609/612 with every app step passing; macOS TSan 606/609, no warning; Linux GUI passed; completed 03:13 UTC). First DMG with
+the beta's name: `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, SHA-256
+`1473a5af4f9293971643840d5dd7dd0825c31bbbf7e5a33065fe424632862744` (a CI test build, not the approved beta). A's 0.2.0 "Integrated Beta Test 1" naming (project version, About, DMG name and
 read-me), the KI-73 guard test, the SQLite acceptance package, the KI-72 `hdiutil` serialisation, the D-42 table and A-Q3's candidate images.
 Locally (A, at the 38a54b92 code): `--editor-selftest` 58/58, `--integration-selftest` 66/66, evidence exit 0.
 
